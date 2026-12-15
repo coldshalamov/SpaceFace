@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 
 import { candidatePreviewReceiptPath, RELEASE_CANDIDATE_SCHEMA, webReleaseVerificationSteps } from '../scripts/deploy-web.mjs';
-import { probeSpaceFace, resolvePlayerLaunchRoot } from '../scripts/launch.mjs';
+import { probeSpaceFace, resolvePlayerLaunch, resolvePlayerLaunchRoot } from '../scripts/launch.mjs';
 import gameServer from '../scripts/lib/gameServer.cjs';
 import { digestTree, RELEASE_BUILD_RECEIPT, RELEASE_RECEIPT_FILE } from '../scripts/lib/releasePackaging.mjs';
 import { selectDesktopRelease } from '../scripts/release-rollback.mjs';
@@ -60,6 +60,8 @@ test('rollback selects a prior verified candidate while an explicit frozen root 
   await selectDesktopRelease(second, root);
   assert.equal(await resolvePlayerLaunchRoot({ root, argv: [] }), recent.webRoot);
   const rollback = await selectDesktopRelease('1234567', root);
+  assert.equal(rollback.legacy, true);
+  assert.equal((await resolvePlayerLaunch({ root, argv: [] })).hostRoot, root);
   assert.equal(rollback.webRoot, earlier.webRoot);
   assert.equal(rollback.webCommand, 'vercel promote https://earlier.vercel.app');
   assert.equal(await resolvePlayerLaunchRoot({ root, argv: [] }), earlier.webRoot);
@@ -94,6 +96,7 @@ test('a selected build reuses a server only when its pinned index and full recei
   await mkdir(userContentDir);
   const correct = await listen(t, selected, true, userContentDir);
   assert.deepEqual(await probeSpaceFace(correct, earlier.buildDigest), { reachable: true, ok: true });
+  await assert.rejects(probeSpaceFace(correct, earlier.buildDigest, 'a'.repeat(64)), /did not confirm the selected desktop host/);
   const differentTail = earlier.buildDigest.slice(0, -1) + (earlier.buildDigest.endsWith('0') ? '1' : '0');
   await json(join(selected, RELEASE_RECEIPT_FILE), { schema: RELEASE_BUILD_RECEIPT, output: { digest: differentTail } });
   await assert.rejects(probeSpaceFace(correct, earlier.buildDigest), /did not confirm player build/);
@@ -109,7 +112,7 @@ test('a development server cannot reuse a packaged digest exposed at its release
   const url = await listen(t, root, false);
   const advertised = await fetch(new URL(RELEASE_RECEIPT_FILE, url)).then(response => response.json());
   assert.equal(advertised.output.digest, earlier.buildDigest);
-  assert.deepEqual(await probeSpaceFace(url), { reachable: true, ok: true });
+  assert.deepEqual(await probeSpaceFace(url), { reachable: true, ok: true, incomplete: false });
   await assert.rejects(probeSpaceFace(url, earlier.buildDigest), /did not confirm player build/);
 });
 

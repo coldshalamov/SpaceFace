@@ -154,13 +154,19 @@ export async function buildCommittedHead({
 
     const { assertReleasePathSafe, renameReleasePathWithRetry } = await import('./lib/releasePackaging.mjs');
     const { assertBundleBytes, RELEASE_CANDIDATE_SCHEMA, webReleaseVerificationSteps } = await import('./deploy-web.mjs');
+    const { stageReleaseHost, verifyReleaseHost } = await import('./lib/desktopReleaseHost.mjs');
+    const candidate = join(staging, 'candidate');
+    await mkdir(candidate);
+    const { hostDigest } = await stageReleaseHost(root, cleanRoot, candidate, commit);
     const policyPath = join(cleanRoot, 'vercel.json');
     await assertReleasePathSafe({ root, path: policyPath, label: 'committed Vercel policy' });
     const policy = await readFile(policyPath);
     const verifyDeadline = Date.now() + VERIFY_LIMIT_MS;
     const verified = [{ name: 'clean bundle', outcome: 'passed' }];
     const label = basename(staging).slice(1);
-    for (const { name, cwd, argv } of webReleaseVerificationSteps({ projectRoot: root, sourceRoot: cleanRoot, webRoot, label })) {
+    for (const { name, cwd, argv } of webReleaseVerificationSteps({
+      projectRoot: root, sourceRoot: cleanRoot, webRoot, label, hostCommit: commit,
+    })) {
       await runStep(name, [{ command: process.execPath, args: argv, cwd }], { deadline: verifyDeadline });
       verified.push({ name, outcome: 'passed' });
     }
@@ -168,13 +174,13 @@ export async function buildCommittedHead({
     await assertBundleBytes(webRoot, digest);
     verified.push({ name: 'bundle digest', outcome: 'passed' });
 
-    const candidate = join(staging, 'candidate');
-    await mkdir(candidate);
+    await verifyReleaseHost(root, candidate, { digest: hostDigest });
     await renameReleasePathWithRetry(webRoot, join(candidate, 'web'));
     const receipt = {
       schema: RELEASE_CANDIDATE_SCHEMA,
       sourceCommit: commit,
       buildDigest: digest,
+      hostDigest,
       vercelConfigDigest: createHash('sha256').update(policy).digest('hex'),
       checks: verified,
       verifiedAt: new Date().toISOString(),

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -7,7 +8,10 @@ import test from 'node:test';
 
 import { readVerifiedCandidate } from '../scripts/deploy-web.mjs';
 import { buildCommittedHead } from '../scripts/release-candidate.mjs';
-import { acquireReleaseBuildLock } from '../scripts/lib/releasePackaging.mjs';
+import { resolvePlayerLaunch } from '../scripts/launch.mjs';
+import { selectDesktopRelease } from '../scripts/release-rollback.mjs';
+import { HOST_FILES } from '../scripts/lib/desktopReleaseHost.mjs';
+import { acquireReleaseBuildLock, digestTree } from '../scripts/lib/releasePackaging.mjs';
 
 const packagingUrl = new URL('../scripts/lib/releasePackaging.mjs', import.meta.url).href;
 
@@ -23,6 +27,10 @@ async function tinyRepo(t) {
   await mkdir(join(root, 'scripts'));
   await mkdir(join(root, 'hooks'));
   git('init', '--quiet', '--template=');
+  for (const file of HOST_FILES) {
+    await mkdir(dirname(join(root, file)), { recursive: true });
+    await write(file, await readFile(new URL('../' + file, import.meta.url)));
+  }
   await write('revision.mjs', 'export const revision = "committed";');
   await write('vercel.json', '{"headers":[]}');
   await write('scripts/build-bundle.mjs', `
@@ -53,12 +61,16 @@ async function tinyRepo(t) {
     assert.equal(await readFile(join(bundle, 'index.html'), 'utf8'), 'committed');
     if (basename(process.argv[1]).startsWith('check-web')) {
       assert.equal(await readFile(join(flag('--config-root'), 'vercel.json'), 'utf8'), '{"headers":[]}');
+    } else {
+      const { stagedProbeHost } = await import(${JSON.stringify(new URL('../scripts/lib/desktopReleaseHost.mjs', import.meta.url).href)});
+      const host = await stagedProbeHost(process.cwd(), bundle, flag('--host-commit'));
+      assert.equal(basename(host.hostRoot), 'host');
     }
     await appendFile('browser-checks.txt', basename(process.argv[1]) + '\\n');
   `;
   await write('scripts/check-web-release-headers.mjs', browserCheck);
   await write('scripts/probe-player-build.mjs', browserCheck);
-  git('add', '--', 'scripts', 'revision.mjs', 'vercel.json');
+  git('add', '--', 'scripts', 'revision.mjs', 'vercel.json', ...HOST_FILES);
   git('commit', '--quiet', '-m', 'Committed bundle fixture');
   return { root, write, git, commit: git('rev-parse', 'HEAD') };
 }
@@ -78,6 +90,8 @@ test('the primary checkout build lock rejects both clean routes before staging',
 test('clean build and candidate export the same HEAD, and only the candidate verifies and publishes', async t => {
   const { root, write, commit } = await tinyRepo(t);
   await write('revision.mjs', 'export const revision = "dirty working tree";');
+  await write('electron/main.cjs', 'throw new Error("dirty shell")');
+  await write('scripts/lib/saveFileHost.cjs', 'throw new Error("dirty store")');
   await write('vercel.json', '{"headers":["dirty"]}');
 
   const guard = await buildCommittedHead({ projectRoot: root });
@@ -100,6 +114,12 @@ test('clean build and candidate export the same HEAD, and only the candidate ver
   assert.equal(verified.sourceCommit, commit);
   assert.equal(verified.buildDigest, guard.digest);
   assert.equal(verified.vercelConfigDigest, receipt.vercelConfigDigest);
+  assert.equal(verified.hostRoot, join(candidate.target, 'host'));
+  assert.equal(verified.hostDigest, receipt.hostDigest);
+  assert.match(receipt.hostDigest, /^[a-f0-9]{64}$/);
+  const requireHost = createRequire(join(verified.hostRoot, 'server.js'));
+  assert.equal(requireHost('./scripts/lib/saveFileHost.cjs').SAVE_ROUTE, '/__spaceface_saves');
+  assert.equal(typeof requireHost('./scripts/lib/gameServer.cjs').createGameServer, 'function');
   assert.deepEqual(verified.rules, []);
   assert.deepEqual(receipt.checks.map(check => check.name), [
     'clean bundle', 'asset reachability', 'bundle reachability', 'production headers', 'player smoke', 'bundle digest',
@@ -112,6 +132,38 @@ test('clean build and candidate export the same HEAD, and only the candidate ver
   await writeFile(join(candidate.target, 'vercel.json'), '{"headers":[]}\n');
   await assert.rejects(readVerifiedCandidate(root, candidate.target), /Vercel policy changed/);
   assert.deepEqual(await readdir(join(root, 'build')), [basename(candidate.target)]);
+});
+
+test('Play and rollback bind the same host, reject tampering and never execute web-root siblings', async t => {
+  const { root, commit, write } = await tinyRepo(t);
+  await write('revision.mjs', 'export const revision = "dirty working tree";');
+  const candidate = await buildCommittedHead({ projectRoot: root, publish: true });
+  const selected = await selectDesktopRelease(commit, root);
+  const webRoot = join(candidate.target, 'web');
+  const hostRoot = join(candidate.target, 'host');
+  assert.equal(selected.hostRoot, hostRoot);
+  for (const argv of [[], ['--web-root', webRoot]]) {
+    const launch = await resolvePlayerLaunch({ root, argv });
+    assert.equal(launch.webRoot, webRoot);
+    assert.equal(launch.hostRoot, hostRoot);
+    assert.equal(launch.hostDigest, candidate.hostDigest);
+  }
+  await mkdir(join(root, 'other', 'web'), { recursive: true });
+  await mkdir(join(root, 'other', 'host'));
+  await writeFile(join(root, 'other', 'web', 'index.html'), 'custom');
+  assert.equal((await resolvePlayerLaunch({ root, argv: ['--web-root=other/web'] })).hostRoot, root);
+  const pin = join(root, 'build', 'player-release.json');
+  const original = await readFile(pin, 'utf8');
+  const entry = join(hostRoot, 'electron', 'main.cjs');
+  await writeFile(entry, 'throw new Error("untrusted")');
+  await assert.rejects(resolvePlayerLaunch({ root, argv: [] }), /host files or digest changed/);
+  const receipt = join(candidate.target, 'release.json');
+  const forged = { ...JSON.parse(await readFile(receipt, 'utf8')), hostDigest: (await digestTree(hostRoot)).digest };
+  await writeFile(receipt, JSON.stringify(forged));
+  await assert.rejects(resolvePlayerLaunch({ root, argv: [] }), /selection no longer matches/);
+  await assert.rejects(selectDesktopRelease(commit, root), /does not match commit/);
+  await assert.rejects(resolvePlayerLaunch({ root, argv: ['--web-root', webRoot] }), /does not match commit/);
+  assert.equal(await readFile(pin, 'utf8'), original);
 });
 
 test('the clean build rejects a committed import supplied only by the working tree', async t => {

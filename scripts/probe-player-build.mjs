@@ -38,6 +38,7 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2).map(arg => arg === '--flight-cadence' ? '--flight-cadence=20' : arg);
 const { values } = parseArgs({ args, options: {
   root: { type: 'string' },
+  'host-commit': { type: 'string' },
   port: { type: 'string' },
   label: { type: 'string' },
   'baseline-source': { type: 'string' },
@@ -1468,13 +1469,15 @@ async function dwellBefore(button, dwellMs, field, readyAt) {
   launchDwell[field] = Math.round(performance.now() - started);
 }
 
+let releaseHost;
 async function startBrowserServer() {
   const port = requestedPort ?? await findFreePort(8377);
   const url = `http://127.0.0.1:${port}/`;
   trace(`player server -> ${url} (root ${path.relative(ROOT, webRoot) || '.'})`);
   server = spawn(process.execPath, ['server.js', String(port)], {
-    cwd: ROOT,
+    cwd: releaseHost.hostRoot,
     env: { ...process.env, NODE_ENV: 'production', SPACEFACE_WEB_ROOT: webRoot,
+      SPACEFACE_PLAYER_HOST_DIGEST: releaseHost.hostDigest || '',
       ...(baselineSource ? { SPACEFACE_PROBE_SOURCE_OVERLAY: '1', SPACEFACE_BASELINE_SOURCE_MANIFEST: baselineSource } : {}),
       SPACEFACE_PLAYER_STORE_DIR: '', SPACEFACE_USER_CONTENT_DIR: '' },
     stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
@@ -1496,18 +1499,28 @@ async function startBrowserServer() {
 
 try {
   if (!existsSync(path.join(webRoot, 'index.html'))) throw new Error(`Missing index.html under ${webRoot}`);
+  if (values['host-commit']) {
+    const { stagedProbeHost } = await import('./lib/desktopReleaseHost.mjs');
+    releaseHost = await stagedProbeHost(ROOT, webRoot, values['host-commit']);
+  } else {
+    const { explicitReleasePair } = await import('./release-rollback.mjs');
+    releaseHost = await explicitReleasePair(ROOT, webRoot);
+  }
+  if (releaseHost.legacy) trace('Legacy web-only release. Using the checkout host for this check.');
   const pw = await loadPlaywright({ disposableScratch: true });
   let url;
   if (useElectron) {
     if (!pw._electron) throw new Error('This Playwright installation cannot drive Electron');
     electronLaunch = createIsolatedElectronLaunch({
-      root: ROOT,
+      root: releaseHost.hostRoot,
       taskId: `play-route-${label}`,
       port: requestedPort ?? 0,
       timeout: T(60000),
       baseEnv: {
         ...process.env,
         ...isolatedEvidencePlayerWebRootEnv(webRoot),
+        SPACEFACE_PLAYER_HOST_DIGEST: releaseHost.hostDigest || '',
+        ...(releaseHost.hostDigest && { SPACEFACE_BUILD_HASH: releaseHost.sourceCommit ?? values['host-commit'] }),
         NODE_ENV: 'production',
         SPACEFACE_BASELINE_SOURCE_MANIFEST: baselineSource ?? '',
         SPACEFACE_EVIDENCE_PLAYER_STORE: '',
@@ -1850,6 +1863,7 @@ function writeReport(ok) {
   const temporary = `${destination}.tmp`;
   writeFileSync(temporary, JSON.stringify({
     ok, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
+    hostDigest: releaseHost?.hostDigest,
     frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
     flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
       baselineEligible: matureSwarmCadence && !ablation && ok } : undefined,

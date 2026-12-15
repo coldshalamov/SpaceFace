@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 import { randomUUID } from 'node:crypto';
 import { readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertBundleBytes, candidatePreviewReceiptPath, promotablePreview, readVerifiedCandidate } from './deploy-web.mjs';
 import { acquireReleaseBuildLock, assertReleasePathSafe, renameReleasePathWithRetry } from './lib/releasePackaging.mjs';
+import { verifyReleaseHost } from './lib/desktopReleaseHost.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SELECTION_SCHEMA = 'spaceface.playerReleaseSelection.v1';
@@ -15,7 +16,25 @@ function selectionFile(root) {
   return join(root, 'build', 'player-release.json');
 }
 
-export async function readSelectedDesktopRelease(projectRoot) {
+function launchPair(root, candidate) {
+  const { webRoot, sourceCommit, hostRoot, hostDigest } = candidate;
+  return { webRoot, sourceCommit, hostRoot: hostRoot || root, hostDigest, legacy: !hostDigest };
+}
+
+// An arbitrary --web-root is data, never an executable directory. Only canonical
+// release candidates with their host checked against local Git may override cwd.
+export async function explicitReleasePair(projectRoot, webRoot) {
+  const root = resolve(projectRoot);
+  const folder = dirname(webRoot);
+  if (basename(webRoot) !== 'web' || dirname(folder) !== join(root, 'build') || !/^rc-[a-f0-9]{12}$/.test(basename(folder))) {
+    return { webRoot, hostRoot: root };
+  }
+  const candidate = await readVerifiedCandidate(root, folder);
+  if (candidate.hostDigest) await verifyReleaseHost(root, folder, { digest: candidate.hostDigest, commit: candidate.sourceCommit });
+  return launchPair(root, candidate);
+}
+
+export async function readSelectedDesktopPair(projectRoot) {
   const root = resolve(projectRoot);
   const file = selectionFile(root);
   await assertReleasePathSafe({ root, path: file, label: 'desktop release selection' });
@@ -27,10 +46,14 @@ export async function readSelectedDesktopRelease(projectRoot) {
   // Selection checked the full bundle. Read only the release identity at launch so startup does
   // not hash every model again. Candidate folders are immutable outputs of release:candidate.
   if (candidate.sourceCommit !== selected.sourceCommit || candidate.buildDigest !== selected.buildDigest
-    || candidate.vercelConfigDigest !== selected.vercelConfigDigest) {
+    || candidate.vercelConfigDigest !== selected.vercelConfigDigest || candidate.hostDigest !== selected.hostDigest) {
     throw new Error(`Desktop release selection no longer matches its verified candidate: ${file}`);
   }
-  return candidate.webRoot;
+  return launchPair(root, candidate);
+}
+
+export async function readSelectedDesktopRelease(projectRoot) {
+  return (await readSelectedDesktopPair(projectRoot)).webRoot;
 }
 
 async function webRollbackCommand(root, candidate) {
@@ -71,11 +94,14 @@ export async function selectDesktopRelease(revision, projectRoot = ROOT) {
     if (matches.length > 1) throw new Error(`More than one release candidate matches ${prefix}. Use a longer SHA.`);
     const candidate = await readVerifiedCandidate(root, join(buildRoot, matches[0].name));
     if (!candidate.sourceCommit.startsWith(prefix)) throw new Error(`No release candidate matches ${prefix}`);
+    if (candidate.hostDigest) await verifyReleaseHost(root, dirname(candidate.webRoot), {
+      digest: candidate.hostDigest, commit: candidate.sourceCommit,
+    });
     await assertBundleBytes(candidate.webRoot, candidate.buildDigest);
     const webCommand = await webRollbackCommand(root, candidate);
 
     const selected = { schema: SELECTION_SCHEMA, sourceCommit: candidate.sourceCommit,
-      buildDigest: candidate.buildDigest, vercelConfigDigest: candidate.vercelConfigDigest };
+      buildDigest: candidate.buildDigest, vercelConfigDigest: candidate.vercelConfigDigest, hostDigest: candidate.hostDigest };
     const file = selectionFile(root);
     await assertReleasePathSafe({ root, path: file, label: 'desktop release selection', allowMissing: true });
     const staged = `${file}.staging-${randomUUID()}`;
@@ -85,7 +111,7 @@ export async function selectDesktopRelease(revision, projectRoot = ROOT) {
     } finally {
       await rm(staged, { force: true });
     }
-    return { sourceCommit: selected.sourceCommit, webRoot: candidate.webRoot, webCommand };
+    return { ...launchPair(root, candidate), webCommand };
   } finally {
     await lock.release();
   }
@@ -96,6 +122,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (process.argv.length !== 3) throw new Error('usage: npm run release:rollback -- <sha>');
     const selected = await selectDesktopRelease(process.argv[2]);
     console.log(`[rollback] Next default desktop launch: ${selected.sourceCommit} (${selected.webRoot})`);
+    if (selected.legacy) console.warn('[rollback] Legacy web-only release. The checkout host may use a different save format.');
     if (selected.webCommand) console.log(selected.webCommand);
     else console.log('[rollback] No matching verified web preview recorded.');
   } catch (error) {

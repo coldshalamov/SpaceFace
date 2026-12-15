@@ -283,13 +283,24 @@ export async function ensurePlayerBundle({ log = console.log, dryBuild = false }
 }
 
 /** An explicit --web-root, or the desktop release selected by release rollback. */
-export async function resolvePlayerLaunchRoot({ root = ROOT, argv = process.argv } = {}) {
+export async function resolvePlayerLaunch({ root = ROOT, argv = process.argv } = {}) {
   const explicit = resolvePlayerWebRoot({ root, argv });
-  if (explicit || !lstatSync(path.join(root, 'build', 'player-release.json'), { throwIfNoEntry: false })) {
-    return explicit;
+  if (!explicit && !lstatSync(path.join(root, 'build', 'player-release.json'), { throwIfNoEntry: false })) {
+    return { webRoot: null, hostRoot: root };
   }
-  const { readSelectedDesktopRelease } = await import('./release-rollback.mjs');
-  return readSelectedDesktopRelease(root);
+  const { explicitReleasePair, readSelectedDesktopPair } = await import('./release-rollback.mjs');
+  return explicit ? explicitReleasePair(root, explicit) : readSelectedDesktopPair(root);
+}
+
+export async function resolvePlayerLaunchRoot(options) {
+  return (await resolvePlayerLaunch(options)).webRoot;
+}
+
+function hostEnvironment(pair) {
+  return {
+    SPACEFACE_PLAYER_HOST_DIGEST: pair?.hostDigest || '',
+    ...(pair?.hostDigest && { SPACEFACE_BUILD_HASH: pair.sourceCommit }),
+  };
 }
 
 // ── the shared browser route ─────────────────────────────────────────────────────────────────
@@ -320,6 +331,7 @@ function readProbeResponse(url, { maxBytes, prefixOnly = false, timeoutMs = 1500
           reachable: true,
           statusCode: res.statusCode,
           cookies: res.headers['set-cookie'],
+          hostDigest: res.headers['x-spaceface-host'],
           body: Buffer.concat(chunks, bytes).toString('utf8'),
         });
       });
@@ -353,13 +365,16 @@ export function readPlayerBundleDigest(webRoot) {
 }
 
 /** Ask a loopback origin whether it serves SpaceFace, and for the player build, the exact bytes. */
-export async function probeSpaceFace(url, expectedDigest = null) {
+export async function probeSpaceFace(url, expectedDigest = null, expectedHost = null) {
   const index = await readProbeResponse(url, { maxBytes: 16_384, prefixOnly: true });
   const ok = index.statusCode === 200 && /<title>SpaceFace<\/title>|id="gl-canvas"/.test(index.body ?? '');
   if (!expectedDigest || !index.reachable) {
     return { reachable: index.reachable, ok, incomplete: index.incomplete === true };
   }
   if (index.incomplete) return { reachable: true, ok: false, incomplete: true };
+  if (expectedHost && index.hostDigest !== expectedHost) {
+    throw new Error(`Existing server at ${url} did not confirm the selected desktop host. Close it before launching this build.`);
+  }
 
   // The development server can expose build/web's receipt while serving source HTML. Only the
   // packaged index carries this digest cookie, including when the server injects user content.
@@ -410,16 +425,17 @@ function withPlayerStore(env, storeDir) {
   return env;
 }
 
-function startBrowserServer({ build, webRoot, port, storeDir }) {
+function startBrowserServer({ build, webRoot, port, storeDir, pair }) {
   const env = withPlayerStore({
     ...process.env,
     ...playerWebRootEnv(build === 'player' ? webRoot : ''),
+    ...hostEnvironment(pair),
     NODE_ENV: build === 'player' ? 'production' : 'development',
   }, storeDir);
   const args = ['server.js', String(port)];
   if (!Object.hasOwn(env, 'SPACEFACE_PLAYER_STORE_DIR')) args.push('--player-saves');
   return spawn(process.execPath, args, {
-    cwd: ROOT,
+    cwd: pair?.hostRoot ?? ROOT,
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
     env,
@@ -429,12 +445,12 @@ function startBrowserServer({ build, webRoot, port, storeDir }) {
 // 'ready' — our child is alive and the port serves SpaceFace. 'taken-over' — our child lost the
 // bind race but a second launcher's server came up on the port, which is just as good for the
 // player. Anything else is a launch failure with the child's captured output as the cause.
-async function waitForSpaceFace(url, child, outputForError, { expectedDigest = null } = {}) {
+async function waitForSpaceFace(url, child, outputForError, { expectedDigest = null, pair } = {}) {
   const started = Date.now();
   let childDiedAt = null;
   while (Date.now() - started < START_TIMEOUT_MS) {
     if (child.exitCode != null && childDiedAt === null) childDiedAt = Date.now();
-    const probe = await probeSpaceFace(url, expectedDigest).catch((error) => ({ reachable: true, ok: false, error }));
+    const probe = await probeSpaceFace(url, expectedDigest, pair?.hostDigest).catch((error) => ({ reachable: true, ok: false, error }));
     if (probe.ok) {
       if (child.exitCode != null) return 'taken-over';
       // A still-unbound child can die on EADDRINUSE a beat after the winner's port answered.
@@ -449,7 +465,7 @@ async function waitForSpaceFace(url, child, outputForError, { expectedDigest = n
     await sleep(250);
   }
   // One last look: a server that was merely slow beats a timeout report.
-  const probe = await probeSpaceFace(url, expectedDigest).catch(() => ({ ok: false }));
+  const probe = await probeSpaceFace(url, expectedDigest, pair?.hostDigest).catch(() => ({ ok: false }));
   if (probe.ok) return 'taken-over';
   throw new Error(`Timed out waiting for SpaceFace at ${url}.\n${outputForError()}`);
 }
@@ -512,13 +528,13 @@ function readReceipts(receiptPath) {
   catch { return { receipts: [], malformedLineCount: 0 }; }
 }
 
-async function launchDesktop({ build, webRoot = null, expectedDigest = null, log = console.log, errorLog = console.error }) {
+async function launchDesktop({ build, webRoot = null, expectedDigest = null, pair, log = console.log, errorLog = console.error }) {
   if (build === 'player' && expectedDigest) {
     // If an old player server is already up for different bytes, say so before spawning Electron.
-    await probeSpaceFace(`http://127.0.0.1:${PLAYER_PORT}/`, expectedDigest);
+    await probeSpaceFace(`http://127.0.0.1:${PLAYER_PORT}/`, expectedDigest, pair?.hostDigest);
   }
-  refreshElectronPackage();
-  const electronRuntime = provisionElectronRuntime({ root: ROOT });
+  if (!pair?.hostDigest) refreshElectronPackage();
+  const electronRuntime = provisionElectronRuntime({ root: pair?.hostRoot ?? ROOT });
   if (!electronRuntime) throw new Error('Electron is not installed (run npm install once).');
 
   const launchRoot = path.join(os.tmpdir(), 'spaceface-launcher');
@@ -529,6 +545,7 @@ async function launchDesktop({ build, webRoot = null, expectedDigest = null, log
   const logFd = openSync(logPath, 'a');
   const env = desktopEnvironment({
     build,
+    baseEnv: { ...process.env, ...hostEnvironment(pair) },
     webRoot,
     launchReceipt: receiptPath,
     launchLog: logPath,
@@ -540,7 +557,7 @@ async function launchDesktop({ build, webRoot = null, expectedDigest = null, log
   let exitSignal = null;
   try {
     child = spawn(electronRuntime.runtimePath, ['.'], {
-      cwd: ROOT,
+      cwd: pair?.hostRoot ?? ROOT,
       detached: true,
       windowsHide: false,
       stdio: ['ignore', logFd, logFd],
@@ -582,7 +599,9 @@ async function launchDesktop({ build, webRoot = null, expectedDigest = null, log
   if (result.pass && result.code === 'existing-instance') {
     let healthy = false;
     for (let attempt = 0; attempt < 3 && !healthy; attempt += 1) {
-      healthy = await probeSpaceFacePort(result.port || PLAYER_PORT);
+      healthy = pair?.hostDigest
+        ? (await probeSpaceFace(playerServerUrl(result.port || PLAYER_PORT), expectedDigest, pair.hostDigest)).ok
+        : await probeSpaceFacePort(result.port || PLAYER_PORT);
       if (!healthy) await sleep(1500);
     }
     if (!healthy) {
@@ -635,11 +654,11 @@ function openUrl(url) {
   if (child) { child.on('error', () => {}); child.unref(); }
 }
 
-async function launchBrowser({ build, webRoot = null, expectedDigest = null, port, noOpen = false, log = console.log, errorLog = console.error, storeDir = resolvePlayerSaveDir(process.env) }) {
+async function launchBrowser({ build, webRoot = null, expectedDigest = null, pair, port, noOpen = false, log = console.log, errorLog = console.error, storeDir = resolvePlayerSaveDir(process.env) }) {
   const url = playerServerUrl(port);
   let existing;
   try {
-    existing = await probeSpaceFace(url, expectedDigest);
+    existing = await probeSpaceFace(url, expectedDigest, pair?.hostDigest);
   } catch (error) {
     errorLog(error.message);
     return 1;
@@ -666,7 +685,7 @@ async function launchBrowser({ build, webRoot = null, expectedDigest = null, por
   }
 
   log(`Starting the SpaceFace server on ${url}`);
-  const child = startBrowserServer({ build, webRoot, port, storeDir });
+  const child = startBrowserServer({ build, webRoot, port, storeDir, pair });
   const outputForError = captureChildOutput(child);
   let serverReady = false;
   let killOnSignal = true;
@@ -684,7 +703,7 @@ async function launchBrowser({ build, webRoot = null, expectedDigest = null, por
     // reuses the winner). Only a server that already owned the route handles its own exit.
     if (!serverReady) return;
     killOnSignal = false;
-    void probeSpaceFace(url, expectedDigest).then((probe) => {
+    void probeSpaceFace(url, expectedDigest, pair?.hostDigest).then((probe) => {
       if (probe.ok) {
         log(`SpaceFace is already running -> ${url}`);
         process.exit(0);
@@ -695,7 +714,7 @@ async function launchBrowser({ build, webRoot = null, expectedDigest = null, por
 
   let start;
   try {
-    start = await waitForSpaceFace(url, child, outputForError, { expectedDigest });
+    start = await waitForSpaceFace(url, child, outputForError, { expectedDigest, pair });
   } catch (error) {
     killOnSignal = false;
     try { child.kill(); } catch { /* our own child */ }
@@ -748,16 +767,17 @@ async function waitForTitle(page, log) {
   return title;
 }
 
-async function smokeDesktop({ build, webRoot, shot, log }) {
-  refreshElectronPackage();
-  provisionElectronRuntime({ root: ROOT });
+async function smokeDesktop({ build, webRoot, shot, log, pair }) {
+  if (!pair?.hostDigest) refreshElectronPackage();
+  provisionElectronRuntime({ root: pair?.hostRoot ?? ROOT });
   const { _electron: electron } = await loadPlaywright();
   const isolated = createIsolatedElectronLaunch({
-    root: ROOT,
+    root: pair?.hostRoot ?? ROOT,
     taskId: `launch-smoke-${build}`,
     timeout: SMOKE_TITLE_TIMEOUT_MS,
     baseEnv: {
       ...process.env,
+      ...hostEnvironment(pair),
       ...(build === 'player'
         ? isolatedEvidencePlayerWebRootEnv(webRoot)
         : { SPACEFACE_WEB_ROOT: '', SPACEFACE_EVIDENCE_PLAYER_WEB_ROOT: '' }),
@@ -780,16 +800,16 @@ async function smokeDesktop({ build, webRoot, shot, log }) {
   }
 }
 
-async function smokeBrowser({ build, webRoot, shot, port, log }) {
+async function smokeBrowser({ build, webRoot, shot, port, log, pair }) {
   const chosenPort = port ?? await freePort();
   const url = playerServerUrl(chosenPort);
   const storeDir = mkdtempSync(path.join(os.tmpdir(), 'spaceface-launch-smoke-'));
-  const child = startBrowserServer({ build, webRoot, port: chosenPort, storeDir });
+  const child = startBrowserServer({ build, webRoot, port: chosenPort, storeDir, pair });
   const outputForError = captureChildOutput(child);
   let browser = null;
   try {
     const start = await waitForSpaceFace(url, child, outputForError, {
-      expectedDigest: build === 'player' ? readPlayerBundleDigest(webRoot) : null,
+      expectedDigest: build === 'player' ? readPlayerBundleDigest(webRoot) : null, pair,
     });
     if (start !== 'ready') throw new Error(`SpaceFace smoke server was not ready: ${start}`);
     const { chromium } = await loadPlaywright();
@@ -806,12 +826,12 @@ async function smokeBrowser({ build, webRoot, shot, port, log }) {
   }
 }
 
-export async function runSmoke({ build, shell, webRoot, port, log = console.log }) {
+export async function runSmoke({ build, shell, webRoot, port, log = console.log, pair }) {
   mkdirSync(SHOT_DIR, { recursive: true });
   const shot = path.join(SHOT_DIR, `${build}-${shell}.png`);
   log(`Smoke: ${build} ${shell} -> ${path.relative(ROOT, shot)}`);
-  if (shell === 'desktop') await smokeDesktop({ build, webRoot, shot, log });
-  else await smokeBrowser({ build, webRoot, shot, port, log });
+  if (shell === 'desktop') await smokeDesktop({ build, webRoot, shot, log, pair });
+  else await smokeBrowser({ build, webRoot, shot, port, log, pair });
   log(`SMOKE PASS ${build} ${shell}: the title is up, ${path.relative(ROOT, shot)}`);
   return shot;
 }
@@ -823,8 +843,11 @@ export async function launch(options, { log = console.log, errorLog = console.er
 
   let webRoot = null;
   let expectedDigest = null;
+  let pair;
   if (opts.build === 'player') {
-    const frozen = await resolvePlayerLaunchRoot({ root: ROOT, argv: opts.argv });
+    pair = await resolvePlayerLaunch({ root: ROOT, argv: opts.argv });
+    const frozen = pair.webRoot;
+    if (pair.legacy) log('Legacy web-only release. Using the checkout host. Saves from another version may be unavailable.');
     if (frozen) {
       webRoot = frozen;
       log(`Serving the build at ${describePlayerWebRoot(webRoot, ROOT)}`);
@@ -835,15 +858,15 @@ export async function launch(options, { log = console.log, errorLog = console.er
   }
 
   if (opts.smoke) {
-    await runSmoke({ build: opts.build, shell: opts.shell, webRoot, port: opts.port, log });
+    await runSmoke({ build: opts.build, shell: opts.shell, webRoot, port: opts.port, log, pair });
     return 0;
   }
   if (opts.shell === 'desktop') {
-    return launchDesktop({ build: opts.build, webRoot, expectedDigest, log, errorLog });
+    return launchDesktop({ build: opts.build, webRoot, expectedDigest, log, errorLog, pair });
   }
   const port = opts.port ?? (opts.build === 'player' ? PLAYER_PORT : DEV_PORT);
   return launchBrowser({
-    build: opts.build, webRoot, expectedDigest, port, noOpen: opts.noOpen, log, errorLog,
+    build: opts.build, webRoot, expectedDigest, port, noOpen: opts.noOpen, log, errorLog, pair,
   });
 }
 

@@ -893,6 +893,8 @@ function createGameServer(opts) {
     const headers = {
       'Set-Cookie': `${APP_SOURCE_BUILD_COOKIE}=${appSourceBuildDigest}; Max-Age=31536000; Path=/; SameSite=Strict`,
     };
+    const host = process.env.SPACEFACE_PLAYER_HOST_DIGEST;
+    if (/^[a-f0-9]{64}$/.test(host)) headers['X-SpaceFace-Host'] = host;
     // A cookie naming a DIFFERENT build means this client's HTTP cache may still hold the
     // previous build's pinned module bytes. A first launch (no cookie) has nothing stale to
     // clear — emitting Clear-Site-Data there would only evict useful early entries.

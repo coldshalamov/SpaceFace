@@ -148,7 +148,15 @@ export async function readVerifiedCandidate(projectRoot, folder) {
   const { config, rules } = loadVercelConfig(root);
   if (createHash('sha256').update(policy).digest('hex') !== vercelConfigDigest
     || !isDeepStrictEqual(config, JSON.parse(policy))) throw new Error(`Candidate Vercel policy changed: ${root}`);
-  return { webRoot, sourceCommit, buildDigest, vercelConfigDigest, rules };
+  let host;
+  if (Object.hasOwn(receipt, 'hostDigest')) {
+    if (typeof receipt.hostDigest !== 'string' || !SHA256.test(receipt.hostDigest)) throw new Error('Invalid desktop host digest');
+    const { verifyReleaseHost } = await import('./lib/desktopReleaseHost.mjs');
+    host = await verifyReleaseHost(projectRoot, root, { digest: receipt.hostDigest });
+  } else if (existsSync(join(root, 'host'))) {
+    throw new Error('Candidate desktop host has no digest');
+  }
+  return { webRoot, sourceCommit, buildDigest, vercelConfigDigest, rules, ...host };
 }
 
 export async function readPromotionPreview(projectRoot = ROOT) {
@@ -181,6 +189,7 @@ export function webReleaseVerificationSteps({
   webRoot = join(sourceRoot, 'build', 'web'),
   includeSmoke = true,
   label = null,
+  hostCommit = null,
 } = {}) {
   const step = (name, cwd, file, args = []) => ({ name, cwd, argv: [join(cwd, 'scripts', file), ...args] });
   const checks = [
@@ -195,6 +204,7 @@ export function webReleaseVerificationSteps({
     selectedBundle ? [`--root=${webRoot}`, `--config-root=${sourceRoot}`] : []));
   const playerArgs = selectedBundle ? [`--root=${webRoot}`] : [];
   if (label) playerArgs.push(`--label=${label}`);
+  if (hostCommit) playerArgs.push(`--host-commit=${hostCommit}`);
   checks.push(step('player smoke', projectRoot, 'probe-player-build.mjs', playerArgs));
   return checks;
 }
