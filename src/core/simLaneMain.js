@@ -1095,7 +1095,13 @@ function buildLane({
       const frame = getWorldFrame();
       const moment = frame.bracket.b != null && frame.lifecycleGeneration === lifecycleGeneration
         ? frame.gameT : combatDrawObservation.simTime;
-      if (combatFrameView.presentOnClock(moment) && requiredOutcomes
+      const projected = combatFrameView.presentOnClock(moment);
+      // The submitted Line mark becomes the next press's target. Move it with
+      // the drawn actors, even on a frame without a new worker publication.
+      const mark = projected ? combatFrameView.acquisition : null;
+      const source = mark && (combatActorView.byId.get(mark.sourceId) ?? state.entities.get(mark.sourceId));
+      state.masslineAcquisition = source && source.occupantGeneration === mark.sourceGeneration ? mark : null;
+      if (projected && requiredOutcomes
           && state.render?.contextRecovery?.pending !== true
           && requiredOutcomes.cover(outcomeCoverageWithPresentedClock(combatDrawObservation))) {
         acknowledgeRequiredOutcomes();
@@ -1166,7 +1172,6 @@ function buildLane({
     }
     if (acceptedCombatDraw) {
       combatActorProjectionPending = true;
-      state.masslineAcquisition = combatFrameView.acquisition;
       combatDrawObservation = combatFrameView.observation;
       if (!rosterFromTable) matchContinuePicture();
       const restore = currentContinue();

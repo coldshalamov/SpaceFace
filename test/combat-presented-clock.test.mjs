@@ -6,6 +6,7 @@ import {
   createCombatDrawPacketWriter,
 } from '../src/runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
+import { createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
 import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 import { createRepresentativeCombatActorWriter, createRepresentativeCombatActorView,
   REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
@@ -135,4 +136,68 @@ test('when the surface stops supplying a clock the view carries on from its own 
   commit(21);
   view.present(wall += 16, 1, true);
   assert.ok(x(25) > before, 'bolts keep moving');
+});
+
+test('acquisition follows the presented clock across later receipts until their sample is visible', () => {
+  const candidate = (targetId, occupantGeneration, targetLabel) => ({
+    targetId, occupantGeneration, targetType: 'asteroid', targetLabel,
+    context: 'precision-pick', hostileContext: false, intentLabel: 'PICK',
+    confidence: 0.82, score: 0.9, rating: 'clear', status: 'ready', reason: null,
+    reasons: { context: 'pick', range: 0.9 },
+  });
+  const receipt = (id, tick, target) => ({
+    schemaVersion: 1, id, publishedTick: tick, publishedAt: tick / 60, validUntil: 40 / 60,
+    selected: candidate(target.id, target.occupantGeneration, target.label),
+    alternatives: [], intent: null, reason: null,
+  });
+  const a = { id: 45, occupantGeneration: 806, label: 'Anchor A' };
+  const b = { id: 47, occupantGeneration: 910, label: 'Anchor B' };
+  const state = {
+    playerId: 2, tick: 0, simTime: 0, masslineAcquisition: null,
+    entities: new Map([
+      [2, { id: 2, alive: true, occupantGeneration: 500 }],
+      [a.id, { id: a.id, alive: true, occupantGeneration: a.occupantGeneration }],
+      [b.id, { id: b.id, alive: true, occupantGeneration: b.occupantGeneration }],
+    ]),
+  };
+  const writer = createCombatDrawPacketWriter(null, { capacity: 1, attachmentCapacity: 0, cueCapacity: 0 });
+  const fillAcquisition = createCombatLineAcquisitionWriter();
+  const view = createCommittedCombatFrameView();
+  const reader = view.createReader(() => 9, () => 0);
+  const commit = (tick, nextReceipt) => {
+    state.tick = tick;
+    state.simTime = tick / 60;
+    state.masslineAcquisition = nextReceipt;
+    assert.ok(writer.write({
+      schema: COMBAT_DRAW_PACKET_SCHEMA, epoch: 1, contentVersion: 1,
+      scope: REPRESENTATIVE_COMBAT_SCOPE, admissionGeneration: 9, lifecycleGeneration: 0,
+      adventureSceneRevision: 0,
+      coverageTick: tick, gameplayCommit: tick, physicsCommit: tick, simTime: state.simTime,
+      timeOrigin: 1, monotonicMs: 1,
+      resolvedInputSequence: tick, outcomeSequence: tick, playerId: state.playerId,
+    }, columns => ({ rowCount: 0, ...fillAcquisition(state, columns) })));
+    assert.ok(writer.returnCredit(reader.acceptTransfer(writer.takeTransfer())));
+    const accepted = reader.read();
+    assert.equal(view.applyAccepted(accepted, 9), true);
+  };
+  commit(10, receipt('acq-a', 10, a));
+  assert.equal(view.presentOnClock(10 / 60), true);
+  const held = view.acquisition;
+  assert.equal(held.selected.targetId, 45);
+  assert.equal(held.selected.occupantGeneration, 806);
+  commit(20, receipt('acq-b', 20, b));
+  assert.equal(view.acquisition.selected.targetId, 45, 'newer receipt holds until its presented time');
+  assert.equal(view.acquisition.selected.occupantGeneration, 806);
+  assert.equal(view.presentOnClock(15 / 60), true);
+  assert.equal(view.acquisition.selected.targetId, 45);
+  assert.equal(view.acquisition.selected.occupantGeneration, 806);
+  assert.equal(view.presentOnClock(20 / 60), true);
+  assert.equal(view.acquisition.selected.targetId, 47);
+  assert.equal(view.acquisition.selected.occupantGeneration, 910);
+  commit(30, null);
+  assert.equal(view.acquisition.selected.targetId, 47, 'empty sample waits for its presented time');
+  assert.equal(view.presentOnClock(25 / 60), true);
+  assert.equal(view.acquisition.selected.targetId, 47);
+  assert.equal(view.presentOnClock(30 / 60), true);
+  assert.equal(view.acquisition, null);
 });

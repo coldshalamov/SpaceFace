@@ -301,10 +301,16 @@ export function createCombatLineAcquisitionWriter() {
   };
 }
 
-/** Decode at most once per receipt revision and expire using the committed simulation clock. */
+/** Decode once per revision. Keep changes, including clears, until the picture reaches them. */
 export function createCombatLineAcquisitionView() {
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  const marks = new Array(32).fill(null);
+  const starts = new Float64Array(marks.length);
+  let count = 0;
+  let next = 0;
   let admission = null;
+  let lifecycle = null;
+  let playerId = 0;
   let epoch = 0;
   let sequence = 0;
   let revision = 0;
@@ -313,8 +319,32 @@ export function createCombatLineAcquisitionView() {
 
   function clear() {
     admission = null;
+    lifecycle = null;
+    playerId = count = next = 0;
+    marks.fill(null);
     epoch = sequence = revision = 0;
     decoded = current = null;
+  }
+
+  function remember(simTime, mark) {
+    if (mark !== current) {
+      starts[next] = simTime;
+      marks[next] = mark;
+      next = (next + 1) % marks.length;
+      if (count < marks.length) count++;
+      current = mark;
+    }
+    return current;
+  }
+
+  function at(simTime) {
+    for (let i = 1; i <= count; i++) {
+      const index = (next + marks.length - i) % marks.length;
+      if (starts[index] > simTime) continue;
+      const mark = marks[index];
+      return mark && simTime <= mark.validUntil ? mark : null;
+    }
+    return null;
   }
 
   function apply(frame, expectedAdmissionGeneration) {
@@ -324,17 +354,19 @@ export function createCombatLineAcquisitionView() {
     }
     if (!frame || frame.admissionGeneration !== admission || frame.epoch < epoch
       || (frame.epoch === epoch && frame.sequence <= sequence)) return current;
-    if (frame.epoch !== epoch) {
-      revision = 0;
-      decoded = null;
+    if (frame.epoch !== epoch || frame.lifecycleGeneration !== lifecycle || frame.playerId !== playerId) {
+      clear();
+      admission = expectedAdmissionGeneration;
+      lifecycle = frame.lifecycleGeneration;
+      playerId = frame.playerId;
     }
     epoch = frame.epoch;
     sequence = frame.sequence;
     if (!frame.acquisitionBytes || !positiveId(frame.acquisitionRevision)
       || !positiveId(frame.playerId) || !positiveId(frame.acquisitionSourceGeneration)) {
-      current = decoded = null;
+      decoded = null;
       revision = 0;
-      return current;
+      return remember(frame.simTime, null);
     }
     if (revision !== frame.acquisitionRevision || (decoded
       && (decoded.sourceId !== frame.playerId || decoded.sourceGeneration !== frame.acquisitionSourceGeneration))) {
@@ -348,9 +380,8 @@ export function createCombatLineAcquisitionView() {
         };
       } catch { /* Invalid auxiliary bytes never reject the complete actor sample. */ }
     }
-    current = decoded && acquisitionCovers(decoded, frame.coverageTick, frame.simTime) ? decoded : null;
-    return current;
+    return remember(frame.simTime, decoded && acquisitionCovers(decoded, frame.coverageTick, frame.simTime) ? decoded : null);
   }
 
-  return { apply, clear };
+  return { apply, at, clear };
 }

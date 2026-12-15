@@ -89,7 +89,6 @@ export function createCommittedCombatFrameView() {
   const acquisition = createCombatLineAcquisitionView();
   const observation = {};
   let shown = false;
-  let shownAcquisition = null;
   let previousWallMs = 0;
   let previousSimTime = 0;
   let sourceWallMs = 0;
@@ -208,7 +207,7 @@ export function createCommittedCombatFrameView() {
       line.apply(frame);
     }
     projectileProjectionPending = false;
-    shownAcquisition = acquisition.apply(frame, admissionGeneration);
+    acquisition.apply(frame, admissionGeneration);
     if (shown && (frame.epoch !== observation.epoch || frame.lifecycleGeneration !== observation.lifecycleGeneration)) {
       resetSampleClock();
     }
@@ -242,7 +241,7 @@ export function createCommittedCombatFrameView() {
     /** Attach (true) or detach the render-table feeder; the packet then stops feeding bolts, beams and the rope. */
     setTableFed(value) { tableFed = value === true; },
     get observation() { return shown ? observation : null; },
-    get acquisition() { return shownAcquisition; },
+    get acquisition() { return shown ? acquisition.at(presentedSimTime) : null; },
     get presentedTimeS() { return shown ? presentedSimTime : NaN; },
     /** True while the drawing surface's clock (the snapshot fence) is timing this view. */
     get onDrawnClock() { return drawnClock; },
@@ -353,7 +352,6 @@ export function createCommittedCombatFrameView() {
       acquisition.clear();
       resetSampleClock();
       shown = false;
-      shownAcquisition = null;
       acceptedPlayerRecipe = null;
     },
   };
