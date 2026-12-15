@@ -6155,27 +6155,21 @@ export const economy = {
     if (split.conditions) data.stationConditions = split.conditions;
     // R480 market play: only live contracts, live cold chains, live auditor leads, and the chute
     // receipts a berth still remembers. An untouched run writes no key at all.
-    const play = econ;
     const playData = {};
-    if (play.convoyShares?.open?.length || play.convoyShares?.settled?.length) {
-      playData.convoyShares = {
-        seq: play.convoyShares.seq,
-        open: cloneSaveTree(play.convoyShares.open || []),
-        settled: cloneSaveTree(play.convoyShares.settled || []),
+    for (const key of ['convoyShares', 'forwardSlips']) {
+      const book = econ[key];
+      if (!book?.open?.length && !book?.settled?.length) continue;
+      playData[key] = {
+        seq: book.seq,
+        open: cloneSaveTree(book.open || []),
+        settled: cloneSaveTree(book.settled || []),
       };
     }
-    if (play.forwardSlips?.open?.length || play.forwardSlips?.settled?.length) {
-      playData.forwardSlips = {
-        seq: play.forwardSlips.seq,
-        open: cloneSaveTree(play.forwardSlips.open || []),
-        settled: cloneSaveTree(play.forwardSlips.settled || []),
-      };
+    if (econ.coldChain && Object.keys(econ.coldChain).length) playData.coldChain = cloneSaveTree(econ.coldChain);
+    if (econ.auditorPenn?.byStation && Object.keys(econ.auditorPenn.byStation).length) {
+      playData.auditorPenn = { byStation: cloneSaveTree(econ.auditorPenn.byStation) };
     }
-    if (play.coldChain && Object.keys(play.coldChain).length) playData.coldChain = cloneSaveTree(play.coldChain);
-    if (play.auditorPenn?.byStation && Object.keys(play.auditorPenn.byStation).length) {
-      playData.auditorPenn = { byStation: cloneSaveTree(play.auditorPenn.byStation) };
-    }
-    if (play.podIntakeReceipts?.length) playData.podIntakeReceipts = cloneSaveTree(play.podIntakeReceipts);
+    if (econ.podIntakeReceipts?.length) playData.podIntakeReceipts = cloneSaveTree(econ.podIntakeReceipts);
     if (Object.keys(playData).length) data.marketPlay = playData;
     return data;
   },
