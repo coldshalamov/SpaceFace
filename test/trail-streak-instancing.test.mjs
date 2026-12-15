@@ -7,8 +7,8 @@ const surfaces = await import('../src/render/engineTrailSurfaces.js');
 const {
   vfx,
   createVfxPrecompileSalvo,
-  runProjectileTrailEmissionSelfCheck,
 } = await import('../src/render/vfx.js');
+const { runProjectileTrailEmissionSelfCheck } = await import('./support/projectileTrailHarness.mjs');
 
 {
   const linkedTrailProgram = { id: 'trail' };

@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx } from '../src/render/vfx.js';
 import { FLEET_MAX_SHIPS } from '../src/render/thruster/systems/familyFleet.js';
+import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTrailHarness.mjs';
+
+// Explicit call (FND-FX-1): vfx.js import no longer runs the projectile-trail evidence.
+runProjectileTrailGateEvidenceSync();
 
 function makeBus() {
   const listeners = new Map();

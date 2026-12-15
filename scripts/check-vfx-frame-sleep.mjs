@@ -39,6 +39,10 @@ import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { makeEntity } from '../src/core/entity.js';
 import { hasActiveSpatialHash } from '../src/core/spatialQuery.js';
+import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTrailHarness.mjs';
+
+// Explicit call (FND-FX-1): vfx.js import no longer runs the projectile-trail evidence.
+runProjectileTrailGateEvidenceSync();
 
 // VFX owns 2.5 ms of the 16.7 ms frame (design/PERF_BUDGET.md:48). An idle frame gets a tenth of
 // that: enough headroom for a persistent glow or a nozzle idle, nowhere near enough to hide a
