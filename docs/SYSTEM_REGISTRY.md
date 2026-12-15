@@ -254,7 +254,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `worldClock` | `systems/worldClock.js` | 8 | 0 | `audio:cue`×1, `calendar:festival`×1, `calendar:marketDay`×1 |
 | `worldPressure` | `systems/worldPressure.js` | 13 | 0 | `comms:log`×2, `sectorsim:impulse`×2, `news:publish`×1 |
 | `lineProgression` | `systems/lineProgression.js` | 2 | 4 | `line:classChanged`×1, `line:recordStamped`×1 |
-| `save` | `save/saveSystem.js` | 48 | 30 | `save:error`×24, `mode:changed`×4, `save:deleted`×2 |
+| `save` | `save/saveSystem.js` | 48 | 29 | `save:error`×24, `mode:changed`×4, `save:deleted`×2 |
 
 ## Render-phase order (every animation frame)
 

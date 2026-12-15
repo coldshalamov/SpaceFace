@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8060 routing sites.
+> 2250 events · 8059 routing sites.
 
 ## By event (alphabetical)
 
@@ -1290,7 +1290,7 @@
 | `physics:contactsCompleted` | — | `systems/collisionConsequences.js`, `systems/survivalArena.js` |
 | `physics:floorLanding` | `core/physics.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/survivalArena.js` |
 | `physics:impact` | `core/physics.js` ×2 | `audio/audioSystem.js`, `combat/kernel.js`, `features/breakwaterSpur/runtime.js`, `features/industrialDisasters/physicalSite.js`, `features/rigWorkshop/cargoImpact.js`, `missions/racingOpponents.js`, `render/asteroidMotionPresentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/aftermathWrecks.js`, `systems/asteroidSites.js`, `systems/collisionConsequences.js`, `systems/encounterDirector.js`, `systems/environmentMaterials.js`, `systems/environmentalMachinery.js`, `systems/fields.js`, `systems/flightV3.js`, `systems/fragileCargo.js`, `systems/gamepad.js`, `systems/heistFacilities.js`, `systems/impulseCharges.js`, `systems/lootShards.js`, `systems/masslineImpactDamage.js`, `systems/missions.js`, `systems/npcJobsRuntime.js`, `systems/plants/busDoesntMove.js`, `systems/plants/doorstop.js`, `systems/plants/ducklings.js`, `systems/plants/oneYank.js`, `systems/plants/otherSide.js`, `systems/plants/snaggedPod.js`, `systems/plants/sweepingLine.js`, `systems/reactiveMatter.js`, `systems/roadRage.js` ×2, `systems/runSession.js`, `systems/ships.js`, `systems/survivalArena.js`, `systems/survivalResults.js`, `systems/swarmArena.js`, `systems/swarmDrops.js`, `systems/volatileExposure.js`, `testing/motionScenarios.js` |
-| `pickup:collected` | `core/physics.js`, `systems/combat.js`, `systems/mining.js` ×2, `systems/uniqueWrecks.js` | `audio/audioSystem.js`, `render/vfx.js`, `save/saveSystem.js`, `systems/economy.js`, `systems/encounterDirector.js`, `systems/faction_meridian.js`, `systems/lawSecurity.js`, `systems/mining.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/plants/busDoesntMove.js`, `systems/plants/litter.js`, `systems/plants/snaggedPod.js`, `systems/presentationOrchestrator.js`, `systems/scramblePlant.js`, `systems/swarmDrops.js`, `systems/swarmEvents.js`, `systems/swarmFloor.js`, `systems/swarmSupply.js`, `systems/tetherGameplay.js`, `systems/traffic.js` ×6, `systems/world.js` ×5 |
+| `pickup:collected` | `core/physics.js`, `systems/combat.js`, `systems/mining.js` ×2, `systems/uniqueWrecks.js` | `audio/audioSystem.js`, `render/vfx.js`, `systems/economy.js`, `systems/encounterDirector.js`, `systems/faction_meridian.js`, `systems/lawSecurity.js`, `systems/mining.js`, `systems/missions.js`, `systems/onboarding.js`, `systems/plants/busDoesntMove.js`, `systems/plants/litter.js`, `systems/plants/snaggedPod.js`, `systems/presentationOrchestrator.js`, `systems/scramblePlant.js`, `systems/swarmDrops.js`, `systems/swarmEvents.js`, `systems/swarmFloor.js`, `systems/swarmSupply.js`, `systems/tetherGameplay.js`, `systems/traffic.js` ×6, `systems/world.js` ×5 |
 | `pilot:comboDetonated` | `systems/fields.js` | — |
 | `pilot:levelUp` | — | `render/vfx.js` |
 | `pilot:nodeRequested` | — | `systems/runSession.js` |
