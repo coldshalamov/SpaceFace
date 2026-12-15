@@ -3630,11 +3630,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // shutdown IS the unload edge. The synchronous exit save stages its write into
     // pendingStorageOps, which the 'bye' reply's drainStorageOps() carries to durable storage.
     try {
-      const s = registry.get('save');
+      const s = host.registry?.get('save');
       if (!host.authorityFault && s && typeof s.requestExitAutosave === 'function' && s._suppressUnloadExitSave !== true) {
         s.requestExitAutosave();
       }
-    } catch (_) { /* a failed final save must not block the exit */ }
+    } catch (error) {
+      console.error('[SpaceFace] worker exit save failed', error);
+    }
     host.saveClient?.close();
     try {
       if (host.runtime && typeof host.runtime.dispose === 'function') host.runtime.dispose();
