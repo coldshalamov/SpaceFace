@@ -34,6 +34,12 @@ function writeRecord(path, record) {
   renameSync(temp, path);
 }
 
+function writeAtomicFile(path, content) {
+  const temp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temp, content);
+  renameSync(temp, path);
+}
+
 function readRecord(path) {
   const { checksum, ...record } = json(path);
   if (checksum !== sha(JSON.stringify(record))) throw new Error(`Invalid gate receipt: ${path}`);
@@ -297,7 +303,7 @@ export function stageLimitMs(name) {
 }
 
 export async function checkCandidate(context) {
-  const { cleanRoot, commit, root, depth, out, progress, until } = context;
+  const { cleanRoot, commit, root, depth, runDir, progress, until } = context;
   const { runStep } = await import('../release-candidate.mjs');
   // npm and test-kit can pass loader hooks and a project directory down to children.
   // The export resolves installed packages upwards, without a checkout source overlay.
@@ -309,7 +315,7 @@ export async function checkCandidate(context) {
   for (const [name, stage] of selected) {
     const { start, deadline } = progress.begin(name, stage.ms);
     context.deadline = deadline;
-    const logPath = join(out, `gate-${name}.log`);
+    const logPath = join(runDir, `${name}.log`);
     const fd = openSync(logPath, 'w');
     context.log = bytes => writeSync(fd, bytes);
     context.run = ({ name: label = name, command = process.execPath, args, env: childEnv = env }) =>
@@ -342,14 +348,23 @@ export async function checkCandidate(context) {
   return { ...context.identity, depth, ...(until ? { until } : {}), releaseDigest: steps.find(step => step.name === 'retail')?.releaseDigest, required, steps };
 }
 
-export async function runGate({ root = ROOT, depth = 'landing', limits = {}, until = null } = {}) {
+export async function runGate({ root = ROOT, depth = 'landing', limits = {}, until = null, waitMin = null } = {}) {
   const out = join(root, '.devshots', 'fleet');
   const green = join(out, 'gate', 'green');
   const ci = process.env.CI === 'true';
   const records = ci ? join(out, 'gate', 'artifacts') : green;
   mkdirSync(records, { recursive: true });
+  const waitMinutes = waitMin ?? 20;
+  if (!Number.isFinite(waitMinutes) || waitMinutes < 0) throw new Error('--wait-min must be a non-negative number');
+  // The exported releasePackaging module reads this when it acquires the build lock.
+  process.env.SPACEFACE_RELEASE_BUILD_LOCK_WAIT_MIN = String(waitMinutes);
   const start = Date.now();
   const lines = [];
+  let commit = null;
+  let runId = null;
+  let runDir = null;
+  let status = 1;
+  let failure = null;
   const progress = {
     last: 'none',
     begin(name, ms = stages[name].ms) {
@@ -364,14 +379,17 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {}, unt
     emit(line) {
       console.log(line);
       lines.push(line);
-      writeFileSync(join(out, 'gate-last.txt'), lines.join('\n') + '\n');
     },
   };
   progress.emit(`GATE RUNNING ${depth}${until ? ` --until=${until}` : ''}`);
   try {
     if (until) checksThrough(depth, until);
     const { deadline } = progress.begin('export');
-    const commit = git(root, deadline, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
+    commit = git(root, deadline, 'rev-parse', '--verify', 'HEAD^{commit}').trim();
+    runId = `${commit.slice(0, 12)}-${process.pid}`;
+    runDir = join(out, 'gate-runs', runId);
+    mkdirSync(runDir, { recursive: true });
+    progress.emit(`GATE RUN ${runId}`);
     // Bootstrap from the same object as the verifier. A dirty release helper
     // (or one of its game imports) must not be able to supply a gate verdict.
     const source = git(root, deadline, 'show', commit + ':scripts/release-candidate.mjs');
@@ -383,6 +401,10 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {}, unt
       projectRoot: root, revision: commit, depth, buildTimeoutMs: deadline - Date.now(),
       async checks(exported) {
         if (exported.commit !== commit) throw new Error('Wrong committed export');
+        // Waiting for a live lock owner happens inside the export helper; it belongs to
+        // the wait, not the export build, so refresh the export deadline once the lock
+        // is ours.
+        progress.deadline = Date.now() + Math.min(stages.export.ms, limits.export ?? stages.export.ms);
         // Under the build lock, retire any earlier pass before attempting a rerun. A partial
         // (--until) run writes no receipt, so it must not retire one either (GATE-3E).
         if (!until && existsSync(destination)) renameSync(destination, join(dirname(exported.cleanRoot), 'previous.json'));
@@ -391,7 +413,7 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {}, unt
         progress.checkTime();
         progress.last = 'export';
         progress.emit(`PASS export ${((Date.now() - start) / 1000).toFixed(1)}s ${exported.commit}`);
-        record = await gate.checkCandidate({ ...exported, out, green, progress, until });
+        record = await gate.checkCandidate({ ...exported, out, runDir, green, progress, until });
         if (until) {
           // Fail closed when the candidate predates --until: its gate would ignore the
           // request and run every stage, and a short precheck must never look like that.
@@ -420,12 +442,58 @@ export async function runGate({ root = ROOT, depth = 'landing', limits = {}, unt
     progress.emit(until
       ? `GATE PASS ${record.commit} ${depth} --until=${until} ${(ms / 1000).toFixed(1)}s`
       : `GATE PASS ${record.commit} ${depth} ${record.releaseDigest || ''} ${(ms / 1000).toFixed(1)}s`);
-    return 0;
+    status = 0;
   } catch (error) {
+    failure = { stage: progress.stage, message: error.message };
     progress.emit(`FAIL ${progress.stage}: ${error.message} (last completed: ${progress.last})`);
     progress.emit('GATE FAIL');
-    return 1;
+    status = 1;
   }
+  const finishedAt = Date.now();
+  if (runDir && commit) {
+    const passedStages = [];
+    const stageResults = {};
+    for (const line of lines) {
+      const pass = /^PASS (\S+) /.exec(line);
+      if (pass) {
+        if (!passedStages.includes(pass[1])) passedStages.push(pass[1]);
+        stageResults[pass[1]] = 'passed';
+        continue;
+      }
+      const fail = /^FAIL ([^:\s]+):/.exec(line);
+      if (fail) stageResults[fail[1]] = 'failed';
+    }
+    const runRecord = {
+      schema: 'spaceface.gateRun.v1',
+      id: runId,
+      commit,
+      pid: process.pid,
+      depth,
+      until,
+      verdict: status === 0 ? 'PASS' : 'FAIL',
+      stages: stageResults,
+      productsPassed: passedStages.includes('products') && stageResults.products === 'passed',
+      lastCompleted: progress.last,
+      failedStage: failure?.stage ?? null,
+      error: failure?.message ?? null,
+      startedAt: start,
+      finishedAt,
+    };
+    try {
+      writeAtomicFile(join(runDir, 'run.json'), JSON.stringify(runRecord, null, 2) + '\n');
+    } catch (error) {
+      console.error(`[gate] could not write run record: ${error.message}`);
+    }
+  }
+  // gate-last.txt points at the last finished run and is replaced atomically at the end.
+  try {
+    mkdirSync(out, { recursive: true });
+    const pointer = runId ? [`run-dir: .devshots/fleet/gate-runs/${runId}`, ...lines] : lines;
+    writeAtomicFile(join(out, 'gate-last.txt'), pointer.join('\n') + '\n');
+  } catch (error) {
+    console.error(`[gate] could not write gate-last.txt: ${error.message}`);
+  }
+  return status;
 }
 
 // --export-only=<dir> (GATE-3E): a clean export of HEAD at <dir>, made by the same
@@ -458,15 +526,20 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const exportArgs = args.filter(arg => arg.startsWith('--export-only='));
   const untilArgs = args.filter(arg => arg.startsWith('--until='));
+  const waitArgs = args.filter(arg => arg.startsWith('--wait-min='));
   const releaseArgs = args.filter(arg => arg === '--release');
-  const rest = args.filter(arg => !arg.startsWith('--export-only=') && !arg.startsWith('--until=') && arg !== '--release');
+  const rest = args.filter(arg => !arg.startsWith('--export-only=') && !arg.startsWith('--until=')
+    && !arg.startsWith('--wait-min=') && arg !== '--release');
   const depth = releaseArgs.length ? 'release' : 'landing';
   const until = untilArgs.length === 1 ? untilArgs[0].slice('--until='.length) : null;
+  const waitValue = waitArgs.length === 1 ? waitArgs[0].slice('--wait-min='.length) : '';
+  const waitMin = waitArgs.length === 1 && /^\d+(?:\.\d+)?$/.test(waitValue) ? Number(waitValue) : null;
   const usage = () => console.error(
-    'Usage: npm run gate [-- --release] [--until=<stage>] | node scripts/fleet/gate.mjs --export-only=<dir>');
-  if (rest.length || releaseArgs.length > 1 || untilArgs.length > 1 || exportArgs.length > 1
-      || (exportArgs.length && (releaseArgs.length || untilArgs.length))
-      || (untilArgs.length && !until) || (exportArgs.length && !exportArgs[0].slice('--export-only='.length))) {
+    'Usage: npm run gate [-- --release] [--until=<stage>] [--wait-min=N] | node scripts/fleet/gate.mjs --export-only=<dir>');
+  if (rest.length || releaseArgs.length > 1 || untilArgs.length > 1 || exportArgs.length > 1 || waitArgs.length > 1
+      || (exportArgs.length && (releaseArgs.length || untilArgs.length || waitArgs.length))
+      || (untilArgs.length && !until) || (exportArgs.length && !exportArgs[0].slice('--export-only='.length))
+      || (waitArgs.length && (waitMin === null || !Number.isFinite(waitMin)))) {
     usage();
     process.exitCode = 2;
   } else if (exportArgs.length) {
@@ -479,13 +552,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   } else if (untilArgs.length) {
     try {
       checksThrough(depth, until);
-      process.exitCode = await runGate({ depth, until });
+      process.exitCode = await runGate({ depth, until, waitMin });
     } catch (error) {
       console.error(error.message);
       usage();
       process.exitCode = 2;
     }
   } else {
-    process.exitCode = await runGate({ depth });
+    process.exitCode = await runGate({ depth, waitMin });
   }
 }

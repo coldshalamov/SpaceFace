@@ -284,11 +284,19 @@ export async function acquireReleaseBuildLock({
   projectRoot = null,
   pid = process.pid,
   isProcessAlive = defaultProcessIsAlive,
+  waitMs = null,
+  pollMs = 5_000,
+  log = (line) => console.log(line),
+  sleep = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
+  now = () => Date.now(),
 } = {}) {
   const root = resolve(buildRoot);
   const lockDir = join(root, 'web.__build.lock');
   const ownerPath = join(lockDir, 'owner.json');
   const token = randomUUID();
+  const envWaitMin = Number(process.env.SPACEFACE_RELEASE_BUILD_LOCK_WAIT_MIN);
+  const waitBudgetMs = waitMs ?? (Number.isFinite(envWaitMin) && envWaitMin > 0 ? envWaitMin * 60_000 : 0);
+  const pollInterval = Math.max(1, Number(pollMs) || 5_000);
   if (projectRoot) {
     await assertReleasePathSafe({ root: projectRoot, path: root, label: 'release build root', allowMissing: true });
   }
@@ -297,7 +305,13 @@ export async function acquireReleaseBuildLock({
     await assertReleasePathSafe({ root: projectRoot, path: root, label: 'release build root' });
   }
 
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const waitDeadline = now() + Math.max(0, waitBudgetMs);
+  const startedWaiting = now();
+  let waitedPid = null;
+  let waitStartedAt = startedWaiting;
+  let nextWaitLineAt = startedWaiting + 60_000;
+  let staleAttempts = 0;
+  for (;;) {
     if (projectRoot) {
       await assertReleasePathSafe({
         root: projectRoot,
@@ -332,14 +346,38 @@ export async function acquireReleaseBuildLock({
       if (error?.code !== 'EEXIST') throw error;
       const owner = await readBuildLockOwner(ownerPath);
       if (owner && isProcessAlive(owner.pid)) {
-        throw new Error(`release build already active in pid ${owner.pid}`);
+        if (owner.pid === pid) throw new Error(`release build already active in pid ${owner.pid}`);
+        if (waitBudgetMs <= 0) throw new Error(`release build already active in pid ${owner.pid}`);
+        const current = now();
+        if (current >= waitDeadline) {
+          const minutes = Math.max(1, Math.round(waitBudgetMs / 60_000));
+          throw new Error(`release build still active in pid ${owner.pid} after waiting ${minutes} min`);
+        }
+        if (waitedPid !== owner.pid) {
+          waitedPid = owner.pid;
+          waitStartedAt = current;
+          nextWaitLineAt = current + 60_000;
+          log(`waiting for gate run pid ${owner.pid}`);
+        } else if (current >= nextWaitLineAt) {
+          const minutes = Math.max(1, Math.round((current - waitStartedAt) / 60_000));
+          log(`still waiting for gate run pid ${owner.pid} (${minutes}m)`);
+          nextWaitLineAt = waitStartedAt + (minutes + 1) * 60_000;
+        }
+        await sleep(Math.max(1, Math.min(pollInterval, waitDeadline - current)));
+        continue;
       }
       if (!owner) {
         const lockInfo = await stat(lockDir);
-        if (Date.now() - lockInfo.mtimeMs < 30_000) {
+        const age = now() - lockInfo.mtimeMs;
+        if (age < 30_000) {
+          if (waitBudgetMs > 0 && now() < waitDeadline) {
+            await sleep(Math.max(1, Math.min(pollInterval, waitDeadline - now(), 30_000 - age)));
+            continue;
+          }
           throw new Error('release build lock is still initializing');
         }
       }
+      if (++staleAttempts > 5) throw new Error('release build lock could not be acquired');
       const staleDir = `${lockDir}.stale-${pid}-${token}`;
       try {
         await rename(lockDir, staleDir);
@@ -350,7 +388,6 @@ export async function acquireReleaseBuildLock({
       await rm(staleDir, { recursive: true, force: true });
     }
   }
-  throw new Error('release build lock could not be acquired');
 }
 
 export async function assertReleasePathSafe({ root, path, label = 'release path', allowMissing = false } = {}) {

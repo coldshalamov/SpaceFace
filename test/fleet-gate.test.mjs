@@ -695,11 +695,15 @@ function landingFixture(t) {
     'vendor/rapier3d-compat/rapier.mjs', 'assets/wreck-court/variants.json', 'assets/large.bin',
     'docs/MODULE_MAP.md', 'docs/EVENT_ROUTING.md', 'docs/SYSTEM_REGISTRY.md', 'SAVE_SCHEMA.md',
     'assets/cooked/level.json', 'assets/ships/render-packages/pilots.json', 'assets/ships/render-packages/flight-static-v3.json',
+    'assets/ships/release/release_manifest.json',
     'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
   write('scripts/generated.mjs', `
     import { readFileSync } from 'node:fs';
     if (process.argv[2] !== '--check' || readFileSync('docs/MODULE_MAP.md', 'utf8') !== 'fixture') process.exit(11);
+    const delayMs = Number(process.env.GATE_FIXTURE_PRODUCTS_DELAY_MS || 0);
+    if (delayMs > 0) await new Promise(resolveDelay => setTimeout(resolveDelay, delayMs));
     readFileSync('assets/ships/release/render-packages/ship/render-package.json');
+    console.log('[generated] fixture OK');
   `);
   write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");
   write('scripts/check-src-reachability.mjs', "if (!process.argv[2].startsWith('--commit=')) process.exit(13);");
@@ -1004,8 +1008,23 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
   assert.equal(good.status, 0, good.stdout + good.stderr);
   assert.match(good.stdout, /\[precheck\] PASS/);
   assert.match(good.stdout, /PASS products/);
+  assert.match(good.stdout, /\[generated\] fixture OK/, 'precheck prints product lines from its own run log');
   assert.doesNotMatch(good.stdout, /SKIP/, 'every product is checked in the export, none skipped');
+  const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));
+  assert.equal(runDirs.length, 1, 'the gate writes its logs into one per-run directory');
+  const runDir = join(f.root, '.devshots/fleet/gate-runs', runDirs[0]);
+  assert.match(runDirs[0], new RegExp(`^${f.commit.slice(0, 12)}-\\d+$`));
+  assert.ok(existsSync(join(runDir, 'products.log')), 'products log lives in the run directory');
+  const runRecord = JSON.parse(readFileSync(join(runDir, 'run.json'), 'utf8'));
+  assert.equal(runRecord.commit, f.commit);
+  assert.equal(runRecord.productsPassed, true);
+  assert.equal(runRecord.verdict, 'PASS');
+  assert.ok(!existsSync(join(f.root, '.devshots/fleet/gate-products.log')), 'the shared products log path is gone');
+  assert.match(readFileSync(join(f.root, '.devshots/fleet/gate-last.txt'), 'utf8'),
+    /run-dir: \.devshots\/fleet\/gate-runs\//);
 
+  // A leftover shared log from some other run must never be read by precheck.
+  f.write('.devshots/fleet/gate-products.log', '[generated] OTHER-RUN-STALE\n');
   f.write('docs/MODULE_MAP.md', 'stale');
   f.git('commit', '--quiet', '-m', 'Stale product', '--', 'docs/MODULE_MAP.md');
   const stale = runPrecheck();
@@ -1013,6 +1032,55 @@ test('precheck is the gate up to products: passes clean, FAILs with a fix line o
   assert.match(stale.stdout, /FAIL products/);
   assert.match(stale.stdout, /Fix: .*generate/);
   assert.doesNotMatch(stale.stdout, /SKIP/);
+  assert.doesNotMatch(stale.stdout, /OTHER-RUN-STALE/, 'precheck never reads the shared gate-products.log path');
+});
+
+test('two concurrent prechecks started 5 s apart at the same commit wait their turn and reuse the passing products verdict (GATE-3F)', async (t) => {
+  const f = landingFixture(t);
+  copyFileSync(new URL('../scripts/fleet/precheck.mjs', import.meta.url),
+    join(f.root, 'scripts/fleet/precheck.mjs'));
+  const env = { ...process.env, GATE_FIXTURE_PRODUCTS_DELAY_MS: '8000' };
+  const children = [];
+  t.after(() => {
+    for (const child of children) {
+      if (child.exitCode === null && !child.killed) child.kill();
+    }
+  });
+  const startPrecheck = () => {
+    const child = spawn(process.execPath,
+      [join(f.root, 'scripts/fleet/precheck.mjs'), '--commit=HEAD'],
+      { cwd: f.root, env, windowsHide: true });
+    children.push(child);
+    let stdout = '';
+    let stderr = '';
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { stderr += chunk; });
+    const done = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve({ code, stdout, stderr }));
+    });
+    return { child, done };
+  };
+  const startedAt = Date.now();
+  const first = startPrecheck();
+  const lockOwner = join(f.root, 'build', 'web.__build.lock', 'owner.json');
+  await waitForFixture(() => existsSync(lockOwner), 'first precheck to hold the build lock');
+  const remaining = Math.max(0, 5000 - (Date.now() - startedAt));
+  await new Promise((resolveDelay) => setTimeout(resolveDelay, remaining));
+  const second = startPrecheck();
+  const [firstResult, secondResult] = await Promise.all([first.done, second.done]);
+  assert.equal(firstResult.code, 0, firstResult.stdout + firstResult.stderr);
+  assert.equal(secondResult.code, 0, secondResult.stdout + secondResult.stderr);
+  assert.match(firstResult.stdout, /\[generated\] fixture OK/);
+  assert.match(secondResult.stdout, /waiting for gate run pid \d+/);
+  assert.match(secondResult.stdout, /reusing passing products verdict from gate run/);
+  assert.match(secondResult.stdout, /PASS products/);
+  assert.match(secondResult.stdout, /\[generated\] fixture OK/);
+  assert.match(secondResult.stdout, /\[precheck\] PASS/);
+  assert.doesNotMatch(secondResult.stdout, /SKIP|FAIL/);
+  const runDirs = readdirSync(join(f.root, '.devshots/fleet/gate-runs'));
+  assert.equal(runDirs.length, 1, 'the second precheck reused the first run instead of exporting again');
+  assert.equal(existsSync(join(f.root, '.devshots/fleet/gate-products.log')), false);
 });
 
 test('CI=true writes an artifact without creating or retiring a green record', t => {
