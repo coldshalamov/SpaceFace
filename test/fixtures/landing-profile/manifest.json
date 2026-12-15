@@ -1,0 +1,12 @@
+{
+  "saveVersion": 33,
+  "sourceCommit": "92c9eca8acc851ff859678b9cd95740eda2f4c5d",
+  "campaignId": "helios",
+  "slots": [
+    "auto",
+    "quick"
+  ],
+  "replay": "adv-sector-traffic",
+  "seed": 73311,
+  "tick": 460
+}

@@ -233,6 +233,17 @@ Delete removes the selected file and its backup. Quitting still saves the active
 to its campaign. Hold Erase all Adventure saves under Settings → Data to remove every
 campaign while keeping the profile, achievements and Swarm progress.
 
+The tracked save root for the release journey is `test/fixtures/landing-profile/`.
+Copy its `campaigns/` and `profile/` folders into an empty save root. Continue loads
+`campaigns/helios/auto.sfs` and F9 loads `quick.sfs` from the same flight. The pilot
+has a manual course to Helios Station, a hostile in Tab range and a rock within rope reach.
+
+Rebuild with `npm run generate -- --only=landing-profile`. The generator flies the
+`adv-sector-traffic` route to tick 460, plots the course and writes both slots with the
+production campaign codec. It captures default settings before flying. The manifest
+records the source revision, seed, tick and save version. The generated check rejects
+a stale version and verifies each SFS header without starting a simulation.
+
 ## 3. Rules and numbers in force
 
 - Ports: `PLAYER_PORT` 41788, `DEV_PORT` 8123, `START_TIMEOUT_MS` 120000 (`launch.mjs`).

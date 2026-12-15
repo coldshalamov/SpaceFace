@@ -47,6 +47,10 @@ export const products = [
     'scripts/lib/buildUiCssSidecars.mjs'),
   product('save-schema', ['SAVE_SCHEMA.md', 'design/program/engine/save-shape.json'],
     'scripts/generate-save-schema.mjs', { writeArgs: write, after: ['system-bindings', 'encounters', 'flavor', 'economy'] }),
+  product('landing-profile', ['test/fixtures/landing-profile/manifest.json',
+    'test/fixtures/landing-profile/campaigns/helios/auto.sfs', 'test/fixtures/landing-profile/campaigns/helios/quick.sfs',
+    'test/fixtures/landing-profile/profile/settings.sfs'],
+    'scripts/make-landing-profile.mjs', { writeArgs: write, after: ['save-schema'] }),
   product('event-surface', ['src/core/mainToSimEventSurface.js'], 'scripts/lib/eventSurfaceCensus.mjs', {
     after: ['system-bindings', 'encounters', 'flavor', 'economy', 'asset-index'],
     writeArgs: ['--forward-set'],
