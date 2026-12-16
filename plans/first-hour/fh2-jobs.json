@@ -35454,7 +35454,11 @@
     "reads:7.21"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+   "Pose half landed 2026-12-16 (column writes stamp their row, the end-of-step compare skips unwritten rows, cached views retire with the row). Do not rebuild it.",
+   "Remaining: deaths recorded at the write instead of the per-tick corpse scan (true-to-false alive changes). Entity getters cost 18.71 to 20.35 ms per step when measured, so keep reads free of accessor cost.",
+   "A dead pilot does not keep alive=false through reload (src/save/saveSystem.js forces out.alive = true); add that file if the row needs it."
+  ],
   "verify": {
     "ok": true,
     "fix": "Replace implicit detection of bound pose changes at lifetime publication. Leave direct expiry and unbound writes covered."
