@@ -1,12 +1,14 @@
 // PL-82 The vigil light — a lamp burning beside the Eunomia Graves, and Little Oda watching.
 // Your wash can blow it out. Your Line can bring another flame. Oda notices both.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL82_BLOWN_EVENT = 'plants:pl82:blownOut';
 export const PL82_RELIT_EVENT = 'plants:pl82:relit';
 
 export const PL82_TUNING = Object.freeze({
   plId: 'pl82',
-  vigilPos: { x: -640, z: -720 },
+  vigilPos: Object.freeze(sectorLocalToGlobalForSector({ x: -640, z: -720 }, 'sector_eunomia_gulf')),
   spareOffsetWu: 320,
   activationRadiusWu: 600,
   blowoutRangeWu: 140,

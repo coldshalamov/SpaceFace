@@ -1,12 +1,14 @@
 // PL-78 The folding stall — a Kepler stall folding shut with a customer's ship still inside.
 // Your hull in the doorway buys them the seconds to back out.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL78_HELD_EVENT = 'plants:pl78:heldOpen';
 export const PL78_FOLDED_EVENT = 'plants:pl78:foldedShut';
 
 export const PL78_TUNING = Object.freeze({
   plId: 'pl78',
-  anchor: { x: 720, z: -640 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 720, z: -640 }, 'sector_kepler_scar')),
   activationRadiusWu: 560,
   closingTimeS: 10,
   doorRangeWu: 75,

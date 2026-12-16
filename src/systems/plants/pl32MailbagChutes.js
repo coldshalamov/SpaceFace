@@ -1,11 +1,13 @@
 // PL-32 The mailbag chutes — Io couriers sling bags at the chute from further and further back.
 // Take a bag and try. The chute keeps score, and it remembers your best.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL32_SCORED_EVENT = 'plants:pl32:scored';
 
 export const PL32_TUNING = Object.freeze({
   plId: 'pl32',
-  chutePos: { x: -580, z: 640 },
+  chutePos: Object.freeze(sectorLocalToGlobalForSector({ x: -580, z: 640 }, 'sector_io_reach')),
   activationRadiusWu: 620,
   chuteRadiusWu: 75,
   bagSpawnIntervalS: 8,

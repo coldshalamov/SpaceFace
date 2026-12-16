@@ -161,7 +161,7 @@ export const pl65LooseContainer = {
     const aId = p.aId != null ? p.aId : p.entityId;
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId == null || bId == null) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL65_TUNING.popMinClosingWuS) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     for (const id of [aId, bId]) {

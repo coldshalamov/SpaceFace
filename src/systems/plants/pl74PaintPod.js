@@ -1,11 +1,13 @@
 // PL-74 The paint pod — loose from the Io repaint crew, drifting off the Plate. Put it back on
 // the Plate and the Plate wears a third colour until the next repaint.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL74_STRIPED_EVENT = 'plants:pl74:striped';
 
 export const PL74_TUNING = Object.freeze({
   plId: 'pl74',
-  platePos: { x: 780, z: 740 },
+  platePos: Object.freeze(sectorLocalToGlobalForSector({ x: 780, z: 740 }, 'sector_io_reach')),
   activationRadiusWu: 560,
   plateRangeWu: 85,
   driftVel: { x: -8, z: 11 },

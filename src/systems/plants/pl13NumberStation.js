@@ -4,14 +4,16 @@
 // Invariants: deterministic on state.simTime; the beacon and the cache are real physical bodies
 // spawned through helpers.spawnEntity; the reward settles once through economy:grantCredits.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL13_PATTERN_EVENT = 'plants:pl13:patternHeard';
 export const PL13_CACHE_EVENT = 'plants:pl13:cacheClaimed';
 
-export const PL13_SEDNA_CACHE_POS = Object.freeze({ x: -1340, z: 960 });
+export const PL13_SEDNA_CACHE_POS = Object.freeze(sectorLocalToGlobalForSector({ x: -1340, z: 960 }, 'sector_sedna_dark'));
 
 export const PL13_TUNING = Object.freeze({
   plId: 'pl13',
-  orcusBeaconPos: { x: 1120, z: -780 },
+  orcusBeaconPos: Object.freeze(sectorLocalToGlobalForSector({ x: 1120, z: -780 }, 'sector_orcus_shadow')),
   beaconRangeWu: 280,
   cacheRangeWu: 120,
   rewardCr: 1800,

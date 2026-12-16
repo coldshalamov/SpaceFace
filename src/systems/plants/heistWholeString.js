@@ -6,10 +6,12 @@
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat,
 // no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_STRING_COMPLETED = 'jobs13:wholeString:completed';
 
 export const J13_STRING_TUNING = Object.freeze({
-  anchor: { x: 1180, z: 1140 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1180, z: 1140 }, 'sector_tethys_junction')),
   sector: 'sector_tethys_junction',
   activationRadiusWu: 640,
   trackBreakWu: 260,

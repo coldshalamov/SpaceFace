@@ -1,11 +1,13 @@
 // PL-97 The honest scale — put any story cargo on the Scale at Nereid and it reads
 // 12.4 over. Fair Tobias checks it twice and says nothing. (The echo of PL-16.)
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL97_READ_EVENT = 'plants:pl97:readTwelvePointFour';
 
 export const PL97_TUNING = Object.freeze({
   plId: 'pl97',
-  scalePos: { x: 620, z: 620 },
+  scalePos: Object.freeze(sectorLocalToGlobalForSector({ x: 620, z: 620 }, 'sector_nereid_shoal')),
   sector: 'sector_nereid_shoal',
   hoverRangeWu: 110,
   overMass: 12.4,

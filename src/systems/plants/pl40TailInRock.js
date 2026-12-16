@@ -1,11 +1,13 @@
 // PL-40 The tail in the rock — a ship's tail wedged in a big Pallas rock, and it weighs twice
 // what it should. Put the Line on it and pull.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL40_FREED_EVENT = 'plants:pl40:pulledFree';
 
 export const PL40_TUNING = Object.freeze({
   plId: 'pl40',
-  anchor: { x: -1040, z: 860 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1040, z: 860 }, 'sector_pallas_drift')),
   activationRadiusWu: 620,
   freeSeparationWu: 85,
   rewardCr: 1100,

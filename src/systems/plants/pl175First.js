@@ -18,6 +18,7 @@
 // - One active mark and one tag at a time; J.C.'s position is authored sim motion.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_175_FIRST_EVENT = 'plants:pl175:first';
 export const PL_175_TAGGED_EVENT = 'plants:pl175:tagged';
@@ -45,7 +46,7 @@ export function circuitFor(sectorId, t = FIRST_RACE_TUNING) {
     { x: cx, z: cz },
     { x: cx + 420, z: cz - 160 },
     { x: cx + 240, z: cz + 320 },
-  ];
+  ].map((mark) => sectorLocalToGlobalForSector(mark, sectorId ?? t.sectorId));
 }
 
 export function createPl175First() {

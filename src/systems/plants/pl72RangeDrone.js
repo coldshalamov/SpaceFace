@@ -1,11 +1,13 @@
 // PL-72 The loose range drone — the flag goes red in Dione and one drone slips its rail.
 // Catch it and put it back. Sorrel has one word.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL72_RETURNED_EVENT = 'plants:pl72:returned';
 
 export const PL72_TUNING = Object.freeze({
   plId: 'pl72',
-  anchor: { x: -780, z: 720 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -780, z: 720 }, 'sector_dione_lane')),
   activationRadiusWu: 600,
   driftVel: { x: 14, z: 9 },
   railRangeWu: 85,

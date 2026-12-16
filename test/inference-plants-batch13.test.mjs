@@ -199,7 +199,8 @@ test('PL-75: gentle pull frees intact and pays; hard yank tears the growth', () 
   tick(h2.inst, h2.state, 0.2);
   const tender2 = h2.state.entityList.find((e) => e.data.pl75Tender);
   latch(h2.state, tender2.id);
-  h2.bus.emit('tether:releaseRated', { targetId: tender2.id, ownerId: 1, speed: 90 });
+  // Live release receipt shape: sourceId + playerSpeed, no ownerId/speed.
+  h2.bus.emit('tether:releaseRated', { targetId: tender2.id, sourceId: h2.state.playerId, playerSpeed: 90, classification: 'clean', deliberate: true });
   tender2.vel.x = 80;
   h2.player.vel.x = 90;
   tender2.pos.x = T75.anchor.x + 90;

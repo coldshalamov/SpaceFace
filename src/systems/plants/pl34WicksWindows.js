@@ -1,11 +1,13 @@
 // PL-34 Wick's windows — one window lit in the Ashfall scar for every relief run finished.
 // Count them. The landmark itself keeps the count, and a new light never goes unremarked.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL34_UPDATED_EVENT = 'plants:pl34:windowsUpdated';
 
 export const PL34_TUNING = Object.freeze({
   plId: 'pl34',
-  scarPos: { x: -380, z: 520 },
+  scarPos: Object.freeze(sectorLocalToGlobalForSector({ x: -380, z: 520 }, 'sector_ashfall_reach')),
 });
 
 function payloadIsAshfallRelief(p) {

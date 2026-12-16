@@ -2,12 +2,14 @@
 // small boxes. Follow the trail and pick them up for pocket money, or bump the door shut and the
 // hauler flashes thanks.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL24_BOX_CLAIMED_EVENT = 'plants:pl24:boxClaimed';
 export const PL24_DOOR_SHUT_EVENT = 'plants:pl24:doorShut';
 
 export const PL24_TUNING = Object.freeze({
   plId: 'pl24',
-  spawnPos: { x: -420, z: 380 },
+  spawnPos: Object.freeze(sectorLocalToGlobalForSector({ x: -420, z: 380 }, 'sector_tethys_junction')),
   activationRadiusWu: 620,
   driftVel: { x: 22, z: 6 },
   leakIntervalS: 5,
@@ -121,7 +123,7 @@ export const pl24LeakingContainer = {
     if (aId !== this._containerId && bId !== this._containerId) return;
     const otherId = aId === this._containerId ? bId : aId;
     if (String(otherId) !== String(s.playerId)) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL24_TUNING.shutMinClosingWuS) return;
     this._doorShut = true;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;

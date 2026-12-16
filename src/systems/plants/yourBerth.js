@@ -16,6 +16,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_YOUR_BERTH_CHALK_EVENT = 'plants:yourBerthChalk';
 export const PLANTS_YOUR_BERTH_SHOO_EVENT = 'plants:yourBerthShoo';
@@ -96,10 +97,7 @@ export const yourBerthOps = {
   },
 
   _yourBerthStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 
   _onYourBerthDockRange(payload) {

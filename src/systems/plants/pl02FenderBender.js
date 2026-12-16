@@ -88,7 +88,7 @@ export const pl02FenderBender = {
     if (victim.team === 1) return;
     const victimSpeed = Math.hypot(victim.vel?.x || 0, victim.vel?.z || 0);
     if (victimSpeed > 2) return; // not parked
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL02_TUNING.closingMinWuS) return;
     if (!victim.pos || !this._nearStation(victim.pos, s)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;

@@ -1,11 +1,13 @@
 // PL-31 The drill formation — three ships wheeling under the Dione gate ring with a fourth slot
 // open. Hold the gap, matched speed, ten continuous seconds, and the formation counts you in.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL31_ACCEPTED_EVENT = 'plants:pl31:accepted';
 
 export const PL31_TUNING = Object.freeze({
   plId: 'pl31',
-  anchor: { x: 480, z: 520 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 480, z: 520 }, 'sector_dione_lane')),
   activationRadiusWu: 620,
   wheelRadiusWu: 130,
   wheelSpeedWuS: 55,

@@ -2,12 +2,14 @@
 // lane with the civilians. Static says exactly what everyone is thinking. Clear them and the
 // lane pays.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL45_SPILL_EVENT = 'plants:pl45:pitDoorOpen';
 export const PL45_CLEARED_EVENT = 'plants:pl45:cleared';
 
 export const PL45_TUNING = Object.freeze({
   plId: 'pl45',
-  anchor: { x: -1240, z: -880 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1240, z: -880 }, 'sector_tethys_junction')),
   activationRadiusWu: 620,
   waspCount: 6,
   rewardCr: 1200,

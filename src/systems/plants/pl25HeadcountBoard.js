@@ -2,12 +2,14 @@
 // only moves when they really do. Plug the mouth with your hull or a rock and the number hangs
 // until it clears.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL25_HUNG_EVENT = 'plants:pl25:boardHung';
 export const PL25_RESUMED_EVENT = 'plants:pl25:boardResumed';
 
 export const PL25_TUNING = Object.freeze({
   plId: 'pl25',
-  mouthPos: { x: -680, z: 540 },
+  mouthPos: Object.freeze(sectorLocalToGlobalForSector({ x: -680, z: 540 }, 'sector_ceres_belt')),
   activationRadiusWu: 640,
   mouthRadiusWu: 90,
   blockHoldS: 4,

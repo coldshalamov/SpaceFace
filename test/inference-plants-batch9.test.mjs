@@ -122,7 +122,7 @@ test('PL-61: a player-driven shove dislodges the stowaway early, spun outward', 
   });
   tick(h.inst, h.state, 0.2);
   const wasp = h.state.entityList.find((e) => e.data && e.data.pl61Stowaway);
-  h.bus.emit('physics:impact', { aId: 1, bId: container.id, closingSpeed: 15 });
+  h.bus.emit('physics:impact', { aId: 1, bId: container.id, preSolveClosingSpeed: 15 });
   assert.equal(h.bus.find(PL61_DISLODGED_EVENT).length, 1, 'dislodged early');
   assert.equal(h.bus.find(PL61_ARRIVED_EVENT).length, 0, 'no double arrival');
   assert.ok(Math.hypot(wasp.vel.x, wasp.vel.z) > 10, 'spun outward');
@@ -172,13 +172,13 @@ test('PL-65: the tenth string pops loose under a hard bump and spills volatile b
   });
   tick(h.inst, h.state, 0.1);
   assert.equal(container.data.looseContainer, true, 'every tenth string carries the loose one');
-  h.bus.emit('physics:impact', { aId: 1, bId: container.id, closingSpeed: 12 });
+  h.bus.emit('physics:impact', { aId: 1, bId: container.id, preSolveClosingSpeed: 12 });
   assert.equal(h.bus.find(PL65_FREED_EVENT).length, 1, 'latch popped');
   const barrels = h.state.entityList.filter((e) => e.data && e.data.volatileBarrel === true);
   assert.equal(barrels.length, 3, 'three live volatile barrels');
   assert.ok(barrels.every((b) => b.data.pl66Barrel === true), 'they chain with PL-66');
   // Once only.
-  h.bus.emit('physics:impact', { aId: 1, bId: container.id, closingSpeed: 12 });
+  h.bus.emit('physics:impact', { aId: 1, bId: container.id, preSolveClosingSpeed: 12 });
   assert.equal(h.bus.find(PL65_FREED_EVENT).length, 1);
   h.inst.destroy();
 });

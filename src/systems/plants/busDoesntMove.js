@@ -21,6 +21,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_BUS_HOLD_EVENT = 'plants:busHold';
 export const PLANTS_BUS_POD_EVENT = 'plants:busPodLoose';
@@ -202,7 +203,7 @@ export const busDoesntMoveOps = {
   _busSpawn(state, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
-    const stops = this._busLoopStopsCached(state.stations, (state.world && state.world.currentSectorId) || 's');
+    const stops = this._busLoopStopsCached(plantStations(state), (state.world && state.world.currentSectorId) || 's');
     const bus = spawnEntity({
       type: 'ship',
       pos: { x: stops[0].x, z: stops[0].z },
@@ -261,7 +262,7 @@ export const busDoesntMoveOps = {
 
     const bus = this._entityById(this._busEntityId);
     if (!bus || bus.alive === false || !bus.pos) return false;
-    const stops = this._busLoopStopsCached(state.stations, (state.world && state.world.currentSectorId) || 's');
+    const stops = this._busLoopStopsCached(plantStations(state), (state.world && state.world.currentSectorId) || 's');
     const wp = stops[this._busWpIndex % stops.length];
     const d = Math.hypot(finite(bus.pos.x) - finite(wp.x), finite(bus.pos.z) - finite(wp.z));
     if (d <= BUS_TUNING.wpRadiusWu) {
@@ -293,7 +294,7 @@ export const busDoesntMoveOps = {
     if (now - row.lastShoveAt < BUS_TUNING.busCooldownS) return;
     row.lastShoveAt = now;
 
-    const stops = busLoopStops(this.state.stations, (this.state.world && this.state.world.currentSectorId) || 's');
+    const stops = busLoopStops(plantStations(this.state), (this.state.world && this.state.world.currentSectorId) || 's');
     const atStop = busAtStop(bus, stops);
 
     if (!atStop) {
@@ -373,7 +374,7 @@ export const busDoesntMoveOps = {
     if (!row) return false;
     row.lastAt = now;
 
-    const stops = this._busLoopStopsCached(stations && stations.length ? stations : state.stations,
+    const stops = this._busLoopStopsCached(stations && stations.length ? stations : plantStations(state),
       (state.world && state.world.currentSectorId) || 's');
 
     // Hand the pod up: a kept pod within handUpRadiusWu of the bus at a stop.

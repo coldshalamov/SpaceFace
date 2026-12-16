@@ -22,6 +22,7 @@
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
+import { plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_ONE_YANK_DROP_EVENT = 'plants:oneYankDrop';
 export const PLANTS_ONE_YANK_PULL_EVENT = 'plants:oneYankPull';
@@ -162,7 +163,7 @@ export const oneYankOps = {
   },
 
   _oneYankDrop(state, now) {
-    const stations = Array.isArray(state.stations) ? state.stations : [];
+    const stations = plantStations(state);
     const market = stations.find((s) => s && s.alive !== false && s.type === 'station' && s.pos
       && !(s.data && (s.data.isGate || s.data.isWormhole)));
     if (!market) return;

@@ -5,13 +5,15 @@
 // goes through the world system's own enterSector when it is reachable, with a sector:jumpRequest
 // intent as the recorded fallback — never a direct state teleport hack.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL18_BENNY_EVENT = 'plants:pl18:bennyArrived';
 export const PL18_DEPARTED_EVENT = 'plants:pl18:departedForHelios';
 export const PL18_BOARD_EVENT = 'plants:pl18:board';
 
 export const PL18_TUNING = Object.freeze({
   plId: 'pl18',
-  shelterPos: { x: -820, z: 740 },
+  shelterPos: Object.freeze(sectorLocalToGlobalForSector({ x: -820, z: 740 }, 'sector_triton_wake')),
   waitRangeWu: 180,
   waitMaxSpeedWuS: 18,
   waitRequiredS: 30,

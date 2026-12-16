@@ -387,6 +387,8 @@ test('vanes favor: a disabled cutter towed through the gate completes as towed',
   h.state.world.currentSectorId = FAVOR.deliverySector;
   h.player.pos.x = FAVOR.deliveryPos.x;
   h.player.pos.z = FAVOR.deliveryPos.z;
+  cutter.pos.x = FAVOR.deliveryPos.x + 50; // the tow brings it across
+  cutter.pos.z = FAVOR.deliveryPos.z;
   tick(h, 8);
   const done = h.bus.find('jobs13:vanesFavor:completed');
   assert.equal(done.length, 1);

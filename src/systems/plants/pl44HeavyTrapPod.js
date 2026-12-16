@@ -1,12 +1,14 @@
 // PL-44 The heavy trap — a distress pod in Sker that is way too heavy on the Line for an escape
 // pod, and two raiders waiting behind a rock. The tell is physical. So is the answer.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL44_REVERSED_EVENT = 'plants:pl44:trapReversed';
 export const PL44_SPRUNG_EVENT = 'plants:pl44:ambushSprung';
 
 export const PL44_TUNING = Object.freeze({
   plId: 'pl44',
-  anchor: { x: 980, z: 820 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 980, z: 820 }, 'sector_sker_haven')),
   activationRadiusWu: 620,
   podMass: 320,
   lurkDistanceWu: 220,

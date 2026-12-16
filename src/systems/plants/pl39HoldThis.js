@@ -1,6 +1,8 @@
 // PL-39 "Hold this." — a patrol chasing a smuggler through Ceres, and as you come up on them the
 // smuggler flings a pod right across your bow. Keep it, hand it over, or return to sender.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL39_TOSSED_EVENT = 'plants:pl39:tossed';
 export const PL39_KEPT_EVENT = 'plants:pl39:kept';
 export const PL39_HANDED_EVENT = 'plants:pl39:handedOver';
@@ -8,7 +10,7 @@ export const PL39_THROWN_BACK_EVENT = 'plants:pl39:thrownBack';
 
 export const PL39_TUNING = Object.freeze({
   plId: 'pl39',
-  anchor: { x: 1080, z: 680 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1080, z: 680 }, 'sector_ceres_belt')),
   activationRadiusWu: 640,
   tossRangeWu: 360,
   keepDistanceWu: 420,

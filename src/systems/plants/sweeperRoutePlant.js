@@ -14,6 +14,7 @@
 // - Bounded Maps (memoryCap); hazard scan bounded; one sweeper per between-round window.
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PLANTS_SWEEPER_ROUTE_EVENT = 'plants:sweeperRoute';
 
@@ -173,7 +174,7 @@ export const sweeperRoutePlant = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
     const hazards = hazardPositionsFrom(this.state.entities, SWEEPER_ROUTE_TUNING);
-    const route = sweeperRoute(SWEEPER_ROUTE_TUNING.arenaCenter, hazards, SWEEPER_ROUTE_TUNING);
+    const route = sweeperRoute(swarmArenaCenter(this.state), hazards, SWEEPER_ROUTE_TUNING);
     const start = route[0];
     const spawned = spawnEntity({
       type: 'debris',

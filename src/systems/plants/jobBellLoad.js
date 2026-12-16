@@ -4,10 +4,12 @@
 // underneath; or do nothing and hear the crack carry across the belt.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_BELL_SETTLED = 'jobs13:bellLoad:settled';
 
 export const J13_BELL_TUNING = Object.freeze({
-  anchor: { x: -1380, z: 1240 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1380, z: 1240 }, 'sector_ceres_belt')),
   sector: 'sector_ceres_belt',
   activationRadiusWu: 580,
   bellOffset: { x: 184, z: 184 },

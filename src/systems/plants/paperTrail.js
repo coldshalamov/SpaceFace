@@ -18,6 +18,7 @@
 // count as your unpaid fines. Tags are physical props taped at the berth post.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_PAPER_TRAIL_TAG_EVENT = 'plants:paperTrailTagged';
 export const PLANTS_PAPER_TRAIL_PAID_EVENT = 'plants:paperTrailPaid';
@@ -86,10 +87,7 @@ export const paperTrailOps = {
   },
 
   _paperTrailStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 
   _onPaperTrailIncident(payload) {

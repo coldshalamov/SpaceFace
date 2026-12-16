@@ -3,10 +3,12 @@
 // line slides it open on a Weight-thread cache that reads 12.4 heavier than its volume.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_NINTH_COMPLETED = 'jobs13:ninthDoor:completed';
 
 export const J13_NINTH_TUNING = Object.freeze({
-  anchor: { x: 1460, z: 1280 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1460, z: 1280 }, 'sector_ceres_belt')),
   sector: 'sector_ceres_belt',
   activationRadiusWu: 600,
   slideWu: 140,

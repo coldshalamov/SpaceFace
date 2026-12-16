@@ -104,7 +104,7 @@ test('PL-13: the Orcus beacon encodes the Sedna coordinate and the cache pays on
   assert.equal(h.bus.find(PL13_PATTERN_EVENT).length, 1, 'pattern heard once');
   assert.equal(h.state.world.pl13PatternKnown, true);
   const heard = h.bus.find(PL13_PATTERN_EVENT)[0].payload;
-  assert.deepEqual(heard.cachePos, { x: -1340, z: 960 }, 'the encoded coordinate is the Sedna cache');
+  assert.deepEqual(heard.cachePos, PL13_SEDNA_CACHE_POS, 'the encoded coordinate is the Sedna cache');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Beacon blinks: -1340, 960 — Sedna.'));
   h.inst.destroy();
 
@@ -155,12 +155,12 @@ test('PL-14: one hard knock rattles it forever — Phoebe opens dust', () => {
   const h = boot(pl14DoNotTilt, { sectorId: 'sector_tethys_junction' });
   tick(h.inst, h.state, 0.2);
   const pod = h.state.entityList.find((e) => e.data && e.data.pl14DoNotTilt);
-  h.bus.emit('physics:impact', { aId: 1, bId: pod.id, closingSpeed: 34 });
+  h.bus.emit('physics:impact', { aId: 1, bId: pod.id, preSolveClosingSpeed: 34 });
   assert.equal(h.bus.find(PL14_TILTED_EVENT).length, 1, 'tilted once');
   assert.equal(pod.data.knockCount, 1);
   assert.ok(h.bus.find('toast').some((e) => /rattles loudly/.test(e.payload.text)));
   // Soft bumps do not count.
-  h.bus.emit('physics:impact', { aId: 1, bId: pod.id, closingSpeed: 10 });
+  h.bus.emit('physics:impact', { aId: 1, bId: pod.id, preSolveClosingSpeed: 10 });
   assert.equal(pod.data.knockCount, 1);
   // Deliver knocked: dust. Haul it aboard first — the gate handoff is physical.
   h.player.pos.x = pod.pos.x + 30;
@@ -171,6 +171,23 @@ test('PL-14: one hard knock rattles it forever — Phoebe opens dust', () => {
   assert.equal(h.bus.find(PL14_TILTED_DELIVERY_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => /glass chimes, mostly dust/.test(e.payload.text)));
   assert.equal(h.bus.find('economy:grantCredits').length, 0, 'dust pays nothing');
+  h.inst.destroy();
+});
+
+test('PL-14: a live whip impact knocks the pod; another hull\'s whip does not', () => {
+  const h = boot(pl14DoNotTilt, { sectorId: 'sector_tethys_junction' });
+  tick(h.inst, h.state, 0.2);
+  const pod = h.state.entityList.find((e) => e.data && e.data.pl14DoNotTilt);
+  assert.ok(pod, 'the pod is real');
+  // Someone else's whip: the pod is untouched.
+  h.bus.emit('tether:whipImpact', { sourceId: 999, targetId: 999, victimId: pod.id, relSpeed: 60, rating: 'solid' });
+  assert.equal(pod.data.knockCount | 0, 0);
+  assert.equal(h.bus.find(PL14_TILTED_EVENT).length, 0);
+  // The player's own whip, in the live record shape (sourceId, targetId, victimId, relSpeed).
+  h.bus.emit('tether:whipImpact', { sourceId: h.state.playerId, targetId: pod.id, victimId: 999, relSpeed: 60, rating: 'solid' });
+  assert.equal(h.bus.find(PL14_TILTED_EVENT).length, 1, 'tilted by the whip');
+  assert.equal(pod.data.knockCount, 1);
+  assert.equal(h.bus.find(PL14_TILTED_EVENT)[0].payload.source, 'tether:whipImpact');
   h.inst.destroy();
 });
 
@@ -245,7 +262,7 @@ test('PL-18: thirty patient seconds bring Benny, his exact line, and the Helios 
   tick(h.inst, h.state, 0.2);
   const shelter = h.state.entityList.find((e) => e.data && e.data.pl18BusShelter);
   assert.ok(shelter, 'the bus shelter floats in Triton Wake');
-  assert.deepEqual({ x: shelter.pos.x, z: shelter.pos.z }, { x: -820, z: 740 });
+  assert.deepEqual({ x: shelter.pos.x, z: shelter.pos.z }, { x: PL18T.shelterPos.x, z: PL18T.shelterPos.z });
   // Park beside it. 20 s is not enough.
   h.player.pos.x = shelter.pos.x + 40;
   h.player.pos.z = shelter.pos.z;
@@ -285,7 +302,7 @@ test('PL-19: both bells inside 5 s light the hidden mouth and its cache pays onc
   const twin = h.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
   assert.ok(twin, 'the twin bell hangs in the service mouth');
   // Strike the twin.
-  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, closingSpeed: 30 });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
   assert.equal(h.bus.find(PL19_RUNG_EVENT).length, 1, 'the twin rings');
   // Main bell rings 3 s later — inside the window.
   tick(h.inst, h.state, 3);
@@ -312,7 +329,7 @@ test('PL-19: rings wider than 5 s apart light nothing', () => {
   const h = boot(pl19BellsTwin, { sectorId: 'sector_ceres_belt' });
   tick(h.inst, h.state, 0.2);
   const twin = h.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
-  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, closingSpeed: 30 });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 30 });
   tick(h.inst, h.state, 6);
   h.bus.emit('plants:pl245:ring', {});
   tick(h.inst, h.state, 0.2);
@@ -324,12 +341,12 @@ test('PL-135: an extreme strike cracks the bell and Static has the line ready', 
   const h = boot(pl19BellsTwin, { sectorId: 'sector_ceres_belt' });
   tick(h.inst, h.state, 0.2);
   const twin = h.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
-  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, closingSpeed: 95 });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 95 });
   const cracked = h.bus.find(PL135_CRACKED_EVENT);
   assert.equal(cracked.length, 1, 'the bell cracks at 90+ WU/s');
   assert.equal(twin.data.bellCracked, true);
   // Once only.
-  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, closingSpeed: 120 });
+  h.bus.emit('physics:impact', { aId: 1, bId: twin.id, preSolveClosingSpeed: 120 });
   assert.equal(h.bus.find(PL135_CRACKED_EVENT).length, 1);
   // The radio seam: same authored eventKey, exact line already in the band flavor table.
   assert.deepEqual(deriveBandEventKeys('plants:pl135:bellCracked', {}), ['player.cracked_ceres_bell']);
@@ -341,7 +358,7 @@ test('PL-135: an extreme strike cracks the bell and Static has the line ready', 
   const h2 = boot(pl19BellsTwin, { sectorId: 'sector_ceres_belt' });
   tick(h2.inst, h2.state, 0.2);
   const twin2 = h2.state.entityList.find((e) => e.data && e.data.pl19TwinBell);
-  h2.bus.emit('physics:impact', { aId: 1, bId: twin2.id, closingSpeed: 40 });
+  h2.bus.emit('physics:impact', { aId: 1, bId: twin2.id, preSolveClosingSpeed: 40 });
   assert.equal(h2.bus.find(PL135_CRACKED_EVENT).length, 0, 'rings, but does not crack');
   assert.equal(h2.bus.find(PL19_RUNG_EVENT).length, 1);
   h2.inst.destroy();

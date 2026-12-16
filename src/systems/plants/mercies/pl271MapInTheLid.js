@@ -23,6 +23,7 @@
 // - One cache, one cell; restock bounded (memoryCap); a sold route is forever (durable flag).
 
 import { hash32 } from '../../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_271_FOUND_EVENT = 'plants:pl271:found';
 export const PL_271_RESTOCKED_EVENT = 'plants:pl271:restocked';
@@ -60,7 +61,8 @@ export function routePositions(t = MAP_IN_THE_LID_TUNING) {
     const f = i / (t.buoyCount + 1);
     buoys.push({ x: base.x + (cache.x - base.x) * f, z: base.z + (cache.z - base.z) * f });
   }
-  return { lid: base, buoys, cache };
+  const live = (p) => sectorLocalToGlobalForSector(p, t.sectorId);
+  return { lid: live(base), buoys: buoys.map(live), cache: live(cache) };
 }
 
 /** Pure: the cache's moved position once the route is sold — the same day, somewhere else. */
@@ -68,7 +70,8 @@ export function movedCachePos(t = MAP_IN_THE_LID_TUNING) {
   const roll = hash32('plantsPl271Moved', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.cacheOffsetWu * 1.3;
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: the engraved hatch lid's prop spec. */

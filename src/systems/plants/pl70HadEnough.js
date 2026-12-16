@@ -7,7 +7,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
-import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL70_ESCAPED_EVENT = 'plants:pl70:escaped';
 export const PL70_RETURNED_EVENT = 'plants:pl70:returned';
@@ -64,7 +64,7 @@ export const pl70HadEnough = {
     if (state.run.phase !== 'active') return;
     const hall = activeFoundryHall(state);
     if (!hall && isFoundryHallRun(state)) return;
-    const anchor = hall?.at ?? { x: 0, z: 0 };
+    const anchor = swarmArenaCenter(state);
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const wave = Number(state.run.wave) || 0;
     const ships = queryLane(state, 'ships', shipScratch);

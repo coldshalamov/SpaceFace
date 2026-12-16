@@ -15,6 +15,7 @@
 // - Cooldowns per line key. All session state lives on `this`, never module-level.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PLANTS_SWING_LINE_PLANTED_EVENT = 'plants:swingLinePlanted';
 export const PLANTS_SWING_LINE_NOD_EVENT = 'plants:swingLineNod';
@@ -23,6 +24,7 @@ export const PLANTS_SWING_LINE_CUT_EVENT = 'plants:swingLineCut';
 export const SWING_LINE_TUNING = Object.freeze({
   anchorCount: 5,             // anchors dotting the swing line
   anchorSpacingWu: 160,       // distance between planted anchors
+  stationClearWu: 110,        // the first anchor stands this far outside a station's docking ring
   passageRadiusWu: 70,        // the clean-run corridor through each anchor
   runWindowS: 120,            // the builder's timer: the whole line must fall inside this
   builderOffsetWu: 90,        // the builder watches from a rock this far off the line
@@ -44,13 +46,16 @@ function finite(value, fallback = 0) {
 
 /**
  * Decision helper (pure): the line's origin — a live lane anchor when one is readable (the
- * first real station), else the sector anchor at the world origin.
+ * first real station), else the sector's centre. `clearWu` is how far down the line the first
+ * anchor starts, so it stands off that station's hull and docking ring.
  */
-export function swingLineOrigin(stations) {
+export function swingLineOrigin(stations, home = { x: 0, z: 0 }, tuning = SWING_LINE_TUNING) {
   const real = (Array.isArray(stations) ? stations : []).find(
     (s) => s && s.alive !== false && s.type === 'station' && s.pos && !(s.data && (s.data.isGate || s.data.isWormhole)),
   );
-  return real ? { x: finite(real.pos.x), z: finite(real.pos.z) } : { x: 0, z: 0 };
+  if (!real) return { x: home.x, z: home.z, clearWu: 0 };
+  const hull = Math.max(finite(real.radius), finite(real.data?.dockRadius));
+  return { x: finite(real.pos.x), z: finite(real.pos.z), clearWu: hull + tuning.stationClearWu };
 }
 
 /**
@@ -63,11 +68,13 @@ export function swingLineAnchors(sectorId, originPos, tuning = SWING_LINE_TUNING
   const dx = Math.cos(ang);
   const dz = Math.sin(ang);
   const anchors = [];
+  const start = finite(originPos.clearWu);
   for (let i = 0; i < tuning.anchorCount; i += 1) {
+    const along = start + tuning.anchorSpacingWu * i;
     anchors.push({
       id: `swing-anchor-${i}`,
-      x: finite(originPos.x) + dx * tuning.anchorSpacingWu * i,
-      z: finite(originPos.z) + dz * tuning.anchorSpacingWu * i,
+      x: finite(originPos.x) + dx * along,
+      z: finite(originPos.z) + dz * along,
     });
   }
   return anchors;
@@ -150,13 +157,25 @@ export const someonesCoursePlant = {
     return this._swingEntityById(this.state && this.state.playerId);
   },
 
+  // A line planted on an earlier visit comes down before this one goes up.
+  _swingClearOldLine() {
+    const remove = this.helpers && this.helpers.removeEntity;
+    const list = this.state.entityList;
+    if (typeof remove !== 'function' || !Array.isArray(list)) return;
+    const old = list.filter((e) => e && e.alive !== false
+      && (e.data?.swingLine === true || e.data?.swingBuilder === true));
+    for (const e of old) remove(e.id);
+  },
+
   _swingPlantLine(now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
+    this._swingClearOldLine();
     const sectorId = (this.state.world && this.state.world.currentSectorId) || 's';
     // Anchor the line on a live lane: the first real station readable at plant time, else the
     // sector anchor. Either way the pattern is deterministic for the sector.
-    const origin = swingLineOrigin(this.state.stations);
+    const home = sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId);
+    const origin = swingLineOrigin(this.state.entityIndex?.stations, home);
     const anchors = swingLineAnchors(sectorId, origin);
     if (!anchors.length) return;
     const ang = (hash32(String(sectorId), 'swingLineAngle', 'a') % 6283) / 1000;

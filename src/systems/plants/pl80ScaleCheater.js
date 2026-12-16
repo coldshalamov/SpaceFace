@@ -1,11 +1,13 @@
 // PL-80 The scale cheater — a hull with its nose on the Nereid Scale, tipping the reading.
 // Move them off it and the board flips back true. Fair Tobias has two words.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL80_CLEARED_EVENT = 'plants:pl80:cleared';
 
 export const PL80_TUNING = Object.freeze({
   plId: 'pl80',
-  scalePos: { x: 620, z: 620 },
+  scalePos: Object.freeze(sectorLocalToGlobalForSector({ x: 620, z: 620 }, 'sector_nereid_shoal')),
   activationRadiusWu: 560,
   clearDistanceWu: 70,
   rewardCr: 450,

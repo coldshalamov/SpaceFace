@@ -1,12 +1,14 @@
 // PL-38 The tug of war — two Io pirates pulling opposite ends of one crate on a shared rope.
 // Cut the rope and it floats free; throw a third rope on it and haul it clear and it is yours.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL38_ROPE_CUT_EVENT = 'plants:pl38:ropeCut';
 export const PL38_THIRD_ROPE_EVENT = 'plants:pl38:thirdRope';
 
 export const PL38_TUNING = Object.freeze({
   plId: 'pl38',
-  anchor: { x: -920, z: -780 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -920, z: -780 }, 'sector_io_reach')),
   activationRadiusWu: 620,
   pirateOffsetWu: 90,
   cutMinClosingWuS: 26,
@@ -141,7 +143,7 @@ export const pl38TugOfWar = {
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId == null || bId == null) return;
     // A fast strike right between them parts the rope.
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL38_TUNING.cutMinClosingWuS) return;
     if (String(aId) !== String(s.playerId) && String(bId) !== String(s.playerId)) return;
     const pirateHit = this._pirateIds.includes(aId) || this._pirateIds.includes(bId) || aId === this._crateId || bId === this._crateId;

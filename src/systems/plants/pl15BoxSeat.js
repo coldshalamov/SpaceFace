@@ -3,7 +3,7 @@
 // Invariants: deterministic (state.simTime); event-driven; session state on `this`.
 
 import { kilnSilentFor } from '../../data/swarmJuice.js';
-import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL15_BOX_SEAT_EVENT = 'plants:pl15:boxSeat';
 
@@ -76,7 +76,7 @@ export const pl15BoxSeat = {
     const now0 = Number.isFinite(s.simTime) ? s.simTime : 0;
     const hall = activeFoundryHall(s);
     if (!hall && isFoundryHallRun(s)) return;
-    const anchor = hall?.at ?? { x: 0, z: 0 };
+    const anchor = swarmArenaCenter(s);
     const center = { x: anchor.x + PL15_TUNING.center.x, z: anchor.z + PL15_TUNING.center.z };
     let victim = null;
     for (const id of [aId, bId]) {

@@ -1,11 +1,13 @@
 // PL-98 Mirror rock — a polished rock at Haumea. Fly close and your reflection is
 // painted differently. Now yours can be too.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL98_UNLOCK_EVENT = 'plants:pl98:paintUnlocked';
 
 export const PL98_TUNING = Object.freeze({
   plId: 'pl98',
-  anchor: { x: -720, z: 660 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -720, z: 660 }, 'sector_haumea_rift')),
   sector: 'sector_haumea_rift',
   activationRadiusWu: 560,
   reflectRangeWu: 140,

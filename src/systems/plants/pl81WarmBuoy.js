@@ -1,12 +1,14 @@
 // PL-81 The warm buoy — a Sedna chain buoy gone dark because a cold scavenger is perched on it.
 // Shoo them off and it lights. Or bring a spare out and let them keep the warmth.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL81_SHOOED_EVENT = 'plants:pl81:shooed';
 export const PL81_SPARE_EVENT = 'plants:pl81:spareTowed';
 
 export const PL81_TUNING = Object.freeze({
   plId: 'pl81',
-  buoyPos: { x: 740, z: -680 },
+  buoyPos: Object.freeze(sectorLocalToGlobalForSector({ x: 740, z: -680 }, 'sector_sedna_dark')),
   spareOffsetWu: 340,
   activationRadiusWu: 620,
   shooRangeWu: 95,

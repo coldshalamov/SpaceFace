@@ -2,16 +2,18 @@
 // your every move. Lead it through the gate to Vesta, all the way to its owner's dock, and it
 // zips into its bay like it was never lost.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL50_FOLLOWING_EVENT = 'plants:pl50:following';
 export const PL50_HOME_EVENT = 'plants:pl50:returnedHome';
 
 export const PL50_TUNING = Object.freeze({
   plId: 'pl50',
-  anchor: { x: 860, z: -1140 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 860, z: -1140 }, 'sector_ceres_belt')),
   activationRadiusWu: 620,
   followRangeWu: 260,
   handoffRangeWu: 400,
-  ownerDockPos: { x: 300, z: -200 },
+  ownerDockPos: Object.freeze(sectorLocalToGlobalForSector({ x: 300, z: -200 }, 'sector_vesta_forge')),
   homeRangeWu: 360,
   followOffsetWu: 55,
   rewardCr: 1400,

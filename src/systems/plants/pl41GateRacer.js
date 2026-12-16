@@ -1,6 +1,8 @@
 // PL-41 The gate racer — first to the next beacon, ropes allowed. Win it, lose it, or win it
 // for them on a technicality.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL41_CHALLENGED_EVENT = 'plants:pl41:challenged';
 export const PL41_PLAYER_WON_EVENT = 'plants:pl41:playerWon';
 export const PL41_RACER_WON_EVENT = 'plants:pl41:racerWon';
@@ -8,7 +10,7 @@ export const PL41_SLUNG_EVENT = 'plants:pl41:slungIntoBeacon';
 
 export const PL41_TUNING = Object.freeze({
   plId: 'pl41',
-  anchor: { x: -820, z: -720 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -820, z: -720 }, 'sector_dione_lane')),
   activationRadiusWu: 600,
   challengeRangeWu: 300,
   legLengthWu: 700,

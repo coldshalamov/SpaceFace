@@ -20,6 +20,7 @@
 // - The sitting beat fires once per visit (long cooldown); the dim verdict is forever.
 
 import { hash32 } from '../../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_365_SAT_EVENT = 'plants:pl365:sat';
 export const PL_365_DIMMED_EVENT = 'plants:pl365:dimmed';
@@ -59,7 +60,10 @@ export function gardenPositions(t = LAMP_GARDEN_TUNING) {
       pos: { x: centre.x + Math.cos(ang) * rad, z: centre.z + Math.sin(ang) * rad },
     });
   }
-  return { centre, rocks };
+  return {
+    centre: sectorLocalToGlobalForSector(centre, t.sectorId),
+    rocks: rocks.map((rock) => ({ ...rock, pos: sectorLocalToGlobalForSector(rock.pos, t.sectorId) })),
+  };
 }
 
 /** Pure: one garden rock's prop spec — a named rock with one working lamp. */

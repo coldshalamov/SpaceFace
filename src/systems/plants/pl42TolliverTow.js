@@ -1,12 +1,14 @@
 // PL-42 Tolliver's tow — Tolliver hauling a ship whose pilot is still in the seat and not quiet
 // about it. Help the tower, help the towed, or stay out of it.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL42_TOLLIVER_EVENT = 'plants:pl42:helpedTolliver';
 export const PL42_PILOT_EVENT = 'plants:pl42:helpedPilot';
 
 export const PL42_TUNING = Object.freeze({
   plId: 'pl42',
-  anchor: { x: 840, z: -760 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 840, z: -760 }, 'sector_charon_expanse')),
   activationRadiusWu: 620,
   dockDir: { x: 1, z: 0 },
   helpPushDistanceWu: 200,

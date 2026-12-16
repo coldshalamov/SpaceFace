@@ -17,6 +17,7 @@
 // reads state.player.heat. Nothing else writes a wanted flag.
 
 import { isPlayerWanted } from '../heat.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_RED_AT_HOME_EVENT = 'plants:redAtHome';
 export const PLANTS_RED_AT_HOME_SEEN_NOTHING_EVENT = 'plants:redAtHomeSawNothing';
@@ -101,9 +102,7 @@ export const redAtHomeOps = {
     }
     if (row.homeStationId !== payload.stationId) return; // only home burns red
 
-    const station = this.state && Array.isArray(this.state.stations)
-      ? this.state.stations.find((s) => s && ((s.data && s.data.stationId) || s.id) === payload.stationId)
-      : null;
+    const station = plantStationById(this.state, payload.stationId);
     if (!station) return;
 
     const player = this.state.entities

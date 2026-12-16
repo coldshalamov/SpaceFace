@@ -2,11 +2,13 @@
 // garden. Tow it home to your yard and something grows on your rock. It is harmless,
 // and it is yours. (Pairs with PL-149 Which way it leans.)
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL100_PLANTED_EVENT = 'plants:pl100:planted';
 
 export const PL100_TUNING = Object.freeze({
   plId: 'pl100',
-  anchor: { x: 960, z: 880 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 960, z: 880 }, 'sector_charon_expanse')),
   homeSector: 'sector_charon_expanse',
   activationRadiusWu: 560,
   handoffRangeWu: 400,

@@ -4,6 +4,7 @@
 // scrap returns through the ordinary 'loot:drop' seam — never a wallet write.
 
 import { hash32 } from '../../core/rng.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL62_BUMPED_EVENT = 'plants:pl62:janitorBumped';
 
@@ -59,9 +60,10 @@ export const pl62TheJanitor = {
     if (!bot || bot.alive === false) {
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       const laneZ = janitorLane(state.meta && state.meta.seed, state.run.arenaId);
+      const center = swarmArenaCenter(state);
       bot = this.helpers.spawnEntity({
         type: 'prop', mass: PL62_TUNING.botMass, radius: PL62_TUNING.botRadius,
-        pos: { x: -PL62_TUNING.traverseWu / 2, z: laneZ }, vel: { x: 0, z: 0 },
+        pos: { x: center.x - PL62_TUNING.traverseWu / 2, z: center.z + laneZ }, vel: { x: 0, z: 0 },
         data: { isJanitorBot: true, name: 'Sweeper Bot', nonHostile: true },
       });
       if (!bot) return;
@@ -73,9 +75,10 @@ export const pl62TheJanitor = {
     // Sweep across the lane, collecting loose scrap chips.
     const dir = bot.data && bot.data.sweepDir === -1 ? -1 : 1;
     bot.pos.x += dir * PL62_TUNING.sweepSpeedWuS * dt;
-    if (Math.abs(bot.pos.x) > PL62_TUNING.traverseWu / 2) {
+    const across = bot.pos.x - swarmArenaCenter(state).x;
+    if (Math.abs(across) > PL62_TUNING.traverseWu / 2) {
       bot.data = bot.data || {};
-      bot.data.sweepDir = -dir;
+      bot.data.sweepDir = across > 0 ? -1 : 1;
     }
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const list = Array.isArray(state.entityList) ? state.entityList : [];
@@ -106,7 +109,7 @@ export const pl62TheJanitor = {
     const botId = this._botId;
     if (botId == null || (aId !== botId && bId !== botId)) return;
     if (aId !== s.playerId && bId !== s.playerId) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL62_TUNING.spillImpulseMinWuS) return;
     const bot = s.entities && s.entities.get(botId);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;

@@ -23,6 +23,7 @@
 
 import { hash32 } from '../../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_366_POSTED_EVENT = 'plants:pl366:posted';
 export const PL_366_TOKEN_EVENT = 'plants:pl366:token';
@@ -48,7 +49,8 @@ export function hatchPos(t = REGISTRY_HATCH_TUNING) {
   const roll = hash32('plantsPl366Hatch', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.hatchOffsetWu * (0.85 + ((roll >>> 8) % 30) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: is this commodity a token (junk) posting? */

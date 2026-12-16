@@ -66,7 +66,7 @@ test('one bump produces exactly one popup from the surviving plant', () => {
   bus.emit('physics:impact', {
     aId: state.playerId,
     bId: 2,
-    closingSpeed: 30,
+    preSolveClosingSpeed: 30,
     pos: { x: 40, z: 0 },
   });
 

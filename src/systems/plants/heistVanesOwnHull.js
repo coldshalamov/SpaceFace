@@ -4,10 +4,12 @@
 // hold your ground and be his successor.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_VANES_HULL_SETTLED = 'jobs13:vanesHull:settled';
 
 export const J13_VANES_HULL_TUNING = Object.freeze({
-  anchor: { x: -1380, z: 1260 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1380, z: 1260 }, 'sector_sker_haven')),
   sector: 'sector_sker_haven',
   activationRadiusWu: 640,
   requiredLineClass: 6,

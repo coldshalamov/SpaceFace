@@ -24,6 +24,7 @@
 
 import { hash32 } from '../../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_272_TAKE_EVENT = 'plants:pl272:take';
 export const PL_272_LEFT_EVENT = 'plants:pl272:leftForward';
@@ -51,7 +52,8 @@ export function beaconPos(t = FORWARD_BEACON_TUNING) {
   const roll = hash32('plantsPl272Beacon', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.beaconOffsetWu * (0.9 + ((roll >>> 8) % 30) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: the deterministic stock pick for drop n. */

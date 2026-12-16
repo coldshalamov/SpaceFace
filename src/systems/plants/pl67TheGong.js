@@ -3,7 +3,7 @@
 // Invariants: deterministic (state.simTime); spawn through helpers.spawnEntity; stun stamps
 // read by the existing status path; damp impulses through queuePhysicsImpulse.
 
-import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 
 export const PL67_RING_EVENT = 'plants:pl67:gongRing';
@@ -59,7 +59,7 @@ export const pl67TheGong = {
     if ((!gong || gong.alive === false) && typeof this.helpers?.spawnEntity === 'function') {
       const hall = activeFoundryHall(state);
       if (!hall && isFoundryHallRun(state)) return;
-      const anchor = hall?.at ?? { x: 0, z: 0 };
+      const anchor = swarmArenaCenter(state);
       gong = this.helpers.spawnEntity({
         type: 'prop', mass: 0, radius: 18, collides: true, immortal: true,
         pos: { x: anchor.x + PL67_TUNING.gongPos.x, z: anchor.z + PL67_TUNING.gongPos.z }, vel: { x: 0, z: 0 },

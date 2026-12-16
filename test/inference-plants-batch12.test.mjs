@@ -494,6 +494,22 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
   h.inst.destroy();
 });
 
+test('PL-47: latching the line to the hot container disturbs it (live actorId receipt)', () => {
+  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
+  const h = boot(pl47HotContainer, 'sector_vesta_forge');
+  h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
+  tick(h.inst, h.state, 0.2);
+  const hot = h.state.entityList.find((e) => e.data.pl47HotContainer);
+  assert.ok(hot);
+  // Another hull's line: nothing.
+  h.bus.emit('tether:attached', { actorId: 999, targetId: hot.id });
+  assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 0);
+  // The player's line, live payload shape (actorId, never ownerId).
+  h.bus.emit('tether:attached', { actorId: h.state.playerId, targetId: hot.id });
+  assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 1);
+  h.inst.destroy();
+});
+
 // ─── PL-48 ───
 test('PL-48: ride the lee or send the shower home', () => {
   const h = boot(pl48RockShower, 'sector_pallas_drift');

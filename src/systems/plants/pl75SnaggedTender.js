@@ -1,12 +1,14 @@
 // PL-75 The snagged tender — a Charon pruning tender caught in the growth it was pruning.
 // Pull gently and both come through. Yank and you free it the ugly way.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL75_GENTLE_EVENT = 'plants:pl75:freedGently';
 export const PL75_TORN_EVENT = 'plants:pl75:torn';
 
 export const PL75_TUNING = Object.freeze({
   plId: 'pl75',
-  anchor: { x: -760, z: 780 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -760, z: 780 }, 'sector_charon_expanse')),
   activationRadiusWu: 560,
   freeSeparationWu: 75,
   gentleMaxSpeedWuS: 42,
@@ -42,13 +44,14 @@ export const pl75SnaggedTender = {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
       if (targetId !== this._tenderId) return;
-      const speed = Number(p.speed != null ? p.speed : (p.releaseSpeed != null ? p.releaseSpeed : 0)) || 0;
-      if (speed > PL75_TUNING.hardYankSpeedWuS || p.crushing === true) this._hardYank = true;
+      // Live release receipts carry playerSpeed / tangentialSpeed and the cadence rating.
+      const speed = Number(p.playerSpeed ?? p.tangentialSpeed ?? p.speed ?? p.releaseSpeed) || 0;
+      if (speed > PL75_TUNING.hardYankSpeedWuS || p.crushing === true || p.rating === 'crushing') this._hardYank = true;
     });
     on('tether:whipImpact', (p) => {
       if (!p || this._tenderId == null) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
-      if (targetId === this._tenderId && p.crushing === true) this._hardYank = true;
+      if (targetId === this._tenderId && (p.crushing === true || p.rating === 'crushing')) this._hardYank = true;
     });
   },
 

@@ -2,13 +2,14 @@
 // speed and it pops open: it is a hat. Your ship can wear it. (Pairs with PL-126.)
 
 import { entityIndexLaneVersion, indexedTypeScan } from '../../world/livingWorldViews.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL95_HAT_EVENT = 'plants:pl95:hatClaimed';
 const BUS_LANES = ['shipLike'];
 
 export const PL95_TUNING = Object.freeze({
   plId: 'pl95',
-  busRoutePos: { x: 640, z: 920 },
+  busRoutePos: Object.freeze(sectorLocalToGlobalForSector({ x: 640, z: 920 }, 'sector_tethys_junction')),
   busSector: 'sector_tethys_junction',
   activationRadiusWu: 560,
   speedNeededWuS: 45,
@@ -39,7 +40,9 @@ export const pl95LostProperty = {
       if (typeof off === 'function') this._unsubs.push(off);
     };
     const ratedPull = (p) => {
-      if (!p || p.targetId !== this._boxId || p.ownerId !== (this.state && this.state.playerId)) return;
+      // The live release record names the line's owner in sourceId, not ownerId.
+      const ownerId = p && (p.sourceId != null ? p.sourceId : p.ownerId);
+      if (!p || p.targetId !== this._boxId || ownerId !== (this.state && this.state.playerId)) return;
       this._claim();
     };
     on('tether:releaseRated', ratedPull);

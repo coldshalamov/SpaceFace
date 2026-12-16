@@ -16,6 +16,7 @@
 //   exit-gated so walking away and coming back is a new look.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_195_LOOKED_EVENT = 'plants:pl195:looked';
 
@@ -31,10 +32,10 @@ export const X_SALT = 'plantsPl195FixedX';
 /** The fixed spot: same sector, same spot, every session, forever. */
 export function fixedXPosition(sectorId, t = FIXED_X_TUNING) {
   const h = hash32(X_SALT, String(sectorId ?? 'sector'));
-  return {
+  return sectorLocalToGlobalForSector({
     x: -1200 + (h % 2400),
     z: -1200 + ((h >>> 12) % 2400),
-  };
+  }, sectorId);
 }
 
 export function fixedXSpec(sectorId, t = FIXED_X_TUNING) {

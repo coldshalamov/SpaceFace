@@ -18,6 +18,7 @@
 // - One witnessed event per in-world day; the window lamp state is plain data the renderer reads.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_248_WITNESSED_EVENT = 'plants:pl248:witnessed';
 
@@ -37,10 +38,11 @@ export function crossingLayoutFor(sectorId, t = CROSSING_SHADOW_TUNING) {
   const h = hash32(SLIPWAY_SALT, String(sectorId ?? t.sectorId));
   const ax = 200 + (h % 1200);
   const az = -900 + ((h >>> 6) % 900);
+  const at = sectorLocalToGlobalForSector({ x: ax, z: az }, sectorId ?? t.sectorId);
   return {
-    window: { x: ax, z: az },
-    counterweightStart: { x: ax - 220, z: az - 130 },
-    counterweightEnd: { x: ax + 220, z: az + 130 },
+    window: { x: at.x, z: at.z },
+    counterweightStart: { x: at.x - 220, z: at.z - 130 },
+    counterweightEnd: { x: at.x + 220, z: at.z + 130 },
   };
 }
 

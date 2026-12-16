@@ -16,6 +16,7 @@
 // - One beat per approach: exit the mirror range to earn another look (hysteresis-gated).
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_196_MIRROR_EVENT = 'plants:pl196:mirror';
 export const PL_196_CAUGHT_EVENT = 'plants:pl196:caught';
@@ -32,7 +33,8 @@ export const MIRROR_SALT = 'plantsPl196Mirror';
 
 export function mirrorRockPosition(sectorId, t = MIRROR_ROCK_TUNING) {
   const h = hash32(MIRROR_SALT, String(sectorId ?? t.sectorId));
-  return { x: -800 + (h % 1600), z: -800 + ((h >>> 10) % 1600) };
+  return sectorLocalToGlobalForSector(
+    { x: -800 + (h % 1600), z: -800 + ((h >>> 10) % 1600) }, sectorId ?? t.sectorId);
 }
 
 export function mirrorRockSpec(sectorId, t = MIRROR_ROCK_TUNING) {

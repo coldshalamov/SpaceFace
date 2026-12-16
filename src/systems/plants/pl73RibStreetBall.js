@@ -1,11 +1,13 @@
 // PL-73 The Rib Street ball — a child's ball bouncing down the street off the plates in Pallas.
 // Send it back through the window it came from.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL73_RETURNED_EVENT = 'plants:pl73:returned';
 
 export const PL73_TUNING = Object.freeze({
   plId: 'pl73',
-  windowPos: { x: -740, z: -680 },
+  windowPos: Object.freeze(sectorLocalToGlobalForSector({ x: -740, z: -680 }, 'sector_pallas_drift')),
   activationRadiusWu: 560,
   windowRangeWu: 70,
   bounceSpeedWuS: 26,

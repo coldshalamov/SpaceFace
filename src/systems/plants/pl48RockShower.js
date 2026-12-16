@@ -1,12 +1,14 @@
 // PL-48 The rock shower — a directional sweep of gravel crossing the lane in Pallas, and one
 // hauler big enough to hide behind. Ride its lee, or send the shower home.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL48_SHELTERED_EVENT = 'plants:pl48:sheltered';
 export const PL48_SENT_BACK_EVENT = 'plants:pl48:sentBack';
 
 export const PL48_TUNING = Object.freeze({
   plId: 'pl48',
-  anchor: { x: 1060, z: 740 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1060, z: 740 }, 'sector_pallas_drift')),
   activationRadiusWu: 640,
   rockCount: 5,
   showerDir: { x: -1, z: 0 },

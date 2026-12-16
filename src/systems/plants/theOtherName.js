@@ -17,6 +17,7 @@
 // (rendered by the existing pad-label layer) plus the plantsBoardName stamp PL-250 reads.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_OTHER_NAME_CHALK_EVENT = 'plants:otherNameChalked';
 export const PLANTS_OTHER_NAME_EARNED_EVENT = 'plants:otherNameEarned';
@@ -235,9 +236,6 @@ export const otherNameOps = {
   },
 
   _otherNameStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 };

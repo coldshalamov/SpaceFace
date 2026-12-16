@@ -23,6 +23,7 @@
 // - No economy mutation: the gift is a physical pod; thanks is stamps and one voice line.
 
 import { hash32 } from '../../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_367_RIDE_EVENT = 'plants:pl367:ride';
 export const PL_367_GIFT_EVENT = 'plants:pl367:gift';
@@ -59,7 +60,11 @@ export function liftPositions(t = LINGERING_LIFT_TUNING) {
     x: dock.x + Math.cos(t.spineAngleRad) * t.spineLenWu,
     z: dock.z + Math.sin(t.spineAngleRad) * t.spineLenWu,
   };
-  return { station, dock, top };
+  return {
+    station: sectorLocalToGlobalForSector(station, t.sectorId),
+    dock: sectorLocalToGlobalForSector(dock, t.sectorId),
+    top: sectorLocalToGlobalForSector(top, t.sectorId),
+  };
 }
 
 /** Pure: where the car is on its spine after climbing progress [0..1]. */

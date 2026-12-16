@@ -9,6 +9,8 @@
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { foundryHallAnchorForStart, planFoundryHall } from '../data/foundryHall.js';
+import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 
 const HALLS = new WeakMap();
 
@@ -30,6 +32,31 @@ export function activeFoundryHall(state) {
   if (!run) return null;
   const hall = HALLS.get(state);
   return hall && hall.token === run.retireToken && hall.seed === run.seed ? hall : null;
+}
+
+const CENTERS = new WeakMap();
+
+/**
+ * Where a Swarm arena scene is centred, in live (galactic) coordinates: the Foundry hall's or the
+ * space level's anchor when there is a room, else the pocket the pilot launched into, held for
+ * this run and arena. A literal (0, 0) is the Helios sector centre and nowhere else.
+ */
+export function swarmArenaCenter(state) {
+  const hall = activeFoundryHall(state);
+  if (hall) return hall.at;
+  const level = activeSwarmSpaceLevel(state);
+  if (level) return level.at;
+  const run = state?.run;
+  const key = `${run?.retireToken}|${run?.seed}|${run?.arenaId}`;
+  const held = CENTERS.get(state);
+  if (held && held.key === key) return held.at;
+  const player = state?.entities?.get?.(state.playerId);
+  if (!player?.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) {
+    return sectorLocalToGlobalForSector({ x: 0, z: 0 }, state?.world?.currentSectorId);
+  }
+  const at = { x: player.pos.x, z: player.pos.z };
+  CENTERS.set(state, { key, at });
+  return at;
 }
 
 /**

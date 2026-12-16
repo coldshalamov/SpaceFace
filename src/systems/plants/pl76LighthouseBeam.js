@@ -1,11 +1,13 @@
 // PL-76 The Veil lighthouse — the beam sweeps one full turn every 24 seconds. Ride inside it
 // for the whole turn and the keeper answers.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL76_FLASHED_EVENT = 'plants:pl76:flashedTwice';
 
 export const PL76_TUNING = Object.freeze({
   plId: 'pl76',
-  anchor: { x: 640, z: 680 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 640, z: 680 }, 'sector_veil_nebula')),
   activationRadiusWu: 640,
   beamPeriodS: 24,
   beamRangeWu: 420,

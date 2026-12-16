@@ -23,6 +23,7 @@
 
 import { hash32 } from '../../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_269_TAKE_EVENT = 'plants:pl269:take';
 export const PL_269_STRIPPED_EVENT = 'plants:pl269:stripped';
@@ -54,8 +55,9 @@ export function derelictPositions(t = KINDNESS_LOCKER_TUNING) {
   const x = t.poiX + Math.cos(ang) * rad;
   const z = t.poiZ + Math.sin(ang) * rad;
   return {
-    derelict: { x, z },
-    locker: { x: x + t.lockerOffsetWu, z: z + t.lockerOffsetWu * 0.3 },
+    derelict: sectorLocalToGlobalForSector({ x, z }, t.sectorId),
+    locker: sectorLocalToGlobalForSector(
+      { x: x + t.lockerOffsetWu, z: z + t.lockerOffsetWu * 0.3 }, t.sectorId),
   };
 }
 

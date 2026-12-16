@@ -18,6 +18,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { BOLUS_SECTOR_ID, BOLUS_STATION_ID, BOLUS_WALL_X } from '../../data/theBolus.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_236_STOOD_EVENT = 'plants:pl236:stood';
 export const PL_236_MISSED_EVENT = 'plants:pl236:missed';
@@ -51,7 +52,7 @@ export function isIvesMinute(simTime, tuning = IVES_MINUTE_TUNING) {
 export function ivesSpot(sectorId = IVES_MINUTE_TUNING.sectorId, tuning = IVES_MINUTE_TUNING) {
   const h = hash32('plantsPl236spot', String(sectorId));
   const jitter = (h % 200) - 100;   // ±100 WU along the road, still on it
-  return { x: tuning.wallRoadX, z: tuning.wallRoadZ + jitter };
+  return sectorLocalToGlobalForSector({ x: tuning.wallRoadX, z: tuning.wallRoadZ + jitter }, sectorId);
 }
 
 export const pl236IvesMinute = {

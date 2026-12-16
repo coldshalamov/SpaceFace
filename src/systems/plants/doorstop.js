@@ -21,6 +21,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_DOORSTOP_JAM_EVENT = 'plants:doorstopJam';
 export const PLANTS_DOORSTOP_CHALK_TAG_EVENT = 'plants:doorstopChalkTag';
@@ -157,10 +158,7 @@ export const doorstopOps = {
   },
 
   _doorstopStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 
   _doorstopDespawnProp(row) {
@@ -324,7 +322,7 @@ export const doorstopOps = {
     if (data.plantsFarBerthTug || data.plantsWreckTug || data.plantsSweepSquad || data.plantsPl103Bus) return false;
 
     const now = finite(state.simTime, 0);
-    const stationList = Array.isArray(stations) && stations.length ? stations : (Array.isArray(state.stations) ? state.stations : []);
+    const stationList = Array.isArray(stations) && stations.length ? stations : plantStations(state);
 
     // Any station in deflection range with a live reroute?
     let reroute = null;

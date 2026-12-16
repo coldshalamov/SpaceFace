@@ -129,12 +129,12 @@ export const pl237HonkAtHeat = {
     return plantStationById(s, HONK_AT_HEAT_TUNING.stationId);
   },
 
-  _ensureHauler(s) {
+  _ensureHauler(s, at) {
     const spawn = this.helpers?.spawnEntity;
     if (typeof spawn !== 'function' || this._haulerId != null) return null;
     const ent = spawn({
       type: 'debris',
-      pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
+      pos: at, vel: { x: 0, z: 0 },
       radius: 16,
       mass: 400,
       hull: 300,
@@ -159,7 +159,8 @@ export const pl237HonkAtHeat = {
 
     const station = this._station(s);
     if (!station?.pos) return;
-    const hauler = this._entity(s, this._haulerId) || this._ensureHauler(s);
+    const hauler = this._entity(s, this._haulerId)
+      || this._ensureHauler(s, haulerPassPosition(this._now(s), station.pos));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!hauler?.pos || !player || player.alive === false || !player.pos) return;
 

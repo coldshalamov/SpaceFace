@@ -4,6 +4,7 @@
 // Invariants: plaques are real physical props; the upgrade fires once off a real completion
 // receipt or the world stamp; nothing here writes a wallet or a hull.
 import { barkDirector } from '../barkDirector.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL20_SEEN_EVENT = 'plants:pl20:markSeen';
 export const PL20_UPDATED_EVENT = 'plants:pl20:markUpdated';
@@ -39,9 +40,9 @@ export function pl20RivalHailFor(payload, previous = null) {
 }
 
 export const PL20_MARKS = Object.freeze({
-  sector_ceres_belt: { x: 1180, z: -1020 },
-  sector_pallas_drift: { x: -1240, z: 880 },
-  sector_io_reach: { x: 960, z: 1340 },
+  sector_ceres_belt: Object.freeze(sectorLocalToGlobalForSector({ x: 1180, z: -1020 }, 'sector_ceres_belt')),
+  sector_pallas_drift: Object.freeze(sectorLocalToGlobalForSector({ x: -1240, z: 880 }, 'sector_pallas_drift')),
+  sector_io_reach: Object.freeze(sectorLocalToGlobalForSector({ x: 960, z: 1340 }, 'sector_io_reach')),
 });
 
 export const PL20_TUNING = Object.freeze({

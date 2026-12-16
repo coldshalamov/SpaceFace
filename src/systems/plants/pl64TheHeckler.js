@@ -3,7 +3,7 @@
 // Invariants: anchored to the Foundry hall; canonical throw attribution shared with the
 // box seat and the gong; the taped-up return lives on run.telemetry.pl64TapedUp.
 
-import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL64_SILENCED_EVENT = 'plants:pl64:silenced';
 
@@ -65,7 +65,7 @@ export const pl64TheHeckler = {
     }
     const hall = activeFoundryHall(state);
     if (!hall && isFoundryHallRun(state)) return;
-    const anchor = hall?.at ?? { x: 0, z: 0 };
+    const anchor = swarmArenaCenter(state);
     const tapedUp = state.run.telemetry?.pl64TapedUp === true;
     const returning = wave !== this._wave && tapedUp;
     this._wave = wave;

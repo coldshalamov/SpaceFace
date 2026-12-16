@@ -1,12 +1,14 @@
 // PL-29 The crate dice — two hulls opposite a tumbling crate in Sker, rolling it on a rhythm.
 // Touch the roll and each one swears it was the other.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL29_ROLL_EVENT = 'plants:pl29:roll';
 export const PL29_BLAMED_EVENT = 'plants:pl29:blamedEachOther';
 
 export const PL29_TUNING = Object.freeze({
   plId: 'pl29',
-  cratePos: { x: 520, z: -580 },
+  cratePos: Object.freeze(sectorLocalToGlobalForSector({ x: 520, z: -580 }, 'sector_sker_haven')),
   activationRadiusWu: 520,
   rollRhythmS: 5,
   disturbMinSpeedWuS: 16,
@@ -39,7 +41,6 @@ export const pl29CrateDice = {
       if (typeof off === 'function') this._unsubs.push(off);
     };
     on('physics:impact', (p) => this._onDisturb(p, 'physics:impact'));
-    on('tether:releaseRated', (p) => this._onDisturb(p, 'tether:releaseRated'));
     on('tether:whipImpact', (p) => this._onDisturb(p, 'tether:whipImpact'));
   },
 
@@ -91,13 +92,17 @@ export const pl29CrateDice = {
   _onDisturb(p, source) {
     const s = this.state;
     if (!s || !p || this._blamed || this._crateId == null) return;
-    const aId = p.aId != null ? p.aId : (p.entityId != null ? p.entityId : p.targetId);
-    const bId = p.bId != null ? p.bId : (p.otherId != null ? p.otherId : p.attachedId);
-    if (aId !== this._crateId && bId !== this._crateId) return;
-    const playerInvolved = String(aId) === String(s.playerId) || String(bId) === String(s.playerId)
-      || (p.ownerId != null && String(p.ownerId) === String(s.playerId));
-    if (!playerInvolved) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : (p.speed != null ? p.speed : 30)) || 0;
+    let closing;
+    if (source === 'tether:whipImpact') {
+      // Only the player's own whip is recorded: the crate is the swung mass or what it struck.
+      if (p.targetId !== this._crateId && p.victimId !== this._crateId) return;
+      closing = Number(p.relSpeed) || 0;
+    } else {
+      if (p.aId !== this._crateId && p.bId !== this._crateId) return;
+      const playerInvolved = String(p.aId) === String(s.playerId) || String(p.bId) === String(s.playerId);
+      if (!playerInvolved) return;
+      closing = Number(p.preSolveClosingSpeed) || 0;
+    }
     if (closing < PL29_TUNING.disturbMinSpeedWuS) return;
     this._blamed = true;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;

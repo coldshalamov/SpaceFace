@@ -5,6 +5,7 @@
 
 import { kilnSilentFor } from '../../data/swarmJuice.js';
 import { hash32 } from '../../core/rng.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL69_CAUGHT_EVENT = 'plants:pl69:tipCaught';
 export const PL69_WASTED_EVENT = 'plants:pl69:tipWasted';
@@ -51,10 +52,11 @@ export const pl69KilnsTip = {
     let wasp = this._waspId != null && state.entities ? state.entities.get(this._waspId) : null;
     if ((!wasp || wasp.alive === false) && !this._settled && typeof this.helpers?.spawnEntity === 'function') {
       const lane = goldWaspLane(state.meta && state.meta.seed, state.run.arenaId);
+      const center = swarmArenaCenter(state);
       wasp = this.helpers.spawnEntity({
         type: 'ship', mass: PL69_TUNING.waspMass, radius: PL69_TUNING.waspRadius,
         hull: 60, hullMax: 60, team: 0,
-        pos: { x: -lane.dir * PL69_TUNING.traverseWu / 2, z: lane.z },
+        pos: { x: center.x - lane.dir * PL69_TUNING.traverseWu / 2, z: center.z + lane.z },
         vel: { x: lane.dir * PL69_TUNING.crossSpeedWuS, z: 0 },
         data: { goldTipWasp: true, name: 'Gold Wasp', nonHostile: true, neverFires: true },
       });

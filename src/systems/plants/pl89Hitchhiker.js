@@ -1,11 +1,13 @@
 // PL-89 Hitchhiker — a pod at the Tethys gate with one lamp held out. Tow it across
 // to another town and it pays the only way it can: a rumour, pencilled on your Chart.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL89_RUMOUR_EVENT = 'plants:pl89:rumourMarked';
 
 export const PL89_TUNING = Object.freeze({
   plId: 'pl89',
-  anchor: { x: -1160, z: -640 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1160, z: -640 }, 'sector_tethys_junction')),
   homeSector: 'sector_tethys_junction',
   activationRadiusWu: 560,
   handoffRangeWu: 400,

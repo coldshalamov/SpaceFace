@@ -3,13 +3,15 @@
 // Invariants: deterministic on state.simTime; the racer is one physical hull; there is no comms
 // line on the loss — the silence is the point, so the only cue is a lamp flash through vfx:burst.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL17_PACING_EVENT = 'plants:pl17:pacingStart';
 export const PL17_BEATEN_EVENT = 'plants:pl17:beaten';
 
 export const PL17_TUNING = Object.freeze({
   plId: 'pl17',
-  laneStart: { x: -450, z: 980 },
-  laneEnd: { x: 450, z: 980 },
+  laneStart: Object.freeze(sectorLocalToGlobalForSector({ x: -450, z: 980 }, 'sector_tethys_junction')),
+  laneEnd: Object.freeze(sectorLocalToGlobalForSector({ x: 450, z: 980 }, 'sector_tethys_junction')),
   legWu: 900,
   cruiseSpeedWuS: 120,
   matchRangeWu: 320,

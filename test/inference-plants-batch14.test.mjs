@@ -406,6 +406,19 @@ test('PL-95: the box comes off Benny’s roof at speed — and it is a hat', () 
   h.inst.destroy();
 });
 
+test('PL-95: a rated release off the roof box pops it open (live sourceId receipt)', () => {
+  const h = boot(pl95LostProperty, 'sector_tethys_junction');
+  h.player.pos.x = T95.busRoutePos.x + 100; h.player.pos.z = T95.busRoutePos.z;
+  tick(h.inst, h.state, 0.3);
+  tick(h.inst, h.state, 0.3);
+  const box = h.state.entityList.find((e) => e.data.pl95RoofBox);
+  assert.ok(box, 'strapped box on the roof');
+  h.bus.emit('tether:releaseRated', { targetId: box.id, sourceId: h.state.playerId });
+  assert.equal(h.bus.find(PL95_HAT_EVENT).length, 1);
+  assert.equal(h.state.player.wearingHat, true);
+  h.inst.destroy();
+});
+
 test('PL-95: an absent bus search sleeps until a ship joins the indexed world', (t) => {
   const h = boot(pl95LostProperty, 'sector_triton_wake');
   t.after(() => h.inst.destroy());

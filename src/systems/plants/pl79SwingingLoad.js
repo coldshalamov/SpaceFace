@@ -1,12 +1,14 @@
 // PL-79 The swinging load — a heavy mass penduluming across the Hyperion Cut on a deterministic
 // swing. Time the gap, or put a Line on it and take the swing out of it.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL79_TIMED_EVENT = 'plants:pl79:timedPass';
 export const PL79_CAUGHT_EVENT = 'plants:pl79:caught';
 
 export const PL79_TUNING = Object.freeze({
   plId: 'pl79',
-  anchor: { x: -680, z: -620 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -680, z: -620 }, 'sector_hyperion_cut')),
   activationRadiusWu: 600,
   swingAmplitudeWu: 140,
   swingRate: 0.9,

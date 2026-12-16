@@ -1,14 +1,16 @@
 // PL-36 The escape pod — a pilot drifts toward a hazard holding something valuable. Tow the pod
 // clear, take the thing, or do both. Do nothing and the hazard keeps them.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL36_RESCUED_EVENT = 'plants:pl36:rescued';
 export const PL36_TAKEN_EVENT = 'plants:pl36:thingTaken';
 export const PL36_LOST_EVENT = 'plants:pl36:lost';
 
 export const PL36_TUNING = Object.freeze({
   plId: 'pl36',
-  spawnPos: { x: -1160, z: -720 },
-  hazardPos: { x: -860, z: -720 },
+  spawnPos: Object.freeze(sectorLocalToGlobalForSector({ x: -1160, z: -720 }, 'sector_vesta_forge')),
+  hazardPos: Object.freeze(sectorLocalToGlobalForSector({ x: -860, z: -720 }, 'sector_vesta_forge')),
   hazardRadiusWu: 70,
   activationRadiusWu: 640,
   driftSpeedWuS: 18,

@@ -38,6 +38,7 @@ import { PL_271_RESTOCKED_EVENT } from './pl271MapInTheLid.js';
 import { PL_272_LEFT_EVENT } from './pl272ForwardBeacon.js';
 import { PL_368_LEFT_EVENT } from './pl368ThankYouSlate.js';
 import { PL_367_GIFT_LEFT_EVENT } from './pl367LingeringLift.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_364_ENTRY_EVENT = 'plants:pl364:entry';
 export const PL_364_FORGED_EVENT = 'plants:pl364:forged';
@@ -65,7 +66,8 @@ export function ledgerPostPos(t = KINDNESS_LEDGER_TUNING) {
   const roll = hash32('plantsPl364Post', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.postOffsetWu * (0.8 + ((roll >>> 8) % 40) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: does a kindness payload name this lane? Sector match, or pos inside the lane radius. */

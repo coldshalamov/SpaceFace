@@ -4,15 +4,17 @@
 // (-1650, -1450), far outside the 47-A replay corridor); the found-ledger is a bounded plain
 // object keyed by sector; Kessler speaks once, ever.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL16_FOUND_EVENT = 'plants:pl16:markFound';
 export const PL16_KESSLER_EVENT = 'plants:pl16:kesslerLine';
 
 export const PL16_MARKS = Object.freeze({
-  sector_helios_prime: { x: -1650, z: -1450 },
-  sector_tethys_junction: { x: 1480, z: 1120 },
-  sector_ceres_belt: { x: -1520, z: 1340 },
-  sector_vesta_forge: { x: 1560, z: -1280 },
-  sector_sker_haven: { x: -1380, z: -1520 },
+  sector_helios_prime: Object.freeze(sectorLocalToGlobalForSector({ x: -1650, z: -1450 }, 'sector_helios_prime')),
+  sector_tethys_junction: Object.freeze(sectorLocalToGlobalForSector({ x: 1480, z: 1120 }, 'sector_tethys_junction')),
+  sector_ceres_belt: Object.freeze(sectorLocalToGlobalForSector({ x: -1520, z: 1340 }, 'sector_ceres_belt')),
+  sector_vesta_forge: Object.freeze(sectorLocalToGlobalForSector({ x: 1560, z: -1280 }, 'sector_vesta_forge')),
+  sector_sker_haven: Object.freeze(sectorLocalToGlobalForSector({ x: -1380, z: -1520 }, 'sector_sker_haven')),
 });
 
 export const PL16_TUNING = Object.freeze({

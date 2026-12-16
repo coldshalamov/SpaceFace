@@ -19,6 +19,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_155_TRADE_EVENT = 'plants:pl155:trade';
 
@@ -123,7 +124,8 @@ export function createPl155FairTrade() {
 
     _sectorAnchor(sectorId) {
       const h = hash32('plantsPl155Anchor', String(sectorId ?? FAIR_TRADE_TUNING.sectorId));
-      return { x: -300 + (h % 800), z: -800 + ((h >>> 8) % 800) };
+      return sectorLocalToGlobalForSector(
+        { x: -300 + (h % 800), z: -800 + ((h >>> 8) % 800) }, sectorId ?? FAIR_TRADE_TUNING.sectorId);
     },
 
     _ensure(state) {

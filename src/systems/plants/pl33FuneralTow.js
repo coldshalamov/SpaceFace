@@ -1,12 +1,14 @@
 // PL-33 The funeral tow — a slow tow crosses Rib Street in Pallas and every lamp in the harbor
 // dims. Dim yours and be nodded to. Boost past it and Rib Street remembers.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL33_RESPECTED_EVENT = 'plants:pl33:respected';
 export const PL33_DISRESPECTED_EVENT = 'plants:pl33:disrespected';
 
 export const PL33_TUNING = Object.freeze({
   plId: 'pl33',
-  anchor: { x: 420, z: -660 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 420, z: -660 }, 'sector_pallas_drift')),
   activationRadiusWu: 640,
   crossingLengthWu: 700,
   crossingSpeedWuS: 24,

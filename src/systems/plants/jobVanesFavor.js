@@ -4,13 +4,15 @@
 // way the cutter hangs at the Line and Vane's mark goes on your hull.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_FAVOR_COMPLETED = 'jobs13:vanesFavor:completed';
 
 export const J13_FAVOR_TUNING = Object.freeze({
-  anchor: { x: 1280, z: 1160 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1280, z: 1160 }, 'sector_dione_lane')),
   sector: 'sector_dione_lane',
   deliverySector: 'sector_sker_haven',
-  deliveryPos: { x: 1100, z: 1180 },
+  deliveryPos: Object.freeze(sectorLocalToGlobalForSector({ x: 1100, z: 1180 }, 'sector_sker_haven')),
   activationRadiusWu: 580,
   deliveryRadiusWu: 400,
   lureSpeedWuS: 34,

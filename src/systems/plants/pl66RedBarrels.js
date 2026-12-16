@@ -1,10 +1,13 @@
-// PL-66 Red barrels — three volatile barrels sit out each round. Hit one hard enough and it
-// goes up; the bang shoves everything near and chains into its sisters.
+// PL-66 Red barrels — three volatile barrels sit out each round (the last round's are cleared
+// first). Hit one hard enough and it goes up; the bang shoves everything near and chains into its
+// sisters.
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // radial shove through queuePhysicsImpulse only.
 
 import { hash32 } from '../../core/rng.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { activeFoundryHall, swarmArenaCenter } from '../foundryHallRuntime.js';
+import { activeSwarmSpaceLevel } from '../swarmSpaceLevelRuntime.js';
 
 export const PL66_DETONATED_EVENT = 'plants:pl66:barrelDetonated';
 
@@ -32,6 +35,27 @@ export function barrelSpots(seed, arenaId, wave) {
   return spots;
 }
 
+/**
+ * Pure: a spot that would set a barrel down inside blast range of a keep-out point (or on top of
+ * another barrel) goes to the rim of the ring and walks round it, an eighth at a time, until it
+ * stands clear. All points are relative to the arena centre.
+ */
+export function clearBarrelSpots(spots, keepOut) {
+  const placed = [];
+  const clear = (p) => keepOut.every((k) => Math.hypot(p.x - k.x, p.z - k.z) >= PL66_TUNING.blastRadiusWu)
+    && placed.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= PL66_TUNING.barrelRadius * 4);
+  for (const spot of spots) {
+    const from = Math.atan2(spot.z, spot.x);
+    let at = spot;
+    for (let turn = 0; turn < 8 && !clear(at); turn++) {
+      const ang = from + turn * (Math.PI / 4);
+      at = { x: Math.cos(ang) * PL66_TUNING.ringRadiusWu, z: Math.sin(ang) * PL66_TUNING.ringRadiusWu };
+    }
+    placed.push(at);
+  }
+  return placed;
+}
+
 export const pl66RedBarrels = {
   modes: ['swarm'],
   name: 'plants66',
@@ -44,13 +68,13 @@ export const pl66RedBarrels = {
     this._unsubs = [];
     this._armedWave = -1;
     this._pendingChains = []; // { at, barrelId }
+    this._barrels = []; // the bodies the latest round set out
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
     };
     on('physics:impact', (p) => this._onImpact(p));
-    on('entity:damaged', (p) => this._onDamaged(p));
     on('run:ended', () => { this._armedWave = -1; this._pendingChains.length = 0; });
   },
 
@@ -61,13 +85,22 @@ export const pl66RedBarrels = {
     if (state.run.phase === 'active' && state.run.wave !== this._armedWave
       && typeof this.helpers?.spawnEntity === 'function') {
       this._armedWave = state.run.wave;
-      const spots = barrelSpots(state.meta && state.meta.seed, state.run.arenaId, state.run.wave);
-      for (const pos of spots) {
-        this.helpers.spawnEntity({
+      this._retireBarrels(state);
+      const center = swarmArenaCenter(state);
+      // Clear of the pocket the run starts in and of wherever the pilot is as the round opens.
+      const start = activeFoundryHall(state)?.start || activeSwarmSpaceLevel(state)?.start || center;
+      const pilot = state.entities?.get?.(state.playerId)?.pos;
+      const keepOut = [start, pilot].filter((p) => p && Number.isFinite(p.x) && Number.isFinite(p.z))
+        .map((p) => ({ x: p.x - center.x, z: p.z - center.z }));
+      const spots = clearBarrelSpots(
+        barrelSpots(state.meta && state.meta.seed, state.run.arenaId, state.run.wave), keepOut);
+      for (const spot of spots) {
+        const barrel = this.helpers.spawnEntity({
           type: 'prop', mass: PL66_TUNING.barrelMass, radius: PL66_TUNING.barrelRadius,
-          pos, vel: { x: 0, z: 0 },
+          pos: { x: center.x + spot.x, z: center.z + spot.z }, vel: { x: 0, z: 0 },
           data: { volatileBarrel: true, name: 'Volatile Barrel' },
         });
+        if (barrel) this._barrels.push(barrel);
       }
     }
     // Chain-detonation timer.
@@ -81,8 +114,20 @@ export const pl66RedBarrels = {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
     this._pendingChains = [];
+    this._barrels = [];
     this.state = null;
     this.bus = null;
+  },
+
+  // Last round's barrels come out before this round's go down. Entity ids are recycled, so only
+  // the very bodies this plant set out are taken away.
+  _retireBarrels(state) {
+    for (const barrel of this._barrels) {
+      if (state.entities?.get?.(barrel.id) !== barrel || barrel.alive === false) continue;
+      if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(barrel.id);
+      else barrel.alive = false;
+    }
+    this._barrels = [];
   },
 
   _detonate(state, barrelId, cause) {
@@ -143,14 +188,5 @@ export const pl66RedBarrels = {
     const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL66_TUNING.detonateImpactWuS) return;
     this._detonate(s, barrel.id, 'impact');
-  },
-
-  _onDamaged(p) {
-    const s = this.state;
-    if (!s || !p) return;
-    const id = p.id != null ? p.id : p.entityId;
-    const e = s.entities && s.entities.get(id);
-    if (!e || e.alive === false || !e.data || e.data.volatileBarrel !== true) return;
-    this._detonate(s, e.id, 'damage');
   },
 };

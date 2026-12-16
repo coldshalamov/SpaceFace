@@ -1,12 +1,14 @@
 // PL-35 The Quiet — Phoebe keeps a quiet harbor, and during the Quiet a boost makes every lamp
 // in the harbor turn on you. Sit still afterward and Keeper Aud lets it pass.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL35_LAMPS_TURNED_EVENT = 'plants:pl35:lampsTurned';
 export const PL35_SETTLED_EVENT = 'plants:pl35:settled';
 
 export const PL35_TUNING = Object.freeze({
   plId: 'pl35',
-  dockPos: { x: 0, z: 0 },
+  dockPos: Object.freeze(sectorLocalToGlobalForSector({ x: 0, z: 0 }, 'sector_phoebe_echo')),
   harborRadiusWu: 750,
   boostSpeedWuS: 65,
   quietCycleS: 120,

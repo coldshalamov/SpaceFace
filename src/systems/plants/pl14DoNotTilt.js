@@ -5,6 +5,8 @@
 // actually hauling it (close aboard at the transition, like the Fridge); the reward pays once
 // through economy:grantCredits.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL14_TILTED_EVENT = 'plants:pl14:tilted';
 export const PL14_BELL_EVENT = 'plants:pl14:bellRang';
 export const PL14_TILTED_DELIVERY_EVENT = 'plants:pl14:deliveredTilted';
@@ -12,7 +14,7 @@ export const PL14_TILTED_DELIVERY_EVENT = 'plants:pl14:deliveredTilted';
 export const PL14_TUNING = Object.freeze({
   plId: 'pl14',
   homeSectorId: 'sector_tethys_junction',
-  homePos: { x: -940, z: 620 },
+  homePos: Object.freeze(sectorLocalToGlobalForSector({ x: -940, z: 620 }, 'sector_tethys_junction')),
   knockMinClosingWuS: 28,
   haulRangeWu: 400,
   deliveryRangeWu: 360,
@@ -51,9 +53,13 @@ export const pl14DoNotTilt = {
     on('tether:whipImpact', (p) => {
       const s = this.state;
       if (!s || !p) return;
+      // The live whip record names the player's own whip in sourceId; either end can be the pod.
+      if ((p.sourceId ?? p.ownerId) !== s.playerId) return;
       const targetId = p.targetId != null ? p.targetId : p.entityId;
       const target = targetId != null && s.entities ? s.entities.get(targetId) : null;
-      if (isPod(target) && p.ownerId === s.playerId) this._markKnock(target, 'tether:whipImpact');
+      const victim = p.victimId != null && s.entities ? s.entities.get(p.victimId) : null;
+      const pod = isPod(target) ? target : isPod(victim) ? victim : null;
+      if (pod) this._markKnock(pod, 'tether:whipImpact');
     });
   },
 
@@ -125,7 +131,7 @@ export const pl14DoNotTilt = {
     const pod = isPod(a) ? a : isPod(b) ? b : null;
     const other = pod === a ? b : a;
     if (!pod) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL14_TUNING.knockMinClosingWuS) return;
     // Soft station furniture and non-physical scenery never rattle it; real knocks do.
     if (other && !isWorldBody(other) && other !== s.entities.get(s.playerId)) return;

@@ -16,6 +16,7 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PLANTS_FIGUREHEAD_EVENT = 'plants:figurehead';
 
@@ -84,7 +85,9 @@ export const figureheadPlant = {
     if (this._bargeId == null) return;
     const barge = this._entity(this._bargeId);
     if (!barge || barge.alive === false) { this._bargeId = null; return; }
-    const at = bargePositionAt(now - this._bargeOutAt, FIGUREHEAD_TUNING);
+    const orbit = bargePositionAt(now - this._bargeOutAt, FIGUREHEAD_TUNING);
+    const center = swarmArenaCenter(s);
+    const at = { x: center.x + orbit.x, z: center.z + orbit.z };
     barge.pos.x = at.x;
     barge.pos.z = at.z;
     // Frozen cargo rides with the barge: one full circuit, then it thaws off and despawns.
@@ -154,9 +157,11 @@ export const figureheadPlant = {
     if (this._bargeId != null) return;
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
+    const center = swarmArenaCenter(this.state);
+    const launch = bargePositionAt(0, FIGUREHEAD_TUNING);
     const spawned = spawnEntity({
       type: 'debris',
-      pos: bargePositionAt(0, FIGUREHEAD_TUNING),
+      pos: { x: center.x + launch.x, z: center.z + launch.z },
       vel: { x: 0, z: 0 },
       radius: FIGUREHEAD_TUNING.bargeRadiusWu,
       hull: FIGUREHEAD_TUNING.bargeHull,

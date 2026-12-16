@@ -2,11 +2,13 @@
 // with frozen lumps on a rhythm. Catch one and throw it back and you are in the fight. They aim
 // at you now.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL28_JOINED_EVENT = 'plants:pl28:joinedFight';
 
 export const PL28_TUNING = Object.freeze({
   plId: 'pl28',
-  anchor: { x: -620, z: 740 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -620, z: 740 }, 'sector_vesta_forge')),
   activationRadiusWu: 560,
   skiffSpacingWu: 130,
   tossRhythmS: 4,

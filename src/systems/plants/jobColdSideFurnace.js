@@ -4,10 +4,12 @@
 // way the trench seals and Vesta pours faster for everyone.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_TRENCH_FIXED = 'jobs13:coldSide:fixed';
 
 export const J13_TRENCH_TUNING = Object.freeze({
-  anchor: { x: -1240, z: -1160 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1240, z: -1160 }, 'sector_vesta_forge')),
   sector: 'sector_vesta_forge',
   activationRadiusWu: 580,
   crackOffset: { x: 60, z: -40 },

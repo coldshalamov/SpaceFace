@@ -25,6 +25,7 @@
 // - Nothing runs while docked (dock:range is only the seam); the player is never the NPC.
 
 import { stationInfo } from '../../economy/stationMarketProfile.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const KIND_CHECKER_EVENT = 'plants:kindChecker';
 
@@ -139,10 +140,16 @@ export const kindCheckerPlant = {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
     this._despawnChalk();
+    // Beside the station that waved (live coordinates); beside the pilot if its body is not up.
+    const station = plantStationById(this.state, stationId);
+    const at = station?.pos
+      ? { x: station.pos.x + (station.radius || 60) + 24, z: station.pos.z }
+      : this.state?.entities?.get?.(this.state.playerId)?.pos;
+    if (!at) return null;
     const ent = spawnEntity({
       type: 'pickup',
       team: 0,
-      pos: { x: 0, z: 0 }, // station-relative stamp; the pad records the station
+      pos: { x: at.x, z: at.z },
       vel: { x: 0, z: 0 },
       rot: 0,
       radius: 6,

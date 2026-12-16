@@ -2,12 +2,14 @@
 // side and she splits it with you — and the scorch marks remember (feeds PL-20 directly).
 // Walk away and she manages it herself, and the whole dock hears how.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL43_SPLIT_EVENT = 'plants:pl43:helpedAndSplit';
 export const PL43_SOLO_EVENT = 'plants:pl43:managedAlone';
 
 export const PL43_TUNING = Object.freeze({
   plId: 'pl43',
-  anchor: { x: -1180, z: -920 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1180, z: -920 }, 'sector_ceres_belt')),
   activationRadiusWu: 640,
   sightRangeWu: 500,
   abandonRangeWu: 750,

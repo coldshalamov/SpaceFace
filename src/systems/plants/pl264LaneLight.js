@@ -18,6 +18,7 @@
 //   game:new / game:newGame; destroy() unsubscribes + despawns the light it owns.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PLANTS_LIGHT_EVENT = 'plants:pl264:light';
 
@@ -40,7 +41,8 @@ export const LIGHT_SALT = 'plantsPl264Light';
 /** The light's fixed spot in a sector — deterministic, never moves. */
 export function laneLightAnchor(sectorId) {
   const h = hash32(LIGHT_SALT, String(sectorId ?? 's1'));
-  return { x: -500 + (h % 1200), z: 300 + ((h >>> 9) % 1200) };
+  return sectorLocalToGlobalForSector(
+    { x: -500 + (h % 1200), z: 300 + ((h >>> 9) % 1200) }, sectorId);
 }
 
 /** Pure: the light's state at simTime for an ordinary crossing (no credit, no grudge). */

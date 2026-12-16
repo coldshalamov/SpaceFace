@@ -20,6 +20,7 @@
 // - Bounded Maps capped by tuning.memoryCap; one drone per window, one Kiln line per stamp.
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PLANTS_SPONSORSHIP_EVENT = 'plants:sponsorship';
 
@@ -127,9 +128,10 @@ export const sponsorshipPlant = {
   _spawnDrone() {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
+    const center = swarmArenaCenter(this.state);
     const spawned = spawnEntity({
       type: 'debris',
-      pos: { x: SPONSORSHIP_TUNING.orbitRadiusWu, z: 0 },
+      pos: { x: center.x + SPONSORSHIP_TUNING.orbitRadiusWu, z: center.z },
       vel: { x: 0, z: 0 },
       radius: SPONSORSHIP_TUNING.droneRadiusWu,
       hull: SPONSORSHIP_TUNING.droneHull,

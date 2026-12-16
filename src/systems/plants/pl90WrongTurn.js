@@ -1,11 +1,13 @@
 // PL-90 Wrong turn — a very large hauler missed the lane and wedged itself diagonal
 // across the gap. Shove its tail round or put the Line on it and the lane clears.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL90_CLEARED_EVENT = 'plants:pl90:cleared';
 
 export const PL90_TUNING = Object.freeze({
   plId: 'pl90',
-  anchor: { x: 1180, z: -720 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1180, z: -720 }, 'sector_ceres_belt')),
   sector: 'sector_ceres_belt',
   activationRadiusWu: 560,
   haulerMass: 420,
@@ -41,7 +43,7 @@ export const pl90WrongTurn = {
       const involvesHauler = p.aId === this._haulerId || p.bId === this._haulerId;
       const involvesPlayer = p.aId === state.playerId || p.bId === state.playerId;
       if (!involvesHauler || !involvesPlayer) return;
-      if ((p.closingSpeed || 0) < PL90_TUNING.impactSpeedWuS) return;
+      if ((p.preSolveClosingSpeed || 0) < PL90_TUNING.impactSpeedWuS) return;
       this._nudged = true;
     });
   },

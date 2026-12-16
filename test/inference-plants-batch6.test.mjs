@@ -116,7 +116,7 @@ test('PL-02: bumping a parked ship near a station alarms and hails; fleeing logs
   const { state, bus, helpers, inst, player } = boot(pl02FenderBender);
   helpers.spawnEntity({ type: 'station', pos: { x: 500, z: 0 }, data: { stationId: 'station_x' } });
   const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } });
-  bus.emit('physics:impact', { aId: 1, bId: victim.id, closingSpeed: 8 });
+  bus.emit('physics:impact', { aId: 1, bId: victim.id, preSolveClosingSpeed: 8 });
   assert.equal(bus.find(PL02_ALARM_EVENT).length, 1, 'alarm strobes');
   assert.ok(bus.find('comms:popup').some((e) => /Watch the paint/.test(e.payload.text)));
   // Flee: keep speed up and move away — within the window the description lands.
@@ -131,7 +131,7 @@ test('PL-02: stopping after the bump logs nothing', () => {
   const { state, bus, helpers, inst, player } = boot(pl02FenderBender);
   helpers.spawnEntity({ type: 'station', pos: { x: 500, z: 0 }, data: {} });
   const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 } });
-  bus.emit('physics:impact', { aId: 1, bId: victim.id, closingSpeed: 8 });
+  bus.emit('physics:impact', { aId: 1, bId: victim.id, preSolveClosingSpeed: 8 });
   player.pos.x = 300; player.vel.x = 0; player.vel.z = 0;
   tick(inst, state, 3);
   assert.equal(bus.find(PL02_DESCRIBED_EVENT).length, 0);
@@ -228,7 +228,7 @@ test('PL-11/PL-94: towed into Vesta Forge, furnace contact lights the Hot Fridge
   assert.ok(bus.find(PL94_HOT_FRIDGE_EVENT).some((e) => e.payload.lit === true), 'the furnace lights the Hot Fridge');
   // While hot, a follow-up impact answers with the doubled shove on the live impulse seam.
   const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: fridge.pos.x + 30, z: fridge.pos.z }, mass: 10 });
-  bus.emit('physics:impact', { aId: fridge.id, bId: victim.id, closingSpeed: 5 });
+  bus.emit('physics:impact', { aId: fridge.id, bId: victim.id, preSolveClosingSpeed: 5 });
   const shove = consumePhysicsCommand(victim)?.impulses || [];
   assert.equal(shove.length, 1, 'one shove queued for the hit body');
   assert.ok(Math.abs(Math.hypot(shove[0].x, shove[0].z) - 400) < 1, '2x knockback magnitude (200 x 2)');
@@ -301,7 +301,7 @@ test('PL-62: the janitor sweeps scrap in the breath and spills it when bumped', 
   });
   tick(inst, state, 0.2);
   assert.equal(bus.find(PL62_BUMPED_EVENT).length, 0);
-  bus.emit('physics:impact', { aId: 1, bId: bot.id, closingSpeed: 10 });
+  bus.emit('physics:impact', { aId: 1, bId: bot.id, preSolveClosingSpeed: 10 });
   const bumped = bus.find(PL62_BUMPED_EVENT);
   assert.equal(bumped.length, 1);
   assert.equal(bumped[0].payload.spilled, 7, 'collected scrap spills');
@@ -362,6 +362,29 @@ test('PL-66: barrels spawn per round, detonate on hard impact, and chain into si
   const soft = barrels[2];
   bus.emit('physics:impact', { aId: soft.id, bId: 1, impulse: 20, preSolveClosingSpeed: 4 });
   assert.equal(soft.alive !== false, true, 'soft contact survives');
+  inst.destroy();
+});
+
+test('PL-66: barrels stand clear of the pilot and the start pocket, one round of them at a time', () => {
+  const run = swarmRun(1);
+  const { state, helpers, inst, player } = boot(pl66RedBarrels, { mode: 'flight', run });
+  helpers.removeEntity = (id) => { const e = state.entities.get(id); if (e) e.alive = false; return !!e; };
+  const { at, start } = ensureFoundryHall(state);
+  const live = () => state.entityList.filter((e) => e.alive !== false && e.data?.volatileBarrel);
+  for (let wave = 1; wave <= 60; wave++) {
+    run.wave = wave;
+    // Park the pilot on top of where this round's first barrel would otherwise go.
+    const [raw] = barrelSpots(4242, 'helios_core', wave);
+    player.pos.x = at.x + raw.x; player.pos.z = at.z + raw.z;
+    tick(inst, state, 0.05);
+    assert.equal(live().length, 3, `round ${wave}: the last round's barrels are gone`);
+    for (const barrel of live()) {
+      for (const keep of [player.pos, start]) {
+        const gap = Math.hypot(barrel.pos.x - keep.x, barrel.pos.z - keep.z);
+        assert.ok(gap >= PL66_TUNING.blastRadiusWu - 1e-6, `round ${wave}: a barrel stands ${gap} WU off`);
+      }
+    }
+  }
   inst.destroy();
 });
 

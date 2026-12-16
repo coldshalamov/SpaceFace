@@ -1,12 +1,14 @@
 // PL-77 The scar kite — a kite on a long tether flown from Ashfall's scar. Slip under it gentle
 // and it is nothing but lovely. Hit it fast and a window goes dark.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL77_UNDER_EVENT = 'plants:pl77:flewUnder';
 export const PL77_SNAGGED_EVENT = 'plants:pl77:snagged';
 
 export const PL77_TUNING = Object.freeze({
   plId: 'pl77',
-  anchorPos: { x: -660, z: 720 },
+  anchorPos: Object.freeze(sectorLocalToGlobalForSector({ x: -660, z: 720 }, 'sector_ashfall_reach')),
   kiteOffset: { x: 0, z: -160 },
   activationRadiusWu: 560,
   midpointRangeWu: 90,

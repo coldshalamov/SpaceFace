@@ -14,6 +14,7 @@
 // - Cooldowns per board key. All session state lives on `this`, never module-level.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_WITNESS_CHALK_EVENT = 'plants:witnessChalk';
 export const PLANTS_WITNESS_CORRECTED_EVENT = 'plants:witnessCorrected';
@@ -143,7 +144,7 @@ export const witnessOps = {
     if (!witness) return;
 
     // Nearest station to chalk the Berth Board.
-    const stations = Array.isArray(this.state.stations) ? this.state.stations : [];
+    const stations = plantStations(this.state);
     let boardStation = null;
     let boardD = Infinity;
     for (const station of stations) {
@@ -240,9 +241,6 @@ export const witnessOps = {
   },
 
   _witnessStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 };

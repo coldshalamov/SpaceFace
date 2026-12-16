@@ -26,6 +26,7 @@
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
 import { BOLUS_SECTOR_ID, BOLUS_MOUTH_POS, BOLUS_COUGH_POS } from '../../data/theBolus.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_346_ROPE_EVENT = 'plants:pl346:rope';
 export const PL_346_MENDED_EVENT = 'plants:pl346:mended';
@@ -65,7 +66,7 @@ export function knotPositions(tuning = FIXED_ROPE_TUNING) {
   const cz = finite(BOLUS_COUGH_POS?.z);
   for (let i = 0; i < tuning.knotCount; i++) {
     const f = (i + 0.5) / tuning.knotCount;
-    out.push({ x: mx + (cx - mx) * f, z: mz + (cz - mz) * f });
+    out.push(sectorLocalToGlobalForSector({ x: mx + (cx - mx) * f, z: mz + (cz - mz) * f }, tuning.sectorId));
   }
   return out;
 }

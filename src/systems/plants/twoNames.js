@@ -19,6 +19,7 @@
 // despawned with the sector.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_TWO_NAMES_EVENT = 'plants:twoNamesChalked';
 export const PLANTS_TWO_NAMES_CERTAIN_EVENT = 'plants:twoNamesCertain';
@@ -62,7 +63,7 @@ export function chalkNameFor(stationId, deedKey) {
 export function findBoardsInSight(state, pos, maxRange = TWO_NAMES_TUNING.sightRangeWu) {
   if (!state || !pos) return [];
   const out = [];
-  const stations = Array.isArray(state.stations) ? state.stations : [];
+  const stations = plantStations(state);
   for (const station of stations) {
     if (!station || station.alive === false || station.type !== 'station' || !station.pos) continue;
     const sd = station.data || {};
@@ -155,10 +156,7 @@ export const twoNamesOps = {
   },
 
   _twoNamesStationById(id) {
-    if (id == null || !this.state || !Array.isArray(this.state.stations)) return null;
-    return this.state.stations.find(
-      (s) => s && ((s.data && s.data.stationId) || s.id) === id,
-    ) || null;
+    return id == null ? null : plantStationById(this.state, id);
   },
 
   /** entity:killed receipt: a player deed within sight of two towns chalks both boards. */

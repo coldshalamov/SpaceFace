@@ -3,10 +3,12 @@
 // holds; a Class V line walks it out of the yard to Yusuf Tane's berth. "Don't read it. Fly it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits/heat, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_WARSHIP_COMPLETED = 'jobs13:warshipPlate:completed';
 
 export const J13_WARSHIP_TUNING = Object.freeze({
-  anchor: { x: 1460, z: -1180 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1460, z: -1180 }, 'sector_vesta_forge')),
   sector: 'sector_vesta_forge',
   activationRadiusWu: 640,
   clearWu: 360,

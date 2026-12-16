@@ -5,14 +5,16 @@
 // tip. Either way the shutter rolls up with your name chalked on the dish.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_LUNCH_SERVED = 'jobs13:freeLunch:served';
 
 export const J13_LUNCH_TUNING = Object.freeze({
-  anchor: { x: -1260, z: 1080 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -1260, z: 1080 }, 'sector_tethys_junction')),
   sector: 'sector_tethys_junction',
   activationRadiusWu: 580,
-  shutter: { x: -1260, z: 1160 },
-  sidingSwitch: { x: -1180, z: 1020 },
+  shutter: Object.freeze(sectorLocalToGlobalForSector({ x: -1260, z: 1160 }, 'sector_tethys_junction')),
+  sidingSwitch: Object.freeze(sectorLocalToGlobalForSector({ x: -1180, z: 1020 }, 'sector_tethys_junction')),
   shutterRadiusWu: 95,
   switchBumpRadiusWu: 42,
   sidingFeeCr: 300,

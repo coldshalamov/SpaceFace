@@ -32,17 +32,26 @@ function isStation(entity, stationId) {
 
 export function plantStationById(state, stationId) {
   const index = state?.entityIndex;
-  const bucket = index?.stations;
-  if (entityIndexReady(state) && Array.isArray(bucket)) {
+  if (entityIndexReady(state)) {
     const indexed = index.byStationId?.get?.(stationId);
     if (isStation(indexed, stationId)) return indexed;
-    // A dead/stale first row can coexist with a second live row until the sweep.
-    return bucket.find(entity => isStation(entity, stationId)) || null;
   }
-  const found = (bucket || state?.entityList)?.find(entity => isStation(entity, stationId));
-  if (found) return found;
-  for (const entity of state?.entities?.values?.() || EMPTY) {
-    if (isStation(entity, stationId)) return entity;
+  // A dead first row can coexist with a second live row until the sweep.
+  return plantStations(state).find(entity => isStation(entity, stationId)) || null;
+}
+
+/**
+ * Every live station body: the live entity index/list in game, or the legacy `state.stations`
+ * array that older fixtures supplied. Never returns a sector-local or authored row.
+ */
+export function plantStations(state) {
+  const index = state?.entityIndex;
+  if (entityIndexReady(state) && Array.isArray(index.stations)) return index.stations;
+  // During a sector change the previous station lane can still exist until the rebuild.
+  if (Array.isArray(state?.stations)) return state.stations;
+  const out = [];
+  for (const entity of state?.entityList || state?.entities?.values?.() || EMPTY) {
+    if (entity && entity.alive !== false && entity.type === 'station') out.push(entity);
   }
-  return null;
+  return out;
 }

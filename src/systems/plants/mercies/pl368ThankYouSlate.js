@@ -23,6 +23,7 @@
 
 import { hash32 } from '../../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_368_LEFT_EVENT = 'plants:pl368:left';
 export const PL_368_THANKS_EVENT = 'plants:pl368:thanks';
@@ -47,7 +48,8 @@ export function slatePos(t = THANK_YOU_SLATE_TUNING) {
   const roll = hash32('plantsPl368Slate', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.slateOffsetWu * (0.8 + ((roll >>> 8) % 40) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: is this commodity honest ("real") or junk tagged as treasure? */

@@ -1,12 +1,14 @@
 // PL-37 The slipping load — a hauler in Tethys whose back end is coming loose in the turn.
 // Hold it through the turn and you get tipped in whatever already fell off.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL37_HAILED_EVENT = 'plants:pl37:hailed';
 export const PL37_HELPED_EVENT = 'plants:pl37:helped';
 
 export const PL37_TUNING = Object.freeze({
   plId: 'pl37',
-  anchor: { x: 960, z: 740 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 960, z: 740 }, 'sector_tethys_junction')),
   activationRadiusWu: 620,
   hailRangeWu: 340,
   holdRangeWu: 120,

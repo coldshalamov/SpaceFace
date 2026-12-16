@@ -5,20 +5,22 @@
 // a train strike. "Blue band. Cold to the touch. That's mine."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_WRONG_DELIVERED = 'jobs13:wrongAddress:delivered';
 
 export const J13_WRONG_TUNING = Object.freeze({
-  anchor: { x: 1240, z: -980 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1240, z: -980 }, 'sector_tethys_junction')),
   sector: 'sector_tethys_junction',
   activationRadiusWu: 580,
-  crateDock: { x: 1440, z: -980 },
-  clinic: { x: 1020, z: -980 },
-  paddle: { x: 1240, z: -860 },
+  crateDock: Object.freeze(sectorLocalToGlobalForSector({ x: 1440, z: -980 }, 'sector_tethys_junction')),
+  clinic: Object.freeze(sectorLocalToGlobalForSector({ x: 1020, z: -980 }, 'sector_tethys_junction')),
+  paddle: Object.freeze(sectorLocalToGlobalForSector({ x: 1240, z: -860 }, 'sector_tethys_junction')),
   clinicRadiusWu: 95,
   paddleBumpRadiusWu: 42,
   switchedPayCr: 1000,
   hauledPayCr: 1150,
-  trainTrackZ: [-920, -980, -1040],
+  trainTrackZ: [-920, -980, -1040].map((z) => sectorLocalToGlobalForSector({ x: 0, z }, 'sector_tethys_junction').z),
   trainSpeedWuS: 55,
   carryDurationS: 8,
 });

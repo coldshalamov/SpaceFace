@@ -1,13 +1,15 @@
 // PL-71 The stalled cadet — one skiff out of the formation line in Dione, and Baig is counting.
 // Get them back in the slot before four.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL71_COUNT_EVENT = 'plants:pl71:count';
 export const PL71_SAVED_EVENT = 'plants:pl71:saved';
 export const PL71_FAILED_EVENT = 'plants:pl71:failed';
 
 export const PL71_TUNING = Object.freeze({
   plId: 'pl71',
-  anchor: { x: 760, z: -740 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 760, z: -740 }, 'sector_dione_lane')),
   activationRadiusWu: 600,
   slotOffset: { x: 0, z: 0 },
   stallOffset: { x: 90, z: 70 },

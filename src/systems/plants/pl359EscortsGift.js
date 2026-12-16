@@ -21,6 +21,7 @@
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PLANTS_ESCORT_EVENT = 'plants:pl359:escort';
 
@@ -117,7 +118,8 @@ export function createPl359EscortsGift() {
       // No gate built here: a deterministic far point.
       const sectorId = (this.state.world && this.state.world.currentSectorId) || 's1';
       const h = hash32('plantsPl359Far', sectorId);
-      return { id: null, pos: { x: 600 + (h % 900), z: -400 + ((h >>> 8) % 900) } };
+      return { id: null, pos: sectorLocalToGlobalForSector(
+        { x: 600 + (h % 900), z: -400 + ((h >>> 8) % 900) }, sectorId) };
     },
 
     _onSectorEnter(p) {

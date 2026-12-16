@@ -217,7 +217,7 @@ test('PL-24: boxes leak and pay per box; bumping the door shut stops it and pays
   assert.equal(h.bus.find(PL24_BOX_CLAIMED_EVENT).length, 1);
   assert.equal(h.bus.find('economy:grantCredits')[0].payload.amount, 140);
   // Bump the door shut.
-  h.bus.emit('physics:impact', { aId: 1, bId: container.id, closingSpeed: 20 });
+  h.bus.emit('physics:impact', { aId: 1, bId: container.id, preSolveClosingSpeed: 20 });
   assert.equal(h.bus.find(PL24_DOOR_SHUT_EVENT).length, 1);
   assert.ok(h.bus.find('economy:grantCredits').some((e) => e.payload.amount === 450));
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Container door latched shut. Hauler flashes thanks.'));
@@ -259,15 +259,15 @@ test('PL-26: one bump wakes the Mouth Four tug with the exact line', () => {
   assert.ok(tug, 'the tug is there');
   assert.equal(tug.data.scanLabel, 'MOUTH FOUR TUG');
   // Soft drift-by: stays asleep.
-  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, closingSpeed: 3 });
+  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, preSolveClosingSpeed: 3 });
   assert.equal(h.bus.find(PL26_WOKE_EVENT).length, 0);
   // A real bump.
-  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, closingSpeed: 9 });
+  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, preSolveClosingSpeed: 9 });
   assert.equal(h.bus.find(PL26_WOKE_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === "I'm up. I'm up."));
   assert.ok(Math.hypot(tug.vel.x, tug.vel.z) > 10, 'moving again');
   // Once only.
-  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, closingSpeed: 20 });
+  h.bus.emit('physics:impact', { aId: 1, bId: tug.id, preSolveClosingSpeed: 20 });
   assert.equal(h.bus.find(PL26_WOKE_EVENT).length, 1);
   h.inst.destroy();
 });
@@ -298,7 +298,8 @@ test('PL-27: feeding a rejected plate to the furnace grows the next pour', () =>
 // ─── PL-28 ───
 test('PL-28: lumps fly on the rhythm; throwing one back puts you in the fight', () => {
   const h = boot(pl28CoolantSnowball, 'sector_vesta_forge');
-  h.player.pos.x = -620 + 300; h.player.pos.z = 740;
+  const floe = sectorLocalToGlobalForSector({ x: -620, z: 740 }, 'sector_vesta_forge');
+  h.player.pos.x = floe.x + 300; h.player.pos.z = floe.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl28CoolantCrew).length, 2, 'two crew skiffs');
   tick(h.inst, h.state, 5);
@@ -320,18 +321,19 @@ test('PL-28: lumps fly on the rhythm; throwing one back puts you in the fight', 
 // ─── PL-29 ───
 test('PL-29: rolls tumble on rhythm; touching the crate mid-roll starts the blame', () => {
   const h = boot(pl29CrateDice, 'sector_sker_haven');
-  h.player.pos.x = 520 + 200; h.player.pos.z = -580;
+  const yard = sectorLocalToGlobalForSector({ x: 520, z: -580 }, 'sector_sker_haven');
+  h.player.pos.x = yard.x + 200; h.player.pos.z = yard.z;
   tick(h.inst, h.state, 0.2);
   const crate = h.state.entityList.find((e) => e.data.pl29Crate);
   assert.ok(crate, 'the dice crate');
   tick(h.inst, h.state, 5.5);
   assert.ok(h.bus.find(PL29_ROLL_EVENT).length >= 1, 'rolls happen');
   // Player bumps it mid-roll.
-  h.bus.emit('physics:impact', { aId: 1, bId: crate.id, closingSpeed: 25 });
+  h.bus.emit('physics:impact', { aId: 1, bId: crate.id, preSolveClosingSpeed: 25 });
   assert.equal(h.bus.find(PL29_BLAMED_EVENT).length, 1);
   assert.ok(h.bus.find('toast').some((e) => /You touched the roll/.test(e.payload.text) && /Wasn't me/.test(e.payload.text)));
   // A yank counts too — but once blamed, the dice night is over.
-  h.bus.emit('tether:releaseRated', { targetId: crate.id, ownerId: 1, speed: 40 });
+  h.bus.emit('tether:whipImpact', { targetId: crate.id, victimId: 9999, relSpeed: 40 });
   assert.equal(h.bus.find(PL29_BLAMED_EVENT).length, 1);
   h.inst.destroy();
 });
@@ -376,7 +378,7 @@ test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () =>
   h3.player.pos.x = berth.x + 300; h3.player.pos.z = berth.z;
   tick(h3.inst, h3.state, 0.2);
   const door3 = h3.state.entityList.find((e) => e.data.pl30TheDoor);
-  h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, closingSpeed: 30 });
+  h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, preSolveClosingSpeed: 30 });
   assert.equal(h3.bus.find(PL30_SHOVED_BACK_EVENT).length, 1);
   assert.ok(h3.bus.find('toast').some((e) => e.payload.text === "The Door doesn't move."));
   const shove = lastImpulse(h3.player);
@@ -515,7 +517,8 @@ test('PL-34: each Ashfall relief run lights another window in the scar', () => {
 test('PL-35: boosting in the Quiet turns every lamp on you; sitting still settles it', () => {
   const h = boot(pl35PhoebeQuiet, 'sector_phoebe_echo');
   assert.equal(pl35QuietActive(h.state), true, 'simTime 0 is inside the Quiet window');
-  h.player.pos.x = 100; h.player.pos.z = 100;
+  const harbor = sectorLocalToGlobalForSector({ x: 100, z: 100 }, 'sector_phoebe_echo');
+  h.player.pos.x = harbor.x; h.player.pos.z = harbor.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl35HarborShip).length, 4, 'harbor ships present');
   // Boost.

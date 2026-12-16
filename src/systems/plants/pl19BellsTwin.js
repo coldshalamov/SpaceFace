@@ -5,14 +5,16 @@
 // physical bodies; the cache pays once through economy:grantCredits; the crack event feeds the
 // already-authored Static composition `plants:radio:bellCracked` / `plants:pl135:bellCracked`.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL19_RUNG_EVENT = 'plants:pl19:twinBellRung';
 export const PL19_LIT_EVENT = 'plants:pl19:hiddenMouthLit';
 export const PL135_CRACKED_EVENT = 'plants:pl135:bellCracked';
 
 export const PL19_TUNING = Object.freeze({
   plId: 'pl19',
-  twinBellPos: { x: 740, z: -860 },
-  hiddenCachePos: { x: 820, z: -940 },
+  twinBellPos: Object.freeze(sectorLocalToGlobalForSector({ x: 740, z: -860 }, 'sector_ceres_belt')),
+  hiddenCachePos: Object.freeze(sectorLocalToGlobalForSector({ x: 820, z: -940 }, 'sector_ceres_belt')),
   ringMinClosingWuS: 22,
   crackMinClosingWuS: 90,
   dualRingWindowS: 5,
@@ -116,7 +118,7 @@ export const pl19BellsTwin = {
     const aId = p.aId != null ? p.aId : p.entityId;
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId == null || bId == null) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     const now = this._now();
 
     const hitTwin = this._bellId != null && (aId === this._bellId || bId === this._bellId);

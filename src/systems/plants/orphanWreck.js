@@ -21,6 +21,7 @@
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
+import { plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_ORPHAN_SPAWN_EVENT = 'plants:orphanWreckSpawn';
 export const PLANTS_ORPHAN_FILE_EVENT = 'plants:orphanFileAround';
@@ -223,10 +224,11 @@ export const orphanWreckOps = {
 
     // Towed to the dock BY THE PLAYER: three owners appear. Proximity alone is not the story —
     // the tow latch must be fresh (the player actually tethered this wreck).
-    if (this._orphanRow.claimedAt < 0 && wreck.pos && Array.isArray(state.stations)) {
+    const stations = plantStations(state);
+    if (this._orphanRow.claimedAt < 0 && wreck.pos && stations.length) {
       const towFresh = Number.isFinite(this._orphanRow.towLatchedAt)
         && now - this._orphanRow.towLatchedAt <= ORPHAN_TUNING.towGraceS;
-      if (towFresh) for (const station of state.stations) {
+      if (towFresh) for (const station of stations) {
         if (!station || station.alive === false || !station.pos) continue;
         const sd = station.data || {};
         if (sd.isGate || sd.isWormhole) continue;

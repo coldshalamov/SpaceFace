@@ -15,6 +15,7 @@
 // - Bounded Maps (memoryCap); one flashback per between-round window.
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
+import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PLANTS_WAVE_BACK_EVENT = 'plants:waveBack';
 
@@ -148,7 +149,7 @@ export const waveBackPlant = {
     if (this._beaconIds.length > 0) return;
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
-    const c = WAVE_BACK_TUNING.arenaCenter;
+    const c = swarmArenaCenter(this.state);
     for (const angle of WAVE_BACK_TUNING.beaconAngles) {
       const spawned = spawnEntity({
         type: 'debris',
@@ -178,7 +179,7 @@ export const waveBackPlant = {
     if (payload.ownerId !== this.state.playerId) return; // your flash, not the pack's
     if (this._flashedWindow) return;
     const origin = payload.origin;
-    if (!isShotAtStands(origin, WAVE_BACK_TUNING.arenaCenter, WAVE_BACK_TUNING)) return;
+    if (!isShotAtStands(origin, swarmArenaCenter(this.state), WAVE_BACK_TUNING)) return;
     const now = this._now();
     this._shotTimes.push(now);
     while (this._shotTimes.length > WAVE_BACK_TUNING.shotsNeeded * 2) this._shotTimes.shift();

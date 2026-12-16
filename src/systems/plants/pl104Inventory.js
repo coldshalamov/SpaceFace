@@ -18,6 +18,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { isNightAt } from './pl146FirstCaller.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_104_CHALK_EVENT = 'plants:pl104:chalk';
 
@@ -38,7 +39,8 @@ export const GAP_SALT = 'plantsPl104Gap';
 /** The gap's fixed spot in the sector — deterministic, never moves. */
 export function gapAnchorFor(sectorId, t = INVENTORY_TUNING) {
   const h = hash32(GAP_SALT, String(sectorId ?? t.sectorId));
-  return { x: 300 + (h % 1400), z: -400 + ((h >>> 10) % 1400) };
+  return sectorLocalToGlobalForSector(
+    { x: 300 + (h % 1400), z: -400 + ((h >>> 10) % 1400) }, sectorId ?? t.sectorId);
 }
 
 export function gapMarkerSpec(sectorId, t = INVENTORY_TUNING) {

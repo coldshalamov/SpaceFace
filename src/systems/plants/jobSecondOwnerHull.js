@@ -4,13 +4,15 @@
 // the Line and tow it out past the Door, and Boss Vane notices exactly whose weather it is.
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_OWNER_SETTLED = 'jobs13:secondOwner:settled';
 
 export const J13_OWNER_TUNING = Object.freeze({
-  anchor: { x: 1340, z: 1220 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1340, z: 1220 }, 'sector_sker_haven')),
   sector: 'sector_sker_haven',
   activationRadiusWu: 580,
-  gateExit: { x: 1020, z: 1220 },
+  gateExit: Object.freeze(sectorLocalToGlobalForSector({ x: 1020, z: 1220 }, 'sector_sker_haven')),
   snatchWu: 280,
   buyCostCr: 900,
   boughtPayCr: 1400,

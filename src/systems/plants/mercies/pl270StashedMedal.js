@@ -22,6 +22,8 @@
 // - One medal; selling is forever (flag `plantsPl270Sold`); luck stops at the sale.
 
 import { hash32 } from '../../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantStations } from '../../plantEntityViews.js';
 
 export const PL_270_CARRIED_EVENT = 'plants:pl270:carried';
 export const PL_270_LUCK_EVENT = 'plants:pl270:luck';
@@ -49,7 +51,8 @@ export function medalBerthPos(t = STASHED_MEDAL_TUNING) {
   const roll = hash32('plantsPl270Berth', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.berthOffsetWu * (0.8 + ((roll >>> 8) % 40) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: the medal's prop spec; the sold chalk changes what everyone scans. */
@@ -175,7 +178,7 @@ export function createPl270StashedMedal() {
         medal.data.scanLabel = 'A pension medal, sold. Buyers go quiet around it.';
         medal.data.swarmFloorPad = { label: 'Sold medal' };
       }
-      const station = stationInSellRing(pos, Array.isArray(this.state?.stations) ? this.state.stations : []);
+      const station = stationInSellRing(pos, plantStations(this.state));
       this.bus?.emit('comms:popup', {
         id: `plants:pl270:sold:${Math.round(now)}`,
         sender: 'The berth',
@@ -230,7 +233,7 @@ export function createPl270StashedMedal() {
           const flags = this._flags();
           if (flags) flags[PL_270_ABOARD_FLAG] = false;
           // Set down. Inside a station's trade ring = sold, and luck never reads again.
-          if (stationInSellRing(medal.pos, Array.isArray(s.stations) ? s.stations : [])) {
+          if (stationInSellRing(medal.pos, plantStations(s))) {
             this._sellAt(medal.pos, now);
           }
           return;

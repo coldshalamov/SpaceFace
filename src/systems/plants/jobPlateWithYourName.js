@@ -4,14 +4,16 @@
 // plate — and you owe Drip a favour. "Show me you can hold it."
 // Standalone plant discipline: deterministic, lazy-spawned, single-writer credits, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const J13_PLATE_STAMPED = 'jobs13:vestaPlate:stamped';
 
 export const J13_PLATE_TUNING = Object.freeze({
-  anchor: { x: 1320, z: 1180 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1320, z: 1180 }, 'sector_vesta_forge')),
   sector: 'sector_vesta_forge',
   activationRadiusWu: 580,
-  berth: { x: 1320, z: 820 },
-  coolantFall: { x: 1320, z: 1000 },
+  berth: Object.freeze(sectorLocalToGlobalForSector({ x: 1320, z: 820 }, 'sector_vesta_forge')),
+  coolantFall: Object.freeze(sectorLocalToGlobalForSector({ x: 1320, z: 1000 }, 'sector_vesta_forge')),
   berthRadiusWu: 90,
   quenchRadiusWu: 65,
   coolDurationS: 45,

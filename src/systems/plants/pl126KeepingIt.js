@@ -21,6 +21,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_126_KEPT_EVENT = 'plants:pl126:kept';
 export const PL_126_RETURNED_EVENT = 'plants:pl126:returned';
@@ -42,7 +43,8 @@ export const BUS_SALT = 'plantsPl126Bus';
 
 export function busAnchorFor(sectorId, t = KEEPING_IT_TUNING) {
   const h = hash32(BUS_SALT, String(sectorId ?? t.sectorId));
-  return { x: 100 + (h % 900), z: -200 + ((h >>> 7) % 900) };
+  return sectorLocalToGlobalForSector(
+    { x: 100 + (h % 900), z: -200 + ((h >>> 7) % 900) }, sectorId ?? t.sectorId);
 }
 
 export function createPl126KeepingIt() {

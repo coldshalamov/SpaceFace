@@ -1,12 +1,14 @@
 // PL-27 The rejected plates — a pile of tetherable rejects on the Vesta apron. Feed one to the
 // furnace and the next pour runs bigger. Physical, countable, honest.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL27_MELTED_EVENT = 'plants:pl27:plateMelted';
 
 export const PL27_TUNING = Object.freeze({
   plId: 'pl27',
-  pilePos: { x: 540, z: 620 },
-  furnacePos: { x: 760, z: 620 },
+  pilePos: Object.freeze(sectorLocalToGlobalForSector({ x: 540, z: 620 }, 'sector_vesta_forge')),
+  furnacePos: Object.freeze(sectorLocalToGlobalForSector({ x: 760, z: 620 }, 'sector_vesta_forge')),
   furnaceRadiusWu: 110,
   activationRadiusWu: 620,
   plateCount: 3,

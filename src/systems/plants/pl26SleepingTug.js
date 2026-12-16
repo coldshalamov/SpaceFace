@@ -1,11 +1,13 @@
 // PL-26 The sleeping tug — a miner asleep at the stick in Mouth Four, Ceres. One honest bump
 // and he is up. He is up.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL26_WOKE_EVENT = 'plants:pl26:wokeUp';
 
 export const PL26_TUNING = Object.freeze({
   plId: 'pl26',
-  anchor: { x: -720, z: -640 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: -720, z: -640 }, 'sector_ceres_belt')),
   activationRadiusWu: 560,
   wakeMinClosingWuS: 6,
   contactRangeWu: 34,
@@ -85,7 +87,7 @@ export const pl26SleepingTug = {
     const aId = p.aId != null ? p.aId : p.entityId;
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId !== this._tugId && bId !== this._tugId) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    const closing = Number(p.preSolveClosingSpeed) || 0; // core/physics.js emitPhysicsImpact
     if (closing < PL26_TUNING.wakeMinClosingWuS) return;
     const tug = s.entities && s.entities.get(this._tugId);
     if (tug) this._wake(tug, Number.isFinite(s.simTime) ? s.simTime : 0);

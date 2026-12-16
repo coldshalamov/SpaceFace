@@ -23,6 +23,7 @@
 // - One cell per month; a closed order never reopens (durable flag).
 
 import { hash32 } from '../../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
 export const PL_369_ASKED_EVENT = 'plants:pl369:asked';
 export const PL_369_WORD_EVENT = 'plants:pl369:word';
@@ -56,7 +57,8 @@ export function depotPos(t = LAST_ALLOWANCE_TUNING) {
   const roll = hash32('plantsPl369Depot', t.poiX, t.poiZ);
   const ang = (roll % 3600) * (Math.PI * 2) / 3600;
   const rad = t.depotOffsetWu * (0.8 + ((roll >>> 8) % 40) / 100);
-  return { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad };
+  return sectorLocalToGlobalForSector(
+    { x: t.poiX + Math.cos(ang) * rad, z: t.poiZ + Math.sin(ang) * rad }, t.sectorId);
 }
 
 /** Pure: the next word fragment for parts-so-far — deterministic, learnable only in order. */

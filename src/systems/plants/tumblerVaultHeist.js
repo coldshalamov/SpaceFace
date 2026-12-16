@@ -8,10 +8,12 @@
 // Standalone plant discipline: deterministic on state.simTime, zero Math.random, zero wall
 // clock, zero Three.js/DOM, bounded state, single-writer credits/events, no job required.
 
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const TUMBLER_CLAIMED_EVENT = 'tumblerVault:claimed';
 
 export const TUMBLER_VAULT_TUNING = Object.freeze({
-  anchor: { x: 1280, z: -1160 },
+  anchor: Object.freeze(sectorLocalToGlobalForSector({ x: 1280, z: -1160 }, 'sector_sedna_dark')),
   sector: 'sector_sedna_dark',
   activationRadiusWu: 680,
   clampOffsetWu: 32,

@@ -24,6 +24,7 @@
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { isNightAt } from './pl146FirstCaller.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL_124_BEAT_EVENT = 'plants:pl124:beat';
 export const PL_124_PARKED_EVENT = 'plants:pl124:parked';
@@ -56,9 +57,11 @@ export function bypassEndsFor(sectorId, t = PARKED_LIGHT_TUNING) {
   const h = hash32(BYPASS_SALT, String(sectorId ?? t.sectorId));
   const x = -600 + (h % 400);
   const z = 300 + ((h >>> 8) % 400);
+  const sector = sectorId ?? t.sectorId;
   return {
-    start: { x, z },
-    far: { x: x + t.bypassLengthWu, z: z + Math.round(t.bypassLengthWu * 0.2) },
+    start: sectorLocalToGlobalForSector({ x, z }, sector),
+    far: sectorLocalToGlobalForSector(
+      { x: x + t.bypassLengthWu, z: z + Math.round(t.bypassLengthWu * 0.2) }, sector),
   };
 }
 

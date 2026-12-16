@@ -43,8 +43,10 @@ export const pl47HotContainer = {
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:attached', (p) => {
       const targetId = p && (p.targetId != null ? p.targetId : p.entityId);
-      if (targetId != null && targetId === this._hotId && p.ownerId != null
-        && this.state && String(p.ownerId) === String(this.state.playerId) && this._hot(this.state)) this._disturb();
+      // The live attachment record names the line's owner in actorId, not ownerId.
+      const actorId = p && (p.actorId != null ? p.actorId : p.ownerId);
+      if (targetId != null && targetId === this._hotId && actorId != null
+        && this.state && String(actorId) === String(this.state.playerId) && this._hot(this.state)) this._disturb();
     });
     for (const event of WORLD_REPLACED) on(event, () => this._reset());
   },
