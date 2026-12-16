@@ -116,9 +116,9 @@ for (const [name, x] of [['mouse movement', 1010], ['camera motion under the sam
 }
 
 for (const [name, options, point, reason] of [
-  ['empty space refuses even with a reachable rock nearby', {}, { x: 95, z: 550 }, 'no-target'],
-  ['a distant rock does not yield to another body', { far: true }, { x: 95, z: 1200 }, 'out-of-range'],
-  ['a blocked body refuses without a substitute', { blocked: true }, { x: 95, z: 108 }, 'blocked'],
+  ['F over empty space catches the reachable rock closest to the cursor', {}, { x: 95, z: 550 }, 'no-target'],
+  ['F on a distant rock falls back to a reachable rock', { far: true }, { x: 95, z: 1200 }, 'out-of-range'],
+  ['F skips a blocked body and catches a clear rock', { blocked: true }, { x: 95, z: 108 }, 'blocked'],
 ]) {
   test(name, async (t) => {
     const h = await latchFixture(t, options);
@@ -133,11 +133,22 @@ for (const [name, options, point, reason] of [
     }
     h.press('KeyF');
     h.step();
-    assert.equal(h.state.player.tether.active, false);
-    assert.equal(h.denials[0].targetId, targetId);
-    assert.equal(h.denials[0].reason, reason);
+    assert.equal(h.state.player.tether.targetId, reason === 'no-target' ? h.pointed.id : h.near.id,
+      JSON.stringify(h.denials));
+    assert.deepEqual(h.denials, []);
   });
 }
+
+test('F on a submitted canvas miss keeps the press point when the pointer moves before simulation', async t => {
+  const h = await latchFixture(t);
+  const aim = { active: true, screenX: 990, screenY: 320, pickId: null, pickGeneration: null };
+  h.state.render.getSubmittedLineMark = () => ({ aim, selected: null, displayed: true });
+  h.send(flightKeyDownDescriptor(h.state, { code: 'KeyF' }, () => ({ ...aim, x: 95, z: 900 })));
+  h.aimAt(h.near.pos);
+  h.step();
+  h.step();
+  assert.equal(h.state.player.tether.targetId, h.pointed.id, JSON.stringify(h.denials));
+});
 
 for (const [name, options, point, expected] of [
   ['a far hostile exactly on the ray cannot steal a rock under the pointer',

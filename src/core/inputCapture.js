@@ -205,7 +205,10 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
       // F before the next draw carries the press point for the sim's next pick instead.
       const mark = state?.render?.getSubmittedLineMark?.();
       if (mark && sameLineAim(mark.aim, aim)) {
-        d.tetherPreview = mark;
+        // A submitted mesh pick may carry only pixels. Keep the press world
+        // point too, so a miss can rank reachable bodies even after the mouse moves.
+        d.tetherPreview = activeWorldPoint(aim) && !activeWorldPoint(mark.aim)
+          ? { ...mark, aim: { ...mark.aim, x: aim.x, z: aim.z } } : mark;
         return d;
       }
       d.tetherPreview = {
@@ -216,6 +219,10 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
     }
   }
   return d;
+}
+
+function activeWorldPoint(point) {
+  return point?.active === true && Number.isFinite(point.x) && Number.isFinite(point.z);
 }
 
 function sameLineAim(previous, current) {

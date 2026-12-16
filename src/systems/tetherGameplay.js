@@ -3,8 +3,8 @@
 // service into player flight. SG-02 owns momentum exchange; this system only targets,
 // reels, cuts, and emits player-facing gameplay events.
 //
-// A physical pointer names a drawn life before the Line tests reach. A miss
-// cannot turn into a different catch. Hands without a pointer use flight intent.
+// A precise pick gets first choice. On a missed player press the Line grabs
+// the reachable surface closest to the press, or to the ship without aim.
 // AL-HF-08: rock obstruction is answered by the production provider in world/asteroidField.js for
 // ADMISSION only (selection and the fresh press both fail closed with the same blocked reason the
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
@@ -652,8 +652,10 @@ export const tetherGameplay = {
     if (!nearestOnly && !selectionReceipt) selectionReceipt = state.masslineAcquisition;
     const candidate = nearestOnly ? commandLatch?.entity
       : lineTarget(state, selectionReceipt?.selected?.targetId);
-    if (now < this._noRelatchUntil && (this._noRelatchTargetId == null
-        || !candidate || candidate.id === this._noRelatchTargetId)) {
+    const playerPress = !nearestOnly && masslineCommand?.latch;
+    const cooling = now < this._noRelatchUntil && (this._noRelatchTargetId == null
+      || !candidate || candidate.id === this._noRelatchTargetId);
+    if (cooling && (!playerPress || !def || this._noRelatchTargetId == null)) {
       this.bus.emit('tether:latchDenied', { reason: 'cooldown', ...lineActionFields });
       this._sayRoverRefused(drillIntent, 'cooldown');
       return;
@@ -664,9 +666,25 @@ export const tetherGameplay = {
       this._sayRoverRefused(drillIntent, 'unknown_attachment_def');
       return;
     }
-    const latch = nearestOnly
-      ? commandLatch
+    let latch = nearestOnly ? commandLatch : cooling ? null
       : this._consumeAcquisitionReceipt(player, def, state, now, null, selectionReceipt);
+    // Only a free player cast can change targets. Scripted and rover requests
+    // keep their exact identity. Do this once per press, never on every hover.
+    if (playerPress) {
+      if (cooling) this._lastLatchDenial = { reason: 'cooldown' };
+      if (latch && attachments.targetSocketBlocker?.(def.id, latch.entity.id)) {
+        this._lastLatchDenial = { reason: 'target_socket_unavailable', targetId: latch.entity.id };
+        latch = null;
+      }
+      if (!latch) {
+        const aim = captured?.aim || selectionReceipt?.aim || liveTetherPointer(state);
+        latch = this._acquireCommandTarget(player, def, state, {
+          aim, attachments, now, lostId: this._lastLatchDenial?.reason === 'target-lost'
+            ? selectionReceipt?.selected?.targetId ?? aim?.pickId : null,
+        });
+        if (latch) selectionReceipt = null;
+      }
+    }
     let target = latch && latch.entity;
     if (!target) {
       const denial = this._lastLatchDenial || { reason: 'no-target' };
@@ -1378,10 +1396,9 @@ export const tetherGameplay = {
     return { entity: target, targetWorld: surfacePointToward(target, player.pos) };
   },
 
-  // Ctrl-nearest ONLY (state.input.tetherMode === 'nearest'). The default press consumes the scored
-  // receipt via _consumeAcquisitionReceipt; this is the deliberate manual escape hatch, so it stays
-  // pure geometry with no scoring, no intent, and no hysteresis.
-  _acquireCommandTarget(player, def, state) {
+  // Explicit nearest commands measure from the ship. A missed F measures
+  // from the pointer, without the hover hit radius.
+  _acquireCommandTarget(player, def, state, fallback = null) {
     const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
       * tetherReachScale(state, player);
     const entities = commandAcquireCandidates(
@@ -1390,25 +1407,34 @@ export const tetherGameplay = {
       maxLength,
       this._targetScratch || (this._targetScratch = []),
     );
+    if (fallback) {
+      appendNonCollidingAttachableCandidates(entities, state, player, maxLength,
+        this._nonCollidingTargetScratch ||= [], this._candidateSeen ||= new Set());
+      for (const rock of queryAsteroidField(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
+        this._fieldTargetScratch ||= [])) appendExactCandidate(entities, rock);
+    }
     const obstacles = collectAcquisitionObstacles(this, state, player, entities, maxLength);
+    const aim = fallback?.aim;
+    const point = aim?.active && Number.isFinite(aim.x) && Number.isFinite(aim.z) ? aim : player.pos;
     let nearest = null;
     let nearestSurfaceDistance = Infinity;
+    let nearestRange = Infinity;
     for (const entity of entities) {
-      if (!isAttachable(entity, player.id)) continue;
-      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles)) continue;
-      const centerDistance = Math.hypot(entity.pos.x - player.pos.x, entity.pos.z - player.pos.z);
-      const surfaceDistance = Math.max(0, centerDistance - Math.max(0, finite(entity.radius)));
-      if (surfaceDistance < nearestSurfaceDistance
-          || (surfaceDistance === nearestSurfaceDistance && compareEntityIds(entity, nearest) < 0)) {
-        nearest = entity;
-        nearestSurfaceDistance = surfaceDistance;
-      }
+      if (!isAttachable(entity, player.id, state)) continue;
+      if (fallback && (entity.id === fallback.lostId
+          || (fallback.now < this._noRelatchUntil && entity.id === this._noRelatchTargetId))) continue;
+      const surfaceDistance = Math.max(0, distance2d(point, entity.pos) - Math.max(0, finite(entity.radius)));
+      const range = distance2d(player.pos, entity.pos);
+      if (surfaceDistance > nearestSurfaceDistance || (surfaceDistance === nearestSurfaceDistance
+          && (range > nearestRange || (range === nearestRange && compareEntityIds(entity, nearest) >= 0)))) continue;
+      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, fallback ? 'named' : 'ranked')) continue;
+      if (fallback?.attachments.targetSocketBlocker?.(def.id, entity.id)) continue;
+      nearest = entity;
+      nearestSurfaceDistance = surfaceDistance;
+      nearestRange = range;
     }
     if (!nearest) {
-      this._lastLatchDenial = {
-        reason: 'no-target',
-        maxLength,
-      };
+      if (!fallback) this._lastLatchDenial = { reason: 'no-target', maxLength };
       return null;
     }
     return { entity: nearest, targetWorld: surfacePointToward(nearest, player.pos) };
