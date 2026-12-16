@@ -5802,12 +5802,18 @@ export function createHud(ctx, alerts) {
     if (guidanceChanged) {
       runMissionTrackerTick(true);
       minimapTask.request();
-    } else if (overlayTick && (guidance.goal?.station || guidance.berth)) {
+    } else if (overlayTick && (guidance.goal || guidance.berth)) {
       refreshFlightPose(guidance, p);
-      if (trackerOwnsGoal && guidance.goal?.station) {
+      if (trackerOwnsGoal && guidance.goal) {
         const travel = guidance.goal.travel;
         if (deliveryPlace) setText(mtDeliveryPlace, deliveryPlace + ' · ' + travel.distanceText);
-        else setText(mtReadings, mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), trackerDeadline));
+        else if (guidance.goal.station || (!mtRouteGuidance(state, guidance.waypoint)
+          && !crackerRunEntryGuidance(state, guidance.waypoint)
+          && !(guidance.command?.mission && (guidance.command.mission.deadline_s != null
+            || guidance.command.mission.type === 'tender_haul'))
+          && travel.distanceText !== 'ROUTE PENDING')) {
+          setText(mtReadings, mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), trackerDeadline));
+        }
       }
     }
 
@@ -6002,8 +6008,18 @@ export function createHud(ctx, alerts) {
     const station = goal?.station;
     const dockHandoff = station && state.ui?.dockInRange
       && state.ui.dockInRangeStationId === station.data?.stationId;
+    // A destination the pilot chose keeps its arrow through a hull-hit fight; an unchosen
+    // station suggestion still yields. An urgent law notice yields only to an explicit target.
+    const chosenStation = !!station && (
+      (view.offer?.station === station && view.offer.chosen === true)
+      || (view.waypoint != null && view.waypoint === state.nav?.waypoint)
+      || state.player?.targetId === station.id
+    );
+    const fightHidesStation = !!station
+      && root.getAttribute('data-hud-attention') === 'fight' && !chosenStation;
+    const lawHidesStation = !!station && urgentLaw() && state.player?.targetId !== station.id;
     if (!goal || !pilot || !helpers.worldToScreen || hudLeanView.swarmGlass || dockHandoff
-      || (station && (urgentLaw() || root.getAttribute('data-hud-attention') === 'fight'))) {
+      || fightHidesStation || lawHidesStation) {
       setDisplay(arrow, false);
       lastObjectiveMarkerText = '';
       lastObjectiveSig = null;

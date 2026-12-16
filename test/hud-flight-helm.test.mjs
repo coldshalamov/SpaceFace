@@ -2,7 +2,7 @@
 // and "[E] Fly to berth" names exactly the station E flies to (berthOffer.js is the one pick).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { berthOfferStation, berthAutopilotStation, isDockableStation, nearestDockableStation } from '../src/ui/berthOffer.js';
+import { berthOfferStation, berthAutopilotStation, isDockableStation, nearestDockableStation, refreshFlightPose } from '../src/ui/berthOffer.js';
 import { resolveFlightSteerer, resolveBerthOffer, createFlightHelm } from '../src/ui/flightHelm.js';
 import { berthAnchorFor } from '../src/data/collisionProxyManifests.js';
 import { formatDistance } from '../src/ui/units.js';
@@ -468,4 +468,89 @@ test('a pilot running home on a damaged hull is still offered the berth', () => 
   hull.hull = 8;
   hull.hullMax = 100;
   assert.ok(resolveBerthOffer(state, { fight: false }), 'E still flies there, and the touch button is how');
+});
+
+test('a chosen berth destination keeps its berth button and edge arrow through a hull-hit fight', () => {
+  // The live HUD attention word must flip to 'fight' on a real hull hit, not a hand-set attribute.
+  const dom = installHud();
+  const { doc, hudRoot } = dom;
+  const port = { ...station(10, 1400, 200, { stationId: 'station_helios' }), name: 'Helios Station' };
+  const state = world({ stations: [port], extra: { state: {
+    settings: { ui: {}, controls: {}, gameplay: {}, accessibility: { reducedMotion: true } },
+    input: { actions: {}, pointerScreen: { active: false } },
+    world: { currentSectorId: 'sector_helios_prime', scanPings: {} },
+    missions: { active: [] }, story: { beatIndex: -1 },
+  } } });
+  const pilot = state.entities.get(1);
+  Object.assign(pilot, { radius: 5, vel: { x: 60, z: 0 }, hull: 100, hullMax: 100,
+    shield: 60, shieldMax: 60, data: { defId: 'hitch', weapons: [] } });
+  state.nav.waypoint = {
+    kind: 'local', label: port.name, reason: 'Dock at Helios Station.',
+    stationId: 'station_helios', pos: { x: port.pos.x, z: port.pos.z },
+  };
+  const bus = createBus();
+  const ctx = { state, bus, helpers: { worldToScreen: (pos, out = {}) => Object.assign(out,
+    { x: 640 - pos.x + pilot.pos.x, y: 360 - pos.z + pilot.pos.z, onScreen: false }) } };
+  let hud;
+  try {
+    hud = createHud(ctx);
+    const tracker = hudRoot.querySelector('.sf-mission-tracker');
+    const offer = hudRoot.querySelector('.sf-helm-offer');
+    const edge = hudRoot.querySelector('.sf-objarrow');
+    const step = () => {
+      dom.advanceTime(60);
+      state.simTime += 0.06;
+      state.tick++;
+      hud.frame(0.06);
+    };
+    const paint = () => { for (let i = 0; i < 6; i++) step(); };
+    paint();
+    assert.notEqual(hudRoot.getAttribute('data-hud-attention'), 'fight');
+    assert.equal(offer.hidden, false, 'the chosen berth is offered before the hit');
+    assert.equal(edge.style.display, 'block', 'the chosen destination shows its arrow before the hit');
+    assert.ok(tracker, 'the live HUD mounts the mission tracker');
+    bus.emit('combat:damage', { targetId: state.playerId, attackerId: 99, hullDamage: 4, damage: 4 });
+    paint();
+    assert.equal(hudRoot.getAttribute('data-hud-attention'), 'fight',
+      'a real hull hit puts the HUD attention into fight for the hit window');
+    assert.equal(state.player.targetId, null, 'the destination was chosen by waypoint, not a target lock');
+    assert.equal(offer.hidden, false, 'the chosen berth button stays on the glass through the fight');
+    assert.equal(edge.style.display, 'block', 'the chosen destination keeps its edge arrow through the fight');
+  } finally {
+    hud?.destroy();
+    dom.restore();
+  }
+});
+
+test('the pose refresh follows a moving target without rebuilding the guidance view', () => {
+  const runner = { id: 20, type: 'ship', alive: true, pos: { x: 400, z: 100 }, vel: { x: 0, z: 0 }, occupantGeneration: 3 };
+  const st = station(10, 3000, 0);
+  const state = world({
+    stations: [st],
+    extra: { state: { nav: { autopilot: null, waypoint: {
+      kind: 'local', label: 'Marked runner', reason: 'Intercept the marked runner',
+      pos: { x: runner.pos.x, z: runner.pos.z },
+      presentationEntityId: runner.id, presentationEntityGeneration: runner.occupantGeneration,
+    } } } },
+  });
+  state.entities.set(runner.id, runner);
+  state.entityList.push(runner);
+  const pilot = state.entities.get(state.playerId);
+  pilot.vel = { x: 60, z: 0 };
+  const view = resolveFlightGuidance(state);
+  assert.equal(view.goal?.station, null, 'the objective is a live contact, not a station');
+  const goal = view.goal;
+  const goalPos = goal.pos;
+  const travel = goal.travel;
+  const beforeDistance = travel.distanceText;
+  const beforeEta = travel.etaText;
+  runner.pos.x = 2800;
+  runner.pos.z = -1400;
+  refreshFlightPose(view, pilot);
+  assert.deepEqual(goalPos, { x: 2800, z: -1400 }, 'goal.pos follows the live target, not the authored fix');
+  assert.equal(goal.pos, goalPos, 'the resolved point is updated in place');
+  assert.equal(goal.travel, travel, 'the travel readout is updated in place');
+  assert.equal(travel.distanceWu, Math.hypot(2800 - pilot.pos.x, -1400 - pilot.pos.z));
+  assert.notEqual(travel.distanceText, beforeDistance, 'distance is measured to the live target');
+  assert.notEqual(travel.etaText, beforeEta, 'ETA is measured to the live target');
 });

@@ -103,8 +103,10 @@ export function resolveBerthOffer(state, { fight = false, law = false, dockInRan
   if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
   const offer = pick === undefined ? berthOfferStation(state) : pick;
   if (!offer) return null;
+  // A fight hides an unchosen suggestion; a destination the pilot chose keeps its prompt.
+  if (fight && !offer.chosen) return null;
   // Only an explicit selection can keep a berth prompt over an urgent notice.
-  if ((fight || law) && state.player?.targetId !== offer.station.id) return null;
+  if (law && state.player?.targetId !== offer.station.id) return null;
   if (!offer.chosen && activeRaceMission(state)) return null;
   // The opening asks one thing at a time: the loose rock first, then the berth. Only a station the
   // pilot targeted themselves lifts the hold: the opening's 47-A contract also names Helios, and the

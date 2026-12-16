@@ -27,6 +27,10 @@ function entityById(state, id) {
   return state.entities.get(id) || null;
 }
 
+// Live position resolvers for goals bound to a moving target. Kept off the view record so the
+// public shape stays plain, and created once per flight-guidance resolve rather than per frame.
+const livePositionResolvers = new WeakMap();
+
 /** True when the station stands in the sector the ship is in. A waypoint that names a station
  *  three sectors away is a jump order, not a berth: the chip must not promise a fly-to-berth
  *  run the autopilot cannot make. A station with no sector stamp counts as local (fixtures and
@@ -222,8 +226,14 @@ export function projectFlightGuidance(state, waypoint = state.nav?.waypoint) {
     && (authored.x !== station.pos.x || authored.z !== station.pos.z)
     && (authored.x !== anchor.x || authored.z !== anchor.z)
     && !(local.markerId === 'onboarding:berth' && (anchor.x !== station.pos.x || anchor.z !== station.pos.z));
-  const goal = station && !separate ? fix(station, anchor)
+  const stationGoal = !!(station && !separate);
+  const goal = stationGoal ? fix(station, anchor)
     : fix(null, resolveWaypointPresentationPosition(state, local));
+  if (goal && !stationGoal && local) {
+    const stateRef = state;
+    const waypointRef = local;
+    livePositionResolvers.set(goal, () => resolveWaypointPresentationPosition(stateRef, waypointRef));
+  }
   const berth = !berthStation ? null : berthStation === goal?.station ? goal
     : fix(berthStation, berthStation === station ? anchor : berthAnchorFor(berthStation, hull));
   const inputKey = flightGuidanceKey(state);
@@ -242,6 +252,26 @@ export function refreshFlightPose(view, hull) {
   pilot.pos.z = hull.pos.z;
   pilot.vel.x = hull.vel?.x || 0;
   pilot.vel.z = hull.vel?.z || 0;
-  if (goal) travelFromPose(pilot, goal.pos, goal.travel);
-  if (berth && berth !== goal) travelFromPose(pilot, berth.pos, berth.travel);
+  if (goal) {
+    const resolveLive = livePositionResolvers.get(goal);
+    if (resolveLive) {
+      const live = resolveLive();
+      if (Number.isFinite(live?.x) && Number.isFinite(live?.z)) {
+        goal.pos.x = live.x;
+        goal.pos.z = live.z;
+      }
+    }
+    travelFromPose(pilot, goal.pos, goal.travel);
+  }
+  if (berth && berth !== goal) {
+    const resolveLive = livePositionResolvers.get(berth);
+    if (resolveLive) {
+      const live = resolveLive();
+      if (Number.isFinite(live?.x) && Number.isFinite(live?.z)) {
+        berth.pos.x = live.x;
+        berth.pos.z = live.z;
+      }
+    }
+    travelFromPose(pilot, berth.pos, berth.travel);
+  }
 }
