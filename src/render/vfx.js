@@ -401,7 +401,7 @@ import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { createTargetReticle, createTargetReticlePrecompile } from './targetReticle.js';
 import { PowerFx, createPowerFxPrecompileGroup } from './vfx/kit/powerFx.js';
-import { applyPowerLight, hasPowerDeck } from './vfx/kit/powerVisualShared.js';
+import { applyPowerLight, hasPowerDeck, showFieldContacts } from './vfx/kit/powerVisualShared.js';
 import { pinEngineDrive } from './vfx/kit/powerPinBomb.js';
 import { ShipMarkers } from './vfx/kit/shipMarkers.js';
 import { powerHeld, powerPreviewPlan } from '../data/powerPreview.js';
@@ -2964,6 +2964,7 @@ export const vfx = {
     add('cruise:engaged', (p) => this._onCruiseEngaged(p));
     add('cruise:dropped', (p) => this._onCruiseDropped(p));
     add('charge:detonated', (p) => this._onChargeDetonated(p));
+    add('fields:contacts', p => showFieldContacts(this._powerFx, this.state, p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
     add('fields:deployed', (p) => this._ensurePowerFx()?.onFieldDeployed(p, this.state));
     add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));

@@ -2519,7 +2519,7 @@ export const fields = {
   // momentum write through the ordinary membrane, followed by the ordinary hitstun receipt with
   // the delivered Δv — the existing law reads it and starts the tumble. Absent a v2 receipt the
   // row has no punchPressure and nothing is added.
-  _applyPressureFront(state, rt, entity, fieldsList, profile, dt, now) {
+  _applyPressureFront(state, rt, entity, fieldsList, profile, dt, now, contacts) {
     if (!(dt > 0) || !rt || !rt.deployed) return;
     for (let i = 0; i < fieldsList.length; i++) {
       const field = fieldsList[i];
@@ -2552,6 +2552,10 @@ export const fields = {
         { scaleEnvironment: false, continuous: false, dt },
       );
       if (!delivered.accepted || !(delivered.deltaV > 0)) continue;
+      if (contacts && contacts.length < (entity.id === state.player?.targetId ? 52 : 48)) {
+        contacts.push({ fieldId: field.id, kind: field.kind, targetId: entity.id,
+          generation: entity.occupantGeneration, dx: ux * delivered.deltaV, dz: uz * delivered.deltaV });
+      }
       const owner = state.entities && state.entities.get ? state.entities.get(field.ownerId) : null;
       publishHitstunImpulse(this.bus, {
         source: 'weapon', victimId: entity.id, attackerId: field.ownerId,

@@ -48,8 +48,10 @@ test('P5: one warm lamp travels with the leading crest after its .12 s ignition'
   for(let tick=2;tick<=8;tick++)f.step(tick);
   const lamp = [...f.lights.values()][0];
   assert.ok(lamp.intensity > 0 && lamp.intensity < peak);
-  assert.ok(Math.abs(lamp.position.x - shoveFrontRadius(170, 8/60)) < 1e-5);
-  assert.equal(lamp.position.z, 0);
+  const heading = f.fx.echoes.get(f.field.id).heading;
+  const radius = shoveFrontRadius(170, 8/60);
+  assert.ok(Math.abs(lamp.position.x - Math.cos(heading) * radius) < 1e-5);
+  assert.ok(Math.abs(lamp.position.z - Math.sin(heading) * radius) < 1e-5);
   assert.equal(f.lights.size,1);
   assert.ok(Math.abs(f.distortion.slots[0].speed-170/.35)<1e-9);
   for(let tick=9;tick<=22;tick++)f.step(tick);
@@ -57,10 +59,10 @@ test('P5: one warm lamp travels with the leading crest after its .12 s ignition'
   f.state.fields.active=[];f.step(23);assert.equal(f.lights.size,0);f.dispose();
 });
 
-test('P5: all fifty struck bodies streak without a per-body draw and deck matter starts on the plating',()=>{
+test('P5: unrelated movement produces no contact and deck matter starts on the plating',()=>{
   const f=fixture(50),initial=f.fx.sparks.emitted;
   for(const body of f.bodies){body.vel.x=body.pos.x*2;body.vel.z=body.pos.z*2;}
-  f.step(1);assert.equal(f.fx.sparks.emitted-initial,100);
+  f.step(1);assert.equal(f.fx.sparks.emitted-initial,0);
   const [A,V]=f.fx.sparks.attrs;
   for(let i=0;i<64;i++){
     assert.ok(A.getY(i)>=FOUNDRY_FLOOR_TOP_Y&&A.getY(i)<FOUNDRY_FLOOR_TOP_Y+1);

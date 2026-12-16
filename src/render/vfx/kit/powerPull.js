@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SPARK_SHAPE, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { POWER_LENS_MAX_PIXELS } from '../../weapons/distortionField.js';
-import { TAU, sampleFieldReceivers, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
+import { TAU, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
 
 export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, moteLimit: 64, maxOffsetPx: POWER_LENS_MAX_PIXELS });
 const pullColor = new THREE.Color(PULL_LOOK.color);
@@ -17,14 +17,26 @@ export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
   const id = String(fieldId);
   fx.stats.casts++;
   const well = { id, x: local.x, z: local.z, gx, gz, R, seed, n: 0, born: t,
-    nextMotes: t, alive: true, releaseAt: null, bodies: new Map(),
+    nextMotes: t, alive: true, releaseAt: null,
     light: { x: gx, y: 26, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } };
-  sampleFieldReceivers(fx, state, well, true, true);
   fx.wells.set(id, well);
 }
 
-// Kept as a compatibility export; the lens is the actual scene-colour refraction surface.
-export function emitPullStreams() { return 0; }
+// Three asymmetrical filaments feed the refracting core even in empty space.
+export function emitPullStreams(fx, w, ramp, throat) {
+  const spin = w.seed & 1 ? 1 : -1;
+  const phase = w.seed % 628 * 0.01 + (fx.reduced.motion ? 0 : spin * (fx.time - w.born) * 0.76);
+  for (let i = 0; i < 3; i++) {
+    const a = phase + i * 2.094 + unit(w.seed, i) * 0.35;
+    const reach = w.R * (0.94 - i * 0.16);
+    const dx = Math.cos(a), dz = Math.sin(a);
+    emitSustainedSheet(fx, w.x + dx * reach, 1, w.z + dz * reach,
+      w.x - dz * spin * throat * 0.54, 3, w.z + dx * spin * throat * 0.54,
+      0.6, 4 + i, 4, -spin * reach * 0.24,
+      0.24, 0.12, 0.55, SHEET_KIND.FLANK_CURTAIN, 1.6, 1.24, 2.6,
+      0.12, ramp * (fx.reduced.flash ? 0.26 : 0.56), unit(w.seed, i), 1.4 + i * 0.3, 1);
+  }
+}
 
 function pullMotes(fx, w, t) {
   const p = fx.p;
@@ -88,9 +100,9 @@ export function sustainPullPower(fx, state) {
       pullColor.r * 2.2, pullColor.g * 2.2, pullColor.b * 2.2, SHEET_KIND.LENS_THROAT,
       pullColor.r * 1.1, pullColor.g * 1.1, pullColor.b * 1.1,
       0.82, 0.88 * ramp, (w.seed % 97) / 97, 0.25, 1);
+    emitPullStreams(fx, w, ramp, throatR);
     if (!fx.reduced.motion && t + 1e-8 >= w.nextMotes) {
       w.nextMotes = t + 0.2; pullMotes(fx, w, t);
     }
-    sampleFieldReceivers(fx, state, w, true);
   }
 }

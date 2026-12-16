@@ -24,7 +24,6 @@ import {
   emitPullPower,
   sustainPullPower,
   emitPullReleaseAfterglow,
-  emitPullStreams,
   emitShoveEcho,
   emitShovePower,
   sustainShovePower,
@@ -1034,7 +1033,6 @@ export class PowerFx {
     }
     this.echoes.clear();
     this.wells.clear();
-    this._fieldRows = this._fieldPackets = this._fieldList = null;
     this._screenPosts?.clear();
     this.tells?.clear();
     this.trails.clear();

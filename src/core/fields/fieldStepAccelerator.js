@@ -1032,6 +1032,8 @@ export function createFieldStepAccelerator() {
     const impulse = sys._impulseScratch;
     const evidenceAmbiguous = sys._evidenceAmbiguous;
 
+    let contacts = hasAnyPressureFront ? [] : null;
+    const focusId = state.player?.targetId;
     let appliedCount = 0;
     let accelSum = 0;
 
@@ -1118,6 +1120,7 @@ export function createFieldStepAccelerator() {
         sampleFieldAcceleration(e.pos, velSample, mf, now, profile, accel, sys._wellContributions);
       }
 
+      const startContact = contacts?.length ?? 0;
       if (hasAnyPressureFront) {
         if (!profile) {
           profile = syncProfileForComplexPath(
@@ -1125,7 +1128,7 @@ export function createFieldStepAccelerator() {
             physicsMassScale, primed, hasBoundaryField, runtime, tickInt,
           );
         }
-        sys._applyPressureFront(state, rt, e, mf, profile, dt, now);
+        sys._applyPressureFront(state, rt, e, mf, profile, dt, now, contacts);
       }
 
       let ax = accel.ax;
@@ -1177,6 +1180,32 @@ export function createFieldStepAccelerator() {
 
       const delivered = deliverContinuousImpulseInto(state, e, impulse, evidence, dt, deliveredScratch);
       if (!delivered.accepted) continue;
+
+      // Take a bounded visual sample before the solver reuses its contribution rows.
+      // A new field speaks immediately. Stagger sustained loads across six ticks.
+      if (rt.deployed && ((contacts?.length ?? 0) < 48 || slot.id === focusId) && slot.id !== playerId) {
+        const parts = sys._wellContributions;
+        for (let j = 0; j < parts.count; j++) {
+          const { field, ax: px, az: pz } = parts.entries[j];
+          const cast = rt.deployed[field.id];
+          if (!cast || (field.kind !== FIELD_KINDS.WELL && field.kind !== FIELD_KINDS.REPULSOR)
+            || (!px && !pz) || (cast.deployedAt !== now && (tickInt + i) % 6 !== 0)) continue;
+          const scale = (delivered.x * ax + delivered.z * az) / (mass * (ax * ax + az * az));
+          if (!(scale > 0)) continue;
+          contacts ??= [];
+          let hit;
+          for (let k = startContact; k < contacts.length; k++) {
+            if (contacts[k].fieldId === field.id) { hit = contacts[k]; break; }
+          }
+          if (hit) {
+            hit.dx += px * scale;
+            hit.dz += pz * scale;
+          } else if (contacts.length < (slot.id === focusId ? 52 : 48)) {
+            contacts.push({ fieldId: field.id, kind: field.kind, targetId: slot.id,
+              generation: slot.gen, dx: px * scale, dz: pz * scale });
+          }
+        }
+      }
 
       if (hasAnyEnergisingField && data && slot.id !== playerId) {
         const isShip = slot.isShipOrDrone;
@@ -1260,6 +1289,7 @@ export function createFieldStepAccelerator() {
       accelSum += Math.hypot(ax, az);
     }
 
+    if (contacts?.length) sys.bus.emit('fields:contacts', { tick, contacts });
     resultScratch.affected = appliedCount;
     resultScratch.accelSum = accelSum;
     return resultScratch;

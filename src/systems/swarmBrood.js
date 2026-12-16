@@ -450,6 +450,7 @@ export function createBroodEngine(deps = {}) {
 
   // field sampling scratch — reused for every body, every tick
   const accel = { ax: 0, az: 0 };
+  const fieldParts = { entries: [], count: 0 };
   const creditAccel = { ax: 0, az: 0 };
   // the Machine's steering scratch — formation/linker/salvager targets ride it
   const machineAccel = { ax: 0, az: 0 };
@@ -1593,6 +1594,7 @@ export function createBroodEngine(deps = {}) {
       if (state.playerId != null && field?.ownerId === state.playerId) playerFields.push(field);
     }
     const dragKeep = Math.max(0, 1 - BROOD_DRAG_PER_S * dt);
+    let fieldContacts = null;
     const fieldsEmpty = fields.length === 0;
     const linkR2 = BROOD_LINK_RADIUS * BROOD_LINK_RADIUS;
     const sepR = BROOD_SEP_RADIUS;
@@ -1824,7 +1826,22 @@ export function createBroodEngine(deps = {}) {
           velScratch.x = vx[i];
           velScratch.z = vz[i];
           fieldProfileScratch.mass = liveFamilyMass[fam];
-          sampleFieldAcceleration(posScratch, velScratch, fields, simTime, fieldProfileScratch, accel);
+          const showLoad = playerFields.length && bus && (i + state.tick) % 6 === 0
+            && !(def?.births && dp > 1e-4) && (fieldContacts?.length ?? 0) < 24;
+          sampleFieldAcceleration(posScratch, velScratch, fields, simTime, fieldProfileScratch, accel,
+            showLoad ? fieldParts : null);
+          // Brood serials overlap entity ids. Carry the surface at the instant of transfer.
+          if (showLoad && (accel.ax || accel.az)) {
+            for (let j = 0; j < fieldParts.count; j++) {
+              const part = fieldParts.entries[j], field = part.field;
+              if (field.ownerId !== state.playerId || (!part.ax && !part.az)
+                || (field.kind !== 'well' && field.kind !== 'repulsor')) continue;
+              (fieldContacts ??= []).push({ fieldId: field.id, kind: field.kind,
+                surface: { pos: { x: bx, z: bz }, radius: liveFamilyRadius[fam] },
+                dx: part.ax * dt * dragKeep, dz: part.az * dt * dragKeep });
+              if (fieldContacts.length >= 24) break;
+            }
+          }
           ax += accel.ax;
           az += accel.az;
           if (playerFields.length) {
@@ -2032,6 +2049,7 @@ export function createBroodEngine(deps = {}) {
       }
     }
 
+    if (fieldContacts) bus.emit('fields:contacts', { tick: state.tick, contacts: fieldContacts });
     sweepWhipLine(state);
     stepLobs(state, dt);
     stepPools(state, dt);

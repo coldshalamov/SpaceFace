@@ -1,3 +1,4 @@
+import { powerIdentity } from '../../../data/vfxProfiles.js';
 import { FOUNDRY_FLOOR_TOP_Y } from '../../../data/foundryHall.js';
 import { FOUNDRY_ARENA_ID } from '../../../data/swarmArenaLayout.js';
 // PowerVisuals — the five powers' three-beat physical force choreography (POWERS-LOOK-1).
@@ -41,81 +42,34 @@ export function powerBody(state, id, out) {
 }
 
 const receiver = { pos: {} };
-const empty = Object.freeze([]);
-function eligible(body, playerId) {
-  return body?.pos && body.alive !== false && body.id !== playerId && BODY_TYPES.has(body.type);
-}
-
-// The collision hash doesn't include packet-only craft. Gather references once per publication
-// across every cast and echo; keep only the velocity samples inside each field's own footprint.
-function fieldReceivers(fx, state, view) {
-  const rows = fx._fieldRows || (fx._fieldRows = []);
-  const packets = view?.active === true ? view.entities : null;
-  if (fx._fieldTick === state?.tick && fx._fieldPacketTick === view?.coverageTick &&
-      fx._fieldPackets === packets && fx._fieldList === state?.entityList) return rows;
-  fx._fieldTick = state?.tick; fx._fieldPacketTick = view?.coverageTick;
-  fx._fieldPackets = packets; fx._fieldList = state?.entityList;
-  rows.length = 0;
-  for (const body of state?.entityList || empty) {
-    if (eligible(body, state.playerId) && !packets?.has(body.id)) rows.push(body);
+// No body search or inferred velocity. A separate stroke pair per accepted load
+// keeps competing forces legible even when a constraint arrests the target.
+export function showFieldContacts(fx, state, packet) {
+  if (!fx || !packet?.contacts) return;
+  for (const hit of packet.contacts) {
+    const recipe = powerIdentity(hit.kind)?.picture;
+    if (recipe?.receiver !== 'accepted-impulse') continue;
+    const field = (recipe.source === 'throat' ? fx.wells : fx.echoes).get(String(hit.fieldId));
+    if (!field || field.releaseAt != null) continue;
+    const body = hit.surface || powerBody(state, hit.targetId, receiver);
+    if (!body || body.generation !== hit.generation) continue;
+    const dv = Math.hypot(hit.dx, hit.dz);
+    if (!(dv > 0)) continue;
+    const ux = hit.dx / dv, uz = hit.dz / dv;
+    const { x, z } = fx._toLocal(body.pos.x, body.pos.z);
+    const width = Math.min(6, Math.max(1.8, (fx.host.wuPerPx?.(x, z) || 0) * 2.4));
+    const radius = Math.max(2, body.radius || 6), edge = radius + width * 0.45;
+    const y = (body.pos.y || 0) + Math.max(2, radius * 0.22);
+    const speed = fx.reduced.motion ? 0 : Math.min(280, width * 20 + 38 * Math.log1p(dv));
+    const gain = fx.reduced.flash ? recipe.reducedGain : 1;
+    const { hot, cool } = recipe;
+    for (let side = -1; side <= 1; side += 2) {
+      fx._spark(x - uz * edge * side, y, z + ux * edge * side, ux * speed, 0, uz * speed,
+        fx.time, 0.18, width, 0.4, 0, 0.12,
+        hot[0] * gain, hot[1] * gain, hot[2] * gain, cool[0], cool[1], cool[2],
+        SPARK_SHAPE.STREAK, SPARK_ADD);
+    }
   }
-  if (packets) for (const body of packets.values()) {
-    if (eligible(body, state.playerId)) rows.push(body);
-  }
-  return rows;
-}
-
-function sampleReceiver(fx, state, field, body, pull, initial) {
-  const dx = body.pos.x - field.gx, dz = body.pos.z - field.gz;
-  const d2 = dx * dx + dz * dz, reach = field.R + (body.radius || 0);
-  if (d2 > reach * reach) return;
-  if (initial && !pull && d2 > 1 && d2 <= field.nearestSq) {
-    field.nearestSq = d2; field.heading = Math.atan2(dz, dx);
-  }
-  if (fx.reduced.motion) return;
-  const vx = body.vel?.x || 0, vz = body.vel?.z || 0, t = fx.time;
-  const generation = body.occupantGeneration ?? body.generation;
-  let prev = field.bodies.get(body.id);
-  if (!prev || prev.generation !== generation) {
-    prev = { vx, vz, generation, next: t };
-    field.bodies.set(body.id, prev);
-  }
-  const marked = pull && field.markedId === body.id && field.markedLife === generation;
-  if (marked) field.markedId = null;
-  const sign = pull ? -1 : 1;
-  const gain = sign * ((vx - prev.vx) * dx + (vz - prev.vz) * dz);
-  prev.vx = vx; prev.vz = vz;
-  if (!marked && (!(gain > 0) || d2 < 0.01 || gain * gain <= 1e-6 * d2 || t + 1e-8 < prev.next)) return;
-  const drawn = powerBody(state, body.id, receiver);
-  if (!drawn || drawn.generation !== generation) return;
-  prev.next = t + 0.08;
-  // Two grazing streaks on the exposed silhouette. A ship drifting sideways still shows the
-  // direction of the applied force. A locked target right at the well centre gets a short pinch.
-  const rx = drawn.pos.x - field.gx, rz = drawn.pos.z - field.gz, distance = Math.hypot(rx, rz);
-  const ux = distance > 0.1 ? sign * rx / distance : 1, uz = distance > 0.1 ? sign * rz / distance : 0;
-  const local = fx._toLocal(drawn.pos.x, drawn.pos.z), x = local.x, z = local.z;
-  const width = Math.min(6, Math.max(1.8, (fx.host.wuPerPx?.(x, z) || 0) * 2.4));
-  const radius = Math.max(2, drawn.radius || 6), edge = radius + width * 0.45;
-  const height = (drawn.pos.y || 0) + Math.max(2, radius * 0.22);
-  const speed = Math.min(280, Math.max(55, width * 24, Math.hypot(vx, vz)));
-  const pinch = marked && distance < radius;
-  for (let side = -1; side <= 1; side += 2) {
-    const travel = pinch ? edge + width * 2 : edge;
-    fx._spark(x - uz * travel * side, height, z + ux * travel * side,
-      pinch ? uz * side * speed : ux * speed, 0, pinch ? -ux * side * speed : uz * speed,
-      t, 0.22, width, 0.4, 0, 0.14,
-      pull ? 2.16 : 3, pull ? 1.79 : 1.9, pull ? 3.1 : 0.8,
-      pull ? 0.59 : 0.7, pull ? 0.49 : 0.38, pull ? 0.85 : 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
-  }
-}
-
-export function sampleFieldReceivers(fx, state, field, pull, initial = false) {
-  const view = state?.render?.combatActors;
-  if (!initial && field.markedId == null && field.bodyTick === state?.tick && field.packetTick === view?.coverageTick) return;
-  field.bodyTick = state?.tick; field.packetTick = view?.coverageTick;
-  const rows = fieldReceivers(fx, state, view);
-  for (let i = 0; i < rows.length; i++) sampleReceiver(fx, state, field, rows[i], pull, initial);
-  field.markedId = null;
 }
 
 export function unit(seed, i) {

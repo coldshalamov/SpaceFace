@@ -41,12 +41,16 @@ function fixture(t) {
 }
 
 test('Shove follows the Swarm packet once at the visible hull, across a stale structural mirror', t => {
-  const { state, fx, actor, deploy, step } = fixture(t);
+  const { state, fx, actor, deploy, step, deliver } = fixture(t);
   const mirror = { ...actor, pos: { x: 1020, z: 500 }, vel: { x: 0, z: 0 } };
   state.entityList.push(mirror); state.entities.set(mirror.id, mirror);
   deploy('repulsor');
   const before = fx.sparks.emitted;
   actor.vel.x = 20; mirror.vel.x = 70; step(61);
+  assert.equal(fx.sparks.emitted, before);
+  const packet = { tick: 61, contacts: [{ fieldId: 'repulsor', kind: 'repulsor',
+    targetId: actor.id, generation: actor.occupantGeneration, dx: 20, dz: 0 }] };
+  deliver('fields:contacts', packet);
   assert.equal(fx.sparks.emitted - before, 2);
   const [position, velocity, size] = fx.sparks.attrs;
   for (const i of [before, before + 1]) {
@@ -56,13 +60,16 @@ test('Shove follows the Swarm packet once at the visible hull, across a stale st
     assert.ok(size.getX(i) >= 3.5);
   }
   actor.occupantGeneration++; actor.vel.x = 100; step(68);
-  assert.equal(fx.sparks.emitted - before, 2, 'a new occupant does not inherit the old velocity sample');
+  deliver('fields:contacts', packet);
+  assert.equal(fx.sparks.emitted - before, 2, 'a new occupant does not inherit the old force receipt');
 });
 
-test('Pull marks a packet-only target on the cast tick, before a velocity sample changes', t => {
+test('Pull grips a packet-only target on accepted contact, independently of velocity', t => {
   const { fx, actor, deliver, deploy, step } = fixture(t);
   deploy('well');
   deliver('fields:pullMarked', { fieldId: 'well', targetId: actor.id });
+  deliver('fields:contacts', { tick: 60, contacts: [{ fieldId: 'well', kind: 'well',
+    targetId: actor.id, generation: actor.occupantGeneration, dx: -2, dz: 0 }] });
   step(60);
   const [position, velocity, , color] = fx.sparks.attrs;
   let streaks = 0;

@@ -59,13 +59,13 @@ test('P4: lens takes the live field radius and peaks smoothly inside the throat 
   field.dispose();
 });
 
-test('P4: all fifty accelerating bodies streak and a well has no more than 64 live debris motes',()=>{
+test('P4: unrelated acceleration stays dark and a well has no more than 64 live debris motes',()=>{
   const f=fixture(50);
   for(const body of f.bodies){body.vel.x=-body.pos.x;body.vel.z=-body.pos.z;}
   f.step(1);
   const [A,V,,C]=f.fx.sparks.attrs;
   let streaks=0;for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===0)streaks++;
-  assert.equal(streaks,100,'two surface streaks on every accelerated body');
+  assert.equal(streaks,0,'velocity alone is not a contact');
   for(let tick=2;tick<=72;tick++){
     f.step(tick);let motes=0;
     for(let i=0;i<f.fx.sparks.highWater;i++)if(C.getW(i)===4&&A.getW(i)<=f.fx.time&&A.getW(i)+V.getW(i)>f.fx.time)motes++;

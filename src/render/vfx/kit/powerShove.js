@@ -1,6 +1,6 @@
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
-import { TAU, sampleFieldReceivers, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
+import { TAU, unit, emitSheet, powerLight, hasPowerDeck, powerDeckY } from './powerVisualShared.js';
 
 export const SHOVE_LOOK = Object.freeze({ color: '#ffd9a0', pulseS: 0.12, frontS: 0.35, frontPieces: 3, arcSpan: 1.1 });
 export function shoveFrontRadius(radius, age) { return radius * Math.max(0, Math.min(1, age / SHOVE_LOOK.frontS)); }
@@ -8,14 +8,10 @@ export function shoveFrontRadius(radius, age) { return radius * Math.max(0, Math
 export function emitShovePower(fx, gx, gz, R, fieldId, state, { seed }) {
   const local = fx._toLocal(gx, gz), x = local.x, z = local.z, t = fx.time;
   fx.stats.casts++;
-  const id = String(fieldId), echo = { id, gx, gz, x, z, R, born: t, seed, alive: true, n: 0, next: t + 0.7, bodies: new Map(),
+  const id = String(fieldId), echo = { id, gx, gz, x, z, R, born: t, seed, alive: true, n: 0, next: t + 0.7,
     light: { x: gx, y: 10, z: gz, color: SHOVE_LOOK.color, intensity: 0, radius: R * 2.5, until: t + 1 / 30 } };
   fx.echoes.set(id, echo);
-  // Aim the leading crest through the nearest affected surface. Choose once at deployment
-  // so the light travels with its sheet even when the struck body tumbles away.
   echo.heading = unit(seed, 0) * TAU;
-  echo.nearestSq = R * R;
-  sampleFieldReceivers(fx, state, echo, false, true);
   const heading = echo.heading;
   echo.frontX = Math.cos(heading);
   echo.frontZ = Math.sin(heading);
@@ -66,6 +62,5 @@ export function sustainShovePower(fx, state) {
     light.radius = echo.R * 0.9;
     light.until = t + 1 / 30;
     powerLight(fx, `shove:${id}`, light);
-    sampleFieldReceivers(fx, state, echo, false);
   }
 }
