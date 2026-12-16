@@ -341,6 +341,8 @@ export function createScreenManager(ctx) {
     for (const [id, rec] of registry) {
       if (!rec.el) continue;
       if (id === topId) {
+        if (stack[stack.length - 2] === 'pause') rec.el.setAttribute('data-from-pause', '');
+        else rec.el.removeAttribute('data-from-pause');
         // A cached screen may be reopened before its previous 200ms exit transition settles.
         // Cancel that stale callback so it cannot hide the newly active screen.
         cancelPendingExit(rec);
@@ -592,6 +594,17 @@ export function createScreenManager(ctx) {
 
   function pushScreen(id) {
     if (!registry.has(id)) { console.warn(`[screenManager] unknown screen "${id}"`); return; }
+    // A pause submenu links back to an existing screen. Hidden ancestors have
+    // already run onHide. Skip them without replaying their onShow effects.
+    const pauseIndex = stack.indexOf('pause');
+    const existing = stack.lastIndexOf(id);
+    if (pauseIndex >= 0 && existing >= pauseIndex) {
+      if (existing === stack.length - 1) return;
+      const skipped = stack.length - existing - 2;
+      stack.splice(existing + 1, skipped);
+      focusStack.splice(existing + 2, skipped);
+      return popScreen();
+    }
     const active = document.activeElement;
     focusStack.push(active && active !== document.body ? active : null);
     // hide currently-visible top
@@ -661,6 +674,8 @@ export function createScreenManager(ctx) {
   }
 
   function replaceScreen(id) {
+    // Let the same return path hide the outgoing screen and restore its opener.
+    if (stack.includes('pause') && stack.lastIndexOf(id) >= stack.indexOf('pause')) return pushScreen(id);
     if (stack.length) {
       const closing = activeDef();
       if (closing && closing.onHide) { try { closing.onHide(ctx); } catch (e) { console.error(e); } }

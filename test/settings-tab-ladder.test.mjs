@@ -37,7 +37,7 @@ const rowKeys = (pane) => pane.querySelectorAll('[data-sf-row]').map((n) => n.ge
 const rowOf = (node) => node && node.closest && node.closest('[data-sf-row]');
 const keyOf = (node) => { const row = rowOf(node); return row ? row.getAttribute('data-sf-row') : null; };
 
-test('Audio: Tab visits every toggle and every slider in order, then Back, then wraps; never the page', (t) => {
+test('Audio: Tab visits every toggle and every slider in order, then Back and Next, then wraps; never the page', (t) => {
   const { dom, doc, root, pane, press } = mount('Audio');
   t.after(() => dom.restore());
   const expected = rowKeys(pane);
@@ -61,9 +61,11 @@ test('Audio: Tab visits every toggle and every slider in order, then Back, then 
   assert.ok(sliders.length >= 8 && sliders.every((s) => visited.includes(keyOf(s))), 'every slider is a stop');
 
   press();
-  assert.equal(doc.activeElement.dataset.action, 'back', 'the ladder ends at Back');
+  assert.equal(doc.activeElement.dataset.action, 'back', 'Back follows the controls');
   press();
-  assert.equal(doc.activeElement.getAttribute('role'), 'tab', 'Tab from Back wraps to the tab strip');
+  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
+  press();
+  assert.equal(doc.activeElement.getAttribute('role'), 'tab', 'Tab from Next wraps to the tab strip');
   assert.ok(root.contains(doc.activeElement));
 });
 
@@ -72,7 +74,9 @@ test('Audio: Shift+Tab walks the same ladder backwards and wraps', (t) => {
   t.after(() => dom.restore());
   const expected = rowKeys(pane);
   press(true);
-  assert.equal(doc.activeElement.dataset.action, 'back', 'Shift+Tab from nowhere starts at Back');
+  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
+  press(true);
+  assert.equal(doc.activeElement.dataset.action, 'back');
   for (let i = expected.length - 1; i >= 0; i -= 1) {
     press(true);
     assert.equal(keyOf(doc.activeElement), expected[i]);
@@ -80,7 +84,7 @@ test('Audio: Shift+Tab walks the same ladder backwards and wraps', (t) => {
   press(true);
   assert.equal(doc.activeElement.getAttribute('role'), 'tab');
   press(true);
-  assert.equal(doc.activeElement.dataset.action, 'back', 'the strip wraps back to Back');
+  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
 });
 
 test('a toggle group is one stop: Tab leaves it, it does not walk Off then On', (t) => {
@@ -224,4 +228,17 @@ test('every Off/On and choice group is a radiogroup named by its row label, its 
     assert.equal(g.getAttribute('role'), 'radiogroup');
     assert.ok(g.getAttribute('aria-labelledby'));
   }
+});
+
+test('Next opens the named category, focuses its tab and stops at Data', (t) => {
+  const { dom, doc, root } = mount('Audio');
+  t.after(() => dom.restore());
+  const next = root.querySelector('.sf-settings-next');
+  for (const name of ['Video', 'Gameplay', 'Capture', 'Access', 'Controls', 'Data']) {
+    assert.ok(next.textContent.includes(name));
+    next.click();
+    assert.equal(doc.activeElement.textContent, name);
+    assert.equal(root.dataset.tab, name.toLowerCase());
+  }
+  assert.equal(next.hidden, true);
 });

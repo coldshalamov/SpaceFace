@@ -378,10 +378,23 @@ ${S} > :is(.k-title, .k-hang, .orr-set-preview, .k-foot) { position:relative; z-
 ${S} #sf-settings-pane { z-index:1; }
 
 /* ------------------------------------------------ the way back --------------------------------- */
-${S} > .k-foot { align-items:center !important; }
+${S} > .k-foot { align-items:center !important; justify-content:space-between !important; gap:8px !important; }
+${S} > .k-foot .sf-settings-next:not([hidden]) {
+  cursor:pointer; margin-left:auto; padding:10px 18px; min-height:42px; border:0;
+  font:700 15px var(--dp-face-label,"Archivo"); color:#101319; background:var(--dp-hand,#f2b950);
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 10px,100% 100%,0 100%); }
+${S} > .k-foot .sf-settings-next:is(:hover,:focus-visible) {
+  background:#ffe4a6; box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 5px #101319; }
+@media (min-width:1100px) {
+  ${S}[data-tab="audio"] #sf-settings-pane { --orr-scale-w:clamp(260px,29vw,540px); --orr-label-w:clamp(220px,20vw,330px); }
+  ${S}[data-tab="audio"] #sf-settings-pane .k-row > :is(label,span.k-t-body) { font-size:16px !important; }
+}
+@media (max-width:540px) {
+  ${S} > .k-foot .sf-settings-next:not([hidden]) { font-size:13px; padding:6px 9px; }
+}
 ${S} > .k-foot .sf-back { all:unset !important; box-sizing:border-box !important; cursor:pointer !important; display:inline-flex !important; align-items:center !important; gap:0 !important;
   padding:10px 14px !important; ${LABEL} font-size:13px !important; letter-spacing:.08em !important; line-height:1 !important; color:#f4f5f7 !important;
-  background-color:#1a1a1d !important; border:1px solid rgb(255 255 255 / .14) !important; border-radius:6px !important;
+  background-color:#14232c !important; border:1px solid #8ca8b7 !important; border-left:3px solid var(--dp-hand,#f2b950) !important; border-radius:0 !important;
   box-shadow:var(--dp-fin-key) !important;
   transition:color var(--dp-d-press, 80ms) ease-out, border-color var(--dp-d-press, 80ms) ease-out,
     background-color var(--dp-d-press, 80ms) ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }

@@ -765,6 +765,15 @@ export const settingsScreen = {
     back.type = 'button'; back.dataset.action = 'back';
     back.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
     foot.appendChild(back);
+    const next = el('button', 'sf-settings-next');
+    next.type = 'button';
+    next.addEventListener('click', () => {
+      const tab = TABS[TABS.indexOf(refs.active) + 1];
+      if (!tab) return;
+      this._select(ctx, tab);
+      refs.tabBtns[tab].focus();
+    });
+    foot.appendChild(next);
     rootEl.appendChild(foot);
 
     // The live preview beside the list (ORRERY §6 Meta). Decoration for sighted players: inert and
@@ -772,7 +781,7 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
+    refs = { root: rootEl, title, hang, pane, foot, back, next, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
     if (rootEl.dataset) rootEl.dataset.tab = 'audio';
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
@@ -791,6 +800,9 @@ export const settingsScreen = {
   _select(ctx, tab, { silent = false } = {}) {
     if (!refs || !TABS.includes(tab)) return;
     refs.active = tab;
+    const nextTab = TABS[TABS.indexOf(tab) + 1];
+    refs.next.hidden = !nextTab;
+    refs.next.textContent = nextTab ? 'Next · ' + nextTab + '  →' : '';
     Object.entries(refs.tabBtns).forEach(([t, b]) => {
       const active = t === tab;
       b.classList.toggle('active', active);
@@ -1872,6 +1884,7 @@ export const settingsScreen = {
 
   onShow(ctx) {
     if (!refs) return;
+    refs.back.textContent = refs.root.hasAttribute?.('data-from-pause') ? 'Back to pause' : 'Back';
     refs.windowModeRead = false;
     cue('open');
     refs.arrive = true;

@@ -344,6 +344,18 @@ function makeBus() {
 
   mgr.popScreen();
   assert.equal(document.activeElement, pauseA, 'pop restores the opener even when onShow chose a default');
+
+  mgr.register({ id: 'help', mount() {} });
+  mgr.pushScreen('settings');
+  mgr.pushScreen('help');
+  mgr.pushScreen('pause');
+  assert.equal(document.activeElement, pauseA, 'returning through a link restores the original opener');
+  mgr.pushScreen('settings');
+  mgr.replaceScreen('pause');
+  assert.equal(document.activeElement, pauseA, 'replace with parent reveals it and restores focus');
+  mgr.pushScreen('pause');
+  mgr.popScreen();
+  assert.equal(mgr.top(), null, 'one Back leaves pause after a circular link or repeated request');
 }
 
 {

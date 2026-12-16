@@ -32,6 +32,17 @@ export const PAUSE_COLUMN_QUERY = ['(max-width:760px)',
   ...PAUSE_DIAL_TOO_TALL.map(([lo, hi, h]) => `(min-width:${lo}px) and (max-width:${hi}px) and (min-height:${h}px)`)].join(', ');
 
 export const PAUSE_LAYOUT_CSS = `
+/* Keep the same return control on each direct child, including cached screens
+   that also open from the title or in flight. Leave their own Esc hints intact. */
+@media (min-width:1000px) and (min-height:650px) {
+  html body #screens#screens > [data-from-pause] .k-foot .sf-back.k-word {
+    display:inline-flex !important; align-items:center !important; min-height:42px !important;
+    padding:9px 15px !important; box-sizing:border-box !important; font-size:15px !important;
+    background:#14232c !important; border:1px solid #8ca8b7 !important; border-radius:0 !important;
+    border-left:3px solid var(--dp-hand,#f2b950) !important; color:#f8f4ea !important; }
+  html body #screens#screens > [data-from-pause] .k-foot .sf-back.k-word:is(:focus-visible,:hover) {
+    color:#ffd98c !important; outline:2px solid currentColor !important; outline-offset:2px !important; }
+}
 /* Photo controls are siblings of Pause: keep each label in flow beside its own range. */
 body.k-photo #screens > .sf-photo-bar {
   display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:12px 16px;
@@ -480,7 +491,7 @@ ${BOTH} > .sf-pause-foot [data-role="version"] {
 /* The held world is dimmed by one flat veil, not by a pool of shade under the dial; the title, the verbs and every
    label read in sentence case without tracking and carry no halo; the flight brief is a flat plate. The dial's
    own drawing (rings, needle, group legends) stays. */
-${PF} { background:rgb(6 7 10 / .55) !important; font-synthesis:none; font-variant-numeric:tabular-nums; }
+${PF} { background:linear-gradient(100deg,#050a0ff0,#070d13c2 38%,#06070a40 80%) !important; font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${PF} :where(*) { text-shadow:none !important; }
 ${PF} .orr-arcrail__glow { display:none !important; }
 ${PF} :is(.dp-title__name, .dp-title__eyebrow, .dp-etch, .dp-copy, .dp-read, .sf-slot-sub, .orr-brief__kind, .orr-brief__name, .dp-lit__item,
@@ -490,8 +501,21 @@ ${PF} .dp-title__name { font-size:clamp(34px, 4.6vh, 48px) !important; line-heig
   font-variation-settings:"wdth" 115, "wght" 800 !important; text-shadow:var(--dp-fin-ink-drop) !important; }
 ${PF} :is(.dp-etch, .orr-brief__kind, .sf-pause-brief .sf-slot-sub:not(.dp-etch)) { color:rgb(242 240 234 / .64) !important; }
 ${PF} .sf-pause-brief, ${PF} .sf-pause-brief.orr-brief, ${PF} > .sf-pause-brief.orr-brief {
-  background:var(--dp-fin-sheen), #141416 !important; border:1px solid rgb(255 255 255 / .13) !important;
-  box-shadow:var(--dp-fin-plate) !important; border-radius:10px !important; }
+  background:linear-gradient(105deg,#14232cfa,#090f16ef) !important;
+  border:0 !important; border-left:3px solid var(--dp-hand,#f2b950) !important;
+  box-shadow:inset 0 1px #c4e3f547, inset 0 -1px #c4e3f533 !important;
+  border-radius:0 !important; clip-path:polygon(0 0,calc(100% - 16px) 0,100% 16px,100% 100%,0 100%) !important; }
+${PF} .sf-pause-brief > .dp-etch.sf-slot-sub:first-child {
+  color:var(--dp-hand-hot,#ffd98c) !important; letter-spacing:.14em !important; text-transform:uppercase !important; }
+${PF} .dp-title__name::before {
+  content:""; display:inline-block; width:.42em; height:.76em; margin-right:.36em;
+  background:linear-gradient(90deg,currentColor 36%,transparent 36% 64%,currentColor 64%); color:var(--dp-hand,#f2b950); }
+${PF} .orr-arcrail-host:not(.orr-arcrail-host--grouped) .dp-lit__item:not(.dp-lit__item--primary) {
+  font-size:clamp(18px,2.65vh,28px) !important; font-variation-settings:"wdth" 104,"wght" 630 !important; }
+${PF} .orr-arcrail-host .dp-lit__item--primary[data-awake]:focus-visible {
+  color:#101319 !important; background:var(--dp-hand-hot,#ffd98c) !important;
+  box-shadow:0 0 0 7px var(--dp-hand-hot,#ffd98c) !important;
+  outline:2px solid #fff1c4 !important; outline-offset:8px !important; border-radius:0 !important; }
 ${PF} > .sf-pause-brief.orr-brief > .dp-etch.sf-slot-sub:first-child::after,
 ${PF} .sf-pause-brief > .dp-etch.sf-slot-sub:first-child::after { display:none !important; }
 ${PF} .orr-brief__read b { color:#f2f0ea !important; font-variant-numeric:tabular-nums; }

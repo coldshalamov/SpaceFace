@@ -1255,10 +1255,11 @@ export const pauseScreen = {
     rootEl.classList.remove('orr-pause', 'orr-pause--phone');
     rootEl.classList.add(phone ? 'orr-pause--phone' : 'orr-pause');
     this._columnAtMount = phone;
-    if (phone) list.setAttribute('data-pad-linear', ''); else list.removeAttribute('data-pad-linear');
+    const linear = phone || inRun;
+    if (linear) list.setAttribute('data-pad-linear', ''); else list.removeAttribute('data-pad-linear');
     // The dial is two levels, like its foot strip says: the pad steps categories on Up/Down and verbs
     // on Left/Right (ui-polish-94), not whichever word sits nearest under the last one.
-    if (phone) list.removeAttribute('data-pad-grouped'); else list.setAttribute('data-pad-grouped', '');
+    if (linear) list.removeAttribute('data-pad-grouped'); else list.setAttribute('data-pad-grouped', '');
     unwatchPauseNarrow();
     const mql = pauseNarrowQuery();
     if (mql) {
@@ -1290,7 +1291,7 @@ export const pauseScreen = {
     // within it only the awake verb lights. Up/down steps between rows, left/right along one. The rail is
     // the arrows' walk only: Tab visits every verb (the kit's focus ladder).
     // a smaller dial, higher: its lowest tick clears the key strip at every height
-    pauseRail = phone ? null : createArcRail({ host: stage, list, frame: rootEl, grouped: true, dense: true, span: 56,
+    pauseRail = phone ? null : createArcRail({ host: stage, list, frame: rootEl, grouped: !inRun, dense: true, span: inRun ? 88 : 56,
       place: (W, H) => ({ pivot: { x: Math.min(112, Math.max(56, Math.round(W * 0.056))), y: Math.round(H * 0.55) }, re: Math.round(H * 0.3), centerDeg: 90 }) });
 
     // The column ends in a legend strip, not an air gap: the keys that are live while this modal
@@ -1317,7 +1318,7 @@ export const pauseScreen = {
     // the rim, left/right along the one you are in. Without this the arrow keys read as a mystery.
     // The column has no dial: one flat list, up/down steps verb by verb and left/right does nothing,
     // so its strip says just that instead of promising a category level it does not have.
-    if (phone) keyHint('↑↓', 'Move');
+    if (linear) keyHint('↑↓', 'Move');
     else { keyHint('↑↓', 'Category'); keyHint('←→', 'Item'); }
     foot.appendChild(keysLine);
     const version = el('p', 'dp-etch dp-bar--end');
