@@ -39,6 +39,71 @@ const WHOLE_SHIP_ASSET_ID_BY_DEF_ID = Object.freeze({
   'ship_hawser': 'SF_WHOLESHIP_YARD_TUG',
   'ship_saucer': 'SF_SAUCER_PRODUCTION_V1',
 });
+// Packages whose compiled render.glb carries the complete LOD0/LOD1/LOD2 tier contract in-file
+// (derived by deriveShipTierContract from the shipped render-package metadata). One resident
+// package covers every tier for these hulls; external LOD family references below remain only
+// for packages that lack the complete in-file contract.
+const WHOLE_SHIP_IN_FILE_TIER_FILES = new Set([
+  'wholeships/apron_shuttle.glb',
+  'wholeships/ashline_dart.glb',
+  'wholeships/ashline_dart_choir.glb',
+  'wholeships/ashline_lode.glb',
+  'wholeships/ashline_lode_vael.glb',
+  'wholeships/ashline_rig.glb',
+  'wholeships/ashline_rig_corsair_blade.glb',
+  'wholeships/ashline_rig_quiet.glb',
+  'wholeships/ceres_breaker.glb',
+  'wholeships/drifter_archive_censor.glb',
+  'wholeships/drifter_helix_courier.glb',
+  'wholeships/helios_arclight.glb',
+  'wholeships/helios_cradle.glb',
+  'wholeships/helios_cradle_dmc.glb',
+  'wholeships/helios_lark.glb',
+  'wholeships/helios_span.glb',
+  'wholeships/helios_span_dmc.glb',
+  'wholeships/helios_span_mts.glb',
+  'wholeships/helios_span_reach.glb',
+  'wholeships/hornet_scn_customs_cutter.glb',
+  'wholeships/hornet_scn_interdictor.glb',
+  'wholeships/inspection_cutter.glb',
+  'wholeships/iron_maw.glb',
+  'wholeships/ironback_pitborn_junk.glb',
+  'wholeships/kestrel_understory_growth.glb',
+  'wholeships/last_argument.glb',
+  'wholeships/mule_fulfillment_hauler.glb',
+  'wholeships/mule_pitborn_junk.glb',
+  'wholeships/ore_barge.glb',
+  'wholeships/prospector_skiff.glb',
+  'wholeships/ranger_archive_censor.glb',
+  'wholeships/ranger_verge_surveyor.glb',
+  'wholeships/repair_tender.glb',
+  'wholeships/rescue_lifter.glb',
+  'wholeships/salvage_cutter.glb',
+  'wholeships/scrap_sweeper.glb',
+  'wholeships/ship_stormshift_collector_v01.glb',
+  'wholeships/ship_stormshift_receiver_v01.glb',
+  'wholeships/survey_pin.glb',
+  'wholeships/swarm_anchor.glb',
+  'wholeships/swarm_jackal.glb',
+  'wholeships/swarm_warden.glb',
+  'wholeships/volatiles_tanker.glb',
+  'wholeships/wasp_free_militia.glb',
+  'wholeships/wasp_mts_escort.glb',
+  'wholeships/wasp_quiet_ghost.glb',
+  'wholeships/wasp_scn_patrol.glb',
+  'wholeships/yard_tug.glb',
+]);
+// Towing/tender special hulls also live in the catalog below but are LOD0-only in-file, so they
+// keep their external family reference.
+
+export function wholeShipCarriesInFileTiers(file) {
+  const token = String(file || '').replace(/\\/g, '/');
+  const marker = '/wholeships/';
+  const idx = token.lastIndexOf(marker);
+  const relative = idx >= 0 ? token.slice(idx + 1) : token;
+  return WHOLE_SHIP_IN_FILE_TIER_FILES.has(relative);
+}
+
 // Independent GLBs let the distance selector load detail on demand. Keep player presentation at
 // LOD0 and associate traffic families with the selected visual body, never its gameplay chassis.
 const WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID = Object.freeze({
@@ -355,12 +420,15 @@ const LIVE_RANGER_FILE = 'wholeships/ranger_production_v1.glb';
 const LIVE_KESTREL_FILE = 'wholeships/kestrel.glb';
 const LIVE_IRONBACK_FILE = 'wholeships/ironback_production_v1.glb';
 function wholeShipSelection(file, assetId, roleId, lodFamily = null) {
+  // A complete in-file tier package keeps one resident body at every distance; only a body
+  // whose package lacks that contract keeps external LOD family references.
+  const externalFamily = lodFamily && !wholeShipCarriesInFileTiers(file) ? lodFamily : null;
   return Object.freeze({
     file,
     assetId,
     roleId,
     required: true,
-    ...(lodFamily ? { lodFamily } : {}),
+    ...(externalFamily ? { lodFamily: externalFamily } : {}),
   });
 }
 
@@ -584,6 +652,7 @@ export {
   WHOLE_SHIP_ASSET_ID_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_FILE,
+  WHOLE_SHIP_IN_FILE_TIER_FILES,
   PACKAGED_LIVE_WHOLE_SHIP_FILES,
   packagedLiveWholeShipFile,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,

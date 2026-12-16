@@ -1157,7 +1157,7 @@ for (const scenario of ['coarse', 'approach', 'identity-change', 'context-loss']
       assert.ok(loads.some(url => url.endsWith('wasp_production_v1_lod2.glb')));
       assert.equal(boundary.children.includes(fallback), true, 'old visual remains until preparation and publication');
       if (scenario === 'approach') sample.px = 450;
-      if (scenario === 'identity-change') entity.data.lootTableId = 'wasp_swarmer';
+      if (scenario === 'identity-change') entity.data.defId = 'ship_hornet';
       if (scenario === 'context-loss') {
         ownerActive = false;
         boundary.userData.admissionEpoch = (boundary.userData.admissionEpoch || 0) + 1;
@@ -1172,9 +1172,9 @@ for (const scenario of ['coarse', 'approach', 'identity-change', 'context-loss']
         assert.equal(boundary.userData.authoredAssetState, 'authored');
         if (scenario === 'identity-change') {
           assert.equal(boundary.userData.wholeShipLodFamilyInstalled, true);
-          assert.equal(boundary.userData.wholeShipLodFamily.lod1, 'wholeships/ashline_dart_lod1.glb');
+          assert.equal(boundary.userData.wholeShipLodFamily.lod1, 'wholeships/hornet_production_v1_lod1.glb');
           assert.equal(boundary.userData.wholeShipLodRoots.lod0, boundary.children.find(child => child.visible !== false));
-          assert.ok(loads.some(url => url.endsWith('ashline_dart.glb')));
+          assert.ok(loads.some(url => url.endsWith('hornet_production_v1.glb')));
         } else {
           assert.equal(boundary.userData.wholeShipLodActiveLevel, scenario === 'approach' ? 'lod0' : 'lod2');
         }

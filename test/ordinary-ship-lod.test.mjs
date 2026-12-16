@@ -4,8 +4,9 @@ import * as THREE from 'three';
 import { projectedShipDiameterPx, createShipLodState } from '../src/render/lod.js';
 import { shipMayStepDown, resolveLiveWholeShipLodTransition } from '../src/render/wholeShipLodPolicy.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
-import { wholeShipVisualForEntity, initialWholeShipLodForBoundary, initialWholeShipLodPublicationSafe,
-  authoredPrewarmRequestsForEntities, installWholeShipLodFamilyController, primeAuthoredState } from '../src/render/partsLibrary.js';
+import { wholeShipVisualForEntity, wholeShipLodFileForEntity, initialWholeShipLodForBoundary,
+  initialWholeShipLodPublicationSafe, authoredPrewarmRequestsForEntities,
+  installWholeShipLodFamilyController, primeAuthoredState } from '../src/render/partsLibrary.js';
 
 function cameraAtOrigin(camera) { camera.position.set(0, 0, 0); camera.lookAt(0, 0, -1); camera.updateMatrixWorld(); camera.updateProjectionMatrix(); return camera; }
 
@@ -75,8 +76,10 @@ test('real combat specs select their exact available visual families', () => {
   assert.equal(shipMayStepDown(lancer), true);
   assert.equal(waspVisual.lodFamily.lod1, 'wholeships/wasp_production_v1_lod1.glb');
   assert.equal(dartVisual.file, 'wholeships/ashline_dart.glb');
-  assert.equal(dartVisual.lodFamily.lod1, 'wholeships/ashline_dart_lod1.glb');
-  assert.equal(dartVisual.lodFamily.lod2, 'wholeships/ashline_dart_lod2.glb');
+  assert.equal(dartVisual.lodFamily, undefined,
+    'the Dart package carries all three tiers in-file and keeps no external family reference');
+  assert.equal(wholeShipLodFileForEntity(dart, 'lod1'), 'wholeships/ashline_dart.glb');
+  assert.equal(wholeShipLodFileForEntity(dart, 'lod2'), 'wholeships/ashline_dart.glb');
 });
 
 test('first admission and prewarm use a fresh exact-family projection, and reject stale or protected results', () => {
@@ -149,13 +152,13 @@ test('first authored tier survives priming and can promote when lod0 was not ini
   assert.equal(boundary.userData.wholeShipLodActiveLevel, 'lod0');
   assert.equal(fine.parent, boundary);
   assert.equal(coarse.parent, null);
-  // A fresh Dart identity rebinds the existing controller and cannot expose old Wasp roots.
+  // A fresh partial-package identity rebinds the existing controller and cannot expose old Wasp roots.
   boundary.remove(fine);
   const replacement = new THREE.Group(); boundary.add(replacement);
-  entity.data.lootTableId = 'wasp_swarmer';
+  entity.data = { defId: 'ship_hornet', sectorId: 'sector_helios_prime' };
   installWholeShipLodFamilyController(boundary, entity, () => {}, { committedAuthored: { root: replacement } });
   assert.equal(boundary.userData.wholeShipLodFamilyInstalled, true);
-  assert.equal(boundary.userData.wholeShipLodFamily.lod1, 'wholeships/ashline_dart_lod1.glb');
+  assert.equal(boundary.userData.wholeShipLodFamily.lod1, 'wholeships/hornet_production_v1_lod1.glb');
   assert.equal(boundary.userData.wholeShipLodRoots.lod0, replacement);
   assert.equal(replacement.parent, boundary);
   assert.deepEqual(Object.keys(boundary.userData.wholeShipLodRoots), ['lod0']);

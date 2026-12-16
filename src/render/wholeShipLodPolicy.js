@@ -176,3 +176,243 @@ export function wholeShipFamilyDefIds(familyByDefId = {}) {
     lodFamily: familyByDefId[defId],
   }));
 }
+
+// ---------------------------------------------------------------------------------------------
+// Package-carried ship tiers
+//
+// A hull render package can carry all three authored detail tiers in one file (LOD0/LOD1/LOD2
+// leaves next to each other). The runtime may only flip those leaves when the package actually
+// carries a complete, self-consistent tier contract: every tier has visible geometry, a finite
+// range, material grouping, its driven parts, the socket transforms survive, and the conservative
+// motion bounds cover every tier. This derivation reads only the compiled package metadata so the
+// compiler, the package build and the shipping loader all arrive at the same answer, including for
+// packages cooked before the explicit contract was written into runtime metadata.
+// ---------------------------------------------------------------------------------------------
+export const SHIP_TIER_LEVELS = Object.freeze(['lod0', 'lod1', 'lod2']);
+export const SHIP_TIER_CONTRACT_SCHEMA = 'spaceface.shipTierContract.v1';
+const SHIP_TIER_NODE_RE = /^LOD([012])_/i;
+
+export function shipTierLevelForNodeName(nodeName) {
+  const match = SHIP_TIER_NODE_RE.exec(String(nodeName || ''));
+  return match ? `lod${match[1]}` : null;
+}
+
+function finiteVector3(value) {
+  return Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+}
+
+function validBounds(value) {
+  return !!value && finiteVector3(value.min) && finiteVector3(value.max);
+}
+
+function finiteMatrix(value) {
+  return Array.isArray(value) && value.length === 16 && value.every(Number.isFinite);
+}
+
+function expandBounds(min, max, bounds) {
+  if (!validBounds(bounds)) return false;
+  for (let axis = 0; axis < 3; axis++) {
+    if (bounds.min[axis] < min[axis]) min[axis] = bounds.min[axis];
+    if (bounds.max[axis] > max[axis]) max[axis] = bounds.max[axis];
+  }
+  return true;
+}
+
+function boundsRecord(min, max) {
+  return { min: min.slice(), max: max.slice() };
+}
+
+function compareText(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function deriveShipTierContract(metadata) {
+  const source = metadata && typeof metadata === 'object' ? metadata : {};
+  const nodes = Array.isArray(source.nodes) ? source.nodes : [];
+  const geometry = Array.isArray(source.geometry) ? source.geometry : [];
+  const anchors = Array.isArray(source.anchors) ? source.anchors : [];
+  const dynamicGroups = Array.isArray(source.dynamicGroups) ? source.dynamicGroups : [];
+  const materialNames = new Map();
+  for (const material of Array.isArray(source.materials) ? source.materials : []) {
+    if (material && typeof material.hash === 'string') {
+      materialNames.set(material.hash, typeof material.name === 'string' ? material.name : '');
+    }
+  }
+  const geometryByNode = new Map();
+  for (const record of geometry) {
+    if (!record || typeof record.nodeId !== 'string') continue;
+    let list = geometryByNode.get(record.nodeId);
+    if (!list) geometryByNode.set(record.nodeId, (list = []));
+    list.push(record);
+  }
+  const dynamicByNode = new Map();
+  for (const group of dynamicGroups) {
+    if (group && typeof group.nodeId === 'string') {
+      dynamicByNode.set(group.nodeId, typeof group.kind === 'string' ? group.kind : 'dynamic');
+    }
+  }
+
+  const tiers = new Map(SHIP_TIER_LEVELS.map((level) => [level, {
+    nodeIds: [],
+    range: null,
+    min: [Infinity, Infinity, Infinity],
+    max: [-Infinity, -Infinity, -Infinity],
+    materials: new Map(),
+    drivenParts: [],
+    explicitPrimitiveCount: 0,
+    primitiveCount: 0,
+    vertexCount: 0,
+    indexCount: 0,
+    triangleCount: 0,
+  }]));
+  const motionMin = [Infinity, Infinity, Infinity];
+  const motionMax = [-Infinity, -Infinity, -Infinity];
+
+  for (const node of nodes) {
+    if (!node || typeof node.id !== 'string') continue;
+    const nodeName = String(node.nodeName || '');
+    const level = shipTierLevelForNodeName(nodeName);
+    const levels = level ? [level] : SHIP_TIER_LEVELS;
+    const allGeometry = geometryByNode.get(node.id) || [];
+    // Conservative envelope: every geometry record in the package, including non-renderers.
+    for (const record of allGeometry) {
+      if (record && record.bounds) expandBounds(motionMin, motionMax, record.bounds);
+    }
+    const renderGeometry = allGeometry.filter((record) => (
+      record && record.materialPipelineKey !== 'non-render' && node.materialPipelineKey !== 'non-render'
+    ));
+    const isDriven = dynamicByNode.has(node.id) || node.role === 'dynamic'
+      || /(?:^|_)HOOK_/i.test(nodeName);
+    const drivenKind = dynamicByNode.get(node.id)
+      || (node.role === 'dynamic' ? 'dynamic' : 'driven');
+    for (const tierName of levels) {
+      const tier = tiers.get(tierName);
+      if (renderGeometry.length > 0) tier.nodeIds.push(node.id);
+      for (const record of renderGeometry) {
+        tier.primitiveCount++;
+        if (level) tier.explicitPrimitiveCount++;
+        const vertices = Number(record.vertexCount) || 0;
+        const indices = Number(record.indexCount) || 0;
+        tier.vertexCount += vertices;
+        tier.indexCount += indices;
+        tier.triangleCount += Math.floor((record.indexed ? indices : vertices) / 3);
+        expandBounds(tier.min, tier.max, record.bounds);
+        const hash = typeof record.materialHash === 'string' ? record.materialHash : null;
+        const pipelineKey = String(record.materialPipelineKey || 'unknown');
+        const materialKey = hash ? `material:${hash}` : `pipeline:${pipelineKey}`;
+        let group = tier.materials.get(materialKey);
+        if (!group) {
+          group = {
+            hash,
+            name: hash ? (materialNames.get(hash) || null) : null,
+            pipelineKey,
+            primitives: 0,
+            vertexCount: 0,
+            indexCount: 0,
+            triangleCount: 0,
+          };
+          tier.materials.set(materialKey, group);
+        }
+        group.primitives++;
+        group.vertexCount += vertices;
+        group.indexCount += indices;
+        group.triangleCount += Math.floor((record.indexed ? indices : vertices) / 3);
+      }
+      if (isDriven) {
+        tier.drivenParts.push({ nodeId: node.id, nodeName, kind: drivenKind });
+      }
+    }
+  }
+
+  const sockets = [];
+  for (const anchor of anchors) {
+    if (!anchor || typeof anchor !== 'object') continue;
+    const nodeName = String(anchor.nodeName || '');
+    if (anchor.kind !== 'socket' && !/^SOCKET_/i.test(nodeName)) continue;
+    const localTransform = Array.isArray(anchor.localTransform) ? [...anchor.localTransform] : [];
+    const worldTransform = Array.isArray(anchor.worldTransform) ? [...anchor.worldTransform] : [];
+    sockets.push({
+      id: typeof anchor.id === 'string' ? anchor.id : '',
+      nodeName,
+      localTransform,
+      worldTransform,
+    });
+    if (finiteMatrix(worldTransform)) {
+      for (let axis = 0; axis < 3; axis++) {
+        const value = worldTransform[12 + axis];
+        if (value < motionMin[axis]) motionMin[axis] = value;
+        if (value > motionMax[axis]) motionMax[axis] = value;
+      }
+    }
+  }
+  sockets.sort((left, right) => compareText(left.nodeName, right.nodeName) || compareText(left.id, right.id));
+
+  const tierRecords = {};
+  let complete = true;
+  for (const level of SHIP_TIER_LEVELS) {
+    const tier = tiers.get(level);
+    const range = validBounds({ min: tier.min, max: tier.max })
+      ? boundsRecord(tier.min, tier.max)
+      : null;
+    const materials = [...tier.materials.values()]
+      .map((group) => ({ ...group }))
+      .sort((left, right) => compareText(left.hash || '', right.hash || '')
+        || compareText(left.pipelineKey, right.pipelineKey));
+    const drivenParts = [...tier.drivenParts]
+      .sort((left, right) => compareText(left.nodeName, right.nodeName) || compareText(left.nodeId, right.nodeId));
+    tierRecords[level] = {
+      level,
+      range,
+      materials,
+      drivenParts,
+      nodeIds: [...new Set(tier.nodeIds)].sort(compareText),
+      primitiveCount: tier.primitiveCount,
+      vertexCount: tier.vertexCount,
+      indexCount: tier.indexCount,
+      triangleCount: tier.triangleCount,
+    };
+    if (!range || tier.primitiveCount === 0 || tier.explicitPrimitiveCount === 0 || materials.length === 0) {
+      complete = false;
+    }
+  }
+  const motionBounds = validBounds({ min: motionMin, max: motionMax })
+    ? boundsRecord(motionMin, motionMax)
+    : null;
+  const socketsValid = sockets.every((socket) => (
+    finiteMatrix(socket.localTransform) && finiteMatrix(socket.worldTransform)
+  ));
+  if (!socketsValid || !motionBounds) complete = false;
+  if (complete) {
+    for (const level of SHIP_TIER_LEVELS) {
+      const range = tierRecords[level].range;
+      for (let axis = 0; axis < 3; axis++) {
+        if (range.min[axis] < motionBounds.min[axis] || range.max[axis] > motionBounds.max[axis]) {
+          complete = false;
+        }
+      }
+    }
+  }
+  return Object.freeze({
+    schema: SHIP_TIER_CONTRACT_SCHEMA,
+    complete,
+    levels: [...SHIP_TIER_LEVELS],
+    tiers: Object.freeze(tierRecords),
+    sockets: Object.freeze(sockets),
+    motionBounds: motionBounds && Object.freeze(motionBounds),
+  });
+}
+
+/** True only for a complete, schema-matched tier contract produced by deriveShipTierContract. */
+export function hasCompleteShipTierContract(contract) {
+  if (!contract || typeof contract !== 'object') return false;
+  if (contract.schema !== SHIP_TIER_CONTRACT_SCHEMA || contract.complete !== true) return false;
+  if (!validBounds(contract.motionBounds)) return false;
+  if (!Array.isArray(contract.sockets)) return false;
+  for (const level of SHIP_TIER_LEVELS) {
+    const tier = contract.tiers && contract.tiers[level];
+    if (!tier || !validBounds(tier.range) || !(tier.primitiveCount > 0)
+        || !Array.isArray(tier.materials) || tier.materials.length === 0
+        || !Array.isArray(tier.drivenParts) || !Array.isArray(tier.nodeIds)) return false;
+  }
+  return true;
+}

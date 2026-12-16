@@ -1121,3 +1121,264 @@ test('compile-render-packages CLI compiles an explicit source without mutating r
     assert.equal(JSON.parse(await readFile(join(outputDir, 'render-package.json'), 'utf8')).contentHash, receipt.contentHash);
   });
 });
+
+// ---------------------------------------------------------------------------------------------
+// Package-carried ship tiers: complete and partial hull packages round-trip through the compiler
+// and the shipping loader with per-tier ranges, material grouping, driven parts, socket transforms
+// and conservative motion bounds intact.
+// ---------------------------------------------------------------------------------------------
+const LAYERED_IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 50, 0, 0, 1]);
+
+function hullSemanticManifest(tiers = [0, 1, 2]) {
+  const semanticNodes = [
+    {
+      id: 'fixture.root', node: 'SHIP_ROOT', role: 'immutable', parentId: null,
+      mergeBoundary: 'root', pipelineKey: 'root', transparency: 'opaque',
+      cullingGroup: 'asset', independentlyCulled: false, spatialClusterId: 'body',
+    },
+    {
+      id: 'fixture.pivot', node: 'MOTION_HULL_CORE', role: 'immutable', parentId: 'fixture.root',
+      mergeBoundary: 'pivot', pipelineKey: 'root', transparency: 'opaque',
+      cullingGroup: 'asset', independentlyCulled: false, spatialClusterId: 'body',
+    },
+    {
+      id: 'fixture.collision', node: 'COLLISION_HULL', role: 'immutable', parentId: 'fixture.root',
+      mergeBoundary: 'collision', pipelineKey: 'non-render', transparency: 'opaque',
+      cullingGroup: 'asset', independentlyCulled: false, spatialClusterId: 'body',
+    },
+    {
+      id: 'fixture.socket.weapon', node: 'SOCKET_Weapon_Front', role: 'immutable', parentId: 'fixture.root',
+      mergeBoundary: 'socket', pipelineKey: 'root', transparency: 'opaque',
+      cullingGroup: 'asset', independentlyCulled: false, spatialClusterId: 'body',
+    },
+  ];
+  const anchors = [{
+    id: 'fixture.anchor.weapon',
+    node: 'SOCKET_Weapon_Front',
+    kind: 'socket',
+    parentNodeId: 'fixture.root',
+  }];
+  const dynamicGroups = [];
+  for (const tier of tiers) {
+    for (const [suffix, name, role] of [
+      ['hull', `LOD${tier}_MOTION_HULL_CORE_Hull`, 'immutable'],
+      ['mech', `LOD${tier}_MOTION_HULL_CORE_Mechanical`, 'immutable'],
+      ['hook', `LOD${tier}_MOTION_HULL_CORE_HOOK_DRIVE_CORE`, 'dynamic'],
+    ]) {
+      const id = `fixture.tier${tier}.${suffix}`;
+      semanticNodes.push({
+        id, node: name, role, parentId: 'fixture.pivot',
+        mergeBoundary: name, pipelineKey: 'opaque', transparency: 'opaque',
+        cullingGroup: 'asset', independentlyCulled: false, spatialClusterId: 'body',
+      });
+      if (role === 'dynamic') dynamicGroups.push({ id: `${id}.dynamic`, nodeId: id, kind: 'moving-part' });
+    }
+  }
+  return {
+    schema: RENDER_PACKAGE_SOURCE_SCHEMA,
+    assetId: 'fixture.ship',
+    kind: 'ship',
+    semanticNodes,
+    anchors,
+    dynamicGroups,
+    mergeGroups: [],
+    lods: [],
+    hlods: [],
+    collisions: [],
+  };
+}
+
+async function createHullTierFixture(path, { tiers = [0, 1, 2] } = {}) {
+  const document = new Document();
+  const buffer = document.createBuffer('fixture-buffer');
+  const makeMesh = (prefix, materialName) => {
+    const primitive = createTrianglePrimitive(document, buffer, { prefix, materialName });
+    return document.createMesh(`${prefix}-mesh`).addPrimitive(primitive);
+  };
+  const root = document.createNode('SHIP_ROOT');
+  const pivot = document.createNode('MOTION_HULL_CORE');
+  root.addChild(pivot);
+  for (const tier of tiers) {
+    const hull = document.createNode(`LOD${tier}_MOTION_HULL_CORE_Hull`)
+      .setMesh(makeMesh(`tier${tier}-hull`, 'HullMaterial'))
+      .setTranslation([tier * 10, 0, 0]);
+    const mech = document.createNode(`LOD${tier}_MOTION_HULL_CORE_Mechanical`)
+      .setMesh(makeMesh(`tier${tier}-mech`, 'MechanicalMaterial'))
+      .setTranslation([tier * 10, -2, 0]);
+    const hook = document.createNode(`LOD${tier}_MOTION_HULL_CORE_HOOK_DRIVE_CORE`)
+      .setMesh(makeMesh(`tier${tier}-hook`, 'HookMaterial'))
+      .setTranslation([100 + tier, 0, 0]);
+    pivot.addChild(hull).addChild(mech).addChild(hook);
+  }
+  const socket = document.createNode('SOCKET_Weapon_Front').setTranslation([50, 0, 0]);
+  const collision = document.createNode('COLLISION_HULL')
+    .setMesh(makeMesh('collision', 'CollisionMaterial'))
+    .setExtras({ nonRender: true });
+  root.addChild(socket).addChild(collision);
+  document.createScene('FixtureScene').addChild(root);
+  await new NodeIO().write(path, document);
+}
+
+function assertShipTierContract(contract, { complete, tiers }) {
+  assert.equal(contract.schema, 'spaceface.shipTierContract.v1');
+  assert.equal(contract.complete, complete);
+  assert.deepEqual(contract.levels, ['lod0', 'lod1', 'lod2']);
+  for (const tier of [0, 1, 2]) {
+    const record = contract.tiers[`lod${tier}`];
+    assert.equal(record.level, `lod${tier}`);
+    if (!tiers.includes(tier)) {
+      assert.equal(record.range, null);
+      assert.equal(record.primitiveCount, 0);
+      continue;
+    }
+    assert.deepEqual(record.range, {
+      min: [tier * 10, -2, 0],
+      max: [101 + tier, 1, 0],
+    });
+    assert.deepEqual(record.materials.map((group) => group.name).sort(),
+      ['HookMaterial', 'HullMaterial', 'MechanicalMaterial']);
+    assert.ok(record.materials.every((group) => group.primitives === 1));
+    assert.deepEqual(record.drivenParts.map((part) => part.nodeName),
+      [`LOD${tier}_MOTION_HULL_CORE_HOOK_DRIVE_CORE`]);
+  }
+  assert.deepEqual(contract.sockets.map((socket) => socket.nodeName), ['SOCKET_Weapon_Front']);
+  assert.deepEqual(contract.sockets[0].localTransform, [...LAYERED_IDENTITY]);
+  assert.deepEqual(contract.sockets[0].worldTransform, [...LAYERED_IDENTITY]);
+  assert.deepEqual(contract.motionBounds, {
+    min: [0, -2, 0],
+    max: [tiers.length ? 101 + Math.max(...tiers) : 50, 1, 0],
+  });
+}
+
+test('complete hull packages carry and round-trip the full ship tier contract', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-render-package-tiers-'));
+  try {
+    const sourcePath = join(root, 'hull-complete.glb');
+    const outputDir = join(root, 'complete');
+    await createHullTierFixture(sourcePath);
+    const build = await compileRenderPackage({
+      assetId: 'fixture.ship',
+      sourceGlbPath: sourcePath,
+      semanticManifest: hullSemanticManifest(),
+      outputDir,
+    });
+    assertShipTierContract(build.shipTiers, { complete: true, tiers: [0, 1, 2] });
+    assert.equal(build.shipTiers.tiers.lod0.range.min[0], 0);
+    assert.equal(build.shipTiers.tiers.lod2.range.max[0], 103);
+    assert.equal(build.package.nodes.filter((node) => node.role === 'dynamic').length, 3);
+    assert.equal(build.package.anchors.length, 1);
+    assert.ok(build.package.geometry.some((entry) => (
+      entry.bounds.min[0] === 100 && entry.bounds.max[0] === 101
+    )), 'driven parts keep their own per-tier bounds');
+
+    const renderBytes = new Uint8Array(await readFile(join(outputDir, 'render.glb')));
+    const loader = createRenderPackageLoader({
+      fetchImpl: async (url) => {
+        assert.equal(url, 'https://assets.example/packages/hull/render.glb');
+        return {
+          ok: true,
+          status: 200,
+          arrayBuffer: async () => renderBytes.buffer.slice(
+            renderBytes.byteOffset, renderBytes.byteOffset + renderBytes.byteLength,
+          ),
+        };
+      },
+    });
+    const loaded = await loader.load(build.package, {
+      baseUrl: 'https://assets.example/packages/hull/',
+      expectedContentHash: build.package.contentHash,
+    });
+    assert.deepEqual(loaded.shipTiers, build.shipTiers,
+      'previously cooked metadata (no runtime table) derives the same verified contract at load');
+    const instance = loaded.createInstance();
+    assert.ok(instance.anchors.get('fixture.anchor.weapon'));
+    assert.equal(instance.dynamicGroups.size, 3);
+    assert.equal(instance.anchors.get('fixture.anchor.weapon').position.x, 50);
+    instance.dispose();
+    loaded.release();
+    loader.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('partial hull packages keep the contract incomplete and retain external fallback eligibility', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-render-package-partial-'));
+  try {
+    const sourcePath = join(root, 'hull-partial.glb');
+    const outputDir = join(root, 'partial');
+    await createHullTierFixture(sourcePath, { tiers: [0, 1] });
+    const build = await compileRenderPackage({
+      assetId: 'fixture.ship',
+      sourceGlbPath: sourcePath,
+      semanticManifest: hullSemanticManifest([0, 1]),
+      outputDir,
+    });
+    assertShipTierContract(build.shipTiers, { complete: false, tiers: [0, 1] });
+    assert.equal(build.shipTiers.tiers.lod2.range, null);
+    assert.equal(build.shipTiers.tiers.lod2.primitiveCount, 0);
+
+    const renderBytes = new Uint8Array(await readFile(join(outputDir, 'render.glb')));
+    const loader = createRenderPackageLoader({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => renderBytes.buffer.slice(
+          renderBytes.byteOffset, renderBytes.byteOffset + renderBytes.byteLength,
+        ),
+      }),
+    });
+    const loaded = await loader.load(build.package, {
+      baseUrl: 'https://assets.example/packages/hull/',
+      expectedContentHash: build.package.contentHash,
+    });
+    assert.equal(loaded.shipTiers.complete, false);
+    assert.deepEqual(loaded.shipTiers.tiers.lod2.nodeIds, []);
+    loaded.release();
+    loader.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('loader rejects a tampered package ship tier contract instead of trusting it', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-render-package-tampered-'));
+  try {
+    const sourcePath = join(root, 'hull-complete.glb');
+    const outputDir = join(root, 'complete');
+    await createHullTierFixture(sourcePath);
+    const build = await compileRenderPackage({
+      assetId: 'fixture.ship',
+      sourceGlbPath: sourcePath,
+      semanticManifest: hullSemanticManifest(),
+      outputDir,
+    });
+    const tampered = structuredClone(build.package);
+    tampered.runtime = {
+      shipTiers: {
+        ...structuredClone(build.shipTiers),
+        tiers: {
+          ...structuredClone(build.shipTiers.tiers),
+          lod2: { ...structuredClone(build.shipTiers.tiers.lod2), range: { min: [0, 0, 0], max: [1, 1, 1] } },
+        },
+      },
+    };
+    const renderBytes = new Uint8Array(await readFile(join(outputDir, 'render.glb')));
+    const loader = createRenderPackageLoader({
+      fetchImpl: async () => ({
+        ok: true,
+        status: 200,
+        arrayBuffer: async () => renderBytes.buffer.slice(
+          renderBytes.byteOffset, renderBytes.byteOffset + renderBytes.byteLength,
+        ),
+      }),
+    });
+    await assert.rejects(
+      loader.load(tampered, { baseUrl: 'https://assets.example/packages/hull/' }),
+      /ship tier contract does not match its metadata/,
+    );
+    loader.dispose();
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

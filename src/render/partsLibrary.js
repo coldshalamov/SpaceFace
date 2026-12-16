@@ -5,6 +5,7 @@ import {
   WHOLE_SHIP_FILE_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
   WHOLE_SHIP_LOD_FAMILY_BY_FILE,
+  wholeShipCarriesInFileTiers,
   isPackagedLiveWholeShipFile,
   packagedLiveWholeShipFile,
   WHOLE_SHIP_FILE_BY_HOSTILE_ID,
@@ -153,6 +154,7 @@ import { createDetonatorDartFuse, optimizeStaticBatchesForRoot } from './visualF
 import { attachLodState } from './lod.js';
 import {
   canInstallWholeShipLodFamily,
+  hasCompleteShipTierContract,
   shipMayStepDown,
   initialShipLodFromProjection,
   initialShipLodStillSafe,
@@ -2011,33 +2013,25 @@ function initialShipProjectionCurrent(sample, state) {
   return true;
 }
 
-// IN-FILE SHIP TIERS (Swarm). A whole-ship hull file such as ashline_dart.glb carries its LOD1 and
-// LOD2 leaves beside LOD0. The separate-file tier family ignores them: every tier change loads,
-// composes and admits a second (then a third) whole body of the same ship in live play, in main-
-// thread slices between frames, and a wasp lives ten to twenty seconds. Once the hull leaves are
-// pooled proxies (motionPool) a tier change needs none of that: the leaf of the wanted level is
-// shown, the others hidden, and the instance pool moves the ship's matrix to that level's draw on
-// the same frame. In a Swarm run an ordinary hostile whose active body carries its own lower
-// levels therefore keeps that one body for life and the family controller is not installed.
-// Files learnt to carry in-file levels are remembered so a later spawn of the same hull is
-// admitted on the full file instead of on a single-level sibling.
-const IN_FILE_SHIP_TIER_FILES = new Set();
-
-function inFileShipTiersAllowed(boundary) {
-  return authoredRuntimeState(boundary)?.run?.kind === 'survival';
+// IN-FILE SHIP TIERS. A whole-ship render package such as ashline_dart.glb may carry its LOD1
+// and LOD2 leaves beside LOD0 with a complete, verified tier contract (ranges, material grouping,
+// driven parts, socket transforms and conservative motion bounds). The whole body stays resident
+// and updateLod flips which leaves are shown; neither Adventure traffic nor Swarm ever loads a
+// second package for those hulls. Packages without the complete contract keep their external
+// LOD family fallback, and their tier changes still compose the separate sibling bodies.
+function wholeShipTierContractForRecord(record) {
+  const contract = record?.renderPackage?.shipTiers || record?.shipTiers || null;
+  return hasCompleteShipTierContract(contract) ? contract : null;
 }
 
-function activeRootCarriesInFileTiers(boundary) {
-  let lod0 = false, lower = false;
-  for (const child of boundary?.children || EMPTY_ARRAY) {
-    if (!child || child.visible === false || child.userData?.authoredVisualRoot === 'procedural-fallback') continue;
-    child.traverse((object) => {
-      const level = object.userData?.spacefaceTags?.lod;
-      if (level === 'lod0') lod0 = true;
-      else if (level === 'lod1' || level === 'lod2') lower = true;
-    });
-  }
-  return lod0 && lower;
+function boundaryWholeShipTierContract(boundary, options = {}) {
+  // Retained roots may belong to the previous hull. Only the new admission
+  // can establish which levels the currently mounted package carries.
+  const authored = options.committedAuthored;
+  const contract = authored
+    ? authored.shipTierContract || authored.root?.userData?.shipTierContract
+    : options.shipTierContract || boundary?.userData?.shipTierContract;
+  return hasCompleteShipTierContract(contract) ? contract : null;
 }
 
 /** Only a recent projection of this exact boundary and actor can select a cheap first body. */
@@ -2052,8 +2046,6 @@ export function initialWholeShipLodForBoundary(entity, boundary, now = monotonic
   const family = visual?.lodFamily;
   if (!family || family.lod0 !== visual.file || !packagedLiveWholeShipFile(family.lod1)
       || !packagedLiveWholeShipFile(family.lod2)) return 'lod0';
-  // The full file already holds every level: admit it and let the leaves flip.
-  if (IN_FILE_SHIP_TIER_FILES.has(visual.file) && inFileShipTiersAllowed(boundary)) return 'lod0';
   return initialShipLodFromProjection(sample.px);
 }
 
@@ -2142,12 +2134,15 @@ export function spawnableShipArchetypePrewarmUrls() {
     // link). With runtime demotion on the lod1 file has a live consumer, so both siblings warm;
     // while disabled only the lod2 stand-in is reachable and lod1 decode bytes are skipped.
     ...Object.values(WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID)
+      .filter((family) => !wholeShipCarriesInFileTiers(family.lod0))
       .flatMap((family) => (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
         ? [family.lod1, family.lod2]
         : [family.lod2]).filter(Boolean)),
     // File-keyed families (massline express liner) have no def-id row â€” a far spawn's
-    // demotion still needs the sibling GLBs resident, so list them explicitly.
+    // demotion still needs the sibling GLBs resident, so list them explicitly. Complete
+    // in-file tier packages never prewarm or fetch those siblings.
     ...Object.values(WHOLE_SHIP_LOD_FAMILY_BY_FILE)
+      .filter((family) => !wholeShipCarriesInFileTiers(family.lod0))
       .flatMap((family) => (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true
         ? [family.lod1, family.lod2]
         : [family.lod2]).filter(Boolean)),
@@ -11424,20 +11419,33 @@ export function queuePacedDetachedTeardown(root, iter) {
   return true;
 }
 
-export function installWholeShipLodFamilyController(boundary, entity, setActive, options = {}) {  if (!boundary || !entity) return false;
+export function installWholeShipLodFamilyController(boundary, entity, setActive, options = {}) {
+  if (!boundary || !entity) return false;
   let selection = wholeShipVisualForEntity(entity, { ...options, requiredWholeShip: true });
   let family = selection && selection.lodFamily;
   const eligible = canInstallWholeShipLodFamily(entity, selection) && shipMayStepDown(entity)
     && !!packagedLiveWholeShipFile(family?.lod1) && !!packagedLiveWholeShipFile(family?.lod2);
-  // In-file tiers: this body carries its own lower levels, so the selector flips leaves and no
-  // sibling body is ever composed for it (see IN-FILE SHIP TIERS above).
+  // Verified package capability, not the run kind: a package carrying the complete tier contract
+  // flips its own leaves for Adventure traffic and Swarm alike, with no sibling body composed or
+  // fetched. Packages lacking that contract fall through to the external LOD family below.
   boundary.userData.inFileShipTiers = false;
-  if (!boundary.userData.wholeShipLodFamilyInstalled && inFileShipTiersAllowed(boundary)
-      && shipMayStepDown(entity) && activeRootCarriesInFileTiers(boundary)) {
+  const completeTierContract = boundaryWholeShipTierContract(boundary, options);
+  if (completeTierContract && shipMayStepDown(entity)) {
+    if (boundary.userData.wholeShipLodFamilyInstalled) {
+      // A refit/identity change moved this boundary from an external family onto a complete
+      // in-file package: retire the old retained sibling roots before handing the body to the
+      // leaf-flipping selector.
+      try {
+        const refresh = boundary.userData.refreshWholeShipLodFamily;
+        if (typeof refresh === 'function') refresh(options.committedAuthored || null, 'lod0', selection, false);
+      } catch (error) {
+        dedupWarn('partsLibrary:lod-family-to-infile', '[partsLibrary] whole-ship LOD family retirement failed', error);
+      }
+    }
     boundary.userData.inFileShipTiers = true;
+    boundary.userData.shipTierContract = completeTierContract;
     delete boundary.userData.shipLodSelection;
     boundary.userData._appliedLodLevel = undefined;
-    if (selection?.file) IN_FILE_SHIP_TIER_FILES.add(selection.file);
     return false;
   }
   if (boundary.userData.wholeShipLodFamilyInstalled) {
@@ -12046,6 +12054,8 @@ async function commitAuthoredBoundary(
   }
   boundary.userData.authoredParts = authored.authoredParts;
   boundary.userData.authoredSlots = authored.authoredSlots;
+  boundary.userData.shipTierContract = authored.shipTierContract
+    || authored.root?.userData?.shipTierContract || null;
   boundary.userData.proceduralFallbackParts = authored.fallbackParts;
   boundary.userData.authoredCompositionId = authored.root.userData.assetId;
   boundary.userData.authoredRenderContract = authored.root.userData.renderContract;
@@ -13740,6 +13750,8 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   // not assemble a torn hull-weapons-mismatch under a templateKey that no longer matches it.
   const hullRecord = selected.get('hull');
   const authoredHullLevels = hullRecord ? authoredLevels(hullRecord) : new Set();
+  const shipTierContract = wholeShip && hullRecord ? wholeShipTierContractForRecord(hullRecord) : null;
+  if (shipTierContract) root.userData.shipTierContract = shipTierContract;
   const shipDef = SHIP_BY_ID.get(entity.data && entity.data.defId) || null;
   const weaponMounts = wholeShip
     ? [] : authoredWeaponMounts(entity, shipDef, library.get('weapon') || [], assemblySeed);
@@ -14186,6 +14198,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
     authoredSlots: authoredSlotMap,
     fallbackParts,
     wholeShip,
+    shipTierContract,
     packagePoolAdmissions: [...bindings.packagePoolAdmissions],
     packagePoolReleases: bindings.packagePoolReleases,
     ownerLocalObjects: [...ownerLocalObjects],
@@ -14929,6 +14942,7 @@ function* createFlightRootTemplateEntrySteps({
       packageRecipes,
       retainedGeometryBytes: estimateFlightTemplateGeometryBytes(templateRoot),
       wholeShip: wholeShip === true,
+      shipTierContract: cloneFlightTemplateMetadata(root.userData?.shipTierContract || null),
       loadoutFingerprint,
       cacheHeld: true,
       instanceRefs: 0,
@@ -15376,6 +15390,7 @@ function* instantiateFlightRootTemplateBodySteps(
   root.userData.authoredPartsCache = [...(entry.authoredParts || EMPTY_ARRAY)];
   root.userData.authoredSlotsCache = cloneFlightTemplateMetadata(entry.authoredSlots || {});
   root.userData.wholeShip = entry.wholeShip === true;
+  root.userData.shipTierContract = cloneFlightTemplateMetadata(entry.shipTierContract || null);
 
   if ((entry.packageRecipes || EMPTY_ARRAY).length > 0) {
     if (!library || !scene || !ownerBoundary) return null;
@@ -15491,6 +15506,7 @@ function* instantiateFlightRootTemplateBodySteps(
     authoredSlots: cloneFlightTemplateMetadata(entry.authoredSlots || {}),
     fallbackParts: [...(entry.fallbackParts || EMPTY_ARRAY)],
     wholeShip: entry.wholeShip === true,
+    shipTierContract: cloneFlightTemplateMetadata(entry.shipTierContract || null),
     packagePoolAdmissions: [...bindings.packagePoolAdmissions],
     packagePoolReleases: bindings.packagePoolReleases,
     ownerLocalObjects: [],

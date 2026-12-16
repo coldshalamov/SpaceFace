@@ -1,15 +1,24 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { createLodState, SHIP_LOD_THRESHOLDS } from '../src/render/lod.js';
 import {
   installWholeShipLodFamilyController,
   isPackagedLiveWholeShipFile,
+  spawnableShipArchetypePrewarmUrls,
   wholeShipLodFileForEntity,
   wholeShipVisualForEntity,
 } from '../src/render/partsLibrary.js';
 import {
+  WHOLE_SHIP_IN_FILE_TIER_FILES,
+  WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID,
+  wholeShipCarriesInFileTiers,
+} from '../src/data/wholeShipVisualIdentity.js';
+import {
   canInstallWholeShipLodFamily,
+  deriveShipTierContract,
+  hasCompleteShipTierContract,
   hasWholeShipLodFamily,
   initialShipLodFromProjection,
   initialShipLodStillSafe,
@@ -220,4 +229,90 @@ test('the spawn-time pick matches the live bands and stays fail-safe on bad inpu
 test('shipped hull tiers do not regress beyond the asset cost ratchet', async () => {
   const { checkShipLodRatchet } = await import('../scripts/check-asset-cost.mjs');
   assert.deepEqual(checkShipLodRatchet(), []);
+});
+
+test('complete in-file packages drop external siblings while partial packages keep them', () => {
+  const swarmHull = { type: 'ship', isPlayer: false, data: { lootTableId: 'wasp_swarmer' } };
+  const swarmVisual = wholeShipVisualForEntity(swarmHull, { requiredWholeShip: true });
+  assert.equal(swarmVisual.file, 'wholeships/ashline_dart.glb');
+  assert.equal(wholeShipCarriesInFileTiers(swarmVisual.file), true);
+  assert.equal(swarmVisual.lodFamily, undefined,
+    'a complete package keeps one resident body instead of external tier siblings');
+  for (const level of ['lod0', 'lod1', 'lod2']) {
+    assert.equal(wholeShipLodFileForEntity(swarmHull, level, { requiredWholeShip: true }),
+      'wholeships/ashline_dart.glb', `complete Swarm hull stays on its package for ${level}`);
+  }
+
+  const traffic = { type: 'ship', isPlayer: false, data: { defId: 'ship_mule', trafficRole: 'hauler' } };
+  const trafficVisual = wholeShipVisualForEntity(traffic, { requiredWholeShip: true });
+  assert.equal(trafficVisual.file, 'wholeships/helios_span.glb');
+  assert.equal(wholeShipCarriesInFileTiers(trafficVisual.file), true);
+  assert.equal(trafficVisual.lodFamily, undefined);
+  for (const level of ['lod0', 'lod1', 'lod2']) {
+    assert.equal(wholeShipLodFileForEntity(traffic, level, { requiredWholeShip: true }),
+      'wholeships/helios_span.glb', `complete Adventure traffic stays on its package for ${level}`);
+  }
+
+  const partial = { type: 'ship', isPlayer: false, data: { defId: 'ship_wasp' } };
+  const partialVisual = wholeShipVisualForEntity(partial, { requiredWholeShip: true });
+  assert.equal(partialVisual.file, 'wholeships/wasp_production_v1.glb');
+  assert.equal(wholeShipCarriesInFileTiers(partialVisual.file), false);
+  assert.deepEqual(partialVisual.lodFamily, {
+    lod0: 'wholeships/wasp_production_v1.glb',
+    lod1: 'wholeships/wasp_production_v1_lod1.glb',
+    lod2: 'wholeships/wasp_production_v1_lod2.glb',
+  });
+  assert.equal(wholeShipLodFileForEntity(partial, 'lod2', { requiredWholeShip: true }),
+    'wholeships/wasp_production_v1_lod2.glb');
+});
+
+test('package prewarm never warms external siblings for complete in-file hulls', () => {
+  const urls = spawnableShipArchetypePrewarmUrls();
+  assert.ok(urls.includes('wholeships/ashline_dart.glb'));
+  assert.ok(urls.includes('wholeships/helios_span.glb'));
+  assert.equal(urls.includes('wholeships/ashline_dart_lod1.glb'), false,
+    'complete in-file Dart never warms its redundant external LOD1 package');
+  assert.equal(urls.includes('wholeships/ashline_dart_lod2.glb'), false,
+    'complete in-file Dart never warms its redundant external LOD2 package');
+  assert.ok(urls.includes('wholeships/wasp_production_v1_lod2.glb'),
+    'a partial LOD0 package still prewarms its packaged external fallback tier');
+});
+
+test('shipped package metadata and the static in-file tier catalog agree', () => {
+  const pilots = JSON.parse(readFileSync('assets/ships/render-packages/pilots.json', 'utf8')).pilots;
+  const complete = new Set();
+  for (const pilot of pilots.filter((entry) => entry.kind === 'ship' && !/-lod[12]$/.test(entry.key))) {
+    const metadata = JSON.parse(readFileSync(pilot.metadataUrl, 'utf8'));
+    const contract = deriveShipTierContract(metadata);
+    assert.equal(hasCompleteShipTierContract(contract), contract.complete === true);
+    if (contract.complete) {
+      complete.add(pilot.sourceUrl.replace(/^assets\/ships\/release\/parts\//, ''));
+    }
+    const file = pilot.sourceUrl.replace(/^assets\/ships\/release\/parts\//, '');
+    assert.equal(wholeShipCarriesInFileTiers(file), contract.complete,
+      `${file} static capability matches its shipped package tier contract`);
+    if (contract.complete) {
+      for (const level of ['lod0', 'lod1', 'lod2']) {
+        assert.ok(contract.tiers[level].range, `${file} ${level} range`);
+        assert.ok(contract.tiers[level].materials.length > 0, `${file} ${level} material grouping`);
+        assert.ok(contract.tiers[level].drivenParts.length > 0, `${file} ${level} driven parts`);
+      }
+      assert.ok(contract.sockets.length > 0, `${file} socket transforms`);
+      for (const level of ['lod0', 'lod1', 'lod2']) {
+        const range = contract.tiers[level].range;
+        for (let axis = 0; axis < 3; axis++) {
+          assert.ok(range.min[axis] >= contract.motionBounds.min[axis]
+            && range.max[axis] <= contract.motionBounds.max[axis],
+          `${file} ${level} range stays inside conservative motion bounds`);
+        }
+      }
+    }
+  }
+  assert.deepEqual([...complete].sort(), [...WHOLE_SHIP_IN_FILE_TIER_FILES].sort(),
+    'the static in-file catalog is exactly the shipped complete tier set');
+  for (const [defId, family] of Object.entries(WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID)) {
+    if (wholeShipCarriesInFileTiers(family.lod0)) continue;
+    const selection = wholeShipVisualForEntity({ type: 'ship', data: { defId } }, { requiredWholeShip: true });
+    assert.ok(selection && selection.lodFamily, `${defId} keeps its external fallback`);
+  }
 });

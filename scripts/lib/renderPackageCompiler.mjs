@@ -23,6 +23,10 @@ import { compactUniformNormalTextures } from './compactUniformNormal.mjs';
 import { compactUniformOrmTextures } from './compactUniformOrm.mjs';
 import { compactUniformWhiteAlbedoTextures } from './compactUniformWhiteAlbedo.mjs';
 import {
+  deriveShipTierContract,
+  shipTierLevelForNodeName,
+} from '../../src/render/wholeShipLodPolicy.js';
+import {
   RENDER_PACKAGE_COMPILER_NAME,
   RENDER_PACKAGE_COMPILER_VERSION,
   RENDER_PACKAGE_SCHEMA,
@@ -271,6 +275,7 @@ export async function compileRenderPackage(options = {}) {
     writeFileWithRetry(metadataPath, metadataBytes),
   ]);
 
+  const shipTiers = metadata.kind === 'ship' ? deriveShipTierContract(metadata) : null;
   return Object.freeze({
     package: metadata,
     renderPath,
@@ -279,6 +284,7 @@ export async function compileRenderPackage(options = {}) {
     metadataBytes: metadataBytes.length,
     renderResourceBytes: renderResources.reduce((sum, resource) => sum + resource.bytes.length, 0),
     renderResources: renderResources.length,
+    shipTiers,
   });
 }
 
@@ -414,6 +420,12 @@ export function assertSafeMergeBoundaries(semanticManifest) {
     }
     if (nodes.some((node) => node.independentlyCulled)) {
       throw new Error(`Unsafe merge group ${group.id}: independently culled nodes must remain separate.`);
+    }
+    // Each LOD tier keeps its own material grouping and per-tier range; joining geometry across
+    // tiers would erase the tier boundary the in-file tier contract records.
+    const lodTiers = new Set(nodes.map((node) => shipTierLevelForNodeName(node.node) || 'shared'));
+    if (lodTiers.size > 1) {
+      throw new Error(`Unsafe merge group ${group.id}: crosses LOD tier boundary.`);
     }
     for (const node of nodes) {
       if (mergedNodeIds.has(node.id)) {

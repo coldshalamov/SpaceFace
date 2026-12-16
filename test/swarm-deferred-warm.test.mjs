@@ -258,17 +258,13 @@ test('scoped swarm hull selection is exact: selected primary and the policy-reac
   }))].sort();
   const expected = [
     'wholeships/ashline_dart.glb',
-    'wholeships/ashline_dart_lod2.glb',
     'wholeships/mule_production_v1.glb',
     'wholeships/mule_production_v1_lod2.glb',
   ];
-  if (WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true) {
-    expected.push('wholeships/ashline_dart_lod1.glb');
-  }
   assert.deepEqual(files, expected.sort(),
-    'the scoped warm retains the selected wave body, the player stand-in family, and only the LOD siblings the runtime policy can select');
-  assert.equal(files.some((file) => file.includes('_lod1.')), WHOLE_SHIP_LOD_RUNTIME_DEMOTION === true,
-    'only the hostile hull warms LOD1 when runtime demotion can select it');
+    'the scoped warm retains the complete in-file Dart body and the partial player stand-in family; complete packages warm no sibling tiers');
+  assert.equal(files.some((file) => file.startsWith('wholeships/ashline_dart_lod')), false,
+    'complete in-file Dart never warms redundant external LOD siblings');
 });
 
 test('the draft screens hold no render promise: Launch emits straight into the ordinary load', () => {

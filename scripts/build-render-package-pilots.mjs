@@ -239,7 +239,7 @@ export async function buildRenderPackagePilots(options = {}) {
           }
         }
       }
-      const sealedMotionInput = await attachRuntimeTable(outputDir, pilot, result.package, repoRoot);
+      const sealedMotionInput = await attachRuntimeTable(outputDir, pilot, result.package, repoRoot, result.shipTiers);
       if (stableJsonStringify(sealedMotionInput) !== stableJsonStringify(motionInput)) {
         throw new Error(`${pilot.key}: motion bank changed during compilation; discard this candidate and rebuild.`);
       }
@@ -863,12 +863,37 @@ async function renderPackageIo() {
 }
 
 async function assertPackageMatches(candidateDir, committedDir, key) {
-  for (const file of PACKAGE_FILES) {
-    const [candidate, committed] = await Promise.all([
-      readFile(resolve(candidateDir, file)),
-      readFile(resolve(committedDir, file)),
-    ]);
-    if (!candidate.equals(committed)) throw new Error(`${key}: ${file} is stale; rebuild render-package pilots.`);
+  const [candidateRender, committedRender] = await Promise.all([
+    readFile(resolve(candidateDir, 'render.glb')),
+    readFile(resolve(committedDir, 'render.glb')),
+  ]);
+  if (!candidateRender.equals(committedRender)) {
+    throw new Error(`${key}: render.glb is stale; rebuild render-package pilots.`);
+  }
+  let candidateMetadataBytes = await readFile(resolve(candidateDir, 'render-package.json'));
+  const committedMetadataBytes = await readFile(resolve(committedDir, 'render-package.json'));
+  if (!candidateMetadataBytes.equals(committedMetadataBytes)) {
+    // Previously cooked packages predate the explicit runtime tier contract. The shipping loader
+    // derives the same contract from their existing metadata records; keep their check byte-stable
+    // instead of demanding a rewrite, while newly built packages carry the sealed contract.
+    const candidateMetadata = JSON.parse(candidateMetadataBytes.toString('utf8'));
+    const committedMetadata = JSON.parse(committedMetadataBytes.toString('utf8'));
+    if (candidateMetadata.runtime && Object.hasOwn(candidateMetadata.runtime, 'shipTiers')
+        && committedMetadata.runtime && !Object.hasOwn(committedMetadata.runtime, 'shipTiers')) {
+      candidateMetadata.runtime = { ...candidateMetadata.runtime };
+      delete candidateMetadata.runtime.shipTiers;
+      if (Object.hasOwn(committedMetadata, 'runtimeHash')) {
+        candidateMetadata.runtimeHash = await computeRenderPackageRuntimeHash(candidateMetadata, {
+          digest: (bytes) => sha256(Buffer.from(bytes)),
+        });
+      } else {
+        delete candidateMetadata.runtimeHash;
+      }
+      candidateMetadataBytes = Buffer.from(`${stableJsonStringify(candidateMetadata, 2)}\n`);
+    }
+  }
+  if (!candidateMetadataBytes.equals(committedMetadataBytes)) {
+    throw new Error(`${key}: render-package.json is stale; rebuild render-package pilots.`);
   }
   const metadata = JSON.parse(await readFile(resolve(candidateDir, 'render-package.json'), 'utf8'));
   for (const resource of metadata.render.resources || []) {
@@ -904,7 +929,7 @@ function sha256(bytes) {
  * the offline graph rebuild carries placeholder geometry with no vertices, so its own bounds are
  * meaningless. Deriving them from real accessors is the only correct source.
  */
-async function attachRuntimeTable(outputDir, pilot, compiledPackage, repoRoot = REPO_ROOT) {
+async function attachRuntimeTable(outputDir, pilot, compiledPackage, repoRoot = REPO_ROOT, shipTiers = null) {
   const metadataPath = join(outputDir, 'render-package.json');
   const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
   const table = await buildRuntimeTableForRenderGlb(join(outputDir, 'render.glb'), {
@@ -915,6 +940,7 @@ async function attachRuntimeTable(outputDir, pilot, compiledPackage, repoRoot = 
   });
   const motionBank = await sealMotionBankRef(pilot, metadata, { repoRoot });
   if (motionBank) table.motionBank = motionBank;
+  if (shipTiers) table.shipTiers = shipTiers;
   metadata.runtime = table;
   metadata.runtimeHash = await computeRenderPackageRuntimeHash(metadata, { digest: sha256 });
   await writeFileWithRetry(metadataPath, `${stableJsonStringify(metadata, 2)}\n`);

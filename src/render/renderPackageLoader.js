@@ -22,6 +22,10 @@ import {
 import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cloneObjectPreservingUserData } from './userDataClone.js';
+import {
+  deriveShipTierContract,
+  SHIP_TIER_LEVELS,
+} from './wholeShipLodPolicy.js';
 
 // The one build-time asset index. Render consumers read it through this module; sim data
 // modules import src/render/assetIndex.js directly (this module carries Three).
@@ -639,6 +643,7 @@ function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared =
   assertSceneRoot(template, metadata);
   const instancePlan = plan || buildInstancePlan(template, metadata, counters);
   try {
+    const shipTiers = verifyLoadedShipTiers(metadata, instancePlan);
     return new LoadedRenderPackage(
       metadata,
       template,
@@ -648,11 +653,48 @@ function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared =
       prepared,
       counters,
       instancePlan,
+      shipTiers,
     );
   } catch (error) {
     disposeUnregisteredResources(instancePlan.resources);
     throw error;
   }
+}
+
+/**
+ * Derive and verify the package-carried ship tier contract at load time. Fresh packages carry
+ * the sealed contract in runtime.shipTiers; previously cooked packages predate it and derive the
+ * exact same contract from their existing node/geometry/anchor/dynamic-group records. The decoded
+ * flat plan and runtime primitive tags must both agree before any consumer may switch tiers
+ * in-file.
+ */
+function verifyLoadedShipTiers(metadata, plan) {
+  if (!metadata || metadata.kind !== 'ship') return null;
+  const derived = deriveShipTierContract(metadata);
+  const declared = metadata.runtime && Object.hasOwn(metadata.runtime, 'shipTiers')
+    ? metadata.runtime.shipTiers
+    : null;
+  if (declared != null && stableJsonStringify(declared) !== stableJsonStringify(derived)) {
+    throw new Error(`Render package ${metadata.assetId} ship tier contract does not match its metadata.`);
+  }
+  if (derived.complete && Array.isArray(metadata.runtime?.primitives)) {
+    const tagged = new Set();
+    for (const entry of metadata.runtime.primitives) {
+      if (entry?.tags?.lod) tagged.add(entry.tags.lod);
+    }
+    for (const level of SHIP_TIER_LEVELS) {
+      if (!tagged.has(level)) {
+        throw new Error(`Render package ${metadata.assetId} complete ship tiers have no ${level} runtime primitive tag.`);
+      }
+    }
+  }
+  if (Array.isArray(plan?.nodePlanIndices) && plan.nodePlanIndices.length !== (metadata.nodes || []).length) {
+    throw new Error(`Render package ${metadata.assetId} ship tier nodes do not match its instance plan.`);
+  }
+  if (Array.isArray(plan?.anchorPlanIndices) && plan.anchorPlanIndices.length !== (metadata.anchors || []).length) {
+    throw new Error(`Render package ${metadata.assetId} ship tier sockets do not match its instance plan.`);
+  }
+  return deepFreeze(derived);
 }
 
 /**
@@ -841,7 +883,7 @@ class LoadedRenderPackage {
 
   #plan;
 
-  constructor(metadata, template, renderUrl, resources, lifecycle, prepared, counters = null, plan = null) {
+  constructor(metadata, template, renderUrl, resources, lifecycle, prepared, counters = null, plan = null, shipTiers = null) {
     Object.defineProperties(this, {
       assetId: { value: metadata.assetId, enumerable: true },
       contentHash: { value: metadata.contentHash, enumerable: true },
@@ -850,6 +892,8 @@ class LoadedRenderPackage {
       residencyKey: { value: lifecycle.entry.key, enumerable: true },
       resources: { value: Object.freeze([...resources]), enumerable: true },
       prepared: { value: prepared, enumerable: true },
+      /** Verified package-carried ship tiers (null for non-ship packages). */
+      shipTiers: { value: shipTiers, enumerable: true },
       /** Node count of the load-time instance plan; the per-instance work is exactly this many. */
       planNodeCount: { value: plan ? plan.nodeCount : 0, enumerable: true },
     });

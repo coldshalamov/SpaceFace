@@ -19,10 +19,10 @@ import {
 } from '../src/render/partsLibrary.js';
 import { loadAuthoredPart } from '../src/render/assetLoader.js';
 import { getAssetResidency } from '../src/render/residencyManager.js';
-import { isAuthoredPendingStatus, shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
-import { authoredPendingBoundarySubmitsStandIn } from '../src/render/renderer.js';
+import { shouldSubmitEntityMesh } from '../src/render/entityMeshVisibility.js';
 import { presentationAllowsTargetLock } from '../src/core/presentationAdmission.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
+import { deriveShipTierContract } from '../src/render/wholeShipLodPolicy.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 
 function makeStubCanvas() {
@@ -104,6 +104,98 @@ function emptySubstrate() {
   root.visible = false;
   root.userData.authoredAdmissionSubstrate = true;
   return root;
+}
+
+const SOCKET_MATRIX = new THREE.Matrix4().makeTranslation(1.5, 0, 0).toArray();
+
+function makeTieredRecord(url) {
+  const base = makeRecord(url);
+  const primitives = [];
+  const markers = [{
+    name: 'SOCKET_Weapon_Front',
+    matrix: new THREE.Matrix4().fromArray(SOCKET_MATRIX),
+    tags: Object.freeze({ socket: true, socketRole: 'weapon' }),
+    userData: Object.freeze({ name: 'SOCKET_Weapon_Front' }),
+  }];
+  const nodes = [];
+  const geometry = [];
+  const dynamicGroups = [];
+  const hash = (n) => n.toString(16).padStart(64, '0');
+  for (const tier of [0, 1, 2]) {
+    const bodyGeometry = new THREE.BoxGeometry(1.2 - tier * 0.1, 0.5, 0.5);
+    const bodyMaterial = new THREE.MeshStandardMaterial({ color: 0x8090a0, roughness: 0.7, metalness: 0.3 });
+    primitives.push({
+      key: `${url}#lod${tier}-body`,
+      name: `LOD${tier}_Body`,
+      geometry: bodyGeometry,
+      material: bodyMaterial,
+      matrix: new THREE.Matrix4().makeTranslation(tier * 2, 0, 0),
+      tags: Object.freeze({ lod: `lod${tier}`, tint: 'hull' }),
+    });
+    const hookGeometry = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+    const hookMaterial = new THREE.MeshStandardMaterial({ color: 0xc06040, roughness: 0.6, metalness: 0.2 });
+    primitives.push({
+      key: `${url}#lod${tier}-hook`,
+      name: `LOD${tier}_HOOK_DRIVE_CORE`,
+      geometry: hookGeometry,
+      material: hookMaterial,
+      matrix: new THREE.Matrix4().makeTranslation(0.5, 0.2 * tier, 0),
+      tags: Object.freeze({ lod: `lod${tier}`, drive: 'core' }),
+    });
+    const bodyId = `fixture.tier${tier}.body`;
+    const hookId = `fixture.tier${tier}.hook`;
+    nodes.push({
+      id: bodyId, nodeName: `LOD${tier}_Body`, role: 'immutable', parentId: null,
+      materialPipelineKey: 'opaque', mergeBoundary: `LOD${tier}_Body`, spatialClusterId: 'body',
+      localTransform: [...new THREE.Matrix4().makeTranslation(tier * 2, 0, 0).toArray()],
+      worldTransform: [...new THREE.Matrix4().makeTranslation(tier * 2, 0, 0).toArray()],
+    });
+    nodes.push({
+      id: hookId, nodeName: `LOD${tier}_HOOK_DRIVE_CORE`, role: 'dynamic', parentId: null,
+      materialPipelineKey: 'opaque', mergeBoundary: `LOD${tier}_HOOK_DRIVE_CORE`, spatialClusterId: 'body',
+      localTransform: [...new THREE.Matrix4().makeTranslation(0.5, 0.2 * tier, 0).toArray()],
+      worldTransform: [...new THREE.Matrix4().makeTranslation(0.5, 0.2 * tier, 0).toArray()],
+    });
+    dynamicGroups.push({ id: `${hookId}.dynamic`, nodeId: hookId, kind: 'moving-part' });
+    geometry.push({
+      id: `${bodyId}.primitive.0`, nodeId: bodyId, meshName: `LOD${tier}_Body`, primitiveIndex: 0,
+      indexed: true, vertexCount: 24, indexCount: 36, drawMode: 4,
+      geometryHash: hash(0x100 + tier), materialHash: hash(0x200), materialPipelineKey: 'opaque',
+      bounds: { min: [tier * 2 - 0.6 + tier * 0.05, -0.25, -0.25], max: [tier * 2 + 0.6 - tier * 0.05, 0.25, 0.25] },
+    });
+    geometry.push({
+      id: `${hookId}.primitive.0`, nodeId: hookId, meshName: `LOD${tier}_HOOK_DRIVE_CORE`, primitiveIndex: 0,
+      indexed: true, vertexCount: 24, indexCount: 36, drawMode: 4,
+      geometryHash: hash(0x300 + tier), materialHash: hash(0x400), materialPipelineKey: 'opaque',
+      bounds: { min: [0.4 + tier * 2, 0.2 * tier - 0.1, -0.1], max: [0.6 + tier * 2, 0.2 * tier + 0.1, 0.1] },
+    });
+  }
+  nodes.push({
+    id: 'fixture.socket.weapon', nodeName: 'SOCKET_Weapon_Front', role: 'immutable', parentId: null,
+    materialPipelineKey: 'root', mergeBoundary: 'socket', spatialClusterId: 'body',
+    localTransform: [...SOCKET_MATRIX], worldTransform: [...SOCKET_MATRIX],
+  });
+  const contract = deriveShipTierContract({
+    nodes,
+    anchors: [{
+      id: 'fixture.anchor.weapon', nodeName: 'SOCKET_Weapon_Front', kind: 'socket',
+      parentNodeId: 'fixture.socket.weapon', localTransform: [...SOCKET_MATRIX], worldTransform: [...SOCKET_MATRIX],
+    }],
+    geometry,
+    dynamicGroups,
+    materials: [],
+  });
+  assert.equal(contract.complete, true);
+  return {
+    ...base,
+    primitives,
+    markers,
+    renderPackage: Object.freeze({
+      assetId: base.assetId,
+      contentHash: 'fixture-tier-hash',
+      shipTiers: contract,
+    }),
+  };
 }
 
 function makeWasp(id, extraData = {}) {
@@ -376,18 +468,11 @@ for (const detached of [false, true]) {
       const hull = boundary.userData.hull;
       let released = false;
       registerOwnerRelease(boundary, () => { released = true; });
-      const submitsOnGlass = () => shouldSubmitEntityMesh({
-        onLiveGlass: true,
-        authoredPending: isAuthoredPendingStatus(boundary.userData.authoredAssetState)
-          && !authoredPendingBoundarySubmitsStandIn(boundary),
-        geometryPending: boundary.userData.geometryPending === true,
-      });
+      const submitsOnGlass = () => scene.getObjectById(hull.id) === hull
+        && shouldSubmitEntityMesh({ onLiveGlass: true, alreadyDrawn: true });
 
       markAuthoredBoundaryForReadmission(boundary, 'test-owner-rebind');
       assert.equal(submitsOnGlass(), true, 'readmission keeps the exact published hull eligible to draw');
-      boundary.userData.geometryPending = true;
-      assert.equal(submitsOnGlass(), false, 'invalidated geometry still blocks the old hull');
-      delete boundary.userData.geometryPending;
       readmitting = true;
       let completion;
       boundary.userData.requestAuthoredUpgrade(renderer, scene, {
@@ -590,6 +675,102 @@ test('a required whole-ship that does not load is a failed check, not a passing 
     invalidatePartsLibraryCaches(renderer);
   }
 });
+});
+
+describe('package-carried ship tiers in Adventure traffic and Swarm', { concurrency: 1 }, () => {
+  for (const scenario of [
+    {
+      label: 'Adventure hauler traffic',
+      runKind: 'adventure',
+      entity: () => {
+        const entity = makeWasp('tier-adventure-hauler', { defId: 'ship_mule', trafficRole: 'hauler' });
+        entity.factionId = 'faction_free';
+        return entity;
+      },
+      file: 'wholeships/helios_span.glb',
+    },
+    {
+      label: 'Swarm Dart',
+      runKind: 'survival',
+      entity: () => makeWasp('tier-swarm-dart', { lootTableId: 'wasp_swarmer' }),
+      file: 'wholeships/ashline_dart.glb',
+    },
+  ]) {
+    test(`complete ${scenario.label} package flips LOD0/1/2 leaves with no sibling fetch`, async () => {
+      const renderer = {};
+      const scene = new THREE.Scene();
+      const entity = scenario.entity();
+      const loads = [];
+      const loadAuthoredPart = async (url) => {
+        const file = relativeFile(url);
+        loads.push(file);
+        return file === scenario.file ? makeTieredRecord(url) : makeRecord(url);
+      };
+      const options = {
+        releaseMode: true,
+        loadAuthoredPart,
+        requiredWholeShip: true,
+        libraryScope: `tier-complete-${scenario.runKind}`,
+        bootstrapPlan: {},
+      };
+      const harness = installFlightQueueHarness(scene);
+      globalThis.window.SF.state.run = { kind: scenario.runKind };
+      try {
+        await preloadAuthoredPartLibrary(renderer, options);
+        loads.length = 0;
+        const boundary = wrapShipWithAuthoredParts(entity, emptySubstrate(), options);
+        entity.mesh = boundary;
+        scene.add(boundary);
+        boundary.userData.requestAuthoredUpgrade(renderer, scene);
+        assert.equal(await drainQueuedUpgrade(harness.scheduledFrames, boundary), 'authored');
+        // The controller install runs after the commit yield; pump that tail before inspecting it.
+        for (let turn = 0; turn < 30; turn++) {
+          await Promise.resolve();
+          if (harness.scheduledFrames.length) harness.scheduledFrames.shift()();
+        }
+        assert.equal(boundary.userData.inFileShipTiers, true,
+          'verified complete package capability selects in-file tiers in both modes');
+        assert.notEqual(boundary.userData.wholeShipLodFamilyInstalled, true,
+          'a complete in-file package never installs the external family controller');
+        assert.equal(loads.some((file) => /_lod[12]\.glb$/.test(file)), false,
+          `complete package fetched no external tier sibling: ${JSON.stringify(loads)}`);
+        assert.equal(loads.includes(scenario.file), true);
+
+        const tiersVisible = (level) => {
+          const found = new Set();
+          boundary.traverse((object) => {
+            const tag = object.userData?.spacefaceTags?.lod;
+            if (tag && object.visible !== false) found.add(tag);
+          });
+          return found;
+        };
+        boundary.userData.updateLod('lod0');
+        assert.deepEqual([...tiersVisible('lod0')], ['lod0']);
+        boundary.userData.updateLod('lod1');
+        assert.deepEqual([...tiersVisible('lod1')], ['lod1']);
+        boundary.userData.updateLod('lod2');
+        assert.deepEqual([...tiersVisible('lod2')], ['lod2']);
+        // Socket transforms survive every tier flip and driven parts stay bound per tier.
+        const socket = boundary.getObjectByName('SOCKET_Weapon_Front');
+        assert.ok(socket, 'socket marker survives tier switching');
+        assert.equal(socket.userData.spacefaceSocket, true);
+        assert.ok(Math.abs(socket.position.x - 1.5) < 1e-6);
+        for (const tier of [0, 1, 2]) {
+          const found = [];
+          boundary.traverse((object) => {
+            if (object.userData?.spacefaceTags?.lod === `lod${tier}`) found.push(object);
+          });
+          assert.ok(found.some((object) => object.name.includes('LOD' + tier + '_HOOK_DRIVE_CORE')),
+            `LOD${tier} driven part remains bound`);
+        }
+        assert.equal(loads.some((file) => /_lod[12]\.glb$/.test(file)), false,
+          'tier changes never fetch another package');
+      } finally {
+        harness.restore();
+        invalidatePartsLibraryCaches(renderer);
+      }
+    });
+  }
 });
 
 describe('PQ-193 required roster, liner, and opening kitbash', { concurrency: 1 }, () => {

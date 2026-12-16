@@ -23,13 +23,15 @@ for (const [ship, hostile] of [['dart', 'wasp_swarmer'], ['rig', 'reaver_pirate'
   const entity = { type: 'ship', team: 1, data: { lootTableId: hostile } };
   const selected = ordinaryWholeShipVisualForEntity(entity, { requiredWholeShip: true });
   assert.equal(selected.file, `wholeships/ashline_${ship}.glb`);
+  assert.equal(selected.lodFamily, undefined,
+    'the base package carries the complete LOD0/1/2 tier contract in-file; no external sibling is referenced');
   const source = await io.read(`assets/ships/parts/wholeships/ashline_${ship}.glb`);
   const release = await io.read(`assets/ships/release/parts/wholeships/ashline_${ship}.glb`);
   const sourceNodes = source.getRoot().listNodes();
   for (const tier of [1, 2]) {
     const file = `wholeships/ashline_${ship}_lod${tier}.glb`;
-    assert.equal(selected.lodFamily[`lod${tier}`], file);
-    assert.equal(wholeShipLodFileForEntity(entity, `lod${tier}`), file);
+    assert.equal(wholeShipLodFileForEntity(entity, `lod${tier}`), selected.file,
+      `complete in-file tiers keep the base package for lod${tier}`);
     const binding = lookupAsset(`assets/ships/release/parts/${file}`);
     assert.ok(binding);
     assert.equal(binding.runtimeAssetId, source.getRoot().getAsset().extras.spacefaceAsset.assetId);
@@ -75,4 +77,8 @@ test('a faction-specific Rig keeps its own body and does not borrow the base fam
   const visual = ordinaryWholeShipVisualForEntity({ type: 'ship', factionId: 'faction_quiet', data: { lootTableId: 'reaver_pirate' } }, { requiredWholeShip: true });
   assert.equal(visual.file, 'wholeships/ashline_rig_quiet.glb');
   assert.equal(visual.lodFamily, undefined);
+  assert.equal(wholeShipLodFileForEntity({
+    type: 'ship', factionId: 'faction_quiet', data: { lootTableId: 'reaver_pirate' },
+  }, 'lod2'), 'wholeships/ashline_rig_quiet.glb',
+  'the quiet rig package carries its own complete in-file tiers');
 });
