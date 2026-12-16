@@ -36,6 +36,96 @@ function collectBucket(bucket, seen, seenArr, stamp, out) {
   return bucket.length;
 }
 
+// The shared broad phase of one step's readers, in queryRadiusView's order: the
+// dynamic layer, then the statics it did not name. Each occupied dynamic bucket
+// is filtered once a step, each cached static list once until its cells or the
+// cover roster change, and each exact cell rectangle is assembled once. The owner resets it before a
+// step. Readers still judge live pose and life. `keep` must not read either.
+class StepView {
+  constructor(hash, keep) {
+    this.hash = hash;
+    this.keep = keep;
+    this.active = []; // { cx, cz, rows } in active-bucket order
+    this.ordered = []; // the same cells by cx, then cz
+    this.rects = new Map();
+    this.statics = new WeakMap(); // cached static list -> its kept rows
+    this.staticVersion = null;
+    this.built = false;
+  }
+
+  reset() {
+    this.active.length = this.ordered.length = 0;
+    this.rects.clear();
+    this.built = false;
+  }
+
+  /** Read-only rows of the cells overlapping the circle (x,z,r). */
+  query(x, z, r) {
+    const hash = this.hash, c = hash.cell;
+    const x0 = Math.floor((x - r) / c), x1 = Math.floor((x + r) / c);
+    const z0 = Math.floor((z - r) / c), z1 = Math.floor((z + r) / c);
+    const activeCount = hash._activeBuckets.length + hash._staticActiveBuckets.length;
+    const scanActive = activeCount > 0 && (x1 - x0 + 1) * (z1 - z0 + 1) > activeCount * 3;
+    const key = queryFootprintKey(x0, x1, z0, z1, scanActive);
+    let out = this.rects.get(key);
+    if (out) return out;
+    if (!this.built) this._build();
+    // A static miss takes its own query stamp, so resolve it before ours.
+    const cached = hash._cachedStaticQuery(x0, x1, z0, z1, scanActive, key).entities;
+    let statics = this.statics.get(cached);
+    if (!statics) this.statics.set(cached, statics = cached.filter(this.keep));
+    const stamp = hash._nextQueryStamp();
+    const seen = hash._seenIds, seenArr = hash._seenIdArray;
+    const cells = scanActive ? this.active : this.ordered;
+    let i = 0;
+    if (!scanActive) {
+      let end = cells.length;
+      while (i < end) {
+        const mid = (i + end) >> 1;
+        if (cells[mid].cx < x0) i = mid + 1;
+        else end = mid;
+      }
+    }
+    for (; i < cells.length; i++) {
+      const cell = cells[i];
+      if (cell.cx > x1 && !scanActive) break;
+      if (cell.cx < x0 || cell.cx > x1 || cell.cz < z0 || cell.cz > z1) continue;
+      collectBucket(cell.rows, seen, seenArr, stamp, out ||= []);
+    }
+    // No moving solid here: every reader of these statics shares their list.
+    if (!out) out = statics;
+    else {
+      for (let k = 0; k < statics.length; k++) {
+        const entity = statics[k], id = entity.id;
+        if ((id >= 0 && id < 4096 && (id | 0) === id ? seenArr[id] : seen.get(id)) !== stamp) out.push(entity);
+      }
+    }
+    this.rects.set(key, out);
+    return out;
+  }
+
+  _build() {
+    const { _activeBuckets: buckets, _activeCellX: cellX, _activeCellZ: cellZ } = this.hash;
+    const keep = this.keep;
+    // A reclassified cover body keeps its cells, so its cached list survives.
+    if (this.staticVersion !== this.hash._staticVersion) {
+      this.staticVersion = this.hash._staticVersion;
+      this.statics = new WeakMap();
+    }
+    for (let i = 0; i < buckets.length; i++) {
+      const bucket = buckets[i];
+      let rows = null;
+      for (let k = 0; k < bucket.length; k++) {
+        if (keep(bucket[k])) (rows ||= []).push(bucket[k]);
+      }
+      if (rows) this.active.push({ cx: cellX[i], cz: cellZ[i], rows });
+    }
+    for (let i = 0; i < this.active.length; i++) this.ordered.push(this.active[i]);
+    this.ordered.sort((a, b) => a.cx - b.cx || a.cz - b.cz);
+    this.built = true;
+  }
+}
+
 export class SpatialHash {
   constructor(cell = 64) {
     this.cell = cell;
@@ -664,6 +754,11 @@ export class SpatialHash {
       this.diagnostics.candidates += candidates;
     }
     return rows;
+  }
+
+  /** One filtered view for every reader of a step. See StepView. */
+  createStepView(keep) {
+    return new StepView(this, keep);
   }
 
   /**

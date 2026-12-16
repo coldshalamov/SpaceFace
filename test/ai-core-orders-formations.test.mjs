@@ -27,12 +27,15 @@ function flight(kinds, solids = []) {
   const state = { playerId: pilot.id, tick: 60, run: { kind: 'survival', phase: 'active' },
     entities: new Map([...ships, ...solids].map(e => [e.id, e])), entityList: [...ships, ...solids],
     entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1, physicsBodies: solids },
-    spatialHash: { queryRadius(_x, _z, _r, out) { out.push(...solids); } },
+    spatialHash: new SpatialHash(64),
   };
   const brain = new AICoreBrain({ seed: 11 });
   const bus = createBus();
   function step() {
     state.simTime = ++state.tick / 60;
+    // Physics refreshes the hash before the pilots read it.
+    for (const solid of solids) solid.collides ??= true;
+    state.spatialHash.rebuild(solids);
     brain.step(state, { bus }, ships, state.tick);
   }
   return { state, bus, brain, pilot, wing, step };
@@ -165,6 +168,23 @@ test('a Wasp brakes at the actual level box and uses the cleared lane before its
   assert.equal(rec.hzTick, sampled);
   assert.equal(rec.req.brake, false);
   assert.ok(rec.req.forceLocal.forward > 0 || Math.abs(rec.req.forceLocal.right) > 0);
+});
+
+test('destroyed cover leaves the next hazard refresh and a spawn joins it', () => {
+  const rock = (id, x, z) => ({ id, type: 'asteroid', alive: true, pos: { x, z }, radius: 20,
+    vel: { x: 0, z: 0 }, data: {} });
+  const solids = [rock(41, 140, 0)];
+  const { brain, wing: [wasp], step } = flight(['wasp_swarmer'], solids);
+  const sampled = () => {
+    const rec = brain.records.get(wasp.id);
+    return rec.hzBodies.slice(0, rec.hzCount).map(body => body.id);
+  };
+  step();
+  assert.deepEqual(sampled(), [41]);
+  solids[0].alive = false;
+  solids.push(rock(42, wasp.pos.x, 120));
+  for (let i = 0; i < 4; i++) step();
+  assert.deepEqual(sampled(), [42]);
 });
 
 test('a guard finishes its thrown-body reaction while a Wasp keeps its lane', () => {
