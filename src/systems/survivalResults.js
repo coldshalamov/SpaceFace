@@ -748,7 +748,6 @@ export const survivalResults = {
     this._hero = null;
     this._shattered = 0;
     this._lastVictim = null;
-    this._deepContinued = false;
     this._deadHull = null;
     this._collisionsTaken = 0;
     this._improvisedKills = 0;
@@ -1285,7 +1284,6 @@ export const survivalResults = {
     this._result = null;
     this._resultEnded = false;
     this._stopReason = null;
-    this._deepContinued = true;
     this._resultSeq = (this._resultSeq || 0) + 1;
   },
 
@@ -1589,11 +1587,6 @@ export const survivalResults = {
 
   _announceResults(result) {
     this._emit('run:resultsReady', result);
-    // C01-03 — the shell's one-shot results latch spent itself on the banked win's plate, so
-    // a post-continue ending asks for its own surface (the same seam the milestone plate uses).
-    if (this._deepContinued) {
-      this._emit('ui:pushScreen', { id: 'crucibleResults', source: 'swarm:deep_continue' });
-    }
   },
 
   /** Opens a held Run Over plate once the world clock reaches its due time. */

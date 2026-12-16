@@ -584,6 +584,66 @@ export function reconcileDockedStationPresentation(owner) {
   return true;
 }
 
+/** The Run Over plate opens once per ending; this latch says whether this ending has had its plate. */
+export function wireRunResultsPlate(owner) {
+  owner.bus.on('run:resultsReady', (payload) => {
+    recordSwarmBuild(owner.state, owner.bus, payload);
+    // A direct Main Menu abort still leaves immediately. Explicit End run waits for this
+    // authoritative debrief, as does a wave-build failure that needs a visible explanation.
+    if (payload && payload.outcome === 'aborted'
+      && !['wave_plan_failed', 'player_retired'].includes(payload.stopReason)) return;
+    if (owner._crucibleResultsShown) return;
+    owner._crucibleResultsShown = true;
+    owner._pushScreenWhenRegistered('crucibleResults', 60);
+  });
+  owner.bus.on('run:started', () => {
+    owner._cancelPendingScreenRetry();
+    owner._crucibleResultsShown = false;
+  });
+  // Keep going after the round-30 win re-enters the course without run:started/game:started.
+  // Its deep ending publishes a fresh run:resultsReady and owns a fresh Run Over plate.
+  owner.bus.on('run:swarmDeepContinued', () => { owner._crucibleResultsShown = false; });
+  owner.bus.on('game:started', () => { owner._crucibleResultsShown = false; });
+}
+
+function clearDockedUiState(state) {
+  // The departing screen reads the page mirror before the next worker reply.
+  if (state.ui) {
+    state.ui.docked = false;
+    state.ui.dockedStationId = null;
+  }
+  laneInputWrite(state, 'ui.docked', false);
+  laneInputWrite(state, 'ui.dockedStationId', null);
+}
+
+export function wireMenuExit(owner) {
+  owner.bus.on('game:exitToMenu', () => {
+    invalidateDockedStationPresentation(owner);
+    owner._cancelPendingScreenRetry();
+    clearDockedUiState(owner.state);
+    // The hangar reads the resume slot and earned hulls on mount.
+    owner.screenManager?.releaseScreen?.('crucible');
+  });
+}
+
+/** The dip's foot of a committed undock: clear the dock flags and take the berth screen off the
+ *  stack, even when a station submenu (Mission Log / Codex) opened during the 180 ms fade sits
+ *  above it. Closing that submenu then reveals flight, never a stale station. */
+export function completeUndockPresentation(owner) {
+  if (!owner || !owner.state) return false;
+  clearDockedUiState(owner.state);
+  const manager = owner.screenManager;
+  if (!manager) return true;
+  const top = manager.top();
+  if (top === 'station') manager.popScreen();
+  else if (top === 'pause' || owner.state.ui?.screenStack?.includes('station')) {
+    manager.releaseScreen?.('station');
+    manager.refreshTop?.();
+  }
+  manager.syncVisibility();
+  return true;
+}
+
 export function reconcileGameStartedScreens(owner) {
   if (!owner) return false;
   invalidateDockedStationPresentation(owner);
@@ -1737,14 +1797,7 @@ export const ui = {
         }
         this._departingBerth = null;
         // Phase 2: at the dip's foot, do the screen swap
-        laneInputWrite(this.state, 'ui.docked', false);
-        laneInputWrite(this.state, 'ui.dockedStationId', null);
-        if (this.screenManager.top() === 'station') this.screenManager.popScreen();
-        else if (this.screenManager.top() === 'pause') {
-          this.screenManager.releaseScreen?.('station');
-          this.screenManager.refreshTop?.();
-        }
-        this.screenManager.syncVisibility();
+        completeUndockPresentation(this);
 
         // Phase 3: release at once — the CSS 0.4 s fade is the reveal, and the player is already
         // flying underneath it.
@@ -1799,29 +1852,12 @@ export const ui = {
       laneWriteSetting(this.state, 'settings.bestSwarmBuild', this.state.settings.bestSwarmBuild);
       this.bus.emit('settings:changed', { section: null, key: 'bestSwarmBuild' });
     });
-    this.bus.on('run:resultsReady', (payload) => {
-      recordSwarmBuild(this.state, this.bus, payload);
-      // A direct Main Menu abort still leaves immediately. Explicit End run waits for this
-      // authoritative debrief, as does a wave-build failure that needs a visible explanation.
-      if (payload && payload.outcome === 'aborted'
-        && !['wave_plan_failed', 'player_retired'].includes(payload.stopReason)) return;
-      if (this._crucibleResultsShown) return;
-      this._crucibleResultsShown = true;
-      this._pushScreenWhenRegistered('crucibleResults', 60);
-    });
-    this.bus.on('run:started', () => {
-      this._cancelPendingScreenRetry();
-      this._crucibleResultsShown = false;
-    });
-    this.bus.on('game:started', () => { this._crucibleResultsShown = false; });
+    wireRunResultsPlate(this);
     this.bus.on('game:over:dismissed', () => {
       this._cancelPendingScreenRetry();
       this._gameOverShown = false;
     });
-    this.bus.on('game:exitToMenu', () => {
-      invalidateDockedStationPresentation(this);
-      this._cancelPendingScreenRetry();
-    });
+    wireMenuExit(this);
     this.bus.on('game:new', () => { invalidateDockedStationPresentation(this); });
     this.bus.on('game:started', () => { this._gameOverShown = false; });
     this.bus.on('save:restoring', () => { invalidateDockedStationPresentation(this); });
@@ -1829,8 +1865,7 @@ export const ui = {
       invalidateDockedStationPresentation(this);
       this._cancelPendingScreenRetry();
       // clear any stale modal restored from a save; HUD returns
-      laneInputWrite(this.state, 'ui.docked', false);
-      laneInputWrite(this.state, 'ui.dockedStationId', null);
+      clearDockedUiState(this.state);
       this.screenManager.closeAll();
       // closeAll does not emit game:over:dismissed, so the one-shot latch must reset here — a stale
       // 'already shown' would otherwise swallow the next death's after-action surface.

@@ -716,7 +716,12 @@ export function createScreenManager(ctx) {
     if (!rec) return;
     cancelPendingExit(rec);
     const stacked = stack.indexOf(id);
-    if (stacked >= 0) stack.splice(stacked, 1);
+    if (stacked >= 0) {
+      stack.splice(stacked, 1);
+      // A submenu above a released station must return to the station's opener.
+      // Its own opener was inside the element we're about to dispose.
+      focusStack.splice(stacked < stack.length ? stacked + 1 : stacked, 1);
+    }
     if (!rec.mounted) {
       if (stacked >= 0) syncVisibility();
       return;
