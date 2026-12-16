@@ -27,6 +27,7 @@ function flight(t, shipId, width, height, panels) {
     },
     avoidSelectors: '.panel',
   });
+  t.after(() => geometry.destroy());
   geometry.avoidRows();
   const insets = getFrameInsets();
   const state = createGameState(47);
@@ -83,7 +84,7 @@ const waspPanels = [
 
 test('Wasp stays clear of the flight HUD through straight boost, a hard turn and release', t => {
   const { tick } = flight(t, 'ship_wasp', 1280, 720, waspPanels);
-  assert.deepEqual(getFrameInsets(), { left: 0.15, right: 0.30, top: 0.30, bottom: 0.30 });
+  assert.deepEqual(getFrameInsets(), { left: 0, right: 0, top: 0.30, bottom: 0.30 });
   const north = Math.PI / 2;
   tick(0, north);
   let atSpeed;
@@ -115,3 +116,27 @@ test('Kestrel keeps the pre-change rest and unobstructed cruise frame within 2 C
   for (let i = 1; i <= 300; i++) settled = tick(cruise * Math.min(i / 120, 1), 0);
   assert.ok(Math.hypot(settled.x - 1305.6, settled.y - 540) <= 2, JSON.stringify(settled));
 });
+
+for (const [width, height, panels] of [
+  // Vitals with Line and one row of keys, chart with its two controls, upper notice.
+  [1280, 720, [[377, 532, 526, 175], [1006, 533, 261, 174], [460, 12, 360, 52]]],
+  [1920, 1080, [[636, 868, 648, 192], [1547, 838, 353, 222], [780, 20, 360, 52]]],
+  // Touch status, five powers, menu, radar and thumb controls.
+  [750, 340, [[14, 10, 230, 30], [498, 58, 244, 44], [694, 10, 44, 44],
+    [646, 232, 96, 96], [530, 174, 76, 154]]],
+]) {
+  test(`${width}x${height} keeps the hull inside the open steering area while boosting and turning`, t => {
+    const { tick, cruise } = flight(t, 'ship_kestrel', width, height, panels);
+    const insets = getFrameInsets();
+    assert.equal(insets.left, 0);
+    assert.ok((1 - insets.right) * width >= width * 0.7);
+    if (width > 750) {
+      assert.equal(insets.right, 0, 'the chart already fits entirely below the steering area');
+      assert.ok(insets.bottom < 0.27);
+    } else {
+      assert.equal(insets.top, 102 / height, 'reserve the entire second row of touch targets');
+    }
+    tick(0, 0);
+    for (let i = 0; i < 120; i++) tick(cruise * 1.5, Math.PI * i / 60, true);
+  });
+}

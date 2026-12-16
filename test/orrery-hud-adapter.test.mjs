@@ -4,12 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   buildOrdnanceGroups, createCooldownTracker, readOrdnanceModel, readClusterModel, mountOrreryCluster,
-  shipUnderInstrumentBox,
 } from '../src/ui/orrery/hudAdapter.js';
 import { lineRatchetRead, lineRatchetValueText, LINE_RATCHET } from '../src/ui/orrery/lineRatchet.js';
 import { lineProgression } from '../src/systems/lineProgression.js';
 import { createBus } from '../src/core/eventBus.js';
-import { presentedEntityAnchorPos } from '../src/ui/hud.js';
 import { staticVerbSentence } from '../src/data/arsenalWords.js';
 import { LEAD_SLOTS, RAIL_SLOTS } from '../src/ui/powerRail.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
@@ -214,8 +212,7 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
 test('the Cluster writes each tip to a hoverable, focusable socket (the tier-2 seat)', () => {
   const src = readFileSync(new URL('../src/ui/orrery/flightCluster.js', import.meta.url), 'utf8');
   assert.match(src, /k\.setAttribute\('tabindex', '0'\)/, 'a verb key answers keyboard focus');
-  assert.match(src, /k\.setAttribute\(node \? 'data-group' : 'data-slot', id\)/, 'a socket names its verb');
-  assert.match(src, /if \(tip\) k\.setAttribute\('data-why', tip\)/, 'the bank phrase rides the socket');
+  assert.match(src, /k\.setAttribute\('data-slot', id\)/, 'a socket names its verb');
   assert.match(src, /if \(tip\) setAttr\(sk\.el, 'data-why', tip\);\s*else clearAttr\(sk\.el, 'data-why'\)/,
     'the socket updates its live state line through the HUD binder and clears it when the tip goes away');
   assert.match(src, /nextEl\.setAttribute\('data-why-reserve', ''\)/, 'the next-decision warning reserves its lane from power tips');
@@ -230,66 +227,20 @@ test('hud.js mounts the Cluster once and feeds it once per frame', () => {
   assert.match(src, /objectiveEdgeBoxes\.orrery = orreryCluster/);
 });
 
-test('D240: the under-ship dim zone is the measured cluster box plus the sprite pad', () => {
-  const box = { left: 8, top: 372, right: 464, bottom: 696, width: 456, height: 324 };
-  const pad = 26;
-  assert.equal(shipUnderInstrumentBox({ x: 300, y: 500, onScreen: true }, box, pad), true, 'over the instrument');
-  assert.equal(shipUnderInstrumentBox({ x: 490, y: 500, onScreen: true }, box, pad), true, 'just inside the pad');
-  assert.equal(shipUnderInstrumentBox({ x: 500, y: 500, onScreen: true }, box, pad), false, 'past the pad stays lit');
-  assert.equal(shipUnderInstrumentBox({ x: 300, y: 200, onScreen: true }, box, pad), false, 'above it stays lit');
-  assert.equal(shipUnderInstrumentBox({ x: 300, y: 500, onScreen: false }, box, pad), false, 'off-screen projects never dim');
-  assert.equal(shipUnderInstrumentBox(null, box, pad), false);
-  assert.equal(shipUnderInstrumentBox({ x: 300, y: 500, onScreen: true }, null, pad), false, 'unmeasured box dims nothing');
-});
-
-test('each instrument fades for the drawn pilot or exact held body using supplied geometry', () => {
+test('the measured camera band leaves the flight instruments lit, with no frame-time projection or layout read', () => {
   const { document: doc, restore } = installDom();
   const { state, player } = fakeState({ mode: 'flight' });
-  player.pos = { x: 550, z: 180 };
-  player.occupantGeneration = 2;
-  const cargo = { id: 8, alive: true, mass: 40, occupantGeneration: 3, pos: { x: 50, z: 180 } };
-  state.entities.set(cargo.id, cargo);
-  const source = { visible: true, position: { x: 50, y: 7, z: 180 }, userData: { presentationOccupantGeneration: 2 } };
-  const payload = { visible: true, position: { x: 550, y: 3, z: 180 }, userData: { presentationOccupantGeneration: 3 } };
-  const tether = { sourceId: player.id, sourceGeneration: 2, targetId: cargo.id, targetGeneration: 3 };
-  state.render = { meshes: new Map([[player.id, source], [cargo.id, payload]]), combatLine: { managed: true, tether } };
-  const boxes = { orrery: { left: 5, top: 150, right: 100, bottom: 220 },
-    right: { left: 500, top: 150, right: 600, bottom: 220 } };
   const rightDock = doc.createElement('div');
-  const root = doc.createElement('div');
-  const projected = [];
   let mounted;
-  const refuseLayoutRead = () => assert.fail('instrument fade reads only the HUD’s cached boxes');
   try {
-    mounted = mountOrreryCluster(root, state, { rightDock,
-      presentedAnchor: (live, entity, out) => presentedEntityAnchorPos(live, entity, out, true),
-      helpers: { worldToScreen: ({ x, y, z }, out) => {
-        projected.push([x, y, z]);
-        return Object.assign(out, { x, y: z, onScreen: true });
-      } },
+    mounted = mountOrreryCluster(doc.createElement('div'), state, { rightDock,
+      helpers: { worldToScreen: () => assert.fail('HUD projected a ship for a fade') },
     });
     const cluster = mounted.host.querySelector('.orr-cluster');
-    cluster.getBoundingClientRect = rightDock.getBoundingClientRect = refuseLayoutRead;
-    const update = () => mounted.update(state, player, false, 1 / 60, false, false, boxes);
-    update();
-    assert.deepEqual(projected, [[50, 7, 180], [550, 3, 180]], 'each displayed body is projected once');
-    assert.equal(cluster.classList.contains('is-ship-under'), true);
-    assert.equal(rightDock.classList.contains('is-ship-under'), true);
-
-    payload.userData.presentationOccupantGeneration = 4;
-    update();
-    assert.equal(rightDock.classList.contains('is-ship-under'), false, 'a stale root cannot fade the map');
-    assert.equal(cluster.classList.contains('is-ship-under'), true);
-
-    payload.userData.presentationOccupantGeneration = 3;
-    source.position.x = 250;
-    payload.position.x = 50;
-    update();
-    assert.equal(cluster.classList.contains('is-ship-under'), true, 'held cargo also fades the visor');
-    state.render.combatLine.tether = null;
-    state.player.tether = { active: true, targetId: cargo.id };
-    update();
-    assert.equal(cluster.classList.contains('is-ship-under'), false, 'a newer authority tether cannot preempt the displayed Line');
+    cluster.getBoundingClientRect = rightDock.getBoundingClientRect = () => assert.fail('frame-time layout read');
+    mounted.update(state, player, true, 1 / 60, false, false);
+    assert.equal(cluster.classList.contains('is-ship-under'), false);
+    assert.equal(rightDock.classList.contains('is-ship-under'), false);
   } finally { mounted?.dispose(); restore(); }
 });
 

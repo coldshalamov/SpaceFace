@@ -238,11 +238,11 @@ function minimapFixture(overrides = {}) {
   return { mm, fakeCtx };
 }
 
-test('Adventure pins southern contacts above the legend and keeps courses out of its text', () => {
+test('Adventure pins southern contacts on the glass rim, with no colour key painted over them', () => {
   const pins = [];
-  let legendY;
+  const words = [];
   const { mm } = minimapFixture({
-    fillText(text, x, y) { if (text === 'HOSTILE') legendY = y; },
+    fillText(text) { words.push(String(text)); },
     translate(x, y) { if (x === 180 && y > 120) pins.push(y); },
   });
   const south = { id: 2, type: 'ship', pos: { x: 0, z: -600 }, data: {} };
@@ -253,8 +253,9 @@ test('Adventure pins southern contacts above the legend and keeps courses out of
     reducedMotion: true, isSwarm: false,
   });
   assert.ok(pins.length, 'the off-edge hostile still has a bearing');
-  assert.ok(Math.max(...pins) + 8 < legendY - 14, 'the pin clears the legend type');
-  assert.equal(mm.findCourse({ clientX: 180, clientY: legendY - 6 }), null);
+  assert.ok(Math.max(...pins) + 8 < 204, 'the pin stays inside the 204 px glass');
+  // The hostile / friendly / cargo key lives on the range button's tip, not over the contacts.
+  assert.equal(words.includes('HOSTILE'), false);
   mm.dispose();
 });
 

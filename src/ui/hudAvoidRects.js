@@ -47,6 +47,7 @@ const TOUCH_AVOID_SELECTORS = [
   // The phone deck (MOB-02/03): world labels printed over the vitals strip, the keys and the first-run hint
   // in a phone Swarm round (lead look 2026-11-12). Absent on desktop, so these cost nothing there.
   '.mf-status',
+  '.mf-arc',
   '.mf-pause',
   '.mf-edge',
   '.mf-buttons > *',

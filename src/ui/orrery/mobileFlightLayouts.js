@@ -1,6 +1,5 @@
-// Mobile flight placement has one owner. The HUD readability pass and touch deck previously
-// competed for the dock's anchor: the .75 radar landed over objectives in portrait and the
-// camera/Circuits rail in landscape. These rules move instruments, never shrink the HUD root.
+// Phone dimensions live here. The touch overlay anchors the landscape
+// dock beside its buttons and the HUD anchors the portrait dock below Menu.
 const FLIGHT = ':root[data-sf-mobile="1"][data-sf-mobile-flight="1"]';
 
 export const MOBILE_FLIGHT_LAYOUT_CSS = `
@@ -20,17 +19,27 @@ ${FLIGHT} #ui-root > #sf-sector-law {
 }
 /* A critical notice may temporarily occupy the decorative teaching ghost's space. */
 ${FLIGHT} #sf-touch-overlay.mf-notice-priority .mf-ghost { visibility:hidden; }
-/* Expanded navigation owns this space; hidden task controls must not intercept radar taps.
-   radar.js mirrors the expansion into :root[data-sf-radar-expanded] — a #hud :has() here
-   re-scanned the wrap subtree on every HUD mutation. */
-${FLIGHT}[data-sf-radar-expanded="1"] #hud :is(.sf-leftcontext,.sf-leftcontext *) {
-  visibility:hidden!important; pointer-events:none!important;
+/* The same readings light the existing touch controls. Leave target sizes intact. */
+${FLIGHT} #sf-touch-overlay .mf-status { gap:4px; padding:4px 6px; background:#08131c; }
+${FLIGHT} #sf-touch-overlay .mf-row { width:36px; min-width:0; }
+${FLIGHT} #sf-touch-overlay .mf-lab { font-stretch:80%; letter-spacing:0; color:#ecf3f3; }
+${FLIGHT} #sf-touch-overlay .mf-row[data-k="shield"] { --k:146 217 235; }
+${FLIGHT} #sf-touch-overlay .mf-row[data-k="heat"] { --k:255 197 93; }
+${FLIGHT} #sf-touch-overlay .mf-row:is([data-low="1"][data-k="hull"],[data-low="1"][data-k="shield"],.is-hot) { --k:255 132 100; }
+${FLIGHT} #sf-touch-overlay .mf-row:is([data-low="1"],.is-hot) .mf-lab { color:rgb(var(--k)); }
+${FLIGHT} #sf-touch-overlay .mf-power { background:#08131c; border-radius:6px; }
+${FLIGHT} #sf-touch-overlay .mf-power:is([data-readiness="Active"],[data-readiness="Armed"],[data-readiness="Held"],:active) {
+  background:#59320b; color:#ffdf99; border-color:currentColor;
 }
-/* Expansion reparents the dial from the interactive right dock into #hud, whose children
-   default to pointer-through. A live navigation surface also survives informational receipt
-   yielding; Pause and Powers retain their own visibility/input ownership. */
-${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-radar-wrap--expanded {
-  pointer-events:auto!important; visibility:visible!important;
+${FLIGHT} #sf-touch-overlay .mf-power:is([data-readiness="Empty"],[data-readiness="Locked"]) { border-style:dashed; }
+${FLIGHT} #sf-touch-overlay .mf-power.is-cooling svg { display:none; }
+${FLIGHT} #sf-touch-overlay .mf-power.is-cooling::before {
+  content:attr(data-readiness); font:700 14px/1 var(--mf-face); color:#a9edf4;
+}
+${FLIGHT} #sf-touch-overlay :is(.mf-power,.mf-tether).is-current { box-shadow:inset 0 -4px #ffcf75; }
+${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a; }
+@media (forced-colors:active) {
+  ${FLIGHT} #sf-touch-overlay :is(.mf-power,.mf-tether).is-current { outline:2px solid Highlight; }
 }
 @media (orientation:portrait) and (max-width:959px) {
   /* The same Powers button joins Pause in the top navigation lane. Its old 110px side
@@ -76,36 +85,24 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
 /* One small task instrument and one radar: disclosure, rather than desktop prose at phone size. */
 @media (max-width:959px), (max-height:599px) {
   ${FLIGHT} #hud { --sf-radar-size:96px; }
-  ${FLIGHT} #sf-touch-overlay .mf-status { width:auto!important; gap:6px; }
-  ${FLIGHT} #sf-touch-overlay .mf-speed b { font-size:20px; }
+  ${FLIGHT} #sf-touch-overlay .mf-speed b { font-size:18px; }
   ${FLIGHT} #hud .sf-rightdock {
-    top:calc(112px + var(--sf-safe-top,0px))!important;
-    right:calc(8px + var(--sf-safe-right,0px))!important;
-    bottom:auto!important; width:120px!important; align-items:flex-end;
+    --visor-chart-width:var(--sf-radar-size); --visor-chart-height:var(--sf-radar-size);
+    width:var(--sf-radar-size)!important; align-items:flex-end;
     transform:none!important; max-height:none!important; overflow:visible!important;
   }
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) {
-    position:relative!important; inset:auto!important; width:120px!important;
-    --sf-kit-radar-rim:12px; transform:none!important; pointer-events:auto!important;
+  ${FLIGHT} #hud .sf-radar-wrap--chart {
+    width:var(--sf-radar-size)!important; min-height:0; padding:0;
+    transform:none!important; pointer-events:auto!important;
   }
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar {
-    width:96px!important; height:96px!important; overflow:visible;
+  ${FLIGHT} #hud .sf-radar-wrap--chart .sf-radar {
+    width:100%!important; height:var(--sf-radar-size)!important;
   }
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar canvas { width:96px!important; height:96px!important; }
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar-orrery text { font-size:12px!important; }
-  /* MOB-02: the mini dial is a glance instrument; its legend plate returns on the expanded scope. */
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar-objective-key { display:none!important; }
-  ${FLIGHT} #hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar-orrery .orr-micro--hi { display:none!important; }
-  ${FLIGHT} #hud .sf-radar-wrap--expanded .sf-radar { flex-shrink:0; }
-  ${FLIGHT} #hud .sf-radar-wrap--expanded .sf-radar canvas { width:290px!important; height:290px!important; }
-  ${FLIGHT} #hud .sf-radar-objective-key { margin-top:12px!important; font-size:var(--sf-hud-fs-small, 14px)!important; line-height:1.25; letter-spacing:normal; overflow-wrap:anywhere; }
-  ${FLIGHT} #hud .sf-radar-wrap--expanded {
-    position:fixed!important; top:calc(112px + var(--sf-safe-top,0px))!important;
-    left:clamp(calc(8px + var(--sf-safe-left,0px)),calc(50vw - 179px),calc(100vw - 366px - var(--sf-safe-right,0px)))!important;
-    right:auto!important; bottom:auto!important;
-    width:min(358px,calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)))!important;
-    max-height:calc(100dvh - 120px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px));
-    min-height:0!important; overflow-y:auto!important; transform:none!important; z-index:200;
+  @media (orientation:portrait) {
+    ${FLIGHT} #hud .sf-rightdock {
+      top:calc(112px + var(--sf-safe-top,0px))!important;
+      right:calc(8px + var(--sf-safe-right,0px))!important; bottom:auto!important;
+    }
   }
   ${FLIGHT} #hud > .sf-leftcontext {
     top:calc(46px + var(--sf-safe-top,0px))!important;
@@ -283,27 +280,46 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
     right:calc(max(44px,52px * var(--mf-scale)) + 8px);
   }
 }
-/* Landscape keeps the Powers side handle (portrait moves it into the top Pause row).
-   Compact radar densify (max-height:599 / max-width:959 above) parks .sf-rightdock at
-   right:8, which slides HOSTILE / GATE / HAULER under Powers at 960×540 and the same
-   mash persists on taller landscape (1280×720) whenever the dock hugs the right edge.
-   Keep the Powers-clearing inset for every landscape mobile-flight seat; the ≤500 block
-   below still owns the taller-seat toast / leftcontext / race-tape moves. */
-@media (orientation:landscape) {
-  ${FLIGHT} #hud .sf-rightdock {
-    right:calc(84px + var(--sf-safe-right,0px))!important;
-  }
-}
 @media (max-height:500px) and (orientation:landscape) {
-  ${FLIGHT} #hud .sf-radar-wrap--expanded { top:calc(8px + var(--sf-safe-top,0px))!important; max-height:calc(100dvh - 16px - var(--sf-safe-top,0px) - var(--sf-safe-bottom,0px)); }
-  ${FLIGHT} #hud .sf-rightdock { top:calc(95px + var(--sf-safe-top,0px))!important; right:calc(84px + var(--sf-safe-right,0px))!important; }
+  /* Stack the five powers under More and Menu. Mirror both corners together
+     so the other hand still has an unobstructed objective and status strip. */
+  ${FLIGHT} #sf-touch-overlay .mf-arc {
+    gap:6px; top:calc(58px + var(--sf-safe-top,0px)); bottom:auto; right:calc(8px + var(--sf-safe-right,0px));
+  }
+  ${FLIGHT} #sf-touch-overlay .mf-arc .mf-power { transform:none; width:44px; height:44px; }
+  ${FLIGHT} #sf-touch-overlay .mf-arc :is(.mf-edge,.mf-dock) { top:-54px; right:56px; }
+  ${FLIGHT} #sf-touch-overlay .mf-status { max-width:230px; }
+  ${FLIGHT} #sf-touch-overlay .mf-row { width:32px; }
+  ${FLIGHT} #sf-touch-overlay .mf-speed b { font-size:16px; }
   ${FLIGHT} #hud > .sf-leftcontext { top:calc(44px + var(--sf-safe-top,0px))!important; width:236px!important; }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] #hud > .sf-leftcontext {
+    left:auto!important; right:calc(8px + var(--sf-safe-right,0px))!important;
+  }
+  /* The details sheet opens under its card; at left:8px it lay over all five powers. */
+  ${FLIGHT}[data-sf-mobile-lefty="1"] #hud .sf-mt-details:not([hidden]) {
+    left:auto; right:calc(8px + var(--sf-safe-right,0px));
+  }
+  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-top { flex-direction:row-reverse; }
+  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-pause { margin-left:0; margin-right:auto; }
+  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-arc { right:auto; left:calc(8px + var(--sf-safe-left,0px)); }
+  ${FLIGHT} #sf-touch-overlay[data-lefty="1"] .mf-arc :is(.mf-edge,.mf-dock) { left:56px; right:auto; }
+  /* MORE sits beside MENU here (and lefty moves the vitals to the right), so the Swarm purse
+     takes the free ground just inboard of MORE, and the lefty round card drops below the keys. */
+  ${FLIGHT} body .sf-swhud__purse {
+    top:calc(4px + var(--sf-safe-top,0px)); right:calc(150px + var(--sf-safe-right,0px)); padding-block:2px;
+  }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__purse { right:auto; left:calc(150px + var(--sf-safe-left,0px)); }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__centre { top:calc(108px + var(--sf-safe-top,0px)); }
+  /* The power keys share the row with LV and the pick count, so both chips sit at the other end. */
+  ${FLIGHT} body .sf-swhud__picks { margin-left:8px; margin-right:auto; }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__lv { margin-left:auto; }
+  ${FLIGHT}[data-sf-mobile-lefty="1"] body .sf-swhud__picks { margin-right:0; }
   /* Use landscape's width: results at the upper edge, context at the lower edge, with the
      central ship between them. These seats also clear the mirrored left-hand action cluster. */
   ${FLIGHT} body #hud #toasts,
   ${FLIGHT} #alerts .sf-alert--floor.sf-alert--info {
     left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(10px + var(--sf-safe-top,0px))!important;
   }
   /* Danger and warning lines join the same central column under the receipts: centred at the
@@ -312,7 +328,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   ${FLIGHT} #alerts .sf-alert--floor:not(.sf-alert--info) {
     position:fixed!important; right:auto!important;
     left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     top:calc(46px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     transform:none!important; white-space:normal;
   }
@@ -323,7 +339,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   ${FLIGHT} .sf-stage__item[data-stage-item="sf-tutorial-flight-card"] {
     position:fixed!important; right:auto!important;
     left:calc(252px + var(--sf-safe-left,0px))!important;
-    width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
     max-width:none!important; box-sizing:border-box;
     top:calc(82px + var(--sf-safe-top,0px))!important; bottom:auto!important;
     transform:none!important;
@@ -332,20 +348,7 @@ ${FLIGHT}:not([data-sf-mobile-wheel="1"]) body:not(.ui-modal-open) #hud > .sf-ra
   ${FLIGHT}[data-sf-mobile-lefty="1"] #sf-ml2 .ml2-preview {
     left:calc(252px + var(--sf-safe-left,0px))!important; right:auto!important;
     bottom:calc(12px + var(--sf-safe-bottom,0px))!important;
-    max-width:calc(100vw - 390px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
+    max-width:calc(100vw - 504px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px))!important;
   }
-  ${FLIGHT} #race-tape[data-compact="true"] {
-    top:-87px!important; right:auto!important;
-    left:calc(400px - 100vw + var(--sf-safe-left,0px) + var(--sf-safe-right,0px))!important;
-  }
-  ${FLIGHT} #race-tape[data-compact="true"][data-options-open="true"] .race-tape-actions { right:auto; left:80px; }
-}
-/* The dock's ◆ BEACON key ends 91px from the right edge and the Gun key starts 78-98px from it, so
-   the dock sits 14px further in (the race rail's offset grows 14px to stay put). On a 320-tall
-   window the Tether ring rises into the key's row, so the dock lifts 17px (the rail's offset
-   shrinks 17px to stay put). */
-@media (max-height:340px) and (orientation:landscape) {
-  ${FLIGHT} #hud .sf-rightdock { top:calc(78px + var(--sf-safe-top,0px))!important; }
-  ${FLIGHT} #race-tape[data-compact="true"] { top:-70px!important; }
 }
 `;

@@ -349,7 +349,7 @@ test('the live ORRERY adapter reads the earned slip, never the manifest or the h
 });
 
 test('the mounted Cluster answers the line with one weight word — the Line speaks one grammar, director 2026-11-23', () => {
-  // The beam still draws on an unweighed line. The glass never prints tonnes or a strain
+  // The rope itself is drawn in the world. The glass never prints tonnes or a strain
   // percent; the one word waits until the rope has actually measured the load.
   const t = boot();
   const { target } = acceptAndTarget(t, CASES[0]);
@@ -394,10 +394,8 @@ test('the mounted Cluster answers the line with one weight word — the Line spe
     mounted.update(t.state, t.player, true);
     const payload = payloadEl();
     assert.ok(payload, 'the payload readout exists in the mounted cluster');
-    assert.ok(findAll(root, (n) => n.dataset && n.dataset.tethered === '1').length > 0,
-      'the line still draws before the scale has a number');
     assert.equal(weightText(), '', 'an unweighed declared load prints no word');
-    assert.equal(payload.style.visibility, 'hidden');
+    assert.equal(payload.hidden, false, 'the strain bar shows as soon as the line holds, before the scale has a word');
     assert.doesNotMatch(payload.textContent, /STRAIN|BODY|ON THE LINE|\d+\s*T/i);
     t.step(29);
     mounted.update(t.state, t.player, true);
@@ -406,9 +404,9 @@ test('the mounted Cluster answers the line with one weight word — the Line spe
     mounted.update(t.state, t.player, true);
     const word = expectedWord();
     assert.equal(readClusterModel(t.state, t.player, { ordnance: {} }).tether.mass, 40);
-    // The visor cluster prints the word on its own plate as "Line · Heavy" (0e8881bfb85); the word itself is the rule.
-    assert.equal(weightText(), weightReadoutText(word, true), 'the earned mass becomes Line · Light or Heavy on the visor plate, never tonnes');
-    assert.equal(payloadEl().style.visibility, word ? 'visible' : 'hidden');
+    // The word sits on the Line dial itself, so it needs no "Line ·" caption; the word is the rule.
+    assert.equal(weightText(), weightReadoutText(word), 'the earned mass becomes Light or Heavy on the dial, never tonnes');
+    assert.equal(payloadEl().hidden, false);
     assert.doesNotMatch(payloadEl().textContent, /STRAIN|BODY|ON THE LINE|\d+\s*T/i);
   } finally {
     mounted?.dispose();

@@ -97,8 +97,17 @@ export function frameInsetsFromRects(rects, viewportWidth, viewportHeight) {
   for (const raw of rects) {
     const r = visibleRect(raw);
     if (!r) continue;
+    // In landscape a plate wholly inside one of the camera's 30% bands
+    // needs only that band. Counting its width too would turn the little
+    // corner scope into a full-height wall. Keep tall columns and the
+    // portrait thumb controls in the side calculation.
+    if (W > H && r.y + r.h <= H * 0.30) {
+      topPx = Math.max(topPx, r.y + r.h);
+      continue;
+    }
     if (r.y >= H * 0.6 && r.y < bottomTopPx) bottomTopPx = r.y;
     if (r.y <= H * 0.15 && r.y + r.h > topPx) topPx = r.y + r.h;
+    if (W > H && r.y >= H * 0.70) continue;
     if (r.x <= W * 0.15 && r.x + r.w > leftPx) leftPx = r.x + r.w;
     if (r.x + r.w >= W * 0.85 && r.x < rightLeftPx) rightLeftPx = r.x;
   }
@@ -317,7 +326,8 @@ export function createHudGeometry({
       else {
         let e = entries.get(el);
         if (!e) { register(el); e = entries.get(el); }
-        raw = e && e.rect ? e.rect : null;
+        if (e?.style?.visibility === 'hidden' || e?.style?.display === 'none') continue;
+        raw = e?.rect;
       }
       const rect = visibleRect(raw);
       if (rect) rows.push({ el, rect });

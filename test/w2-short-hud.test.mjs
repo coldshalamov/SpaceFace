@@ -38,8 +38,11 @@ test('W-2 2026-12-06: the compact rail hides the verb words by rule and keeps th
   assert.match(compact, /\.orr-cluster__key \.orr-cluster__keyword \{ display:none; \}/);
   // every font-size the compact block sets is at the floor or above
   const sizes = [...compact.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
-  assert.ok(sizes.length > 0 && sizes.every((px) => px >= HUD_TEXT_FLOOR_PX), `compact font sizes ${sizes}`);
-  assert.match(compact, /--visor-type:14px/);
+  assert.ok(sizes.every((px) => px >= HUD_TEXT_FLOOR_PX), `compact font sizes ${sizes}`);
+  // The rail's type is the HUD text tier (hudSize floors it at 14 px and grows it for large text);
+  // compacting shrinks geometry and never overrides the type.
+  assert.match(VISOR_INSTRUMENTS_CSS, /--visor-type:var\(--sf-hud-fs-label,14px\)/);
+  assert.doesNotMatch(compact, /--visor-type\s*:/);
 });
 
 function installDom() {

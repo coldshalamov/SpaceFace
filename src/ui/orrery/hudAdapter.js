@@ -16,7 +16,7 @@
 //                       declared manifest, only the measurement the loaded rope earned
 import { ensureStyle } from '../kit/style.js';
 import { pluralWord } from '../numberFormat.js';
-import { weaponHeatSummary } from '../weaponHeat.js';
+import { HEAT_AMBER_BAND, weaponHeatSummary } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
 import { gamepadGlyphForAction, getPromptDevice } from '../bindings.js';
@@ -32,12 +32,12 @@ import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
-import { captureDisplayedLineIdentity, displayedPlayerLine } from '../../core/inputCapture.js';
+import { displayedPlayerLine } from '../../core/inputCapture.js';
 import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActionLabel } from '../../data/inputBindingLabels.js';
-import { drawnBodyForId } from '../line/model.js';
+import { clearAttr, setAttr, setClass, setScaleX } from '../kit/bind.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
-import { createFlightCluster, FLIGHT_CLUSTER_SIZE } from './flightCluster.js';
+import { createFlightCluster, currentPowerSlot } from './flightCluster.js';
 import { applyOrreryHudSkin } from './hudSkin.js';
 import { currentDenial, mountArsenalDenials } from '../arsenalDenials.js';
 import { digitIndex, getPromptDeck } from '../promptDeck.js';
@@ -118,7 +118,7 @@ export function buildOrdnanceGroups(bindings) {
     let g = byName.get(name);
     if (!g) { g = { name, icon: GROUP_ICON[name] || 'weapon', power, slots: [] }; byName.set(name, g); groups.push(g); }
     g.slots.push({
-      id: String(slot.index), key: labels[slot.index] || '—', name: slot.name,
+      id: String(slot.index), action: slot.action, key: labels[slot.index] || '—', name: slot.name,
       icon: SLOT_ICON[slot.glyph] || slot.glyph || 'weapon', power,
       keys: keys[slot.index] || '', description: slotDescription(slot.index),
     });
@@ -286,8 +286,9 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
     entry.iconOnly = false;
     if (isBomb) entry.consumable = true;
     if (r.live === true) entry.live = true;
+    const progress = tracker?.(slot.index, r);
     if (st === 'cooldown') {
-      entry.cooldown = tracker ? tracker(slot.index, r) ?? 0 : 0;
+      entry.cooldown = progress ?? 0;
       const ms = Math.max(0, Number(r.cooldownMs) || 0);
       entry.cooldownSec = ms > 0 ? Math.max(1, Math.ceil(ms / 1000)) : 0;
     }
@@ -427,8 +428,7 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   const heatSlots = weaponHeatSlotsScratch || [];
   const heat = weaponHeatSummary(mounts, weaponHeatScratch, finite(state?.simTime, NaN), heatSlots);
   const player = (state && state.player) || {};
-  const local = player.tether;
-  const tether = local && local.active ? local : player.remoteMassline;
+  const tether = displayedPlayerLine(state);
   const ml = masslineInstrumentReadout(tether);
   let tetherModel = null;
   if (ml) {
@@ -504,25 +504,93 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   };
 }
 
+// The measured cluster and radar wrap (including the two chart controls) end
+// on the same baseline. The touch deck supplies its own corner anchors.
 const HOST_CSS = `
-/* Scale the instrument once. Bottom-anchored siblings use the same visual height.
-   z-index:14 keeps HUD instrument panels above world markers (#sf-ml2 z-index:6, .sf-lockdiamond z-index:13)
-   so the aim/tether white diamond never paints over the power bar or vitals. */
-#hud[data-hud="orrery"] .orr-hud-cluster { position:absolute; left:calc(12px + var(--sf-safe-inset-x, 0px)); bottom:24px; z-index:14; pointer-events:none; transform:none; }
-#hud[data-hud="orrery"] .orr-hud-cluster.orr-hud-cluster--visor { left:calc(clamp(12px, 1.435vw, 24px) + var(--sf-safe-inset-x, 0px)); bottom:clamp(24px, 4.36vh, 43px); }
-#hud { --orr-cluster-scale:.85; --orr-cluster-h:calc(${FLIGHT_CLUSTER_SIZE.height}px * var(--orr-cluster-scale)); }
-@media (max-width:1700px), (max-height:850px) { #hud { --orr-cluster-scale:.71; } }
-@media (max-width:1100px), (max-height:660px) { #hud { --orr-cluster-scale:.64; } }
-@media (max-width:640px) { #hud { --orr-cluster-scale:min(.64, calc((100vw - 24px) / ${FLIGHT_CLUSTER_SIZE.width}px)); } }
+#hud[data-hud-cluster="visor"] {
+  --flight-gap:6px;
+  --visor-chart-bottom:clamp(12px,1.8vh,20px);
+  --visor-chart-height:clamp(136px,18vh,184px);
+}
+#hud[data-hud-cluster="visor"] .orr-hud-cluster {
+  position:absolute; left:calc(clamp(12px,1.2vw,20px) + var(--sf-safe-inset-x,0px));
+  bottom:var(--visor-chart-bottom); z-index:14; pointer-events:none; transform:none;
+}
+#hud[data-hud="orrery"][data-hud-cluster="visor"] .sf-radar-wrap--chart .sf-flight-chart__plate { filter:none; }
+#hud .sf-flight-chart__footer {
+  gap:var(--flight-gap); margin-top:var(--flight-gap); align-items:stretch;
+}
+#hud .sf-flight-chart__footer::before { content:none; }
+#hud .sf-flight-chart__footer :is(.sf-flight-chart__open,.sf-flight-chart__range) {
+  box-sizing:border-box; justify-content:center; flex:1; gap:var(--flight-gap);
+  padding:2px 6px; min-height:32px; border-radius:0; background:#0a1822; box-shadow:none;
+  border:1px solid #456573; font-size:var(--sf-hud-fs-label,14px);
+}
+#hud .sf-flight-chart__footer button:is(:hover,:focus-visible,[aria-pressed="true"]) {
+  color:#ffdc8b; border-color:currentColor; box-shadow:inset 0 -2px currentColor;
+}
+@media (pointer:coarse) {
+  #hud[data-hud-cluster="visor"] .sf-flight-chart__footer button { min-height:44px; }
+}
+@media (min-height:600px) {
+  :root:not([data-sf-mobile-flight="1"]) #hud[data-hud-cluster="visor"] .sf-rightdock:has(.sf-radar-wrap--chart) {
+    --visor-chart-width:min(calc(var(--visor-chart-height) * 1.92),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .32));
+  }
+}
 `;
 
-/** Pure: is a projected point over (or within `pad` px of) a measured instrument box? The
- *  crescent's floating labels read over open field, so "over the cluster" is what decides the
- *  under-ship dim (D240) — exported for the focused test. */
-export function shipUnderInstrumentBox(screenPt, box, pad = 0) {
-  if (!screenPt || !box || screenPt.onScreen === false) return false;
-  return screenPt.x >= box.left - pad && screenPt.x <= box.right + pad
-    && screenPt.y >= box.top - pad && screenPt.y <= box.bottom + pad;
+// The touch deck owns its buttons, bindings and gestures. Reuse those nodes and
+// the same HUD snapshot. No second readiness scan or per-frame selector walk.
+function bindTouchInstruments(root) {
+  const status = root?.querySelector('.mf-status');
+  if (!status) return null;
+  const heat = document.createElement('div');
+  heat.className = 'mf-row';
+  heat.dataset.k = 'heat';
+  heat.setAttribute('role', 'meter');
+  heat.setAttribute('aria-label', 'Heat');
+  heat.innerHTML = '<span class="mf-lab">Heat</span><span class="mf-scale"><i class="mf-fill"></i></span>';
+  const fill = heat.querySelector('.mf-fill');
+  status.insertBefore(heat, status.querySelector('[data-k="energy"]'));
+  const keys = [];
+  for (const slot of RAIL_SLOTS) {
+    const button = root.querySelector(slot.action === 'tether' ? '.mf-tether' : `.mf-power[data-power="${slot.action}"]`);
+    if (button) keys.push({ button, id: String(slot.index), label: button.getAttribute('aria-label') });
+  }
+  let last = null;
+  return {
+    root,
+    update(model) {
+      setScaleX(fill, model.heat);
+      setAttr(heat, 'aria-valuenow', Math.round(model.heat * 100));
+      setClass(heat, 'is-hot', model.heatLocked || model.heat >= HEAT_AMBER_BAND);
+      setClass(root, 'is-strained', model.tether?.strain >= .85);
+      if (model.ordnance === last) return;
+      last = model.ordnance;
+      const current = currentPowerSlot(last);
+      for (const { button, id, label } of keys) {
+        const slot = last[id];
+        const seconds = slot?.cooldownSec;
+        const action = !slot || slot.hidden || slot.state === 'empty' ? 'Empty'
+          : slot.held ? 'Held' : slot.detonate ? 'Armed' : slot.active ? 'Active'
+            : seconds ? `${seconds}s` : slot.state === 'locked' ? 'Locked' : 'Ready';
+        setAttr(button, 'data-readiness', action);
+        setClass(button, 'is-current', current === id);
+        setClass(button, 'is-cooling', !!seconds && !slot.active);
+        setAttr(button, 'aria-label', `${action}. ${slot?.tip || label}`);
+      }
+    },
+    dispose() {
+      heat.remove();
+      setClass(root, 'is-strained', false);
+      for (const { button, label } of keys) {
+        clearAttr(button, 'data-readiness');
+        setClass(button, 'is-current', false);
+        setClass(button, 'is-cooling', false);
+        if (label) setAttr(button, 'aria-label', label);
+      }
+    },
+  };
 }
 
 /**
@@ -530,13 +598,12 @@ export function shipUnderInstrumentBox(screenPt, box, pad = 0) {
  * `slow` gates the ordnance read (it scans charges) to the HUD's slow clock; everything else is
  * guarded by the Cluster's own change detection, so a settled frame writes nothing.
  */
-export function mountOrreryCluster(root, state, { bus = null, helpers = null, rightDock = null, presentedAnchor = null } = {}) {
+export function mountOrreryCluster(root, state, { bus = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
   ensureStyle(document, 'sf-orrery-hud-host', HOST_CSS);
   const player = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
   const defId = (player && player.data && (player.data.defId || player.data.shipId)) || 'ship_kestrel';
-  const variantId = player?.data?.appearance?.variantId ?? null;
   const def = SHIP_BY_ID.get(defId);
   const defName = (def && def.name) || 'Hull';
   const classLine = `${def && def.role ? def.role : 'hull'} · tier ${def && Number.isFinite(def.tier) ? def.tier : 0}`;
@@ -609,7 +676,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
     cluster.setPowerCaption?.(activeCaption);
   };
 
-  const onActivateSocket = ({ id, power, slot }) => {
+  const onActivateSocket = ({ id, slot }) => {
     const slotIdx = Number(id) || (slot && Number(slot.id)) || 0;
     if (slotIdx === TK_SLOT_INDEX) {
       const device = state?.input?.promptDevice || getPromptDevice();
@@ -618,7 +685,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       return;
     }
     if (slotIdx === 6) triggerPowerCaption(state, slotIdx);
-    const action = slot?.action || power || (slotIdx === 1 ? 'pull' : slotIdx === 2 ? 'shove' : slotIdx === 3 ? 'pin' : slotIdx === 4 ? 'bomb' : slotIdx === 5 ? 'rig' : slotIdx === 6 ? 'tether' : '');
+    const action = slot.action;
     if (action && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       const codes = resolveActionCodes(state, action);
       const code = codes && codes[0];
@@ -626,6 +693,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         if (slotIdx === 6) {
           const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
           firingUntil.set(slotIdx, nowWall + FLASH_DURATION_MS);
+          ordnance = null;
         }
         const Ctor = typeof KeyboardEvent === 'function' ? KeyboardEvent
           : (typeof window.KeyboardEvent === 'function' ? window.KeyboardEvent : null);
@@ -649,7 +717,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
 
   const cluster = createFlightCluster({
     shipId: defId,
-    variantId,
     name: customName || defName,
     classLine,
     groups: buildOrdnanceGroups(readClusterBindings(state)),
@@ -657,7 +724,6 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
     restSlot: String(REST_SLOT_INDEX),
     onActivateSocket,
     onOpenMore,
-    layout: 'visor',
   });
   cluster.el.setAttribute('data-why-above', '');
   host.appendChild(cluster.el);
@@ -680,6 +746,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   const offOutcome = bus?.on?.('presentation:powerOutcome', p => {
     const slot = VERB_TO_SLOT[p?.power];
     if (!slot || p.ownerId !== state.playerId) return;
+    ordnance = null; // publish the outcome on this frame, even if no input is held
     if (p.accepted) {
       if (slot !== 5) firingUntil.set(slot, performance.now() + FLASH_DURATION_MS);
       triggerPowerCaption(state, slot);
@@ -695,24 +762,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   const syncLegend = (liveState = state, livePlayer = liveState?.entities?.get?.(liveState.playerId)) => {
     cluster.setRingLegend(readActiveHullLegend(liveState, livePlayer));
   };
-  // The cluster bakes the hull poster at create; a hull swap after mount (shipworks "Make active",
-  // a save whose active hull differs) must restamp it or the HUD names the wrong ship all session.
-  let syncedHullId = defId;
-  let syncedVariantId = variantId;
-  const syncHull = (liveState = state, livePlayer = liveState?.entities?.get?.(liveState.playerId)) => {
-    const liveDefId = (livePlayer && livePlayer.data && (livePlayer.data.defId || livePlayer.data.shipId)) || 'ship_kestrel';
-    const liveVariantId = livePlayer?.data?.appearance?.variantId ?? null;
-    if (liveDefId === syncedHullId && liveVariantId === syncedVariantId) return;
-    syncedHullId = liveDefId;
-    syncedVariantId = liveVariantId;
-    const liveDef = SHIP_BY_ID.get(liveDefId);
-    cluster.setHull({
-      shipId: liveDefId,
-      variantId: liveVariantId,
-      name: customNameForActiveHull(liveState) || (liveDef && liveDef.name) || 'Hull',
-      classLine: `${liveDef && liveDef.role ? liveDef.role : 'hull'} · tier ${liveDef && Number.isFinite(liveDef.tier) ? liveDef.tier : 0}`,
-    });
-  };
+
   let offName = null;
   if (bus && typeof bus.on === 'function' && typeof cluster.setRingLegend === 'function') {
     offName = bus.on('ship:nameChanged', (payload = {}) => {
@@ -721,58 +771,17 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       syncLegend();
     });
   }
-  // The HUD's pre-write layout batch owns both boxes. Use the drawn hulls, including the held
-  // body's exact generation, so neither a newer sim pose nor a recycled body dims a panel.
-  const world = { x: 0, y: 0, z: 0 };
-  const shipScreen = { x: 0, y: 0, onScreen: false };
-  const cargoScreen = { x: 0, y: 0, onScreen: false };
-  const SHIP_UNDER_PAD = 26; // ~half the player sprite plus a small berth
-  let leftUnder = false;
-  let rightUnder = false;
-  const project = (liveState, entity, out) => {
-    if (entity?.alive !== true) return null;
-    const anchor = presentedAnchor?.(liveState, entity, world);
-    return anchor ? helpers.worldToScreen(anchor, out) : null;
-  };
-  const covers = (ship, cargo, box) => shipUnderInstrumentBox(ship, box, SHIP_UNDER_PAD)
-    || shipUnderInstrumentBox(cargo, box, SHIP_UNDER_PAD);
-  const syncShipUnder = (liveState, p, boxes) => {
-    let ship = null, cargo = null;
-    if ((boxes?.orrery || boxes?.right) && helpers?.worldToScreen && p?.alive === true
-        && liveState.mode === 'flight' && !liveState.ui?.docked) {
-      ship = project(liveState, p, shipScreen);
-      const line = displayedPlayerLine(liveState);
-      if (line && line.remote !== true && line !== liveState.player?.remoteMassline) {
-        const identity = liveState.render?.combatLine?.managed === true ? line : captureDisplayedLineIdentity(liveState);
-        if (identity?.sourceId === p.id && Number.isSafeInteger(identity.sourceGeneration)
-          && identity.sourceGeneration === p.occupantGeneration
-          && Number.isSafeInteger(identity.targetGeneration)) {
-          const target = drawnBodyForId(liveState, identity.targetId) || liveState.entities.get(identity.targetId);
-          if (target?.occupantGeneration === identity.targetGeneration) cargo = project(liveState, target, cargoScreen);
-        }
-      }
-    }
-    const left = covers(ship, cargo, boxes?.orrery), right = covers(ship, cargo, boxes?.right);
-    if (left !== leftUnder) {
-      leftUnder = left;
-      cluster.el.classList.toggle('is-ship-under', left);
-    }
-    if (right !== rightUnder) {
-      rightUnder = right;
-      rightDock?.classList.toggle('is-ship-under', right);
-    }
-  };
+  let touch = null;
   return {
     host,
-    update(liveState, p, slow, dt, motionReduced, flashReduced, boxes) {
-      if (slow && typeof cluster.setRingLegend === 'function') syncLegend(liveState, p);
-      if (slow && typeof cluster.setHull === 'function') syncHull(liveState, p);
+    update(liveState, p, slow, dt, motionReduced, flashReduced) {
+      if (slow) syncLegend(liveState, p);
+
       if (!p) {
-        syncShipUnder(liveState, null, boxes);
         cluster.update(null, null, dt, motionReduced, flashReduced);
         return;
       }
-      syncShipUnder(liveState, p, boxes);
+
       const acts = liveState && liveState.input && liveState.input.actions;
       const held = heldPower(liveState);
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
@@ -797,7 +806,8 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         }
       }
 
-      const activeSig = `${held || ''}|${Array.from(firingUntil.keys()).sort().join(',')}|${!!displayedPlayerLine(liveState)}`;
+      const lineHeld = acts?.massline?.held === true || acts?.massline?.source != null;
+      const activeSig = `${liveState.player?.telekinesis?.phase || ''}|${liveState.input?.promptDevice || ''}|${held || ''}|${lineHeld}|${!!displayedPlayerLine(liveState)}`;
       const activeChanged = activeSig !== lastActiveSig;
       lastActiveSig = activeSig;
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
@@ -816,14 +826,20 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         cluster.update(model, p, dt, motionReduced, flashReduced);
+        if (document.documentElement?.dataset?.sfMobileFlight === '1') {
+          if (!touch || touch.root.isConnected === false) {
+            touch?.dispose();
+            touch = bindTouchInstruments(document.getElementById('sf-touch-overlay'));
+          }
+          touch?.update(model);
+        }
       }
     },
     // HUD-FRAME-BREADTH: the scheduler job calls exactly the reads the old `slow` flag armed —
     // ring legend, hull and the ordnance scan — so update(false) can run every frame without
     // doing them twice.
     updateSlow(liveState, p) {
-      if (typeof cluster.setRingLegend === 'function') syncLegend(liveState, p);
-      if (typeof cluster.setHull === 'function') syncHull(liveState, p);
+      syncLegend(liveState, p);
       if (!p) return;
       const held = heldPower(liveState);
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function'
@@ -839,7 +855,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
       offOutcome?.();
       try { offDenials(); } catch (_) {}
-      if (rightUnder) rightDock?.classList.remove('is-ship-under');
+      touch?.dispose();
       cluster.dispose();
       host.remove();
       removeSkin();

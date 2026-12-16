@@ -23,7 +23,11 @@ function canvasContext(draws) {
   const gradient = () => ({ addColorStop() {} });
   const target = {
     fillText: text => draws.words.push(String(text)),
-    moveTo: (x, y) => { if (x === 0 && y === -3.8) draws.diamonds++; },
+    rotate: radians => { draws.angle = radians; },
+    moveTo: (x, y) => {
+      if (x === 0 && y === -3.8) draws.diamonds++;
+      if (x === 11 && y === -5) draws.threats.push(draws.angle);
+    },
     measureText: (text) => ({ width: String(text).length * 6 }),
     createLinearGradient: gradient,
     createRadialGradient: gradient,
@@ -82,7 +86,7 @@ class FakeElement {
   removeEventListener(name, fn) { this.listeners[name] = (this.listeners[name] || []).filter((f) => f !== fn); }
   dispatch(name, event = {}) { for (const fn of [...(this.listeners[name] || [])]) fn({ preventDefault() {}, stopPropagation() {}, target: this, ...event }); }
   click() { this.dispatch('click', { clientX: 0, clientY: 0 }); }
-  getBoundingClientRect() { return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
+  getBoundingClientRect() { this.reads = (this.reads || 0) + 1; return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
   getContext() { return this.tagName === 'CANVAS' ? canvasContext(this.ownerDocument.draws) : null; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   querySelectorAll(selector) {
@@ -100,9 +104,19 @@ class FakeElement {
 }
 
 function installDom({ touch = false } = {}) {
-  const saved = { document: globalThis.document, window: globalThis.window };
+  const saved = { document: globalThis.document, window: globalThis.window, ResizeObserver: globalThis.ResizeObserver };
+  globalThis.ResizeObserver = class {
+    constructor(fn) { this.fn = fn; }
+    observe(el) {
+      el.resize = (width, height) => {
+        Object.assign(el.rect, { width, height });
+        this.fn([{ target: el, contentRect: el.rect }]);
+      };
+    }
+    disconnect() {}
+  };
   const doc = {
-    draws: { words: [], diamonds: 0 },
+    draws: { words: [], diamonds: 0, threats: [] },
     createElement: (tag) => new FakeElement(doc, tag),
     createTextNode: (text) => ({ nodeType: 3, nodeValue: String(text), nextSibling: null, get textContent() { return this.nodeValue; } }),
   };
@@ -113,7 +127,7 @@ function installDom({ touch = false } = {}) {
   doc.defaultView = win;
   globalThis.document = doc;
   globalThis.window = win;
-  return () => { globalThis.document = saved.document; globalThis.window = saved.window; };
+  return () => Object.assign(globalThis, saved);
 }
 
 // --- a real flight: the game state, the core entity index, the world and the bus -------------
@@ -159,7 +173,7 @@ test('a touch phone gets the same minimap: the scope draws, a tap with no ping o
   try {
     assert.ok(fx.canvas, 'the minimap canvas is mounted inside the scope on a touch phone');
     assert.equal(fx.canvas.parentNode, fx.dial);
-    fx.canvas.rect = { left: 0, top: 0, width: 96, height: 96 };
+    fx.canvas.resize(96, 96);
     fx.minimap.draw(true);
     assert.match(fx.canvas.getAttribute('aria-label'), /^Flight minimap, range /);
     assert.equal(fx.dial.getAttribute('aria-pressed'), 'false');
@@ -169,6 +183,7 @@ test('a touch phone gets the same minimap: the scope draws, a tap with no ping o
     assert.equal(fx.dial.getAttribute('aria-pressed'), 'true', 'the tap switches to wide survey range');
     assert.match(fx.dial.getAttribute('aria-label'), /wide survey range/);
     assert.ok(rangeOf(fx.canvas) > tactical, 'survey reads farther than tactical');
+    assert.deepEqual([fx.canvas.width, fx.canvas.height], [96, 96], 'survey uses the same backing as tactical');
     assert.equal(fx.minimap.el.classList.contains('sf-radar-wrap--expanded'), false, 'no second panel opens');
 
     let clicks = 0;
@@ -307,3 +322,41 @@ test('scope keeps the berth diamond and announces the shared sample without a se
     restore();
   }
 });
+
+for (const [width, height] of [[261, 136], [353, 184], [96, 96]]) {
+  test(`${width}x${height} scope keeps a close attack bearing over a crowded cell and leaves the contact field clear`, () => {
+    const fx = mount({ touch: width === 96 });
+    try {
+      fx.canvas.resize(width, height);
+      fx.player.data = { weapons: [{ range: 900 }] };
+      fx.minimap.draw(true);
+      const { draws } = document;
+      assert.deepEqual(draws.threats, []);
+      for (let i = 12; i >= 0; --i) {
+        fx.helpers.spawnEntity({
+          type: 'ship', team: 3, pos: { x: fx.player.pos.x + i, z: fx.player.pos.z + 40 + i },
+          radius: 4, mass: 10, hull: 50, hullMax: 50, data: { ai: { forcePlayerTarget: true } },
+        });
+      }
+      fx.state.simTime += 1;
+      fx.minimap.draw(true);
+      assert.match(fx.canvas.getAttribute('aria-label'), /at 12 o'clock/);
+      assert.deepEqual(draws.threats, [-Math.PI / 2], 'one tooth points up at the nearest attacker');
+      assert.ok(!draws.words.some(word => /HOSTILE|FRIENDLY|CARGO/.test(word)), 'no permanent lock legend');
+      const reads = fx.canvas.reads;
+      fx.minimap.draw(true);
+      assert.equal(fx.canvas.reads, reads, 'steady drawings use the measured canvas size');
+      if (width > 96) {
+        const open = fx.minimap.el.querySelector('.sf-flight-chart__open');
+        const survey = fx.minimap.el.querySelector('.sf-flight-chart__range');
+        assert.match(open.getAttribute('aria-label'), /Open sector chart/);
+        survey.click();
+        assert.equal(survey.getAttribute('aria-pressed'), 'true');
+      }
+      assert.deepEqual([fx.canvas.width, fx.canvas.height], [width, height]);
+    } finally {
+      fx.minimap.destroy();
+      fx.restore();
+    }
+  });
+}

@@ -46,7 +46,6 @@ function fixture(extra = {}) {
 const SLOT_OF = { Pull: '1', Shove: '2', Pin: '3', Bomb: '4', Plow: '5', Rope: '6', Gather: '7', Cloak: '8' };
 const socketOf = (root, name) => findAll(root, (n) => n.getAttribute && (n.getAttribute('data-group') === name || n.getAttribute('data-slot') === SLOT_OF[name]))[0];
 const wordsOf = (node) => findAll(node, (n) => n.className === 'orr-cluster__keyword')[0]?.textContent;
-const shortWordsOf = (node) => findAll(node, (n) => n.className === 'orr-cluster__keyshort')[0]?.textContent;
 const iconOf = (node) => findAll(node, (n) => /\borr-cluster__icon\b/.test(n.className))[0];
 
 function mount(state, t) {
@@ -110,7 +109,6 @@ test('Rig status survives key release and uses the current binding in its keycap
     view = mount(state, t);
     let rig = socketOf(view.root, 'Plow');
     assert.equal(wordsOf(rig), 'Plow');
-    assert.equal(shortWordsOf(rig), 'Plow');
     assert.equal(findAll(rig, n => n.tagName === 'b')[0]?.textContent, 'J');
     assert.equal(rig.getAttribute('aria-pressed'), 'true', 'a running Plow reads pressed');
     assert.match(rig.getAttribute('data-why'), /^Plow — Gathers rocks at your bow\. Press again to launch \(J\)/);
@@ -195,7 +193,7 @@ test('a press on a socket is passed to the flight canvas, once, unchanged', () =
     const css = findAll(t.doc.head, (n) => n.id === 'sf-orrery-cluster-style')[0]?.textContent || '';
     assert.match(css, /\.orr-cluster__keytag, \.orr-cluster__count \{ pointer-events:none; \}/);
     const visorCss = findAll(t.doc.head, (n) => n.id === 'sf-visor-instruments')[0]?.textContent || '';
-    assert.match(visorCss, /\.orr-cluster\.orr-cluster--visor \.orr-cluster__key\.is-detonate \{ flex:1\.35 1 0; \}/,
-      'the armed Detonate tile keeps enough row share to print its whole verb');
+    assert.match(visorCss, /\.orr-cluster__key\[data-power="bomb"\] \{ flex-grow:1\.25; \}/,
+      'the ordnance tile always has the row share that prints Detonate, so arming moves no key');
   } finally { view?.mounted.dispose(); t.restore(); }
 });

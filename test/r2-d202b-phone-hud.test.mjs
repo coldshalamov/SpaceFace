@@ -91,20 +91,18 @@ test('D202b quiet/negative: desktop sizes stay pixel-identical and intermediate 
     'desktop rightdock has no scale transform outside media queries');
 });
 
-test('D261: the right dock rides a reserved lane above the cluster at phone width', () => {
-  // D261 — at ≤640px the right dock reserves one lane above the cluster instead of magic offsets;
-  // the retired .sf-vtape was removed from hud.js.
+test('D261: the chart dock shares the cluster baseline, and a phone gives it its own corner', () => {
+  // D261 — the dock must never print through the cluster. On the desktop they stand side by side on
+  // one baseline; a phone hides the cluster altogether and the deck seats the radar bottom-right.
   const adapterSrc = readFileSync(root('src/ui/orrery/hudAdapter.js'), 'utf8');
+  const skinSrc = readFileSync(root('src/ui/orrery/visorHudSkin.js'), 'utf8');
 
-  assert.match(hudStylesSrc, /#hud\[data-hud="orrery"\] \.sf-rightdock[^}]*bottom:calc\(24px \+ var\(--orr-cluster-h/s,
-    'the right dock shares the same reserved lane on a phone');
-
-  // The lane height must track the cluster's own scaled height, not a constant —
-  // --orr-cluster-h is declared on #hud next to every --orr-cluster-scale step.
-  const scaleSteps = adapterSrc.match(/--orr-cluster-scale:\s*[0-9.]+/g) || [];
-  assert.ok(scaleSteps.length >= 3, 'cluster declares scale steps');
-  assert.match(adapterSrc, /--orr-cluster-h:\s*calc\(\$\{FLIGHT_CLUSTER_SIZE\.height\}px \* var\(--orr-cluster-scale\)\)/,
-    'the lane height derives from the authored cluster height and the live scale');
+  assert.match(adapterSrc, /\.orr-hud-cluster \{[^}]*bottom:var\(--visor-chart-bottom\)/s);
+  assert.match(skinSrc, /bottom:var\(--visor-chart-bottom\)/);
+  assert.match(mobileStylesSrc, /\.orr-hud-cluster,[^)]*\) \{ display:none!important; \}/,
+    'the phone hides the cluster');
+  assert.match(mobileStylesSrc, /body #hud#hud \.sf-rightdock \{\s*top:auto!important; bottom:calc\(12px/,
+    'and the deck owns the phone radar seat');
 });
 
 test('D261: at phone widths the alert lane (dock cue) sits below the top-left waypoint card; desktop keeps the 22px header line', async () => {

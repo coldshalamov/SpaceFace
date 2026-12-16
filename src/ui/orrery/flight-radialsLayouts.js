@@ -28,10 +28,6 @@
 //     most card-like shape on the surface. The deck now sits on a chamfered instrument bezel: a
 //     near-opaque faceted plate clipped to a cut-corner polygon, with an etched rim light drawn
 //     on the same clip so the edges read machined, not rounded;
-//   - at the ≤1400px tier the fan also shifts right (50% → 54%), so its bezel clears the LINE
-//     SPACE legend and the ability column by ~60px instead of feathering over them; on short
-//     narrow frames (641–800 × ≤560) the same clearance steps to 58%, because the 54% band
-//     is gated on min-height:561px and otherwise leaves Shove/Pin/Bomb/Rig ∩ HAIL DECK;
 //   - the dial's hub is an opaque plate, so a live HUD line behind cannot print through onto the
 //     scope word either;
 //   - one Hand per screen: the surface NOT under the pointer stands down (fan verbs while the
@@ -59,25 +55,12 @@ ${NARROW} {
   ${W} .sf-wradial__hub { padding-left:8px !important; padding-right:8px !important; }
   ${W} .sf-wradial__hub-scope { font-size:15px !important; }
   ${W} .sf-wradial__hub-count { font-size:17.5px !important; }
-  /* The fan slides right on the condensed tier: at 1280×720 its left bezel edge sat ~15px off
-     the ability column and the pool feathered over the "LINE SPACE" legend (critic finding 5).
-     At 54% the bezel clears the legend by ~60px while staying ~150px clear of the right dock. */
-  ${F} { left:54%; }
 }
 
 /* ── wingman keys: one rhythm — the longest legend holds one line ───────────────────────────── */
 ${W} .sf-wradial__face { width:126px; }
 ${W} .sf-wradial__label { letter-spacing:.12em; white-space:nowrap; }
 @media (max-width:760px), (max-height:560px) { ${W} .sf-wradial__face { width:150px; } }
-
-/* short narrow desktop (641–800 × ≤560, e.g. 651×461 / 700×461): the condensed-tier
-   left:54% shift above is gated on min-height:561px, so on short frames the fan stays
-   at 50% and its hub eats the ability column (Shove/Pin/Bomb/Rig ∩ HAIL DECK, mashVis
-   up to ~324px²). Step to 58% so the bezel clears the rightmost key (~207px) by ≥20px
-   while the right dock still has air; 801×461 already clears at 50%. */
-@media (min-width:641px) and (max-width:800px) and (max-height:560px) {
-  ${F} { left:58%; }
-}
 
 /* ── wingman press + arrival: transforms on the spring presets, a press is felt ─────────────── */
 ${W} .sf-wradial__hub { transition:transform .22s cubic-bezier(.22, 1, .36, 1); }
@@ -111,11 +94,11 @@ ${W} .sf-wradial__glyph { color:rgb(232 230 216 / .9); opacity:.85; }
 ${W}:has(.sf-wradial__wedge:is(:hover, :focus-visible)) .sf-wradial__hub:hover .sf-wradial__hub-scope { color:rgb(232 230 216 / .8); }
 
 /* ── reduced motion: every added state arrives instantly ────────────────────────────────────── */
-
-  html.sf-reduce-motion ${W} .sf-wradial__hub, html.sf-reduce-motion ${W} .sf-wradial__face { transition:none; }
-
-html.sf-reduce-motion ${W} .sf-wradial__hub,
-html.sf-reduce-motion ${W} .sf-wradial__face { transition:none; }
+html.sf-reduce-motion body .sf-wradial__hub,
+html.sf-reduce-motion body .sf-wradial__face { transition:none; }
+@media (prefers-reduced-motion: reduce) {
+  ${W} .sf-wradial__hub, ${W} .sf-wradial__face { transition:none; }
+}
 `;
 
 const RADIAL_OWNS_FRAME_SEL = '#sf-commsfan.is-open, .sf-drawer--haildeck.is-open, .sf-wradial:not([hidden]), #sf-context-wheel:not([hidden])';

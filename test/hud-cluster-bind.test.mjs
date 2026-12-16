@@ -8,9 +8,8 @@
 // identical, so a correct binder writes nothing. A fresh ordnance object each frame defeats
 // the cluster's lean skip, exactly as the adapter rebuilds its model.
 //
-// The fake DOM counts every mutation kind (text, text-node data, style, attribute, class,
-// hidden, className, title, structure) from birth; hud-fake-dom has no counting, so it
-// lives here (pattern: test/hud-massline-bind.test.mjs).
+// The shared counting DOM parses the compact hull markup. The helm and band use a smaller stub.
+import { installDom } from './helpers/hud-fake-dom.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -259,11 +258,9 @@ function clusterModel(nudge, overrides = {}) {
   };
 }
 
-test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a real change still lands', (t) => {
-  let now = 1000;
-  t.mock.method(performance, 'now', () => (now += 16));
-  const writes = [];
-  const restore = installCountingDom(writes);
+test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a real change still lands', () => {
+  const { writes, restore } = installDom({ countWrites: true });
+  delete globalThis.requestAnimationFrame;
   let cluster = null;
   try {
     cluster = createFlightCluster({ groups: GROUPS, restSlot: '1' });
@@ -284,12 +281,12 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     assert.equal(numeral.textContent, 'II', `numeral changed: ${JSON.stringify(numeral.textContent)}`);
     assert.equal(findByClass(root, 'orr-ratchet__tooth').filter((n) => n.classList.contains('is-lit')).length, 1,
       '1,000 of the 13,000 tonnes to III light one tooth');
-    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '60|',
-      'energy landed; heat is a bar with no percentage');
+    assert.equal(findByClass(root, 'orr-value').map(n => n.textContent).join('|'), '',
+      'heat is a bar and the spare capacitor dial is gone');
     const keys = findByClass(root, 'orr-cluster__key');
     assert.equal(keys.length, 2, 'both power sockets mounted');
-    const cdPath = keys[1].querySelector('path');
-    assert.match(cdPath.getAttribute('stroke-dasharray') || '', /^0\.5\d* 1$/, 'cooldown wipe painted');
+    const wipe = keys[1].querySelector('.orr-cluster__cdwipe');
+    assert.equal(wipe.style['--cd-rem'], '0.500', 'cooldown wipe painted');
     steady120('cluster+ratchet cruising');
 
     // A real change lands through the same live update path.
@@ -305,10 +302,8 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     assert.ok(writes.length > 0, 'a changed frame writes');
     for (let i = 0; i < 140; i++) changedFrame(i);
     assert.equal(findByClass(root, 'orr-ratchet__numeral')[0].textContent, 'III', 'the class-up seated a new wheel');
-    assert.equal(findByClass(root, 'orr-value').map((n) => n.textContent).join('|'), '30|',
-      'energy followed the change');
-    assert.match(keys[1].querySelector('path').getAttribute('stroke-dasharray') || '', /^0\.25\d* 1$/,
-      'cooldown wipe followed the change');
+    assert.equal(root.querySelectorAll('.orr-visor__meter-fill')[2].style.transform, 'translateX(-10.0%)');
+    assert.equal(wipe.style['--cd-rem'], '0.750', 'cooldown wipe followed the change');
     steady120('cluster+ratchet after change', changedFrame);
 
     const lock = seconds => cluster.update(clusterModel(false, {
@@ -317,7 +312,7 @@ test('flight cluster + Line Ratchet write nothing on steady nudged frames, and a
     lock(0.82);
     const label = findByClass(root, 'orr-label').find(el => el.textContent === 'Overheated');
     assert.ok(label, 'a mixed battery shows its aggregate firing lock');
-    const read = findByClass(root, 'orr-value')[1];
+    const read = findByClass(root, 'orr-value')[0];
     assert.equal(read.textContent, '0.8s', 'the lock counts down; the bar carries the amount');
     lock(0.01);
     assert.equal(read.textContent, '0.1s', 'a live lock never reads zero seconds');

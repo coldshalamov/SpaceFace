@@ -4,6 +4,9 @@ import fs from 'node:fs';
 
 import { FLIGHT_POWER_COPY, readRailModel } from '../src/ui/powerRail.js';
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
+import { installDom } from './helpers/hud-fake-dom.mjs';
+import { MobileGestures } from '../src/systems/mobile/model.js';
+import { mountMobileView } from '../src/systems/mobile/view.js';
 import { fields } from '../src/systems/fields.js';
 import {
   consumePowerCaption,
@@ -11,6 +14,7 @@ import {
   isFirstSwarmRunOnProfile,
   POWER_CAPTION_LIMIT,
   readOrdnanceModel,
+  mountOrreryCluster,
 } from '../src/ui/orrery/hudAdapter.js';
 import { arsenalIcon } from '../src/ui/orrery/arsenalGlyphs.js';
 import { LINE } from '../src/ui/orrery/insignia.js';
@@ -65,7 +69,67 @@ test('HUD-POWER-BAR: six tiles share one plain-word grammar with no forbidden ja
   assert.equal(ord['4'].count, 4, 'Bomb carries numeric stock count for ×4 badge');
 });
 
-test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded Plow live on the tiles', { timeout: 180_000 }, async () => {
+test('the live cluster groups three readings beside the ratchet and marks only the ready Rope at rest', () => {
+  const dom = installDom();
+  const st = baseState();
+  const hud = mountOrreryCluster(dom.hudRoot, st);
+  try {
+    const player = st.entities.get(st.playerId);
+    const current = () => Array.from(hud.host.querySelectorAll('.is-current'), el => el.getAttribute('data-slot'));
+    hud.update(st, player, true, 1 / 60, true, true);
+    assert.deepEqual(current(), ['6'], 'one ready Rope is marked at rest');
+    const group = hud.host.querySelector('.sf-integrity__compact-readouts');
+    for (const selector of ['.sf-integrity__hull-readout', '.sf-integrity__shield-readout', '[data-meter="heat"]']) {
+      assert.equal(group.querySelectorAll(selector).length, 1, selector);
+    }
+    assert.ok(hud.host.querySelector('.orr-ratchet__tooth'));
+    assert.equal(group.querySelectorAll('.orr-visor__meter').length, 3);
+  } finally {
+    hud.dispose();
+    dom.restore();
+  }
+});
+
+test('phone flight binds heat and the active power to the actual touch controls', () => {
+  const dom = installDom();
+  const state = baseState({ input: { promptDevice: 'touch', actions: {} } });
+  const player = state.entities.get(state.playerId);
+  const config = {};
+  Object.assign(window, {
+    innerWidth: 750, innerHeight: 340, requestAnimationFrame, cancelAnimationFrame, performance,
+    MutationObserver: class { observe() {} disconnect() {} },
+  });
+  document.documentElement.dataset.sfMobile = '1';
+  let view, hud;
+  try {
+    view = mountMobileView({ state, model: new MobileGestures(), config: () => config,
+      activate() {}, reset() {}, saveConfig(key, value) { config[key] = value; } });
+    hud = mountOrreryCluster(dom.hudRoot, state);
+    const shove = view.root.querySelector('.mf-power[data-power="shove"]');
+    const update = () => hud.update(state, player, true, 1 / 60, true, true);
+    update();
+    assert.ok(view.root.querySelector('.mf-tether').classList.contains('is-current'));
+    assert.equal(shove.getAttribute('data-readiness'), 'Ready');
+    player.data.weapons[0]._heat = 92;
+    state.fields.cooldowns.repulsor = state.simTime + 2;
+    state.fields.coneActive = true;
+    update();
+    assert.equal(view.root.querySelectorAll('.is-current').length, 1);
+    assert.equal(view.root.querySelector('.is-current').dataset.power, 'rig');
+    assert.equal(shove.getAttribute('data-readiness'), '2s');
+    assert.equal(view.root.querySelector('[data-k="heat"]').getAttribute('aria-valuenow'), '92');
+    hud.dispose();
+    hud = null;
+    assert.equal(view.root.querySelector('[data-k="heat"]'), null);
+    assert.equal(shove.getAttribute('data-readiness'), null);
+  } finally {
+    hud?.dispose();
+    view?.destroy();
+    dom.restore();
+  }
+});
+
+test('a loaded Plow takes the active mark and counts the rocks it actually gathered', { timeout: 180_000 }, async () => {
   const bindings = { pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'], rig: ['Digit5'], tether: ['KeyF'] };
 
   // Loaded Plow: the tile must count the rocks the REAL Plow is holding. Switch the Plow on
@@ -76,8 +140,10 @@ test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded 
     systems: ['actions', 'flightV3', 'collisionConsequences', fields, 'physics'],
     hulls: [{ hullId: 'ship_kestrel', pos: { x: 0, z: 0 }, isPlayer: true }],
   });
+  let dom, hud;
   try {
     const st = host.state;
+    const player = st.entities.get(st.playerId);
     let s = 4242;
     const rnd = () => { s = (s * 1103515245 + 12345) >>> 0; return s / 4294967296; };
     for (let i = 0; i < 40; i++) {
@@ -92,10 +158,25 @@ test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded 
     assert.equal(loaded['5'].label, 'Launch', 'Loaded Plow reads Launch');
     assert.equal(loaded['5'].plowCount, plowHeld, 'Loaded Plow carries the rocks the sim is holding');
     assert.equal(loaded['5'].running, true, 'Active Plow carries active ring');
+    dom = installDom();
+    hud = mountOrreryCluster(dom.hudRoot, st);
+    const current = () => Array.from(hud.host.querySelectorAll('.is-current'), el => el.getAttribute('data-slot'));
+    hud.updateSlow(st, player);
+    hud.update(st, player, false, 1 / 60, true, true);
+    assert.deepEqual(current(), ['5']);
+    const plow = hud.host.querySelector('[data-slot="5"]');
+    assert.equal(plow.getAttribute('aria-pressed'), 'true');
+    assert.equal(plow.querySelector('.orr-cluster__keyword').textContent, 'Launch');
+    assert.match(plow.querySelector('.orr-cluster__count').textContent, new RegExp(String(plowHeld)));
   } finally {
+    hud?.dispose();
+    dom?.restore();
     host.dispose();
   }
+});
 
+test('a held Line wins over simultaneous effects until release and cooldown expires in place', () => {
+  const bindings = { pull: ['Digit1'], shove: ['Digit2'], pin: ['Digit3'], bomb: ['Digit4'], rig: ['Digit5'], tether: ['KeyF'] };
   const state = baseState({
     simTime: 100,
     fields: {
@@ -107,7 +188,7 @@ test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded 
       cargo: { items: { cmdty_impulse_charge: 4 } },
       massSeed: { cooldownUntil: 0 },
       armedChargeCount: 1,
-      tether: { active: true, targetId: 9 },
+      tether: { active: true, targetId: 9, load: .94 },
     },
   });
   const ord = readOrdnanceModel(state, createCooldownTracker(), bindings);
@@ -119,6 +200,32 @@ test('HUD-POWER-BAR: cooldown seconds, armed Detonate, active rings, and loaded 
   assert.equal(ord['4'].detonate, true, 'Armed charge sets pulsing detonate state');
   assert.equal(ord['4'].count, 4, 'Armed charge keeps stock count visible');
   assert.equal(ord['6'].running, true, 'Active Line carries active ring');
+
+  const deck = installDom();
+  const mounted = mountOrreryCluster(deck.hudRoot, state);
+  try {
+    const player = state.entities.get(state.playerId);
+    state.input = { promptDevice: 'kbm', actions: { massline: { held: true } } };
+    mounted.update(state, player, true, 1 / 60, true, true);
+    const root = mounted.host;
+    const shove = root.querySelector('[data-slot="2"]');
+    assert.equal(shove.querySelector('.orr-cluster__cdnum').textContent, '5s');
+    assert.equal(root.querySelector('.orr-cluster__weight').textContent, 'Strain');
+    assert.equal(root.querySelectorAll('.is-current').length, 1);
+    assert.equal(root.querySelector('.is-current').getAttribute('data-slot'), '6');
+    assert.match(root.querySelector('.is-current').getAttribute('aria-label'), /^Held/);
+    state.input.actions.massline.held = false;
+    mounted.update(state, player, false, 1 / 60, true, true);
+    assert.equal(root.querySelector('.is-current').getAttribute('data-slot'), '4', 'detonate takes priority on release');
+    state.simTime += 5;
+    mounted.updateSlow(state, player);
+    mounted.update(state, player, false, 1 / 60, true, true);
+    assert.equal(shove.querySelector('.orr-cluster__cdnum').textContent, '');
+    assert.ok(shove.classList.contains('is-ready'));
+  } finally {
+    mounted.dispose();
+    deck.restore();
+  }
 });
 
 test('HUD-POWER-BAR: planetary scoop never claims the independent Plow socket', () => {

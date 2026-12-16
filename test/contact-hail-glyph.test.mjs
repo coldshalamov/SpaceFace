@@ -1,7 +1,7 @@
 // fh2-content-first-hour-friendly-contact-glyph: a LOCKED hailable contact wears the blue
 // friendly sigil with the broadcast glyph inside it; a locked contact nobody answers, and any
 // hostile contact, wear no glyph. The hail hold in the camera balances ship and contact while
-// the hail is live, and the flight chart carries one legend line naming the sigil colours.
+// the hail is live, and the lock colours stay available off the flight chart.
 // Proof goes through the live producers (resolveSelectionSigil -> contactHailAvailability,
 // createTargetReticle -> SelectionSigil, stepCameraFraming, createChartMinimap paint), never
 // through hand-set fields alone.
@@ -200,7 +200,7 @@ test('the legend names the three sigil colours and leaves the eight job hues alo
   }
 });
 
-test('painting the flight chart writes the one-line legend (and still paints)', () => {
+test('the flight chart leaves its contact field free of the permanent legend', () => {
   const noop = () => {};
   const texts = [];
   const fakeCtx = () => ({
@@ -236,7 +236,7 @@ test('painting the flight chart writes the one-line legend (and still paints)', 
     sectorId: 'sector_helios_prime', asteroidVersion: 1, isSwarm: false, expanded: false,
   });
   for (const label of ['HOSTILE', 'FRIENDLY', 'CARGO']) {
-    assert.ok(texts.includes(label), `legend writes ${label} on the static layer`);
+    assert.ok(!texts.includes(label), `${label} belongs in the Survey tip`);
   }
   mm.dispose();
 });

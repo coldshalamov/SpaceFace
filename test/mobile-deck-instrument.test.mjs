@@ -281,12 +281,10 @@ function mobileRule(suffix, sourceRules = authoredRules, condition = 'max-width:
 const value = (rule, property) => rule?.declarations[property] || '';
 const px = (input) => Number(input.match(/-?\d+(?:\.\d+)?px/)?.[0].replace('px', ''));
 const dock = mobileRule('#hud .sf-rightdock');
-const railBase = mobileRule('#race-tape[data-compact="true"]');
-const compactFace = mobileRule('#hud .sf-radar-wrap:not(.sf-radar-wrap--expanded) .sf-radar');
+const radarSize = px(value(mobileRule('#hud'), '--sf-radar-size'));
+const compactFace = mobileRule('#hud .sf-radar-wrap--chart .sf-radar');
 const objective = mobileRule('#hud > .sf-leftcontext');
-const expandedFace = mobileRule('#hud .sf-radar-wrap--expanded .sf-radar canvas');
-const landscapeDock = mobileRule('#hud .sf-rightdock', authoredRules, 'max-height:500px');
-const landscapeRail = mobileRule('#race-tape[data-compact="true"]', authoredRules, 'max-height:500px');
+const portraitDock = mobileRule('#hud .sf-rightdock', authoredRules, 'orientation:portrait');
 const portraitReceipt = mobileRule('body #hud #toasts', authoredRules);
 const sectorLaw = mobileRule('#ui-root > #sf-sector-law', authoredRules, null);
 const powers = mobileRule('#sf-touch-overlay .mf-edge', authoredRules, 'orientation:portrait');
@@ -295,18 +293,18 @@ const powersWord = mobileRule('#sf-touch-overlay .mf-edge-word', authoredRules, 
 test('the authored mobile flight stylesheet parses and is composed into HUD CSS', async () => {
   await esbuild.transform(css, { loader: 'css' });
   assert.ok(HUD_CSS.includes(css), 'the runtime stylesheet uses the exact mobile flight owner output');
-  for (const [name, rule] of Object.entries({ dock, compactFace, objective, expandedFace, landscapeDock, landscapeRail, portraitReceipt, powers, powersWord, sectorLaw })) {
+  for (const [name, rule] of Object.entries({ dock, compactFace, objective, portraitDock, portraitReceipt, powers, powersWord, sectorLaw })) {
     assert.ok(rule, `${name} has a rule active for its mobile flight condition`);
   }
-  assert.equal(px(value(compactFace, 'width')), 96, 'the compact phone radar uses the current 96px instrument face');
-  assert.equal(px(value(expandedFace, 'width')), 290, 'expanded radar retains its full tactical face');
+  assert.equal(radarSize, 96, 'the compact phone radar uses the current 96px instrument face');
+  assert.equal(value(compactFace, 'height'), 'var(--sf-radar-size)!important');
   assert.equal(px(value(powers, 'min-height')), 44, 'Powers keeps a thumb-sized target');
   assert.equal(value(powersWord, 'writing-mode'), 'horizontal-tb', 'Powers label stays readable horizontally');
 });
 
 test('portrait objective and receipt lanes clear the compact radar dock at supported widths', () => {
-  const dockWidth = px(value(dock, 'width'));
-  const dockRight = px(value(dock, 'right'));
+  const dockWidth = radarSize;
+  const dockRight = px(value(portraitDock, 'right'));
   const objectiveInset = px(value(objective, 'left'));
   const laneMax = Number(value(objective, 'width').match(/min\((\d+)px/)?.[1]);
   const laneReserve = Number(value(objective, 'width').match(/100vw - (\d+)px/)?.[1]);
@@ -321,34 +319,22 @@ test('portrait objective and receipt lanes clear the compact radar dock at suppo
     const laneRight = objectiveInset + safeLeft + laneWidth;
     const radarLeft = width - dockRight - safeRight - dockWidth;
     assert.ok(laneWidth >= 100, `${width}px objective retains a readable wrapping column`);
-    assert.ok(radarLeft - laneRight >= 8, `${width}px information lane clears the 120px radar dock`);
+    assert.ok(radarLeft - laneRight >= 8, `${width}px information lane clears the radar dock`);
     assert.ok(laneWidth >= 128, `${width}px receipts retain a wrapping text lane (got ${laneWidth})`);
   }
   assert.match(value(portraitReceipt, 'top'), /208px/);
   assert.doesNotMatch(value(portraitReceipt, 'overflow-y'), /hidden/);
 });
-test('landscape camera and Circuits rail remains visible between status and Pause', () => {
-  const dockWidth = px(value(dock, 'width'));
-  const dockRight = px(value(landscapeDock, 'right'));
-  const dockTop = px(value(landscapeDock, 'top'));
-  const railTop = px(value(landscapeRail, 'top'));
-  const railOffset = px(value(landscapeRail, 'left'));
-  const railWidth = px(value(railBase, 'width'));
-  for (const [width, height, safeLeft, safeRight] of [[844,390,0,0],[667,375,0,0],[568,320,0,0],[844,390,44,44]]) {
-    const dockLeft = width - dockRight - safeRight - dockWidth;
-    const left = dockLeft + railOffset - width + safeLeft + safeRight;
-    const right = left + railWidth;
-    const top = dockTop + railTop;
-    const statusRight = 14 + safeLeft + 150;
-    const pauseLeft = width - 12 - safeRight - 52;
-    assert.ok(left >= statusRight + 4, `${width}px rail clears status`);
-    assert.ok(right <= pauseLeft - 12, `${width}px rail clears Pause`);
-    assert.ok(left >= 0 && top >= 0 && top + 44 <= height, `${width}x${height} rail stays inside the viewport with 44px controls`);
-  }
+test('the landscape radar seat belongs to the deck sheet alone', () => {
+  // The deck puts the phone radar bottom-right; a second landscape anchor here only fought it.
+  assert.match(MOBILE_CSS, /body #hud#hud \.sf-rightdock \{\s*top:auto!important; bottom:calc\(12px/);
+  const reseats = authoredRules.filter((rule) => rule.selectors.some((selector) => selector.endsWith('#hud .sf-rightdock'))
+    && rule.media.some((media) => media.includes('landscape')));
+  assert.deepEqual(reseats, []);
 });
 
 test('mobile dock and compact controls keep their authored flow and touch target sizing', () => {
-  assert.equal(px(value(dock, 'width')), 120, 'the phone dock follows the current 120px radar wrapper');
+  assert.equal(value(dock, 'width'), 'var(--sf-radar-size)!important', 'the phone dock is exactly the radar wide');
   assert.equal(value(dock, 'align-items'), 'flex-end');
   assert.equal(value(dock, 'overflow'), 'visible!important');
   assert.equal(value(sectorLaw, 'position'), 'fixed !important');

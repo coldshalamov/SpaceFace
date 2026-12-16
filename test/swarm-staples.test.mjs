@@ -200,6 +200,9 @@ test('legacy perk records cannot paint chips over the flight instruments', () =>
   const dom = fakeDom();
   dom.createElementNS = (_ns, tag) => dom._make(tag);
   dom.documentElement = dom._make('html');
+  // The cluster seats its bars inside the ship-condition markup, which this stub DOM does not parse.
+  const createElement = dom.createElement.bind(dom);
+  dom.createElement = (tag) => Object.assign(createElement(tag), { querySelector: () => dom._make('div') });
   const prevDoc = globalThis.document;
   globalThis.document = dom;
   try {

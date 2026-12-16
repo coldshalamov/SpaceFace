@@ -12,12 +12,12 @@ test('the threat tell words read a HUD text tier, not a private size', () => {
   assert.match(VISOR_HUD_CSS, /#hud \.sf-tell \{[^}]*font-size:var\(--sf-hud-fs-small\)/);
 });
 
-test('the minimap objective readout reads a HUD text tier on phone, and is spoken-only on the desktop glass', () => {
-  // Desktop: the flight minimap keeps the objective key as a screen-reader line, never painted
-  // text (the round radar's orrery plate that printed it is gone), so it carries no visible size.
+test('the minimap objective readout is spoken-only on every glass', () => {
+  // The flight minimap keeps the objective key as a screen-reader line, never painted text (the
+  // round radar's orrery plate that printed it is gone), so it carries no visible size.
   assert.match(VISOR_HUD_CSS, /\.sf-radar-wrap--chart \.sf-radar-objective-key \{\s*clip-path:inset\(50%\)/);
   const phone = read('src/ui/orrery/mobileFlightLayouts.js');
-  assert.match(phone, /\.sf-radar-objective-key \{[^}]*font-size:var\(--sf-hud-fs-small, 14px\)!important/);
+  assert.doesNotMatch(phone, /\.sf-radar-objective-key/, 'the phone sheet never paints it back');
 });
 
 test('the window fit scale cannot push a tier below the floor: the sized HUD re-issues every tier divided by the scale', () => {

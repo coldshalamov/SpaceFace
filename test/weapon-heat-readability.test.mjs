@@ -79,7 +79,11 @@ test('OVH-08b: resolveDryFireReadiness clacks during per-gun _lockUntil', () => 
 
 test('OVH-08b: flightCluster amber threshold is 0.6 and hud.js names per-gun lock alerts', () => {
   const clusterSrc = readFileSync(new URL('../src/ui/orrery/flightCluster.js', import.meta.url), 'utf8');
-  assert.match(clusterSrc, /heatF >= HEAT_HOT_FRAC \? 'hand' : 'hi'/);
+  const readoutSrc = readFileSync(new URL('../src/ui/orrery/visorInstruments.js', import.meta.url), 'utf8');
+  // The visor heat bar turns hot, and the cluster starts naming the gun, on the one amber band.
+  assert.match(readoutSrc, /hot = locked \|\| fraction >= HEAT_AMBER_BAND/);
+  assert.match(clusterSrc, /HEAT_AMBER_BAND as HEAT_HOT_FRAC/);
+  assert.match(clusterSrc, /heatLocked \|\| heatF < HEAT_HOT_FRAC/);
   assert.doesNotMatch(clusterSrc, /heatF > 0\.75/);
 
   const hudSrc = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
