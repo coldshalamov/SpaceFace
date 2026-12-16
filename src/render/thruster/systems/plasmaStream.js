@@ -395,11 +395,12 @@ export class PlasmaStreamSystem {
     // The cold gate below still runs reset() once when first going dark; subsequent quiet
     // ticks were re-zeroing throats/trails/env every frame with no picture effect.
     const commanded = Math.max(throttle, drive, boost) > 0.001;
-    if (!commanded && !this._active && !this.sampler.hasLive && !this.group.visible) {
+    const speed = Math.max(0, driveInfo && driveInfo.speed || 0);
+    const drifting = !commanded && speed > 1 && !!sockets?.length && !owner?.flags?.docked;
+    if (!commanded && !drifting && !this._active && !this.sampler.hasLive && !this.group.visible) {
       return { live: 0, pathPoints: 0, continuous: true };
     }
     const frameDt = Number.isFinite(dt) ? Math.max(0, Math.min(0.1, dt)) : 0;
-    const speed = Math.max(0, driveInfo && driveInfo.speed || 0);
     // A coast keeps heat in the bell without treating velocity as thrust.
     // Retros and a parked hull still cut the main drive.
     const coasting = !commanded && speed > 4 && !driveInfo?.retroOnly && !(driveInfo?.reverse > 0.05);
@@ -458,6 +459,11 @@ export class PlasmaStreamSystem {
         }
         rim.uEdgeColor.value.copy(jet.uMidColor.value);
         throat.uColor.value.copy(jet.uMidColor.value);
+        for (const trail of this._trails) {
+          const ink = trail.material.uniforms;
+          ink.uMidColor.value.copy(jet.uMidColor.value);
+          ink.uEdgeColor.value.copy(jet.uMidColor.value).lerp(this._driveEdge, 0.55);
+        }
       }
       const load = sustainedDriveLoad(activeDrive, boostSm, ignition);
       // Preserve the hot throat under load. The fitted drive tints the
@@ -520,7 +526,7 @@ export class PlasmaStreamSystem {
     // Nothing commanded, nothing left over: go fully cold. This tests the raw COMMAND, not the smoothed
     // envelope, because `reset()` zeroes the envelope — gating on the envelope meant a drive spooling up
     // from cold got reset every frame before it could cross the firing threshold, and never lit at all.
-    if (!commanded && !emitting && !this.sampler.hasLive && this._trailLiveCount() < 2
+    if (!commanded && !drifting && !emitting && !this.sampler.hasLive && this._trailLiveCount() < 2
       && !this._slug.live && !throatLive) {
       this.reset();
       return { live: 0, pathPoints: 0, continuous: true };
@@ -600,6 +606,8 @@ export class PlasmaStreamSystem {
     // produce soft shoulders and so always read as smoke (VFX standard, bans B3 and B12).
     resolvePlumeShape(this._env, this._ribbonBase, this._ribbonShape);
     this._ribbonShape.emitting = emitting;
+    this._ribbonShape.drifting = drifting;
+    this._ribbonShape.stopped = !commanded && !drifting;
     // Reduced flash damps the hot-fold radiance of the ribbon sheets (and the recorded wake that
     // consumes the same shape). Silhouette, length, flow and opacity are untouched: the standard
     // forbids using alpha as a throttle channel.
@@ -624,8 +632,8 @@ export class PlasmaStreamSystem {
     pShape.boost = rShape.boost;
     pShape.dash = rShape.dash;
     pShape.jetLength = Math.max(jetLen, 1e-3);
-    pShape.throatRadius = rShape.throatRadius * this._filamentScale;
-    pShape.spread = rShape.spread * this._filamentScale;
+    pShape.throatRadius = rShape.throatRadius * this._filamentScale * 1.18;
+    pShape.spread = rShape.spread * this._filamentScale * 1.26;
     pShape.radiance = slug.radiance * flareMul * dying.dim;
     pShape.opacity = rShape.opacity;
     // The shock-cell diamonds are standing waves AT THE LIP; a detached slug has left the lip.
@@ -651,43 +659,6 @@ export class PlasmaStreamSystem {
     const rankReach = (trailScale - 1) / 1.5;
     this._ribbonShape.maxVisibleSpanWU = hullLength * (3.9 + 2.1 * boostSm + rankReach);
 
-    // EXHAUST LAG. Every drawn frame rebuilds the spine from the current bell pose plus the
-    // recorded heading history, so the root stays exactly on the bell even while the demand
-    // decays. Memory reach scales with the physical jet (a stubbier throttle jet is stiffer —
-    // less gas in flight to remember) and is capped by the recipe.
-    const lagCfg = jetCfg.lag || {};
-    const refSpeed = lagCfg.exhaustRefSpeedWU || 20;
-    const tipAge = Math.max(
-      lagCfg.minTipAgeS != null ? lagCfg.minTipAgeS : 0.12,
-      Math.min(lagCfg.maxMemoryS != null ? lagCfg.maxMemoryS : 0.85, slug.head / refSpeed),
-    );
-    this._lagTipAgeS = tipAge;
-    this._lagTipBend = this._lag.buildCenterline({
-      out: this._centerData,
-      count: this._centerCount,
-      x: nx, y: ny, z: nz,
-      aftY: ey,
-      heading: Math.atan2(ez, ex),
-      nowS: this._time,
-      tipAgeS: tipAge,
-      jetLength: jetLen,
-      rootOffset: slug.rootOffset,
-      maxBendRad: lagCfg.maxBendRad != null ? lagCfg.maxBendRad : 1.4,
-    });
-    this._ribbonShape.shock = this._shock;
-    this._ribbonShape.clump = this._clump;
-    pShape.centerData = this._centerData;
-    pShape.centerCount = this._centerCount;
-    pShape.shock = this._shock;
-    pShape.clump = this._clump;
-
-    // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
-    // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
-    this._ribbons.setCamera(this._camObj);
-    this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
-
-    // Leftover thruster light, one ghost per live bell, on the flown line only. Never advects along
-    // the exhaust, so it cannot put a vertex anywhere that bell has not been.
     let trailLive = 0;
     for (let ti = 0; ti < this._trails.length; ti++) {
       const trail = this._trails[ti];
@@ -710,7 +681,52 @@ export class PlasmaStreamSystem {
       forge.setCamera(this._camObj);
       forge.update(nz, null, this._ribbonShape, ti);
     }
-    this._active = emitting || trailLive >= 2 || slug.live || throatLive;
+    const lagCfg = jetCfg.lag || {};
+    const refSpeed = lagCfg.exhaustRefSpeedWU || 20;
+    const tipAge = Math.max(
+      lagCfg.minTipAgeS != null ? lagCfg.minTipAgeS : 0.12,
+      Math.min(lagCfg.maxMemoryS != null ? lagCfg.maxMemoryS : 0.85, slug.head / refSpeed),
+    );
+    this._lagTipAgeS = tipAge;
+    // Share one fixed-size station array across the fitted bells. At rest
+    // there is no flown tangent, so use the nozzle's own heading history.
+    const perBell = trailLive >= 2;
+    pShape.perBellSpine = perBell;
+    pShape.centerCount = perBell ? Math.floor(this._centerCount / nSock) : this._centerCount;
+    if (perBell) {
+      this._lagTipBend = 0;
+      if (slug.live) {
+        for (let i = 0; i < nSock; i++) {
+          this._trails[i].writeSpine(this._centerData, i * pShape.centerCount, pShape.centerCount,
+            this._trailNozzles[i], slug.rootOffset, jetLen);
+        }
+      }
+    } else {
+      this._lagTipBend = this._lag.buildCenterline({
+        out: this._centerData,
+        count: this._centerCount,
+        x: nx, y: ny, z: nz,
+        aftY: ey,
+        heading: Math.atan2(ez, ex),
+        nowS: this._time,
+        tipAgeS: tipAge,
+        jetLength: jetLen,
+        rootOffset: slug.rootOffset,
+        maxBendRad: lagCfg.maxBendRad != null ? lagCfg.maxBendRad : 1.4,
+      });
+    }
+    this._ribbonShape.shock = this._shock;
+    this._ribbonShape.clump = this._clump;
+    pShape.centerData = this._centerData;
+    pShape.shock = this._shock;
+    pShape.clump = this._clump;
+
+    // The jet, standing off the bell. Short by construction. Reduced motion slows the sheet's own
+    // flow clock (the same 0.12 rate the retro jets use); throttle response and length stay live.
+    this._ribbons.setCamera(this._camObj);
+    this._ribbons.update(frameDt * motionScroll, nozzle, pShape, this._trailNozzles, nSock);
+
+    this._active = emitting || drifting || trailLive >= 2 || slug.live || throatLive;
 
     // Sustained event-light source: the lit bell itself, refreshed every live frame so vfx can
     // keep the player's hull light on the exact nozzle the jet is leaving. (The family-plume
@@ -839,6 +855,14 @@ export class PlasmaStreamSystem {
     }
   }
 
+  _flownTipBend() {
+    const p = this._centerData;
+    const k = (this._plumeShape.centerCount - 1) * 4;
+    const ax = p[4] - p[0], az = p[6] - p[2];
+    const bx = p[k] - p[k - 4], bz = p[k + 2] - p[k - 2];
+    return Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+  }
+
   inspect() {
     return {
       live: this._active ? this._pointCount : 0,
@@ -859,7 +883,8 @@ export class PlasmaStreamSystem {
       lag: {
         stations: this._centerCount,
         tipAgeS: this._lagTipAgeS,
-        tipBendRad: this._lagTipBend,
+        tipBendRad: this._plumeShape.perBellSpine && this._slug.live
+          ? this._flownTipBend() : this._lagTipBend,
         history: this._lag ? this._lag.inspect() : null,
       },
       construction: 'swept-ribbon-sheets',

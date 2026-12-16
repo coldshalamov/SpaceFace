@@ -13048,6 +13048,10 @@ export const vfx = {
   // plus the owners that have their own out-of-table motion (Ceres/Latch batches, tapering jets,
   // live impulses). The wake registry holds the entry awake while this is true.
   _energyWakeActive() {
+    // A drifting player still draws a fine line even with every actuator idle.
+    const pilot = this.state.entities?.get(this.state.playerId);
+    if (pilot?.alive && !pilot.flags?.docked && pilot.vel
+      && pilot.vel.x * pilot.vel.x + pilot.vel.z * pilot.vel.z > 1) return true;
     const table = this._presentedSockets;
     if (table && table.anyThrusting) {
       // A hull whose only activity is Ceres workfleet propulsion is excluded from generic energy.

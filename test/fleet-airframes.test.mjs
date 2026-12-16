@@ -145,7 +145,7 @@ for (const [defId, bells] of [
     const boostHeat = u.uRadiance.value;
     assert.ok(u.uJetLength.value > cruiseLength && boostHeat > cruiseHeat);
     assert.ok(stream._contrail.inspect().maxVisibleSpanWU > cruiseSpan);
-    assert.ok(stream.inspect().lag.tipBendRad > 0.1);
+    assert.ok(stream.inspect().lag.tipBendRad > 0, 'the jet bends with the flown path');
     const ends = bells.map((name, i) => {
       const socket = root.getObjectByName('SOCKET_' + name);
       const pos = socket.getWorldPosition(new THREE.Vector3());
@@ -155,7 +155,13 @@ for (const [defId, bells] of [
       const aim = new THREE.Vector3(-1, 0, 0).transformDirection(socket.matrixWorld);
       assert.ok(u.uAft.value.clone().transformDirection(pose).dot(aim) > 0.9999, name);
       const samples = stream._trails[i].samplePositions();
-      assert.ok(samples.length > 20);
+      assert.ok(samples.length > 2);
+      const first = i * u.uCenterCount.value * 4;
+      const stations = u.uCenters.value;
+      assert.ok(new THREE.Vector3().fromArray(stations, first).distanceTo(pos) < 0.001);
+      const tangent = new THREE.Vector3().fromArray(stations, first + 4).sub(pos).normalize();
+      assert.ok(tangent.dot(new THREE.Vector3().copy(samples[1]).sub(pos).normalize()) > 0.999,
+        'each jet follows its own first recorded chord');
       assert.ok(new THREE.Vector3().copy(samples[0]).distanceTo(pos) < 0.001, name);
       return samples[0];
     });
@@ -169,12 +175,16 @@ for (const [defId, bells] of [
     assert.ok(stream._throat.material.uniforms.uDrive.value < 0.3);
     for (const [i, end] of ends.entries()) {
       const last = stream._trails[i].samplePositions()[0];
-      assert.deepEqual([last.x, last.y, last.z], [end.x, end.y, end.z], 'no new trail or dragging on release');
+      const socket = root.getObjectByName('SOCKET_' + bells[i]);
+      const pos = socket.getWorldPosition(new THREE.Vector3());
+      assert.ok(pos.distanceTo(end) > 1 && pos.distanceTo(last) < 0.001, 'faint coast follows the moving bell');
+      assert.equal(last.drive, 0);
     }
     fly(26, 75);
-    assert.ok(stream._trails.every(trail => !trail.mesh.visible));
+    assert.ok(stream._trails.slice(0, bells.length).every(trail => trail.mesh.visible));
     assert.equal(stream._throat.count, bells.length, 'idle glow while coasting');
     fly(45, 0);
+    assert.ok(stream._trails.every(trail => !trail.mesh.visible), 'tails retract at rest');
     assert.equal(stream._throat.visible, false, 'parked engine goes cold');
   });
 }

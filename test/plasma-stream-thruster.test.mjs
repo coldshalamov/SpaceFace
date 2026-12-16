@@ -596,3 +596,45 @@ test('the lit bell owes its hull light to the plasma stream, not to a dead fleet
   assert.equal(stream.eventLightSource(), null, 'reset kills the light');
   stream.dispose();
 });
+
+test('each hot jet follows its own flown arc, coasts faintly and retracts along that arc', t => {
+  const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
+  stream.attach(new THREE.Scene());
+  t.after(() => stream.dispose());
+  const owner = { id: 'twin', radius: 9 };
+  const bells = [18, 24].map(() => ({ x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0 }));
+  let angle = 0;
+  function fly(step, drive, profile = 'engine_ion_small') {
+    angle += step;
+    bells.forEach((bell, i) => {
+      const r = 18 + 6 * i;
+      bell.x = r * Math.cos(angle);
+      bell.z = r * Math.sin(angle);
+    });
+    stream.update(1 / 60, bells, drive, {}, owner, angle, profile);
+  }
+  for (let i = 0; i < 90; i++) fly(0.14, THRUST);
+  const u = stream._ribbons.material.uniforms;
+  const count = u.uCenterCount.value;
+  assert.equal(u.uUseLag.value, 2);
+  for (let i = 0; i < 2; i++) {
+    const info = stream._trails[i].inspect();
+    assert.ok(info.pathLengthWU <= info.maxVisibleSpanWU + 3.5, 'no old loop beyond the boundary row');
+    for (let j = 0; j < count; j++) {
+      const k = (i * count + j) * 4;
+      const radius = Math.hypot(u.uCenters.value[k], u.uCenters.value[k + 2]);
+      assert.ok(close(radius, 18 + i * 6, 0.08), 'jet stations follow the nozzle turn despite fixed hull aim');
+    }
+  }
+  const trail = stream._contrail;
+  const initial = trail.liveSampleCount();
+  for (let i = 0; i < 10; i++) fly(0, COLD);
+  assert.ok(trail.liveSampleCount() < initial && trail.liveSampleCount() > 1);
+  for (let i = 0; i < 16; i++) fly(0, COLD);
+  assert.equal(trail.mesh.visible, false);
+  for (let i = 0; i < 70; i++) fly(0.02, { ...COLD, speed: 22 }, 'engine_industrial');
+  assert.equal(stream._ribbons.mesh.visible, false);
+  assert.ok(trail.mesh.visible && trail.samplePositions().every(p => p.drive === 0));
+  const tint = trail.material.uniforms.uMidColor.value;
+  assert.ok(tint.r > tint.b && tint.equals(stream._trails[1].material.uniforms.uMidColor.value));
+});

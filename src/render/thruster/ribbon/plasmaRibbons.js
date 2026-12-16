@@ -170,6 +170,14 @@ const RIBBON_VERT = /* glsl */`
     float s = clamp(station, 0.0, uCenterCount - 1.0);
     float i0 = floor(s);
     float i1 = min(i0 + 1.0, uCenterCount - 1.0);
+    #ifdef USE_INSTANCING
+      // A packed player spine is already in world space for each bell.
+      if (uUseLag > 1.5) {
+        float first = float(gl_InstanceID) * uCenterCount;
+        i0 += first;
+        i1 += first;
+      }
+    #endif
     vec3 a = uCenters[int(i0)].xyz;
     vec3 b = uCenters[int(i1)].xyz;
     return mix(a, b, s - i0);
@@ -344,8 +352,10 @@ const RIBBON_VERT = /* glsl */`
     #ifdef USE_INSTANCING
       // All bells share the hull's turn history. Apply each fitted bell's
       // position and relative aim about the mouth, including its pitch.
-      world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
-      vNormal = mat3(instanceMatrix) * vNormal;
+      if (uUseLag < 1.5) {
+        world = (instanceMatrix * vec4(world - uNozzlePos, 1.0)).xyz;
+        vNormal = mat3(instanceMatrix) * vNormal;
+      }
     #endif
     vWorldPos = world;
 
@@ -683,7 +693,7 @@ export class PlasmaRibbonPlume {
     if (env.centerData && env.centerCount >= 2) {
       u.uCenters.value = env.centerData;
       u.uCenterCount.value = env.centerCount;
-      u.uUseLag.value = 1;
+      u.uUseLag.value = env.perBellSpine ? 2 : 1;
     } else {
       u.uUseLag.value = 0;
     }

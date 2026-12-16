@@ -1,20 +1,9 @@
 /**
  * The drive CONTRAIL — an immutable world-space history of the thruster base.
  *
- * THIS IS A RECORDER, NOT A ROPE
- * ------------------------------
- * Each sample is a fact: while the drive was emitting, the nozzle occupied one exact world-space
- * position at one exact time. After that sample is written, its position and birth state never
- * change. The ship may slow, stop, turn, coast, teleport, or cut thrust; none of those events can
- * pull, advect, re-anchor, reel, stretch, or otherwise rewrite the recorded fact.
- *
- * The only clock that can remove a sample is its own age. Visual intensity and temperature may cool
- * monotonically with that age, but there is no pulse clock, travelling band, current-drive coupling,
- * distance cap, live-head override, or tail cursor. When thrust stops, the burn remains where it was
- * laid down and fades there.
- *
- * The live plume (`plasmaRibbons.js`) is a different object. It is nozzle-local and animated because
- * it represents gas currently leaving the engine. This object represents light already left behind.
+ * The nozzle records world positions during a burn and a faint coast. The hot
+ * ribbons sample the same line. A distance budget trims the oldest end along
+ * the curve, so stopping draws the tail inward without moving surviving points.
  */
 import * as THREE from 'three';
 // E5 — the jet/history appearance boundary. The engine-jet lane owns driveEnvelope.js and landed
@@ -151,6 +140,7 @@ const TRAIL_VERT = /* glsl */`
   uniform float uSampleCount;
   uniform float uStrandCount;
   uniform float uLive;
+  uniform float uTailRow;
   uniform float uTrailSeconds;
   // Ring head. Recorded facts never move between slots; only this cursor moves, so inserting the
   // newest fact is one slot write instead of shuffling the whole retained window down by one.
@@ -373,11 +363,16 @@ const TRAIL_VERT = /* glsl */`
     // sheet close over a few rows instead of exposing a full-width cross-section there. This caps
     // the retained surface only: its recorded centres, birth state and time-based retirement stay
     // untouched, and the sheet seed gives the outer filaments slightly different exit lengths.
-    float runout = smoothstep(0.0, 5.0 + sheetSeed * 2.0, max(uLive - 1.0 - aSample, 0.0));
+    float runout = smoothstep(0.0, min(0.24 * uTailRow, 8.0) + 0.5 + sheetSeed,
+      max(uTailRow - aSample, 0.0));
     // Cool the sheath into the two central filaments. Close the outer
     // sheets geometrically too, so the long tail costs little fill and
     // the pixel-width floor cannot keep six transparent sheets open.
-    float sheath = 1.0 - smoothstep(0.055, 0.42, age);
+    float burn = smoothstep(0.0, 0.18, drive);
+    float sheath = burn * (1.0 - smoothstep(0.09, 0.38, age));
+    radius *= 1.0 + 0.55 * sheath * (1.0 - isCore) * (1.0 - seam);
+    radius = min(radius, bendReach);
+    halfWidth *= 1.0 + 0.32 * sheath * (1.0 - isCore);
     float coverage = mix(sheath, 1.0, isCore);
     float edgeCoverage = segmentEdge * runout * coverage;
     radius *= edgeCoverage;
@@ -411,7 +406,7 @@ const TRAIL_VERT = /* glsl */`
     vec3 world = center + offset;
 
     vAge = age;
-    vLife = age;
+    vLife = max(age, aSample / max(uTailRow, 1.0));
     vSide = aSide;
     vDrive = drive;
     vBoost = boost;
@@ -446,12 +441,6 @@ const TRAIL_FRAG = /* glsl */`
   uniform float uSeamFoldCount;
   uniform float uSeamPhase;
 
-  // CX-086 trail length discipline: when > 0, fades recorded wake smoothly to zero beyond
-  // uMaxSpanWU from the newest recorded sample (sample 0, immutable on cutoff), capping the
-  // visible boost trail to <= 1.5x hull length so the ship stays the clearest thing on screen.
-  uniform float uMaxSpanWU;
-  uniform vec3  uHeadPos;
-
   varying float vAge;
   varying float vLife;
   varying float vSide;
@@ -482,18 +471,12 @@ const TRAIL_FRAG = /* glsl */`
     fold = mix(fold, seamFold, vSeam * 0.8);
     float across = (1.0 - smoothstep(0.68, 1.0, abs(vSide))) * (0.48 + 0.95 * fold * fold);
 
-    // TIME IS THE ONLY TERMINATOR. This is monotonic in sample age and contains no spatial length,
-    // current drive, speed, pulse phase, or current-nozzle term.
-    // Life weights both alpha and radiance. Keep a fine line readable
-    // through a turn after the surrounding plasma has dissipated.
-    float life = pow(max(1.0 - vLife, 0.0), mix(1.35, 0.65, vCore));
+    // Hold the fine afterimage, then lose it quickly at the advancing tail.
+    float life = mix(1.0 - vAge, 1.0 - smoothstep(0.68, 1.0, vAge), vCore);
     float filament = 0.72 + vStaticTexture * 0.48;
     float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
-    // Coverage reaches zero with the finite sheet cap; the history's age fade still owns its life.
-    float span = uMaxSpanWU > 0.0 ? length(vWorldPos - uHeadPos) / uMaxSpanWU : 0.0;
-    float spanFade = 1.0 - smoothstep(0.55, 1.0, span);
-    if (spanFade <= 0.001) discard;
-    float density = across * life * filament * birthEnergy * (1.0 + vCore * 1.8) * vRunout * spanFade;
+    float coast = mix(0.24, 1.0, smoothstep(0.0, 0.12, vDrive));
+    float density = across * life * filament * birthEnergy * (1.0 + vCore * 1.8) * vRunout * coast;
 
     float alpha = clamp(uOpacity * 2.0 * density * (0.6 + spec * 1.1), 0.0, 1.0);
     if (alpha < 0.0015) discard;
@@ -501,7 +484,7 @@ const TRAIL_FRAG = /* glsl */`
     // A boost can cross the entire visible span in under 0.1 s. Age alone
     // kept every sheet white out to the cut. Fit the same cooling ramp to
     // the visible cord, then let age take over when the bell stops writing.
-    float cooling = max(vAge, span * 0.62);
+    float cooling = max(vAge, vLife * 0.62);
     float heat = exp(-cooling * 3.4) * birthEnergy;
     float sear = exp(-cooling * mix(9.0, 4.5, vCore)) * birthEnergy;
     // ONE HEAD, NOT TWO (E5). The recorder's own sear peaks at age zero — right where the live jet
@@ -632,8 +615,7 @@ export function createContrailMaterial(T, opts = {}) {
       uSeamFoldCount: { value: HANDOFF_TERMS.foldCount },
       uSeamPhase: { value: 0 },
       uSeamColor: { value: new T.Color(midCol[0], midCol[1], midCol[2]) },
-      uMaxSpanWU: { value: opts.maxVisibleSpanWU > 0 ? opts.maxVisibleSpanWU : 0 },
-      uHeadPos: { value: new T.Vector3() },
+      uTailRow: { value: 0 },
     },
     vertexShader: TRAIL_VERT,
     fragmentShader: TRAIL_FRAG,
@@ -683,6 +665,8 @@ export class ContrailTrail {
     // Both Float32 rings fit in one 12 KiB block. Keep the full nozzle
     // history in shader order, with one persistent allocation per bell.
     const storage = new Float32Array(SAMPLE_COUNT * 8);
+    this._distance = new Float64Array(this.samples);
+    this._retractRate = 0;
     this._path = storage.subarray(0, this.samples * 4);
     // state: birth drive, birth boost, birth dash, immutable segment id
     this._state = storage.subarray(SAMPLE_COUNT * 4, (SAMPLE_COUNT + this.samples) * 4);
@@ -722,6 +706,7 @@ export class ContrailTrail {
   }
 
   reset() {
+    this._retractRate = 0;
     this._helixPhase = 0;
     this._gateX = 0; this._gateY = 0; this._gateZ = 0;
     this._live = 0;
@@ -774,7 +759,11 @@ export class ContrailTrail {
       return false;
     }
     const n = this.samples;
-    this._head = (this._head - 1 + n) % n;
+    const prev = this._head;
+    this._head = (prev - 1 + n) % n;
+    const j = prev * 4;
+    this._distance[this._head] = this._live ? this._distance[prev] + Math.hypot(
+      x - this._path[j], y - this._path[j + 1], z - this._path[j + 2]) : 0;
     const s = this._head * 4;
     this._path[s] = x;
     this._path[s + 1] = y;
@@ -812,11 +801,61 @@ export class ContrailTrail {
     }
     this._gateX += ox;
     this._gateZ += oz;
-    if (this._live > 0) {
-      const h0 = this._slot(0) * 4;
-      this.material.uniforms.uHeadPos.value.set(this._path[h0], this._path[h0 + 1], this._path[h0 + 2]);
-      this._dirty = true;
+    if (this._live > 0) this._dirty = true;
+  }
+
+  // A single forward walk fills this bell's part of the existing uniform array.
+  // Beyond a short track, ease the tangent back to the fitted exhaust
+  // direction. A slight pivot at low speed must not swing the whole jet.
+  writeSpine(out, first, count, bell, offset, length) {
+    let x = bell.x, y = bell.y, z = bell.z;
+    let dx = bell.aftX, dy = bell.aftY, dz = bell.aftZ;
+    let end = 0, row = 0;
+    const segment = this._state[this._head * 4 + 3];
+    for (let i = 0; i < count; i++) {
+      const d = offset + length * i / (count - 1);
+      while (d > end && row < this._live) {
+        const j = this._slot(row++) * 4;
+        if (this._state[j + 3] !== segment) { row = this._live; break; }
+        const vx = this._path[j] - x, vy = this._path[j + 1] - y, vz = this._path[j + 2] - z;
+        const step = Math.hypot(vx, vy, vz);
+        if (step < 0.001) continue;
+        dx = vx / step; dy = vy / step; dz = vz / step;
+        end += step;
+        x = this._path[j]; y = this._path[j + 1]; z = this._path[j + 2];
+      }
+      const k = (first + i) * 4;
+      const extra = Math.max(0, d - end);
+      const aft = extra * extra / (extra + Math.min(2, end) + 1e-6);
+      const along = d - end - aft;
+      out[k] = x + dx * along + bell.aftX * aft;
+      out[k + 1] = y + dy * along + bell.aftY * aft;
+      out[k + 2] = z + dz * along + bell.aftZ * aft;
     }
+  }
+
+  _trimTail(dt, env) {
+    if (env?.maxVisibleSpanWU > 0) this._maxSpanWU = env.maxVisibleSpanWU;
+    let limit = this._maxSpanWU || Infinity;
+    if (env?.stopped && this._live > 1) {
+      if (!this._retractRate) {
+        this._remaining = Math.min(limit, this._distance[this._head] - this._distance[this._slot(this._live - 1)]);
+        this._retractRate = this._remaining / 0.36;
+      }
+      this._remaining = Math.max(0, this._remaining - dt * this._retractRate);
+      limit = this._remaining;
+    } else this._retractRate = 0;
+    // Keep one boundary row for interpolation. Retired loops cannot reappear
+    // when the pilot flies back across them or starts boosting again.
+    const cutoff = this._distance[this._head] - limit;
+    while (this._live > 1 && this._distance[this._slot(this._live - 2)] <= cutoff) this._live--;
+    let tail = this._live - 1;
+    if (tail > 0) {
+      const a = this._distance[this._slot(tail)];
+      const b = this._distance[this._slot(tail - 1)];
+      if (a < cutoff && b > a) tail -= (cutoff - a) / (b - a);
+    }
+    this.material.uniforms.uTailRow.value = Math.max(0, tail);
   }
 
   /**
@@ -923,18 +962,6 @@ export class ContrailTrail {
 
     this._resolveSeam(env);
 
-    // CX-086 trail length cap: anchor the fade envelope to sample 0 (the newest recorded
-    // position — immutable on cutoff, never the moving cold ship).
-    const maxSpan = env && Number.isFinite(env.maxVisibleSpanWU) && env.maxVisibleSpanWU > 0
-      ? env.maxVisibleSpanWU
-      : (this._maxSpanWU > 0 ? this._maxSpanWU : 0);
-    this._maxSpanWU = maxSpan;
-    u.uMaxSpanWU.value = maxSpan;
-    if (this._live > 0) {
-      const h0 = this._slot(0) * 4;
-      u.uHeadPos.value.set(this._path[h0], this._path[h0 + 1], this._path[h0 + 2]);
-    }
-
     this.mesh.visible = this._live >= 2;
   }
 
@@ -948,15 +975,15 @@ export class ContrailTrail {
     this._recorded = false;
     this._age(d);
 
-    const drive = Math.max(0, Math.min(1.4,
+    const drive = env?.drifting ? 0 : Math.max(0, Math.min(1.4,
       (env && env.drive != null ? env.drive : env && env.spool) || 0));
     const floor = env && env.emitFloor != null ? env.emitFloor : 0.02;
-    const boost = Math.max(0, (env && env.boost) || 0);
-    const dash = Math.max(0, (env && env.dash) || 0);
+    const boost = env?.drifting ? 0 : Math.max(0, (env && env.boost) || 0);
+    const dash = env?.drifting ? 0 : Math.max(0, (env && env.dash) || 0);
     const spin = env && Number.isFinite(env.spin) ? env.spin : 0;
     if (spin !== 0) this._helixPhase += spin * d;
     const wasEmitting = this._isEmitting;
-    const isEmitting = !!(nozzle && (env?.emitting ?? (drive > floor)));
+    const isEmitting = !!(nozzle && (env?.drifting || (env?.emitting ?? (drive > floor))));
     this._isEmitting = isEmitting;
 
     if (isEmitting) {
@@ -1044,6 +1071,7 @@ export class ContrailTrail {
       }
     }
 
+    this._trimTail(d, env);
     this._publish(env);
   }
 
@@ -1133,12 +1161,13 @@ export class ContrailTrail {
       liveSamples: this._live,
       trailSeconds: this.trailSeconds,
       spanWU: chord,
+      pathLengthWU: pathLength,
       visibleSpanWU: this._maxSpanWU > 0 ? Math.min(pathLength, this._maxSpanWU) : pathLength,
       maxVisibleSpanWU: this._maxSpanWU || 0,
-      retention: 'time-only',
+      retention: this._maxSpanWU ? 'arc-and-age' : 'time-only',
       sampleCenters: 'immutable-world-space',
       temporalModulation: false,
-      distanceTrim: false,
+      distanceTrim: this._maxSpanWU > 0,
       liveHeadOverride: false,
       advectsAft: false,
       grazing: true,
