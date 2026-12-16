@@ -943,6 +943,144 @@ export function queryFarActors(state, pos, radius, out = []) {
   return out;
 }
 
+// Corridor queries for the projectile sweep: same batching contract as
+// queryAsteroidFieldCorridors, with this table's cell size and exact disc test
+// (row centre within the query horizon). Queries are grouped by occupied far-actor
+// grid cells; rows keep row-major cell order and bucket order, and a sweep-scoped
+// cellCache reuses covered cells so a bank/pierce only requests uncovered cells.
+const _farCorridorCells = new Map();
+const _farCorridorCellOrder = [];
+const _farCorridorEntryPool = [];
+let _farCorridorEntryCount = 0;
+const _farCorridorQx = [];
+const _farCorridorQz = [];
+const _farCorridorQr = [];
+const _farCorridorOut = [];
+const _farCorridorSingleQuery = { x: 0, z: 0, r: 0 };
+const _farCorridorSingleQueries = [_farCorridorSingleQuery];
+const _farCorridorSingleOuts = [null];
+
+function farCorridorCellBucket(grid, key, cache) {
+  if (cache) {
+    const cached = cache.get(key);
+    if (cached !== undefined && cached.length > 0) return cached;
+    const bucket = grid.get(key);
+    if (bucket) cache.set(key, bucket);
+    return bucket;
+  }
+  return grid.get(key);
+}
+
+function addFarCorridorCell(grid, key, qi, cache) {
+  let entry = _farCorridorCells.get(key);
+  if (!entry) {
+    const bucket = farCorridorCellBucket(grid, key, cache);
+    if (!bucket || bucket.length === 0) return;
+    if (_farCorridorEntryCount < _farCorridorEntryPool.length) {
+      entry = _farCorridorEntryPool[_farCorridorEntryCount];
+      entry.bucket = bucket;
+      entry.queries.length = 0;
+    } else {
+      entry = { bucket, queries: [] };
+      _farCorridorEntryPool.push(entry);
+    }
+    _farCorridorEntryCount++;
+    _farCorridorCells.set(key, entry);
+    _farCorridorCellOrder.push(key);
+  }
+  entry.queries.push(qi);
+}
+
+/** Batch corridor query for suspended far actors (see queryAsteroidFieldCorridors). */
+export function queryFarActorCorridors(state, queries, outLists, cellCache = null) {
+  const count = queries ? queries.length : 0;
+  for (let qi = 0; qi < count; qi++) {
+    const out = outLists && outLists[qi];
+    if (out) out.length = 0;
+  }
+  const table = state && state.world && state.world.farActors;
+  const rows = table && table.rows;
+  const grid = table && table.grid;
+  if (!Array.isArray(rows) || rows.length === 0 || !grid || grid.size === 0 || count === 0) return outLists;
+  let valid = 0;
+  for (let qi = 0; qi < count; qi++) {
+    const query = queries[qi];
+    const out = outLists && outLists[qi];
+    if (!query || !out) { _farCorridorQr[qi] = 0; continue; }
+    const r = query.r;
+    if (!Number.isFinite(r) || !(r > 0)) { _farCorridorQr[qi] = 0; continue; }
+    _farCorridorQx[qi] = finite(query.x);
+    _farCorridorQz[qi] = finite(query.z);
+    _farCorridorQr[qi] = r;
+    _farCorridorOut[qi] = out;
+    valid++;
+  }
+  if (valid === 0) return outLists;
+  _farCorridorCells.clear();
+  _farCorridorCellOrder.length = 0;
+  _farCorridorEntryCount = 0;
+  for (let qi = 0; qi < count; qi++) {
+    const r = _farCorridorQr[qi];
+    if (!(r > 0)) continue;
+    const x = _farCorridorQx[qi];
+    const z = _farCorridorQz[qi];
+    const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
+    const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
+    const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
+    const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
+    const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
+    if (Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
+        && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
+        && Number.isFinite(cellSpan) && cellSpan <= grid.size) {
+      for (let cx = minC; cx <= maxC; cx++) {
+        const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
+        for (let cz = minR; cz <= maxR; cz++) addFarCorridorCell(grid, rowBase + cz, qi, cellCache);
+      }
+      continue;
+    }
+    for (const key of grid.keys()) {
+      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      if (cx < minC || cx > maxC || cz < minR || cz > maxR) continue;
+      addFarCorridorCell(grid, key, qi, cellCache);
+    }
+  }
+  if (_farCorridorCellOrder.length > 1) _farCorridorCellOrder.sort(_numericAscending);
+  for (let c = 0; c < _farCorridorCellOrder.length; c++) {
+    const entry = _farCorridorCells.get(_farCorridorCellOrder[c]);
+    const bucket = entry.bucket;
+    const owners = entry.queries;
+    for (let i = 0; i < bucket.length; i++) {
+      const rec = bucket[i];
+      if (!rec || rec.alive === false || !rec.pos) continue;
+      for (let j = 0; j < owners.length; j++) {
+        const qi = owners[j];
+        const qr = _farCorridorQr[qi];
+        const dx = rec.pos.x - _farCorridorQx[qi];
+        const dz = rec.pos.z - _farCorridorQz[qi];
+        if (dx * dx + dz * dz <= qr * qr) _farCorridorOut[qi].push(rec);
+      }
+    }
+  }
+  _farCorridorCells.clear();
+  _farCorridorCellOrder.length = 0;
+  _farCorridorEntryCount = 0;
+  return outLists;
+}
+
+/** Single-corridor entry point for a sweep's bank/pierce continuation. */
+export function queryFarActorCorridor(state, x, z, r, out = [], cellCache = null) {
+  _farCorridorSingleQuery.x = x;
+  _farCorridorSingleQuery.z = z;
+  _farCorridorSingleQuery.r = r;
+  _farCorridorSingleOuts[0] = out;
+  queryFarActorCorridors(state, _farCorridorSingleQueries, _farCorridorSingleOuts, cellCache);
+  _farCorridorSingleOuts[0] = null;
+  return out;
+}
+
+function _numericAscending(a, b) { return a - b; }
+
 export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
   if (!state || id == null) return null;
   const live = state.entities && typeof state.entities.get === 'function'

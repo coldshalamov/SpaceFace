@@ -472,6 +472,149 @@ function collectBucketInRadius(bucket, x, z, r, out) {
   }
 }
 
+// Corridor queries for the projectile sweep. Each query is a disc { x, z, r } — the
+// segment midpoint and its horizon (half segment + projectile radius + admission pad).
+// Queries in one batch are grouped by the occupied grid cells they overlap, so every
+// occupied bucket is read once per sweep; rows are appended to each query's list in
+// row-major cell order (numeric cell key) and bucket order, identical to the per-query
+// grid walk. `cellCache` (a sweep-scoped Map of cell key -> bucket) lets a later
+// bank/pierce corridor reuse already-requested cells and fetch only uncovered ones.
+const _corridorCells = new Map();
+const _corridorCellOrder = [];
+const _corridorEntryPool = [];
+let _corridorEntryCount = 0;
+const _corridorQx = [];
+const _corridorQz = [];
+const _corridorQr = [];
+const _corridorOut = [];
+const _corridorSingleQuery = { x: 0, z: 0, r: 0 };
+const _corridorSingleQueries = [_corridorSingleQuery];
+const _corridorSingleOuts = [null];
+
+function corridorCellBucket(grid, key, cache) {
+  if (cache) {
+    const cached = cache.get(key);
+    if (cached !== undefined && cached.length > 0) return cached;
+    const bucket = grid.get(key);
+    if (bucket) cache.set(key, bucket);
+    return bucket;
+  }
+  return grid.get(key);
+}
+
+function addCorridorCell(grid, key, qi, cache) {
+  let entry = _corridorCells.get(key);
+  if (!entry) {
+    const bucket = corridorCellBucket(grid, key, cache);
+    if (!bucket || bucket.length === 0) return;
+    if (_corridorEntryCount < _corridorEntryPool.length) {
+      entry = _corridorEntryPool[_corridorEntryCount];
+      entry.bucket = bucket;
+      entry.queries.length = 0;
+    } else {
+      entry = { bucket, queries: [] };
+      _corridorEntryPool.push(entry);
+    }
+    _corridorEntryCount++;
+    _corridorCells.set(key, entry);
+    _corridorCellOrder.push(key);
+  }
+  entry.queries.push(qi);
+}
+
+/**
+ * Collect dormant rocks along each corridor query in `queries` (each `{ x, z, r }`)
+ * into the matching `outLists[i]`. Overlapping occupied cells are shared; candidates
+ * keep row-major cell visits and bucket order. `cellCache` reuses covered cells across
+ * calls so a bank or pierce only requests uncovered cells. Each rock still passes the
+ * exact disc test (`r + rec.radius`) and live checks; promotions filter later.
+ */
+export function queryAsteroidFieldCorridors(state, queries, outLists, cellCache = null) {
+  const count = queries ? queries.length : 0;
+  for (let qi = 0; qi < count; qi++) {
+    const out = outLists && outLists[qi];
+    if (out) out.length = 0;
+  }
+  const field = state && state.world && state.world.asteroidField;
+  const grid = field && field.grid;
+  if (!grid || grid.size === 0 || count === 0) return outLists;
+  let valid = 0;
+  for (let qi = 0; qi < count; qi++) {
+    const query = queries[qi];
+    const out = outLists && outLists[qi];
+    if (!query || !out) { _corridorQr[qi] = 0; continue; }
+    const r = query.r;
+    if (!Number.isFinite(r) || !(r > 0)) { _corridorQr[qi] = 0; continue; }
+    _corridorQx[qi] = finite(query.x);
+    _corridorQz[qi] = finite(query.z);
+    _corridorQr[qi] = r;
+    _corridorOut[qi] = out;
+    valid++;
+  }
+  if (valid === 0) return outLists;
+  _corridorCells.clear();
+  _corridorCellOrder.length = 0;
+  _corridorEntryCount = 0;
+  for (let qi = 0; qi < count; qi++) {
+    const r = _corridorQr[qi];
+    if (!(r > 0)) continue;
+    const x = _corridorQx[qi];
+    const z = _corridorQz[qi];
+    const minC = Math.floor((x - r) / ASTEROID_FIELD_CELL);
+    const maxC = Math.floor((x + r) / ASTEROID_FIELD_CELL);
+    const minR = Math.floor((z - r) / ASTEROID_FIELD_CELL);
+    const maxR = Math.floor((z + r) / ASTEROID_FIELD_CELL);
+    const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
+    if (Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
+        && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
+        && Number.isFinite(cellSpan) && cellSpan <= grid.size) {
+      for (let cx = minC; cx <= maxC; cx++) {
+        const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
+        for (let cz = minR; cz <= maxR; cz++) addCorridorCell(grid, rowBase + cz, qi, cellCache);
+      }
+      continue;
+    }
+    for (const key of grid.keys()) {
+      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
+      if (cx < minC || cx > maxC || cz < minR || cz > maxR) continue;
+      addCorridorCell(grid, key, qi, cellCache);
+    }
+  }
+  if (_corridorCellOrder.length > 1) _corridorCellOrder.sort(_numericAscending);
+  for (let c = 0; c < _corridorCellOrder.length; c++) {
+    const entry = _corridorCells.get(_corridorCellOrder[c]);
+    const bucket = entry.bucket;
+    const owners = entry.queries;
+    for (let i = 0; i < bucket.length; i++) {
+      const rec = bucket[i];
+      if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
+      for (let j = 0; j < owners.length; j++) {
+        const qi = owners[j];
+        const dx = rec.pos.x - _corridorQx[qi];
+        const dz = rec.pos.z - _corridorQz[qi];
+        const reach = _corridorQr[qi] + finite(rec.radius);
+        if (dx * dx + dz * dz <= reach * reach) _corridorOut[qi].push(rec);
+      }
+    }
+  }
+  _corridorCells.clear();
+  _corridorCellOrder.length = 0;
+  _corridorEntryCount = 0;
+  return outLists;
+}
+
+/** Single-corridor entry point for a sweep's bank/pierce continuation. */
+export function queryAsteroidFieldCorridor(state, x, z, r, out = [], cellCache = null) {
+  _corridorSingleQuery.x = x;
+  _corridorSingleQuery.z = z;
+  _corridorSingleQuery.r = r;
+  _corridorSingleOuts[0] = out;
+  queryAsteroidFieldCorridors(state, _corridorSingleQueries, _corridorSingleOuts, cellCache);
+  _corridorSingleOuts[0] = null;
+  return out;
+}
+
 // ── Massline obstruction (AL-HF-08, SEED-HF-08) ──────────────────────────────────────────────
 // A Massline cannot pass through rock, a live wreck, or a station hull. These are read-only
 // geometry queries used by latch ADMISSION only: they never promote a record, never advance it,

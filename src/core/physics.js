@@ -60,8 +60,17 @@ import { opticGenerationOf, opticMaterialOf, isOpticEnergyBolt, isOpticOrdnance 
 import { retireContinuingProjectile } from '../combat/attackHit.js';
 import { projectileTravelLimit } from '../combat/projectileFlight.js';
 import { traumaFromContact } from './contactMagnitude.js';
-import { PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
-import { promoteFarActor, queryFarActors } from '../world/farActorTable.js';
+import {
+  PROJECTILE_FIELD_PROMOTION_LIMIT,
+  promoteAsteroidFieldRock,
+  queryAsteroidFieldCorridor,
+  queryAsteroidFieldCorridors,
+} from '../world/asteroidField.js';
+import {
+  promoteFarActor,
+  queryFarActorCorridor,
+  queryFarActorCorridors,
+} from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStore, projectileRadius, projectileDamage } from './projectileFlight.js';
@@ -91,12 +100,6 @@ const PICKUP_SPATIAL_PAIR_THRESHOLD = 128;
 const PLAYER_PROJECTILE_NEAR_MISS_MARGIN = 22;
 const ZERO_FRAME_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const EMPTY_SWEEP_LIST = Object.freeze([]);
-// Per-sweep admission grid: the union rock/actor rows are binned once per sweepProjectiles
-// call so each projectile filters only the cells its segment touches instead of the whole
-// union list — O(P·(R+A)) becomes O(P + Σcell hits). Cells store union-list indices and the
-// gather sorts them back ascending, so the candidate order (and therefore promotion order
-// and `into` order) is identical to the former linear scan.
-const SWEEP_ADMIT_CELL = 256; // WU
 const SG02_STEP_SUMMARY_OPTIONS = Object.freeze({ detailedDiagnostics: false });
 // An explicit loading boundary admits the full current roster before returning ready.
 const SG02_PREPARE_SYNC_OPTIONS = Object.freeze({ budgetMints: false });
@@ -1481,54 +1484,59 @@ export const physics = {
     wake.length = 0;
     const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
     const extra = this._sweepExtraCandidates || (this._sweepExtraCandidates = []);
-    // Dormant-body admit pre-pass: every live projectile used to run a field query plus a
-    // far-actor query per sim step (the quadratic term inside catch-up frames). Compute the
-    // union disc of all sweep segments once and share it; both ledgers scan cells in the same
-    // row-major order for a union bbox as they would for each projectile's own bbox, so
-    // filtering the shared rows per segment reproduces the same rec set in the same order.
-    // A rec promoted by an earlier projectile already self-skips: promote marks rec.alive
-    // false, and the per-projectile filters below test exactly that.
-    let unionMinX = Infinity, unionMinZ = Infinity, unionMaxX = -Infinity, unionMaxZ = -Infinity;
+    // Dormant-body admit pre-pass: group every live projectile's corridor query by the
+    // occupied asteroid/far-actor grid cells it overlaps. Each occupied cell is read once
+    // per sweep and candidates are handed back per projectile in row-major cell order;
+    // only cells along the shot corridors are requested, never the field between distant
+    // volleys. A rec promoted by an earlier projectile self-skips in the live checks;
+    // bank/pierce continuations request only cells still uncovered for this sweep.
     const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
     const start = this._prevPosScratch;
     const flightEnd = this._projectileSweepEnd;
     const limit = this._projectileSweepLimitScratch;
-    if (hasDormant) for (const proj of projectiles) {
-      if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
-      projectileSegmentInto(start, flightEnd, proj, dt);
-      if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) continue;
-      const reach = Math.hypot(flightEnd.x - start.x, flightEnd.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
-      if (!(reach > 0)) continue;
-      const cx = (start.x + flightEnd.x) * 0.5;
-      const cz = (start.z + flightEnd.z) * 0.5;
-      unionMinX = Math.min(unionMinX, cx - reach);
-      unionMinZ = Math.min(unionMinZ, cz - reach);
-      unionMaxX = Math.max(unionMaxX, cx + reach);
-      unionMaxZ = Math.max(unionMaxZ, cz + reach);
-    }
-    const unionCenter = this._sweepUnionCenter || (this._sweepUnionCenter = { x: 0, z: 0 });
-    const unionRocks = this._sweepUnionRocks || (this._sweepUnionRocks = []);
-    const unionActors = this._sweepUnionActors || (this._sweepUnionActors = []);
-    unionRocks.length = 0;
-    unionActors.length = 0;
-    if (unionMinX <= unionMaxX) {
-      unionCenter.x = (unionMinX + unionMaxX) * 0.5;
-      unionCenter.z = (unionMinZ + unionMaxZ) * 0.5;
-      const unionReach = Math.hypot(unionMaxX - unionMinX, unionMaxZ - unionMinZ) * 0.5;
-      queryAsteroidField(state, unionCenter, unionReach, unionRocks);
-      queryFarActors(state, unionCenter, unionReach, unionActors);
-      this._binSweepUnionRows(unionRocks, unionActors);
+    const sweepStates = this._sweepActiveStates || (this._sweepActiveStates = []);
+    const sweepRockLists = this._sweepActiveRockLists || (this._sweepActiveRockLists = []);
+    const sweepActorLists = this._sweepActiveActorLists || (this._sweepActiveActorLists = []);
+    sweepStates.length = 0;
+    sweepRockLists.length = 0;
+    sweepActorLists.length = 0;
+    const sweepStateByProj = this._sweepStateByProj || (this._sweepStateByProj = new Map());
+    sweepStateByProj.clear();
+    const rockCellCache = this._sweepRockCells || (this._sweepRockCells = new Map());
+    const actorCellCache = this._sweepActorCells || (this._sweepActorCells = new Map());
+    rockCellCache.clear();
+    actorCellCache.clear();
+    if (hasDormant) {
+      const statePool = this._sweepStatePool || (this._sweepStatePool = []);
+      let stateCount = 0;
+      for (const proj of projectiles) {
+        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
+        projectileSegmentInto(start, flightEnd, proj, dt);
+        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) continue;
+        const reach = Math.hypot(limit.x - start.x, limit.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
+        if (!(reach > 0)) continue;
+        let sweepState = statePool[stateCount];
+        if (!sweepState) sweepState = statePool[stateCount] = { x: 0, z: 0, r: 0, rocks: [], actors: [], used: false };
+        stateCount++;
+        sweepState.x = (start.x + limit.x) * 0.5;
+        sweepState.z = (start.z + limit.z) * 0.5;
+        sweepState.r = reach;
+        sweepState.used = false;
+        sweepState.rocks.length = 0;
+        sweepState.actors.length = 0;
+        sweepStates.push(sweepState);
+        sweepRockLists.push(sweepState.rocks);
+        sweepActorLists.push(sweepState.actors);
+        sweepStateByProj.set(proj, sweepState);
+      }
+      if (sweepStates.length > 0) {
+        queryAsteroidFieldCorridors(state, sweepStates, sweepRockLists, rockCellCache);
+        queryFarActorCorridors(state, sweepStates, sweepActorLists, actorCellCache);
+      }
     }
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
     // next covering sweep. Reset here, not per projectile.
     this._sweepPromoteBudget = PROJECTILE_FIELD_PROMOTION_LIMIT;
-    // A reflected segment can leave the union disc. Admission falls back to a local query.
-    this._sweepUnionBoundsX0 = unionMinX;
-    this._sweepUnionBoundsZ0 = unionMinZ;
-    this._sweepUnionBoundsX1 = unionMaxX;
-    this._sweepUnionBoundsZ1 = unionMaxZ;
-    this._sweepUnionRocksLive = unionRocks;
-    this._sweepUnionActorsLive = unionActors;
     // Only refresh the settled poses if a projectile survived the sweep limit.
     let broadphaseReady = false;
     const searchStart = profile ? nowNs() : 0;
@@ -1871,54 +1879,36 @@ export const physics = {
     const dz = end.z - start.z;
     const reach = Math.hypot(dx, dz) * 0.5 + radius + 120;
     if (!(reach > 0)) return;
-    const ids = this._sweepAdmitIds || (this._sweepAdmitIds = []);
-    const hit = this._segmentHitScratch;
-    // The step-level union rows from sweepProjectiles replace the per-projectile grid query
-    // when this segment sits inside the union bbox (a projectile spawned mid-sweep does not).
-    // Covered segments read the binned union rows — only the cells the segment's disc
-    // touches are visited — then the same segmentCircleHitInto filter decides admission.
     const cx = (start.x + end.x) * 0.5;
     const cz = (start.z + end.z) * 0.5;
-    const covered = this._sweepUnionBoundsX0 <= cx - reach && cx + reach <= this._sweepUnionBoundsX1
-      && this._sweepUnionBoundsZ0 <= cz - reach && cz + reach <= this._sweepUnionBoundsZ1;
-    // Fast path when no dormant rocks or far actors exist inside the step-level union disc
-    // (100% of Swarm arenas): nothing to bin or promote for this projectile segment.
-    if (covered
-      && (!this._sweepUnionRocksLive || this._sweepUnionRocksLive.length === 0)
-      && (!this._sweepUnionActorsLive || this._sweepUnionActorsLive.length === 0)) {
-      return;
-    }
+    const ids = this._sweepAdmitIds || (this._sweepAdmitIds = []);
+    const hit = this._segmentHitScratch;
+    // The pre-pass grouped each projectile's initial corridor query by occupied grid
+    // cells, so the first admission reads that prepared row in row-major order. A
+    // projectile spawned mid-sweep or a bank/pierce continuation requests the cells
+    // along its changed corridor again; covered cells are reused from the sweep cache.
+    const stateByProj = this._sweepStateByProj;
+    let sweepState = stateByProj ? stateByProj.get(proj) : null;
     let rocks;
-    let rockOrder = null;
-    if (covered) {
-      rocks = this._sweepUnionRocksLive || EMPTY_SWEEP_LIST;
-      rockOrder = this._gatherSweepAdmitIndices(rocks, this._sweepAdmitBinRocks, '_sweepAdmitSeenRocks', cx, cz, reach);
+    let actors;
+    if (sweepState && !sweepState.used
+        && sweepState.x === cx && sweepState.z === cz && sweepState.r === reach) {
+      sweepState.used = true;
+      rocks = sweepState.rocks;
+      actors = sweepState.actors;
     } else {
-      const center = this._sweepQueryCenter || (this._sweepQueryCenter = { x: 0, z: 0 });
-      center.x = cx;
-      center.z = cz;
-      rocks = queryAsteroidField(
-        state,
-        center,
-        reach,
-        this._fieldQueryScratch || (this._fieldQueryScratch = []),
-      );
+      if (sweepState) sweepState.used = true;
+      rocks = this._sweepFreshRocks || (this._sweepFreshRocks = []);
+      actors = this._sweepFreshActors || (this._sweepFreshActors = []);
+      queryAsteroidFieldCorridor(state, cx, cz, reach, rocks, this._sweepRockCells || null);
+      queryFarActorCorridor(state, cx, cz, reach, actors, this._sweepActorCells || null);
     }
     ids.length = 0;
-    if (rockOrder) {
-      for (let k = 0; k < rockOrder.length; k++) {
-        const rec = rocks[rockOrder[k]];
-        if (!rec || rec.alive === false || !rec.pos) continue;
-        if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-        ids.push(rec.id);
-      }
-    } else {
-      for (let i = 0; i < rocks.length; i++) {
-        const rec = rocks[i];
-        if (!rec || rec.alive === false || !rec.pos) continue;
-        if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-        ids.push(rec.id);
-      }
+    for (let i = 0; i < rocks.length; i++) {
+      const rec = rocks[i];
+      if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
+      if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
+      ids.push(rec.id);
     }
     const helpers = this.helpers;
     for (let i = 0; i < ids.length; i++) {
@@ -1930,32 +1920,12 @@ export const physics = {
       wake.push(entity);
       into.push(entity);
     }
-    const actors = covered
-      ? (this._sweepUnionActorsLive || EMPTY_SWEEP_LIST)
-      : queryFarActors(
-        state,
-        this._sweepQueryCenter,
-        reach,
-        this._farQueryScratch || (this._farQueryScratch = []),
-      );
-    const actorOrder = covered
-      ? this._gatherSweepAdmitIndices(actors, this._sweepAdmitBinActors, '_sweepAdmitSeenActors', cx, cz, reach)
-      : null;
     ids.length = 0;
-    if (actorOrder) {
-      for (let k = 0; k < actorOrder.length; k++) {
-        const rec = actors[actorOrder[k]];
-        if (!rec || rec.alive === false || rec.collides === false || !rec.pos) continue;
-        if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-        ids.push(rec.id);
-      }
-    } else {
-      for (let i = 0; i < actors.length; i++) {
-        const rec = actors[i];
-        if (!rec || rec.alive === false || rec.collides === false || !rec.pos) continue;
-        if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
-        ids.push(rec.id);
-      }
+    for (let i = 0; i < actors.length; i++) {
+      const rec = actors[i];
+      if (!rec || rec.alive === false || rec.collides === false || !rec.pos) continue;
+      if (!segmentCircleHitInto(hit, start, end, rec.pos, radius + (rec.radius || 0))) continue;
+      ids.push(rec.id);
     }
     for (let i = 0; i < ids.length; i++) {
       if (this._sweepPromoteBudget <= 0) break;
@@ -1965,81 +1935,6 @@ export const physics = {
       wake.push(entity);
       into.push(entity);
     }
-  },
-
-  // Bin the once-per-sweep union rows into cell buckets keyed by covered cells. Each entity
-  // is inserted into every cell its circle overlaps, so a segment's disc always shares at
-  // least one cell with any entity it could hit (the disc-overlap point lies in one cell for
-  // both). Buckets hold union-list indices; gathers sort them back to union order, which
-  // keeps promotion/wake order identical to the old linear scan.
-  _binSweepUnionRows(unionRocks, unionActors) {
-    this._sweepAdmitBinRocks = this._binSweepRowsInto(this._sweepAdmitBinRocks, unionRocks);
-    this._sweepAdmitBinActors = this._binSweepRowsInto(this._sweepAdmitBinActors, unionActors);
-  },
-
-  _binSweepRowsInto(map, list) {
-    if (!map) {
-      map = new Map();
-      map._pool = [];
-    }
-    for (const row of map.values()) {
-      for (const bucket of row.values()) {
-        bucket.length = 0;
-        map._pool.push(bucket);
-      }
-      row.clear();
-    }
-    map.clear();
-    const C = SWEEP_ADMIT_CELL;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || e.alive === false || !e.pos) continue;
-      const r = Math.max(0, e.radius || 0);
-      const x0 = Math.floor((e.pos.x - r) / C), x1 = Math.floor((e.pos.x + r) / C);
-      const z0 = Math.floor((e.pos.z - r) / C), z1 = Math.floor((e.pos.z + r) / C);
-      for (let gx = x0; gx <= x1; gx++) {
-        let row = map.get(gx);
-        if (!row) { row = new Map(); map.set(gx, row); }
-        for (let gz = z0; gz <= z1; gz++) {
-          let bucket = row.get(gz);
-          if (!bucket) { bucket = map._pool.pop() || []; row.set(gz, bucket); }
-          bucket.push(i);
-        }
-      }
-    }
-    return map;
-  },
-
-  // Collect the union-list indices of every entity binned into a cell the segment's disc
-  // touches, deduped via a stamp array and sorted ascending — the same subset and order a
-  // linear scan of the union list produces, minus the cells the disc cannot reach.
-  _gatherSweepAdmitIndices(list, binMap, seenProp, cx, cz, reach) {
-    const out = this._sweepAdmitOrder || (this._sweepAdmitOrder = []);
-    out.length = 0;
-    if (!binMap || !list || list.length === 0) return out;
-    let seen = this[seenProp];
-    if (!seen) seen = this[seenProp] = [];
-    while (seen.length < list.length) seen.push(0);
-    const stamp = (this._sweepAdmitVisit = (this._sweepAdmitVisit | 0) + 1);
-    const C = SWEEP_ADMIT_CELL;
-    const x0 = Math.floor((cx - reach) / C), x1 = Math.floor((cx + reach) / C);
-    const z0 = Math.floor((cz - reach) / C), z1 = Math.floor((cz + reach) / C);
-    for (let gx = x0; gx <= x1; gx++) {
-      const row = binMap.get(gx);
-      if (!row) continue;
-      for (let gz = z0; gz <= z1; gz++) {
-        const bucket = row.get(gz);
-        if (!bucket) continue;
-        for (let k = 0; k < bucket.length; k++) {
-          const i = bucket[k];
-          if (seen[i] === stamp) continue;
-          seen[i] = stamp;
-          out.push(i);
-        }
-      }
-    }
-    out.sort((a, b) => a - b);
-    return out;
   },
 
   _considerProjectileNearMiss(proj, start, end, state) {

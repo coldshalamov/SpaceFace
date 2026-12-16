@@ -14,6 +14,8 @@ import { createProjectileDrawView, createProjectileDrawWriter } from '../src/run
 import { bindStuntEvidence, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
 import { StuntFlightObserver } from '../src/combat/stuntFlightEvidence.js';
 import { mines } from '../src/systems/mines.js';
+import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
+import { getFarActor, insertFarActor } from '../src/world/farActorTable.js';
 
 const DT = 1 / 60;
 const fr = Math.fround;
@@ -366,4 +368,126 @@ test('the committed picture follows a bank to its corner, keeps the missile, and
   assert.equal(last.sweepFrom.x, 700, 'no cross-room streak from the previous occupant');
   assert.equal(last.ownerId, plate.id);
   sim.helpers.removeEntity(oldId, { immediate: true });
+});
+
+test('a single sweep still promotes at most the per-tick dormant cap along a corridor', () => {
+  const sim = createSimulation({ seed: 4242, systems: [physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const owner = ship(sim, 0, 1000, 0);
+    const rocks = [];
+    for (let i = 1; i <= 10; i++) {
+      rocks.push(insertAsteroidFieldRock(state, {
+        pos: { x: i * 5, z: 0 }, radius: 2, hull: 100, hullMax: 100,
+      }));
+    }
+    sim.spawn({ type: 'projectile', team: 0, ownerId: owner.id, pos: { x: 0, z: 0 },
+      vel: { x: 3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
+    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    const promoted = rocks.filter(rock => getAsteroidFieldRock(state, rock.id) === null);
+    const dormant = rocks.filter(rock => getAsteroidFieldRock(state, rock.id) === rock);
+    assert.equal(promoted.length, 8);
+    assert.equal(dormant.length, 2);
+    assert.deepEqual(dormant.map(rock => rock.id), rocks.slice(8).map(rock => rock.id));
+  } finally { sim.dispose(); }
+});
+
+test('simultaneous distant volleys leave the untouched field between them dormant', () => {
+  const sim = createSimulation({ seed: 4242, systems: [physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const owner = ship(sim, 0, 4000, 0);
+    const leftRock = insertAsteroidFieldRock(state, { pos: { x: -960, z: 0 }, radius: 8, hull: 100 });
+    const rightRock = insertAsteroidFieldRock(state, { pos: { x: 960, z: 0 }, radius: 8, hull: 100 });
+    const middleRock = insertAsteroidFieldRock(state, { pos: { x: 0, z: 0 }, radius: 8, hull: 100 });
+    const table = state.world.asteroidField;
+    const counting = new Map(table.grid);
+    const getBucket = Map.prototype.get.bind(counting);
+    let middleReads = 0;
+    counting.get = (key) => {
+      const bucket = getBucket(key);
+      if (bucket && bucket.includes(middleRock)) middleReads++;
+      return bucket;
+    };
+    table.grid = counting;
+    sim.spawn({ type: 'projectile', team: 0, ownerId: owner.id, pos: { x: -1000, z: 0 },
+      vel: { x: 3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
+    sim.spawn({ type: 'projectile', team: 0, ownerId: owner.id, pos: { x: 1000, z: 0 },
+      vel: { x: -3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
+    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    assert.ok(state.entities.get(leftRock.id)?.alive, 'left volley wakes its rock');
+    assert.ok(state.entities.get(rightRock.id)?.alive, 'right volley wakes its rock');
+    assert.equal(getAsteroidFieldRock(state, leftRock.id), null);
+    assert.equal(getAsteroidFieldRock(state, rightRock.id), null);
+    assert.equal(getAsteroidFieldRock(state, middleRock.id), middleRock);
+    assert.equal(middleRock.alive, true);
+    assert.equal(middleReads, 0, 'the field between the volleys is never requested');
+  } finally { sim.dispose(); }
+});
+
+function fireLongBank(sim, target, startX, speed = 12000) {
+  const { state } = sim;
+  state.mode = 'flight';
+  const shooter = ship(sim, startX - 2000, 600, 0);
+  state.playerId = shooter.id;
+  const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: true };
+  const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_bank_shot', 1]] });
+  assert.equal(compiled.ok, true);
+  const spec = compiled.spec;
+  const liveRuntime = createLineage({ spec, createdTick: state.tick, sourceEntityId: shooter.id });
+  sim.registry.get('weapons')._spawnProjectile(
+    shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec, liveRuntime });
+  const shot = state.entityIndex.projectiles.at(-1);
+  shot.prevPos.set(startX, 0, 0);
+  shot.pos.set(startX, 0, 0);
+  shot.vel.set(speed, 0, 0);
+  const host = sim.registry.get('physics');
+  host._integrateProjectiles(state, {
+    world: { integrationParameters: { numSolverIterations: 4 } },
+    fixedDt: DT, _frameOrigin: { x: 0, z: 0 },
+  }, 1);
+  return shot;
+}
+
+test('a bank across a cell edge promotes and hits the first dormant rock once', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const front = ship(sim, -960, 0, 1);
+    const rock = insertAsteroidFieldRock(state, { pos: { x: -1125, z: 0 }, radius: 14, hull: 100, hullMax: 100 });
+    const hits = [];
+    bus.on('projectile:hit', payload => hits.push(payload.targetId));
+    fireLongBank(sim, front, -975);
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    assert.deepEqual(hits, [front.id, rock.id], 'the banked shot wakes and hits the rock in the new cell once');
+    assert.equal(getAsteroidFieldRock(state, rock.id), null);
+    assert.ok(state.entities.get(rock.id)?.alive);
+  } finally { sim.dispose(); }
+});
+
+test('a bank across a cell edge promotes and hits the first moving far actor once', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const front = ship(sim, -1060, 0, 1);
+    const actorId = 50001;
+    insertFarActor(state, {
+      id: actorId, type: 'ship', alive: true, pos: { x: -1225, z: 0 },
+      vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: 15, mass: 20,
+      hull: 100, hullMax: 100, team: 1, collides: true, data: {},
+    }, 0, sim.helpers);
+    const hits = [];
+    bus.on('projectile:hit', payload => hits.push(payload.targetId));
+    fireLongBank(sim, front, -1075);
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    assert.deepEqual(hits, [front.id, actorId], 'the banked shot wakes and hits the far actor in the new cell once');
+    assert.equal(getFarActor(state, actorId), null);
+    assert.ok(state.entities.get(actorId)?.alive);
+  } finally { sim.dispose(); }
 });
