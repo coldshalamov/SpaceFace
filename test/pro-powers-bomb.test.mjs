@@ -111,3 +111,29 @@ test('P7 kicked fragments retain host momentum and ignition has no halo sprite',
   assert.equal(fragments, 24); assert.equal(ignition, 1);
   f.fx.dispose();
 });
+
+test('overlapping charge fireballs shed smoke before shape and respect reduced flash', () => {
+  const f = fixture(false);
+  f.fx.host.wuPerPx = () => 0.5;
+  f.state.settings.video = { flashReduce: true };
+  f.state.tick++; f.state.simTime += 1 / 60;
+  f.fx.update(1 / 60, f.state);
+  const count = () => {
+    const [, B, , D] = f.fx.sheets.arrays;
+    let n = 0;
+    for (let i = 0; i < f.fx.sheets.capacity * 4; i += 4) {
+      if (D[i + 3] === SHEET_KIND.PLUME_SHEET && B[i + 3] > 0) n++;
+    }
+    return n;
+  };
+  detonate(f);
+  const first = count();
+  assert.ok(f.lights.get('bomb:8').intensity < 14);
+  f.state.tick += 16; f.state.simTime += 16 / 60;
+  f.fx.update(16 / 60, f.state);
+  assert.equal(f.fx._bombBursts.size, 0, 'the first light has already retired');
+  f.fx.bomb(72, 0, 84, 9, { cast: true, hostRadius: 14, light: false });
+  const second = count() - first;
+  assert.ok(second >= 4 && second < first);
+  f.fx.dispose();
+});

@@ -1717,7 +1717,7 @@ const TELL_KIND_CLASSES = Object.freeze([
   'sf-tell--FLANK', 'sf-tell--BAIT', 'sf-tell--PUNISH', 'sf-tell--COVER', 'sf-tell--PEEL',
 ]);
 const TELL_OBSTACLE_OWNERS = new Set([
-  'vitals', 'hud-rail', 'orrery', 'radar', 'caption', 'flight-caption',
+  'decision', 'vitals', 'hud-rail', 'orrery', 'radar', 'caption', 'flight-caption',
   'receipt', 'alert', 'swarm-callout', 'touch-control', 'responsive-overlay',
 ]);
 const HALO_TAG_H = 20; // markerCanvas.js drawHaloTag plate height

@@ -267,7 +267,7 @@ export function sustainLiveCharges(fx, state) {
     const age = time - burst.born;
     if (age >= BOMB_LIGHT_SECONDS) { fx._bombBursts.delete(id); continue; }
     sourceLight(fx, `bomb:${id}`, burst.x, 16, burst.z, '#ffb35c',
-      0.3 + 65 * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
+      0.3 + (fx.reduced.flash ? 12 : 65) * Math.pow(1 - age / BOMB_LIGHT_SECONDS, 2),
       burst.radius, burst.born + BOMB_LIGHT_SECONDS);
   }
 }
@@ -291,8 +291,16 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // The compact ignition is a narrow spark, bounded to 75 ms. The fire keeps orange detail.
   fx._spark(x, 3.5, z, 0, 0, 0, t, 0.075, Math.min(3, R * 0.04), 0.3, 0, 0,
     14, 8, 3, 2.2, 0.6, 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
-  // Seven overlapping raised lobes give the fireball volume at the sixty-degree camera.
-  for (let i = 0; i < 7; i++) {
+  // Reserve the core, two shoulders and one smoke fold. Charge optional
+  // layers against a quarter of the 720p raster, including nearby smoke
+  // still in the transient ring long after its light has expired.
+  const pixelSize = fx.host.wuPerPx?.(x, z);
+  const covered = pixelSize > 0 ? fx.sheets.plumeAreaNear(x, z, R, t) : 0;
+  const allowance = pixelSize > 0
+    ? Math.floor((230400 * pixelSize * pixelSize - covered) / Math.max(1, Math.PI * R * R)) : 11;
+  const lobes = Math.max(3, Math.min(7, allowance - 1));
+  const smoke = Math.max(1, Math.min(4, allowance - lobes));
+  for (let i = 0; i < lobes; i++) {
     const angle = unit(seed, 10 + i) * TAU;
     const reach = i === 0 ? 0 : R * (0.14 + 0.15 * unit(seed, 30 + i));
     emitSheet(fx, x, 1 + (i % 3) * 0.8, z, t + (i % 3) / 120,
@@ -301,7 +309,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
       3.6, 1.15, 0.19, SHEET_KIND.PLUME_SHEET,
       0.65, 0.12, 0.025, 0.8, 0.94, unit(seed, 50 + i), -2.1, 2.4);
   }
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < smoke; i++) {
     const angle = unit(seed, 60 + i) * TAU;
     emitSheet(fx, x + vx * 0.05, 0.3, z + vz * 0.05, t + 0.12 + (i % 2) * 0.04,
       angle, R * 0.15, R * 0.9, 1.2 + unit(seed, 70 + i) * 0.4,
@@ -344,7 +352,7 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   if (opts?.light !== false) {
     fx._bombBursts ||= new Map();
     fx._bombBursts.set(id, { born: t, x: gx, z: gz, radius: Math.max(300, R * 6) });
-    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', 65.3,
+    sourceLight(fx, `bomb:${id}`, gx, 16, gz, '#ffb35c', fx.reduced.flash ? 12.3 : 65.3,
       Math.max(300, R * 6), t + BOMB_LIGHT_SECONDS);
   }
   fx._chargeHosts?.delete(id);

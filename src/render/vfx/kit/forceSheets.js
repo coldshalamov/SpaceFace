@@ -708,6 +708,21 @@ export class ForceSheetField {
   }
 
   /** Emit a GPU-timed one-shot sheet into the transient ring buffer. */
+  // A blast admission reads only this fixed-size ring. The maximum sheet
+  // width approximates the footprint over its life, including delayed births.
+  plumeAreaNear(x, z, radius, time) {
+    const [origin, , shape, material] = this.arrays;
+    let area = 0;
+    for (let i = 0; i < this.highWater; i++) {
+      if (this.endTimes[i] <= time) continue;
+      const o = (this.transientBase + i) * STRIDE;
+      if (material[o + 3] !== SHEET_KIND.PLUME_SHEET) continue;
+      const r = Math.max(shape[o], shape[o + 1]);
+      if ((origin[o] - x) ** 2 + (origin[o + 2] - z) ** 2 < (r + radius) ** 2) area += Math.PI * r * r;
+    }
+    return area;
+  }
+
   emit(s) {
     const ringCap = this._budgetActive
       ? Math.min(this.transientCapacity, SHEET_TRANSIENT_BUDGET)

@@ -183,6 +183,12 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
     };
     const fixture = mountHud({ width, height, state, worldToScreen });
     try {
+      const deck = document.createElement('div');
+      deck.id = 'sf-prompt-deck';
+      const decision = { x: width - 352, y: 104, width: 330, height: 304 };
+      deck.getBoundingClientRect = () => ({ ...decision, left: decision.x, top: decision.y,
+        right: decision.x + decision.width, bottom: decision.y + decision.height });
+      document.body.appendChild(deck);
       fixture.bus.emit('ai:telegraph', {
         entityId: wasps[0].id, targetId: player.id,
         doctrineId: 'interceptor_flyby', phase: 'engine_flare', kind: 'engine_flare',
@@ -214,6 +220,7 @@ test('the live HUD clears the painted Wasp edge tag with the FLYBY tell chip', (
         width: 240,
         height: 30,
       };
+      assert.equal(overlaps(chip, decision), false, 'the live choice deck leaves the warning readable');
       const tag = haloEdgeTagScreenBox(rec);
       assert.equal(overlaps(chip, tag), false,
         `${width}x${height}: FLYBY chip does not cover "${rec.tagKind} · ${rec.tagDist}"`);
