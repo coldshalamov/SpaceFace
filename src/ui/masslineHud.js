@@ -1230,7 +1230,7 @@ export const masslineHud = {
     const tethered = visibleLine && visibleLine.remote !== true
       && (state.render?.combatLine?.managed || state.player?.remoteMassline?.active !== true);
     const pointer = ui?.worldObject?.presentLinePointer?.(tethered && isAdventureFlight(state) ? visibleLine.targetId : null);
-    if (pointer) acquisition = pointer;
+    if (pointer) acquisition = lineAcquisition(state, pointer);
     const dom = this._dom;
     const source = drawnPlayer(state) || state.entities?.get?.(state.playerId);
     const w2s = this.helpers?.worldToScreen;

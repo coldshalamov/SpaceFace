@@ -139,6 +139,34 @@ for (const [name, options, point, reason] of [
   });
 }
 
+test('a canvas miss tags the rock near the pointer ahead of a nearer Shift-Tab lock', async t => {
+  const h = await latchFixture(t);
+  h.aimAt(h.near.pos);
+  h.press('Tab', { shiftKey: true });
+  h.lift('Tab');
+  assert.equal(h.state.player.targetId, h.near.id);
+  const aim = { active: true, screenX: 990, screenY: 320, pickId: null, pickGeneration: null };
+  h.aimAt({ ...aim, x: 95, z: 330 });
+  h.step();
+  h.state.render.linePointerAcquisition = { aim, selected: null, presentedPointer: true };
+  const hud = Object.create(masslineHud);
+  hud.init({ state: h.state, bus: h.bus,
+    helpers: { worldToScreen: p => ({ x: p.x + 400, y: p.z + 200, onScreen: true }) },
+    registry: { get: () => ({ worldObject: { presentLinePointer: () => h.state.render.linePointerAcquisition } }) },
+  });
+  const el = () => ({ style: {}, setAttribute() {}, getAttribute() {}, classList: { toggle() {} } });
+  hud._dom = { previewEl: el(), previewMark: el(), previewSourceMark: el(), previewSvg: el() };
+  const mark = hud.paintSubmittedLineMark(h.state, null, h.state.masslineAcquisition);
+  assert.equal(mark?.selected.targetId, h.pointed.id);
+  h.state.render.getSubmittedLineMark = () => mark;
+  h.state.render.linePointerAcquisition.aim = { ...aim, screenX: 700 };
+  assert.equal(lineAcquisition(h.state).selected, null, 'a moved cursor discards the old tag');
+  h.press('KeyF');
+  h.step();
+  assert.equal(h.state.player.tether.targetId, h.pointed.id);
+  assert.equal(h.state.player.targetId, h.near.id);
+});
+
 test('F on a submitted canvas miss keeps the press point when the pointer moves before simulation', async t => {
   const h = await latchFixture(t);
   const aim = { active: true, screenX: 990, screenY: 320, pickId: null, pickGeneration: null };

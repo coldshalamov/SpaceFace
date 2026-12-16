@@ -669,7 +669,7 @@ export const tetherGameplay = {
     let latch = nearestOnly ? commandLatch : cooling ? null
       : this._consumeAcquisitionReceipt(player, def, state, now, null, selectionReceipt);
     // Only a free player cast can change targets. Scripted and rover requests
-    // keep their exact identity. Do this once per press, never on every hover.
+    // keep their exact identity. Recheck if the preview went stale before F.
     if (playerPress) {
       if (cooling) this._lastLatchDenial = { reason: 'cooldown' };
       if (latch && attachments.targetSocketBlocker?.(def.id, latch.entity.id)) {
@@ -1315,7 +1315,19 @@ export const tetherGameplay = {
       return state.masslineAcquisition || null;
     }
     this._lastAcquisitionRefreshT = now;
-    const snapshot = buildAcquisitionSnapshot(this, player, def, state, intent, admissionSource, capturedAim);
+    let snapshot = buildAcquisitionSnapshot(this, player, def, state, intent, admissionSource, capturedAim);
+    const aim = snapshot.aim;
+    // A canvas miss still has a world point. Preview the same reachable
+    // surface as a fresh F press, without changing hover or gun targeting.
+    if (!admissionSource && aim?.active && 'pickId' in aim && snapshot.denial
+        && snapshot.denial !== 'target-lost') {
+      const attachments = combatKernel(this)?.attachments;
+      const catchable = attachments && this._acquireCommandTarget(player, def, state, { aim, attachments, now });
+      if (catchable) {
+        const maxLength = def.maxLength * tetherReachScale(state, player);
+        snapshot = pointerAcquisitionSnapshot(this, player, catchable.entity, state, { maxLength, intent, aim });
+      }
+    }
     recordAcquisitionAim(this, capturedAim || liveTetherPointer(state));
     if (!snapshot.ranked.length) {
       this._acquisitionMemory = null;
@@ -3443,7 +3455,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
       for (const rock of field) appendExactCandidate(candidates, rock);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
     }
-    if (!pointed && state.player?.targetKind === 'object') pointed = lockedBody(state);
+    if (!pointed && !('pickId' in pointer) && state.player?.targetKind === 'object') pointed = lockedBody(state);
     if (!pointed?.pos) return { ...emptyAcquisitionSnapshot('no-target', intent), aim: pointer };
     const snapshot = pointerAcquisitionSnapshot(host, player, pointed, state, { maxLength, intent, aim: pointer });
     snapshot.denial = acquisitionOutOfRange(player, pointed, maxLength, ledgerAwarePos(pointed, state))

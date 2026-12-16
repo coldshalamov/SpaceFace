@@ -478,8 +478,21 @@ export function throwPayloadRadius(throwState, state) {
 
 export const EMPTY_HUD_OBJECT = Object.freeze({});
 
-export function lineAcquisition(state) {
-  return state.render?.linePointerAcquisition || publishedLineAcquisition(state);
+export function lineAcquisition(state, pointer = state.render?.linePointerAcquisition) {
+  if (!pointer) return publishedLineAcquisition(state);
+  if (pointer.selected?.status === 'ready') return pointer;
+  // Keep the hover card on the actual mesh. The F circle can mark a
+  // reachable neighbour, but only for the same submitted pointer sample.
+  const preview = publishedLineAcquisition(state);
+  const aim = preview?.aim;
+  if (preview?.selected?.pointerPick && preview.selected.status === 'ready'
+      && preview.validUntil >= state.simTime && aim?.active && pointer.aim?.active
+      && aim.pickId === pointer.aim.pickId && aim.pickGeneration === pointer.aim.pickGeneration
+      && Math.floor(aim.screenX) === Math.floor(pointer.aim.screenX)
+      && Math.floor(aim.screenY) === Math.floor(pointer.aim.screenY)) {
+    return { ...preview, presentedPointer: true };
+  }
+  return pointer;
 }
 
 export function publishedLineAcquisition(state) {
