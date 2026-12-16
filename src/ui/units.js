@@ -91,3 +91,21 @@ export function formatTravelReadout({ distance, closingSpeed = 0 } = {}, out = n
   result.etaText = etaS == null ? 'ETA —' : `ETA ${formatEta(etaS)}`;
   return result;
 }
+
+/** Flight instruments sample position and velocity together, once per destination. */
+export function travelFromPose(pilot, pos, out = {}) {
+  if (!pilot?.pos || !pos) {
+    out.distanceWu = null;
+    out.closingSpeed = 0;
+    out.etaS = null;
+    out.distanceText = 'ROUTE PENDING';
+    out.etaText = 'ETA —';
+    return out;
+  }
+  const dx = pos.x - pilot.pos.x, dz = pos.z - pilot.pos.z;
+  const distance = Math.hypot(dx, dz);
+  const closingSpeed = distance > 0
+    ? ((Number(pilot.vel?.x) || 0) * dx + (Number(pilot.vel?.z) || 0) * dz) / distance : 0;
+  out.distanceWu = distance;
+  return formatTravelReadout({ distance, closingSpeed }, out);
+}

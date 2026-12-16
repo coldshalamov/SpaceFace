@@ -2,6 +2,11 @@
 // input.js acts on it and the flight helm (flightHelm.js) prints the same station on its prompt, so
 // the words on screen can never name a different berth than the key flies to. Pure reads only.
 
+import { resolveEntitySelection } from './sim/stableSelection.js';
+import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition } from './navigationWaypoint.js';
+import { objectiveIsOffSector } from './objectiveSector.js';
+import { travelFromPose } from './units.js';
+import { isSwarmGlass } from './swarmGlass.js';
 import { berthAnchorFor } from '../data/collisionProxyManifests.js';
 
 // The berth-anchor read lives in src/data/collisionProxyManifests.js because the simulation
@@ -63,12 +68,24 @@ function localDockableStations(state) {
   return dockableStationsList(state).filter((e) => stationInCurrentSector(state, e));
 }
 
-function stationMatchingWaypoint(state, wp) {
-  if (!wp || !state) return null;
-  const byEntity = entityById(state, wp.targetEntityId ?? wp.presentationEntityId);
-  if (isDockableStation(byEntity) && stationInCurrentSector(state, byEntity)) return byEntity;
-  const bySid = stationByStationId(state, wp.stationId || wp.destStationId || wp.targetStationId);
-  if (bySid) return bySid;
+// Only an identity can merge two cues. A job may mention a port or carry its
+// receiving stationId while the current physical target is still a moving hull.
+function waypointStation(state, wp) {
+  if (!wp || objectiveIsOffSector(state, wp)) return null;
+  const bound = wp.stable ? resolveEntitySelection(state, wp.stable)
+    : wp.presentationEntityId != null ? resolveWaypointPresentationEntity(state, wp)
+    : entityById(state, wp.targetEntityId);
+  if (isDockableStation(bound)) return stationInCurrentSector(state, bound) ? bound : null;
+  if (wp.stationId && !wp.pos) return stationByStationId(state, wp.stationId);
+  if (!wp.berthAutopilot && (wp.stable || wp.presentationEntityId != null || wp.targetEntityId != null)) return null;
+  return stationByStationId(state, wp.berthStationId || wp.stationId || wp.destStationId || wp.targetStationId);
+}
+
+function stationMatchingWaypoint(state, wp, station) {
+  if (station) return station;
+  if (!wp || !state || objectiveIsOffSector(state, wp) || wp.stable || wp.targetEntityId != null
+    || wp.presentationEntityId != null || wp.stationId || wp.berthStationId) return null;
+  // Keep legacy name-only courses selectable by E, without merging their captions.
   const stations = localDockableStations(state);
   const text = `${wp.label || ''} ${wp.reason || ''}`.toLowerCase();
   if (text.trim()) {
@@ -107,10 +124,10 @@ function trackedMissionDockableStation(state) {
  *  because a mission marker names a different berth. An active mission's destination is not a
  *  pick: the 47-A contract names Helios for the whole opening, and counting it as chosen kept
  *  "Fly to berth" on the glass through the raid fight. */
-export function chosenDockableStation(state) {
+export function chosenDockableStation(state, station = waypointStation(state, state?.nav?.waypoint)) {
   const picked = entityById(state, state && state.player && state.player.targetId);
-  if (isDockableStation(picked)) return picked;
-  const fromWaypoint = stationMatchingWaypoint(state, state && state.nav && state.nav.waypoint);
+  if (isDockableStation(picked) && stationInCurrentSector(state, picked)) return picked;
+  const fromWaypoint = stationMatchingWaypoint(state, state?.nav?.waypoint, station);
   if (fromWaypoint) return fromWaypoint;
   return null;
 }
@@ -140,8 +157,8 @@ export function nearestDockableStation(state) {
  * job's local destination outranks a merely nearer station but is a suggestion (chosen false), so
  * a fight or a timed run still hides it.
  */
-export function berthOfferStation(state) {
-  const chosen = chosenDockableStation(state);
+export function berthOfferStation(state, station) {
+  const chosen = chosenDockableStation(state, station);
   if (chosen) return { station: chosen, chosen: true };
   const fromMission = trackedMissionDockableStation(state);
   if (fromMission) return { station: fromMission, chosen: false };
@@ -162,4 +179,69 @@ export function berthAutopilotStation(state) {
 export function stationDisplayName(station) {
   const raw = station && (station.name || (station.data && (station.data.displayName || station.data.name)));
   return typeof raw === 'string' && raw.trim() ? raw.trim() : 'Station';
+}
+
+/** Identity changes take effect between normal tracker samples, even when a
+ * tutorial reissues a waypoint under the same marker or a pilot changes hull. */
+export function flightGuidanceKey(state) {
+  const wp = state.nav?.waypoint, ap = state.nav?.autopilot;
+  const hull = entityById(state, state.playerId);
+  return [state.world?.currentSectorId, state.playerId, hull?.occupantGeneration, hull?.radius,
+    state.ui?.trackedMissionId, wp?.missionId, wp?.markerId, wp?.kind, wp?.label, wp?.reason,
+    wp?.stable?.key, wp?.targetEntityId, wp?.presentationEntityId, wp?.presentationEntityGeneration,
+    wp?.stationId, wp?.berthStationId, wp?.destStationId, wp?.targetStationId, wp?.sectorId,
+    wp?.stationId && wp.pos?.x, wp?.stationId && wp.pos?.z, state.player?.targetId,
+    ap?.active, ap?.targetEntityId, state.ui?.berthAutopilotStationId,
+    state.ui?.dockInRange, state.ui?.dockInRangeStationId].join('|');
+}
+
+/** One flight sample. The E course, tracker, edge and scope share a fix by
+ * reference only when the current objective really is that hull's berth. */
+export function projectFlightGuidance(state, waypoint = state.nav?.waypoint) {
+  const hull = entityById(state, state.playerId);
+  const pilot = hull?.pos && hull.alive !== false
+    ? { id: hull.id, pos: { x: hull.pos.x, y: hull.pos.y || 0, z: hull.pos.z },
+      vel: { x: hull.vel?.x || 0, z: hull.vel?.z || 0 } } : null;
+  const swarm = isSwarmGlass(state);
+  const local = objectiveIsOffSector(state, waypoint) || (swarm && !waypoint?.swarmObjective) ? null : waypoint;
+  const station = waypointStation(state, local);
+  const autopilot = berthAutopilotStation(state);
+  const offer = pilot && !swarm && !state.ui?.docked && !state.ui?.dockInRange && !state.nav?.autopilot?.active
+    ? berthOfferStation(state, waypoint === state.nav?.waypoint ? station : undefined) : null;
+  const berthStation = autopilot || offer?.station;
+  function fix(body, pos) {
+    if (!Number.isFinite(pos?.x) || !Number.isFinite(pos?.z)) return null;
+    const point = { x: pos.x, z: pos.z };
+    return { station: body, pos: point, travel: travelFromPose(pilot, point) };
+  }
+  const anchor = station && berthAnchorFor(station, hull);
+  // An authored work site at the same port remains a distinct destination.
+  // Only the dock lesson and E's own course can outlive their hull's old anchor.
+  const authored = local?.pos;
+  const separate = anchor && authored && !local.berthAutopilot
+    && (authored.x !== station.pos.x || authored.z !== station.pos.z)
+    && (authored.x !== anchor.x || authored.z !== anchor.z)
+    && !(local.markerId === 'onboarding:berth' && (anchor.x !== station.pos.x || anchor.z !== station.pos.z));
+  const goal = station && !separate ? fix(station, anchor)
+    : fix(null, resolveWaypointPresentationPosition(state, local));
+  const berth = !berthStation ? null : berthStation === goal?.station ? goal
+    : fix(berthStation, berthStation === station ? anchor : berthAnchorFor(berthStation, hull));
+  const inputKey = flightGuidanceKey(state);
+  const key = [inputKey, local?.kind, local?.label, station?.id, station?.occupantGeneration,
+    berthStation?.id, berthStation?.occupantGeneration, berth?.pos.x, berth?.pos.z].join('|');
+  return { key, inputKey, pilot, waypoint: local, goal, berth, offer, autopilot };
+}
+
+// Keep the lane attached to a moving ship between mission ticks. Selection
+// and hull geometry are unchanged. All instruments read this same HUD sample.
+export function refreshFlightPose(view, hull) {
+  const { pilot, goal, berth } = view;
+  if (!pilot || !hull?.pos || pilot.id !== hull.id) return;
+  pilot.pos.x = hull.pos.x;
+  pilot.pos.y = hull.pos.y || 0;
+  pilot.pos.z = hull.pos.z;
+  pilot.vel.x = hull.vel?.x || 0;
+  pilot.vel.z = hull.vel?.z || 0;
+  if (goal) travelFromPose(pilot, goal.pos, goal.travel);
+  if (berth && berth !== goal) travelFromPose(pilot, berth.pos, berth.travel);
 }

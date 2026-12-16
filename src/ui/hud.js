@@ -67,7 +67,7 @@ import { CONTRACT_47A_B0_TAG } from '../systems/missionShared.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
-import { formatDistance, formatTravelReadout } from './units.js';
+import { formatDistance, travelFromPose } from './units.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
 import { resolveEpisodeGoal } from './mapAuthority.js';
@@ -79,8 +79,9 @@ import { isRunSealed } from '../core/runSeal.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SEMANTIC_PALETTE, getMotionReduced, getFlashReduced } from './accessibility.js';
 import { enemyMindTell } from '../presentation/enemyMindTells.js';
-import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation, resolveCrossSectorGateFix } from './navigationWaypoint.js';
+import { resolvePlottedSeamWorkpoint, resolveObjectiveGatePresentation, resolveCrossSectorGateFix } from './navigationWaypoint.js';
 import { createVisorDockCue } from './orrery/visorDockCue.js';
+import { flightGuidanceKey, projectFlightGuidance, refreshFlightPose, stationDisplayName } from './berthOffer.js';
 import { createFlightHelm, noteUndockForBerthOffer } from './flightHelm.js';
 import { createCargoBag } from './cargoBag.js';
 import { crackerRunEntryGuidance } from './crackerRunGuidance.js';
@@ -536,25 +537,8 @@ export function paintTutorialTrackerCaption(element, state, objectiveText = '') 
 }
 
 export function objectiveTravelReadout(state, wp, out = null) {
-  const result = out && typeof out === 'object' ? out : {};
-  const pos = wp && wp.pos;
-  const player = state && state.entities && state.entities.get && state.entities.get(state.playerId);
-  if (objectiveIsOffSector(state, wp) || !pos || !player || !player.pos) {
-    result.distanceWu = null;
-    result.closingSpeed = 0;
-    result.etaS = null;
-    result.distanceText = 'ROUTE PENDING';
-    result.etaText = 'ETA —';
-    return result;
-  }
-  const dist = Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z);
-  const vel = player.vel || { x: 0, z: 0 };
-  const closingSpeed = dist > 0
-    ? ((Number(vel.x) || 0) * (pos.x - player.pos.x) + (Number(vel.z) || 0) * (pos.z - player.pos.z)) / dist
-    : 0;
-  formatTravelReadout({ distance: dist, closingSpeed }, result);
-  result.distanceWu = dist;
-  return result;
+  const player = state?.entities?.get?.(state.playerId);
+  return travelFromPose(player, objectiveIsOffSector(state, wp) ? null : wp?.pos, out || {});
 }
 
 // INF-019: the contacts-roster closing marker reads steady. The raw marker recomputes
@@ -570,10 +554,6 @@ export function steadyClosingMarker(prev, rawText, nowMs) {
   if (rawText === text) return { text, holdUntil, changed: false };
   if (nowMs < holdUntil) return { text, holdUntil, changed: false };
   return { text: rawText, holdUntil: nowMs + CLOSING_MARKER_HOLD_MS, changed: true };
-}
-
-function mtWaypointDistance(state, wp) {
-  return objectiveTravelReadout(state, wp).distanceText;
 }
 
 /**
@@ -737,8 +717,12 @@ export function formatNavigationObjectiveAction(rawAction, wp = null) {
   return `Fly to ${clean}`;
 }
 
-function mtObjectiveAction(action, wp) {
+function mtObjectiveAction(action, wp, port = null) {
   const verb = sanitizeObjectiveLabel(action || 'Open the Mission Log') || 'Open the Mission Log';
+  if (port) {
+    const name = stationDisplayName(port);
+    if (name !== 'Station') return verb.toLowerCase().includes(name.toLowerCase()) ? verb : verb + ' · ' + name;
+  }
   // Prefer the physical target label; sector name is the fallback for cross-sector guidance.
   const destination = sanitizeObjectiveLabel(wp && (wp.label || wp.mapLabel || wp.sectorName) || '');
   if (!destination || /\b(to|at|near)\b/i.test(verb) || verb.toLowerCase().includes(destination.toLowerCase())) return verb;
@@ -790,6 +774,12 @@ export function resolveFlightObjectiveCommand(
     tracked && navWaypoint && navWaypoint.kind === 'mission' && navWaypoint.missionId === tracked.id
   );
 
+  // Taking an episode can leave the board's sector-only story hint in nav.
+  // A real course still wins, but an empty story hint has no physical fix.
+  if (tracked?.params?.episodeId && navWaypoint?.kind === 'story' && !navWaypoint.pos
+    && !navWaypoint.stationId && navWaypoint.targetEntityId == null) {
+    return { owner: 'tracked-mission', mission: tracked, waypoint: null };
+  }
   if (tracked && (!navWaypoint || trackedOwnsWaypoint)) {
     return { owner: 'tracked-mission', mission: tracked, waypoint: navWaypoint || null };
   }
@@ -951,13 +941,29 @@ export function episodeObjectiveSource(state, markers) {
   });
 }
 
-function mtMarkerLine(state, wp, suffix = '') {
-  const bearing = objectiveBearingGlyph(state, wp);
-  const travel = objectiveTravelReadout(state, wp);
-  const route = wp && wp.pos
-    ? `◆ AMBER DIAMOND / GOAL · ${travel.distanceText} · ${travel.etaText}${bearing ? ` · ${bearing}` : ''}`
-    : `NO GOAL MARKER · ${BINDINGS.missionLog.label} MISSION LOG`;
-  return suffix ? `${route} · ${suffix}` : route;
+// Resolve the physical destination once, before the tracker, helm, bearing
+// and scope diverge into their respective display cadences.
+export function resolveFlightGuidance(state, command = resolveFlightObjectiveCommand(state)) {
+  let waypoint = command?.waypoint;
+  const mission = command?.mission;
+  if (!waypoint && mission) {
+    const legacy = mission.waypoint || mission.targetPos || mission.objectives?.[0]?.pos;
+    if (legacy) waypoint = { pos: legacy.pos || legacy, label: mission.title || mission.name };
+  }
+  let view = projectFlightGuidance(state, waypoint || null);
+  // A course that names no place of its own still owes the pilot a heading:
+  // the accepted ring, else the gate that starts the trip.
+  if (!view.goal && command?.owner !== 'counterweight-course' && !isSwarmGlass(state)
+    && !objectiveIsOffSector(state, waypoint)) {
+    const episode = episodeObjectiveSource(state);
+    const gate = episode?.pos ? null : resolveObjectiveGatePresentation(state);
+    const fallback = episode?.pos
+      ? { pos: episode.pos, label: episode.gateLabel || episode.label, kind: episode.kind }
+      : gate?.pos ? { pos: gate.pos, label: gate.label, kind: 'gate-fallback' } : null;
+    if (fallback) view = projectFlightGuidance(state, fallback);
+  }
+  view.command = command;
+  return view;
 }
 
 /**
@@ -1004,7 +1010,7 @@ export function swarmOwnsObjective(state) {
  * (the tracker sets white-space:pre-line). Titles and GOAL restatements stay off. `surface: 'chart'`
  * leaves out the "open the Chart" key hints: the Chart reads this line while it is the open screen.
  */
-export function flightDestinationSurface(state, command, temporaryCircuit = false, { surface = 'flight' } = {}) {
+export function flightDestinationSurface(state, command, temporaryCircuit = false, { surface = 'flight', guidance = null } = {}) {
   const keyHints = surface !== 'chart';
   const actLine = temporaryCircuit ? '' : journeyActTrackerLine(state);
   if (temporaryCircuit && command?.owner === 'story') {
@@ -1024,24 +1030,16 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
       : `${hint}\n${title}`;
     return { show: true, line, urgent: false, actLine };
   }
+  const view = guidance || resolveFlightGuidance(state, command);
+  const goal = view.goal;
+  const port = goal?.station;
+  const bearing = (wp) => port ? '' : objectiveBearingGlyph(state, wp);
   if (command.owner === 'tracked-mission') {
     const tracked = command.mission;
     const waypoint = command.waypoint;
-    const action = mtObjectiveAction(waypoint && waypoint.reason || mtObjectiveText(tracked), waypoint);
-    let travel = objectiveTravelReadout(state, waypoint);
-    let travelWaypoint = waypoint;
-    // A taken episode arms no ordinary waypoint, so in its own sector the travel
-    // readout would sit at ROUTE PENDING while the GOAL diamond already flies the
-    // ring's authored centre. Feed that same resolved centre into the tracked
-    // readout: only the in-sector site fix becomes a distance (a cross-sector
-    // episode-gate keeps the gate presentation below).
-    if (travel.distanceText === 'ROUTE PENDING') {
-      const episodeGoal = episodeObjectiveSource(state);
-      if (episodeGoal && episodeGoal.kind === 'episode-site' && episodeGoal.pos) {
-        travelWaypoint = { pos: episodeGoal.pos };
-        travel = objectiveTravelReadout(state, travelWaypoint);
-      }
-    }
+    const action = mtObjectiveAction(waypoint && waypoint.reason || mtObjectiveText(tracked), waypoint, port);
+    const gate = view.waypoint?.kind === 'gate-fallback' || view.waypoint?.kind === 'episode-gate';
+    const travel = !gate && goal ? goal.travel : travelFromPose(view.pilot, null);
     let deadline = '';
     let urgent = false;
     if (tracked && tracked.deadline_s != null && Number.isFinite(tracked.deadline_s)) {
@@ -1067,7 +1065,7 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     // A cross-sector objective has no local fix — the honest answer is the gate that starts the
     // trip, with the plot step named, never a bare "ROUTE PENDING" the pilot cannot act on.
     let readings = mtReadingsLine(
-      objectiveBearingGlyph(state, travelWaypoint),
+      bearing(goal),
       travel.distanceText,
       // An unknown ETA is left out, not printed as a placeholder dash.
       travel.etaS == null ? '' : travel.etaText,
@@ -1078,9 +1076,9 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
       readings = [routeGuide.next, routeGuide.destination,
         keyHints ? `${BINDINGS.localmap.label} · Chart` : '', deadline].filter(Boolean).join(' · ');
     } else if (travel.distanceText === 'ROUTE PENDING') {
-      const gateFix = resolveObjectiveGatePresentation(state);
+      const gateFix = gate ? view.waypoint : resolveObjectiveGatePresentation(state);
       if (gateFix && gateFix.pos) {
-        const gateTravel = objectiveTravelReadout(state, { pos: gateFix.pos });
+        const gateTravel = gate && goal ? goal.travel : travelFromPose(view.pilot, gateFix.pos);
         readings = mtReadingsLine('', `Next: ${gateFix.label}`, gateTravel.distanceText, keyHints ? `${BINDINGS.localmap.label} to plot` : '');
       } else if (gateFix) {
         readings = mtReadingsLine('', `Next: ${gateFix.label}`, keyHints ? `open the ${BINDINGS.localmap.label} map to plot` : '', '');
@@ -1092,7 +1090,8 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
     if (term) urgent = urgent || term.tone === 'broken';
     const objectiveLine = term ? `${action} · ${term.text}` : action;
     const dest = { show: true, line: readings ? `${objectiveLine}\n${readings}` : objectiveLine, urgent, actLine };
-    const compactAction = !term && compactRecoveryAction(tracked, waypoint);
+    if (port) dest.deadline = deadline;
+    const compactAction = !port && !term && compactRecoveryAction(tracked, waypoint);
     if (compactAction) dest.compactAction = compactAction;
     return dest;
   }
@@ -1109,17 +1108,20 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
         line: `${localizeText(entry.label)}\n${localizeText('Entry buoy')} ${entryReading} · ${localizeText('Mouth')} ${reading}\n${localizeText(entry.instruction)}` };
     }
     const localLesson = resolvePlottedSeamWorkpoint(state, wp);
-    const displayFix = localLesson || wp;
-    const travel = objectiveTravelReadout(state, displayFix);
+    const travel = goal?.travel || travelFromPose(view.pilot, null);
     const routeGuide = mtRouteGuidance(state, wp);
     const rawAction = localLesson?.reason || (wp && (wp.reason || wp.label)) || 'Follow the marked route';
-    const action = localLesson?.reason || (wp && wp.reason)
-      ? mtObjectiveAction(rawAction, wp)
-      : formatNavigationObjectiveAction(rawAction, wp);
+    // The rail also speaks the key. Keep that sentence (including old saved
+    // bindings) out of the tracker, whose live action follows the device.
+    const action = port && wp.markerId === 'onboarding:berth'
+      ? 'Dock at ' + stationDisplayName(port)
+      : (localLesson?.reason || wp.reason
+        ? mtObjectiveAction(rawAction, wp, port)
+        : formatNavigationObjectiveAction(rawAction, wp));
     const readings = routeGuide
       ? [routeGuide.next, routeGuide.destination,
         keyHints ? `${BINDINGS.localmap.label} · Chart` : ''].filter(Boolean).join(' · ')
-      : mtReadingsLine(objectiveBearingGlyph(state, displayFix), travel.distanceText,
+      : mtReadingsLine(bearing(goal), travel.distanceText,
         travel.etaS == null ? '' : travel.etaText);
     const dest = {
       show: true,
@@ -1127,14 +1129,9 @@ export function flightDestinationSurface(state, command, temporaryCircuit = fals
       urgent: false,
       actLine,
     };
-    // A direct course can share the scope's painted range. Keep multi-stop guidance
-    // and the local workpoint's own readings intact.
-    if (!routeGuide && !localLesson && wp === state.nav?.waypoint && travel.distanceWu != null) {
-      dest.navTravel = travel;
-    }
     // The mission waypoint can reach the HUD before the tracked mission row
     // does, or stay selected after tracking is cleared.
-    const compactAction = compactRecoveryAction(null, wp);
+    const compactAction = !port && compactRecoveryAction(null, wp);
     if (compactAction) dest.compactAction = compactAction;
     return dest;
   }
@@ -2512,6 +2509,7 @@ export function createHud(ctx, alerts) {
       if (terms && p && p.missionId != null) delete terms[String(p.missionId)];
     });
     on('hud:recallObjective', () => {
+      guidance = null;
       if (objectiveRecall.dismissed) {
         const restored = recallObjective(objectiveRecall);
         if (restored) {
@@ -2559,31 +2557,26 @@ export function createHud(ctx, alerts) {
   const elOverview = document.createElement('div');
   elOverview.className = 'sf-overview';
   
-  // Tracker and scope paint on staggered ticks. Keep the compact range on the
-  // scope's sample even when the HUD skips a calm sweep or the rock drifts.
-  // The tutorial reissues its waypoint with a stable marker id each step.
-  let scopeKey = null, scopeRange = '';
-  let trackerKey = null, trackerTravel = null;
-  function paintNavRange() {
-    const distance = scopeKey === trackerKey && scopeRange ? scopeRange : trackerTravel.distanceText;
-    setText(mtReadings, mtReadingsLine('', distance, trackerTravel.etaS == null ? '' : trackerTravel.etaText));
-  }
-  const minimap = createFlightMinimap(ctx, (wp, text) => {
-    scopeKey = wp?.markerId || wp;
-    scopeRange = text;
-    if (trackerTravel && trackerKey === scopeKey) paintNavRange();
-  });
+  let guidance = null;
+  let trackerOwnsGoal = false;
+  let deliveryPlace = '';
+  let trackerDeadline = '';
+  const minimap = createFlightMinimap(ctx, () => guidance);
   // The full chart's symbol key and objective bracket live as long as the HUD does.
   const mapParityTeardown = installMapParityBridge();
   const visorDockCue = createVisorDockCue(root);
   // HUD-2 items 12-13: the one flight-mode chip and the "[E] Fly to berth" offer + approach lane.
-  let helmDockInRange = false;
-  on('dock:range', (p) => { helmDockInRange = !!(p && p.inRange); });
-  on('dock:docked', () => { helmDockInRange = false; });
-  on('dock:undocked', () => { helmDockInRange = false; noteUndockForBerthOffer(state); });
+  // Input publishes the live range fact and owns both E and touch. A cue
+  // must never manufacture a dock from a distance threshold.
+  on('dock:undocked', () => noteUndockForBerthOffer(state));
+  const urgentLaw = () => !!(existingSectorLaw && !existingSectorLaw.hidden
+    && (existingSectorLaw.classList.contains('sf-law--danger') || existingSectorLaw.dataset.flightCritical === 'true'));
   const flightHelm = createFlightHelm(root, state, {
     worldToScreen: (w, o) => (helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen(w, o) : null),
-    dockInRange: () => helmDockInRange,
+    tracker: missionTracker,
+    trackerVisible: () => trackerOwnsGoal,
+    interact: () => ctx.bus.emit('touch:uiAction', { action: 'dock' }),
+    lawUrgent: urgentLaw,
     decisionRect: decisionDeckBox,
     attention: () => root.getAttribute('data-hud-attention') || 'calm',
   });
@@ -2784,15 +2777,8 @@ export function createHud(ctx, alerts) {
   // waypoint exists. Keep its projection and presenter records with this HUD instance so the hot
   // path rewrites scalar fields rather than constructing four (on-screen) or five (edge) records.
   const objectiveProjectionWorld = { x: 0, y: 0, z: 0 };
+  const guidanceShipScreen = { x: 0, y: 0, onScreen: false };
   const objectiveProjectionScreen = { x: 0, y: 0, onScreen: false };
-  const objectiveWaypointRecord = { pos: null };
-  const objectiveTravelRecord = {
-    distanceWu: null,
-    closingSpeed: 0,
-    etaS: null,
-    distanceText: 'ROUTE PENDING',
-    etaText: 'ETA —',
-  };
   const objectiveEdgeRecord = { x: 0, y: 0, edge: 'top', angleRad: 0 };
   const objectiveEdgeBase = { x: 0, y: 0, edge: 'top', angleRad: 0 };
 
@@ -4341,7 +4327,7 @@ export function createHud(ctx, alerts) {
       const targetOffFrame = framingDiag && framingDiag.framing
         ? framingDiag.framing.targetOffFrame === true : undefined;
       const marker = resolveSelectedTargetMarker(p, tgt, proj, window.innerWidth, window.innerHeight, targetMarkerRecord, targetOffFrame);
-      if (!marker || !marker.offscreen) {
+      if (!marker || !marker.offscreen || guidance?.goal?.station === tgt || guidance?.berth?.station === tgt) {
         // Framed (or no edge placement): the world pointer (render/targetReticle.js) is the one
         // marker — the selection circle under the hull. The HUD only draws the off-frame arrow.
         setDisplay(targetEdge, false);
@@ -4480,10 +4466,6 @@ export function createHud(ctx, alerts) {
   let lowShieldActive = false, lowHullActive = false, lowFuelActive = false, fuelWarnArmed = false;
   let lowFuelText = '';
   let bingoFuelActive = false;
-  let cachedNavStationId = null;
-  let cachedNavEntity = null;
-  let cachedNavListLength = -1;
-  let cachedNavIndexVersion = -1;
   let lastObjectiveMarkerText = '';
   let lastObjectiveSig = null;
   // Objective-arrow mode latch (on-screen diamond vs edge chevron): null until the first sample.
@@ -5401,7 +5383,7 @@ export function createHud(ctx, alerts) {
   }
 
   let leanTrackerWp = null;
-  function runMissionTrackerTick() {
+  function runMissionTrackerTick(force = false) {
     speakPlottedRouteTeach(state, ctx.bus);
     // The teach line above is an event and always runs; the tracker's text, dial and
     // details repaint when position, speed, nav, missions or the clock second moved (2 Hz floor).
@@ -5416,14 +5398,11 @@ export function createHud(ctx, alerts) {
       const trackedPos = trackedWp && typeof trackedWp === 'object' ? trackedWp.pos : null;
       hudLean.put(HUD_SLOT.navWpX, trackedPos ? quantiseHudInput(trackedPos.x, HUD_QUANTA.range) : HUD_MISSING);
       hudLean.put(HUD_SLOT.navWpZ, trackedPos ? quantiseHudInput(trackedPos.z, HUD_QUANTA.range) : HUD_MISSING);
-      if (!leanFamilyDue(HUD_FAMILY.MISSION_TRACKER)) return;
+      if (!leanFamilyDue(HUD_FAMILY.MISSION_TRACKER, force)) return;
     }
-    // Resolve corridor fallback once, then let the owner resolver keep mission/nav data disjoint.
-    const navWaypoint = state.nav && state.nav.waypoint;
-    const wp = navWaypoint || buildCorridorOpeningWaypoint(state);
-    const onboardingVerb = navWaypoint && navWaypoint.reason;
-    const command = resolveFlightObjectiveCommand(state, wp);
-    const dest = flightDestinationSurface(state, command, temporaryCircuit);
+    guidance = resolveFlightGuidance(state);
+    const command = guidance.command;
+    const dest = flightDestinationSurface(state, command, temporaryCircuit, { guidance });
     if (lastFlightObjectiveOwner === 'counterweight-course' && command?.owner !== 'counterweight-course') {
       // Recall can be pinned or dismissed while a course runs; it must not resurrect that
       // course after the public attempt has ended or the pilot has left it.
@@ -5432,10 +5411,8 @@ export function createHud(ctx, alerts) {
     }
     lastFlightObjectiveOwner = command?.owner || null;
     // the dial's needle takes the nearest way round to the objective's bearing
-    const needleWp = (command && command.waypoint) || wp;
-    leanTrackerWp = command?.owner === 'counterweight-course' ? null : (needleWp || null);
-    const bearingDeg = command?.owner === 'counterweight-course'
-      ? null : objectiveBearingDeg(state, needleWp);
+    leanTrackerWp = command?.waypoint || null;
+    const bearingDeg = guidance.goal?.station ? null : objectiveBearingDeg(state, guidance.goal);
     if (bearingDeg != null && mtNeedle) {
       let next = bearingDeg;
       if (mtNeedleDeg != null) { while (next - mtNeedleDeg > 180) next -= 360; while (next - mtNeedleDeg < -180) next += 360; }
@@ -5470,9 +5447,9 @@ export function createHud(ctx, alerts) {
     const words = showObjective
       ? flightObjectiveWords(state, { command, dest, recallText: objectiveRecall.text })
       : { action: '', line: '', readings: [], objective: '' };
+    trackerOwnsGoal = !!(showObjective && dest.show && guidance.goal && words.objective === dest.line);
     const showCaption = paintTutorialTrackerCaption(mtTime, temporaryCircuit ? null : state, words.line);
     if (!showCaption) setClass(mtTime, 'sf-mt-urgent', dest.urgent);
-    trackerTravel = null;
     if (!showObjective && !showCaption) {
       if (!mtDetails.hidden) setMissionDetails(false);
       setDisplay(missionTracker, false);
@@ -5484,18 +5461,21 @@ export function createHud(ctx, alerts) {
       setText(mtObj, objective);
       const action = words.line;
       const readings = words.readings;
-      const station = command?.waypoint?.stationId && resolveHudNavStation(state, command.waypoint.stationId);
+      const station = guidance.goal?.station;
       const destination = station?.data?.name || command?.waypoint?.label || '';
       const marker = destination && ` to ${destination}. `;
       const split = marker && /^Deliver\s/i.test(action) ? action.indexOf(marker) : -1;
       const delivery = split > 0 && document.documentElement.dataset.sfMobileFlight !== '1';
+      deliveryPlace = delivery ? destination : '';
+      trackerDeadline = dest.deadline || '';
+      setClass(missionTracker, 'sf-mt--port', !!station);
       setClass(missionTracker, 'sf-mt--delivery', delivery);
       setClass(missionTracker, 'sf-mt--has-caption', showCaption);
       setClass(missionTracker, 'sf-mt--caption-only', showCaption && !objective);
       setHidden(mtDelivery, !delivery);
       if (delivery) {
         setTextSwap(mtDeliveryTitle, action.slice(0, split).replace(/^(Deliver\s+[\d,.]+)u\b/i, '$1'));
-        setText(mtDeliveryPlace, destination);
+        setText(mtDeliveryPlace, station ? destination + ' · ' + guidance.goal.travel.distanceText : destination);
         setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
       const actionLine = words.action;
@@ -5507,16 +5487,10 @@ export function createHud(ctx, alerts) {
       // When the compass bearing dial (sf-mt-dial) is visible, omit the redundant leading
       // octant arrow from the compact reading line (at 14 px, ↙ reads like a checkmark on an
       // active step). The full `mtObj` line keeps the bearing glyph for non-dial surfaces.
-      if (dest.navTravel && objective === dest.line && bearingDeg != null) {
-        trackerKey = needleWp.markerId || needleWp;
-        trackerTravel = dest.navTravel;
-        paintNavRange();
-      } else {
-        const compactReadings = bearingDeg != null
-          ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
-          : readings;
-        setText(mtReadings, compactReadings.join('\n'));
-      }
+      const compactReadings = bearingDeg != null
+        ? readings.map((line, idx) => (idx === 0 ? line.replace(/^[↑↗→↘↓↙←↖•]\s*/, '') : line))
+        : readings;
+      setText(mtReadings, compactReadings.join('\n'));
       setText(mtDetailsText, [actFull, objective, showCaption ? mtTime.textContent : ''].filter(Boolean).join('\n\n'));
       setDisplay(missionTracker, true);
     }
@@ -5824,6 +5798,18 @@ export function createHud(ctx, alerts) {
       ? state.entities.get(state.playerId)
       : null;
     captureLeanFrame(p, frameDt);
+    const guidanceChanged = !guidance || ((overlayTick || slow) && guidance.inputKey !== flightGuidanceKey(state));
+    if (guidanceChanged) {
+      runMissionTrackerTick(true);
+      minimapTask.request();
+    } else if (overlayTick && (guidance.goal?.station || guidance.berth)) {
+      refreshFlightPose(guidance, p);
+      if (trackerOwnsGoal && guidance.goal?.station) {
+        const travel = guidance.goal.travel;
+        if (deliveryPlace) setText(mtDeliveryPlace, deliveryPlace + ' · ' + travel.distanceText);
+        else setText(mtReadings, mtReadingsLine('', travel.distanceText, objectiveMarkerEtaText(travel), trackerDeadline));
+      }
+    }
 
     // --- Optical G-force lag & G-LOC simulation (Blueprint Category D) ---
     const isMotionReduced = getMotionReduced() || !!(state.settings && state.settings.video && state.settings.video.motionReduce);
@@ -5966,10 +5952,10 @@ export function createHud(ctx, alerts) {
     if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);
 
     // --- off-screen objective arrow ---
-    if (overlayTick || slow) updateObjectiveArrow(p, slow);
+    if (overlayTick || slow || guidanceChanged) updateObjectiveArrow(guidance);
 
     if (overlayTick && trackedDockCue) placeFlightReadouts(window.innerWidth, window.innerHeight, trackedDockCue);
-    if (overlayTick) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight);
+    if (overlayTick || guidanceChanged) flightHelm.frame(overlayPassDt || frameDt, window.innerWidth, window.innerHeight, guidance);
 
     // --- toasts/alerts expiry sweep ---
     if (alerts && alerts.tick) alerts.tick();
@@ -5992,6 +5978,7 @@ export function createHud(ctx, alerts) {
     if (wantedActive || ((state.player && state.player.heat) || 0) >= 0.15) syncWantedAlert();
     if (alerts && alerts.tick) alerts.tick();
     if (!entering) return;
+    flightHelm.suspend();
     // Lean: whatever changed while the flight HUD was off the glass, every family repaints on
     // the first frame back.
     hudLean.invalidateAll();
@@ -6010,137 +5997,45 @@ export function createHud(ctx, alerts) {
     body?.removeAttribute('data-sf-voice-seat');
   }
 
-  function resolveNavStation(nw) {
-    if (!nw || !nw.stationId) return null;
-    const index = state.entityIndex;
-    const indexVersion = entityIndexMarked(index) ? (index.version || 0) : -1;
-    const listLength = indexVersion >= 0 ? -1 : state.entityList.length;
-    if (
-      cachedNavStationId === nw.stationId &&
-      cachedNavIndexVersion === indexVersion &&
-      cachedNavListLength === listLength &&
-      cachedNavEntity &&
-      cachedNavEntity.alive !== false &&
-      cachedNavEntity.type === 'station'
-    ) {
-      return cachedNavEntity;
-    }
-    cachedNavStationId = nw.stationId;
-    cachedNavIndexVersion = indexVersion;
-    cachedNavListLength = listLength;
-    cachedNavEntity = resolveHudNavStation(state, nw.stationId);
-    return cachedNavEntity;
-  }
-
-  function updateObjectiveArrow(p, slow) {
-    if (lastFlightObjectiveOwner === 'counterweight-course') {
-      setDisplay(arrow, false);
-      return;
-    }
-    // A live Swarm round has no open-world goal: the arena's own round readout is the objective
-    // and no campaign waypoint can be flown to. Gate at the owner so the chevron, its "GOAL ·"
-    // label and its accessible name are never painted — not hidden after the fact.
-    if (hudLeanView.swarmGlass) {
+  function updateObjectiveArrow(view) {
+    const { goal, pilot, waypoint } = view;
+    const station = goal?.station;
+    const dockHandoff = station && state.ui?.dockInRange
+      && state.ui.dockInRangeStationId === station.data?.stationId;
+    if (!goal || !pilot || !helpers.worldToScreen || hudLeanView.swarmGlass || dockHandoff
+      || (station && (urgentLaw() || root.getAttribute('data-hud-attention') === 'fight'))) {
       setDisplay(arrow, false);
       lastObjectiveMarkerText = '';
       lastObjectiveSig = null;
       return;
     }
-    // Priority: durable nav waypoint (mission/trade/story), else legacy mission-local waypoint.
-    const tracked = state.ui.trackedMissionId;
-    const objectiveOwnsAttention = !!tracked || !!(state.nav && state.nav.waypoint);
-    const active = (state.missions && state.missions.active) || [];
-    const m = tracked ? active.find((x) => x.id === tracked) : active[0];
-    let wp = null, wpLabel = null, navMeta = null;
-    if (state.nav && state.nav.waypoint) {
-      const nw = state.nav.waypoint;
-      if (objectiveIsOffSector(state, nw)) {
+    const wp = goal.pos;
+    const label = waypoint.label || waypoint.reason || waypoint.sectorName || 'Waypoint';
+    const travel = goal.travel;
+    const bearingOnly = !!station && (trackerOwnsGoal || (goal === view.berth && !!view.offer));
+    objectiveProjectionWorld.x = wp.x;
+    objectiveProjectionWorld.y = station?.pos.y || 0;
+    objectiveProjectionWorld.z = wp.z;
+    const proj = helpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
+    if (!proj) { setDisplay(arrow, false); return; }
+    if (station && proj.onScreen) {
+      const ship = helpers.worldToScreen(pilot.pos, guidanceShipScreen);
+      if (ship?.onScreen && Math.hypot(proj.x - ship.x, proj.y - ship.y) < 36) {
         setDisplay(arrow, false);
         return;
       }
-      // A waypoint that carries its own authored fix keeps it: the onboarding berth course, the
-      // first-trade contract and any berth-bound course aim at the dock anchor, and docking is
-      // measured to that anchor (20 units, 12 m/s). A player hand-flying to the station's centre
-      // stops against the hull outside the gate. Only a station-bound waypoint with no own fix
-      // follows the live station centre.
-      const ownPos = nw.pos;
-      const hasOwnPos = !!ownPos && Number.isFinite(ownPos.x) && Number.isFinite(ownPos.z);
-      const livePos = nw.stationId && !hasOwnPos ? resolveNavStation(nw)?.pos : null;
-      const pos = livePos || resolveWaypointPresentationPosition(state, nw);
-      wpLabel = nw.label || nw.reason || nw.sectorName || 'Waypoint';
-      navMeta = nw;
-      if (pos) wp = pos;
     }
-    if (!wp && m) {
-      wp = m.waypoint || m.targetPos || (m.objectives && m.objectives[0] && m.objectives[0].pos) || null;
-      wpLabel = wpLabel || m.title || m.name || 'Mission';
-    }
-    if (!wp) {
-      // Accepted-episode goal (fh2-content-first-hour-episode-goal-marker): no ordinary fix
-      // exists for a taken episode, so its site centre (in-sector) or the first gate toward it
-      // (cross-sector) becomes the arrow's fix, through the one objective marker path. Checked
-      // before the generic destination gate below: an episode offer's own destSectorId is the
-      // board's sector, not the ring's, so the generic fix would point at the wrong trip.
-      const episodeGoal = episodeObjectiveSource(state);
-      if (episodeGoal && episodeGoal.pos) {
-        wp = episodeGoal.pos;
-        wpLabel = episodeGoal.kind === 'episode-gate'
-          ? (episodeGoal.gateLabel || episodeGoal.label)
-          : episodeGoal.label;
-      }
-    }
-    if (!wp) {
-      // Cross-sector objective with no local fix: point the arrow at the physical gate that
-      // starts the trip, so it answers "which way NOW?" instead of vanishing. The tracker text
-      // carries the plot step; the gate fix itself is presentation-only.
-      const gateFix = resolveObjectiveGatePresentation(state);
-      if (gateFix && gateFix.pos) {
-        wp = gateFix.pos;
-        wpLabel = wpLabel || gateFix.label;
-      }
-    }
-    if (!wp && navMeta) {
-      setDisplay(arrow, false);
-      return;
-    }
-    if (!wp || !p || !helpers.worldToScreen) {
-      setDisplay(arrow, false);
-      lastObjectiveMarkerText = '';
-      lastObjectiveSig = null;
-      return;
-    }
-    if (navMeta?.stationId && navMeta.stationId === trackedDockCue?.station?.data?.stationId) {
-      setDisplay(arrow, false);
-      return;
-    }
-    objectiveProjectionWorld.x = wp.x;
-    objectiveProjectionWorld.y = 0;
-    objectiveProjectionWorld.z = wp.z;
-    const proj = helpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
-    const dist = Math.hypot(wp.x - p.pos.x, wp.z - p.pos.z);
-    const label = wpLabel || '—';
-    setTitle(arrow, label);
-    objectiveWaypointRecord.pos = wp;
-    // The marker text + aria string are pure functions of (label, displayed distance,
-    // displayed eta) — reproduce that quantization so the readout/format pass only
-    // runs when the rendered text would actually change.
-    const closing = dist > 0
-      ? ((Number(p.vel.x) || 0) * (wp.x - p.pos.x) + (Number(p.vel.z) || 0) * (wp.z - p.pos.z)) / dist
-      : 0;
-    const etaDisp = closing > 5 ? dist / closing : null;
-    const markerStep = objectiveMarkerStep(state, label);
-    const objectiveSig = markerStep
-      + '|' + (dist >= 1000 ? Math.round(dist / 100) : Math.round(dist))
-      + '|' + (etaDisp == null ? -1 : etaDisp < 60 ? Math.max(1, Math.round(etaDisp)) : Math.round(etaDisp / 60));
+    const objectiveSig = view.key + '|' + travel.distanceText + '|' + travel.etaText + '|' + bearingOnly;
     if (objectiveSig !== lastObjectiveSig) {
       lastObjectiveSig = objectiveSig;
-      const travel = objectiveTravelReadout(state, objectiveWaypointRecord, objectiveTravelRecord);
-      const markerText = objectiveMarkerLine(state, label, travel, goalParts);
+      setTitle(arrow, label);
+      setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
+      setStyle(arrowLabel, 'display', bearingOnly ? 'none' : '');
+      const markerText = bearingOnly ? '' : objectiveMarkerLine(state, label, travel, goalParts);
       if (markerText !== lastObjectiveMarkerText) {
-        setText(goalName, goalParts.name);
-        setText(goalReadings, goalParts.readings);
-        applyDistanceSpeech(arrowLabel, travel.distanceText);
-        setAttr(arrow, 'aria-label', objectiveMarkerAria(state, label, travel));
+        setText(goalName, bearingOnly ? '' : goalParts.name);
+        setText(goalReadings, bearingOnly ? '' : goalParts.readings);
+        if (!bearingOnly) applyDistanceSpeech(arrowLabel, travel.distanceText);
         lastObjectiveMarkerText = markerText;
         remeasureGoalLabel();
       }
@@ -6180,7 +6075,7 @@ export function createHud(ctx, alerts) {
     }
     const basePlacement = resolveSteeringView(state) === 'racing'
       ? resolveFlightEdgePlacement(w, h, proj, 34, objectiveEdgeBase)
-      : resolveObjectiveEdgePlacement(w, h, p, wp, 34, objectiveEdgeBase);
+      : resolveObjectiveEdgePlacement(w, h, pilot, wp, 34, objectiveEdgeBase);
     if (!basePlacement) {
       setDisplay(arrow, false);
       return;
@@ -6192,9 +6087,9 @@ export function createHud(ctx, alerts) {
     const edgePlacement = objectiveEdgeRecord;
     setClass(arrow, 'sf-objarrow--edge', true);
     setClass(arrow, 'sf-objarrow--onscreen', false);
-    // On screen the diamond marks a visible point. Off screen the bearing has to name it.
+    // A named berth already has its reading on the tracker or the helm.
     seatEdgeMarker(edgePlacement, lastObjectiveMarkerText, false);
-    setClass(arrow, 'sf-objarrow--compact', false);
+    setClass(arrow, 'sf-objarrow--compact', bearingOnly);
     setDataEdge(arrow, edgePlacement.edge);
     setArrowAngle(arrow, edgePlacement.angleRad);
     setDisplay(arrow, true);
@@ -6205,7 +6100,7 @@ export function createHud(ctx, alerts) {
   // The ui-bench stills mount the HUD and stop ticking once their own setup frames end, so the
   // post-layout geometry callback is the one chance to paint the marker against the final panels.
   function reseatGoalMarkerForLayout() {
-    if (!lastObjectiveMarkerText) return;
+    if (!lastObjectiveSig) return;
     if (!arrow || arrow.style.display === 'none') return;
     if (!arrow.classList.contains('sf-objarrow--edge')) return;
     objectiveEdgeRecord.x = objectiveEdgeBase.x;
@@ -7902,6 +7797,7 @@ export function createHud(ctx, alerts) {
 
   function setVisible(v) {
     if (!v) {
+      flightHelm.suspend();
       syncSwarmHudClass(false);
       syncSwarmGlanceChrome(false);
     }
@@ -7910,6 +7806,7 @@ export function createHud(ctx, alerts) {
   }
 
   function forceRefresh() {
+    guidance = null;
     hudLean.invalidateAll();
     minimapTask.request();
     targetPanelSlowDue = true;

@@ -1,14 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { objectiveIsOffSector } from '../src/ui/objectiveSector.js';
+import { resolveFlightGuidance } from '../src/ui/hud.js';
 import { starterBuoyRouteFocus, starterBuoySpec, registerStarterBuoyTow, isOriginalStarterBuoyTow } from '../src/missions/starterWorkday.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { missions } from '../src/systems/missions.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-const src = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
-const source = src('src/systems/missions.js');
 const waypoint = missions._missionWaypoint;
 const nav = (m, s) => waypoint.call({ state: s }, m);
 function setup(step = 1) {
@@ -98,18 +95,14 @@ test('ordinary, legacy, malformed and other branch work never opts into authored
   assert.equal(starterBuoyRouteFocus(null,{}),null);
 });
 test('actual HUD station-priority consumer changes from buoy position to receiving station and back',()=>{
-  const evidence=src('src/ui/hud.js'), arrow=evidence.indexOf('  function updateObjectiveArrow(p, slow) {');
-  const a=evidence.indexOf('    if (state.nav && state.nav.waypoint) {',arrow),b=evidence.indexOf('    if (!wp && m)',a);
-  assert.ok(arrow>=0&&a>arrow&&b>a);
-  const ns=src('src/ui/navigationWaypoint.js');
-  const resolve=Function('resolveEntitySelection','SECTORS',ns.replace(/^import[^;]+;\n/gm,'').replace(/export /g,'')+';return resolveWaypointPresentationPosition;')((s,stable)=>s.entities.get(stable.id),[]);
   const home={x:1280,z:-420};
-  const consume=Function('objectiveIsOffSector','resolveNavStation','resolveWaypointPresentationPosition','return function(state){const arrow=null,elNavReadout=null,setDisplay=()=>{},setClass=()=>{};let wp=null,wpLabel=null,navMeta=null;'+evidence.slice(a,b)+';return {wp,wpLabel};}')(objectiveIsOffSector,()=>({pos:home}),resolve);
+  const port={ id: 10, type:'station', pos:home, data:{stationId:'station_helios'} };
+  const consume = state => resolveFlightGuidance(state).goal.pos;
   for(const step of [1,2,3]) {
-    const {m,e,s}=setup(step);s.nav={waypoint:nav(m,s)};
-    assert.deepEqual(consume(s).wp,e.pos);
-    latch(s,e);s.nav.waypoint=nav(m,s);assert.deepEqual(consume(s).wp,home);
-    s.player.tether.active=false;s.nav.waypoint=nav(m,s);assert.deepEqual(consume(s).wp,e.pos);
+    const {m,e,s}=setup(step);s.entityList=[port];s.nav={waypoint:nav(m,s)};
+    assert.deepEqual(consume(s),e.pos);
+    latch(s,e);s.nav.waypoint=nav(m,s);assert.deepEqual(consume(s),home);
+    s.player.tether.active=false;s.nav.waypoint=nav(m,s);assert.deepEqual(consume(s),e.pos);
   }
 });
 

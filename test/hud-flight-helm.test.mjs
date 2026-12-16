@@ -6,6 +6,13 @@ import { berthOfferStation, berthAutopilotStation, isDockableStation, nearestDoc
 import { resolveFlightSteerer, resolveBerthOffer, createFlightHelm } from '../src/ui/flightHelm.js';
 import { berthAnchorFor } from '../src/data/collisionProxyManifests.js';
 import { formatDistance } from '../src/ui/units.js';
+import { createHud, resolveFlightGuidance } from '../src/ui/hud.js';
+import { createUiInput } from '../src/ui/input.js';
+import { world as navigation } from '../src/systems/world.js';
+import { createBus } from '../src/core/eventBus.js';
+import { resolveDockRange } from '../src/core/dockRange.js';
+import { buildOnboardingObjectiveWaypoint, taughtVerbLine } from '../src/systems/onboarding.js';
+import { installDom as installHud } from './helpers/hud-fake-dom.mjs';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function world({ stations = [], targetId = null, autopilot = null, berthRun = null, extra = {} } = {}) {
@@ -310,4 +317,155 @@ test('a chip clamped toward the top-left column steps right of the furniture, ne
   } finally {
     dom.restore();
   }
+});
+
+test('the live helm follows the current pilot and objective, then hands E to the range owner', () => {
+  const dom = installHud();
+  const { doc, hudRoot } = dom;
+  const keys = new EventTarget();
+  doc.addEventListener = keys.addEventListener.bind(keys);
+  doc.removeEventListener = keys.removeEventListener.bind(keys);
+  const port = { ...station(10, 1400, 200, {
+    stationId: 'station_helios', collisionProxy: 'station_ring_hub', corridorBearingDeg: 135,
+  }), name: 'Helios Station', radius: 90, rot: 0 };
+  const other = { ...station(11, -200, 0, { stationId: 'other' }), name: port.name };
+  const state = world({ stations: [port, other], extra: { state: {
+    settings: { ui: {}, controls: {}, gameplay: {}, accessibility: { reducedMotion: true } },
+    input: { actions: {}, pointerScreen: { active: false } },
+    world: { currentSectorId: 'sector_helios_prime', scanPings: {} },
+    missions: { active: [] }, story: { beatIndex: -1 },
+  } } });
+  const pilot = state.entities.get(1);
+  Object.assign(pilot, { radius: 5, vel: { x: 60, z: 0 }, hull: 100, hullMax: 100,
+    shield: 60, shieldMax: 60, data: { defId: 'hitch', weapons: [] } });
+  const berth = berthAnchorFor(port, pilot);
+  assert.notDeepEqual(berth, port.pos);
+  const dockGoal = buildOnboardingObjectiveWaypoint({
+    key: 'dock', line: taughtVerbLine(state, 'dock', 'Dock at Helios Station.'),
+  }, { pos: berth, label: port.name, stationId: port.data.stationId });
+  state.nav.waypoint = dockGoal;
+  const bus = createBus();
+  const ctx = { state, bus, helpers: { worldToScreen: (pos, out = {}) => Object.assign(out,
+    { x: 640 - pos.x + pilot.pos.x, y: 360 - pos.z + pilot.pos.z, onScreen: false }) } };
+  const law = doc.createElement('div');
+  law.id = 'sf-sector-law';
+  law.className = 'sf-law--danger';
+  law.hidden = true;
+  doc.body.appendChild(law);
+  const courses = [], docks = [];
+  bus.on('ui:setCourse', course => courses.push(course));
+  bus.on('dock:docked', receipt => docks.push(receipt.stationId));
+  const pressE = () => keys.dispatchEvent(Object.assign(new Event('keydown', { cancelable: true }), { key: 'e', code: 'KeyE' }));
+  let input, hud;
+  try {
+    input = createUiInput(ctx, { isOpen: () => false, top: () => null });
+    hud = createHud(ctx);
+    const step = () => {
+      dom.advanceTime(60);
+      state.simTime += 0.06;
+      state.tick++;
+      hud.frame(0.06);
+    };
+    const paint = () => { for (let i = 0; i < 6; i++) step(); };
+    const tracker = hudRoot.querySelector('.sf-mission-tracker');
+    const offer = hudRoot.querySelector('.sf-helm-offer');
+    const edge = hudRoot.querySelector('.sf-objarrow');
+    const distance = () => formatDistance(Math.hypot(berth.x - pilot.pos.x, berth.z - pilot.pos.z));
+    paint();
+    assert.equal(offer.parentNode, tracker);
+    assert.match(offer.textContent, /EFly to berth/);
+    assert.doesNotMatch(offer.textContent, /Helios/);
+    assert.equal(tracker.querySelector('.sf-mt-compact-action').textContent, 'Dock at Helios Station');
+    assert.equal(edge.style.display, 'block');
+    assert.equal(edge.querySelector('.sf-objarrow__label').textContent, '');
+    assert.equal(tracker.classList.contains('sf-mt--nobearing'), true);
+    for (const x of [0, 278, 643]) {
+      pilot.pos.x = x;
+      paint();
+      assert.ok(tracker.querySelector('.sf-mt-compact-readings').textContent.startsWith(distance()));
+      assert.ok(edge.getAttribute('aria-label').includes(distance()));
+      assert.ok(offer.getAttribute('aria-label').includes(distance()));
+    }
+    const old = resolveFlightGuidance(state);
+    pilot.radius = 140;
+    const mooring = resolveFlightGuidance(state);
+    assert.notEqual(old.key, mooring.key);
+    assert.deepEqual(mooring.goal.pos, berthAnchorFor(port, pilot));
+    assert.notDeepEqual(mooring.goal.pos, old.goal.pos);
+    pilot.radius = 5;
+    state.nav.waypoint = { ...dockGoal, markerId: 'work', pos: { x: 1310, z: 209 } };
+    const work = resolveFlightGuidance(state);
+    assert.deepEqual(work.goal.pos, state.nav.waypoint.pos);
+    assert.notEqual(work.goal, work.berth, 'a work point at the same station is not its berth');
+    state.nav.waypoint = dockGoal;
+    law.hidden = false;
+    paint();
+    assert.equal(offer.hidden, true);
+    assert.equal(edge.style.display, 'none');
+    law.hidden = true;
+    bus.emit('hud:recallObjective');
+    step();
+    assert.equal(tracker.style.display, 'none');
+    assert.equal(offer.parentNode, hudRoot);
+    assert.equal(offer.hidden, false);
+    assert.match(offer.textContent, /Helios Station/);
+    assert.ok(offer.textContent.includes(distance()));
+    pressE();
+    assert.equal(courses.at(-1).targetEntityId, port.id);
+    assert.deepEqual(courses.at(-1).pos, berth);
+    navigation._onSetCourse.call(ctx, courses.at(-1));
+    bus.emit('hud:recallObjective');
+    paint();
+    assert.equal(offer.hidden, true, 'the course owns the approach');
+    assert.equal(hudRoot.querySelector('.sf-helm-lane').getAttribute('hidden'), null);
+    assert.doesNotMatch(hudRoot.querySelector('.sf-helm-mode').textContent, /Helios/);
+    assert.ok(edge.getAttribute('aria-label').includes(distance()));
+    assert.equal(Number(hudRoot.querySelector('.sf-helm-lane__berth').getAttribute('cx')),
+      Math.round(640 - berth.x + pilot.pos.x));
+    state.nav.autopilot.active = false;
+    bus.emit('nav:autopilot', state.nav.autopilot);
+    state.player.targetId = other.id;
+    paint();
+    assert.equal(offer.parentNode, hudRoot, 'same name, different berth');
+    for (const click of offer._listeners.get('click')) click();
+    assert.equal(courses.at(-1).targetEntityId, other.id, 'the touch action uses the same selection');
+    state.player.targetId = null;
+    state.nav.waypoint = { ...dockGoal, stationId: 'other', pos: other.pos };
+    paint();
+    assert.equal(offer.parentNode, tracker);
+    assert.ok(offer.getAttribute('aria-label').includes(formatDistance(pilot.pos.x - other.pos.x)));
+    state.nav.waypoint = dockGoal;
+    hudRoot.hidden = true;
+    paint();
+    assert.equal(offer.parentNode, doc.body);
+    assert.equal(offer.hidden, false);
+    hudRoot.hidden = false;
+    pilot.pos = { ...berth };
+    paint();
+    assert.equal(resolveDockRange(state).stationId, null, 'speed gate still closed');
+    assert.equal(offer.hidden, false);
+    pilot.vel.x = 0;
+    const range = resolveDockRange(state);
+    assert.equal(range.station, port);
+    bus.emit('dock:range', { stationId: range.stationId, shipId: pilot.id, inRange: true });
+    paint();
+    assert.equal(offer.hidden, true);
+    assert.equal(edge.style.display, 'none');
+    pressE();
+    assert.deepEqual(docks, [port.data.stationId]);
+    assert.equal(courses.length, 2, 'no third course when the station owns E');
+  } finally {
+    hud?.destroy();
+    input?.dispose();
+    dom.restore();
+  }
+});
+
+test('a pilot running home on a damaged hull is still offered the berth', () => {
+  const st = station(10, 2600, -1900, { stationId: 'station_helios' });
+  const state = world({ stations: [st] });
+  const hull = state.entities.get(state.playerId);
+  hull.hull = 8;
+  hull.hullMax = 100;
+  assert.ok(resolveBerthOffer(state, { fight: false }), 'E still flies there, and the touch button is how');
 });

@@ -255,7 +255,7 @@ test('one destination line already carries distance and ETA', () => {
     HUD_SRC.indexOf('function runMissionTrackerTick'),
     HUD_SRC.indexOf('function runContextRowTick'),
   );
-  assert.match(paint, /flightDestinationSurface\(state, command, temporaryCircuit\)/);
+  assert.match(paint, /flightDestinationSurface\(state, command, temporaryCircuit, \{ guidance \}\)/);
   assert.match(paint, /setTextSwap\(mtTitle,\s*actLine\)/);
   assert.match(paint, /setDisplay\(mtTitle,\s*!!actLine\)/);
   // mtTime's display is owned by paintTutorialTrackerCaption; no redundant pre-hide.

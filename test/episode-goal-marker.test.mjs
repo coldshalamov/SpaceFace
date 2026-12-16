@@ -19,7 +19,8 @@ import { fragileCargo } from '../src/systems/fragileCargo.js';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 import { resolveEpisodeGoal } from '../src/ui/mapAuthority.js';
-import { episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
+import { resolveMinimapObjective } from '../src/ui/chart/chartMinimap.js';
+import { resolveFlightGuidance, flightDestinationSurface, episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
 import { chartScreen } from '../src/ui/chart/chartScreen.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 
@@ -135,6 +136,14 @@ test('same-sector: the accepted yard raid becomes the GOAL at its authored site 
     assert.equal(source.episodeId, 'episode_yard_raid');
     assert.deepEqual({ ...source.pos }, { ...site.center }, 'the fix IS the authored centre, never invented');
     assert.equal(source.radiusWu, 900);
+    const view = resolveFlightGuidance(state);
+    assert.ok(view.goal, 'the sector-only story hint left by the board yields to the accepted raid');
+    assert.deepEqual(view.goal.pos, site.center);
+    assert.notEqual(view.goal, view.berth, 'the posting station cannot absorb a raid site');
+    const scope = resolveMinimapObjective(state, null, view);
+    assert.equal(scope.travel, view.goal.travel);
+    const tracker = flightDestinationSurface(state, view.command, false, { guidance: view });
+    assert.ok(tracker.line.includes(scope.travel.distanceText));
     // The painted line is the one existing marker path, distance and ETA included.
     const line = objectiveMarkerLine(state, source.label, objectiveTravelReadout(state, { pos: source.pos }));
     assert.match(line, /^GOAL · THE FORGE YARD RAID · /);
@@ -166,6 +175,17 @@ test('cross-sector: the goal is the first gate toward the ring, named as a gate'
   } finally {
     sim.dispose();
   }
+});
+
+test('a course with no place of its own still points at the gate that starts the trip', () => {
+  const mission = { id: 'm1', status: 'active', title: 'Ore for the belt', destSectorId: CERES_BELT };
+  const state = stateWith({
+    currentSectorId: HELIOS, active: [mission], trackedMissionId: 'm1', gates: [gateEntity(CERES_BELT)],
+  });
+  state.nav.waypoint = { kind: 'mission', missionId: 'm1', label: 'Ore for the belt' };
+  const view = resolveFlightGuidance(state);
+  assert.deepEqual(view.goal?.pos, { x: 500, z: -250 }, 'the edge arrow and the scope still have a heading');
+  assert.equal(resolveMinimapObjective(state, null, view).travel, view.goal.travel);
 });
 
 test('cross-sector legs: a plotted computeRoute first leg names the hop when no gate entity flies', () => {

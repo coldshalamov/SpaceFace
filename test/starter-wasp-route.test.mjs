@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { objectiveIsOffSector } from '../src/ui/objectiveSector.js';
+import { resolveFlightGuidance } from '../src/ui/hud.js';
+import { captureEntitySelection } from '../src/ui/sim/stableSelection.js';
 import { missions } from '../src/systems/missions.js';
 import { firstWaspRouteFocus } from '../src/missions/starterWaspRoute.js';
 import { STARTER_JOBS, starterRamSentence, starterRamKill, shipCarriesModule } from '../src/data/starterJobs.js';
@@ -75,26 +76,17 @@ test('existing fit and lethal ram receipt semantics are not weakened by navigati
 });
 
 test('actual HUD consumer aims at every authored runner instead of station-first override',()=>{
-  // Default to real repository owners. Explicit paths support the bounded sparse
-  // proof bundle without making nonshipping evidence a repository dependency.
-  const evidence=readFileSync(process.env.WASP_ROUTE_HUD_SOURCE || new URL('../src/ui/hud.js',import.meta.url),'utf8');
-  const arrow=evidence.indexOf('  function updateObjectiveArrow(p, slow) {');
-  assert.ok(arrow>=0,'actual objective-arrow owner must exist');
-  const a=evidence.indexOf('    if (state.nav && state.nav.waypoint) {',arrow);
-  const b=evidence.indexOf('    if (!wp && m)',a);
-  assert.ok(a>arrow && b>a,'actual navigation consumer block must exist');
-  const ns=readFileSync(process.env.WASP_ROUTE_NAV_SOURCE || new URL('../src/ui/navigationWaypoint.js',import.meta.url),'utf8');
-  const resolve=Function('resolveEntitySelection','SECTORS',ns.replace(/^import[^;]+;\n/gm,'').replace(/export /g,'')+';return resolveWaypointPresentationPosition;')(
-    (s,stable)=>s.entities.get(stable.id),[]);
-  const consume=Function('objectiveIsOffSector','resolveNavStation','resolveWaypointPresentationPosition',
-    'return function(state){const arrow=null,elNavReadout=null,setDisplay=()=>{},setClass=()=>{};let wp=null,wpLabel=null,navMeta=null;'+evidence.slice(a,b)+';return {wp,wpLabel};}')(
-    objectiveIsOffSector,()=>({pos:{x:1280,z:-420}}),resolve);
+  const consume = state => {
+    const view = resolveFlightGuidance(state);
+    return { wp:view.goal?.pos, wpLabel:view.waypoint?.label };
+  };
   for (const step of STARTER_JOBS.find(job => job.id === 'starter_wasp').steps) {
     const m=mission(),e=body(),s=state(e);
     m.id=`starter-starter_wasp-${step.step}`;
     Object.assign(m.params,{starterStep:step.step,markName:step.runnerName});
     Object.assign(m.storyTarget,{id:`mark:${m.id}`,name:step.runnerName});
     Object.assign(e.data,{missionTag:m.id,storyTargetId:m.storyTarget.id,name:step.runnerName});
+    s.entityList=[{id:10,type:'station',pos:{x:1280,z:-420},data:{stationId:'station_helios'}}];
     s.nav={waypoint:nav(m,s)};
     assert.deepEqual(consume(s),{wp:e.pos,wpLabel:`${step.runnerName} — gate runner`});
     // A station id no longer overrides a fix the waypoint itself carries: this synthetic
@@ -102,7 +94,7 @@ test('actual HUD consumer aims at every authored runner instead of station-first
     // the fallback for a station-bound waypoint with no fix of its own.
     s.nav.waypoint={...s.nav.waypoint,stationId:'station_helios',label:'Helios Station'};
     assert.deepEqual(consume(s).wp,e.pos);
-    s.nav.waypoint={...nav(m,s),stable:{id:7}};e.pos.x=1555;
+    s.nav.waypoint={...nav(m,s),stable:captureEntitySelection(e)};e.pos.x=1555;
     assert.equal(consume(s).wp.x,1555);
   }
 });

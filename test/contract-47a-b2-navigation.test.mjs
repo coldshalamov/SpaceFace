@@ -1,8 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { objectiveIsOffSector } from '../src/ui/objectiveSector.js';
-
 import { world } from '../src/systems/world.js';
 import { captureEntityRecord, RECORD_KIND } from '../src/world/worldRecords.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -11,12 +8,10 @@ import { STORY_BEATS } from '../src/data/missions.js';
 import { createCampaign47aState } from '../src/story/campaign47a/campaignSchema.js';
 import { missions, CONTRACT_47A_B2_TAG } from '../src/systems/missions.js';
 import { missionMapAction, recommendedActions, missionLogScreen, mapOpenIntentFromButton } from '../src/ui/screens/missionLog.js';
-import { resolveHudNavStation } from '../src/ui/hud.js';
-import { resolveWaypointPresentationPosition } from '../src/ui/navigationWaypoint.js';
+import { resolveFlightGuidance, resolveHudNavStation } from '../src/ui/hud.js';
 import { applyMapOpenIntentToView, resolveMapOpenTarget } from '../src/ui/chart/chartScreen.js';
 import { MAP_FOCUS, openGalaxyMap, takeMapOpenIntent } from '../src/ui/mapAuthority.js';
 import { ensurePadWalkDocument } from '../scripts/lib/pq16400-gamepad-screens.mjs';
-import { FIRST_TRADE_CONTRACT_SOURCE } from '../src/data/economyContractTemplates.js';
 
 const CHARON = 'sector_charon_expanse';
 const TETHYS = 'sector_tethys_junction';
@@ -25,27 +20,6 @@ const ELROY_STATION = 'station_expanse';
 const ELROY_ID = 'npc_elroy';
 const ELROY_ROLE = 'register_mark';
 
-// Exercise the same station-first priority block used by updateObjectiveArrow, not a retyped
-// approximation. The test also calls the production station resolver and waypoint presenter.
-const hudSource = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-const arrowAt = hudSource.indexOf('  function updateObjectiveArrow(p, slow) {');
-// The waypoint block reads `m` (the tracked/active mission) and `FIRST_TRADE_CONTRACT_SOURCE`,
-// both resolved a few lines above it in the real function. Slice those production lines too
-// instead of retyping them, so the harness cannot drift out of sync with the owner again.
-const missionAt = hudSource.indexOf('    const tracked = state.ui.trackedMissionId;', arrowAt);
-const hudStart = hudSource.indexOf('    if (state.nav && state.nav.waypoint) {', arrowAt);
-const hudEnd = hudSource.indexOf('    if (!wp && m)', hudStart);
-assert.ok(arrowAt >= 0 && missionAt > arrowAt && hudStart > missionAt && hudEnd > hudStart,
-  'HUD waypoint consumer seam exists');
-const consumeHudWaypoint = Function(
-  'objectiveIsOffSector', 'resolveHudNavStation', 'resolveWaypointPresentationPosition',
-  'FIRST_TRADE_CONTRACT_SOURCE',
-  'return function(state) {'
-    + ' const arrow=null,elNavReadout=null,setDisplay=()=>{},setClass=()=>{}; const resolveNavStation = (nw) => resolveHudNavStation(state, nw.stationId);'
-    + hudSource.slice(missionAt, hudEnd)
-    + ' return { pos: wp, label: wpLabel };'
-    + '};'
-)(objectiveIsOffSector, resolveHudNavStation, resolveWaypointPresentationPosition, FIRST_TRADE_CONTRACT_SOURCE);
 const decodeMissionLogMapButton = mapOpenIntentFromButton;
 
 function addStation(state, id, x, z, name) {
@@ -144,7 +118,7 @@ function expectedSearchFix(state) {
 }
 
 function hudPosition(state) {
-  return consumeHudWaypoint(state).pos;
+  return resolveFlightGuidance(state).goal?.pos;
 }
 
 function checkMapIntent(state, mission, expectedPos, focus = 'local') {

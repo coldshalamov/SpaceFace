@@ -4,8 +4,8 @@
 //     the player — the berth autopilot, a plotted-course autopilot, a hero manoeuvre, the orbit
 //     assist, the docking guide — in plain words, for exactly as long as it steers.
 //   · "[E] Fly to berth" is offered on the station E actually flies to (berthOffer.js: the
-//     selected or tracked station, else the nearest one when the pilot is not in a fight). It
-//     sits beside the station when the station is on screen, else at the screen edge toward it.
+//     selected or tracked station, else the nearest one when the pilot is not in a fight). The
+//     tracker hosts a matching action. An independent berth keeps its world prompt.
 //   · While the berth autopilot flies, the approach is drawn in the world: ship → corridor mouth
 //     → berth, a dashed lane the same ink as the dock guide.
 //
@@ -18,9 +18,8 @@ import { ensureStyle } from './kit/style.js';
 import { clearAttr, setAttr, setHidden, setStyle, setText } from './kit/bind.js';
 import { resolveAutopilotTarget } from '../core/flight/flightPresentationReads.js';
 import { activeRaceMission } from '../systems/racingSteer.js';
-import { berthAnchorFor, berthAutopilotStation, berthOfferStation, stationDisplayName } from './berthOffer.js';
+import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, stationDisplayName } from './berthOffer.js';
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
-import { formatDistance } from './units.js';
 import { promptLabel } from './bindings.js';
 
 const STYLE_ID = 'sf-helm-css';
@@ -94,20 +93,19 @@ export function resolveFlightSteerer(state) {
  * @param {object} state
  * @param {{ fight?: boolean, dockInRange?: boolean }} ctx
  */
-export function resolveBerthOffer(state, { fight = false, dockInRange = false } = {}) {
+export function resolveBerthOffer(state, { fight = false, law = false, dockInRange = false, pick } = {}) {
   const corridor = state && state.dockingCorridor;
   const seated = !!(corridor && (corridor.phase === 'berthed' || corridor.berthed === true));
-  if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange) return null;
+  if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange || state.ui?.dockInRange) return null;
   if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return null;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
   const undockAt = undockBerthQuiet.get(state);
   if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
-  const offer = berthOfferStation(state);
+  const offer = pick === undefined ? berthOfferStation(state) : pick;
   if (!offer) return null;
-  // The nearest station is a suggestion; a fight is not the moment to suggest leaving it, and
-  // neither is a timed run. A station the pilot picked is an answer to their own question and
-  // stays offered.
-  if (!offer.chosen && (fight || activeRaceMission(state))) return null;
+  // Only an explicit selection can keep a berth prompt over an urgent notice.
+  if ((fight || law) && state.player?.targetId !== offer.station.id) return null;
+  if (!offer.chosen && activeRaceMission(state)) return null;
   // The opening asks one thing at a time: the loose rock first, then the berth. Only a station the
   // pilot targeted themselves lifts the hold: the opening's 47-A contract also names Helios, and the
   // rock's own marker sits near enough to the berth to match it, so "chosen" alone showed the chip
@@ -129,9 +127,22 @@ const CSS = `
 .sf-helm-mode__take { color:rgb(255 241 207 / .7); font-weight:500; }
 .sf-helm-mode__take:empty { display:none; }
 .sf-helm-offer { position:absolute; left:0; top:0; z-index:13; display:inline-flex; align-items:center; gap:9px;
-  padding:6px 13px; isolation:isolate; pointer-events:none; white-space:nowrap; will-change:transform;
+  padding:6px 13px; isolation:isolate; border:0; background:none; pointer-events:auto; cursor:pointer; touch-action:manipulation; white-space:nowrap; will-change:transform;
   color:#fff2d2; font:600 14px/1.1 var(--visor-font, var(--dp-face-read, sans-serif)); }
-.sf-helm-offer[hidden] { display:none; }
+.sf-helm-offer[hidden], .sf-helm-offer kbd[hidden], .sf-helm-offer__dist[hidden], .sf-helm-offer__name[hidden] { display:none; }
+.sf-helm-offer:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
+.sf-helm-offer:hover { color:#ffda86; }
+.sf-mission-tracker .sf-helm-offer { position:relative; margin-top:6px; padding:4px 9px; min-height:30px;
+  color:#ffda86; background:#101f28; border:1px solid #bd9555; border-radius:4px; will-change:auto; }
+.sf-mission-tracker .sf-helm-offer::before, .sf-mission-tracker .sf-helm-offer::after { display:none; }
+html[data-sf-mobile-flight="1"] .sf-helm-offer { min-height:44px; white-space:normal; max-width:calc(100vw - 48px); }
+html[data-sf-mobile-flight="1"] .sf-mission-tracker .sf-helm-offer { max-width:100%; }
+html[data-sf-mobile-flight="1"] #hud .sf-mission-tracker.sf-mt--port .sf-mt-compact-action {
+  white-space:normal; overflow-wrap:anywhere; }
+html[data-sf-mobile-flight="1"] #hud .sf-mission-tracker.sf-mt--port .sf-mt-compact-readings {
+  display:block!important; color:#bfdae2; font-size:13px; line-height:1.35; }
+#hud .sf-mission-tracker.sf-mt--port .sf-mt-compact-readings { font-variant-numeric:tabular-nums; }
+
 .sf-helm-offer::before, .sf-helm-offer::after { content:""; position:absolute; inset:0; pointer-events:none;
   clip-path:var(--visor-chip-cut, none); }
 .sf-helm-offer::before { background:#e8d3a4; z-index:-1; clip-path:var(--visor-chip-rim, none); }
@@ -157,7 +168,8 @@ html[data-sf-mobile-flight="1"] .sf-helm-mode { bottom:auto; top:calc(70px + var
  * Mount the helm into the flight HUD root.
  * @param {HTMLElement} root  #hud
  * @param {object} state
- * @param {{ worldToScreen?: Function, dockInRange?: () => boolean, attention?: () => string, decisionRect?: Function }} hooks
+ * @param {{ worldToScreen?: Function, dockInRange?: () => boolean, attention?: () => string, decisionRect?: Function,
+ *   tracker?: HTMLElement, trackerVisible?: Function, interact?: Function, lawUrgent?: Function }} hooks
  */
 export function createFlightHelm(root, state, hooks = {}) {
   const doc = root.ownerDocument || document;
@@ -176,9 +188,11 @@ export function createFlightHelm(root, state, hooks = {}) {
   root.appendChild(mode);
 
   // --- the berth offer ---
-  const offer = doc.createElement('div');
+  const offer = doc.createElement('button');
+  offer.type = 'button';
   offer.className = 'sf-helm-offer';
-  offer.setAttribute('aria-hidden', 'true');
+  offer.addEventListener('pointerdown', (event) => event.stopPropagation());
+  offer.addEventListener('click', () => hooks.interact?.());
   offer.hidden = true;
   const offerKey = doc.createElement('kbd');
   const offerVerb = doc.createElement('span'); offerVerb.textContent = 'Fly to berth';
@@ -202,29 +216,25 @@ export function createFlightHelm(root, state, hooks = {}) {
   lane.setAttribute('hidden', '');
   root.appendChild(lane);
 
-  // The binder (kit/bind.js) is the one change-only write path for every text, hidden,
-  // transform and lane attribute below; the only local keys left are the offer pick cadence
-  // and the chip-width invalidation (a layout fact, re-measured when the wording changes).
+  // Only the free-standing prompt needs a measured width.
   let offerWidthKey = '';
-  let offerPick = null;
-  let offerBerthAnchor = null;
-  let offerResolveIn = 0;
   let offerW = 0;
   let offerH = 0;
   let offerShown = false;
   let laneResolveIn = 0;
-  const laneWorld = { mouth: null, berth: { x: 0, y: 0, z: 0 } };
+  let laneKey = null;
+  let mouthWorld = null;
   const scratchWorld = { x: 0, y: 0, z: 0 };
   const sShip = { x: 0, y: 0, onScreen: false };
   const sMouth = { x: 0, y: 0, onScreen: false };
   const sBerth = { x: 0, y: 0, onScreen: false };
   const sOffer = { x: 0, y: 0, onScreen: false };
 
-  function updateMode() {
+  function updateMode(shared) {
     const who = resolveFlightSteerer(state);
     if (!who) { setHidden(mode, true); return who; }
     setText(modeTitle, who.title);
-    setText(modeDetail, who.detail);
+    setText(modeDetail, shared && who.id === 'berth' ? 'approaching berth' : who.detail);
     setText(modeTake, who.takeover ? `· ${who.takeover}` : '');
     setHidden(mode, false);
     return who;
@@ -237,41 +247,47 @@ export function createFlightHelm(root, state, hooks = {}) {
     return at && Number.isFinite(at.x) && Number.isFinite(at.y) ? at : null;
   }
 
+  function hudHidden() {
+    return root.hidden || root.style.display === 'none' || root.style.visibility === 'hidden'
+      || root.getAttribute('aria-hidden') === 'true';
+  }
+
   function hideOffer() { offerShown = false; setHidden(offer, true); }
 
-  function updateOffer(dt, w, h) {
-    const fight = typeof hooks.attention === 'function' && hooks.attention() === 'fight';
-    const dockInRange = typeof hooks.dockInRange === 'function' && hooks.dockInRange();
-    // The pick (a station scan) resolves at ~5 Hz; the chip's placement follows every overlay tick.
-    offerResolveIn -= finite(dt, 1 / 30);
-    if (offerResolveIn <= 0) {
-      offerResolveIn = 0.2;
-      const player = state.entities.get(state.playerId);
-      offerPick = resolveBerthOffer(state, { fight, dockInRange });
-      offerBerthAnchor = offerPick && offerPick.station && player
-        ? berthAnchorFor(offerPick.station, player)
-        : null;
-    } else if (dockInRange) offerPick = null;
-    const pick = offerPick;
-    if (!pick || !pick.station || pick.station.alive === false) { hideOffer(); return; }
-    const station = pick.station;
-    const player = state.entities.get(state.playerId);
-    if (!player || !player.pos) { hideOffer(); return; }
-    // Distance to the berth, not the hull's centre: the same fix the tracker quotes.
-    const anchor = offerBerthAnchor || berthAnchorFor(station, player) || station.pos;
-    const dist = Math.hypot(anchor.x - player.pos.x, anchor.z - player.pos.z);
+  function updateOffer(view, w, h, shared) {
+    const pick = resolveBerthOffer(state, {
+      fight: hooks.attention?.() === 'fight', law: hooks.lawUrgent?.(),
+      dockInRange: hooks.dockInRange?.(), pick: view.offer,
+    });
+    if (!pick || !view.berth || !view.pilot || pick.station.alive === false) { hideOffer(); return; }
+    const { station, pos, travel } = view.berth;
+    const name = stationDisplayName(station);
     const key = promptLabel('dock').replace(/^\[\s*|\s*\]$/g, '');
-    // Only the key or the station's name changes the chip's width (the distance sits in a
-    // fixed-width span), so the one layout read happens on a new station, not as the ship moves.
-    const text = `${key}|${stationDisplayName(station)}`;
-    if (text !== offerWidthKey) {
-      offerWidthKey = text;
-      offerW = 0; // re-measured below once, after the text write
+    const touch = doc.documentElement?.getAttribute('data-sf-mobile-flight') === '1';
+    // A hidden flight instrument must not hide the only touch target. The
+    // UI root suspends this fallback during a modal, docking or pause.
+    const host = shared ? hooks.tracker : hudHidden() ? root.parentNode || root : root;
+    if (offer.parentNode !== host) {
+      host.appendChild(offer);
+      offerW = 0;
     }
     setText(offerKey, key);
-    setText(offerName, `${stationDisplayName(station)} ·`);
-    setText(offerDist, formatDistance(dist));
-    scratchWorld.x = station.pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = station.pos.z;
+    setHidden(offerKey, touch);
+    setAttr(offer, 'aria-label', (touch ? '' : key + ' · ') + 'Fly to berth at ' + name + ', ' + travel.distanceText);
+    setHidden(offerName, shared);
+    setHidden(offerDist, shared);
+    setText(offerName, shared ? '' : name + ' ·');
+    setText(offerDist, shared ? '' : travel.distanceText);
+    if (shared) {
+      setAttr(arrow, 'hidden', '');
+      setStyle(offer, 'transform', '');
+      setHidden(offer, false);
+      offerShown = true;
+      return;
+    }
+    const text = key + '|' + name + '|' + touch;
+    if (text !== offerWidthKey) { offerWidthKey = text; offerW = 0; }
+    scratchWorld.x = pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = pos.z;
     const at = project(scratchWorld, sOffer);
     if (!at) { hideOffer(); return; }
     // A new wording needs one layout read. Keep a first show invisible for that read and
@@ -369,7 +385,7 @@ export function createFlightHelm(root, state, hooks = {}) {
       const s = Math.max(0, Math.min(sx, sy));
       x = cx + dx * s - offerW / 2;
       y = cy + dy * s - offerH / 2;
-      rot = `rotate(${(Math.atan2(dy / len, dx / len) * 180 / Math.PI).toFixed(0)}deg)`;
+      if (view.berth !== view.goal || !hooks.tracker || hudHidden()) rot = `rotate(${(Math.atan2(dy / len, dx / len) * 180 / Math.PI).toFixed(0)}deg)`;
     }
     x = Math.round(Math.max(left, Math.min(right - offerW, x)));
     y = Math.round(Math.max(top, Math.min(bottom - offerH, y)));
@@ -411,6 +427,12 @@ export function createFlightHelm(root, state, hooks = {}) {
       x = seat.x;
       y = seat.y;
     }
+    // A nearby berth can put an otherwise valid side seat over the pilot.
+    const ship = project(view.pilot.pos, sShip);
+    if (ship && ship.x > x - 46 && ship.x < x + offerW + 46 && ship.y > y - 46 && ship.y < y + offerH + 46) {
+      const above = Math.floor(ship.y - 50 - offerH);
+      y = above >= top && !overlapsDeck(x, above) ? above : Math.ceil(ship.y + 50);
+    }
     setStyle(offer, 'transform', `translate3d(${x}px,${y}px,0)`);
     if (rot != null) {
       clearAttr(arrow, 'hidden');
@@ -424,23 +446,23 @@ export function createFlightHelm(root, state, hooks = {}) {
 
   function hideLane() { setAttr(lane, 'hidden', ''); }
 
-  function resolveLane(station, player) {
-    const target = resolveAutopilotTarget(state, state.nav.autopilot);
-    laneWorld.mouth = target && target.dockingStage !== 'berth' && target.approachPoint
-      ? { x: target.approachPoint.x, y: 0, z: target.approachPoint.z } : null;
-    const anchor = berthAnchorFor(station, player) || station.pos;
-    laneWorld.berth.x = anchor.x; laneWorld.berth.y = station.pos.y || 0; laneWorld.berth.z = anchor.z;
-  }
-
-  function updateLane(dt, w, h) {
-    const station = berthAutopilotStation(state);
-    const player = station && state.entities.get(state.playerId);
-    if (!station || !player || !player.pos) { hideLane(); laneResolveIn = 0; return; }
+  function updateLane(view, dt, w, h) {
+    const station = view.autopilot;
+    if (!station || !view.berth || !view.pilot || state.ui?.dockInRange) {
+      hideLane(); laneResolveIn = 0; return;
+    }
     laneResolveIn -= dt;
-    if (laneResolveIn <= 0) { laneResolveIn = LANE_RESOLVE_S; resolveLane(station, player); }
-    const ship = project(player.pos, sShip);
-    const berth = project(laneWorld.berth, sBerth);
-    const mouth = laneWorld.mouth ? project(laneWorld.mouth, sMouth) : null;
+    if (laneResolveIn <= 0 || laneKey !== view.key) {
+      laneKey = view.key;
+      laneResolveIn = LANE_RESOLVE_S;
+      const target = resolveAutopilotTarget(state, state.nav.autopilot);
+      mouthWorld = target && target.dockingStage !== 'berth' && target.approachPoint
+        ? { x: target.approachPoint.x, y: 0, z: target.approachPoint.z } : null;
+    }
+    const ship = project(view.pilot.pos, sShip);
+    scratchWorld.x = view.berth.pos.x; scratchWorld.y = station.pos.y || 0; scratchWorld.z = view.berth.pos.z;
+    const berth = project(scratchWorld, sBerth);
+    const mouth = mouthWorld ? project(mouthWorld, sMouth) : null;
     if (!ship || !berth) { hideLane(); return; }
     setAttr(lane, 'viewBox', `0 0 ${w} ${h}`);
     // Start a little ahead of the ship so the lane never draws over the hull.
@@ -467,12 +489,17 @@ export function createFlightHelm(root, state, hooks = {}) {
 
   return {
     /** Overlay cadence: dt in seconds, w/h the viewport (already known to the caller). */
-    frame(dt, w, h) {
+    frame(dt, w, h, view = projectFlightGuidance(state)) {
       if (!state || state.mode !== 'flight') { setHidden(mode, true); hideOffer(); hideLane(); return; }
-      updateMode();
-      updateOffer(dt, w, h);
-      updateLane(finite(dt, 1 / 30), w, h);
+      const tracker = hooks.tracker;
+      const shared = !!(view.berth && view.berth === view.goal && tracker && !tracker.hidden
+        && tracker.style.display !== 'none' && tracker.style.visibility !== 'hidden' && !hudHidden()
+        && hooks.trackerVisible?.() !== false);
+      updateMode(shared);
+      updateOffer(view, w, h, shared);
+      updateLane(view, finite(dt, 1 / 30), w, h);
     },
+    suspend: hideOffer,
     /** The viewport changed: re-measure the chip on its next show. */
     resize() { offerW = 0; },
     destroy() { mode.remove(); offer.remove(); lane.remove(); },

@@ -48,10 +48,11 @@ export function createChartGroundViewport({ model, view }) {
   };
 }
 
-import { resolveCollisionProxyManifest, proxyWorldPrimitives, resolveDockAnchor } from '../../data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest, proxyWorldPrimitives } from '../../data/collisionProxyManifests.js';
 import { canvasFont } from '../canvasFonts.js';
 import { flightHudSize, hudCanvasTextPx, RADAR_NAMES_MIN_BOX_PX } from '../hudSize.js';
-import { formatDistance } from '../units.js';
+import { formatDistance, travelFromPose } from '../units.js';
+import { projectFlightGuidance } from '../berthOffer.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../../data/enemies.js';
 import { isRockRecord } from '../map/rockFieldRegion.js';
 import { ChartWorldModel } from './chartWorldModel.js';
@@ -73,7 +74,7 @@ import { semanticColor, getFlashReduced } from '../accessibility.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { isHostileToPlayer } from '../../systems/scanner.js';
 import { heatZoneInCurrentSector } from '../../systems/heat.js';
-import { resolveWaypointPresentationEntity, resolveWaypointPresentationPosition, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
+import { resolveWaypointPresentationEntity, resolveObjectiveGatePresentation } from '../navigationWaypoint.js';
 import { objectiveIsOffSector } from '../objectiveSector.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { resolveHudAttention } from '../hudAttention.js';
@@ -1542,16 +1543,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     syncTextScale();
     const cut = chamferSize(width);
 
-    // Resolve the selected station berth for the objective cue.
-    const objectiveStationId = objective?.cueOwner?.stationId;
-    const targetStation = !isSwarm && objectiveStationId
-      ? infrastructure.find((mark) => mark.entity?.data?.stationId === objectiveStationId && !mark.gate)?.entity
-      : null;
-    const targetManifest = targetStation && resolveCollisionProxyManifest(targetStation);
-    const targetDock = targetManifest && resolveDockAnchor(targetStation, targetManifest, player);
-    const owner = objective?.cueOwner;
-    const fix = targetDock || (blind && (owner?.targetEntityId != null || owner?.stable || owner?.presentationEntityId != null)
-      ? owner.pos : objective?.waypointPos);
+    // The flight projection owns the fix, including a berth outside sensor range.
+    const fix = objective?.waypointPos;
     const target = Number.isFinite(fix?.x) && Number.isFinite(fix?.z) ? fix : null;
 
     // North-up keeps bearing reading instantaneous in both Adventure and Swarm
@@ -1859,7 +1852,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const distW = Math.sqrt(mark.distanceSq || 0);
       if (pointInsideChamfer(at.x, at.y, width, contactHeight, 11, cut)) {
         registerHoverable(entity, role, at.x, at.y, color, distW);
-        if (!namedPort) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
+        if (!namedPort && entity !== objective?.station) namedPort = entity.data?.name || entity.name || (mark.gate ? 'Gate' : 'Station');
         if (entity.data?.services?.includes('trade')) market = true;
         if (berthStationId && role === 'station' && entity.data?.stationId === berthStationId) {
           drawStationGlyph(ctx, at.x, at.y);
@@ -2113,9 +2106,10 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     // Objective marker & bright rim bearing notch
     let objectiveAnchor = null;
     let objectiveText = '';
-    const objectiveRange = target ? formatMinimapDistance(distance2d(player.pos, target)) : '';
+    const objectiveRange = target ? objective?.travel?.distanceText || '' : '';
     if (target) {
-      const projT = project(target.x, target.z);
+      const origin = objective.origin || player.pos;
+      const projT = { x: cx - (target.x - origin.x) * scale, y: cy - (target.z - origin.z) * scale };
       const dx = projT.x - cx;
       const dy = projT.y - cy;
       const distPx = Math.hypot(dx, dy);
@@ -2166,6 +2160,9 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         objectiveAnchor = projT;
       }
 
+    }
+    // The berth's words belong to the tracker (or the free-standing offer).
+    if (target && !objective.station && showNames) {
       // The objective's name fits whole or reads "OBJECTIVE"; the full line is in the mission card.
       const budgetPx = width - 2 * (cut + 14) - 22;
       let cleanTitle = sanitizeMapLabel(objective?.label || 'Objective', 26);
@@ -2365,6 +2362,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     let hoverRow = null;
     for (let i = 0; i < hoverTargets.length; i += 1) {
       const cand = hoverTargets[i];
+      if (cand.entity === objective?.station && cand !== hoverContact) continue;
       const words = captionWords(cand);
       // A contact with no distance or no words cannot be captioned; skip it before the row exists.
       if (!Number.isFinite(cand.distWorld) || !words) continue;
@@ -2379,7 +2377,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
     const focusContact = showNames ? (resolveContactCaption(captionRows, { hoverRow, targetId })?.cand || null) : null;
     if (focusContact) {
-      const sameAsObjective = !hoverActive && objectiveAnchor
+      const sameAsObjective = !focusContact.hostile && !hoverActive && objectiveAnchor
         && Math.hypot(focusContact.x - objectiveAnchor.x, focusContact.y - objectiveAnchor.y) < 18;
       // Hover focus corner ticks on hovered contact
       if (hoverActive) {
@@ -2400,7 +2398,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       }
       if (!sameAsObjective) {
         const name = captionWords(focusContact);
-        const distStr = Number.isFinite(focusContact.distWorld) ? formatDistance(focusContact.distWorld) : '';
+        const distStr = focusContact.entity === objective?.station
+          ? objectiveRange : formatDistance(focusContact.distWorld);
         if (name) drawSmartLabel(name, distStr ? ` · ${distStr}` : '', focusContact, COLOR_FRAME_INK, { tagged: false, markRadius: 11 });
       }
     }
@@ -2671,32 +2670,33 @@ function waypointLabel(waypoint, hasLocalPosition) {
  * The objective the minimap points at: `{ cueOwner, waypointPos, label }` or null. `sensors`
  * (chartContactRead) keeps a ship objective the sensors cannot see at its last fix.
  */
-export function resolveMinimapObjective(state, sensors = null) {
-  // A live Swarm round has no campaign objective to point at: the arena's round readout is the
-  // only goal, and a leftover Adventure waypoint is a station the player cannot dock at from here.
-  // Explicit Swarm-native objectives (`swarmObjective: true`, e.g. extraction / crate / boss fix)
-  // still resolve cleanly on the minimap.
-  const waypoint = state && state.nav && state.nav.waypoint;
-  if (isSwarmGlass(state) && !(waypoint && waypoint.swarmObjective === true)) return null;
-  // A foreign-sector coordinate is not a physical target on this local scope.
-  if (objectiveIsOffSector(state, waypoint)) return null;
-  let waypointPos = resolveWaypointPresentationPosition(state, waypoint);
-  if (sensors && waypoint) {
+export function resolveMinimapObjective(state, sensors = null, guidance = null) {
+  const view = guidance || projectFlightGuidance(state);
+  const waypoint = view.waypoint;
+  if (isSwarmGlass(state) && !waypoint?.swarmObjective) return null;
+  if (!waypoint && objectiveIsOffSector(state, state?.nav?.waypoint)) return null;
+  let waypointPos = view.goal?.pos;
+  let travel = view.goal?.travel;
+  // A blinded sensor may show a ship's last known fix, never its live position.
+  if (sensors && waypoint && !view.goal?.station) {
     const entity = waypoint.stable ? resolveEntitySelection(state, waypoint.stable)
       : resolveWaypointPresentationEntity(state, waypoint);
     if ((entity?.type === 'ship' || entity?.type === 'drone') && !sensors.sees(entity)) {
       waypointPos = waypoint.pos;
+      travel = travelFromPose(view.pilot, waypointPos);
     }
   }
   let cueOwner = waypoint;
-  if (!waypointPos) {
+  if (!guidance && !waypointPos) {
     const gateFix = resolveObjectiveGatePresentation(state);
     if (gateFix) {
       cueOwner = { label: gateFix.label, kind: 'gate-fallback' };
       waypointPos = gateFix.pos;
+      travel = travelFromPose(view.pilot, waypointPos);
     }
   }
-  return cueOwner ? { cueOwner, waypointPos, label: waypointLabel(cueOwner, !!waypointPos) } : null;
+  return cueOwner ? { cueOwner, waypointPos, label: waypointLabel(cueOwner, !!waypointPos),
+    station: view.goal?.station, origin: view.pilot?.pos, travel } : null;
 }
 
 /** Unresolved scanner pings in the current sector, as named courses. No exact wreck position. */
@@ -2878,7 +2878,7 @@ const SURVEY_LABEL = 'Flight minimap, wide survey range. Activate to switch to t
  * Mount the flight minimap. Returns `{ el, draw(force), invalidate(), destroy() }`; the HUD calls
  * draw on its scope rate and the instrument halves a calm scope's paint rate itself.
  */
-export function createFlightMinimap(ctx, onObjectiveRange = null) {
+export function createFlightMinimap(ctx, readGuidance = null) {
   const { state, bus } = ctx;
   // The DOM classes are the HUD skin's: the dock, the frame (.sf-radar) and the canvases are styled
   // by visorHudSkin.js on desktop and mobileFlightLayouts.js on a touch phone; .sf-kit-radar takes
@@ -3174,6 +3174,7 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
     return asteroidQueryScratch;
   }
 
+  let lastGuidanceKey = null;
   let objectiveKeyText = '';
   function updateObjectiveKey(label, rangeText) {
     const text = label ? `Objective ${label}${rangeText ? `, ${rangeText}` : ''}.` : '';
@@ -3200,13 +3201,14 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
     // always paints.
     const hitFresh = Number.isFinite(state.simTime) && state.simTime - lastPlayerHullHitAt < 0.7;
     quietTick = (lastHostiles > 0 || hitFresh) ? 0 : quietTick + 1;
-    if (!force && quietTick % 2 === 1) return;
+    const sample = readGuidance?.();
+    if (!force && quietTick % 2 === 1 && (!sample || sample.key === lastGuidanceKey)) return;
+    lastGuidanceKey = sample?.key;
 
     const player = livePlayer();
     if (!player || !player.pos) {
       clearHostileCourse();
       updateObjectiveKey(null, null);
-      onObjectiveRange?.(null, '');
       return;
     }
     const playerX = player.pos.x;
@@ -3250,7 +3252,8 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
       });
     }
 
-    const objective = resolveMinimapObjective(state, chartContactRead(state, player));
+    const guidance = sample || projectFlightGuidance(state);
+    const objective = resolveMinimapObjective(state, chartContactRead(state, player), guidance);
     const blind = radarBoardBlind(state, player);
     const isSwarm = isSwarmGlass(state);
     const sectorId = String((state.world && state.world.currentSectorId) || '');
@@ -3293,13 +3296,9 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
       }
     }
 
-    // The fly-to-berth autopilot (E): the scope draws its approach lane to the station.
-    let berthTarget = null;
-    const ap = state.nav && state.nav.autopilot;
-    if (ap && ap.active && ap.targetEntityId != null && state.ui?.berthAutopilotStationId === ap.targetEntityId) {
-      const st = state.entities && typeof state.entities.get === 'function' ? state.entities.get(ap.targetEntityId) : null;
-      if (st && st.pos && Number.isFinite(st.pos.x) && Number.isFinite(st.pos.z)) berthTarget = st.pos;
-    }
+    // The ordinary objective lane already reaches the E fix. Only a distinct
+    // autopilot destination needs a second course.
+    const berthTarget = guidance.autopilot && guidance.berth !== guidance.goal ? guidance.berth?.pos : null;
     const castLive = !!castAnnounce && Number.isFinite(state.simTime) && state.simTime - castAnnounce.atS < 6;
 
     // The scope draws as sharp as the HUD is drawn large (a pure settings read; rebuilds only on a change).
@@ -3343,7 +3342,6 @@ export function createFlightMinimap(ctx, onObjectiveRange = null) {
 
     lastHostiles = visibleHostiles.length + census.offRangeHostiles.length + (castLive ? 1 : 0);
     updateObjectiveKey(objective?.label, objectiveRange);
-    onObjectiveRange?.(objective?.cueOwner, objectiveRange);
     const baseLabel = [
       `Flight minimap, range ${formatMinimapDistance(range)}. The cyan heading mark is your ship.`,
       blind ? 'Sensors blocked.' : '',

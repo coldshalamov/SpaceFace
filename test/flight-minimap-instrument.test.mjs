@@ -11,13 +11,19 @@ import { core } from '../src/core/coreSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
 import { combat as combatSystem } from '../src/systems/combat.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { resolveFlightGuidance } from '../src/ui/hud.js';
+import { berthAnchorFor } from '../src/ui/berthOffer.js';
+import { formatDistance } from '../src/ui/units.js';
+import { buildOnboardingObjectiveWaypoint } from '../src/systems/onboarding.js';
 import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
 
 // --- a small DOM: enough element, canvas and document for the instrument ---------------------
 
-function canvasContext() {
+function canvasContext(draws) {
   const gradient = () => ({ addColorStop() {} });
   const target = {
+    fillText: text => draws.words.push(String(text)),
+    moveTo: (x, y) => { if (x === 0 && y === -3.8) draws.diamonds++; },
     measureText: (text) => ({ width: String(text).length * 6 }),
     createLinearGradient: gradient,
     createRadialGradient: gradient,
@@ -77,7 +83,7 @@ class FakeElement {
   dispatch(name, event = {}) { for (const fn of [...(this.listeners[name] || [])]) fn({ preventDefault() {}, stopPropagation() {}, target: this, ...event }); }
   click() { this.dispatch('click', { clientX: 0, clientY: 0 }); }
   getBoundingClientRect() { return { ...this.rect, right: this.rect.left + this.rect.width, bottom: this.rect.top + this.rect.height, x: this.rect.left, y: this.rect.top }; }
-  getContext() { return this.tagName === 'CANVAS' ? canvasContext() : null; }
+  getContext() { return this.tagName === 'CANVAS' ? canvasContext(this.ownerDocument.draws) : null; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   querySelectorAll(selector) {
     const classes = selector.split('.').filter(Boolean);
@@ -96,6 +102,7 @@ class FakeElement {
 function installDom({ touch = false } = {}) {
   const saved = { document: globalThis.document, window: globalThis.window };
   const doc = {
+    draws: { words: [], diamonds: 0 },
     createElement: (tag) => new FakeElement(doc, tag),
     createTextNode: (text) => ({ nodeType: 3, nodeValue: String(text), nextSibling: null, get textContent() { return this.nodeValue; } }),
   };
@@ -265,5 +272,38 @@ test('a hull hit from combat tightens the scope to the fight range; destroy leav
     assert.equal(fx.canvas.getAttribute('aria-label'), 'Flight minimap.');
   } finally {
     fx.restore();
+  }
+});
+
+test('scope keeps the berth diamond and announces the shared sample without a second port caption', () => {
+  const restore = installDom();
+  const { state, bus, helpers, player } = flight();
+  const hub = helpers.spawnEntity({
+    type: 'station', pos: { x: 480, z: 100 }, radius: 90, mass: 1000,
+    data: { stationId: 'test_berth', name: 'Rim Depot', collisionProxy: 'station_ring_hub', corridorBearingDeg: 135 },
+  });
+  const anchor = berthAnchorFor(hub, player);
+  assert.notDeepEqual(anchor, hub.pos);
+  state.nav.waypoint = buildOnboardingObjectiveWaypoint({ key: 'dock', line: 'Dock at Rim Depot.' },
+    { label: 'Rim Depot', pos: anchor, stationId: hub.data.stationId });
+  let view = resolveFlightGuidance(state);
+  const map = createFlightMinimap({ state, bus }, () => view);
+  const canvas = map.el.querySelector('.sf-flight-chart');
+  try {
+    for (let i = 0; i < 2; i++) {
+      const expected = formatDistance(Math.hypot(anchor.x - player.pos.x, anchor.z - player.pos.z));
+      view = resolveFlightGuidance(state);
+      player.pos.x += 130; // the scope's staggered tick sees a newer pose than the tracker
+      document.draws.words.length = 0;
+      document.draws.diamonds = 0;
+      map.draw(true);
+      assert.ok(document.draws.diamonds > 0);
+      assert.ok(canvas.getAttribute('aria-label').includes('Objective RIM DEPOT, ' + expected),
+        canvas.getAttribute('aria-label'));
+      assert.doesNotMatch(document.draws.words.join(' '), /Rim Depot/i);
+    }
+  } finally {
+    map.destroy();
+    restore();
   }
 });
