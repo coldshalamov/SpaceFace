@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { registerScreenHandler, installCarriedConfirmFence } from '../src/core/inputCapture.js';
+import { createUiInput } from '../src/ui/input.js';
 import { input } from '../src/systems/input.js';
 import { recordDynamicFlightStick, projectDynamicFlightStick } from '../src/systems/dynamicFlightStick.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -16,11 +18,16 @@ class Events {
     this.listeners.set(type, (this.listeners.get(type) || []).filter((entry) => entry.listener !== listener));
   }
   dispatch(type, fields = {}, consumeUnderWindow = false) {
-    const event = { type, target: null, preventDefault() {}, ...fields };
+    const event = fields.type ? fields : { type, target: null,
+      preventDefault() { this.defaultPrevented = true; },
+      stopPropagation() { this.cancelBubble = true; }, ...fields };
     const listeners = [...(this.listeners.get(type) || [])];
     for (const { listener, capture } of listeners) if (capture) listener(event);
     // A document/element handler may stop propagation after the window capture phase.
-    if (!consumeUnderWindow) for (const { listener, capture } of listeners) if (!capture) listener(event);
+    if (!consumeUnderWindow && !event.cancelBubble) {
+      for (const { listener, capture } of listeners) if (!capture) listener(event);
+    }
+    return event;
   }
 }
 
@@ -34,6 +41,8 @@ function fixture() {
   const doc = new Events();
   const canvas = new Events();
   doc.body = { classList: { contains: () => false } };
+  doc.documentElement = { classList: { add() {}, remove() {} } };
+  doc.activeElement = doc.body;
   doc.getElementById = (id) => id === 'gl-canvas' ? canvas : null;
   install('window', win);
   install('document', doc);
@@ -51,7 +60,7 @@ function fixture() {
   host.init({ state, bus: createBus(), helpers: { raycastToPlane: () => ({ x: 0, z: 0 }) } });
   const tick = () => { state.tick++; host.update(1 / 60, state); };
   return {
-    host, state, win, canvas, tick,
+    host, state, win, doc, canvas, tick,
     cleanup() {
       host.destroy();
       for (const [name, original] of originals) {
@@ -204,5 +213,174 @@ test('losing focus drops a combat-stick shove and does not leave the gun firing'
     recordDynamicFlightStick(f.host, 90, 0, 1280, 800);
     f.tick();
     assert.equal(f.state.input.autoTargetVector.active, true);
+  } finally { f.cleanup(); }
+});
+
+function keyboardRoute(f) {
+  const { state, doc, win, host } = f;
+  const stack = state.ui.screenStack;
+  const calls = [];
+  const manager = {
+    top: () => stack.at(-1),
+    isOpen: () => stack.length > 0,
+    pushScreen(id) {
+      stack.push(id);
+      host.bus.emit('ui:screenTop', { id });
+      if (stack.length === 1) host.bus.emit('sim:pause', {});
+    },
+    popScreen() {
+      stack.pop();
+      host.bus.emit('ui:screenTop', { id: stack.at(-1) });
+      if (!stack.length) host.bus.emit('sim:resume', {});
+    },
+    getActiveScreenDef: () => ({
+      id: stack.at(-1),
+      onKey(e) {
+        calls.push([stack.at(-1), e.key]);
+        if (e.key === 'Enter' && stack.at(-1) === 'pause') manager.pushScreen('settings');
+        return true;
+      },
+    }),
+  };
+  const ui = createUiInput({ state, bus: host.bus }, manager);
+  function down(code, key, extra = {}) {
+    const event = doc.dispatch('keydown', { target: doc.body, code, key, ...extra });
+    if (!event.cancelBubble) win.dispatch('keydown', event);
+    return event;
+  }
+  const up = code => win.dispatch('keyup', { code, target: doc.body });
+  return { down, up, calls, ui, manager };
+}
+
+test('one UI and flight route owns quick taps, carried confirm and the first Tab, F and W after pause', () => {
+  const f = fixture();
+  const { down, up, calls, ui } = keyboardRoute(f);
+  try {
+    f.state.settings.controls.bindings.fire = ['Space'];
+    down('KeyW', 'w');
+    down('Space', ' ');
+    f.tick();
+    assert.equal(f.state.input.moveZ, 1);
+    assert.equal(f.state.input.fire, true);
+    down('Escape', 'Escape'); up('Escape');
+    assert.equal(f.state.input.moveZ, 0);
+    up('KeyW');
+    assert.equal(down('Space', ' ', { repeat: true }).defaultPrevented, true);
+    down('Enter', 'Enter');
+    assert.equal(down('Enter', 'Enter', { repeat: true }).defaultPrevented, true);
+    assert.equal(up('Enter').defaultPrevented, true);
+    down('Enter', 'Enter'); up('Enter');
+    assert.deepEqual(calls, [['pause', 'Enter'], ['settings', 'Enter']]);
+    down('KeyF', 'f'); up('KeyF');
+    down('Escape', 'Escape'); up('Escape');
+    down('Escape', 'Escape'); up('Escape');
+    down('Space', ' ', { repeat: true });
+    f.tick();
+    assert.equal(f.state.input.fire, false);
+    assert.equal(up('Space').defaultPrevented, true);
+    assert.equal(f.state.input.actions.tetherFire, false);
+    assert.equal(f.state.input.moveZ, 0);
+
+    const text = { tagName: 'INPUT' };
+    assert.ok(!down('KeyF', 'f', { target: text }).defaultPrevented);
+    up('KeyF');
+    assert.ok(!down('Tab', 'Tab', { target: text }).defaultPrevented);
+    up('Tab');
+    f.tick();
+    assert.equal(f.state.input.actions.tetherFire, false);
+    assert.deepEqual(f.state.input.selectEdges, []);
+
+    assert.equal(down('Tab', 'Tab').defaultPrevented, true);
+    down('Tab', 'Tab', { repeat: true }); up('Tab');
+    down('KeyF', 'f'); down('KeyF', 'f', { repeat: true }); up('KeyF');
+    down('KeyW', 'w');
+    f.tick();
+    assert.deepEqual(f.state.input.selectEdges.map(e => e.kind), ['tab']);
+    assert.equal(f.state.input.actions.tetherFire, true);
+    assert.equal(f.state.input.moveZ, 1);
+    up('KeyW'); f.tick();
+    assert.equal(f.state.input.moveZ, 0);
+    assert.equal(f.state.input.actions.tetherFire, false);
+    assert.deepEqual(f.state.input.selectEdges, []);
+  } finally { ui.dispose(); f.cleanup(); }
+});
+
+test('blur and visibility drop held commands without losing a completed tap or firing on repeat', () => {
+  const f = fixture();
+  try {
+    for (const type of ['blur', 'visibilitychange']) {
+      const press = (code, repeat = false) => f.win.dispatch('keydown', { code, repeat });
+      const release = code => f.win.dispatch('keyup', { code });
+      press('KeyW');
+      f.canvas.dispatch('mousedown', { target: f.canvas, button: 0, clientX: 600, clientY: 280 });
+      f.tick();
+      assert.equal(f.state.input.fire, true);
+      press('KeyV'); release('KeyV');
+      press('Tab'); release('Tab');
+      press('KeyF'); press('Tab');
+      if (type === 'blur') f.win.dispatch(type);
+      else { f.doc.visibilityState = 'hidden'; f.doc.dispatch(type); }
+      assert.equal(f.state.input.fire, false);
+      assert.equal(f.state.input.moveZ, 0);
+      f.doc.visibilityState = 'visible';
+      f.win.dispatch('focus');
+      press('KeyF', true); press('Tab', true);
+      release('KeyF'); release('Tab'); release('KeyW');
+      f.win.dispatch('mouseup', { button: 0 });
+      f.tick();
+      assert.equal(f.state.input.actions.cruise, true);
+      assert.equal(f.state.input.actions.tetherFire, false);
+      assert.deepEqual(f.state.input.selectEdges.map(edge => edge.kind), ['tab'], 'only the completed tap survives');
+      assert.equal(f.state.input.fire, false);
+      press('KeyW'); press('KeyF'); release('KeyF');
+      f.tick();
+      assert.equal(f.state.input.actions.cruise, false);
+      assert.equal(f.state.input.actions.tetherFire, true);
+      assert.equal(f.state.input.moveZ, 1);
+      release('KeyW'); f.tick();
+    }
+  } finally { f.cleanup(); }
+});
+
+test('nested handlers, station fence and re-entry share one disposable set of physical listeners', () => {
+  const f = fixture();
+  const route = keyboardRoute(f);
+  const seen = [];
+  const push = name => registerScreenHandler({
+    onKeyDown(e) { seen.push([name, e.code]); return true; },
+    onWheel() { seen.push([name, 'wheel']); return true; },
+  });
+  try {
+    const first = push('panel');
+    const second = push('confirm');
+    const fence = installCarriedConfirmFence(f.win);
+    route.down('Enter', 'Enter');
+    second(); second();
+    route.down('Enter', 'Enter', { repeat: true });
+    route.up('Enter');
+    f.win.dispatch('wheel', { deltaY: 1 });
+    route.down('KeyF', 'f'); route.down('KeyF', 'f', { repeat: true }); route.up('KeyF');
+    assert.deepEqual(seen, [['confirm', 'Enter'], ['panel', 'wheel'], ['panel', 'KeyF']]);
+    f.tick();
+    assert.equal(f.state.input.actions.tetherFire, false);
+    first(); fence();
+    route.ui.dispose();
+    f.host.init({ state: f.state, bus: createBus(), helpers: {} });
+    const next = keyboardRoute(f);
+    for (const type of ['keydown', 'keyup', 'blur', 'focus', 'wheel', 'pointermove', 'mousemove', 'mouseup']) {
+      assert.equal(f.win.listeners.get(type).length, 1, type);
+    }
+    assert.equal(f.doc.listeners.get('visibilitychange').length, 1);
+    assert.equal(f.canvas.listeners.get('mousedown').length, 1);
+    next.down('KeyF', 'f'); next.up('KeyF');
+    f.tick();
+    assert.equal(f.state.input.actions.tetherFire, true);
+    f.tick();
+    assert.equal(f.state.input.actions.tetherFire, false);
+    next.ui.dispose();
+    f.host.destroy();
+    for (const target of [f.win, f.doc, f.canvas]) {
+      for (const [type, list] of target.listeners) assert.equal(list.length, 0, type);
+    }
   } finally { f.cleanup(); }
 });

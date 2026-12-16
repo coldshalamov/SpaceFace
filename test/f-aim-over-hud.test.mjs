@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
+import { input } from '../src/systems/input.js';
+import { createGameState } from '../src/core/gameState.js';
 import { flightPointerDescriptor } from '../src/core/inputCapture.js';
 
 test('HUD motion uses the canvas rectangle, including offsets, and respects the screen stack', () => {
@@ -22,6 +24,44 @@ test('HUD motion uses the canvas rectangle, including offsets, and respects the 
   assert.equal(move(640, 710).overFlightCanvas, false);
 });
 
+test('HUD motion before a quick F tap keeps its press point even if the mouse moves before the tick', () => {
+  const originalWindow = globalThis.window;
+  const originalDocument = globalThis.document;
+  const win = new EventTarget(), canvas = new EventTarget();
+  const host = Object.create(input);
+  try {
+    globalThis.window = win;
+    globalThis.document = Object.assign(new EventTarget(), { getElementById: () => canvas });
+    const state = createGameState(47);
+    state.mode = 'flight';
+    state.playerId = 1;
+    state.entities.set(1, { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0 });
+    host.init({ state, helpers: { raycastToPlane: ndc => ({ x: ndc.x * 100, z: -ndc.y * 100 }) } });
+    const move = x => {
+      const event = Object.assign(new Event('pointermove'), { pointerType: 'mouse', clientX: x, clientY: 0.5 });
+      const button = { closest: () => button };
+      Object.defineProperty(event, 'target', { value: button });
+      win.dispatchEvent(event);
+    };
+    move(0.75);
+    win.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyF' }));
+    win.dispatchEvent(Object.assign(new Event('keyup'), { code: 'KeyF' }));
+    move(0.25);
+    host.update(1 / 60, state);
+    assert.equal(state.input.actions.tetherFire, true);
+    assert.equal(state.input.actions.tetherPreview.aim.x, 50);
+    assert.equal(state.input.fire, false);
+    host.update(1 / 60, state);
+    assert.equal(state.input.actions.tetherFire, false);
+  } finally {
+    host.destroy();
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+    if (originalDocument === undefined) delete globalThis.document;
+    else globalThis.document = originalDocument;
+  }
+});
+
 // The bench mounts the live HUD over a still. Supply the missing canvas and
 // two pickable hulls, then let Chromium choose the event targets.
 test('the flight HUD keeps mouse hits while its hover card and F see the ship underneath', async t => {
@@ -35,6 +75,16 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.goto(server.baseUrl + 'tools/ui-bench.html?screen=flight&chrome=0', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__BENCH_READY === true);
+  // The bench is ready a few HUD frames after mount, but the context row that reveals the mission
+  // card runs on the HUD's frame-task cadence and can still be pending. Tick the HUD as the live
+  // loop would until both controls are laid out; otherwise the card's button is display:none.
+  await page.waitForFunction(() => {
+    window.__benchHud?.frame?.(1 / 60);
+    return ['.orr-visor__more', '.sf-mt-details-button'].every(selector => {
+      const rect = document.querySelector(selector)?.getBoundingClientRect();
+      return rect && rect.width > 0 && rect.height > 0;
+    });
+  }, null, { polling: 'raf', timeout: 10_000 });
   const points = await page.evaluate(async () => {
     const THREE = await import('three');
     const { createGameState } = await import('/src/core/gameState.js');

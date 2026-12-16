@@ -18,6 +18,7 @@
 
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+import { topScreenId } from '../data/inputContexts.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { frameInsetNdcRect } from './frameInsets.js';
 
@@ -100,12 +101,17 @@ export function modalInputActive() {
   return body.classList.contains('ui-modal-open') || body.classList.contains('ui-live-screen');
 }
 
-export function viewportSize() {
-  if (_laneViewport) return { width: _laneViewport.width, height: _laneViewport.height };
-  return {
-    width: typeof innerWidth === 'number' ? Math.max(1, innerWidth) : 1,
-    height: typeof innerHeight === 'number' ? Math.max(1, innerHeight) : 1,
+export function rawViewportSize(fallback = 1) {
+  return _laneViewport || {
+    width: typeof innerWidth === 'number' ? innerWidth : fallback,
+    height: typeof innerHeight === 'number' ? innerHeight : fallback,
   };
+}
+
+export function viewportSize() {
+  if (_laneViewport) return _laneViewport;
+  const { width, height } = rawViewportSize();
+  return { width: Math.max(1, width), height: Math.max(1, height) };
 }
 
 // --- line identity reads ------------------------------------------------------
@@ -277,24 +283,176 @@ export function createCarriedConfirmFence(codes = CARRIED_CONFIRM_CODES) {
   };
 }
 
-/** Capture-phase guard on `target`; returns a dispose function. */
+// One listener lifetime per presenting window. The normal UI registration reads
+// ScreenManager's actual top, so changing screens never requires rebinding DOM
+// events. Temporary owners can sit above it until their disposer is called.
+const captures = new WeakMap();
+
+function consume(event) {
+  event.preventDefault?.();
+  event.stopPropagation?.();
+}
+
+function inputCapture(win) {
+  if (captures.has(win)) return captures.get(win);
+  const doc = win === globalThis.window ? globalThis.document : win.document;
+  const cleanup = [];
+  function listen(target, type, handler, options) {
+    if (!target?.addEventListener) return;
+    target.addEventListener(type, handler, options);
+    cleanup.push(() => target.removeEventListener?.(type, handler, options));
+  }
+
+  const stack = [];
+  const top = () => stack[stack.length - 1];
+  const fences = new Set();
+  let carried = createCarriedConfirmFence([]);
+  let focus = null;
+  function syncFocus() {
+    const owner = top();
+    const next = owner?.getScreenId ? owner.getScreenId() : owner || topScreenId(capture.flight?.state);
+    if (next !== focus) {
+      focus = next;
+      carried = createCarriedConfirmFence();
+    }
+    return next;
+  }
+  function swallow(event, method) {
+    syncFocus();
+    let blocked = carried[method](event);
+    for (const fence of fences) if (fence[method](event)) blocked = true;
+    if (blocked) consume(event);
+    return blocked;
+  }
+  const capture = {
+    flight: null,
+    register(handler) {
+      if (!handler.getScreenId) capture.flight?.cancel('input-context-changed');
+      stack.push(handler);
+      syncFocus();
+      return () => {
+        const index = stack.lastIndexOf(handler);
+        if (index < 0) return;
+        stack.splice(index, 1);
+        syncFocus();
+        capture.release();
+      };
+    },
+    fence(codes) {
+      const fence = createCarriedConfirmFence(codes);
+      fences.add(fence);
+      return () => { if (fences.delete(fence)) capture.release(); };
+    },
+    release() {
+      if (stack.length || capture.flight || fences.size) return;
+      for (const off of cleanup) off();
+      captures.delete(win);
+    },
+    syncFocus,
+  };
+  captures.set(win, capture);
+
+  // Capture guards precede focused controls. Let element-local handlers and
+  // document shortcuts consume the press before the window flight fallback.
+  const keyOwners = new WeakMap();
+  // Leave native typing, held navigation and proportional zoom alone.
+  const repeatable = /^(Arrow(Up|Down|Left|Right)|PageUp|PageDown|Home|End|Tab|Backspace|[+=_-])$/;
+  function beginKey(e) {
+    if (swallow(e, 'swallowKeydown')) return false;
+    keyOwners.set(e, focus);
+    top()?.onKeyCapture?.(e);
+    return true;
+  }
+  function routeKey(e) {
+    if (keyOwners.get(e) !== syncFocus()) return;
+    const owner = top();
+    if (!owner) return;
+    const typing = isTextEntryTarget(e.target);
+    if (!owner.getScreenId && typing) return;
+    if (e.repeat && !typing && !repeatable.test(e.key)) {
+      if (focus || CARRIED_CONFIRM_CODES.includes(fenceCodeOf(e))) consume(e);
+      return;
+    }
+    if (owner.onKeyDown?.(e) === true) consume(e);
+  }
+  listen(doc, 'keydown', beginKey, true);
+  listen(doc, 'keydown', routeKey);
+  listen(win, 'keydown', e => {
+    // Events dispatched directly on the window have no document phase.
+    if (!keyOwners.has(e)) {
+      if (!beginKey(e)) return;
+      routeKey(e);
+    }
+    // A close can pop the last screen during this very keydown.
+    if (keyOwners.get(e) || syncFocus() || e.cancelBubble) return;
+    if (e.defaultPrevented && e.key !== 'Tab' && e.key !== 'Backspace') return;
+    capture.flight?.keyDown(e);
+  });
+  listen(win, 'keyup', e => {
+    // Release flight state even when the screen or a carried confirm
+    // consumes the event before it reaches the focused element.
+    capture.flight?.keyUp(e);
+    if (!swallow(e, 'swallowKeyup') && !isTextEntryTarget(e.target)) {
+      if (top()?.onKeyUp?.(e) === true) consume(e);
+    }
+  }, true);
+
+  function loseFocus(reason) {
+    carried = createCarriedConfirmFence();
+    mouseDownAt.fill(null);
+    top()?.onBlur?.();
+    capture.flight?.cancel(reason);
+  }
+  listen(win, 'blur', () => loseFocus('window-blur'));
+  listen(win, 'focus', () => top()?.onFocus?.());
+  listen(win, 'resize', () => {
+    capture.flight?.onResize?.();
+    top()?.onResize?.();
+  });
+  listen(doc, 'visibilitychange', () => {
+    if (doc.visibilityState === 'hidden') loseFocus('visibility-hidden');
+    else if (doc.hasFocus?.() !== false) top()?.onFocus?.();
+  });
+  listen(doc, 'pointerlockchange', () => {
+    if (!doc.pointerLockElement) capture.flight?.cancel('pointerlock-released');
+  });
+  listen(win, 'pointercancel', e => {
+    if (!isTouchPointer(e)) capture.flight?.cancel('pointercancel');
+  });
+  listen(doc, 'focusin', e => top()?.onFocusIn?.(e));
+  for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click',
+    'dblclick', 'auxclick', 'contextmenu', 'touchstart', 'touchend', 'wheel']) {
+    listen(doc, type, e => top()?.onPointerCapture?.(e, type), { capture: true, passive: false });
+  }
+  listen(doc, 'mousemove', e => top()?.onMouseMove?.(e), true);
+  listen(win, 'wheel', e => {
+    if (top()?.onWheel?.(e) === true) consume(e);
+  }, { passive: false });
+  const move = e => {
+    const owner = top();
+    if (!isTouchPointer(e) && (!owner || owner.getScreenId)) capture.flight?.move(e);
+  };
+  listen(win, 'mousemove', move, true);
+  listen(win, 'pointermove', move, true);
+  listen(win, 'mouseup', e => {
+    if (!isTouchPointer(e)) capture.flight?.mouseUp(e);
+  }, true);
+  return capture;
+}
+
+/**
+ * Push one screen until disposed. The top handler receives onKeyDown, onKeyUp
+ * and onWheel (return true to consume), plus capture/focus notifications.
+ * Only the permanent UI router supplies getScreenId, returning null in flight.
+ */
+export function registerScreenHandler(handler, target = globalThis.window) {
+  if (!target?.addEventListener) return () => {};
+  return inputCapture(target).register(handler);
+}
+
 export function installCarriedConfirmFence(target, codes) {
-  if (!target || typeof target.addEventListener !== 'function') return () => {};
-  const fence = createCarriedConfirmFence(codes);
-  const swallow = (check) => (ev) => {
-    if (!check(ev)) return;
-    if (typeof ev.preventDefault === 'function') ev.preventDefault();
-    if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-  };
-  const onKeyDown = swallow((ev) => fence.swallowKeydown(ev));
-  const onKeyUp = swallow((ev) => fence.swallowKeyup(ev));
-  target.addEventListener('keydown', onKeyDown, true);
-  target.addEventListener('keyup', onKeyUp, true);
-  return () => {
-    if (typeof target.removeEventListener !== 'function') return;
-    target.removeEventListener('keydown', onKeyDown, true);
-    target.removeEventListener('keyup', onKeyUp, true);
-  };
+  if (!target?.addEventListener) return () => {};
+  return inputCapture(target).fence(codes);
 }
 
 // A right-button press that comes up without travelling is a tap. The worker clock pulls the next
@@ -448,4 +606,71 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     if (typeof off === 'function') off();
     detach();
   };
+}
+
+// Both realms consume the same descriptors. Only the worker transport needs
+// cursor reseating before the projection is sampled and coalesced repeat traffic.
+export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, beforeMouseEdge,
+  finishMouseUp, onResize, onCancelMouse, acceptRepeat, workerLane = false, windowTarget = globalThis.window }) {
+  if (!windowTarget?.addEventListener) return null;
+  captures.get(windowTarget)?.flight?.dispose();
+  const capture = inputCapture(windowTarget);
+  let canvas = globalThis.document?.getElementById?.('gl-canvas') || null;
+  const pointer = e => flightPointerDescriptor(e, canvas, state);
+  const leave = () => emit({ type: 'tetherPointerLeave' });
+  const detach = bindFlightPointerSurface({
+    bus, canvas, windowTarget, suppressContextMenu: true,
+    onCanvasChanged(replacement) { canvas = replacement; leave(); },
+    onMouseDown(e) {
+      if (capture.syncFocus()) return;
+      const position = pointer(e);
+      beforeMouseEdge?.(position, e);
+      emit(flightMouseDownDescriptor(e, canvas, position, state, cursorAim));
+    },
+    onPointerLeave: leave,
+    onMouseCancel() {
+      mouseDownAt.fill(null);
+      onCancelMouse?.();
+      emit({ type: 'tetherPointerLeave', cancelMouse: true });
+    },
+  });
+  const off = bus?.on?.('ui:screenTop', capture.syncFocus);
+  const flight = {
+    state, onResize,
+    keyDown(e) {
+      if (e.repeat && acceptRepeat && !acceptRepeat()) return;
+      emit(flightKeyDownDescriptor(state, e, sampleAim));
+    },
+    keyUp(e) { emit(flightKeyUpDescriptor(e)); },
+    move(e) {
+      // The worker takes the compatibility mousemove for unlocked mouse
+      // hover. Captured drags and pen motion can be pointer-only.
+      if (workerLane && e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
+      emit(pointer(e));
+    },
+    mouseUp(e) {
+      if (beforeMouseEdge) beforeMouseEdge(pointer(e), e);
+      const up = flightMouseUpDescriptor(e, cursorAim);
+      up.capturedAt = eventCaptureWallMs(e);
+      finishMouseUp?.(up);
+      emit(up);
+    },
+    cancel(reason) {
+      // The worker's presentation runner already releases on suspension.
+      // Native shell focus takes precedence over stale hidden notifications.
+      if (workerLane && reason === 'visibility-hidden') return;
+      emit({ type: 'blur', reason });
+    },
+    dispose() {
+      if (capture.flight !== flight) return;
+      capture.flight = null;
+      off?.();
+      detach();
+      mouseDownAt.fill(null);
+      capture.release();
+    },
+  };
+  capture.flight = flight;
+  capture.syncFocus();
+  return flight.dispose;
 }

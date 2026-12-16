@@ -19,17 +19,11 @@ const TELEKINESIS_DEVICE_THROW_WU = 120;
 import {
   actionForCode,
   activePlayerLine,
-  bindFlightPointerSurface,
+  bindFlightInput,
+  CARRIED_CONFIRM_CODES,
   captureDisplayedLineIdentity,
   captureLineIdentity,
-  eventCaptureWallMs,
-  flightKeyDownDescriptor,
-  flightMouseUpDescriptor,
-  flightKeyUpDescriptor,
-  flightMouseDownDescriptor,
-  flightPointerDescriptor,
-  isTouchPointer,
-  laneViewportOverride,
+  rawViewportSize,
   modalInputActive,
   selectedWorldSiteTarget,
   viewportSize,
@@ -87,7 +81,7 @@ import { TRAVEL_DRIVE_STATES } from '../core/flight/propulsionKernel.js';
 import { resolveSteeringView } from './racingSteer.js';
 import { noteSwarmPilotAction, swarmPilotHasActed, swarmPilotIsActing } from './swarmSafety.js';
 import { FLIGHT_CORE_KEYS, isSwarmControls } from '../data/swarmControls.js';
-import { contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
+import { canResumeFlightHold, contextActionAllowed, contextStockBindings } from '../data/inputContexts.js';
 import { armedOrdnanceCounts } from '../data/impulseChargeReadModel.js';
 import {
   POWER_VERBS, bombUsesCharge, powerVerbFor, powerUsesReleasePreview, savedCodesForPower, setHeldPower,
@@ -417,7 +411,7 @@ const SAMPLED_EDGE_ACTIONS = new Set([
 ]);
 
 // Do not let held menu confirmations fire on the first flight tick. Steering stays live.
-const BIRTH_CONFIRM_CODES = new Set(['Enter', 'NumpadEnter', 'Space']);
+const BIRTH_CONFIRM_CODES = new Set(CARRIED_CONFIRM_CODES);
 
 function isBirthFencedCode(state, code) {
   return BIRTH_CONFIRM_CODES.has(code) || actionForCode(state, code) === 'fire';
@@ -578,7 +572,8 @@ export function applyFlightKeyEvent(host, event = {}) {
   // A held movement key can resume after blur. Discrete actions need a new press to
   // sample the current input context and displayed target or attachment.
   const repeatRearmsHeldKey = pressed && event.repeat === true && !blocked
-    && !keys[code] && !SAMPLED_EDGE_ACTIONS.has(actionForCode(host.state, code));
+    && !keys[code] && !BIRTH_CONFIRM_CODES.has(code) && code !== 'Tab' && code !== 'Backspace'
+    && canResumeFlightHold(host.state, actionForCode(host.state, code));
   if (pressed && event.repeat === true && !repeatRearmsHeldKey) {
     if (!blocked && !swallowed[code]) host._kbmActivityPending = true;
     return false;
@@ -812,25 +807,15 @@ function discardCombatStick(host) {
   if (inp) writeAutoTargetVector(inp);
 }
 
-function stickViewport() {
-  // Pass a collapsed window through as itself. viewportSize() floors at 1px for the pointer,
-  // which would turn a minimize into a real radius and keep commanding thrust.
-  const laneViewport = laneViewportOverride();
-  if (laneViewport) return { width: laneViewport.width, height: laneViewport.height };
-  const width = typeof innerWidth === 'number' ? innerWidth : 1;
-  const height = typeof innerHeight === 'number' ? innerHeight : 1;
-  return { width, height };
-}
-
 function recordAutoTargetStick(host, movementX, movementY) {
-  const { width, height } = stickViewport();
+  const { width, height } = rawViewportSize();
   const mouse = host.state.settings?.controls?.mouse;
   const speed = normalizePadSensitivity(mouse?.sensitivity);
   return recordDynamicFlightStick(host, movementX * speed, movementY * (mouse?.invertY ? -speed : speed), width, height);
 }
 
 function publishAutoTargetStick(host, inp) {
-  const { width, height } = stickViewport();
+  const { width, height } = rawViewportSize();
   const vector = projectDynamicFlightStick(host, width, height);
   return writeAutoTargetVector(
     inp,
@@ -1074,7 +1059,7 @@ function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
   if (typeof project !== 'function' || !player || !player.pos) return null;
   const at = host._seenAt || (host._seenAt = { x: 0, y: 0, z: 0 });
   const shot = host._seenShot || (host._seenShot = {});
-  const { width, height } = stickViewport();
+  const { width, height } = rawViewportSize();
   const ids = [];
   const fringe = [];
   for (const e of state.entities.values()) {
@@ -1120,7 +1105,7 @@ export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
   seatCursorWorld(host, d);
   domPointerMoveEvent(host, d);
-  if (d.offCanvas === true || (!host._canvas && d.uiCommand === true)) {
+  if (d.offCanvas === true || d.uiCommand === true) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
     if (d.button === 0) host._launchMouseHold = true;
@@ -1215,10 +1200,7 @@ export function domMouseUpEvent(host, d = {}) {
 export const input = {
   name: 'input',
   init(ctx) {
-    if (this._initialized || this._domAdapterAttached
-      || (Array.isArray(this._domBindings) && this._domBindings.length > 0)) {
-      this.destroy();
-    }
+    if (this._initialized) this.destroy();
     this._initialized = true;
     this._flightEdgeFault = null;
     this._flightActions = createFlightActionLedger();
@@ -1227,17 +1209,12 @@ export const input = {
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
     this._bindInterruptControlRelease();
-    this._domBindings = [];
-    const keys = (this._keys = Object.create(null));
+    this._keys = Object.create(null);
     this._ndc = { x: 0, y: 0 };
     this._laneCursorProjection = null;
     this._laneTetherPointer = null;
     this._tetherPointerOnCanvas = false;
-    const initViewport = laneViewportOverride() || null;
-    const viewportW = initViewport ? initViewport.width
-      : (typeof innerWidth === 'number' ? innerWidth : 0);
-    const viewportH = initViewport ? initViewport.height
-      : (typeof innerHeight === 'number' ? innerHeight : 0);
+    const { width: viewportW, height: viewportH } = rawViewportSize(0);
     this._screen = { x: Math.floor(viewportW * 0.5), y: Math.floor(viewportH * 0.5), active: false };
     resetDynamicFlightStick(this, Math.max(1, viewportW), Math.max(1, viewportH));
     this._combatStickPilotRun = null;
@@ -1267,7 +1244,6 @@ export const input = {
     this._pointerAimPending = false;
     this._inputActivitySeq = 0;
     this._lastInputWallMs = 0;
-    this._canvas = (typeof document !== 'undefined') ? document.getElementById('gl-canvas') : null;
 
     this.gamepad = createGamepad(ctx);
     ctx.gamepad = this.gamepad;
@@ -1278,14 +1254,13 @@ export const input = {
     ctx.touch = this.touch;
     this.touch.autoDetect();
 
-    // H3: DOM adapter is browser-only. Deterministic grammar/key state initializes without window.
-    // Node hosts (lab production-manifest path) keep pure reducer state; tape driver writes keys.
-    if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') {
-      this._domAdapterAttached = false;
-      return;
-    }
-    this._domAdapterAttached = true;
-    this._attachDomInputAdapter(keys);
+    this._disposeCapture = bindFlightInput({
+      state: this.state, bus: this.bus,
+      emit: descriptor => this.ingestLaneDomEvent(descriptor),
+      sampleAim: () => sampleMouseTetherPointer(this, this.state) || { active: false },
+      onResize: () => this.touch.autoDetect(),
+    });
+    this._domAdapterAttached = !!this._disposeCapture;
   },
 
   /**
@@ -1312,6 +1287,7 @@ export const input = {
         domPointerMoveEvent(this, d);
         break;
       case 'tetherPointerLeave':
+        this._tetherPointerOnCanvas = false;
         if (d.cancelMouse) cancelMouseGesture(this);
         this._laneTetherPointer = null;
         break;
@@ -1322,7 +1298,7 @@ export const input = {
         domMouseUpEvent(this, d);
         break;
       case 'blur':
-        this.releaseHeldControls('window-blur');
+        this.releaseHeldControls(d.reason || 'window-blur');
         break;
       case 'drillTick': {
         // The drill screen's per-frame held-state — its clock is the screen's
@@ -1440,85 +1416,10 @@ export const input = {
     }
   },
 
-  /**
-   * Browser-only: wire keyboard/pointer/gamepad listeners. Must not run under Node.
-   * @param {Record<string, boolean>} keys
-   */
-  _attachDomInputAdapter(keys) {
-    const windowTarget = typeof window !== 'undefined' ? window : null;
-    const bindings = (this._domBindings = []);
-    const listen = (target, type, listener, options) => {
-      if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(type, listener, options);
-      bindings.push({ target, type, listener, options });
-    };
-
-    // Re-evaluate on resize (phone rotate / tablet dock) unless the player set an explicit choice.
-    listen(windowTarget, 'resize', () => this.touch.autoDetect());
-
-    listen(windowTarget, 'keydown', (e) => domKeyEvent(this, flightKeyDownDescriptor(this.state, e,
-      () => sampleMouseTetherPointer(this, this.state) || { active: false })));
-    // Physical releases must reach the owner even when a modal consumes the event below
-    // window. Otherwise frozen menu ticks preserve a held thrust/fire command on resume.
-    listen(windowTarget, 'keyup', (e) => {
-      domKeyEvent(this, flightKeyUpDescriptor(e));
-    }, { capture: true });
-    listen(windowTarget, 'blur', () => this.releaseHeldControls('window-blur'));
-    const pointerDescriptor = (e) => flightPointerDescriptor(e, this._canvas, this.state);
-    const handlePointerMove = (e) => {
-      if (!isTouchPointer(e)) domPointerMoveEvent(this, pointerDescriptor(e));
-    };
-    // Capture pointer truth before overlays can consume the event. Electron focus/activation can
-    // otherwise leave the software cursor at its fallback center until a later unhandled move.
-    listen(windowTarget, 'mousemove', handlePointerMove, { capture: true });
-    listen(windowTarget, 'pointermove', handlePointerMove, { capture: true });
-    this._disposePointerSurface = bindFlightPointerSurface({
-      bus: this.bus,
-      canvas: this._canvas,
-      windowTarget,
-      onMouseDown: (e, canvas) => domMouseDownEvent(this, flightMouseDownDescriptor(e, canvas, pointerDescriptor(e), this.state)),
-      onPointerLeave: () => { this._tetherPointerOnCanvas = false; },
-      onMouseCancel: () => cancelMouseGesture(this),
-      onCanvasChanged: (canvas) => {
-        this._canvas = canvas;
-        this._tetherPointerOnCanvas = false;
-      },
-      suppressContextMenu: true,
-    });
-    listen(windowTarget, 'mouseup', (e) => {
-      if (!isTouchPointer(e)) domMouseUpEvent(this, { ...flightMouseUpDescriptor(e), capturedAt: eventCaptureWallMs(e) });
-    }, { capture: true });
-    listen(windowTarget, 'pointercancel', (e) => {
-      if (!isTouchPointer(e)) this.releaseHeldControls('pointercancel');
-    });
-    const pointerLockTarget = typeof document !== 'undefined' ? document : null;
-    listen(pointerLockTarget, 'visibilitychange', () => {
-      if (pointerLockTarget.visibilityState === 'hidden') this.releaseHeldControls('visibility-hidden');
-    });
-    listen(pointerLockTarget, 'pointerlockchange', () => {
-      if (!pointerLockTarget || !pointerLockTarget.pointerLockElement) {
-        this.releaseHeldControls('pointerlock-released');
-      }
-    });
-  },
-
   destroy() {
     this._releaseInterruptControlSubs();
-    this._disposePointerSurface?.();
-    this._disposePointerSurface = null;
-    const bindings = this._domBindings;
-    if (Array.isArray(bindings)) {
-      for (const { target, type, listener, options } of bindings) {
-        try {
-          target.removeEventListener(type, listener, options);
-        } catch (_) {
-          // A host may remove its DOM surface before registry teardown; remaining bindings still
-          // need to be forgotten so a later init cannot retain stale callbacks.
-        }
-      }
-      bindings.length = 0;
-    }
-
+    this._disposeCapture?.();
+    this._disposeCapture = null;
     this.releaseHeldControls('destroy');
     // A tap already released before teardown is preserved by the lifecycle release path so a
     // focus blur cannot eat an input between fixed ticks. Destroy has no old-owner tick left to
@@ -1543,7 +1444,6 @@ export const input = {
     }
     this.gamepad = null;
     this.touch = null;
-    this._canvas = null;
   },
 
   // The rover flies the ship during autopark, but a Rope press still belongs to the pilot.
@@ -1709,6 +1609,16 @@ export const input = {
       // A modal can open and close between fixed ticks. Retire the old edges
       // here as well as in the modal update, without inventing a line release.
       clearFlightEdges(this, 'paused');
+      this._selPending.length = 0;
+      // Only held steering and the gyre's no-falling-edge contract survive a
+      // pause. A fire key or a power held through a menu needs a new press.
+      for (const code in this._keys) {
+        if (!this._keys[code]) continue;
+        const action = actionForCode(this.state, code);
+        if (action !== 'gyreSnare' && (!canResumeFlightHold(this.state, action) || BIRTH_CONFIRM_CODES.has(code))) {
+          this._keys[code] = false;
+        }
+      }
       this._edgeBuffer?.clear();
       this.gamepad?.cancelLaneTransitions?.();
       // The chart may open and close entirely between simulation ticks. A trigger
@@ -1723,8 +1633,8 @@ export const input = {
       // input tick may not run again before the screen closes). Publish the neutral command now,
       // not at the next sampled tick: a held W/LMB captured on the frame before Escape must not
       // keep reading as thrust/fire on the paused picture, and a presentation consumer that
-      // samples state.input during the pause must see the menu's truth. `_keys` stays honest so
-      // a still-held key resumes after the screen closes (ruling 2026-11-21).
+      // samples state.input during the pause must see the menu's truth. Held steering stays in
+      // `_keys` so it resumes after the screen closes (ruling 2026-11-21); commands were cleared above.
       const committed = this.state && this.state.input;
       if (committed) {
         committed.moveX = 0;
@@ -1778,6 +1688,16 @@ export const input = {
     this.gamepad?.cancelLaneTransitions?.();
     discardDeviceFlightEdges(this, 'mouse', _reason);
     discardSampledTouchPresses(this);
+    // Match dropUnreleasedHeldEdges for selection: keep completed taps even
+    // when a second press of the same key was interrupted before this tick.
+    if (keys?.Tab) {
+      const i = this._selPending.findLastIndex(edge => edge.kind === 'tab' || edge.kind === 'shiftTab');
+      if (i >= 0) this._selPending.splice(i, 1);
+    }
+    if (keys?.Backspace) {
+      const i = this._selPending.findLastIndex(edge => edge.kind === 'clear');
+      if (i >= 0) this._selPending.splice(i, 1);
+    }
     // Remember held fire before clearing the outgoing keys. Blur still allows repeat rearming.
     if (_reason === 'new-game' || _reason === 'input-context-changed') {
       const fence = birthFenceKeys(this);

@@ -26,7 +26,7 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
 } from './bindings.js';
-import { selectedWorldSiteTarget } from '../core/inputCapture.js';
+import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { readKeyboardLayout, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
@@ -40,7 +40,7 @@ import { laneInputWrite } from '../core/simLaneCommands.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
-import { contextUiAllowed, inputContextFor } from '../data/inputContexts.js';
+import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
 import { berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
@@ -837,8 +837,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (matchesBinding(ev, BINDINGS.band)) {
       if (!contextUiAllowed(state, 'band')) return;
       ev.preventDefault();
-      // Consumed UI key: stopPropagation is the only suppression the window-level flight
-      // adapter honors (defaultPrevented is never inspected — see the dock case below).
+      // Consumed UI key: preventDefault alone already keeps it from the flight fallback
+      // (inputCapture skips defaultPrevented keydowns other than Tab and Backspace).
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       bus.emit('band:cycle', { source: 'keyboard' });
       return;
@@ -954,16 +954,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (ev.repeat) return;
         if (dockInRange) {
           ev.preventDefault();
-          // preventDefault() is NOT suppression in this codebase: the window-level flight adapter
-          // (src/systems/input.js) never inspects defaultPrevented — its only gates are
-          // modalInputActive / text-entry / ui-command targets. So the dock key also reached the
-          // flight verbs, and since `strafeRight` is KeyE in both the pilot (default) and classic
-          // schemes, pressing E to dock ALSO strafed the ship right, exactly while the player was
-          // trying to hold a docking line. stopPropagation() from this document-level listener is
-          // what actually keeps the window-level one from seeing it — the same idiom claimBase uses
-          // a few cases above. No stuck-key risk: the flight adapter never sets KeyE down, so there
-          // is nothing for keyup to clear, and out of dock range this case falls through untouched
-          // so ordinary strafing is unaffected.
+          // Dock owns E here even when it is also bound to strafe.
           if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
           doDock();
         } else if (matchesBinding(ev, BINDINGS.dock) && inputContextFor(state) !== 'combat') {
@@ -1366,22 +1357,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
   }
 
-  const blackoutPointerEvents = [
-    'pointerdown', 'pointerup', 'mousedown', 'mouseup',
-    'click', 'dblclick', 'auxclick', 'contextmenu',
-    'touchstart', 'touchend', 'wheel',
-  ];
-  document.addEventListener('keydown', onBlackoutKeyDown, true);
-  document.addEventListener('keydown', onFlightHudFocusKeyDown, true);
-  document.addEventListener('focusin', onFlightHudFocusIn);
-  window.addEventListener('resize', onFlightHudResize);
-  window.addEventListener('blur', onPadBlur);
-  window.addEventListener('focus', onPadFocus);
-  for (const type of blackoutPointerEvents) {
-    document.addEventListener(type, onBlackoutPointerEvent, { capture: true, passive: false });
-  }
-  document.addEventListener('keydown', onKeyDown);
-
   // The pointer leash: while a lock is shown, pointer motion stretches an elastic offset from the lock
   // point that springs back when the pointer is still; only a long drag lets go (src/ui/pointerLeash.js).
   const leash = createPointerLeash();
@@ -1399,9 +1374,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (dir) bus.emit('ui:selectBreak', dir);
   }
   const onLeashButtons = (ev) => { leashButtons = ev.buttons | 0; };
-  document.addEventListener('mousemove', onLeashPointer, true);
-  document.addEventListener('mousedown', onLeashButtons, true);
-  document.addEventListener('mouseup', onLeashButtons, true);
   function tickLeash(dt) {
     const render = state.render;
     if (!leashLive()) {
@@ -1416,14 +1388,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     lp.x = leash.x; lp.y = leash.y;
     lp.max = leashBreakPx(window.innerWidth || 0, window.innerHeight || 0);
   }
-  window.addEventListener('wheel', onWheel, { passive: false });
   const clearGamepadFocus = (ev) => {
     document.documentElement.classList.remove('sf-gamepad-focus');
     // A pointerdown with pointerType 'touch' is the touch overlay/screen — the user's hand, not a
     // mouse; everything else on a pointer is the keyboard/mouse device class for prompt glyphs.
     noteDevice(ev && ev.pointerType === 'touch' ? 'touch' : 'kbm');
   };
-  document.addEventListener('pointerdown', clearGamepadFocus, true);
 
   // The decision deck sits outside #hud (its own stage slot under #ui-root) and gets the same
   // guard: a deck button left focused by a mouse answer made every flight key, Tab included,
@@ -1446,7 +1416,31 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const control = flightHudControl(ev.target) || flightDeckControl(ev.target);
     if (control && !isTextEntryTarget(control)) ev.preventDefault();
   };
-  document.addEventListener('mousedown', preventFlightHudMouseFocus, true);
+
+  const disposeCapture = registerScreenHandler({
+    getScreenId: () => isConfirmOpen() ? 'confirm'
+      : topScreenId(state) || screenManager.top?.() || (screenManager.isOpen() ? 'modal' : null),
+    onKeyCapture(ev) {
+      if (isUiInteractionFenced(state)) onBlackoutKeyDown(ev);
+      else onFlightHudFocusKeyDown(ev);
+    },
+    onKeyDown, onWheel,
+    onFocusIn: onFlightHudFocusIn,
+    onResize: onFlightHudResize,
+    onFocus: onPadFocus,
+    onBlur() {
+      leashButtons = 0;
+      resetPointerLeash(leash);
+      onPadBlur();
+    },
+    onMouseMove: onLeashPointer,
+    onPointerCapture(ev, type) {
+      if (isUiInteractionFenced(state)) return onBlackoutPointerEvent(ev);
+      if (type === 'pointerdown') clearGamepadFocus(ev);
+      if (type === 'mousedown' || type === 'mouseup') onLeashButtons(ev);
+      if (type === 'mousedown') preventFlightHudMouseFocus(ev);
+    },
+  });
 
   // let other modules (uiRoot Undock button) trigger an undock
   unsubscribers.push(bus.on('ui:undock', undock));
@@ -2094,22 +2088,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       showHitches(false);
       cancelBiohazardDock();
       cancelPadVerbs();
-      window.removeEventListener('blur', onPadBlur);
-      window.removeEventListener('focus', onPadFocus);
-      document.removeEventListener('keydown', onBlackoutKeyDown, true);
-      document.removeEventListener('keydown', onFlightHudFocusKeyDown, true);
-      document.removeEventListener('focusin', onFlightHudFocusIn);
-      window.removeEventListener('resize', onFlightHudResize);
-      for (const type of blackoutPointerEvents) {
-        document.removeEventListener(type, onBlackoutPointerEvent, true);
-      }
-      document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('mousemove', onLeashPointer, true);
-      document.removeEventListener('mousedown', onLeashButtons, true);
-      document.removeEventListener('mouseup', onLeashButtons, true);
-      window.removeEventListener('wheel', onWheel);
-      document.removeEventListener('pointerdown', clearGamepadFocus, true);
-      document.removeEventListener('mousedown', preventFlightHudMouseFocus, true);
+      disposeCapture();
       for (const unsubscribe of unsubscribers.splice(0)) {
         try { unsubscribe(); } catch (_) {}
       }

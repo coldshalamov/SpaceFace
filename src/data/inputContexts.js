@@ -153,6 +153,13 @@ export function topScreenId(state) {
   return null;
 }
 
+// Only continuous steering can recover from a missed keyup on an OS repeat.
+// A selection, a trigger or another command always needs a new physical press.
+const STEERING_ACTIONS = new Set(['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight', 'brake', 'boost']);
+export function canResumeFlightHold(state, action) {
+  return STEERING_ACTIONS.has(action) && contextActionAllowed(state, action);
+}
+
 /** Is a map surface on top right now? `ui.mapOpen` is the map owner's own latch. */
 export function isMapContext(state) {
   if (!state) return false;

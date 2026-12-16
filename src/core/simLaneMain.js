@@ -78,7 +78,7 @@ import {
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
-import { bindFlightPointerSurface, modalInputActive, captureDisplayedLineIdentity, flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerDescriptor, isTouchPointer } from './inputCapture.js';
+import { bindFlightInput, modalInputActive, captureDisplayedLineIdentity } from './inputCapture.js';
 import {
   LOOP_FIXED_DT,
   MAX_CATCHUP_STEPS,
@@ -2899,98 +2899,39 @@ function buildLane({
   let frameSamplePending = false;
 
   function installLaneDomSurface(st) {
-    if (typeof window === 'undefined' || !window || typeof window.addEventListener !== 'function') {
-      return { dispose() {} };
-    }
-    let canvas = (typeof document !== 'undefined')
-      ? document.getElementById('gl-canvas') : null;
-    const bindings = [];
-    channel.cleanup.push(() => {
-      for (const { target, type, fn, options } of bindings) {
-        try { target.removeEventListener(type, fn, options); } catch { /* host teardown */ }
-      }
-    });
-    const listen = (target, type, fn, options) => {
-      if (!target || typeof target.addEventListener !== 'function') return;
-      target.addEventListener(type, fn, options);
-      bindings.push({ target, type, fn, options });
-    };
-
-    listen(window, 'resize', () => {
-      const size = viewportSize();
-      laneViewport(size.w, size.h);
-    });
     let lastKeyRepeatShipAtMs = -Infinity;
-    listen(window, 'keydown', (e) => {
-      const repeat = e.repeat === true;
-      if (repeat) {
-        // Held-key repeats only carry the kbm-liveness stamp worker-side; a
-        // heartbeat keeps it fresh without posting at OS repeat rate.
-        const now = nowMs();
-        if (now - lastKeyRepeatShipAtMs < DOM_REPEAT_HEARTBEAT_MS) return;
-        lastKeyRepeatShipAtMs = now;
-      }
-      const desc = flightKeyDownDescriptor(st, e, captureTetherPointer);
-      if (repeat && desc && typeof desc === 'object') desc.repeat = true;
-      queueControl(desc);
-    });
-    listen(window, 'keyup', (e) => {
-      queueControl(flightKeyUpDescriptor(e));
-    }, { capture: true });
-    listen(window, 'blur', () => queueControl({ type: 'blur' }));
-
-    const pointerDescriptor = (e) => flightPointerDescriptor(e, canvas, st);
-    const handlePointerMove = (e) => {
-      // Browsers follow mouse pointermove with mousemove. Keep the latter
-      // for pointer lock. Captured drags and pen motion can be pointer-only.
-      if (e.type === 'pointermove' && e.pointerType === 'mouse' && !e.buttons) return;
-      if (!isTouchPointer(e)) queueControl(pointerDescriptor(e));
-    };
-    listen(window, 'mousemove', handlePointerMove, { capture: true });
-    listen(window, 'pointermove', handlePointerMove, { capture: true });
-    const disposePointerSurface = bindFlightPointerSurface({
-      bus,
-      canvas,
-      windowTarget: window,
-      onMouseDown: (e, currentCanvas) => {
-        // The press carries the floor point under the pointer AT the press: seat the pointer first, since
-        // coalesced moves are only applied once a frame.
-        const pointer = pointerDescriptor(e);
-        rememberPointerPosition(pointer);
-        if (e.button === 2) { rightPress.x = cursorScreen.x; rightPress.y = cursorScreen.y; }
-        queueControl(flightMouseDownDescriptor(e, currentCanvas, pointer, st, captureCursorAim));
+    const disposeCapture = bindFlightInput({
+      state: st, bus, workerLane: true, emit: queueControl, sampleAim: captureTetherPointer, cursorAim: captureCursorAim,
+      onResize() {
+        const size = viewportSize();
+        laneViewport(size.w, size.h);
       },
-      onPointerLeave: () => queueControl({ type: 'tetherPointerLeave' }),
-      onMouseCancel: () => {
+      acceptRepeat() {
+        const now = nowMs();
+        if (now - lastKeyRepeatShipAtMs < DOM_REPEAT_HEARTBEAT_MS) return false;
+        lastKeyRepeatShipAtMs = now;
+        return true;
+      },
+      beforeMouseEdge(pointer, e) {
+        // Seat the press first: coalesced moves are only applied once a frame.
+        rememberPointerPosition(pointer);
+        if (pointer.type === 'mousedown' && e.button === 2) {
+          rightPress.x = cursorScreen.x;
+          rightPress.y = cursorScreen.y;
+        }
+      },
+      finishMouseUp(up) {
+        if (up.button !== 2) return;
+        stampRightPressWorld(up);
+        rightPress.x = rightPress.y = null;
+      },
+      onCancelMouse() {
         cursorScreen.has = false;
         rightPress.x = rightPress.y = null;
-        queueControl({ type: 'tetherPointerLeave', cancelMouse: true });
       },
-      onCanvasChanged: (replacement) => {
-        canvas = replacement;
-        queueControl({ type: 'tetherPointerLeave' });
-      },
-      suppressContextMenu: true,
     });
-    channel.cleanup.push(disposePointerSurface);
-    listen(window, 'mouseup', (e) => {
-      if (isTouchPointer(e)) return;
-      rememberPointerPosition(pointerDescriptor(e));
-      const up = flightMouseUpDescriptor(e, captureCursorAim);
-      if (e.button === 2) { stampRightPressWorld(up); rightPress.x = null; rightPress.y = null; }
-      queueControl(up);
-    }, { capture: true });
-    listen(window, 'pointercancel', (e) => {
-      if (!isTouchPointer(e)) queueControl({ type: 'blur' });
-    });
-    const pointerLockTarget = typeof document !== 'undefined' ? document : null;
-    listen(pointerLockTarget, 'pointerlockchange', () => {
-      if (!pointerLockTarget || !pointerLockTarget.pointerLockElement) {
-        queueControl({ type: 'blur' });
-      }
-    });
-    // presentationRunner owns document visibility. Its input facade sends the
-    // release on suspension and ignores stale hidden flags after native focus.
+    if (!disposeCapture) return { dispose() {} };
+    channel.cleanup.push(disposeCapture);
 
     // The mobile touch deck is DOM — it runs here and ships resolved gesture
     // frames as touchFrame descriptors to the worker's input reducer.
