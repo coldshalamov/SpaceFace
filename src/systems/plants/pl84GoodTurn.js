@@ -1,6 +1,8 @@
 // PL-84 A good turn — help three strangers in a sector and the lane remembers.
 // The next time you are dead in the water there, a passing tug pushes you dockward.
 
+import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+
 export const PL84_PUSHED_EVENT = 'plants:pl84:tugPushedToDock';
 
 export const PL84_TUNING = Object.freeze({
@@ -64,7 +66,18 @@ export const pl84GoodTurn = {
     const key = `${sector}:${Math.floor(now / 60)}:${player.hull != null ? Math.round(player.hull) : 'x'}`;
     if (this._pushedKey) return; // once per disable; re-arms only after destroy or a full recovery below
 
-    // A passing tug arrives and shoves you toward the nearest dock.
+    // The nearest station in this sector; with none, there is nowhere to push you.
+    let dock = null;
+    let best = Infinity;
+    for (const station of world.activeSector?.stations || []) {
+      const at = station?.pos;
+      if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.z)) continue;
+      const dist = Math.hypot(player.pos.x - at.x, player.pos.z - at.z);
+      if (dist < best) { best = dist; dock = at; }
+    }
+    if (!dock) return;
+
+    // A passing tug arrives and shoves you toward that dock.
     if (typeof this.helpers?.spawnEntity !== 'function') return;
     const T = PL84_TUNING;
     const tug = this.helpers.spawnEntity({
@@ -75,22 +88,12 @@ export const pl84GoodTurn = {
     });
     if (tug && tug.id != null) this._tugId = tug.id;
 
-    let dock = { x: 0, z: 0 };
-    const docks = Array.isArray(world.docks) ? world.docks : [];
-    let best = Infinity;
-    for (const d of docks) {
-      if (!d || !Number.isFinite(d.x) || !Number.isFinite(d.z)) continue;
-      const dist = Math.hypot(player.pos.x - d.x, player.pos.z - d.z);
-      if (dist < best) { best = dist; dock = d; }
-    }
     const dx = dock.x - player.pos.x;
     const dz = dock.z - player.pos.z;
     const len = Math.hypot(dx, dz) || 1;
-    if (typeof this.helpers?.queuePhysicsImpulse === 'function') {
-      this.helpers.queuePhysicsImpulse(player, {
-        x: (dx / len) * T.pushImpulse, z: (dz / len) * T.pushImpulse, cause: 'plants:pl84:goodTurn',
-      });
-    }
+    queuePhysicsImpulse(player, {
+      x: (dx / len) * T.pushImpulse, z: (dz / len) * T.pushImpulse,
+    }, { source: 'plants:pl84:goodTurn' });
     this._pushedKey = key;
     if (this.bus) {
       this.bus.emit(PL84_PUSHED_EVENT, { sector, dock: { x: dock.x, z: dock.z }, t: now });

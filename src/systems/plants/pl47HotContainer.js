@@ -1,6 +1,9 @@
 // PL-47 The hot container — one glowing box in a Vesta convoy, and every other hull in the
 // convoy keeping a wide berth. They know something. Now you know too.
 
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+
 export const PL47_DISTURBED_EVENT = 'plants:pl47:disturbed';
 
 export const PL47_TUNING = Object.freeze({
@@ -12,6 +15,11 @@ export const PL47_TUNING = Object.freeze({
   disturbMinClosingWuS: 22,
   impulseRangeWu: 160,
 });
+
+// The convoy lane is authored sector-local; live positions are galactic-global.
+const ANCHOR = Object.freeze(sectorLocalToGlobalForSector(PL47_TUNING.anchor, 'sector_vesta_forge'));
+// A new or loaded world has discarded the convoy, so its latches go with it.
+const WORLD_REPLACED = Object.freeze(['game:new', 'game:newGame', 'save:loaded']);
 
 export const pl47HotContainer = {
   modes: ['flight'],
@@ -36,8 +44,21 @@ export const pl47HotContainer = {
     on('tether:attached', (p) => {
       const targetId = p && (p.targetId != null ? p.targetId : p.entityId);
       if (targetId != null && targetId === this._hotId && p.ownerId != null
-        && this.state && String(p.ownerId) === String(this.state.playerId)) this._disturb();
+        && this.state && String(p.ownerId) === String(this.state.playerId) && this._hot(this.state)) this._disturb();
     });
+    for (const event of WORLD_REPLACED) on(event, () => this._reset());
+  },
+
+  _reset() {
+    this._spawned = false;
+    this._hotId = null;
+    this._disturbed = false;
+  },
+
+  // Entity ids are recycled, so the remembered id counts only while it still names the box.
+  _hot(s) {
+    const hot = this._hotId != null && s.entities ? s.entities.get(this._hotId) : null;
+    return hot && hot.alive !== false && hot.data && hot.data.pl47HotContainer === true ? hot : null;
   },
 
   update(dt, state) {
@@ -49,12 +70,12 @@ export const pl47HotContainer = {
     const T = PL47_TUNING;
 
     if (!this._spawned) {
-      if (Math.hypot(player.pos.x - T.anchor.x, player.pos.z - T.anchor.z) > T.activationRadiusWu) return;
+      if (Math.hypot(player.pos.x - ANCHOR.x, player.pos.z - ANCHOR.z) > T.activationRadiusWu) return;
       if (typeof this.helpers?.spawnEntity !== 'function') return;
       this._spawned = true;
       const hot = this.helpers.spawnEntity({
         type: 'debris', mass: 70, radius: 11, collides: true,
-        pos: { ...T.anchor }, vel: { x: T.convoySpeedWuS, z: 0 },
+        pos: { ...ANCHOR }, vel: { x: T.convoySpeedWuS, z: 0 },
         data: {
           pl47HotContainer: true, heatStress: true, tetherable: true,
           scanLabel: 'HOT CONTAINER', nonHostile: true,
@@ -65,7 +86,7 @@ export const pl47HotContainer = {
       for (const offset of [-T.berthWu, T.berthWu]) {
         this.helpers.spawnEntity({
           type: 'ship', team: 0, mass: 95, radius: 12,
-          pos: { x: T.anchor.x, z: T.anchor.z + offset }, vel: { x: T.convoySpeedWuS, z: 0 },
+          pos: { x: ANCHOR.x, z: ANCHOR.z + offset }, vel: { x: T.convoySpeedWuS, z: 0 },
           data: { pl47ConvoyShip: true, nonHostile: true, scanLabel: 'CONVOY' },
         });
       }
@@ -86,13 +107,14 @@ export const pl47HotContainer = {
 
   _onImpact(p) {
     const s = this.state;
-    if (!s || !p || this._hotId == null) return;
+    if (!s || !p || !this._hot(s)) return;
     const aId = p.aId != null ? p.aId : p.entityId;
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId !== this._hotId && bId !== this._hotId) return;
     const otherId = aId === this._hotId ? bId : aId;
     if (String(otherId) !== String(s.playerId)) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    // The live receipt carries preSolveClosingSpeed; it has no closingSpeed field.
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL47_TUNING.disturbMinClosingWuS) return;
     this._disturb();
   },
@@ -102,16 +124,18 @@ export const pl47HotContainer = {
     if (!s || this._disturbed) return;
     this._disturbed = true;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
-    const hot = this._hotId != null && s.entities ? s.entities.get(this._hotId) : null;
-    if (hot && hot.pos && s.entities && typeof this.helpers?.queuePhysicsImpulse === 'function') {
-      // The vent burst shoves everything nearby — including you.
+    const hot = this._hot(s);
+    if (hot && hot.pos) {
+      // The vent burst shoves every loose body nearby — including you.
       for (const e of s.entities.values()) {
         if (!e || e.alive === false || !e.pos || e.id === this._hotId) continue;
+        // Stations and other fixed bodies stay put; shots, effects and loot are not hulls.
+        if (e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup' || !isDynamicPhysicsBodyEntity(e)) continue;
         const dx = e.pos.x - hot.pos.x;
         const dz = e.pos.z - hot.pos.z;
         const d = Math.hypot(dx, dz);
         if (d > PL47_TUNING.impulseRangeWu || d === 0) continue;
-        this.helpers.queuePhysicsImpulse(e, { x: (dx / d) * 90, z: (dz / d) * 90 });
+        queuePhysicsImpulse(e, { x: (dx / d) * 90, z: (dz / d) * 90 }, { source: 'plants:pl47:ventBurst' });
       }
     }
     if (this.bus) {
@@ -127,8 +151,6 @@ export const pl47HotContainer = {
     this._unsubs = [];
     this.state = null;
     this.bus = null;
-    this._spawned = false;
-    this._hotId = null;
-    this._disturbed = false;
+    this._reset();
   },
 };

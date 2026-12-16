@@ -16,6 +16,7 @@ import {
 } from '../src/world/spillVultures.js';
 import { rollKillRewardItems } from '../src/data/killRewards.js';
 import { sectorGlobalOrigin } from '../src/data/sectorCoordinates.js';
+import { SHIP_BY_ID } from '../src/data/entityRefs.js';
 
 const SECTOR_ID = 'sector_helios_prime';
 const ORIGIN = sectorGlobalOrigin(SECTOR_ID);
@@ -284,4 +285,25 @@ test('a killed laden vulture spills its stolen hold through the ordinary kill-ca
   const items = rollKillRewardItems(rng, vulture);
   const iron = items.filter((item) => item.commodityId === 'cmdty_ore_iron');
   assert.ok(iron.length >= 1, 'the stolen hold scatters back into the sky as kill loot');
+});
+
+test('every vulture flies its enemy catalog hull: a wasp or a drifter, never a ship that does not exist', () => {
+  // The renderer, the health readout and the wreck pool look data.defId up in the ship catalog;
+  // an id missing there is a nameless default hull and a wreck with no model.
+  const hulls = new Set();
+  for (let seed = 1; seed <= 16; seed++) {
+    const { state, bus, o } = boot(seed * 7919);
+    const pod = spawnPod(state, 800 + seed, ORIGIN.x, ORIGIN.z);
+    spillVulturesSpillReceipt(o, spillPayload([pod.id], 9, 'combat_damage'));
+    state.simTime += 12;
+    stepSpillVultures(o);
+    const vultures = entries(bus, 'vultures:dispatch').map((entry) => state.entities.get(entry.payload.entityId));
+    assert.equal(vultures.length, 2, 'a rich spill: claimant plus rival');
+    for (const vulture of vultures) {
+      assert.ok(SHIP_BY_ID.has(vulture.data.defId),
+        `seed ${seed * 7919}: vulture hull "${vulture.data.defId}" is in the ship catalog`);
+      hulls.add(vulture.data.defId);
+    }
+  }
+  assert.deepEqual([...hulls].sort(), ['ship_drifter', 'ship_wasp'], 'both archetypes fly (wasp_swarmer, reaver_pirate)');
 });

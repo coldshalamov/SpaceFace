@@ -155,9 +155,10 @@ export function createPl105Standoff() {
       const posA = { x: m.x + m.n.x * half, z: m.z + m.n.z * half };
       const posB = { x: m.x - m.n.x * half, z: m.z - m.n.z * half };
       const mk = (side, pos, face) => {
+        // Both sides are catalog factions (FACTION_BY_ID): the target panel chip and the livery read it.
         const spec = makeShipEntitySpec('ship_kestrel', {
           team: 2,
-          factionId: side === 'customs' ? 'faction_scn' : 'faction_pit',
+          factionId: side === 'customs' ? 'faction_scn' : 'faction_pitborn',
           pos,
           rot: Math.atan2(face.x, -face.z),
           ai: { archetype: 'passive', passive: true },

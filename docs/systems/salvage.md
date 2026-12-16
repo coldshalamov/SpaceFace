@@ -105,7 +105,7 @@ A fresh wreck draws a scavenger within about fifty seconds, which strips the poo
 - Over the cap, the wreck FARTHEST from the player retires. Marker trimming evicts the oldest.
 - `DEFAULT_POOL` is 3 scrap and 1 electronics. A military marker is 2 scrap and 2 electronics. A drone is 2 scrap and 1 iron. Manifest residue adds +1 scrap.
 - `WRECK_ECOLOGY_DAY_S` 600. `WRECK_ECOLOGY_BUDGET` 2. `WRECK_ECOLOGY_DECAY_S` 2400. `WRECK_FRESH_SCAV_RESPONSE_S` 50.
-- Scavengers fly `ship_wasp` or `ship_corsair`: `SCAV_WORK_RANGE_WU` 70, `SCAV_WORK_INTERVAL_S` 4, `SCAV_TAKE_PER_WORK` 1, `SCAV_HOLD_CAP` 6.
+- Scavengers fly `ship_wasp` or `ship_drifter`: `SCAV_WORK_RANGE_WU` 70, `SCAV_WORK_INTERVAL_S` 4, `SCAV_TAKE_PER_WORK` 1, `SCAV_HOLD_CAP` 6.
 - A rival pressed below `SCAV_PRESSURE_HULL_FRAC` 0.6 jettisons `SCAV_PRESSURE_DROP_FRAC` 0.5 of its cut.
 - Arena kills also leave a companion shard with a 1-scrap pool (`ARENA_SHARD_SALVAGE_POOL`).
 

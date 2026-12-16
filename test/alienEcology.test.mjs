@@ -19,6 +19,7 @@ import { mulberry32, hash32 } from '../src/core/rng.js';
 import { worldSiteManifestById } from '../src/data/worldSiteManifests.js';
 import { validateWorldSiteManifest } from '../src/systems/worldSiteKernel.js';
 import { zonesForSector } from '../src/data/sectorZones.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import {
   deserializeAlienEcologyState,
   handleAlienEcologyEvent,
@@ -139,6 +140,36 @@ test('materializeAlienEcology seeds growth dressing + the fauna cast determinist
     assert.equal(e.data.strainId, 'charon_grave');
     assert.ok(e.data.scanLabel.length > 0);
   }
+});
+
+test('every creature materializes whole: hullMax rides with the hull at every spawn site', () => {
+  // An unlisted hullMax defaults to 1 (entity.js), so hull / hullMax then reads full until the
+  // last point: the target panel, the HUD arcs and the hover tag all show a healthy beast.
+  const hulls = new Set();
+  const openDrift = [];
+  for (const seed of [47, 90210]) {
+    for (const sectorId of SECTOR_BY_ID.keys()) {
+      const state = makeState();
+      state.meta.seed = seed;
+      const log = [];
+      const world = makeWorld(state, log);
+      // A station, so a sector with no alien site takes the open-drift branch.
+      materializeAlienEcology(world, { id: sectorId, stations: [{ x: 0, z: 0 }] }, { dressing: [] });
+      const fauna = log.filter((e) => e.type === 'fauna');
+      if (!alienSitesForSector(sectorId).length) {
+        assert.equal(fauna.length, 1, `${sectorId}: one open-drift drifter and no site cast`);
+        openDrift.push(sectorId);
+      }
+      for (const e of fauna) {
+        assert.ok(e.hull > 1, `${sectorId}: ${e.data.ecology.speciesId} is a killable body, not a one-point prop`);
+        assert.equal(e.hullMax, e.hull, `${sectorId}: ${e.data.ecology.speciesId} spawns with hullMax === hull`);
+        hulls.add(e.hull);
+      }
+    }
+  }
+  assert.ok(openDrift.length > 0, 'the sweep reached the open-drift branch');
+  // The cast 60, a sessile body 400, a kelp strand's root 240 and its links 40 (alienFauna.js).
+  assert.deepEqual([...hulls].sort((a, b) => a - b), [40, 60, 240, 400]);
 });
 
 test('killed fauna never respawn: deadFauna excludes them on re-materialize', () => {

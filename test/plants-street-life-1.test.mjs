@@ -21,6 +21,7 @@ import { pl181HotCargo, PL_181_HEATED_EVENT, PL_181_QUENCHED_EVENT, PL_181_ROAST
 import { pl182FlagTruce, PL_182_TRUCE_EVENT, PL_182_BROKEN_EVENT, repaintSideOf } from '../src/systems/plants/pl182FlagTruce.js';
 import { pl183TheWeather, PL_183_RECHALKED_EVENT, PL_183_ANSWERED_EVENT, PL_183_WEATHER_LINE, weatherFor, doorLineFor } from '../src/systems/plants/pl183TheWeather.js';
 import { pl199TheJug, PL_199_JUG_EVENT, PL_199_DRUNK_EVENT, PL_199_STEERED_EVENT, PL_199_STEERED_FLAG, THE_JUG_TUNING, jugPointFor, hullFractionOf } from '../src/systems/plants/pl199TheJug.js';
+import { FACTION_BY_ID } from '../src/data/factions/index.js';
 
 // ---------- harness ----------
 
@@ -175,6 +176,11 @@ test('PL-105: a queued merge spawns one Customs/Pitborn pair nose to nose at the
   assert.equal(pair.length, 2, 'one ship per half');
   const sides = pair.map((e) => e.data.plantsPl105).sort();
   assert.deepEqual(sides, ['customs', 'pitborn']);
+  // Both halves are catalog factions: the target panel chip and the livery read the id.
+  for (const ship of pair) {
+    assert.ok(FACTION_BY_ID.has(ship.factionId),
+      `the ${ship.data.plantsPl105} ship carries a catalog faction, got "${ship.factionId}"`);
+  }
   const a = pair.find((e) => e.data.plantsPl105 === 'customs');
   const b = pair.find((e) => e.data.plantsPl105 === 'pitborn');
   const d = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);

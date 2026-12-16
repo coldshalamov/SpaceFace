@@ -23,6 +23,11 @@ import { pl98MirrorRock, PL98_UNLOCK_EVENT, PL98_TUNING as T98 } from '../src/sy
 import { pl99BackInFive, PL99_SEEN_EVENT, PL99_FISHING_EVENT, PL99_TUNING as T99 } from '../src/systems/plants/pl99BackInFive.js';
 import { pl100TheSeedling, PL100_PLANTED_EVENT, PL100_TUNING as T100 } from '../src/systems/plants/pl100TheSeedling.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+
+// The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
+// game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
+const lastImpulse = (entity) => consumePhysicsCommand(entity)?.impulses.at(-1);
 
 function makeBus() {
   const handlers = new Map();
@@ -69,7 +74,6 @@ function boot(plant, sectorId) {
       state.entityList.push(e);
       return e;
     },
-    queuePhysicsImpulse(entity, impulse) { entity.lastImpulse = impulse; },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -101,7 +105,8 @@ test('census 295 and all 16 batch-14 modules wired', () => {
 
 test('PL-84: three strangers helped and the tug comes when you are disabled', () => {
   const h = boot(pl84GoodTurn, 'sector_tethys_junction');
-  h.state.world.docks = [{ x: 500, z: 500 }];
+  // The live station list world.js keeps: { id, stationId, pos } in world coordinates.
+  h.state.world.activeSector = { stations: [{ id: 900, stationId: 'station_test', pos: { x: 500, z: 500 } }] };
   // Two strangers is not enough.
   h.bus.emit('plants:pl36:rescued', {});
   h.bus.emit('plants:pl71:saved', {});
@@ -113,8 +118,10 @@ test('PL-84: three strangers helped and the tug comes when you are disabled', ()
   tick(h.inst, h.state, 0.5);
   assert.equal(h.bus.find(PL84_PUSHED_EVENT).length, 1, 'the tug pushes you dockward');
   assert.ok(h.state.entityList.find((e) => e.data.pl84GoodTurnTug), 'passing tug arrived');
-  assert.ok(h.player.lastImpulse, 'bounded impulse on the player');
-  assert.ok(h.player.lastImpulse.x > 0 && h.player.lastImpulse.z > 0, 'impulse points at the dock');
+  const push = lastImpulse(h.player);
+  assert.ok(push, 'bounded impulse on the player');
+  assert.ok(push.x > 0 && push.z > 0, 'impulse points at the dock');
+  assert.ok(Math.abs(Math.hypot(push.x, push.z) - T84.pushImpulse) < 1e-6, 'the tug push magnitude');
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Passing tug nudges you toward the dock — you earned it.'));
   // Once per disable.
   tick(h.inst, h.state, 0.5);
@@ -129,7 +136,10 @@ test('PL-85: Vane’s mark makes room; a Venn lamp yields Helios traffic', () =>
   h.player.pos.x = 0; h.player.pos.z = 0;
   tick(h.inst, h.state, 0.2);
   assert.equal(civ.data.pl85GaveRoom, true, 'civilian gives room');
-  assert.ok(civ.lastImpulse, 'gentle lateral impulse');
+  const room = lastImpulse(civ);
+  assert.ok(room, 'gentle lateral impulse');
+  // Sideways to the player-to-civilian line (+x): a lateral step along z.
+  assert.ok(Math.abs(room.x) < 1e-6 && Math.abs(Math.abs(room.z) - 60) < 1e-6, 'sideways, never toward the player');
   assert.equal(h.bus.find(PL85_VANE_EVENT).length, 1);
   // No mark: no room.
   const h2 = boot(pl85Known, 'sector_ceres_belt');

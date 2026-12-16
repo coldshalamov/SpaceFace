@@ -16,6 +16,7 @@
 import { hash32 } from '../core/rng.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
+import { ENEMY_BY_ID } from '../data/enemies.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 
 const SEED_OF = (state) => (state && state.meta && state.meta.seed >>> 0) || 1;
@@ -172,6 +173,9 @@ function spawnVulture(o, opp, slot) {
 
   const archetype = hash32(seed, 'vulture-kind', opp.id, slot) % 2 === 0
     ? 'wasp_swarmer' : 'reaver_pirate';
+  // The hull is the enemy catalog's own (wasp_swarmer → ship_wasp, reaver_pirate → ship_drifter):
+  // the renderer, the health readout and the wreck pool all look data.defId up in the ship catalog.
+  const hullId = ENEMY_BY_ID.get(archetype)?.shipId || 'ship_wasp';
   const entity = o.helpers && typeof o.helpers.spawnEntity === 'function'
     ? o.helpers.spawnEntity({
       type: 'ship',
@@ -185,7 +189,7 @@ function spawnVulture(o, opp, slot) {
       hullMax: 48,
       factionId: 'faction_reach',
       data: {
-        defId: archetype === 'reaver_pirate' ? 'ship_corsair' : 'ship_wasp',
+        defId: hullId,
         shipClass: 'fighter',
         // Deliberately NO trafficRole (the wreck ecology's precedent): traffic's
         // adoption must never claim this hull or mint it a phantom manifest.

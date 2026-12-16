@@ -19,6 +19,12 @@ import { pl34WicksWindows, PL34_UPDATED_EVENT } from '../src/systems/plants/pl34
 import { pl35PhoebeQuiet, PL35_LAMPS_TURNED_EVENT, PL35_SETTLED_EVENT, pl35QuietActive } from '../src/systems/plants/pl35PhoebeQuiet.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+
+// The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
+// game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
+const lastImpulse = (entity) => consumePhysicsCommand(entity)?.impulses.at(-1);
 
 function makeBus() {
   const handlers = new Map();
@@ -61,14 +67,10 @@ function boot(plant, sectorId) {
         vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
         data: spec.data ? { ...spec.data } : {},
       };
-      state.entities.set(e.id, e);
-      state.entityList.push(e);
-      return e;
-    },
-    queuePhysicsImpulse(entity, impulse) {
-      entity.lastImpulse = impulse;
-      if (entity.vel) { entity.vel.x += impulse.x / Math.max(1, entity.mass || 1); entity.vel.z += impulse.z / Math.max(1, entity.mass || 1); }
-    },
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+    return e;
+  },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -162,13 +164,16 @@ test('PL-22: beat the line and they escort; lose and PL-211 feeds the band', asy
 
 // ─── PL-23 ───
 test('PL-23: wait your turn for the patch; jump it and get honked out', () => {
+  const shutter = sectorLocalToGlobalForSector(T23.shutterPos, 'sector_tethys_junction');
   const h = boot(pl23AnselsQueue, 'sector_tethys_junction');
-  h.player.pos.x = T23.shutterPos.x - 100; h.player.pos.z = T23.shutterPos.z;
+  h.player.pos.x = shutter.x - 100; h.player.pos.z = shutter.z;
   tick(h.inst, h.state, 0.2);
   assert.equal(h.state.entityList.filter((e) => e.data.pl23Queued).length, 3, 'the queue is real hulls');
+  assert.ok(h.state.entityList.filter((e) => e.data.pl23Queued)
+    .every((e) => sectorMembershipAtGlobal(e.pos) === 'sector_tethys_junction'), 'the queue lines up in Tethys');
   // Wait behind the queue at low speed.
-  const backX = T23.shutterPos.x - 80 - 2 * T23.queueSpacingWu - 50;
-  h.player.pos.x = backX; h.player.pos.z = T23.shutterPos.z;
+  const backX = shutter.x - 80 - 2 * T23.queueSpacingWu - 50;
+  h.player.pos.x = backX; h.player.pos.z = shutter.z;
   h.player.vel.x = 0; h.player.vel.z = 0;
   tick(h.inst, h.state, 9);
   assert.equal(h.bus.find(PL23_SERVED_EVENT).length, 1, 'served');
@@ -178,12 +183,15 @@ test('PL-23: wait your turn for the patch; jump it and get honked out', () => {
 
   // Jump the line at speed.
   const h2 = boot(pl23AnselsQueue, 'sector_tethys_junction');
-  h2.player.pos.x = T23.shutterPos.x - 100; h2.player.pos.z = T23.shutterPos.z;
+  h2.player.pos.x = shutter.x - 100; h2.player.pos.z = shutter.z;
   tick(h2.inst, h2.state, 0.2);
   h2.player.vel.x = 60;
-  h2.player.pos.x = T23.shutterPos.x - 100;
+  h2.player.pos.x = shutter.x - 100;
   tick(h2.inst, h2.state, 0.2);
   assert.equal(h2.bus.find(PL23_HONKED_EVENT).length, 1, 'honked out');
+  // Honked out of the lane: shoved back and to the side on the live impulse seam.
+  const honk = lastImpulse(h2.player);
+  assert.ok(honk && Math.abs(honk.x + 60) < 1e-6 && Math.abs(honk.z - 40) < 1e-6, 'shoved back 60 and aside 40');
   assert.ok(h2.bus.find('toast').some((e) => e.payload.text === 'Back of the line!'));
   assert.equal(h2.bus.find(PL23_SERVED_EVENT).length, 0);
   h2.inst.destroy();
@@ -331,11 +339,13 @@ test('PL-29: rolls tumble on rhythm; touching the crate mid-roll starts the blam
 // ─── PL-30 ───
 test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () => {
   // Pay.
+  const berth = sectorLocalToGlobalForSector({ x: -640, z: -480 }, 'sector_sker_haven');
   const h = boot(pl30TheDoorToll, 'sector_sker_haven');
-  h.player.pos.x = -640 + 300; h.player.pos.z = -480;
+  h.player.pos.x = berth.x + 300; h.player.pos.z = berth.z;
   tick(h.inst, h.state, 0.2);
   const door = h.state.entityList.find((e) => e.data.pl30TheDoor);
   assert.ok(door, 'The Door is there');
+  assert.equal(sectorMembershipAtGlobal(door.pos), 'sector_sker_haven', 'on the Sker lane, not at the world origin');
   assert.equal(door.data.scanLabel, 'THE DOOR');
   assert.equal(door.mass, 480);
   h.player.pos.x = door.pos.x + 100; h.player.pos.z = door.pos.z;
@@ -350,7 +360,7 @@ test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () =>
 
   // Vane's mark.
   const h2 = boot(pl30TheDoorToll, 'sector_sker_haven');
-  h2.player.pos.x = -640 + 300; h2.player.pos.z = -480;
+  h2.player.pos.x = berth.x + 300; h2.player.pos.z = berth.z;
   tick(h2.inst, h2.state, 0.2);
   const door2 = h2.state.entityList.find((e) => e.data.pl30TheDoor);
   h2.player.pos.x = door2.pos.x + 100; h2.player.pos.z = door2.pos.z;
@@ -363,14 +373,20 @@ test('PL-30: the Toll, three honest ways through — pay, mark, or learn', () =>
 
   // Shove it.
   const h3 = boot(pl30TheDoorToll, 'sector_sker_haven');
-  h3.player.pos.x = -640 + 300; h3.player.pos.z = -480;
+  h3.player.pos.x = berth.x + 300; h3.player.pos.z = berth.z;
   tick(h3.inst, h3.state, 0.2);
   const door3 = h3.state.entityList.find((e) => e.data.pl30TheDoor);
   h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, closingSpeed: 30 });
   assert.equal(h3.bus.find(PL30_SHOVED_BACK_EVENT).length, 1);
   assert.ok(h3.bus.find('toast').some((e) => e.payload.text === "The Door doesn't move."));
-  assert.ok(h3.player.lastImpulse, 'shoved back hard');
+  const shove = lastImpulse(h3.player);
+  assert.ok(shove, 'shoved back hard');
+  assert.ok(Math.abs(Math.hypot(shove.x, shove.z) - 140) < 1e-6 && shove.x > 0, 'a 140 shove away from the Door');
   assert.equal(h3.bus.find(PL30_PASSED_EVENT).length, 0, 'no way through by force');
+  // Ids are recycled: a stranger wearing the Door's old id is not the Door.
+  door3.data = {};
+  h3.bus.emit('physics:impact', { aId: 1, bId: door3.id, preSolveClosingSpeed: 30 });
+  assert.equal(h3.bus.find(PL30_SHOVED_BACK_EVENT).length, 1, 'no second shove from a stranger');
   h3.inst.destroy();
 });
 

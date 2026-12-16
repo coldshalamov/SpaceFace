@@ -18,6 +18,12 @@ import { pl48RockShower, PL48_SHELTERED_EVENT, PL48_SENT_BACK_EVENT, PL48_TUNING
 import { pl49WeddingConvoy, PL49_UNDER_EVENT, PL49_BROKEN_EVENT, PL49_TUNING as T49 } from '../src/systems/plants/pl49WeddingConvoy.js';
 import { pl50LostDrone, PL50_FOLLOWING_EVENT, PL50_HOME_EVENT, PL50_TUNING as T50 } from '../src/systems/plants/pl50LostDrone.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
+
+// The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
+// game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
+const lastImpulse = (entity) => consumePhysicsCommand(entity)?.impulses.at(-1);
 
 function makeBus() {
   const handlers = new Map();
@@ -60,11 +66,10 @@ function boot(plant, sectorId) {
         vel: spec.vel ? { x: spec.vel.x, z: spec.vel.z } : { x: 0, z: 0 },
         data: spec.data ? { ...spec.data } : {},
       };
-      state.entities.set(e.id, e);
-      state.entityList.push(e);
-      return e;
-    },
-    queuePhysicsImpulse(entity, impulse) { entity.lastImpulse = impulse; },
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+    return e;
+  },
   };
   const inst = Object.assign(Object.create(Object.getPrototypeOf(plant)), plant);
   inst.init({ state, bus, helpers, registry: { get: () => null } });
@@ -460,11 +465,13 @@ test('PL-46: player wrecks draw the argument — salvor/scavenger/tow-away; Heli
 
 // ─── PL-47 ───
 test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', () => {
+  const lane = sectorLocalToGlobalForSector(T47.anchor, 'sector_vesta_forge');
   const h = boot(pl47HotContainer, 'sector_vesta_forge');
-  h.player.pos.x = T47.anchor.x + 100; h.player.pos.z = T47.anchor.z;
+  h.player.pos.x = lane.x + 100; h.player.pos.z = lane.z;
   tick(h.inst, h.state, 0.2);
   const hot = h.state.entityList.find((e) => e.data.pl47HotContainer);
   assert.ok(hot, 'the hot container');
+  assert.equal(sectorMembershipAtGlobal(hot.pos), 'sector_vesta_forge', 'the convoy runs through Vesta');
   assert.equal(hot.data.heatStress, true);
   const convoy = h.state.entityList.filter((e) => e.data.pl47ConvoyShip);
   assert.equal(convoy.length, 2);
@@ -472,14 +479,17 @@ test('PL-47: the convoy keeps its berth; disturb the hot one and find out why', 
   // Left alone: nothing.
   tick(h.inst, h.state, 3);
   assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 0, 'passes safely untouched');
-  // Bump it hard.
-  h.bus.emit('physics:impact', { aId: 1, bId: hot.id, closingSpeed: 26 });
+  // Bump it hard, in the live receipt shape (no closingSpeed field).
+  h.player.pos.x = hot.pos.x + 30; h.player.pos.z = hot.pos.z;
+  h.bus.emit('physics:impact', { aId: 1, bId: hot.id, impulse: 900, preSolveClosingSpeed: 26 });
   assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 1);
   assert.ok(h.bus.find('vfx:burst').some((e) => e.payload.kind === 'thermal_flare'));
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Now you know why the convoy kept back.'));
-  assert.ok(h.player.lastImpulse, 'the vent shoves you too');
+  const vent = lastImpulse(h.player);
+  assert.ok(vent, 'the vent shoves you too');
+  assert.ok(Math.abs(Math.hypot(vent.x, vent.z) - 90) < 1e-6, 'a 90 shove away from the container');
   // Once only.
-  h.bus.emit('physics:impact', { aId: 1, bId: hot.id, closingSpeed: 40 });
+  h.bus.emit('physics:impact', { aId: 1, bId: hot.id, impulse: 1400, preSolveClosingSpeed: 40 });
   assert.equal(h.bus.find(PL47_DISTURBED_EVENT).length, 1);
   h.inst.destroy();
 });

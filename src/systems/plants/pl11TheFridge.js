@@ -5,6 +5,8 @@
 // impulses through queuePhysicsImpulse; never writes credits/heat.
 
 import { hash32 } from '../../core/rng.js';
+import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL57_FRIDGE_MOVED_EVENT = 'plants:pl57:fridgeMoved';
 export const PL94_HOT_FRIDGE_EVENT = 'plants:pl94:hotFridge';
@@ -12,7 +14,8 @@ export const PL94_HOT_FRIDGE_EVENT = 'plants:pl94:hotFridge';
 export const PL11_TUNING = Object.freeze({
   plId: 'pl11',
   homeSectorId: 'sector_ceres_belt',
-  furnaceSectorId: 'sector_vesta',
+  // The catalog id (SECTOR_BY_ID): the furnace contact check reads the live sector against it.
+  furnaceSectorId: 'sector_vesta_forge',
   fridgeMass: 14,
   fridgeRadius: 10,
   throwKick: 1.4,
@@ -24,11 +27,15 @@ export const PL11_TUNING = Object.freeze({
 export function fridgeSpawnPos(seed, sectorId) {
   const h = hash32(seed || 0, sectorId || '', 'pl11-fridge') >>> 0;
   const ang = (h % 628) / 100;
-  return {
+  // The ring is authored around the sector's own centre; live positions are galactic-global.
+  return sectorLocalToGlobalForSector({
     x: Math.cos(ang) * PL11_TUNING.spawnDistanceWu,
     z: Math.sin(ang) * PL11_TUNING.spawnDistanceWu,
-  };
+  }, sectorId);
 }
+
+// Entity ids are recycled, so a remembered id counts only while it still names the fridge.
+const isFridge = (e) => !!(e && e.alive !== false && e.data && e.data.isTheFridge === true);
 
 export const pl11TheFridge = {
   modes: ['flight'],
@@ -56,12 +63,11 @@ export const pl11TheFridge = {
     if (!state.plantsFridge) state.plantsFridge = { sectorId: PL11_TUNING.homeSectorId };
     const sectorId = state.plantsFridge.sectorId || PL11_TUNING.homeSectorId;
     if ((state.world && state.world.currentSectorId) !== sectorId) return;
-    let fridge = this._fridgeId != null && state.entities ? state.entities.get(this._fridgeId) : null;
-    if (!fridge || fridge.alive === false) {
-      fridge = null;
+    let fridge = this._fridge(state);
+    if (!fridge) {
       const list = Array.isArray(state.entityList) ? state.entityList : [];
       for (const e of list) {
-        if (e && e.alive !== false && e.data && e.data.isTheFridge === true) { fridge = e; break; }
+        if (isFridge(e)) { fridge = e; break; }
       }
     }
     if (!fridge && typeof this.helpers?.spawnEntity === 'function') {
@@ -86,7 +92,7 @@ export const pl11TheFridge = {
   _fridge(s) {
     if (this._fridgeId != null && s.entities) {
       const f = s.entities.get(this._fridgeId);
-      if (f && f.alive !== false) return f;
+      if (isFridge(f)) return f;
     }
     return null;
   },
@@ -119,11 +125,11 @@ export const pl11TheFridge = {
     // Hot Fridge: while hot, every impact answers with twice the shove.
     if (now < this._hotUntil) {
       const other = s.entities && s.entities.get(otherId);
-      if (other && other.pos && fridge.pos && s.physics && typeof s.physics.queuePhysicsImpulse === 'function') {
+      if (other && other.pos && fridge.pos) {
         const dx = other.pos.x - fridge.pos.x;
         const dz = other.pos.z - fridge.pos.z;
         const len = Math.hypot(dx, dz) || 1;
-        s.physics.queuePhysicsImpulse(otherId, {
+        queuePhysicsImpulse(other, {
           x: (dx / len) * 200 * PL11_TUNING.hotKnockbackMult,
           z: (dz / len) * 200 * PL11_TUNING.hotKnockbackMult,
         }, { source: 'plants:pl94:hotFridge' });
@@ -135,7 +141,12 @@ export const pl11TheFridge = {
     if ((s.world && s.world.currentSectorId) !== PL11_TUNING.furnaceSectorId) return;
     const other = s.entities && s.entities.get(otherId);
     if (!other || !other.data) return;
-    const furnaceish = /furnace/i.test(String(other.data.name || '') + String(other.data.kind || '') + String(other.type || ''));
+    // A furnace is a body marked data.roomKind 'furnace' or named one. No Adventure body is
+    // either yet: the only furnace solid is built inside survival runs
+    // (survivalArena._spawnRoomSolid), where this scene does not run, so PL-94 waits on a
+    // Vesta Forge furnace.
+    const furnaceish = other.data.roomKind === 'furnace'
+      || /furnace/i.test(String(other.data.name || '') + String(other.data.kind || '') + String(other.type || ''));
     if (!furnaceish) return;
     this._hotUntil = now + PL11_TUNING.hotDurationS;
     this.bus.emit(PL94_HOT_FRIDGE_EVENT, { lit: true, untilS: this._hotUntil, t: now });

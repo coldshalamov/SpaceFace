@@ -4,12 +4,15 @@
 // session state on `this` only.
 
 import { hash32 } from '../../core/rng.js';
+import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL12_QUIET_EVENT = 'plants:pl12:quietMoment';
 
 export const PL12_TUNING = Object.freeze({
   plId: 'pl12',
-  sectorId: 'sector_pallas',
+  // The catalog id (SECTOR_BY_ID). A short name never matches the live sector, and the scene
+  // then returns early on every frame and never spawns.
+  sectorId: 'sector_pallas_drift',
   parkRangeWu: 120,
   parkSpeedWuS: 8,
   quietSecondsS: 10,
@@ -19,8 +22,12 @@ export const PL12_TUNING = Object.freeze({
 export function sofaSpawnPos(seed) {
   const h = hash32(seed || 0, PL12_TUNING.sectorId, 'pl12-sofa') >>> 0;
   const ang = (h % 628) / 100;
-  return { x: Math.cos(ang) * 500, z: Math.sin(ang) * 500 };
+  // Authored around the sector's own centre; live positions are galactic-global.
+  return sectorLocalToGlobalForSector({ x: Math.cos(ang) * 500, z: Math.sin(ang) * 500 }, PL12_TUNING.sectorId);
 }
+
+// Entity ids are recycled, so a remembered id counts only while it still names the sofa.
+const isSofa = (e) => !!(e && e.alive !== false && e.data && e.data.isTheSofa === true);
 
 export const pl12TheSofa = {
   modes: ['flight'],
@@ -44,11 +51,11 @@ export const pl12TheSofa = {
       return;
     }
     let sofa = this._sofaId != null && state.entities ? state.entities.get(this._sofaId) : null;
-    if (!sofa || sofa.alive === false) {
+    if (!isSofa(sofa)) {
       sofa = null;
       const list = Array.isArray(state.entityList) ? state.entityList : [];
       for (const e of list) {
-        if (e && e.alive !== false && e.data && e.data.isTheSofa === true) { sofa = e; break; }
+        if (isSofa(e)) { sofa = e; break; }
       }
     }
     if (!sofa && typeof this.helpers?.spawnEntity === 'function') {

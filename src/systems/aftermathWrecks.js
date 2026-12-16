@@ -87,7 +87,9 @@ export const WRECK_ECOLOGY_DECAY_S = WRECK_ECOLOGY_DAY_S * 4;
 export const WRECK_FRESH_SCAV_RESPONSE_S = 50;
 export const PLAYER_WRECK_KIND = 'player_wreck';
 export const PLAYER_WRECK_ENCOUNTER_ID = 'scavengers_fresh_wreck';
-const ECOLOGY_SCAVENGER_SHIPS = Object.freeze(['ship_wasp', 'ship_corsair']);
+// Hulls the ecology scavenger flies. Both must be ship-catalog ids (SHIP_BY_ID): the renderer
+// and the wreck pool resolve data.defId there, and an unknown id falls back to a default hull.
+const ECOLOGY_SCAVENGER_SHIPS = Object.freeze(['ship_wasp', 'ship_drifter']);
 const ECOLOGY_ROLES = Object.freeze(['scavenger', 'squatter', 'trap']);
 const WRECK_SALVAGE_TIME = 8;
 const FREIGHT_IDENTITY_TEXT_MAX = 160;

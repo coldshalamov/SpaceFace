@@ -497,7 +497,10 @@ function materializeAmbientDrifter(world, sector, active) {
     collides: false,
     physicsBody: false,
     homeSectorId: sector.id,
+    // The max rides with the hull: an unlisted hullMax defaults to 1, and a health readout
+    // (hull / hullMax) then stays whole until the last point.
     hull: 60,
+    hullMax: 60,
     data: {
       name: effectiveRevelation(state) >= 2 ? species.name
         : scannerBiologyLabel(effectiveRevelation(state), species.signature),
@@ -735,6 +738,9 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
       }
       const budget = site.nursery ? world.helpers.spawnBudget : null;
       if (site.nursery && (!budget || budget.request(1, member.faunaKey) !== 1)) continue;
+      // Killable; sessile bodies are tougher. The max rides with the hull: an unlisted hullMax
+      // defaults to 1, and a health readout (hull / hullMax) then stays whole until the last point.
+      const faunaHull = species.sessile ? 400 : 60;
       const ent = world.helpers.spawnEntity({
         type: 'fauna',
         pos,
@@ -751,8 +757,8 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
           ? { dynamic: true, material: 'fauna', ...(species.shellback ? { density: 0.01 } : {}) }
           : (species.capturable ? { dynamic: true, material: 'massline_sensor' } : false),
         homeSectorId: sector.id,
-        hull: species.sessile ? 400 : 60, // killable; sessile bodies are tougher
-        ...(species.shellback ? { hullMax: 60 } : {}),
+        hull: faunaHull,
+        hullMax: faunaHull,
         data: {
           // Display name obeys the same reveal ladder as the scanner label: at low
           // revelation the target panel reads the generic scan term, not the taxonomy name.
@@ -1621,6 +1627,7 @@ function ruptureCarrier(world, e, rec, species, pos) {
         physicsBody: false,
         homeSectorId: e.homeSectorId,
         hull: 30,
+        hullMax: 30,
         data: {
           // Effective tier, like every other label: a fitted Bio-Spectral Pass counts.
           name: `${scannerBiologyLabel(effectiveRevelation(state), 'fauna')} (juvenile)`,
@@ -2585,6 +2592,7 @@ function spawnKelpStrand(world, sector, site, member, species, strain, slotPos) 
     physicsBody: { dynamic: true, material: 'fauna', density: plan.rootDensity },
     homeSectorId: sector.id,
     hull: plan.rootHull,
+    hullMax: plan.rootHull,
     data: {
       name,
       scanLabel: label,
@@ -2618,6 +2626,7 @@ function spawnKelpStrand(world, sector, site, member, species, strain, slotPos) 
       physicsBody: { dynamic: true, material: 'fauna', density: plan.linkDensity },
       homeSectorId: sector.id,
       hull: plan.linkHull,
+      hullMax: plan.linkHull,
       data: {
         name,
         scanLabel: label,

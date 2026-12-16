@@ -12,12 +12,15 @@ import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { pl02FenderBender, PL02_ALARM_EVENT, PL02_DESCRIBED_EVENT } from '../src/systems/plants/pl02FenderBender.js';
 import { pl08Applause, PL08_APPLAUSE_EVENT } from '../src/systems/plants/pl08Applause.js';
 import { pl10Getaway, PL10_STOWAWAY_EVENT, PL10_GETAWAY_EVENT } from '../src/systems/plants/pl10Getaway.js';
-import { pl11TheFridge, PL57_FRIDGE_MOVED_EVENT, PL94_HOT_FRIDGE_EVENT, fridgeSpawnPos } from '../src/systems/plants/pl11TheFridge.js';
-import { pl12TheSofa, PL12_QUIET_EVENT } from '../src/systems/plants/pl12TheSofa.js';
+import { pl11TheFridge, PL11_TUNING, PL57_FRIDGE_MOVED_EVENT, PL94_HOT_FRIDGE_EVENT, fridgeSpawnPos } from '../src/systems/plants/pl11TheFridge.js';
+import { pl12TheSofa, PL12_QUIET_EVENT, PL12_TUNING } from '../src/systems/plants/pl12TheSofa.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { sectorMembershipAtGlobal } from '../src/data/sectorCoordinates.js';
 import { pl15BoxSeat, PL15_BOX_SEAT_EVENT, inBoxSeatZone } from '../src/systems/plants/pl15BoxSeat.js';
 import { pl62TheJanitor, PL62_BUMPED_EVENT } from '../src/systems/plants/pl62TheJanitor.js';
 import { pl63CrowdPleaser, PL63_EVENT } from '../src/systems/plants/pl63CrowdPleaser.js';
-import { pl66RedBarrels, PL66_DETONATED_EVENT, barrelSpots } from '../src/systems/plants/pl66RedBarrels.js';
+import { pl66RedBarrels, PL66_DETONATED_EVENT, PL66_TUNING, barrelSpots } from '../src/systems/plants/pl66RedBarrels.js';
 import { pl67TheGong, PL67_RING_EVENT } from '../src/systems/plants/pl67TheGong.js';
 import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { radioObserverPlant as radioObserver, RADIO_CERES_BELL_TWICE_EVENT } from '../src/systems/plants/radioObserver.js';
@@ -52,6 +55,14 @@ function makeBus() {
   };
 }
 
+// The sector a scene lives in comes from the catalog, never from the scene's own constant: a test
+// that feeds the constant back in passes even where no player can reach the scene.
+function catalogSector(name) {
+  const sector = [...SECTOR_BY_ID.values()].find((s) => s.name === name);
+  assert.ok(sector, `the sector catalog lists ${name}`);
+  return sector;
+}
+
 function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = null } = {}) {
   const state = {
     simTime: 0, mode, playerId: 1,
@@ -61,12 +72,6 @@ function boot(plant, { mode = 'flight', sectorId = 'sector_helios_prime', run = 
     entities: new Map(),
     entityList: [],
     run,
-    physics: {
-      impulses: [],
-      queuePhysicsImpulse(id, impulse, opts) {
-        this.impulses.push({ id, impulse, opts });
-      },
-    },
   };
   let nextId = 100;
   const bus = makeBus();
@@ -181,8 +186,9 @@ test('PL-11: the fridge spawns in Ceres Belt, indestructible, correctly named', 
   assert.equal(fridge.immortal, true);
   assert.equal(fridge.data.name, 'Household Fridge');
   assert.ok(fridge.data.throwKick > 1, 'extra throw kick');
-  const pos = fridgeSpawnPos(4242, 'sector_ceres_belt');
-  assert.ok(Number.isFinite(pos.x) && Number.isFinite(pos.z), 'deterministic spawn');
+  const ceres = catalogSector('Ceres Belt').id;
+  assert.deepEqual({ x: fridge.pos.x, z: fridge.pos.z }, fridgeSpawnPos(4242, ceres), 'deterministic spawn');
+  assert.equal(sectorMembershipAtGlobal(fridge.pos), ceres, 'the fridge drifts inside its home sector');
   inst.destroy();
 });
 
@@ -199,31 +205,45 @@ test('PL-11/PL-57: towing the fridge across a jump moves it and files the Static
   inst.destroy();
 });
 
-test('PL-11/PL-94: furnace contact lights the Hot Fridge and impacts double-shove for a minute', () => {
-  const { state, bus, helpers, inst } = boot(pl11TheFridge, { sectorId: 'sector_vesta' });
-  state.plantsFridge = { sectorId: 'sector_vesta' };
+test('PL-11/PL-94: towed into Vesta Forge, furnace contact lights the Hot Fridge and its hits double-shove for a minute', () => {
+  // The rule only, not a route a player has today: the furnace body below is hand-built in the
+  // shape survivalArena._spawnRoomSolid gives it (data.roomKind 'furnace', no name). Adventure's
+  // Vesta Forge spawns no such body yet.
+  const vesta = catalogSector('Vesta Forge');
+  assert.equal(PL11_TUNING.furnaceSectorId, vesta.id, 'the furnace check names the catalog sector');
+  const { state, bus, helpers, inst } = boot(pl11TheFridge, { sectorId: catalogSector('Ceres Belt').id });
   tick(inst, state, 0.2);
   const fridge = state.entityList.find((e) => e.data && e.data.isTheFridge);
-  assert.ok(fridge, 'fridge present in its persisted sector');
-  const furnace = helpers.spawnEntity({ type: 'prop', pos: { x: 10, z: 0 }, data: { kind: 'furnace', name: 'Vesta Furnace' } });
-  bus.emit('physics:impact', { aId: fridge.id, bId: furnace.id, closingSpeed: 5 });
-  const lit = bus.find(PL94_HOT_FRIDGE_EVENT);
-  assert.ok(lit.some((e) => e.payload.lit === true), 'Hot Fridge lights');
-  // While hot, a follow-up impact queues the doubled shove.
-  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: 30, z: 0 } });
+  assert.ok(fridge, 'fridge at home');
+  state.player.tether = { active: true, targetId: fridge.id };
+  state.world.currentSectorId = vesta.id;
+  bus.emit('sector:enter', { sectorId: vesta.id, sector: vesta });
+  assert.equal(state.plantsFridge.sectorId, vesta.id, 'the fridge crossed the jump under tow');
+  const furnace = helpers.spawnEntity({
+    type: 'station', pos: { x: fridge.pos.x, z: fridge.pos.z + 400 }, vel: { x: 0, z: 0 },
+    radius: 34, mass: 2890, collides: true,
+    data: { roomKind: 'furnace', roomToyId: 'foundry_furnace', dockable: false },
+  });
+  bus.emit('physics:impact', { aId: fridge.id, bId: furnace.id, impulse: 1126 });
+  assert.ok(bus.find(PL94_HOT_FRIDGE_EVENT).some((e) => e.payload.lit === true), 'the furnace lights the Hot Fridge');
+  // While hot, a follow-up impact answers with the doubled shove on the live impulse seam.
+  const victim = helpers.spawnEntity({ type: 'ship', team: 2, pos: { x: fridge.pos.x + 30, z: fridge.pos.z }, mass: 10 });
   bus.emit('physics:impact', { aId: fridge.id, bId: victim.id, closingSpeed: 5 });
-  const shove = state.physics.impulses.find((i) => i.id === victim.id);
-  assert.ok(shove, 'knockback impulse queued');
-  assert.ok(Math.abs(Math.hypot(shove.impulse.x, shove.impulse.z) - 400) < 1, '2x knockback magnitude');
+  const shove = consumePhysicsCommand(victim)?.impulses || [];
+  assert.equal(shove.length, 1, 'one shove queued for the hit body');
+  assert.ok(Math.abs(Math.hypot(shove[0].x, shove[0].z) - 400) < 1, '2x knockback magnitude (200 x 2)');
   inst.destroy();
 });
 
 test('PL-12: parking slow near the Pallas sofa for ten seconds dims the lights', () => {
-  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: 'sector_pallas' });
+  const pallas = catalogSector('Pallas Drift');
+  assert.equal(PL12_TUNING.sectorId, pallas.id, 'the sofa waits in the catalog sector');
+  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: pallas.id });
   tick(inst, state, 0.2);
   const sofa = state.entityList.find((e) => e.data && e.data.isTheSofa);
   const lamp = state.entityList.find((e) => e.data && e.data.isTheSofaLamp);
   assert.ok(sofa && lamp, 'sofa and lamp landmark exist');
+  for (const body of [sofa, lamp]) assert.equal(sectorMembershipAtGlobal(body.pos), pallas.id, 'it waits where Pallas is');
   player.pos.x = sofa.pos.x + 40; player.pos.z = sofa.pos.z;
   player.vel.x = 0; player.vel.z = 0;
   tick(inst, state, 11);
@@ -232,7 +252,7 @@ test('PL-12: parking slow near the Pallas sofa for ten seconds dims the lights',
 });
 
 test('PL-12: drifting too fast never quiets the room', () => {
-  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: 'sector_pallas' });
+  const { state, bus, inst, player } = boot(pl12TheSofa, { sectorId: catalogSector('Pallas Drift').id });
   tick(inst, state, 0.2);
   const sofa = state.entityList.find((e) => e.data && e.data.isTheSofa);
   player.pos.x = sofa.pos.x + 40; player.pos.z = sofa.pos.z;
@@ -313,7 +333,7 @@ test('PL-63: three collision kills in two seconds flash the lights and rain scra
 
 test('PL-66: barrels spawn per round, detonate on hard impact, and chain into sisters', () => {
   const run = { kind: 'survival', ruleset: 'swarm', arenaId: 'helios_core', phase: 'active', wave: 1 };
-  const { state, bus, inst } = boot(pl66RedBarrels, { mode: 'flight', run });
+  const { state, bus, helpers, inst } = boot(pl66RedBarrels, { mode: 'flight', run });
   assert.equal(barrelSpots(4242, 'helios_core', 1).length, 3);
   tick(inst, state, 0.2);
   const barrels = state.entityList.filter((e) => e.data && e.data.volatileBarrel);
@@ -321,17 +341,26 @@ test('PL-66: barrels spawn per round, detonate on hard impact, and chain into si
   assert.equal(barrels[0].data.name, 'Volatile Barrel');
   // Move two sisters into chain range and hit one hard.
   barrels[1].pos.x = barrels[0].pos.x + 50; barrels[1].pos.z = barrels[0].pos.z;
-  bus.emit('physics:impact', { aId: barrels[0].id, bId: 1, closingSpeed: 25 });
+  // A wall in blast range: fixed bodies take no shove.
+  const wall = helpers.spawnEntity({ type: 'station', pos: { x: barrels[0].pos.x, z: barrels[0].pos.z + 60 }, radius: 16 });
+  // The live receipt shape (physics.js emitPhysicsImpact): no closingSpeed field.
+  bus.emit('physics:impact', { aId: barrels[0].id, bId: 1, impulse: 200, preSolveClosingSpeed: 25 });
   const bangs = bus.find(PL66_DETONATED_EVENT);
   assert.ok(bangs.length >= 1, 'first barrel detonates');
   assert.equal(barrels[0].alive, false);
   tick(inst, state, 0.3);
   assert.equal(barrels[1].alive, false, 'sister chain-detonates');
   assert.equal(barrels[2].alive !== false || true, true);
-  assert.ok(state.physics.impulses.length > 0, 'radial impulse applied');
+  // The bang shoves its neighbours away on the live impulse seam: the sister 50 wu out takes
+  // 320 x (1 - 50 / 180) along the line away from the burst.
+  const blast = consumePhysicsCommand(barrels[1])?.impulses || [];
+  assert.equal(blast.length, 1, 'radial impulse queued on the sister in blast range');
+  assert.ok(Math.abs(blast[0].x - PL66_TUNING.blastImpulse * (1 - 50 / PL66_TUNING.blastRadiusWu)) < 1e-6
+    && Math.abs(blast[0].z) < 1e-6, 'the shove points away from the burst');
+  assert.equal(consumePhysicsCommand(wall), null, 'the wall is left standing still');
   // soft bump never detonates
   const soft = barrels[2];
-  bus.emit('physics:impact', { aId: soft.id, bId: 1, closingSpeed: 4 });
+  bus.emit('physics:impact', { aId: soft.id, bId: 1, impulse: 20, preSolveClosingSpeed: 4 });
   assert.equal(soft.alive !== false, true, 'soft contact survives');
   inst.destroy();
 });
@@ -351,7 +380,10 @@ test('PL-67: a player-thrown body ringing the gong stuns and damps enemies in ea
   const rings = bus.find(PL67_RING_EVENT);
   assert.equal(rings.length, 1, 'gong rings');
   assert.ok(enemy.data.stunUntil > state.simTime, 'enemies stamped with stunUntil');
-  assert.ok(state.physics.impulses.some((i) => i.id === enemy.id), 'velocity damp impulse queued');
+  // The stagger is a half-speed brake on the live impulse seam: 20 wu/s x mass 30 x 0.5, against the motion.
+  const damp = consumePhysicsCommand(enemy)?.impulses || [];
+  assert.equal(damp.length, 1, 'velocity damp impulse queued');
+  assert.ok(Math.abs(damp[0].x + 300) < 1e-6 && Math.abs(damp[0].z) < 1e-6, 'the brake acts against the enemy heading');
   // unthrown contact does not ring
   bus.events.length = 0;
   state.simTime += 9; // past cooldown

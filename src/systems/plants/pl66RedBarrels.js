@@ -4,6 +4,7 @@
 // radial shove through queuePhysicsImpulse only.
 
 import { hash32 } from '../../core/rng.js';
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 
 export const PL66_DETONATED_EVENT = 'plants:pl66:barrelDetonated';
 
@@ -86,32 +87,32 @@ export const pl66RedBarrels = {
 
   _detonate(state, barrelId, cause) {
     const barrel = state.entities && state.entities.get(barrelId);
-    if (!barrel || barrel.alive === false || !barrel.pos) return false;
-    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    // Entity ids are recycled, so a queued chain fires only while the id still names a barrel.
+    if (!barrel || barrel.alive === false || !barrel.pos || barrel.data?.volatileBarrel !== true) return false;
+    const now =Number.isFinite(state.simTime) ? state.simTime : 0;
     barrel.alive = false;
-    const physics = state.physics;
-    if (physics && typeof physics.queuePhysicsImpulse === 'function') {
-      const list = Array.isArray(state.entityList) ? state.entityList : [];
-      for (const e of list) {
-        if (!e || e.alive === false || e.id === barrelId || !e.pos) continue;
-        const dx = e.pos.x - barrel.pos.x;
-        const dz = e.pos.z - barrel.pos.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > PL66_TUNING.blastRadiusWu || dist < 1e-3) continue;
-        const scale = 1 - dist / PL66_TUNING.blastRadiusWu;
-        physics.queuePhysicsImpulse(e.id, {
-          x: (dx / dist) * PL66_TUNING.blastImpulse * scale,
-          z: (dz / dist) * PL66_TUNING.blastImpulse * scale,
-        }, { source: 'plants:pl66:blast' });
-      }
-      // Sisters in chain range cook off a beat later.
-      for (const e of list) {
-        if (!e || e.alive === false || e.id === barrelId || !e.pos) continue;
-        if (!(e.data && e.data.volatileBarrel === true)) continue;
-        if (Math.hypot(e.pos.x - barrel.pos.x, e.pos.z - barrel.pos.z) > PL66_TUNING.chainRadiusWu) continue;
-        if (!this._pendingChains.some((c) => c.barrelId === e.id)) {
-          this._pendingChains.push({ at: now + PL66_TUNING.chainDelayS, barrelId: e.id });
-        }
+    const list = Array.isArray(state.entityList) ? state.entityList : [];
+    for (const e of list) {
+      if (!e || e.alive === false || e.id === barrelId || !e.pos) continue;
+      // Walls and other fixed bodies stay put; shots, effects and loot are not hulls.
+      if (e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup' || !isDynamicPhysicsBodyEntity(e)) continue;
+      const dx = e.pos.x - barrel.pos.x;
+      const dz = e.pos.z - barrel.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > PL66_TUNING.blastRadiusWu || dist < 1e-3) continue;
+      const scale = 1 - dist / PL66_TUNING.blastRadiusWu;
+      queuePhysicsImpulse(e, {
+        x: (dx / dist) * PL66_TUNING.blastImpulse * scale,
+        z: (dz / dist) * PL66_TUNING.blastImpulse * scale,
+      }, { source: 'plants:pl66:blast' });
+    }
+    // Sisters in chain range cook off a beat later.
+    for (const e of list) {
+      if (!e || e.alive === false || e.id === barrelId || !e.pos) continue;
+      if (!(e.data && e.data.volatileBarrel === true)) continue;
+      if (Math.hypot(e.pos.x - barrel.pos.x, e.pos.z - barrel.pos.z) > PL66_TUNING.chainRadiusWu) continue;
+      if (!this._pendingChains.some((c) => c.barrelId === e.id)) {
+        this._pendingChains.push({ at: now + PL66_TUNING.chainDelayS, barrelId: e.id });
       }
     }
     if (this.bus) {
@@ -138,7 +139,8 @@ export const pl66RedBarrels = {
     const bId = p.bId != null ? p.bId : p.otherId;
     const barrel = this._barrelAt(s, aId, bId);
     if (!barrel) return;
-    const closing = Number(p.closingSpeed != null ? p.closingSpeed : p.speed) || 0;
+    // The live receipt carries preSolveClosingSpeed; it has no closingSpeed field.
+    const closing = Number(p.preSolveClosingSpeed ?? p.closingSpeed ?? p.speed) || 0;
     if (closing < PL66_TUNING.detonateImpactWuS) return;
     this._detonate(s, barrel.id, 'impact');
   },

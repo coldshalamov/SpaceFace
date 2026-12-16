@@ -1,6 +1,8 @@
 // PL-85 Known — marks mean something in the lane. Vane's mark and civilians give you
 // room. A Venn lamp lit and Helios traffic slows to let you through.
 
+import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+
 export const PL85_VANE_EVENT = 'plants:pl85:vaneRoom';
 export const PL85_VENN_EVENT = 'plants:pl85:vennYield';
 
@@ -58,11 +60,9 @@ export const pl85Known = {
         const dx = e.pos.x - player.pos.x;
         const dz = e.pos.z - player.pos.z;
         const len = Math.hypot(dx, dz) || 1;
-        if (typeof this.helpers?.queuePhysicsImpulse === 'function') {
-          this.helpers.queuePhysicsImpulse(e, {
-            x: (-dz / len) * T.avoidImpulse, z: (dx / len) * T.avoidImpulse, cause: 'plants:pl85:vaneRoom',
-          });
-        }
+        queuePhysicsImpulse(e, {
+          x: (-dz / len) * T.avoidImpulse, z: (dx / len) * T.avoidImpulse,
+        }, { source: 'plants:pl85:vaneRoom' });
         vaneTouched = true;
       }
       if (venn && dist <= T.vennRangeWu && !(e.data && e.data.pl85Yielded)) {

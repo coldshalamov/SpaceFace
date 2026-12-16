@@ -4,6 +4,7 @@
 // read by the existing status path; damp impulses through queuePhysicsImpulse.
 
 import { activeFoundryHall, isFoundryHallRun } from '../foundryHallRuntime.js';
+import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 
 export const PL67_RING_EVENT = 'plants:pl67:gongRing';
 
@@ -100,7 +101,6 @@ export const pl67TheGong = {
     if (!gong?.pos) return;
     const center = gong.pos;
     let stunned = 0;
-    const physics = s.physics;
     const list = Array.isArray(s.entityList) ? s.entityList : [];
     for (const e of list) {
       if (!e || e.alive === false || e.type !== 'ship' || e.team === 1 || !e.pos) continue;
@@ -109,8 +109,8 @@ export const pl67TheGong = {
       e.data = e.data || {};
       e.data.stunUntil = now + PL67_TUNING.stunSecondsS;
       stunned += 1;
-      if (physics && typeof physics.queuePhysicsImpulse === 'function' && e.vel) {
-        physics.queuePhysicsImpulse(e.id, {
+      if (e.vel) {
+        queuePhysicsImpulse(e, {
           x: -(e.vel.x || 0) * (e.mass || 20) * 0.5,
           z: -(e.vel.z || 0) * (e.mass || 20) * 0.5,
         }, { source: 'plants:pl67:gongDamp' });

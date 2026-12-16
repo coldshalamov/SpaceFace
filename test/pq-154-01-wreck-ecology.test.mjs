@@ -5,6 +5,7 @@ import test from 'node:test';
 
 import { zonesForSector } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+import { SHIP_BY_ID } from '../src/data/entityRefs.js';
 import {
   aftermathFieldId,
   aftermathForSector,
@@ -187,6 +188,31 @@ test('PQ-154.01 seed 15410: a wreck field older than one day has ≥ 2 inhabitan
   } finally {
     dispose(replay);
   }
+});
+
+test('wreck-field scavengers fly a catalog hull: a wasp or a drifter, never a ship that does not exist', () => {
+  // The renderer and the wreck pool resolve data.defId in the ship catalog; an id missing
+  // there is a nameless default hull.
+  const hulls = new Set();
+  let scavengers = 0;
+  for (let seed = 1; seed <= 16; seed++) {
+    const ctx = boot(seed);
+    try {
+      const planted = plantAftermathWreck(ctx, 0);
+      ageAndSync(ctx, WRECK_ECOLOGY_DAY_S);
+      for (const entity of listWreckFieldInhabitants(ctx.state, planted.fieldId)) {
+        if (entity.data.wreckEcologyRole !== 'scavenger') continue;
+        scavengers += 1;
+        assert.ok(SHIP_BY_ID.has(entity.data.defId),
+          `seed ${seed}: scavenger hull "${entity.data.defId}" is in the ship catalog`);
+        hulls.add(entity.data.defId);
+      }
+    } finally {
+      dispose(ctx);
+    }
+  }
+  assert.ok(scavengers >= 4, `the sweep met scavengers (${scavengers})`);
+  assert.deepEqual([...hulls].sort(), ['ship_drifter', 'ship_wasp'], 'both hulls fly');
 });
 
 test('ecology does not respawn scavengers after the budget is spent', () => {
