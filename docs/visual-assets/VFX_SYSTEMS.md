@@ -55,6 +55,8 @@ Read the picture in this order. Preserve danger and player decisions first, then
 
 [PowerFx](../../src/render/vfx/kit/powerFx.js) orchestrates the kit. `powerPull.js`, `powerShove.js`, `powerPinBomb.js` and `powerPlow.js` compose the shots. `forceSheets.js` provides open pressure walls, bowed curtains, cables, vanes, heat shimmer, throats and plumes. Use the sustained prefix for geometry resubmitted while a source lives and GPU-timed transients for detached beats. `sparkField.js` transports streaks, chips and motes. Reuse the spec scratch objects. `powerVisualShared.js` resolves displayed bodies and emits common strokes. The cable and grip have their own owners in `masslinePresentation.js` and `telekinesisVfx.js`.
 
+For a moving constraint, start from the actual load. Pin seats its pawls in sequence and strains along the anchor offset. Plow raises the face as cargo gathers. Telekinesis stretches grip brackets in the direction of the predicted velocity change. Massline keeps its own endpoint history and tension travel. Reuse the profile for identity and leave these distinct geometry owners in charge of motion.
+
 ## Four worked examples
 
 ### Pull
@@ -69,16 +71,18 @@ Resolve the weapon's existing impact grammar with `weaponImpactGrammarFor`. Keep
 
 ### Fuel explosion
 
-Start at the destruction material decision in `vfx.js`. Let the rupture and phased explosion owners shape ignition, turbulent expansion and cooling. Give luminous gas a dense, darker interior and let nearby surfaces catch the short light. Fuel gas has no solid plates to throw. A mineral source belongs to mineral spall. Only combine both responses when the source supplies both facts. Check the same event over dark space and bright decking with bloom reduced.
+Start at the destruction material decision in `vfx.js`. Let the rupture and phased explosion owners shape ignition, turbulent expansion and cooling. Give luminous gas a dense, darker interior and let nearby surfaces catch the short light. Fuel gas has no solid plates to throw. A mineral source belongs to mineral spall. In `ExplosionRupture`, icy asteroids keep the mineral clock and momentum. Negative shape kind selects cold, opposed prisms in the same shader. Stone opens into a broad unequal fan. Only combine both responses when the source supplies both facts. Check the same event over dark space and bright decking with bloom reduced.
 
 ### Salvage cut
+
+While the tool is live, `_updateMiningBeam` supplies one cadence to `PowerFx.miningContact`. Use the socket-to-work-face chord and inherit target velocity. The outgoing front takes 130 ms to reach the face. Cutting throws a pair of opposing fans across the chord, repair closes a seam and transfer brings two packets together. Extraction begins at the rock and can shed chips immediately. During shutdown let the conduit drain without starting new contact particles.
 
 Follow `salvage:cutComplete` to `_onSalvageCutComplete`. Resolve the released payload first, the target second and the recorded point last. The plate-release cue belongs there. `salvage:completed` leaves visual collapse to ActionVfx and the legacy handler supplies audio. An interrupted cut must not free a plate visually. Inspect the work face as the wreck turns and verify that one completion produces one collapse.
 
 ## Cost, accessibility and inspection
 
 - Share geometry, materials and analytic time. Prewarm through the existing loading path including `createPowerFxPrecompileGroup`. Do not add a private frame loop or allocate lights per effect. Release all resources on teardown. Idle effects should have no animation work.
-- Estimate translucent cost from projected area times layers. Reduce overlapping decorative plumes before thinning a danger boundary. Particle count alone misses the cost of a single screen-filling sheet. Keep the fixed event and weapon light pools and give sustained lights stable keys.
+- Estimate translucent cost from projected area times layers. Reduce overlapping decorative plumes before thinning a danger boundary. Use `ForceSheetField.plumeAreaNear` to account for nearby fire and smoke even after their lights expire. Particle count alone misses the cost of a single screen-filling sheet. Keep the fixed event and weapon light pools and give sustained lights stable keys.
 - Let reduced motion remove swirl, secondary travel and camera kick. Keep a stationary directional boundary or grip. Lower peak luminance and repeated pulses for reduced flash. Check silhouette in greyscale. Drive interface work from the UI frame clock, pause hidden views and animate transforms or opacity without moving hit targets.
 - Check the live producer through the bridge and inspect onset, hold and termination in motion. Include crowded Swarm, Adventure work, bright Foundry, dark space, overlapping powers and low quality. Hold pause and resume. Look for duplicate contacts, detached auras, lingering lights and new shader compilation.
 - Use the [performance plan](../../plans/first-hour/PERFORMANCE-PLAN.md) for the moving retail route. Balanced targets 60 FPS at a 720p world raster and at most 12 ms GPU time. A source capture can show choreography. It cannot establish retail performance.

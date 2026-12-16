@@ -154,6 +154,8 @@ export class ExplosionRupture {
   emitPhase(phase, entry, settings) {
     if (this.disposed || !entry || !HANDLED_PHASES.has(phase)) return false;
     const family = explosionRuptureFamily(entry), kind = RUPTURE_FAMILY[family];
+    // Ice shares the mineral lifecycle and pool. A negative shape selects cold cleavage.
+    const ice = entry.materialId === 'ice';
     const sourceRadius = Math.max(2, finite(entry.radius, 8));
     // Scale tightly to what was hit and cap every family so a single rupture lobe never
     // turns into an arena-covering cream shell or towers above ship hulls.
@@ -194,6 +196,7 @@ export class ExplosionRupture {
         : phase === 'ignition' ? 0.40 : primary ? (kind === 3 ? 0.85 : 0.88) : residual ? 0.58 : 0.60;
       const spread = kind === 1 ? 0.44 : kind === 0 ? 1.75 : kind === 2 ? 5.8 : 2.3;
       let angle = axis + ((i + 0.5) / Math.max(1, count) - 0.5) * spread + (seed - 0.5) * (compact ? 0.82 : 0.34);
+      if (ice) angle = axis + (i % 2 ? Math.PI : 0) + (Math.floor(i / 2) - 0.5) * 0.56 + (seed - 0.5) * 0.2;
       if (phase === 'internal-secondary') angle += 1.4;
       if (entry.cause === 'ship_collision' && kind === 1 && i % 2) angle += Math.PI;
       const seat = sourceRadius * (phase.includes('internal') ? 0.30 : compact ? 0.12 : 0.08);
@@ -211,8 +214,8 @@ export class ExplosionRupture {
         x: this.scratch.x + Math.cos(axis + Math.PI * 0.5) * seatSide * seat + Math.cos(axis) * seatAlong,
         y: -0.90 - i * 0.04,
         z: this.scratch.z + Math.sin(axis + Math.PI * 0.5) * seatSide * seat + Math.sin(axis) * seatAlong,
-        kind, length: r * phaseReach * radiusScale * (0.72 + seed * 0.48),
-        width: r * (kind === 0 ? 0.25 : kind === 1 ? 0.22 : kind === 2 ? 0.27 : 0.30) * (0.85 + pick * 0.30),
+        kind: ice ? -1 : kind, length: (ice ? 1.45 : 1) * r * phaseReach * radiusScale * (0.72 + seed * 0.48),
+        width: r * (ice ? 0.135 : kind === 0 ? 0.25 : kind === 1 ? 0.22 : kind === 2 ? 0.27 : 0.30) * (0.85 + pick * 0.30),
         height: Math.min(2.0, r * (kind === 0 ? 0.12 : kind === 1 ? 0.15 : kind === 2 ? 0.18 : 0.16)),
         angle, speed: r * (primary ? (compact ? 2.2 : 1.7) : residual ? 0.6 : 0.45)
           * (compact ? 0.55 + pick * 1.05 : 0.7 + pick * 0.6),
@@ -220,7 +223,7 @@ export class ExplosionRupture {
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
         alpha: residual ? 0.18 : (kind === 0 ? 0.56 : 0.40),
-        heat: residual ? 0.06 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
+        heat: ice ? 0 : residual ? 0.06 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
       });
       this.activeCount++;
     }

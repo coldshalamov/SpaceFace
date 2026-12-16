@@ -36,6 +36,16 @@ vec3 sfEventPressureLocal(vec2 uv,vec2 section,float seed,float t,vec3 shape){
 // shape = (length, width, height). uv.x runs along the event axis; uv.y wraps the closed section.
 vec3 sfEventLocal(float kind,vec2 uv,vec2 section,float seed,float t,vec3 shape){
   float u=uv.x,v=uv.y,angle=v*SF_EVENT_TAU,lobe=section.x,signedLobe=lobe-1.0;
+  // Three stiff, pointed prisms open along a common cleavage plane.
+  if(kind < -0.5){
+    float taper=min(u*3.0,(1.0-u)*1.5);
+    float roll=angle+seed*4.0+signedLobe*0.52+t*1.8;
+    vec2 face=vec2(cos(roll),sin(roll));
+    face/=max(0.001,abs(face.x)+abs(face.y));
+    return vec3((u-0.5+signedLobe*0.11)*shape.x,
+      face.x*taper*shape.z+signedLobe*shape.z*0.28,
+      face.y*taper*shape.y+signedLobe*shape.y*(0.32+u*(0.65+t)));
+  }
   float character=sin(seed*17.13+lobe*4.73);
   float mineral=step(kind,0.5);
   float armor=step(0.5,kind)*step(kind,1.5);
@@ -110,6 +120,12 @@ vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 worl
   float facing=abs(dot(normal,viewDir));
   float key=0.30+0.70*abs(dot(normal,normalize(vec3(-0.45,0.82,0.31))));
   float rim=pow(1.0-facing,2.0);
+  float end=pow(1.0-smoothstep(0.10,1.0,t),1.30);
+  if(kind < -0.5){
+    float glint=smoothstep(0.81,0.99,key);
+    vec3 crystal=mix(vec3(0.14,0.44,0.64),vec3(0.78,1.08,1.23),key*key);
+    return vec4(crystal+vec3(0.85,0.96,1.0)*(rim*0.62+glint),min(0.56,alpha*end*(0.62+0.38*rim)));
+  }
   float axial=u*(7.0+2.0*fuel)-t*(2.4+1.6*fuel)+seed+lobe*2.1;
   float ridgeA=sfEventBand(v-(0.5+0.235*sin(axial)),mix(0.105,0.150,fuel));
   float ridgeB=sfEventBand(v-(0.5+0.235*sin(axial+2.35)),0.082);
@@ -118,7 +134,6 @@ vec4 sfEventSurface(float kind,vec2 uv,vec2 section,float seed,float t,vec3 worl
   float fault=sfEventBand(u-(0.31+0.15*sin(v*6.0+seed+lobe)),mix(0.028,0.055,armor));
   // Punchy hot beat on impact, then fast cooling and smooth dissolve (no long white/black slab).
   float coolHeat=heat*pow(1.0-smoothstep(0.05,0.72,t),1.35);
-  float end=pow(1.0-smoothstep(0.10,1.0,t),1.30);
   float tips=smoothstep(0.0,0.12,u)*(1.0-smoothstep(0.88,1.0,u));
   float radialFade=(1.0-smoothstep(0.24,1.0,abs(u-0.5)*2.0))*mix(1.0,0.70,abs(lobe-1.0));
   // A freshly split stone face is pale, not mud: the mineral body lifts toward its pigment

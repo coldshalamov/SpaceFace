@@ -12,6 +12,22 @@ const entry = (extra = {}) => ({
 });
 const make = options => new ExplosionRupture(new THREE.Scene(), options);
 
+test('icy asteroid splits along opposed cold facets while carrying its former velocity', () => {
+  const owner = make();
+  const materialId = explosionSourceMaterial({ type: 'asteroid', entity: { data: { typeId: 'ast_icy' } } });
+  owner.emitPhase('rupture', entry({ sourceType: 'asteroid', materialId }));
+  const blades = owner.records.filter(r => r.alive);
+  assert.equal(blades.length, 4);
+  assert.ok(blades.every(r => r.kind === -1 && r.heat === 0 && r.length > 3 * r.width));
+  assert.ok(blades.every(r => r.vx === 3 && r.vz === -2));
+  assert.ok(Math.cos(blades[0].angle - blades[1].angle) < -0.95);
+  owner.update(0.3);
+  assert.equal(owner.attributes[1].getX(0), -1);
+  owner.update(2);
+  assert.equal(owner.activeCount, 0);
+  owner.dispose();
+});
+
 test('material source and cause select visibly different constructions, not a shared puff recipe', () => {
   const cases = [
     [entry({ sourceType: 'asteroid' }), 'mineral', new Set([0])],
