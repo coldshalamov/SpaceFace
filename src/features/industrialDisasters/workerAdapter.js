@@ -1,4 +1,5 @@
 import { laneBusEmit, laneCommandSink } from '../../core/simLaneCommands.js';
+import { noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete } from '../../core/entityQuery.js';
 import { SITE, SCENARIO_IDS, getScenario } from './scenarios.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
 
@@ -128,14 +129,48 @@ export function publishIndustrialDisasterPoses({ state, bus, bodies = {}, cycle 
 export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
   const owned = new Map();
   let model = null, disposed = false, requiredSink = undefined, lastTick = -1, lastEpoch = -1;
+  // Mirror the facade's list/Map writes through the same mutation hooks core uses, so the
+  // list-position and Map-sequence side tables stay valid for indexed queries (swap-pop list
+  // removal, same-size Map replacement, delete/re-add).
+  function addFacadeToMap(entity) {
+    const entities = state?.entities;
+    if (!entity || !entities || typeof entities.set !== 'function') return false;
+    const hadKey = typeof entities.has === 'function' ? entities.has(entity.id) : false;
+    entities.set(entity.id, entity);
+    noteEntityMapAdd(entities, entity, hadKey);
+    return true;
+  }
+  function removeFacadeFromMap(entity) {
+    const entities = state?.entities;
+    if (!entity || !entities || typeof entities.delete !== 'function') return false;
+    const deleted = entities.delete(entity.id);
+    noteEntityMapDelete(entities, entity, deleted);
+    return deleted;
+  }
+  function addFacadeToList(entity) {
+    const list = state?.entityList;
+    if (!entity || !Array.isArray(list) || list.indexOf(entity) >= 0) return false;
+    list.push(entity);
+    noteEntityListPush(list, entity);
+    return true;
+  }
+  function removeFacadeFromList(entity) {
+    const list = state?.entityList;
+    if (!entity || !Array.isArray(list)) return false;
+    const at = list.indexOf(entity);
+    if (at < 0) return false;
+    const last = list.pop();
+    if (at < list.length) list[at] = last;
+    noteEntityListSwapPop(list, entity, at);
+    return true;
+  }
   function indexFacade(entity, add) {
     // Only main-realm read arrays used by Tab/scanner are extended. Native physics/spatial
     // indices and their membership tokens are never manufactured on the presentation lane.
     const list = state?.entityList;
     if (Array.isArray(list)) {
-      const at = list.indexOf(entity);
-      if (add && at < 0) list.push(entity);
-      else if (!add && at >= 0) list.splice(at, 1);
+      if (add) addFacadeToList(entity);
+      else removeFacadeFromList(entity);
     }
     const index = state?.entityIndex;
     if (!entityIndexMarked(index) || index.ready !== true) return;
@@ -167,7 +202,7 @@ export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
     for (const [id, entity] of owned) {
       entity.alive = false;
       indexFacade(entity, false);
-      if (state?.entities?.get(id) === entity) state.entities.delete(id);
+      if (state?.entities?.get(id) === entity) removeFacadeFromMap(entity);
     }
     owned.clear(); model = null; lastTick = -1; lastEpoch = -1;
   }
@@ -205,7 +240,8 @@ export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
       }
       if (entity && (entity.data.worldRecordId !== identity || entity.occupantGeneration !== p.life)) {
         entity.alive = false; indexFacade(entity, false);
-        state.entities.delete(p.entityId); owned.delete(p.entityId); entity = null;
+        if (state.entities.get(p.entityId) === entity) removeFacadeFromMap(entity);
+        owned.delete(p.entityId); entity = null;
       }
       if (!entity) {
         entity = { id: p.entityId, type: 'payload', alive: true, _noMesh: true, pos: {}, prevPos: {}, vel: {},
@@ -217,12 +253,12 @@ export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
             placeId: spec.assetId, placeTargetRadius: spec.radius, visualRadius: spec.radius,
             worldOneOff: true, worldSiteTargetable: true, masslineTetherable: true,
             sectorId: SITE.sectorId, homeSectorId: SITE.sectorId, salvagePool: {}, authoredSalvagePool: {} } };
-        owned.set(p.entityId, entity); state.entities.set(p.entityId, entity);
+        owned.set(p.entityId, entity); addFacadeToMap(entity);
       }
       // A full ordinary journal rebuild omits intentionally _noMesh bodies and removes their
       // facade map slots. The next native pose re-publishes the SAME owned read object, keeping
       // captured authored admissions alive instead of stranding them on an orphaned copy.
-      if (!state.entities.has(p.entityId)) state.entities.set(p.entityId, entity);
+      if (!state.entities.has(p.entityId)) addFacadeToMap(entity);
       wanted.add(p.entityId);
       Object.assign(entity.pos, { x: p.x, y: p.y, z: p.z });
       Object.assign(entity.prevPos, { x: p.prevX, y: p.prevY, z: p.prevZ });
@@ -236,7 +272,7 @@ export function installIndustrialDisasterWorkerView({ state, bus } = {}) {
     for (const [id, entity] of owned) if (!wanted.has(id)) {
       entity.alive = false;
       indexFacade(entity, false);
-      if (state.entities.get(id) === entity) state.entities.delete(id);
+      if (state.entities.get(id) === entity) removeFacadeFromMap(entity);
       owned.delete(id);
     }
   }

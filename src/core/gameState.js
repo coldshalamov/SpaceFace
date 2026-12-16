@@ -97,6 +97,9 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     entities: new Map(),
     transforms,
     entityList: [],
+    // Built by core init for full stepping states (ready on an empty list, reconciled once from
+    // a hydrated list); presentation-only states keep it null and read entityList directly.
+    entityIndex: null,
     nextEntityId: 1,
     freeIds: [],
     playerId: 0,

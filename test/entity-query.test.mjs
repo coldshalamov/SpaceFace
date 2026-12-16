@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
+import { createGameState } from '../src/core/gameState.js';
 import { syncEntityTypeLaneMembership } from '../src/core/coreSystem.js';
 import { allocateEntityId, makeEntity } from '../src/core/entity.js';
 import { resetEntityTransforms } from '../src/core/transformTable.js';
@@ -8,7 +9,7 @@ import { mulberry32 } from '../src/core/rng.js';
 import {
   queryLane, queryTypes, queryTagged, queryVersion, walkEntityQuery, registerEntityTag, syncEntityTags,
   setEntityQueryVerify, entityIndexFresh, typeVersionKey, tagVersionKey, QUERY_LANES, QUERY_LANE_TYPES,
-  auditEntityQueries,
+  auditEntityQueries, entityListWalkCount,
 } from '../src/core/entityQuery.js';
 
 const TYPES = ['ship', 'drone', 'station', 'asteroid', 'wreck', 'pickup', 'payload', 'projectile', 'fx',
@@ -317,6 +318,175 @@ test('a mid-step foreign push stays visible: the sweep no longer stamps the inde
     assert.equal(entityIndexFresh(sim.state), true, 'the next preStep rebuilt the index');
     assert.ok(sim.state.entityIndex.byType.get('beacon').has(pushed));
     assert.deepEqual(queryTypes(sim.state, 'beacon').map((e) => e.id), [a.id, pushed.id]);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('full stepping states are ready after creation and hydrate; typed lanes serve caller order without scans', () => {
+  const sim = createSimulation({ seed: 5150 });
+  try {
+    const { state } = sim;
+    assert.ok(state.entityIndex && state.entityIndex.ready === true,
+      'core creation leaves a full stepping state ready before its first spawn or step');
+    assert.equal(entityIndexFresh(state), true);
+    const walks0 = entityListWalkCount();
+    assert.deepEqual(queryLane(state, 'ships'), []);
+    assert.deepEqual(queryTypes(state, ['station', 'ship']), []);
+    assert.deepEqual(queryTagged(state, 'queryTest:marked'), []);
+    assert.equal(entityListWalkCount() - walks0, 0, 'empty healthy state serves lanes without walks');
+
+    const station = sim.spawn({ type: 'station', pos: { x: 30, z: 0 }, radius: 3, data: {} });
+    const shipA = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 2, data: { queryTestMarked: true } });
+    const shipB = sim.spawn({ type: 'ship', pos: { x: 10, z: 0 }, radius: 2, data: {} });
+    const probe = [];
+    for (let i = 0; i < 4; i++) {
+      checkAll(state, `healthy caller-order pass ${i}`);
+      queryLane(state, 'ships', probe);
+      queryLane(state, 'ships', probe, 'map');
+      queryTypes(state, ['station', 'ship'], probe);
+      queryTypes(state, ['station', 'ship'], probe, 'map');
+      queryTagged(state, 'queryTest:marked', probe);
+      queryTagged(state, 'queryTest:marked', probe, 'map');
+      assert.deepEqual(queryTypes(state, ['station', 'ship'], probe).map((e) => e.id), [station.id, shipA.id, shipB.id]);
+      assert.deepEqual(queryTypes(state, ['station', 'ship'], probe, 'map').map((e) => e.id), [station.id, shipA.id, shipB.id]);
+    }
+    const probeWalks = entityListWalkCount();
+    for (let i = 0; i < 4; i++) {
+      queryLane(state, 'ships', probe);
+      queryLane(state, 'ships', probe, 'map');
+      queryTypes(state, ['station', 'ship'], probe);
+      queryTypes(state, ['station', 'ship'], probe, 'map');
+      queryTagged(state, 'queryTest:marked', probe);
+      queryTagged(state, 'queryTest:marked', probe, 'map');
+    }
+    assert.equal(entityListWalkCount() - probeWalks, 0, 'repeated healthy queries never walk the roster');
+
+    // Swap-pop retirement keeps the list order distinct from the Map/spawn order.
+    assert.equal(sim.helpers.removeEntity(shipA.id, { immediate: true }), true);
+    assert.deepEqual(queryLane(state, 'ships').map((e) => e.id), [shipB.id]);
+    assert.deepEqual(queryTypes(state, ['station', 'ship'], [], 'map').map((e) => e.id), [station.id, shipB.id]);
+  } finally {
+    sim.dispose();
+  }
+
+  // Hydrate a populated stepping state directly (save-restore shape): core init builds the
+  // typed lanes once and the state is readable without waiting for a step or spawn.
+  const hydrated = createGameState(5151);
+  hydrated.mode = 'flight';
+  const specs = [
+    { type: 'ship', pos: { x: 0, z: 0 }, radius: 2, data: {} },
+    { type: 'station', pos: { x: 20, z: 0 }, radius: 4, data: {} },
+    { type: 'asteroid', pos: { x: 40, z: 0 }, radius: 5, data: {} },
+  ];
+  for (const spec of specs) {
+    const e = makeEntity({ id: allocateEntityId(hydrated), ...spec }, hydrated.transforms);
+    hydrated.entities.set(e.id, e);
+    hydrated.entityList.push(e);
+  }
+  const hsim = createSimulation({ state: hydrated, seed: 5151 });
+  try {
+    assert.equal(entityIndexFresh(hydrated), true, 'hydrated stepping state is ready at core init');
+    checkAll(hydrated, 'hydrated at core init');
+    checkAll(hydrated, 'hydrated lanes');
+    const hydratedProbe = [];
+    const probeWalks = entityListWalkCount();
+    for (const order of ['list', 'map']) {
+      queryLane(hydrated, 'ships', hydratedProbe, order);
+      queryTypes(hydrated, ['station', 'asteroid'], hydratedProbe, order);
+      queryTagged(hydrated, 'queryTest:marked', hydratedProbe, order);
+    }
+    assert.equal(entityListWalkCount() - probeWalks, 0, 'hydrated healthy state serves lanes without walks');
+  } finally {
+    hsim.dispose();
+  }
+});
+
+test('array-only and genuinely partial indexed states answer through the walk oracle', () => {
+  const ship = makeEntity({ id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: { queryTestMarked: true } }, null);
+  const station = makeEntity({ id: 2, type: 'station', alive: true, pos: { x: 5, z: 0 }, data: {} }, null);
+  const entities = new Map([[ship.id, ship], [station.id, station]]);
+  const states = [
+    { entities, entityList: [ship, station] },
+    { entities, entityList: [ship, station], entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 2, ships: [ship] } },
+  ];
+  for (const state of states) {
+    assert.equal(entityIndexFresh(state), false);
+    for (const order of ['list', 'map']) {
+      const got = [];
+      for (const lane of QUERY_LANES) {
+        queryLane(state, lane, got, order);
+        const types = QUERY_LANE_TYPES[lane];
+        assert.deepEqual(got, walkEntityQuery(state, (e) => types.includes(e.type), [], order), `${lane} ${order}`);
+      }
+      queryTypes(state, ['station', 'ship'], got, order);
+      assert.deepEqual(got.map((e) => e.id), [1, 2], `types ${order}`);
+      queryTagged(state, 'queryTest:marked', got, order);
+      assert.deepEqual(got.map((e) => e.id), [1], `tag ${order}`);
+    }
+  }
+});
+
+test('a partial marked index on a hydrated state is reconciled once instead of trusted', () => {
+  const state = createGameState(6161);
+  state.mode = 'flight';
+  const ship = makeEntity({ id: allocateEntityId(state), type: 'ship', pos: { x: 0, z: 0 }, radius: 2, data: {} }, state.transforms);
+  state.entities.set(ship.id, ship);
+  state.entityList.push(ship);
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, version: 9, ships: [] };
+  const sim = createSimulation({ state });
+  try {
+    assert.equal(entityIndexFresh(state), true, 'core rebuilt the partial index to a fresh full one');
+    assert.deepEqual(queryLane(state, 'ships').map((e) => e.id), [ship.id]);
+    assert.ok(state.entityIndex.byType.get('ship').has(ship));
+    assert.ok(state.entityIndex.version > 9, 'the rebuild published a new membership version');
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('same-size Map replacement and hydrate again never serve the previous occupant', () => {
+  const sim = createSimulation({ seed: 8282 });
+  try {
+    const { state } = sim;
+    const keep = sim.spawn({ type: 'station', pos: { x: 30, z: 0 }, radius: 3, data: {} });
+    const retire = sim.spawn({ type: 'ship', pos: { x: 15, z: 0 }, radius: 2, data: {} });
+    const replaced = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 2, data: {} });
+    sim.step();
+    assert.equal(sim.helpers.removeEntity(retire.id, { immediate: true }), true);
+    checkAll(state, 'after live core spawn and retire');
+
+    // Replace the Map entry in place without changing its size, and put the new occupant in
+    // the same list slot: the index must never answer with the previous occupant.
+    const replacement = makeEntity({
+      id: replaced.id, type: 'ship', pos: { x: 4, z: 6 }, radius: 2, data: {},
+    }, state.transforms);
+    const at = state.entityList.indexOf(replaced);
+    state.entityList[at] = replacement;
+    state.entities.set(replaced.id, replacement);
+    checkAll(state, 'after same-size replacement before step');
+    assert.equal(queryLane(state, 'ships').includes(replaced), false, 'list order never serves the old occupant');
+    assert.equal(queryLane(state, 'ships', [], 'map').includes(replaced), false, 'map order never serves the old occupant');
+    assert.deepEqual(queryLane(state, 'ships').map((e) => e.id), [replacement.id]);
+    assert.equal(entityIndexFresh(state), false, 'the failed position lookup marks list freshness lost');
+
+    // Hydrate again through core's next step: reconcile once, then both orders see the replacement.
+    sim.step();
+    assert.equal(entityIndexFresh(state), true, 'the next core step reconciles the lost freshness once');
+    checkAll(state, 'after rehydrate step');
+    assert.ok(queryLane(state, 'ships').includes(replacement));
+    assert.equal(queryLane(state, 'ships', [], 'map').includes(replaced), false);
+    assert.deepEqual(queryTypes(state, 'station').map((e) => e.id), [keep.id]);
+
+    // A Map-only same-size replacement still answers from the Map walk in Map order and from
+    // the untouched list in list order, never claiming a stale lane occupant for the Map.
+    const mapOnly = makeEntity({
+      id: replacement.id, type: 'ship', pos: { x: 8, z: 2 }, radius: 2, data: {},
+    }, state.transforms);
+    state.entities.set(replacement.id, mapOnly);
+    checkAll(state, 'after Map-only same-size replacement');
+    assert.deepEqual(queryLane(state, 'ships', [], 'map'), [mapOnly]);
+    assert.deepEqual(queryLane(state, 'ships'), [replacement]);
   } finally {
     sim.dispose();
   }

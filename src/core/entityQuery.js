@@ -17,7 +17,10 @@
 // - Every query is read-only on the index. When the index is not fresh (not ready, or the list
 //   was swapped/pushed/spliced by a foreign mutator since core last synced it) the query answers
 //   with the full filtered walk instead of repairing the index mid-tick: a rebuild re-orders every
-//   lane, and lane readers later in the tick would see a different order than before.
+//   lane, and lane readers later in the tick would see a different order than before. A cached
+//   position/member that no longer matches the live list proves the index lost freshness: the
+//   query falls back to the walk and marks the index unready so core reconciles it once on its
+//   next write/step rather than serving an untracked lane.
 // - Map order sees only entities core indexed (the lanes are built from entityList). An entity
 //   that lives only in state.entities (feature facades) is not in a type lane; queryLane still
 //   serves foreign lane pushes after the lane-type filter. SF_QUERY_VERIFY=1 reports any gap.
@@ -32,8 +35,9 @@
 //
 // Known hole: one object deleted from state.entities and re-added (it moves to the end of Map
 // order) with no map-order query in between keeps its old sequence. The size check catches every
-// other foreign Map write. industrialDisasters' worker facades do exactly this; a map-order
-// conversion over lanes they enter (payloads, damageables) needs its own SF_QUERY_VERIFY run.
+// other foreign Map write; same-size value replacement is validated by member identity. The
+// industrialDisasters worker facade now goes through the note* hooks, so it no longer takes
+// the delete/re-add path.
 //
 // SF_QUERY_VERIFY=1: every query also runs the full walk and throws on any difference in set or
 // order, and core audits every queryable lane, type and tag in both orders twice per tick.
@@ -355,9 +359,11 @@ export function noteEntityListPush(list, e) {
 
 /** core swap-pop: `removed` left slot i; the old last element (if any) now sits there. */
 export function noteEntityListSwapPop(list, removed, i) {
+  const c = listColumn(list);
+  if (removed && removed.id != null) columnSet(c, removed.id, 0);
   if (i < list.length) {
     const moved = list[i];
-    if (moved && moved.id != null) columnSet(listColumn(list), moved.id, i + 1);
+    if (moved && moved.id != null) columnSet(c, moved.id, i + 1);
   }
 }
 
@@ -376,6 +382,10 @@ function rebuildListPositions(list) {
     const e = list[i];
     if (e && typeof e === 'object' && e.id != null) columnSet(c, e.id, i + 1);
   }
+}
+/** Core reconcile recomputes the cached list positions once after rebuilding its lanes. */
+export function syncEntityListPositions(list) {
+  if (Array.isArray(list)) rebuildListPositions(list);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -413,9 +423,26 @@ function sequenceOf(meta, e) {
 
 /** core Map set. hadKey: the id was already present (value replaced in place). */
 export function noteEntityMapAdd(entities, e, hadKey) {
-  const meta = peekMapMeta(entities);
-  if (!meta) return;
-  if (hadKey) { meta.size = -1; return; }
+  let meta = peekMapMeta(entities);
+  if (!meta) {
+    // First spawn on a fresh state: the Map held nothing before this set, so its
+    // insertion sequence starts at this entity with no roster scan needed.
+    if (!(entities instanceof Map) || entities.size !== 1
+        || !e || e.id == null || entities.get(e.id) !== e) return;
+    meta = { seq: makeIdColumn(), owner: [], farOwner: null, size: 0, next: 0 };
+    SEQ_BY_MAP.set(entities, meta);
+    lastSeqMap = entities;
+    lastSeqMeta = meta;
+  }
+  if (hadKey) {
+    const id = e && e.id;
+    if (id != null && meta.owner[id] === e) return;
+    // Replacing a value for an existing key keeps the key's Map insertion position.
+    const seq = id != null ? columnGet(meta.seq, id) : 0;
+    if (seq > 0) { stampSequence(meta, e, seq); return; }
+    meta.size = -1;
+    return;
+  }
   meta.size++;
   if (e && e.id != null) stampSequence(meta, e, ++meta.next);
 }
@@ -527,7 +554,9 @@ function verifyAgainstWalk(state, mode, pred, got, label) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Ordered gather over member sources (arrays or Sets).
+// Ordered gather over member sources (arrays or Sets). Returns false when the cached order can no
+// longer describe the live list/Map, so the caller falls back to the full walk (never a partial
+// lane answer). Healthy states answer from the cached position/sequence columns with no scan.
 
 let posScratch = new Int32Array(256);
 let keyScratch = new Float64Array(256);
@@ -536,8 +565,8 @@ const candScratch = [];
 function growInt32(a) { const b = new Int32Array(a.length * 2); b.set(a); return b; }
 function growFloat64(a) { const b = new Float64Array(a.length * 2); b.set(a); return b; }
 
-// Returns the position count, or -1 when a member's position failed validation (and !final).
-function collectPositions(list, sources, pred, mark, final) {
+function gatherListOrder(state, sources, pred, out) {
+  const list = state.entityList;
   const c = listColumn(list);
   let n = 0;
   for (let s = 0; s < sources.length; s++) {
@@ -546,26 +575,10 @@ function collectPositions(list, sources, pred, mark, final) {
     for (const e of src) {
       if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
       const v = columnGet(c, e.id);
-      if (v > 0 && list[v - 1] === e) {
-        if (n === posScratch.length) posScratch = growInt32(posScratch);
-        posScratch[n++] = v - 1;
-        continue;
-      }
-      if (v === mark) continue;
-      if (!final) return -1;
-      columnSet(c, e.id, mark);
+      if (v <= 0 || list[v - 1] !== e) return false;
+      if (n === posScratch.length) posScratch = growInt32(posScratch);
+      posScratch[n++] = v - 1;
     }
-  }
-  return n;
-}
-
-function gatherListOrder(state, sources, pred, out) {
-  const list = state.entityList;
-  const mark = -((state.entityIndex.laneEpoch | 0) + 1);
-  let n = collectPositions(list, sources, pred, mark, false);
-  if (n < 0) {
-    rebuildListPositions(list);
-    n = collectPositions(list, sources, pred, mark, true);
   }
   let sorted = true;
   for (let k = 1; k < n; k++) {
@@ -579,9 +592,11 @@ function gatherListOrder(state, sources, pred, out) {
     last = p;
     out.push(list[p]);
   }
-  return out;
+  return true;
 }
 
+// Returns the sequence count; -1 asks for one sequence restamp, -2 means a lane member is no
+// longer the Map's occupant for its id (fall back to the Map walk).
 function collectSequences(entities, meta, sources, pred, final) {
   let n = 0;
   for (let s = 0; s < sources.length; s++) {
@@ -589,11 +604,11 @@ function collectSequences(entities, meta, sources, pred, final) {
     if (!src) continue;
     for (const e of src) {
       if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
-      if (entities.get(e.id) !== e) continue;
+      if (entities.get(e.id) !== e) return -2;
       const seq = sequenceOf(meta, e);
       if (seq <= 0) {
         if (!final) return -1;
-        continue;
+        return -2;
       }
       if (n >= KEY_SPAN) return -2;
       if (n === keyScratch.length) keyScratch = growFloat64(keyScratch);
@@ -607,13 +622,17 @@ function collectSequences(entities, meta, sources, pred, final) {
 
 function gatherMapOrder(state, sources, pred, out) {
   const entities = state.entities;
-  if (!(entities instanceof Map)) return walkInto(state, ORDER_MAP, pred, out);
+  if (!(entities instanceof Map)) return false;
   let meta = peekMapMeta(entities);
   let restamped = false;
   if (!meta || meta.size !== entities.size || meta.next >= SEQ_LIMIT) {
     meta = restampMapSequences(entities);
     restamped = true;
   }
+  // A Map-size mismatch against the indexed ids means the Map gained or lost a key the lanes
+  // never saw: restamping keeps the sequence state honest, and the walk answers this call.
+  const indexed = state.entityIndex && state.entityIndex._indexedIds;
+  if (indexed instanceof Set && entities.size !== indexed.size) return false;
   let n = collectSequences(entities, meta, sources, pred, restamped);
   if (n === -1) {
     meta = restampMapSequences(entities);
@@ -621,7 +640,7 @@ function gatherMapOrder(state, sources, pred, out) {
   }
   if (n < 0) {
     candScratch.length = 0;
-    return walkInto(state, ORDER_MAP, pred, out);
+    return false;
   }
   if (n > 1) keyScratch.subarray(0, n).sort();
   let lastSeq = -1;
@@ -633,7 +652,7 @@ function gatherMapOrder(state, sources, pred, out) {
     lastSeq = seq;
   }
   for (let k = 0; k < n; k++) candScratch[k] = null;
-  return out;
+  return true;
 }
 
 function gather(state, mode, sources, pred, out) {
@@ -643,12 +662,45 @@ function gather(state, mode, sources, pred, out) {
     : gatherListOrder(state, sources, pred, out);
 }
 
+// A failed gather proved the lane no longer describes a live list/Map mutation core never saw.
+// Mark the index unready so direct lane readers fall back and the next reconcile rebuilds once.
+function markIndexListStale(state) {
+  const index = state && state.entityIndex;
+  if (!entityIndexMarked(index)) return;
+  index.ready = false;
+  index._sourceLength = -1;
+}
+
+// Only used on the slow path after a Map-order gather failed: does any queried lane member no
+// longer sit at its cached list position? Then the failure is list staleness, not a Map-only edit.
+function sourcesListSynced(state, sources) {
+  const list = state.entityList;
+  if (!Array.isArray(list)) return false;
+  const c = listColumn(list);
+  for (let s = 0; s < sources.length; s++) {
+    const src = sources[s];
+    if (!src) continue;
+    for (const e of src) {
+      if (!e || typeof e !== 'object' || e.alive === false) continue;
+      const v = columnGet(c, e.id);
+      if (v <= 0 || list[v - 1] !== e) return false;
+    }
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Public queries
 
 const sourceScratch = [];
 
 /** Live members of a type-pure index lane (see QUERY_LANE_TYPES), in list or Map order. */
+function gatherMatches(state, mode, sources, pred, out) {
+  if (gather(state, mode, sources, pred, out)) return true;
+  if (mode !== ORDER_MAP || !sourcesListSynced(state, sources)) markIndexListStale(state);
+  return false;
+}
+
 export function queryLane(state, lane, out = [], order) {
   const pred = LANE_PREDICATES[lane];
   if (!pred) {
@@ -657,10 +709,12 @@ export function queryLane(state, lane, out = [], order) {
   const mode = readOrder(order);
   if (!entityIndexFresh(state)) return walkInto(state, mode, pred, out);
   const members = state.entityIndex[lane];
+  if (!Array.isArray(members)) return walkInto(state, mode, pred, out);
   sourceScratch.length = 0;
-  if (Array.isArray(members)) sourceScratch.push(members);
-  gather(state, mode, sourceScratch, pred, out);
+  sourceScratch.push(members);
+  const served = gatherMatches(state, mode, sourceScratch, pred, out);
   sourceScratch.length = 0;
+  if (!served) return walkInto(state, mode, pred, out);
   if (verifyQueries) verifyAgainstWalk(state, mode, pred, out, `queryLane(${lane})`);
   return out;
 }
@@ -690,8 +744,9 @@ export function queryTypes(state, types, out = [], order) {
     const set = byType.get(list[i]);
     if (set) sourceScratch.push(set);
   }
-  gather(state, mode, sourceScratch, pred, out);
+  const served = gatherMatches(state, mode, sourceScratch, pred, out);
   sourceScratch.length = 0;
+  if (!served) { walkInto(state, mode, pred, out); singleType[0] = null; return out; }
   if (verifyQueries) verifyAgainstWalk(state, mode, pred, out, `queryTypes(${list.join('|')})`);
   singleType[0] = null;
   return out;
@@ -706,8 +761,9 @@ export function queryTagged(state, tag, out = [], order) {
   const set = ensureTagSet(state, state.entityIndex, def);
   sourceScratch.length = 0;
   sourceScratch.push(set);
-  gather(state, mode, sourceScratch, def.predicate, out);
+  const served = gatherMatches(state, mode, sourceScratch, def.predicate, out);
   sourceScratch.length = 0;
+  if (!served) return walkInto(state, mode, def.predicate, out);
   if (verifyQueries) verifyAgainstWalk(state, mode, def.predicate, out, `queryTagged(${tag})`);
   return out;
 }
@@ -767,8 +823,9 @@ export function queryRoomSolid(state, solidId) {
   if (owners instanceof Map && entityIndexFresh(state)) {
     const owner = owners.get(solidId);
     if (!(owner instanceof Set)) return liveRoomOwner(entities, owner, solidId) ? owner : null;
-    const ordered = gatherListOrder(state, [owner], e => liveRoomOwner(entities, e, solidId), []);
-    return ordered[0] ?? null;
+    const ordered = [];
+    if (gatherListOrder(state, [owner], e => liveRoomOwner(entities, e, solidId), ordered)) return ordered[0] ?? null;
+    markIndexListStale(state);
   }
   // Unindexed harnesses and the interval before a replaced list is reconciled.
   const source = Array.isArray(state.entityList) ? state.entityList : entities.values?.();

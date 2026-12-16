@@ -18,7 +18,7 @@ import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
   syncEntityTagsInIndex, entityListPosition, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
-  entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync,
+  entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
   noteActivityEntityRetired, noteActivityEntitySpawned, noteActivityEntityTypeChangedForIndex,
@@ -1102,8 +1102,17 @@ export const core = {
 };
 
 function ensureEntityIndex(state) {
-  if (state.entityIndex && state.entityIndex.__spacefaceEntityIndexV1) return repairEntityIndex(state.entityIndex);
-  state.entityIndex = {
+  const existing = state.entityIndex;
+  if (existing && existing.__spacefaceEntityIndexV1) {
+    repairEntityIndex(existing);
+    // Creation/hydrate or a lost freshness stamp: build the lanes once from the live list
+    // instead of leaving a marked index claiming to describe entities it never tracked.
+    if (Array.isArray(state.entityList) && !entityIndexFullySynced(existing, state.entityList)) {
+      reconcileEntityIndexSource(existing, state.entityList);
+    }
+    return existing;
+  }
+  const index = {
     __spacefaceEntityIndexV1: true,
     version: 0,
     // Classifier-domain membership: every `version` bump except bare projectile
@@ -1187,8 +1196,19 @@ function ensureEntityIndex(state) {
     _sourceList: null,
     _sourceLength: -1,
   };
-  seedEntityTagSets(state.entityIndex);
-  return state.entityIndex;
+  state.entityIndex = index;
+  seedEntityTagSets(index);
+  if (Array.isArray(state.entityList) && state.entityList.length > 0) {
+    // Hydrated state (save restore / fixture): the first full stepping state is immediately
+    // reconciled and ready rather than waiting for a step or spawn.
+    reconcileEntityIndexSource(index, state.entityList);
+  } else if (Array.isArray(state.entityList)) {
+    // Fresh empty stepping state: empty lanes already describe its empty list.
+    markEntityIndexSourceSynced(index, state.entityList);
+    syncEntityListPositions(state.entityList);
+    index.ready = true;
+  }
+  return index;
 }
 
 function repairEntityIndex(index) {
@@ -2322,11 +2342,19 @@ function removeCorpsesFromIndexArray(list, removed) {
   return dropped;
 }
 
+function entityIndexFullySynced(index, list) {
+  return !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
+    && Array.isArray(list) && index._sourceList === list && index._sourceLength === list.length
+    && index.byType instanceof Map && index.byTag instanceof Map
+    && index._indexedIds instanceof Set && index.unbound instanceof Set);
+}
+
 function reconcileEntityIndexSource(index, list) {
   repairEntityIndex(index);
-  if (index.ready && index._sourceList === list && index._sourceLength === list.length) return;
+  if (entityIndexFullySynced(index, list)) return;
   clearEntityIndex(index);
   for (const e of list) appendEntityIndex(index, e);
+  syncEntityListPositions(list);
   markEntityIndexSourceSynced(index, list);
   index.ready = true;
 }
