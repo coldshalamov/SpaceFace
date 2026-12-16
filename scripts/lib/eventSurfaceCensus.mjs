@@ -455,13 +455,186 @@ const isHarnessPath = (rel) => HARNESS_RE.test(rel);
 
 const presentationRanges = registeredPresentationRanges(resolve(ROOT, 'src/runtime/presentationRegistry.js'));
 
+// ---- cross-module event helpers -------------------------------------------
+// A worker-set module (for example src/systems/survivalExtraction.js) may export a
+// helper that emits a literal event on a bus its caller passes in. A main-side
+// screen importing that helper emits on the page bus, so the helper's event is a
+// main→sim intent even though the literal bus.emit lives in a worker-set file.
+const NAMED_IMPORT_RE = /(?:^|\n)[ \t]*import\s+(?:type\s+)?([^'";]*?)\s+from\s+['"]([^'"]+)['"]/g;
+function namedImportsOf(file) {
+  const src = srcOf(file);
+  const out = [];
+  NAMED_IMPORT_RE.lastIndex = 0;
+  let m;
+  while ((m = NAMED_IMPORT_RE.exec(src))) {
+    const clause = m[1];
+    const brace = clause.indexOf('{');
+    const close = clause.indexOf('}', brace);
+    if (brace < 0 || close < 0) continue;
+    const moduleFile = resolveSpecifier(m[2], file);
+    if (!moduleFile || !moduleFile.startsWith(ROOT)) continue;
+    for (const part of clause.slice(brace + 1, close).split(',')) {
+      const bits = part.trim().split(/\s+as\s+/);
+      const exported = bits[0]?.trim();
+      if (!exported) continue;
+      const local = (bits[1] || exported).trim();
+      if (local) out.push({ local, exported, moduleFile });
+    }
+  }
+  return out;
+}
+
+const helperExportCache = new Map();
+function exportedEmittingHelpers(file) {
+  if (helperExportCache.has(file)) return helperExportCache.get(file);
+  const result = new Map();
+  const src = srcOf(file);
+  if (!/\b(?:emit|queue)\b/.test(src)) { helperExportCache.set(file, result); return result; }
+  let ast;
+  try { ast = parse(src, { sourceType: 'module' }); } catch (_) { helperExportCache.set(file, result); return result; }
+  const defs = new Map();
+  const exportedNames = new Map();
+  const collectVar = (decl) => {
+    for (const d of decl.declarations) {
+      if (d.id.type === 'Identifier'
+        && (d.init?.type === 'FunctionExpression' || d.init?.type === 'ArrowFunctionExpression')) {
+        defs.set(d.id.name, d.init);
+      }
+    }
+  };
+  for (const stmt of ast.program.body) {
+    if (stmt.type === 'ExportNamedDeclaration') {
+      const decl = stmt.declaration;
+      if (decl?.type === 'FunctionDeclaration' && decl.id) {
+        defs.set(decl.id.name, decl);
+        exportedNames.set(decl.id.name, decl.id.name);
+      } else if (decl?.type === 'VariableDeclaration') {
+        collectVar(decl);
+        for (const d of decl.declarations) {
+          if (d.id.type === 'Identifier') exportedNames.set(d.id.name, d.id.name);
+        }
+      }
+      for (const spec of stmt.specifiers || []) {
+        if (spec.type === 'ExportSpecifier' && spec.local?.name) {
+          exportedNames.set(spec.exported?.name || spec.local.name, spec.local.name);
+        }
+      }
+    } else if (stmt.type === 'ExportDefaultDeclaration' && stmt.declaration?.id?.name) {
+      defs.set(stmt.declaration.id.name, stmt.declaration);
+      exportedNames.set('default', stmt.declaration.id.name);
+    } else if (stmt.type === 'FunctionDeclaration' && stmt.id) {
+      defs.set(stmt.id.name, stmt);
+    } else if (stmt.type === 'VariableDeclaration') {
+      collectVar(stmt);
+    }
+  }
+  if (!defs.size) { helperExportCache.set(file, result); return result; }
+  const ownerByNode = new Map();
+  for (const [name, node] of defs) ownerByNode.set(node, name);
+  const direct = new Map();
+  const edges = new Map();
+  traverse(ast, {
+    CallExpression(path) {
+      const owner = path.findParent(p => ownerByNode.has(p.node));
+      if (!owner) return;
+      const ownerName = ownerByNode.get(owner.node);
+      const callee = path.node.callee;
+      const arg0 = path.node.arguments[0];
+      const member = callee.type === 'MemberExpression' || callee.type === 'OptionalMemberExpression';
+      if (member && arg0) {
+        const verb = !callee.computed ? callee.property?.name : null;
+        if (verb === 'emit' || verb === 'queue') {
+          const recv = src.slice(callee.object.start, callee.object.end);
+          // Only a bus handed to the helper as a parameter (bus / ctx.bus) counts as a
+          // cross-module event helper. A factory that reads ctx.bus into a local and captures
+          // it is a different animal — its emit runs only where the factory runs.
+          let root = callee.object;
+          while (root.type === 'MemberExpression' || root.type === 'OptionalMemberExpression') root = root.object;
+          const rootName = root.type === 'Identifier' ? root.name : null;
+          const rootBinding = rootName ? path.scope.getBinding(rootName) : null;
+          if (busReceiver(recv) && rootName && rootBinding?.kind === 'param') {
+            const arg = classifyArg(src.slice(arg0.start, arg0.end));
+            if (arg.kind === 'literal') {
+              let set = direct.get(ownerName);
+              if (!set) { set = new Set(); direct.set(ownerName, set); }
+              for (const type of arg.types) set.add(type);
+            }
+          }
+        }
+      }
+      if (callee.type === 'Identifier' && defs.has(callee.name)) {
+        const binding = path.scope.getBinding(callee.name);
+        if (binding && binding.scope.path.isProgram()) {
+          let set = edges.get(ownerName);
+          if (!set) { set = new Set(); edges.set(ownerName, set); }
+          set.add(callee.name);
+        }
+      }
+    },
+  });
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [from, to] of edges) {
+      for (const target of to) {
+        const types = direct.get(target);
+        if (!types?.size) continue;
+        let set = direct.get(from);
+        if (!set) { set = new Set(); direct.set(from, set); }
+        for (const type of types) if (!set.has(type)) { set.add(type); changed = true; }
+      }
+    }
+  }
+  for (const [exported, local] of exportedNames) {
+    const types = direct.get(local);
+    if (types?.size) result.set(exported, types);
+  }
+  helperExportCache.set(file, result);
+  return result;
+}
+
+function scanImportedHelperCalls(src, bindings) {
+  let ast;
+  try { ast = parse(src, { sourceType: 'module' }); } catch (_) { return []; }
+  const hits = [];
+  traverse(ast, {
+    CallExpression(path) {
+      const callee = path.node.callee;
+      if (callee.type !== 'Identifier') return;
+      const types = bindings.get(callee.name);
+      if (!types) return;
+      const binding = path.scope.getBinding(callee.name);
+      if (!binding || binding.kind !== 'module') return;
+      for (const type of types) {
+        hits.push({ recv: `import:${callee.name}`, verb: 'emit', kind: 'literal',
+          type, line: path.node.loc.start.line, offset: path.node.start });
+      }
+    },
+  });
+  return hits;
+}
+
 const SRC = resolve(ROOT, 'src');
 for (const file of walk(SRC)) {
   const rel = relative(ROOT, file).replace(/\\/g, '/');
   if (isHarnessPath(rel)) continue;
   const workerModule = workerRel.has(rel) && !isPresentationPath(rel);
   const ranges = presentationRanges.get(file);
-  for (const hit of scanFile(file, !workerSubscriptions || !workerModule || !!ranges)) {
+  const hits = scanFile(file, !workerSubscriptions || !workerModule || !!ranges);
+  // src/main.js runs the non-worker (synchronous) boot helpers directly; on the shipped worker
+  // lane it calls laneRpc instead, so its cross-module calls are not page-bus emits.
+  const imports = rel === 'src/main.js' ? [] : namedImportsOf(file);
+  if (imports.length) {
+    const helperBindings = new Map();
+    for (const entry of imports) {
+      const moduleRel = relative(ROOT, entry.moduleFile).replace(/\\/g, '/');
+      if (!workerRel.has(moduleRel) || isPresentationPath(moduleRel)) continue;
+      const types = exportedEmittingHelpers(entry.moduleFile)?.get(entry.exported);
+      if (types?.size) helperBindings.set(entry.local, types);
+    }
+    if (helperBindings.size) hits.push(...scanImportedHelperCalls(srcOf(file), helperBindings));
+  }
+  for (const hit of hits) {
     const inWorker = workerModule && !ranges?.some(([start, end]) => start <= hit.offset && hit.offset < end);
     if (workerSubscriptions && inWorker && (hit.verb === 'on' || hit.verb === 'once')) continue;
     const busish = busReceiver(hit.recv)

@@ -4433,7 +4433,9 @@ export const crucibleResultsScreen = {
             return;
           }
           try { clearKillcamTape(); } catch { /* the replay is optional */ }
-          ctx.bus.emit('ui:replaceScreen', { id: 'crucible' });
+          // Take the win banks it and leaves through the ordinary hangar exit: the menu sits
+          // under the Swarm door so Back/Esc returns to the title, never to the finished arena.
+          leaveCrucibleResults(ctx, true);
         });
       }
       foot.appendChild(footWords);
@@ -4758,7 +4760,7 @@ export const crucibleResultsScreen = {
       takeWin.addEventListener('click', () => {
         cue('close');
         try { clearKillcamTape(); } catch { /* the replay is optional */ }
-        ctx.bus.emit('ui:replaceScreen', { id: 'crucible' });
+        leaveCrucibleResults(ctx, true);
       });
       foot.appendChild(takeWin);
       // The same quiet Skip the run-over plates carry: the win's staged film plays behind the

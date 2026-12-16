@@ -74,6 +74,18 @@ test('actual prompt factory and current screen helper produce census-backed inpu
   } finally { prompt.destroy(); }
 });
 
+test('a shared system helper called by a page screen is attributed to the page emitter', () => {
+  const row = rows.find(candidate => candidate.type === 'run:extractionRequested');
+  assert.ok(row, 'the census sees the literal emit in src/systems/survivalExtraction.js');
+  assert.ok(row.mainEmitters.includes('src/ui/screens/crucibleDraft.js'),
+    'the screen importing requestSurvivalExtraction is a main-side emitter');
+  assert.equal(row.needsForward, true);
+  const g = computeForwardSet();
+  assert.equal(g.censusTypes.has('run:extractionRequested'), true,
+    'derived by the census, not filed under a manual dynamic/legacy exception');
+  assert.equal(g.all.has('run:extractionRequested'), true);
+});
+
 test('candidate allow-set preserves live inputs in the real forwarder and refuses unsupported traffic', async () => {
   const candidate = computeForwardSet();
   const savedForward = [...MAIN_TO_SIM_BUS_EVENTS], savedKnown = [...KNOWN_UNFORWARDED_BUS_EVENTS];

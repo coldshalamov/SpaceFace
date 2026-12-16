@@ -1430,9 +1430,16 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   const keep = buttons.find((b) => b.dataset.action === 'keep-going');
   keep.listeners.click[0]();
   assert.deepEqual(emitted.map((e) => e.event), ['ui:popScreen', 'run:swarmDeepRequested']);
+  const beforeTake = emitted.length;
   const take = buttons.find((b) => b.dataset.action === 'take-win');
   take.listeners.click[0]();
-  assert.equal(emitted.at(-1).event, 'ui:replaceScreen', 'Take the win rides the ordinary exit');
+  const takeExit = emitted.slice(beforeTake);
+  assert.deepEqual(takeExit.map((e) => e.event),
+    ['game:over:dismissed', 'game:exitToMenu', 'ui:closeAll', 'ui:pushScreen', 'ui:pushScreen'],
+    'Take the win leaves through the ordinary hangar exit');
+  assert.deepEqual(takeExit.slice(-2).map((e) => e.payload),
+    [{ id: 'mainMenu' }, { id: 'crucible' }],
+    'the title sits under the Swarm door so Back returns to the menu, never the finished arena');
 });
 
 test('End run from pause reads on the Run Over plate: Run ended, no killer, Again under Enter', () => {
