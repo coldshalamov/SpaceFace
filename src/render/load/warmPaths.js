@@ -39,12 +39,15 @@ import { createLateCombatPipelineWarmupGroup } from '../precompile.js';
 import { warmHullHitFlash } from '../hullHitFlash.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
+import { planOrdinarySwarmRound } from '../../runtime/survivalRoundPlan.js';
+import { lawArenaBossDressing } from '../../systems/waveMaterialization.js';
 import { swarmOpeningFamilies } from '../contentManifest.js';
 import { doorSwarmRoundForecast } from '../../data/swarmDoorRound.js';
 import { countShadowReceivers } from '../shadowReceiverTally.js';
 import { clearRigidOpaqueBatchWarmedKeys } from '../rigidOpaqueBatch.js';
 import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
-import { observePipelineAdmission } from '../pipelineReadiness.js';
+import { createSlicedYield, observePipelineAdmission } from '../pipelineReadiness.js';
+import { HULL_RESERVE_BUDGET_MS } from '../instanceLayer/bodyArchetypes.js';
 import { getLoadSession } from '../../core/loadSession.js';
 import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTasks.js';
 import { yieldToBrowser } from '../residencyManager.js';
@@ -127,7 +130,172 @@ function isBoundedWarmRoot(root) {
     || (root.userData.rosterPrewarmExemplar === true);
 }
 
+// Schedule rows already expand the package list. Count it once, then divide
+// the remaining concurrent seats between reinforcement families. A law boss
+// can have a different authored hull from its ordinary enemy id.
+function hullWindow(run, wave, plan) {
+  const fits = new Map();
+  function add(enemyId, count, role) {
+    if (!enemyId || !(count > 0)) return;
+    const dressing = lawArenaBossDressing(run.arenaId, enemyId, role);
+    const key = dressing ? enemyId + ':' + dressing.kind : enemyId;
+    let fit = fits.get(key);
+    if (!fit) fits.set(key, fit = { enemyId, dressing, count: 0 });
+    fit.count += count;
+  }
+  for (const round of [plan || planOrdinarySwarmRound(run, wave), planOrdinarySwarmRound(run, wave + 1)]) {
+    if (!round || round.ok === false) continue;
+    let seats = round.swarm?.concurrent || 0;
+    for (const row of round.schedule?.length ? round.schedule : round.packages || []) {
+      const count = row.count ?? 1;
+      add(row.enemyId, count, row.role);
+      seats -= count;
+    }
+    const stream = round.swarm?.roster || [];
+    const weight = stream.reduce((sum, row) => sum + (row.weight || 1), 0);
+    for (const row of stream) {
+      add(row.enemyId, Math.max(1, Math.ceil(seats * (row.weight || 1) / weight)), row.role);
+    }
+  }
+  // The freight string can deliver two riders outside the schedule.
+  if (foundryCourse(run)) add('wasp_swarmer', 2);
+  return fits;
+}
+
+// The bounded cook and the rolling roster own these actual graphs. Keep the
+// lookup on the graph so discarding a speculative warm discards its fits too.
+const hullWitnesses = new WeakMap();
+
+// A roster family still decoding when its window closes is left to live
+// growth; it never holds loading or a wave. The cook passes what is left of
+// its own settle cap; the recook and in-flight waves get this much.
+const HULL_WITNESS_WAIT_MS = 8000;
+
+// Wait for work in short slices: true once it settles, false at the deadline
+// or as soon as the owner goes stale (Back, a superseded cook, a new wave).
+function settleWithin(work, end, isActive) {
+  return new Promise(resolve => {
+    let timer = null;
+    let done = false;
+    const finish = (settled) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(settled);
+    };
+    Promise.resolve(work).then(() => finish(true), () => finish(true));
+    // Even a spent window gives already-settled work one task to land.
+    const watch = () => {
+      const left = end - performance.now();
+      if (left <= 0 || !isActive()) finish(false);
+      else timer = setTimeout(watch, Math.min(250, left));
+    };
+    timer = setTimeout(watch, Math.min(250, Math.max(0, end - performance.now())));
+  });
+}
+
 export const warmPaths = {
+  _noteHullWitness(owner, root, spec, ready) {
+    if (spec.type !== 'ship' || !spec.data?.lootTableId || spec.isPlayer) return;
+    let fits = hullWitnesses.get(owner);
+    if (!fits) hullWitnesses.set(owner, fits = new Map());
+    const id = spec.data.lootTableId;
+    // A dressing from the enemy definition is already part of its default
+    // recipe. Only a law override needs a second witness for the same id.
+    const kind = spec.data.bossDressing?.law && spec.data.bossDressing.kind;
+    // Only a settled chain has its whole fitted graph to read.
+    const witness = { root, ready, settled: !ready };
+    if (ready) Promise.resolve(ready).finally(() => { witness.settled = true; }).catch(() => null);
+    fits.set(kind ? id + ':' + kind : id, witness);
+  },
+
+  _releaseHullRoster() {
+    this._hullWindow?.pending?.release();
+    this._hullWindow = null;
+    this._hullRoster?.release();
+    this._hullRoster = null;
+    this._plannedHulls = null;
+    this._adventureSector?.hulls?.release();
+  },
+
+  async _prepareHullRoster(isActive, yieldToMain = yieldToBrowser, {
+    waitMs = HULL_WITNESS_WAIT_MS, reserveMs = HULL_RESERVE_BUDGET_MS,
+  } = {}) {
+    const { state, _crowdDraw: crowd } = this;
+    const run = state?.run;
+    if (!crowd?.prepareHulls || run?.ruleset !== SWARM_RULESET || !isActive()) return;
+    this._hullWindow?.pending?.release();
+    const window = this._hullWindow = {};
+    const { world, contextRestoreSeq } = state;
+    const serial = world?.enterSerial;
+    const current = () => this._hullWindow === window && this._crowdDraw === crowd
+      && this.state === state && state.run === run && state.world === world && world?.enterSerial === serial
+      && state.contextRestoreSeq === contextRestoreSeq && !this._contextLost && isActive();
+    const waitEnd = performance.now() + Math.max(0, waitMs);
+    const announced = this._plannedHulls;
+    const wave = announced?.wave ?? swarmRosterWarmWave(run) ?? 1;
+    const fits = hullWindow(run, wave, announced?.plan);
+    const witnesses = new Map();
+    const collect = () => {
+      for (const owner of this._rosterPrewarmRoots || []) {
+        for (const [key, witness] of hullWitnesses.get(owner) || []) witnesses.set(key, witness);
+      }
+    };
+    collect();
+    // Again can skip the broad cook. A newly selected arena can also request
+    // a dressed champion that the ordinary enemy template cannot stand in for.
+    const missing = [];
+    for (const [key, fit] of fits) {
+      if (witnesses.has(key)) continue;
+      const [spec] = swarmRosterShipExemplarSpecs('runway:ship:', { enemyIds: new Set([fit.enemyId]) });
+      if (!spec) continue;
+      spec.id = 'runway:ship:' + key;
+      if (fit.dressing) spec.data.bossDressing = fit.dressing;
+      missing.push(spec);
+    }
+    if (missing.length && this._rosterPrewarmIds) {
+      this._admitSurvivalRosterPrewarm({ specs: missing }, { scope: 'wave' });
+      await settleWithin(this._rosterPrewarmCohortDrain, waitEnd, current);
+      if (!current()) return;
+      collect();
+    }
+    const pending = [];
+    for (const key of fits.keys()) {
+      const witness = witnesses.get(key);
+      if (witness && !witness.settled) pending.push(witness.ready);
+    }
+    if (pending.length) await settleWithin(Promise.allSettled(pending), waitEnd, current);
+    // Untinted stand-ins would not match the stored-light fittings in play.
+    const foundry = this._foundrySet;
+    if (foundry?.ready && !(await settleWithin(foundry.ready, waitEnd, current))) return;
+    if (!current()) return;
+    const entries = [];
+    for (const [key, { count }] of fits) {
+      const witness = witnesses.get(key);
+      if (witness?.settled) entries.push({ root: witness.root, count });
+    }
+    const ticket = window.pending = crowd.prepareHulls(entries, {
+      isActive: current, world: state.world, run, foundry,
+      yieldToMain: createSlicedYield(yieldToMain, { sliceMs: 4 }), budgetMs: reserveMs,
+    });
+    const reserved = await ticket.ready;
+    if (!reserved || !current()) {
+      ticket.release();
+      if (window.pending === ticket) window.pending = null;
+      if (ticket.error) stormWarn('swarm-hull-reserve-failed', '[render] swarm hull reservation failed', ticket.error);
+      // A pin blocks live growth. A window that ran out of time also hands
+      // the previous round's families back instead of capping them there.
+      if (current()) {
+        this._hullRoster?.release();
+        this._hullRoster = null;
+      }
+      return;
+    }
+    this._hullRoster?.release();
+    this._hullRoster = ticket;
+    window.pending = null;
+  },
+
   // A cartridge has one grouped shell and a different shared lens for each
   // drop. Reserve the real carriers through the same queue as live repeats,
   // outside the launch hold. The detached root owns only its private pulse.
@@ -795,6 +963,7 @@ export const warmPaths = {
                 isResidencyOwnerActive: () => warm.building === true,
               }), `ship:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`);
               const kick = kickShip(0);
+              this._noteHullWitness(root, ship, spec, kick);
               kick.then((result) => {
                 entry.result = result;
                 unmarkOnRetriableOutcome(result, enemyId);
@@ -817,6 +986,7 @@ export const warmPaths = {
               (warm.retriableKicks || (warm.retriableKicks = []))
                 .push({ entry, enemyId, kick: kickShip });
             } else {
+              this._noteHullWitness(root, ship, spec);
               // A built boundary carrying no upgrade hook dispatches no kick —
               // same never-settles mark leak as the !ship branch above.
               unmarkWarmCoverage(spec && spec.data && spec.data.lootTableId);
@@ -1622,6 +1792,7 @@ export const warmPaths = {
   },
 
   _releaseSurvivalRosterPrewarm(reason) {
+    this._releaseHullRoster?.();
     this._touchDrawableCensus = null;
     this._foundryDeferredReserve = null;
     this._foundryCalmEffectWarm = null;

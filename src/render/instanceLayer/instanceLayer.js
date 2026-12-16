@@ -64,6 +64,26 @@ function shallowKeyGeometry(source) {
 // per joint and one shared copy of each piece of geometry. Both take the same
 // packed surface values and the same admission and lifetime path below.
 const surfaceStream = Symbol('crowdSurface');
+const carrierBytes = Symbol('crowdBytes');
+
+// Single-shape wrappers borrow the package buffers. Multi-draw packs one
+// copy of each distinct shape, plus the matrix and draw-id textures.
+function hullCarrierBytes(surfaces, capacity) {
+  const pose = MAT * Float32Array.BYTES_PER_ELEMENT;
+  if (!surfaces) return capacity * pose;
+  const finish = capacity * SURFACE_STRIDE * Float32Array.BYTES_PER_ELEMENT;
+  if (surfaces.length === 1) return capacity * pose + finish;
+  const matrixSide = Math.max(4, Math.ceil(Math.sqrt(capacity * 4) / 4) * 4);
+  const idsSide = Math.ceil(Math.sqrt(capacity));
+  let bytes = finish + matrixSide ** 2 * 16 + idsSide ** 2 * 4;
+  let vertices = 0, indices = 0;
+  for (const g of surfaces) {
+    vertices += g.attributes.position.count;
+    indices += g.index?.count || 0;
+    for (const a of Object.values(g.attributes)) bytes += a.count * a.itemSize * a.array.BYTES_PER_ELEMENT;
+  }
+  return bytes + indices * (vertices > 65535 ? 4 : 2);
+}
 
 // Count carriers, including a growing range's pending replacement. A late
 // release after context loss must never evict the new context's entry.
@@ -186,7 +206,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     publishMatrices: null, publishColors: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
     pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
-    lastUse: 0, refs: 0, retryAt: 0, active: false, revision: 0,
+    lastUse: 0, refs: 0, pins: 0, retryAt: 0, active: false, revision: 0,
     poseStart: Infinity, poseEnd: 0, finishStart: Infinity, finishEnd: 0,
   };
 
@@ -199,8 +219,12 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     // A compile/touch can still own a carrier when the last actor goes away.
     // Detach now, release its instance buffers once that exact work settles.
     const work = mesh[rangeAdmission];
-    if (work) work.then(() => disposeCarrier(mesh), () => disposeCarrier(mesh));
-    else disposeCarrier(mesh);
+    const dispose = () => {
+      if (mesh[carrierBytes]) options.budget.used -= mesh[carrierBytes];
+      disposeCarrier(mesh);
+    };
+    if (work) work.then(dispose, dispose);
+    else dispose();
   }
 
   function allocate(capacity) {
@@ -258,7 +282,13 @@ export function createCrowdRange(scene, geometry, material, label, options) {
 
   let refill = null;
   function stage(capacity) {
+    const bytes = options.budget ? hullCarrierBytes(surfaces, capacity) : 0;
+    if (bytes && options.budget.used + bytes > options.budget.limit) return;
     const next = allocate(capacity);
+    if (bytes) {
+      next[carrierBytes] = bytes;
+      options.budget.used += bytes;
+    }
     retire(range.pending);
     range.pending = next;
   }
@@ -288,12 +318,27 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       && poolBatchDrawReady(mesh) && (!range.cast || mesh.castShadow);
   }
 
+  const stagedCapacity = () => range.pending
+    ? range.pending.maxInstanceCount ?? range.pending.instanceMatrix.count : range.capacity;
+  range.collectSources = (count, geometries) => {
+    if (count <= stagedCapacity()) return;
+    for (const g of surfaces || [geometry]) geometries.add(g);
+  };
+  range.prepare = (count) => {
+    // The cohort already holds every CPU source. Never hand a resized
+    // carrier the old seats between frames: sync publishes the new poses.
+    if (count > stagedCapacity()) {
+      refill = null;
+      stage(count);
+    }
+    return range.pending?.[rangeAdmission];
+  };
+
   range.reserve = (count) => {
     // Keep the old carrier drawable until its replacement has passed the
     // pipeline, exact-target and shadow gates. Overspill stays in the same
     // list as unique leaves and keeps its own draw until then.
-    if (!refill && count > range.capacity && range.lastUse >= range.retryAt
-        && (!range.pending || count > (range.pending.maxInstanceCount ?? range.pending.instanceMatrix.count))) {
+    if (!range.pins && !refill && count > stagedCapacity() && range.lastUse >= range.retryAt) {
       const capacity = THREE.MathUtils.ceilPowerOfTwo(Math.max(range.chip ? 64 : 16, count));
       if (surfaces?.some(isPackageGeometryDetached)) refillAndStage(capacity);
       else stage(capacity);

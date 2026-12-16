@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { SURFACE_STRIDE } from '../src/render/instanceLayer/instanceAppearance.js';
 
 import {
   createAsteroidInstancePool,
@@ -16,7 +18,8 @@ import {
   reserveAsteroidInstanceCapacity,
 } from '../src/render/instanceLayer/instanceLayer.js';
 
-const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+const RESERVE_SOURCES = ['renderer.js', 'flightCook.js'].map(file =>
+  readFileSync(new URL('../src/render/' + file, import.meta.url), 'utf8'));
 const ROSTER = 500; // Ceres-scale census: 5 variants × 100 rocks — past the 64-slot birth capacity
 const PER_VARIANT = 100;
 
@@ -45,9 +48,9 @@ function registerRoster(pool, geometry, material) {
 test('the arrival census calls the reserve with the roster count and the residency ceiling', () => {
   // Both call sites (first-flight census + per-sector reserve) must pass the field's total
   // roster, not a guess — a wrong count is the defect this line exists to keep out.
-  const calls = RENDERER_SOURCE.match(/reserveAsteroidInstanceCapacity\(pool,\s*requiredByVariant,\s*\{[^}]*\}\)|reserveAsteroidInstanceCapacity\(this\._asteroidInstancePool,\s*requiredByVariant,\s*\{[^}]*\}\)/gs);
-  assert.ok(calls && calls.length >= 2, 'both arrival reserve sites are live');
-  for (const call of calls) {
+  for (const source of RESERVE_SOURCES) {
+    const [call] = source.match(/reserveAsteroidInstanceCapacity\(pool,\s*requiredByVariant,\s*\{[^}]*\}\)/g) || [];
+    assert.ok(call, 'first-flight and sector arrival each reserve the field');
     assert.match(call, /rosterCount/, 'the roster count is handed to the reserve');
     assert.match(call, /byteCeiling:\s*GOVERNOR_RESIDENCY_BYTE_CEILING/, 'the reserve stays inside the residency ceiling');
   }
@@ -90,4 +93,31 @@ test('the reserve honors the residency byte ceiling instead of reserving blindly
   });
   assert.equal(reserved, true, 'an affordable slice still reserves');
   assert.ok(pool.stats.reservedCapacityCount <= 10, 'the ceiling bounds total reserved slots');
+});
+
+test('fitted hull slots share one byte ceiling and return it on cancellation', async t => {
+  const admitted = [];
+  const scene = new THREE.Scene();
+  const slotBytes = 4 * (16 + SURFACE_STRIDE);
+  const crowd = createCrowdDraw(scene, {
+    byteCeiling: 6 * slotBytes, onMeshCreated: mesh => admitted.push(mesh),
+  });
+  t.after(() => crowd.dispose());
+  const paint = new THREE.MeshStandardMaterial();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), paint);
+  const wing = new THREE.Mesh(new THREE.SphereGeometry(), paint);
+  const first = crowd.prepareHulls([{ root: hull, count: 3 }, { root: hull.clone(), count: 3 }]);
+  await first.ready;
+  const next = crowd.prepareHulls([{ root: wing, count: 4 }]);
+  await next.ready;
+  assert.deepEqual(admitted.map(m => m.instanceMatrix.count), [6]);
+  first.release();
+  assert.equal(admitted[0].parent, null);
+  const retry = crowd.prepareHulls([{ root: wing, count: 4 }]);
+  await retry.ready;
+  next.release();
+  assert.equal(admitted[1].parent, scene, 'overlapping pins survive the old window');
+  assert.equal(admitted[1].instanceMatrix.count, 4);
+  retry.release();
+  assert.equal(scene.children.length, 0);
 });

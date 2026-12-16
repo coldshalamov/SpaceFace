@@ -9,7 +9,7 @@ import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.
 import { rigidBatchDepthProvenOff, subscribeRigidBatchShadowWarm } from './rigidBatchShadowGate.js';
 import { lookupAsset } from './assetIndex.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
-import { adventureSectorRequests, prepareAdventureSector } from './instanceLayer/sectorResidency.js';
+import { adventureSectorRequests, prepareAdventureSector, prepareSectorHulls } from './instanceLayer/sectorResidency.js';
 import { releaseStaticBatchGeometryForObject, retainStaticBatchGeometryForObject, staticBatchGeometryCacheStats } from './staticBatchGeometryCache.js';
 import { isPhysicsBoundWholeHulk } from '../data/wholeShipVisualIdentity.js';
 import { createShadowDepthStageMethods } from './runtime/shadowDepthStage.js';
@@ -9515,6 +9515,7 @@ export const render = {
           contextRoots,
           contextDisposeProvenance,
         );
+        this._releaseHullRoster();
         this._crowdDraw?.contextLost();
         this._contextRecovery.detachedStaleDisposeListeners = detachReceipt.listenersDetached;
         this._contextRecovery.detachedContextResources = detachReceipt;
@@ -13053,6 +13054,7 @@ export const render = {
         // before the exact census, exactly as the first launch does, or the producer program
         // keys can drift between the two halves of one capture.
         await recookManifestProof;
+        await this._prepareHullRoster(() => !recookStale());
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
         // The recook skips the broad cook, but the startup gate still requires the exact
         // opening receipt. Run that finite census/drain here: every program and buffer is
@@ -14582,6 +14584,7 @@ export const render = {
         // queue its compiles behind the flight release and link inside the fight. Hold the
         // shell until the cohort has actually settled (bounded — a hung load must not pin
         // loading), then let the post-opening sweep below compile whatever it attached.
+        let rosterSettleDeadline = null;
         if (this._rosterPrewarmPending && this._rosterPrewarmPending.size > 0) {
           const prewarmStarted = prepareNow();
           // The survival cohort includes the ~140-file part/place/archetype catalog, and the
@@ -14592,7 +14595,7 @@ export const render = {
           // and the post-opening sweep + whole-scene census below still run after it to cover
           // whatever the cohort attached last.
           const settleCapMs = survivalRunHoldsArena(state) ? 45000 : 8000;
-          const deadline = prewarmStarted + settleCapMs;
+          const deadline = rosterSettleDeadline = prewarmStarted + settleCapMs;
           let timedOut = false;
           // Only work that can still ATTACH something is worth holding the shell for. A bare
           // bounded-warm decode ('decode:' label) resolves to a cached record and nothing else:
@@ -14713,6 +14716,11 @@ export const render = {
             error: drainResult ? drainResult.error : undefined,
           });
         }
+        if (cookStale()) return cookSuperseded;
+        // The roster chains already had the settle cap above. A family still
+        // decoding past it is left to live growth instead of holding loading.
+        await this._prepareHullRoster(() => !cookStale(), yieldLiveSectorGpu, rosterSettleDeadline == null
+          ? undefined : { waitMs: Math.max(0, rosterSettleDeadline - prepareNow()) });
         if (cookStale()) return cookSuperseded;
         await state.render.preparePostOpeningPipelines();
         if (cookStale()) return cookSuperseded;
@@ -15877,9 +15885,11 @@ export const render = {
     // rather than leaving it mounted hidden until the next New Game supersedes it.
     onBus('game:startFailed', () => { getTitleDwellRunner().reset(); this._discardEarlyCrucibleWarm(); this._cancelTitleSwarmLoad(); });
     onBus('game:exitToMenu', () => {
+      this._releaseHullRoster();
       if (getLoadSession(this).opening.requestMeshes) dropLoadSession(this, state, 'exit-to-menu');
     });
     onBus('save:restoring', () => {
+      this._releaseHullRoster();
       getTitleDwellRunner().abortAndHandOver();
       this._cancelTitleSwarmLoad();
       this._posePackEpoch = (this._posePackEpoch | 0) + 1;
@@ -16700,23 +16710,25 @@ export const render = {
     return destroyed;
   },
 
-  // Lane C Choice B — warm planned wave hull decode before materialize. Collects real
-  // schedule/package/swarm keys only, notes them for residency priority, and kicks the
-  // same preloadAuthoredAssetsForEntity path kickDecode uses. No vf.build, no pipeline
-  // compile, no dummy catalog.
+  // The shell joins this work after authored grafts. In flight a new plan
+  // advances the exact seats even if every program family was already warm.
   _advanceFoundryRoster({ wave, plan } = {}) {
     const run = this.state?.run;
-    if (!foundryCourse(run) || plan?.mode !== SWARM_RULESET || plan.swarm?.circuit
-        || !Number.isInteger(wave) || wave < 2 || !this._rosterPrewarmIds) return;
-    // Each real plan advances the window. The first three rounds already have
-    // their live and wreck programs. A missed announcement self-heals next round.
-    const ids = swarmOpeningFamilies(wave, run.arenaId);
-    for (const id of ids) {
-      if (this._swarmWarmCoveredEnemyIds?.has(id) || this._rosterPrewarmIds.has('runway:ship:' + id)) ids.delete(id);
+    if (plan?.mode !== SWARM_RULESET || !Number.isInteger(wave) || !this._rosterPrewarmIds) return;
+    this._plannedHulls = { wave, plan };
+    if (foundryCourse(run) && !plan.swarm?.circuit && wave >= 2) {
+      const ids = swarmOpeningFamilies(wave, run.arenaId);
+      for (const id of ids) {
+        if (this._swarmWarmCoveredEnemyIds?.has(id) || this._rosterPrewarmIds.has('runway:ship:' + id)) ids.delete(id);
+      }
+      if (ids.size) {
+        const specs = swarmRosterShipExemplarSpecs('runway:ship:', { enemyIds: ids });
+        if (specs.length) this._admitSurvivalRosterPrewarm({ specs }, { scope: 'wave' });
+      }
     }
-    if (ids.size === 0) return;
-    const specs = swarmRosterShipExemplarSpecs('runway:ship:', { enemyIds: ids });
-    if (specs.length) this._admitSurvivalRosterPrewarm({ specs }, { scope: 'wave' });
+    if (this.state.mode !== 'loading') {
+      this._trackRosterPrewarm(this._prepareHullRoster(() => this.state.run === run), 'wave-hull-carriers');
+    }
   },
 
   ...warmPaths,
@@ -16884,6 +16896,7 @@ export const render = {
             }
             return result;
           });
+          if (witness === 0) this._noteHullWitness(boundary, boundary, spec, settled);
           if (this._rosterPrewarmPending) {
             this._rosterPrewarmPending.add(settled);
             observePipelineAdmission(settled.finally(() => {
@@ -18397,15 +18410,19 @@ export const render = {
       ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),
       ...adventureRaidReserveRows(state, representativeCombatActorRecipe),
     ];
-    if (!rows.length) return;
+    const sector = this._adventureSector;
+    const sliceYield = createSlicedYield(yieldToMain, { sliceMs: 4 });
+    if (!rows.length) return prepareSectorHulls(this, sector, ownerIsActive, sliceYield);
     const start = performance.now();
     const result = await this._prepareFlightStockReserve(rows, ownerIsActive, null, null, null, {
-      sliceYield: createSlicedYield(yieldToMain, { sliceMs: 4 }),
+      sliceYield, hullStock: sector?.hulls?.stock,
     });
     if (!result || !ownerIsActive()) return;
     for (const actor of state.render.combatActors?.entities.values() || []) {
       if (isAdventureEntryTraffic(actor, state)) this._ensureRepresentativeActor(actor);
     }
+    await prepareSectorHulls(this, sector, ownerIsActive, sliceYield);
+    if (this._adventureSector !== sector || !ownerIsActive()) return;
     if (this._adventureSector) {
       this._adventureSector.report.stockMs = Math.round(performance.now() - start);
       this._adventureSector.report.stockMissing = result.missing;
@@ -18646,6 +18663,9 @@ export const render = {
       ? options.reportKey : (foundry ? 'foundryFlightReserve' : 'adventureFlightReserve');
     const sliceYield = typeof options.sliceYield === 'function' ? options.sliceYield : null;
     const retained = reconcileFoundryFlightBoundaries(renderer, scene, state, rows);
+    if (options.hullStock) for (const key of options.hullStock.keys()) {
+      if (!retained.has(key)) options.hullStock.delete(key);
+    }
     const group = new THREE.Group();
     group.name = foundry ? 'Foundry flight reserve' : 'Adventure flight reserve';
     group.visible = false;
@@ -18812,6 +18832,9 @@ export const render = {
           if (!ready) counts.requestStatus = request?.status ?? null;
           if (!ready) counts.stageRefusal = boundary.userData.foundryStageRefusal ?? (mayFinish() ? null : 'window-closed');
           if (!ready) { stoppedRows.add(row); return; }
+          // The stock lease remains the sole owner. A claim moves this same
+          // boundary to the live actor list before the sector census.
+          if (counts.isShip) options.hullStock?.set(row.key, new WeakRef(boundary));
           boundary = null;
           counts.staged++;
           report.staged++;
@@ -20229,7 +20252,8 @@ export const render = {
         }
         const isActive = () => !mesh.userData.crowdRetired;
         const admit = () => isActive() && admitSubjectPipelines(mesh, {
-          debugBy: 'crowd-instances', openingRequired: state.mode === 'loading', urgent: state.mode === 'flight', isActive,
+          debugBy: 'crowd-instances', openingRequired: state.mode === 'loading', explicit: true,
+          urgent: state.mode === 'flight', isActive,
         });
         // Flight discovers repeats during submission. Let the graph finish
         // before staging new subjects on the ordinary paced admission lane.

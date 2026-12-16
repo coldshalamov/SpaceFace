@@ -51,6 +51,9 @@ test('Foundry prepares the next cast and its champion once, two rounds ahead', (
   const prepared = [];
   const host = {
     state: { run }, _swarmWarmCoveredEnemyIds: opening, _rosterPrewarmIds: new Set(),
+    // The production hull-carrier window. With no crowd draw it has nothing to reserve.
+    _prepareHullRoster: render._prepareHullRoster,
+    _trackRosterPrewarm: render._trackRosterPrewarm,
     _admitSurvivalRosterPrewarm({ specs }, { scope }) {
       assert.equal(scope, 'wave');
       for (const spec of specs) {

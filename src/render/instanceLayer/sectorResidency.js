@@ -116,6 +116,46 @@ async function admit(owner, subjects, isActive, pace, finishes) {
   }
 }
 
+// The cast lease spans approach, admission and handoff. Raw package holders
+// do not have the selected paint, sockets or shadow policy. Use only staged
+// flight bodies and the actual mounted actors for carrier allocation.
+export async function prepareSectorHulls(owner, sector, isActive, pace, { budgetMs } = {}) {
+  const crowd = owner._crowdDraw;
+  if (!crowd?.prepareHulls || !sector?.hulls || !isActive()) return;
+  const { hulls, lease } = sector;
+  const { world, run } = owner.state;
+  const serial = world?.enterSerial;
+  const current = () => owner._adventureSector === sector && lease.isActive()
+    && owner._crowdDraw === crowd && !owner._contextLost && world?.enterSerial === serial
+    && owner.state.world === world && owner.state.run === run && isActive();
+  const entries = [];
+  for (const ref of hulls.stock.values()) {
+    const root = ref.deref();
+    if (root && !root.parent) entries.push({ root });
+  }
+  const ticket = crowd.prepareHulls(entries, { world, run, isActive: current, yieldToMain: pace, budgetMs });
+  hulls.pending?.release();
+  hulls.pending = ticket;
+  // The ticket bounds itself. A late admission leaves the claims to grow
+  // their own carriers, exactly as before any reservation existed.
+  const reserved = await ticket.ready;
+  if (!reserved || !current() || hulls.pending !== ticket) {
+    ticket.release();
+    if (hulls.pending !== ticket) return;
+    hulls.pending = null;
+    // A pin blocks live growth. A window that ran out of time hands the
+    // whole cast back, including the approach's smaller reservation.
+    if (current()) {
+      hulls.ticket?.release();
+      hulls.ticket = null;
+    }
+    return;
+  }
+  hulls.pending = null;
+  hulls.ticket?.release();
+  hulls.ticket = ticket;
+}
+
 // Detached holders are short lived. The lease pins the source geometries and
 // materials they share with live instances, never hundreds of scene nodes.
 export async function prepareAdventureSector(owner, sectorId, {
@@ -139,10 +179,20 @@ export async function prepareAdventureSector(owner, sectorId, {
   // Procedural encounters have no GLB entry. Retain their actual program
   // owners, including dormant beam and shockwave materials, with the cast.
   const encounter = [];
+  const hulls = adopt ? incoming.hulls : {
+    stock: new Map(), ticket: null, pending: null,
+    release() {
+      this.pending?.release();
+      this.ticket?.release();
+      this.pending = this.ticket = null;
+    },
+  };
   const wreckMaterials = adopt ? incoming.wreckMaterials : new Map();
   if (!adopt) {
     const assets = lease;
     lease = { ...assets, release(reason) {
+      hulls.release();
+      hulls.stock.clear();
       for (const root of encounter) root.userData.disposeSolstice();
       encounter.length = 0;
       for (const material of wreckMaterials.values()) material?.dispose();
@@ -152,7 +202,7 @@ export async function prepareAdventureSector(owner, sectorId, {
   }
   const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true };
   const prepared = adopt ? incoming.prepared : new Set();
-  const sector = owner[slot] = { lease, report, prepared, wreckMaterials, properties: owner.renderer?.properties };
+  const sector = owner[slot] = { lease, report, prepared, wreckMaterials, hulls, properties: owner.renderer?.properties };
   const history = state.render.sectorAdmissions ||= [];
   if (history.length >= 32) history.shift();
   history.push(report);
@@ -224,6 +274,7 @@ export async function prepareAdventureSector(owner, sectorId, {
       }
       await pace();
     }
+    if (!approach && active()) await prepareSectorHulls(owner, sector, active, pace);
     return report;
   } finally {
     warm.userData.disposeOpeningWarm();

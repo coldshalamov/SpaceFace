@@ -3,6 +3,10 @@
 // draw. Compile the list on admission and grafts, never by running drivers on
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
+import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
+import {
+  assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
+} from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
 import { bindSurfaceRow, createSurfaceMaterial, surfaceKey } from './instanceAppearance.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
@@ -11,6 +15,11 @@ import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLigh
 import { instanceLampPhase } from '../lampBus.js';
 import { composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES } from '../creditChipBatch.js';
 import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
+import { syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
+
+// A hull reservation is a head start, never a gate. Boot, a wave and a
+// sector arrival wait at most this long for carriers before live growth.
+export const HULL_RESERVE_BUDGET_MS = 8000;
 
 // A package can also be built for a station, a catalogue or a standalone
 // preview. Only the world scene has an actor submission owner.
@@ -150,6 +159,23 @@ export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new 
   } finally {
     if (!delivered) dispose();
   }
+}
+
+// A roster ship may first appear on either side of the directional
+// shadow box. Project the live policy onto the fitting without changing
+// any borrowed flags, its shadow registry membership or its policy stamp.
+function hullShadowBands(root) {
+  const leaves = new Map();
+  root.traverse(node => {
+    if (!node.isMesh) return;
+    leaves.set(node, {
+      isMesh: true, visible: node.visible, material: node.material, userData: node.userData,
+      castShadow: node.castShadow, receiveShadow: node.receiveShadow,
+    });
+  });
+  const subject = { traverse(visit) { for (const leaf of leaves.values()) visit(leaf); } };
+  syncShadowCasterPolicy(subject, root.userData.lod?.level, { allowCast: true });
+  return leaves;
 }
 
 function hardwareRoot(root) {
@@ -293,7 +319,9 @@ function unseat(row) {
   row.index = -1;
 }
 
-export function createCrowdDraw(scene, { onMeshCreated } = {}) {
+export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_RESIDENCY_BYTE_CEILING } = {}) {
+  const budget = { used: 0, limit: byteCeiling };
+  const cohorts = new Set();
   scenes.add(scene);
   const actors = new Map();
   const byLeaf = new WeakMap();
@@ -309,7 +337,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   let disposed = false;
   let frame = 0;
 
-  function resolve(row, fitting = null) {
+  function resolve(row, fitting = null, demand = null) {
     if (!row.source) return;
     const { leaf, source, geometry, material, actor, cast, receive, order, pulse } = row;
     const grouped = Array.isArray(material);
@@ -324,10 +352,17 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
       if (chip && leaf.matrixAutoUpdate) leaf.updateMatrix();
       range = createCrowdRange(scene, geometry, grouped ? material.map(m => m.pickupPulseSource || m) : source, label, {
         cast, receive, order, pulse, chip, mask: row.mask, pickup: actor.pickup, onMeshCreated,
+        budget: actor.category === 'hull' ? budget : null,
         surfaces: fitting?.geometries, surfaceKey: fitting?.surfaceKey, surfaceMaterials, category: actor.category,
         localMatrix: chip ? leaf.matrix.clone() : null,
       });
+      range.key = key;
       ranges.set(key, range);
+    }
+    range.lastUse = frame;
+    if (demand) {
+      demand.set(range, (demand.get(range) || 0) + actor.count);
+      return;
     }
     row.range = range;
     if (fitting) {
@@ -339,7 +374,6 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
       bindSurfaceRow(leaf, row);
     }
     range.refs++;
-    range.lastUse = frame;
     // The warm layout owns ghost poses. A later private finish is an
     // ordinary live row and cannot redirect the entire sweep.
     if (chip) buckets[row.chipIndex] ||= range;
@@ -363,16 +397,22 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     actor.rows.length = actor.groups.length = 0;
   }
 
-  function compile(actor) {
-    forget(actor);
+  // Preparation reads the same complete fitting without binding a ghost
+  // occupant, installing listeners or overwriting a live hit-flash owner.
+  function compile(actor, demand = null) {
     const { root } = actor;
-    root.addEventListener('removed', actor.invalidate);
+    if (!demand) {
+      forget(actor);
+      root.addEventListener('removed', actor.invalidate);
+    }
     const fittings = new Map();
     const visit = (node, moving) => {
       // A formerly bare mesh can itself become a socket parent.
-      actor.groups.push(node);
-      node.addEventListener('childadded', actor.invalidate);
-      node.addEventListener('childremoved', actor.invalidate);
+      if (!demand) {
+        actor.groups.push(node);
+        node.addEventListener('childadded', actor.invalidate);
+        node.addEventListener('childremoved', actor.invalidate);
+      }
       const data = node.userData;
       moving ||= node !== root && (node.matrixAutoUpdate || data.animated || data.spacefaceTags?.motionGroup);
       if (node.isMesh || data.spacefaceInstanceProxy) {
@@ -381,8 +421,17 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
           index: -1, revision: -1, submitted: false, poseChanged: true,
           adopt: (actor.pickup || actor.hardware) && node !== root && !node.children.length };
         row.kind = classify(row);
+        const policy = actor.shadows?.get(node);
+        if (policy) {
+          row.cast = actor.allowCast && policy.castShadow;
+          row.receive = policy.receiveShadow;
+        }
+        if (demand && row.mask === 0) {
+          const seat = byLeaf.get(node);
+          if (seat?.submitted) row.mask = seat.mask;
+        }
         const surface = fittingSurface(row);
-        if (surface === null) resolve(row);
+        if (surface === null) resolve(row, null, demand);
         else {
           const key = fittingKey(row, surface);
           let fitting = fittings.get(key);
@@ -401,17 +450,146 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
           if (!driven) fitting.paints.add(row.material);
           fitting.rows.push(row);
         }
-        actor.rows.push(row);
-        byLeaf.set(node, row);
+        if (!demand) {
+          actor.rows.push(row);
+          byLeaf.set(node, row);
+        }
       }
       for (const child of node.children) visit(child, moving);
     };
     visit(root, false);
     for (const fitting of fittings.values()) {
       fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
-      for (const row of fitting.rows) resolve(row, fitting);
+      for (const row of fitting.rows) resolve(row, fitting, demand);
     }
     actor.dirty = false;
+  }
+
+  // One pin per actual range, independent of the number of sockets and
+  // occupants using it. The next window takes its pins before the old one
+  // retires. Actors already handed off keep their own references.
+  // `ready` resolves true once every carrier is reserved, or false when the
+  // ticket is released, its owner goes stale or the budget runs out. A pin
+  // blocks live growth, so a reservation that cannot finish in time gives
+  // its pins and CPU sources back and the ordinary reserve takes over.
+  function prepareHulls(entries, {
+    foundry, isActive = () => true, yieldToMain, world, run, budgetMs = HULL_RESERVE_BUDGET_MS,
+  } = {}) {
+    const demand = new Map();
+    const ticket = { release, ready: null };
+    if (!disposed) cohorts.add(ticket);
+    const current = () => cohorts.has(ticket) && isActive();
+    let releaseCpu = null;
+    let settle = null;
+    function release() {
+      settle?.(false);
+      releaseCpu?.();
+      releaseCpu = null;
+      if (!cohorts.delete(ticket)) return;
+      for (const range of demand.keys()) {
+        if (--range.pins || range.refs || range.active || range.warmDrop || buckets.includes(range)) continue;
+        range.dispose();
+        ranges.delete(range.key);
+      }
+      demand.clear();
+    }
+    async function prepare() {
+      const geometries = new Set();
+      const work = [];
+      try {
+        // Snapshot the live cast once per admission, never per frame. Include
+        // carried hulls, the fitted player and restored traffic without cloning.
+        const cast = new Map();
+        for (const entry of entries) {
+          const prior = cast.get(entry.root);
+          if (!prior) cast.set(entry.root, { ...entry });
+          else prior.count = (prior.count ?? 1) + (entry.count ?? 1);
+        }
+        if (world) for (const actor of actors.values()) {
+          if (actor.category === 'hull' && actor.world === world && actor.serial === world.enterSerial
+              && actor.run === run && !cast.has(actor.root)) cast.set(actor.root, { root: actor.root, type: actor.type });
+        }
+        for (const { root, type = 'ship', count = 1 } of cast.values()) {
+          if (!current()) return;
+          if (!root || categoryOf(type) !== 'hull' || !(count > 0)) continue;
+          const untint = foundry?.tintExemplars?.([root]);
+          try {
+            const actor = { root, type, category: 'hull', count };
+            const rows = new Map();
+            // A detached forecast has no position yet. A mounted life and
+            // an explicit refit already carry their exact applied policy.
+            if (world && type === 'ship' && !actors.has(root)) {
+              actor.shadows = hullShadowBands(root);
+              actor.allowCast = true;
+              compile(actor, rows);
+              const far = new Map();
+              actor.allowCast = false;
+              compile(actor, far);
+              // The same part cannot occupy both bands at once.
+              for (const [range, n] of far) rows.set(range, Math.max(rows.get(range) || 0, n));
+            } else compile(actor, rows);
+            for (const [range, n] of rows) {
+              if (!demand.has(range)) range.pins++;
+              demand.set(range, (demand.get(range) || 0) + n);
+            }
+          } finally { untint?.(); }
+          if (yieldToMain) await yieldToMain();
+        }
+        if (!current()) return;
+        // Singles draw directly. A repeated part on a single boss still
+        // contributes every row, with one geometry copy per fitting.
+        for (const [range, count] of demand) {
+          if (count > 1) range.collectSources(count, geometries);
+        }
+        releaseCpu = retainPackageGeometryCpu(geometries);
+        const detached = [...geometries].filter(isPackageGeometryDetached);
+        if (detached.length) {
+          const receipt = await rehydrateDetachedGeometries(detached, { yieldToMain });
+          if (!current()) return;
+          assertPackageGeometryRefillReady(detached, receipt);
+        }
+        for (const [range, count] of demand) {
+          if (!current()) return;
+          if (count <= 1) continue;
+          const admission = range.prepare(count);
+          if (admission) work.push(Promise.resolve(admission).catch(() => null));
+          if (yieldToMain) await yieldToMain();
+        }
+        await Promise.all(work);
+        if (!current()) return;
+        for (const [range, count] of demand) {
+          if (count > 1 && !range.active) range.reserve(count);
+        }
+      } finally {
+        releaseCpu?.();
+        releaseCpu = null;
+        if (!current()) release();
+      }
+    }
+    ticket.ready = new Promise(resolve => {
+      const end = performance.now() + Math.max(0, budgetMs);
+      let timer = null;
+      settle = (reserved) => {
+        settle = null;
+        clearTimeout(timer);
+        resolve(reserved);
+      };
+      // Poll in short slices so a cancel ends the wait without a callback.
+      const watch = () => {
+        const left = end - performance.now();
+        if (left <= 0 || !current()) release();
+        else timer = setTimeout(watch, Math.min(250, left));
+      };
+      timer = setTimeout(watch, Math.min(250, Math.max(0, budgetMs)));
+      prepare().then(() => {
+        if (current()) settle?.(true);
+        else release();
+      }, (error) => {
+        ticket.error = error;
+        release();
+      });
+    });
+    return ticket;
   }
 
   function release(root, id) {
@@ -673,7 +851,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     // Only short-lived damage finishes and entirely retired fittings age out.
     // Disposal releases the carrier, never the original body resources.
     if ((frame & 63) === 0) for (const [key, range] of ranges) {
-      if (range.refs || range.warmDrop || frame - range.lastUse < 64 || buckets.includes(range)) continue;
+      if (range.refs || range.pins || range.warmDrop || frame - range.lastUse < 64 || buckets.includes(range)) continue;
       range.dispose();
       ranges.delete(key);
     }
@@ -681,6 +859,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
   }
 
   function disposeCarriers() {
+    for (const ticket of cohorts) ticket.release();
     for (const range of ranges.values()) {
       range.warmDrop = false;
       range.dispose();
@@ -699,7 +878,7 @@ export function createCrowdDraw(scene, { onMeshCreated } = {}) {
     buckets.fill(null);
   }
 
-  return { bind, release, sync, finish, end, warm, buckets, stats,
+  return { bind, release, sync, finish, end, warm, prepareHulls, buckets, stats,
     hasAdmittedChip(root) {
       const actor = actors.get(root);
       if (!actor?.chip || actor.dirty || actor.rows.length !== partCount) return false;

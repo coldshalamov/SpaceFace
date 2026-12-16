@@ -27,10 +27,15 @@ import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createRenderEntityFrame, classifyRenderEntity, beginRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { createCrowdDraw, crowdProgramLayouts, crowdProgramLayoutSteps } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { detachPackageGeometry, isPackageGeometryDetached } from '../src/render/packageCpuDetach.js';
+import { prepareAdventureSector, prepareSectorHulls } from '../src/render/instanceLayer/sectorResidency.js';
 import { lookupAsset } from '../src/render/assetIndex.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
+import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
+import { CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
+import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
@@ -182,7 +187,9 @@ test('busy Adventure traffic keeps every fitted draw and socket through the real
   const templates = adventureTrafficVisualReserveRows(sector, representativeCombatActorRecipe)
     .map(row => row.exemplar).filter(e => wholeShipVisualForEntity(e).file === 'wholeships/helios_cradle.glb');
   assert.ok(templates.length);
-  const { owner, state, scene, bind, draw } = liveScene(t);
+  const carriers = [];
+  const { owner, state, scene, bind, draw } = liveScene(t, m => carriers.push(m));
+  state.run = { kind: 'adventure' };
   state.render.combatActors = transferTraffic(Array.from({ length: 24 }, (_, i) => ({
     ...templates[i % templates.length], id: i + 10, occupantGeneration: i + 50, alive: true,
     pos: { x: i % 6 * 70 - 180, y: 0, z: Math.floor(i / 6) * 90 - 140 }, vel: { x: 0, y: 0, z: 0 },
@@ -197,6 +204,14 @@ test('busy Adventure traffic keeps every fitted draw and socket through the real
     boundary.rotation.y = entity.id * 0.17;
     bind(entity, boundary);
   }
+  let released = false;
+  const sectorReady = await prepareAdventureSector(owner, sector, {
+    lease: { release() { released = true; }, isActive: () => !released, load: async () => null },
+    prepare: async () => {}, yieldToMain: async () => {},
+  });
+  assert.equal(sectorReady.superseded, false);
+  const staged = carriers.length;
+  assert.ok(staged > 0, 'sector admission sees the fitted traffic before submission');
   const load = getLoadSession(state);
   load.holds.graphPublicationFrozen = true;
   const before = draw();
@@ -209,6 +224,9 @@ test('busy Adventure traffic keeps every fitted draw and socket through the real
   assert.ok(after.calls < before.calls);
   assert.deepEqual(after.parts, before.parts);
   assert.ok(socketPose.equals(socket.matrixWorld));
+  assert.equal(carriers.length, staged);
+  owner._adventureSector.lease.release('departed');
+  assert.deepEqual(draw().parts, before.parts, 'the bound owners outlive the sector lease');
   assert.equal(state.render.crowdInstances.instances > 0, true);
   assert.ok(collectPresentedBodyLeaves(owner._meshes.get(10)).length > 0);
 });
@@ -476,6 +494,9 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   }
   const load = getLoadSession(state);
   load.holds.graphPublicationFrozen = true;
+  const ticket = owner._crowdDraw.prepareHulls([{ root: ships[0] }, { root: ships[1], count: 4 }], { foundry: hall });
+  await ticket.ready;
+  const staged = new Set(scene.children.filter(m => m.isInstancedMesh || m.isBatchedMesh));
   const warm = crowdProgramLayouts(ships, { foundry: hall });
   t.after(() => warm.dispose());
   const recipe = mesh => {
@@ -510,6 +531,7 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   const carrier = scene.children.find(m => m.isInstancedMesh
     && m.geometry.attributes.position === hull.geometry.attributes.position);
   const playerBatch = scene.children.find(m => m.isBatchedMesh && m.name.startsWith('SF_Crowd_LOD0_'));
+  assert.ok(staged.has(playerBatch) && staged.has(carrier), 'stored-light admission matches the tinted live fitting');
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   playerBatch.material.onBeforeCompile(shader);
   assert.ok(shader.uniforms.foundryLayers && playerBatch._finishTexture.isDataTexture);
@@ -540,6 +562,91 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   syncHullHitFlash(2, ships[1], 4);
   draw();
   assert.equal(lightAt(hull), initial);
+});
+
+test('a planned Wasp cohort and a dressed boss reuse their actual admitted fittings through retirement', async t => {
+  const kits = new Map([['hull', [await loadHull(t, 'ashline-dart'), await loadHull(t, 'manifold-warden')]]]);
+  const linked = new Map();
+  const { owner, scene, state, bind, draw } = liveScene(t, null, async mesh => {
+    linked.set(mesh, mesh.geometry);
+    mesh.userData.sfAdmittedOnce = true;
+  });
+  owner._shadowDepthEnabled = () => false;
+  state.run = { kind: 'survival', ruleset: 'swarm', arenaId: CRYO_BOSS_ROLE.law, seed: 42, wave: 1,
+    telemetry: {}, modifiers: [], arenaMutators: [] };
+  const boss = CRYO_BOSS_ROLE.hullId;
+  const wasp = 'wasp_swarmer';
+  function fit(spec) {
+    const boundary = new THREE.Group();
+    boundary.userData.kind = 'ship';
+    boundary.add(buildComposedShip(spec, kits, scene, boundary, { requiredWholeShip: true }).root);
+    return boundary;
+  }
+  // Use the production wave listener, recipe selection and roster drain.
+  // The fixture supplies the decoded kits instead of network and GPU work.
+  const witnesses = [];
+  owner.vf = { build(spec) {
+    if (spec.type !== 'ship' || ![boss, wasp].includes(spec.data.lootTableId)) return null;
+    const root = fit(spec);
+    witnesses.push(spec);
+    return root;
+  } };
+  owner._rosterPrewarmIds = new Set();
+  owner._rosterPrewarmWeaponIds = new Set();
+  owner._rosterPrewarmPending = new Set();
+  owner._rosterPrewarmRoots = [];
+  owner._advanceFoundryRoster({ wave: 1, plan: {
+    mode: 'swarm', swarm: { concurrent: 20, roster: [] },
+    schedule: [{ enemyId: wasp, count: 11 }, { enemyId: boss, count: 1, role: 'elite' },
+      { enemyId: wasp, count: 8 }],
+  } });
+  await Promise.all([...owner._rosterPrewarmPending]);
+  assert.ok(witnesses.some(s => s.data.bossDressing?.kind === CRYO_BOSS_ROLE.id));
+  assert.ok([...linked.keys()].some(m => m.isBatchedMesh), 'the actual multi-part fitting was packed');
+  assert.ok([...linked.keys()].some(m => m.isInstancedMesh && m.instanceMatrix.count >= 19));
+  const staged = linked.size;
+  for (let i = 0; i < 128; i++) draw();
+  const spawn = (id, enemy) => {
+    const ship = { ...makeSwarmStockVisualSpec(enemy), id, occupantGeneration: id, alive: true };
+    if (enemy === boss) ship.data.bossDressing = { kind: CRYO_BOSS_ROLE.id, law: CRYO_BOSS_ROLE.law };
+    const root = fit(ship);
+    syncShadowCasterPolicy(root, 'lod0', { allowCast: id % 2 === 0 });
+    root.position.x = id;
+    bind(ship, root);
+  };
+  for (let i = 10; i < 29; i++) spawn(i, wasp);
+  spawn(30, boss);
+  // After upload the batch alone owns its packed copy. No CPU refill may
+  // be needed at first display even when package attributes have retired.
+  const sources = new Set();
+  for (const root of owner._meshes.values()) root.traverse(node => {
+    if (node.isMesh) sources.add(node.geometry);
+  });
+  const detached = [...sources].find(g => detachPackageGeometry(g, owner.renderer));
+  assert.ok(detached);
+  function check() {
+    getLoadSession(state).holds.graphPublicationFrozen = true;
+    const direct = draw();
+    getLoadSession(state).holds.graphPublicationFrozen = false;
+    const submitted = draw();
+    assert.deepEqual(submitted.parts, direct.parts);
+    assert.ok(submitted.calls < direct.calls);
+    assert.equal(linked.size, staged, 'no new admission on display');
+    owner._crowdDraw.visitSubmitted((_, mesh) => assert.equal(linked.get(mesh), mesh.geometry));
+  }
+  check();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(linked.size, staged, 'no deferred first-frame links');
+  assert.ok(isPackageGeometryDetached(detached), 'the draw never requested a refill');
+  for (let id = 10; id < 20; id++) {
+    const root = owner._meshes.get(id);
+    owner._crowdDraw.release(root, id);
+    root.removeFromParent();
+    owner._meshes.delete(id);
+  }
+  check();
+  owner._releaseHullRoster();
+  check();
 });
 
 test('only admitted rows borrow layers and a failed resize hands an unavailable draw back once', async t => {
@@ -602,6 +709,156 @@ test('only admitted rows borrow layers and a failed resize hands an unavailable 
   assert.equal(first.layers.mask, 9, 'a new parent immediately inherits the authored layers');
   draw();
   assert.deepEqual(writes, [0, 9, 0, 9]);
+});
+
+test('cancel, overflow and a shadow refit leave exactly one owner per fitted draw', async t => {
+  const carriers = [];
+  let settle;
+  const { owner, draw, bind, state } = liveScene(t, mesh => {
+    carriers.push(mesh);
+    if (carriers.length === 1) return new Promise(resolve => { settle = resolve; });
+  });
+  const crowd = owner._crowdDraw;
+  const part = new THREE.BoxGeometry();
+  const paint = new THREE.MeshStandardMaterial();
+  const model = new THREE.Group();
+  model.add(new THREE.Mesh(part, paint), new THREE.Mesh(part, paint));
+  model.children[1].position.x = 1;
+  const aborted = crowd.prepareHulls([{ root: model, count: 4 }]);
+  aborted.release();
+  assert.equal(carriers[0].parent, null);
+  const ticket = crowd.prepareHulls([{ root: model, count: 2 }, { root: model.clone(), count: 1 }]);
+  await ticket.ready;
+  settle();
+  await aborted.ready;
+  const resident = carriers[1];
+  assert.equal(resident.instanceMatrix.count, 6);
+  assert.equal(resident.geometry.attributes.position, part.attributes.position);
+  for (let id = 1; id <= 4; id++) {
+    const root = model.clone();
+    root.position.x = id * 4;
+    bind({ id, type: 'ship', occupantGeneration: id, pos: root.position, data: {} }, root);
+  }
+  const compare = () => {
+    getLoadSession(state).holds.graphPublicationFrozen = true;
+    const direct = draw();
+    getLoadSession(state).holds.graphPublicationFrozen = false;
+    const actual = draw();
+    assert.equal(actual.parts.length, 8);
+    assert.deepEqual(actual.parts, direct.parts);
+    return actual;
+  };
+  assert.equal(compare().calls, 3, 'the last pair stays direct');
+  assert.equal(resident.count, 6);
+  assert.equal(carriers.length, 2, 'a pinned cohort does not resize inside the draw');
+  const refit = owner._meshes.get(2);
+  refit.children[0].castShadow = true;
+  refit.children[1].castShadow = true;
+  const updated = crowd.prepareHulls([{ root: refit }]);
+  await updated.ready;
+  assert.equal(carriers[2].castShadow, true);
+  assert.equal(compare().calls, 2);
+  assert.equal(resident.count, 6);
+  assert.equal(carriers[2].count, 2);
+  crowd.contextLost();
+  assert.ok(carriers.every(m => !m.parent));
+  ticket.release();
+  updated.release();
+});
+
+// A Swarm hull step whose roster family is still decoding when its window
+// closes. The settled families reserve; the late one grows live as before.
+function rosterStep(t) {
+  const carriers = [];
+  const { owner, state } = liveScene(t, mesh => { carriers.push(mesh); });
+  const paint = new THREE.MeshStandardMaterial();
+  const ship = geometry => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(geometry, paint));
+    return root;
+  };
+  const settledPart = new THREE.BoxGeometry();
+  const decodingPart = new THREE.SphereGeometry();
+  const settled = ship(settledPart);
+  const decoding = ship(decodingPart);
+  state.run = { kind: 'survival', ruleset: 'swarm', arenaId: CRYO_BOSS_ROLE.law, seed: 42, wave: 1,
+    telemetry: {}, modifiers: [], arenaMutators: [] };
+  owner._rosterPrewarmRoots = [settled, decoding];
+  owner._plannedHulls = { wave: 1, plan: { mode: 'swarm', swarm: { concurrent: 9, roster: [] },
+    schedule: [{ enemyId: 'wasp_swarmer', count: 6 }, { enemyId: 'late_family', count: 3 }] } };
+  // The production witness note, as the roster cook and the bounded warm call it.
+  owner._noteHullWitness(settled, settled, { type: 'ship', data: { lootTableId: 'wasp_swarmer' } }, Promise.resolve());
+  owner._noteHullWitness(decoding, decoding, { type: 'ship', data: { lootTableId: 'late_family' } }, new Promise(() => {}));
+  const reserved = part => carriers.some(m => m.geometry.attributes.position === part.attributes.position);
+  return { owner, carriers, reserved, settledPart, decodingPart };
+}
+
+test('the hull step reserves the settled families and ends at its deadline', { timeout: 10000 }, async t => {
+  const { owner, reserved, settledPart, decodingPart } = rosterStep(t);
+  const started = performance.now();
+  await owner._prepareHullRoster(() => true, async () => {}, { waitMs: 100 });
+  assert.ok(performance.now() - started < 2000, 'a roster chain past the cook settle cap cannot hold loading');
+  assert.ok(owner._hullRoster, 'the families that finished keep their reservation');
+  assert.ok(reserved(settledPart));
+  assert.equal(reserved(decodingPart), false, 'a family still decoding is left to live growth');
+  owner._releaseHullRoster();
+});
+
+test('Back ends the hull step wait at once', { timeout: 10000 }, async t => {
+  const { owner, carriers } = rosterStep(t);
+  let active = true;
+  const step = owner._prepareHullRoster(() => active, async () => {}, { waitMs: 60000 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  active = false;
+  const cancelled = performance.now();
+  await step;
+  assert.ok(performance.now() - cancelled < 1000, 'the cook wait sees the cancel within one slice');
+  assert.ok(!owner._hullRoster);
+  assert.equal(carriers.length, 0);
+});
+
+test('a hung carrier admission returns its sector reservation to live growth', { timeout: 10000 }, async t => {
+  const carriers = [];
+  let hang = false;
+  const { owner, state, scene, bind, draw } = liveScene(t, mesh => {
+    carriers.push(mesh);
+    if (hang) return new Promise(() => {});
+  });
+  const part = new THREE.BoxGeometry();
+  const paint = new THREE.MeshStandardMaterial();
+  const model = new THREE.Group();
+  model.add(new THREE.Mesh(part, paint), new THREE.Mesh(part, paint));
+  model.children[1].position.x = 1;
+  const stock = new Map([['a', new WeakRef(model)], ['b', new WeakRef(model.clone())]]);
+  const sector = { lease: { isActive: () => true }, hulls: {
+    stock, ticket: null, pending: null,
+    release() { this.pending?.release(); this.ticket?.release(); this.pending = this.ticket = null; },
+  } };
+  owner._adventureSector = sector;
+  state.run = { kind: 'adventure' };
+  // Approach reserves the first two; arrival stages more and its link hangs.
+  await prepareSectorHulls(owner, sector, () => true, async () => {});
+  assert.ok(sector.hulls.ticket, 'the approach reservation holds');
+  const approach = carriers.length;
+  hang = true;
+  stock.set('c', new WeakRef(model.clone()));
+  stock.set('d', new WeakRef(model.clone()));
+  const started = performance.now();
+  await prepareSectorHulls(owner, sector, () => true, async () => {}, { budgetMs: 100 });
+  hang = false;
+  assert.ok(performance.now() - started < 2000, 'a hung link cannot hold the sector arrival');
+  assert.ok(carriers.length > approach, 'the arrival staged the larger carriers');
+  assert.equal(sector.hulls.ticket, null, 'a window that ran out of time pins nothing');
+  assert.equal(sector.hulls.pending, null);
+  assert.ok(carriers.every(m => !m.parent), 'the hung reservation retires with its pins');
+  const staged = carriers.length;
+  for (let id = 1; id <= 6; id++) {
+    const root = model.clone();
+    root.position.x = id * 4;
+    bind({ id, type: 'ship', occupantGeneration: id, pos: root.position, data: {} }, root);
+  }
+  for (let i = 0; i < 8; i++) draw();
+  assert.ok(carriers.length > staged && carriers.at(-1).parent === scene, 'the claimed traffic grows its own carrier');
 });
 
 test('a hit stays on the last arrival while the resident carrier grows', async t => {

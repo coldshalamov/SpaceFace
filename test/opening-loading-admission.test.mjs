@@ -71,6 +71,8 @@ function loadingOwnerFixture() {
   const scene = new THREE.Scene();
   const owner = { state, scene, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
     _startOpeningMeshDrain: renderSystem._startOpeningMeshDrain,
+    // Back retires the prepared hull carriers through the production owner.
+    _releaseHullRoster: renderSystem._releaseHullRoster,
     async _admitAdventureFlightStock() {},
     *_publishOpeningFirstPictureSteps() { return true; },
     *_openingFirstPictureUpgradePromisesSteps() { return []; },
