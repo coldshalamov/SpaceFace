@@ -1,8 +1,8 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
-import { bindEntityTransform, releaseEntityTransform, ColumnVec3 } from './transformTable.js';
+import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
 import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStore } from './projectileFlight.js';
-import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
+import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
@@ -17,7 +17,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
-  syncEntityTagsInIndex, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  syncEntityTagsInIndex, entityListPosition, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync,
 } from './entityQuery.js';
 import {
@@ -42,31 +42,47 @@ function shortLivedClockLanesEmpty(index) {
     && empty(index.snares);
 }
 
-// Direct alive=false writers make this backward sweep necessary every tick.
-// On quiet ticks check the few possible wake conditions in that same walk.
-// A deadline restarts collection after the clocks run, so an expired body
-// and a combat casualty still leave in one descending swap-pop sequence.
-function collectCorpses(list, playerId, indices, checkDeadlines) {
-  indices.length = 0;
-  for (let i = list.length - 1; i >= 0; i--) {
-    const e = list[i];
-    if (!e) continue;
-    if (!e.alive) {
-      if (e.id !== playerId) indices.push(i);
-    } else if (checkDeadlines) {
-      switch (e.type) {
-        case 'wreck':
-        case 'asteroid':
-          if (e.ttl !== Infinity || e.data?.despawnAt != null) return false;
-          break;
-        case 'ship':
-        case 'drone':
-        case 'beacon':
-          if (e.data?.despawnAt != null) return false;
-      }
+// Only movers can run a clock. A deadline can be assigned after spawn,
+// including on the last quiet tick before the deadline itself.
+function hasMoverDeadline(movers) {
+  for (let i = 0; i < movers.length; i++) {
+    const e = movers[i];
+    switch (e.type) {
+      case 'wreck':
+      case 'asteroid':
+        if ((e.ttl !== Infinity || e.data?.despawnAt != null) && e.alive) return true;
+        break;
+      case 'ship':
+      case 'drone':
+      case 'beacon':
+        if (e.data?.despawnAt != null && e.alive) return true;
     }
   }
-  return true;
+  return false;
+}
+
+// Resolve positions at the consumer boundary: an immediate removal may have
+// swapped a pending body since it died. A death stays pending until retirement
+// or revival, so changing pilots also releases the previous dead hull.
+function collectDeathIndices(state, unbound, indices) {
+  const list = state.entityList, deaths = state.transforms?.deaths;
+  indices.length = 0;
+  if (deaths?.size) {
+    for (const e of deaths) {
+      if (e.id === state.playerId || state.entities.get(e.id) !== e) continue;
+      const i = entityListPosition(list, e);
+      if (i >= 0) indices.push(i);
+    }
+  }
+  // Only plain bolts, table overflow and foreign inserts lack a write owner.
+  if (unbound.size) {
+    for (const e of unbound) {
+      if (e.alive || e.id === state.playerId) continue;
+      const i = entityListPosition(list, e);
+      if (i >= 0) indices.push(i);
+    }
+  }
+  if (indices.length > 1) indices.sort((a, b) => b - a);
 }
 
 const DAY_SECONDS = 600; // 10 sim-minutes per in-game "day" (faction decay/conflict cadence)
@@ -183,7 +199,7 @@ function clearRecycledEntityPointersBatch(state, recycledIds) {
 // Proxy storage and replaced global JS intrinsics are outside this bounded core contract.
 const STAGED_STORAGE_UNSUPPORTED = Symbol('unsupported-staged-storage');
 function stagedOwnValue(object, key) {
-  const d=object && Object.getOwnPropertyDescriptor(object,key);
+  const d=object && entityFieldDescriptor(object,key);
   return d && 'value' in d ? d.value : undefined;
 }
 function captureStagedIndexInputs(entity, transition = false) {
@@ -191,13 +207,13 @@ function captureStagedIndexInputs(entity, transition = false) {
   const retain=(object,keys)=>{
     if(!object || typeof object!=='object')return false;
     for(const key of keys){
-      const d=Object.getOwnPropertyDescriptor(object,key);
+      const d=entityFieldDescriptor(object,key);
       if(d && !('value' in d))return false;
       rows.push([object,key,d]);
     }
     return true;
   };
-  if(!retain(entity,['id','occupantGeneration','alive','type','collides','radius','physicsBody','data']))return null;
+  if(!retain(entity,['id','occupantGeneration','alive','pos','prevPos','vel','type','collides','radius','physicsBody','data']))return null;
   const data=stagedOwnValue(entity,'data'),body=stagedOwnValue(entity,'physicsBody');
   if(data && (Object.getPrototypeOf(data)!==Object.prototype && Object.getPrototypeOf(data)!==null))return null;
   if(data && !retain(data,['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
@@ -216,7 +232,7 @@ function captureStagedIndexInputs(entity, transition = false) {
   }
   const same=(a,b)=>a===undefined?b===undefined:!!b && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
-  return ()=>rows.every(([object,key,d])=>same(d,Object.getOwnPropertyDescriptor(object,key)));
+  return ()=>rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
 }
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
@@ -456,10 +472,7 @@ export const core = {
       // Reseat onto a fresh literal after the id and occupant stamp. makeEntity's map is shared
       // with every other spec shape; once that transition tree deprecates, the next read of a
       // station migrates it to dictionary mode. The sealed literal is not part of that tree.
-      const sealed = sealFastEntity(e);
-      // Bind the body the world keeps, so it frees its own row whatever vectors it holds by then.
-      bindEntityTransform(state.transforms, sealed, id);
-      return sealed;
+      return sealFastEntity(e, state.transforms, ColumnVec3.slotOf(e.pos));
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
     const publishIndexed = (index, e) => {
@@ -1007,24 +1020,17 @@ export const core = {
     }
     const list = state.entityList;
     const transforms = state.transforms;
-    // Deferred kill-decoration spawns mint here — before the clocks/dirty/corpse walks so a
-    // drained body's own markDirty and corpse scan run inside this same step, exactly like a
-    // same-step spawn used to. Bounded through the spawnBudget mint lane (owe, never drop).
+    // Deferred spawns participate in this step's clocks and death publication.
     this._drainDeferredSpawnJobs();
-    // Clocks and pose-dirty belong to movers / short-lived extras. Stations and field rocks
-    // do not get a TTL or a transform publish from this sweep. The dead-compact pass still
-    // walks entityList so a skipped clock cannot leak a corpse.
-    const index = state.entityIndex;
-    const clocks = index && index.__spacefaceEntityIndexV1 && index.ready === true
-      && Array.isArray(index.movables)
-      ? index.movables
-      : list;
-    const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
-    if (!shortLivedClockLanesEmpty(index)
-        || !collectCorpses(list, state.playerId, corpseIndices, true)) {
-      for (let i = 0; i < clocks.length; i++) {
-        const e = clocks[i];
-        if (!e || e.id === state.playerId) continue;
+    const index = state.entityIndex?.unbound ? state.entityIndex : ensureEntityIndex(state);
+    // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
+    if (!index.ready) reconcileEntityIndexSource(index, list);
+    const clocks = index.movables;
+    const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
+    for (let i = 0; i < clocks.length; i++) {
+      const e = clocks[i];
+      if (!e || e.id === state.playerId) continue;
+      if (runClocks) {
         const slot = e._slot;
         const bolt = projectileStore.columnBound[slot] && projectileStore.entities[slot] === e;
         const life = bolt ? projectileStore.life[slot] : e.ttl;
@@ -1045,19 +1051,18 @@ export const core = {
           e.alive = false;
           markDirty(state, e.id, DIRTY.MEMBERSHIP);
         }
-        // Moving bodies are already marked in preStep. This catches a body
-        // starting from rest. Table rows list their own writes; plain and
-        // replaced vectors are compared.
-        if (e.alive && !isDirty(state, e.id, DIRTY.POSE)) {
-          const pos = e.pos;
-          const prev = e.prevPos;
-          if (pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
-              && (pos.x !== prev.x || pos.z !== prev.z)) markDirty(state, e.id, DIRTY.POSE);
-          else if (e.prevRot != null && e.rot !== e.prevRot) markDirty(state, e.id, DIRTY.POSE);
-        }
       }
-      collectCorpses(list, state.playerId, corpseIndices, false);
+      // A body can start moving even when no expiry clock is running.
+      // Column writes are stamped; replaced and plain vectors still compare.
+      if (!isDirty(state, e.id, DIRTY.POSE)) {
+        const pos = e.pos, prev = e.prevPos;
+        const moved = pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
+          && (pos.x !== prev.x || pos.z !== prev.z);
+        if ((moved || (e.prevRot != null && e.rot !== e.prevRot)) && e.alive) markDirty(state, e.id, DIRTY.POSE);
+      }
     }
+    const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
+    collectDeathIndices(state, index.unbound, corpseIndices);
     // The worker table already publishes the poses of every journaled life. Skip the dirty
     // roster and its entity lookups there, but keep gameplay dirty bits and life events intact.
     const journal = this.presentationJournal;
@@ -1081,7 +1086,7 @@ export const core = {
     }
     const tier1 = state.perfRuntime && state.perfRuntime.tier1;
     if (tier1 && tier1.isEnabled()) {
-      tier1.countEntityVisits(list.length, 'lifetime-sweep');
+      tier1.countEntityVisits(clocks.length + index.unbound.size + (transforms?.deaths?.size || 0), 'lifetime-sweep');
     }
     if (corpseIndices.length === 1) this._removeEntityAtIndex(corpseIndices[0], state);
     else if (corpseIndices.length > 1) this._removeEntitiesAtIndices(corpseIndices, state, { sortedUniqueDesc: true });
@@ -1122,6 +1127,7 @@ function ensureEntityIndex(state) {
     payloads: [],
     containers: [],
     movables: [],
+    unbound: new Set(),
     stations: [],
     dockStations: [],
     gates: [],
@@ -1195,6 +1201,10 @@ function repairEntityIndex(index) {
   if (!Array.isArray(index.payloads)) index.payloads = [];
   if (!Array.isArray(index.containers)) index.containers = [];
   if (!Array.isArray(index.movables)) index.movables = [];
+  if (!(index.unbound instanceof Set)) {
+    index.unbound = new Set();
+    index.ready = false;
+  }
   if (!Array.isArray(index.stations)) index.stations = [];
   if (!Array.isArray(index.dockStations)) index.dockStations = [];
   if (!Array.isArray(index.gates)) index.gates = [];
@@ -1296,6 +1306,7 @@ function clearEntityIndex(index) {
   index.payloads.length = 0;
   index.containers.length = 0;
   index.movables.length = 0;
+  index.unbound.clear();
   index.stations.length = 0;
   index.dockStations.length = 0;
   index.gates.length = 0;
@@ -1448,7 +1459,9 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
 }
 
 function appendEntityIndex(index, e) {
-  if (!index || !index.__spacefaceEntityIndexV1 || !e || !e.alive) return;
+  if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
+  if (!hasBoundLife(e)) index.unbound.add(e);
+  if (!e.alive) return;
   if (e.id != null) {
     if (index._indexedIds.has(e.id)) return;
     index._indexedIds.add(e.id);
@@ -1690,6 +1703,7 @@ function appendTypedLaneMembership(index, e) {
 function removeEntityIndex(index, e) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
   repairEntityIndex(index);
+  index.unbound.delete(e);
   if (e.id != null && !index._indexedIds.has(e.id)) return;
   if (e.id != null) index._indexedIds.delete(e.id);
   // Capture before the stamps clear below: the type the entity was indexed under
@@ -2115,6 +2129,7 @@ function removeEntitiesFromIndex(index, corpses) {
   let unionMask = 0;
   for (let i = 0; i < corpses.length; i++) {
     const e = corpses[i];
+    index.unbound.delete(e);
     if (!e || (e.id != null && !index._indexedIds.has(e.id))) continue;
     if (e.id != null) index._indexedIds.delete(e.id);
     removed.add(e);

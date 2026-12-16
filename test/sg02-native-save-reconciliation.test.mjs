@@ -7,6 +7,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
+import { combat } from '../src/systems/combat.js';
 import { queuePhysicsImpulse, writePhysicsBodyResponse } from '../src/core/physicsAuthority.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { TransformTable } from '../src/core/transformTable.js';
@@ -213,18 +214,26 @@ test('a resting body that physics starts moving is published in that same step',
   } finally { system._sg02?.dispose(); sim.dispose(); }
 });
 
-test('a dead pilot and a moving wreck keep their place through save and reload', () => {
+test('a save made mid-defeat passes flight admission, stays defeated and recovers', t => {
   let wreck = null;
   const drift = { name: 'drift', update(dt) { if (wreck?.alive) wreck.pos.addScaledVector(wreck.vel, dt); } };
-  const sim = createSimulation({ seed: 5, systems: [drift, save] });
+  const sim = createSimulation({ seed: 5, systems: [drift, combat, save], updateOrder: [drift] });
+  t.after(() => sim.dispose());
   sim.state.mode = 'flight';
-  const pilot = sim.spawn({ type: 'ship', pos: { x: 8, z: -4 }, hull: 100, data: { defId: 'ship_kestrel', fittings: [] } });
+  sim.state.world.currentSectorId = 'sector_helios_prime';
+  // Title Continue refuses a restore whose pilot cannot fly (and the first picture only
+  // builds a mesh for a live body), so this load must run with that admission on.
+  sim.helpers.deferFlightAdmission = true;
+  const pilot = sim.spawn({ type: 'ship', isPlayer: true, pos: { x: 8, z: -4 }, hull: 100, hullMax: 100,
+    capMax: 10, data: { defId: 'ship_kestrel', fittings: [], weapons: [] } });
   sim.state.playerId = pilot.id;
   wreck = sim.spawn({ type: 'wreck', pos: { x: 40, z: 6 }, vel: { x: 3, z: -1 }, flags: { persistent: true }, data: {} });
-  pilot.alive = false; pilot.hull = 0;
+  sim.bus.emit('projectile:hit', { targetId: pilot.id, ownerId: null, damageType: 'kinetic',
+    damagePacket: { channels: { kinetic: 1e7, thermal: 0, em: 0 } }, pos: { x: 8, z: -4 } });
   sim.step(DT);
   assert.equal(sim.state.entities.get(pilot.id), pilot, 'the dead pilot is not swept');
   assert.equal(pilot.alive, false);
+  assert.equal(pilot.flags.defeated, true);
   assert.ok(wreck.pos.x > wreck.prevPos.x, 'the wreck is mid-motion when saved');
   const saver = sim.registry.get('save');
   const envelope = clone(saver.serialize('dead-pilot'));
@@ -234,8 +243,29 @@ test('a dead pilot and a moving wreck keep their place through save and reload',
   assert.equal(saver.loadEnvelope(envelope), true);
   const nextPilot = sim.state.entities.get(sim.state.playerId);
   const nextWreck = sim.state.entityList.find((e) => e.type === 'wreck');
+  wreck.pos.set(-1, 0, -1);
+  wreck.alive = true;
+  wreck.alive = false;
   assert.deepEqual([pose(nextPilot), pose(nextWreck)], saved);
+  assert.equal(nextPilot.flags.defeated, true, 'the defeat rides the save');
+  assert.equal(nextPilot.hull, 0);
   for (const e of [nextPilot, nextWreck]) assert.deepEqual([e.prevPos.x, e.prevPos.z], [e.pos.x, e.pos.z]);
   assert.equal(nextWreck.alive, true);
-  sim.dispose();
+  wreck = nextWreck;
+  sim.step(DT);
+  assert.equal(sim.helpers.player(), nextPilot);
+  assert.equal(nextPilot.flags.defeated, true);
+  assert.equal(nextWreck.prevPos.x, saved[1][0]);
+  assert.ok(nextWreck.pos.x > nextWreck.prevPos.x);
+  let failure;
+  sim.bus.on('player:recoveryFailed', event => { failure = event.reason; });
+  sim.bus.emit('player:recoveryRequested', { source: 'after_action' });
+  assert.equal(nextPilot.alive, true, failure);
+  assert.equal(nextPilot.flags.defeated, undefined);
+  assert.ok(sim.state.entityIndex.movables.includes(nextPilot));
+  assert.ok(sim.state.entityIndex.physicsBodies.includes(nextPilot));
+  nextWreck.alive = false;
+  sim.step(DT);
+  assert.equal(sim.state.entities.has(nextWreck.id), false);
+  assert.equal(sim.helpers.player(), nextPilot);
 });

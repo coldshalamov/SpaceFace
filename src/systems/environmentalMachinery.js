@@ -1,4 +1,5 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityFieldDescriptor } from '../core/entity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { consumePlayerOrchardFeedReceipt, readPlayerOrchardFeed } from './planetRuntime.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
@@ -222,8 +223,8 @@ function acknowledgeRepairOrder(ledger) {
 // unrelated worker state stays under its existing owner.
 function orchardCells(object,keys){
  if(!object)return null;const cells=[];
- for(const key of keys){const d=Object.getOwnPropertyDescriptor(object,key);if(!d || !('value' in d))return null;cells.push([key,d]);}
- return {values:Object.fromEntries(cells.map(([key,d])=>[key,d.value])),current:()=>cells.every(([key,d])=>{const n=Object.getOwnPropertyDescriptor(object,key);return n && 'value' in n && n.value===d.value && n.writable===d.writable && n.configurable===d.configurable && n.enumerable===d.enumerable;})};
+ for(const key of keys){const d=entityFieldDescriptor(object,key);if(!d || !('value' in d))return null;cells.push([key,d]);}
+ return {values:Object.fromEntries(cells.map(([key,d])=>[key,d.value])),current:()=>cells.every(([key,d])=>{const n=entityFieldDescriptor(object,key);return n && 'value' in n && n.value===d.value && n.writable===d.writable && n.configurable===d.configurable && n.enumerable===d.enumerable;})};
 }
 function orchardTree(value,seen=new Set()){
  if(value===null || ['number','string','boolean','undefined'].includes(typeof value))return ()=>true;

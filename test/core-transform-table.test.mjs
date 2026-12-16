@@ -211,3 +211,31 @@ test('pose writes list their row until the next boundary; velocity and retired w
     assert.notEqual(t.poseStamp[slot], t.poseEpoch, 'a retired vector lists nothing');
   }
 });
+
+test('death belongs to one bound generation and world, even across a native reset', () => {
+  const js = new TransformTable({ capacity: 1 });
+  const spawn = t => {
+    const e = makeEntity({ type: 'wreck' }, t);
+    bindEntityTransform(t, e, 7);
+    return e;
+  };
+  const first = spawn(table), other = spawn(js);
+  for (const key of ['alive', 'pos', 'prevPos', 'vel']) {
+    assert.ok(Object.keys(first).includes(key));
+  }
+  first.alive = false;
+  assert.equal(table.deaths.has(first), true);
+  assert.equal(js.deaths.size, 0);
+  assert.equal(JSON.parse(JSON.stringify(first)).alive, false);
+  resetEntityTransforms({ transforms: table });
+  const next = spawn(table);
+  first.alive = true;
+  first.alive = false;
+  assert.equal(table.deaths.size, 0);
+  assert.equal(next.alive, true);
+  other.alive = false;
+  assert.equal(js.deaths.has(other), true);
+  releaseEntityTransform(js, other);
+  assert.equal(js.deaths.size, 0);
+  releaseEntityTransform(table, next);
+});

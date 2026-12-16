@@ -3,7 +3,8 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
-import { ColumnVec3 } from '../src/core/transformTable.js';
+import { ColumnVec3, TransformTable } from '../src/core/transformTable.js';
+import { createGameState } from '../src/core/gameState.js';
 
 test('lifetimeSweep does not recycle or drop the current player wreck', () => {
   const sim = createSimulation({ seed: 3, systems: [] });
@@ -60,7 +61,6 @@ test('a write to a resting body is published in the step that made it, however i
   let write = null;
   const { sim, published } = publishingSim(() => { write?.(); write = null; });
   const bodies = [0, 1, 2, 3].map((i) => sim.spawn({ type: 'ship', pos: { x: 100 * i, z: 0 } }));
-  sim.spawn({ type: 'pickup', pos: { x: -400, z: -400 }, ttl: 100 }); // a live clock keeps the sweep walking
   const [component, method, replaced, still] = bodies;
   for (let i = 0; i < 3; i++) sim.step(SIM_DT);
   published.length = 0;
@@ -73,6 +73,69 @@ test('a write to a resting body is published in the step that made it, however i
   for (const body of [component, method, replaced]) assert.ok(published.includes(body.id), `body ${body.id}`);
   assert.equal(published.includes(still.id), false);
   sim.dispose();
+});
+
+test('direct deaths use the current swap-pop positions without polling the bound population', t => {
+  const sim = createSimulation({ seed: 13, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const core = sim.registry.get('core');
+  const front = sim.spawn({ type: 'station' });
+  const still = sim.spawn({ type: 'station' });
+  const aft = sim.spawn({ type: 'ship', factionId: 'pirates' });
+  const last = sim.spawn({ type: 'station', id: 5000 });
+  const life = Object.getOwnPropertyDescriptor(still, 'alive');
+  let reads = 0;
+  Object.defineProperty(still, 'alive', { ...life, get() { reads++; return life.get.call(this); } });
+  core.lifetimeSweep(SIM_DT, state);
+  assert.equal(reads, 0, 'quiet sweep does not read unrelated station lives');
+  last.alive = false;
+  aft.alive = false;
+  aft.alive = false;
+  assert.equal(state.transforms.deaths.size, 2, 'writes coalesce before the sweep');
+  sim.helpers.removeEntity(front.id, { immediate: true });
+  const replacement = sim.spawn({ type: 'ship' });
+  assert.equal(replacement.id, front.id);
+  front.alive = true;
+  front.alive = false;
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ entity }) => {
+    events.push(entity.id);
+    if (entity === aft) replacement.alive = false;
+  });
+  core.lifetimeSweep(SIM_DT, state);
+  assert.deepEqual(events, [front.id, aft.id, last.id]);
+  assert.equal(state.entities.get(replacement.id), replacement, 'the flush wrote after the boundary');
+  assert.equal(reads, 0, 'a populated death list does not scan unrelated lives either');
+  core.lifetimeSweep(SIM_DT, state);
+  assert.deepEqual(events, [front.id, aft.id, last.id, replacement.id]);
+  assert.deepEqual(state.entityList, [still]);
+  assert.equal(state.transforms.deaths.size, 0);
+});
+
+test('bound expiry, table overflow and plain gunfire retire together while a revived hull stays', t => {
+  const state = createGameState(7, new TransformTable({ capacity: 2 }));
+  const sim = createSimulation({ state, systems: [] });
+  t.after(() => sim.dispose());
+  const hull = sim.spawn({ type: 'ship' });
+  const timed = sim.spawn({ type: 'pickup', ttl: SIM_DT });
+  const plain = sim.spawn({ type: 'station' });
+  const bolt = sim.helpers.spawnGunBolt({ pos: {}, vel: {}, ttl: 1, radius: 1, data: { kind: 'bullet' } });
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ id }) => events.push(id));
+  hull.alive = false;
+  hull.alive = true;
+  for (const e of [plain, bolt]) {
+    assert.equal(Object.getOwnPropertyDescriptor(e, 'alive').value, true);
+    e.alive = false;
+  }
+  sim.step(SIM_DT);
+  assert.deepEqual(events, [bolt.id, plain.id, timed.id]);
+  assert.deepEqual(state.entityList, [hull]);
+  assert.equal(state.entityIndex.unbound.size, 0);
+  hull.alive = false;
+  sim.step(SIM_DT);
+  assert.equal(state.entities.size, 0);
 });
 
 test('Core retires the whole row of a body that replaced its vectors', () => {

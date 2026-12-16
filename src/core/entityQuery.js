@@ -361,6 +361,15 @@ export function noteEntityListSwapPop(list, removed, i) {
   }
 }
 
+/** A pending removal may have moved since the write. Validate the occupant
+ * before using the cached position, just as the ordered gather does. */
+export function entityListPosition(list, entity) {
+  const i = columnGet(listColumn(list), entity.id) - 1;
+  if (i >= 0 && list[i] === entity) return i;
+  // Foreign insertions and splices bypass the normal push and swap-pop hooks.
+  return list.indexOf(entity);
+}
+
 function rebuildListPositions(list) {
   const c = listColumn(list);
   for (let i = 0; i < list.length; i++) {

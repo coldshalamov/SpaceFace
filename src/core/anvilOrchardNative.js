@@ -1,4 +1,5 @@
 import {prepareEntityPhysicsIndexPublication} from './coreSystem.js';
+import { entityFieldDescriptor } from './entity.js';
 // Exact-source native collars. Construction may pose newly allocated colliders; reads and
 // snapshot validation never repair live geometry. Motor authority requires explicit owned state.
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase, orchardLotId } from '../data/anvilOrchard.js';
@@ -77,7 +78,7 @@ function inertTree(value, seen = new Set()) {
 // Rejecting those views made every table-backed Orchard frame fail closed at construction.
 function ownData(value, keys) {
   return !!value && keys.every(key => {
-    const d = Object.getOwnPropertyDescriptor(value, key);
+    const d = entityFieldDescriptor(value, key);
     return !!d && ('value' in d || (value instanceof ColumnVec3 && typeof d.get === 'function' && typeof d.set === 'function'));
   });
 }
@@ -421,7 +422,7 @@ export function captureOrchardRestoreInputs(context,state,entities,facade,capabi
    if(!data || !ownData(data,['orchardId','orchardKind']) || data.orchardId!=='anvil_storm_orchard' || !['frame','pod'].includes(data.orchardKind))continue;
    const keys=['id','occupantGeneration','alive','type','hull','collides','radius','physicsBody','data','pos','vel','rot','angVel'];
    if(!ownData(entity,keys) || !inertTree(data) || !inertTree(entity.physicsBody) || !ownData(entity.pos,['x','z']) || !ownData(entity.vel,['x','z']))throw Error('orchard_restore_entity');
-   const cells=keys.map(key=>[key,Object.getOwnPropertyDescriptor(entity,key)]),spec=entity.physicsBody;
+   const cells=keys.map(key=>[key,entityFieldDescriptor(entity,key)]),spec=entity.physicsBody;
    const flight=retainOptionalInertField(entity,'flightModel');if(!flight)throw Error('orchard_restore_normalization_accessor');
    const projection=Object.create(Object.getPrototypeOf(entity),Object.getOwnPropertyDescriptors(entity));
    const resolved=resolvePhysicsBodySpec(projection);
@@ -436,7 +437,7 @@ function restoreInputsCurrent(plan,mapping=null,published=false,checkCensus=true
  const captured=coldInputPlans.get(plan);if(!captured || captured.invalid)return false;
  let valid=false;try{valid=captured.current() && (!checkCensus || captured.censusCurrent()) && captured.rows.every(r=>{
   const projected=mapping?.get(r.entity),spec=published && projected?projected.spec:r.spec,data=published && projected?projected.data:r.data;
-  return optionalInertFieldUnchanged(r.entity,'flightModel',r.flight) && r.cells.every(([key,d])=>{const now=Object.getOwnPropertyDescriptor(r.entity,key),value=key==='physicsBody'?spec:key==='data'?data:d.value;return now && 'value' in now && now.value===value && now.writable===d.writable && now.configurable===d.configurable && now.enumerable===d.enumerable;})
+  return optionalInertFieldUnchanged(r.entity,'flightModel',r.flight) && r.cells.every(([key,d])=>{const now=entityFieldDescriptor(r.entity,key),value=key==='physicsBody'?spec:key==='data'?data:d.value;return now && 'value' in now && now.value===value && now.writable===d.writable && now.configurable===d.configurable && now.enumerable===d.enumerable;})
    && Map.prototype.get.call(captured.map,r.id)===r.entity && inertTreeUnchanged(spec,published && projected?projected.specTree:r.specTree) && inertTreeUnchanged(data,published && projected?projected.dataTree:r.dataTree)
    && ownData(r.entity.pos,['x','z']) && ownData(r.entity.vel,['x','z']) && r.entity.pos.x===r.pos.x && r.entity.pos.z===r.pos.z && r.entity.vel.x===r.vel.x && r.entity.vel.z===r.vel.z;
  });}catch(_){valid=false;}if(!valid)captured.invalid=true;return valid;

@@ -309,6 +309,56 @@ const OCCUPANT_SLOT = Object.freeze({
   value: null, writable: true, configurable: true, enumerable: false,
 });
 
+// Only the write needs the world. The shared getter is a single field read,
+// with no map lookup, slot check or per-entity closure. Keep the
+// three vector references as ordinary data fields.
+const ALIVE = Symbol('alive');
+const DEATHS = Symbol('deaths');
+const BOUND_ALIVE = Object.freeze({
+  enumerable: true, configurable: true,
+  get() { return this[ALIVE]; },
+  set(value) {
+    const was = this[ALIVE];
+    if (was === value) return;
+    this[ALIVE] = value;
+    const deaths = this[DEATHS];
+    if (!deaths) return;
+    if (value) deaths.delete(this);
+    else deaths.add(this);
+  },
+});
+
+export function bindEntityLife(entity, deaths, alive) {
+  Object.defineProperty(entity, ALIVE, { value: alive, writable: true });
+  Object.defineProperty(entity, DEATHS, { value: deaths, writable: true });
+  Object.defineProperty(entity, 'alive', BOUND_ALIVE);
+  if (!alive) deaths.add(entity);
+}
+
+export function retireEntityLife(entity) {
+  entity[DEATHS].delete(entity);
+  entity[DEATHS] = null;
+}
+
+// Staged publication and native custody snapshot only own data. Unwrap our
+// exact accessor pair via its non-configurable backing field, never by
+// dispatching a supplied getter. A plain field has a boolean writable flag,
+// so replacing the pair with a data property also invalidates the snapshot.
+export function entityFieldDescriptor(object, key) {
+  const d = Object.getOwnPropertyDescriptor(object, key);
+  if (key === 'alive' && d?.get === BOUND_ALIVE.get && d.set === BOUND_ALIVE.set) {
+    const backing = Object.getOwnPropertyDescriptor(object, ALIVE);
+    if (backing && 'value' in backing) {
+      return { value: backing.value, enumerable: d.enumerable, configurable: d.configurable };
+    }
+  }
+  return d;
+}
+
+export function hasBoundLife(entity) {
+  return !!entity[DEATHS];
+}
+
 function stableEntityFields(spec) {
   return {
     id: 0, type: 'fx', alive: true, factionId: null,
@@ -374,7 +424,7 @@ function heapNum(value) {
  */
 function nullFactionFields(entity) {
   return {
-    id: heapNum(entity.id), type: entity.type, alive: entity.alive, factionId: entity.factionId ?? null,
+    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId ?? null,
     pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
     rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
     bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
@@ -418,7 +468,7 @@ function nullFactionFields(entity) {
 // normalizes the player to dictionary mode. This literal is only the player's.
 function playerFields(entity) {
   return {
-    id: heapNum(entity.id), type: entity.type, alive: entity.alive, factionId: entity.factionId,
+    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId,
     pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
     rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
     bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
@@ -460,7 +510,7 @@ function playerFields(entity) {
 
 function stringFactionFields(entity) {
   return {
-    id: heapNum(entity.id), type: entity.type, alive: entity.alive, factionId: entity.factionId,
+    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId,
     pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
     rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
     bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
@@ -500,13 +550,13 @@ function stringFactionFields(entity) {
   };
 }
 
-export function sealFastEntity(entity) {
+export function sealFastEntity(entity, table = null, slot = -1) {
   if (!entity || typeof entity !== 'object') return entity;
   const sealed = (entity.isPlayer === true
     ? playerFields
     : (typeof entity.factionId === 'string' ? stringFactionFields : nullFactionFields))(entity);
   for (const key of Object.keys(entity)) {
-    if (!Object.prototype.hasOwnProperty.call(sealed, key)) sealed[key] = entity[key];
+    if (key !== 'alive' && !Object.prototype.hasOwnProperty.call(sealed, key)) sealed[key] = entity[key];
   }
   Object.setPrototypeOf(sealed, ENTITY_PROTO);
   Object.defineProperty(sealed, 'hp', HP_ACCESSOR);
@@ -515,6 +565,10 @@ export function sealFastEntity(entity) {
   sealed.activity = entity.activity ?? null;
   Object.defineProperty(sealed, 'occupantGeneration', OCCUPANT_SLOT);
   sealed.occupantGeneration = heapNum(entity.occupantGeneration ?? null);
+  // Install alive once. Converting an existing own data property to an
+  // accessor here would push every field on the live body into dictionary mode.
+  if (table && slot >= 0) table.bind(sealed, slot, entity.id, entity.alive);
+  else sealed.alive = entity.alive;
   return sealed;
 }
 

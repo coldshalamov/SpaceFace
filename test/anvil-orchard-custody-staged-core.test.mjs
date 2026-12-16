@@ -122,3 +122,24 @@ test('a staged body owns its transform row through abort and through retire afte
   const next=sim.spawn(spec());held.x=900;assert.deepEqual([next.pos.x,next.pos.z],[7,9]);
  }finally{sim.dispose();}
 });
+
+test('only the engine alive pair passes staging and a committed pod reports direct death', t => {
+ const sim=createSimulation();
+ t.after(()=>sim.dispose());
+ for (const field of ['alive','pos','prevPos','vel']) {
+  const stage=sim.helpers.stageEntitySpawn(spec());
+  let calls=0;
+  const original=Object.getOwnPropertyDescriptor(stage.entity,field);
+  Object.defineProperty(stage.entity,field,{configurable:true,enumerable:true,
+   get(){calls++;return true;},set:original.set});
+  assert.equal(stage.commit({preflight(){assert.fail('foreign accessor reached native preparation');},
+    commit(){assert.fail();},abort(){}}),false);
+  assert.equal(calls,0,field);
+ }
+ const stage=sim.helpers.stageEntitySpawn(spec());
+ assert.equal(stage.commit(accepted()),true);
+ stage.entity.alive=false;
+ sim.step();
+ assert.equal(sim.state.entities.has(stage.entity.id),false);
+ assert.equal(sim.state.transforms.count,0);
+});
