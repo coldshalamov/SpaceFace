@@ -14,7 +14,7 @@ import { isThrownMassTag } from '../combat/killCausality.js';
 // RC-FELT: the ONE data import this layer carries — the shared weapon-family classifier —
 // so accepted damage pulses read the same family vocabulary as the VFX they accompany.
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
-import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/inputCapture.js';
+import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/gamepadFrame.js';
 
 // Gamepad reducer (goal P1-12).
 //
