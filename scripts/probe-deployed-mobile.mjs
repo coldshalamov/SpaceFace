@@ -249,7 +249,11 @@ async function waitForPublicSave(page, { slot, afterAt, timeoutMs = 90000 } = {}
           }
         } catch (_) { /* keep waiting for the complete envelope */ }
       }
-      return null;
+      // Hosted saves live in the browser database, so take the receipt a player sees: the save
+      // screen's row for this slot (ids read "<campaign>:<slot>" once filed) is no longer empty.
+      const filed = [...(globalThis.document?.querySelectorAll('[data-screen="saveLoad"] .sf-slot') || [])]
+        .some(row => String(row.dataset.id).split(':').at(-1) === String(slot) && !row.classList.contains('empty'));
+      return filed ? { saved: { source: 'save-screen', slot } } : null;
     }, { slot, startedAt: afterAt }), 5000);
     if (result?.saved) return result.saved;
     if (result?.failed) {
@@ -915,6 +919,11 @@ try {
     if (!emptySlot) throw new Error('No empty Save slot without a stored envelope was available');
     report.saveSlot = saveSlot;
     await tapControl(emptySlot);
+    report.saveSelection = await boundedBrowserRead(() => page.evaluate(() => ({
+      selected: document.querySelector('[data-screen="saveLoad"] .sf-slot[aria-selected="true"]')?.dataset.id || null,
+      verbs: [...document.querySelectorAll('[data-screen="saveLoad"] button[data-action]')].map(b => b.dataset.action),
+    })));
+    await page.screenshot({ path: join(out, '07a-save-selected.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '07a-save-selected.png', at: new Date().toISOString(), error: String(error?.message || error) }));
     const saveAt = await boundedBrowserRead(() => page.evaluate(() => performance.now()));
     actorStage = 'continue-save-write';
     await tapControl('[data-screen="saveLoad"] button[data-action="save"]');
