@@ -994,11 +994,17 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
   assert.match(bloom, /preparePresentedDraw\(renderer, geometry, material\)/);
   assert.match(bloom, /const orientationHold = orientationDetachedHoldActive\(renderer\)/);
   assert.match(bloom, /orientationHoldHidesDrawable\(renderer, object\)/);
-  assert.match(rendererSrc, /this\._drawBufferAspectClass = aspectClassFromSize\(_drawSize\)/);
+  assert.match(rendererSrc, /aspectClass\(this\._displayExtent\.viewport\) === aspectClass\(viewport\)/,
+    'rotation is judged against the size the canvas is actually showing');
   assert.match(
     rendererSrc,
-    /_applySize\(\) \{[\s\S]*?noteOrientationDetachedHold\(this\.renderer, resources\);[\s\S]*?const drawSize = applyRendererSize\(this\.renderer, this\.state\)/,
-    'the aspect hold arms before setSize, so the first phone rotation is not treated as the initial size',
+    /_applySize\(forDraw = false\) \{[\s\S]*?!this\._orientationReady\(extent\.viewport\)[\s\S]*?bindDisplay\(this\.renderer, extent\)/,
+    'no canvas resize happens until the orientation hold is satisfied',
+  );
+  assert.match(
+    rendererSrc,
+    /_orientationReady\(viewport\) \{[\s\S]*?noteOrientationDetachedHold\(this\.renderer, resources\);/,
+    'the aspect hold arms inside the readiness gate, so the first phone rotation is not treated as the initial size',
   );
 });
 

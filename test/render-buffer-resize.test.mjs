@@ -8,6 +8,7 @@ import {
 } from '../src/render/packageCpuDetach.js';
 import { prepareStartupGeometryResidency } from '../src/render/residencyManager.js';
 import { createCrowdRange } from '../src/render/instanceLayer/instanceLayer.js';
+import { render } from '../src/render/renderer.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 
 // Run the game's upload, version and disposal paths. Only the GL driver is fake.
@@ -83,6 +84,44 @@ function fixture(t) {
     draw: () => main.project(mesh),
   };
 }
+
+test('a failing opening rehearsal restores the display and nested target before normal submission', () => {
+  const tile = new THREE.WebGLRenderTarget(32, 32);
+  const world = new THREE.WebGLRenderTarget(1280, 720);
+  const viewport = new THREE.Vector4(0, 0, 1536, 864), scissor = viewport.clone();
+  let current = tile, face = 3, mip = 1, clipped = false;
+  const renderer = {
+    autoClear: false, info: { programs: [] },
+    getRenderTarget: () => current, getActiveCubeFace: () => face, getActiveMipmapLevel: () => mip,
+    setRenderTarget(target, cube = 0, level = 0) { current = target; face = cube; mip = level; },
+    getViewport: out => out.copy(viewport), setViewport: value => viewport.copy(value),
+    getScissor: out => out.copy(scissor), setScissor: value => scissor.copy(value),
+    getScissorTest: () => clipped, setScissorTest(value) { clipped = value; },
+    render() {
+      assert.equal(current, world);
+      viewport.set(0, 0, 1, 1);
+      scissor.copy(viewport);
+      clipped = true;
+      throw new Error('interrupted rehearsal');
+    },
+  };
+  const owner = Object.assign(Object.create(render), {
+    renderer, scene: new THREE.Scene(), cam: { obj: new THREE.PerspectiveCamera() },
+    state: { mode: 'flight', render: {} }, _renderGraph: { sceneTarget: world },
+    _dynamicBuffers: { arm: () => null },
+    _renderPostRoute() {
+      assert.equal(this.state.render.openingFirstDrawShadowSweep.reason, 'error:interrupted rehearsal');
+      assert.equal(renderer.autoClear, false);
+      assert.equal(current, tile);
+      assert.deepEqual([face, mip], [3, 1]);
+      assert.deepEqual(viewport.toArray(), [0, 0, 1536, 864]);
+      assert.deepEqual(scissor.toArray(), viewport.toArray());
+      assert.equal(clipped, false);
+      return false;
+    },
+  });
+  assert.equal(owner.drawPreparedFrame(), false);
+});
 
 test('a package refilled after an empty upload rebuilds the GPU buffer before flight', async t => {
   const { geometry, upload, refill, draw } = fixture(t);

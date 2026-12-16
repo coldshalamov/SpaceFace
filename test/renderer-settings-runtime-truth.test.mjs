@@ -34,7 +34,7 @@ const GAME_STATE_PATH = join(ROOT, 'src', 'core', 'gameState.js');
 const rendererSource = readFileSync(RENDERER_PATH, 'utf8');
 const gameStateSource = readFileSync(GAME_STATE_PATH, 'utf8');
 
-// ── Expected draw-buffer / pixel-ratio formula (mirrors applyRendererSize) ──
+// ── Expected draw-buffer / pixel-ratio formula (mirrors worldRasterPlan) ──
 
 function finiteInRange(value, min, max, fallback) {
   const n = Number(value);
@@ -42,7 +42,7 @@ function finiteInRange(value, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
-/** Same product as renderer.js applyRendererSize → setPixelRatio. dynResScale is ignored (content sub-rect). */
+/** Same ratio the raster plan hands setDrawingBufferSize. dynResScale is ignored (content sub-rect). */
 function expectedPixelRatio(video, {
   devicePixelRatio = 1,
   dynResScale = 1,
@@ -262,7 +262,7 @@ test('default video defaults carry the live buffer policy keys', () => {
   assert.equal(state.settings.video.shadows, false, 'default shadows is off (opt-in sun depth pass)');
 });
 
-test('applyRendererSize formula: boot defaults vs max vs restore (devicePR=2)', () => {
+test('display ratio formula: boot defaults vs max vs restore (devicePR=2)', () => {
   const dpr = 2;
   const boot = expectedDrawBuffer(SCALED_VIDEO, { devicePixelRatio: dpr });
   // min(2, cap=2) * 0.85 * 1 = 1.7
@@ -280,7 +280,7 @@ test('applyRendererSize formula: boot defaults vs max vs restore (devicePR=2)', 
   assert.deepEqual(restored, boot, 'current→max→current must restore boot draw buffer');
 });
 
-test('applyRendererSize formula: dynResScale does not shrink the drawing buffer', () => {
+test('display ratio formula: dynResScale does not shrink the drawing buffer', () => {
   const video = { ...SCALED_VIDEO };
   const full = expectedPixelRatio(video, { devicePixelRatio: 2, dynResScale: 1 });
   const half = expectedPixelRatio(video, { devicePixelRatio: 2, dynResScale: 0.5 });
@@ -307,34 +307,28 @@ test('render graph keeps a native presentation buffer and applies configured sca
 
 // ── 2. Static: draw-buffer / pixel-ratio reconcile path exists ──────────────
 
-test('static: applyRendererSize uses one resolution-owned scale and is used at boot + resize', () => {
-  const body = extractFunctionBody(rendererSource, 'applyRendererSize');
-  // The drawing buffer is the display: displayPixelRatio (worldResolution.js) maps devicePixelRatio and
-  // pixelRatioCap to one ratio, and applyRendererSize multiplies only the clamped renderScaleOverride
-  // onto it. The Render resolution never sizes the buffer; worldContentScale sizes the scene raster
-  // inside it, and bloom's CAS pass reconstructs that raster to the buffer.
-  assert.match(body, /displayPixelRatio\(\s*window\.devicePixelRatio\s*,\s*state\.settings\?\.video\?\.pixelRatioCap\s*\)/,
-    'applyRendererSize derives the ratio from the display policy');
-  assert.match(body, /worldContentScale\(/, 'applyRendererSize publishes the world raster scale');
-  assert.match(body, /renderScaleOverride/,
+test('static: one resolution-owned scale sizes the drawing buffer at boot and on resize', () => {
+  // The drawing buffer is the display: worldRasterPlan maps devicePixelRatio and pixelRatioCap to one
+  // ratio and multiplies only the clamped renderScaleOverride onto it. The Render resolution never
+  // sizes the buffer; the plan's content scale sizes the scene raster inside it.
+  const frameViewSource = readFileSync(join(ROOT, 'src', 'render', 'frameView.js'), 'utf8');
+  const extent = extractFunctionBody(frameViewSource, 'frameExtent');
+  assert.match(extent, /worldRasterPlan\(\s*width\s*,\s*height\s*,\s*dpr\s*,\s*cap\s*,\s*resolution\s*,\s*ratioScale\s*\)/,
+    'the raster plan is the one size policy');
+  assert.match(extent, /renderScaleOverride/,
     'the only multiplier on the policy ratio is the clamped renderScaleOverride');
-  assert.match(body, /setDrawingBufferSize\(\s*width\s*,\s*height\s*,\s*pixelRatio\s*\)/,
+  const bind = extractFunctionBody(rendererSource, 'bindDisplay');
+  assert.match(bind, /setDrawingBufferSize\(\s*width\s*,\s*height\s*,\s*extent\.ratio\s*\)/,
     'one Three.js write covers dimensions and DPR (reapplied unchanged attributes clear the buffer)');
-  assert.doesNotMatch(body, /renderer\.setPixelRatio/, 'no separate setPixelRatio write — it is the one setDrawingBufferSize call');
-  assert.match(body, /getDrawingBufferSize/, 'applyRendererSize returns drawing buffer size');
+  assert.doesNotMatch(bind, /renderer\.setPixelRatio/, 'no separate setPixelRatio write');
+  assert.match(rendererSource, /render\.worldContentScale = extent\.scale/, 'the world raster scale is published');
   assert.doesNotMatch(rendererSource, /createAdaptiveResolution|createGpuBudgetResolution|createSmoothDrsGovernor/,
     'owner rule 2026-11-29: no runtime resolution governor');
 
-  assert.match(
-    rendererSource,
-    /const drawSize = applyRendererSize\(\s*renderer\s*,\s*state\s*\)/,
-    'boot init must size the renderer from live settings.video',
-  );
-  assert.match(
-    rendererSource,
-    /applyRendererSize\(\s*this\.renderer\s*,\s*this\.state\s*\)/,
-    'the resize path must re-run applyRendererSize from current state',
-  );
+  assert.match(rendererSource, /const initial = frameExtent\(window, state\)/,
+    'boot init must size the renderer from live settings.video');
+  assert.match(rendererSource, /const extent = frameExtent\(globalThis\.window, this\.state, previous\)/,
+    'the resize path must re-plan the raster from current state');
 });
 
 test('static: settings:changed re-applies size for resolution / renderGraph / pixelRatioCap / section-wide', () => {

@@ -1,4 +1,31 @@
 import { representativeActorForId } from './representativeCombatActors.js';
+import { worldRasterPlan } from '../core/videoSettingsDefaults.js';
+
+// CSS coordinates belong to the camera, HUD and pointer. The display buffer and
+// scene target are integer rasters, so dividing them back by DPR loses pixels.
+// Reuse the plan (and the CSS object) until a size input actually changes.
+export function frameExtent(view, state, previous = null) {
+  const width = view?.innerWidth, height = view?.innerHeight;
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return null;
+  const dpr = view.devicePixelRatio || 1;
+  const video = state?.settings?.video;
+  const cap = video?.pixelRatioCap, resolution = video?.resolution;
+  const override = state?.render?.renderScaleOverride;
+  const ratioScale = Number.isFinite(override) ? Math.max(0.5, Math.min(2, override)) : 1;
+  const dynamic = state?.render?.dynResScale;
+  const dynScale = Number.isFinite(dynamic) ? Math.max(0.2, Math.min(1, dynamic)) : 1;
+  const sameCss = previous?.viewport.width === width && previous.viewport.height === height;
+  if (sameCss && previous.dpr === dpr && previous.cap === cap && previous.resolution === resolution
+      && previous.ratioScale === ratioScale && previous.dynScale === dynScale) return previous;
+
+  const plan = worldRasterPlan(width, height, dpr, cap, resolution, ratioScale);
+  const renderScale = Math.max(0.2, plan.scale * dynScale);
+  return {
+    viewport: sameCss ? previous.viewport : { width, height },
+    dpr, cap, resolution, ratioScale, dynScale, renderScale,
+    ratio: plan.ratio, bufferWidth: plan.bufferWidth, bufferHeight: plan.bufferHeight, scale: plan.scale,
+  };
+}
 
 // FrameView: the one small read API over the frame record (presentedFrameRecord.js) for render
 // consumers that need "where is this body drawn this frame" and nothing else. The circle, and later

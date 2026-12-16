@@ -372,12 +372,12 @@ function edgeLeadScale(lateral, approach, slope, zoom, radius, turnRoom) {
 }
 
 /** Shorten the already sprung chase offset along its own ray. */
-export function hudSafeLeadScale(dx, dz, radius, zoom, fov, aspect, tiltRad, cssHeight) {
-  if (!(cssHeight > 0) || (!dx && !dz)) return 1;
+export function hudSafeLeadScale(dx, dz, radius, zoom, fov, tiltRad, viewport) {
+  if (!viewport || (!dx && !dz)) return 1;
   const rect = frameInsetNdcRect(hudRect);
   const halfY = Math.tan(fov * Math.PI / 360);
-  const halfX = halfY * aspect;
-  const pixel = 2 * halfY / cssHeight;
+  const pixel = 2 * halfY / viewport.height;
+  const halfX = pixel * viewport.width * 0.5;
   const pad = HUD_CLEARANCE_PX * pixel;
   // Chase mirrors world X. Forward (+Z) lead brings the ship closer and lower.
   const approach = dz * Math.cos(tiltRad);

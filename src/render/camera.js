@@ -433,6 +433,15 @@ export function applyMasslineReleaseCameraCue(cameraController, state, payload =
   return receipt;
 }
 
+// Rendered frames pass their exact CSS rectangle. Standalone camera owners
+// (including the headless projector) can also supply a window-like viewport.
+function cameraViewport(source) {
+  const width = source?.innerWidth ?? source?.width;
+  const height = source?.innerHeight ?? source?.height;
+  if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) return null;
+  return source.width === width && source.height === height ? source : { width, height };
+}
+
 export function createChaseCamera(state, viewport = globalThis.window, projectionCamera = null, eventBus = null) {
   const trailerStaging = createTrailerStaging(state, eventBus);
   const foundryOpening = createFoundryOpeningCamera();
@@ -441,8 +450,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Far plane is deep (14k) so distant planets + far star layers render; fog still fades mid-distance.
   // The desktop host may create a run while the surface is minimized.
   // Never put a singular projection into the shared camera, even at startup.
-  const hasViewport = () => viewport.innerWidth > 0 && viewport.innerHeight > 0;
-  const initialAspect = hasViewport() ? viewport.innerWidth / viewport.innerHeight
+  let frameViewport = cameraViewport(viewport);
+  const initialAspect = frameViewport ? frameViewport.width / frameViewport.height
     : (projectionCamera?.aspect > 0 && Number.isFinite(projectionCamera.aspect) ? projectionCamera.aspect : 1);
   const cam = projectionCamera || new THREE.PerspectiveCamera(state.settings.video.fov || 50, initialAspect, 1, 14000);
   if (projectionCamera) {
@@ -461,7 +470,6 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
   c.options = normalizeCameraFramingOptions(c.options || c.framingOptions);
   const tiltRad = (c.tilt || 60) * Math.PI / 180;
-  let cssHeight = hasViewport() ? viewport.innerHeight : 1;
   const offset = new THREE.Vector3();
   const computeOffset = (D) => {
     const distance = finiteOr(D, DEFAULT_ZOOM);
@@ -1457,7 +1465,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // Lead is authored at baseZoom. Don't spend an automatic zoom-out on
           // extra lead (that can reverse a settling offset), but honour any closer view.
           const leadZoom = Math.min(baseZoom, _dynamicZoom);
-          const scale = hudSafeLeadScale(dx, dz, hullRadius, leadZoom, cam.fov, cam.aspect, tiltRad, cssHeight);
+          const scale = hudSafeLeadScale(dx, dz, hullRadius, leadZoom, cam.fov, tiltRad, frameViewport);
           if (scale < 1) {
             c.focus.x = _playerLocalScratch.x + dx * scale;
             c.focus.z = _playerLocalScratch.z + dz * scale;
@@ -1545,10 +1553,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       // eased blend so a mid-transition frame still reads as the pose it is.
       stampDisplayedPose(stern ? 'racing' : 'overhead', _racingBlend.mix);
     },
-    onResize() {
-      if (!hasViewport()) return;
-      cssHeight = viewport.innerHeight;
-      cam.aspect = viewport.innerWidth / cssHeight;
+    get viewport() { return frameViewport; },
+    onResize(source = viewport) {
+      const next = cameraViewport(source);
+      if (!next) return;
+      frameViewport = next;
+      const aspect = next.width / next.height;
+      if (cam.aspect === aspect) return;
+      cam.aspect = aspect;
       cam.updateProjectionMatrix();
     },
   };

@@ -2,6 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { render, runWebGlContextRestoreRebuild, disposeObjectNode, disposeRendererOwnedResources } from '../src/render/renderer.js';
+import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
+import { createChaseCamera } from '../src/render/camera.js';
+import { getFrameInsets, setFrameInsets } from '../src/core/frameInsets.js';
+import { createPointerRay } from '../src/core/pointerRay.js';
+import { createHudGeometry } from '../src/ui/hudGeometry.js';
+import { readWorldRasterSize } from '../src/render/worldRaster.js';
 import { createUnreadyDrawableGuard } from '../src/render/pipelineReadiness.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible } from '../src/render/focusPausePlate.js';
 import {
@@ -15,50 +22,279 @@ import {
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
 
+// Run the live post graph. The fake driver implements Three's two spaces.
+// Target rectangles are physical, display rectangles are logical x DPR.
 function harness() {
-  const sizes = [], postSizes = [];
-  let ratio = 1;
-  const canvas = { width: 390, height: 664, style: {}, picture: 'last complete world' };
+  const sizes = [], postSizes = [], draws = [];
+  let ratio = 1, width = 390, height = 664, target = null;
+  const rect = new THREE.Vector4(0, 0, width, height), scissor = rect.clone();
+  const canvas = { width, height, style: {}, picture: 'last complete world' };
   const renderer = {
-    domElement: canvas,
-    properties: new Map(),
-    info: { programs: [] },
-    renderBufferDirect() {},
+    isWebGLRenderer: true, capabilities: { isWebGL2: true }, autoClear: false,
+    domElement: canvas, properties: new Map(), info: { programs: [] },
+    renderBufferDirect() {}, clear() {},
+    getRenderTarget: () => target,
+    setRenderTarget(next) { target = next; },
+    getViewport: out => out.copy(rect),
+    getScissor: out => out.copy(scissor),
+    setViewport(x, y, w, h) { x?.isVector4 ? rect.copy(x) : rect.set(x, y, w, h); },
+    setScissor(x, y, w, h) { x?.isVector4 ? scissor.copy(x) : scissor.set(x, y, w, h); },
+    getScissorTest() { return this.scissorTest; },
+    setScissorTest(value) { this.scissorTest = value; },
     getPixelRatio: () => ratio,
-    setPixelRatio(value) { ratio = value; },
     getDrawingBufferSize(out) { return out.set(canvas.width, canvas.height); },
-    getSize(out) { return out.set(canvas.width / ratio, canvas.height / ratio); },
+    getSize(out) { return out.set(width, height); },
     setDrawingBufferSize(w, h, nextRatio) {
       ratio = nextRatio;
+      width = w; height = h;
       sizes.push([w, h]);
-      canvas.width = w * ratio;
-      canvas.height = h * ratio;
+      canvas.width = Math.floor(w * ratio);
+      canvas.height = Math.floor(h * ratio);
+      rect.set(0, 0, w, h);
       canvas.picture = 'cleared by buffer resize';
+    },
+    render(scene, camera) {
+      scene.onBeforeRender(this, scene, camera, target);
+      const pixels = r => r.clone().multiplyScalar(ratio).floor();
+      draws.push({
+        target, width: (target || canvas).width, height: (target || canvas).height,
+        viewport: target ? target.viewport.clone() : pixels(rect),
+        scissor: target ? target.scissor.clone() : pixels(scissor),
+        clipped: target ? target.scissorTest : this.scissorTest,
+        material: scene.children[0]?.material,
+      });
+      if (!target) canvas.picture = 'complete world';
     },
   };
   const owner = Object.assign(Object.create(render), {
-    renderer,
-    state: { mode: 'flight', settings: { video: {} }, render: {} },
-    _drawBufferAspectClass: 'port',
-    _rendererGeneration: 1,
-    _rendererResourcesDisposed: false,
-    _contextRecovery: { generation: 0 },
-    _authoredPreparationEpoch: 0,
-    cam: { onResize() {} },
-    _renderGraph: { setSize(w, h) { postSizes.push([w, h]); }, setOptions() {}, render() { return true; } },
+    renderer, scene: new THREE.Scene(),
+    state: { mode: 'menu', settings: { video: {} }, render: {} },
+    _rendererGeneration: 1, _rendererResourcesDisposed: false,
+    _contextRecovery: { generation: 0 }, _authoredPreparationEpoch: 0,
+    _dynamicBuffers: { arm: () => null },
+    cam: { obj: new THREE.OrthographicCamera(), onResize() {} },
   });
-  return { owner, renderer, canvas, sizes, postSizes };
+  const previous = globalThis.window;
+  try {
+    globalThis.window = { innerWidth: width, innerHeight: height, devicePixelRatio: 1 };
+    owner.onResize();
+    assert.equal(owner._ensureRenderGraph(), true);
+  } finally { globalThis.window = previous; }
+  const graph = owner._renderGraph;
+  const setSize = graph.setSize.bind(graph);
+  graph.setSize = (w, h, options) => { postSizes.push([w, h]); setSize(w, h, options); };
+  owner.state.mode = 'flight';
+  return { owner, renderer, canvas, sizes, postSizes, draws, graph };
 }
+
+function resizeAndDraw(owner) {
+  owner.onResize();
+  return owner.drawPreparedFrame();
+}
+
+function checkFullFrame({ owner, renderer, canvas, draws, graph }, hud, ray) {
+  const { width, height } = owner.state.render.viewport;
+  assert.deepEqual([width, height], [window.innerWidth, window.innerHeight]);
+  assert.equal(hud.viewport(), owner.state.render.viewport);
+  assert.equal(owner.cam.viewport, hud.viewport());
+  assert.equal(owner.cam.obj.aspect, width / height);
+  const buffer = [Math.floor(width * window.devicePixelRatio), Math.floor(height * window.devicePixelRatio)];
+  assert.deepEqual([canvas.width, canvas.height], buffer);
+  assert.deepEqual([graph.width, graph.height], buffer);
+  const raster = readWorldRasterSize(renderer, new THREE.Vector2());
+  assert.deepEqual(raster.toArray(), [graph.sceneTarget.width, graph.sceneTarget.height]);
+  assert.ok(draws.some(d => d.target === graph.sceneTarget));
+  assert.equal(draws.at(-1).target, null);
+  const scaled = raster.x < buffer[0] || raster.y < buffer[1];
+  assert.equal(draws.at(-1).material, scaled ? graph.casMaterial : graph.compositeMaterial);
+  for (const draw of draws) {
+    const full = [0, 0, draw.width, draw.height];
+    assert.deepEqual(draw.viewport.toArray(), full);
+    assert.deepEqual(draw.scissor.toArray(), full);
+    assert.equal(draw.clipped, false);
+  }
+  assert.equal(renderer.getRenderTarget(), null);
+  assert.equal(renderer.autoClear, false);
+  for (const x of [0, width]) for (const y of [0, height]) {
+    const hit = ray.screenToGround(x, y, width, height, owner.state, true);
+    const screen = owner.worldToScreen(hit);
+    assert.ok(Math.hypot(screen.x - x, screen.y - y) < 1e-6, 'pointer returns to its CSS corner');
+  }
+  draws.length = 0;
+}
+
+test('flight, paused resize, display-scale change and restore share one complete frame with the pointer and HUD', t => {
+  const previous = globalThis.window;
+  globalThis.window = { innerWidth: 1393, innerHeight: 817, devicePixelRatio: 1.25 };
+  const h = harness();
+  const { owner, sizes, postSizes, graph, canvas, renderer } = h;
+  const hud = createHudGeometry({ windowRef: window, defer: fn => fn() });
+  t.after(() => { hud.destroy(); resetWorldFrame(); globalThis.window = previous; });
+  const { state } = owner;
+  const ship = { id: 1, type: 'ship', alive: true, radius: 14, team: 0, isPlayer: true, maxSpeed: 153,
+    pos: { x: 50, z: 120 }, vel: { x: -120, z: 10 }, flags: { boosting: true }, data: {} };
+  Object.assign(state, {
+    run: { kind: 'adventure' }, player: {}, playerId: 1, entities: new Map([[1, ship]]),
+    input: {}, camera: { zoom: 144, tilt: 60 }, ui: { screenStack: [] }, tick: 0, simTime: 0,
+  });
+  owner.cam = state.render.cameraCtrl = createChaseCamera(state, owner.viewport);
+  owner.cam.snapToPlayer();
+  const ray = createPointerRay(owner.raycastToPlane.bind(owner));
+
+  // Keep the real split loop, camera pose, graph and submission. Skip the
+  // unrelated worker/scene population, lighting and instance upload work.
+  Object.assign(owner, {
+    _readPresentedPicture() {}, _bindPresentedRows() {}, _maintainPresentedWorld() {},
+    syncEntityViews() {}, _updateCameraOccluders() {}, _prepareInstanceFeed() {},
+    _prepareWorldLighting() {}, _preparePresentedShadows() {}, _syncAsteroidInstanceSubmission() {},
+  });
+  function frame() {
+    state.tick++;
+    state.simTime = state.tick / 60;
+    const worldFrame = beginWorldFrame({ wallDt: 1 / 60, presentedS: state.simTime });
+    const presentationFrame = { worldFrame };
+    runRenderUpdatePhase({ state, render: owner, presentationFrame });
+    return presentationFrame.worldSubmitted === true;
+  }
+
+  owner.onResize();
+  assert.equal(frame(), true);
+  checkFullFrame(h, hud, ray);
+  const distance = state.camera.displayedZoom;
+  for (const delta of [72, 160, -60, -44, 36]) {
+    owner.cam.applyZoomCommand({ delta });
+    // Simulate a tile left active by private work between two normal frames.
+    renderer.setViewport(0, 0, 1, 1);
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    graph.sceneTarget.scissorTest = true;
+    graph.sceneTarget.scissor.set(0, 0, 1, 1);
+    graph.sceneTarget.viewport.set(0, 0, 1, 1);
+    assert.equal(frame(), true);
+    checkFullFrame(h, hud, ray);
+  }
+  assert.notEqual(state.camera.displayedZoom, distance);
+  assert.equal(sizes.length, 1, 'zoom cannot rewrite the canvas');
+  assert.equal(postSizes.length, 1, 'zoom cannot reallocate the world or post targets');
+
+  window.devicePixelRatio = 1.5; // Same CSS size, no resize event.
+  assert.equal(frame(), true);
+  checkFullFrame(h, hud, ray);
+  assert.equal(sizes.length, 2);
+  state.mode = 'paused';
+  state.ui.screenStack.push('pause');
+  const held = hud.viewport();
+  const aim = { ...ray.screenToGround(974, 172, held.width, held.height, state, true) };
+  window.innerWidth = 820;
+  owner.onResize();
+  window.innerHeight = 1024;
+  owner.onResize();
+  assert.equal(frame(), false);
+  assert.equal(hud.viewport(), held);
+  assert.equal(state.render.viewport, held);
+  // The canvas is 100vw x 100vh: the held picture stretched with the window, so
+  // the same relative spot on screen is still the same spot in the world.
+  const sx = window.innerWidth / held.width, sy = window.innerHeight / held.height;
+  const stretched = ray.screenToGround(974 * sx, 172 * sy, window.innerWidth, window.innerHeight, state, true);
+  assert.ok(Math.hypot(stretched.x - aim.x, stretched.z - aim.z) < 1e-6);
+  const overlay = owner.worldToScreen(aim);
+  assert.ok(Math.hypot(overlay.x - 974 * sx, overlay.y - 172 * sy) < 1e-6, 'overlays follow the stretched picture');
+  assert.equal(canvas.picture, 'complete world');
+  assert.equal(sizes.length, 2, 'pause cannot clear the held picture');
+
+  state.ui.screenStack.pop();
+  state.mode = 'flight';
+  window.innerWidth = 0;
+  owner.onResize();
+  assert.equal(frame(), false);
+  assert.equal(owner.cam.viewport, held);
+  assert.equal(h.draws.length, 0);
+  assert.equal(sizes.length, 2);
+  Object.assign(window, { innerWidth: 721, innerHeight: 1281, devicePixelRatio: 1 });
+  owner.onResize();
+  window.innerWidth = 720;
+  owner.onResize();
+  assert.equal(frame(), true);
+  assert.equal(sizes.length, 3);
+  assert.deepEqual(sizes.at(-1), [720, 1281]);
+  checkFullFrame(h, hud, ray);
+});
+
+test('HUD clearance never divides a measured plate by a queued or zero height', t => {
+  const previous = globalThis.window;
+  const priorInsets = { ...getFrameInsets() };
+  let resize;
+  globalThis.window = {
+    innerWidth: 1600, innerHeight: 900,
+    addEventListener(type, fn) { if (type === 'resize') resize = fn; },
+  };
+  const { owner } = harness();
+  const plate = {
+    getBoundingClientRect() {
+      return { left: 600, top: window.innerHeight - 90, width: 180, height: 90 };
+    },
+  };
+  const hud = createHudGeometry({
+    windowRef: window, doc: { querySelectorAll: () => [plate] }, avoidSelectors: ['.deck'],
+    makeObserver: () => ({ observe() {} }), defer: fn => fn(),
+  });
+  t.after(() => {
+    hud.destroy();
+    setFrameInsets(priorInsets);
+    globalThis.window = previous;
+  });
+  assert.equal(resizeAndDraw(owner), true);
+  assert.equal(getFrameInsets().bottom, 0.1);
+  const held = hud.viewport();
+  window.innerHeight = 0;
+  resize();
+  assert.equal(resizeAndDraw(owner), false);
+  window.innerHeight = 720;
+  resize();
+  assert.equal(hud.viewport(), held);
+  assert.equal(getFrameInsets().bottom, 0.1);
+  assert.equal(owner.drawPreparedFrame(), true);
+  assert.equal(hud.viewport(), owner.state.render.viewport);
+  assert.equal(getFrameInsets().bottom, 0.125);
+});
+
+test('a declined offscreen post pass cannot publish or clear a pending size', t => {
+  const previous = globalThis.window;
+  t.after(() => { globalThis.window = previous; });
+  const { owner, renderer, sizes, canvas, graph } = harness();
+  globalThis.window = { innerWidth: 1511, innerHeight: 857, devicePixelRatio: 1.5 };
+  const held = owner.state.render.viewport;
+  owner.state.camera = { zoom: 144, tilt: 60 };
+  owner.cam = createChaseCamera(owner.state, held);
+  const draw = renderer.render;
+  renderer.render = function(scene, camera) {
+    if (this.getRenderTarget() && scene === graph.quad.scene) return false;
+    return draw.call(this, scene, camera);
+  };
+  assert.equal(resizeAndDraw(owner), false);
+  assert.equal(canvas.picture, 'last complete world');
+  assert.deepEqual(sizes, []);
+  assert.equal(owner.state.render.viewport, held);
+  assert.equal(owner.cam.viewport, held, 'a press still uses the displayed projection');
+  assert.deepEqual(readWorldRasterSize(renderer, new THREE.Vector2()).toArray(), [390, 664]);
+  assert.equal(renderer.getRenderTarget(), null);
+  assert.equal(renderer.autoClear, false);
+  renderer.render = draw;
+  assert.equal(owner.drawPreparedFrame(), true);
+  assert.deepEqual(sizes, [[1511, 857]]);
+  assert.equal(owner.cam.viewport, owner.state.render.viewport);
+  assert.equal(canvas.picture, 'complete world');
+});
 
 test('window resizes preserve the complete flight picture until one replacement draw', () => {
   const previous = globalThis.window;
   const { owner, canvas, sizes } = harness();
   try {
     globalThis.window = { innerWidth: 420, innerHeight: 720, devicePixelRatio: 1 };
-    owner._queueWindowResize();
+    owner.onResize();
     window.innerWidth = 488;
     window.innerHeight = 866;
-    owner._queueWindowResize();
+    owner.onResize();
     assert.deepEqual(sizes, []);
     assert.equal(canvas.picture, 'last complete world');
     // Stop at the first presentation consumer, after the real resize and before scene traversal.
@@ -66,13 +302,17 @@ test('window resizes preserve the complete flight picture until one replacement 
     owner._readPresentedPicture = () => 0;
     owner._bindPresentedRows = () => { throw reachedRows; };
     assert.throws(() => owner._preparePresentedFrame(0, 1 / 60), error => error === reachedRows);
+    assert.deepEqual(sizes, [], 'preparation cannot clear the canvas');
+    assert.equal(owner.state.render.viewport.width, 390, 'no publication before a composite');
+    assert.equal(owner.drawPreparedFrame(), true);
     assert.deepEqual(sizes, [[488, 866]]);
-    assert.deepEqual(owner._projectionViewport, { width: 488, height: 866 });
+    assert.deepEqual(owner.state.render.viewport, { width: 488, height: 866 });
+    assert.equal(canvas.picture, 'complete world');
     assert.deepEqual(canvas.style, {}, 'the stylesheet must track the viewport during a stall');
     assert.equal(owner._windowResizePending, false);
     owner.state.mode = 'menu';
     window.innerWidth = 520;
-    owner._queueWindowResize();
+    owner.onResize();
     assert.deepEqual(sizes.at(-1), [520, 866]);
   } finally { globalThis.window = previous; }
 });
@@ -84,13 +324,13 @@ test('minimizing during flight keeps the last camera and world until a valid res
   owner.cam.onResize = () => { cameraUpdates++; };
   try {
     globalThis.window = { innerWidth: 0, innerHeight: 0, devicePixelRatio: 1 };
-    owner.onResize();
+    assert.equal(resizeAndDraw(owner), false);
     assert.equal(owner._windowResizePending, true);
     assert.equal(cameraUpdates, 0);
     assert.equal(canvas.picture, 'last complete world');
     window.innerWidth = 480;
     window.innerHeight = 768;
-    owner.onResize();
+    assert.equal(resizeAndDraw(owner), true);
     assert.deepEqual(sizes, [[480, 768]]);
     assert.equal(cameraUpdates, 1);
     assert.equal(owner._windowResizePending, false);
@@ -176,8 +416,8 @@ test('live shared payloads resize immediately without decoding the scene or a ca
     const bytes = measureLivePackageCpuPayloads(h.owner._livePackageCpuPayloads);
     const one = measureLivePackageCpuPayloads([{ geometries: [geometry], textures: [texture] }]);
     assert.equal(bytes.liveCpuBufferBytes, one.liveCpuBufferBytes, 'shared owners do not double-count backing buffers');
-    h.owner.onResize();
-    assert.deepEqual(h.sizes, [[844, 390]], 'CPU-ready orientation commits in the actual resize call');
+    resizeAndDraw(h.owner);
+    assert.deepEqual(h.sizes, [[844, 390]], 'CPU-ready orientation commits on the next draw');
     assert.equal(h.owner._orientationResizePending, undefined);
     assert.equal(orientationDetachedHoldActive(h.renderer), false);
     assert.equal(presentedDetachRehydrateInFlight(), null);
@@ -239,7 +479,7 @@ async function withPendingRefill(run, { failFirstRefill = false } = {}) {
 
 test('rotation keeps the last complete world until detached resources can draw again', async () => {
   await withPendingRefill(async ({ owner, renderer, canvas, sizes, postSizes, scene, mesh, release }) => {
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.equal(orientationDetachedHoldActive(renderer), true);
     const guard = createUnreadyDrawableGuard(renderer);
     guard.hide(scene);
@@ -253,7 +493,7 @@ test('rotation keeps the last complete world until detached resources can draw a
     // Repeated resize/dynamic-size callbacks must share the refill and consume the latest size.
     const pending = owner._orientationResizePending;
     window.innerWidth = 900;
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.equal(owner._orientationResizePending, pending);
     assert.deepEqual(sizes, []);
     release();
@@ -264,10 +504,10 @@ test('rotation keeps the last complete world until detached resources can draw a
     assert.deepEqual(sizes, [], 'refill completion alone cannot clear the last picture');
     owner._renderPostRoute('bloom', new THREE.Scene(), new THREE.PerspectiveCamera());
     assert.deepEqual(sizes, [], 'a private warm pass cannot consume the pending resize');
-    owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
+    assert.equal(owner.drawPreparedFrame(), true);
     assert.deepEqual(sizes, [[900, 390]]);
     assert.deepEqual(postSizes, [[900, 390]]);
-    assert.equal(owner._drawBufferAspectClass, 'land');
+    assert.deepEqual(owner.state.render.viewport, { width: 900, height: 390 });
     guard.hide(scene);
     assert.equal(mesh.layers.mask, 1, 'the resumed scene includes the refilled hull');
     guard.restore();
@@ -287,12 +527,12 @@ test('the actual resize owner requests its scene cohort rather than an offscreen
     });
     assert.equal(detachPackageGeometry(cached), true);
     try {
-      owner.onResize();
+      resizeAndDraw(owner);
       release();
       await new Promise(setImmediate);
       assert.equal(owner._orientationResizeReady, true, 'the real canonical scene collectors exclude cached geometry');
       assert.equal(cachedDecodes, 0);
-      owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
+      assert.equal(owner.drawPreparedFrame(), true);
       assert.deepEqual(sizes, [[844, 390]]);
     } finally { releaseCached(); }
   });
@@ -323,7 +563,7 @@ test('rotation does not wait on hidden scene branches or an empty pool texture',
   emptyPool.count = 0;
   scene.add(hidden, emptyPool);
   try {
-    h.owner.onResize();
+    resizeAndDraw(h.owner);
     assert.deepEqual(h.sizes, [[844, 390]], 'resources with no possible presented draw cannot hold the current picture');
     await Promise.resolve();
     assert.equal(decodes, 0, 'hidden and zero-count owners keep their existing later admission path');
@@ -354,7 +594,7 @@ function attachOrientationCamera(owner, scene, mesh, x) {
 test('rotation does not decode a package outside the resized native picture', async () => {
   await withPendingRefill(async ({ owner, scene, mesh, sizes }) => {
     attachOrientationCamera(owner, scene, mesh, 100);
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.deepEqual(sizes, [[844, 390]], 'an offscreen cold package must not freeze the visible world');
     assert.equal(owner._orientationResizePending, undefined);
   });
@@ -367,12 +607,37 @@ test('rotation protects a hull entering the wider landscape picture', async () =
       camera.projectionMatrix, camera.matrixWorldInverse,
     ));
     assert.equal(portrait.intersectsObject(mesh), false, 'the fixture starts outside portrait');
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.deepEqual(sizes, [], 'the pending landscape projection must keep its incoming hull protected');
     release();
     await owner._orientationResizePending;
-    owner._renderPostRoute('bloom', scene, camera);
+    assert.equal(owner.drawPreparedFrame(), true);
     assert.deepEqual(sizes, [[844, 390]]);
+  });
+});
+
+test('a wider final rotation protects a second incoming hull before drawing', async () => {
+  await withPendingRefill(async ({ owner, scene, mesh, sizes, release, renderer }) => {
+    attachOrientationCamera(owner, scene, mesh, 8);
+    const second = new THREE.BoxGeometry(), decoded = second.clone();
+    createPackageDetachManifest({ contentHash: 'wider-rotation', resources: [second] }, {
+      redecode: async () => ({ resources: [decoded] }), collectResources: value => value.resources,
+    });
+    assert.equal(detachPackageGeometry(second, renderer), true);
+    const incoming = new THREE.Mesh(second, new THREE.MeshBasicMaterial());
+    incoming.position.set(18, 0, -10);
+    scene.add(incoming);
+    scene.updateMatrixWorld(true);
+    assert.equal(resizeAndDraw(owner), false);
+    window.innerWidth = 1600;
+    owner.onResize();
+    release();
+    await owner._orientationResizePending;
+    assert.equal(owner.drawPreparedFrame(), false, 'the last frustum includes another cold hull');
+    assert.deepEqual(sizes, []);
+    await owner._orientationResizePending;
+    assert.equal(owner.drawPreparedFrame(), true);
+    assert.deepEqual(sizes, [[1600, 390]]);
   });
 });
 
@@ -385,11 +650,11 @@ test('an unknown pending projection cannot exclude an incoming authored hull', a
       camera.left = -20; camera.right = 20;
       camera.updateProjectionMatrix();
     } };
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.deepEqual(sizes, [], 'an unsupported projection adapter must retain authored refill protection');
     release();
     await owner._orientationResizePending;
-    owner._renderPostRoute('bloom', scene, camera);
+    assert.equal(owner.drawPreparedFrame(), true);
     assert.deepEqual(sizes, [[844, 390]]);
   });
 });
@@ -407,11 +672,11 @@ for (const protectedPass of ['unculled', 'shadow']) {
         owner.keyLight.shadow.camera = new THREE.OrthographicCamera(90, 110, 10, -10, 1, 100);
         owner.keyLight.shadow.camera.updateMatrixWorld(true);
       }
-      owner.onResize();
+      resizeAndDraw(owner);
       assert.deepEqual(sizes, [], 'a real unculled or shadow draw cannot upload empty bytes');
       release();
       await owner._orientationResizePending;
-      owner._renderPostRoute('bloom', scene, camera);
+      assert.equal(owner.drawPreparedFrame(), true);
       assert.deepEqual(sizes, [[844, 390]]);
     });
   });
@@ -420,7 +685,7 @@ for (const protectedPass of ['unculled', 'shadow']) {
 for (const retire of ['disposed', 'replaced']) {
   test(`a ${retire} renderer cannot resize from an old refill completion`, async () => {
     await withPendingRefill(async ({ owner, sizes, release }) => {
-      owner.onResize();
+      resizeAndDraw(owner);
       const pending = owner._orientationResizePending;
       if (retire === 'disposed') owner._rendererResourcesDisposed = true;
       else owner.renderer = {};
@@ -437,7 +702,7 @@ for (const retire of ['disposed', 'replaced']) {
 for (const restoreBeforeRefill of [false, true]) {
   test(`context recovery ${restoreBeforeRefill ? 'before' : 'after'} refill settlement retires the old resize and permits a fresh draw`, async () => {
     await withPendingRefill(async ({ owner, sizes, scene, release }) => {
-      owner.onResize();
+      resizeAndDraw(owner);
       const pending = owner._orientationResizePending;
       owner._contextLost = true;
       const restore = () => runWebGlContextRestoreRebuild(owner, owner._contextRecovery, async () => {});
@@ -449,11 +714,11 @@ for (const restoreBeforeRefill of [false, true]) {
       assert.equal(owner._orientationResizeRelease, null);
       if (!restoreBeforeRefill) assert.equal((await restore()).ok, true);
       assert.equal(owner._contextLost, false);
-      owner.onResize();
+      resizeAndDraw(owner);
       const current = owner._orientationResizePending;
       assert.notEqual(current, pending);
       await current;
-      owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
+      assert.equal(owner.drawPreparedFrame(), true);
       assert.deepEqual(sizes, [[844, 390]], 'the actual restored owner can resize and draw');
     });
   });
@@ -461,7 +726,7 @@ for (const restoreBeforeRefill of [false, true]) {
 
 test('a retired refill cannot clear a newer renderer resize owner', async () => {
   await withPendingRefill(async ({ owner, release }) => {
-    owner.onResize();
+    resizeAndDraw(owner);
     const old = owner._orientationResizePending;
     const current = Promise.resolve();
     owner._rendererGeneration++;
@@ -475,18 +740,18 @@ test('a retired refill cannot clear a newer renderer resize owner', async () => 
 
 test('rotation back during refill uses the latest viewport without clearing early', async () => {
   await withPendingRefill(async ({ owner, sizes, canvas, scene, release }) => {
-    owner.onResize();
+    resizeAndDraw(owner);
     const pending = owner._orientationResizePending;
     window.innerWidth = 390; window.innerHeight = 664;
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.equal(owner._orientationResizePending, pending);
     assert.equal(canvas.picture, 'last complete world');
     release();
     await pending;
-    owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
+    assert.equal(owner.drawPreparedFrame(), true);
     assert.deepEqual(sizes, [], 'returning to the current size must not clear the buffer');
     assert.deepEqual([canvas.width, canvas.height], [390, 664]);
-    assert.equal(owner._drawBufferAspectClass, 'port');
+    assert.deepEqual(owner.state.render.viewport, { width: 390, height: 664 });
   });
 });
 
@@ -496,7 +761,7 @@ test('a genuine refill failure releases its resize owner and allows a later real
   console.warn = (...args) => warnings.push(args);
   try {
     await withPendingRefill(async ({ owner, sizes, canvas, scene, release }) => {
-      owner.onResize();
+      resizeAndDraw(owner);
       release();
       await owner._orientationResizePending;
       assert.equal(owner._orientationResizePending, null);
@@ -504,20 +769,59 @@ test('a genuine refill failure releases its resize owner and allows a later real
       assert.equal(owner._orientationResizeReady, false);
       assert.equal(canvas.picture, 'last complete world');
       assert.ok(warnings.some(args => args.some(value => String(value).includes('orientation resize refill failed'))));
-      owner.onResize();
+      resizeAndDraw(owner);
       await owner._orientationResizePending;
-      owner._renderPostRoute('bloom', scene, new THREE.PerspectiveCamera());
+      assert.equal(owner.drawPreparedFrame(), true);
       assert.deepEqual(sizes, [[844, 390]]);
     }, { failFirstRefill: true });
   } finally { console.warn = previousWarn; }
 });
 
-test('same-aspect sizing stays synchronous', () => {
+test('a package that never refills cannot freeze the flight picture', async () => {
+  const previousWarn = console.warn;
+  console.warn = () => {};
+  resetPackageDetachManifestsForTests();
+  const previousWindow = globalThis.window;
+  globalThis.window = { innerWidth: 844, innerHeight: 390, devicePixelRatio: 1 };
+  const { owner, renderer, sizes } = harness();
+  const geometry = new THREE.BoxGeometry();
+  createPackageDetachManifest({ contentHash: 'never-refills', resources: [geometry] }, {
+    redecode: async () => { throw new Error('package unreadable'); },
+    collectResources: value => value.resources,
+  });
+  try {
+    assert.equal(detachPackageGeometry(geometry, renderer), true);
+    owner.scene = new THREE.Scene();
+    owner.scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial()));
+    owner.onResize();
+    assert.equal(owner.drawPreparedFrame(), false);
+    await owner._orientationResizePending;
+    assert.equal(owner.drawPreparedFrame(), true, 'no further window event is needed');
+    assert.deepEqual(sizes, [[844, 390]]);
+  } finally {
+    console.warn = previousWarn;
+    globalThis.window = previousWindow;
+    resetPackageDetachManifestsForTests();
+  }
+});
+
+test('a menu rotation applies when its refill lands, with no further window event', async () => {
+  await withPendingRefill(async ({ owner, sizes, release }) => {
+    owner.state.mode = 'menu';
+    owner.onResize();
+    assert.deepEqual(sizes, []);
+    release();
+    await owner._orientationResizePending;
+    assert.deepEqual(sizes, [[844, 390]]);
+  });
+});
+
+test('same-aspect sizing needs only the next draw', () => {
   const previousWindow = globalThis.window;
   globalThis.window = { innerWidth: 400, innerHeight: 700, devicePixelRatio: 1 };
   try {
     const { owner, sizes } = harness();
-    owner.onResize();
+    resizeAndDraw(owner);
     assert.deepEqual(sizes, [[400, 700]]);
     assert.equal(owner._orientationResizePending, undefined);
   } finally { globalThis.window = previousWindow; }

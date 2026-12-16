@@ -13,7 +13,7 @@
 // next paint, again on a clean layout. Selector-driven sets (the world-label avoid plate set, the pad
 // panel list, the massline HUD panel list) are resolved by this same owner: once on mount / first use and
 // again only on layout-invalidation edges (resize, invalidateAvoid(), a plate show/hide). Their rects live
-// in the same ResizeObserver cache, and the cached viewport is updated only on resize/mount.
+// in the same ResizeObserver cache. The renderer publishes the CSS viewport with the frame.
 // Per-frame code reads this cache and never the DOM:
 //   rect(el)          the last measured rectangle, or null until the plate has been seen once
 //   scrollHeight(el)  the plate's content height as of its last layout
@@ -29,6 +29,26 @@
 
 import { requestUiFrame } from './uiFrameClock.js';
 import { setFrameInsets } from '../core/frameInsets.js';
+
+// One canvas and flight HUD per window. Either may mount first. A standalone
+// HUD still follows its host when no renderer is attached.
+const displays = new WeakMap();
+function displayFor(win) {
+  if (!win) return null;
+  let display = displays.get(win);
+  if (!display) {
+    display = { viewport: null, changed: null };
+    displays.set(win, display);
+  }
+  return display;
+}
+
+export function publishHudViewport(win, viewport) {
+  const display = displayFor(win);
+  if (!display || display.viewport === viewport) return;
+  display.viewport = viewport;
+  if (viewport) display.changed?.(viewport);
+}
 
 const EPS = 0.5;
 
@@ -129,7 +149,9 @@ export function createHudGeometry({
   let touched = false;
   let version = 0;
   let dataVersion = 0;
-  const viewport = { width: 0, height: 0 };
+  const display = displayFor(win);
+  let viewport = display?.viewport || { width: 0, height: 0 };
+  let measuringResize = false;
 
   function readViewport() {
     let width = 0;
@@ -142,11 +164,9 @@ export function createHudGeometry({
       width = width || Number(docRef.documentElement.clientWidth) || 0;
       height = height || Number(docRef.documentElement.clientHeight) || 0;
     }
-    viewport.width = width;
-    viewport.height = height;
-    return viewport;
+    if (width > 0 && height > 0) viewport = { width, height };
   }
-  readViewport();
+  if (!display?.viewport) readViewport();
 
   function measureRect(el) {
     if (!el || el.isConnected === false) return null;
@@ -336,7 +356,9 @@ export function createHudGeometry({
   let publishedWidth = -1;
   let publishedHeight = -1;
   function publishRows(rows) {
-    if (!(viewport.width > 0 && viewport.height > 0)) return;
+    // Keep the last measured fractions until the plates and their denominator
+    // describe the same layout. Never divide old screen positions by a new size.
+    if (measuringResize || !(viewport.width > 0 && viewport.height > 0)) return;
     if (!direct && rows === publishedRows
       && viewport.width === publishedWidth && viewport.height === publishedHeight) return;
     publishedRows = rows;
@@ -379,6 +401,11 @@ export function createHudGeometry({
         resolvedEdge = true;
         if (resolveSet(set)) resolvedChanged = true;
       }
+      if (full && measuringResize && (!display?.viewport
+          || (win.innerWidth === viewport.width && win.innerHeight === viewport.height))) {
+        measuringResize = false;
+        resolvedEdge = true;
+      }
       const changed = readPlates(full ? null : (_el, entry) => entry.dirty);
       if (changed || resolvedChanged || resolvedEdge) {
         version += 1;
@@ -390,11 +417,18 @@ export function createHudGeometry({
   }
 
   const onResize = () => {
-    readViewport();
-    publishFrameInsets();
+    if (!display?.viewport) readViewport();
+    measuringResize = !direct && !!display?.viewport;
     for (const set of selectorSets.values()) set.needsResolve = true;
     refresh();
   };
+  const onFrameViewport = next => {
+    viewport = next;
+    version += 1;
+    onResize();
+    notify();
+  };
+  if (display) display.changed = onFrameViewport;
   if (win && typeof win.addEventListener === 'function') win.addEventListener('resize', onResize);
 
   if (avoidSelectors) defaultAvoidKey = trackSelectors(avoidSelectors);
@@ -469,6 +503,7 @@ export function createHudGeometry({
     get directMode() { return direct; },
     destroy() {
       destroyed = true;
+      if (display?.changed === onFrameViewport) display.changed = null;
       if (ro && typeof ro.disconnect === 'function') ro.disconnect();
       if (win && typeof win.removeEventListener === 'function') win.removeEventListener('resize', onResize);
       entries.clear();

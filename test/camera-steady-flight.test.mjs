@@ -69,6 +69,34 @@ test('lead reads the picture rate even on a frame carrying multiple steps', () =
   assert.ok(Math.abs(slow.x - sameTravel.x) < 1e-6, 'equal presented velocities give equal lead');
 });
 
+test('rapid pilot zoom keeps chase lead and a resize changes only the lens', t => {
+  resetWorldFrame();
+  t.after(resetWorldFrame);
+  const { camera, ship, state, present } = flight(-120, 0);
+  for (let i = 0; i < 30; i++) present(1);
+  const distance = state.camera.displayedZoom;
+  const aspect = camera.obj.aspect;
+  for (const delta of [100, 90, -70, 140, -100]) {
+    camera.applyZoomCommand({ delta });
+    const point = present(1);
+    assert.ok(point.x < 0.49 && point.x > 0, 'the moving pilot keeps the forward view');
+    assert.ok(state.camera.focus.x < ship.pos.x);
+    assert.equal(camera.obj.aspect, aspect);
+  }
+  assert.ok(state.camera.displayedZoom > distance);
+  const eye = camera.obj.position.clone();
+  const focus = state.camera.focus.clone();
+  const requested = state.camera.zoom;
+  const next = { width: 1393, height: 817 };
+  camera.onResize(next);
+  camera.onResize({ width: 0, height: 0 });
+  assert.equal(camera.viewport, next);
+  assert.equal(camera.obj.aspect, next.width / next.height);
+  assert.equal(state.camera.zoom, requested);
+  assert.ok(eye.equals(camera.obj.position));
+  assert.ok(focus.equals(state.camera.focus));
+});
+
 test('a late sector placement keeps the first moving frame aligned with the arrival frame', () => {
   const { ship, present } = flight(-569, 30);
   present(1);

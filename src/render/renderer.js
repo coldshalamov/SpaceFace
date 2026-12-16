@@ -32,7 +32,9 @@ import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 // calls each animation frame. Sim never touches this; it's all in renderFrame (ARCHITECTURE §1,§2.4).
 import * as THREE from 'three';
 import { VENUE_SECTOR_ID as COUNTERWEIGHT_SECTOR_ID } from '../features/counterweightCircuit/definition.js';
-import { retireUiStageForContextLoss, resumeUiStageAfterContextRestore } from './uiStage.js';
+import {
+  retireUiStageForContextLoss, resumeUiStageAfterContextRestore, uiStageRequestFor, uiStageResident,
+} from './uiStage.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { createYieldGateLane } from './titleDwellLanes.js';
 import { disposePresentedSceneMatrices, presentedCastersDirty, updatePresentedSceneMatrices } from './presentedSceneMatrices.js';
@@ -409,13 +411,15 @@ import {
   DEFAULT_QUALITY_PRESET,
   softwareRendererEmergencyProfile,
 } from './adaptiveQuality.js';
-import { displayPixelRatio, normalizeWorldResolution, worldContentScale } from './worldResolution.js';
+import { normalizeWorldResolution } from './worldResolution.js';
+import { frameExtent } from './frameView.js';
+import { publishHudViewport } from '../ui/hudGeometry.js';
 import { publishWorldRaster } from './worldRaster.js';
 import { SF_DEV } from '../core/devMode.js';
 import { createGpuTimers } from './gpuTimers.js';
 import { ensurePerfRuntime } from '../core/perfRuntime.js';
 import { perfCountersRequested } from '../core/perfCounters.js';
-import { shouldSkipFlightDraw } from '../core/presentationFreeze.js';
+import { shouldFreezeFlightSubmit, shouldSkipFlightDraw } from '../core/presentationFreeze.js';
 import { drainDeferredEnterMaterializers, drainDeferredEnterSlice, dropDeadDeferredEnterEntries } from '../core/sectorEnterDefer.js';
 
 import { installGlInstrumentation } from './glInstrumentation.js';
@@ -3114,8 +3118,8 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
     if (!_streamCensusVec) _streamCensusVec = new THREE.Vector3();
     _streamCensusVec.set(Number(entity.pos.x) + offX, 0, Number(entity.pos.z) + offZ).project(cam);
     if (_streamCensusVec.z > 1) return false;
-    const W = typeof innerWidth === 'number' ? innerWidth : 1280;
-    const H = typeof innerHeight === 'number' ? innerHeight : 720;
+    const W = owner.viewport?.width || 1280;
+    const H = owner.viewport?.height || 720;
     const sx = (_streamCensusVec.x + 1) / 2 * W;
     const sy = (1 - _streamCensusVec.y) / 2 * H;
     const padPx = 40;
@@ -6039,8 +6043,18 @@ export function receiptReportsContextLost(receipt) {
 // the runtime witness, and the D48/D111 stall/admission evidence blocks. Every mutation of the
 // private flag writes through this one seam so the published flag cannot silently drift from it
 // (an unwired field that always reports false is worse than an honest absence).
+function releaseOrientationResize(owner) {
+  owner._orientationResizeRelease?.();
+  owner._orientationResizeRelease = null;
+  owner._orientationResizePending = null;
+  owner._orientationResizeReady = false;
+}
+
 function publishContextLostState(owner, lost) {
+  if (lost && owner._orientationResizePending) releaseOrientationResize(owner);
+  if (lost) owner._orientationRefills = 0;
   if (lost === true && owner._contextLost !== true) clearFirstPlayablePaintSchedule(owner);
+  if (owner._contextLost && !lost) owner._windowResizePending = true;
   owner._contextLost = lost === true;
   const render = owner && owner.state && owner.state.render;
   if (render) render.contextLost = owner._contextLost;
@@ -7421,6 +7435,7 @@ const projectFlightPlane = createFlightPlaneProjection();
 const _pt = new THREE.Vector3();
 const _drawSize = new THREE.Vector2();
 const _logicalDrawSize = new THREE.Vector2();
+const _displayRect = new THREE.Vector4();
 const _openingRootWorldPosition = new THREE.Vector3();
 const _openingRootWorldScale = new THREE.Vector3();
 const _openingRootSphere = new THREE.Sphere();
@@ -7915,10 +7930,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   // and every hold it owns must be released before the scene below is retired.
   try { owner._releaseResidencyManager?.(); } catch (_) { /* cleanup only */ }
   owner._releaseLivePackageCpuPayloads?.();
-  owner._orientationResizeRelease?.();
-  owner._orientationResizeRelease = null;
-  owner._orientationResizePending = null;
-  owner._orientationResizeReady = false;
+  releaseOrientationResize(owner);
   try { owner._disarmDrawHistogram?.(); } catch (_) { /* diagnostic cleanup only */ }
   owner._touchDrawableCensus = null;
   const contextLost = options.contextLost === true || owner._contextLost === true;
@@ -8099,7 +8111,11 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._rendererLifecycle = null;
   owner._contextRestoreReceipt = null;
   owner._resizeHandler = null;
+  owner._frameExtent = owner._displayExtent = null;
   owner._projectionViewport = null;
+  owner._orientationRefills = 0;
+  owner._extentPrepared = false;
+  owner._heldLens = null;
   owner._videoSettingsOff = null;
   owner._firstPresentGpuAdmission = null;
   owner._firstPresentGpuReady = false;
@@ -8884,11 +8900,7 @@ export const render = {
       }
     }
     this._rendererResourcesDisposed = false;
-    this._orientationResizeRelease?.();
-    this._orientationResizeRelease = null;
-    this._orientationResizePending = null;
-    this._orientationResizeReady = false;
-    this._orientationResizeApplying = false;
+    releaseOrientationResize(this);
     this._rendererGeneration = (this._rendererGeneration || 0) + 1;
     const rendererGeneration = this._rendererGeneration;
     const rendererGenerationIsActive = () => (
@@ -9121,8 +9133,18 @@ export const render = {
 
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.setClearColor(0x060912, 1);
-    this._syncProjectionViewport();
-    const drawSize = applyRendererSize(renderer, state);
+    state.render.dynResScale = 1;
+    // A minimized startup has no replacement picture yet. Keep the existing
+    // canvas dimensions until the first usable host size arrives.
+    const initial = frameExtent(window, state);
+    const extent = this._frameExtent = initial || frameExtent({
+      innerWidth: renderer.domElement.width || 1, innerHeight: renderer.domElement.height || 1,
+    }, state);
+    if (initial) bindDisplay(renderer, extent);
+    this.viewport = extent.viewport;
+    publishFrameRaster(renderer, extent);
+    this._publishFrameExtent();
+    lifecycle.onDestroy(() => publishHudViewport(window, null));
 
     const scene = new THREE.Scene();
     this._racingCourseView?.dispose();
@@ -9211,11 +9233,7 @@ export const render = {
     // measured on-screen gain at the chase camera was too small to override that ruling by default.
     const video = state.settings && state.settings.video;
     const shadowsOn = !(video && video.shadows === false);
-    // Record the class now. The first resize used to look like the initial size and
-    // skipped the hold, so the phone's first rotation redrew released ship buffers.
-    this._drawBufferAspectClass = aspectClassFromSize(_drawSize);
-
-    const cam = createChaseCamera(state, globalThis.window, null, this.bus);
+    const cam = createChaseCamera(state, extent.viewport, null, this.bus);
     const spaceBg = createSpaceBackground(scene, state, { renderer, camera: cam.obj, debug: SF_DEBUG });
     // Near/mid/far parallax dust. The module was complete but had ZERO consumers anywhere in src/,
     // so the scene had a far backdrop and the play plane with nothing between them — the "no back,
@@ -10354,9 +10372,6 @@ export const render = {
       origin: null,
       blend: null,
     };
-    // LOD projector viewport (CSS px); onResize refreshes it. Initialize from drawSize so the first
-    // frame before onResize has sane values.
-    { const dpr = renderer.getPixelRatio() || 1; this.viewport = { width: drawSize.x / dpr, height: drawSize.y / dpr }; }
     this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(renderer) : null;
     this._postNativeFallbackReason = null;
     this._postFrameOptions = { time: 0 };
@@ -10764,8 +10779,6 @@ export const render = {
     }
     catch (err) { console.warn('[render] diagnostics unavailable:', err); this.diag = null; }
 
-    // Source diagnostics can explicitly request a sub-rect for fill-cost comparisons.
-    state.render.dynResScale = 1;
     // Detection now runs before createSpaceBackground, so the background was already built at its
     // true tier and this call is a no-op safety net (applyGpuTier returns immediately when the tier
     // is unchanged). Kept because it is also the live re-tier entry point: SF.bg.forceTier and any
@@ -10774,7 +10787,7 @@ export const render = {
     try {
       const pr = renderer.getPixelRatio() || 1;
       console.log('[render] GPU: %s | tier: %s | pixelRatio: %s | buffer: %dx%d',
-        gpu.renderer, gpu.tier, pr.toFixed(2), drawSize.x | 0, drawSize.y | 0);
+        gpu.renderer, gpu.tier, pr.toFixed(2), extent.bufferWidth, extent.bufferHeight);
       // Record parallel shader compile support and the availability of GPU timing.
       const parallelCompile = !!(renderer.extensions && renderer.extensions.has
         && renderer.extensions.has('KHR_parallel_shader_compile'));
@@ -13079,22 +13092,8 @@ export const render = {
         try {
           if (recookStale()) {
             rehearsalOutcome = 'skipped';
-          } else if (recookCamera && typeof renderer.render === 'function') {
-            const previousTarget = typeof renderer.getRenderTarget === 'function'
-              ? renderer.getRenderTarget() : null;
-            const previousAutoClear = renderer.autoClear;
-            try {
-              renderer.autoClear = true;
-              const rehearsalTarget = this._renderGraph && this._renderGraph.sceneTarget
-                ? this._renderGraph.sceneTarget : null;
-              if (typeof renderer.setRenderTarget === 'function') renderer.setRenderTarget(rehearsalTarget);
-              renderer.render(this.scene, recookCamera);
-            } finally {
-              renderer.autoClear = previousAutoClear;
-              if (typeof renderer.setRenderTarget === 'function') {
-                renderer.setRenderTarget(previousTarget || null);
-              }
-            }
+          } else if (recookCamera && this._renderGraph?.sceneTarget && typeof renderer.render === 'function') {
+            rehearseScene(renderer, this._renderGraph.sceneTarget, this.scene, recookCamera);
           } else {
             rehearsalOutcome = 'skipped';
           }
@@ -16664,9 +16663,12 @@ export const render = {
       requestMeshReconcile(this);
     });
 
-    this._windowResizePending = false;
-    this._resizeHandler = () => this._queueWindowResize();
+    this._windowResizePending = !initial;
+    this._resizeHandler = () => this.onResize();
     lifecycle.listenResize(window, this._resizeHandler);
+    lifecycle.listen(window, 'pageshow', this._resizeHandler);
+    lifecycle.listen(window, 'focus', this._resizeHandler);
+    lifecycle.listen(document, 'visibilitychange', this._resizeHandler);
     // Apply persisted video and post settings to the graph.
     this._syncPostOptions();
   },
@@ -19512,7 +19514,6 @@ export const render = {
         ...postOpts,
         qualityPreset: vd.qualityPreset,
         ao: vd.qualityPreset === 'high' && vd.ao !== false,
-        renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
         grain: norm.grain ?? 0,
         // The graph's FXAA present gate mirrors bloom's: MSAA-eligible (High/discrete)
         // routes skip FXAA because the scene samples already anti-alias the edges.
@@ -26023,7 +26024,12 @@ export const render = {
 
   prepareFrame(alpha, frameDt, presentationFrame = null) {
     if (loadOwnsFrame(this.state)) return false;
-    return this._preparePresentedFrame(alpha, frameDt, presentationFrame);
+    try {
+      return this._preparePresentedFrame(alpha, frameDt, presentationFrame);
+    } catch (error) {
+      render._restoreDisplayProjection.call(this);
+      throw error;
+    }
   },
 
   _preparePresentedFrame(alpha, frameDt, presentationFrame) {
@@ -26034,7 +26040,7 @@ export const render = {
     const clock = presentationFrame?.worldFrame ?? getWorldFrame();
     this._readPresentedPicture(clock, presentationFrame);
     if (this._contextLost) return false;
-    if (this._windowResizePending) this.onResize();
+    if (!this._prepareFrameExtent()) return false;
     this._bindPresentedRows();
     if (this._frameMembrane) tryPresentedCall(this, 'frame-membrane', tailFrameMembraneSync);
 
@@ -26052,6 +26058,7 @@ export const render = {
     if (this.collisionDebug?.on) tryPresentedCall(this, 'collision-debug', tailCollisionDebug);
     // renderUpdate advances VFX on this same world clock. Submission then
     // updates the registered moving roots once, including effect attachments.
+    this._extentPrepared = true;
     if (useCpu) perf.recordRenderWork('prepareFrame', performance.now() - t0);
     return true;
   },
@@ -26327,8 +26334,19 @@ export const render = {
   },
 
   drawPreparedFrame() {
+    const prepared = this._extentPrepared;
+    this._extentPrepared = false;
+    try {
+      return render._submitPreparedFrame.call(this, prepared);
+    } finally {
+      // A refused submission leaves the old canvas on screen. Keep picks and
+      // HUD projections on that same picture until the next successful draw.
+      render._restoreDisplayProjection.call(this);
+    }
+  },
+
+  _submitPreparedFrame(prepared) {
     if (isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
-    if (this._orientationResizePending && !this._orientationResizeReady) return false;
     // The DOM loading shell completely covers the canvas. Drawing the hidden world here used to
     // trigger the entire first texture/shader upload during a progress yield, freezing that shell
     // for 5-8 seconds on SwiftShader and low-end drivers.
@@ -26346,6 +26364,8 @@ export const render = {
     // duration. prepareFrame still ran, so the journal drained and the scene stays hot for resume.
     const contextSubmission = captureContextRecoverySubmission(this);
     if (!contextSubmission && shouldSkipFlightDraw(this.state)) return false;
+    // Opening and photo submits may reuse a prepared scene without a prepareFrame.
+    if (!prepared && !render._prepareFrameExtent.call(this)) return false;
     // Entity roots may spawn/rebuild and VFX events may fire between render updates;
     // reassert diagnostic owner seams immediately before draw so nothing leaks a frame.
     try { this.state?.render?.perfEntityIsolation?.reassert?.(); } catch (_) { /* diagnostic only */ }
@@ -26468,23 +26488,7 @@ export const render = {
                 (sweepRenderer.info && sweepRenderer.info.programs || [])
                   .map(programKeyOf).filter(Boolean),
               );
-              {
-                const previousTarget = typeof sweepRenderer.getRenderTarget === 'function'
-                  ? sweepRenderer.getRenderTarget() : null;
-                const previousAutoClear = sweepRenderer.autoClear;
-                try {
-                  sweepRenderer.autoClear = true;
-                  if (typeof sweepRenderer.setRenderTarget === 'function') {
-                    sweepRenderer.setRenderTarget(rehearsalTarget);
-                  }
-                  sweepRenderer.render(this.scene, sweepCamera);
-                } finally {
-                  sweepRenderer.autoClear = previousAutoClear;
-                  if (typeof sweepRenderer.setRenderTarget === 'function') {
-                    sweepRenderer.setRenderTarget(previousTarget || null);
-                  }
-                }
-              }
+              rehearseScene(sweepRenderer, rehearsalTarget, this.scene, sweepCamera);
               const sweepKeys = (sweepRenderer.info && sweepRenderer.info.programs || [])
                 .map(programKeyOf).filter((key) => key && !keysBefore.has(key));
               this.state.render.openingFirstDrawShadowSweep = {
@@ -26689,6 +26693,7 @@ export const render = {
           if (drew === false || this.renderer !== drawRenderer || isWebGlContextUnavailable(this._contextLost, drawRenderer)) {
             return false;
           }
+          this._publishFrameExtent();
           gpuFrameSubmitted = true;
         } finally {
           if (gpuQueryBegan) gpu.end();
@@ -27303,20 +27308,7 @@ export const render = {
   },
 
   _renderPostRoute(route, scene, camera, time = 0, graphTimers = null, gpuOrigin = null) {
-    if (this._orientationResizePending) {
-      if (!this._orientationResizeReady || scene !== this.scene) return false;
-      // Commit only at a real draw boundary: setSize clears the canvas and post targets.
-      // The same task must replace them with a complete scene, after the refill hold ends.
-      this._orientationResizeApplying = true;
-      try { this.onResize(); }
-      finally {
-        this._orientationResizeRelease?.();
-        this._orientationResizeRelease = null;
-        this._orientationResizeApplying = false;
-        this._orientationResizePending = null;
-        this._orientationResizeReady = false;
-      }
-    }
+    if (this._orientationResizePending && (!this._orientationResizeReady || scene !== this.scene)) return false;
     // Event VFX publish after prepareFrame. Resolve them before the one scene matrix walk.
     if (scene === this.scene) this._nocturne?.flush(camera);
     // Check the final light budget after flush and before any post-route world draw.
@@ -27354,6 +27346,10 @@ export const render = {
     const guard = this._unreadyDrawableGuard;
     const combatVignette = scene === this.scene && !photo?.active ? this.state?.render?.combatPaceVignette || 0 : 0;
     if (!this._renderGraph || isWebGlContextUnavailable(this._contextLost, this.renderer)) return false;
+    // Admission and berth passes share this context. The live graph owns the
+    // whole scene target and returns to the display, never a private tile.
+    if (scene === this.scene && this.renderer.getRenderTarget?.()) this.renderer.setRenderTarget(null);
+    resetSceneTarget(this._renderGraph.sceneTarget);
     const frame = this._postFrameOptions || (this._postFrameOptions = { time: 0 });
     frame.time = Number.isFinite(time) ? time : 0;
     frame.combatVignette = combatVignette;
@@ -27533,6 +27529,7 @@ export const render = {
   },
 
   _warmPostProcess(scene, camera) {
+    if (this._windowResizePending || this._displayExtent !== this._frameExtent) return false;
     return this._renderPostRoute(
       POST_PROCESS_ROUTE.GRAPH, scene, camera, this._bgTime || 0,
     );
@@ -27595,130 +27592,184 @@ export const render = {
     this._releaseLivePackageCpuPayloads = releaseAll;
   },
 
-  // Re-apply the drawing-buffer size (renderer + bloom + render-graph + LOD viewport) from the current
-  // window size, the selected resolution and the explicit source diagnostic overrides.
-  // Shared by onResize (window/setting change) and the dynamic-resolution controller (per-frame load).
-  _applySize() {
-    const cssAspect = (typeof window !== 'undefined' && (window.innerWidth || 0) >= (window.innerHeight || 0))
-      ? 'land' : 'port';
-    let orientationResources = null;
-    const needsRefill = (resources) => resources.geometries.some(isPackageGeometryDetached)
-      || resources.textures.some(isPackageTextureDetached);
-    const aspectChanging = this._drawBufferAspectClass && this._drawBufferAspectClass !== cssAspect;
-    if (!this._orientationResizeApplying && !this._orientationResizePending && aspectChanging) {
-      orientationResources = collectOrientationResizeResources(this.scene, this.cam?.obj, this.renderer, this.keyLight);
-      if (globalThis.__SF_BUFFER_RESIZE_DIAG__ === true
-          || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('bufferResizeDiag') === '1')) {
-        console.info('[render:live-package-cpu]', JSON.stringify(
-          measureLivePackageCpuPayloads(this._livePackageCpuPayloads || [])));
-      }
-    }
-    if (!this._orientationResizeApplying && (this._orientationResizePending
-        || (aspectChanging && needsRefill(orientationResources)))) {
-      // Preserve the last complete picture while the guard protects released hulls. Resizing
-      // now clears that picture, then presents a scene with those hulls deliberately hidden.
-      if (!this._orientationResizePending) {
-        const renderer = this.renderer, generation = this._rendererGeneration;
-        const contextGeneration = this._contextRecovery?.generation || 0;
-        // Admissions can finish while this scene's refill walks its packages. Keep restored
-        // bytes alive until resize and draw run in the same task; cached offscreen packages
-        // are not a prerequisite for replacing the current picture.
-        const resources = orientationResources;
-        const releaseGeometry = retainPackageGeometryCpu(resources.geometries);
-        const releaseTextures = retainPresentedTextureLeases(resources.textures);
-        const release = () => { releaseGeometry(); releaseTextures(); };
-        this._orientationResizeRelease = release;
-        noteOrientationDetachedHold(this.renderer, resources);
-        const active = () => this.renderer === renderer && this._rendererGeneration === generation
-          && (this._contextRecovery?.generation || 0) === contextGeneration
-          && this._rendererResourcesDisposed !== true && this._contextLost !== true;
-        const retire = () => {
-          release();
-          if (this._orientationResizePending !== pending) return false;
-          this._orientationResizeRelease = null;
-          this._orientationResizePending = null;
-          this._orientationResizeReady = false;
-          return true;
-        };
-        const pending = queuePresentedDetachRehydrate(renderer, resources).then((receipt) => {
-          if (!active() || this._orientationResizePending !== pending) { retire(); return; }
-          if (receipt.errors?.length || receipt.geometryMismatches?.length || receipt.textureMismatches?.length) {
-            throw new Error(`Orientation package refill incomplete: ${JSON.stringify(receipt)}`);
-          }
-          this._orientationResizeReady = true;
-        }).catch((error) => {
-          if (!retire() || !active()) return;
-          laneWarn(this, 'orientationResize', '[render] orientation resize refill failed', error);
-        });
-        this._orientationResizePending = pending;
-      }
-      return this.renderer.getDrawingBufferSize(_drawSize);
-    }
-    const drawSize = applyRendererSize(this.renderer, this.state);
-    // setSize can land a different class than the CSS viewport. Hold that flip
-    // too. A same-aspect resize does not.
-    const nextAspect = aspectClassFromSize(drawSize);
-    if (!this._orientationResizeApplying && this._drawBufferAspectClass && this._drawBufferAspectClass !== nextAspect) {
-      const resources = orientationResources || collectOrientationResizeResources(this.scene, this.cam?.obj, this.renderer, this.keyLight);
-      if (needsRefill(resources)) noteOrientationDetachedHold(this.renderer, resources);
-    }
-    this._drawBufferAspectClass = nextAspect;
-    // The scene uses the full selected raster in play. Diagnostic sub-rects reuse these targets.
-    if (this._renderGraph) {
-      const video = this.state?.settings?.video || {};
-      this._renderGraph.setSize(drawSize.x, drawSize.y, {
-        ao: video.qualityPreset === 'high' && video.ao !== false,
-        renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
-      });
-      const target = this._renderGraph.sceneTarget;
-      if (target) publishWorldRaster(this.renderer, target.width, target.height);
-    }
-    // Cache the CSS-pixel viewport for the LOD projector (projectedWidthPx expects CSS px, matching
-    // the projected-width thresholds in spec §12.4). Drawing-buffer size carries devicePixelRatio.
-    const dpr = this.renderer.getPixelRatio() || 1;
-    this.viewport = { width: drawSize.x / dpr, height: drawSize.y / dpr };
-    if (this.state && this.state.render) this.state.render.viewport = this.viewport;
-    return drawSize;
-  },
-
-  _syncProjectionViewport() {
-    const viewport = this._projectionViewport || (this._projectionViewport = {});
-    const width = globalThis.window?.innerWidth;
-    const height = globalThis.window?.innerHeight;
-    viewport.width = Number.isFinite(width) ? width : 0;
-    viewport.height = Number.isFinite(height) ? height : 0;
-    return viewport;
-  },
-
-  _queueWindowResize() {
-    // Keep the previous image until its replacement frame. A drag can send
-    // several resizes between draws. Menus and loading may have no flight frame.
-    if (this.state?.mode === 'flight') this._windowResizePending = true;
-    else this.onResize();
-  },
-
-  onResize() {
-    // A minimized or detached window can report zero before restoring. Keep
-    // the last complete buffer and camera until a usable viewport exists.
-    if (!(window.innerWidth > 0 && window.innerHeight > 0)) {
-      this._windowResizePending = true;
-      return;
-    }
-    this._windowResizePending = false;
-    // CSS changes immediately, even while an orientation resize retains the old GPU buffer.
-    this._syncProjectionViewport();
-    const before = authoredBoundaryPreparationSignature(
-      this.renderer, this.state, this._contextRecovery?.generation || 0,
-    );
+  // Window, restore and video events request a size. Pause and dock can leave
+  // the last flight picture on screen for an arbitrary number of these events.
+  onResize(fromRefill = false) {
+    this._windowResizePending = true;
+    // #gl-canvas is 100vw x 100vh, so a held picture stretches to the new box at
+    // once. Overlays map to that box even while the raster waits.
+    const box = this._syncProjectionViewport();
+    // A new window event earns a package that would not refill another try.
+    if (fromRefill !== true && this._orientationRefills >= 2) this._orientationRefills = 0;
+    if (!this.renderer) return box;
+    if (this._contextLost) return;
+    const mode = this.state?.mode;
+    const held = mode === 'flight' || mode === 'paused' || this.state?.ui?.docked;
+    // A lit stage (station berth, replay) redraws the canvas on every frozen
+    // frame and no world draw is coming, so it takes the new size now.
+    const staged = held && uiStageResident() && uiStageRequestFor(this.state) !== null
+      && shouldFreezeFlightSubmit(this.state);
+    if (held && !staged) return;
+    // Boot and the DOM menu can prepare their targets without a flight draw.
     this._applySize();
-    const after = authoredBoundaryPreparationSignature(
-      this.renderer, this.state, this._contextRecovery?.generation || 0,
-    );
-    if (before !== after) {
-      this._authoredPreparationEpoch++;
+  },
+
+  _prepareFrameExtent() {
+    const win = globalThis.window;
+    if (!win || !this.renderer?.getSize) return true;
+    if (this._orientationResizePending && !this._orientationResizeReady) return false;
+    // A monitor change can change only DPR. Avoid layout reads on ordinary
+    // zoom and sample the latest CSS pair once on a resize or restore edge.
+    if (!this._windowResizePending && this._frameExtent?.dpr === (win.devicePixelRatio || 1)) return true;
+    return this._applySize(true);
+  },
+
+  _applySize(forDraw = false) {
+    const previous = this._frameExtent;
+    const extent = frameExtent(globalThis.window, this.state, previous);
+    const box = this._projectionViewport;
+    if (extent && box) { box.width = extent.viewport.width; box.height = extent.viewport.height; }
+    if (!extent || !this._orientationReady(extent.viewport)) {
+      this._windowResizePending = true;
+      return false;
     }
-    this.cam.onResize();
-    if (this.spaceBg && this.spaceBg.onResize) this.spaceBg.onResize();
+    if (extent === previous && extent === this._displayExtent) {
+      this._windowResizePending = false;
+      return true;
+    }
+    const camera = this.cam?.obj;
+    if (forDraw && this._displayExtent && camera?.isCamera) {
+      const held = this._heldLens ||= { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() };
+      held.position.copy(camera.position);
+      held.quaternion.copy(camera.quaternion);
+      held.fov = camera.fov;
+      held.near = camera.near;
+    }
+    if (extent !== previous) {
+      const { bufferWidth, bufferHeight, renderScale } = extent;
+      if (previous?.bufferWidth !== bufferWidth || previous.bufferHeight !== bufferHeight
+          || previous.ratio !== extent.ratio) this._authoredPreparationEpoch++;
+      const video = this.state?.settings?.video;
+      this._renderGraph?.setSize(bufferWidth, bufferHeight, {
+        ao: video?.qualityPreset === 'high' && video.ao !== false, renderScale,
+      });
+      this._frameExtent = extent;
+    }
+    if (this.viewport !== extent.viewport) {
+      this.viewport = extent.viewport;
+      this.cam?.onResize?.(this.viewport);
+    }
+    publishFrameRaster(this.renderer, extent, this._renderGraph?.sceneTarget);
+    // Once per new size: a refused draw comes back through here every frame.
+    if (extent !== previous) this.spaceBg?.onResize?.();
+    this._windowResizePending = false;
+    if (!forDraw) {
+      bindDisplay(this.renderer, extent);
+      this._publishFrameExtent();
+    }
+    return true;
+  },
+
+  _restoreDisplayProjection() {
+    const display = this._displayExtent;
+    if (!display || display === this._frameExtent) return;
+    publishFrameRaster(this.renderer, display);
+    const camera = this.cam?.obj, held = this._heldLens;
+    if (held && camera?.isCamera) {
+      camera.position.copy(held.position);
+      camera.quaternion.copy(held.quaternion);
+      if (camera.isPerspectiveCamera) {
+        camera.fov = held.fov;
+        camera.near = held.near;
+        camera.updateProjectionMatrix();
+      }
+    }
+    this.viewport = display.viewport;
+    this.cam?.onResize?.(display.viewport);
+    this._windowResizePending = true;
+  },
+
+  _publishFrameExtent() {
+    const extent = this._frameExtent;
+    if (this._orientationResizeReady) releaseOrientationResize(this);
+    this._orientationRefills = 0;
+    if (!extent || extent === this._displayExtent) return;
+    this._displayExtent = extent;
+    const render = this.state.render;
+    if (render.viewport !== extent.viewport) {
+      render.viewport = extent.viewport;
+      publishHudViewport(globalThis.window, extent.viewport);
+    }
+    render.worldContentScale = extent.scale;
+  },
+
+  _orientationReady(viewport) {
+    if (this._orientationResizePending && !this._orientationResizeReady) return false;
+    if (!this._displayExtent || aspectClass(this._displayExtent.viewport) === aspectClass(viewport)) return true;
+    // Two rounds cover a window that widened during decode. A package that still
+    // will not refill must not freeze the game: present, and let the draw guard own it.
+    if (this._orientationRefills >= 2) return true;
+    // The host may have widened again during decode. Recheck the final frustum
+    // before allowing the guard to hide a newly visible, still detached hull.
+    const resources = collectOrientationResizeResources(this.scene, this.cam?.obj, this.renderer, this.keyLight, viewport);
+    if (globalThis.__SF_BUFFER_RESIZE_DIAG__ === true
+        || (typeof location !== 'undefined' && new URLSearchParams(location.search).get('bufferResizeDiag') === '1')) {
+      console.info('[render:live-package-cpu]', JSON.stringify(
+        measureLivePackageCpuPayloads(this._livePackageCpuPayloads || [])));
+    }
+    if (!resources.geometries.some(isPackageGeometryDetached) && !resources.textures.some(isPackageTextureDetached)) {
+      return true;
+    }
+    // Keep the current canvas and projection until every incoming hull can draw.
+    const renderer = this.renderer, generation = this._rendererGeneration;
+    const contextGeneration = this._contextRecovery?.generation || 0;
+    // Admissions can finish while this scene's refill walks its packages. Keep restored
+    // bytes alive until resize and draw run in the same task; cached offscreen packages
+    // are not a prerequisite for replacing the current picture.
+    const releaseGeometry = retainPackageGeometryCpu(resources.geometries);
+    const releaseTextures = retainPresentedTextureLeases(resources.textures);
+    const release = () => { releaseGeometry(); releaseTextures(); };
+    // Transfer the protection only after acquiring the replacement cohort.
+    if (this._orientationResizeReady) releaseOrientationResize(this);
+    this._orientationResizeRelease = release;
+    noteOrientationDetachedHold(this.renderer, resources);
+    this._orientationRefills = (this._orientationRefills || 0) + 1;
+    const active = () => this.renderer === renderer && this._rendererGeneration === generation
+      && (this._contextRecovery?.generation || 0) === contextGeneration
+      && this._rendererResourcesDisposed !== true && this._contextLost !== true;
+    const retire = () => {
+      release();
+      if (this._orientationResizePending !== pending) return false;
+      this._orientationResizeRelease = null;
+      this._orientationResizePending = null;
+      this._orientationResizeReady = false;
+      return true;
+    };
+    const pending = queuePresentedDetachRehydrate(renderer, resources).then((receipt) => {
+      if (!active() || this._orientationResizePending !== pending) { retire(); return; }
+      if (receipt.errors?.length || receipt.geometryMismatches?.length || receipt.textureMismatches?.length) {
+        throw new Error(`Orientation package refill incomplete: ${JSON.stringify(receipt)}`);
+      }
+      this._orientationResizeReady = true;
+      // Flight asks again on its next draw. The menu and a lit berth have no such draw.
+      if (this.state?.mode === 'menu' || this.state?.ui?.docked) this.onResize(true);
+    }).catch((error) => {
+      if (!retire() || !active()) return;
+      this._orientationRefills = 2;
+      laneWarn(this, 'orientationResize', '[render] orientation resize refill failed', error);
+    });
+    this._orientationResizePending = pending;
+    return false;
+  },
+
+  // The live CSS box of the canvas, read on resize edges only. Standalone
+  // projectors may use it before init. Never read the host per point.
+  _syncProjectionViewport() {
+    const box = this._projectionViewport || (this._projectionViewport = { width: 0, height: 0 });
+    const width = globalThis.window?.innerWidth, height = globalThis.window?.innerHeight;
+    // A minimised window reports zero. Keep the last real box.
+    if (width > 0 && height > 0) { box.width = width; box.height = height; }
+    return box;
   },
 
   workerFoundryGraphOptions() {
@@ -27739,7 +27790,7 @@ export const render = {
       compactBloom: !!this._foundrySet && video.qualityPreset === 'low',
       sharpen: post.sharpen === true,
       bloom: post.bloom !== false,
-      renderScale: (this.state?.render?.worldContentScale ?? 1) * finiteInRange(this.state?.render?.dynResScale, 0.2, 1, 1),
+      renderScale: this._frameExtent?.renderScale ?? 1,
       bloomStrength: post.bloomStrength,
       bloomThreshold: post.bloomThreshold,
       exposure: post.exposure,
@@ -27757,14 +27808,21 @@ export const render = {
     if (this._renderGraph) return true;
     if (this._renderGraphUnavailable) return false;
     try {
-      const drawSize = this.viewport ? { x: this.viewport.width * (this.renderer.getPixelRatio() || 1), y: this.viewport.height * (this.renderer.getPixelRatio() || 1) } : { x: 1280, y: 720 };
+      const extent = this._frameExtent;
       this._renderGraph = new SpaceRenderGraph(this.renderer, {
         sceneSamples: this._resolvePostSceneSamples(),
         ...this._worldGraphOptions(),
         drawCensus: this._drawCensus,
         readSlowTimeMask: this._readSlowTimeMask,
       });
-      this._renderGraph.setSize(drawSize.x, drawSize.y);
+      // Both native composite and CAS end on this same fullscreen scene.
+      // Three calls it after binding the destination, before writing any pixels.
+      // Offscreen quads never resize (and thereby clear) the visible canvas.
+      this._renderGraph.quad.scene.onBeforeRender = (renderer, scene, camera, target) => {
+        if (!target) bindDisplay(renderer, this._frameExtent);
+      };
+      this._renderGraph.setSize(extent.bufferWidth, extent.bufferHeight);
+      publishFrameRaster(this.renderer, extent, this._renderGraph.sceneTarget);
       // Expose for diagnostics + the energy-materials depth binding path.
       this.state.render.renderGraph = this._renderGraph;
       this.state.render.renderGraphUnavailable = false;
@@ -28021,7 +28079,7 @@ function afterBrowserPaint(callback, schedule = null) {
   });
 }
 
-function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
+function collectOrientationResizeResources(scene, camera, renderer, keyLight, viewport) {
   // An aspect flip replaces the current picture. Hidden scene branches and empty pools have
   // no draw in that picture; their normal admission owner still refills them when they activate.
   // Keep startup's broader future-use census intact and scope only this resize hold.
@@ -28033,12 +28091,7 @@ function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
   try {
     if (camera?.isPerspectiveCamera === true && typeof camera.clone === 'function'
         && camera.projectionMatrix && camera.matrixWorldInverse) {
-      // createChaseCamera receives globalThis.window and onResize uses this exact CSS ratio.
-      // Other projection adapters have no predicted resize contract here, so retain all draws.
-      const width = Number(globalThis.window?.innerWidth), height = Number(globalThis.window?.innerHeight);
-      if (!(width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height))) {
-        throw new Error('Pending camera viewport is unavailable');
-      }
+      const { width, height } = viewport;
       const resized = camera.clone(false);
       resized.aspect = width / height;
       resized.updateProjectionMatrix();
@@ -28071,39 +28124,71 @@ function collectOrientationResizeResources(scene, camera, renderer, keyLight) {
   };
 }
 
-function aspectClassFromSize(size) {
-  return size.x >= size.y ? 'land' : 'port';
+function resetSceneTarget(target) {
+  if (!target) return;
+  target.viewport?.set(0, 0, target.width, target.height);
+  target.scissor?.set(0, 0, target.width, target.height);
+  target.scissorTest = false;
 }
 
-function applyRendererSize(renderer, state) {
-  const width = Math.max(1, window.innerWidth);
-  const height = Math.max(1, window.innerHeight);
-  const override = state.render?.renderScaleOverride;
-  // The drawing buffer is the DISPLAY (CSS size x pixel ratio), so the browser never stretches the
-  // world; the pixelRatioCap only bounds hi-dpi screens. The Render resolution setting sizes the raster the scene is drawn at
-  // inside the buffer (worldContentScale); bloom's CAS pass reconstructs it to the buffer.
-  const pixelRatio = displayPixelRatio(window.devicePixelRatio, state.settings?.video?.pixelRatioCap)
-    * (Number.isFinite(override) ? finiteInRange(override, 0.5, 2, 1) : 1);
-  const previous = renderer.getSize(_logicalDrawSize);
-  if (previous.x !== width || previous.y !== height || renderer.getPixelRatio() !== pixelRatio) {
-    // A single Three.js operation updates both dimensions and DPR. Reapplying unchanged canvas
-    // attributes clears the drawing buffer, so settings unrelated to size leave it alone.
-    renderer.setDrawingBufferSize(width, height, pixelRatio);
+// The two opening rehearsals run synchronously, never across an admission yield.
+// Restore the logical display rectangles before rebinding the previous target:
+// setViewport after a target bind would scale its physical pixels by DPR again.
+function rehearseScene(renderer, target, scene, camera) {
+  const previous = renderer.getRenderTarget?.() ?? null;
+  const face = renderer.getActiveCubeFace?.() ?? 0;
+  const level = renderer.getActiveMipmapLevel?.() ?? 0;
+  const viewport = renderer.getViewport?.(new THREE.Vector4());
+  const scissor = renderer.getScissor?.(new THREE.Vector4());
+  const test = renderer.getScissorTest?.();
+  const autoClear = renderer.autoClear;
+  try {
+    resetSceneTarget(target);
+    renderer.setRenderTarget(target);
+    renderer.autoClear = true;
+    renderer.render(scene, camera);
+  } finally {
+    renderer.autoClear = autoClear;
+    if (viewport) renderer.setViewport(viewport);
+    if (scissor) renderer.setScissor(scissor);
+    if (test != null) renderer.setScissorTest(test);
+    renderer.setRenderTarget(previous, face, level);
   }
-  // #gl-canvas owns its CSS extent (100vw by 100vh). Inline pixel sizes leave
-  // a stale top-left rectangle when the compositor grows ahead of a busy frame.
-  const drawSize = renderer.getDrawingBufferSize(_drawSize);
-  // Publish the raster the scene is drawn at, for everything that sizes screen-space pixels.
-  const scale = worldContentScale(drawSize.x, drawSize.y, state.settings?.video?.resolution);
-  if (state.render) state.render.worldContentScale = scale;
-  publishWorldRaster(renderer, Math.max(1, Math.round(drawSize.x * scale)), Math.max(1, Math.round(drawSize.y * scale)));
-  return drawSize;
 }
 
-function finiteInRange(value, min, max, fallback) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.max(min, Math.min(max, n));
+function aspectClass(viewport) {
+  return viewport.width >= viewport.height ? 'land' : 'port';
+}
+
+function publishFrameRaster(renderer, extent, target) {
+  const { bufferWidth, bufferHeight, renderScale } = extent;
+  publishWorldRaster(renderer,
+    target?.width ?? Math.max(1, Math.round(bufferWidth * renderScale)),
+    target?.height ?? Math.max(1, Math.round(bufferHeight * renderScale)));
+}
+
+function fullRect(rect, width, height) {
+  return rect && rect.x === 0 && rect.y === 0 && rect.z === width && rect.w === height;
+}
+
+// The display is the only logical-pixel target. Three applies DPR when it
+// binds the canvas, whereas every offscreen target owns a physical-pixel rect.
+function bindDisplay(renderer, extent) {
+  const { width, height } = extent.viewport;
+  const previous = renderer.getSize(_logicalDrawSize);
+  const canvas = renderer.domElement;
+  if (previous.x !== width || previous.y !== height || renderer.getPixelRatio() !== extent.ratio
+      || (canvas && (canvas.width !== extent.bufferWidth || canvas.height !== extent.bufferHeight))) {
+    renderer.setDrawingBufferSize(width, height, extent.ratio);
+  } else if (!renderer.getScissorTest?.()
+      && fullRect(renderer.getViewport?.(_displayRect), width, height)
+      && fullRect(renderer.getScissor?.(_displayRect), width, height)) return;
+  renderer.setViewport?.(0, 0, width, height);
+  renderer.setScissor?.(0, 0, width, height);
+  renderer.setScissorTest?.(false);
+  // setViewport rounds, but the drawing buffer and setRenderTarget floor.
+  // Rebind the default framebuffer so fractional DPR covers exactly its pixels.
+  renderer.setRenderTarget?.(null);
 }
 
 // Rim is a real directional light again. Fill is the low, broad bounce: it joins ambient in the
