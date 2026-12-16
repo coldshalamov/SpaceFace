@@ -8,7 +8,6 @@ export {
   applyAutoTargetHelmProfile, resolveAutopilotTarget,
 } from '../core/flight/flightPresentationReads.js';
 import { consumeCeresBreakerControl, publishCeresWorkfleetActuation } from './ceresWorkfleet.js';
-import { isSwarmCoverLive } from './swarmCoverSeek.js';
 import { isPlayerSaucer } from '../data/saucer.js';
 import { SOLSTICE } from '../data/solstice.js';
 import { saucerVelocity } from '../core/flight/saucerControl.js';
@@ -24,12 +23,13 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 // not drop the dash mechanic, HUD boost bar, VFX/audio, or save parity. NPCs use only the boolean
 // intent.boost (no resource model), exactly as in the legacy controller — AI never used e.boost.
 
-import { ensurePhysicsBodySpec, queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
+import { queuePhysicsImpulse, writePhysicsControl } from '../core/physicsAuthority.js';
 import { cancelPhaseBlink, stepPhaseBlink } from './phaseBlink.js';
 // FB-095: _diag.tickMs is diagnostics-only — it reads the classified instrumentation clock
 // (perfNow in perfRuntime) so this simulation owner never touches wall time itself.
 import { perfNow } from '../core/perfRuntime.js';
-import { composePlayerDriveAuthority, DAMAGED_DRIVE_AUTHORITY_FLOOR } from '../core/flight/driveAuthority.js';
+import { composeEntityDriveAuthority, DAMAGED_DRIVE_AUTHORITY_FLOOR } from '../core/flight/driveAuthority.js';
+import { playerGripsFighter } from '../ai/engagementAuthority.js';
 import { physicalObstacleBody, queryNearbyPhysicalObstacles } from '../core/physicalObstacleQuery.js';
 import {
   cryoLockStickLive,
@@ -193,6 +193,7 @@ export const flightV3 = {
   init(ctx) {
     this.state = ctx.state;
     this.bus = ctx.bus;
+    this.helpers = ctx.helpers || null;
     this._clearAngularIntent();
     this._warnedBackend = false;
     // Boost gesture tracking (player only). `_prevBoost`/`_suppressBoostUntilRelease` mirror
@@ -359,16 +360,22 @@ export const flightV3 = {
       const ceresControl=consumeCeresBreakerControl(entity,state);
       if(ceresControl){writePhysicsControl(entity,ceresControl);publishCeresWorkfleetActuation(entity,ceresControl,state.tick,state);continue;}
       if (!npcFlightNeedsCommand(entity)) continue;
+      const helm = npcFlightHelmOwner(entity, state, this.helpers);
+      // A gripped or dead hull keeps its momentum: no authorised drive computes or writes.
+      if (helm === 'none') continue;
       const intent = entity.data && entity.data.intent;
-      if (intent) this._stepCraft(entity, intent, dt, state, false);
-      else this._stepCraft(entity, neutralInput(), dt, state, false);
+      // AI-owned hulls are driven once by the maneuver port after this phase; flight still
+      // advances their shared hull side effects but does not write a competing control.
+      const writeControl = helm === 'intent';
+      if (intent) this._stepCraft(entity, intent, dt, state, false, writeControl);
+      else this._stepCraft(entity, neutralInput(), dt, state, false, writeControl);
     }
 
     this._diag.tickMs = Math.max(0, perfNow() - t0);
     if (player) this._publishPlayerDiagnostics(player, state);
   },
 
-  _stepCraft(entity, rawInput, dt, state, isPlayer) {
+  _stepCraft(entity, rawInput, dt, state, isPlayer, writeControl = true) {
     const saucer = isPlayer && isPlayerSaucer(entity);
     if (saucer && rawInput?.blocked) rawInput = neutralInput();
     const resolvedProfile = resolvePropulsionProfile(entity, state);
@@ -438,36 +445,11 @@ export const flightV3 = {
     }
     // Normalize once here. The physics publisher measures its own channels when
     // needed. The helm combines live drive health and ionization in this craft's slot.
-    const driveAuthority = composePlayerDriveAuthority(
-      ensurePhysicsBodySpec(entity)?.thrusters, state.combat?.entities?.[entity.id], state.tick, resultSlot.drive,
+    // One drive authority resolver (combat damage, ionization, safe shutdown, removed drive,
+    // swarm ride/cover phases); the AI maneuver port applies the same channels at submission.
+    const driveAuthority = composeEntityDriveAuthority(
+      entity, state, state.tick, resultSlot.drive,
     );
-    // A physically extracted drive is absent, rather than merely combat-damaged. A replacement
-    // fitted by ships restores it; this does not erase momentum or collision response.
-    if (entity.data?.shipjackDriveRemoved) {
-      driveAuthority.forward = 0; driveAuthority.reverse = 0;
-      driveAuthority.strafe = 0; driveAuthority.yaw = 0;
-    }
-    // A current rider spends no translation authority during its own live ride. Keep yaw and
-    // all pre-existing drive restrictions intact; field/physics forces remain independent.
-    const ride = entity.data?.swarmRide;
-    const run = state.run;
-    if (!isPlayer && ride && ride.life === (entity.occupantGeneration ?? null)
-      && state.entities?.get(entity.id) === entity && state.tick < ride.until
-      && (entity.data.swarmAffix === 'rider' || entity.data.swarmAffix2 === 'rider')
-      && run?.kind === 'survival' && run.ruleset === 'swarm'
-      && (run.phase === 'active' || run.phase === 'cleanup')) {
-      driveAuthority.forward = 0; driveAuthority.reverse = 0; driveAuthority.strafe = 0;
-    }
-    // A coverseek elite (inf-coverseek) holds its ground while a room rock sits on the line
-    // to the player: forward/reverse cut, yaw and strafe intact — the hull coasts its orbit
-    // behind the stone until the pilot flanks or a hit flushes it. swarmElites owns the
-    // record's life cycle under the same run gates as the ride; flight only reads it live.
-    const cover = entity.data?.swarmCover;
-    if (!isPlayer && cover
-      && isSwarmCoverLive(cover, { tick: state.tick, life: entity.occupantGeneration ?? null })
-      && state.entities?.get(entity.id) === entity) {
-      driveAuthority.forward = 0; driveAuthority.reverse = 0;
-    }
     // A committed diver (inf-well-dive) flies its approach THROUGH the room's pull: no drive
     // authority is cut — the commit is the trick, thrust through the well arrives hot and
     // bent — but while the hull is still outside the grip, translation answers the stamped
@@ -692,7 +674,7 @@ export const flightV3 = {
     helmCommand.mode = input.assistMode;
     if (helmCommand !== result) helmCommand.maxSpeed = result.maxSpeed;
     helmCommand.authority = driveAuthority;
-    writePhysicsControl(entity, helmCommand);
+    if (writeControl) writePhysicsControl(entity, helmCommand);
     if (isPlayer && !saucer && !gridHeld && orbitAssist?.active === true
       && Number.isFinite(result.telemetry?.targetYawRate)
       && Number.isFinite(helmCommand.torque?.y)) {
@@ -709,7 +691,7 @@ export const flightV3 = {
         angularAcceleration: helmCommand.torque.y / body.inertia,
       };
     }
-    if (helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
+    if (writeControl && helmCommand.impulse) queuePhysicsImpulse(entity, helmCommand.impulse);
     runtime.previousBoost = !!input.boost;
     entity.flags = entity.flags || {};
     // Player: use the resource-gated boost flag. NPC: raw intent.boost (no resource model),
@@ -2389,6 +2371,31 @@ function flightCraftCandidates(state) {
   const index = state && state.entityIndex;
   if (entityIndexMarked(index) && index.shipLike) return index.shipLike;
   return (state && state.entityList) || [];
+}
+
+/**
+ * Resolve which helm owns an NPC for this phase before flight computes a drive:
+ * live owner overrides (grip, crew/tender lease) win over FighterCast ownership; pack,
+ * squad and counterplay helms are written once by the maneuver port after this phase;
+ * traffic, jobs and legacy scripts still fly through flight intent.
+ */
+function npcFlightHelmOwner(entity, state, helpers) {
+  const cast = helpers && helpers.aiFighterCast;
+  const row = cast && cast.world === state && cast.tick === state.tick
+    ? cast.rowFor(entity) : null;
+  if (row) {
+    if (row.owner === 'grip' || row.owner === 'dead') return 'none';
+    if (row.owner === 'pack' || row.owner === 'squad' || row.owner === 'counterplay') return 'maneuver';
+    return 'intent';
+  }
+  const jobId = entity.data && entity.data.jobId;
+  const jobs = helpers && helpers.npcJobs;
+  if (jobId && jobs && (jobs.crewResponseOwnsFlight?.(entity) || jobs.ceresTenderOwnsFlight?.(entity))) {
+    return 'intent';
+  }
+  if (entity.data?.ai?.coreOwned === true) return 'maneuver';
+  if (playerGripsFighter(state, entity)) return 'none';
+  return 'intent';
 }
 
 /** Still NPCs must not emit a zero-force command that would wake a sleeping Rapier island. */

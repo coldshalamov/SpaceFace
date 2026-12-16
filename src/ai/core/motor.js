@@ -53,6 +53,18 @@ export function writeControlRequest(rec, entityId, tick, kind, heading, reason,
   return r;
 }
 
+/** A resolved pilot with no live helm command: level the motor and keep the hull's momentum. */
+export function holdControlRequest(rec, entityId, tick, heading, reason, brake = false) {
+  rec.smoothedForward = 0;
+  rec.smoothedRight = 0;
+  rec.smoothedTorqueYaw = 0;
+  rec.lastRot = heading;
+  rec.lastRotTick = tick;
+  const req = writeControlRequest(rec, entityId, tick, ManeuverKind.HOLD, heading, reason);
+  req.brake = brake;
+  return req;
+}
+
 /** Drive one row toward desired velocity (vdx, vdz) with its nose on `face`. */
 export function writeCoreMotor(rec, tick, e, rot, evx, evz, vdx, vdz, face, fast, cruise, boost = false) {
   const wy = measureYawRate(rec, rot, tick);

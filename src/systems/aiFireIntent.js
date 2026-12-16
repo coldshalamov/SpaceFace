@@ -27,6 +27,8 @@ import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { recentlyDamagedBy } from '../combat/trace.js';
 
 const FIRE_WINDOW_ADMISSION = new WeakMap();
+// The last authorised firing decision per shooter, rechecked at the port flush on live state.
+const STAGED_FIRE = new WeakMap();
 // A committed approach belongs to the target life it warned, even while a separate
 // arrival hold prevents the gun from entering its firing window.
 const RUN_CORRIDOR_TARGETS = new WeakMap();
@@ -291,6 +293,61 @@ export function applyAIFiringIntent(decision, state) {
   intent.fireBlockerId = null;
   intent.aimAngle = bankAim != null ? bankAim : aimAngle;
   ai.lastAggressionTrace = aggressionTrace(decision, state, targetId, ai);
+  STAGED_FIRE.set(e, {
+    decision,
+    tick: state.tick,
+    entityGeneration: e.occupantGeneration,
+    targetId,
+    targetRef: target,
+    targetGeneration: targetIdentityGeneration(target),
+  });
+}
+
+/** Clear one entity's firing bit (mutating a frozen intent through one copy). */
+export function clearEntityAIFiringIntent(entity, reason = null) {
+  const data = entity && entity.data;
+  if (!data) return false;
+  let intent = data.intent;
+  if (!intent) return false;
+  if (Object.isFrozen(intent)) intent = data.intent = { ...intent };
+  clearFire(intent, reason);
+  return true;
+}
+
+/**
+ * Flush recheck for a staged firing decision: the shooter's owner/phase was already checked
+ * by the caller; here target identity/generation and the full target, engagement and fire
+ * permission gates are re-run on the live state to catch a disappearance between phases.
+ */
+export function recheckStagedAIFiringIntent(entity, state, blockedReason = null) {
+  if (!entity || !entity.data) return false;
+  if (blockedReason) {
+    const cleared = clearEntityAIFiringIntent(entity, blockedReason);
+    STAGED_FIRE.delete(entity);
+    return cleared;
+  }
+  const staged = STAGED_FIRE.get(entity);
+  if (!staged) return false;
+  if (staged.entityGeneration !== entity.occupantGeneration) {
+    STAGED_FIRE.delete(entity);
+    return false;
+  }
+  if (staged.targetId != null) {
+    const target = state.entities && typeof state.entities.get === 'function'
+      ? state.entities.get(staged.targetId) : null;
+    if (!target || target !== staged.targetRef || target.alive === false
+      || targetIdentityGeneration(target) !== staged.targetGeneration) {
+      clearEntityAIFiringIntent(entity, 'target_lost');
+      STAGED_FIRE.delete(entity);
+      return false;
+    }
+  }
+  if (staged.tick !== state.tick) {
+    STAGED_FIRE.delete(entity);
+    return false;
+  }
+  applyAIFiringIntent(staged.decision, state);
+  return true;
 }
 
 /**

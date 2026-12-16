@@ -75,6 +75,24 @@ test('a flee order breaks the strike and steers the row away from the player', (
   assert.ok(d1 > d0 + 60, `fleeing row opens distance (${d0.toFixed(0)} -> ${d1.toFixed(0)})`);
 });
 
+test('a shut-down drive resolves before the motor computes and holds instead of burning', () => {
+  const { state, wasp, ships } = world();
+  const brain = new AICoreBrain({ seed: 5 });
+  const bus = createBus();
+  state.combat = { entities: { [String(wasp.id)]: { statuses: { status_shipjack_shutdown: { id: 'status_shipjack_shutdown' } } } } };
+  brain.step(state, { bus }, ships, state.tick + 1);
+  const rec = brain.records.get(wasp.id);
+  assert.equal(rec.req.reason, 'drive_unavailable');
+  assert.deepEqual([rec.req.forceLocal.forward, rec.req.forceLocal.right, rec.req.torqueYaw, rec.req.boost],
+    [0, 0, 0, false], 'a shut-down hull keeps momentum with no computed burn');
+  delete state.combat.entities[String(wasp.id)].statuses.status_shipjack_shutdown;
+  state.tick += 2;
+  state.simTime = state.tick * DT;
+  brain.step(state, { bus }, ships, state.tick);
+  assert.notEqual(brain.records.get(wasp.id).req.reason, 'drive_unavailable',
+    'normal pilot control resumes once the drive answers');
+});
+
 test('a hunting Wasp keeps a single warning and completes its pass in the approach overlap', () => {
   const { state, ships, wasp } = world();
   const brain = new AICoreBrain({ seed: 7 }), bus = createBus();

@@ -21,6 +21,9 @@ import { traffic } from '../src/systems/traffic.js';
 import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { factionPresence } from '../src/systems/factionPresence.js';
 import { mining } from '../src/systems/mining.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { createBus } from '../src/core/eventBus.js';
+import { consumePhysicsCommand, clearPhysicsAuthority, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 
 const DT = 1 / 60;
 const SETTLE_S = 90;
@@ -475,4 +478,41 @@ test('SF-287: left unaided, a truly disabled casualty retains its interrupted sh
   for (let k = 0; k < 120 && job.phase === 'flee'; k++) sim.step(DT);
   assert.equal(job.phase, 'flee', 'a dead drive cannot resume merely because the threat left');
   assert.equal(job.interrupted, true, 'the same shift remains available after a real repair');
+});
+
+test('crew and tender overrides resolve before the AI port stages a drive and keep impulses', () => {
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, rot: 0, data: {} };
+  const crewShip = { id: 2, type: 'ship', alive: true, team: 1, occupantGeneration: 1, pos: { x: 100, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, rot: 0, data: { jobId: 'crew', ai: {} } };
+  const tenderShip = { id: 3, type: 'ship', alive: true, team: 1, occupantGeneration: 1, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, rot: 0, data: { jobId: 'tender', ai: {} } };
+  const entities = new Map([[1, player], [2, crewShip], [3, tenderShip]]);
+  const state = {
+    playerId: 1, tick: 40, simTime: 40 / 60, entities, entityList: [player, crewShip, tenderShip],
+    settings: { gameplay: { physicsBackend: 'rapier-dynamic' } },
+    physicsRuntime: { diagnostics: { backend: 'rapier-dynamic', sg02Ready: true } },
+    input: { actions: {} }, simCatchupIndex: 0,
+  };
+  let crewActive = false;
+  const helpers = { npcJobs: {
+    crewResponseOwnsFlight: (e) => crewActive && e === crewShip,
+    ceresTenderOwnsFlight: (e) => e === tenderShip,
+  } };
+  aiPorts.init({ state, bus: createBus(), helpers });
+  const request = (entityId) => ({ version: 1, entityId, tick: state.tick, kind: 'hold',
+    forceLocal: { forward: 1, right: 0 }, torqueYaw: 0, boost: false, brake: false,
+    targetHeading: 0, horizonTicks: 1, trajectory: [], reason: 'crew_port_boundary' });
+  assert.equal(aiPorts._requestManeuver(request(crewShip.id)), true, 'unclaimed crew hull accepts a request');
+  assert.equal(aiPorts._requestManeuver(request(tenderShip.id)), false, 'tender-owned flight rejects AI overwrite');
+  assert.equal(aiPorts._diag.lastDropReason, 'ceres_tender_owned');
+  // The crew claim lands between submission and flush: the staged drive is dropped and the
+  // physical impulse survives untouched.
+  queuePhysicsImpulse(crewShip, { x: 9, z: -4 });
+  crewActive = true;
+  aiPorts.update(1 / 60, state);
+  assert.equal(aiPorts._diag.lastDropReason, 'crew_response_owned');
+  assert.equal(aiPorts._pendingManeuvers.has('n:2'), false);
+  const command = consumePhysicsCommand(crewShip);
+  assert.equal(command?.control ?? null, null, 'no AI drive is written for the crew-owned hull');
+  assert.ok(command?.impulses.some((v) => v.x === 9 && v.z === -4), 'the physical impulse survives');
+  assert.equal(aiPorts._requestManeuver(request(crewShip.id)), false, 'new requests yield at submission');
+  clearPhysicsAuthority(crewShip);
 });

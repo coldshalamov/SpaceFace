@@ -35,7 +35,8 @@ import { ENEMY_MIND_TUNING } from '../../data/enemyMindTuning.js';
 import { enemyJobFor } from '../../data/enemyJobs.js';
 import { coverOnApproach, crossingRecipe } from './geometry.js';
 import { cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
-import { writeControlRequest, writeCoreMotor } from './motor.js';
+import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
+import { driveAuthorityUnavailable } from '../../core/flight/driveAuthority.js';
 import { resumeFighter } from './save.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
@@ -248,6 +249,7 @@ export class FighterCast {
     this.squadShips.length = this.pack.length = this.counterplay.length = this.visible.length = 0;
     this.gripped = this.gripId = this.gripGeneration = null;
     this.crew = undefined;
+    this.jobs = null;
     this.world = null;
     this.tick = -1;
   }
@@ -279,6 +281,7 @@ export class FighterCast {
     this.pilot = pilot;
     this.allowPack = allowPack;
     this.allowDoctrine = allowDoctrine;
+    this.jobs = jobs || null;
     // Dispatch/finish identify the only two jobs that may hold a rescue
     // lease. Their actual control claims can still be revoked silently.
     if (this.crew === undefined && jobs?.crewResponse) this.crew = jobs.crewResponse();
@@ -350,6 +353,86 @@ export class FighterCast {
       }
     }
     return this.counterplay.length ? this.visible : ships;
+  }
+
+  /** Row bound to this exact live occupant, or null. */
+  rowFor(entity) {
+    if (!entity) return null;
+    const row = this.rows.get(entity);
+    return row && row.entity === entity && row.id === entity.id
+      && row.generation === entity.occupantGeneration ? row : null;
+  }
+
+  /**
+   * Resolve who owns one hull's helm before a maneuver is computed or written.
+   * Checks the current occupant, FighterCast ownership and live phase: player grip,
+   * crew/tender lease, counterplay, authored capital score, tumbling and drive authority.
+   */
+  resolveHelm(entity, state, producer = 'squad') {
+    if (!entity || entity.alive === false) return { ok: false, reason: 'entity_unavailable' };
+    const entities = state && state.entities;
+    if (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity) {
+      return { ok: false, reason: 'entity_unavailable' };
+    }
+    const fresh = this.world === state && state && this.tick === state.tick;
+    const row = fresh ? this.rowFor(entity) : null;
+    const jobs = this.jobs;
+    const jobId = entity.data && entity.data.jobId;
+    if (jobs && jobId) {
+      const crew = this.crew;
+      const crewScoped = crew === undefined
+        || (crew && (crew.jobId === jobId || crew.casualtyJobId === jobId));
+      if (crewScoped && jobs.crewResponseOwnsFlight?.(entity)) {
+        return { ok: false, reason: 'crew_response_owned' };
+      }
+      if (jobs.ceresTenderOwnsFlight?.(entity)) return { ok: false, reason: 'ceres_tender_owned' };
+    }
+    const gripped = producer === 'request' || !fresh || !row
+      ? playerGripsFighter(state, entity)
+      : row.owner === 'grip';
+    if (gripped || (producer !== 'request' && row?.owner === 'grip')) {
+      return { ok: false, reason: 'helm_transferred' };
+    }
+    if (producer !== 'request' && row?.owner === 'dead') {
+      return { ok: false, reason: 'entity_unavailable' };
+    }
+    if (isCounterplayOwned(entity, state)) {
+      return producer === 'counterplay' || producer === 'request' || producer === 'fire'
+        ? { ok: true, helm: 'ai', owner: 'counterplay' }
+        : { ok: false, reason: 'helm_transferred' };
+    }
+    if (producer === 'pack') {
+      if (entity.data?.ai?.coreOwned !== true || (row && row.owner !== 'pack')) {
+        return { ok: false, reason: 'helm_transferred' };
+      }
+    } else if (producer === 'squad' && row && row.owner !== 'squad') {
+      return { ok: false, reason: 'helm_transferred' };
+    } else if (producer === 'request' && row?.owner === 'pack'
+      && entity.data?.ai?.coreOwned === true) {
+      return { ok: false, reason: 'helm_transferred' };
+    } else if (producer === 'fire' && row
+      && row.owner !== 'pack' && row.owner !== 'squad' && row.owner !== 'counterplay'
+      && row.owner !== 'traffic') {
+      return { ok: false, reason: 'helm_transferred' };
+    }
+    const order = capitalBossOrder(state, entity.id);
+    if (order?.scoreOwnsAttacks) {
+      if (producer === 'fire') return { ok: false, reason: 'capital_score' };
+      return { ok: true, helm: 'score', owner: row?.owner || producer, order };
+    }
+    if (order?.suppressStockFire && producer === 'fire') {
+      return { ok: false, reason: 'capital_score' };
+    }
+    if (isTumbling(state, entity)) {
+      if (producer === 'fire') {
+        return { ok: false, reason: 'helm_unavailable', phase: 'tumbling' };
+      }
+      return { ok: true, helm: 'held', owner: row?.owner || producer, phase: 'tumbling' };
+    }
+    if (producer !== 'fire' && driveAuthorityUnavailable(entity, state)) {
+      return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
+    }
+    return { ok: true, helm: 'ai', owner: row?.owner || producer };
   }
 
   bind(row, kind, sector, controlled, leased, grip, transfer) {
@@ -804,7 +887,16 @@ export class AICoreBrain {
         if (!this.freezeResults) squadResult.orders = orders;
       }
       squads.push(orders);
+      const liveState = turn && turn.ctx ? turn.ctx.state : null;
       for (const member of squadDef.members) {
+        const entity = liveState?.entities && typeof liveState.entities.get === 'function'
+          ? liveState.entities.get(member.id) : null;
+        if (entity && liveState && this.cast) {
+          const helm = this.cast.resolveHelm(entity, liveState, 'squad');
+          // Tumbling is resolved by the planner's own held request; every other lost helm
+          // stops the maneuver before the planner computes one.
+          if (!helm.ok && helm.phase !== 'tumbling') continue;
+        }
         const decision = planSquadMember(this, tick, member, squadResult,
           perceptionsByEntity.get(member.id), mindPlans, freeze);
         if (!decision) continue;
@@ -1439,10 +1531,20 @@ export class AICoreBrain {
         rec.phase = PACK_PHASE.RECOVER;
       } else this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
       this._holdFire(e);
-      writeControlRequest(rec, e.id, tick, ManeuverKind.HOLD, rot,
+      holdControlRequest(rec, e.id, tick, rot,
         redirected ? 'dart_redirected' : 'pack_tumbling');
-      rec.smoothedForward = 0; rec.smoothedRight = 0; rec.smoothedTorqueYaw = 0;
-      rec.lastRot = rot; rec.lastRotTick = rec.lastTick = tick;
+      rec.lastTick = tick;
+      return;
+    }
+    // Resolve the live pilot control before computing any motor for this row.
+    const helm = this.cast.resolveHelm(e, state, 'pack');
+    if (!helm.ok) {
+      this._holdFire(e);
+      if (helm.reason === 'drive_unavailable') {
+        if (arch.useDoctrine) cancelDoctrineRow(rec, ctx, state, tick);
+        holdControlRequest(rec, e.id, tick, rot, helm.reason);
+        rec.lastTick = tick;
+      }
       return;
     }
     if (!player) {
@@ -2036,6 +2138,11 @@ export class AICoreBrain {
       const live = state.entities && typeof state.entities.get === 'function' ? state.entities.get(e.id) : e;
       if (live !== e || e.occupantGeneration !== rec.generation) continue;
       if (e.data?.ai?.coreOwned !== true) continue;
+      const helm = this.cast.resolveHelm(e, state, 'pack');
+      if (!helm.ok && helm.phase !== 'tumbling') {
+        this._holdFire(e);
+        continue;
+      }
       if (rec.lastSteerTick !== state.tick) {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
           playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,

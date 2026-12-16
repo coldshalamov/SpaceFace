@@ -6,6 +6,7 @@
 // This composer keeps a steer floor and never reads hull hit points, the
 // stick, or that movement multiplier.
 import { IONIZED_CONTROL_EFFECTS, IONIZED_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID } from '../../data/combatDefs.js';
+import { ensurePhysicsBodySpec } from '../physicsAuthority.js';
 
 /** Below this fraction a dead main drive is still a drive: weak, not a stun. */
 export const DAMAGED_DRIVE_AUTHORITY_FLOOR = 0.22;
@@ -123,4 +124,60 @@ export function channelAuthorityIsFull(authority) {
     && clamp01(authority.reverse, 1) >= 1
     && clamp01(authority.strafe, 1) >= 1
     && clamp01(authority.yaw, 1) >= 1;
+}
+
+/**
+ * Resolve the live drive authority of one entity, including the phases flight owns:
+ * combat drive damage, ionization and safe shutdown (composePlayerDriveAuthority), a
+ * physically removed drive, and the swarm ride/cover translation restrictions. Flight and
+ * the AI helm submission share this one resolver so a hull accepts one authorized drive.
+ */
+export function composeEntityDriveAuthority(entity, state, tick = null, out = {}) {
+  const runtime = state && state.combat && state.combat.entities
+    ? state.combat.entities[entity && entity.id]
+    : null;
+  const body = entity ? ensurePhysicsBodySpec(entity) : null;
+  const resolvedTick = tick === null || tick === undefined
+    ? (state && state.tick)
+    : tick;
+  composePlayerDriveAuthority(body && body.thrusters, runtime, resolvedTick, out);
+  if (!entity) return out;
+  if (entity.data && entity.data.shipjackDriveRemoved) {
+    out.forward = out.reverse = out.strafe = out.yaw = 0;
+    return out;
+  }
+  if (entity.id === (state && state.playerId)) return out;
+  const entities = state && state.entities;
+  const live = !entities || typeof entities.get !== 'function' || entities.get(entity.id) === entity;
+  if (!live) return out;
+  const life = entity.occupantGeneration === undefined ? null : entity.occupantGeneration;
+  const now = Number.isFinite(state && state.tick) ? state.tick : 0;
+  const data = entity.data || {};
+  const run = state && state.run;
+  const ride = data.swarmRide;
+  if (ride && ride.life === life && now < ride.until
+    && (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
+    && run && run.kind === 'survival' && run.ruleset === 'swarm'
+    && (run.phase === 'active' || run.phase === 'cleanup')) {
+    out.forward = out.reverse = out.strafe = 0;
+  }
+  const cover = data.swarmCover;
+  if (cover && cover.life === life && now < Number(cover.until)) {
+    out.forward = out.reverse = 0;
+  }
+  return out;
+}
+
+function hasDriveChannel(authority) {
+  return !!(authority && ((authority.forward > 0) || (authority.reverse > 0)
+    || (authority.strafe > 0) || (authority.yaw > 0)));
+}
+
+const UNAVAILABLE_AUTHORITY = {};
+
+/** True when no drive channel can answer a maneuver (safe shutdown or a removed drive). */
+export function driveAuthorityUnavailable(entity, state) {
+  return !hasDriveChannel(composeEntityDriveAuthority(
+    entity, state, state && state.tick, UNAVAILABLE_AUTHORITY,
+  ));
 }

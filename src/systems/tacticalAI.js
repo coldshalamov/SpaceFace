@@ -558,7 +558,7 @@ export function createTacticalAISystem({
         const view = frame ?? (actor?.data?.nemesis && brain?.lastTick === state.tick
           ? brain.turnFrames?.get(actor.id) : null);
         const informed = adventureManeuverFor(request, state, actor, sensorPort, view);
-        return basePort.request(shapeCapitalMotion(informed, state, actor));
+        return basePort.request(shapeCapitalMotion(informed, state, actor), 'ai');
       },
     };
   }
@@ -1579,6 +1579,10 @@ function driveCohortMembers(brainOwner, state, tick, members) {
     if (entity.alive === false) continue;
     const plan = director.planFor(entity.id);
     stampFodder(entity, plan, plan && director.cohorts.get(plan.squadId));
+    if (brainOwner.cast) {
+      const helm = brainOwner.cast.resolveHelm(entity, state, 'squad');
+      if (!helm.ok || helm.phase === 'tumbling') continue;
+    }
     // Cohort plans are published fresh every tick and the desired-state chain assumes a
     // per-tick submission: a quiet-latched member reusing its last maneuver would fly its
     // old slot while the plan redirects it — a thrown body's clearance nudge, a dodge —
@@ -1625,6 +1629,10 @@ function driveChoreographyMembers(brainOwner, state, tick, decisions, members, d
     if (entity.alive === false) continue;
     stampChoreography(entity, director.planFor(entity.id), director);
     if (planned.has(entity.id)) continue;
+    if (brainOwner.cast) {
+      const helm = brainOwner.cast.resolveHelm(entity, state, 'squad');
+      if (!helm.ok || helm.phase === 'tumbling') continue;
+    }
     if (entityNeedsAiThink(entity, state) === false) continue;
     const request = planChoreographyManeuver(brainOwner, state, entity, tick);
     if (request && maneuverPort && typeof maneuverPort.request === 'function') {

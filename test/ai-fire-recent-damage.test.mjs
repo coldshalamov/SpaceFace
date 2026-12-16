@@ -16,7 +16,9 @@ import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import { appendCombatTrace, ensureCombatTrace } from '../src/combat/trace.js';
 import { createGameState } from '../src/core/gameState.js';
-import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
+import { applyAIFiringIntent, recheckStagedAIFiringIntent } from '../src/systems/aiFireIntent.js';
+import { clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
+import { capitalOrderKey } from '../src/ai/capitalBossOrders.js';
 
 const SEED = 4242;
 const CAPACITY = 8;
@@ -195,4 +197,44 @@ test('defensive pilots share one trace read but only the hit pilot retaliates, f
   state.tick++;
   applyAIFiringIntent(retaliate, state);
   assert.equal(mate.data.intent.fire, false, 'expiry is independent of appending events');
+});
+
+test('the flush rechecks a staged shot: lost target, revoked permission and the authored capital cue', () => {
+  const { state, shooter, target, decision } = scenario();
+  appendCombatTrace(state.combat, state.tick, 'damage.routed', {
+    targetId: shooter.id,
+    actorId: target.id,
+  });
+  applyAIFiringIntent(decision, state);
+  assert.equal(shooter.data.intent.fire, true);
+
+  // The target disappears between the planning phase and the flush.
+  target.alive = false;
+  assert.equal(recheckStagedAIFiringIntent(shooter, state), false);
+  assert.equal(shooter.data.intent.fire, false);
+  assert.equal(shooter.data.intent.fireBlockReason, 'target_lost');
+
+  // Target restored as the same life; fire permission revoked before flush.
+  target.alive = true;
+  appendCombatTrace(state.combat, state.tick, 'damage.routed', {
+    targetId: shooter.id,
+    actorId: target.id,
+  });
+  applyAIFiringIntent(decision, state);
+  assert.equal(shooter.data.intent.fire, true);
+  shooter.data.ai.roe = 'hold_fire';
+  recheckStagedAIFiringIntent(shooter, state);
+  assert.equal(shooter.data.intent.fire, false, 'a revoked fire permission closes the staged shot');
+
+  // An authored capital score's stock guns stay closed at flush.
+  shooter.data.ai.roe = 'weapons_free';
+  applyAIFiringIntent(decision, state);
+  assert.equal(shooter.data.intent.fire, true);
+  state.capitalBossEncounters = {
+    orders: { [capitalOrderKey(shooter.id)]: { scoreOwnsAttacks: true, suppressStockFire: true } },
+  };
+  state.mode = 'fixture';
+  clearIneligibleAIFiringIntents(state);
+  assert.equal(shooter.data.intent.fire, false, 'the capital volley fires only on its authored cue');
+  assert.equal(shooter.data.intent.fireBlockReason, 'capital_score');
 });

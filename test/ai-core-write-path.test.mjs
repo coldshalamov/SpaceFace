@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { AICoreBrain } from '../src/ai/core/brain.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { consumePhysicsCommand, clearPhysicsAuthority } from '../src/core/physicsAuthority.js';
+import { consumePhysicsCommand, clearPhysicsAuthority, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { createBus } from '../src/core/eventBus.js';
 
 function world() {
@@ -61,4 +61,58 @@ test('a pilot who loses the target brakes without retaining the previous burn or
   assert.equal(request.reason, 'pack_no_target');
   assert.deepEqual([force.forward, force.right, request.torqueYaw, request.boost, request.brake],
     [0, 0, 0, false, true]);
+});
+
+test('a gripped fighter keeps its momentum and accepts one fresh drive after release', () => {
+  const { state, player, wasp, ships } = world();
+  const bus = createBus();
+  const helpers = {};
+  const brain = new AICoreBrain({ seed: 7 });
+  helpers.aiCore = brain;
+  aiPorts.init({ state, bus, helpers });
+  brain.step(state, { bus }, ships, state.tick);
+  state.tick += 1;
+  state.simCatchupIndex = 0;
+  aiPorts.update(1 / 60, state);
+  assert.ok(consumePhysicsCommand(wasp)?.control, 'the pilot flies before the catch');
+  clearPhysicsAuthority(wasp);
+
+  // Player grip owns the helm: the AI stages no drive and the hull keeps its impulse.
+  state.combat = { attachments: { byId: { 7: { id: 7, state: 'active', ownerId: player.id,
+    targetId: wasp.id } } } };
+  state.player = { tether: { active: true, attachmentId: 7 } };
+  assert.ok(queuePhysicsImpulse(wasp, { x: 11, z: -13 }));
+  state.tick += 1;
+  aiPorts.update(1 / 60, state);
+  const held = consumePhysicsCommand(wasp);
+  assert.equal(held?.control ?? null, null, 'no drive is written while the player grips the hull');
+  assert.ok(held?.impulses.some((v) => v.x === 11 && v.z === -13), 'the physical impulse survives');
+  assert.equal(aiPorts._pendingManeuvers.size, 0, 'a gripped hull stages no competing request');
+
+  // Release: the pilot owns the helm again and submits one fresh control.
+  state.player.tether.active = false;
+  state.combat.attachments.byId = {};
+  clearPhysicsAuthority(wasp);
+  state.tick += 1;
+  aiPorts.update(1 / 60, state);
+  assert.ok(consumePhysicsCommand(wasp)?.control, 'the released hull accepts its authorised drive');
+  assert.equal(brain.records.get(wasp.id).req.tick, state.tick);
+});
+
+test('the flush stages one ordered request per life without the old scratch array', () => {
+  const { state, wasp, ships } = world();
+  const bus = createBus();
+  const helpers = {};
+  const brain = new AICoreBrain({ seed: 7 });
+  helpers.aiCore = brain;
+  aiPorts.init({ state, bus, helpers });
+  assert.equal(Object.hasOwn(aiPorts, '_pendingFlushScratch'), false,
+    'the allocating and sorting flush scratch is gone');
+  brain.step(state, { bus }, ships, state.tick);
+  state.tick += 1;
+  aiPorts.update(1 / 60, state);
+  assert.equal(aiPorts._pendingOrder.length, 0);
+  assert.equal(aiPorts._pendingManeuvers.size, 0);
+  assert.ok(consumePhysicsCommand(wasp)?.control);
+  clearPhysicsAuthority(wasp);
 });

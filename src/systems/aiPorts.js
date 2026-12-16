@@ -24,8 +24,11 @@ import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrin
 import { mountFollowsAimAngle } from '../ai/fireDiscipline.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from '../ai/factionBehavior.js';
 import { copySensorContactFields, POOLED_SENSOR_CONTACT } from '../ai/perception.js';
-import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef } from '../ai/engagementAuthority.js';
-import { isDynamicPhysicsBodyEntity, measureThrusterAuthority, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGripsFighter } from '../ai/engagementAuthority.js';
+import { isDynamicPhysicsBodyEntity, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { composeEntityDriveAuthority, driveAuthorityUnavailable } from '../core/flight/driveAuthority.js';
+import { capitalBossOrder } from '../ai/capitalBossOrders.js';
+import { recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
@@ -77,6 +80,7 @@ const WING_FADE_MIN_COLLIDABLES = 96;
 // (above the doctrine 0.55 engagement floor) but never certain: the sighting is old.
 const REPORTED_TRACK_CONFIDENCE = 0.6;
 const PILOT_FIX_SCRATCH = {};
+const MANEUVER_AUTHORITY = {};
 const LAW_JOB_RESPONSE_HOLDER = 'lawSecurity';
 const CERES_LAW_JOB_SLOTS_BY_ID = new Map(CERES_ACTIVITY_POCKETS.flatMap((pocket) => (
   pocket.actorSlots
@@ -117,12 +121,22 @@ export const aiPorts = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this._pendingManeuvers = new Map();
+    this._pendingOrder = [];
     // Every hull has one slot at the physics boundary. A row reuses its entry
     // across steps, superseding any order queued before the lease changed.
     this._queueCoreControl = (entity, request, row) => {
-      const entry = row.controlEntry ??= { entity, generation: row.generation, request, core: true };
+      const helm = this._resolveRequestHelm(entity, this.state, 'pack');
+      if (!helm.ok) {
+        this._rejectManeuver(helm.reason);
+        return;
+      }
+      let entry = row.controlEntry;
+      if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
+        entry = row.controlEntry = { entity, generation: entity.occupantGeneration, request: null, core: true };
+      }
       entry.request = request;
-      this._pendingManeuvers.set(stableId(entity.id), entry);
+      entry.core = true;
+      this._stageManeuver(entity, stableId(entity.id), entry);
     };
     this._capabilityCache = new WeakMap();
     this._subsystemFractionCacheTick = -1;
@@ -138,7 +152,6 @@ export const aiPorts = {
     this._sensorRows = new SensorRows();
     this._liveSensorBatchRequests = this._sensorRows.requests;
     this._liveSensorBatchEntries = this._sensorRows.entries;
-    this._pendingFlushScratch = [];
     this._rosterCandidateScratch = [];
     this._rosterSquadsScratch = new Map();
     this._liveRosterScratch = null;
@@ -187,7 +200,7 @@ export const aiPorts = {
     this._maneuverEntryOwners = new WeakMap();
     this._maneuverActivityReceipts = new WeakMap();
     this.helpers.aiManeuver = Object.freeze({
-      request: (request) => this._requestActivityManeuver(request),
+      request: (request, producer) => this._requestActivityManeuver(request, producer),
       claimActivity: (entity, activity, options) => this._claimManeuverActivity(entity, activity, options),
       captureActivity: (entity) => this._captureManeuverActivity(entity),
       cancelActivity: (lease) => this._cancelManeuverActivity(lease),
@@ -210,40 +223,51 @@ export const aiPorts = {
     if (core && usesSg02DynamicAuthority(state) && sg02Ready(state)) {
       core.submitControls(state, this._queueCoreControl);
     }
-    const hasPending = !!this._pendingManeuvers && this._pendingManeuvers.size > 0;
-    if (!hasPending) return;
+    const pending = this._pendingManeuvers;
+    const order = this._pendingOrder;
+    if (!pending || pending.size === 0) {
+      order.length = 0;
+      return;
+    }
     if (!usesSg02DynamicAuthority(state) || !sg02Ready(state)) {
       this._dropPending(usesSg02DynamicAuthority(state) ? 'physics_owner_unavailable' : 'physics_backend_unavailable');
       return;
     }
 
-    const pending = this._pendingFlushScratch || (this._pendingFlushScratch = []);
-    pending.length = 0;
-    for (const entry of this._pendingManeuvers.values()) pending.push(entry);
-    pending.sort((a, b) => compareIds(a.request.entityId, b.request.entityId));
-    this._pendingManeuvers.clear();
-    const cast = this.helpers?.aiFighterCast;
-    for (const entry of pending) {
+    const cast = this._cast();
+    for (let i = 0; i < order.length; i++) {
+      const key = order[i];
+      const entry = pending.get(key);
+      if (!entry) continue;
+      pending.delete(key);
       const entity = getEntity(state, entry.request.entityId);
       if (!isLiveCraft(entity) || entity !== entry.entity || entity.occupantGeneration !== entry.generation) {
         this._diag.droppedManeuvers++;
         this._diag.lastDropReason = 'entity_unavailable';
         continue;
       }
-      // An outgoing squad request must not overwrite the pack's new helm
-      // or brake the pilot's gripped hull. Leave its physical impulses intact.
-      if (entity.id !== state.playerId && cast?.tick === state.tick
-        && (cast.gripped === entity || (!entry.core && entity.data?.ai?.coreOwned === true))) {
-        this._rejectManeuver('helm_transferred');
-        continue;
-      }
-      if (this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)) {
-        this._rejectManeuver('crew_response_owned');
-        continue;
-      }
-      if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) {
-        this._rejectManeuver('ceres_tender_owned');
-        continue;
+      // Final live ownership guard at flush: a grip, lease or crew handoff can land between
+      // the planning phase and this write. Physical impulses on the hull are untouched.
+      if (entity.id !== state.playerId) {
+        if (playerGripsFighter(state, entity) || (cast?.tick === state.tick && cast.gripped === entity)) {
+          this._rejectManeuver('helm_transferred');
+          continue;
+        }
+        if (this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)) {
+          this._rejectManeuver('crew_response_owned');
+          continue;
+        }
+        if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) {
+          this._rejectManeuver('ceres_tender_owned');
+          continue;
+        }
+        const helm = cast
+          ? cast.resolveHelm(entity, state, entry.core ? 'pack' : (entry.producer === 'ai' ? 'squad' : 'request'))
+          : null;
+        if (helm && !helm.ok) {
+          this._rejectManeuver(helm.reason);
+          continue;
+        }
       }
       if (!this._writeActivityManeuver(entity, entry, dt, state)) {
         this._diag.droppedManeuvers++;
@@ -252,7 +276,8 @@ export const aiPorts = {
       }
       this._diag.flushedManeuvers++;
     }
-    pending.length = 0;
+    order.length = 0;
+    pending.clear();
   },
 
   inspect() {
@@ -308,8 +333,57 @@ export const aiPorts = {
       && e.data.ai === record.ai && record.ai.activity === record.activity;
   },
 
-  _requestActivityManeuver(request) {
-    const accepted = this._requestManeuver(request);
+  _cast() {
+    return this.helpers?.aiFighterCast || this.helpers?.aiCore?.cast || null;
+  },
+
+  _resolveRequestHelm(entity, state, producer) {
+    const cast = this._cast();
+    if (cast) return cast.resolveHelm(entity, state, producer);
+    if (producer === 'pack' && entity.data?.ai?.coreOwned !== true) {
+      return { ok: false, reason: 'helm_transferred' };
+    }
+    if (playerGripsFighter(state, entity)) return { ok: false, reason: 'helm_transferred' };
+    if (producer === 'fire') {
+      const order = capitalBossOrder(state, entity.id);
+      if (order && (order.suppressStockFire === true || order.scoreOwnsAttacks === true)) {
+        return { ok: false, reason: 'capital_score' };
+      }
+      return { ok: true, helm: 'ai' };
+    }
+    if (driveAuthorityUnavailable(entity, state)) {
+      return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
+    }
+    return { ok: true, helm: 'ai' };
+  },
+
+  _stageManeuver(entity, key, entry) {
+    if (!this._pendingManeuvers.has(key)) {
+      if (this._pendingManeuvers.size === 0 && this._pendingOrder.length) this._pendingOrder.length = 0;
+      const order = this._pendingOrder;
+      const id = entity.id;
+      let lo = 0;
+      let hi = order.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const other = this._pendingManeuvers.get(order[mid]);
+        if (other && compareIds(other.entity.id, id) <= 0) lo = mid + 1;
+        else hi = mid;
+      }
+      order.splice(lo, 0, key);
+    }
+    this._pendingManeuvers.set(key, entry);
+  },
+
+  _unstageManeuver(key) {
+    if (!this._pendingManeuvers.delete(key)) return;
+    const order = this._pendingOrder;
+    const at = order.indexOf(key);
+    if (at >= 0) order.splice(at, 1);
+  },
+
+  _requestActivityManeuver(request, producer) {
+    const accepted = this._requestManeuver(request, producer);
     if (!accepted) return accepted;
     const entity = getEntity(this.state, request.entityId);
     const lease = entity && this._maneuverActivityOwners.get(entity);
@@ -360,7 +434,7 @@ export const aiPorts = {
       || entity.physicsBody !== record.body) return false;
     const key = stableId(entity.id);
     const entry = this._pendingManeuvers.get(key);
-    if (entry && this._maneuverEntryOwners.get(entry) === lease) this._pendingManeuvers.delete(key);
+    if (entry && this._maneuverEntryOwners.get(entry) === lease) this._unstageManeuver(key);
     const receipt = this._maneuverActivityReceipts.get(lease);
     if (receipt) cancelOwnedPhysicsControl(entity, receipt);
     this._maneuverActivityReceipts.delete(lease);
@@ -369,7 +443,7 @@ export const aiPorts = {
     return true;
   },
 
-  _requestManeuver(request = {}) {
+  _requestManeuver(request = {}, producer = 'request') {
     const state = this.state;
     if (!usesSg02DynamicAuthority(state)) return this._rejectManeuver('physics_backend_unavailable');
     if (!sg02Ready(state)) return this._rejectManeuver('physics_owner_unavailable');
@@ -379,8 +453,32 @@ export const aiPorts = {
     if (this.helpers.npcJobs?.crewResponseOwnsFlight?.(entity)) return this._rejectManeuver('crew_response_owned');
     if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) return this._rejectManeuver('ceres_tender_owned');
     if (entity.physicsBody && entity.physicsBody.dynamic === false) return this._rejectManeuver('body_not_dynamic');
+    // Resolve pilot control at submission so one request wins for this life.
+    const resolvedProducer = producer === 'ai' ? 'squad' : 'request';
+    const helm = this._resolveRequestHelm(entity, state, resolvedProducer);
+    if (!helm.ok) {
+      if (helm.reason === 'helm_transferred' && producer !== 'ai' && playerGripsFighter(state, entity)) {
+        // A gripped hull accepts no drive; keep the external port's legacy accepted receipt
+        // while staging nothing, so the hull keeps its momentum and impulses.
+        this._diag.acceptedManeuvers++;
+        this._rejectManeuver('helm_transferred');
+        return true;
+      }
+      return this._rejectManeuver(helm.reason);
+    }
     const normalized = normalizeManeuverRequest(request, state.tick);
-    this._pendingManeuvers.set(stableId(normalized.entityId), { request: normalized, entity, generation: entity.occupantGeneration });
+    const key = stableId(normalized.entityId);
+    const cast = this._cast();
+    const row = cast ? cast.rowFor(entity) : null;
+    let entry = row?.controlEntry || this._pendingManeuvers.get(key);
+    if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
+      entry = { entity, generation: entity.occupantGeneration, request: null, core: false };
+      if (row) row.controlEntry = entry;
+    }
+    entry.request = normalized;
+    entry.core = false;
+    entry.producer = producer === 'ai' ? 'ai' : 'external';
+    this._stageManeuver(entity, key, entry);
     this._diag.acceptedManeuvers++;
     return true;
   },
@@ -395,6 +493,7 @@ export const aiPorts = {
     this._diag.droppedManeuvers += this._pendingManeuvers.size;
     this._diag.lastDropReason = reason;
     this._pendingManeuvers.clear();
+    if (this._pendingOrder) this._pendingOrder.length = 0;
   },
 
   _issueEncounterCommand(command = {}) {
@@ -798,7 +897,17 @@ function clearIneligibleAIFiringSource(state, helpers, source, demoted = false) 
       || normalizeRoe(ai.roe, ai.passive ? 'hold_fire' : 'weapons_free') === 'hold_fire'
       || !activityAllowsOffense(effectiveActivityForAI(ai))
       || disabledNonlethalTarget;
-    if (!ineligible) continue;
+    if (!ineligible) {
+      const blocked = aiFiringOwnerBlock(state, entity, helpers);
+      if (blocked) {
+        recheckStagedAIFiringIntent(entity, state, blocked);
+        cleared++;
+        continue;
+      }
+      // Recheck target, owner, engagement and fire permission on the live state at flush.
+      recheckStagedAIFiringIntent(entity, state);
+      continue;
+    }
     intent.fire = false;
     intent.fireGroup = null;
     if (disabledNonlethalTarget) {
@@ -808,6 +917,28 @@ function clearIneligibleAIFiringSource(state, helpers, source, demoted = false) 
     cleared++;
   }
   return cleared;
+}
+
+function aiFiringOwnerBlock(state, entity, helpers) {
+  if (!entity || entity.id === state.playerId) return null;
+  const jobs = helpers && helpers.npcJobs;
+  const jobId = entity.data && entity.data.jobId;
+  if (jobs && jobId) {
+    if (jobs.crewResponseOwnsFlight?.(entity)) return 'crew_response_owned';
+    if (jobs.ceresTenderOwnsFlight?.(entity)) return 'ceres_tender_owned';
+  }
+  const order = capitalBossOrder(state, entity.id);
+  if (order && (order.suppressStockFire === true || order.scoreOwnsAttacks === true)) {
+    return 'capital_score';
+  }
+  const cast = helpers && (helpers.aiFighterCast || helpers.aiCore?.cast);
+  if (cast) {
+    const helm = cast.resolveHelm(entity, state, 'fire');
+    if (!helm.ok) return helm.reason;
+    return null;
+  }
+  if (playerGripsFighter(state, entity)) return 'helm_transferred';
+  return null;
 }
 
 export function clearIneligibleAIFiringIntents(state, helpers = null) {
@@ -981,7 +1112,7 @@ function rejectEncounterCommand(reason) {
 
 function controlFromManeuver(entity, request, dt, state) {
   const profile = resolveFlightProfile(entity, state);
-  const authority = measureThrusterAuthority(entity);
+  const authority = composeEntityDriveAuthority(entity, state, state && state.tick, MANEUVER_AUTHORITY);
   const axes = localAxes(entity.rot || 0);
   const boostMult = request.boost ? profile.boostMult : 1;
   // Ambient hulls (traffic convoys, job patrol actors) carry an all-zero legacy flightModel —
