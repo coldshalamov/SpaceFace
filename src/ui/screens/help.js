@@ -16,6 +16,7 @@
 // the keys actually do. Dismissed via the Close word or ESC (screen manager handles ESC).
 // `.sf-help-now`, `.sf-tab` and `.sf-lc__search` stay on their elements as hooks.
 
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { SHIPS } from '../../data/ships.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
@@ -750,6 +751,7 @@ export const helpScreen = {
     // Title: "Help" and the control profile the Controls tab describes.
     const title = el('header', 'k-title orr-help__title');
     const heading = el('h1', 'k-display k-t-title', 'Help');
+    heading.dataset.typeInk = 'keep';
     title.appendChild(heading);
     const now = el('p', 'k-t-emph k-62 sf-help-now', schemeLine(ctx.state));
     title.appendChild(now);
@@ -767,6 +769,7 @@ export const helpScreen = {
       ariaLabel: 'Help sections', followLayout: true,
       onPick: (t) => { if (t === this._activeTab) return; this._activeTab = t; this._q = ''; this._render(ctx); },
     });
+    tabs.dataset.typeInk = 'keep';
     tabs.classList.add('orr-help__tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-orientation', 'vertical');
@@ -796,8 +799,10 @@ export const helpScreen = {
     const close = el('button', 'k-word k-word--emph sf-back orr-help__close');
     close.type = 'button';
     close.dataset.action = 'close';
-    close.setAttribute('aria-label', 'Close help (Esc)');
-    close.append(el('span', 'orr-help__close-word', 'Close'), keyGlyph('Esc'));
+    close.dataset.typeInk = 'keep';
+    close.setAttribute('aria-keyshortcuts', 'Escape');
+    this._backWord = el('span', 'orr-help__close-word', menuBackLabel(rootEl));
+    close.append(this._backWord, keyGlyph('Esc'));
     close.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
     foot.appendChild(close);
     rootEl.appendChild(foot);
@@ -1478,6 +1483,7 @@ export const helpScreen = {
   },
 
   onShow(ctx) {
+    this._backWord.textContent = menuBackLabel(this._root);
     this._render(ctx);
     const r = this._regions;
     if (r && typeof requestAnimationFrame === 'function') {

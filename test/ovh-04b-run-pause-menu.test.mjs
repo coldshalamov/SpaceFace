@@ -16,8 +16,18 @@ async function pauseView(page, base, run) {
   await page.evaluate(async (r) => {
     const s = window.__BENCH_STATE;
     s.run = r; // The default bench shot now seeds a Swarm run.
-    const pause = await import('/src/ui/screens/pause.js');
-    pause.pauseScreen.onShow({ state: s, bus: window.__BENCH_BUS, registry: window.BENCH.registry, helpers: {} });
+    const { pauseScreen } = await import('/src/ui/screens/pause.js');
+    const { settingsScreen } = await import('/src/ui/screens/settings.js');
+    const { statisticsScreen } = await import('/src/ui/screens/statistics.js');
+    const { createScreenManager } = await import('/src/ui/screenManager.js');
+    // Keep the bench world, but replace its isolated screen with the game's actual stack.
+    const ctx = { state: s, bus: window.__BENCH_BUS, registry: window.BENCH.registry, helpers: {} };
+    pauseScreen.onHide(ctx);
+    document.querySelector('[data-screen=pause]').remove();
+    s.ui.screenStack = [];
+    const manager = ctx.screenManager = createScreenManager(ctx);
+    for (const screen of [pauseScreen, settingsScreen, statisticsScreen]) manager.register(screen);
+    manager.pushScreen('pause');
   }, run);
   await page.waitForTimeout(600);
   return page.evaluate(() => ({
@@ -37,7 +47,7 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     const swarm = await pauseView(page, server.baseUrl, { kind: 'survival', ruleset: 'swarm', phase: 'active', seed: 4242, wave: 3, retireToken: 7 });
     assert.deepEqual(swarm.labels, RUN);
     const verbs = page.locator('.sf-pause-words button');
-    await verbs.first().focus();
+    assert.equal(await verbs.first().evaluate((el) => el === document.activeElement), true);
     for (const label of RUN.slice(1)) {
       await page.keyboard.press('ArrowDown');
       assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), label);
@@ -46,6 +56,20 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     assert.ok(!swarm.keys.includes('F5') && !swarm.keys.includes('F9'), 'no quick save/load hints in a run');
     assert.equal(swarm.keys[0], 'Esc');
     assert.ok(swarm.keys.includes('P'), 'the run sheet names the P photo key');
+
+    for (const [label, id] of [['Settings', 'settings'], ['Records Wall', 'statistics']]) {
+      const opener = verbs.filter({ hasText: label });
+      await opener.click();
+      const back = page.locator('[data-screen=' + id + '] .sf-back');
+      assert.equal(await back.textContent({ timeout: 5000 }), 'Back to pause');
+      if (id === 'settings') {
+        await page.locator('.sf-settings-next').click();
+        assert.equal(await page.locator('[role=tab][aria-selected=true]').textContent(), 'Video');
+      }
+      await back.click();
+      await page.waitForFunction((text) => document.activeElement.textContent.trim() === text, label, { timeout: 5000 });
+      assert.deepEqual(await page.evaluate(() => window.__BENCH_STATE.ui.screenStack), ['pause']);
+    }
 
     const adv = await pauseView(page, server.baseUrl, null);
     for (const want of ['Resume', 'Settings', 'Save', 'Load', 'Mission Log', 'My Ship', 'Help / Controls', 'Codex', 'Records Wall']) {
@@ -56,6 +80,32 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     }
     assert.ok(adv.labels.some((l) => l.startsWith('Photo')), 'Adventure offers Photo');
     assert.ok(adv.keys.includes('F5') && adv.keys.includes('F9'));
+
+    // A resize used to replace the list with a dial and lose the selected action.
+    await verbs.first().focus();
+    await page.keyboard.press('ArrowDown');
+    const focused = () => page.evaluate(() => document.activeElement.textContent.trim());
+    for (const width of [700, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      assert.equal(await focused(), 'Settings');
+      assert.equal(await verbs.count(), adv.labels.length);
+    }
+    for (const label of adv.labels.slice(2)) {
+      await page.keyboard.press('ArrowDown');
+      assert.equal(await focused(), label);
+    }
+    for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+      await page.setViewportSize({ width, height });
+      const fits = await page.locator('[data-screen=pause]').evaluate((root) => {
+        const name = root.querySelector('.dp-title__name');
+        const column = root.querySelector('.dp-frame__col');
+        return {
+          heading: name.scrollWidth <= root.querySelector('.dp-frame__head').clientWidth,
+          allActions: column.scrollHeight <= column.clientHeight + 1,
+        };
+      });
+      assert.deepEqual(fits, { heading: true, allActions: true }, 'Adventure fit at ' + width);
+    }
   } finally {
     await browser.close();
     await server.close?.();

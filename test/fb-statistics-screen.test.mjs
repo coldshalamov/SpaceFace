@@ -102,12 +102,10 @@ test('RC-40 a fresh save shows one sentence and no zero rows', () => {
   }
 });
 
-test('FB-103 the screen reads and the pause reference group opens it', () => {
+test('FB-103 Records Wall reads the career without writing to it', () => {
   const screen = readFileSync(new URL('../src/ui/screens/statistics.js', import.meta.url), 'utf8');
   assert.match(screen, /careerStats\(/);
   assert.equal(screen.includes('.stats ='), false);
-  const pause = readFileSync(new URL('../src/ui/screens/pause.js', import.meta.url), 'utf8');
-  assert.match(pause, /pushScreen', 'statistics'/);
-  assert.match(pause, /group: 'Reference'/);
+  // The live Pause link and return route run in ovh-04b-run-pause-menu.test.mjs.
   assert.equal(statisticsScreen.id, 'statistics');
 });

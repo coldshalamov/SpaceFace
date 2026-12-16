@@ -91,39 +91,31 @@ export function createTitleFrame(root) {
 }
 
 export function createPauseFrame(root, { titleText = 'Paused' } = {}) {
-  root.classList.add('of-pause', 'dp-frame', 'dp-frame--screen', 'dp-frame--split');
+  root.classList.add('of-pause', 'dp-frame', 'dp-frame--screen');
   root.dataset.dp = '1';
 
   const head = el('header', 'dp-frame__head');
   const title = el('div', 'dp-title');
+  title.dataset.typeInk = 'keep';
   // No eyebrow: "Flight held" over "Paused" said the same thing twice.
   title.append(el('h1', 'dp-title__name', titleText), Object.assign(
     el('div', 'dp-title__rule'), { ariaHidden: 'true' },
   ));
   head.appendChild(title);
 
-  // The brief is a plate on the deck, not a paragraph in the header: it is a READING (what you were
-  // doing, what is next, when you last saved), so it gets the instrument treatment. `sf-pause-brief`
-  // and the polite live region are an accessibility contract check:pause-brief asserts — the class
-  // stays as a hook, the material comes from Deckplate.
-  // NOT a dp-plate: section 4.1 kills the panel, and a translucent rectangle with a hard inner
-  // edge sitting over the world is exactly that. The brief is the one thing on this screen the
-  // player is meant to read, so it is phosphor standing on the veil.
+  // The flight report and choices have independent space even on a short display.
   const brief = el('section', 'sf-pause-brief dp-stack');
   brief.setAttribute('aria-live', 'polite');
   const briefKicker = el('span', 'dp-etch sf-slot-sub');
+  briefKicker.dataset.typeInk = 'keep';
   const briefObjective = el('p', 'dp-read sf-slot-name');
   const briefNext = el('p', 'dp-copy sf-muted');
   const briefSave = el('p', 'dp-copy dp-copy--fine sf-slot-sub');
   for (const node of [briefKicker, briefObjective, briefNext, briefSave]) brief.appendChild(node);
 
   const body = el('div', 'dp-frame__body');
-  // The verbs and the brief share one scrolling column, so a long pause list ends inside the frame
-  // instead of under the bezel — which is the entire reason styles/pause.css existed.
   const column = el('div', 'dp-frame__col dp-frame__scroll');
-  column.appendChild(brief);
   body.appendChild(column);
-
-  root.append(head, body);
+  root.append(head, body, brief);
   return { title: head, briefKicker, briefObjective, briefNext, briefSave, column, body };
 }

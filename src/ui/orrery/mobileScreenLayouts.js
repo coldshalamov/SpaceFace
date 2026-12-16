@@ -29,12 +29,12 @@ export const MOBILE_SCREEN_CSS = `
   ${P} :is(.k-title > h1, .dp-title__name) { font-size:clamp(28px, 8vw, 42px) !important; }
   ${P} :is(.k-title > p, .dp-title__sub) { font-size:14px !important; line-height:1.4 !important; }
 
-  /* Pause/title: ordinary document flow keeps the long reference list and its footer apart.
+  /* Title: keep the wordmark and footer apart.
      Portrait stacks; landscape stands the wordmark and the verbs side by side so the doors stay
      above the fold on a 390-tall phone (the 844x390 audit found every verb clipped below it). */
-  ${P}:is(.orr-title--phone, .orr-pause--phone) { display:flex !important; flex-direction:column;
+  ${P}.orr-title--phone { display:flex !important; flex-direction:column;
     justify-content:flex-start !important; gap:18px !important; overflow-y:auto !important; }
-  ${P}:is(.orr-title--phone, .orr-pause--phone) > :is(.dp-frame__head, .dp-frame__body, .dp-frame__foot) {
+  ${P}.orr-title--phone > :is(.dp-frame__head, .dp-frame__body, .dp-frame__foot) {
     position:relative !important; inset:auto !important; width:100% !important; flex:none; align-self:stretch !important; }
   @media (orientation:landscape) and (max-height:520px) {
     ${P}.orr-title--phone { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
@@ -59,60 +59,6 @@ export const MOBILE_SCREEN_CSS = `
     ${P}.orr-title--phone .of-door__go { margin:0 !important; font-size:14px !important; }
     ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) > li:not(.of-title-door) > button { min-height:44px !important; height:auto !important; font-size:14px !important; }
   }
-  ${P}.orr-pause--phone .sf-pause-brief { margin:0 0 16px !important; }
-  ${P}.orr-pause--phone .sf-slot-name { font-size:20px !important; line-height:1.2 !important; }
-  ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; }
-  ${P}.orr-pause--phone .dp-frame__body { max-height:none !important; }
-  ${P}.orr-pause--phone .k-words--row { gap:8px 18px !important; }
-  /* A phone has no Escape or function keys: hide the keyboard hint strip under data-sf-mobile="1"
-     (outranks pauseLayouts.js's display:flex/inline-block !important rules). */
-  ${P}.orr-pause--phone > .sf-pause-foot .sf-pause-foot__keys,
-  ${P}.orr-pause--phone > .sf-pause-foot :is(.dp-kbd, .sf-pause-key, .sf-pause-key-verb) { display:none !important; }
-  /* Every pause action is a >=44px touch key on a phone, framed so buttons read cleanly over the held world. */
-  ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item) {
-    min-height:44px !important; padding:0 12px !important; border-radius:6px !important;
-    background:var(--dp-fin-key-face), #1a1a1d !important; border:1px solid rgb(255 255 255 / .14) !important;
-    color:#f2f0ea !important; box-sizing:border-box !important; }
-  ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item)[aria-current="true"] {
-    background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
-    color:#ffd98c !important; }
-  ${P}.orr-pause--phone .sf-pause-words :is(.k-word--danger, .dp-lit__item--danger) {
-    border-color:rgb(255 123 110 / .38) !important; color:#ff9a8c !important; }
-
-  /* Short landscape phone: use the width. The pause brief reads beside the verb banks, and the
-     bank rows stay compact enough that Resume plus Main Menu fit inside 390px while still
-     scrolling inside .dp-frame__body below Paused when more rows exist. */
-  @media (orientation:landscape) and (max-height:520px) {
-    /* the screen is the title, the menu and the foot; the menu is the one scroll, inside itself, below Paused.
-       Rows keep the 44px touch size and never shrink to fit: a long menu scrolls instead. */
-    ${P}.orr-pause--phone { gap:4px !important; overflow:hidden !important; padding-top:12px !important; padding-bottom:12px !important; }
-    ${P}.orr-pause--phone .dp-title__name { font-size:26px !important; line-height:1.05 !important; margin-bottom:0 !important; }
-    ${P}.orr-pause--phone > .dp-frame__body { flex:1 1 0 !important; min-height:0 !important; overflow-x:hidden !important; overflow-y:auto !important;
-      overscroll-behavior:contain; scroll-padding-block:12px; scrollbar-width:thin;
-      background:transparent !important; box-shadow:none !important; padding:4px 8px 50px 8px !important; margin:0 -8px !important; }
-    ${P}.orr-pause--phone > .dp-frame__body > .dp-frame__col { display:grid !important;
-      grid-template-columns:minmax(200px,.68fr) minmax(0,1.32fr) !important; column-gap:16px !important;
-      height:auto !important; min-height:0 !important; overflow:visible !important; align-content:start !important; }
-    /* the brief wears the console's lit card (fill + rule), so it keeps a >=12px inset on all sides */
-    ${P}.orr-pause--phone .sf-pause-brief { grid-column:1; grid-row:1 / span 24; align-self:start; position:sticky !important; top:0; margin:0 !important; padding:12px 14px !important; }
-    ${P}.orr-pause--phone .sf-pause-brief .sf-slot-name { font-size:16px !important; line-height:1.15 !important; }
-    /* the phone floor is 14px: at 12 the Next line was the smallest sentence on the screen */
-    ${P}.orr-pause--phone .sf-pause-brief .dp-copy { font-size:14px !important; line-height:1.3 !important; margin-top:4px !important; }
-    ${P}.orr-pause--phone .sf-pause-brief .dp-copy--fine { display:none !important; }
-    ${P}.orr-pause--phone .dp-frame__col > :not(.sf-pause-brief) { grid-column:2; min-width:0 !important; }
-    ${P}.orr-pause--phone :is(.k-words__group, .dp-lit__group) { margin:3px 0 1px !important; line-height:12px !important; font-size:12px !important; }
-    ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item) {
-      min-height:44px !important; font-size:14px !important; line-height:1.1 !important;
-      padding:0 12px !important; }
-    ${P}.orr-pause--phone .sf-pause-words :is(.k-word.k-word--primary, .dp-lit__item.dp-lit__item--primary),
-    ${P}.orr-pause--phone .sf-pause-words :is(.k-word, .dp-lit__item)[data-action="pause-0"] {
-      min-height:44px !important; font-size:20px !important; line-height:1.05 !important; padding:0 14px !important; }
-    ${P}.orr-pause--phone .k-words--row, ${P}.orr-pause--phone .sf-pause-words.dp-lit, ${P}.orr-pause--phone .sf-pause-words .dp-lit {
-      gap:2px 8px !important; row-gap:2px !important; }
-    ${P}.orr-pause--phone > .sf-pause-foot { min-height:0 !important; padding:0 !important; gap:4px !important; }
-    ${P}.orr-pause--phone > .sf-pause-foot [data-role="version"] { margin:0 !important; font-size:12px !important; line-height:14px !important; }
-  }
-
   /* New Game: retain the selected hull, its loadout and its measured dials below the form. */
   ${N} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:hidden !important; }
   ${N} > * { position:relative !important; inset:auto !important; grid-area:auto !important; flex:none;
@@ -202,16 +148,12 @@ export const MOBILE_SCREEN_CSS = `
     ${N} #sf-ng-difficulty-desc, ${N} .sf-ng-body > :has([aria-label="First flight"]) .k-sentence { display:none !important; }
   }
 
-  /* Settings: the five categories wrap onto a second row so CONTROLS is never scrolled out of sight; give explanatory labels their whole line.
-     The screen root is the phone scroll owner: rows snap to whole rows and the scroll ends one
-     row height early, so the last row never rests half-cut. The header row (the pinned ‹ Back
-     pill's 44px plus its 12px gap) is reserved: rows rest below it, never behind it. */
-  ${S} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:auto !important;
-    scroll-snap-type:y proximity; scroll-padding-top:56px; padding:14px 14px 64px !important; }
-  /* the pinned Back pill overlaps this row in short landscape (below), so the title keeps its
-     own band and never runs under it; at 844x390 the tab row's selected outline printed
-     clipped by the glass top edge with no root padding to hold it in */
-  ${S} > .k-title { padding-right:104px !important; min-height:44px !important; }
+  /* The navigation bar has its own space. It stays reachable while scrolling
+     long settings pages, including when the phone turns sideways. */
+  ${S} { display:flex !important; flex-direction:column; gap:10px !important; overflow-y:auto !important;
+    scroll-padding:12px 0 64px; padding:12px 16px 0 !important; }
+  ${S} > .k-title { padding:0 !important; min-height:32px !important; }
+  ${S} > .k-title h1 { font-size:clamp(26px, 7vh, 38px) !important; }
   ${S} > :is(.k-title, .k-hang, #sf-settings-pane, .orr-set-preview, .k-foot) { flex:none; width:100% !important; min-width:0 !important; }
   ${S} .sf-tabbar { flex-direction:row !important; flex-wrap:wrap !important; width:100% !important; gap:0 8px !important;
     overflow:visible !important; background:none !important; padding:0 0 6px !important; }
@@ -220,12 +162,12 @@ export const MOBILE_SCREEN_CSS = `
   ${S} .sf-tabbar .sf-tab { width:auto !important; min-height:44px !important; padding:8px 12px !important;
     letter-spacing:.12em !important; }
   ${S} .sf-tabbar .sf-tab::before, ${S} .sf-tabbar .sf-tab::after { display:none !important; }
-  ${S} .sf-tabbar .sf-tab[aria-selected="true"] { color:var(--dp-hand-hot) !important; }
+  ${S} .sf-tabbar .sf-tab[aria-selected="true"] { color:var(--menu-ink) !important; }
   ${S} #sf-settings-pane { max-height:none !important; overflow:visible !important; padding:0 !important;
     -webkit-mask-image:none !important; mask-image:none !important; --orr-scale-w:min(60vw,240px); }
   ${S} #sf-settings-pane .k-row { grid-template-columns:minmax(0,1fr) !important; padding:10px 0 10px 22px !important; row-gap:8px !important; scroll-snap-align:start; }
   ${S} #sf-settings-pane .k-row > * { grid-column:1 !important; grid-row:auto !important; min-width:0; max-width:100%; }
-  ${S} #sf-settings-pane .k-row > :is(label, span.k-t-body) { font-size:12px !important; line-height:1.35 !important; letter-spacing:.09em !important; }
+  ${S} #sf-settings-pane .k-row > :is(label, span.k-t-body) { font-size:15px !important; line-height:1.35 !important; letter-spacing:.09em !important; }
   ${S} #sf-settings-pane .k-row > .k-words--row { width:100%; max-width:100%; flex-wrap:wrap !important; }
   ${S} #sf-settings-pane .k-row > div.k-words--row { grid-template-columns:minmax(0,1fr) 54px !important; gap:10px !important; }
   ${S} #sf-settings-pane .k-row .k-range { width:100% !important; min-width:0 !important; }
@@ -235,18 +177,26 @@ export const MOBILE_SCREEN_CSS = `
   ${S} > .orr-set-preview > .orr-set-foot { display:none !important; }
   /* Audio has nothing to preview: the same hide settingsLayouts makes, at this sheet's own specificity, after the rule above */
   ${S}[data-tab="audio"] > .orr-set-preview { display:none !important; }
-  ${S} > .k-foot { order:5; position:relative !important; bottom:auto; z-index:5; padding:8px 0 !important; background:rgb(5 7 10 / .96); }
+  ${S} > .k-foot { order:5; position:sticky !important; bottom:0; z-index:5; margin-top:auto !important;
+    padding:4px 0 max(4px, env(safe-area-inset-bottom)) !important; background:#080c10; display:flex !important; }
+  ${S} > .k-foot :is(.sf-back,.sf-settings-next:not([hidden])) { min-height:44px !important; pointer-events:auto !important; }
+  ${S} > .k-foot .sf-back::after { display:none !important; }
+  @media (min-width:600px) {
+    ${S} #sf-settings-pane .k-row:is([data-orr-kind="slider"], [data-orr-kind="choice"]) {
+      display:grid !important; grid-template-columns:minmax(160px,.8fr) minmax(0,1.4fr) !important; padding:5px 6px !important; }
+    ${S} #sf-settings-pane .k-row:is([data-orr-kind="slider"], [data-orr-kind="choice"]) > .k-words--row { grid-column:2 !important; }
+  }
 
   /* Short landscape phone: Back/Close is pinned in the header (sticky, top right, 44px) so a long list
      can never scroll the escape off the glass; the title keeps the left and the content scrolls under. */
   @media (orientation:landscape) and (max-height:520px) {
-    ${S} > .k-foot, ${H} > .k-foot.orr-help__foot { order:-1 !important; position:sticky !important; top:0 !important;
+    ${H} > .k-foot.orr-help__foot { order:-1 !important; position:sticky !important; top:0 !important;
       align-self:flex-end !important; width:auto !important; flex:none !important; z-index:20 !important;
       margin:0 0 -56px auto !important; padding:0 !important; background:transparent !important;
       display:flex !important; justify-content:flex-end !important; pointer-events:none !important; }
-    ${S} > .k-foot :is(.k-word, .sf-back), ${H} > .k-foot.orr-help__foot :is(.k-word, .sf-back) { min-height:44px !important; min-width:88px !important; pointer-events:auto !important;
+    ${H} > .k-foot.orr-help__foot :is(.k-word, .sf-back) { min-height:44px !important; min-width:88px !important; pointer-events:auto !important;
       background:rgb(5 7 10 / .92) !important; border-radius:6px !important; }
-    ${S} > .k-foot .dp-kbd, ${H} > .k-foot.orr-help__foot .dp-kbd { display:none !important; }
+    ${H} > .k-foot.orr-help__foot .dp-kbd { display:none !important; }
   }
 
   /* Berth phone: identity, a swipeable tape, one row of vitals and the next step stay on glass; the tab body
@@ -1041,10 +991,8 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] .gmh-tools { left:auto !important; right:14px; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 60px); }
 }
 /* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
-   own cap rule outranked it. Same for the Pause keyboard footer hints. */
+   own cap rule outranked it. */
 ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-word::after { content:none !important; display:none !important; }
-${P}.orr-pause--phone > .sf-pause-foot .sf-pause-foot__keys,
-${P}.orr-pause--phone > .sf-pause-foot :is(.dp-kbd, .sf-pause-key, .sf-pause-key-verb) { display:none !important; }
 /* A phone on its side: the Pilot Tree / Research dial and the Achievements ring take the whole left side,
    and the heading joins the reading column. Sharing the heading's corner, the dial shrank to ~185px (it
    stands clear of the heading) and its branch names ran into each other; the ring ran over the title and

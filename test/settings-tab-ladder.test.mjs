@@ -63,7 +63,7 @@ test('Audio: Tab visits every toggle and every slider in order, then Back and Ne
   press();
   assert.equal(doc.activeElement.dataset.action, 'back', 'Back follows the controls');
   press();
-  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
+  assert.equal(doc.activeElement.textContent, 'Next · Video');
   press();
   assert.equal(doc.activeElement.getAttribute('role'), 'tab', 'Tab from Next wraps to the tab strip');
   assert.ok(root.contains(doc.activeElement));
@@ -74,7 +74,7 @@ test('Audio: Shift+Tab walks the same ladder backwards and wraps', (t) => {
   t.after(() => dom.restore());
   const expected = rowKeys(pane);
   press(true);
-  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
+  assert.equal(doc.activeElement.textContent, 'Next · Video');
   press(true);
   assert.equal(doc.activeElement.dataset.action, 'back');
   for (let i = expected.length - 1; i >= 0; i -= 1) {
@@ -84,7 +84,7 @@ test('Audio: Shift+Tab walks the same ladder backwards and wraps', (t) => {
   press(true);
   assert.equal(doc.activeElement.getAttribute('role'), 'tab');
   press(true);
-  assert.equal(doc.activeElement.textContent, 'Next · Video  →');
+  assert.equal(doc.activeElement.textContent, 'Next · Video');
 });
 
 test('a toggle group is one stop: Tab leaves it, it does not walk Off then On', (t) => {
@@ -234,9 +234,12 @@ test('Next opens the named category, focuses its tab and stops at Data', (t) => 
   const { dom, doc, root } = mount('Audio');
   t.after(() => dom.restore());
   const next = root.querySelector('.sf-settings-next');
-  for (const name of ['Video', 'Gameplay', 'Capture', 'Access', 'Controls', 'Data']) {
+  const position = root.querySelector('.sf-settings-position');
+  assert.equal(position.textContent, '01 / 07');
+  for (const [index, name] of ['Video', 'Gameplay', 'Capture', 'Access', 'Controls', 'Data'].entries()) {
     assert.ok(next.textContent.includes(name));
     next.click();
+    assert.equal(position.textContent, '0' + (index + 2) + ' / 07');
     assert.equal(doc.activeElement.textContent, name);
     assert.equal(root.dataset.tab, name.toLowerCase());
   }

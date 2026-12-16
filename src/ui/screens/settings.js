@@ -1,3 +1,4 @@
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { paneBuilder, syncChecklistBead } from '../views/settingsControls.js';
 import { preferredSteeringView } from '../../systems/racingSteer.js';
 export { bindCommittedRange } from '../views/settingsControls.js';
@@ -238,7 +239,7 @@ let refs = null;
 // ---- One Tab ladder, one focus owner -------------------------------------------------------------
 // The screen owns Tab through the kit's bindFocusLadder (src/ui/kit/focusLadder.js): tab strip (one
 // stop, arrows move between tabs) -> every control in the pane in visual order (a toggle group is one
-// stop with arrows inside; a slider, select or button is one stop) -> Back -> round to the tab strip.
+// stop with arrows inside; a slider, select or button is one stop) -> Back -> Next (if any) -> tabs.
 // Shift+Tab walks it backwards. Every rebuild of the pane would blur focus to the page, so the ladder
 // remembers the row (`data-sf-row`) and the control in it, and puts focus back after the rebuild.
 const CONTROL_TAGS = new Set(['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
@@ -688,7 +689,11 @@ export const settingsScreen = {
     rootEl.setAttribute('aria-label', 'Settings');
 
     const title = el('header', 'k-title');
+    title.dataset.typeInk = 'keep';
     title.appendChild(el('h1', 'k-display k-t-title fh-title', 'Settings'));
+    const position = el('span', 'sf-settings-position');
+    position.setAttribute('aria-hidden', 'true');
+    title.appendChild(position);
     rootEl.appendChild(title);
 
     // Section keys down the left. `dom.words` owns the arrow-key roving; the list is the
@@ -711,6 +716,7 @@ export const settingsScreen = {
       size: 'menu', ariaLabel: 'Settings categories', followLayout: true,
       onPick: (action) => this._select(ctx, action.slice('tab:'.length)),
     });
+    bar.dataset.typeInk = 'keep';
     bar.classList.add('sf-tabbar');
     bar.setAttribute('role', 'tablist');
     const tabBtns = {};
@@ -761,6 +767,7 @@ export const settingsScreen = {
     }
 
     const foot = el('footer', 'k-foot');
+    foot.dataset.typeInk = 'keep';
     const back = el('button', 'k-word k-word--emph sf-back', 'Back');
     back.type = 'button'; back.dataset.action = 'back';
     back.addEventListener('click', () => { cue('confirm'); nav(ctx, 'popScreen'); });
@@ -781,7 +788,7 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, back, next, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
+    refs = { root: rootEl, title, hang, pane, foot, back, next, position, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
     if (rootEl.dataset) rootEl.dataset.tab = 'audio';
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
@@ -800,9 +807,11 @@ export const settingsScreen = {
   _select(ctx, tab, { silent = false } = {}) {
     if (!refs || !TABS.includes(tab)) return;
     refs.active = tab;
-    const nextTab = TABS[TABS.indexOf(tab) + 1];
+    const index = TABS.indexOf(tab);
+    const nextTab = TABS[index + 1];
+    refs.position.textContent = String(index + 1).padStart(2, '0') + ' / ' + String(TABS.length).padStart(2, '0');
     refs.next.hidden = !nextTab;
-    refs.next.textContent = nextTab ? 'Next · ' + nextTab + '  →' : '';
+    refs.next.textContent = nextTab ? 'Next · ' + nextTab : '';
     Object.entries(refs.tabBtns).forEach(([t, b]) => {
       const active = t === tab;
       b.classList.toggle('active', active);
@@ -1884,7 +1893,7 @@ export const settingsScreen = {
 
   onShow(ctx) {
     if (!refs) return;
-    refs.back.textContent = refs.root.hasAttribute?.('data-from-pause') ? 'Back to pause' : 'Back';
+    refs.back.textContent = menuBackLabel(refs.root);
     refs.windowModeRead = false;
     cue('open');
     refs.arrive = true;

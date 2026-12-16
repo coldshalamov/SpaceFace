@@ -8,6 +8,7 @@
 // owner's Windows has animation effects off, and inheriting that silently stripped every effect in
 // the game once already (2026-09-20). Reduce is a choice the player makes in Settings.
 
+import { MENU_PRINT_CSS } from './menuPrint.js';
 import { ensureStyle } from '../kit/style.js';
 import { injectConsoleStandard } from './consoleStandard.js';
 
@@ -28,7 +29,8 @@ const FIN_TAB_FOCUS = '.sf-tabbar .sf-tab, .orr-help__tabs .sf-tab, .gm-tab, .gm
 const FIN_WORD_FOCUS = '.con-filters .k-word.k-word'; // one class more than the tab rule, so it wins
 const FIN_ROW_FOCUS = '.gm-rail-sum.gm-rail-sum, .gm-layer-btn.gm-layer-btn'; // doubled: must outrank the tab rule's two-class .sf-tabbar .sf-tab
 
-export const ORRERY_CSS = `
+export const ORRERY_CSS = `${MENU_PRINT_CSS}
+
 /* Typographic roles. STATION_STANDARD §2 (owner 2026-10-30): labels are ≥13px with tracking
    ≤.08em; the old 12px/.12em instance was the "tiny tracked low-resolution caps" the owner named.
    Sentence case beats caps for anything longer than two words — keep uppercase only for one-word

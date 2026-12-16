@@ -8,6 +8,7 @@
 // src/ui/orrery/achievementsLayouts.js (this unit's meta-ledger composition home) over the
 // sheet styles in src/ui/orrery/statisticsLayouts.js.
 
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { careerStats } from '../../systems/achievements.js';
 import { statisticsModel } from '../../core/statistics.js';
 import { wantedTierInfo } from '../../systems/heat.js';
@@ -22,7 +23,9 @@ export const STATISTICS_LABEL = 'Records Wall';
 
 function statisticsTitle() {
   const title = el('header', 'k-title');
-  title.appendChild(el('h1', 'k-display k-t-title fh-title', STATISTICS_LABEL));
+  const heading = el('h1', 'k-display k-t-title fh-title', STATISTICS_LABEL);
+  heading.dataset.typeInk = 'keep';
+  title.appendChild(heading);
   title.appendChild(el('p', 'k-sentence', 'The things you did, where they happened, and who remembers.'));
   return title;
 }
@@ -324,12 +327,13 @@ export const statisticsScreen = {
     const careerAside = fresh ? careerColumn(career, { zeros: true }) : (lived ? careerColumn(career) : null);
     if (careerAside) stage.appendChild(careerAside);
     rootEl.appendChild(stage);
-    const back = words([{ label: 'Back', action: 'back' }], {
+    const back = words([{ label: menuBackLabel(rootEl), action: 'back' }], {
       row: true,
       size: 'emph',
       ariaLabel: 'Statistics actions',
       onPick: () => { cue('confirm'); close(ctx); },
     });
+    back.dataset.typeInk = 'keep';
     back.querySelector('.k-word')?.classList.add('sf-back');
     const foot = el('footer', 'k-foot');
     foot.appendChild(back);

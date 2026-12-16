@@ -31,54 +31,9 @@ html.sf-reduce-motion .of-title.orr-title .dp-logotype::after { animation:none; 
 .of-title.orr-title .dp-title__eyebrow::before { background:rgb(232 226 212 / .6) !important; box-shadow:none !important; color:rgb(232 226 212 / .6) !important; }
 @media (forced-colors: active) { .of-title.orr-title .dp-logotype::after { display:none; } }
 
-/* pause: the title's grammar held mid-flight -- no web divider under the name; the name in the
-   extended display cut the rest of ORRERY uses; the keys in the foot are bare glyphs, no outlines */
-.of-pause.orr-pause .dp-title__rule { display:none; }
-#screens .of-pause.orr-pause .dp-title__name, html body #screens .of-pause.orr-pause .dp-title__name { font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125%; font-weight:800 !important;
-  font-variation-settings:"wght" 800, "wdth" 125; letter-spacing:.005em; text-transform:uppercase; color:rgb(236 230 216);
-  background:none !important; -webkit-text-fill-color:currentColor; text-shadow:0 2px 16px rgb(0 0 0 / .5); }
-.of-pause.orr-pause .sf-pause-foot .dp-kbd { background:none !important; border:0 !important; box-shadow:none !important; border-image:none !important;
-  color:rgb(232 226 212 / .78) !important; padding:0 8px 0 0 !important; font-weight:700; letter-spacing:.12em; }
-.of-pause.orr-pause .sf-pause-foot { align-items:baseline; }
-.of-pause.orr-pause .sf-pause-foot .dp-kbd, .of-pause.orr-pause .sf-pause-foot .sf-pause-key-verb { vertical-align:baseline; line-height:1; margin:0 !important; }
-.of-pause.orr-pause .sf-pause-foot .sf-pause-key-verb { margin-right:22px !important; }
-/* the brief is an instrument reading: no rules, no link underline */
-.of-pause > .sf-pause-brief.orr-brief > * { border:0 !important; box-shadow:none !important; background:none !important; }
-.of-pause > .sf-pause-brief.orr-brief .dp-etch { font-size: 12px; letter-spacing:.26em; color:rgb(232 226 212 / .55); }
-.of-pause > .sf-pause-brief.orr-brief > .dp-etch.sf-slot-sub:first-child { font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important;
-  font-variation-settings:"wght" 650, "wdth" 112 !important; font-weight:650 !important; font-size: 12px !important; letter-spacing:.26em !important;
-  text-transform:uppercase !important; color:rgb(232 226 212 / .6) !important; }
-.of-pause > .sf-pause-brief.orr-brief :is(a, [data-entity], .sf-entity) { text-decoration:none !important; border:0 !important;
-  box-shadow:none !important; color:rgb(246 241 230) !important; background:none !important; }
-.of-pause > .sf-pause-brief.orr-brief .sf-slot-name { font-size:18px; line-height:1.35; color:rgb(236 230 216); }
-.of-pause > .sf-pause-brief.orr-brief .dp-copy--fine { font-size: 12px; letter-spacing:.14em; text-transform:uppercase; color:rgb(232 226 212 / .5); }
-.of-pause > .sf-pause-brief.orr-brief .sf-slot-name { display:flex; flex-direction:column; gap:6px; text-wrap:balance; }
-/* the heading, the brief and the key strip stand above the dial and its shadow pool */
-.of-pause.orr-pause .dp-title { position:relative; z-index:2; }
-.of-pause.orr-pause > .dp-frame__head { z-index:2 !important; pointer-events:none; }
-.of-pause.orr-pause .dp-title__eyebrow { color:rgb(232 226 212 / .62) !important; }
-.of-pause > .sf-pause-brief.orr-brief .dp-copy { text-wrap:pretty; }
-.of-pause.orr-pause > .sf-pause-brief.orr-brief { z-index:2; }
-.of-pause.orr-pause > .sf-pause-foot { position:relative; z-index:2; }
-/* a short screen: PAUSED sized by the height, clear of RESUME, and the dial's sector words tighter */
 @media (max-height:800px) {
-  #screens .of-pause.orr-pause .dp-title__name, html body #screens .of-pause.orr-pause .dp-title__name { font-size:clamp(36px, 5.2vh, 60px) !important; margin-bottom:16px !important; }
   .orr-svg .orr-arcrail__sector text { letter-spacing:.16em; }
 }
-.orr-brief__kind { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.26em; color:rgb(232 226 212 / .6); }
-.orr-brief__name { font-family:var(--dp-face-display, "Archivo"); font-stretch:125%; font-weight:800; font-variation-settings:"wght" 800, "wdth" 125;
-  font-size:22px; line-height:1.1; letter-spacing:.005em; text-transform:uppercase; color:rgb(246 241 230); }
-.orr-brief__read { display:flex; align-items:center; gap:10px; margin-top:2px; font-family:var(--dp-face-label, "Archivo"); font-stretch:112%;
-  font-size:12px; font-weight:600; letter-spacing:.16em; text-transform:uppercase; color:rgb(232 226 212 / .72); }
-.orr-brief__read b { font-family:var(--dp-face-numeral, "Archivo"); font-size:28px; font-weight:250; font-variation-settings:"wght" 250, "wdth" 100; letter-spacing:-.01em; line-height:1; color:var(--dp-phos, rgb(223 238 255)); }
-.orr-brief__ring { width:40px; height:40px; }
-.orr-brief__track { fill:none; stroke:rgb(232 226 212 / .35); stroke-width:1.2; }
-.orr-brief__fill { fill:none; stroke:var(--dp-phos, rgb(223 238 255)); stroke-width:2; stroke-linecap:round; }
-/* pause: the dial owns the left edge, so the flight brief is a reading on the right */
-.of-pause > .sf-pause-brief.orr-brief { position:absolute; right:clamp(24px, 3.4vw, 72px); top:clamp(84px, 11vh, 132px);
-  width:min(520px, 34vw); margin:0; z-index:2; }
-.of-pause > .sf-pause-brief.orr-brief::before { ${POOL} background:radial-gradient(closest-side, rgb(4 6 9 / .84), rgb(4 6 9 / .56) 60%, transparent); inset:-34px -54px; }
-@media (max-width: 1100px) { .of-pause > .sf-pause-brief.orr-brief { width:min(420px, 40vw); } }
 
 #screens .k-screen.orr-newgame { background:
   linear-gradient(90deg, rgb(6 8 11 / .84) 0%, rgb(6 8 11 / .74) 30%, rgb(6 8 11 / .4) 58%, rgb(6 8 11 / .24) 100%),

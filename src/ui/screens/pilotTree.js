@@ -13,6 +13,7 @@
 //
 // READ-ONLY on state; emits intents only. No 'three' import. Export: pilotTreeScreen (id 'pilotTree').
 
+import { menuBackLabel } from '../orrery/menuPrint.js';
 import { SWARM_RULESET } from '../../data/swarmRuleset.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { createConstellation } from '../orrery/constellation.js';
@@ -283,6 +284,7 @@ export const pilotTreeScreen = {
     const head = el('header', 'k-title con-head');
     const heading = el('h1', 'k-display k-t-title con-title', 'Pilot Tree');
     const sub = el('p', 'k-t-emph k-62 con-sub', '');
+    heading.dataset.typeInk = 'keep';
     head.append(heading, sub);
     rootEl.appendChild(head);
 
@@ -308,6 +310,7 @@ export const pilotTreeScreen = {
 
     const foot = el('footer', 'k-foot con-foot');
     const back = el('button', 'k-word k-word--emph sf-back con-back', 'Back');
+    back.dataset.typeInk = 'keep';
     back.type = 'button';
     back.dataset.action = 'back';
     back.addEventListener('click', () => {
@@ -367,7 +370,7 @@ export const pilotTreeScreen = {
       onPick: (id, how) => this._select(id, { how }),
     });
     this._regions = { head, corner, side, foot };
-    this._els = { sub, level: levelEl, points: pointsEl, taken: takenEl, selected, actions, respec, select };
+    this._els = { back, sub, level: levelEl, points: pointsEl, taken: takenEl, selected, actions, respec, select };
     actions.addEventListener('click', (e) => {
       const btn = e.target.closest('button[data-act]');
       if (btn) this._onAction(btn.dataset.act);
@@ -381,6 +384,7 @@ export const pilotTreeScreen = {
   },
 
   onShow(ctx) {
+    if (this._els?.back) this._els.back.textContent = menuBackLabel(this._root);
     if (ctx) this._ctx = ctx;
     const view = this._view();
     if (!this._selectedId || !view.nodes.some((n) => n.id === this._selectedId)) this._selectedId = this._defaultId(view);

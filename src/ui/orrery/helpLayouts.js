@@ -732,41 +732,24 @@ ${HF} .orr-help__tabs { display:flex !important; flex-direction:row !important; 
   border:0 !important; background:none !important; box-shadow:none !important; -webkit-mask-image:none !important; mask-image:none !important; animation:none !important; }
 ${HF} .orr-help__tabs > li { width:auto !important; flex:none !important; }
 ${HF} .orr-help__tabs > li::before { content:none !important; display:none !important; }
-${HF} .orr-help__tabs .sf-tab { width:auto !important; min-height:40px !important; padding:9px 14px !important; font-size:13px !important; font-weight:600 !important;
-  border:1px solid rgb(255 255 255 / .12) !important; border-radius:6px !important;
-  background:var(--dp-fin-key-face), #1a1a1d !important; box-shadow:var(--dp-fin-key) !important;
-  color:#f2f0ea !important; justify-content:center !important;
-  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
-    transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
-${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { content:none !important; display:none !important; }
-${HF} .orr-help__tabs .sf-tab:is(:hover, :focus-visible) { background:var(--dp-fin-key-face), #26262a !important;
-  border-color:rgb(255 255 255 / .3) !important; color:#ffffff !important; text-decoration:none !important; transform:translateY(-1px); }
-${HF} .orr-help__tabs .sf-tab:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
-${HF} .orr-help__tabs .sf-tab[aria-selected="true"] {
-  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
-  box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important;
-  color:#ffd98c !important; }
-/* The finish layer owns tab rings (tokens.js FIN_TAB_FOCUS: an inset pale ring at -5px, which
-   the bench band reads inside the tab's own border). Ours sits in the same layer, later, so it
-   wins: a white ring clear of the edge. */
-@layer sf-finish {
-  ${HF} .orr-help__tabs .sf-tab:focus-visible { outline:3px solid #ffffff !important; outline-offset:2px !important; }
+@layer screens {
+  ${HF} .orr-help__tabs .sf-tab, ${HF} .orr-hrig__devword, ${HF} .orr-hreg__secword {
+    background:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important;
+    color:var(--menu-bone) !important; text-shadow:none !important; }
+  ${HF} .orr-help__tabs .sf-tab {
+    width:auto !important; min-height:42px !important; padding:8px 16px !important;
+    font:740 clamp(14px,1.9vh,20px)/1.1 var(--dp-face-display) !important; text-transform:uppercase !important; letter-spacing:.015em !important; }
+  ${HF} .orr-help__tabs .sf-tab:is(:hover,:focus-visible) { color:var(--menu-yellow) !important; }
+  ${HF} .orr-help__tabs .sf-tab[aria-selected="true"] {
+    color:var(--menu-ink) !important; background:var(--menu-swipe) center / 100% 100% no-repeat !important; }
+  ${HF} :is(.orr-hrig__devword,.orr-hreg__secword):is([aria-current="true"],[aria-pressed="true"],:hover) {
+    color:var(--menu-yellow) !important; box-shadow:inset 0 -2px currentColor !important; }
+  ${HF} :is(.orr-hrig__devword,.orr-hreg__secword,.sf-tab):focus-visible {
+    outline:2px solid var(--menu-bone) !important; outline-offset:-2px !important; }
+  ${HF} .orr-help__close-word { font:inherit !important; text-transform:inherit !important; color:inherit !important; }
 }
-${HF} :is(.orr-hrig__pool, .orr-hrig__spot, .orr-hrig__glows) { display:none !important; }
-${HF} .orr-hrig__verb { color:rgb(242 240 234 / .86) !important; font-weight:600 !important; }
-${HF} .orr-hrig__echo { color:rgb(242 240 234 / .64) !important; }
-${HF} .orr-hrig__devword { padding:9px 12px !important; font-size:13px !important; font-weight:600 !important;
-  border:1px solid rgb(255 255 255 / .1) !important; border-radius:6px !important;
-  background:var(--dp-fin-key-face), #181a1f !important; box-shadow:var(--dp-fin-key) !important;
-  color:rgb(242 240 234 / .8) !important;
-  transition:color 140ms ease-out, border-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
-${HF} .orr-hrig__devword::after { content:none !important; display:none !important; }
-${HF} .orr-hrig__devword:is(:hover, :focus-visible) { color:#ffffff !important; border-color:rgb(255 255 255 / .28) !important; transform:translateY(-1px); }
-${HF} .orr-hrig__devword:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
-${HF} .orr-hrig__devword[aria-current="true"], ${HF} .orr-hrig__devword[aria-pressed="true"] {
-  background:var(--dp-fin-sheen), rgb(242 185 80 / .16) !important; border-color:#f2b950 !important;
-  box-shadow:0 0 0 1px rgb(242 185 80 / .3), inset 0 1px 0 rgb(255 236 196 / .2), 0 4px 12px rgb(0 0 0 / .35) !important;
-  color:#ffd98c !important; }
+${HF} .orr-help__tabs .sf-tab::before, ${HF} .orr-help__tabs .sf-tab::after { display:none !important; }
+${HF} .orr-hrig__devword { padding:8px 12px !important; font-size:14px !important; }
 ${HF} .orr-hreg__title { font-variation-settings:"wdth" 115, "wght" 800 !important; font-size:20px !important; }
 ${HF} .orr-hreg__secword { padding:9px 10px !important; font-size:13px !important; font-weight:600 !important; color:rgb(242 240 234 / .74) !important;
   border:1px solid transparent !important; border-radius:6px !important;
