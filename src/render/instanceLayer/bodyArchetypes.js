@@ -498,7 +498,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       const work = [];
       try {
         // Snapshot the live cast once per admission, never per frame. Include
-        // carried hulls, the fitted player and restored traffic without cloning.
+        // carried hulls, the fitted player and traffic from a save without cloning.
         const cast = new Map();
         for (const entry of entries) {
           const prior = cast.get(entry.root);
