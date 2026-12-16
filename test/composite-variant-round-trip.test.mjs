@@ -143,30 +143,34 @@ for (const [uniform, event, set] of ROUND_TRIPS) {
     h.mask = null;
     const first = h.presentFrame();
     // Branch numbers are sorted by source hash and can change after every bake.
+    // The pyramid filters keep their shared flight-table branch; the final composite draws
+    // its own native program (DRAW-29), so it can never inherit the bloom pass's branch.
     const family = effects.find(entry => entry.name === 'composite');
     const mode = m => family.keys.indexOf(effectKey(m.vertexShader, m.fragmentShader, m.defines));
     const bloom = mode(h.graph.bloomUpsampleMaterial);
-    const composite = mode(h.graph.compositeMaterial);
-    assert.ok(bloom >= 0 && composite >= 0 && bloom !== composite);
+    assert.ok(bloom >= 0, 'the bloom upsample is a branch of the shared filter program');
+    assert.equal(mode(h.graph.compositeMaterial), -1,
+      'the final composite is not a branch of the bloom filter program');
     assert.equal(first.bloomDraw.mode, bloom, 'the bloom upsample runs its own branch');
-    assert.strictEqual(first.compositeDraw.program, first.bloomDraw.program,
-      'the composite and bloom share one flight-table program');
-    assert.equal(first.compositeDraw.mode, composite, 'the composite runs the composite branch');
+    assert.notStrictEqual(first.compositeDraw.program, first.bloomDraw.program,
+      'the composite draws its own program, distinct from the bloom pass');
+    assert.equal(first.compositeDraw.mode, undefined, 'the native composite selects no shared branch');
 
     const version = h.graph.compositeMaterial.version;
     set(h, true);
     const active = h.presentFrame(h.mask);
-    assert.strictEqual(active.compositeDraw.program, first.compositeDraw.program);
+    assert.strictEqual(active.compositeDraw.program, first.compositeDraw.program,
+      `entering the ${uniform} look keeps the composite's program (no relink)`);
     assert.equal(h.graph.compositeMaterial.version, version, 'activating a look never replaces a program');
     assert.equal(h.graph.compositeMaterial.uniforms[uniform].value, 1, `the ${uniform} variant was drawn`);
 
     set(h, false);
     const back = h.presentFrame(h.mask);
     assert.equal(h.graph.compositeMaterial.uniforms[uniform].value, 0);
-    assert.strictEqual(back.compositeDraw.program, back.bloomDraw.program,
-      'the composite is back on the shared program');
-    assert.equal(back.compositeDraw.mode, composite,
-      `after ${event}, the composite must draw the world, not the bloom pass before it`);
+    assert.strictEqual(back.compositeDraw.program, first.compositeDraw.program,
+      `after ${event}, the composite draws the world on its own program, not the bloom pass before it`);
+    assert.notStrictEqual(back.compositeDraw.program, back.bloomDraw.program);
+    assert.equal(h.graph.compositeMaterial.version, version, 'leaving a look never replaces a program');
     h.dispose();
   });
 }

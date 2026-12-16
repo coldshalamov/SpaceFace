@@ -5,55 +5,46 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 
-function warmFixture({ casActive }) {
-  const programs = new WeakMap();
-  const renderer = {
-    properties: { get: (material) => programs.get(material) || {} },
-    initRenderTarget() {},
-    getRenderTarget: () => null,
-    setRenderTarget() {},
-    compile(scene) {
-      scene.traverse((obj) => { if (obj.isMesh) programs.set(obj.material, { currentProgram: { name: obj.material.type } }); });
-    },
-  };
-  const mat = (name) => ({ name, uniforms: {} });
-  const target = (name) => ({ texture: { name }, width: casActive ? 640 : 1280, height: casActive ? 360 : 720 });
-  return { renderer, programs, mat, target };
-}
-
-test('prepareResources links every opening program material, with or without CAS active', async () => {
-  for (const casActive of [false, true]) {
-    const { renderer, programs, mat, target } = warmFixture({ casActive });
-    const meshes = [];
-    const scene = { traverse: (fn) => meshes.forEach(fn) };
-    const mesh = { isMesh: true, material: null };
-    meshes.push(mesh);
-    const composite = { ...mat('composite'), type: 'composite' };
-    const cas = { ...mat('cas'), type: 'cas' };
-    const graph = Object.assign(Object.create(SpaceRenderGraph.prototype), {
-      renderer,
-      width: 1280, height: 720,
-      options: { ao: false, bloom: false, bloomStrength: 0 },
-      sceneTarget: target('scene'), distortionTarget: target('distortion'), bloomTargets: [],
-      compositeMaterial: composite, casMaterial: cas, gradeMaterial: { ...mat('grade'), type: 'grade' },
-      quad: { mesh, scene, camera: {} },
-      atmosphere: null,
-      _bloomActive: () => false,
-      _photoFiltersActive: () => false,
-      _casActive: () => casActive,
-      _ensureCasTarget() { return target('cas'); },
-      _renderComposite() {},
+test('prepareResources links both composite destinations and CAS at native and scaled sizes', async () => {
+  for (const renderScale of [1, 0.75]) {
+    const gl = {};
+    const current = new WeakMap();
+    const links = [];
+    let target = null;
+    const renderer = {
+      isWebGLRenderer: true, capabilities: { isWebGL2: true }, info: { programs: [] },
+      properties: { get: material => current.get(material) },
+      getContext: () => gl,
+      getRenderTarget: () => target,
+      setRenderTarget(next) { target = next; },
+      initRenderTarget() {},
+      renderQuadPass() {},
+      compile(scene) {
+        const material = scene.children[0].material;
+        const destination = target;
+        const program = {
+          program: {}, isReady: () => true,
+          getUniforms() { links.push([material, destination]); },
+        };
+        current.set(material, { currentProgram: program });
+        this.info.programs.push(program);
+      },
+    };
+    const graph = new SpaceRenderGraph(renderer, {
+      ao: false, bloom: false, packedHdr: 'off', sceneSamples: 0, renderScale,
     });
-    const linked = [];
-    graph.openingProgramMaterials = () => [composite, cas];
-    await graph.prepareResources({ yieldToMain: async () => {}, onPreparationStep: () => {} }).catch((e) => {
-      // prepareExactShaderProgram needs a real context; the compile set is what this test pins.
-      if (!/gl|context|program|undefined|null/i.test(String(e))) throw e;
-    });
-    for (const material of graph.openingProgramMaterials()) {
-      linked.push(material.name);
-      assert.ok(programs.get(material)?.currentProgram, `${material.name} has a program after prepareResources (CAS active: ${casActive})`);
-    }
-    assert.deepEqual(linked, ['composite', 'cas']);
+    try {
+      graph.setSize(1280, 720);
+      const result = await graph.prepareResources();
+      assert.equal(result.skipped, false);
+      assert.deepEqual(graph.openingProgramMaterials(), [graph.compositeMaterial, graph.casMaterial]);
+      assert.deepEqual(links, [
+        [graph.compositeMaterial, graph.distortionTarget],
+        [graph.compositeMaterial, null],
+        [graph.casMaterial, null],
+      ]);
+      assert.equal(target, null);
+      assert.equal(!!graph.casTarget, renderScale < 1);
+    } finally { graph.dispose(); }
   }
 });

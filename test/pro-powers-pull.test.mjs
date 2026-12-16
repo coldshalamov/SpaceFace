@@ -91,7 +91,7 @@ test('P4: existing post hook samples scene colour and existing cook warms the re
   const cook=readFileSync(new URL('../src/render/vfx.js',import.meta.url),'utf8');
   assert.match(bloom,/attachDistortionProducers/);
   assert.match(bloom,/uv = clamp\(uv \+ distortion\.xy \* step\(1e-5, distortion\.z\)/,'signed distortion envelope bends the composite sample');
-  assert.match(bloom,/sampleSpaceIllustratedScene\(tScene, uv\)/,'the bent uv samples the scene colour');
+  assert.match(bloom,/sampleSpaceIllustratedSceneBounded\(tScene, uv,/,'the bent uv samples the scene colour');
   assert.equal(packedHdrTargetOptions(PACKED_HDR_MODE.OFF, false).type,THREE.HalfFloatType,
     'the distortion target is RGBA16F through the shared HDR target options');
   assert.match(graph,/distortionTarget = hdrTarget/);

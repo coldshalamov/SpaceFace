@@ -23,7 +23,6 @@ import {
   PACKED_HDR_MODE,
   packedHdrTargetOptions,
   POST_GRAIN_FPS,
-  POST_UNSHARP_GLSL,
   probePackedHdrCapability,
   resolveEffectiveSectorPost,
   resolvePostSceneSampleCount,
@@ -226,6 +225,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform float uVignette;
   uniform float uGrain;
   uniform float uGrainFrame;
+  uniform float uSharpen;
   uniform vec2 uPresentationScale; // presentation pixels per composite pixel (CAS input can be smaller)
 
   uniform float uPhotoGrade;
@@ -234,7 +234,6 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform vec3 uFilterGain;
   uniform float uFilterSaturation;
   ${SPACE_POST_PRESENTATION_GLSL}
-  ${POST_UNSHARP_GLSL}
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
   void main() {
     vec2 uv = vUv;
@@ -243,7 +242,8 @@ const COMPOSITE_FRAG = /* glsl */`
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
     slowTimeMaskUv = uv;
-    vec3 scene = sampleSpaceIllustratedScene(tScene, uv);
+    float edgeDetail;
+    vec3 scene = sampleSpaceIllustratedSceneBounded(tScene, uv, vec2(1.0), edgeDetail);
     // The canonical chain has already tent-upsampled every level into tBloom0.
     vec3 bloom = vec3(0.0);
     if (uBloomWeight != 0.0) bloom = texture2D(tBloom0, uv).rgb * uBloomWeight;
@@ -256,7 +256,8 @@ const COMPOSITE_FRAG = /* glsl */`
       scene, spill, vUv, gl_FragCoord.xy * uPresentationScale, uExposure, uAces,
       uGrade, uToe, uVignette, uGrain, uGrainFrame
     );
-    color = sharpenSpacePostColor(color, scene, tScene, uv, vec2(1.0));
+    // Reuse the resolve's bounded scene detail before AO, ink and bloom can bias it.
+    if (uSharpen > 0.001) color = clamp(color + edgeDetail * uSharpen, 0.0, 1.0);
     if (uPhotoGrade > 0.5) {
       color = max(color * uFilterGain + uFilterLift, vec3(0.0));
       color = pow(color, vec3(1.0 / max(uFilterGamma, 0.01)));
@@ -350,7 +351,7 @@ export class SpaceRenderGraph {
       uGrade:this.options.grade, uToe:this.options.toe,
       uVignette:this.options.vignette, uGrain:this.options.grain, uGrainFrame:0,
       uPresentationScale:new THREE.Vector2(1, 1),
-      uSceneTexel: new THREE.Vector2(1, 1), uSharpen: 0,
+      uSharpen: 0,
       tSlowTimeMask: null, uSlowTimeMaskReady: 0,
       uPhotoGrade: 0, uFilterLift: new THREE.Vector3(), uFilterGamma: 1,
       uFilterGain: new THREE.Vector3(1, 1, 1), uFilterSaturation: 1,
@@ -998,7 +999,6 @@ export class SpaceRenderGraph {
     const rw = this._scaledWidth();
     const rh = this._scaledHeight();
     this.sceneTarget = hdrTarget(rw, rh, true, this.sceneSamples, this._sceneMode);
-    this.compositeMaterial.uniforms.uSceneTexel.value.set(1 / rw, 1 / rh);
     this.aoTarget = null;
     this.aoBlurTarget = null;
     if (this.options.ao) {

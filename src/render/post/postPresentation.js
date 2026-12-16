@@ -285,11 +285,6 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     return resolved * mix(vec3(1.0), vec3(0.40, 0.34, 0.62), deposit);
   }
 
-  vec3 sampleSpaceIllustratedScene(sampler2D sceneTexture, vec2 uv) {
-    float unusedDetail = 0.0;
-    return sampleSpaceIllustratedSceneBounded(sceneTexture, uv, vec2(1.0), unusedDetail);
-  }
-
   vec3 spaceAcesFilmic(vec3 x) {
     const float a = 2.51;
     const float b = 0.03;
@@ -738,24 +733,3 @@ export function bloomChainWeights(levels) {
   // scatter[i] is the weight with which level i+1 is added into level i on the way up.
   return { scatter, composite: raw > 0 ? target / raw : 0 };
 }
-
-// The integrated preset's scene-luma detail is applied to the composed color in the same pass.
-export const POST_UNSHARP_GLSL = /* glsl */`
-  uniform float uSharpen;
-  uniform vec2 uSceneTexel;
-
-  vec3 sharpenSpacePostColor(vec3 color, vec3 scene, sampler2D source, vec2 uv, vec2 uvMax) {
-    if (uSharpen <= 0.001) return color;
-    vec3 blur = (
-      texture2D(source, clamp(uv + vec2(uSceneTexel.x, 0.0), vec2(0.0), uvMax)).rgb +
-      texture2D(source, clamp(uv - vec2(uSceneTexel.x, 0.0), vec2(0.0), uvMax)).rgb +
-      texture2D(source, clamp(uv + vec2(0.0, uSceneTexel.y), vec2(0.0), uvMax)).rgb +
-      texture2D(source, clamp(uv - vec2(0.0, uSceneTexel.y), vec2(0.0), uvMax)).rgb
-    ) * 0.25;
-    float detail = dot(scene - blur, vec3(0.2126, 0.7152, 0.0722));
-    return clamp(color + detail * uSharpen, 0.0, 1.0);
-  }
-`;
-
-
-

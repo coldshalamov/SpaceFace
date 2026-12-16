@@ -23,7 +23,8 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uTrailScroll') || v.includes('attribute vec4 aSkid;')) return 'trail';
   // Backdrops and their stellar layers share the sky projection. Only the
   // stars add custom attributes, leaving the combined layout at six.
-  if (has('uWeights') || has('uPaintedSky') || has('uRidge')) return 'sky';
+  // The wormhole uses the same sky quad and already-bound L1 nebula sampler.
+  if (has('uWeights') || has('uPaintedSky') || has('uRidge') || (has('uL1') && has('uLensing'))) return 'sky';
   if (has('uCellSize')) return 'dust';
   if (has('uHaze') || has('uLightDir') || has('uAtmColor')) return 'sky';
   if (has('uClock') || has('uQuiet') || has('uCol')) return 'radiance';
@@ -32,7 +33,10 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Projected light footprints share the radiance pass layout. Its combined
   // streams and the instance matrix fit within the WebGL2 attribute limit.
   if (has('uFootprints') || has('uFloorY')) return 'radiance';
-  if (has('uUvScale') || has('tBloom0')) return 'composite';
+  // Keep the cooked effect|composite ID for the two pyramid filters.
+  // The final draw keeps its native screen and offscreen programs.
+  if (has('tBloom0')) return null;
+  if (has('uUvScale')) return 'composite';
   if (has('uKlass') || has('uDpr') || v.includes('attribute vec4 fA;')) return 'target';
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
   if (has('uTension') || has('uKind')) return 'cable';

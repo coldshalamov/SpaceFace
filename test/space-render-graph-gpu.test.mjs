@@ -309,7 +309,15 @@ test('native composite resolves edges once on Balanced and on High with or witho
     assert.equal(draws.length, 8, 'seven bloom draws and one composite including edge resolve');
     assert.equal(draws.at(-1), graph.compositeMaterial);
     assert.equal(graph.casTarget, null);
-    assert.match(graph.compositeMaterial.fragmentShader, /scene = sampleSpaceIllustratedScene\(tScene, uv\)/);
+    const { fragmentShader, uniforms } = graph.compositeMaterial;
+    const main = fragmentShader.slice(fragmentShader.lastIndexOf('void main()'));
+    assert.match(main, /scene = sampleSpaceIllustratedSceneBounded\(tScene, uv, vec2\(1\.0\), edgeDetail\)/);
+    assert.equal(main.match(/\btScene\b/g).length, 1, 'only the illustrated resolve reads scene colour');
+    assert.equal(main.match(/composeSpacePostPresentation\(/g).length, 1);
+    const sharpen = main.indexOf('color + edgeDetail * uSharpen');
+    assert.ok(main.indexOf('composeSpacePostPresentation(') < sharpen && sharpen < main.indexOf('if (uPhotoGrade'),
+      'apply the shared detail after the colour transform and before photo grading');
+    assert.ok(!('uSceneTexel' in uniforms));
 
     graph.setOptions({ qualityPreset: 'high', packedHdr: 'off' });
     assert.equal(graph.render(scene, camera), true);
@@ -326,4 +334,45 @@ test('native composite resolves edges once on Balanced and on High with or witho
   } finally {
     graph.dispose();
   }
+});
+
+test('photo grading and authored sharpness follow the same composite across a CAS resize', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  let target;
+  const draws = [];
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true },
+    getRenderTarget: () => target, setRenderTarget(next) { target = next; },
+    clear() {}, render() {},
+    renderQuadPass(quad) {
+      const material = quad.children[0].material;
+      const u = material.uniforms;
+      if (material === graph.casMaterial) {
+        assert.equal(u.tSrc.value, graph.casTarget.texture);
+        draws.push(['cas', target]);
+      } else {
+        assert.equal(material, graph.compositeMaterial);
+        assert.equal(u.tScene.value, graph.sceneTarget.texture);
+        draws.push(['composite', target, u.uSharpen.value, u.uPhotoGrade.value,
+          u.uPhotoGrade.value ? u.uFilterSaturation.value : null, ...u.uPresentationScale.value.toArray()]);
+      }
+    },
+  }, { ao: false, bloom: false, sharpen: true, packedHdr: 'off' });
+  const outputTarget = {};
+  try {
+    graph.setPhotoFilters({ enabled: true, look: 'mono' });
+    graph.setSize(1280, 720);
+    assert.ok(graph.render(scene, camera, { outputTarget }));
+    assert.deepEqual(draws.pop(), ['composite', outputTarget, 0.35, 1, 0, 1, 1]);
+    graph.setSize(1920, 1080, { renderScale: 2 / 3, sharpen: 0.6 });
+    assert.ok(graph.render(scene, camera, { outputTarget }));
+    assert.deepEqual(draws.splice(0), [
+      ['composite', graph.casTarget, 0.6, 1, 0, 1.5, 1.5], ['cas', outputTarget],
+    ]);
+    graph.setPhotoFilters({ enabled: false });
+    graph.setSize(1600, 900, { renderScale: 1, sharpen: false });
+    assert.ok(graph.render(scene, camera));
+    assert.deepEqual(draws, [['composite', null, 0, 0, null, 1, 1]]);
+    assert.equal(graph.casTarget, null);
+  } finally { graph.dispose(); }
 });

@@ -44,6 +44,74 @@ const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await impor
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession } = await import('../src/core/loadSession.js');
 
+test('both native composites bypass the pyramid family and its filter inputs', async t => {
+  const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
+  const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
+  const graph = new SpaceRenderGraph({ isWebGLRenderer: true, capabilities: { isWebGL2: true } },
+    { ao: false, packedHdr: 'off', bloom: true, bloomStrength: 1 });
+  t.after(() => graph.dispose());
+  const materials = [graph.bloomDownsampleMaterial, graph.bloomUpsampleMaterial, graph.compositeMaterial];
+  const families = buildEffects(materials.map(({ uniforms, vertexShader, fragmentShader, defines }) =>
+    ({ uniforms: Object.keys(uniforms), vertexShader, fragmentShader, defines })));
+  assert.equal(families.length, 1);
+  assert.equal(families[0].keys.length, 2);
+  assert.doesNotMatch(families[0].fragmentShader, /tScene|tBloom0/);
+  const programs = flightProgramFactory.declaredPrograms();
+  for (const material of materials) {
+    const { vertexShader, fragmentShader, defines, uniforms } = material;
+    const final = material === graph.compositeMaterial;
+    for (const outputColorSpace of final ? [THREE.SRGBColorSpace, THREE.LinearSRGBColorSpace] : [THREE.LinearSRGBColorSpace]) {
+      const p = { vertexShader, fragmentShader, defines, uniforms, outputColorSpace, toneMapping: THREE.NoToneMapping };
+      flightProgramFactory.select(p);
+      flightProgramFactory.bind(p, undefined, spacefaceProgramSourceKey);
+      const recipe = flightProgramFactory.sourceParameters(p);
+      if (final) {
+        assert.equal(recipe.outputColorSpace, outputColorSpace);
+        assert.equal(recipe.toneMapping, THREE.NoToneMapping);
+        assert.equal(recipe.fragmentShader, fragmentShader);
+        assert.doesNotMatch(recipe.fragmentShader, /sfEffectMode|uUvScale|uSceneTexel|tDiffuse/);
+        assert.ok(!('tDiffuse' in p.uniforms));
+      } else {
+        assert.deepEqual(p.flightEffect, families[0]);
+        assert.ok(!('tBloom0' in p.uniforms));
+      }
+      assert.ok(programs.some(entry => entry.outputColorSpace === recipe.outputColorSpace &&
+        entry.toneMapping === recipe.toneMapping && entry.vertexShader === recipe.vertexShader &&
+        entry.fragmentShader === recipe.fragmentShader), 'the live source and target format are prewarmed');
+    }
+  }
+});
+
+test('wormhole reuses the sky program with its own nebula texture', async t => {
+  const { createWormholePipelineMesh } = await import('../src/render/spaceBackground.js');
+  const l1Texture = new THREE.Texture();
+  const { material, geometry } = createWormholePipelineMesh({ l1Texture });
+  t.after(() => { geometry.dispose(); material.dispose(); l1Texture.dispose(); });
+  const { vertexShader, fragmentShader, defines, uniforms } = material;
+  const p = { vertexShader, fragmentShader, defines, uniforms };
+  flightProgramFactory.select(p);
+  flightProgramFactory.bind(p, undefined, spacefaceProgramSourceKey);
+  assert.equal(p.flightEffect?.name, 'sky');
+  assert.equal(p.uniforms.uL1.value, l1Texture);
+  assert.equal(p.uniforms.uTime, uniforms.uTime);
+});
+
+test('the presented planet bake keeps its prewarmed sky branch', async () => {
+  // The boot installs the deep-field presentation (dark night side) through parallaxLayers; the
+  // table must hold that live source, not the unpatched PLANET_FRAG, or every planet bake links late.
+  await import('../src/render/parallaxLayers.js');
+  const { SpaceBackground } = await import('../src/render/spaceBackground.js');
+  const material = SpaceBackground.prototype._createPlanetBakeMaterial.call({});
+  try {
+    assert.match(material.fragmentShader, /vec3 night = surf \* 0\.016/);
+    const { vertexShader, fragmentShader, defines, uniforms } = material;
+    const p = { vertexShader, fragmentShader, defines, uniforms };
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, undefined, spacefaceProgramSourceKey);
+    assert.equal(p.flightEffect?.name, 'sky', 'the live planet bake draws on the prewarmed sky program');
+  } finally { material.dispose(); }
+});
+
 test('paint and material texture switches use one surface shader and independent uniforms', () => {
   const resolve = material => {
     const shader = THREE.ShaderLib.physical;
