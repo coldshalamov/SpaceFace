@@ -215,8 +215,10 @@ function flankSurfaceAt(skinMesh, x, y, side) {
   return index ? flankSeat(index, x, y, side, RAY_FAR_Z) : null;
 }
 
-// One soup per authored hull record: identical for every ship built from it, so spawn-time
-// attaches share the bake instead of re-walking primitive triangles.
+// A soup is only needed to bake a missing pack. A record with url/assetId identity keeps its
+// finished packs in retroPackCache, so its soup lives for one attach and is then freed. This
+// cache holds the soup only for measurable records without that identity, whose packs cannot be
+// cached: every ship built from one shares the walk.
 const skinMeshCache = new WeakMap();
 
 // The finished pack geometry too: seats are raycast against the same skin soup and the profile
@@ -299,17 +301,26 @@ export function attachRetroMounts(
     ? `${hullRecord.url || ''}|${hullRecord.assetId || ''}`
     : null;
   let portGeometry = null;
-  if (packCacheable) {
-    if (skinMeshCache.has(hullRecord)) {
+  // Built on the first side that has no cached pack. The tree-scan path is safe to run from
+  // inside the side loop: the assembly joins the hull only after it.
+  let skinResolved = false;
+  const skinForSeats = () => {
+    if (skinResolved) return skin;
+    skinResolved = true;
+    if (!packCacheable) {
+      skin = collectHullSkinMesh(hull, null);
+      skinOwned = true;
+    } else if (recordIdentity) {
+      skin = collectHullSkinMesh(hull, hullRecord, measuredScanRoot);
+      skinOwned = true;
+    } else if (skinMeshCache.has(hullRecord)) {
       skin = skinMeshCache.get(hullRecord);
     } else {
       skin = collectHullSkinMesh(hull, hullRecord, measuredScanRoot);
       skinMeshCache.set(hullRecord, skin);
     }
-  } else {
-    skin = collectHullSkinMesh(hull, null);
-    skinOwned = true;
-  }
+    return skin;
+  };
   for (const side of [-1, 1]) {
     const axisZ = side * Math.sin(splay);
     const r = profile.bell;
@@ -338,8 +349,9 @@ export function attachRetroMounts(
       // sits a hair inside the skin surface, like a flush port cut into a sloped flank. The
       // halfSpan cap keeps the pack off appendage tips (fins, antennae) outboard of the body.
       // Unmeasured hulls keep the authored halfSpan and height.
-      const seatMouth = skin ? flankSurfaceAt(skin, mouthX, mountY, side) : null;
-      const seatMid = skin ? flankSurfaceAt(skin, x - r * 2.5, mountY, side) : null;
+      const skinMesh = skinForSeats();
+      const seatMouth = skinMesh ? flankSurfaceAt(skinMesh, mouthX, mountY, side) : null;
+      const seatMid = skinMesh ? flankSurfaceAt(skinMesh, x - r * 2.5, mountY, side) : null;
       const seat = seatMouth && seatMid
         ? (Math.abs(seatMouth.z) < Math.abs(seatMid.z) ? seatMouth : seatMid)
         : (seatMouth || seatMid);

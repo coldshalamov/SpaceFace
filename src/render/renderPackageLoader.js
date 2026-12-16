@@ -1519,6 +1519,9 @@ function verifiedRenderJson(renderBytes, metadata) {
 // GLTFLoader already prefers decodeGltfBufferAsync, which falls back to the main thread whenever
 // the pool is empty — so a failed spawn (or a Worker-less host such as node --test) keeps the
 // old behaviour with no caller changes.
+// The glbPrepass workers decode render packages' meshopt streams themselves, so this pool only
+// serves the fallback and source-GLB paths. Its workers are spawned by the first such decode, not
+// at start: a session that never takes those paths holds none of them.
 let meshoptWorkerPoolStarted = false;
 export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
   if (meshoptWorkerPoolStarted) return;
@@ -1527,9 +1530,20 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
         || !MeshoptDecoder || typeof MeshoptDecoder.useWorkers !== 'function') return;
     const cores = (typeof navigator !== 'undefined' && Number.isFinite(navigator.hardwareConcurrency))
       ? navigator.hardwareConcurrency : 4;
-    // The KTX2 transcoder already owns a 4-worker pool; keep this lane capped so decode bursts
+    // The KTX2 transcoder already owns a worker pool; keep this lane capped so decode bursts
     // cannot evict the present thread's neighbours on small hosts.
-    MeshoptDecoder.useWorkers(Math.max(1, Math.min(4, cores - 1)));
+    const width = Math.max(1, Math.min(4, cores - 1));
+    let spawned = false;
+    // Called at the top of the first async decode: the decoder reads its pool size at call time.
+    const spawnWorkersOnce = () => {
+      if (spawned) return;
+      spawned = true;
+      try {
+        MeshoptDecoder.useWorkers(width);
+      } catch (error) {
+        dedupWarn('renderPackageLoader:meshopt-worker-decode', '[renderPackageLoader] meshopt worker decode unavailable; decoding on the present thread', error);
+      }
+    };
     // The per-decoder cap alone still lets a meshopt burst plus a KTX2 burst oversubscribe
     // cores; route worker decodes through the shared cross-decoder budget (FIFO, so the
     // decoder's own least-pending dispatch order is unchanged). decodeGltfBufferAsync is the
@@ -1537,6 +1551,7 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
     const decodeGltfBufferAsync = MeshoptDecoder.decodeGltfBufferAsync;
     if (typeof decodeGltfBufferAsync === 'function' && decodeGltfBufferAsync.spacefaceDecodeBudgetGated !== true) {
       const gated = async function gatedMeshoptDecodeGltfBufferAsync(count, size, source, mode, filter) {
+        spawnWorkersOnce();
         const admission = createAsyncAdmission({ label: 'meshopt-decode', ...options.admissionTimers });
         let release = null;
         try {

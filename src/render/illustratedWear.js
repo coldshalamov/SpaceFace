@@ -190,8 +190,17 @@ export function wearSheetFor(classId) {
   if (!WEAR_CLASSES.includes(classId)) return null;
   let sheet = sheets.get(classId);
   if (!sheet) {
-    const data = wearSheetPixels(classId);
-    const texture = new DataTexture(data, WEAR_SHEET, WEAR_SHEET, RGBAFormat, UnsignedByteType);
+    // The GPU keeps the sheet; the 4 MB CPU copy is dropped after each upload. The seeded
+    // generator rebuilds identical bytes if a restored context or a second renderer asks.
+    let pixels = wearSheetPixels(classId);
+    const texture = new DataTexture(pixels, WEAR_SHEET, WEAR_SHEET, RGBAFormat, UnsignedByteType);
+    Object.defineProperty(texture.image, 'data', {
+      enumerable: true,
+      configurable: true,
+      get: () => pixels ?? (pixels = wearSheetPixels(classId)),
+      set: () => {},
+    });
+    texture.onUpdate = () => { pixels = null; };
     texture.name = `sf-wear-${classId}`;
     texture.colorSpace = NoColorSpace;
     texture.magFilter = LinearFilter;
@@ -199,7 +208,7 @@ export function wearSheetFor(classId) {
     texture.generateMipmaps = true;
     texture.anisotropy = 8;
     texture.needsUpdate = true;
-    sheet = { classId, texture, data };
+    sheet = { classId, texture };
     sheets.set(classId, sheet);
   }
   return sheet;

@@ -241,6 +241,23 @@ function deinterleaveKeptAttribute(geometry, name, keptPositions) {
   return attribute;
 }
 
+// De-interleaving can leave a record with no reader (quantized xyz padded to a 4-byte stride is
+// interleaved even when the view holds only positions). Residency's memory units still key the
+// record object, so its array has to be emptied; dropping the reference would keep the bytes.
+function emptyOrphanedRecords(records, geometries) {
+  if (records.size === 0) return;
+  const read = new Set();
+  for (const geometry of geometries) {
+    for (const attribute of [geometry.index, ...Object.values(geometry.attributes || {}),
+      ...Object.values(geometry.morphAttributes || {}).flat()]) {
+      read.add(attribute?.data);
+    }
+  }
+  for (const record of records) {
+    if (!read.has(record)) record.array = new record.array.constructor(0);
+  }
+}
+
 // One glTF accessor may serve several independently admitted primitives. Three keys
 // uploads by BufferAttribute / InterleavedBuffer, not by a typed view's ArrayBuffer.
 // A geometry-local retirement must never empty a sibling's live record or CPU lease.
@@ -516,8 +533,14 @@ export function createPackageDetachManifest(loaded, options = {}) {
       spacefaceCpuDetach: { ...mark, ordinal },
     };
   });
+  const deinterleaved = new Set();
   manifest.geometryEntries.forEach((entry, ordinal) => {
     const geometry = entry.geometry;
+    // Read before the kept attributes move: an aliased hull position moves with position.
+    for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) {
+      const attribute = geometry.attributes?.[name];
+      if (attribute?.isInterleavedBufferAttribute === true) deinterleaved.add(attribute.data);
+    }
     // Keep the donor-comparison shape from the decoder output. The retention pass below may
     // split kept attributes out of a shared interleaved buffer, which is a runtime layout change
     // and must not make an otherwise identical re-decode look like package drift.
@@ -542,6 +565,9 @@ export function createPackageDetachManifest(loaded, options = {}) {
       spacefaceCpuDetach: { ...mark, kind: 'geometry', ordinal },
     };
   });
+  // Only after the whole pass: several geometries can read one record, and each needs it intact
+  // for its fingerprint and stride copy.
+  emptyOrphanedRecords(deinterleaved, geometries);
   manifest.sharedGeometryRecords = sharedGeometryRecords(geometries);
   return manifest;
 }

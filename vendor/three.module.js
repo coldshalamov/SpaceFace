@@ -59,6 +59,8 @@
  *    outermost render and is set up again by the next transmissive draw. No caller needed.
  *  - PMREMGenerator.fromScene options.depthBuffer (default true): src/render/renderer.js
  *    environment bake, src/render/worker/pictureFoundryEnvironment.js.
+ *  - PMREMGenerator._applyPMREM releases the ping-pong scratch target's GPU storage after every
+ *    bake; the next bake sets it up again. No caller needed.
  * Context loss
  *  - createGLContextState / initGLContext / restoreGLContext: every context-bound manager and the
  *    three scratch framebuffers are rebuilt per context (upstream reused the dead framebuffers);
@@ -3522,6 +3524,11 @@ class PMREMGenerator {
 		}
 
 		renderer.autoClear = autoClear;
+
+		// SpaceFace: the ping-pong target is scratch for one bake (24 MB at size 512) and a cached
+		// generator would otherwise hold it for the whole context. dispose() frees only its GL texture
+		// and framebuffer; the object stays, so the next bake's setRenderTarget sets it up again.
+		this._pingPongRenderTarget.dispose();
 
 	}
 
