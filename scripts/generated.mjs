@@ -40,6 +40,8 @@ export const products = [
     'scripts/build-encounter-index.mjs'),
   product('flavor', ['src/data/flavor/index.generated.js'], 'scripts/build-flavor-index.mjs'),
   product('cas-headers', ['src/render/casHeaders.generated.js'], 'scripts/build-cas-shader.mjs'),
+  product('audio-worklet', ['vendor/elemaudio-deps/elementary-worklet.generated.js'],
+    'scripts/gen-audio-worklet.mjs'),
   product('economy', ['src/data/economyDerived.js', 'src/data/commodities.js', 'src/data/tech.js',
     'src/data/missionsData.js', 'src/data/economyDemandProfiles.js'], 'scripts/generate-economy.mjs'),
   product('ui-css', ['styles/deckplate.generated.css', 'styles/hud-flight.generated.css',

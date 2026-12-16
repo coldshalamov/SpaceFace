@@ -237,6 +237,16 @@ async function packageRelease(result) {
   // byte-for-byte while preventing gigabytes of non-runtime production files from entering retail.
   await mkdir(OUT, { recursive: true });
   await copyReleaseRuntimeTrees({ root: ROOT, webRoot: OUT });
+  // The desktop audio worklet is fetched by URL and must ship byte-identical to its source.
+  const workletRel = 'vendor/elemaudio-deps/elementary-worklet.generated.js';
+  const workletSource = join(ROOT, ...workletRel.split('/'));
+  const workletShipped = join(OUT, ...workletRel.split('/'));
+  if (!existsSync(workletSource)) {
+    throw new Error(`[bundle] generated audio worklet is missing: ${workletRel}; run node scripts/gen-audio-worklet.mjs`);
+  }
+  if (!existsSync(workletShipped) || !readFileSync(workletShipped).equals(readFileSync(workletSource))) {
+    throw new Error(`[bundle] release did not ship the generated audio worklet: ${workletRel}`);
+  }
   await validateRetailPhysicsAssets(OUT);
   await runNodeGate('scripts/check-render-package-instance-plan.mjs', [
     '--package-dir', join(OUT, 'assets', 'ships', 'release', 'render-packages'),

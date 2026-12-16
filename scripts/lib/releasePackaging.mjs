@@ -276,6 +276,12 @@ export const RELEASE_COPY_MAPPINGS = Object.freeze([
   Object.freeze({ source: 'src/localization/catalogs/en-US.generated.json', destination: 'src/localization/catalogs/en-US.generated.json' }),
   Object.freeze({ source: 'src/localization/barks.generated.json', destination: 'src/localization/barks.generated.json' }),
   Object.freeze({ source: 'vendor/addons/libs', destination: 'vendor/addons/libs' }),
+  // The static same-origin Elementary Audio worklet module (scripts/gen-audio-worklet.mjs) is
+  // fetched by URL from audioSystem.js; the desktop CSP refuses blob: worklet scripts.
+  Object.freeze({
+    source: 'vendor/elemaudio-deps/elementary-worklet.generated.js',
+    destination: 'vendor/elemaudio-deps/elementary-worklet.generated.js',
+  }),
 ]);
 
 export async function acquireReleaseBuildLock({

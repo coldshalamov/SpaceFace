@@ -104,11 +104,13 @@ import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
 const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 import {
+  ELEMENTARY_WORKLET_VERSION,
   SILENT_ELEMENTARY_VOICE,
   buildElementaryVoiceGraph,
   readPublishedThrottle,
   readTetherLoad,
   readDriveSpeed01,
+  resolveElementaryWorkletUrl,
   stepElementaryVoices,
 } from './elementaryVoices.js';
 import {
@@ -11599,6 +11601,24 @@ export const audio = {
     }
   },
 
+  async _registerElementaryWorklet(ctx) {
+    // WebRenderer's own route builds a Blob URL, which the desktop CSP refuses. Register our
+    // static same-origin module first and mark the registry entry so initialize skips the Blob.
+    // A failed load leaves the registry unset so the library's own route still runs.
+    if (ctx?._elemWorkletRegistry?.[ELEMENTARY_WORKLET_VERSION] === true) return;
+    try {
+      if (!ctx?.audioWorklet || typeof ctx.audioWorklet.addModule !== 'function') return;
+      const url = resolveElementaryWorkletUrl(import.meta.url);
+      await ctx.audioWorklet.addModule(url);
+      if (typeof ctx._elemWorkletRegistry !== 'object' || ctx._elemWorkletRegistry === null) {
+        ctx._elemWorkletRegistry = {};
+      }
+      ctx._elemWorkletRegistry[ELEMENTARY_WORKLET_VERSION] = true;
+    } catch (_) {
+      // Leave the registry unset: WebRenderer falls back to its own addModule route.
+    }
+  },
+
   async _prepareElementaryVoices() {
     const rt = this.rt;
     const ctx = rt?.ctx;
@@ -11622,6 +11642,8 @@ export const audio = {
       // reach the renderer even if closing the device prevents that reply.
       core = new WebRenderer();
       rt._elemCore = core;
+      await this._registerElementaryWorklet(ctx);
+      if (!current()) return;
       node = await core.initialize(ctx, {
         numberOfInputs: 0,
         numberOfOutputs: 1,

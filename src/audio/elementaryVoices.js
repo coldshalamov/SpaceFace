@@ -5,6 +5,7 @@
 // WebRenderer mounts on the AudioContext the game already owns (see audioSystem).
 
 import { el } from '@elemaudio/core';
+import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { THROTTLE_WINDOWS } from '../presentation/throttleAnswer.js';
 import {
@@ -18,6 +19,17 @@ import {
   TETHER_TONE_SILENCE,
   resolveTetherLineLoad,
 } from './masslineInstrument.js';
+
+// Same-origin worklet module generated from @elemaudio/web-renderer (scripts/gen-audio-worklet.mjs).
+// The desktop CSP refuses blob: scripts, so WebRenderer's own Blob addModule route cannot run there.
+export const ELEMENTARY_WORKLET_PATH = 'vendor/elemaudio-deps/elementary-worklet.generated.js';
+/** Must equal pkgVersion in the installed package's dist bundle; the audio-worklet test pins it. */
+export const ELEMENTARY_WORKLET_VERSION = '4.0.3';
+
+/** Resolve the static worklet module beside the release (or dev server) like other vendor assets. */
+export function resolveElementaryWorkletUrl(moduleUrl = import.meta.url, options = {}) {
+  return runtimeAssetUrl(ELEMENTARY_WORKLET_PATH, moduleUrl, options);
+}
 
 /** Existing engine-hum fundamentals. Idle is silent; the others are the authored tiers. */
 export const ENGINE_TIER_HZ = Object.freeze({

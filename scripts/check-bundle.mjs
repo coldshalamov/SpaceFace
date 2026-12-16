@@ -130,6 +130,13 @@ assert.deepEqual(await readFile(join(BUILD_WEB, ...censusRel.split('/'))),
 const census = JSON.parse(await readFile(join(BUILD_WEB, ...censusRel.split('/')), 'utf8'));
 assert.ok(Array.isArray(census.rows) && census.rows.length > 0, 'shipped census must carry measured rows');
 const visualManifestRel = 'assets/ships/release/release_manifest.json';
+const elementaryWorkletRel = 'vendor/elemaudio-deps/elementary-worklet.generated.js';
+const elementaryWorkletPath = join(BUILD_WEB, ...elementaryWorkletRel.split('/'));
+assert.ok(existsSync(elementaryWorkletPath),
+  `${elementaryWorkletRel} must ship so the desktop CSP allows the Elementary worklet`);
+assert.deepEqual(await readFile(elementaryWorkletPath),
+  await readFile(join(ROOT, ...elementaryWorkletRel.split('/'))),
+  `${elementaryWorkletRel} must be the exact generated same-origin worklet module`);
 const visualManifestPath = join(BUILD_WEB, ...visualManifestRel.split('/'));
 assert.ok(existsSync(visualManifestPath), `${visualManifestRel} must ship with the release assets`);
 const visualManifest = JSON.parse(await readFile(visualManifestPath, 'utf8'));
