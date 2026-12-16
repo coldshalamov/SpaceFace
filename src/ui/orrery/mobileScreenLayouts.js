@@ -17,6 +17,16 @@ const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
 const D = 'html:root[data-sf-mobile="1"] body #screens#screens > .k-screen.sf-crucible-door[data-door-view="play"]';
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
+/** The title on a phone, on its side or held upright. No data-sf-mobile and no phone class in the selectors (see
+ *  the block's note); pointer:coarse is the touch deck's own test, so a short or narrow desktop window, touch screen
+ *  or not, keeps the desk doors. */
+export const PHONE_TITLE_SIDEWAYS_MEDIA = '(orientation:landscape) and (max-height:600px) and (pointer:coarse)';
+export const PHONE_TITLE_UPRIGHT_MEDIA = '(orientation:portrait) and (max-width:600px) and (pointer:coarse)';
+export const PHONE_TITLE_MEDIA = `${PHONE_TITLE_SIDEWAYS_MEDIA}, ${PHONE_TITLE_UPRIGHT_MEDIA}`;
+const TS = 'html:root body #screens#screens#screens > .screen.of-title.orr-title--doors[data-screen="mainMenu"]';
+const TS_LIST = `${TS} .of-title-actions > ul.dp-lit:not(.of-title-aside)`;
+const TS_DOOR = `${TS_LIST} > li.of-title-door > button.of-door`;
+const TS_WORD = `${TS_LIST} > li:not(.of-title-door):not([hidden]) > button`;
 
 export const MOBILE_SCREEN_CSS = `
 @media ${PHONE_SHEET_MEDIA} {
@@ -29,36 +39,6 @@ export const MOBILE_SCREEN_CSS = `
   ${P} :is(.k-title > h1, .dp-title__name) { font-size:clamp(28px, 8vw, 42px) !important; }
   ${P} :is(.k-title > p, .dp-title__sub) { font-size:14px !important; line-height:1.4 !important; }
 
-  /* Title: keep the wordmark and footer apart.
-     Portrait stacks; landscape stands the wordmark and the verbs side by side so the doors stay
-     above the fold on a 390-tall phone (the 844x390 audit found every verb clipped below it). */
-  ${P}.orr-title--phone { display:flex !important; flex-direction:column;
-    justify-content:flex-start !important; gap:18px !important; overflow-y:auto !important; }
-  ${P}.orr-title--phone > :is(.dp-frame__head, .dp-frame__body, .dp-frame__foot) {
-    position:relative !important; inset:auto !important; width:100% !important; flex:none; align-self:stretch !important; }
-  @media (orientation:landscape) and (max-height:520px) {
-    ${P}.orr-title--phone { display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr) !important;
-      grid-template-rows:minmax(0,1fr) auto !important; grid-template-areas:"head body" "foot foot" !important;
-      column-gap:24px !important; overflow-y:hidden !important; }
-    ${P}.orr-title--phone > .dp-frame__head { grid-area:head !important; align-self:center !important; }
-    ${P}.orr-title--phone > .dp-frame__body { grid-area:body !important; align-self:center !important;
-      max-height:calc(100dvh - 40px) !important; overflow-y:auto !important; padding:6px 4px !important; }
-    ${P}.orr-title--phone > .dp-frame__foot { grid-area:foot !important; }
-    /* The door stage is authored as an absolute lower-left column for the desktop frame. In the
-       landscape body it is ordinary flow, and each door is one compact row so the whole ladder is
-       above the fold on a 390-tall phone. */
-    ${P}.orr-title--phone .of-title-actions { position:relative !important; left:auto !important; right:auto !important;
-      top:auto !important; bottom:auto !important; width:100% !important; max-width:none !important;
-      margin:0 !important; gap:6px !important; overflow:visible !important; }
-    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) { display:flex !important; flex-direction:column !important; gap:6px !important; }
-    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) > li { flex:0 0 auto !important; width:100% !important; }
-    ${P}.orr-title--phone .of-title-door > button.of-door { display:flex !important; flex-direction:row !important; align-items:center !important;
-      justify-content:space-between !important; gap:10px !important; min-height:52px !important; height:auto !important; padding:6px 12px !important; }
-    ${P}.orr-title--phone .of-door__art, ${P}.orr-title--phone .of-door__kicker, ${P}.orr-title--phone .of-door__line { display:none !important; }
-    ${P}.orr-title--phone .of-door__name { font-size:16px !important; line-height:1.1 !important; }
-    ${P}.orr-title--phone .of-door__go { margin:0 !important; font-size:14px !important; }
-    ${P}.orr-title--phone .of-title-actions > ul.dp-lit:not(.of-title-aside) > li:not(.of-title-door) > button { min-height:44px !important; height:auto !important; font-size:14px !important; }
-  }
   /* New Game: retain the selected hull, its loadout and its measured dials below the form. */
   ${N} { display:flex !important; flex-direction:column; gap:14px !important; overflow-y:hidden !important; }
   ${N} > * { position:relative !important; inset:auto !important; grid-area:auto !important; flex:none;
@@ -950,6 +930,129 @@ export const MOBILE_SCREEN_CSS = `
     ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child { grid-column:1 / -1; }
     ${V} .sf-save-ledger .sf-ledger-fact:nth-child(4):last-child > dd { white-space:nowrap; overflow-wrap:normal; }
   }
+}
+/* TITLE ON A PHONE (short side up to 600, the line isPhoneLayout draws; 750x340 and 915x412 are typical).
+   The wordmark is one short line with the strap and the spray tag beside it, the two bay doors take all the room
+   down to one foot row, and each door keeps its picture, its name and its whole description. The small words
+   (Settings, Help, Load) sit left in that row and the fine line right of them, every one 44px tall. Upright, the
+   doors stack and the fine line takes its own row underneath.
+   Keyed on the window and a touch screen ONLY, never on data-sf-mobile or .orr-title--phone: the title mounts
+   before the touch deck stamps them and loads its sheet (titleEntry.js, then input.js), so a sheet keyed on
+   either missed the first screen a phone player sees and then moved it under their thumb. This block must keep
+   out-ranking styles/mobile.generated.css so the deck's arrival changes nothing on the title.
+   Late words keep their seats: both doors hold two lines for the description ("Loading…" is one), Swarm's best
+   round is read out on the picture, and Load (which waits for the save scan) joins at the end of its row. */
+@media ${PHONE_TITLE_MEDIA} {
+  ${TS} { --ts-l:max(14px, env(safe-area-inset-left, 0px)); --ts-r:max(14px, env(safe-area-inset-right, 0px));
+    --ts-t:max(8px, env(safe-area-inset-top, 0px)); --ts-b:max(6px, env(safe-area-inset-bottom, 0px));
+    display:flex !important; flex-direction:column !important; justify-content:flex-start !important; gap:8px !important;
+    padding:var(--ts-t) var(--ts-r) var(--ts-b) var(--ts-l) !important; overflow:hidden auto !important; }
+  ${TS}::after { content:""; display:block; position:absolute; left:0; right:0; bottom:0; height:76px; z-index:0; pointer-events:none;
+    background:linear-gradient(to top, rgb(8 10 14 / .94), rgb(8 10 14 / 0)); }
+  /* the plate stands still, so the tag keeps its corner */
+  ${TS} .k-world--plate { animation:none !important; transform:none !important; }
+  ${TS} .sf-mark--title { --sf-mark-size:40px; --sf-mark-alpha:.92; top:var(--ts-t); right:calc(var(--ts-r) + 4px); }
+
+  ${TS} > .dp-frame__head { position:relative !important; inset:auto !important; flex:none !important; align-self:stretch !important;
+    width:auto !important; max-height:none !important; overflow:visible !important; margin:0 !important; padding:0 180px 0 0 !important;
+    min-height:44px; display:flex !important; align-items:center; }
+  ${TS} .dp-title { display:flex !important; flex-direction:row !important; flex-wrap:wrap !important; align-items:flex-end !important;
+    gap:3px 14px !important; width:100%; }
+  ${TS} .dp-title__eyebrow:not(:empty) { flex:0 0 100%; margin:0 !important; font-size:12px !important; letter-spacing:.08em !important; }
+  ${TS} .dp-logotype { width:clamp(250px, 44vw, 400px) !important; max-width:100% !important; margin:0 !important; }
+  /* the wordmark is painted through a mask: the deck sheet's font size made its hidden text show through it */
+  @media (forced-colors:none) { ${TS} .dp-logotype { font-size:0 !important; line-height:0 !important; color:transparent !important; } }
+  ${TS} .of-title-strap { margin:0 !important; max-width:none !important; font-size:14px !important; line-height:1.15 !important; }
+  ${TS} .dp-title__rule { display:none !important; }
+  /* the boot-stage line takes the strap's place while it has something to say */
+  ${TS} .sf-title-plate { top:calc(var(--ts-t) + 8px); left:calc(var(--ts-l) + clamp(250px, 44vw, 400px) + 10px);
+    right:calc(var(--ts-r) + 174px); width:auto; max-width:none; align-items:flex-start; }
+  ${TS} .sf-title-plate__stage { font-size:12px; text-align:left; }
+  ${TS}:has(.sf-title-plate__stage:not([hidden])) .of-title-strap { visibility:hidden; }
+
+  ${TS} > .dp-frame__body { position:static !important; transform:none !important; flex:1 0 220px !important; min-height:0 !important;
+    max-height:none !important; width:100% !important; display:flex !important; flex-direction:column !important;
+    margin:0 !important; padding:0 !important; overflow:visible !important; align-self:stretch !important; }
+  ${TS} .of-title-actions { position:relative !important; inset:auto !important; flex:1 1 0 !important; min-height:0 !important;
+    width:100% !important; max-width:none !important; height:auto !important; margin:0 !important; padding:0 !important;
+    display:flex !important; flex-direction:column !important; transform:none !important; overflow:visible !important; }
+  ${TS_LIST} { flex:1 1 0 !important; min-height:0 !important; height:auto !important; width:100% !important; margin:0 !important;
+    display:flex !important; flex-direction:row !important; flex-wrap:wrap !important; align-content:flex-start !important;
+    align-items:flex-start !important; gap:4px 10px !important; }
+  ${TS_LIST} > li:not([hidden]) { position:static !important; width:auto !important; max-width:none !important; margin:0 !important; }
+  ${TS_LIST} > li.of-title-door { flex:0 0 calc(50% - 5px) !important; height:calc(100% - 48px) !important; min-height:0 !important; }
+  ${TS_LIST} > li:not(.of-title-door) { flex:0 0 auto !important; }
+  ${TS_LIST} > li:not(.of-title-door):has(> [data-action="load"]) { order:3; }
+
+  /* a bay door: the lit threshold on top, a riveted plate with the stencil name under it; the awake one wears neon */
+  ${TS_DOOR} { display:grid !important; grid-template-columns:auto minmax(0,1fr) !important;
+    grid-template-rows:minmax(0,1fr) auto auto !important; grid-template-areas:"art art" "name kicker" "line line" !important;
+    align-items:end !important; column-gap:6px !important; row-gap:0 !important; width:100% !important; height:100% !important;
+    min-height:0 !important; padding:0 0 12px !important; text-align:left !important;
+    background:radial-gradient(circle at 6px calc(100% - 6px), rgb(236 230 216 / .6) 0 1.5px, rgb(0 0 0 / .85) 2px 3px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 6px) calc(100% - 6px), rgb(236 230 216 / .6) 0 1.5px, rgb(0 0 0 / .85) 2px 3px, transparent 3.5px),
+      #0d0e11 !important;
+    box-shadow:inset 0 0 0 1px rgb(236 230 216 / .2) !important; }
+  ${TS_DOOR}:is(:hover, :focus, [data-awake]) { box-shadow:inset 0 0 0 2px var(--dp-hand, #f2b950), 0 0 16px rgb(242 185 80 / .38) !important; }
+  ${TS_DOOR}:focus-visible { outline:2px solid var(--dp-lamp-hot, #ffd98c) !important; outline-offset:2px !important; }
+  ${TS_DOOR} > .of-door__art { grid-area:art !important; align-self:stretch !important; justify-self:stretch !important;
+    display:block !important; height:auto !important; min-height:0 !important; margin:0 0 6px !important; }
+  ${TS_DOOR} > .of-door__name { grid-area:name !important; justify-self:start; margin:0 0 0 10px !important; padding:1px 12px 2px 4px !important;
+    font-size:clamp(22px, 7.4vh, 30px) !important; line-height:1 !important; }
+  ${TS_DOOR} > .of-door__kicker { grid-area:kicker !important; display:block !important; justify-self:end; margin:0 10px 3px 0 !important;
+    font-size:12px !important; line-height:1.2 !important; white-space:nowrap; }
+  ${TS_DOOR} > .of-door__line { grid-area:line !important; display:block !important; -webkit-line-clamp:unset !important;
+    overflow:visible !important; min-height:2.6em !important; max-width:none !important; margin:4px 12px 0 14px !important;
+    font-size:13px !important; line-height:1.3 !important; }
+  /* the best round is a lit readout on the foot of the picture, above the hazard sill */
+  ${TS_DOOR} > .of-door__status { grid-area:art !important; align-self:end !important; justify-self:stretch !important;
+    position:relative !important; z-index:1; display:block !important; min-height:0 !important; margin:0 14px 16px !important;
+    padding:2px 8px !important; background:rgb(8 9 12 / .88); font:600 12px/1.3 var(--dp-face-read, 'Instrument Sans'), system-ui, sans-serif !important;
+    letter-spacing:.02em !important; }
+  ${TS_DOOR} > .of-door__status:empty { display:none !important; }
+  ${TS_DOOR} > .of-door__go { display:none !important; }
+  /* a narrow door has no room beside the name: the kind of run stands over it */
+  @media (max-width:720px) {
+    ${TS_DOOR} { grid-template-rows:minmax(0,1fr) auto auto auto !important;
+      grid-template-areas:"art art" "kicker kicker" "name name" "line line" !important; }
+    ${TS_DOOR} > .of-door__kicker { justify-self:start; margin:5px 12px 0 14px !important; }
+  }
+
+  ${TS_WORD} { display:inline-flex !important; width:auto !important; min-width:44px !important; min-height:44px !important; height:44px !important;
+    margin:0 10px 0 0 !important; padding:0 4px !important; justify-content:center !important; text-align:center !important;
+    font-size:17px !important; }
+
+  ${TS} > .dp-frame__foot { position:absolute !important; left:auto !important; right:var(--ts-r) !important; top:auto !important;
+    bottom:var(--ts-b) !important; width:auto !important; height:44px !important; margin:0 !important; padding:0 !important;
+    flex:none; flex-wrap:nowrap !important; align-items:center !important; gap:2px !important; opacity:1 !important; z-index:3;
+    transform:none !important; pointer-events:none !important; }
+  /* The strip never takes a tap (only its words do), and it never arrives from above: the kit's settle starts
+     12px high, which is inside the doors. */
+  ${TS} > .dp-frame__foot::before { display:none !important; }
+  ${TS} > .dp-frame__foot .dp-menu__item--fine { min-width:44px !important; min-height:44px !important; margin:0 !important; padding:0 6px !important;
+    pointer-events:auto !important; }
+  ${TS} .of-title-fs__key { display:none !important; }
+  /* iPhone Safari has no full-screen call, so the word there was a button that did nothing */
+  @supports (-webkit-touch-callout:none) {
+    ${TS} [data-action="fullscreen"], ${TS} [data-action="fullscreen"] + .of-title-foot__dot { display:none !important; }
+  }
+  /* The deck adds its "Touch controls" key once the game is up. On the title it takes the free corner beside the
+     tag (the head keeps that room from the first frame), not a door. */
+  html:root body:has(#screens .of-title.orr-title--doors:not([aria-hidden="true"])) #sf-touch-overlay .mf-guide-open {
+    top:max(8px, env(safe-area-inset-top, 0px)) !important; bottom:auto !important;
+    right:calc(max(14px, env(safe-area-inset-right, 0px)) + 52px) !important; width:116px !important; min-height:44px !important;
+    padding:0 6px 0 8px !important; gap:6px !important; font-size:12px !important; line-height:1.15 !important;
+    letter-spacing:.06em !important; text-align:left !important; }
+}
+@media ${PHONE_TITLE_UPRIGHT_MEDIA} {
+  ${TS} > .dp-frame__head { padding-right:52px !important; }
+  ${TS} .dp-logotype { width:min(76vw, 340px) !important; }
+  ${TS} .dp-title__eyebrow:not(:empty) { flex-basis:100%; }
+  ${TS} .of-title-strap { flex:0 0 100%; }
+  ${TS} .sf-title-plate { top:calc(var(--ts-t) + 29px); left:var(--ts-l); right:calc(var(--ts-r) + 52px); }
+  ${TS_LIST} > li.of-title-door { flex:0 0 100% !important; height:calc((100% - 52px) / 2) !important; }
+  ${TS} > .dp-frame__foot { position:relative !important; right:auto !important; bottom:auto !important;
+    align-self:center !important; }
 }
 /* Phone on its side (compact chart, <=540 tall): the four-row phone head took 188 of 390px, and the
    lens band, sky and inspector shared the 41px left, so the map sat under every word and ENGAGE ROUTE

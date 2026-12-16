@@ -153,7 +153,9 @@ export async function runUiBenchBatch({ args, root, loadPlaywright, startServer,
         // Reuse the expensive browser process; isolate storage, listeners, focus and fixtures.
         context = await browser.newContext({ viewport,
           reducedMotion: args['reduced-motion'] || 'no-preference', forcedColors: args['forced-colors'] || 'none',
-          ...(args.phone ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true } : {}) });
+          ...(args.phone ? { deviceScaleFactor: 2, isMobile: true, hasTouch: true }
+            // the audit's phone cell is flagged a phone by ui-bench, so it has to be a touch screen too
+            : args.audit && viewport.width === 844 && viewport.height === 390 ? { isMobile: true, hasTouch: true } : {}) });
         const page = await context.newPage();
         page.setDefaultTimeout(args.timeoutMs);
         // A control walk deliberately reloads the fixture. Preserve request/document
