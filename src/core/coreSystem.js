@@ -43,19 +43,20 @@ function shortLivedClockLanesEmpty(index) {
 }
 
 // Only movers can run a clock. A deadline can be assigned after spawn,
-// including on the last quiet tick before the deadline itself.
+// including on the last quiet tick before the deadline itself. Any mover may
+// carry a direct data.despawnAt edit; finite ttl is admitted for the wreck and
+// asteroid types that use it, while untimed movers (and their ttl getters)
+// stay untouched on the quiet path.
 function hasMoverDeadline(movers) {
   for (let i = 0; i < movers.length; i++) {
     const e = movers[i];
+    if (!e || !e.alive) continue;
+    if (e.data?.despawnAt != null) return true;
     switch (e.type) {
       case 'wreck':
       case 'asteroid':
-        if ((e.ttl !== Infinity || e.data?.despawnAt != null) && e.alive) return true;
+        if (e.ttl !== Infinity) return true;
         break;
-      case 'ship':
-      case 'drone':
-      case 'beacon':
-        if (e.data?.despawnAt != null && e.alive) return true;
     }
   }
   return false;
@@ -66,10 +67,11 @@ function hasMoverDeadline(movers) {
 // or revival, so changing pilots also releases the previous dead hull.
 function collectDeathIndices(state, unbound, indices) {
   const list = state.entityList, deaths = state.transforms?.deaths;
+  const entities = state.entities;
   indices.length = 0;
   if (deaths?.size) {
     for (const e of deaths) {
-      if (e.id === state.playerId || state.entities.get(e.id) !== e) continue;
+      if (!e || e.alive || e.id === state.playerId || state.entities.get(e.id) !== e) continue;
       const i = entityListPosition(list, e);
       if (i >= 0) indices.push(i);
     }
@@ -77,12 +79,22 @@ function collectDeathIndices(state, unbound, indices) {
   // Only plain bolts, table overflow and foreign inserts lack a write owner.
   if (unbound.size) {
     for (const e of unbound) {
-      if (e.alive || e.id === state.playerId) continue;
+      if (!e || e.alive || e.id === state.playerId) continue;
+      const occupant = entities && typeof entities.get === 'function' ? entities.get(e.id) : undefined;
+      if (occupant !== undefined && occupant !== e) continue;
       const i = entityListPosition(list, e);
       if (i >= 0) indices.push(i);
     }
   }
-  if (indices.length > 1) indices.sort((a, b) => b - a);
+  if (indices.length > 1) {
+    indices.sort((a, b) => b - a);
+    // A body can sit in both sets across a foreign bind; removal is one swap-pop per index.
+    let write = 1;
+    for (let read = 1; read < indices.length; read++) {
+      if (indices[read] !== indices[write - 1]) indices[write++] = indices[read];
+    }
+    indices.length = write;
+  }
 }
 
 const DAY_SECONDS = 600; // 10 sim-minutes per in-game "day" (faction decay/conflict cadence)

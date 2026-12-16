@@ -336,7 +336,9 @@ export function bindEntityLife(entity, deaths, alive) {
 }
 
 export function retireEntityLife(entity) {
-  entity[DEATHS].delete(entity);
+  const deaths = entity && entity[DEATHS];
+  if (!deaths) return;
+  deaths.delete(entity);
   entity[DEATHS] = null;
 }
 

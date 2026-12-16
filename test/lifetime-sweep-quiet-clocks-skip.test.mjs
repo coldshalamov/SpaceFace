@@ -318,6 +318,33 @@ test('beacon deadline added after quiet ticks expires exactly at the absolute bo
   assert.equal(events[0].entity, beacon);
 }));
 
+test('a shortened direct despawnAt on any mover expires once with its release reason', () => withQuietCore(() => {
+  const { state, bus, helpers, player } = bootQuietBeacon();
+  const events = [];
+  bus.on('entity:destroyed', event => events.push(event));
+  const seed = helpers.spawnEntity({
+    type: 'massSeed', pos: { x: -20, z: 15 }, vel: { x: 0, z: 0 },
+    radius: 4, mass: 3, hull: 5, hullMax: 5, collides: false,
+    data: { despawnAt: 45, despawnAtReason: { at: 45, reason: 'stale' } },
+  });
+  assert.ok(state.entityIndex.movables.includes(seed));
+  state.simTime = 10;
+  core.lifetimeSweep(0.25, state);
+  assert.equal(state.entities.get(seed.id), seed, 'not due yet on a quiet clock');
+  seed.data.despawnAt = 20;
+  seed.data.despawnAtReason = { at: 20, reason: 'field_collapsed' };
+  state.simTime = 19.999;
+  core.lifetimeSweep(0.25, state);
+  assert.equal(state.entities.get(seed.id), seed, 'not early, regardless of dt');
+  state.simTime = 20;
+  core.lifetimeSweep(0.25, state);
+  assert.equal(state.entities.has(seed.id), false);
+  assert.equal(events.length, 1);
+  assert.equal(events[0].entity, seed);
+  assert.equal(events[0].reason, 'field_collapsed');
+  assert.equal(state.entities.get(player.id), player);
+}));
+
 test('zero beacon deadline removes once and a recycled ID does not inherit its retirement', () => withQuietCore(() => {
   const { state, beacon, bus, helpers } = bootQuietBeacon();
   const events = [];

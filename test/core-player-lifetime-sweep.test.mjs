@@ -138,6 +138,81 @@ test('bound expiry, table overflow and plain gunfire retire together while a rev
   assert.equal(state.entities.size, 0);
 });
 
+test('merged deaths and unbound entries remove each body once in descending order, keeping survivors', t => {
+  const state = createGameState(7, new TransformTable({ capacity: 3 }));
+  const sim = createSimulation({ state, systems: [] });
+  t.after(() => sim.dispose());
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = player.id;
+  const revived = sim.spawn({ type: 'ship', pos: { x: 10, z: 0 } });
+  const doomed = sim.spawn({ type: 'station', pos: { x: 20, z: 0 } });
+  const burst = sim.spawn({ type: 'station', pos: { x: 30, z: 0 } });
+  const tail = sim.spawn({ type: 'station', pos: { x: 40, z: 0 } });
+  assert.deepEqual(
+    [state.entityIndex.unbound.has(doomed), state.entityIndex.unbound.has(burst), state.entityIndex.unbound.has(tail)],
+    [false, true, true],
+    'overflow and foreign bodies without bound life sit in the dense unbound set',
+  );
+
+  revived.alive = false;
+  revived.alive = true;
+  doomed.alive = false;
+  burst.alive = false;
+  state.entityIndex.unbound.add(doomed); // stale foreign lane entry proves the merge is compacted uniquely
+  const destroyed = [];
+  sim.bus.on('entity:destroyed', ({ entity }) => destroyed.push(entity));
+  sim.step(SIM_DT);
+  assert.deepEqual(destroyed, [burst, doomed], 'expiries retire highest index first, each body once');
+  assert.deepEqual(state.entityList, [player, revived, tail], 'the survivor after both swap-pops stays');
+  assert.equal(revived.alive, true, 'revived bound hull stays');
+  assert.equal(tail.alive, true, 'unbound survivor stays');
+  assert.equal(state.entities.get(player.id), player);
+  assert.equal(state.transforms.deaths.size, 0);
+  assert.equal(state.entityIndex.unbound.has(burst), false);
+  assert.equal(state.entityIndex.unbound.has(tail), true);
+});
+
+test('changing pilots retires the previous dead hull and keeps the current player', t => {
+  const sim = createSimulation({ seed: 5, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  const first = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 } });
+  state.playerId = first.id;
+  first.alive = false;
+  const second = sim.spawn({ type: 'ship', pos: { x: 12, z: 0 } });
+  state.playerId = second.id;
+  sim.step(SIM_DT);
+  assert.equal(state.entities.get(first.id), undefined, 'the replaced dead pilot is released');
+  assert.ok(state.freeIds.includes(first.id));
+  assert.equal(state.entities.get(second.id), second, 'the current player stays addressable');
+  assert.equal(sim.helpers.player(), second);
+});
+
+test('a deferred spawn is clocked in the sweep that drains it and carries its release reason', t => {
+  const sim = createSimulation({ seed: 17, systems: [] });
+  t.after(() => sim.dispose());
+  const events = [];
+  sim.bus.on('entity:destroyed', ({ entity, reason }) => events.push({ entity, reason }));
+  let spawned = null;
+  assert.equal(sim.helpers.pendingEntitySpawnJobs(), 0);
+  sim.helpers.deferEntitySpawnJob(() => {
+    spawned = sim.helpers.spawnEntity({
+      type: 'pickup', ttl: Infinity, pos: { x: 5, z: 2 },
+      data: {
+        despawnAt: sim.state.simTime,
+        despawnAtReason: { at: sim.state.simTime, reason: 'deferred_field_expired' },
+      },
+    });
+  }, 1);
+  assert.equal(sim.helpers.pendingEntitySpawnJobs(), 1);
+  sim.step(SIM_DT);
+  assert.ok(spawned, 'the drain materialized the body');
+  assert.equal(sim.helpers.pendingEntitySpawnJobs(), 0);
+  assert.equal(sim.state.entities.has(spawned.id), false);
+  assert.deepEqual(events.map(event => [event.entity.id, event.reason]), [[spawned.id, 'deferred_field_expired']]);
+  assert.deepEqual(sim.state.entityList, []);
+});
+
 test('Core retires the whole row of a body that replaced its vectors', () => {
   const { sim } = publishingSim(() => {});
   const wreck = sim.spawn({ type: 'wreck', pos: { x: 3, z: 4 }, vel: { x: 1, z: 0 } });
