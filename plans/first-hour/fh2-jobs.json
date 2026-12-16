@@ -7,7 +7,7 @@
     {"id":"foundation-sim","scope":"foundation","direction":"Use one world journal, query and simulation step for every actor.","parts":["SIM-1","SIM-27","SIM-4","SIM-5","SIM-6","SIM-11","SIM-22","SIM-15","SIM-26","SIM-3","SIM-14","SIM-7","SIM-17","SIM-18","SIM-19","SIM-8","SIM-9","SIM-10","SIM-23","SIM-20a","SIM-20","SIM-16","SIM-2","SIM-24","SIM-21","SIM-25","SIM-12a","SIM-12b","SIM-12","SIM-13a","SIM-13b","SIM-13c","SIM-13","SIM-28","SIM-30a","SIM-30b","SIM-30c","SIM-30d","SIM-30e","SIM-30","SIM-29a","SIM-29b","SIM-29c","SIM-29","SIM-31a","SIM-31b","SIM-31"]},
     {"id":"foundation-struct","scope":"foundation","direction":"Consolidate ownership, documentation and the work list. Remove obsolete paths.","parts":["STRUCT-20","STRUCT-14","STRUCT-15","STRUCT-18","STRUCT-16","STRUCT-12","STRUCT-3","STRUCT-4","STRUCT-9","STRUCT-8","STRUCT-10","STRUCT-1","STRUCT-2","STRUCT-5","STRUCT-6","STRUCT-7","STRUCT-29","STRUCT-30","STRUCT-32","STRUCT-22","STRUCT-17","STRUCT-26","STRUCT-21","STRUCT-25","STRUCT-33","STRUCT-19","STRUCT-34","STRUCT-31","STRUCT-35","STRUCT-36"]},
     {"id":"foundation-load","scope":"foundation","direction":"Prepare each place behind one loading promise and track its residency in one ledger.","parts":["LOAD-5","LOAD-6","LOAD-10","LOAD-7","LOAD-9","LOAD-12","LOAD-15","LOAD-11","LOAD-8","LOAD-16","LOAD-17","LOAD-14","LOAD-25","LOAD-20","LOAD-32","LOAD-13","LOAD-27","LOAD-18","LOAD-21","LOAD-33","LOAD-19","LOAD-26","LOAD-22","LOAD-23","LOAD-28","LOAD-34","LOAD-30","LOAD-35","LOAD-36","LOAD-24","LOAD-37","LOAD-31","LOAD-1","LOAD-2","LOAD-3","LOAD-4","LOAD-5B"]},
-    {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24","FX-26"]},
+    {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame. Build physical VFX and animation through the existing owners. See the VFX and animation section in foundation/FOUNDATION.md for integration order and performance decisions.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24","FX-26","FX-27","FX-28","FX-29","FX-30","FX-31","FX-32","FX-33","FX-34","FX-35","FX-36","FX-37","FX-38","FX-39","FX-40","FX-41","FX-42","FX-43","FX-44","FX-45","FX-46","FX-47","FX-48","FX-49","FX-50","FX-51","FX-52","FX-53","FX-54"]},
     {"id":"foundation-save","scope":"foundation","direction":"Keep verified saves and racing results durable across runs and upgrades.","parts":["SAVE-S1","SAVE-S2","SAVE-S3","SAVE-S4","SAVE-S5","SAVE-S6"]},
     {"id":"foundation-play","scope":"foundation","direction":"Close the existing playable game through its real controls, physical outcome, picture, sound and repeat session.","parts":["PLAY-VIEW","PLAY-HOVER","PLAY-INSTRUMENTS","PLAY-FRAME","PLAY-SCENE","PLAY-POWERS","PLAY-AIM","PLAY-LINE","PLAY-SWARM","PLAY-WORK","PLAY-SHELL"]},
     {"id":"foundation-content","scope":"foundation","direction":"Give the ships, powers and places already in the game one definition each. Keep new content out of this pass.","parts":["CONTENT-1","CONTENT-2","CONTENT-3"]},
@@ -31791,9 +31791,9 @@
   "title": "Drive the loading screen and retry controls from the session verdict",
   "wave": 15,
   "phase": "reveal",
-  "design": "Subscribe the presenter and boot continuation to the active session’s progress, submission and failure. Show the actual blocking stage on a stall. Back aborts the current owner and Retry starts a new one without a stale completion lifting its cover. Preserve preroll, title cinematic, accessible text, shell pacing and the existing input handoff. Remove splash-time or quiet-window decisions that independently declare a load successful.",
+  "design": "Subscribe the presenter and boot continuation to the active session’s progress, submission and failure. Show the actual blocking stage on a stall. Back aborts the current owner and Retry starts a new one without a stale completion lifting its cover. Preserve preroll, title cinematic, accessible text, shell pacing and the existing input handoff. Remove splash-time or quiet-window decisions that independently declare a load successful.\n\nPreserve the authored movie, its timing and skip rules. Give the instrument surround one indexed step per real progress change. Keep the displayed count and status truthful and immediate. During a wait use one local moving glint only while visible. On failure stop it and expose retry or back immediately. Reveal the ready picture and controls on the same decision. Dismiss the rim over that picture without extending loading. Stop video, clock subscriptions and pending callbacks on replacement. Reduced motion swaps instantly and reduced flash holds a constant edge.",
   "deletes": [],
-  "check": "Run test/startup-loading-presentation.test.mjs and test/loading-launch-screen-admission.test.mjs and test/load-session.test.mjs through own-tree. Exercise delayed progress, a timed-out unit, Retry, Back and a stale success against the existing loading presenter. A failed launch never transitions to flight.",
+  "check": "Run test/startup-loading-presentation.test.mjs and test/loading-launch-screen-admission.test.mjs and test/load-session.test.mjs through own-tree. Exercise delayed progress, a timed-out unit, Retry, Back and a stale success against the existing loading presenter. A failed launch never transitions to flight. Exercise one long stage, rapid stage changes, skip where offered, retry and handoff. Verify no invented progress, hidden movie work, black frame, stuck overlay or lost input.",
   "dependsOn": [
     "LOAD-16"
   ],
@@ -32442,9 +32442,9 @@
   "title": "Keep flash data in submitted hull slots and preserve direct hits",
   "wave": 18,
   "phase": "instancing",
-  "design": "Use the bound surface row for hit colour while a carrier is actually submitting it. Select the direct route once for unsupported hardware, cold carriers and overflow. Keep private material ownership on those leaves only. Transfer the current flash and remaining decay exactly once on admission, refit or slot retirement. Restore the base finish on release and recycled ID.",
+  "design": "Use the bound surface row for hit colour while a carrier is actually submitting it. Select the direct route once for unsupported hardware, cold carriers and overflow. Keep private material ownership on those leaves only. Transfer the current flash and remaining decay exactly once on admission, refit or slot retirement. Restore the base finish on release and recycled ID.\n\nKeep a local contact response in the existing submitted slot or existing contact owner, without adding a material program or repainting the full fleet. Saturate by actual hull portion once. Do not flash a hull through a fully absorbed shield hit.",
   "deletes": [],
-  "check": "Run test/crowd-draw.test.mjs and test/instance-appearance.test.mjs through own-tree. Burst-hit a submitted hull, an overflow hull and a direct mine. A submitted hit changes only its own finish. Admission during the flash, decay and reuse must not blink or transfer colour.",
+  "check": "Run test/crowd-draw.test.mjs and test/instance-appearance.test.mjs through own-tree. Burst-hit a submitted hull, an overflow hull and a direct mine. A submitted hit changes only its own finish. Admission during the flash, decay and reuse must not blink or transfer colour. Hit two ships sharing a material and then reuse a slot. Only the damaged life lights. Reduced flash retains local contrast.",
   "dependsOn": [
     "DRAW-9",
     "DRAW-12"
@@ -32907,11 +32907,11 @@
   "title": "The short player journey is the release gate's smoke",
   "wave": 4,
   "phase": "landing-gate",
-  "design": "Use the existing player runner for one integrated session on the built product. Exercise ordinary title entry, both modes, pause, focus changes, retry and title return with a private profile. Keep deterministic unit cases separate. Preserve normal controls and real hit processing. Include recovery from missing admission, stale state on second entry and a lost graphics context where fixtures support it. Do not add probes or start the game per job.",
+  "design": "Use the existing player runner for one integrated session on the built product. Exercise ordinary title entry, both modes, pause, focus changes, retry and title return with a private profile. Keep deterministic unit cases separate. Preserve normal controls and real hit processing. Include recovery from missing admission, stale state on second entry and a lost graphics context where fixtures support it. Do not add probes or start the game per job.\n\nUse the existing integrated session and evidence for the VFX and animation section of FOUNDATION.md. Extend only the affected steps. Keep clean timing separate from instrumented close-ups. No new boot loop, synthetic victory, fake contact or image-count gate. Record player-visible conflicts, first-use stalls and unresolved stage costs beside the existing release decision.",
   "deletes": [
     "scripts/fleet/gate.mjs:const PLAYER_ROWS"
   ],
-  "check": "Unit-test the existing runner and failure handling with local fixtures. The director uses the joint Swarm and Adventure release decision in FOUNDATION.md. A timing number, a menu transition or a test-only shortcut cannot certify either mode.",
+  "check": "Unit-test the existing runner and failure handling with local fixtures. The director uses the joint Swarm and Adventure release decision in FOUNDATION.md. A timing number, a menu transition or a test-only shortcut cannot certify either mode. Director watches complete actions in motion on the two actual routes, then checks recovery. A missing visual case or unavailable GPU timing stays explicit. A passing smoke run does not establish visual or performance acceptance.",
   "dependsOn": [
     "DRAW-2",
     "GATE-11",
@@ -32967,9 +32967,9 @@
   "title": "Bake flight programs from actual place and pass variants",
   "wave": 14,
   "phase": "cook",
-  "design": "Feed flightCollectionSource with deduplicated material recipes from the cooked places, fitted variants and registered procedural effects. Expand each reachable native, instanced, batched, shadow, depth and screen or offscreen combination through the actual runtime factory. Preserve capability-specific program keys by supplying the shipped capability profiles, including phone limits. Fingerprint the recipe inputs, ABI and generator, independent of generated program output. Keep opening captures as examples of coverage and refresh the collection through the existing graphics build, outside ordinary runtime.",
+  "design": "Feed flightCollectionSource with deduplicated material recipes from the cooked places, fitted variants and registered procedural effects. Expand each reachable native, instanced, batched, shadow, depth and screen or offscreen combination through the actual runtime factory. Preserve capability-specific program keys by supplying the shipped capability profiles, including phone limits. Fingerprint the recipe inputs, ABI and generator, independent of generated program output. Keep opening captures as examples of coverage and refresh the collection through the existing graphics build, outside ordinary runtime.\n\nInclude actual VFX materials already selected for each route. Exercise the real pooled birth, force sheet, contact mark, thermal flow, shield, plume and existing distortion composition with the same defines, buffers, blending, target and pass as play. Reuse the existing program table and LOAD-20 device budget. Require both link and upload readiness. Do not prewarm a Cartesian product or warm distant places eagerly.",
   "deletes": [],
-  "check": "Run test/flight-program-table.test.mjs and test/flight-submission.test.mjs and test/place-set-closure.test.mjs through own-tree. Compare generated keys to runtime selection for a Wasp refit, boss, salvage, shadow and both output formats. A changed recipe must invalidate the generation fingerprint. Check the actual mobile capability inputs separately from desktop.",
+  "check": "Run test/flight-program-table.test.mjs and test/flight-submission.test.mjs and test/place-set-closure.test.mjs through own-tree. Compare generated keys to runtime selection for a Wasp refit, boss, salvage, shadow and both output formats. A changed recipe must invalidate the generation fingerprint. Check the actual mobile capability inputs separately from desktop. Check the first real use after reveal and after a context generation change. Attribute new shader links, cold texture uploads or new first-use stalls to the exact missing recipe and prepare it at the current loading owner.",
   "dependsOn": [
     "LOAD-11",
     "DRAW-6"
@@ -35019,9 +35019,9 @@
   "title": "UI screens read one UI dt",
   "wave": 15,
   "phase": "frame-host",
-  "design": "Give the active screen one UI delta from its host. Use it for the chart, orrery, range, intro and loading film. On restore discard elapsed hidden time. Animation cannot advance the world.",
+  "design": "Give the active screen one UI delta from its host. Use it for the chart, orrery, range, intro and loading film. On restore discard elapsed hidden time. Animation cannot advance the world.\n\nKeep title lights, mechanical focus, gauge accents and display transitions on the existing UI clock or compositor. Pause hidden work at the screen owner. Reset its delta on re-entry. Display the committed value before any animated trailing track, including on retry or disabled motion.",
   "deletes": [],
-  "check": "Exercise pause and restore across menu, intro and chart. Verify normal UI motion in pause, no scrub jump and no second update callback.",
+  "check": "Exercise pause and restore across menu, intro and chart. Verify normal UI motion in pause, no scrub jump and no second update callback. Toggle away mid-transition and return. One subscription survives on the active screen, none on the hidden screen and no catch-up flash.",
   "dependsOn": [
     "TIME-9",
     "TIME-19",
@@ -35081,9 +35081,9 @@
   "title": "Retain stationary world cues across frames and origin changes",
   "wave": 4,
   "phase": "effects",
-  "design": "Separate station fixtures, dock approach, apron, cradle, beacon, storm and freight geometry from their phase and visibility inputs. Build local geometry on content, topology or device revision and move its parent on rebase. Use existing materials and animated parameters for pulses. Keep endpoint-driven salvage lamps and engine wash live and publish just their changed spans. Invalidate when the berth, fixture, lane, lock or current sector changes. Respect the existing wake registry, reduced flashes and hidden-state teardown.",
+  "design": "Separate station fixtures, dock approach, apron, cradle, beacon, storm and freight geometry from their phase and visibility inputs. Build local geometry on content, topology or device revision and move its parent on rebase. Use existing materials and animated parameters for pulses. Keep endpoint-driven salvage lamps and engine wash live and publish just their changed spans. Invalidate when the berth, fixture, lane, lock or current sector changes. Respect the existing wake registry, reduced flashes and hidden-state teardown.\n\nKeep stable local cue anchors separate from per-frame opacity or phase. Publish positions on geometry, origin, membership or occupancy change. Use the existing wake registry for real active motion. Ambient lights and machinery in FX-48 must be able to sleep without freezing a live danger boundary.",
   "deletes": [],
-  "check": "test/station-berth-lights.test.mjs test/inf-apron-flood.test.mjs test/inf-dock-approach-beacons.test.mjs test/inf-engine-wash.test.mjs test/inf-salvage-lamp.test.mjs test/lean-effects-wake.test.mjs — Cross the apron, rebase and change station while docking. The same berth remains lit and animated without re-uploading unchanged geometry. Moving wash and salvage cues follow their own endpoints and retire on departure.",
+  "check": "test/station-berth-lights.test.mjs test/inf-apron-flood.test.mjs test/inf-dock-approach-beacons.test.mjs test/inf-engine-wash.test.mjs test/inf-salvage-lamp.test.mjs test/lean-effects-wake.test.mjs — Cross the apron, rebase and change station while docking. The same berth remains lit and animated without re-uploading unchanged geometry. Moving wash and salvage cues follow their own endpoints and retire on departure. Hold a berth, move the view, rebase, leave and return. No resubmission of idle geometry or duplicate welcome beat.",
   "dependsOn": [
     "FX-9"
   ],
@@ -35488,7 +35488,7 @@
   "title": "Use one admission and fade policy for effect lights",
   "wave": 5,
   "phase": "effects",
-  "design": "Send flash and sustained requests through requestSceneLight on the mounted scene with normalized priority, preserving PLAYER_FACING_CONTACT_PRIORITY_FLOOR at the event class or higher. Apply accessibility scale once. Refresh sustained lights by run and occupant id, stop refreshing on removal and clear them at teardown. Keep named lamp fixtures separate. Move law heat off the private slot count and exercise the real light pool in affected tests.",
+  "design": "Send flash and sustained requests through requestSceneLight on the mounted scene with normalized priority, preserving PLAYER_FACING_CONTACT_PRIORITY_FLOOR at the event class or higher. Apply accessibility scale once. Refresh sustained lights by run and occupant id, stop refreshing on removal and clear them at teardown. Keep named lamp fixtures separate. Move law heat off the private slot count and exercise the real light pool in affected tests.\n\nKeep the six event and two weapon light budgets at their current sizes. Bind illumination to the real muzzle, vent, breach or receiving surface. One authored request per cause and light role, priority before distance, protected player contacts before incidental emissions. Use emissive shape and existing surface response when slots are full. No additional PointLight, material variant or per-spark request. Keep _decayEventLights callable for the existing lab. Forward to the same mounted owner for expiry or active status with exactly one time advance per frame, including zero-delta publication.",
   "deletes": [
     "src/render/vfx.js:_initEventLights",
     "src/render/vfx.js:_lights",
@@ -35497,10 +35497,9 @@
     "src/render/vfx.js:_lightCur",
     "src/render/vfx.js:_activeLightCount",
     "src/render/vfx.js:_retireEventLightSlot",
-    "src/render/vfx.js:_decayEventLights",
     "src/render/vfx.js:EVENT_LIGHT_POOL_SIZE"
   ],
-  "check": "test/dynamic-light-pool.test.mjs test/player-plume-event-light.test.mjs test/combat-contact-admission.test.mjs test/vfx-accessibility-profile.test.mjs test/law-heat-telegraph-vfx.test.mjs — Saturate lights with distant flashes, thrust and take a close hit. The contact stays readable, the plume follows throttle and both fade without leaking across restart.",
+  "check": "test/dynamic-light-pool.test.mjs test/player-plume-event-light.test.mjs test/combat-contact-admission.test.mjs test/vfx-accessibility-profile.test.mjs test/law-heat-telegraph-vfx.test.mjs — Saturate lights with distant flashes, thrust and take a close hit. The contact stays readable, the plume follows throttle and both fade without leaking across restart. Compare repeated requests, saturation, reduced flash, a zero-delta call and teardown against the mounted owner. The unchanged lab entry must still expire an event exactly once.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -35513,7 +35512,7 @@
   "leadNotes": [],
   "verify": {
     "ok": true,
-    "fix": "Remove duplicate logical light slots and manual VFX decay. Reuse the existing fixed GPU pool."
+    "fix": "Retire private VFX light slots and independent decay. Preserve the callable _decayEventLights entry to the shared owner, including the unchanged lab."
   },
   "plannedWave": 11,
   "domain": "FX",
@@ -35553,7 +35552,7 @@
     "test/law-heat-telegraph-vfx.test.mjs"
   ],
   "player": "Saturate lights with distant flashes, thrust and take a close hit. The contact stays readable, the plume follows throttle and both fade without leaking across restart.",
-  "retire": "Remove duplicate logical light slots and manual VFX decay. Reuse the existing fixed GPU pool.",
+  "retire": "Retire private VFX light slots and independent decay. Preserve the callable _decayEventLights entry to the shared owner, including the unchanged lab.",
   "outcome": "feedback",
   "priority": 35
 },
@@ -35632,12 +35631,11 @@
   "title": "Move age-driven sprites and power sparks into the scene particle pool",
   "wave": 6,
   "phase": "effects",
-  "design": "Implement the ring, fresnel, flash and combustion birth records and use the existing puff and spark families for matching effects. Carry size, drag, phase, opacity, pause and origin rules through the shader and evaluateGpuRecord. Move kit emitters together with the sole CPU integrator. Preserve priority admission, smoke protection, reduced flash and context restore. Leave contact-dependent parcels to FX-13.",
+  "design": "Implement the ring, fresnel, flash and combustion birth records and use the existing puff and spark families for matching effects. Carry size, drag, phase, opacity, pause and origin rules through the shader and evaluateGpuRecord. Move kit emitters together with the sole CPU integrator. Preserve priority admission, smoke protection, reduced flash and context restore. Leave contact-dependent parcels to FX-13.\n\nPreserve the existing shaped force sheets and thermal flow material. Give analytically moving births one initial position, inherited velocity, local axis, life, drag, spin, scale and stable seed. Advance from the existing presented clock. Split at rebase or discontinuity, never upload every live record per frame. Keep _integrateSprites callable for existing fixtures and the lab as the real shared publication boundary. Consolidate the existing advance call with it so normal play and standalone callers each advance once. A zero delta flushes pending births without ageing. Preserve alias-free teardown and FX-28 coverage accounting when present.",
   "deletes": [
-    "src/render/vfx.js:_integrateSprites",
     "src/render/vfx/kit/sparkField.js"
   ],
-  "check": "test/gpu-particle-spark-ember.test.mjs test/gpu-particle-cover-budget.test.mjs test/vfx-kit-force-sheets.test.mjs test/vfx-kit-shove.test.mjs test/sprites-idle-commit-skip.test.mjs — Trigger each power, pause, rebase and resume. The ring, flash and sparks keep their distinct motion and timing with no per-frame upload of unchanged births or stale particles on restart.",
+  "check": "test/gpu-particle-spark-ember.test.mjs test/gpu-particle-cover-budget.test.mjs test/vfx-kit-force-sheets.test.mjs test/vfx-kit-shove.test.mjs test/sprites-idle-commit-skip.test.mjs — Trigger each power, pause, rebase and resume. The ring, flash and sparks keep their distinct motion and timing with no per-frame upload of unchanged births or stale particles on restart. Compare a zero-delta birth and subsequent age through the live shell and unchanged fixture calls. The dormant pool must issue neither uploads nor draws.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -35653,7 +35651,7 @@
   "leadNotes": [],
   "verify": {
     "ok": true,
-    "fix": "Retire _integrateSprites and SparkField after converting kit fixtures and callers. Test live records rather than counting source statements."
+    "fix": "Remove the old CPU sprite walk and SparkField after migrating its emitters. Preserve _integrateSprites as a live shared pool entry, with no second integration loop or empty stub."
   },
   "plannedWave": 11,
   "domain": "FX",
@@ -35718,7 +35716,7 @@
     "test/sprites-idle-commit-skip.test.mjs"
   ],
   "player": "Trigger each power, pause, rebase and resume. The ring, flash and sparks keep their distinct motion and timing with no per-frame upload of unchanged births or stale particles on restart.",
-  "retire": "Retire _integrateSprites and SparkField after converting kit fixtures and callers. Test live records rather than counting source statements.",
+  "retire": "Remove the old CPU sprite walk and SparkField after migrating its emitters. Preserve _integrateSprites as a live shared pool entry, with no second integration loop or empty stub.",
   "references": [
     "particles"
   ],
@@ -35836,9 +35834,9 @@
   "title": "Project each displayed HUD anchor once without moving impact receipts",
   "wave": 14,
   "phase": "hud",
-  "design": "Share a per-presented-frame projection cache through the HUD projection helper. Key live anchors by session, selected sample, camera and viewport revision, id, generation and local offset. Project a captured impact or fixed damage source by its own world point, independent of the current occupant. Copy coordinates out of mutable scratch. Invalidate on resize, rebase and restore. Pass the cache to threat placement, floating labels, damage directions and markerCanvas. Coalesce only truly duplicate marks of the same purpose.",
+  "design": "Share a per-presented-frame projection cache through the HUD projection helper. Key live anchors by session, selected sample, camera and viewport revision, id, generation and local offset. Project a captured impact or fixed damage source by its own world point, independent of the current occupant. Copy coordinates out of mutable scratch. Invalidate on resize, rebase and restore. Pass the cache to threat placement, floating labels, damage directions and markerCanvas. Coalesce only truly duplicate marks of the same purpose.\n\nUse the same committed camera, display rectangle and life identity for the moving selection, gap around the pilot and projected warning. A hit receipt keeps its original seat. A live marker follows the current body. Cache the avoid rectangles by layout revision and never measure the DOM per marker.",
   "deletes": [],
-  "check": "test/hud-marker-canvas.test.mjs test/threat-halo-identity.test.mjs test/floating-text-fold-follow.test.mjs test/damage-indicator-readability.test.mjs test/opening-waypoint-ownership.test.mjs — Two live readers of the same point perform one projection. Turn, resize, rebase and reuse a target id. The warning follows the new hull while the old hit stays at impact and a behind-camera indicator retains its direction.",
+  "check": "test/hud-marker-canvas.test.mjs test/threat-halo-identity.test.mjs test/floating-text-fold-follow.test.mjs test/damage-indicator-readability.test.mjs test/opening-waypoint-ownership.test.mjs — Two live readers of the same point perform one projection. Turn, resize, rebase and reuse a target id. The warning follows the new hull while the old hit stays at impact and a behind-camera indicator retains its direction. Move a target behind a passive plate while changing zoom and size. The receipt stays at the impact and aim stays aligned at both display sizes.",
   "dependsOn": [
     "TIME-13"
   ],
@@ -36039,11 +36037,11 @@
   "title": "Batch contact-driven material particles and retire three.quarks",
   "wave": 8,
   "phase": "effects",
-  "design": "Use one CPU contact pass per scene for parcels with environmental interactions. Preserve material snapshots, collision order, lifetime and origin shift, then publish changed spans through existing instanced materials. Migrate all force, bomb, status, station and catalog callers. Remove the package, lockfile references, import maps, obsolete harness imports and credits only after those callers move.",
+  "design": "Use one CPU contact pass per scene for parcels with environmental interactions. Preserve material snapshots, collision order, lifetime and origin shift, then publish changed spans through existing instanced materials. Migrate all force, bomb, status, station and catalog callers.\n\nKeep only genuinely contact-dependent parcels in the bounded CPU pass. Use existing accepted environmental contacts and material flow. Publish changed ranges only, hand off free flight to the GPU and drop spent parcels on sector or run replacement. Do not create another broad phase, entity scan or GPU readback. Leave the VFX lab, demos, fixtures and their import maps unchanged. Remove the shipping package and lock references only when the last real import is gone. Preserve any required development resolution and attribution.",
   "deletes": [
     "src/render/vfx/forceParticleFlow.js"
   ],
-  "check": "test/living-vfx.test.mjs test/vfx-modern-runtime.test.mjs test/vfx-particle-transport.test.mjs test/vfx-radiance-upgrade.test.mjs — A force burst transports matter across a surface, collides once, changes material correctly and expires through pause and rebase. The next session starts empty.",
+  "check": "test/living-vfx.test.mjs test/vfx-modern-runtime.test.mjs test/vfx-particle-transport.test.mjs test/vfx-radiance-upgrade.test.mjs — A force burst transports matter across a surface, collides once, changes material correctly and expires through pause and rebase. The next session starts empty. Check the real import path and existing unmodified fixture hooks with the migrated production callers. No second update on pooled or exiting parcels.",
   "dependsOn": [
     "FX-12"
   ],
@@ -36057,7 +36055,7 @@
   "leadNotes": [],
   "verify": {
     "ok": true,
-    "fix": "Remove ForceParticleFlow and its runtime dependency across shipping and harness entry points."
+    "fix": "Remove ForceParticleFlow, duplicate parcel loops and unused shipping imports. Keep unchanged VFX lab and demo entry points working."
   },
   "plannedWave": 12,
   "domain": "FX",
@@ -36086,9 +36084,6 @@
     "scripts/combat-feel/index.html",
     "scripts/gamepad-screens-harness.html",
     "scripts/pq-164-02-deck-harness.html",
-    "scripts/vfx-force-language-lab.html",
-    "scripts/vfx-gameplay-demo.html",
-    "scripts/lib/vfx_browser_fixture.py",
     "scripts/test-rook-receipt-presentation.mjs",
     "NOTICE",
     "index.html",
@@ -36111,7 +36106,7 @@
     "test/vfx-radiance-upgrade.test.mjs"
   ],
   "player": "A force burst transports matter across a surface, collides once, changes material correctly and expires through pause and rebase. The next session starts empty.",
-  "retire": "Remove ForceParticleFlow and its runtime dependency across shipping and harness entry points.",
+  "retire": "Remove ForceParticleFlow, duplicate parcel loops and unused shipping imports. Keep unchanged VFX lab and demo entry points working.",
   "outcome": "feedback",
   "priority": 35
 },
@@ -37822,7 +37817,7 @@
   "title": "Keep one Swarm run display through pause, victory and replay",
   "wave": 15,
   "phase": "hud",
-  "design": "Have the existing UI update route mount swarmHudLayer for a live Swarm run, including paused, docked and ended phases. Publish fresh boss and chain state before drawing the run display. Use one retained plate for boss, score, round, chapter and chain. Keep transient banners, slams and kill pops in swarmJuiceHud. Keep the separate non-Swarm survival card. Clear all references on exit, restart and game-kind change. Migrate the standalone fixtures to the real shared owner.",
+  "design": "Have the existing UI update route mount swarmHudLayer for a live Swarm run, including paused, docked and ended phases. Publish fresh boss and chain state before drawing the run display. Use one retained plate for boss, score, round, chapter and chain. Keep transient banners, slams and kill pops in swarmJuiceHud. Keep the separate non-Swarm survival card. Clear all references on exit, restart and game-kind change. Migrate the standalone fixtures to the real shared owner.\n\nUse the current Swarm HUD mount and existing feedback channel for an earned award. One acceptance seats a short mechanical notch and travels to the total. Aggregate adjacent gains from real receipts. Keep final numbers visible immediately. Give lethal warnings priority, stop transient tracks on pause or replacement and do not replay a victory or old reward on retry. Keep effects on the shared UI clock with motion and flash alternatives.",
   "deletes": [
     "src/ui/swarmJuiceHud.js:showBossBar",
     "src/ui/swarmJuiceHud.js:layerOwnsHud",
@@ -37831,7 +37826,7 @@
     "src/ui/survivalHud.js:_swarmLayer",
     "src/ui/survivalHud.js:swarmChainBridge.owner"
   ],
-  "check": "test/bossbar-1-shared-bar-only-goes-down.test.mjs test/fix05-swarm-leaks-boss-bar.test.mjs test/swarm-first-hand.test.mjs test/swarm-hud-2.test.mjs test/swarm-chain-boundary.test.mjs — Send live boss HP and chain events during flight, pause and victory. Exactly one current bar and chain appear, transient banners still play and the next non-Swarm run inherits neither.",
+  "check": "test/bossbar-1-shared-bar-only-goes-down.test.mjs test/fix05-swarm-leaks-boss-bar.test.mjs test/swarm-first-hand.test.mjs test/swarm-hud-2.test.mjs test/swarm-chain-boundary.test.mjs — Send live boss HP and chain events during flight, pause and victory. Exactly one current bar and chain appear, transient banners still play and the next non-Swarm run inherits neither. Cross an upgrade, death, results and immediate replay during an accent. No banner duplicates the ledger change or outlives the run.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -41076,9 +41071,9 @@
   "title": "Share the registered Iron Kraken finishes between live hull, debris and wreck",
   "wave": 46,
   "phase": "material-registry",
-  "design": "Resolve the existing Iron Kraken finish recipes through the registry, preserving its already shared geometry and resources. Reuse compatible ivory, machinery, safety and titanium descriptors across the intact body, debris and wreck. Keep clearcoat and ordered glass distinct. Keep the live optical response and damage-specific changes local, with explicit release on retirement. Keep illustrated shading installed once in the required order.",
+  "design": "Resolve the existing Iron Kraken finish recipes through the registry, preserving its already shared geometry and resources. Reuse compatible ivory, machinery, safety and titanium descriptors across the intact body, debris and wreck. Keep clearcoat and ordered glass distinct. Keep the live optical response and damage-specific changes local, with explicit release on retirement. Keep illustrated shading installed once in the required order.\n\nKeep registered finish, pivot and part identity consistent across articulated live assembly, torn pieces and wreck. Allow the structural carrier to reuse the prepared cut face and surface response. Avoid a late variant at first breakup.",
   "deletes": [],
-  "check": "Run test/iron-kraken-render.test.mjs and test/iron-kraken-debris.test.mjs and test/iron-kraken-wreck.test.mjs through own-tree. Exercise intact and distant variants, break off a part, show a wreck and retire the original. Matching finishes remain valid and the independent lens response and transparent window survive handoff.",
+  "check": "Run test/iron-kraken-render.test.mjs and test/iron-kraken-debris.test.mjs and test/iron-kraken-wreck.test.mjs through own-tree. Exercise intact and distant variants, break off a part, show a wreck and retire the original. Matching finishes remain valid and the independent lens response and transparent window survive handoff. Inspect a moving part before and after breakup. The exposed underside and detached piece remain distinct without a first-hit link.",
   "dependsOn": [
     "DRAW-12",
     "DRAW-20"
@@ -41350,11 +41345,11 @@
   "title": "Render presenters and private render clocks read the frame record",
   "wave": 47,
   "phase": "one-clock",
-  "design": "Use the displayed game time, frame delta and selected pose pair for every flight-only animation in the assigned presenters. Move maneuver VFX, shield shell and phase blink with their last readers. Preserve authored hold, hit stop and paused UI. Leave admission scheduling on its own wall-time budget.",
+  "design": "Use the displayed game time, frame delta and selected pose pair for every flight-only animation in the assigned presenters. Move maneuver VFX, shield shell and phase blink with their last readers. Preserve authored hold, hit stop and paused UI. Leave admission scheduling on its own wall-time budget.\n\nFor VFX use displayed game seconds and the same interpolated pose for all samples. Derive birth age, trail intervals and phase advancement once. A repeated snapshot can still present motion but cannot repeat a contact. On pause freeze world tracks, on resume discard wall-time backlog and on teleport invalidate histories. Separate UI time and existing authored hit stops.",
   "deletes": [
     "src/render/phaseBlinkLifecycle.js:integrateClock"
   ],
-  "check": "Check the same effect in a steady frame, a held frame, a burst of replies and a restored run. No independent clock integration or interpolation while held.",
+  "check": "Check the same effect in a steady frame, a held frame, a burst of replies and a restored run. No independent clock integration or interpolation while held. Vary frame rate across an actual moving impact, slow, pause and focus return. No age leap, duplicated contact or two clocks fighting over the muzzle.",
   "dependsOn": [
     "TIME-4",
     "TIME-10",
@@ -42827,9 +42822,9 @@
   "title": "Give world and Line effects explicit resource owners",
   "wave": 49,
   "phase": "effects",
-  "design": "Create worldCues and linePresentation modules. Move the real update bodies with their retained buffers, registration and cleanup. Pass the selected clock, origin and scene resources from the VFX shell. Keep thin entry points used by the wake registry and current fixtures. Dispose resources exactly once on scene replacement.",
+  "design": "Create worldCues and linePresentation modules. Move the real update bodies with their retained buffers, registration and cleanup. Pass the selected clock, origin and scene resources from the VFX shell. Keep thin entry points used by the wake registry and current fixtures. Dispose resources exactly once on scene replacement.\n\nCarry the current projection and presented clock, wake membership, history invalidation and light or coverage reservations with the moved resources. Preserve actual tool and cable endpoints and one movement history. Keep access through the mounted VFX shell for live and lab callers. Update affected open job paths at dispatch if their implementation moved.",
   "deletes": [],
-  "check": "test/lean-effects-wake.test.mjs test/swing-trace-quiet-idle-skip.test.mjs test/massline-chain-readout.test.mjs test/station-berth-lights.test.mjs — Enter a berth with a live tow, release and return to title. The rope and lights wake and retire at the same moment and cannot reappear on the next run.",
+  "check": "test/lean-effects-wake.test.mjs test/swing-trace-quiet-idle-skip.test.mjs test/massline-chain-readout.test.mjs test/station-berth-lights.test.mjs — Enter a berth with a live tow, release and return to title. The rope and lights wake and retire at the same moment and cannot reappear on the next run. Check a loaded cable and an occupied berth across origin shift and scene replacement. Old wake callbacks and reservations must be gone.",
   "dependsOn": [
     "FX-9",
     "FX-10"
@@ -43018,9 +43013,9 @@
   "title": "Deliver one gameplay kill and one timed death effect per eligible ship",
   "wave": 50,
   "phase": "effects",
-  "design": "Keep entity:killed gameplay delivery distinct from committed presentation when pictureCaptured is set. Route both with run, life and event identity through the existing durable outcome path. Reuse _fireKillBeat for the immediate flash and authored delayed explosion. Reject duplicates on replayed replies without suppressing a later occupant. Preserve reset exclusions, special boss pieces and non-ship despawn effects. Extend the worker receipt and gameplay fixtures.",
+  "design": "Keep entity:killed gameplay delivery distinct from committed presentation when pictureCaptured is set. Route both with run, life and event identity through the existing durable outcome path. Reuse _fireKillBeat for the immediate flash and authored delayed explosion. Reject duplicates on replayed replies without suppressing a later occupant. Preserve reset exclusions, special boss pieces and non-ship despawn effects. Extend the worker receipt and gameplay fixtures.\n\nExpose the existing final pose, motion, material, cause and available attachment points to the committed visual beat before recycling. Consume facts already on the receipt first. If a field is required, carry only bounded presentation data through the same producer and worker projection. No save or gameplay fields. Delayed phases use this snapshot without rediscovering the dead body.",
   "deletes": [],
-  "check": "test/entity-killed-presentation-receipt.test.mjs test/required-combat-outcomes.test.mjs test/inf-034-single-death-single-pay.test.mjs test/physical-kill-causality.test.mjs — In Swarm and Adventure, duplicate a delayed reply and recycle a victim id. Each eligible life earns one reward, shows its initial flash and one class-timed death effect. Reset creates no kill.",
+  "check": "test/entity-killed-presentation-receipt.test.mjs test/required-combat-outcomes.test.mjs test/inf-034-single-death-single-pay.test.mjs test/physical-kill-causality.test.mjs — In Swarm and Adventure, duplicate a delayed reply and recycle a victim id. Each eligible life earns one reward, shows its initial flash and one class-timed death effect. Reset creates no kill. Queue a late duplicate and reuse the slot before the delayed phase. Confirm one committed rupture, correct old motion and one gameplay settlement.",
   "dependsOn": [],
   "parallelSafe": true,
   "firmness": "direct",
@@ -43126,9 +43121,9 @@
   "title": "Separate combat presentation from transient event effects",
   "wave": 50,
   "phase": "effects",
-  "design": "Use the FX-23 owner interface for impacts, pending detonations, damage vents, verb marks and power effects. Keep event subscription order, pools and public entry points on the shell. Move each body and its cleanup together. Preserve receipt timing and reset behavior.",
+  "design": "Use the FX-23 owner interface for impacts, pending detonations, damage vents, verb marks and power effects. Keep event subscription order, pools and public entry points on the shell. Move each body and its cleanup together. Preserve receipt timing and reset behavior.\n\nMove each complete recipe dispatch and its release together, including any new force, impact and death work already landed. Preserve source and receiver life, event id, accepted step and first contact. Preserve callable shell methods for the unmodified lab. The director retargets remaining scopes to the moved bodies.",
   "deletes": [],
-  "check": "test/trail-streak-instancing.test.mjs test/vfx-save-restore-destroy.test.mjs test/combat-contact-admission.test.mjs test/power-feedback-worker.test.mjs — An impact, delayed detonation and simultaneous power retain their timing and visibility. A restored run shows no stale trail or explosion.",
+  "check": "test/trail-streak-instancing.test.mjs test/vfx-save-restore-destroy.test.mjs test/combat-contact-admission.test.mjs test/power-feedback-worker.test.mjs — An impact, delayed detonation and simultaneous power retain their timing and visibility. A restored run shows no stale trail or explosion. Verify both immediate contact and delayed effects across reset. No duplicate subscription, byte upload or second time advance.",
   "dependsOn": [
     "FX-23",
     "FX-12"
@@ -43183,6 +43178,1518 @@
   "retire": "Remove migrated combat and event implementations from the shell. Leave trail harness ownership unchanged.",
   "outcome": "feedback",
   "priority": 35
+},
+{
+  "id": "FX-27",
+  "title": "Make one recipe drive a real power and a real weapon from source to receiver",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Keep weaponIdentity and powerIdentity as the public lookup. Trace the current callers first. Extend their existing variants by composition at setup. Keep the existing packet numbers, keys, aliases, fallback behavior and specialised draw functions. No runtime string matching over entity lists.\n2. Use the physical families kinetic, combustion, fracture, propulsion, coherent energy, electricity/induction, gravity, constraint, Massline, shield, chemistry/biology, time/phase, industrial, environment and information. Allow secondary layers in order. Each entry specifies verb, variant, source socket or field, path, receiver surface or none, applicable lifecycle stages, real inputs with units, primitive bindings, shape/motion, material and colour curve, light request, importance and motion/flash alternatives. Compile shared defaults once. Keep Three.js out of data and simulation.\n3. Resolve the actual Pull recipe in the existing field presenter and kinetic recipe in the weapon contact path. Use their selected shapes, timing and importance for real births and termination. Source ignition may have zero receivers. Contact requires an accepted contribution or confirmed impact keyed by run, life, cast or shot and receiver. Keep distinct overlapping sources. Never infer from velocity change, aim, presence in radius or an item of UI.\n4. Use the existing outcome stream and committed geometry. Carry remaining casts through the same lookup, retaining working variants as adapters to their current primitive. A new metadata field with no live reader does not count. Document the concrete recipe shape and one example in the owning module for FX-54.",
+  "deletes": [],
+  "check": "Drive a real cast through worker delivery with zero then two receivers and two fields on one life. Fire through the real weapon producer at hull and shield. Assert the selected primitive, source, normal, stage, one reaction per accepted pair, stable packet ids and no replay after reuse. Vary a recipe input in the fixture and show the live output changes.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/data/vfxProfiles.js",
+    "src/presentation/causalVfxGrammar.js",
+    "src/render/forceLanguage/catalog.js",
+    "src/render/vfx/livingVfxCatalog.js",
+    "src/render/weapons/recipes.js",
+    "src/render/vfx/actionEventRecipes.js",
+    "src/render/vfx/runtime/forceRecipe.js",
+    "src/render/vfx/kit/powerPull.js",
+    "src/render/vfx/weaponImpactVfx.js",
+    "test/vfx-weapon-variation.test.mjs",
+    "test/vfx-force-language.test.mjs",
+    "test/field-contact-art.test.mjs",
+    "test/power-feedback-worker.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-27"
+  ],
+  "tests": [
+    "test/vfx-weapon-variation.test.mjs",
+    "test/vfx-force-language.test.mjs",
+    "test/field-contact-art.test.mjs",
+    "test/power-feedback-worker.test.mjs"
+  ],
+  "player": "Pull stays recognisable without a victim. A kinetic hit still reads by direction, local damage and recoil when hue and decorative particles are removed.",
+  "retire": "Remove duplicated family defaults and parallel classification in the migrated callers. Preserve the existing table and its consumers. No additional effect registry.",
+  "outcome": "feedback",
+  "priority": 24
+},
+{
+  "id": "FX-28",
+  "title": "Charge overlapping translucent work once at admission and protect the readable picture",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Extend the projected coverage accounting already in vfxBudget and the GPU pool. Use one per-view ledger with reusable numeric storage. Project conservative clipped bounds from the displayed view and world raster, including stretch and known growth. Count translucent layers including halos even in one draw. Charge exactly once at the common emitter boundary. Reuse existing lifetime reservations for persistent births and refresh changed bounds on zoom, resize and rebase. Include the real viewport and one reset per displayed frame. No GPU readback or scan of dormant slots.\n2. Keep the current global limits per tier. To stop local whiteout, distribute clipped area to a small fixed grid, starting at 8 by 4 cells with reusable epoch stamps. Bound large footprints by the grid. Concentrated coverage must hit a local limit before the same cost spread across the view. Use the existing tier density as the initial per-cell limit. Compare the additional bookkeeping against the preparation budget. If too costly, reuse the same clipped area in four screen quadrants.\n3. Reserve the existing protected lanes first. In order preserve committed danger and player action, force footprint and actual contact, then material motion, residual detail and distant decoration. Trim wide secondary smoke and overlapping glow first, then fine fragments. Keep a connected narrow core and contact in the existing batch under saturation. Stabilise choices by life and event, never flicker between tiers or starve an already shown warning.\n4. Release charges on replacement, expiry, reset and context loss. Keep capacity fixed. Apply flash scaling once. Expose totals via existing optional diagnostics only.",
+  "deletes": [],
+  "check": "Use live explosion and overlapping force emitters. Compare spread and stacked smoke at equal counts, clipped and offscreen births, low quality, expiry, pause, reset and zoom. Assert a protected hit and danger boundary survive, no decorative overflow, no reserve leak, no draw from an empty pool.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/vfx/vfxBudget.js",
+    "src/render/vfx/gpuParticlePool.js",
+    "src/render/combat/instancedSpritePool.js",
+    "src/presentation/vfxAdmissionPriority.js",
+    "src/render/vfx/kit/forceSheets.js",
+    "test/gpu-particle-cover-budget.test.mjs",
+    "test/vfx-budget-priority.test.mjs",
+    "test/vfx-priority-admission.test.mjs",
+    "test/vfx-clouds-readability.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-28"
+  ],
+  "tests": [
+    "test/gpu-particle-cover-budget.test.mjs",
+    "test/vfx-budget-priority.test.mjs",
+    "test/vfx-priority-admission.test.mjs",
+    "test/vfx-clouds-readability.test.mjs"
+  ],
+  "player": "In a smoke-filled fight the player, threat path, field edge, cable, incoming shot and first contact remain distinct. A quiet scene retains its full designed image.",
+  "retire": "Retire duplicate coverage charges, independent admissions for layers of the same birth and count-only decisions for broad translucent work. Keep capacity guards.",
+  "outcome": "feedback",
+  "priority": 25
+},
+{
+  "id": "FX-29",
+  "title": "Author a coherent fire and smoke sequence within the existing cooked texture footprint",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Inspect the current fire_burst and smoke_billow films and sampler. Preserve good frames. Author replacements for weak spans offline from original or project-owned source, keeping the same 4 by 4 sheets, dimensions, channel interpretation and mip policy. Use a shared expanding centre, irregular offset lobes and eroded negative space. Frames 0-2 ignite narrowly, 3-7 roll and widen, 8-12 break into cooling pockets and 13-15 thin away. Smoke grows more slowly, curls back on itself and loses density. Avoid sixteen unrelated noisy silhouettes.\n2. Dilation-fill RGB under transparent edges and constrain sampling to each tile including filtering. Regenerate thermal_motion with the existing offline bake, signed linear fire RG and smoke BA, neutral 128, displacement limit 0.16 tile, terminal neutral. Keep colour decoding and alpha convention consistent with the live material. Preserve the existing paired motion samples. Stop at the last frame and fade to zero, never loop the explosion.\n3. Vary orientation, initial phase within ignition and stretching from the actual event, leaving velocity in world space. Do not increase the resident bytes, sample count, shader variants or requests. If a larger film would be needed, improve silhouette and value grouping in the existing atlas. Keep a valid current frame when flow is unavailable.",
+  "deletes": [],
+  "check": "Exercise the sampler at start, halfway between tiles, row wrap and termination through a real thermal birth. Check flow sign, channel separation, alpha, edge bleed and warm cache. Director watches a small and large burst against black and decking, including the last smoke frame.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "tools/bake-thermal-flow.py",
+    "assets/fx/sprites/fire_burst_sheet.png",
+    "assets/fx/sprites/smoke_billow_sheet.png",
+    "assets/fx/sprites/thermal_motion.png",
+    "src/render/combat/flipbookSprites.js",
+    "test/thermal-transport.test.mjs",
+    "test/vfx-warm-samples.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-29"
+  ],
+  "tests": [
+    "test/thermal-transport.test.mjs",
+    "test/vfx-warm-samples.test.mjs"
+  ],
+  "player": "Even one burst at flight size has a torn luminous edge, a turning dark interior and an identifiable transition into smoke. There is no tiled seam, double exposure or final-frame pop.",
+  "retire": "Replace obsolete tiles in place and remove redundant interpolation or second billboard used only to hide a bad frame. No live fluid solver, new texture set or runtime bake.",
+  "outcome": "feedback",
+  "priority": 25
+},
+{
+  "id": "FX-30",
+  "title": "Shape Pull and Shove around the force each body actually receives",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Trace the accepted field samples after coupling and clamping through the worker to the current field presenter. Key reactions by source, target life and sample step. Repeated presentation of one step sustains a load without another strike. Keep opposing vectors distinct even if net movement is zero. Exclude mere velocity changes. Emit from the displayed body support point in the accepted direction. Where a fact is absent leave contact absent and name the producer for the director.\n2. Retain Pull’s unequal sheets and iris. Build the silhouette with a dark throat, a light folded lip, broad broken arcs and narrowing streaks. Advect texture along the curve with accelerating inward phase and different starting radii. Respect field extent. Use the existing distortion field once when available. Low and reduced motion retain the lip and inward taper with less displacement. Drain the last visible arc toward the throat after release without moving its former targets.\n3. Use Shove’s existing ignition instant. Compress the near edge during any real wind-up, then widen broken, forward-weighted fronts with a bright leading ridge and thinning turbulent tail. Align the front to the actual footprint and accepted impulse. For an instant application show the strike immediately and let the cosmetic wave trail it. Shed material only on confirmed contacts. Never imply a delayed gameplay hit.\n4. Use continuous antialiased surface bands with width stable at flight zoom. No periodic dots pretending to be flow. Empty powered casts retain their body. Stop births immediately on cancel, generation change or dormancy.",
+  "deletes": [],
+  "check": "Cast empty, enter, resist with Pin, cross a second field, release on the same tick as a hit, then reuse an id. Verify the sample vector, side, count, uncoupled body, empty sustain and termination through the live field path. Compare silhouettes with distortion and flashes suppressed.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/vfx/kit/powerPull.js",
+    "src/render/vfx/kit/powerShove.js",
+    "src/render/vfx/kit/powerVisualShared.js",
+    "src/render/vfx/kit/forceSheets.js",
+    "src/render/vfx/kit/shockShell.js",
+    "src/render/forceLanguage/fieldForcePresentation.js",
+    "src/render/vfx/runtime/forceRecipe.js",
+    "src/render/weapons/distortionField.js",
+    "test/pro-powers-pull.test.mjs",
+    "test/pro-powers-shove.test.mjs",
+    "test/vfx-field-lifecycle.test.mjs",
+    "test/vfx-well-distortion.test.mjs",
+    "test/field-contact-art.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-30"
+  ],
+  "tests": [
+    "test/pro-powers-pull.test.mjs",
+    "test/pro-powers-shove.test.mjs",
+    "test/vfx-field-lifecycle.test.mjs",
+    "test/vfx-well-distortion.test.mjs",
+    "test/field-contact-art.test.mjs"
+  ],
+  "player": "Pull looks like space draining through an aperture. Shove reads as a pressure surface leaving the source. With several fields the pilot can see which force catches which surface.",
+  "retire": "Remove any remaining velocity-inferred receiver pass, contact echoes from an independent ring emitter and evenly spaced sprite chains doing the work of a surface.",
+  "outcome": "feedback",
+  "priority": 29
+},
+{
+  "id": "FX-31",
+  "title": "Make Pin lock under load and make Rig and Plow visibly carry what they catch",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use the existing Pin attempt, accepted anchor and release records. Seat the first tooth at the accepted surface immediately. Stagger opposing jaw and ratchet illumination over the next few displayed frames, then settle into asymmetric tension. Stretch the lit brace toward the opposing contribution and shorten on unload. Keep anchor and body transforms exact, including simultaneous Pull.\n2. Consume the fitted Rig geometry, actual scoop endpoints, facing and captured set. Build a tapered concave sheet from the existing Plow rim. Deflect the inner contour under each real contact with bounded displacement, preserving the gameplay boundary and exit opening. Drive sweep direction and compression from accepted load. Do not drag a cosmetic body independent of simulation.\n3. At launch pull the loaded region straight down the committed axis and hand off to real body motion. On simple drop relax in place. For an immune or blocked attempt show a short open jaw and return stroke on the source. Only use a receiver tick if the outcome identifies one. An empty sweep remains empty. Reduced flash uses narrowing and travel, reduced motion uses seated teeth.",
+  "deletes": [],
+  "check": "Through the normal action handlers pin a moving target, oppose it, break or cancel, turn a loaded scoop before launch and compare a plain drop and refusal. Verify directions against actual receipts, no phantom grip and no lingering rim after removal.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/vfx/kit/powerPinBomb.js",
+    "src/render/vfx/kit/powerPlow.js",
+    "src/render/vfx/kit/powerFx.js",
+    "src/render/forceLanguage/plowRim.js",
+    "src/render/forceLanguage/fieldForcePresentation.js",
+    "src/render/powerPreview.js",
+    "test/pro-powers-pin.test.mjs",
+    "test/pro-powers-plow.test.mjs",
+    "test/pro-powers-physics.test.mjs",
+    "test/vfx-kit-force-sheets.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-31"
+  ],
+  "tests": [
+    "test/pro-powers-pin.test.mjs",
+    "test/pro-powers-plow.test.mjs",
+    "test/pro-powers-physics.test.mjs",
+    "test/vfx-kit-force-sheets.test.mjs"
+  ],
+  "player": "A struck anchor braces against a competing load. The loaded scoop opens along the true launch axis. A rejected target never looks gripped.",
+  "retire": "Retire duplicate centre rings, proxy targets inferred from range and release streaks based on the current cursor rather than the committed axis.",
+  "outcome": "feedback",
+  "priority": 30
+},
+{
+  "id": "FX-32",
+  "title": "Carry each real bomb payload from attachment through material aftermath",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Map the shipped payload and modifier IDs through the existing recipe. Use real attach, arm progress, disarm, fuse expiry and detonation outcomes. Keep the local bite point on the rotating life through a swing and rebase. Close segments toward expiry without inventing a countdown. Loss of an attachment follows the actual detach or cancel record.\n2. For fragmentation use split casing seams, outward metal slivers and a short cooling tail. For gravity use a contracting iris, folding rim and inward transit. For electrical use paired electrode ticks and intermittent forks only along confirmed connections. For incendiary use an asymmetric vent, luminous rupture and rolling thermal fade. For reactive use visibly linked changes driven by the actual trigger and affected material. Apply only variants the game actually produces. Unsupported combinations retain their base signature.\n3. Transfer the last valid host velocity and event position to the existing detonation owner once. Do not follow a respawn or a later cursor. Keep the arming silhouette under competing Line and Pin loads. Use segment shape and spacing at Low and with flashes off. Cancel the fuse on teardown and retire all aftermath at its finite lifetime.",
+  "deletes": [],
+  "check": "Arm each shipped payload through its producer, attach to a turning body, release the Line before expiry and compare detonation, interruption and removal. Check one detonation per event, no electrical endpoint without a conductor and no fire on inert payloads.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/bombPresentation.js",
+    "src/render/forceLanguage/bombFlowSurface.js",
+    "src/render/vfx/kit/powerPinBomb.js",
+    "src/render/vfx/bombDetonationVfx.js",
+    "src/render/vfx/actionEventRecipes.js",
+    "test/bomb-choreography.test.mjs",
+    "test/bomb-detonation-vfx.test.mjs",
+    "test/bomb-flow-surface.test.mjs",
+    "test/emergent-payload-presentation.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-32"
+  ],
+  "tests": [
+    "test/bomb-choreography.test.mjs",
+    "test/bomb-detonation-vfx.test.mjs",
+    "test/bomb-flow-surface.test.mjs",
+    "test/emergent-payload-presentation.test.mjs"
+  ],
+  "player": "A swinging payload stays identifiable against its host. Its discharge has the same physical identity as its fuse and leaves the appropriate aftermath.",
+  "retire": "Remove generic second detonation, independent fuse clocks and rings shared unchanged across distinct payloads.",
+  "outcome": "feedback",
+  "priority": 30
+},
+{
+  "id": "FX-33",
+  "title": "Resolve Telekinesis and Gyre into moving grips and real orbital transport",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Read the existing selection, held membership, grip target and release samples from the displayed frame. Resolve the selection contour into opposed mechanical pads at the body surface. Stretch two continuous, differently curved filaments between the actual grip and lagging body. Use a bounded response to available mass, pull error and applied load. Do not estimate applied force from incidental acceleration.\n2. For Gyre index short histories only for accepted members. Use nonuniform arc length, tangential velocity and radial separation to taper real path segments. Leave gaps around the silhouettes. Never draw a complete predicted orbit for a new capture. Reuse the existing trail storage or fixed per-member samples, no scene query.\n3. Break the grip on release, let the last occupied arc decay and align the exit edge with accepted velocity. An interrupted grip opens in place with no throw. On lost selection, immunity or replacement clear membership. Reduced motion keeps the pads, short directional curve and distinct release opening, with no spinning overlay.",
+  "deletes": [],
+  "check": "Drive select, move and let go through worker roundtrip with a heavy and light body, then orbit multiple members and remove one. Assert individual histories, real release direction, no stale link on reuse and no invented contact at miss.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/telekinesisVfx.js",
+    "src/render/forceLanguage/gyreSnarePresentation.js",
+    "src/render/actionVfx.js",
+    "src/render/vfx/actionPrimitives.js",
+    "src/render/vfx/actionEventRecipes.js",
+    "test/telekinesis-vfx.test.mjs",
+    "test/telekinesis-worker-roundtrip.test.mjs",
+    "test/gyre-presentation.test.mjs",
+    "test/gyre-bowling-contacts.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-33"
+  ],
+  "tests": [
+    "test/telekinesis-vfx.test.mjs",
+    "test/telekinesis-worker-roundtrip.test.mjs",
+    "test/gyre-presentation.test.mjs",
+    "test/gyre-bowling-contacts.test.mjs"
+  ],
+  "player": "The selected body feels heavy at the grip. Each orbiting object has its own track and exits on the tangent it really took.",
+  "retire": "Remove cosmetic duplicate orbits, fixed dotted lassos, duplicate selection marks and synthetic launch fans disconnected from released bodies.",
+  "outcome": "feedback",
+  "priority": 31
+},
+{
+  "id": "FX-34",
+  "title": "Transfer Massline tension through latch, swing, release and the next real collision",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Retain one thin blue cable on the actual endpoints, slack curve and existing red strain. Drive longitudinal illumination by distance along the cable. Start a travelling bite at acceptance, reflect a diminishing pulse at the loaded attachment and narrow the core as measured tension rises. Give slack a clear curve. No second rope, motion from colour cycling alone or motion imposed on the ship.\n2. On ordinary detach, loaded release and true snap choose distinct outcomes. Open the hook, collapse stored light toward its ends or fray the broken ends respectively. Seed a short tapered unload wake from the last presented shape. Let existing release matter inherit actual velocity. On blocked acquisition use the existing short refusal without a cable or fake throw.\n3. Use the existing bounded cause link and life identity through the later collision. The receiving shield or hull owner handles one contact at its real location. Never reserve a predicted explosion or keep drawing a cable until impact. End ownership on expiry, reclaim, superseding capture, deletion and restart. Reduced motion keeps the strain profile and bite point.",
+  "deletes": [],
+  "check": "Latch, swing a bomb-bearing rock, detach under load and resolve a real shield hit. Also try slack drop, failed acquisition, snap, recapture and a reused id. Check event order, two seated endpoints, one unloading wake, retained bomb, one contact and a clean next life.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/masslinePresentation.js",
+    "src/render/vfx/masslineReleaseMatter.js",
+    "src/render/vfx/lineShieldBite.js",
+    "src/render/vfx/tetherCableEventMethods.js",
+    "src/presentation/causalVfxGrammar.js",
+    "test/massline-cable-surface-live.test.mjs",
+    "test/massline-release-matter.test.mjs",
+    "test/massline-release-arc.test.mjs",
+    "test/physical-kill-causality.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-34"
+  ],
+  "tests": [
+    "test/massline-cable-surface-live.test.mjs",
+    "test/massline-release-matter.test.mjs",
+    "test/massline-release-arc.test.mjs",
+    "test/physical-kill-causality.test.mjs"
+  ],
+  "player": "The cable bites at both ends, takes weight and unloads. A thrown body keeps its momentum visually until its own shield or material contact takes over.",
+  "retire": "Remove extra latch and impact bursts that repeat the cable or contact owner. Preserve gameplay attachment rules, controls, aim priority and collision attribution.",
+  "outcome": "feedback",
+  "priority": 31
+},
+{
+  "id": "FX-35",
+  "title": "Fold the hull silhouette for cloak, phase, blink and changes of time scale",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Follow the current spool, active, interrupted, exit and blink endpoints. On entry close a narrow displaced contour toward the hull centre and interrupt the visible outline in coherent panels. Feed the existing local distortion composite clipped to the presented hull. Without scene colour use the same contour with split rim highlights. Never reveal an unseen hostile or remove the player locator.\n2. Use actual committed poses for separated afterimages with bounded fading history. Do not interpolate a solid trail across a teleport. On confirmed return reassemble edges at the destination. A break propagates from the cause when known. A failed blink stays at the source. Flush on loss of visibility, death, run change and restore.\n3. World distortion, echoes and particle age use the same presented game time including slow and pause. Keep interface timing separate. Suppress displacement, repeated images and screen motion independently of peak brightness. Low retains the broken contour and explicit entry and exit.",
+  "deletes": [],
+  "check": "Via active abilities enter cloak while moving, break it by an actual cause, attempt a failed blink and a successful one, pause during slow time and restore. Assert no new visible hostile data, no old-position smear, doubled age or leftover shell.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/phaseBlinkPresentation.js",
+    "src/render/phaseBlinkLifecycle.js",
+    "src/render/actionVfx.js",
+    "src/render/weapons/distortionField.js",
+    "src/render/weapons/presenter.js",
+    "src/render/vfx/actionPrimitives.js",
+    "test/cloak-shroud-tear-4242.test.mjs",
+    "test/cloak-spool-light-4242.test.mjs",
+    "test/vfx-well-distortion.test.mjs",
+    "test/vfx-save-restore-destroy.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-35"
+  ],
+  "tests": [
+    "test/cloak-shroud-tear-4242.test.mjs",
+    "test/cloak-spool-light-4242.test.mjs",
+    "test/vfx-well-distortion.test.mjs",
+    "test/vfx-save-restore-destroy.test.mjs"
+  ],
+  "player": "A cloaking hull bends the image at its edge. A phase crossing separates old and new positions. An interruption tears the shroud in the direction of the real break.",
+  "retire": "Remove independent phase timers, redundant post copies, whole-screen flashes and echoes attached to a recycled entity.",
+  "outcome": "feedback",
+  "priority": 32
+},
+{
+  "id": "FX-36",
+  "title": "Give every shipped weapon a continuous muzzle, flight and termination signature",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Enumerate actual equipped definitions through the existing identity lookup in the focused test. Preserve each delivery and current numeric packet id. Resolve muzzle, moving core, tail, cutoff and impact handoff once per shot or held channel. Sample the displayed socket and muzzle forward. Use true shot positions for the rest. Never connect a new shot to the last occupant of its slot.\n2. Use a sharp expanding muzzle wedge and tapered streak for kinetic, needle, rail and driver, varying weight by taper, width and recoil timing. Give bolts and plasma a contained emissive core and swept sheath. For beams and hoses keep the path connected, carry an asymmetric travelling highlight to the true endpoint and stop at the real cut. Missiles, mines, bombs, discs, tumblers and glaives keep their physical silhouette, spin, arming state or engine wake.\n3. Keep spray, flame and cone boundaries continuous at the origin, then break the far edge into directional matter. Show tethers, primer, webs and fields with their own contact or sustained carrier. Keep specialist shipped variants distinct by attack, path and end shape. Any unmapped shipped identity must be explicitly routed to its actual delivery before completion. Unknown future content gets the existing conservative fallback.\n4. Resample trails by distance with a bounded time tail. Use connected antialiased strips with tapered ends and clipped joins, preserving subpixel coverage through zoom. Stop sampling on cut or despawn and drain history. Reuse existing instancing and prepared materials. Reduce halo before core width. Never change rate of fire or reach.",
+  "deletes": [],
+  "check": "Drive representative equipped fire through each real delivery, including a turning dual mount, sustained beam, miss, burst, despawn and id reuse. Check packet identity across the full definition table. At flight zoom read the core and end without bloom.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/weapons/recipes.js",
+    "src/render/weapons/energyBoltPool.js",
+    "src/render/weapons/ribbonPool.js",
+    "src/render/weapons/projectileGeometries.js",
+    "src/render/combat/persistentBeams.js",
+    "src/render/forceLanguage/weaponDischargePool.js",
+    "src/render/weapons/presenter.js",
+    "test/weapon-source-identity.test.mjs",
+    "test/weapon-variant-visuals.test.mjs",
+    "test/weapon-ribbon-frame-truth.test.mjs",
+    "test/combat-beam-frames.test.mjs",
+    "test/muzzle-structural-vfx.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-36"
+  ],
+  "tests": [
+    "test/weapon-source-identity.test.mjs",
+    "test/weapon-variant-visuals.test.mjs",
+    "test/weapon-ribbon-frame-truth.test.mjs",
+    "test/combat-beam-frames.test.mjs",
+    "test/muzzle-structural-vfx.test.mjs"
+  ],
+  "player": "The pilot can match a travelling shot to its firing port and recognise a sustained cut, a heavy slug and an incoming missile before the hit.",
+  "retire": "Remove duplicated muzzle sources, dotted trajectory substitutes, repeated full-length beam flashes and redundant ribbon updates for stationary endpoints.",
+  "outcome": "feedback",
+  "priority": 34
+},
+{
+  "id": "FX-37",
+  "title": "Seat kinetic, cutting and heavy impacts on the material that was actually hit",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Resolve a single record from committed point, normal, incident relative velocity, target life, actual damage split, result and material. Transform to the displayed receiver frame once. With a valid normal split velocity into normal and tangential components. Use their ratio only for art direction. Never infer penetration, reflection, material loss or kill from speed.\n2. For a graze spread a short anisotropic spray along the tangent and clip a scratch to the receiving surface. Only confirmed ricochets get outgoing streaks. For a square kinetic hit press the surface, flash a narrow contact wedge, peel hot fragments along the normal then cool. Show exit debris only at a reported exit. Use the existing heavy impact carrier for mass and velocity, never an extra blast for the same event.\n3. Advance coherent cutting heat along successive real contacts. Join nearby same-life samples into one cooling seam. Break the seam on occlusion, new target or missed step. Shield-only goes to shield contacts. A split hit spends the remaining hull portion exactly once. Keep scars local on turning hulls. Reuse scar slots by life with bounded fading and no world-fixed decals on a moving target.\n4. If a contact detail is absent, use a compact local tick without claiming an outcome. Keep a readable dark edge in bright scenes and cap the hot centre under reduced flash.",
+  "deletes": [],
+  "check": "Exercise moving hull with grazing, normal, shield-only, split and true terminating hits through the real impact path. Assert retained local scar location after rotation and no unreported exit, cross-life seam or doubled energy at the contact.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/combat/impactEventRecord.js",
+    "src/render/combat/impactRead.js",
+    "src/render/vfx/weaponImpactVfx.js",
+    "src/render/vfx/combatContactVfx.js",
+    "src/render/weapons/heavyImpactVfx.js",
+    "src/render/weapons/contactMarks.js",
+    "src/render/weapons/scarSeats.js",
+    "src/render/weapons/scarHistory.js",
+    "src/render/weapons/scarDirection.js",
+    "test/weapon-impact-readability.test.mjs",
+    "test/weapon-impact-shield-bounce-vfx.test.mjs",
+    "test/combat-contact-vfx.test.mjs",
+    "test/metal-shield-scar-seat-read.test.mjs",
+    "test/inf-scar-skid.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-37"
+  ],
+  "tests": [
+    "test/weapon-impact-readability.test.mjs",
+    "test/weapon-impact-shield-bounce-vfx.test.mjs",
+    "test/combat-contact-vfx.test.mjs",
+    "test/metal-shield-scar-seat-read.test.mjs",
+    "test/inf-scar-skid.test.mjs"
+  ],
+  "player": "Grazes skip along the plate. A deep hit drives inward. A sustained beam leaves a hot travelling seam. A shield interception cannot scorch undamaged armour.",
+  "retire": "Retire centre-of-body hit blooms, duplicate shield and hull marks for the same absorbed portion, and claims based on ray proximity or visual speed.",
+  "outcome": "feedback",
+  "priority": 35
+},
+{
+  "id": "FX-38",
+  "title": "Deform a local shield patch and carry load through failure and recovery",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Transform the live hit and incident vector to shell-local coordinates. In the existing bounded hit slots store origin, tangent, age, actual absorbed amount and shield state. Use angular distance on the shell for a compressed centre, travelling stress ridge and damped return. Clip the ridge to the facing region. Orient a short interference fringe along the tangent. Keep the projected gameplay radius exact.\n2. Merge near-simultaneous neighbouring impacts while preserving separate opposing hits. Use the existing low-charge or overload state for thinning coverage, asymmetric interruptions and stress seams. A confirmed break opens the patch outwards and drains it. A bulk depletion without a seat gets a shell-wide failure without a fabricated local strike.\n3. Drive refill coverage from real recovered charge, closing old gaps progressively. Play the restore accent once on restored, abort on a new hit. No global pulse for each charge tick. Suppress large luminance swings independently of wave speed. Low uses the same patch and gap with fewer internal bands.\n4. Line bites, thrown bodies, bolts and player splash submit through the same hit authority. Clear previous contact slots on occupant or run change.",
+  "deletes": [],
+  "check": "Feed two real hits on opposite sides, a thrown impact, near depletion, break, partial recovery interrupted by damage and full restore. Verify consumed and passed-through portions, directional local travel, one restore accent and no marks after reuse.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/weapons/shieldContacts.js",
+    "src/render/weapons/shieldShell.js",
+    "src/render/weapons/shieldBubblePresentation.js",
+    "src/render/weapons/playerSurfaceSplash.js",
+    "src/render/vfx/lineShieldBite.js",
+    "test/vfx-shield-shell-and-field-material.test.mjs",
+    "test/shield-restored-event.test.mjs",
+    "test/shield-break-pool.test.mjs",
+    "test/weapon-impact-shield-bounce-vfx.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-38"
+  ],
+  "tests": [
+    "test/vfx-shield-shell-and-field-material.test.mjs",
+    "test/shield-restored-event.test.mjs",
+    "test/shield-break-pool.test.mjs",
+    "test/weapon-impact-shield-bounce-vfx.test.mjs"
+  ],
+  "player": "The hit bends the facing side of a shield, a crack runs away from the load and recovery closes the damaged area. The opposite side remains quiet.",
+  "retire": "Remove blanket bubble flashes for local hits, repeated restore celebrations and duplicate Line or weapon shock rings on the shell.",
+  "outcome": "feedback",
+  "priority": 35
+},
+{
+  "id": "FX-39",
+  "title": "Carry damage through a hull’s actual ports, leaks, failures and return to service",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Consume existing hull condition, seat, fitted subsystem and port state. Store only bounded render-local wound slots keyed to life and local socket. Use the submitted hull pose including banking for all attachments. A generic hit cannot name a failed engine. If the subsystem is unavailable use a surface wound only.\n2. Progress from a brief surface compression and metal spit to exposed panel or scar, then a thin coolant vent, intermittent drive or electrical fault when supported by actual condition. Reserve sustained flame for a burning or fuel-fed source. Use deterministic phase from life and seat, shared game time and inherited velocity. Keep the pilot nose clear. Reuse the existing damaged-port and dying-drive owners rather than layering two failures.\n3. On repair reduce emission with restored condition, let detached matter dissipate and sweep the affected port once when it returns to service. Reconstruct the current steady state on load without replaying the injury or repair. Purge slots on removal and stop scheduling sleeping ports. Low and reduced flash retain the broken contour or interrupted exhaust.",
+  "deletes": [],
+  "check": "Damage a port through actual combat, rotate under thrust, disable, restore, save/reload and reuse the slot. Check alignment, supported injury state only, cessation at repair, no repeated repair receipt and no stale trail.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/ships/shipDamage.js",
+    "src/render/vfx/bodyHitRead.js",
+    "src/render/vfx/woundSmoke.js",
+    "src/render/vfx/damagedPortVfx.js",
+    "src/render/thruster/systems/dyingDrive.js",
+    "src/render/bodyImpactCompression.js",
+    "test/fb-condition-tells-you.test.mjs",
+    "test/vfx-presented-sockets.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-save-restore-destroy.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-39"
+  ],
+  "tests": [
+    "test/fb-condition-tells-you.test.mjs",
+    "test/vfx-presented-sockets.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-save-restore-destroy.test.mjs"
+  ],
+  "player": "A wounded ship keeps the damaged side as it turns. A lost drive sputters at the port. A repaired subsystem comes back visibly without looking hit again.",
+  "retire": "Retire global undifferentiated hull smoke, redundant drive sparks and any full-health or hidden ship emitter that continues ticking.",
+  "outcome": "feedback",
+  "priority": 36
+},
+{
+  "id": "FX-40",
+  "title": "Author material-specific fracture silhouettes and momentum in the existing debris batches",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use actual material, damage seat, available surface orientation, extent, cause and parent velocity. Share the existing structural burst geometry and family table. Author a small reusable set per material with distinct profiles, UVs, cut-face normals and roughness. Derive seam orientation from the actual source where present. Do not tessellate a hull at death.\n2. Give stone irregular wedges and granular dust, ice long thin bevels with sharp reflective edges, metal folded plates with differing inner faces and spinning chips, industrial assemblies a mix of panels and exposed ribs. Break from the contacted side. Keep a few readable primary pieces and asymmetric gaps at all tiers. No evenly distributed sphere of identical shards.\n3. Calculate presentation birth velocity from parent translation plus available angular velocity at the seat plus directed separation. Carry angular momentum into the analytic spin. Preserve the actual surviving gameplay pieces, never duplicate them cosmetically. Use prebuilt instanced families and shared materials. Fine deposits fade first. No new colliders, geometry allocations at impact or family-specific shader compiles.\n4. A plain rock has no combustion. A real fuel or reactor cause provides the thermal handoff once. Shared lighting may illuminate nearby surfaces, but place scars only on confirmed contact.",
+  "deletes": [],
+  "check": "Fracture translating stone, ice, plate and a fuel-bearing body through actual break producers. Compare principal axis, inherited drift, spin, family and ignition eligibility. Inspect silhouettes in motion at Low and confirm emitted pieces disappear after reset.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/vfx/fragmentFamilies.js",
+    "src/render/vfx/fragmentBursts.js",
+    "src/render/combat/structuredBurstGeometry.js",
+    "src/render/combat/causalStructuralBurst.js",
+    "src/render/combat/arcadeStructuralFx.js",
+    "src/render/combat/explosionRupture.js",
+    "src/render/industrialMaterialFamilies.js",
+    "test/gpu-fragment-flight.test.mjs",
+    "test/environment-material-fracture-native.test.mjs",
+    "test/swarm-cover-fracture.test.mjs",
+    "test/explosion-rupture.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-40"
+  ],
+  "tests": [
+    "test/gpu-fragment-flight.test.mjs",
+    "test/environment-material-fracture-native.test.mjs",
+    "test/swarm-cover-fracture.test.mjs",
+    "test/explosion-rupture.test.mjs"
+  ],
+  "player": "A mineral face splits along a seam, ice throws bright blades, armour tears into curled sheets and a machine sheds recognisable components. Their travel carries the parent’s movement.",
+  "retire": "Replace same-shape recoloured chunks and generic combustion on inert breakup. Keep existing native fracture and real gameplay fragments.",
+  "outcome": "feedback",
+  "priority": 36
+},
+{
+  "id": "FX-41",
+  "title": "Stage the fuel explosion as ignition, rolling volume, secondary rupture and cooling residue",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Route each existing destruction cause to one staged presentation. Gate combustible layers on payload, burning fuel, reactor or other real ignition. Start at the breach. Carry source velocity, normal, actual extent and energy into every layer. Keep inert fracture on its structural path.\n2. Use the cooked thermal film and current pooled lights. Start with a compact hot cut and material ejection. Over roughly the first tenth of the existing visual lifetime open a white-hot core. Roll orange lobes around dark cavities through the middle, cool edge fragments, then let lower-opacity smoke outlive the fire. Stagger scale, offset and rotation while keeping a common impulse. One small craft gets a short decisive rupture. Secondary ignition requires an authored failure stage or new event.\n3. Keep the first lit face, dark negative space and transported hot fragments when coverage is tight. Spend the projected budget on the near flame before a wide smoke veil. Cull layered fringe, shrink smoke occupancy and keep one film before considering more volume. No full-screen bloom adjustment, dynamic fluid pass or stacked light per lobe.\n4. Respect reduced flash on material as well as light. End by age in game time. Origin shift, pause and restore must preserve the last coherent frame or cleanly discard transient residue.",
+  "deletes": [],
+  "check": "Detonate actual fuel, compare a normal asteroid, a small craft and an overlapping burst. Verify one ignition, no fire on inert material, retained motion, light release and no last-frame pop. Review the brightest and darkest phases with a threat behind the effect.",
+  "dependsOn": [
+    "FX-27",
+    "FX-28",
+    "FX-29"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/vfx/explosionPresentationVfx.js",
+    "src/render/combat/explosionRupture.js",
+    "src/render/combat/phasedExplosions.js",
+    "src/render/combat/flipbookSprites.js",
+    "src/render/vfx/fragmentBursts.js",
+    "test/explosion-rupture.test.mjs",
+    "test/thermal-transport.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-clouds-readability.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-41"
+  ],
+  "tests": [
+    "test/explosion-rupture.test.mjs",
+    "test/thermal-transport.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-clouds-readability.test.mjs"
+  ],
+  "player": "The first breach reveals the source, fire rolls away from it and dark smoke exposes cooling metal. A second blast has a visible cause.",
+  "retire": "Remove coincident generic balls, independent second flashes and interchangeable radial smoke stacks at the destruction owner.",
+  "outcome": "feedback",
+  "priority": 37
+},
+{
+  "id": "FX-42",
+  "title": "Separate instant small-craft rupture from progressive capital and reactor failure",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Begin at the single committed destruction receipt. Preserve the real kill, collision cutoff, reward time and any actual wreck. Capture the bounded final pose and existing section or socket positions before disposal. Keep effects separate from the live entity after death. Never keep a dead target selectable or delay results.\n2. For small hulls rupture immediately with the material family. For capitals distribute the existing phase envelope across the damaged section, neighbouring conduit or moving assembly and final structural spine. Cut power progressively, break connections only between known junctions and vent from real seams. Reserve the largest thermal beat for a confirmed energetic core. Keep visible structural separation even without fuel. Use inherited linear and angular motion and the actual hull finish.\n3. Use the existing phased owner and schedule only the next due beat. Never allocate a second complete ship or animate independent centre blasts. Under pressure keep the leading split and final wreck silhouette, collapse incidental intermediate detail. If a real wreck is already visible, hand the last outline directly to it.\n4. On skip, restart, destroyed view or generation loss retire queued phases without replay or reward. Do not change encounter scheduling or invent a final attack.",
+  "deletes": [],
+  "check": "Exercise a small kill, an existing capital failure and real wreck creation through the committed kill path. Include repeated delivery and pause between phases. Expect one kill and payout, correct phase order, no additional game threat and no old beat on replay.",
+  "dependsOn": [
+    "FX-26",
+    "FX-40",
+    "FX-41"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/combat/phasedExplosions.js",
+    "src/render/combat/arcadeStructuralFx.js",
+    "src/render/combat/causalStructuralBurst.js",
+    "src/render/vfx/explosionPresentationVfx.js",
+    "src/render/ironMawFirebox.js",
+    "src/render/ironKrakenMotion.js",
+    "test/wreck-rupture-fired.test.mjs",
+    "test/physical-kill-causality.test.mjs",
+    "test/main-event-maw.test.mjs",
+    "test/explosion-rupture.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-42"
+  ],
+  "tests": [
+    "test/wreck-rupture-fired.test.mjs",
+    "test/physical-kill-causality.test.mjs",
+    "test/main-event-maw.test.mjs",
+    "test/explosion-rupture.test.mjs"
+  ],
+  "player": "A large hull visibly loses structure from the first failed section to the last moving wreck. A small craft dies promptly. The player can read the moment danger ends.",
+  "retire": "Remove duplicate event and picture death shows, global size-only fireballs and delayed decorative beats following an unrelated respawn.",
+  "outcome": "feedback",
+  "priority": 38
+},
+{
+  "id": "FX-43",
+  "title": "Animate hull weight, fitted machinery and hit recovery on one presented pose",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Keep root translation, collision footprint and aim exactly on the committed pose. In the existing local pose path compose commanded bank and pitch, one bounded hit impulse and the fitted moving part transforms in that order. Apply after interpolation and before any muzzle, engine, wound or cable socket read. Preserve native instancing and shadow alignment.\n2. Use actual acceleration, turn and available hull scale or inertia to vary attack and settle. Begin with fast loading and a return about twice as long. Use the existing analytic damping or a stable critically damped response in game seconds. Bound total displacement inside the present hull envelope. Heavy bodies lag and settle, small ones recover quickly. Idle should settle completely, never perpetually bob.\n3. Use authored pivots and hierarchy for the actual moving gun, actuator or rotor. Sequence compress, short hold and mechanical return from real fire or engagement. Repeated fire starts at the current offset. Keep the muzzle on its fired axis, panels hinged and masses rigid. Where no joint exists use local emissive travel, never distort the whole ship. Precompute attachment transforms on fit changes.\n4. Reset on teleport, origin discontinuity or life change. Reduced motion removes overshoot and camera response, retaining a short directional local compression. No per-body tick for dormant machinery.",
+  "deletes": [],
+  "check": "Fly thrust, hard turn, reverse, hit during recoil, pause and respawn. Compare direct and instanced poses, port alignment and recovery at different display cadences. Verify no simulation or pointer displacement, stale impulse or double recoil.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/shipMicroMotion.js",
+    "src/render/shipPitchPresentation.js",
+    "src/render/bodyImpactCompression.js",
+    "src/render/instanceLayer/poseOffsets.js",
+    "src/render/authoredMotion.js",
+    "src/render/ships/shipKit.js",
+    "test/ship-micro-motion.test.mjs",
+    "test/advanced-micro-motion.test.mjs",
+    "test/ship-pitch-presentation.test.mjs",
+    "test/vfx-presented-sockets.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-43"
+  ],
+  "tests": [
+    "test/ship-micro-motion.test.mjs",
+    "test/advanced-micro-motion.test.mjs",
+    "test/ship-pitch-presentation.test.mjs",
+    "test/vfx-presented-sockets.test.mjs"
+  ],
+  "player": "Heavy ships settle through turns, a braking nose takes load, a barrel returns from recoil and the hull reacts where it was struck. Equipment and lights stay on the ship.",
+  "retire": "Remove duplicate pitch or recoil offsets, independently timed socket motions and oscillation after the hull has settled.",
+  "outcome": "feedback",
+  "priority": 39
+},
+{
+  "id": "FX-44",
+  "title": "Make thrust, retro braking, side jets and drift preserve flight history",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Read the same presented ports and accepted throttle, boost, brake and manoeuvre channels on player and nearby NPCs. Use speed only to transport the existing wake. Light the throat immediately on thrust, narrow the hot core at the nozzle, shear the outer flow and dissipate into a spreading cool tail. Boost extends the pressure structure along the real exhaust axis. Release collapses at the source first.\n2. Keep the existing flow material, shaped plume and capped path history. Sample by travelled distance with a time bound at low speed. Connect successive samples into a continuous tapered wake with age-based width, no circles at the sampling frequency. Leave detached exhaust in its own motion during a sharp turn. Do not stretch across a discontinuity or reapply the ship rotation to history.\n3. Fire only appropriate retro and side sockets for the actual command or allocation. Keep asymmetric opposed pairs for yaw. A drift shows diminishing residue without thrust. Use shared analytic phase per engine family, never synchronous fleet pulsing. Give a failed port to the existing damage owner.\n4. Scale down outer folds, secondary wisps and glow first. Keep the throat, direction and change of thrust on Low. Emit once per active nozzle without per-jet lights. On resume preserve age and clear stale samples across travel and teardown.",
+  "deletes": [],
+  "check": "Use real flight and NPC allocation for idle, throttle, boost, hard turn, drift and brake. Turn almost in place, pause, shift origin and cross sectors. Verify old samples stay behind, active ports match the fitted pose, no join across teleport and no emitter updates after fade.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/rcsJets.js",
+    "src/render/vfx/shipManeuverVfx.js",
+    "src/render/npcPropulsionOwnership.js",
+    "src/render/thruster/systems/continuousPlume.js",
+    "src/render/thruster/systems/pathSampler.js",
+    "src/render/thruster/systems/plasmaStream.js",
+    "src/render/thruster/systems/playerRetroVolume.js",
+    "src/render/thruster/systems/rcsImpulse.js",
+    "src/render/thruster/systems/throttleResponse.js",
+    "src/render/thruster/systems/volumetricPlume.js",
+    "src/render/thruster/materials/flowFlipbookMaterial.js",
+    "src/render/thruster/materials/plumeFoldField.js",
+    "src/render/thruster/materials/volumetricPlumeMaterial.js",
+    "test/thruster-continuity.test.mjs",
+    "test/thruster-history-contract.test.mjs",
+    "test/thruster-propulsion-vocabulary.test.mjs",
+    "test/rcs-jet-mapping.test.mjs",
+    "test/npc-plume-follows-throttle.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-44"
+  ],
+  "tests": [
+    "test/thruster-continuity.test.mjs",
+    "test/thruster-history-contract.test.mjs",
+    "test/thruster-propulsion-vocabulary.test.mjs",
+    "test/rcs-jet-mapping.test.mjs",
+    "test/npc-plume-follows-throttle.test.mjs"
+  ],
+  "player": "The nozzle lights first, exhaust accelerates out and the old wake keeps the curve the ship actually flew. A coasting ship, a boost and reverse thrust are unmistakable.",
+  "retire": "Remove any simultaneous legacy and native plume, speed-triggered thrust during drift and multiple writers of the same manoeuvring jet.",
+  "outcome": "feedback",
+  "priority": 39
+},
+{
+  "id": "FX-45",
+  "title": "Show penetration, rich seams, depletion and accepted cargo in Cut iron",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Trace actual G input through the fitted cutter, its contact and production records, loose ore and accepted pickup. Keep the two resident conduit draws. Place the source lip at the current tool socket and the work face at the accepted intersection, not the asteroid centre. Drive groove depth and heating from actual progress. A miss ends short without chips.\n2. On a real rich-seam reveal let a narrow mineral line branch out of the groove once. Never expose hidden yield in advance. Eject material along the cut normal with inherited rock motion. Respect actual spawned ore. At depletion dim the molten seam, stop contact matter and leave the last local scar as the tool retracts. Use the fracture owner once for a real split.\n3. Show the transfer path toward the receiving bay only for an accepted collection or active transfer. Let the actual receipt close the instrument tooth without an extra pickup. Rejected, titled or full cargo stays where gameplay put it. Keep the existing reason. Clear contact on tool change, sector transition, pause cancellation or target loss. Preserve the work face before dust.\n4. Use the current VFX shell entry for the tool. If FX-23/24 moved the body, the director substitutes that exact live owner before assignment. Do not move it back.",
+  "deletes": [],
+  "check": "Use First Shift, hold G through a real rotating face, reveal if supported, deplete, interrupt, then collect with capacity and compare a refusal. Run the existing multi-rock fixture for lingering conduits and stale cargo. Check matching source, endpoint, depletion, accepted quantity and clean re-entry.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/toolConduit.js",
+    "src/render/vfx/livingVfxCatalog.js",
+    "src/render/vfx/stationOperationVfx.js",
+    "src/render/vfx/worldCueRecipes.js",
+    "src/render/vfx.js",
+    "src/ui/miningHud.js",
+    "test/tool-conduit.test.mjs",
+    "test/tool-conduit-lifecycle.test.mjs",
+    "test/mining-beam-pod-split-f12.test.mjs",
+    "test/industrial-beam-sector-transition.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-45"
+  ],
+  "tests": [
+    "test/tool-conduit.test.mjs",
+    "test/tool-conduit-lifecycle.test.mjs",
+    "test/mining-beam-pod-split-f12.test.mjs",
+    "test/industrial-beam-sector-transition.test.mjs"
+  ],
+  "player": "The cutter holds a moving work face, a valuable seam is revealed by the cut and ore visibly leaves for the correct hold. The pilot can distinguish a dry rock from a full hold.",
+  "retire": "Remove duplicate centre sparks, pickup arcs on mere proximity and completion pulses keyed to elapsed beam time.",
+  "outcome": "feedback",
+  "priority": 39
+},
+{
+  "id": "FX-46",
+  "title": "Give salvage, recovery, repair, construction and berthing distinct working surfaces",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Take the existing action or operation profile, source and target sockets, active work, committed increments and completion reason. Keep a bounded local work face per current operation. Use the actual supported authoring points or nearest supplied surface contact. Absent an endpoint, show the source state alone. Never find a convenient nearby ship.\n2. Salvage opens a hot kerf with outward flakes and pauses without another cut. Wreck instability follows an actual warning or condition. Rescue seats a clasp and sends a return pulse only after successful recovery. Repair converges small welds along a damaged seam and closes it on restored state. Construction progressively engages real sections or sockets at committed milestones. Cargo moves from source to destination when transfer is accepted. Use the existing carriers, not fresh ribbons per tick.\n3. Drive approach lamps in berth order, engage the cradle on actual capture and reverse on departure. A refused berth stays open with the existing reason. Distinguish station service from decorative logistics. No ambient completion receipt. Cancel on ownership change, interruption, sector replacement or dead source. Reduced motion uses engagement poses and moving light limited to the work face.\n4. Where play exposes a result without progress, use a single result gesture. Do not invent intermediate progress, payment, a rescue or a station feature.",
+  "deletes": [],
+  "check": "Drive salvage and repair through live profiles, interrupt mid-operation, exercise a service result and refused then accepted docking at Helios. Assert correct surfaces, direction, one completion and no old operation on departure or reload. Cover the other existing profile dispatches with the same focused fixture.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/vfx/stationOperationVfx.js",
+    "src/render/stationSideEventVfx.js",
+    "src/render/vfx/actionEventRecipes.js",
+    "src/render/vfx/livingVfxCatalog.js",
+    "src/render/dockingCradle.js",
+    "src/render/dockApproachBeacons.js",
+    "src/render/stationBerthLights.js",
+    "src/render/salvageLamp.js",
+    "test/station-operation-vfx.test.mjs",
+    "test/dock-arrival-presenter.test.mjs",
+    "test/docking-presentation-transport.test.mjs",
+    "test/hawser-repair-vfx.test.mjs",
+    "test/station-berth-lights.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-46"
+  ],
+  "tests": [
+    "test/station-operation-vfx.test.mjs",
+    "test/dock-arrival-presenter.test.mjs",
+    "test/docking-presentation-transport.test.mjs",
+    "test/hawser-repair-vfx.test.mjs",
+    "test/station-berth-lights.test.mjs"
+  ],
+  "player": "The pilot sees which end is working, what is moving and whether the operation completed, stalled or was interrupted. The dock agrees with the actual berth.",
+  "retire": "Retire the common success flare for unrelated services, stale operation beams and duplicate dock announcements at the visual owner.",
+  "outcome": "feedback",
+  "priority": 40
+},
+{
+  "id": "FX-47",
+  "title": "Separate storm conduction, radiation, fire, gravity and living contamination",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use each current hazard kind, extent, enabled interval, actual exposure and status transitions. Keep the dominant perimeter on the playable boundary. Animate flow inside it. Reserve danger contrast over decoration. Never mark an unexposed ship or move a damaging edge for appearance.\n2. For electricity, join only known connected endpoints with a tapered jagged trunk, short branches and a racing bright section. Refresh branch shape at bounded intervals. Break on disconnection and seat any overload at a real junction. Without endpoints show charge gathering locally. Heat and fire use a directional shimmer or existing hot film. Radiation uses interrupted stationary bands and a slow inward read. Gravity bends local streams using the shared warp owner.\n3. Adhesive, organic and corrosive matter use body-local patches. Grow edges asymmetrically with actual stacks or consumption, show vents on confirmed discharge and decay after cleanse. Never represent corrosion with the same sparks as a metal strike. Keep residue finite and on the correct life.\n4. Reuse existing batches and cause records. No neighbour search. Reduced flash replaces flicker with travelling width and held junctions. Reduced motion keeps direction and boundary with static irregular edges. Stop scheduling cleared hazards and discarded sectors.",
+  "deletes": [],
+  "check": "Produce storm contact and loss of connection, cross a real zone, acquire and clear a status, shift origin and re-enter. Verify no false path, correct boundary, status decay and warning readability with both settings and Low.",
+  "dependsOn": [
+    "FX-27"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/vfx/hazardArcVfx.js",
+    "src/render/vfx/hazardHeatVfx.js",
+    "src/render/vfx/hazardFireVfx.js",
+    "src/render/vfx/hazardKindVisuals.js",
+    "src/render/vfx/hazardRadiationVfx.js",
+    "src/render/vfx/hazardGravityVfx.js",
+    "src/render/vfx/statusMatterVfx.js",
+    "src/render/hazardStormRead.js",
+    "src/render/forceLanguage/flowEnvironment.js",
+    "test/inf-hazard-zones-on-hazards.test.mjs",
+    "test/hazard-readout-retain.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-accessibility-profile.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-47"
+  ],
+  "tests": [
+    "test/inf-hazard-zones-on-hazards.test.mjs",
+    "test/hazard-readout-retain.test.mjs",
+    "test/vfx-material-aftermath.test.mjs",
+    "test/vfx-accessibility-profile.test.mjs"
+  ],
+  "player": "The danger footprint stays clear through turbulence. A charged storm connects actual conductors, a corrosive coating clings to the hull and heat vents away from it.",
+  "retire": "Remove decorative arcs that imply false links, unbounded status clouds, coincident warning rings and residual particles following a new occupant.",
+  "outcome": "feedback",
+  "priority": 40
+},
+{
+  "id": "FX-48",
+  "title": "Animate inhabited sectors, loaded machinery and the handoff across travel",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use the current sector and installed machinery descriptors. Build stable local pivots, axes, limits and phase offsets when a visible assembly mounts. Animate a piston from its guide, a rotor at its shaft and linked work lights in working order. Load or recoil comes from actual activity. Keep gameplay contact surfaces and hazard envelopes fixed. If a part has no pivot, animate its existing emission mask only.\n2. On bright Foundry decking keep low-value idle mechanisms behind the real strike tell. At stations stagger bay lamps, existing traffic and service exhaust around their actual paths. In asteroid fields let dust stream past slowly turning mineral faces. Open space uses directional solar wind and depth-separated sparse dust. Existing planetary or alien regions vary flow, silhouette and light phase from their region descriptors. Never spawn fake traffic, loot or threats.\n3. Start travel compression from real preparation. Align streaks to the committed travel vector, relax on cancellation and reset previous-sector histories at the coherent destination picture. Resolve the destination silhouette before decorative trails restart. Reduced motion replaces large parallax and streaks with a short edge illumination. Never mask a loading failure or seize input.\n4. Use existing shared material time, stored transforms, visible membership and retained buffers. Sleep hidden assemblies, avoid individual timers and update changed spans only. Keep background motion outside the pilot and warning contrast range.",
+  "deletes": [],
+  "check": "Watch a real machine respond to load, a station approach and an empty field. Prepare, cancel, cross a sector and return. Confirm no history bridge or resurrected lights, unchanged work and danger alignment, quiet idle and no motion jump after resume.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/render/foundryEnvironment.js",
+    "src/render/stationBayTraffic.js",
+    "src/render/vfx/stationNightLights.js",
+    "src/render/infrastructureMotion.js",
+    "src/render/deepFieldPresentation.js",
+    "src/render/sectorVisualTransition.js",
+    "src/render/asteroidMotionPresentation.js",
+    "src/render/vfx/worldCueRecipes.js",
+    "test/sector-visual-transition.test.mjs",
+    "test/foundry-machines-catch-throws.test.mjs",
+    "test/station-berth-lights.test.mjs",
+    "test/ceres-workfleet-motion.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-48"
+  ],
+  "tests": [
+    "test/sector-visual-transition.test.mjs",
+    "test/foundry-machines-catch-throws.test.mjs",
+    "test/station-berth-lights.test.mjs",
+    "test/ceres-workfleet-motion.test.mjs"
+  ],
+  "player": "Foundry machinery, a working berth and open space have different rhythms. Travel builds, carries direction into arrival and leaves no streak pointing back across the sector.",
+  "retire": "Retire world-space ambient loops that run while hidden, unrelated white transition washes and decoration mistaken for docking, attack or pickup receipts.",
+  "outcome": "feedback",
+  "priority": 40
+},
+{
+  "id": "FX-49",
+  "title": "Make enemy preparation, committed paths and boss phase changes unambiguous",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use existing attack state, visible source socket, actual warning duration and authored strike geometry. Separate tracking wind-up from committed lane. During tracking move only when aim actually changes. At commitment lock the declared path or continue following only for a genuinely guided attack. Align width, reach and active end to the real threat.\n2. Mechanically load the relevant joint or aperture, draw inward pressure at the muzzle and travel illumination toward the launch edge. At release hand off to the projectile or damaging surface immediately. Cancel by opening the jaws and withdrawing the path. No false discharge, altered lead time or stale lane after death. Never show hidden targeting information.\n3. For Iron Maw advance intake, shutter and firebox load from the actual phase. Drive existing Kraken articulations from their attack phases without repurposing Maw timing. Mark a real change once with a silhouette change and a short local light sweep. Preserve any active danger above the phase accent and avoid a duplicate HUD celebration.\n4. Use the current threat priority and warning scheduler. Under pressure keep the leading edge, source and timing. Reduced flash holds contrast without flicker. Reduced motion uses discrete readable poses rather than sweeping the display.",
+  "deletes": [],
+  "check": "Trigger a tracking attack, committed strike, interrupted preparation, seeker and boss transition through real AI receipts. Assert shot and warning share origin and timing and that cancellation, replay and offscreen return never invent a second attack.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/render/vfx/doctrineTellVfx.js",
+    "src/render/ironMawFirebox.js",
+    "src/render/ironKrakenMotion.js",
+    "src/render/ironKrakenAttackVfx.js",
+    "src/presentation/combatActionCues.js",
+    "src/presentation/combatChoreography.js",
+    "test/cw-tells-readable-attacks.test.mjs",
+    "test/enemy-job-tells.test.mjs",
+    "test/main-event-maw.test.mjs",
+    "test/seeker-tell-worker-consumer.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-49"
+  ],
+  "tests": [
+    "test/cw-tells-readable-attacks.test.mjs",
+    "test/enemy-job-tells.test.mjs",
+    "test/main-event-maw.test.mjs",
+    "test/seeker-tell-worker-consumer.test.mjs"
+  ],
+  "player": "The pilot sees the loaded part, firing direction and moment the threat commits. A cancelled wind-up visibly relaxes. A boss phase change cannot hide a live attack.",
+  "retire": "Remove lagging all-purpose rings, cosmetic lanes that continue tracking after commitment and repeated phase bursts from polling the same state.",
+  "outcome": "feedback",
+  "priority": 40
+},
+{
+  "id": "FX-50",
+  "title": "Carry the free pointer into the selected mechanism without an aim jump",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Preserve the free pointer’s pixel-stable analytic bezel, escapement and ink underlay. Use the existing aim, lock and hold priority, current screen projections and cursor visibility state. Keep true aim instantaneous. A selection may be elsewhere. Never move the input origin or interpolate its hit test.\n2. Use the last actual pointer samples for a continuous, tapered neon stroke. Within the same bounded effect shear fine illuminated flecks off its leading edge, vary lengths and fade so they read as flowing metal dust. On acquisition assemble the selected target’s existing teeth from that stroke. Advance one short capture wave on the receiver. Use the same line weights, phase, dark keyline and highlight direction on both marks.\n3. On switch, unlock, failed hold, lost life or return from a menu collapse the old decoration and immediately expose the current mark. Avoid duplicate full reticles. Do not draw a target trajectory through a menu or hide a legitimate tool cursor. Clamp decorative travel to about 120 ms, restarting from the present state on rapid changes. Preserve focus for pad, touch and keyboard.\n4. Keep the same pooled shader or retained mark geometry. No DOM trail, per-particle nodes, layout reads or new animation driver. With reduced motion select instantly using the closed mechanism. With reduced flash retain a steady centre and dark edge.",
+  "deletes": [],
+  "check": "Exercise free flight, Tab on a mover, cycle after a kill, every held tool, a blocked attempt, pause, pointer release and pad return. Verify active aim coordinates throughout, one selected life, no path across hidden frames and legibility on bright metal.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 80,
+  "files": [
+    "src/render/freePointer.js",
+    "src/render/selectionSigil.js",
+    "src/render/targetReticle.js",
+    "src/render/verbMarks.js",
+    "src/ui/flightCursor.js",
+    "test/selection-sigil-ink-order.test.mjs",
+    "test/reticle-runs-in-every-hold.test.mjs",
+    "test/target-reticle.test.mjs",
+    "test/flight-cursor-visibility.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-50"
+  ],
+  "tests": [
+    "test/selection-sigil-ink-order.test.mjs",
+    "test/reticle-runs-in-every-hold.test.mjs",
+    "test/target-reticle.test.mjs",
+    "test/flight-cursor-visibility.test.mjs"
+  ],
+  "player": "The same neon instrument moves from free aim to target lock and back. It always tells the truth about the active aim point, even when the selected body is moving.",
+  "retire": "Retire simultaneous competing decorative cursors, equal-size round point trails and any opacity or transition gate that delays aim visibility.",
+  "outcome": "feedback",
+  "priority": 41
+},
+{
+  "id": "FX-51",
+  "title": "Give flight instruments readable travel, warning priority and one reward response",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Read the existing displayed HUD model, projected anchors and accepted results. Commit actual charge, count, range, target, cost and warning text immediately. Animate only the secondary track. A gauge leaves a short trailing difference, a power advances its escapement from real cooldown and an available transition seats the last tooth once. No readiness pulse on a restored already-ready save.\n2. Make shield loss travel away from the struck side when known. Close the repaired section on actual restoration. Narrow the cable gauge and move its load notch toward the true limit. For unavailable or immune show an open notch and the existing reason. Use shape, thickness and direction in addition to colour.\n3. Give attack and actionable warning priority over reward, status and ambient motion. Use existing attention and avoidance logic. One accepted award moves a restrained light toward its instrument, aggregating simultaneous awards without changing their value. Keep authoritative counters still and aligned. Swarm’s banner and results stay with FX-20.\n4. Use the shared UI frame clock, cached geometry and changed transforms, opacity or existing canvas draws. Freeze gameplay tracks with game time. No new polling, forced layout, live text tween, perpetual ready pulse or hidden subscriber. Reduced motion snaps tracks to values, reduced flash removes the sweep peak.",
+  "deletes": [],
+  "check": "Spend, exhaust, refuse and refill a power, load a Line, take a shield hit and an award under a simultaneous warning. Check unchanged text bounds, actual availability on the same frame, one accent per transition, large text, pause, remount and hidden idle.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 85,
+  "files": [
+    "src/ui/hud.js",
+    "src/ui/hudAttention.js",
+    "src/ui/powerRail.js",
+    "src/ui/orrery/flightCluster.js",
+    "src/ui/orrery/hudAdapter.js",
+    "src/ui/orrery/visorInstruments.js",
+    "src/ui/masslineHud.js",
+    "src/ui/fuelReserveWarning.js",
+    "test/hud-power-bar.test.mjs",
+    "test/orrery-hud-adapter.test.mjs",
+    "test/flight-minimap-instrument.test.mjs",
+    "test/camera-hud-clearance.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-51"
+  ],
+  "tests": [
+    "test/hud-power-bar.test.mjs",
+    "test/orrery-hud-adapter.test.mjs",
+    "test/flight-minimap-instrument.test.mjs",
+    "test/camera-hud-clearance.test.mjs"
+  ],
+  "player": "At a glance a pilot can tell whether a power is ready, a cable is close to failure or a shot was absorbed. Rewards never cover an urgent decision.",
+  "retire": "Remove competing readiness pulses and repeated equal-value rewards. Do not reintroduce per-frame HUD rebuilding or independent cooldown countdowns.",
+  "outcome": "feedback",
+  "priority": 41
+},
+{
+  "id": "FX-52",
+  "title": "Animate the authored title and give Swarm and Adventure distinct responsive entrances",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Keep the original artwork, authored lettering, spray smile and attract tape. Register small independent lighting masks to visible lamps, gear faces or gantry edges in the artwork’s own coordinates. Use existing layers and transform origins. If a part is flattened, move a clipped reflection over it instead of rotating a cutout with background baked in. Keep parallax behind the words. No generative restyle or replacement film.\n2. Stagger one short lamp sequence, a mechanical tick and a faint environmental drift on the current title entrance or idle beat. Swarm focus compresses the existing mechanism, seats a tooth and sends light toward the door. Adventure focus traces a route between existing waypoints and settles at the selected entrance. Reuse the single spray gesture. Keep idle intervals quiet. Never run a background video and another hidden title animation.\n3. Pointer, pad, keys and touch share the real focus state. Selection changes the destination immediately. Start the existing preload on the same signal. Finish decoration on the outgoing layer only if still mounted. Do not wait on a transition promise. Refocus or failure resumes the right door. Tear down on exit, hidden page and load. Reduced motion uses two lit poses. Reduced flash avoids an ignition pulse.\n4. Keep the same raster layers and UI timing owner. Cache layout on viewport changes, move only transform and opacity and avoid recurring paint of the full plate.",
+  "deletes": [],
+  "check": "Start each door on first focus with keyboard and pointer, then quick back, failed continue and re-entry. Check actual routes, no dropped first activation, correct artwork registration at both desktop sizes and the existing phone layout, no hidden title work after launch.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 80,
+  "files": [
+    "src/ui/screens/mainMenu.js",
+    "src/ui/orrery/titleDoorsLayouts.js",
+    "src/ui/titleEntry.js",
+    "src/ui/swarmCabinetAttractTape.js",
+    "src/ui/swarmDoorTraits.js",
+    "test/title-plate.test.mjs",
+    "test/title-attract.test.mjs",
+    "test/title-doors-route.test.mjs",
+    "test/title-phone-first-frame.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-52"
+  ],
+  "tests": [
+    "test/title-plate.test.mjs",
+    "test/title-attract.test.mjs",
+    "test/title-doors-route.test.mjs",
+    "test/title-phone-first-frame.test.mjs"
+  ],
+  "player": "The original title feels like working machinery. Swarm loads like a spring and Adventure sends a path through the plate. Both doors respond on the first input.",
+  "retire": "Remove redundant hover timers and repeated decorative entrances. Keep the actual title, route handlers, attract asset loader and first usable frame.",
+  "outcome": "feedback",
+  "priority": 42
+},
+{
+  "id": "FX-53",
+  "title": "Give menus, inventory, station work, upgrades and results a distinct mechanical response",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Use the existing deckplate transition and screen manager. Keep a common fixed frame, heading and controls. Begin with 100-160 ms of local mechanical travel on entry, 60-100 ms for selection and a shorter retract on exit. These are visual envelopes only. Publish state, focus and enabled controls immediately. No full-screen snapshot for a frequently changing row. Use local transforms and opacity with a direct swap when unsupported.\n2. For inventory or Rig seat the selected part at the actual socket, show an open catch on a refused fit and close the clamp only on confirmed equipment. At market or station move one receipt stroke between the source row and changed quantity. In industry advance existing milestones from real job state. Upgrade selection indexes a mechanical tab and confirmation locks the chosen item once. Keep prices and text stationary.\n3. Pause settles a quiet plate without continuing world motion. On death carry the actual cause into the existing result surface. Show the final values immediately, then one short stencil or spray accent on earned rewards. On Play Again, departure, dismiss or title return stop previous accents, restore the real caller and preserve focus order. Skip all travel under reduced motion. Replace brightness spikes with a steady inset for reduced flash.\n4. Use unique transition names only among rendered elements. On interruption finish the existing state change exactly once and discard stale visual callbacks. Stop hidden animation and release snapshots and subscriptions. Never delay load, save, retry or unpause.",
+  "deletes": [],
+  "check": "Exercise a rapid selection, rejected then accepted fit or purchase, station return, actual Swarm refit and results, immediate restart and interrupted dismissal. Verify one transaction, stable text and hit boxes, focus return and no stale transition on reopening.",
+  "dependsOn": [],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Use the VFX and animation section of plans/first-hour/foundation/FOUNDATION.md. Reuse the committed picture, existing admission, readiness and teardown. Keep simulation, saves, controls, packet IDs and the lab unchanged. No new per-frame scan, pass, clock or unmeasured spend.",
+    "Test the live producer through its consumer. The director watches start, sustain, interruption and finish at normal zoom on bright and dark grounds. Check Low, reduced motion and reduced flash independently. Preserve the contact, direction and decision by shape. Report what was unseen."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 90,
+  "files": [
+    "src/ui/deckplate/transition.js",
+    "src/ui/screens/rig.js",
+    "src/ui/screens/pause.js",
+    "src/ui/screens/resultsSheet.js",
+    "src/ui/station/stationApp.js",
+    "src/ui/orrery/rigLayouts.js",
+    "src/ui/orrery/marketLayouts.js",
+    "src/ui/orrery/station-industryLayouts.js",
+    "src/ui/orrery/crucible-refitLayouts.js",
+    "src/ui/orrery/crucibleResultsLayouts.js",
+    "test/crucible-refit-focus.test.mjs",
+    "test/crucible-refit-compact-consequences.test.mjs",
+    "test/crucible-results.test.mjs",
+    "test/deckplate-css-templates.test.mjs"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-53"
+  ],
+  "tests": [
+    "test/crucible-refit-focus.test.mjs",
+    "test/crucible-refit-compact-consequences.test.mjs",
+    "test/crucible-results.test.mjs",
+    "test/deckplate-css-templates.test.mjs"
+  ],
+  "player": "A panel settles into a stable frame. Selecting, confirming, refusing and leaving feel different. Input, price, quantity and resulting equipment are correct even if the pilot acts twice quickly.",
+  "retire": "Remove duplicate confirmation flashes, timers that assume success, recurring layout reads and outgoing overlays that capture input after navigation.",
+  "outcome": "feedback",
+  "priority": 42
+},
+{
+  "id": "FX-54",
+  "title": "Finish the existing VFX systems guide with four worked production recipes",
+  "wave": 9,
+  "phase": "effects",
+  "design": "1. Rewrite the existing guide in place using the landed runtime names and code paths. Start with how to add a power. Select a physical family and variant in vfxProfiles, trace a real producer through the accepted record and bridge, bind a specialised primitive, register admission and loading, handle cancellation and prove a visible result. Include the actual numeric weapon identity invariant and the exact boundary between simulation, presentation and rendering.\n2. Give all fifteen families their motion, material, light, silhouette, aftermath and common misuse. Explain contact and ownership keys, input units, local versus world coordinates, material fallbacks, empty fields, competing loads, time and origin changes, culling, context loss, recovery and resource retirement. Cover hull, engine, machinery and UI animation clocks. Show one table of current shared carriers and their live callers. Remove references to deleted owners.\n3. Work through Pull with two opposing contributors and no target, a glancing kinetic hit versus absorption, a fuel rupture versus inert fracture and a repair or accepted cargo transfer versus interruption. For each show the real event fields, the recipe and primitive, sequence and termination, tier and accessibility alternatives and focused test paths. Use actual code excerpts or links, no imaginary API.\n4. State the existing light counts, projected coverage policy, cooked texture convention, readiness and per-stage budget. Include the ordinary routes, what to inspect in motion, which checks belong to builders and the director and the rule for extra spend. Identify unfinished paths honestly. Keep the existing lab and workflow unchanged.",
+  "deletes": [],
+  "check": "Follow the four examples in current production code and resolve their file and test links. Check that an actual new variant could reuse the documented recipe without editing simulation for appearance. The director uses the batch session for the integrated verdict. Documentation alone never certifies the release.",
+  "dependsOn": [
+    "FX-27",
+    "FX-28",
+    "FX-30",
+    "FX-37",
+    "FX-41",
+    "FX-46",
+    "FX-24"
+  ],
+  "parallelSafe": true,
+  "firmness": "direct",
+  "sources": [
+    "plans/first-hour/foundation/FOUNDATION.md#vfx-and-animation",
+    "plans/first-hour/PERFORMANCE-PLAN.md"
+  ],
+  "movesReplays": false,
+  "leadNotes": [
+    "Document landed behavior only. Keep the VFX lab untouched. Do not change runtime code for this row."
+  ],
+  "plannedWave": 12,
+  "domain": "FX",
+  "lane": "fx",
+  "seat": "astra-high",
+  "budgetMin": 70,
+  "files": [
+    "docs/visual-assets/VFX_SYSTEMS.md"
+  ],
+  "serialOn": [],
+  "tagAliases": [
+    "FND:FX-54"
+  ],
+  "tests": [],
+  "player": "A developer can follow a real power, shot, fuel breakup or service from authoritative input to the final disappearing pixel and extend it in the same system.",
+  "retire": "Replace obsolete ownership diagrams, fake sample APIs and stale package references in this guide only. No new guide, tool, editor, lab change or duplicate job list.",
+  "outcome": "feedback",
+  "priority": 46
 },
 {
   "id": "STRUCT-33",
@@ -45145,9 +46652,9 @@
   "scope": "foundation",
   "priority": 13,
   "player": "My shots travel where I aim. Tab cycles real enemies and never follows a reused id. Steering stays independent of the pointer.",
-  "design": "Use the displayed camera and hull identities at press time through target selection, weapon fire and swept collision. Pin lock identity through incoming replies, release it on death, and show confirmation from accepted impacts only. Keep projectile speed, lead, cover, range and the authored turn limits. Exercise both modes with passive UI under the pointer and a moving target beside an occluder.",
+  "design": "Use the displayed camera and hull identities at press time through target selection, weapon fire and swept collision. Pin lock identity through incoming replies, release it on death, and show confirmation from accepted impacts only. Keep projectile speed, lead, cover, range and the authored turn limits. Exercise both modes with passive UI under the pointer and a moving target beside an occluder.\n\nPublish the existing accepted target and aim positions to the current mark owners. The animation must not request a target, steer aim or change hit geometry. Distinguish passive overlays from real interactive controls.",
   "retire": "Retire alternative screen-space picks and render-only hits. Preserve the single authoritative damage and reward order.",
-  "check": "At changing zoom check quick press, held fire, obstruction, target death and replacement. Compare actual contact, damage, target bracket and feedback. Keep Tab away from text entry and modals.",
+  "check": "At changing zoom check quick press, held fire, obstruction, target death and replacement. Compare actual contact, damage, target bracket and feedback. Keep Tab away from text entry and modals. Cycle targets across a death while holding an action. Aim, selected life and actual shot agree before any settling animation.",
   "files": [
     "src/combat/targetSelect.js",
     "src/combat/aimPoint.js",
@@ -45250,9 +46757,9 @@
   "scope": "foundation",
   "priority": 17,
   "player": "The pack attacks as a group, every valid boss hit matters, choices affect the next fight, and Play Again starts clean.",
-  "design": "Use the actual Foundry course and round owners. Check attacker activation, prop collisions, enemy arrivals, card application and boss phases across rounds 1 through 6. The current first boss arrives in round 5. Include Corsair Wing damage transfer on its actual encounter. Resolve death, retire, win, reward and new-run ownership once. Keep changing pressure and the authored time dilation. Confirm screen, audio, card and input state agree on return.",
+  "design": "Use the actual Foundry course and round owners. Check attacker activation, prop collisions, enemy arrivals, card application and boss phases across rounds 1 through 6. The current first boss arrives in round 5. Include Corsair Wing damage transfer on its actual encounter. Resolve death, retire, win, reward and new-run ownership once. Keep changing pressure and the authored time dilation. Confirm screen, audio, card and input state agree on return.\n\nPass real wind-up, commitment, cancellation, phase and ending facts through the existing presentation path. A repeated phase sample is not a second transition. Keep the first upgrade, actual reward amount and accepted next-round state available without delaying play for the celebration.",
   "retire": "Remove duplicate progression and stale fight-state writers. Keep authored phases and density. No debug skips, artificial health caps or empty waves.",
-  "check": "Drive ordinary damage through the active boss and settle one payout. Confirm retirement, loss, title return and fresh replay have new ids, no carryovers except intended progression, and no leftover audio or warnings.",
+  "check": "Drive ordinary damage through the active boss and settle one payout. Confirm retirement, loss, title return and fresh replay have new ids, no carryovers except intended progression, and no leftover audio or warnings. Observe one actual boss change and a rapid restart. Old attack guides and payout effects never survive into the new fight.",
   "files": [
     "src/systems/survivalWavePlanner.js",
     "src/systems/survivalRun.js",
@@ -45366,9 +46873,9 @@
   "scope": "foundation",
   "priority": 23,
   "player": "I can tell which game I am starting, what is fitted and how to return. Pause, focus changes and retry never strand my controls.",
-  "design": "Use existing title, loadout, pause, chart and end-of-run presenters. Give one surface focus at a time. Show equipped state and actual cost from the committed loadout. Restore the correct caller, clear stale announcements and require a new press across activation boundaries. Keep the loading film, existing controls, high contrast, reduced motion and accessible names. Align visual emphasis and controller focus on primary and destructive actions.",
+  "design": "Use existing title, loadout, pause, chart and end-of-run presenters. Give one surface focus at a time. Show equipped state and actual cost from the committed loadout. Restore the correct caller, clear stale announcements and require a new press across activation boundaries. Keep the loading film, existing controls, high contrast, reduced motion and accessible names. Align visual emphasis and controller focus on primary and destructive actions.\n\nKeep navigation and acceptance synchronous. Supply the active surface, accepted outcome and return focus to the existing deckplate and title presenters. A failed purchase cannot play a fitted or paid animation. Cancel an outgoing visual without replaying its transaction. FX-52 and FX-53 own the detailed motion.",
   "retire": "Remove overlapping focus traps, stale hints, contradictory shortcut labels and duplicate close handling. Never reset progress as a navigation fallback.",
-  "check": "Use actual keyboard, pointer, pad and touch handlers through title, free and paid fitting, pause, map, station, loss and return. Check that a held key cannot accept the next surface.",
+  "check": "Use actual keyboard, pointer, pad and touch handlers through title, free and paid fitting, pause, map, station, loss and return. Check that a held key cannot accept the next surface. Check immediate navigation or reversal during a transition, first-input launch and refused then accepted changes. No invisible layer intercepts the next action.",
   "files": [
     "src/ui/screens/mainMenu.js",
     "src/ui/screens/rig.js",
