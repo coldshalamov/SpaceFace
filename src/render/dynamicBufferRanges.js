@@ -9,10 +9,19 @@ function integer(value) {
   return Number.isInteger(value) ? value : -1;
 }
 
-function removeRangeByIdentity(attribute, record) {
-  const ranges = attribute.updateRanges;
-  const index = ranges.indexOf(record);
-  if (index >= 0) ranges.splice(index, 1);
+function clearSnapshot(binding) {
+  const snapshot = binding.snapshot;
+  const ranges = snapshot.attribute.updateRanges;
+  // bufferSubData clears the list before acknowledgement. Initial bufferData
+  // and interrupted draws can leave it intact. Never remove foreign records.
+  for (let i = snapshot.rangeCount - 1; i >= 0 && ranges.length; i--) {
+    const index = ranges.indexOf(snapshot.records[i]);
+    if (index >= 0) ranges.splice(index, 1);
+  }
+  snapshot.active = false;
+  snapshot.attribute = null;
+  snapshot.rangeCount = 0;
+  binding.owner.coordinator?.publishedBindings.delete(binding);
 }
 
 function insertInOrder(list, value) {
@@ -59,7 +68,7 @@ function compareOwnerOrder(left, right) {
 function refreshBindingWork(binding, knownIndex) {
   const owner = binding.owner;
   if (owner.invalid || owner.disposed) return;
-  const pending = binding.forceFull || binding.pending.end > binding.pending.start;
+  const pending = binding.forceFull || binding.pending.start < binding.activeComponents;
   if (pending === binding.hasWork) return;
   binding.hasWork = pending;
   const bindings = owner.workBindings;
@@ -72,24 +81,12 @@ function refreshBindingWork(binding, knownIndex) {
   }
 }
 
-function resetBindingPending(binding) {
-  binding.pending.start = binding.pending.capacity;
-  binding.pending.end = 0;
-  binding.pending.logicalComponents = 0;
-}
-
 function detachOwnerUploadCallbacks(owner) {
   if (!owner || !Array.isArray(owner.bindings)) return;
   for (let index = 0; index < owner.bindings.length; index++) {
     const binding = owner.bindings[index];
     const attribute = binding.attribute;
-    if (binding.snapshot.active) {
-      if (attribute) removeRangeByIdentity(attribute, binding.snapshot.record);
-      binding.snapshot.active = false;
-      binding.snapshot.attribute = null;
-      binding.snapshot.record = null;
-      owner.coordinator?.publishedBindings.delete(binding);
-    }
+    if (binding.snapshot.active) clearSnapshot(binding);
     if (attribute && attribute.onUploadCallback === binding.callback) {
       delete attribute.onUploadCallback;
     }
@@ -147,7 +144,10 @@ function requireDefaultUploadCallback(attribute, ownerId, name) {
 function installUploadCallback(binding) {
   const { attribute } = binding;
   binding.callback = function acknowledgeDynamicBufferUpload() {
-    acknowledgeUpload(binding, this);
+    // A withheld version or replaced backing can no longer acknowledge its successor.
+    if (binding.callback === acknowledgeDynamicBufferUpload && !binding.owner.disposed) {
+      acknowledgeUpload(binding, this);
+    }
   };
   attribute.onUploadCallback = binding.callback;
 }
@@ -158,7 +158,7 @@ function acceptSnapshotlessDriverUpload(binding, kind) {
   if (kind === 'restore') {
     binding.forceFull = false;
     binding.forceReason = null;
-    resetBindingPending(binding);
+    resetDynamicComponentSpan(binding.pending);
     refreshBindingWork(binding);
   }
   binding.publishedGeneration = Math.max(binding.publishedGeneration, 1);
@@ -242,18 +242,12 @@ function acknowledgeUpload(binding, callbackAttribute) {
       return;
     }
 
-    // Ordinary bufferSubData clears the public list before this callback. Initial bufferData does not,
-    // so remove only the exact record this owner appended and never erase foreign metadata.
-    removeRangeByIdentity(binding.attribute, snapshot.record);
+    clearSnapshot(binding);
     if (binding.attribute.updateRanges.length !== 0) {
       markOwnerInvalid(owner, `${owner.id}:${binding.name} retained foreign update ranges`, 'callbackViolations');
       return;
     }
 
-    snapshot.active = false;
-    snapshot.attribute = null;
-    snapshot.record = null;
-    owner.coordinator.publishedBindings.delete(binding);
     binding.contextRestoreUploadPending = false;
     binding.acknowledgedGeneration = snapshot.generation;
     owner.diagnostics.acknowledgedGeneration = Math.max(
@@ -269,18 +263,26 @@ function acknowledgeUpload(binding, callbackAttribute) {
 
 function supersedeBinding(binding, reason) {
   const snapshot = binding.snapshot;
+  const retryPartial = reason === 'interrupted-render' && snapshot.active && !snapshot.full;
   if (snapshot.active) {
-    removeRangeByIdentity(binding.attribute, snapshot.record);
-    snapshot.active = false;
-    snapshot.attribute = null;
-    snapshot.record = null;
-    binding.owner.coordinator.publishedBindings.delete(binding);
+    if (retryPartial) {
+      // Three never accepted this version. Return its exact coverage to the
+      // producer queue alongside newer writes, without counting edits twice.
+      for (let i = 0; i < snapshot.rangeCount; i++) {
+        const { start, count } = snapshot.records[i];
+        binding.pending.add(start, start + count);
+      }
+    }
+    clearSnapshot(binding);
+    if (binding.attribute.onUploadCallback === binding.callback) installUploadCallback(binding);
     binding.supersededGeneration = snapshot.generation;
     binding.owner.diagnostics.supersededGenerations++;
     binding.owner.coordinator.diagnostics.supersededUploads++;
   }
-  binding.forceFull = true;
-  binding.forceReason = reason;
+  if (!retryPartial) {
+    binding.forceFull = true;
+    binding.forceReason = reason;
+  }
   refreshBindingWork(binding);
 }
 
@@ -308,45 +310,66 @@ function validateBindingForPublication(binding) {
   return true;
 }
 
+// Move the visible prefix into stable native records before exposing any of
+// them to Three. A mark made during publication belongs to the next version.
+function captureRanges(binding, forceFull) {
+  const { pending, snapshot } = binding;
+  if (forceFull) {
+    const record = snapshot.records[0];
+    record.start = 0;
+    record.count = binding.attribute.array.length;
+    snapshot.rangeCount = 1;
+    pending.ranges.length = 0;
+    return record.count;
+  }
+  const limit = binding.activeComponents;
+  let count = 0, retained = 0;
+  for (let i = 0; i < pending.ranges.length; i++) {
+    const { start, count: length } = pending.ranges[i];
+    const end = start + length;
+    if (start < limit) {
+      const index = snapshot.rangeCount++;
+      let record = snapshot.records[index];
+      if (!record) {
+        record = snapshot.records[index] = { start: 0, count: 0 };
+        binding.owner.coordinator.diagnostics.updateRangeAllocations++;
+      }
+      record.start = start;
+      record.count = Math.min(limit, end) - start;
+      count += record.count;
+    }
+    if (end > limit) {
+      const from = Math.max(start, limit);
+      pending.write(retained++, from, end - from);
+    }
+  }
+  pending.ranges.length = retained;
+  return count;
+}
+
 function publishBinding(binding, index, epoch, forceFull, probeForced = false) {
   if (validateBindingForPublication(binding) !== true || binding.owner.invalid) return false;
-  const attribute = binding.attribute;
-  const start = forceFull ? 0 : binding.pending.start;
-  const count = forceFull
-    ? attribute.array.length
-    : binding.pending.end - binding.pending.start;
+  const { attribute, snapshot, pending } = binding;
+  if (!attribute.array.length) return false;
+  const reusable = binding.publishedGeneration ? snapshot.records.length : 0;
+  const count = captureRanges(binding, forceFull);
   if (count <= 0) return false;
-
-  // Three r184 reads `updateRanges` in place and clears the array before the upload callback.
-  // Keep one owner-held record per attribute so a steady partial upload does not allocate here.
-  const record = binding.rangeRecord;
-  record.start = start;
-  record.count = count;
-  attribute.updateRanges.push(record);
-  const snapshot = binding.snapshot;
+  const rangeCount = snapshot.rangeCount;
+  const logicalComponents = Math.min(count, pending.logicalComponents);
+  pending.logicalComponents = pending.ranges.length ? pending.logicalComponents - logicalComponents : 0;
   const generation = binding.publishedGeneration + 1;
   snapshot.active = true;
   snapshot.attribute = attribute;
-  snapshot.record = record;
-  snapshot.start = start;
-  snapshot.count = count;
+  snapshot.full = forceFull;
   snapshot.generation = generation;
   snapshot.epoch = epoch;
   snapshot.version = attribute.version + 1;
   binding.owner.coordinator.publishedBindings.add(binding);
 
-  try {
-    attribute.needsUpdate = true;
-  } catch (error) {
-    removeRangeByIdentity(attribute, record);
-    snapshot.active = false;
-    snapshot.attribute = null;
-    snapshot.record = null;
-    binding.owner.coordinator.publishedBindings.delete(binding);
-    throw error;
-  }
+  for (let i = 0; i < rangeCount; i++) attribute.updateRanges.push(snapshot.records[i]);
+  attribute.needsUpdate = true;
   if (attribute.version !== snapshot.version) {
-    markOwnerInvalid(binding.owner, `${binding.owner.id}:${binding.name} did not advance one upload version`, 'callbackViolations');
+    return markOwnerInvalid(binding.owner, `${binding.owner.id}:${binding.name} did not advance one upload version`, 'callbackViolations');
   }
 
   binding.knownVersion = attribute.version;
@@ -355,21 +378,18 @@ function publishBinding(binding, index, epoch, forceFull, probeForced = false) {
   binding.forceFull = false;
   binding.forceReason = null;
 
-  const logicalComponents = Math.min(count, binding.pending.logicalComponents);
   const bytesPerComponent = attribute.array.BYTES_PER_ELEMENT;
   const diagnostics = binding.owner.diagnostics;
   diagnostics.logicalBytesChanged += logicalComponents * bytesPerComponent;
   diagnostics.requestedUploadBytes += count * bytesPerComponent;
-  diagnostics.uploadRangeCount++;
+  diagnostics.uploadRangeCount += rangeCount;
   diagnostics.publishedGeneration = Math.max(diagnostics.publishedGeneration, generation);
   if (forceFull) diagnostics.forceFullUploads++;
   else diagnostics.partialUploads++;
   if (probeForced) diagnostics.probeFullUploads++;
   const coordinatorDiagnostics = binding.owner.coordinator.diagnostics;
-  coordinatorDiagnostics.updateRangePublications++;
-  if (binding.rangeRecordUses > 0) coordinatorDiagnostics.updateRangeRecordReuses++;
-  binding.rangeRecordUses++;
-  resetBindingPending(binding);
+  coordinatorDiagnostics.updateRangePublications += rangeCount;
+  coordinatorDiagnostics.updateRangeRecordReuses += Math.min(rangeCount, reusable);
   // A user-supplied attribute hook can enqueue work during publication and move this slot.
   refreshBindingWork(binding, index);
   return true;
@@ -432,7 +452,7 @@ function publishOwner(owner, scene, camera, epoch) {
       const binding = bindings[index];
       if (binding.forceFull && (eligibility >= 2 || binding.forceReason !== 'interrupted-render')) {
         published = publishBinding(binding, index, epoch, true) || published;
-      } else if (eligibility >= 2 && binding.pending.end > binding.pending.start) {
+      } else if (eligibility >= 2 && binding.pending.start < binding.activeComponents) {
         published = publishBinding(binding, index, epoch, probeForceFull, probeForceFull) || published;
       }
       // A completed publication may remove this binding from the workset.
@@ -485,14 +505,85 @@ function supersedeIncompleteEpoch(coordinator, epoch, reason) {
   }
 }
 
-// Direct draws own one publisher per backing store. The shadow records the last
-// submitted values, including writes still owed by an offscreen or refused draw.
-// Three empties updateRanges on upload. Keep those records live until then.
-// Batch textures also travel through inline uniforms, so every changed publish
-// advances the version even when a texture upload is still outstanding.
 const MAX_UPLOAD_SPANS = 8;
 const MERGE_GAP = 64; // components: bridge small gaps instead of issuing another GL command
 
+// Sorted, disjoint component intervals. Direct publishers use Three's list;
+// registered producers keep the same intervals private until the scene hook.
+class UploadRanges {
+  constructor(ranges = []) {
+    this.ranges = ranges;
+    this.pool = [];
+  }
+
+  get start() {
+    return this.ranges.length ? this.ranges[0].start : this.capacity;
+  }
+
+  get end() {
+    const last = this.ranges[this.ranges.length - 1];
+    return last ? last.start + last.count : 0;
+  }
+
+  // Records stay at their pool index even when intervals move or Three clears the list.
+  write(index, start, count) {
+    const record = this.pool[index] ??= { start: 0, count: 0 };
+    record.start = start;
+    record.count = count;
+    this.ranges[index] = record;
+  }
+
+  add(start, end, width = Infinity) {
+    const ranges = this.ranges;
+    let left = start - MERGE_GAP, right = end + MERGE_GAP;
+    if (width !== Infinity) {
+      // Texture uploads must stay within a single RGBA row, even at a seam.
+      const row = Math.floor(start / width) * width;
+      start -= start % 4;
+      end = Math.ceil(end / 4) * 4;
+      left = Math.max(row + 1, start - MERGE_GAP);
+      right = Math.min(row + width - 1, end + MERGE_GAP);
+    }
+    let first = 0;
+    while (first < ranges.length && ranges[first].start + ranges[first].count < left) first++;
+    let after = first;
+    while (after < ranges.length && ranges[after].start <= right) after++;
+
+    if (first !== after) {
+      start = Math.min(start, ranges[first].start);
+      end = Math.max(end, ranges[after - 1].start + ranges[after - 1].count);
+      if (after > first + 1) {
+        for (let i = after; i < ranges.length; i++) {
+          this.write(first + 1 + i - after, ranges[i].start, ranges[i].count);
+        }
+        ranges.length -= after - first - 1;
+      }
+    } else if (ranges.length === MAX_UPLOAD_SPANS) {
+      // Too many texture rows require the complete image. Attribute overflow
+      // needs only the occupied interval, never the unused tail.
+      if (width !== Infinity) {
+        ranges.length = 0;
+        return false;
+      }
+      const last = ranges[ranges.length - 1];
+      start = Math.min(start, ranges[0].start);
+      end = Math.max(end, last.start + last.count);
+      first = 0;
+      ranges.length = 1;
+    } else {
+      for (let i = ranges.length; i > first; i--) {
+        this.write(i, ranges[i - 1].start, ranges[i - 1].count);
+      }
+    }
+    this.write(first, start, end - start);
+    return true;
+  }
+}
+
+// Direct draws own one publisher per backing store. The shadow records the last
+// submitted values, including writes still owed by an offscreen or refused draw.
+// Batch textures also travel through inline uniforms, so every changed publish
+// advances the version even when a texture upload is still outstanding.
 export function createBufferPublisher(buffer, textureItemSize = 4) {
   const texture = buffer.isDataTexture === true;
   const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
@@ -502,7 +593,7 @@ export function createBufferPublisher(buffer, textureItemSize = 4) {
   let initialized = false;
   let full = false;
   const ranges = buffer.updateRanges;
-  const pool = [];
+  const spans = new UploadRanges(ranges);
   const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
   function uploaded(source) {
     // bufferData / fresh texture storage always takes the entire backing store.
@@ -520,45 +611,7 @@ export function createBufferPublisher(buffer, textureItemSize = 4) {
   else buffer.onUpload(uploaded);
 
   function queue(start, end) {
-    if (full) return;
-    // DataTexture ranges live on one RGBA row. Attribute ranges are in
-    // components, so adjacent matrices and colours can share the same call.
-    const row = texture ? Math.floor(start / width) : 0;
-    if (texture) {
-      start -= start % 4;
-      end = Math.ceil(end / 4) * 4;
-    }
-    for (let i = ranges.length - 1; i >= 0; i--) {
-      const old = ranges[i];
-      if (texture && Math.floor(old.start / width) !== row) continue;
-      if (old.start > end + MERGE_GAP || old.start + old.count + MERGE_GAP < start) continue;
-      start = Math.min(start, old.start);
-      end = Math.max(end, old.start + old.count);
-      // Keep the free record outside the live prefix, without allocating.
-      const last = ranges.length - 1;
-      ranges[i] = ranges[last];
-      pool[i] = ranges[i];
-      pool[last] = old;
-      ranges.length = last;
-    }
-    if (ranges.length === MAX_UPLOAD_SPANS) {
-      // WebGL texture subranges cannot cross a row. Attributes can collapse
-      // to the occupied interval without uploading unused tail capacity.
-      if (texture) {
-        ranges.length = 0;
-        full = true;
-        return;
-      }
-      for (const pending of ranges) {
-        start = Math.min(start, pending.start);
-        end = Math.max(end, pending.start + pending.count);
-      }
-      ranges.length = 0;
-    }
-    const range = pool[ranges.length] ??= { start: 0, count: 0 };
-    range.start = start;
-    range.count = end - start;
-    ranges.push(range);
+    if (!full) full = !spans.add(start, end, width);
   }
 
   return function publish(first, count) {
@@ -608,12 +661,14 @@ export function createBufferPublisher(buffer, textureItemSize = 4) {
 
 export function createDynamicComponentSpan(componentCapacity) {
   const capacity = Math.max(0, Math.floor(Number(componentCapacity) || 0));
-  return { capacity, start: capacity, end: 0, logicalComponents: 0 };
+  const span = new UploadRanges();
+  span.capacity = capacity;
+  span.logicalComponents = 0;
+  return span;
 }
 
 export function resetDynamicComponentSpan(span) {
-  span.start = span.capacity;
-  span.end = 0;
+  span.ranges.length = 0;
   span.logicalComponents = 0;
   return span;
 }
@@ -623,9 +678,7 @@ export function markDynamicComponentRange(span, start, count) {
     throw new RangeError(`dirty component range ${start}+${count} exceeds capacity ${span.capacity}`);
   }
   if (count === 0) return span;
-  if (start < span.start) span.start = start;
-  const end = start + count;
-  if (end > span.end) span.end = end;
+  span.add(start, start + count);
   span.logicalComponents = Math.min(span.capacity, span.logicalComponents + count);
   return span;
 }
@@ -875,8 +928,7 @@ export function registerDynamicBufferOwner(scene, spec) {
       attribute,
       itemSize,
       itemCapacity,
-      rangeRecord: { start: 0, count: 0 },
-      rangeRecordUses: 0,
+      activeComponents: itemCapacity * itemSize,
       pending: createDynamicComponentSpan(attribute.array.length),
       touchedSinceCommit: false,
       hasWork: false,
@@ -891,9 +943,9 @@ export function registerDynamicBufferOwner(scene, spec) {
       snapshot: {
         active: false,
         attribute: null,
-        record: null,
-        start: 0,
-        count: 0,
+        records: [{ start: 0, count: 0 }],
+        rangeCount: 0,
+        full: false,
         version: 0,
         generation: 0,
         epoch: 0,
@@ -902,8 +954,6 @@ export function registerDynamicBufferOwner(scene, spec) {
     plannedAttributes.add(attribute);
     plannedBindings.push(binding);
     owner.capacity = Math.min(owner.capacity, itemCapacity);
-    const view = attribute.array;
-    coordinator.trackedViewCounts.set(view, (coordinator.trackedViewCounts.get(view) || 0) + 1);
   }
 
   for (let index = 0; index < plannedBindings.length; index++) {
@@ -912,7 +962,7 @@ export function registerDynamicBufferOwner(scene, spec) {
     owner.bindings.push(binding);
     refreshBindingWork(binding);
     const { attribute } = binding;
-    coordinator.attributeOwners.set(attribute, owner);
+    trackAttribute(coordinator, attribute, owner);
   }
 
   coordinator.diagnostics.updateRangeAllocations += owner.bindings.length;
@@ -920,6 +970,22 @@ export function registerDynamicBufferOwner(scene, spec) {
   coordinator.owners.push(owner);
   diagnosticsAddOwner(coordinator, owner);
   return owner;
+}
+
+function trackAttribute(coordinator, attribute, owner) {
+  coordinator.attributeOwners.set(attribute, owner);
+  const views = coordinator.trackedViewCounts;
+  views.set(attribute.array, (views.get(attribute.array) || 0) + 1);
+}
+
+function untrackAttribute(coordinator, binding) {
+  const { attribute, callback } = binding;
+  coordinator.attributeOwners.delete(attribute);
+  if (attribute.onUploadCallback === callback) delete attribute.onUploadCallback;
+  const views = coordinator.trackedViewCounts;
+  const remaining = views.get(attribute.array) - 1;
+  if (remaining > 0) views.set(attribute.array, remaining);
+  else views.delete(attribute.array);
 }
 
 function diagnosticsAddOwner(coordinator, owner) {
@@ -951,14 +1017,7 @@ export function unregisterDynamicBufferOwner(owner) {
   for (let index = 0; index < owner.bindings.length; index++) {
     const binding = owner.bindings[index];
     if (binding.snapshot.active) supersedeBinding(binding, 'unregister');
-    coordinator.attributeOwners.delete(binding.attribute);
-    if (binding.attribute.onUploadCallback === binding.callback) delete binding.attribute.onUploadCallback;
-    const view = binding.attribute && binding.attribute.array;
-    if (view) {
-      const remaining = (coordinator.trackedViewCounts.get(view) || 0) - 1;
-      if (remaining > 0) coordinator.trackedViewCounts.set(view, remaining);
-      else coordinator.trackedViewCounts.delete(view);
-    }
+    untrackAttribute(coordinator, binding);
   }
   removeWorkOwner(owner);
   owner.workBindings.length = 0;
@@ -1069,17 +1128,10 @@ export function commitDynamicBufferOwner(owner, activeCount) {
 
   for (let index = 0; index < owner.bindings.length; index++) {
     const binding = owner.bindings[index];
-    const componentLimit = Math.min(binding.pending.capacity, activeCount * binding.itemSize);
-    if (binding.pending.start >= componentLimit) {
-      resetBindingPending(binding);
-      if (binding.hasWork && !binding.forceFull) refreshBindingWork(binding);
-    } else if (binding.pending.end > componentLimit) {
-      binding.pending.end = componentLimit;
-      binding.pending.logicalComponents = Math.min(
-        binding.pending.logicalComponents,
-        binding.pending.end - binding.pending.start,
-      );
-    }
+    // Keep undrawn tail edits private. Regrowth can reveal them even when
+    // the producer sees identical CPU values and makes no further writes.
+    binding.activeComponents = activeCount * binding.itemSize;
+    refreshBindingWork(binding);
     if (binding.touchedSinceCommit) {
       binding.touchedSinceCommit = false;
       owner.diagnostics.pendingGeneration = owner.logicalGeneration;
@@ -1105,21 +1157,18 @@ export function replaceDynamicBufferAttribute(owner, bindingIndex, attribute, re
   }
 
   if (binding.snapshot.active) supersedeBinding(binding, reason);
-  coordinator.attributeOwners.delete(binding.attribute);
-  if (binding.attribute.onUploadCallback === binding.callback) delete binding.attribute.onUploadCallback;
+  untrackAttribute(coordinator, binding);
   binding.attribute = attribute;
   binding.itemSize = bufferItemSize(attribute);
   binding.itemCapacity = Math.floor(attribute.array.length / binding.itemSize);
+  binding.activeComponents = binding.itemCapacity * binding.itemSize;
   binding.pending = createDynamicComponentSpan(attribute.array.length);
   binding.touchedSinceCommit = false;
   binding.knownVersion = attribute.version;
   binding.forceFull = true;
   binding.forceReason = reason;
-  binding.snapshot.active = false;
-  binding.snapshot.attribute = null;
-  binding.snapshot.record = null;
   installUploadCallback(binding);
-  coordinator.attributeOwners.set(attribute, owner);
+  trackAttribute(coordinator, attribute, owner);
 
   let capacity = Infinity;
   for (let index = 0; index < owner.bindings.length; index++) {

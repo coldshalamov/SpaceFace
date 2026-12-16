@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { WebGLAttributes } from 'three/src/renderers/webgl/WebGLAttributes.js';
 
 import {
   assertDynamicBufferOwnerWritable,
@@ -114,12 +115,13 @@ function makeInterleavedOwnerFixture(capacity = 4) {
   };
 }
 
-test('component spans retain one bounded union in component indexes', () => {
+test('component spans bridge nearby writes while retaining their logical size', () => {
   const span = createDynamicComponentSpan(32);
   markDynamicComponentRange(span, 12, 4);
   markDynamicComponentRange(span, 3, 6);
   markDynamicComponentRange(span, 20, 3);
-  assert.deepEqual(span, { capacity: 32, start: 3, end: 23, logicalComponents: 13 });
+  assert.deepEqual(span.ranges, [{ start: 3, count: 20 }]);
+  assert.deepEqual([span.capacity, span.start, span.end, span.logicalComponents], [32, 3, 23, 13]);
   assert.throws(() => markDynamicComponentRange(span, 31, 2), /exceeds capacity/);
 });
 
@@ -217,6 +219,113 @@ test('ordinary dirty spans survive skipped draws and publish once on eligibility
   assert.equal(fixture.coordinator.getDiagnostics().updateRangeAllocations, 1,
     'one registration-time record replaces per-upload range allocations');
   assert.equal(fixture.coordinator.getDiagnostics().updateRangeRecordReuses, 1);
+});
+
+test('two distant trail writes survive a withheld draw and reach Three as separate uploads', () => {
+  const scene = new THREE.Scene();
+  const coordinator = createDynamicBufferCoordinator(scene);
+  const camera = new THREE.PerspectiveCamera();
+  const trails = initTrailStreakPool(scene, 128);
+  const { mesh, colorAttribute, opacityAttribute, dynamicBufferOwner: owner } = trails;
+  const attributes = [mesh.instanceMatrix, colorAttribute, opacityAttribute];
+  const transfers = [];
+  const driver = WebGLAttributes({
+    createBuffer() { return {}; },
+    bindBuffer() {},
+    bufferData() {},
+    bufferSubData(target, offset, data, start, count) {
+      assert.equal(offset, start * data.BYTES_PER_ELEMENT);
+      transfers.push([start, count]);
+    },
+  });
+  const draw = () => {
+    for (const attribute of attributes) driver.update(attribute, 0);
+  };
+  const write = index => updateTrailStreakInstance(trails, index, {
+    x: index, z: 8, vx: 1, vz: 0, width: 1, length: 2, opacity: 0.5,
+  });
+  commitTrailStreakInstances(trails, 128);
+  let epoch = beginSceneRender({ scene, coordinator, camera });
+  draw();
+  coordinator.disarm(epoch);
+  const initialBytes = owner.diagnostics.requestedUploadBytes;
+  write(120);
+  write(2);
+  commitTrailStreakInstances(trails, 128);
+  epoch = beginSceneRender({ scene, coordinator, camera });
+  const stale = mesh.instanceMatrix.onUploadCallback;
+  for (const attribute of attributes) {
+    const count = attribute.itemSize;
+    assert.deepEqual(attribute.updateRanges, [{ start: 2 * count, count }, { start: 120 * count, count }]);
+  }
+  coordinator.disarm(epoch); // no driver upload
+  const sparseBytes = 2 * (16 + 3 + 1) * 4;
+  assert.equal(owner.diagnostics.requestedUploadBytes - initialBytes, sparseBytes);
+  assert.equal(owner.diagnostics.uploadRangeCount, 3 + 6);
+  assert.ok(attributes.every(attribute => !attribute.updateRanges.length));
+
+  epoch = beginSceneRender({ scene, coordinator, camera });
+  stale.call(mesh.instanceMatrix);
+  assert.equal(owner.diagnostics.acknowledgements, 3, 'the withheld callback cannot consume the retry');
+  draw();
+  assert.deepEqual(transfers, [[32, 16], [1920, 16], [6, 3], [360, 3], [2, 1], [120, 1]]);
+  assert.equal(owner.diagnostics.acknowledgements, 6);
+  assert.equal(owner.diagnostics.requestedUploadBytes - initialBytes, sparseBytes * 2);
+  assert.equal(owner.diagnostics.logicalBytesChanged, sparseBytes);
+  coordinator.disarm(epoch);
+
+  transfers.length = 0;
+  for (let i = 6; i < 32; i++) write(i);
+  commitTrailStreakInstances(trails, 128);
+  epoch = beginSceneRender({ scene, coordinator, camera });
+  draw();
+  assert.deepEqual(transfers, [[96, 416], [18, 78], [6, 26]]);
+  coordinator.disarm(epoch);
+  coordinator.dispose();
+});
+
+test('an upload consumes only its submitted edits and regrowth recovers the clipped tail', () => {
+  const fixture = makeOwnerFixture(256);
+  const { owner, attribute, coordinator } = fixture;
+  let epoch = beginSceneRender(fixture);
+  acknowledgeInitial(attribute);
+  coordinator.disarm(epoch);
+
+  markDynamicBufferItems(owner, 0, 4);
+  markDynamicBufferItems(owner, 0, 98, 4);
+  markDynamicBufferItems(owner, 0, 220);
+  commitDynamicBufferOwner(owner, 256);
+  commitDynamicBufferOwner(owner, 100);
+  epoch = beginSceneRender(fixture);
+  assert.deepEqual(attribute.updateRanges, [{ start: 12, count: 3 }, { start: 294, count: 6 }]);
+  // A new producer mark cannot change the in-flight records or be retired by their callback.
+  markDynamicBufferItems(owner, 0, 45);
+  assert.deepEqual(attribute.updateRanges, [{ start: 12, count: 3 }, { start: 294, count: 6 }]);
+  acknowledgeUpdate(attribute);
+  coordinator.disarm(epoch);
+
+  commitDynamicBufferOwner(owner, 100);
+  epoch = beginSceneRender(fixture);
+  assert.deepEqual(attribute.updateRanges, [{ start: 135, count: 3 }]);
+  acknowledgeUpdate(attribute);
+  coordinator.disarm(epoch);
+  const version = attribute.version;
+  commitDynamicBufferOwner(owner, 0);
+  epoch = beginSceneRender(fixture);
+  assert.equal(attribute.version, version);
+  coordinator.disarm(epoch);
+
+  commitDynamicBufferOwner(owner, 256);
+  epoch = beginSceneRender(fixture);
+  assert.deepEqual(attribute.updateRanges, [{ start: 300, count: 6 }, { start: 660, count: 3 }]);
+  acknowledgeUpdate(attribute);
+  coordinator.disarm(epoch);
+  epoch = beginSceneRender(fixture);
+  assert.deepEqual(attribute.updateRanges, []);
+  assert.equal(attribute.version, version + 1);
+  assert.equal(owner.diagnostics.requestedUploadBytes, attribute.array.byteLength + 7 * 3 * 4);
+  assert.equal(owner.invalid, false);
+  coordinator.disarm(epoch);
 });
 
 test('a dormant draw keeps its upload until an ordinary scene pass can consume it', () => {
@@ -361,6 +470,9 @@ test('one interleaved backing owns ranged publication, replacement, and context 
   assert.equal(fixture.owner.diagnostics.uploadRangeCount, 2);
 
   const originalBacking = fixture.backing;
+  const oldCallback = originalBacking.onUploadCallback;
+  markDynamicBufferItems(fixture.owner, 0, 1);
+  commitDynamicBufferOwner(fixture.owner, 3);
   const replacement = new THREE.InstancedInterleavedBuffer(new Float32Array(4 * 18), 18);
   replaceDynamicBufferAttribute(fixture.owner, 0, replacement, 'test-replacement');
   fixture.backing = replacement;
@@ -368,6 +480,8 @@ test('one interleaved backing owns ranged publication, replacement, and context 
   assert.equal(Object.hasOwn(originalBacking, 'onUploadCallback'), false,
     'replacement retires the old GPU-buffer callback');
   epoch = beginSceneRender(fixture);
+  oldCallback.call(originalBacking);
+  assert.deepEqual(fixture.coordinator.diagnostics.trackedViews, new Set([replacement.array]));
   assert.deepEqual(replacement.updateRanges, [{ start: 0, count: replacement.array.length }]);
   acknowledgeInitial(replacement);
   fixture.coordinator.disarm(epoch);

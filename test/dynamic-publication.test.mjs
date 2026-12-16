@@ -38,6 +38,31 @@ test('distant writes stay disjoint across culling, then dense formation motion p
   assert.equal(publish(0, 512), 0);
 });
 
+test('bounded ranges bridge pending neighbours and fall back by backing type on overflow', () => {
+  const attr = new BufferAttribute(new Float32Array(2048), 1);
+  const publish = createBufferPublisher(attr);
+  publish(0, 2048);
+  ack(attr);
+  for (const index of [900, 200, 100, 150]) {
+    attr.array[index] = 1;
+    publish(index, 1);
+  }
+  assert.deepEqual(attr.updateRanges, [{ start: 100, count: 101 }, { start: 900, count: 1 }]);
+  ack(attr);
+  const texture = new DataTexture(new Float32Array(32 * 9 * 4), 32, 9, RGBAFormat, FloatType);
+  const publishTexture = createBufferPublisher(texture);
+  publishTexture(0, 32 * 9);
+  ack(texture);
+  for (let row = 0; row < 9; row++) {
+    attr.array[32 + row * 128] = 2;
+    texture.image.data[row * 128] = 2;
+  }
+  assert.equal(publish(0, 2048), 1025 * 4);
+  assert.deepEqual(attr.updateRanges, [{ start: 32, count: 1025 }]);
+  assert.equal(publishTexture(0, 32 * 9), texture.image.data.byteLength);
+  assert.deepEqual(texture.updateRanges, [], 'overflow requests a complete image, never a cross-row range');
+});
+
 test('matrix textures preserve unacknowledged rows and split a change at a scanline', () => {
   const data = new Float32Array(128 * 8 * 4);
   const texture = new DataTexture(data, 128, 8, RGBAFormat, FloatType);
