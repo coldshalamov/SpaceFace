@@ -286,27 +286,48 @@ test('a held throwable does not duplicate the world throw cue in its target read
   };
 
   {
+    // There is no throw (owner ruling 2026-12-13). F lets go of the held body only.
     player.tether = { active: true, targetId: other.id };
     const aimed = targetPanel.objectInfoLine(wreck, { ...base }, {}, 50);
-    assert.match(aimed, /THROW/, `a body the held throw is aimed at still names the press: ${aimed}`);
+    assert.doesNotMatch(aimed, /THROW|LET GO/, `another body never offers to release the held one: ${aimed}`);
 
     player.tether = { active: true, targetId: wreck.id };
     assert.equal(targetPanel.heldThrowCueOwnsTargetVerb(base, wreck), true);
     const line = targetPanel.objectInfoLine(wreck, { ...base }, {}, 50);
-    assert.doesNotMatch(line, /THROW/, `the held body's card leaves the verb to the world tag: ${line}`);
+    assert.doesNotMatch(line, /THROW|LET GO/, `the held body's card leaves the verb to the world tag: ${line}`);
+
+    // Outside Adventure the readout keeps the release press.
+    const swarm = { ...base, run: { kind: 'survival', phase: 'wave', ruleset: 'swarm' } };
+    assert.equal(targetPanel.heldThrowCueOwnsTargetVerb(swarm, wreck), false);
+    assert.match(targetPanel.objectInfoLine(wreck, swarm, {}, 50), /LET GO/);
+  }
+
+  {
+    // Roped to a big ore rock as an anchor: the world tag names F's release, and the
+    // readout still tells the player the beam can mine the rock they are holding.
+    const ore = { ...entity('held-ore', 'asteroid', { typeId: 'ast_metallic' }), mass: 9000 };
+    entities.set(ore.id, ore);
+    const mining = { ...base, entityList: [player, wreck, other, ore] };
+    player.data = { miningBeam: { tierId: 'beam_mk1', range: 500 } };
+    player.tether = null;
+    const loose = targetPanel.objectInfoLine(ore, mining, player, 50);
+    assert.match(loose, /· mine ·/, `an un-held ore rock in range names the beam: ${loose}`);
+    player.tether = { active: true, targetId: ore.id };
+    assert.equal(targetPanel.heldThrowCueOwnsTargetVerb(mining, ore), true);
+    const held = targetPanel.objectInfoLine(ore, mining, player, 50);
+    assert.match(held, /· mine ·/, `the held ore rock keeps its mine prompt: ${held}`);
+    assert.doesNotMatch(held, /THROW|LET GO/, `the release press stays on the world tag: ${held}`);
+    player.tether = null;
+    player.data = {};
   }
 });
 
-test('a pending or unavailable authored body reports an honest appearance status', () => {
+test('the target panel keeps asset admission in diagnostics at every stage', () => {
   const stateFor = (e) => ({ entities: new Map([[e.id, e]]), entityList: [e], player: {}, playerId: 'player' });
   const ship = entity('npc', 'ship', { name: 'Inspection Tender' });
-  ship.presentationAdmission = 'pending';
-  assert.match(targetPanel.objectInfoLine(ship, stateFor(ship), {}, 50),
-    /Appearance loading/i, 'the selected pending ship names its loading state');
-  ship.presentationAdmission = 'unavailable';
-  assert.match(targetPanel.objectInfoLine(ship, stateFor(ship), {}, 50),
-    /Appearance unavailable/i, 'the unavailable body says so instead of an empty row');
-  ship.presentationAdmission = 'ready';
-  assert.equal(targetPanel.objectInfoLine(ship, stateFor(ship), {}, 50), '',
-    'a ready ship keeps the plain object row');
+  for (const stage of ['pending', 'unavailable', 'ready']) {
+    ship.presentationAdmission = stage;
+    assert.equal(targetPanel.targetDisplayName(ship), 'Inspection Tender');
+    assert.equal(targetPanel.objectInfoLine(ship, stateFor(ship), {}, 50), '');
+  }
 });

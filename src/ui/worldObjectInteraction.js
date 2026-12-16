@@ -5,7 +5,7 @@ import { verbChip } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { resolvePlottedSeamWorkpoint, resolveWaypointPresentationEntity } from './navigationWaypoint.js';
 import { calloutVoiceLive } from './calloutVoice.js';
-import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldObject } from '../render/worldObjectPicking.js';
+import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldObject, matchesPresentedOwner } from '../render/worldObjectPicking.js';
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
 import { entityVisualCullRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
@@ -14,10 +14,10 @@ import { isMasslineObstructed } from '../world/asteroidField.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane } from './pointerToolLane.js';
+import { initialMouseToolLane, isHeldPointerTarget } from './pointerToolLane.js';
 import { interactionClassLine, interactionDisplayName, presentationStatusWord } from '../data/entityInteractionProfiles.js';
 import { isHostileToPlayer } from '../systems/scanner.js';
-import { DENIAL, denialText, intentDenial } from '../combat/contactClassifier.js';
+import { DENIAL, intentDenial } from '../combat/contactClassifier.js';
 import { isConfirmOpen } from './confirm.js';
 import { targetDisplayName } from './targetPanel.js';
 import { createHoverTag, placeHoverTag, paintHoverTagVitals } from './orrery/hoverTag.js';
@@ -120,8 +120,8 @@ function createPointerPicker(state, viewport) {
       if (member === null || (member && (member.entityId !== id || member.ownerRoot !== root))) continue;
       const entity = resolveWorldPresentationEntity(state, id);
       if (!isSelectableWorldObject(entity)) continue;
-      const generation = member?.generation ?? root.userData?.presentationOccupantGeneration;
-      if (generation != null && generation !== entity.occupantGeneration) continue;
+      if (!matchesPresentedOwner(root, entity)
+        || (member?.generation != null && member.generation !== entity.occupantGeneration)) continue;
       const matrix = member ? draw : root.matrixWorld;
       point.setFromMatrixPosition(matrix).applyMatrix4(camera.matrixWorldInverse);
       const depth = -point.z;
@@ -208,11 +208,7 @@ export function ropeVerdictWord(state, entity, player) {
   const life = occupantGenerationOf(entity);
   if (sel.occupantGeneration != null && life != null && sel.occupantGeneration !== life) return '';
   if (Number.isFinite(receipt.validUntil) && Number.isFinite(state.simTime) && state.simTime > receipt.validUntil) return '';
-  if (sel.status !== 'ready') {
-    if (!sel.reason) return '';
-    const read = resolveMasslineBracketRead(sel.status, sel.reason);
-    return read.state === 'OUT OF RANGE' ? OUT_OF_REACH : bracketPaintText(read);
-  }
+  if (sel.status !== 'ready') return '';
   return lineRelationWord(entity, lineBodyMassT(player)) || 'ROPE';
 }
 
@@ -304,6 +300,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   let hoverId = null;
   let hoverEntity = null;
   let hoverGeneration = null;
+  let hoverKey = null;
+  let hoverRoot = null;
   let hoverTintPublished = null;
   let insideCanvas = false;
   let lastPoint = null;
@@ -390,7 +388,9 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   function setHover(entity) {
     hoverEntity = entity || null;
     hoverId = hoverEntity ? hoverEntity.id : null;
-    hoverGeneration = entity ? occupantGenerationOf(entity) : null;
+    hoverGeneration = occupantGenerationOf(entity);
+    hoverKey = entity?.stableKey ?? entity?.data?.worldRecordId;
+    hoverRoot = entity && state.render.meshes?.get(entity.id);
   }
 
   function hoverTint() {
@@ -412,13 +412,21 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   }
 
   function hidePreview() {
-    // tick() calls this every idle frame; re-setting [hidden] would invalidate style each time.
-    if (tag && !tag.el.hidden) tag.el.hidden = true;
+    if (!tag || tag.el.hidden) return;
+    tag.el.hidden = true;
+    setText(tag.nameEl, '');
+    setText(tag.metaEl, '');
+    setText(tag.hintEl, '');
+    tag.el.dataset.refused = '0';
   }
 
   function cancelAll(reason, { dropSelection = false } = {}) {
     clearPointer();
-    if (dropSelection) clearSelectionMeta();
+    if (dropSelection) {
+      insideCanvas = false;
+      lastPoint = null;
+      clearSelectionMeta();
+    }
     setHover(null);
     publishHover();
     hidePreview();
@@ -474,7 +482,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     const root = state.render.meshes?.get(sampled.pick.pickId);
     if (!isSelectableWorldObject(entity) || occupantGenerationOf(entity) !== sampled.pick.pickGeneration
-      || !root?.visible || root !== sampled.root || (state.render.scene && !root.parent)) return true;
+      || !root?.visible || root !== sampled.root || !matchesPresentedOwner(root, entity)
+      || (state.render.scene && !root.parent)) return true;
     readPresentedWorldPosition(state, entity, hoverWorld);
     return Math.max(Math.abs(hoverWorld.x - sampled.hitX), Math.abs(hoverWorld.z - sampled.hitZ)) * pxPerUnit >= pickSlopPx;
   }
@@ -635,26 +644,33 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     }
     if (hoverId != null) {
       const subject = presentableSubject(state, hoverId);
-      const generation = subject ? occupantGenerationOf(subject) : null;
-      if (!subject || (hoverGeneration != null && generation != null && generation !== hoverGeneration)) {
-        // A still cursor needs a fresh hit before it can name the new occupant.
+      const root = state.render.meshes?.get(hoverId);
+      if (!isSelectableWorldObject(subject) || occupantGenerationOf(subject) !== hoverGeneration
+        || (subject.stableKey ?? subject.data?.worldRecordId) !== hoverKey
+        || root !== hoverRoot || (root && (!root.visible || (state.render.scene && !root.parent)
+          || !matchesPresentedOwner(root, subject)))) {
+        // A recycled id or rebound draw invalidates the card even between submissions.
         setHover(null);
         clearPointer();
+        publishHover();
+        hidePreview();
       } else hoverEntity = subject;
     }
   }
 
   function ropeVerbText(entity, player) {
     if (displayedPlayerLine(state)) return '';
+    const receipt = lineAcquisition(state);
+    const denial = receipt?.cardDenial;
+    if (denial?.targetId === entity.id) {
+      const read = resolveMasslineBracketRead('invalid', denial.reason);
+      if (read.state !== 'OUT OF RANGE') return bracketPaintText(read);
+      return Number.isFinite(denial.reach) ? `${OUT_OF_REACH} · rope ${formatDistance(denial.reach)}` : OUT_OF_REACH;
+    }
     const lineWord = ropeVerdictWord(state, entity, player);
     if (!lineWord) return '';
-    const receipt = lineAcquisition(state);
-    if (receipt.selected.status !== 'ready') {
-      const reach = receipt.cardDenial?.reach;
-      return Number.isFinite(reach) ? `${lineWord} · rope ${formatDistance(reach)}` : lineWord;
-    }
     // A stick or locked pointer can use a worker preview between submissions.
-    if (!receipt.presentedPointer && !latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return OUT_OF_REACH;
+    if (!receipt.presentedPointer && !latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return '';
     // OPENING-1b's hush: before the first throw lands, a body you would only swing round stays unlabelled
     // so the light lesson rock is the one thing that speaks.
     const hushed = !state.render?.linePointerAcquisition && openingHushesLatchVerb(state, entity);
@@ -694,7 +710,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const range = beamRangeFor(player, state);
     if (range != null && player && player.pos && entity.pos) {
       if (sampled.pick.pickDistance > range + (entity.radius || 0)) {
-        return { sling: false, text: `${beamVerbWord(entity)} · ${denialText(DENIAL.OUT_OF_RANGE)}`, beam: false };
+        return { sling: false, text: `${beamVerbWord(entity)} range · ${formatDistance(range)}`, beam: false };
       }
     }
     const site = entity.data?.worldSiteTargetable === true;
@@ -718,7 +734,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     const fight = isSwarmGlass(state);
     if (fight && calloutVoiceLive()) return hidePreview();
     const adventure = isAdventureFlight(state);
-    const heldHere = adventure && displayedPlayerLine(state)?.targetId === entity.id;
+    const heldHere = adventure && isHeldPointerTarget(state, entity);
     const throwCue = heldHere ? ml2ThrowCueElement() : null;
     if (throwCue && throwCue.style.display !== 'none') return hidePreview();
     const ob = state.onboarding;
@@ -734,6 +750,13 @@ export function createWorldObjectInteraction(ctx, screenManager) {
           ? 'Ally'
           : 'Neutral';
     const rawHint = beamHint(entity, player, seam && !ob.firedFollowups?.['seam:scan:hit']);
+    const selected = state.player?.targetId === entity.id;
+    // Landmarks still own their ray and deliberate inspection. A name alone
+    // on a passing scenery row is no reason to open a floating card.
+    const scenery = entity.dressingResident || entity.data?.worldDressing
+      || entity.type === 'fx' || entity.type === 'landmark';
+    if (scenery && !selected && !rawHint.text && relation !== 'Hostile'
+      && !entity.data?.worldSiteTargetable) return hidePreview();
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
     const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
@@ -762,13 +785,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
       }
       const distance = sampled.pick.pickDistance;
       if (Number.isFinite(distance)) meta += (meta ? ' · ' : '') + formatDistance(distance);
-      const status = presentationStatusWord(entity);
-      if (status) meta += ' · ' + status;
     }
     setText(tag.nameEl, name);
     setText(tag.metaEl, meta);
     setText(tag.hintEl, hint.text);
-    const selected = !!(state.player && state.player.targetId === entity.id);
     const data = tag.el.dataset;
     const beam = hint.beam ? '1' : '0', sling = hint.sling ? '1' : '0';
     const selection = selected ? '1' : '0', compact = fight ? '1' : '0';
@@ -818,6 +838,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     // answer for this exact pick, never the previous frame's local hover.
     const published = publishedLineAcquisition(state);
     if (published?.aim?.active && published.validUntil >= state.simTime
+      && (!published.selected || (published.selected.targetId === aim.pickId
+        && (published.selected.occupantGeneration ?? null) === aim.pickGeneration))
       && published.aim.pickId === aim.pickId && published.aim.pickGeneration === aim.pickGeneration) {
       const reason = published.selected?.reason || published.reason || (published.selected ? null : 'no-target');
       // F checks geometry again at the press, even inside the preview window.
@@ -857,29 +879,30 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     let receipt = null;
     if (physical && player?.pos && !displayedPlayerLine(state)) {
       const aim = { ...pick, active: true, screenX: pt.x, screenY: pt.y };
-      let selected = null;
+      receipt = { aim, selected: null, id: 'pointer:' + sampled.frame, publishedTick: state.tick,
+        validUntil: state.simTime, presentedPointer: true };
       if (entity?.pos) {
         const reason = pointerLatchReason(player, entity, aim);
-        selected = { targetId: entity.id, occupantGeneration: pick.pickGeneration, pointerPick: true,
-          hostileContext: isHostileToPlayer(entity, player.team, state),
-          status: reason || 'ready', reason };
+        // The ray is still the input to F on an ineligible body. Only an actual
+        // failed press can give it denial words or a denied accessibility mark.
+        const denial = state.masslineDenial;
+        if (reason && tag && denial?.asked && denial.reason === reason && denial.targetId === entity.id
+          && (denial.occupantGeneration ?? denial.aim?.pickGeneration ?? null) === pick.pickGeneration
+          && state.simTime < denial.untilSimTime) receipt.cardDenial = denial;
+        if (!reason || receipt.cardDenial) {
+          receipt.selected = { targetId: entity.id, occupantGeneration: pick.pickGeneration, pointerPick: true,
+            hostileContext: isHostileToPlayer(entity, player.team, state),
+            status: reason || 'ready', reason };
+        }
       }
-      receipt = { aim, selected, id: 'pointer:' + sampled.frame, publishedTick: state.tick,
-        validUntil: state.simTime, presentedPointer: true };
     }
     state.render.linePointerAcquisition = receipt;
     publishHover();
     if (!entity || entity.id === heldTargetId) hidePreview();
-    else {
-      // A refusal on this same body belongs in the card. Keep its identity and
-      // distance visible and leave the separate press pill for misses or a new aim.
-      const denial = state.masslineDenial;
-      if (tag && receipt?.selected?.reason
-        && denial?.targetId === entity.id && denial.reason === receipt.selected.reason
-        && (denial.occupantGeneration == null || denial.occupantGeneration === pick.pickGeneration)
-        && state.simTime < denial.untilSimTime) receipt.cardDenial = denial;
-      previewFor(entity, receipt?.selected?.hostileContext);
-      if (receipt?.cardDenial && tag.el.hidden) delete receipt.cardDenial;
+    else previewFor(entity, receipt?.selected?.hostileContext);
+    if (receipt?.cardDenial && tag.el.hidden) {
+      delete receipt.cardDenial; // The HUD's press pill takes over.
+      receipt.selected = null;
     }
     return receipt;
   }
@@ -923,6 +946,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
         hoverId,
         picks: pickCount,
         hoverName: hoverEntity ? interactionDisplayName(hoverEntity) : null,
+        presentationAdmission: hoverEntity?.presentationAdmission ?? null,
+        presentationStatus: presentationStatusWord(hoverEntity),
         insideCanvas,
         objectSelection: state.ui ? state.ui.objectSelection || null : null,
       };

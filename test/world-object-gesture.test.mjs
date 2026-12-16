@@ -6,7 +6,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { input } from '../src/systems/input.js';
 import { mining, isBeamTargetEligible } from '../src/systems/mining.js';
 import { masslineThrow } from '../src/systems/masslineThrow.js';
-import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
+import { applyWorldObjectSelection, createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
+import { engagedContactReadout, targetDisplayName } from '../src/ui/targetPanel.js';
+import { insertDressingRow } from '../src/world/dressingTable.js';
 import { throwActionCue } from '../src/ui/throwCue.js';
 
 const VP = { width: 1000, height: 800 };
@@ -723,7 +725,10 @@ test('overlapping bodies use frontmost drawn depth and range follows the drawn p
     woi.presentLinePointer();
     assert.equal(woi.diagnostics().hoverId, rock.id);
     assert.match(hudEl.children[0].children[1].textContent, /40 m/);
-    assert.equal(render.linePointerAcquisition.selected.targetId, rock.id);
+    assert.equal(render.linePointerAcquisition.aim.pickId, rock.id);
+    assert.equal(render.linePointerAcquisition.selected, null, 'the physical rock is still 3700 m away');
+    const hint = hudEl.children[0].children.find(child => child.className === 'sf-woi__hint');
+    assert.doesNotMatch(hint.textContent, /Out of reach|F · ROPE/);
   });
 });
 
@@ -785,6 +790,110 @@ test('a ship crossing a stationary miss becomes the hover and F target together'
     render.worldSubmittedFrames++;
     assert.equal(woi.presentLinePointer().aim.pickId, hostile.id);
     assert.equal(woi.diagnostics().hoverId, hostile.id);
+  });
+});
+
+test('one submitted pointer crosses quiet dressing, salvage, ore and a hostile, then forgets the run', () => {
+  withWorldObjectHarness(({ state, win, canvas, hudEl, woi, ctx, rock, hostile, bus, pointOn, lineDown, tick }) => {
+    const { render } = state;
+    render.worldSubmittedFrames = 0;
+    const arch = insertDressingRow(state, {
+      id: 81, pos: { x: -34, z: 0 }, radius: 7, collides: true,
+      data: { worldDressing: true, placeId: 'ring_segment', name: 'Patched Service Arch' },
+    });
+    const fragment = {
+      id: 82, type: 'wreck', alive: true, occupantGeneration: 5, mass: 20, radius: 4,
+      pos: { x: -17, z: 0 }, data: { name: 'Loose Fragment', scanned: true, salvagePool: { iron: 2 } },
+    };
+    state.entities.set(fragment.id, fragment);
+    state.entityList.push(fragment);
+    hostile.pos.x = 23;
+    hostile.data.name = 'Jackal';
+    hostile.data.ai.hostileTeams = [1];
+    render.meshes.get(hostile.id).position.x = hostile.pos.x;
+    for (const body of [arch, fragment]) {
+      const root = bodyRootAt(body.pos.x, 0, body.radius * 2);
+      render.meshes.set(body.id, root);
+      render.scene.add(root);
+    }
+    render.scene.updateMatrixWorld(true);
+    const registry = ctx.registry.get;
+    ctx.registry.get = name => name === 'ui' ? { worldObject: woi } : registry(name);
+    const tag = hudEl.children[0];
+    const [name, meta] = tag.children;
+    const hint = tag.children.find(child => child.className === 'sf-woi__hint');
+    function over(body) {
+      const pt = pointOn(body);
+      const event = { target: canvas, clientX: pt.x, clientY: pt.y };
+      win.dispatch('mousemove', event);
+      canvas.dispatch('mousemove', event);
+      render.worldSubmittedFrames++;
+      const receipt = woi.presentLinePointer();
+      assert.equal(receipt.aim.pickId, body.id);
+      assert.equal(woi.diagnostics().hoverId, body.id);
+      if (body !== arch) {
+        assert.equal(receipt.selected?.targetId, body.id);
+        assert.equal(receipt.selected.status, 'ready');
+        assert.equal(tag.hidden, false);
+        assert.equal(hint.textContent.match(/F · ROPE/g)?.length, 1);
+      }
+      return receipt;
+    }
+    assert.equal(over(arch).selected, null);
+    assert.equal(woi.diagnostics().presentationAdmission, 'pending');
+    assert.equal(woi.hoverCardBounds(), null);
+    assert.equal(arch.collides, true);
+    over(fragment);
+    assert.match(meta.textContent, /Salvage/);
+    over(rock);
+    assert.match(hint.textContent, /Mine Beam/);
+    over(hostile);
+    assert.equal(name.textContent, 'Jackal');
+    assert.match(meta.textContent, /Hostile/);
+    lineDown();
+    tick();
+    assert.equal(state.input.actions.tetherPreview.aim.pickId, hostile.id);
+    assert.equal(state.input.actions.tetherFire, true);
+    over(arch);
+    assert.equal(tag.hidden, true);
+    assert.equal(hint.textContent, '');
+    applyWorldObjectSelection(state, arch, 'pointer');
+    assert.equal(targetDisplayName(engagedContactReadout(state).subject), arch.data.name);
+    over(arch);
+    assert.equal(name.textContent, arch.data.name);
+    assert.doesNotMatch(meta.textContent, /loading|unavailable/i);
+    assert.equal(hint.textContent, '');
+    bus.emit('game:new');
+    assert.equal(woi.presentLinePointer(), null);
+    assert.equal(woi.diagnostics().hoverId, null);
+    assert.equal(state.player.targetId, null);
+    assert.equal(tag.hidden, true);
+    assert.equal(name.textContent, '');
+  });
+});
+
+test('rebound presentation ownership drops the card and highlight before the next draw', () => {
+  withWorldObjectHarness(({ state, woi, canvas, rock, hudEl }) => {
+    const { render } = state;
+    const root = render.meshes.get(rock.id);
+    rock.occupantGeneration = root.userData.presentationOccupantGeneration = 9;
+    render.worldSubmittedFrames = 1;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 500, clientY: 400 });
+    assert.equal(woi.presentLinePointer().aim.pickId, rock.id);
+    assert.equal(render.worldObjectHover.subject, root);
+    assert.equal(hudEl.children[0].hidden, false);
+    root.userData.presentationOccupantGeneration++;
+    woi.tick();
+    assert.equal(render.linePointerAcquisition, null);
+    assert.equal(render.worldObjectHover.subject, null);
+    assert.equal(woi.hoverCardBounds(), null);
+    assert.equal(woi.presentLinePointer().aim.pickId, null);
+    rock.occupantGeneration++;
+    rock.data.name = 'New ore';
+    render.worldSubmittedFrames++;
+    canvas.dispatch('mousemove', { target: canvas, clientX: 501, clientY: 400 });
+    assert.equal(woi.presentLinePointer().aim.pickGeneration, 10);
+    assert.equal(hudEl.children[0].children[0].textContent, 'New ore');
   });
 });
 

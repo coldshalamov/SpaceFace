@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { collectPresentedBodyLeaves } from './worldObjectPicking.js';
+import { collectPresentedBodyLeaves, matchesPresentedOwner } from './worldObjectPicking.js';
 import { readAsteroidDraw } from './instanceLayer/instanceLayer.js';
 
 function presentedRoot(state, entity, out = null) {
   const root = state?.render?.meshes?.get?.(entity.id) || entity.mesh;
-  if (!root || root.visible === false) return null;
+  if (!root || root.visible === false || !matchesPresentedOwner(root, entity)) return null;
   const body = root.userData?.asteroidInstanceBody;
   let member;
   if (body) {

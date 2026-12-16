@@ -32,6 +32,15 @@ const NON_BODY_UD_KEYS = [
 
 const NON_BODY_NAME_RE = /nav.?light|plume|shield.?bubble|glow.?disc|halo|flame|exhaust|vfx/i;
 
+// Stamped roots can be rebound before the next pointer event. Unstamped
+// geometry still uses the mesh map's identity, as it does on first admission.
+export function matchesPresentedOwner(root, entity) {
+  const data = root.userData;
+  return (data?.presentationEntityId == null || data.presentationEntityId === entity.id)
+    && (data?.presentationOccupantGeneration == null
+      || data.presentationOccupantGeneration === entity.occupantGeneration);
+}
+
 export function isSelectableWorldObject(entity) {
   if (!entity || entity.id == null || entity.alive === false) return false;
   if (entity.pending === true || (entity.data && entity.data.pending === true)) return false;
@@ -493,7 +502,7 @@ export function createWorldObjectPicker(env) {
         }
       }
       const entity = resolveWorldPresentationEntity(state, id);
-      if (!isSelectableWorldObject(entity)) return;
+      if (!isSelectableWorldObject(entity) || !matchesPresentedOwner(root, entity)) return;
       // Your own hull is not a world object to inspect. The chase camera holds the player near
       // screen centre, so a cursor resting there picked the ship and parked an enemy-style
       // "Ship · You · 0 m" tag on it through the whole approach (FRAME-QA-4 row 6). The hull

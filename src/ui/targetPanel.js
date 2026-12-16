@@ -34,10 +34,10 @@ import { CAPTAIN_HONORIFIC_COPY } from '../data/shipRegistry.js';
 import { ceresDisabledHaulerTruth, livingWorkStatusText } from '../data/contactHail.js';
 import { contactThreatTier, contactStateWord, isHostileToPlayer, isWreckLike, wreckScanned, SCANNER_CONTACT_RANGE } from '../systems/scanner.js';
 import { LANE_GIMMICK_LABELS } from '../data/laneContacts.js';
-import { interactionClassLine, interactionDisplayName, interactionProfileForEntity, presentationStatusWord } from '../data/entityInteractionProfiles.js';
+import { interactionClassLine, interactionDisplayName, interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isBeamTargetEligible, beamRangeFor } from '../systems/miningBeamTargetingRead.js';
-import { initialMouseToolLane } from './pointerToolLane.js';
+import { initialMouseToolLane, isHeldPointerTarget, pointerWorkLane } from './pointerToolLane.js';
 import { resolveActionLabel } from '../data/inputBindingLabels.js';
 import { formatDistance } from './units.js';
 import { throwActionCue } from './throwCue.js';
@@ -69,7 +69,6 @@ import { worldSiteManifestById } from '../data/worldSiteManifests.js';
 import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidance.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
-import { isThrowArmPayload } from '../systems/masslineThrow.js';
 import { shipStatSheet } from './ship/shipStats.js';
 import { fittingsFromDefaultModules } from '../systems/ships.js';
 import { pluralWord } from './numberFormat.js';
@@ -826,11 +825,9 @@ export function passengerLinerLastLegLine(entity) {
   return stationName ? `last leg: ${word} · ${stationName}` : `last leg: ${word}`;
 }
 
-/** True while the world-anchored Massline tag already names the throw press on this held body. */
+/** The held body's world tag owns the release prompt in Adventure. */
 export function heldThrowCueOwnsTargetVerb(state, target) {
-  const tether = state && state.player && state.player.tether;
-  return !!(target && tether && tether.active === true && tether.targetId === target.id
-    && isAdventureFlight(state) && isThrowArmPayload(state));
+  return isHeldPointerTarget(state, target) && isAdventureFlight(state);
 }
 
 export function objectInfoLine(t, state, p, dist) {
@@ -843,12 +840,7 @@ export function objectInfoLine(t, state, p, dist) {
   if (isWorldSiteWorkTarget(t)) return worldSiteTargetInfoLine(t, state, p, dist);
   const pallasSeam = pallasSeamInfoLine(t, state);
   if (pallasSeam !== null) return pallasSeam;
-  if (t.type === 'ship' || t.type === 'drone') {
-    const status = presentationStatusWord(t) || '';
-    const leg = passengerLinerLastLegLine(t);
-    if (!leg) return status;
-    return status ? `${status} · ${leg}` : leg;
-  }
+  if (t.type === 'ship' || t.type === 'drone') return passengerLinerLastLegLine(t);
   if (t.type === 'station') {
     const services = stationContactServices(t.data && t.data.stationId);
     const facts = services.length ? [`Services: ${services.map(stationServiceLabel).join(' · ')}`] : [];
@@ -978,7 +970,11 @@ export function objectInfoLine(t, state, p, dist) {
   if (t.type === 'wreck' && !d.scanned && normalizePatrolPaperwork(d.patrolPaperwork)) facts.push('Pulse scanner to read sealed record');
   const interaction = interactionProfileForEntity(t);
   if (interaction.hazardous) facts.push('Hazard');
-  const lane = initialMouseToolLane(state, t.id);
+  let lane = initialMouseToolLane(state, t.id);
+  // In Adventure the held body's world tag names F's release, so the readout
+  // names the work tool instead: an anchored ore rock still says it can be mined.
+  const tagOwnsRelease = lane === 'sling' && heldThrowCueOwnsTargetVerb(state, t);
+  if (tagOwnsRelease) lane = pointerWorkLane(state, t);
   const eligible = isBeamTargetEligible(t, state);
   const beamRange = beamRangeFor(p, state);
   let action;
@@ -991,11 +987,9 @@ export function objectInfoLine(t, state, p, dist) {
       action = 'Out of beam range';
     }
   } else if (lane === 'sling') {
-    // The held body already wears the world-anchored throw verb. Repeating the same chip in
-    // the target readout put two identical THROW labels over the first rope lesson.
-    action = heldThrowCueOwnsTargetVerb(state, t) ? '' : throwActionCue(state);
+    action = throwActionCue(state);
   } else {
-    action = 'Inspect only';
+    action = tagOwnsRelease ? '' : 'Inspect only';
   }
   if (action) facts.push(action);
   if (t.type === 'asteroid') facts.push(`${BINDINGS.drill.label} · set the rover down`);

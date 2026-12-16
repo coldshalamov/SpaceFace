@@ -5,11 +5,7 @@
 // the input system never consumed it, so the title thread must not evaluate the input system
 // to answer it (boot-diet gate, scripts/build-bundle.mjs).
 //
-// The lane arbitration itself reads the two owning read models (masslineThrow's throw-arm
-// predicate, miningBeamTargetingRead's beam eligibility) rather than restating them here, so
-// the verb the chip names is the verb the sim will actually run.
-
-import { isThrowArmPayload } from '../systems/masslineThrow.js';
+import { displayedPlayerLine } from '../core/inputCapture.js';
 import { isBeamTargetEligible } from '../systems/miningBeamTargetingRead.js';
 import { interactionProfileForEntity } from '../data/entityInteractionProfiles.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
@@ -22,12 +18,21 @@ function pointerBeamLane(state, entity) {
     && !(entity.data && entity.data.opticMaterial));
 }
 
+export function isHeldPointerTarget(state, entity) {
+  const line = displayedPlayerLine(state);
+  return !!entity && line?.targetId === entity.id
+    && (line.targetGeneration == null || line.targetGeneration === entity.occupantGeneration);
+}
+
+// The work tool the mouse would run on this body, ignoring the rope. A held body
+// still answers this: the beam can mine the rock you are anchored to.
+export function pointerWorkLane(state, entity) {
+  return entity && pointerBeamLane(state, entity) ? 'beam' : 'inspect';
+}
+
 export function initialMouseToolLane(state, id) {
-  if (id != null) {
-    // The key releases the rope anywhere. Only the held body owns that prompt.
-    if (state?.player?.tether?.targetId === id && isThrowArmPayload(state)) return 'sling';
-    const entity = resolveWorldPresentationEntity(state, id);
-    if (entity && pointerBeamLane(state, entity)) return 'beam';
-  }
-  return 'inspect';
+  const entity = resolveWorldPresentationEntity(state, id);
+  // F releases even a fixed anchor. The picture owns which life is held.
+  if (isHeldPointerTarget(state, entity)) return 'sling';
+  return pointerWorkLane(state, entity);
 }

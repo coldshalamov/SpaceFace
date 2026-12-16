@@ -13,6 +13,7 @@ import { SECTORS } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
 import { masslineHud } from '../src/ui/masslineHud.js';
+import { objectInfoLine } from '../src/ui/targetPanel.js';
 import { installDom } from './helpers/hud-fake-dom.mjs';
 
 const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
@@ -262,7 +263,7 @@ test('the hint points back at a body behind the instruments without changing wha
 });
 
 test('the drawn body crossing the reach limit invalidates even a same-tick ready preview', async t => {
-  const { targets, main, move, draw, hint, meta, flush, state } = await pointerScene(t, spawn => ({
+  const { targets, main, move, draw, hint, meta, flush, turn, state, press, denied, card, hudRoot } = await pointerScene(t, spawn => ({
     far: spawn('asteroid', 400, 0, 12),
   }));
   move(targets.far.pos.x, 0);
@@ -274,8 +275,32 @@ test('the drawn body crossing the reach limit invalidates even a same-tick ready
   draw(454); // Outside the 390 m line plus its acquisition margin and the rock's radius.
   assert.equal(standing.publishedTick, main.tick);
   assert.match(meta(), /454 m/);
-  assert.match(hint(), /Out of reach/);
-  assert.doesNotMatch(hint(), /F · ROPE/);
+  assert.doesNotMatch(hint(), /Out of reach|F · ROPE/);
+  // No other body is in reach for F to catch. Only the failed press earns the reason.
+  targets.far.pos.x = 454;
+  move(454, 0);
+  draw();
+  await press();
+  assert.equal(denied.at(-1)?.reason, 'out-of-range');
+  draw();
+  assert.equal(card.dataset.refused, '1', 'the press highlights the reason in the existing card');
+  assert.match(hint(), /Out of reach · rope 390 m/);
+  assert.equal(hudRoot.querySelector('.ml2-preview').style.display, 'none', 'no duplicate denial over the card');
+  // A shelf row may trail its draw. The response repeats the distance printed
+  // on the card at the press, and the emphasis expires with the refusal.
+  await turn(75);
+  move(558, 0);
+  draw(558);
+  assert.equal(card.dataset.refused, '0', 'the transient emphasis expires');
+  assert.doesNotMatch(hint(), /Out of reach/);
+  assert.match(meta(), /558 m/);
+  await press();
+  assert.equal(denied.at(-1).targetId, targets.far.id);
+  assert.equal(state.player.tether.active, false);
+  draw(558);
+  assert.equal(card.hidden, false);
+  assert.match(meta(), /558 m/);
+  assert.match(hint(), /Out of reach · rope 390 m/);
 });
 
 test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, including a move between pictures', async t => {
@@ -320,9 +345,17 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
       assert.match(hint(), /F · ROPE/, JSON.stringify({ trial, hint: hint(), pos: body.pos, player: player.pos,
         owner: main.playerId, origin: main.world.frameOrigin, playerId: state.playerId }));
     }
+    // The selected-target readout for the rock, as the live presentation state has it.
+    const rockLine = () => objectInfoLine(main.entities.get(rock.id), main, main.entities.get(main.playerId), 50);
+    const looseRockLine = trial === 0 ? rockLine() : null;
     await press();
     assert.equal(state.player.tether.targetId, body.id, 'trial ' + trial + ' ' + JSON.stringify(denied));
     if (trial === 0) {
+      // Holding the rock moves F's release to the world tag and keeps the work tool in the readout.
+      draw();
+      const heldRockLine = rockLine();
+      assert.equal(heldRockLine, looseRockLine, 'the held rock keeps its work-tool readout');
+      assert.doesNotMatch(heldRockLine, /THROW|LET GO/);
       const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
       assert.equal(joint.targetId, rock.id);
       const { x, z } = joint.targetAnchorLocal;
@@ -362,100 +395,47 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   await press();
   assert.equal(state.player.tether.targetId, rock.id);
   await release();
-  move(behindStation.pos.x, behindStation.pos.z);
-  draw();
-  assert.equal(card.hidden, false);
-  assert.match(meta(), /246 m/);
-  assert.match(hint(), /BLOCKED · CHANGE ANGLE/);
-  assert.doesNotMatch(hint(), /F · ROPE/);
-  assert.equal(scene.mark, null, 'the worker must decide a refused press independently of the card');
-  await press();
-  assert.equal(denied.at(-1).reason, 'blocked');
-  assert.equal(denied.at(-1).targetId, behindStation.id);
-  assert.equal(state.player.tether.active, false);
-  draw();
-  assert.equal(card.hidden, false);
-  assert.match(hint(), /BLOCKED · CHANGE ANGLE/);
-  assert.equal(hudRoot.querySelector('.ml2-preview').style.display, 'none', 'no duplicate denial over the card');
-  move(far.pos.x, far.pos.z);
-  draw();
-  assert.equal(ui.worldObject.diagnostics().hoverId, far.id);
-  assert.equal(scene.mark, null);
-  assert.equal(card.hidden, false);
-  assert.match(meta(), /520 m/);
-  assert.match(hint(), /Out of reach/);
-  assert.doesNotMatch(hint(), /F · ROPE/);
-  await press();
-  assert.equal(denied.at(-1).reason, 'out-of-range');
-  assert.equal(denied.at(-1).targetId, far.id);
-  assert.equal(state.player.tether.active, false);
-  draw();
-  assert.equal(card.hidden, false);
-  assert.match(meta(), /520 m/);
-  assert.match(hint(), /Out of reach · rope 390 m/);
-  assert.equal(card.dataset.refused, '1', 'the press highlights the reason in the existing card');
-  // A shelf row may trail its draw. The authority still sees 520 m, but
-  // the response must repeat the distance printed on the card at the press.
-  await turn(75);
-  move(558, 0);
-  draw(558);
-  assert.equal(card.dataset.refused, '0', 'the transient emphasis expires');
-  assert.match(hudRoot.querySelector('.sf-woi__meta').textContent, /558 m/);
-  await press();
-  assert.equal(denied.at(-1).targetId, far.id);
-  assert.equal(state.player.tether.active, false);
-  draw(558);
-  const name = hudRoot.querySelector('.sf-woi__name').textContent;
-  assert.ok(name && name !== 'Target');
-  assert.equal(card.hidden, false);
-  assert.match(meta(), /558 m/);
-  assert.match(hint(), /Out of reach · rope 390 m/);
-  // Cross the reach boundary without moving the cursor or changing the picked life.
-  // The worker's standing preview can outlive its geometry between refreshes.
-  move(nearFar.pos.x, nearFar.pos.z);
-  draw();
-  await flush();
-  await turn(1);
-  const standing = state.masslineAcquisition;
-  assert.equal(standing?.selected?.targetId, nearFar.id, JSON.stringify({ aim: state.input.tetherPointer,
-    receipt: standing?.aim, reason: standing?.reason }));
-  assert.equal(standing.selected.status, 'ready');
-  nearFar.pos.x = 460;
-  await turn(1);
-  // Like the mesh mirror in draw(), carry the worker's actual preview across
-  // the headless harness, which has no combat draw packet.
-  main.masslineAcquisition = structuredClone(standing);
-  draw();
-  assert.equal(ui.worldObject.diagnostics().hoverId, nearFar.id);
-  assert.ok(standing.publishedTick < main.tick && standing.validUntil >= main.simTime);
-  assert.match(hint(), /Out of reach/);
-  await press();
-  assert.equal(denied.at(-1).targetId, nearFar.id);
-  assert.equal(denied.at(-1).reason, 'out-of-range');
-  move(rock.pos.x, rock.pos.z + 70);
-  draw();
-  assert.equal(ui.worldObject.diagnostics().hoverId, null);
-  await press();
-  assert.equal(denied.at(-1).reason, 'no-target');
-  draw();
-  assert.equal(hudRoot.querySelector('.ml2-preview').textContent, 'Nothing to rope');
-  assert.equal(latched.length, 21);
+  // A press the Line cannot take on the pointed body catches the reachable surface
+  // nearest the press instead of refusing (tether-pointer-pick: "F skips a blocked
+  // body"). The F mark names that catch before the press; the card stays on the
+  // pointed body without refusal words, because nothing was refused.
+  async function fallsBack(x, z, pointed, metaText, caught = null) {
+    move(x, z);
+    draw();
+    assert.equal(ui.worldObject.diagnostics().hoverId, pointed?.id ?? null);
+    assert.equal(card.hidden, !pointed);
+    if (pointed) assert.match(meta(), metaText);
+    assert.doesNotMatch(hint(), /BLOCKED|Out of reach|F · ROPE/);
+    await flush();
+    await turn(1);
+    // Carry the worker's preview across the headless harness, which has no combat draw packet.
+    main.masslineAcquisition = structuredClone(state.masslineAcquisition);
+    draw();
+    const marked = scene.mark?.selected.targetId;
+    assert.ok(marked != null && marked !== pointed?.id, 'the F mark names the fallback catch');
+    if (caught) assert.equal(marked, caught.id);
+    const refusals = denied.length;
+    await press();
+    assert.deepEqual(denied.slice(refusals), []);
+    assert.equal(state.player.tether.targetId, marked, 'F catches what its mark named');
+    draw();
+    assert.equal(card.dataset.refused, '0');
+    assert.match(hudRoot.querySelector('.ml2-preview').textContent, /LATCHED · F · LET GO/);
+    await release();
+  }
+  await fallsBack(behindStation.pos.x, behindStation.pos.z, behindStation, /246 m/, ceres); // Ceres blocks it.
+  await fallsBack(far.pos.x, far.pos.z, far, /520 m/, nearFar); // Beyond the 390 m line.
+  await fallsBack(rock.pos.x, rock.pos.z + 70, null); // Empty space.
   move(rock.pos.x, rock.pos.z + 38);
   draw();
-  assert.equal(scene.mark?.selected.targetId, rock.id, 'the last miss cannot hide the next pick');
+  assert.equal(scene.mark?.selected.targetId, rock.id, 'the last fallback cannot hide the next pick');
   assert.match(hint(), /F · ROPE/);
-  const miss = hudRoot.querySelector('.ml2-preview');
-  assert.equal(miss.textContent, 'Nothing to rope');
-  assert.equal(miss.style.display, 'block');
-  const [x, y] = miss.style.transform.match(/-?\d+(?=px)/g).map(Number);
-  const box = ui.worldObject.hoverCardBounds();
-  assert.ok(x + 140 <= box.x || x >= box.x + box.w || y + 30 <= box.y || y >= box.y + box.h,
-    'the next card leaves the press result readable');
+  // A Shift-Tab selection does not outrank the surface nearest a canvas miss.
   move(330, 240);
   draw();
   await press('Tab', true);
   const selected = state.player.targetId;
   assert.equal(state.player.targetKind, 'object');
-  await press();
-  assert.equal(state.player.tether.targetId, selected, 'a deliberate object selection fills empty space');
+  await fallsBack(330, 240, null);
+  assert.equal(state.player.targetId, selected, 'F leaves the selection alone');
 });
