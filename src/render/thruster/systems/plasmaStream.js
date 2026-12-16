@@ -34,7 +34,7 @@ import { resolveThrusterRecipes } from '../recipes/registry.js';
 import { sustainedDriveLoad } from './throttleResponse.js';
 import { resolveDyingDrive } from './dyingDrive.js';
 import { entityPhaseOffset } from './continuousPlume.js';
-import { maxBoostTrailLengthWU } from '../thrusterAllocator.js';
+import { resolveShipHullLengthWU, MAX_BOOST_TRAIL_HULL_MULT } from '../thrusterAllocator.js';
 
 // Nozzle-interior glow: the hot throat INSIDE the bell (reference: engine cores are lit from
 // within). One camera-facing disc per socket, depth-tested so the hull occludes it from the bow;
@@ -565,9 +565,10 @@ export class PlasmaStreamSystem {
     const trailScale = Number.isFinite(driveInfo && driveInfo.trailScale)
       ? Math.max(1, Math.min(2.5, driveInfo.trailScale))
       : 1;
-    const maxTrailCapWU = (hasHullRadius || boostSm > 0.01)
-      ? maxBoostTrailLengthWU(owner) * trailScale
+    const hullLength = (hasHullRadius || boostSm > 0.01)
+      ? resolveShipHullLengthWU(owner)
       : 0;
+    const maxTrailCapWU = hullLength * MAX_BOOST_TRAIL_HULL_MULT * trailScale;
     let reachTarget = baseLen * driveLen * boostLenMul * plumeBornRamp(activeDrive)
       * paceStretch
       * (1 + ignition * (ignCfg.lengthOvershoot != null ? ignCfg.lengthOvershoot : 0.24));
@@ -645,7 +646,10 @@ export class PlasmaStreamSystem {
     this._ribbonShape.recipe = this.recipe;
     // The hot jet stays short. Allow the cooler flight record about four hull
     // lengths at cruise and six in boost, still limited by its one-second life.
-    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU * (2.6 + 1.4 * boostSm);
+    // At full Swarm rank keep the extra reach to one hull, even in boost.
+    // The jet retains its rank scaling without multiplying the whole wake.
+    const rankReach = (trailScale - 1) / 1.5;
+    this._ribbonShape.maxVisibleSpanWU = hullLength * (3.9 + 2.1 * boostSm + rankReach);
 
     // EXHAUST LAG. Every drawn frame rebuilds the spine from the current bell pose plus the
     // recorded heading history, so the root stays exactly on the bell even while the demand

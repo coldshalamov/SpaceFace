@@ -430,6 +430,11 @@ test('CX-086: boost jet stays compact while the player tracer records several hu
   );
   assert.ok(info.contrail.visibleSpanWU > 4 * hullLen, 'the tracer should outlast the compact jet');
   assert.ok(info.contrail.maxVisibleSpanWU <= 6 * hullLen + 1e-4);
+  sockets[0].x += 4;
+  stream.update(1 / 60, sockets, { ...boostDrive, trailScale: 2.5 }, {}, player);
+  const rankedSpan = stream.inspect().contrail.maxVisibleSpanWU;
+  assert.ok(rankedSpan > info.contrail.maxVisibleSpanWU && rankedSpan <= 7 * hullLen + 1e-4,
+    'full Swarm rank adds at most one hull of tracer during boost');
   stream.dispose();
 });
 

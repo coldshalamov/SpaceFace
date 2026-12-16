@@ -353,6 +353,14 @@ const TRAIL_VERT = /* glsl */`
     radius *= seamK;
     halfWidth *= seamK;
 
+    // Let one pair peel off the throat as fine opposing blue edges.
+    // Their curl follows the recorded folds and closes with the sheath.
+    float rimPair = 1.0 - step(0.5, abs(braid - 1.0));
+    float rim = rimPair * (1.0 - seam);
+    theta += rimPair * mod(aStrand, 2.0) * (3.14159265 - 0.26);
+    radius *= 1.0 + rim * 1.25;
+    halfWidth *= 1.0 - rim * 0.25;
+
     // Bound the lateral reach by the local bend so a fast turn cannot fold through its inside edge.
     radius = min(radius, bendReach);
     halfWidth = min(halfWidth, bendReach * 0.6);
@@ -411,7 +419,7 @@ const TRAIL_VERT = /* glsl */`
     vStaticTexture = staticTexture;
     vCore = isCore;
     vSeam = seam;
-    vRunout = runout * coverage;
+    vRunout = runout * coverage * (1.0 + rim * 0.65);
     vWorldPos = world;
     vNormal = normalize(cross(tangent, acrossTan + vec3(1e-6)));
 
@@ -503,9 +511,12 @@ const TRAIL_FRAG = /* glsl */`
     sear *= 1.0 - vSeam * 0.85;
     vec3 col = mix(uEdgeColor, uMidColor, smoothstep(0.08, 0.62, heat));
     col = mix(col, uCoreColor, smoothstep(0.35, 0.9, sear));
-    // The pinned core strands hold their sear longest: the line stays white-hearted after the
-    // surrounding sheets have cooled to colour.
-    col = mix(col, uCoreColor * 1.05, vCore * smoothstep(0.10, 0.75, sear + heat * 0.45));
+    // Keep white heat down the middle at the throat, then reveal the
+    // cyan and violet of the cooling gas before the line fades away.
+    float heart = vCore * (1.0 - vSide * vSide);
+    col = mix(col, uCoreColor, heart * smoothstep(0.22, 0.78, sear));
+    col = mix(col, uMidColor, smoothstep(0.055, 0.22, cooling) * 0.72);
+    col = mix(col, uEdgeColor, smoothstep(0.25, 0.64, cooling));
     // Colour progression is commensurable across the two shaders, so it is matched outright.
     col = mix(col, uSeamColor, vSeam * 0.85);
 
@@ -581,8 +592,8 @@ function buildTrailGeometry(T, sheets, samples, across) {
 // across the wrap seam.
 export function createContrailMaterial(T, opts = {}) {
   const coreCol = opts.coreColor || [1.0, 0.99, 0.97];
-  const midCol = opts.midColor || [0.10, 0.62, 1.0];
-  const edgeCol = opts.edgeColor || [0.12, 0.07, 0.70];
+  const midCol = opts.midColor || [0.045, 0.78, 1.0];
+  const edgeCol = opts.edgeColor || [0.34, 0.12, 0.95];
 
   return new T.ShaderMaterial({
     uniforms: {
