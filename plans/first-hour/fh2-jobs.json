@@ -7845,8 +7845,7 @@
     ],
     "deletes": [
       "src/runtime/combatDrawPacket.js",
-      "src/runtime/committedCombatFrame.js",
-      "src/runtime/combatPicturePublisher.js"
+      "src/runtime/committedCombatFrame.js"
     ],
     "dependsOn": [
       "fh2-engine-render-combat-readers-move",

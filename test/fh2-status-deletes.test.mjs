@@ -323,7 +323,7 @@ test('the five backfilled rows read open at HEAD and the open work list is lint-
       'src/render/pipelineReadiness.js:function installUnreadyDrawGuard', 'src/render/leanDrawProof.js',
     ],
     'fh2-engine-render-worker-single-publish': [
-      'src/runtime/combatDrawPacket.js', 'src/runtime/committedCombatFrame.js', 'src/runtime/combatPicturePublisher.js',
+      'src/runtime/combatDrawPacket.js', 'src/runtime/committedCombatFrame.js',
     ],
     'fh2-engine-render-facade-copy-delete': ['src/render/presentationWorld.js'],
     'fh2-engine-render-fence-delete': [
