@@ -1,9 +1,5 @@
-// FB-079 follow-up — the towed body's mass must lift the rope voice on the LIVE backend.
-// FB-079 fed towMass into resolveTetherTone, but the shipping route hears the Elementary
-// rope voice: _updateTetherHum early-returns while rt._elemNode is mounted, so the mass
-// channel never reached a speaker. The same tether.targetId → entities.get().mass lookup
-// now feeds readTetherLoad through one shared law (resolveTetherLineLoad), and the lifted
-// load drives the rope's pitch and gain exactly as the resolver authors them.
+// FB-079: the shipping Elementary voice reads the tow mass through tether.targetId.
+// The rendered pitch and gain follow the same load law as resolveTetherTone.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -34,28 +30,35 @@ function driveRope(input, seconds) {
   return voice;
 }
 
-// The live backend: _pushElementaryVoices with a mounted elem node, the route the game
-// actually renders. _elemNode being set also keeps _startElementaryVoices from loading.
-function elemHost(tether, entities) {
+// Unlock at the menu. Only the WebAudio nodes and the worklet are doubles.
+async function elemHost(tether, entities) {
   const renders = [];
+  const node = () => ({ connect() {}, disconnect() {} });
   const host = Object.create(audio);
+  host._loadElementaryRenderer = async () => class {
+    initialize() { return node(); }
+    render(left, right) { renders.push({ left, right }); }
+  };
   host.rt = {
-    ctx: { currentTime: 1, state: 'running' },
+    ctx: { currentTime: 1, state: 'running', createChannelSplitter: node },
+    engineBus: node(), combatBus: node(),
     _paused: false,
-    _elemNode: { disconnect() {} },
-    _elemCore: { render(left, right) { renders.push({ left, right }); } },
-    _elemVoice: { engineGain: 0, ropeGain: 0 },
     sidechainDuck: 1,
     _priorityDuckEngine: 1,
   };
   host.state = {
-    mode: 'flight',
+    mode: 'menu',
     playerId: 'p',
     entities: entities || new Map([['p', { id: 'p', flags: {} }]]),
     input: { moveZ: 0, moveX: 0 },
     player: { tether },
-    settings: { video: {} },
+    settings: { video: {}, audio: { muted: false } },
   };
+  host._onUnlockGesture();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(renders.length, 1, 'the graph is ready before flight');
+  assert.equal(collectElementaryConsts(renders[0].right).find(row => row.key === 'ropeGain').value, 0);
+  host.state.mode = 'flight';
   return { host, renders };
 }
 
@@ -94,17 +97,17 @@ test('a heavy tow never speaks through a slack line on the elem path', () => {
   assert.equal(voice.ropeHz, MASSLINE_HUM_BASE_HZ);
 });
 
-test('the mounted elem rope voice hears the towed mass through tether.targetId', () => {
+test('the mounted elem rope voice hears the towed mass through tether.targetId', async () => {
   const entities = new Map([['p', { id: 'p', flags: {} }]]);
   // No resolvable body under targetId: the rope reads the bare line, unchanged.
-  const bareRun = elemHost({ ...LINE }, entities);
+  const bareRun = await elemHost({ ...LINE }, entities);
   bareRun.host._pushElementaryVoices(0.25);
   const bare = bareRun.host.rt._elemVoice;
   assert.equal(bare.ropeHz, ropePitchHz(LINE.load), 'missing mass is the bare-line voice');
 
   // A 400-mass haul on the hook: the same taut line creaks harder on the live backend.
   entities.set('cargo-9', { id: 'cargo-9', mass: 400 });
-  const heavyRun = elemHost({ ...LINE }, entities);
+  const heavyRun = await elemHost({ ...LINE }, entities);
   heavyRun.host._pushElementaryVoices(0.25);
   const heavy = heavyRun.host.rt._elemVoice;
   assert.ok(heavy.ropeHz > bare.ropeHz,
@@ -119,13 +122,13 @@ test('the mounted elem rope voice hears the towed mass through tether.targetId',
   assert.equal(ropeHz.value, expected.hz, 'the lifted pitch reaches the rendered graph');
 });
 
-test('a slack line with a heavy body on the hook stays silent on the live backend', () => {
+test('a slack line with a heavy body on the hook stays silent on the live backend', async () => {
   const slack = { active: false, phase: 'slack', load: 0, strain: 0, targetId: 'cargo-9' };
   const entities = new Map([
     ['p', { id: 'p', flags: {} }],
     ['cargo-9', { id: 'cargo-9', mass: 400 }],
   ]);
-  const { host } = elemHost(slack, entities);
+  const { host } = await elemHost(slack, entities);
   host._pushElementaryVoices(0.25);
   const voice = host.rt._elemVoice;
   assert.ok(voice.ropeGain <= TETHER_TONE_SILENCE * 10,

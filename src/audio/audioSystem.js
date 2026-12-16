@@ -104,6 +104,7 @@ import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
 const REMOTE_CANDIDATE_LANES = ['shipLike', 'freighters'];
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 import {
+  SILENT_ELEMENTARY_VOICE,
   buildElementaryVoiceGraph,
   readPublishedThrottle,
   readTetherLoad,
@@ -3911,6 +3912,9 @@ export const audio = {
           this._ensureContext();
           return;
         }
+        if (rt.ctx?.state === 'running' && !rt._elemToken && !rt._resumePromise) {
+          this._prepareElementaryVoices();
+        }
         this._applySettings();
         this._setBulletTimeAudio(!!rt._bulletTimeAudioActive);
       }
@@ -4102,6 +4106,8 @@ export const audio = {
     const rt = this.rt;
     const ctx = rt && rt.ctx;
     if (!rt || !ctx || rt._destroyed || ctx.state === 'closed') return 'none';
+    // A mounted worklet follows this context. An unfinished mount belongs to the old sink.
+    rt._elemToken = null;
     const everRan = rt._contextEverRan === true;
     const lifecycleSuspended = rt._lifecycleSuspended === true;
     const muted = this._isMuted();
@@ -4130,6 +4136,8 @@ export const audio = {
       // The sink that stopped the context is gone: the resume is the lifecycle owner's own path.
       rt._resumeAfterLifecycle = true;
       this._resumeAudioContext(false);
+    } else if (everRan && ctx.state === 'running' && !rt._resumePromise) {
+      this._prepareElementaryVoices();
     }
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('audio:outputDeviceChanged', { action, sink, state: ctx.state });
@@ -4163,6 +4171,8 @@ export const audio = {
   resumeFromLifecycle(reason = 'lifecycle') {
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
+    // Only a real lifecycle return may retry a failed renderer on this context.
+    if (rt._lifecycleSuspended) rt._elemFailed = false;
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = reason;
     // A return to the foreground is a fresh attempt: it re-issues resume() past any resume still
@@ -4174,7 +4184,11 @@ export const audio = {
   },
 
   _pauseMusicSchedulers() {
-    const stems = this.rt && this.rt.stems;
+    const rt = this.rt;
+    if (!rt) return;
+    rt._elemToken = null;
+    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+    const stems = rt.stems;
     if (!stems) return;
     for (const key of STEM_KEYS) {
       const stem = stems[key];
@@ -4186,10 +4200,6 @@ export const audio = {
     const stems = this.rt && this.rt.stems;
     if (!stems) return;
     this._syncPitScore(true);
-    if (this.rt._elemNode) {
-      this.rt._elemSig = '';
-      this._pushElementaryVoices(0);
-    }
     for (const key of STEM_KEYS) {
       const stem = stems[key];
       if (this.rt._stemIdle && this.rt._stemIdle[key]) continue;
@@ -4279,8 +4289,7 @@ export const audio = {
         // Promise fulfillment owns the first post-resume transfer. A statechange can arrive before
         // device acquisition has actually settled, especially on interrupted mobile contexts.
         if (rt._resumePromise) return;
-        rt._resumeAfterLifecycle = false;
-        this._resumeMusicSchedulers();
+        this._audioContextRunning();
         return;
       }
       this._pauseMusicSchedulers();
@@ -4317,6 +4326,16 @@ export const audio = {
     rt._lifecycleSuspendPromise = pending;
   },
 
+  // Both immediate gesture unlock and successful device acquisition arrive here.
+  // Only the existing audio frame can turn up the flight voices.
+  _audioContextRunning() {
+    const rt = this.rt;
+    rt._contextEverRan = true;
+    rt._resumeAfterLifecycle = false;
+    this._prepareElementaryVoices();
+    this._resumeMusicSchedulers();
+  },
+
   // `reissue` marks a fresh attempt: a user activation (gesture unlock) or a return to the
   // foreground. A pending resume normally owns the first post-resume transfer (see the statechange
   // handler), so ordinary callers share it. A fresh attempt never waits on it: WebKit (and Chrome
@@ -4338,9 +4357,7 @@ export const audio = {
       rt._resumePromise = null;
     }
     if (running) {
-      rt._contextEverRan = true;
-      rt._resumeAfterLifecycle = false;
-      this._resumeMusicSchedulers();
+      this._audioContextRunning();
       return null;
     }
     if (!mayResume) return null;
@@ -4363,11 +4380,7 @@ export const audio = {
           this._suspendRunningContext();
           return;
         }
-        if (ctx.state === 'running') {
-          rt._contextEverRan = true;
-          rt._resumeAfterLifecycle = false;
-          this._resumeMusicSchedulers();
-        }
+        if (ctx.state === 'running') this._audioContextRunning();
       }, () => {
         // Preserve lifecycle-owned resume intent. A later gesture or context statechange can retry
         // without mistaking a failed device acquisition for a completed resume.
@@ -4411,7 +4424,10 @@ export const audio = {
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
     const ctx = rt.ctx;
-    if (ctx && ctx.state === 'running' && !rt._resumePromise && !rt._resumeAfterLifecycle) return;
+    if (ctx && ctx.state === 'running' && !rt._resumePromise && !rt._resumeAfterLifecycle) {
+      if (rt._elemCtx !== ctx) this._prepareElementaryVoices();
+      return;
+    }
     if (this._isMuted()) return;
     this._ensureContext();
   },
@@ -4678,7 +4694,7 @@ export const audio = {
     }
     if (rt._pressureGain) feed.combat += rt._pressureGain.gainValue || 0;
     if (rt._pressureSubGain) feed.combat += rt._pressureSubGain.gainValue || 0;
-    if (rt._elemNode && !rt._paused && rt._elemVoice) {
+    if (rt._elemNode && !rt._paused && this.state.mode === 'flight' && rt._elemVoice) {
       feed.combat += rt._elemVoice.heardRope || 0;
       feed.engine += rt._elemVoice.heardEngine || 0;
     }
@@ -4865,7 +4881,7 @@ export const audio = {
       } catch (_) { try { gainNode.gain.value = 0.0001; } catch (__) {} }
     };
     silence(rt.brakeGain);
-    if (rt._elemNode) this._renderElementaryGraph(this._elementarySilentVoice(rt._elemVoice), true);
+    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
     if (rt._breachBed) {
       silence(rt._breachBed.noiseGain);
       silence(rt._breachBed.subGain);
@@ -8251,6 +8267,8 @@ export const audio = {
     const rt = this.rt;
     if (!rt) return;
     rt._listenerId = null;
+    rt._elemVoice = null;
+    if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
     this._resetPitCues();
     rt._pitPhase = null;
     rt._pitRank = 0;
@@ -10952,8 +10970,7 @@ export const audio = {
     // Priority duck continuous loops before engine/weapon gain writes
     this._updatePriorityDuckGains();
 
-    // Ensure continuous graphs once context is running in an unpaused flight session.
-    // Do not start engine/brake/tether beds on the main-menu gesture unlock — that is the boop.
+    // Brake hiss and pressure still start on unpaused frames.
     if (ctx.state === 'running' && !rt._paused && !rt._pressureGain) this._ensureContinuousSources();
 
     // CV-EAR-1: rope and engine, one Elementary voice each, on this same context.
@@ -11544,115 +11561,112 @@ export const audio = {
     return import('@elemaudio/web-renderer');
   },
 
+  _disposeElementaryRenderer(core, node) {
+    // WebRenderer 4 starts its own event poller and exposes no dispose method.
+    // Disconnecting the node alone leaves that interval posting to a dead port.
+    if (core?._timer != null) {
+      clearInterval(core._timer);
+      core._timer = null;
+    }
+    try { node?.disconnect(); } catch (_) {}
+    try { node?.port?.close(); } catch (_) {}
+  },
+
   _retireElementaryMount() {
     const rt = this.rt;
     if (!rt) return;
-    try { if (rt._elemNode && rt._elemNode.disconnect) rt._elemNode.disconnect(); } catch (_) {}
-    try { if (rt._elemSplit && rt._elemSplit.disconnect) rt._elemSplit.disconnect(); } catch (_) {}
-    try { if (rt._elemToEngine && rt._elemToEngine.disconnect) rt._elemToEngine.disconnect(); } catch (_) {}
-    try { if (rt._elemToRope && rt._elemToRope.disconnect) rt._elemToRope.disconnect(); } catch (_) {}
+    this._disposeElementaryRenderer(rt._elemCore, rt._elemNode);
+    try { rt._elemSplit?.disconnect(); } catch (_) {}
     rt._elemNode = null;
     rt._elemCore = null;
     rt._elemSplit = null;
-    rt._elemToEngine = null;
-    rt._elemToRope = null;
     rt._elemStarting = false;
+    rt._elemFailed = false;
     rt._elemToken = null;
-    rt._elemSig = '';
+    rt._elemSig = null;
     rt._elemCtx = null;
+    rt._elemVoice = null;
   },
 
   _failElementaryVoices() {
     const rt = this.rt;
-    const ctx = rt && rt._elemCtx;
     this._retireElementaryMount();
-    if (!rt) return;
+    rt._elemCtx = rt.ctx;
     rt._elemFailed = true;
     if (!rt._elemWarned) {
       rt._elemWarned = true;
       console.warn('[audio] Engine and Line beds unavailable. Event sounds remain active.');
     }
-    rt._elemCtx = ctx;
   },
 
-  _elementarySilentVoice(voice) {
-    const source = voice || {};
-    return {
-      engineHz: source.engineHz,
-      engineGain: 0,
-      ropeHz: source.ropeHz,
-      ropeGain: 0,
-      duck: 0,
-    };
-  },
-
-  _startElementaryVoices() {
+  async _prepareElementaryVoices() {
     const rt = this.rt;
-    const ctx = rt && rt.ctx;
-    if (!ctx || rt._elemStarting || rt._elemNode || rt._elemFailed) return;
-    rt._elemStarting = true;
+    const ctx = rt?.ctx;
+    if (!ctx || ctx.state !== 'running' || rt._destroyed || rt._lifecycleSuspended || this._isMuted()) return;
+    if (rt._elemCtx && rt._elemCtx !== ctx) this._retireElementaryMount();
+    if (rt._elemFailed) return;
+    // A new token requests preparation even if an old addModule is still settling.
+    // Serialize those calls: WebRenderer registers the processor once per context.
+    const token = rt._elemToken || (rt._elemToken = {});
+    if (rt._elemNode || rt._elemStarting) return;
     rt._elemCtx = ctx;
-    const token = {};
-    rt._elemToken = token;
-    this._loadElementaryRenderer().then((mod) => {
-      if (rt._elemToken !== token || rt.ctx !== ctx) return null;
+    rt._elemStarting = true;
+    const current = () => this.rt === rt && rt.ctx === ctx && rt._elemToken === token
+      && !rt._destroyed && !rt._lifecycleSuspended && ctx.state === 'running';
+    let core, node;
+    try {
+      const mod = await this._loadElementaryRenderer();
+      if (!current()) return;
       const WebRenderer = mod.default || mod.WebRenderer || mod;
-      const core = new WebRenderer();
+      // WebRenderer starts its poller before the worklet replies. Teardown must
+      // reach the renderer even if closing the device prevents that reply.
+      core = new WebRenderer();
       rt._elemCore = core;
-      return core.initialize(ctx, {
+      node = await core.initialize(ctx, {
         numberOfInputs: 0,
         numberOfOutputs: 1,
         outputChannelCount: [2],
       });
-    }).then((node) => {
-      if (!node || rt._elemToken !== token || rt.ctx !== ctx) {
-        try { if (node && node.disconnect) node.disconnect(); } catch (_) {}
-        if (rt._elemToken === token) {
-          rt._elemStarting = false;
-          rt._elemCore = null;
-          // A resolved empty node on this same context will not start working next frame.
-          if (!node && rt.ctx === ctx) this._failElementaryVoices();
-          if (rt.ctx !== ctx) rt._elemFailed = false;
-        }
-        return;
-      }
-      const splitter = ctx.createChannelSplitter(2);
-      const toEngine = ctx.createGain();
-      const toRope = ctx.createGain();
-      toEngine.gain.value = 1;
-      toRope.gain.value = 1;
-      node.connect(splitter);
-      splitter.connect(toEngine, 0);
-      splitter.connect(toRope, 1);
-      if (rt.engineBus) toEngine.connect(rt.engineBus);
-      if (rt.combatBus) toRope.connect(rt.combatBus);
+      if (!current()) return;
+      if (!node) throw new Error('Elementary returned no worklet');
       rt._elemNode = node;
-      rt._elemSplit = splitter;
-      rt._elemToEngine = toEngine;
-      rt._elemToRope = toRope;
-      rt._elemStarting = false;
-      rt._elemSig = '';
-      const inFlight = !!(this.state && this.state.mode === 'flight' && !rt._paused);
-      const voice = rt._elemVoice;
-      this._renderElementaryGraph(
-        inFlight && voice ? voice : this._elementarySilentVoice(voice),
-        true,
-      );
-    }).catch(() => {
-      if (this.rt === rt && rt._elemToken === token && rt.ctx === ctx) this._failElementaryVoices();
-    });
+      core = null; // The mount now owns cleanup, including a failed connect or render.
+      const splitter = rt._elemSplit = ctx.createChannelSplitter(2);
+      node.connect(splitter);
+      if (rt.engineBus) splitter.connect(rt.engineBus, 0);
+      if (rt.combatBus) splitter.connect(rt.combatBus, 1);
+      this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+    } catch (_) {
+      if (current()) this._failElementaryVoices();
+    } finally {
+      if (core) {
+        if (rt._elemCore === core) rt._elemCore = null;
+        this._disposeElementaryRenderer(core, node);
+      }
+      if (this.rt === rt && rt._elemCtx === ctx && rt.ctx === ctx) {
+        rt._elemStarting = false;
+        if (rt._elemToken && rt._elemToken !== token) this._prepareElementaryVoices();
+      }
+    }
   },
 
-  _renderElementaryGraph(voice, force) {
+  _renderElementaryGraph(voice) {
     const rt = this.rt;
-    if (!rt || !rt._elemCore || !voice) return;
+    const core = rt._elemCore;
+    if (!core) return;
     const sig = rt._elemSig || (rt._elemSig = {});
-    if (!force && sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
+    if (sig.engineHz === voice.engineHz && sig.engineGain === voice.engineGain
       && sig.ropeHz === voice.ropeHz && sig.ropeGain === voice.ropeGain && sig.duck === voice.duck
       && sig.winchHz === voice.winchHz && sig.winchGain === voice.winchGain) return;
     try {
       const graph = buildElementaryVoiceGraph(voice);
-      rt._elemCore.render(graph.left, graph.right);
+      const token = rt._elemToken;
+      const rendered = core.render(graph.left, graph.right);
+      rendered?.catch?.(() => {
+        if (this.rt === rt && rt._elemCore === core && rt._elemToken === token && rt.ctx === rt._elemCtx) {
+          this._failElementaryVoices();
+        }
+      });
       sig.engineHz = voice.engineHz;
       sig.engineGain = voice.engineGain;
       sig.ropeHz = voice.ropeHz;
@@ -11679,25 +11693,19 @@ export const audio = {
   _pushElementaryVoices(dt) {
     const rt = this.rt;
     if (!rt || !rt.ctx) return;
-    if (rt._elemCtx && rt._elemCtx !== rt.ctx) {
-      this._retireElementaryMount();
-      rt._elemFailed = false;
+    if (rt._paused || this.state?.mode !== 'flight') {
+      if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
+      return;
     }
-    const inFlight = !!(this.state && this.state.mode === 'flight');
-    const paused = !!rt._paused;
-    if (inFlight && !paused && !rt._elemNode && !rt._elemStarting) this._startElementaryVoices();
-    const entities = this.state && this.state.entities;
-    const player = entities && typeof entities.get === 'function'
-      ? entities.get(this.state.playerId)
-      : null;
-    const input = (this.state && this.state.input) || {};
-    const tetherState = this.state && this.state.player && this.state.player.tether;
+    const player = this.state.entities?.get?.(this.state.playerId);
+    const tier = this._resolveEngineTier(player);
+    this._updateEngineTier(tier);
+    if (rt._elemFailed) return;
+    const input = this.state.input || {};
+    const tetherState = this.state.player?.tether;
     const tether = readTetherLoad(tetherState, this._tetherTowMass(tetherState));
     const prev = rt._elemVoice || (rt._elemVoice = { engineGain: 0, ropeGain: 0 });
-    const stepDt = (inFlight && !paused) ? Math.min(Math.max(0, Number(dt) || 0), 0.25) : 0;
-    const tier = this.state ? this._resolveEngineTier(player) : 'idle';
-    if (inFlight && !paused) this._updateEngineTier(tier);
-    if (rt._elemFailed) return;
+    const stepDt = Math.min(Math.max(0, Number(dt) || 0), 0.25);
     const next = stepElementaryVoices(prev, {
       throttle: readPublishedThrottle({
         frame: player && player._flightFrame,
@@ -11716,13 +11724,8 @@ export const audio = {
       speed01: readDriveSpeed01(player),
       braking: !!(input.brake || (input.actions && input.actions.brake)),
       dt: stepDt,
-      paused,
-      flight: inFlight,
     });
-    rt._elemVoice = next;
-    if (!rt._elemNode || !rt._elemCore) return;
-    const audible = inFlight && !paused;
-    this._renderElementaryGraph(audible ? next : this._elementarySilentVoice(next), false);
+    if (rt._elemNode) this._renderElementaryGraph(next);
   },
 
   _updateEngineTier(tier) {

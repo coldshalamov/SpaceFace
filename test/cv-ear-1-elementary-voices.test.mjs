@@ -185,109 +185,121 @@ test('CV-EAR-1 the elementary graph keeps one key set for both beds', () => {
   assert.equal(byKey.engHz, ENGINE_TIER_HZ.boost);
 });
 
-test('CV-EAR-1 the flight frame pushes both voices, ducks them, and does not restart an unchanged graph', () => {
-  const prevState = audio.state;
-  const prevRt = audio.rt;
-  const prevLoad = audio._loadElementaryRenderer;
+function voiceHost() {
+  const host = Object.create(audio);
+  host.state = {
+    mode: 'menu', playerId: 3, entities: new Map([[3, { id: 3, flags: {} }]]),
+    input: {}, player: {}, settings: { audio: { muted: false }, video: {} },
+  };
+  host.rt = {
+    ctx: {
+      currentTime: 1, state: 'running',
+      createChannelSplitter: () => ({ connect() {}, disconnect() {} }),
+      suspend() { this.state = 'suspended'; },
+      resume() { this.state = 'running'; },
+    },
+    _contextEverRan: true,
+    sidechainDuck: 1,
+    _priorityDuckEngine: 1,
+  };
+  return host;
+}
+
+const settled = () => new Promise(resolve => setImmediate(resolve));
+
+test('CV-EAR-1 unlock prepares one silent graph, flight ducks both voices and pause holds them', async t => {
+  const host = voiceHost();
   const renders = [];
-  const loads = [];
-  try {
-    audio._loadElementaryRenderer = () => {
-      loads.push('load');
-      return new Promise(() => {});
-    };
-    const player = {
-      id: 3,
-      flags: {},
-      _flightFrame: { throttle: 1 },
-    };
-    const entities = new Map([[player.id, player]]);
-    audio.state = {
-      mode: 'menu',
-      playerId: player.id,
-      entities,
-      input: { moveZ: 0, moveX: 0 },
-      player: { tether: { active: true, phase: 'loaded', load: 1 } },
-      settings: { video: {} },
-    };
-    audio.rt = {
-      ctx: { currentTime: 1 },
-      _paused: false,
-      sidechainDuck: 1,
-      _priorityDuckEngine: 1,
-    };
-    audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
-    assert.equal(loads.length, 0, 'the menu must not mount a second clock');
+  const load = t.mock.method(host, '_loadElementaryRenderer', async () => class {
+    initialize() { return { connect() {}, disconnect() {} }; }
+    render(left, right) { renders.push({ left, right }); }
+  });
+  host._pushElementaryVoices(STEP);
+  assert.equal(load.mock.callCount(), 0, 'frames never unlock audio');
+  host._onUnlockGesture();
+  host._onUnlockGesture();
+  await settled();
+  assert.equal(load.mock.callCount(), 1);
+  assert.equal(renders.length, 1);
+  const gains = graph => keyedConsts(graph).filter(row => row.key.endsWith('Gain')).map(row => row.value);
+  assert.deepEqual(gains(renders[0]), [0, 0, 0]);
 
-    audio.state.mode = 'flight';
-    audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
-    assert.equal(loads.length, 1, 'flight mounts the voice once');
-    audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
-    assert.equal(loads.length, 1, 'a mount already in flight is not started again');
+  host.state.mode = 'flight';
+  host._pushElementaryVoices(STEP);
+  assert.deepEqual(gains(renders.at(-1)), [0, 0, 0], 'idle flight has not asked for either bed');
+  host.state.entities.get(3)._flightFrame = { throttle: 1 };
+  host.state.input.moveZ = 1;
+  host.state.player.tether = { active: true, phase: 'loaded', load: 1 };
+  host.rt.sidechainDuck = 0.5;
+  t.mock.method(host, 'play', () => null); // separate acceleration one-shot
+  host._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
+  const voice = host.rt._elemVoice;
+  assert.ok(voice.engineGain >= ENGINE_VOICE_THRESHOLD);
+  assert.ok(voice.heardEngine < voice.engineGain);
+  assert.equal(voice.ropeHz, ropePitchHz(1));
+  assert.equal(voice.engineHz, ENGINE_TIER_HZ.thrust);
+  const pushed = Object.fromEntries(keyedConsts(renders.at(-1)).map(row => [row.key, row.value]));
+  assert.equal(pushed.engGain, voice.engineGain);
+  assert.equal(pushed.ropeHz, voice.ropeHz);
+  assert.equal(pushed.engDuck, voice.duck);
+  assert.equal(pushed.ropeDuck, voice.duck);
+  assert.ok(pushed.engDuck < 1);
+  assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
 
-    audio.rt._elemStarting = false;
-    audio.rt._elemNode = { disconnect() {} };
-    audio.rt._elemCore = {
-      render(left, right) { renders.push({ left, right }); },
-    };
-    audio.rt._elemVoice = fresh();
-    audio.state.input.moveZ = 1;
-    audio.rt.sidechainDuck = 0.5;
-    audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
-    assert.equal(renders.length, 1);
-    const voice = audio.rt._elemVoice;
-    assert.ok(voice.engineGain >= ENGINE_VOICE_THRESHOLD);
-    assert.ok(voice.heardEngine < voice.engineGain, 'weapons duck the engine on the way out');
-    assert.equal(voice.ropeHz, ropePitchHz(1));
-    assert.equal(voice.engineHz, ENGINE_TIER_HZ.thrust);
-    const pushed = keyedConsts(renders[0]);
-    const engGain = pushed.find((row) => row.key === 'engGain');
-    const ropeHz = pushed.find((row) => row.key === 'ropeHz');
-    const engDuck = pushed.find((row) => row.key === 'engDuck');
-    const ropeDuck = pushed.find((row) => row.key === 'ropeDuck');
-    assert.equal(engGain.value, voice.engineGain);
-    assert.equal(ropeHz.value, voice.ropeHz);
-    assert.equal(engDuck.value, voice.duck);
-    assert.equal(ropeDuck.value, voice.duck);
-    assert.ok(engDuck.value < 1);
-    assert.equal(audio.rt.engineOsc1, undefined);
-    assert.equal(audio.rt.tetherOsc, undefined);
-
-    audio._pushElementaryVoices(0);
-    assert.equal(renders.length, 1, 'an unchanged voice does not restart the sample');
-
-    const remembered = voice.engineGain;
-    audio.rt._paused = true;
-    audio._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
-    assert.equal(audio.rt._elemVoice.engineGain, remembered, 'pause does not spend the envelope');
-    assert.equal(renders.length, 2);
-    const silent = keyedConsts(renders[1]);
-    assert.equal(silent.find((row) => row.key === 'engGain').value, 0);
-    assert.equal(silent.find((row) => row.key === 'ropeGain').value, 0);
-    assert.equal(audio.rt._elemVoice.engineGain, remembered);
-  } finally {
-    audio.state = prevState;
-    audio.rt = prevRt;
-    audio._loadElementaryRenderer = prevLoad;
-  }
+  const count = renders.length;
+  host._pushElementaryVoices(0);
+  assert.equal(renders.length, count, 'unchanged voices are not resubmitted');
+  const remembered = voice.engineGain;
+  host.rt._paused = true;
+  host._pushElementaryVoices(THROTTLE_WINDOWS.grownS);
+  assert.equal(host.rt._elemVoice.engineGain, remembered, 'pause holds the envelope');
+  assert.equal(renders.length, count + 1);
+  assert.deepEqual(gains(renders.at(-1)), [0, 0, 0]);
+  assert.equal(load.mock.callCount(), 1);
 });
 
-test('unavailable renderer fails quietly once and leaves the next context eligible', async t => {
-  const host = Object.create(audio);
-  host.state = { mode: 'flight', player: {} };
-  host.rt = { ctx: { currentTime: 0 } };
+test('a rejected import waits for lifecycle recovery or a new context and warns once', async t => {
+  const host = voiceHost();
   const warn = t.mock.method(console, 'warn', () => {});
-  const load = t.mock.method(host, '_loadElementaryRenderer', () => Promise.reject(new Error('no worklet')));
-  host._pushElementaryVoices(1 / 60);
-  await new Promise(resolve => setImmediate(resolve));
-  host._pushElementaryVoices(1 / 60);
-  assert.equal(load.mock.callCount(), 1);
+  const load = t.mock.method(host, '_loadElementaryRenderer', async () => { throw new Error('no worklet'); });
+  host.state.mode = 'flight';
+  host._pushElementaryVoices(STEP);
+  assert.equal(load.mock.callCount(), 0, 'even unpaused flight cannot start a worklet');
+  host._onUnlockGesture();
+  await settled();
+  host._onUnlockGesture();
+  host._resumeAudioContext(true);
+  host._onOutputDeviceChange();
+  host._pushElementaryVoices(STEP);
+  assert.equal(load.mock.callCount(), 1, 'a tap, running notification, sink rebind or frame cannot retry');
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(host.rt._elemFailed, true);
   assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
-  host.rt.ctx = { currentTime: 0 };
-  host._pushElementaryVoices(1 / 60);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(load.mock.callCount(), 2);
+
+  host.suspendForLifecycle();
+  host.resumeFromLifecycle();
+  await settled();
+  assert.equal(load.mock.callCount(), 2, 'foreground return retries a failed mount');
+  host.rt.ctx = voiceHost().rt.ctx;
+  host._onUnlockGesture();
+  await settled();
+  assert.equal(load.mock.callCount(), 3, 'fresh context gets its own attempt');
   assert.equal(warn.mock.callCount(), 1);
+});
+
+test('a rejected first graph is retired without another import on the next frame', async t => {
+  const host = voiceHost();
+  const disconnect = t.mock.fn();
+  const warn = t.mock.method(console, 'warn', () => {});
+  const load = t.mock.method(host, '_loadElementaryRenderer', async () => class {
+    initialize() { return { connect() {}, disconnect }; }
+    async render() { throw new Error('render failed'); }
+  });
+  host._onUnlockGesture();
+  await settled();
+  host.state.mode = 'flight';
+  host._pushElementaryVoices(STEP);
+  assert.equal(disconnect.mock.callCount(), 1);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(load.mock.callCount(), 1);
 });

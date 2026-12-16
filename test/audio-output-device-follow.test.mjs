@@ -16,6 +16,10 @@ function host(ctx, over = {}) {
   const h = Object.create(audio);
   h.bus = { emitted: [], emit(name, payload) { this.emitted.push([name, payload]); } };
   h._isMuted = () => over.muted === true;
+  h._loadElementaryRenderer = async () => class {
+    initialize() { return { connect() {}, disconnect() {} }; }
+    render() {}
+  };
   h._resumeMusicSchedulers = () => { h.schedulerResumes = (h.schedulerResumes || 0) + 1; };
   h.rt = {
     ctx,
@@ -32,6 +36,8 @@ function fakeCtx(state) {
   return {
     state,
     resumes: 0,
+    createChannelSplitter() { return { connect() {}, disconnect() {} }; },
+    suspend() { this.state = 'suspended'; return Promise.resolve(); },
     resume() { this.resumes += 1; this.state = 'running'; return Promise.resolve(); },
   };
 }
@@ -65,6 +71,77 @@ test('a stopped, previously-running context resumes through the lifecycle owner 
   assert.equal(h.bus.emitted[0][0], 'audio:outputDeviceChanged');
   assert.equal(h.bus.emitted[0][1].action, 'resume');
   assert.equal(h.bus.emitted[0][1].state, 'running');
+});
+
+test('a sink change during initialization discards the old worklet and mounts one replacement', async t => {
+  const ctx = fakeCtx('running');
+  const h = host(ctx);
+  const pending = [];
+  const load = t.mock.method(h, '_loadElementaryRenderer', async () => class {
+    initialize() { return new Promise(resolve => pending.push(resolve)); }
+    render() {}
+  });
+  h._onUnlockGesture();
+  await settle();
+  assert.equal(pending.length, 1);
+  h._onOutputDeviceChange();
+  h._onOutputDeviceChange();
+  assert.equal(load.mock.callCount(), 1, 'do not race addModule calls on the same context');
+  const stale = { connect: t.mock.fn(), disconnect: t.mock.fn(), port: { close: t.mock.fn() } };
+  pending.shift()(stale);
+  await settle();
+  assert.equal(stale.connect.mock.callCount(), 0);
+  assert.equal(stale.disconnect.mock.callCount(), 1);
+  assert.equal(stale.port.close.mock.callCount(), 1);
+  assert.equal(pending.length, 1, 'only the last sink needs a new mount');
+  const live = { connect: t.mock.fn(), disconnect: t.mock.fn() };
+  pending.shift()(live);
+  await settle();
+  h._onOutputDeviceChange();
+  ctx.state = 'interrupted';
+  assert.equal(h._onOutputDeviceChange(), 'resume');
+  await settle();
+  assert.equal(load.mock.callCount(), 2, 'the ready graph follows the context');
+  assert.equal(live.connect.mock.callCount(), 1);
+  assert.equal(live.disconnect.mock.callCount(), 0);
+  h.destroy();
+  assert.equal(live.disconnect.mock.callCount(), 1);
+});
+
+test('a suspended import cannot initialize, and a worklet returned after destroy cannot connect', async t => {
+  const ctx = fakeCtx('running');
+  const h = host(ctx);
+  let finishImport, finishInit;
+  const poller = Symbol('renderer event poller');
+  const clear = t.mock.method(globalThis, 'clearInterval', () => {});
+  const initialize = t.mock.fn(function () {
+    // WebRenderer starts polling before the worklet has sent its load message.
+    this._timer = poller;
+    return new Promise(resolve => { finishInit = resolve; });
+  });
+  const Renderer = class { initialize = initialize; };
+  const warn = t.mock.method(console, 'warn', () => {});
+  h._loadElementaryRenderer = () => new Promise(resolve => { finishImport = () => resolve(Renderer); });
+  h._onUnlockGesture();
+  h.suspendForLifecycle('hidden');
+  finishImport();
+  await settle();
+  assert.equal(initialize.mock.callCount(), 0);
+  h.resumeFromLifecycle('shown');
+  await settle();
+  finishImport();
+  await settle();
+  assert.equal(initialize.mock.callCount(), 1);
+  h.destroy();
+  assert.deepEqual(clear.mock.calls.map(call => call.arguments[0]), [poller],
+    'closing the context can prevent the load message from ever arriving');
+  const node = { connect: t.mock.fn(), disconnect: t.mock.fn() };
+  finishInit(node);
+  await settle();
+  assert.equal(node.connect.mock.callCount(), 0);
+  assert.equal(node.disconnect.mock.callCount(), 1);
+  assert.equal(clear.mock.callCount(), 1);
+  assert.equal(warn.mock.callCount(), 0);
 });
 
 test('a burst of device events resumes once, not once per event', async () => {

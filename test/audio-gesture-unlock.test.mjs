@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
-import { audio, AUDIO_UNLOCK_EVENTS } from '../src/audio/audioSystem.js';
+import { audio, AUDIO_UNLOCK_EVENTS, TITLE_SCREEN_ID } from '../src/audio/audioSystem.js';
+import { collectElementaryConsts } from '../src/audio/elementaryVoices.js';
 
 async function settle() {
   for (let i = 0; i < 6; i++) await Promise.resolve();
@@ -39,6 +40,7 @@ function fakeWindow() {
 function fakeContext(state = 'suspended') {
   const ctx = {
     state,
+    createChannelSplitter() { return { connect() {}, disconnect() {} }; },
     resumeCalls: 0,
     stateListener: null,
     // Each call decides how its promise behaves; default: the platform honours it.
@@ -80,6 +82,10 @@ function createHost(ctx, { muted = false } = {}) {
     _contextEverRan: !!ctx && ctx.state === 'running',
     _contextStateChangeHandler: null,
     stems: { A: null, B: null, C: null, D: null, E: null },
+  };
+  host._loadElementaryRenderer = async () => class {
+    initialize() { return { connect() {}, disconnect() {} }; }
+    render() {}
   };
   host.schedulerResumes = 0;
   host.rt.stems.A = {
@@ -180,7 +186,7 @@ test('a resume parked by a non-activating touch never blocks the next tap from u
   });
 });
 
-test('a WebKit tap (state stays suspended until the device starts) resumes the music once and leaves no stale transfer', async () => {
+test('a WebKit tap (state stays suspended until the device starts) resumes the music once and leaves no stale transfer', async t => {
   const win = fakeWindow();
   await withEnv(win, async () => {
     // WebKit: an honoured resume() still leaves state 'suspended' until the output device starts,
@@ -192,6 +198,7 @@ test('a WebKit tap (state stays suspended until the device starts) resumes the m
       return new Promise((resolve) => waiting.push(resolve));
     };
     const host = createHost(ctx);
+    const load = t.mock.method(host, '_loadElementaryRenderer');
     host._bindContextState(ctx);
     host._bindGestureUnlock();
 
@@ -201,9 +208,11 @@ test('a WebKit tap (state stays suspended until the device starts) resumes the m
 
     // The device starts: state flips, statechange fires, every outstanding resume() settles.
     ctx.setState('running');
+    assert.equal(load.mock.callCount(), 0, 'wait for acquisition even if running is visible early');
     for (const resolve of waiting.splice(0)) resolve();
     await settle();
     assert.equal(host.schedulerResumes, 1, 'only the latest transfer owns scheduler restart');
+    assert.equal(load.mock.callCount(), 1, 'only the successful resume prepares the worklet');
     assert.equal(host.rt._resumePromise, null, 'no superseded resume is left pending');
 
     const resumes = ctx.resumeCalls;
@@ -364,4 +373,125 @@ test('ordinary resume callers still share one pending resume', () => {
   const second = host._resumeAudioContext(false);
   assert.equal(second, first, 'device-follow and suspend-completion retries do not stack resume() calls');
   assert.equal(ctx.resumeCalls, 1);
+});
+
+// Exercise init, the captured gesture, real buses, pause events and audio.update.
+// Replace only the browser nodes and renderer. No device or audio clock is needed.
+function titleHost(win, Renderer) {
+  const param = () => ({
+    value: 1, cancelScheduledValues() {},
+    setValueAtTime(v) { this.value = v; }, setTargetAtTime(v) { this.value = v; },
+    linearRampToValueAtTime(v) { this.value = v; }, exponentialRampToValueAtTime(v) { this.value = v; },
+  });
+  const node = () => ({
+    gain: param(), frequency: param(), Q: param(), detune: param(), playbackRate: param(), pan: param(),
+    delayTime: param(), connect() {}, disconnect() {}, start() {}, stop() {},
+  });
+  const outputs = [];
+  const ctx = Object.assign(fakeContext('running'), {
+    currentTime: 1, sampleRate: 8000, destination: node(),
+    createGain: node, createOscillator: node, createBiquadFilter: node, createStereoPanner: node,
+    createBufferSource: node, createDelay: node, createDynamicsCompressor: node, createWaveShaper: node,
+    createBuffer(_channels, length, sampleRate) {
+      return { sampleRate, getChannelData: () => new Float32Array(length) };
+    },
+    createChannelSplitter() {
+      return { connect(bus, channel) { outputs.push([bus, channel]); }, disconnect() {} };
+    },
+  });
+  win.AudioContext = function () { return ctx; };
+  const bus = createBus();
+  const host = Object.create(audio);
+  const ship = { id: 1, alive: true, type: 'ship', flags: {}, pos: { x: 0, z: 0 } };
+  const state = {
+    mode: 'menu', tick: 1, simTime: 1, playerId: 1,
+    entities: new Map([[1, ship]]), entityList: [ship], player: {},
+    input: { actions: {} }, ui: { screenStack: [TITLE_SCREEN_ID] },
+    world: { currentSectorId: 'sector_helios_prime', sectors: {} },
+    settings: { audio: { muted: false }, video: {}, accessibility: {} },
+  };
+  host._loadElementaryRenderer = async () => ({ default: Renderer });
+  host.init({ state, bus, helpers: {} });
+  bus.emit('sim:pause');
+  return { ctx, host, state, bus, outputs };
+}
+
+test('title gesture prepares one silent worklet and the first tow reaches it in the flight frame', async () => {
+  const win = fakeWindow();
+  await withEnv(win, async () => {
+    const starts = [], renders = [];
+    const { host, state, bus, ctx, outputs } = titleHost(win, class {
+      initialize(context, options) {
+        starts.push([context, options]);
+        return { connect() {}, disconnect() {} };
+      }
+      render(left, right) {
+        const rows = [...collectElementaryConsts(left), ...collectElementaryConsts(right)];
+        renders.push(Object.fromEntries(rows.map(row => [row.key, row.value])));
+      }
+    });
+    try {
+      assert.equal(host.rt.ctx, null);
+      win.dispatch('pointerdown');
+      win.dispatch('click');
+      await settle();
+      assert.deepEqual(starts, [[ctx, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] }]]);
+      assert.deepEqual(outputs, [[host.rt.engineBus, 0], [host.rt.combatBus, 1]]);
+      host.update(1 / 60, 1000);
+      assert.equal(renders.length, 1, 'the title uses the prepared graph');
+      const gains = () => [renders.at(-1).engGain, renders.at(-1).ropeGain, renders.at(-1).winchGain];
+      assert.deepEqual(gains(), [0, 0, 0]);
+      state.mode = 'flight';
+      state.ui.screenStack = [];
+      state.input.moveZ = 1;
+      state.player.tether = {
+        active: true, phase: 'loaded', load: 0.75, reeling: true, lineLengthRate: -0.5, reelStrength: 1,
+      };
+      bus.emit('sim:resume');
+      assert.deepEqual(gains(), [0, 0, 0], 'only flight frames raise gains');
+      host.update(1 / 60, 1017);
+      assert.ok(gains().every(gain => gain > 0), 'engine, line and winch arrive without another await');
+      assert.equal(starts.length, 1);
+      bus.emit('sim:pause');
+      assert.deepEqual(gains(), [0, 0, 0]);
+    } finally {
+      host.destroy();
+    }
+  });
+});
+
+test('worklet rejection leaves real menu and flight one-shots and the mute control available', async t => {
+  const win = fakeWindow();
+  await withEnv(win, async () => {
+    const warn = t.mock.method(console, 'warn', () => {});
+    let attempts = 0;
+    const { host, state, bus } = titleHost(win, class {
+      async initialize() { attempts++; throw new Error('unavailable'); }
+    });
+    try {
+      win.dispatch('keydown');
+      await settle();
+      assert.equal(warn.mock.callCount(), 1);
+      assert.equal(state.settings.audio.muted, false);
+      assert.ok(host.play('sfx_ui_confirm'));
+      state.settings.audio.muted = true;
+      bus.emit('settings:changed', { section: 'audio' });
+      assert.equal(host.rt.masterGain.gain.value, 0);
+      assert.equal(host.play('sfx_ui_click'), null);
+      state.settings.audio.muted = false;
+      bus.emit('settings:changed', { section: 'audio' });
+      win.dispatch('click');
+      state.mode = 'flight';
+      state.ui.screenStack = [];
+      bus.emit('sim:resume');
+      host.update(1 / 60, 1017);
+      assert.ok(host.play('sfx_accel_transition'));
+      await settle();
+      assert.equal(attempts, 1);
+      assert.equal(warn.mock.callCount(), 1);
+      assert.ok(!host.rt.engineOsc1 && !host.rt.tetherOsc);
+    } finally {
+      host.destroy();
+    }
+  });
 });

@@ -27,6 +27,14 @@ export const ENGINE_TIER_HZ = Object.freeze({
   cruise: 65,
 });
 
+// Install the same keyed graph at unlock and through pauses. Only a flight frame
+// may open its three gains, including the winch which has no separate duck node.
+export const SILENT_ELEMENTARY_VOICE = Object.freeze({
+  engineHz: ENGINE_TIER_HZ.idle, engineGain: 0,
+  ropeHz: MASSLINE_HUM_BASE_HZ, ropeGain: 0,
+  winchHz: 260, winchGain: 0, duck: 0,
+});
+
 /** Half the loud cue, so "the voice" cannot be a whisper that any twitch would pass. */
 export const ENGINE_VOICE_THRESHOLD = THROTTLE_WINDOWS.loudGain * 0.5;
 
@@ -175,8 +183,9 @@ export function stepElementaryVoices(state, input = {}) {
 
   const playing = input.playing === true;
   const load = clamp(input.load, 0, 1.25);
-  // Slack matches the published tether tone: quiet at the silence floor, not a hard cut.
-  let ropeTarget = TETHER_TONE_SILENCE;
+  // Stay at exact zero until the first tow. An active line still releases to its
+  // authored silence floor when it goes slack.
+  let ropeTarget = out.ropeGain > 0 ? TETHER_TONE_SILENCE : 0;
   if (playing) {
     const shaped = TETHER_TONE_GAIN_BASE
       + Math.pow(Math.min(load, 1), 1.25) * TETHER_TONE_GAIN_SPAN;
@@ -184,7 +193,7 @@ export function stepElementaryVoices(state, input = {}) {
     ropeTarget = shaped * motion;
     if (input.motionReduce) ropeTarget = Math.max(ropeTarget, TETHER_TONE_SILENCE * 8);
   }
-  out.ropeGain = !playing && dt >= TETHER_TONE_RELEASE_S ? TETHER_TONE_SILENCE : approach(
+  out.ropeGain = !playing && dt >= TETHER_TONE_RELEASE_S ? ropeTarget : approach(
     out.ropeGain, ropeTarget, dt,
     TETHER_TONE_ATTACK_S, TETHER_TONE_RELEASE_S,
   );
