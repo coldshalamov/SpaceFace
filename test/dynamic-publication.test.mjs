@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BufferAttribute, DataTexture, FloatType, RGBAFormat } from 'three';
+import {
+  BoxGeometry, BufferAttribute, Color, DataTexture, FloatType, Group, InstancedMesh,
+  Matrix4, MeshBasicMaterial, OrthographicCamera, RGBAFormat,
+} from 'three';
 import { createBufferPublisher } from '../src/render/dynamicBufferRanges.js';
+import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
 
 function ack(store) {
   store.clearUpdateRanges();
@@ -12,6 +16,72 @@ function ack(store) {
 function covered(store, offset) {
   return store.updateRanges.some(({start, count}) => start <= offset && offset < start + count);
 }
+
+test('two cameras leave disjoint decoration edits pending, with independent pose and colour runs', () => {
+  const root = new Group();
+  const mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 68);
+  root.add(mesh);
+  let row = 0;
+  const add = (x, z, red) => {
+    mesh.setMatrixAt(row, new Matrix4().makeTranslation(x, 0, z));
+    mesh.setColorAt(row++, new Color(red, 0, 0));
+  };
+  // Each camera sees one of each pair, with the same 62 intervening rows.
+  // A horizontal pan swaps slots 0 and 64. A vertical pan swaps only 32.
+  for (let i = 0; i <= 64; i++) {
+    if (i === 0 || i === 64) {
+      add(-270, 0, 0);
+      add(270, 0, 1);
+    } else if (i === 32) {
+      add(0, -270, 1);
+      add(0, 270, 1);
+    } else add(0, 0, 0);
+  }
+  const cells = createStaticWorldCells(root, [mesh]);
+  function view(x, z) {
+    const camera = new OrthographicCamera(-180, 180, 180, -180, 1, 600);
+    camera.position.set(x, 300, z);
+    camera.up.set(0, 0, -1);
+    camera.lookAt(x, 0, z);
+    return camera;
+  }
+  const { instanceMatrix: poses, instanceColor: colors } = mesh;
+  cells.publish(view(-180, -180));
+  assert.equal(mesh.count, 65);
+  ack(poses);
+  ack(colors);
+
+  cells.publish(view(180, -180));
+  assert.equal(poses.updateRanges.length, 2);
+  assert.equal(colors.updateRanges.length, 2);
+  const colorVersion = colors.version;
+  const second = view(180, 180);
+  cells.publish(second);
+  assert.equal(poses.updateRanges.length, 3);
+  assert.equal(colors.version, colorVersion, 'same paint on the replacement row');
+  for (const slot of [0, 64]) {
+    assert.ok(covered(poses, slot * 16 + 12));
+    assert.ok(covered(colors, slot * 3));
+  }
+  assert.ok(covered(poses, 32 * 16 + 14));
+  assert.ok(!covered(poses, 16 * 16) && !covered(colors, 32 * 3));
+  ack(poses);
+  ack(colors);
+
+  const poseVersion = poses.version;
+  const bake = palette => { palette[3 + 1] = palette[67 * 3 + 1] = 1; };
+  cells.refreshColors(mesh, bake);
+  assert.equal(colors.updateRanges.length, 2);
+  assert.ok(covered(colors, 1) && covered(colors, 64 * 3 + 1));
+  const bakedVersion = colors.version;
+  ack(colors);
+  cells.refreshColors(mesh, bake);
+  cells.publish(second);
+  assert.equal(poses.version, poseVersion);
+  assert.equal(colors.version, bakedVersion);
+  assert.deepEqual(poses.updateRanges, []);
+  assert.deepEqual(colors.updateRanges, []);
+});
 
 test('distant writes stay disjoint across culling, then dense formation motion publishes once', () => {
   const data = new Float32Array(2048);

@@ -1,7 +1,37 @@
 import * as THREE from 'three';
+import { createBufferPublisher } from './dynamicBufferRanges.js';
 
 const CELL_WIDTH = 64;
 const CELLS_PER_BLOCK = 8;
+
+// Each attribute has its own runs: moving a row need not change its colour.
+// Flush a run before writing the next one so even the publisher's first
+// snapshot (before Three has uploaded the buffer) sees each edit in turn.
+function createRowStream(attribute) {
+  const { array, itemSize } = attribute.setUsage(THREE.DynamicDrawUsage);
+  const authored = array.slice();
+  const publish = createBufferPublisher(attribute);
+  let first = 0, end = 0;
+
+  function flush() {
+    if (end > first) publish(first, end - first);
+    first = end = 0;
+  }
+
+  function copy(to, from) {
+    const target = to * itemSize, source = from * itemSize;
+    let j = 0;
+    while (j < itemSize && array[target + j] === authored[source + j]) j++;
+    if (j === itemSize) return;
+    if (to !== end) {
+      flush();
+      first = to;
+    }
+    for (; j < itemSize; j++) array[target + j] = authored[source + j];
+    end = to + 1;
+  }
+  return { authored, copy, flush };
+}
 
 // Fixed, unpickable decoration only. Each carrier is an identity child of the root,
 // with frozen rows and no per-instance attributes beyond pose and optional colour.
@@ -17,22 +47,16 @@ export function createStaticWorldCells(root, meshes) {
   for (const mesh of meshes) {
     if (mesh.castShadow || !mesh.count) continue;
     const count = mesh.count;
-    const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    const colors = mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
     const batch = {
-      mesh, matrices, colors, dirty: false,
+      mesh, dirty: false, bounds: new THREE.Box3(),
+      matrices: createRowStream(mesh.instanceMatrix),
+      colors: mesh.instanceColor && createRowStream(mesh.instanceColor),
       residentRows: new Uint32Array(count), active: new Uint32Array(Math.ceil(count / 32)),
-      authoredMatrices: matrices.array.slice(), authoredColors: colors?.array.slice(),
-      matrixRange: { start: 0, count: 0 }, colorRange: { start: 0, count: 0 },
     };
     batches.push(batch);
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    // Three's own bounds must remain valid after any prefix is packed.
-    mesh.computeBoundingSphere();
     for (let i = 0; i < count; i++) {
-      mesh.getMatrixAt(i, matrix);
-      const x = Math.floor(matrix.elements[12] / CELL_WIDTH);
-      const z = Math.floor(matrix.elements[14] / CELL_WIDTH);
+      const x = Math.floor(batch.matrices.authored[i * 16 + 12] / CELL_WIDTH);
+      const z = Math.floor(batch.matrices.authored[i * 16 + 14] / CELL_WIDTH);
       const key = x + ',' + z;
       let cell = cellLookup.get(key);
       if (!cell) {
@@ -47,7 +71,6 @@ export function createStaticWorldCells(root, meshes) {
         block.cells.push(cell);
         cellLookup.set(key, cell);
       }
-      cell.bounds.union(bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix));
       let run = cell.runs[cell.runs.length - 1];
       if (run?.batch !== batch) {
         run = { batch, rows: [] };
@@ -58,77 +81,73 @@ export function createStaticWorldCells(root, meshes) {
       batch.residentRows[i] = i;
     }
   }
-  // Include the entire transformed prop (even a beam crossing multiple cells),
-  // with a cell of travel either side. Cuts and rebases use this frame's view.
-  for (const block of blocks) {
-    for (const cell of block.cells) {
-      cell.bounds.min.x -= CELL_WIDTH;
-      cell.bounds.min.z -= CELL_WIDTH;
-      cell.bounds.max.x += CELL_WIDTH;
-      cell.bounds.max.z += CELL_WIDTH;
-      block.bounds.union(cell.bounds);
-    }
-  }
   const frustum = new THREE.Frustum();
   const clipFromRoot = new THREE.Matrix4();
   const previousClip = new THREE.Matrix4();
-  let hasClip = false, coordinateSystem, reversedDepth;
+  let hasClip = false, boundsChanged = false, coordinateSystem, reversedDepth;
 
-  function updateRange(attribute, range, first, afterLast) {
-    let start = first * attribute.itemSize;
-    let end = afterLast * attribute.itemSize;
-    // Several cameras can publish before the next native upload clears the last range.
-    const pending = attribute.updateRanges[0];
-    if (pending) {
-      start = Math.min(start, pending.start);
-      end = Math.max(end, pending.start + pending.count);
+  // Harbour geometry can arrive with a subset packed and uploads pending.
+  // Refit from the full authored poses, keeping the carriers and publishers.
+  function refreshBounds() {
+    for (const { mesh, bounds } of batches) {
+      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+      bounds.makeEmpty();
     }
-    range.start = start;
-    range.count = end - start;
-    attribute.updateRanges[0] = range;
-    attribute.needsUpdate = true;
-  }
-
-  function copyRow(attribute, authored, to, from) {
-    const size = attribute.itemSize;
-    for (let j = 0; j < size; j++) attribute.array[to * size + j] = authored[from * size + j];
-  }
-
-  // The light bake installs a complete, authored-order deck palette. It can finish after
-  // a preview camera has already packed a subset. Keep both current and spare slots valid.
-  function refreshColors(mesh) {
-    const { colors, authoredColors, residentRows, colorRange } = batches.find(batch => batch.mesh === mesh);
-    authoredColors.set(colors.array);
-    for (let i = 0; i < residentRows.length; i++) {
-      if (residentRows[i] !== i) copyRow(colors, authoredColors, i, residentRows[i]);
+    for (const block of blocks) {
+      block.bounds.makeEmpty();
+      for (const cell of block.cells) {
+        cell.bounds.makeEmpty();
+        for (const { batch, rows } of cell.runs) {
+          for (const i of rows) {
+            matrix.fromArray(batch.matrices.authored, i * 16);
+            bounds.copy(batch.mesh.geometry.boundingBox).applyMatrix4(matrix);
+            batch.bounds.union(bounds);
+            cell.bounds.union(bounds);
+          }
+        }
+        // Include the entire transformed prop plus a cell of travel either side.
+        cell.bounds.min.x -= CELL_WIDTH;
+        cell.bounds.min.z -= CELL_WIDTH;
+        cell.bounds.max.x += CELL_WIDTH;
+        cell.bounds.max.z += CELL_WIDTH;
+        block.bounds.union(cell.bounds);
+      }
     }
-    updateRange(colors, colorRange, 0, residentRows.length);
+    for (const { mesh, bounds } of batches) {
+      bounds.getBoundingSphere(mesh.boundingSphere ??= new THREE.Sphere());
+    }
+    boundsChanged = true;
+  }
+  refreshBounds();
+
+  // The light bake replaces the authored palette, never the packed scratch rows.
+  function refreshColors(mesh, writePalette) {
+    const { colors, residentRows } = batches.find(batch => batch.mesh === mesh);
+    writePalette(colors.authored);
+    for (let i = 0; i < mesh.count; i++) colors.copy(i, residentRows[i]);
+    colors.flush();
   }
 
   function pack(batch) {
-    const { mesh, active, residentRows, matrices, colors, authoredMatrices, authoredColors, matrixRange, colorRange } = batch;
+    const { mesh, active, residentRows, matrices, colors } = batch;
     batch.dirty = false;
     let count = 0;
-    let dirtyStart = residentRows.length;
-    let dirtyEnd = 0;
     // Visit set bits in ascending authored order so coplanar paint keeps its order.
     for (let word = 0; word < active.length; word++) {
       for (let bits = active[word]; bits; bits &= bits - 1) {
         const i = word * 32 + 31 - Math.clz32(bits & -bits);
-        if (residentRows[count] !== i) {
-          copyRow(matrices, authoredMatrices, count, i);
-          if (colors) copyRow(colors, authoredColors, count, i);
+        const moved = residentRows[count] !== i;
+        if (moved) {
+          matrices.copy(count, i);
           residentRows[count] = i;
-          dirtyStart = Math.min(dirtyStart, count);
-          dirtyEnd = count + 1;
         }
+        // A spare slot can still hold the right pose but a pre-bake colour.
+        if (colors && (moved || count >= mesh.count)) colors.copy(count, i);
         count++;
       }
     }
-    if (dirtyEnd > dirtyStart) {
-      updateRange(matrices, matrixRange, dirtyStart, dirtyEnd);
-      if (colors) updateRange(colors, colorRange, dirtyStart, dirtyEnd);
-    }
+    matrices.flush();
+    colors?.flush();
     mesh.count = count;
     mesh.visible = count > 0;
   }
@@ -137,7 +156,7 @@ export function createStaticWorldCells(root, meshes) {
     if (camera) {
       camera.updateWorldMatrix(true, false);
       clipFromRoot.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrixWorld);
-      if (hasClip && coordinateSystem === camera.coordinateSystem && reversedDepth === camera.reversedDepth
+      if (hasClip && !boundsChanged && coordinateSystem === camera.coordinateSystem && reversedDepth === camera.reversedDepth
           && previousClip.equals(clipFromRoot)) return false;
       previousClip.copy(clipFromRoot);
       coordinateSystem = camera.coordinateSystem;
@@ -145,6 +164,7 @@ export function createStaticWorldCells(root, meshes) {
       frustum.setFromProjectionMatrix(clipFromRoot, coordinateSystem, reversedDepth);
     } else if (!hasClip) return false;
     hasClip = !!camera;
+    boundsChanged = false;
     let changed = false;
     for (const block of blocks) {
       const inView = !camera || frustum.intersectsBox(block.bounds);
@@ -164,5 +184,5 @@ export function createStaticWorldCells(root, meshes) {
     if (changed) for (const batch of batches) if (batch.dirty) pack(batch);
     return changed;
   }
-  return { publish, refreshColors };
+  return { publish, refreshColors, refreshBounds };
 }

@@ -1833,8 +1833,9 @@ function* createFoundrySetSteps(scene, {
     ramMesh.material = tintedStructure;
     const { albedo } = storedSurface;
     tiles.material = deck;
-    for (let i = 0; i < albedo.length; i++) tiles.setColorAt(i, color.setHex(albedo[i]));
-    staticRows.refreshColors(tiles);
+    staticRows.refreshColors(tiles, palette => {
+      for (let i = 0; i < albedo.length; i++) color.setHex(albedo[i]).toArray(palette, i * 3);
+    });
     albedo.length = 0;
     for (const object of root.children) {
       const material = materials.get(object.material);

@@ -120,15 +120,16 @@ test('Foundry packs visible floor paint in one draw and restores the full author
     assert.equal(foundry.applyStaticSectorVisibility(view), false);
     assert.equal(matrices.version, version + 1, 'a stable cell selection has no new upload');
 
-    const pendingMatrixRange = matrices.updateRanges[0];
     placeView(-1850, -1100);
     assert.equal(foundry.applyStaticSectorVisibility(view), true);
     assert.notDeepEqual(checkActive(), first);
-    assert.equal(matrices.updateRanges[0], pendingMatrixRange, 'pending updates share one range before upload');
-    assert.equal(matrices.updateRanges.length, 1);
-    assert.equal(colors.updateRanges.length, 1);
-    assert.equal(matrices.updateRanges[0].start / 16, colors.updateRanges[0].start / 3);
-    assert.equal(matrices.updateRanges[0].count / 16, colors.updateRanges[0].count / 3);
+    for (const [buffer, original] of [[matrices, authoredMatrices], [colors, authoredColors]]) {
+      const uploaded = original.slice();
+      for (const { start, count } of buffer.updateRanges) {
+        uploaded.set(buffer.array.subarray(start, start + count), start);
+      }
+      assert.deepEqual(uploaded, buffer.array, 'independent pose and paint ranges cover both cameras before upload');
+    }
 
     placeView(10000, 10000);
     assert.equal(foundry.applyStaticSectorVisibility(view), true);

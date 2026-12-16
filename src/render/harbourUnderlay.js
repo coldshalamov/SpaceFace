@@ -651,12 +651,11 @@ export function buildHarbourUnderlay(sectorId, options = {}) {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    if (partId === 'place_maintenance_gantry') mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     perPart.forEach((inst, index) => {
       setInstanceMatrix(scratch, plan.centre, mesh, index, inst, part.scale, 0);
       if (partId === 'place_maintenance_gantry') gantryRows.push(Object.freeze({ index, inst }));
     });
-    mesh.instanceMatrix.needsUpdate = true;
     meshes.set(partId, mesh);
     group.add(mesh);
   }
@@ -726,22 +725,18 @@ export function updateHarbourUnderlay(handle, dtSeconds, backgroundColor = null,
 /** Swap authored merged geometry in per part; stand-ins are disposed. */
 export function applyHarbourUnderlayGeometries(handle, geometries) {
   if (!handle || handle.disposed || !geometries) return handle;
-  let refreshCells = false;
+  let refit = false;
   for (const [partId, geometry] of Object.entries(geometries)) {
     const mesh = handle.meshes.get(partId);
     if (!mesh || !geometry || mesh.geometry === geometry) continue;
     const fitted = fitHarbourSpan(geometry, HARBOUR_TARGET_SPAN_WU[partId]);
-    if (!refreshCells && partId !== 'place_maintenance_gantry') {
-      // Recover the complete authored rows before indexing the new bounds.
-      handle.staticCells.publish(null);
-      refreshCells = true;
-    }
+    if (partId !== 'place_maintenance_gantry') refit = true;
     const previous = mesh.geometry;
     mesh.geometry = fitted;
     if (previous) previous.dispose();
     handle.authoredParts.add(partId);
   }
-  if (refreshCells) handle.staticCells = fixedHarbourCells(handle.group, handle.meshes);
+  if (refit) handle.staticCells.refreshBounds();
   return handle;
 }
 
