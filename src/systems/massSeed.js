@@ -27,8 +27,8 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { powerPressPoint } from '../data/powerVerbBindings.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../data/massSeed.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
-import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
+import { shouldSyncPhysicsBodyEntity, isDynamicPhysicsBodyEntity, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
+import { powerContact, powerOutcome, pilotPowerCooldownScale, pilotPowerDepthScale, pilotPowerReachScale } from './powerVerbs.js';
 
 const TRAVEL_MATERIAL = 'projectile'; // ghost collider family: zero solver contacts in flight
 const ANCHOR_MATERIAL = 'rock';       // solid fixed body once frame-locked
@@ -177,11 +177,11 @@ export function massSeedLaunchPlan(player, state) {
 }
 
 /** Bodies a Pin may stake: anything that moves under physics, except the player and devices. */
-const UNSTAKEABLE_TYPES = new Set(['massSeed', 'projectile', 'charge', 'bomb', 'mine', 'pickup', 'beacon']);
+const UNSTAKEABLE_TYPES = new Set(['massSeed', 'projectile', 'charge', 'bomb', 'mine', 'pickup', 'beacon', 'fieldEmitter']);
 function stakeable(entity, state) {
   return !!(entity && entity.alive !== false && entity.id !== state.playerId && entity.pos
     && !UNSTAKEABLE_TYPES.has(entity.type) && !(entity.flags && entity.flags.docked)
-    && isDynamicPhysicsBodyEntity(entity));
+    && shouldSyncPhysicsBodyEntity(entity) && isDynamicPhysicsBodyEntity(entity));
 }
 
 function withinStakeReach(player, body, reach) {
@@ -190,6 +190,16 @@ function withinStakeReach(player, body, reach) {
 
 /** Stake a valid lock or the nearest body under the cursor. A miss plants a post. */
 export function massSeedStakeTarget(player, state) {
+  return massSeedPick(player, state)?.target ?? null;
+}
+
+/**
+ * What a Pin press does right now: `{ target }` stakes a body, `{ rejected, reason: 'immune' }`
+ * refuses a locked body in reach that cannot be staked (an authored static boss), and null plants
+ * a post. A lock beyond reach, a locked pickup or device, a station or static rock under the cursor,
+ * or an invisible scripted marker never swallows the press: the post still lands, as it always has.
+ */
+export function massSeedPick(player, state) {
   const aim = state && state.entities ? pinAim(state) : null;
   if (!player || !player.pos || !aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return null;
   const reach = MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS * pilotPowerReachScale(state)
@@ -197,7 +207,12 @@ export function massSeedStakeTarget(player, state) {
   // resolveAimPoint validates the lock, but its coordinates can lead a moving
   // hull by a gun's whole flight time. The Pin bolt follows the marked body.
   const locked = aim.targetId == null ? null : state.entities.get(aim.targetId);
-  if (stakeable(locked, state) && withinStakeReach(player, locked, reach)) return locked;
+  // A locked pickup or device is never a Pin subject, so it is not "immune" either: the post lands.
+  if (locked && !UNSTAKEABLE_TYPES.has(locked.type) && withinStakeReach(player, locked, reach)) {
+    return stakeable(locked, state) ? { target: locked } : { rejected: locked, reason: 'immune' };
+  }
+  // Only stakeable bodies are candidates under the cursor; stakeable() also drops bodies with no
+  // physics presence (physicsBody:false markers), so an invisible poi or snare never catches it.
   const pad = MASS_SEED_DEF.stake.pickPad;
   let best = null;
   let bestD = Infinity;
@@ -214,7 +229,7 @@ export function massSeedStakeTarget(player, state) {
     best = e;
     bestD = d2;
   }
-  return best;
+  return best ? { target: best } : null;
 }
 
 /** How long a stake holds a body of this mass (s), and the most it can accelerate it (wu/s²). */
@@ -323,13 +338,18 @@ export const massSeed = {
         kind: 'warn',
         ttl: 1.6,
       });
-      this.bus.emit('audio:cue', { id: 'ui_deny' });
+      powerOutcome(this.bus, state, 'pin', 'cooldown', { readyAt: ps.cooldownUntil });
       return;
     }
 
     // R17: cast ON a body, Pin stakes that body where the bolt hits it. The post in space is left
     // alone (a stake is not a post), and the stake has its own, shorter recharge.
-    const stakeTarget = massSeedStakeTarget(player, state);
+    const pick = massSeedPick(player, state);
+    if (pick?.rejected) {
+      powerOutcome(this.bus, state, 'pin', pick.reason, { target: pick.rejected });
+      return;
+    }
+    const stakeTarget = pick?.target;
     if (stakeTarget) {
       this._beginStake(state, player, stakeTarget, now, ps);
       return;
@@ -398,7 +418,7 @@ export const massSeed = {
         },
       },
     });
-    if (!entity) return;
+    if (!entity) return powerOutcome(this.bus, state, 'pin', 'full', { pos: lockPos });
 
     ms.phase = 'travel';
     ms.seedId = entity.id;
@@ -417,6 +437,9 @@ export const massSeed = {
     ms.travelTimeS = travelTimeS;
     ms.lastDenial = null;
 
+    powerOutcome(this.bus, state, 'pin', 'post', {
+      target: { id: entity.id, occupantGeneration: entity.occupantGeneration, pos: lockPos },
+    });
     this.bus.emit('massSeed:deployed', {
       seedId: entity.id,
       ownerId: player.id,
@@ -458,7 +481,7 @@ export const massSeed = {
     stakes.list.push(rec);
     ps.cooldownUntil = now + MASS_SEED_DEF.stake.cooldownS * pilotPowerCooldownScale(state, 'pin');
     this.bus.emit('massSeed:stakeCast', {
-      targetId: target.id, ownerId: player.id,
+      targetId: target.id, targetGeneration: rec.targetGeneration, ownerId: player.id,
       from: { x: player.pos.x, z: player.pos.z }, to: { x: target.pos.x, z: target.pos.z },
       startAt: rec.startAt, endAt: rec.endAt, mass: finite(target.mass, 0),
     });
@@ -473,12 +496,15 @@ export const massSeed = {
       const rec = stakes.list[i];
       const target = stakeBody(state, rec);
       const gone = !target || target.alive === false || !target.pos;
-      if (gone || now >= rec.endAt) {
+      const immune = !gone && !stakeable(target, state);
+      if (gone || immune || now >= rec.endAt) {
+        if (!rec.started) powerOutcome(this.bus, state, 'pin', immune ? 'immune' : 'miss',
+          { target: { id: rec.targetId, occupantGeneration: rec.targetGeneration, pos: rec.pos } });
         if (!gone) unballastStakedBody(target, rec.frozen);
         stakes.list.splice(i, 1);
         if (rec.started) {
           this.bus.emit('massSeed:stakeReleased', {
-            targetId: rec.targetId, reason: gone ? 'target_lost' : 'expired', pos: { ...rec.pos },
+            targetId: rec.targetId, targetGeneration: rec.targetGeneration, reason: gone ? 'target_lost' : 'expired', pos: { ...rec.pos },
           });
         }
         continue;
@@ -488,10 +514,14 @@ export const massSeed = {
         rec.started = true;
         rec.pos.x = target.pos.x;
         rec.pos.z = target.pos.z;
+        const contact = powerContact(target, -finite(target.vel?.x), -finite(target.vel?.z), 'stake');
         rec.frozen = ballastStakedBody(target);
+        powerOutcome(this.bus, state, 'pin', 'staked', {
+          contacts: [contact], readyAt: state.player.massSeed.cooldownUntil,
+        });
         selectRopePivot(state, target, rec.ownerId);
         this.bus.emit('massSeed:staked', {
-          targetId: rec.targetId, pos: { ...rec.pos }, endAt: rec.endAt,
+          targetId: rec.targetId, targetGeneration: rec.targetGeneration, pos: { ...rec.pos }, endAt: rec.endAt,
           holdS: rec.endAt - rec.startAt, maxAccel: rec.maxAccel,
           mass: finite(rec.frozen ? rec.frozen.entityMass : target.mass, 0),
         });
@@ -522,7 +552,7 @@ export const massSeed = {
     for (const rec of list) {
       if (rec.started) {
         unballastStakedBody(stakeBody(state, rec), rec.frozen);
-        this.bus.emit('massSeed:stakeReleased', { targetId: rec.targetId, reason: why, pos: { ...rec.pos } });
+        this.bus.emit('massSeed:stakeReleased', { targetId: rec.targetId, targetGeneration: rec.targetGeneration, reason: why, pos: { ...rec.pos } });
       }
     }
     state.massSeedStakes = { schemaVersion: 1, list: [] };

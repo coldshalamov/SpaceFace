@@ -14,6 +14,7 @@ import { createSimCommandRing, drainSimCommandEnvelopes } from '../src/sim/runti
 import { input, applyFlightKeyEvent } from '../src/systems/input.js';
 import { fields } from '../src/systems/fields.js';
 import { massSeed } from '../src/systems/massSeed.js';
+import { bombs } from '../src/systems/bombs.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { swarmSupply } from '../src/systems/swarmSupply.js';
 import { createBroodEngine } from '../src/systems/swarmBrood.js';
@@ -21,7 +22,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 import { heldPower, powerUsesReleasePreview } from '../src/systems/powerVerbs.js';
-import { powerHeld } from '../src/data/powerPreview.js';
+import { powerHeld, powerPreviewPlan } from '../src/data/powerPreview.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 
 function fieldTest(name, body) {
@@ -44,12 +45,13 @@ function boot({ powerFire = 'aim', bindings = {}, extraSystems = [] } = {}) {
   state.playerId = player.id;
   state.world = { ...(state.world || {}), currentSectorId: 'sector_a' };
   const host = sim.registry.get('input');
-  const events = [];
+  const events = [], outcomes = [];
+  sim.bus.on('presentation:powerOutcome', p => outcomes.push(p));
   for (const name of ['fields:deployed', 'fields:coneToggled']) {
     sim.bus.on(name, (payload) => events.push({ name, payload }));
   }
   return {
-    sim, state, host, player, events,
+    sim, state, host, player, events, outcomes,
     key: (code, pressed, extra = {}) => applyFlightKeyEvent(host, { code, pressed, ...extra }),
     step: () => sim.step(),
     coneEvents: () => events.filter((e) => e.name === 'fields:coneToggled').map((e) => e.payload.active),
@@ -195,7 +197,7 @@ function swarmPowers(extraSystems = []) {
 
 fieldTest('Shove moves a Brood mite whose local serial matches the pilot entity ID', () => {
   function velocityAfterStep(shove) {
-    const t = swarmPowers();
+    const t = swarmPowers([{ name: 'swarmArena', update(dt, state) { brood.step(state); } }]);
     const owner = t.sim.registry.get('fields');
     const brood = createBroodEngine({ bus: t.sim.bus, getState: () => t.state,
       fieldList: () => owner.kernelList() });
@@ -212,7 +214,10 @@ fieldTest('Shove moves a Brood mite whose local serial matches the pilot entity 
       const pulse = owner.kernelList().find(f => f.kind === 'repulsor');
       assert.equal(pulse.filters.excludeId, t.player.id, 'the deploying ship is still immune');
     }
-    brood.step(t.state);
+    if (shove) {
+      assert.deepEqual(t.outcomes.map(p => p.result), ['hit']);
+      assert.ok(t.outcomes[0].contacts.some(hit => hit.targetId === 'brood:' + body.serial[i] && hit.dx > 0));
+    }
     assert.ok(body.alive[i]);
     return body.vx[i];
   }
@@ -318,6 +323,8 @@ fieldTest('Pin cannot ballast or restore another body that reuses the target ID'
     assert.equal(next.id, id);
     t.sim.runTicks(18);
     assert.equal(t.state.massSeedStakes.list.length, 0);
+    assert.deepEqual(t.outcomes.map(p => p.result), [afterImpact ? 'staked' : 'miss']);
+    assert.notEqual(t.outcomes[0].targetGeneration, next.occupantGeneration);
     assert.equal(next.mass, 75);
     assert.notEqual(next.data.masslineAnchor, true);
   }
@@ -422,4 +429,161 @@ test('only aimed powers obey the existing release-preview preference, including 
   }
   state.settings.gameplay.powerFire = 'press';
   for (const verb of ['pull', 'pin', 'bomb', 'rig', 'shove']) assert.equal(powerUsesReleasePreview(state, verb), false, verb);
+});
+
+for (const mode of ['adventure', 'swarm']) {
+  const flight = () => {
+    const systems = [massSeed];
+    return mode === 'swarm' ? swarmPowers(systems) : boot({ powerFire: 'press', extraSystems: systems });
+  };
+  const tap = (t, code, x = 100) => {
+    t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code }, () => ({ x, z: 0, active: true })));
+    t.key(code, false);
+    t.step();
+  };
+  test(mode + ' ordered outcomes distinguish an immune moving lock, an empty field and recharge', () => {
+    for (const [code, verb] of [['Digit1','pull'], ['Digit2','shove'], ['Digit3','pin'], ['Digit5','rig']]) {
+      const t = flight();
+      const boss = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
+        team: 1, pos: { x: 100, z: 0 }, ai: { archetype: 'pirate', isBoss: true },
+      }), vel: { x: 0, z: 18 }, physicsBody: { dynamic: false, mass: 50, radius: 12 } });
+      tap(t, 'Tab');
+      tickSelection(t.state);
+      assert.equal(t.state.player.targetId, boss.id);
+      const bystander = verb === 'shove' || verb === 'pull' ? t.sim.spawn({
+        type: 'asteroid', pos: { x: 73, z: 25 }, vel: { x: 0, z: 4 },
+        mass: 12, radius: 5, collides: true, data: {},
+      }) : null;
+      t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 100, z: 0 });
+      t.step();
+      const plan = powerPreviewPlan(t.state, verb);
+      assert.equal(plan.targetId, boss.id);
+      assert.ok(!plan.moves.some(m => m.id === boss.id));
+      if (verb === 'pin') assert.equal(plan.blocked, 'Immune');
+      tap(t, code);
+      assert.deepEqual(t.outcomes.map(p => [p.power, p.result, p.targetGeneration]),
+        [[verb, 'immune', boss.occupantGeneration]]);
+      assert.equal(t.outcomes[0].targetId, boss.id);
+      if (bystander) {
+        assert.ok(plan.moves.some(m => m.id === bystander.id));
+        assert.ok(t.outcomes[0].contacts.some(c => c.targetId === bystander.id && c.dx !== 0));
+      }
+      assert.equal(boss.vel.z, 18);
+      assert.notEqual(boss.data.masslineAnchor, true);
+      assert.ok(!t.state.fields.plow?.held?.length);
+      assert.ok(!t.state.massSeedStakes?.list?.length);
+    }
+    const t = flight();
+    tap(t, 'Digit2'); tap(t, 'Digit2');
+    assert.deepEqual(t.outcomes.map(p => p.result), ['miss', 'cooldown']);
+    assert.ok(t.outcomes[1].tick > t.outcomes[0].tick);
+  });
+
+  test(mode + ' Pin in open space names its own post at the previewed point', () => {
+    const t = flight();
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 100, z: 0 });
+    t.step();
+    const plan = powerPreviewPlan(t.state, 'pin');
+    tap(t, 'Digit3');
+    assert.deepEqual(t.outcomes.map(p => p.result), ['post']);
+    const post = t.state.entities.get(t.outcomes[0].targetId);
+    assert.equal(post.type, 'massSeed');
+    assert.equal(post.occupantGeneration, t.outcomes[0].targetGeneration);
+    assert.deepEqual(t.outcomes[0].pos, plan.center);
+  });
+
+  // A lock beyond Pin reach, a station hull, or an invisible scripted marker must never swallow
+  // the press: the post lands where the preview shows it, unblocked, and nothing is staked.
+  const assertPostLands = (t, x, context) => {
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', x, z: 0 });
+    t.step();
+    const stakes = [];
+    t.sim.bus.on('massSeed:stakeCast', p => stakes.push(p.targetId));
+    const plan = powerPreviewPlan(t.state, 'pin');
+    assert.equal(plan.blocked, null, `${context}: the preview does not block the Pin`);
+    tap(t, 'Digit3', x);
+    assert.deepEqual(t.outcomes.map(p => p.result), ['post'], `${context}: the Pin plants a post`);
+    assert.equal(t.state.entities.get(t.outcomes[0].targetId)?.type, 'massSeed', context);
+    assert.deepEqual(t.outcomes[0].pos, plan.center, `${context}: at the previewed point`);
+    assert.deepEqual(stakes, [], `${context}: nothing is staked`);
+  };
+
+  test(mode + ' Pin with a Tab lock beyond its reach still plants a post', () => {
+    const t = flight();
+    const wasp = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
+      team: 1, pos: { x: 650, z: 0 }, ai: { archetype: 'pirate' },
+    }) });
+    tap(t, 'Tab');
+    tickSelection(t.state);
+    assert.equal(t.state.player.targetId, wasp.id, 'the far hostile is locked');
+    assertPostLands(t, 200, 'far lock');
+  });
+
+  // A pickup is a lockable object but never a Pin target: locking one in reach is not "Immune".
+  test(mode + ' Pin with a loot pickup locked under the pointer still plants a post', () => {
+    const t = flight();
+    const loot = t.sim.spawn({ type: 'pickup', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 },
+      radius: 4, mass: 1, collides: true, data: {} });
+    t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 200, z: 0 });
+    t.step();
+    // Shift-Tab: the object lock nearest the pointer.
+    t.host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code: 'Tab', shiftKey: true },
+      () => ({ x: 200, z: 0, active: true })));
+    t.key('Tab', false);
+    t.step();
+    tickSelection(t.state);
+    assert.equal(t.state.player.targetId, loot.id, 'Shift-Tab locks the pickup');
+    assertPostLands(t, 200, 'locked pickup');
+  });
+
+  for (const [label, spec] of [
+    ['a station hull', { type: 'station', radius: 60, physicsBody: { schemaVersion: 1, radius: 60,
+      mass: 1e6, inertiaY: 4, dynamic: false, ccd: false, material: 'rock', revision: 0 } }],
+    ['an invisible poi marker', { type: 'poi', radius: 7, collides: false, physicsBody: false, mass: 0 }],
+    ['an invisible snare hazard', { type: 'masslineSnare', radius: 18, collides: true, collisionMask: 0,
+      physicsBody: false, mass: 0 }],
+  ]) {
+    test(mode + ' Pin over ' + label + ' plants a post instead of a dead press', () => {
+      const t = flight();
+      t.sim.spawn({ team: 9, pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0,
+        hull: 1, hullMax: 1, collides: true, ...spec });
+      assertPostLands(t, 200, label);
+    });
+  }
+}
+
+test('a commanded drift bomb shot down in the warning beat resolves once as a miss', () => {
+  const t = boot({ powerFire: 'press', extraSystems: [bombs, impulseCharges] });
+  const tap = () => { t.key('Digit4', true); t.key('Digit4', false); t.step(); };
+  tap();
+  const device = t.state.entities.get(t.outcomes[0].targetId);
+  t.sim.runTicks(32);
+  tap();
+  assert.equal(device.data.phase, 'warning');
+  t.sim.bus.emit('projectile:hit', { targetId: device.id, ownerId: 9 });
+  t.sim.runTicks(40);
+  assert.deepEqual(t.outcomes.map(p => p.result), ['dropped', 'miss']);
+});
+
+test('a held Pull keeps the selected life in a dense preview and in its single impact receipt', () => {
+  const t = boot();
+  const target = t.sim.spawn({ ...makeShipEntitySpec('ship_wasp', {
+    team: 1, pos: { x: 206, z: 0 }, ai: { archetype: 'pirate' },
+  }), vel: { x: 0, z: 8 } });
+  t.key('Tab', true); t.key('Tab', false); t.step(); tickSelection(t.state);
+  for (let i = 0; i < 32; i++) t.sim.spawn({ type: 'asteroid', pos: { x: 92 + i, z: 10 },
+    vel: { x: 1, z: 0 }, mass: 12, radius: 3, collides: true, data: {} });
+  t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 100, z: 0 });
+  t.key('Digit1', true); t.step();
+  const plan = powerPreviewPlan(t.state);
+  assert.equal(plan.moves.length, 24);
+  assert.equal(plan.targetId, target.id);
+  assert.equal(plan.targetGeneration, target.occupantGeneration);
+  assert.equal(t.outcomes.length, 0);
+  t.key('Digit1', false); t.step();
+  assert.equal(powerPreviewPlan(t.state), null);
+  assert.equal(t.outcomes.length, 1);
+  assert.equal(t.outcomes[0].targetId, target.id);
+  assert.equal(t.outcomes[0].contacts.length, 24);
+  assert.ok(t.outcomes[0].count > 24);
 });

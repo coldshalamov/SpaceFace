@@ -233,6 +233,31 @@ export class PowerFx {
     this.sheets.emit(this.sheet);
   }
 
+  // One pair of short edge strokes on the chosen life. The first delivered
+  // change in speed sets their length, independent of the hull's drift.
+  onOutcome(p, state) {
+    // Pull and Shove already draw each accepted load from fields:contacts.
+    if (!p?.accepted || (p.power !== 'bomb' && p.power !== 'rig')
+      || p.ownerId !== state?.playerId || reducedFlags(state).motion) return;
+    const hit = p.contacts?.find(row => row.targetId === p.targetId);
+    if (!hit || hit.effect === 'stake') return;
+    const speed = Math.hypot(hit.dx, hit.dz);
+    if (!(speed > 0)) return;
+    const body = powerBody(state, hit.targetId, _powerDrawn);
+    if (!body || body.generation !== hit.targetGeneration) return;
+    const { x, z } = this._toLocal(body.pos.x, body.pos.z);
+    const ux = hit.dx / speed, uz = hit.dz / speed;
+    const width = Math.min(5, Math.max(1.8, (this.host.wuPerPx?.(x, z) || 1) * 2));
+    const edge = (body.radius || 6) + width;
+    const v = Math.min(260, width * 20 + 38 * Math.log1p(speed));
+    const gain = this.reduced.flash ? 0.45 : 1;
+    for (let side = -1; side <= 1; side += 2) {
+      this._spark(x - uz * edge * side, (body.pos.y || 0) + 2, z + ux * edge * side,
+        ux * v, 0, uz * v, this.time, 0.18, width, 0.35, 0, 0.13,
+        3 * gain, 1.8 * gain, 0.8 * gain, 0.6, 0.4, 0.2, SPARK_SHAPE.STREAK, SPARK_ADD);
+    }
+  }
+
   /** Bus receipt: a field was deployed. */
   onFieldDeployed(payload, state) {
     if (!payload || !payload.center) return;
@@ -263,7 +288,7 @@ export class PowerFx {
     const well = this.wells.get(String(p?.fieldId));
     if (!well || p.targetId == null || this.reduced.motion) return;
     const body = powerBody(state, p.targetId, _powerDrawn);
-    if (!body) return;
+    if (!body || (p.targetGeneration != null && p.targetGeneration !== body.generation)) return;
     well.markedId = body.id;
     well.markedLife = body.generation;
   }
@@ -504,11 +529,13 @@ export class PowerFx {
   }
 
   staked(p, state) {
+    if (p?.targetGeneration != null && powerBody(state, p.targetId, _powerDrawn)?.generation !== p.targetGeneration) return;
     const seed = hashString('stake:' + String(p && p.targetId) + ':' + Math.round(this.time * 1000));
     emitPinStaked(this, p, state, seed);
   }
 
   stakeReleased(p, state) {
+    if (p?.targetGeneration != null && this.activeStakes.get(p.targetId)?.generation !== p.targetGeneration) return;
     const seed = hashString('unstake:' + String(p && p.targetId) + ':' + Math.round(this.time * 1000));
     emitPinStakeReleased(this, p, state, seed);
   }

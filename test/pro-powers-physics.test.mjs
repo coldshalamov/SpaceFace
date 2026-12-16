@@ -13,6 +13,15 @@ import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { input, applyFlightKeyEvent } from '../src/systems/input.js';
+import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
+import { createRunState } from '../src/core/runState.js';
+import { powerPreviewPlan } from '../src/data/powerPreview.js';
+import { addCargo } from '../src/systems/cargo.js';
+import { massSeed } from '../src/systems/massSeed.js';
+import { bombs } from '../src/systems/bombs.js';
+import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
 import { HITSTUN_IMPULSE_EVENT, resolveHitstunLaw } from '../src/combat/impulseKernel.js';
@@ -22,14 +31,15 @@ const WASP_RADIUS = 14;      // ship_wasp collisionRadius
 const WASP_COMBAT_SPEED = 210; // drive_reaction_s combatSpeed (src/core/flight/propulsionCatalog.js)
 
 async function boot({ seed = 4242 } = {}) {
-  const sim = createSimulation({ seed, bus: createBus(), systems: [fields, physics] });
+  const sim = createSimulation({ seed, bus: createBus(), systems: [input, bombs, impulseCharges, massSeed, fields, physics] });
   const { state } = sim;
   state.mode = 'flight';
-  state.input.actions = {};
+  state.settings.gameplay.powerFire = 'press';
+  state.settings.gameplay.controlScheme = 'pilot';
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: -320 }, radius: 12, collides: true,
     vel: { x: 0, z: 0 }, rot: 0, angVel: 0, hull: 200, hullMax: 200,
-    flightModel: { inertia: 88 }, flags: {},
+    flightModel: { inertia: 88 }, flags: {}, cap: 70,
     physicsBody: { schemaVersion: 1, radius: 12, mass: 28, inertiaY: 88, dynamic: true, ccd: true, material: 'ship', revision: 0 },
     data: { combatProfileId: 'combat_profile_standard_ship' },
   });
@@ -39,8 +49,10 @@ async function boot({ seed = 4242 } = {}) {
   assert.equal(await physicsSys.prepareBackend(state), true, 'rapier-dynamic should initialize headless');
   const hitstun = [];
   sim.bus.on(HITSTUN_IMPULSE_EVENT, (p) => hitstun.push(p));
+  const outcomes = [];
+  sim.bus.on('presentation:powerOutcome', p => outcomes.push(p));
   return {
-    sim, state, player, hitstun,
+    sim, state, player, hitstun, outcomes,
     cleanup: () => {
       physicsSys._disableSg02DynamicAuthority?.();
     },
@@ -57,9 +69,18 @@ function wasp(sim, x, z) {
   });
 }
 
+function key(t, code, down, aim = null) {
+  const host = t.sim.registry.get('input');
+  if (aim && down) {
+    host.ingestLaneDomEvent({ type: 'cursorProjection', ...aim });
+    host.ingestLaneDomEvent(flightKeyDownDescriptor(t.state, { code }, () => ({ ...aim, active: true })));
+  } else applyFlightKeyEvent(host, { code, pressed: down });
+}
+
 function press(t, action, aim) {
-  if (aim) t.state.input.aimWorld = aim;
-  t.state.input.actions[action] = true;
+  const code = action === 'deployWell' ? 'Digit1' : 'Digit2';
+  key(t, code, true, aim);
+  key(t, code, false);
   t.sim.step();
   assert.equal(t.state.input.actions[action], false, 'the deploy edge is consumed');
 }
@@ -72,6 +93,8 @@ async function pullRun() {
     ring.push(wasp(t.sim, Math.cos(a) * 150, Math.sin(a) * 150));
   }
   press(t, 'deployWell', { x: 0, z: 0 });
+  assert.equal(t.outcomes.length, 1);
+  assert.equal(t.outcomes[0].count, 10);
   const minR = ring.map((b) => Math.hypot(b.pos.x, b.pos.z));
   let contactPairs = 0;
   const ticks = Math.round(1.2 / SIM_DT);
@@ -97,6 +120,8 @@ async function shoveRun() {
   const radii = [30, 70, 150, 169];
   const bodies = radii.map((r) => wasp(t.sim, r, r % 2 ? 4 : -4));
   press(t, 'deployRepulsor');
+  assert.equal(t.outcomes.length, 1);
+  assert.equal(t.outcomes[0].count, 4);
   const punchTicks = Math.round(0.35 / SIM_DT);
   for (let i = 0; i < punchTicks; i++) t.sim.step();
   const punchEnd = bodies.map((b) => Math.hypot(b.vel.x, b.vel.z));
@@ -139,3 +164,172 @@ test('Shove clears the rim at 90+ WU/s through the existing hitstun law', async 
   assert.ok(shove.rimTumble, 'the rim receipt resolves to a real hitstun duration (status_tumbling follows)');
   assert.deepEqual(shove.out, [true, true, true, true], 'every shoved body clears the 170 WU radius');
 });
+
+function movingBody(t, type, x, vz = 4) {
+  return t.sim.spawn({ type, team: 1, pos: { x, z: 0 }, vel: { x: 0, z: vz },
+    radius: 8, mass: 35, hull: 200, hullMax: 200, collides: true, data: {} });
+}
+
+function checkResult(t, result, body = null) {
+  assert.deepEqual(t.outcomes.map(p => p.result), [result]);
+  const p = t.outcomes.shift();
+  if (body) {
+    assert.equal(p.targetId, body.id);
+    assert.equal(p.targetGeneration, body.occupantGeneration);
+    assert.ok(Number.isFinite(p.pos.x) && Number.isFinite(p.pos.z));
+  }
+  return p;
+}
+
+for (const mode of ['adventure', 'swarm']) {
+  async function flight() {
+    const t = await boot();
+    if (mode === 'swarm') t.state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }),
+      { phase: 'active', wave: 1 });
+    t.player.pos.z = 0;
+    t.state.settings.gameplay.powerFire = 'aim';
+    return t;
+  }
+
+  test(mode + ' Deep Cast grip reaches the worker preview and the released Pull', async () => {
+    const t = await flight();
+    try {
+      const { sim, state } = t;
+      (mode === 'swarm' ? state.run : state.player).pilot = { nodes: ['conjurer_deep_cast'] };
+      const wreck = movingBody(t, 'wreck', 110, 0);
+      const cursor = { x: 55, z: 0 };
+      sim.registry.get('input').ingestLaneDomEvent({ type: 'cursorProjection', ...cursor });
+      key(t, 'Digit1', true, cursor);
+      sim.step();
+      const tap = powerPreviewPlan(state).moves[0];
+      sim.runTicks(71);
+      const domains = new Map();
+      for (const update of createDomainDiffer().diff(state, state.tick).updates) {
+        if (update.segs[0] === 'fields') applyDomainPathUpdate(domains, update);
+      }
+      const deep = powerPreviewPlan({ ...state, fields: domains.get('fields') }).moves[0];
+      assert.equal(deep.id, wreck.id);
+      assert.ok(deep.path[2] < tap.path[2], 'full grip previews a stronger inward pull');
+      assert.deepEqual(deep.path, powerPreviewPlan(state).moves[0].path);
+      key(t, 'Digit1', false);
+      sim.step();
+      assert.equal(state.input.actions.deployWellHoldTicks, 72);
+      assert.ok(checkResult(t, 'hit', wreck).contacts[0].dx < 0);
+    } finally { t.cleanup(); }
+  });
+
+  test(mode + ' real rack drop, denied repeat and command respect the warning beat', async () => {
+    const t = await flight();
+    try {
+      const rack = t.state.bombs.rack.cells[0];
+      const stock = rack.count;
+      const rock = movingBody(t, 'wreck', -75);
+      const ghost = t.sim.spawn({ type: 'wreck', pos: { x: -74, z: 12 }, vel: { x: 0, z: 10 },
+        mass: 40, radius: 9, hull: 100, hullMax: 100, collides: true, physicsBody: false, data: {} });
+      const tap = () => { key(t, 'Digit4', true); key(t, 'Digit4', false); t.sim.step(); };
+      tap(); tap();
+      assert.deepEqual(t.outcomes.map(p => p.result), ['dropped', 'cooldown']);
+      assert.equal(rack.count, stock - 1);
+      t.sim.runTicks(32);
+      const plan = powerPreviewPlan(t.state, 'bomb');
+      assert.ok(plan.moves.some(m => m.id === rock.id));
+      assert.ok(!plan.moves.some(m => m.id === ghost.id));
+      tap();
+      assert.equal(t.outcomes.length, 2);
+      t.sim.runTicks(40);
+      assert.deepEqual(t.outcomes.map(p => p.result), ['dropped', 'cooldown', 'hit']);
+      assert.ok(t.outcomes[2].contacts.some(c => c.targetId === rock.id && c.dx !== 0));
+      assert.notEqual(rock.vel.x, 0);
+      assert.ok(!t.outcomes[2].contacts.some(c => c.targetId === ghost.id));
+      assert.equal(rack.count, stock - 1);
+    } finally { t.cleanup(); }
+  });
+
+  for (const [i, verb] of ['pull', 'shove', 'pin', 'bomb', 'rig'].entries()) {
+    test(mode + ' ' + verb + ' moves the previewed life through real input and Rapier', async () => {
+      const t = await flight();
+      try {
+        const { state, player, sim } = t;
+        const code = 'Digit' + (i + 1);
+        if (verb === 'bomb') assert.equal(addCargo(state, 'cmdty_impulse_charge', 2), 2);
+        const body = verb === 'shove' ? wasp(sim, 100, 0)
+          : movingBody(t, verb === 'pull' || verb === 'rig' ? 'wreck' : 'asteroid', 108);
+        if (verb === 'shove') body.vel.z = 5;
+        if (verb === 'bomb') sim.spawn({ type: 'ship', team: 1, pos: { x: 60, z: 0 },
+          vel: { x: 0, z: 4 }, radius: 8, collides: true, physicsBody: false, data: {} });
+        const energy = player.cap;
+        const aimed = !['shove', 'rig'].includes(verb);
+        if (aimed) {
+          t.sim.registry.get('input').ingestLaneDomEvent({ type: 'cursorProjection', x: verb === 'pull' ? 62 : 108, z: 0 });
+          key(t, code, true, { x: verb === 'pull' ? 62 : 108, z: 0 });
+          sim.runTicks(3);
+          assert.equal(t.outcomes.length, 0);
+        }
+        const plan = powerPreviewPlan(state, aimed ? null : verb);
+        assert.equal(plan.power, verb);
+        assert.equal(plan.blocked, null);
+        assert.equal(plan.targetId, body.id);
+        assert.equal(plan.targetGeneration, body.occupantGeneration);
+        if (!aimed) key(t, code, true);
+        key(t, code, false);
+        sim.step();
+        assert.equal(powerPreviewPlan(state), null);
+        if (verb === 'bomb') {
+          const thrown = checkResult(t, 'thrown');
+          assert.equal(state.player.cargo.items.cmdty_impulse_charge, 1);
+          const device = state.entities.get(thrown.targetId);
+          assert.equal(device.data.armed, false);
+          sim.runTicks(55);
+          assert.equal(device.data.hostId, body.id);
+          const det = powerPreviewPlan(state, 'bomb');
+          assert.ok(det.moves.some(m => m.id === body.id && m.toX > m.x));
+          key(t, code, true); key(t, code, false); sim.step();
+          const hit = checkResult(t, 'hit', body);
+          assert.ok(hit.contacts[0].dx > 0 && body.vel.x > 0);
+          assert.equal(state.player.cargo.items.cmdty_impulse_charge, 1);
+        } else if (verb === 'pin') {
+          assert.equal(t.outcomes.length, 0, 'bolt still travelling');
+          sim.runTicks(18);
+          const p = checkResult(t, 'staked', body);
+          assert.equal(p.readyAt, state.player.massSeed.cooldownUntil);
+          assert.equal(body.data.masslineAnchor, true);
+          assert.ok(Math.abs(body.pos.z - p.pos.z) < 2 && Math.abs(body.vel.z) < 1);
+        } else if (verb === 'rig') {
+          assert.equal(plan.moves[0].effect, 'capture');
+          checkResult(t, 'captured', body);
+          assert.equal(state.fields.plow.held[0].id, body.id);
+          sim.runTicks(4);
+          const domains = new Map();
+          for (const update of createDomainDiffer().diff({ fields: state.fields }, state.tick).updates) {
+            applyDomainPathUpdate(domains, update);
+          }
+          const mirrored = powerPreviewPlan({ ...state, fields: domains.get('fields') }, verb);
+          assert.equal(mirrored.moves[0].effect, 'launch');
+          assert.equal(mirrored.targetGeneration, body.occupantGeneration);
+          key(t, code, true); key(t, code, false); sim.step();
+          checkResult(t, 'launched', body);
+          assert.ok(body.vel.x > 100);
+          assert.equal(state.fields.plow.held.length, 0);
+        } else {
+          const p = checkResult(t, 'hit', body);
+          const sign = verb === 'pull' ? -1 : 1;
+          // The wreck can cross the well and swing past its starting point by 1.5 s.
+          assert.ok(sign * (plan.moves[0].path[2] - plan.moves[0].x) > 0);
+          assert.ok(Math.abs(p.contacts[0].dx - body.vel.x) < 0.1);
+          assert.ok(sign * p.contacts[0].dx > 0 && sign * body.vel.x > 0);
+          assert.equal(p.readyAt, state.fields.cooldowns[verb === 'pull' ? 'well' : 'repulsor']);
+        }
+        if (verb !== 'rig') {
+          assert.ok(powerPreviewPlan(state, verb).blocked);
+          key(t, code, true); key(t, code, false); sim.step();
+          const denied = checkResult(t, 'cooldown');
+          assert.equal(denied.accepted, false);
+          assert.ok(denied.readyAt > state.simTime);
+        }
+        assert.equal(player.cap, energy);
+        sim.runTicks(3);
+        assert.equal(t.outcomes.length, 0);
+      } finally { t.cleanup(); }
+    });
+  }
+}

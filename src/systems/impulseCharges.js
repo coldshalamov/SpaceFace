@@ -23,7 +23,7 @@ import { stampThrownCarry } from './collisionConsequences.js';
 import { CHAIN_REACTION, IMPULSE_CHARGES, MASSLINE_COMBOS } from '../data/impulseCharges.js';
 import { LIGHT_COOKOFF, lightCookoffEligible, lightCookoffHits, resolveLightCookoffChain } from '../combat/lightCookoff.js';
 import { addCargo, removeCargo } from './cargo.js';
-import { redirectLiveBomb } from './bombs.js';
+import { redirectLiveBomb, bombBatch, finishBombBatch } from './bombs.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import {
   ASSIST_CHAIN_MAX_HOPS,
@@ -50,6 +50,7 @@ import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
 import {
+  powerContact, powerOutcome, chargeCombo, chargeLoad, chargeHostEligible,
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,
   pilotHas,
@@ -81,19 +82,11 @@ export function ordnanceChargeDebit(stock, request) {
   if (!(have >= 1)) return have;
   return have - 1;
 }
-const STICK_TYPES = new Set(['ship', 'drone', 'asteroid']);
 const DETONATOR_LINE_REARM_TICKS = 15; // 0.25 s at the authoritative 60 Hz.
 const DETONATOR_LINE_DEFS = new Set([
   'tether_standard', 'attachment_massline', 'attachment_twin_bridle', 'attachment_flail_link',
 ]);
 
-// A plate sticks to hulls and rocks. The body on your line is often a wreck or a
-// crate, which that list misses, so the live tow is the one extra surface a dart
-// may grab — and only when the dart actually reaches it. Nothing aims the throw.
-function playerLatchedBody(state, host) {
-  const tether = state && state.player && state.player.tether;
-  return !!(host && tether && tether.active && tether.targetId != null && host.id === tether.targetId);
-}
 const BLAST_DAMAGE_TYPES = new Set(['ship', 'station', 'drone']);
 const CHARGE_BY_ID = new Map(Object.entries(IMPULSE_CHARGES));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
@@ -122,11 +115,6 @@ function ensurePlayerRuntime(player) {
   const d = player.data || (player.data = {});
   if (!d.impulseCharges) d.impulseCharges = { throwCdT: 0 };
   return d.impulseCharges;
-}
-
-function linearFalloff(dist, radius) {
-  if (!(radius > 0)) return 0;
-  return Math.max(0, 1 - dist / radius);
 }
 
 function considerImpulseShove(shoves, id, dirX, dirZ, mag) {
@@ -310,7 +298,12 @@ export const impulseCharges = {
     this._tickCharges(dt, state);
     this._handleThrow(player, rt, state);
     this._drainPilotEcho(state, player, rt);
-    if (command) this._handleDetonate(player, state, command.charges);
+    if (command) {
+      const batch = bombBatch(command, state);
+      this._handleDetonate(player, state, command.charges, batch);
+      batch.closed = true;
+      finishBombBatch(batch, this.bus, state);
+    }
   },
 
   // ── PQ-137.09: primed state (single writer) ────────────────────────────────────────────────
@@ -1480,11 +1473,8 @@ export const impulseCharges = {
     for (const host of candidates) {
       if (!host.alive || host.id === charge.id) continue;
       if (last && host.id === last.id && (host !== last.host || occupantGenerationOf(host) !== last.generation)) continue;
-      if (!STICK_TYPES.has(host.type) && !playerLatchedBody(state, host)) continue;
+      if (!chargeHostEligible(state, host, d.ownerId, state.simTime - (d.spawnedAt || 0))) continue;
       const dx = charge.pos.x - host.pos.x, dz = charge.pos.z - host.pos.z;
-      // Nose-launched charges spawn on the owner's hull — brief owner-stick lockout so the lob
-      // clears the thrower; rear-plate self-stick still works once the charge returns aft.
-      if (host.id === d.ownerId && state.simTime - (d.spawnedAt || 0) < 0.35) continue;
       const surface = (host.radius || 6) + (charge.radius || 1);
       const dist = Math.hypot(dx, dz);
       if (dist > surface + r) continue;
@@ -1512,6 +1502,7 @@ export const impulseCharges = {
 
     // The arming gap between throws was a silent no-op; say why instead of eating the press.
     if (rt.throwCdT > 0) {
+      powerOutcome(this.bus, state, 'bomb', 'cooldown', { readyAt: simNow(state) + rt.throwCdT });
       this.bus.emit('toast', { text: `Charge arming — ${Math.ceil(rt.throwCdT)}s`, kind: 'warn', ttl: 1.6 });
       return;
     }
@@ -1525,11 +1516,13 @@ export const impulseCharges = {
     const alreadyPaid = rt.debitedThrowTick === state.tick;
     const nextStock = ordnanceChargeDebit(have, { accepted: true, alreadyPaid });
     if (alreadyPaid || nextStock === have) {
+      if (!alreadyPaid) powerOutcome(this.bus, state, 'bomb', 'empty');
       if (!alreadyPaid) this.bus.emit('toast', { text: 'No impulse charges in cargo', kind: 'error', ttl: 2 });
       return;
     }
     const consumed = removeCargo(state, CHARGE_COMMODITY, 1);
     if (consumed <= 0) {
+      powerOutcome(this.bus, state, 'bomb', 'empty');
       this.bus.emit('toast', { text: 'No impulse charges in cargo', kind: 'error', ttl: 2 });
       return;
     }
@@ -1583,10 +1576,12 @@ export const impulseCharges = {
     if (!charge) {
       addCargo(state, CHARGE_COMMODITY, consumed);
       rt.debitedThrowTick = -1;
+      powerOutcome(this.bus, state, 'bomb', 'full');
       return;
     }
 
     rt.throwCdT = def.armTimeS * swarmFieldCooldownScale(state) * pilotPowerCooldownScale(state, 'charge');
+    powerOutcome(this.bus, state, 'bomb', 'thrown', { target: charge, readyAt: simNow(state) + rt.throwCdT });
     this.bus.emit('charge:thrown', { chargeId: charge.id, ownerId: player.id, pos: { x: charge.pos.x, z: charge.pos.z } });
     // AE-124: the lure is registered at the throw point — where the charge leaves the hull.
     if (heatLureFitted(state)) {
@@ -1677,7 +1672,9 @@ export const impulseCharges = {
     }
   },
 
-  _handleDetonate(player, state, charges = bombCommand(state)?.charges) {
+  _detectCombo: chargeCombo,
+
+  _handleDetonate(player, state, charges = bombCommand(state)?.charges, batch = { contacts: [] }) {
     const actions = state.input && state.input.actions;
     if (!actions?.chargeDetonate) return;
     actions.chargeDetonate = false;
@@ -1687,7 +1684,8 @@ export const impulseCharges = {
       if (!charge.alive || charge.type !== 'charge') continue;
       const d = charge.data;
       if (!d?.armed || d.ownerId !== player.id || state.entities.get(charge.id) !== charge) continue;
-      this._detonateOne(charge, d, player.id, state);
+      batch.pos ??= { ...charge.pos };
+      this._detonateOne(charge, d, player.id, state, 'manual', batch.contacts);
       detonated += 1;
     }
 
@@ -1721,26 +1719,7 @@ export const impulseCharges = {
     }
   },
 
-  // Rung 16 — per-charge combo detection at detonation time. Reads the massline mirrors
-  // observer-style (state.player.tether from tetherGameplay, state.player.masslineTelemetry from
-  // masslineTelemetry) — never mutates them. Player charges only: the massline is the player's.
-  // anchorKick outranks slingBomb for the same charge (the channeled kick IS the amplified form).
-  _detectCombo(d, ownerId, state) {
-    if (ownerId !== state.playerId) return null;
-    const playerState = state.player;
-    const tether = playerState && playerState.tether;
-    if (tether && tether.active && tether.targetId != null && d.hostId === tether.targetId) {
-      return { combo: 'anchorKick', anchorId: tether.targetId, def: MASSLINE_COMBOS.anchorKick };
-    }
-    const telemetry = playerState && playerState.masslineTelemetry;
-    if (telemetry && telemetry.active
-      && Math.abs(telemetry.tangentialSpeed) >= MASSLINE_COMBOS.slingBomb.minTangentialSpeed) {
-      return { combo: 'slingBomb', anchorId: null, def: MASSLINE_COMBOS.slingBomb };
-    }
-    return null;
-  },
-
-  _detonateOne(charge, d, ownerId, state, trigger = 'manual') {
+  _detonateOne(charge, d, ownerId, state, trigger = 'manual', contacts = null) {
     const def = chargeDef(d.chargeId);
     const pos = { x: charge.pos.x, z: charge.pos.z };
     // Presentation reads the carrying body's pre-blast footprint and momentum.
@@ -1763,7 +1742,7 @@ export const impulseCharges = {
     const result = this._blastVictims(state, {
       pos,
       ownerId,
-      radius: blastRadius,
+      radius: blastRadius, contacts,
       impulse: def.impulse,
       damage: def.damage,
       // OVH-01c2 conjurer_deep_cast / conjurer_echo — the throw stamped the pilot's depth (a held
@@ -1855,35 +1834,11 @@ export const impulseCharges = {
       if (opts.excludeId != null && ent.id === opts.excludeId) return;
       if (opts.excludeTeam != null && ent.team != null && ent.team === opts.excludeTeam
         && (ent.type === 'ship' || ent.type === 'drone')) return;
-      const dx = ent.pos.x - pos.x, dz = ent.pos.z - pos.z;
-      const dist = Math.hypot(dx, dz);
-      const propulsionOwner = !!(opts.aftDrop && ent.id === ownerId);
-      const falloffDist = propulsionOwner ? Math.max(0, dist - (ent.radius || 0)) : dist;
-      if (falloffDist > radius) return;
-
-      const falloff = linearFalloff(falloffDist, radius);
-      if (falloff <= 0) return;
-
-      let dirX = 0, dirZ = 1;
-      if (dist > 1e-4) {
-        dirX = dx / dist;
-        dirZ = dz / dist;
-      }
-      let magnitude = impulse * falloff * impulseMult;
-      if (propulsionOwner) {
-        magnitude *= Math.max(1, Number(opts.propulsionImpulseMult) || 1);
-      }
-      // anchorKick: the line channels the anchor's blast share — direction becomes the tether
-      // line (player → anchor), amplified. Everything else in the radius still gets the radial.
-      if (combo && combo.combo === 'anchorKick' && ent.id === combo.anchorId && player && player.pos) {
-        const lx = ent.pos.x - player.pos.x, lz = ent.pos.z - player.pos.z;
-        const len = Math.hypot(lx, lz);
-        if (len > 1e-4) {
-          dirX = lx / len;
-          dirZ = lz / len;
-          magnitude = impulse * falloff * combo.def.impulseMult;
-        }
-      }
+      const load = chargeLoad(ent, pos, player, { radius, impulse, impulseMult, combo,
+        ownerId, aftDrop: opts.aftDrop, propulsionImpulseMult: opts.propulsionImpulseMult });
+      if (!load) return;
+      const { dirX, dirZ, falloff, propulsionOwner } = load;
+      let { magnitude } = load;
       // A drift bomb is not a rigid body and is not ropeable. The bomb owner applies the
       // shove on its own kinematic velocity. A rejected bomb spends no extra charge.
       if (ent.type === 'bomb') {
@@ -1917,6 +1872,7 @@ export const impulseCharges = {
       const hitPos = Object.freeze({ x: ent.pos.x - dirX * surfaceR, z: ent.pos.z - dirZ * surfaceR });
       const delivery = this._applyBlastImpulse(ent, dirX * magnitude, dirZ * magnitude, state, ownerId, opts.chargeId, propulsionOwner || selfLaunch, environmentImpulse, hitPos);
       if (delivery.accepted) {
+        opts.contacts?.push(powerContact(ent, dirX * delivery.deltaV, dirZ * delivery.deltaV));
         magnitude = Math.hypot(delivery.impulse.x, delivery.impulse.z);
         hits.push(ent.id);
         considerImpulseShove(shoves, ent.id, dirX, dirZ, magnitude);

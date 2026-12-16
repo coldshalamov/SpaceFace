@@ -437,7 +437,7 @@ test('Bomb with a charge aboard draws the throw to the hull it will stick to; pr
   assert.ok(powerPreviewPlan(t.state, 'bomb').blocked, 'an empty bay and no charge: nothing to release');
 });
 
-test('Rig outlines what the cone will push; a cone that is on folds and moves nothing', () => {
+test('Rig outlines what the Plow will take into its pocket; an open Plow shows its load leaving along the nose', () => {
   const t = boot();
   const ahead = body(t.sim, 120, 0, { mass: 2 });
   const behind = body(t.sim, -120, 0, { mass: 2 });
@@ -446,13 +446,23 @@ test('Rig outlines what the cone will push; a cone that is on folds and moves no
   assert.equal(plan.tint, 'white');
   assert.equal(plan.areas[0].kind, 'wedge');
   assert.ok(ids(plan).includes(ahead.id) && !ids(plan).includes(behind.id));
+  // The Plow takes a light loose body into its pocket (plow.plowPlan); it is not pushed along the
+  // nose until the second press launches the load. The preview reads the same plan as the live scan.
   const m = plan.moves.find((row) => row.id === ahead.id);
-  assert.ok(m.toX > m.x, 'the cone pushes along the nose');
-  t.state.fields.coneActive = true;
+  assert.equal(m.effect, 'capture', 'a light body ahead is taken into the pocket, not pushed along the nose');
+  const px = t.player.pos.x, pz = t.player.pos.z;
+  t.state.input.actions.toggleClearingCone = true;
+  t.sim.step();
+  const slot = t.state.fields.plow.held.find((r) => r.id === ahead.id);
+  assert.ok(slot, 'opening the Plow takes the body the preview said it would take');
+  assert.ok(Math.abs(m.toX - (px + slot.f)) < 1e-6 && Math.abs(m.toZ - (pz + slot.l)) < 1e-6,
+    'the previewed pocket slot is the slot the live Plow holds it in');
   const fold = powerPreviewPlan(t.state, 'rig');
-  assert.equal(fold.moves.length, 0);
   assert.equal(fold.areas[0].role, 'fold');
-  assert.match(fold.note, /Plow active.*press again to release/i);
+  assert.match(fold.note, /Holding 1.*press again to launch/i);
+  assert.deepEqual(fold.moves.map((row) => row.id), [ahead.id], 'only the held load moves on the folding press');
+  assert.equal(fold.moves[0].effect, 'launch');
+  assert.ok(fold.moves[0].toX > fold.moves[0].x, 'the held load leaves along the nose');
 });
 
 test('a Pull grips the locked target three times as hard, and a heavy hull reads as shrugging', () => {

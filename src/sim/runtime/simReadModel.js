@@ -1,3 +1,4 @@
+import { powerGrip } from '../../systems/powerVerbs.js';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.js';
 import { projectIlexGreenhouse } from '../../data/ilexGreenhouse.js';
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
@@ -1657,10 +1658,10 @@ function projectDomainLeaf(rule, v, state) {
     if (!v || typeof v !== 'object') return null;
     const deployed = {};
     for (const [id, item] of Object.entries(v.deployed || {})) deployed[id] = selectPresentationFields(item, ['fieldId','kind','emitterId','deployedAt','expireAt']);
-    return { coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
+    return { powerGrip: powerGrip(state), coneActive: v.coneActive, cooldowns: selectPresentationFields(v.cooldowns, ['well','repulsor']),
       lastDenial: selectPresentationFields(v.lastDenial, ['kind','reason','at','readyAt']), deployed,
       plow: v.plow ? { held: Array.isArray(v.plow.held)
-        ? v.plow.held.map(item => selectPresentationFields(item, ['id','f','l','at','mass'])) : [],
+        ? v.plow.held.map(item => selectPresentationFields(item, ['id','generation','f','l','at','mass'])) : [],
         launchedAt: v.plow.launchedAt, launchedCount: v.plow.launchedCount } : null,
       active: Array.isArray(v.active) ? v.active.map(item => selectPresentationFields(item, FIELD_PRESENTATION_FIELDS)) : [],
       snapshot: Array.isArray(v.snapshot) ? v.snapshot.map(item => selectPresentationFields(item, FIELD_PRESENTATION_FIELDS)) : [],

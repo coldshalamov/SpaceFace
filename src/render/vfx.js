@@ -2966,6 +2966,7 @@ export const vfx = {
     add('charge:detonated', (p) => this._onChargeDetonated(p));
     add('fields:contacts', p => showFieldContacts(this._powerFx, this.state, p));
     // The powers drawn with the VFX kit (vfx/kit/powerFx.js): light fronts, sparks, true edges.
+    add('presentation:powerOutcome', (p) => this._ensurePowerFx()?.onOutcome(p, this.state));
     add('fields:deployed', (p) => this._ensurePowerFx()?.onFieldDeployed(p, this.state));
     add('fields:pullMarked', (p) => this._powerFx?.pullMarked(p, this.state));
     add('massSeed:deployed', (p) => this._ensurePowerFx()?.pinFired(p, this.state));

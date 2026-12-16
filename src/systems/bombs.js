@@ -1,4 +1,4 @@
-import { queryPhysicalBodies, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
+import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
@@ -10,7 +10,8 @@ import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/
 // This system owns rack/stock/cooldown state and serializes it; credits stay inside the
 // economy owner's transaction seam (economy:chargeCredits / economy:grantCredits emits).
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_DRIFT, BOMB_RACK, BOMB_STARTER_KIT, bombDef, resolvedBombDef } from '../data/bombs.js';
-import { playerImpulseCharges } from './powerVerbs.js';
+import { lockedBody } from '../combat/aimPoint.js';
+import { powerContact, powerOutcome, playerImpulseCharges } from './powerVerbs.js';
 import { shipworksStationAccess } from './ships.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
 import {
@@ -136,7 +137,7 @@ function flashReduced(state) {
 // (substanceFor falls through falsy authored values to the dynamic default), so the authored
 // no-body contract is the first gate and the substance's dynamic flag the second.
 const faunaShoveEligible = (e) => faunaBlastEligible(e) && e?.physicsBody !== false && isDynamicPhysicsBodyEntity(e);
-const blastShoveEligible = (e) => e?.physicsBody !== false && (isDynamicPhysicsBodyEntity(e) || isAnchoredPhysicalBody(e));
+export const blastShoveEligible = (e) => !e?.flags?.docked && e?.physicsBody !== false && (isDynamicPhysicsBodyEntity(e) || isAnchoredPhysicalBody(e));
 const EMPTY = Object.freeze([]);
 const simNow = state => Number.isFinite(state?.simTime) ? state.simTime : (state?.tick || 0) / 60;
 
@@ -150,6 +151,42 @@ function effectiveMass(state, e) {
   const scale = Number(state.combat?.entities?.[String(e.id)]?.physicsResponse?.massScale) || 1;
   return massOf(e) * Math.max(0.25, Math.min(8, scale));
 }
+// One manual command may include several plates now and drift bombs after
+// their warning beat. Keep the batch off saved entities and key by bomb life.
+const commanded = new WeakMap();
+export function bombBatch(command, state) {
+  if (command.batch) return command.batch;
+  const body = lockedBody(state);
+  const selected = body && { id: body.id, occupantGeneration: body.occupantGeneration };
+  return command.batch = { pending: 0, closed: false, contacts: [], selected,
+    pos: null, field: false, planted: command.plants.size > 0 };
+}
+
+export function finishBombBatch(batch, bus, state) {
+  if (!batch.closed || batch.pending) return;
+  const lives = new Map();
+  for (const hit of batch.contacts) {
+    const key = hit.targetId + '/' + hit.targetGeneration;
+    const prior = lives.get(key);
+    if (!prior) lives.set(key, { ...hit });
+    else { prior.dx += hit.dx; prior.dz += hit.dz; }
+  }
+  const contacts = Array.from(lives.values());
+  const result = contacts.length ? 'hit' : batch.field || batch.planted ? 'detonated' : 'miss';
+  powerOutcome(bus, state, 'bomb', result, { contacts, selected: batch.selected, pos: batch.pos });
+}
+
+// A projectile can defuse even a commanded bomb during its warning beat.
+function settleCommand(data, bus, state, pos, field = false) {
+  const batch = commanded.get(data);
+  if (!batch) return;
+  commanded.delete(data);
+  batch.pos ??= pos;
+  batch.field ||= field;
+  batch.pending--;
+  finishBombBatch(batch, bus, state);
+}
+
 function liveBombList(state) {
   return entityIndexLane(state, 'bombs') || state?.entityList || EMPTY;
 }
@@ -771,7 +808,9 @@ export const bombs = {
     }
     this._collect(state);
     // The last consumer, impulseCharges, clears this Bomb edge.
-    if (command && player) this.commandDetonate(player.id, state, command.bombs);
+    if (command && player && command.bombs.length) {
+      this.commandDetonate(player.id, state, command.bombs, bombBatch(command, state));
+    }
     this._tickBombs(dt, state);
     this._tickSweeps(dt, state);
     if (dropEdge) {
@@ -781,6 +820,10 @@ export const bombs = {
           // Dropping the last unit advances the selection before Echo is queued.
           const payloadId = rt.selectedId;
           const dropped = this.drop(player, payloadId, state);
+          const readyAt = Math.max(rt.cooldownUntil || 0, rt.cooldowns[payloadId] || 0);
+          const result = dropped ? 'dropped' : readyAt > simNow(state) ? 'cooldown'
+            : rt.rack.cells.some(c => c?.id === payloadId && c.count > 0) ? 'full' : 'empty';
+          powerOutcome(this.bus, state, 'bomb', result, { target: dropped, readyAt });
           // A live bomb means the empty latch must not re-arm until the bay drains.
           this._bombsQuiet = null;
           // OVH-01c2 conjurer_echo — the Bomb key fires twice: the second drop leaves 0.5 s of
@@ -794,6 +837,7 @@ export const bombs = {
             queue.push({ payloadId, at: simNow(state) });
           }
         } else {
+          powerOutcome(this.bus, state, 'bomb', 'empty');
           this.bus.emit('toast', { text: 'Bomb rack empty — rearm at a station shipworks.', kind: 'info', ttl: 1.6 });
         }
       }
@@ -1245,7 +1289,7 @@ export const bombs = {
     return bomb;
   },
 
-  commandDetonate(ownerId, state = this.state, selection = null) {
+  commandDetonate(ownerId, state = this.state, selection = null, batch = null) {
     if (!state || blocked(state, state.entities.get(ownerId))) return 0;
     let count = 0;
     const now = simNow(state);
@@ -1253,7 +1297,10 @@ export const bombs = {
     const rows = selection ?? Array.from(liveBombList(state)).filter(e => e?.type === BOMB_TYPE).sort(compareBombEntityIds);
     for (const e of rows) {
       if (e.alive && e.data?.ownerId === ownerId && now >= e.data.armedAt
-        && this._prime(e, 'command', now)) count++;
+        && this._prime(e, 'command', now)) {
+        count++;
+        if (batch) { commanded.set(e.data, batch); batch.pending++; }
+      }
     }
     if (count) this.bus.emit('bombs:commanded', { ownerId, count, tick: state.tick });
     return count;
@@ -1350,9 +1397,10 @@ export const bombs = {
     // OVH-01c2 — conjurer_deep_cast (a held Bomb key) and conjurer_echo stamped the drop; the
     // blast's impulse and damage carry the stamp, the resolved radius above already does.
     const strengthScale = Number(d.strengthScale) > 0 ? Number(d.strengthScale) : 1;
+    const batch = commanded.get(d);
     const result = def.field?.kind === 'singularity' ? null
       : this._blastVictims(state, {
-        pos, def, ownerId: d.ownerId, originId: bomb.id, trigger,
+        pos, def, ownerId: d.ownerId, originId: bomb.id, trigger, contacts: batch?.contacts,
         impulseOverride: strengthScale !== 1 ? def.impulse * strengthScale : null,
         damageOverride: strengthScale !== 1 ? def.damage * strengthScale : null,
       });
@@ -1362,6 +1410,7 @@ export const bombs = {
       d.nextFieldTick = state.tick + def.field.tickEveryTicks;
     } else { d.phase = 'spent'; d.retired = true; bomb.alive = false; }
     this._emitDetonated(bomb, d, def, state, pos, trigger, result);
+    settleCommand(d, this.bus, state, pos, !!def.field);
     syncBombTargetInteraction(bomb);
     return true;
   },
@@ -1486,7 +1535,7 @@ export const bombs = {
     return out;
   },
 
-  _blastVictims(state, { pos, def, ownerId, originId, trigger, impulseOverride = null, damageOverride = null }) {
+  _blastVictims(state, { pos, def, ownerId, originId, trigger, contacts, impulseOverride = null, damageOverride = null }) {
     const impulse = impulseOverride ?? def.impulse, damage = damageOverride ?? def.damage;
     const hits = [], shoves = [], attackerMass = massOf(state.entities.get(ownerId));
     const applyBody = ent => {
@@ -1514,9 +1563,11 @@ export const bombs = {
       // the id-parity fallback as that function documents.
       const surfaceR = Math.max(0, Number(ent.radius) || 0);
       const hitPos = Object.freeze({ x: ent.pos.x - dirX * surfaceR, z: ent.pos.z - dirZ * surfaceR });
-      if (magnitude > 0 && (dirX !== 0 || dirZ !== 0) && blastShoveEligible(ent)
+      const delivery = magnitude > 0 && (dirX !== 0 || dirZ !== 0) && blastShoveEligible(ent)
         && this._applyImpulse(ent, dirX * magnitude, dirZ * magnitude, state, 'bomb_blast',
-          { point: hitPos, maxTorque: def.tumbleTorque })) {
+          { point: hitPos, maxTorque: def.tumbleTorque });
+      if (delivery?.accepted) {
+        contacts?.push(powerContact(ent, dirX * delivery.deltaV, dirZ * delivery.deltaV));
         considerShove(shoves, ent.id, dirX, dirZ, magnitude);
         this._publishHitstun(state, ent, { dirX, dirZ, magnitude, ownerId, attackerMass, payloadId: def.id, trigger, hitPos });
       }
@@ -1532,9 +1583,13 @@ export const bombs = {
           source: { kind: 'bomb', payloadId: def.id, bombId: originId },
         });
         packet.flags = { ignoreFriendlyFire: true, allowAnyTarget: true };
+        const contact = contacts && !delivery?.accepted && powerContact(ent, 0, 0, 'damage');
         const result = this._routeDamage({ attackerId: ownerId, targetId: ent.id, packet, origin: { kind: 'bomb', id: originId, payloadId: def.id } });
         // hits are routing receipts, not a claim of hull loss (shields/armour may absorb it).
-        if (result !== false && result?.ok !== false) hits.push(ent.id);
+        if (result !== false && result?.ok !== false) {
+          hits.push(ent.id);
+          if (contact && result) contacts.push(contact);
+        }
       }
     };
     schedulePhysicalBlast(state, { center: pos, radius: def.radius, helpers: this.helpers, excludeId: originId,
@@ -1711,7 +1766,7 @@ export const bombs = {
   _applyImpulse(ent, x, z, state, reason, opts = {}) {
     const physics = this.helpers?.combatPhysics;
     if (!physics?.applyImpulse) return false;
-    return deliverPhysicalImpulse(state, ent, { x, z }, {
+    return deliverPhysicalImpulseDetailed(state, ent, { x, z }, {
       point: opts.point || null, maxTorque: opts.maxTorque, reason, tick: state.tick,
     }, { port: physics });
   },
@@ -1760,6 +1815,7 @@ export const bombs = {
     adaptBombProjectileProxy(bomb);
     clearDestroyedBombLocks(state, bomb);
     syncBombTargetInteraction(bomb);
+    settleCommand(d, this.bus, state, pos);
     this.bus?.emit('bombs:destroyed', {
       bombId, payloadId, ownerId, shotBy, pos, reason, trigger: reason,
     });

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createBus } from '../src/core/eventBus.js';
 import { mountOrreryCluster, readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
 import { previewOrdnanceState } from './fixtures/previewOrdnanceState.mjs';
 import { fakeDom, findAll } from './helpers/fake-dom.mjs';
@@ -58,7 +59,7 @@ function fixture(extra = {}) {
 const SLOT_OF = { Pull: '1', Shove: '2', Pin: '3', Bomb: '4', Plow: '5', Line: '6', Gather: '7', Cloak: '8' };
 const socketOf = (root, name) => findAll(root, (n) => n.getAttribute && (n.getAttribute('data-group') === name || n.getAttribute('data-slot') === SLOT_OF[name]))[0];
 
-test('readOrdnanceModel detects active, held, and firing power inputs', () => {
+test('readOrdnanceModel never treats raw power input as accepted fire', () => {
   const state = fixture({
     input: {
       actions: {
@@ -70,8 +71,8 @@ test('readOrdnanceModel detects active, held, and firing power inputs', () => {
   });
 
   const ordnance = readOrdnanceModel(state, null, undefined, { held: 'shove' });
-  assert.equal(ordnance['1'].active, true, 'Slot 1 (Pull) is marked active when pull is pressed');
-  assert.equal(ordnance['1'].firing, true, 'Slot 1 (Pull) is marked firing when pull is pressed');
+  assert.notEqual(ordnance['1'].active, true, 'a press alone does not activate Pull');
+  assert.notEqual(ordnance['1'].firing, true, 'no accepted outcome yet');
   assert.notEqual(ordnance['2'].active, true, 'holding the Shove key does not sustain its pulse');
   assert.notEqual(ordnance['2'].held, true, 'Shove never asks the player to hold a preview');
   assert.notEqual(ordnance['3'].active, true, 'Slot 3 (Pin) is not active when unpressed');
@@ -110,10 +111,13 @@ test('flightCluster assigns active/held/firing classes, aria-pressed, and dynami
 
   try {
     const root = t.doc.createElement('div');
-    const mounted = mountOrreryCluster(root, state, {});
+    const bus = createBus();
+    const mounted = mountOrreryCluster(root, state, { bus });
     const player = state.entities.get(state.playerId);
-
     mounted.update(state, player, true);
+    assert.doesNotMatch(socketOf(root, 'Pull').className, /is-firing/);
+    bus.emit('presentation:powerOutcome', { power: 'pull', ownerId: player.id, result: 'hit', accepted: true });
+    mounted.update(state, player, false);
 
     const pullSocket = socketOf(root, 'Pull');
     assert.ok(pullSocket, 'Pull socket exists');
@@ -151,6 +155,8 @@ test('interactive power activation: clicking socket dispatches synthetic keyboar
 
     // Trigger click on socket
     pullSocket.click();
+    mounted.update(state, player, true);
+    assert.doesNotMatch(pullSocket.className, /is-firing/, 'dispatch is not confirmation');
 
     // Verify window received dispatched keydown event for Digit1 or pull
     assert.ok(t.win.winDispatched.length > 0, 'Window received at least one dispatched keyboard event');
@@ -197,33 +203,27 @@ test('interactive power activation: pressing Enter on focused socket activates p
   }
 });
 
-test('hand pointer and crescent unfolding prioritize active/firing powers', () => {
+test('miss, immunity and cooldown cancel the flash and give distinct captions', () => {
   const t = installDom();
-  const state = fixture({
-    input: {
-      actions: {
-        shove: { pressed: true },
-      },
-    },
-  });
-
+  const state = fixture();
+  const bus = createBus();
+  const root = t.doc.createElement('div');
+  const mounted = mountOrreryCluster(root, state, { bus });
+  const player = state.entities.get(state.playerId);
   try {
-    const root = t.doc.createElement('div');
-    const mounted = mountOrreryCluster(root, state, {});
-    const player = state.entities.get(state.playerId);
-
     mounted.update(state, player, true);
-
-    // With shove (slot 2) active, the crescent unfolds shove group or focuses on it
-    const shoveSocket = socketOf(root, 'Shove');
-    assert.ok(shoveSocket, 'Shove socket exists and is rendered');
-    assert.match(shoveSocket.className, /is-active/, 'Shove socket is active');
-    assert.match(shoveSocket.className, /is-firing/, 'Shove socket is firing');
-
-    mounted.dispose();
-  } finally {
-    t.restore();
-  }
+    const send = (result, accepted) => {
+      bus.emit('presentation:powerOutcome', { ownerId: player.id, power: 'shove', result, accepted });
+      mounted.update(state, player, false);
+    };
+    send('hit', true);
+    assert.match(socketOf(root, 'Shove').className, /is-firing/);
+    for (const [reason, label] of [['miss', 'Miss'], ['immune', 'Immune'], ['cooldown', 'Recharging']]) {
+      send(reason, false);
+      assert.doesNotMatch(socketOf(root, 'Shove').className, /is-firing/);
+      assert.ok(findAll(root, n => n.textContent === label).length, label);
+    }
+  } finally { mounted.dispose(); t.restore(); }
 });
 
 test('accessibility & styling: cluster CSS contains power colors, high-contrast, and reduced-motion rules', () => {

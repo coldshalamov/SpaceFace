@@ -16,9 +16,10 @@
 // lookup aliases, so a surface asking "which key fires deployWell" reads the Pull key, and a saved
 // custom binding stored under an old name still drives its power.
 //
-// Pure module: no bus, no registry, no DOM. input.js, gamepad.js, the rail and tests share it.
+// Owners publish the result once, after the simulation accepts or refuses the action.
 
 import { swarmCallinCount } from '../data/swarmDraft.js';
+import { MASSLINE_COMBOS } from '../data/impulseCharges.js';
 import { pilotHas } from '../data/pilotTree.js';
 // OVH-01c2: re-exported so the power owners (fields, impulseCharges) read the pilot record through this seam.
 export { pilotHas };
@@ -67,11 +68,113 @@ export function powerUsesReleasePreview(state, power) {
 const heldPowers = new WeakMap();
 export function setHeldPower(state, power) {
   if (!state || typeof state !== 'object') return;
-  if (POWER_VERBS.includes(power)) heldPowers.set(state, power);
-  else heldPowers.delete(state);
+  if (!POWER_VERBS.includes(power)) heldPowers.delete(state);
+  else if (heldPowers.get(state)?.power !== power) heldPowers.set(state, { power, tick: state.tick });
+}
+export function powerGrip(state) {
+  return heldPowers.get(state) ?? null;
 }
 export function heldPower(state) {
-  return (state && typeof state === 'object' && heldPowers.get(state)) || null;
+  return powerGrip(state)?.power ?? null;
+}
+
+// Only the preview reads the open grip. The actual release always takes its
+// duration from the recorded command, even during catch-up or replay.
+export function previewPowerDepthScale(state, power) {
+  const grip = powerGrip(state) ?? state.fields?.powerGrip;
+  if (grip?.power !== power || !pilotHas(state, 'conjurer_deep_cast')) return 1;
+  return depthForTicks(Math.max(0, state.tick - grip.tick) || 0);
+}
+
+// Only the casting tick shares this sink with the later Brood force pass.
+// Lives outside the entity table must never be resolved as ship ids.
+export const broodPowerPass = new WeakMap();
+
+// Snapshot the life at contact. Never resolve an id again after damage or a worker round trip.
+export function powerContact(body, dx = 0, dz = 0, effect = 'impulse') {
+  return { targetId: body.id, targetGeneration: body.occupantGeneration ?? null,
+    x: body.pos.x, z: body.pos.z, dx, dz, effect };
+}
+
+// Keep the same lock and nearest neighbours visible before and after release.
+export function visiblePowerTargets(rows, center, selected) {
+  const id = row => row.targetId ?? row.id;
+  const picked = row => selected && id(row) === selected.id
+    && row.targetGeneration === (selected.occupantGeneration ?? null) ? 1 : 0;
+  const distance = row => (row.x - center.x) ** 2 + (row.z - center.z) ** 2;
+  rows.sort((a, b) => {
+    const order = picked(b) - picked(a) || distance(a) - distance(b);
+    if (order) return order;
+    const x = id(a), y = id(b);
+    if (Number.isFinite(x) && Number.isFinite(y)) return x - y;
+    return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
+  });
+  if (rows.length > 24) rows.length = 24;
+  return rows;
+}
+
+// A press can move a crowd. One ordered receipt carries a bounded set of silhouettes,
+// prioritising the chosen life. Domain events still own deploy sounds and sustained effects.
+export function powerOutcome(bus, state, power, result, { contacts = [], target = null,
+  pos = null, readyAt = null, selected = null } = {}) {
+  const center = pos ?? state.entities?.get(state.playerId)?.pos ?? contacts[0];
+  const count = contacts.length;
+  const shown = visiblePowerTargets(contacts, center, selected);
+  const focus = result === 'immune' && target ? powerContact(target) : shown[0] ?? (target && powerContact(target));
+  const point = focus ?? center;
+  const accepted = !['cooldown', 'immune', 'miss', 'empty', 'full', 'busy'].includes(result);
+  bus.emit('presentation:powerOutcome', {
+    tick: state.tick, ownerId: state.playerId, power, result, accepted, readyAt,
+    targetId: focus?.targetId ?? null, targetGeneration: focus?.targetGeneration ?? null,
+    pos: point ? { x: point.x, z: point.z } : null, count, contacts: shown,
+  });
+  if (!accepted && result !== 'miss' && result !== 'busy') bus.emit('audio:cue', { id: 'ui_deny' });
+}
+
+// Contact only. A wreck or crate can take a plate while on the player's line.
+export function chargeHostEligible(state, host, ownerId, age) {
+  if (!host?.pos || host.alive === false || host.flags?.docked || host.physicsBody === false
+    || (host.id === ownerId && age < 0.35)) return false;
+  const line = state.player?.tether;
+  return host.type === 'ship' || host.type === 'drone' || host.type === 'asteroid'
+    || !!(line?.active && line.targetId != null && host.id === line.targetId);
+}
+
+export function chargeCombo(d, ownerId, state) {
+  if (ownerId !== state.playerId) return null;
+  const tether = state.player?.tether;
+  if (tether?.active && tether.targetId != null && d.hostId === tether.targetId) {
+    return { combo: 'anchorKick', anchorId: tether.targetId, def: MASSLINE_COMBOS.anchorKick };
+  }
+  const telemetry = state.player?.masslineTelemetry;
+  if (telemetry?.active && Math.abs(telemetry.tangentialSpeed) >= MASSLINE_COMBOS.slingBomb.minTangentialSpeed) {
+    return { combo: 'slingBomb', anchorId: null, def: MASSLINE_COMBOS.slingBomb };
+  }
+  return null;
+}
+
+// The owner's aft plate measures surface distance. All other loads use centre distance.
+// Anchor Kick channels the share of the blast along the line before the physics budget.
+export function chargeLoad(ent, pos, player, { radius, impulse, impulseMult, combo,
+  ownerId, aftDrop, propulsionImpulseMult }) {
+  const dx = ent.pos.x - pos.x, dz = ent.pos.z - pos.z;
+  const dist = Math.hypot(dx, dz);
+  const propulsionOwner = !!(aftDrop && ent.id === ownerId);
+  const distance = propulsionOwner ? Math.max(0, dist - (ent.radius || 0)) : dist;
+  const falloff = radius > 0 ? Math.max(0, 1 - distance / radius) : 0;
+  if (!(falloff > 0)) return null;
+  let dirX = dist > 1e-4 ? dx / dist : 0, dirZ = dist > 1e-4 ? dz / dist : 1;
+  let magnitude = impulse * falloff * impulseMult;
+  if (propulsionOwner) magnitude *= Math.max(1, Number(propulsionImpulseMult) || 1);
+  if (combo?.combo === 'anchorKick' && ent.id === combo.anchorId && player?.pos) {
+    const lx = ent.pos.x - player.pos.x, lz = ent.pos.z - player.pos.z;
+    const len = Math.hypot(lx, lz);
+    if (len > 1e-4) {
+      dirX = lx / len; dirZ = lz / len;
+      magnitude = impulse * falloff * combo.def.impulseMult;
+    }
+  }
+  return { dirX, dirZ, magnitude, falloff, propulsionOwner };
 }
 
 /** Impulse charges the player carries (cargo owns the count). */
@@ -170,6 +273,10 @@ export function pilotPowerDepthScale(state, power) {
     const value = Number(actions[fields[i]]);
     if (Number.isFinite(value) && value > holdTicks) holdTicks = value;
   }
+  return depthForTicks(holdTicks);
+}
+
+function depthForTicks(holdTicks) {
   const minTicks = POWER_DEPTH_HOLD_MIN_S * SIM_TICKS_PER_S;
   const spanTicks = (POWER_DEPTH_HOLD_MAX_S - POWER_DEPTH_HOLD_MIN_S) * SIM_TICKS_PER_S;
   if (holdTicks <= minTicks) return 1;

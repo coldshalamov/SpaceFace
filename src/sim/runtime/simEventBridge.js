@@ -54,7 +54,7 @@ export function observeBridgeTraffic(bus, { source, state, incarnation, suppress
 // Presentation-lane types: on the real architecture these drain through main's
 // presentationQueue rather than dispatching synchronously at tick receipt.
 export const PRESENTATION_LANE_TYPES = new Set([
-  'presentation:cue', 'presentation:cueApplied', 'presentation:cueSuppressed',
+  'presentation:powerOutcome', 'presentation:cue', 'presentation:cueApplied', 'presentation:cueSuppressed',
   'presentation:vfxCue', 'presentation:audioCue', 'presentation:uiCue',
   'presentation:cameraCue', 'presentation:caption', 'audio:cue', 'alert',
   'survivalArena:stormWarning', 'survivalArena:stormResolve', 'survivalArena:stormCancel',

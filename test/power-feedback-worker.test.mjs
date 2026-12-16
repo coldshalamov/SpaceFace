@@ -40,6 +40,26 @@ function fixture(t) {
   return { state, fx, actor, deliver, step, deploy };
 }
 
+test('one worker outcome strokes the chosen life along the accepted impulse, even in a crowd', t => {
+  const { fx, actor, deliver } = fixture(t);
+  const contacts = Array.from({ length: 24 }, (_, i) => ({
+    targetId: i ? i + 10 : actor.id, targetGeneration: 5, dx: 3, dz: 4, effect: 'impulse',
+    x: actor.pos.x, z: actor.pos.z,
+  }));
+  const receipt = { power: 'bomb', result: 'hit', accepted: true, targetId: actor.id, ownerId: 1, contacts };
+  const before = fx.sparks.emitted;
+  deliver('presentation:powerOutcome', receipt);
+  deliver('presentation:powerOutcome', { ...receipt, power: 'shove' });
+  assert.equal(fx.sparks.emitted, before + 2, 'the existing field contact owner alone draws Shove');
+  const velocity = fx.sparks.attrs[1];
+  assert.ok(Math.abs(velocity.getX(before) / velocity.getZ(before) - 0.75) < 1e-5);
+  actor.occupantGeneration++;
+  deliver('presentation:powerOutcome', receipt);
+  deliver('massSeed:staked', { targetId: actor.id, targetGeneration: 5, pos: actor.pos, endAt: 4 });
+  assert.equal(fx.sparks.emitted, before + 2);
+  assert.equal(fx.activeStakes.size, 0);
+});
+
 test('Shove follows the Swarm packet once at the visible hull, across a stale structural mirror', t => {
   const { state, fx, actor, deploy, step, deliver } = fixture(t);
   const mirror = { ...actor, pos: { x: 1020, z: 500 }, vel: { x: 0, z: 0 } };

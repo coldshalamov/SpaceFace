@@ -21,6 +21,7 @@ import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { stampThrownCarry, thrownCarrySnapshot } from './collisionConsequences.js';
+import { powerContact } from './powerVerbs.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 
@@ -75,6 +76,7 @@ function landslideTakes(state, entity, player, k) {
   if (!k.takesEnemies || !entity || !player || entity.alive === false || !entity.pos) return false;
   if (entity.type !== 'ship' && entity.type !== 'drone') return false;
   if (entity.id === state.playerId) return false;
+  if (entity.physicsBody === false || entity.flags?.docked || !isDynamicPhysicsBodyEntity(entity)) return false;
   if (!isHostileForAI(state, entity, player)) return false;
   return bodyMass(entity) <= bodyMass(player);
 }
@@ -106,14 +108,14 @@ export function plowFieldExclusionIds(rt, tick, ids) {
 /** A body the Plow may take: loose physical mass, never a ship or a device. */
 export function plowCapturable(entity, playerId) {
   if (!entity || entity.alive === false || !entity.pos || entity.id === playerId) return false;
-  if (SHIP_TYPES.has(entity.type) || NEVER_TYPES.has(entity.type)) return false;
+  if (entity.physicsBody === false || entity.flags?.docked || SHIP_TYPES.has(entity.type) || NEVER_TYPES.has(entity.type)) return false;
   return isDynamicPhysicsBodyEntity(entity);
 }
 
 function heldBody(state, slot) {
   const body = state.entities?.get(slot.id);
   return body && body.alive !== false && body.pos && body.occupantGeneration === slot.generation
-    && isDynamicPhysicsBodyEntity(body) ? body : null;
+    && body.physicsBody !== false && !body.flags?.docked && isDynamicPhysicsBodyEntity(body) ? body : null;
 }
 
 function toLocal(player, x, z) {
@@ -124,12 +126,53 @@ function toLocal(player, x, z) {
   return { f: dx * c + dz * s, l: -dx * s + dz * c };
 }
 
+// The inspection plan and the live scan use the same wedge, remaining slots and mass budget.
+// Read-only queries never promote rocks or normalize a body on the live object.
+export function plowPlan(state, player, radius, held = [], helpers = null, readOnly = true) {
+  const def = FIELD_DEFS.cone, k = plowTuning(state);
+  const rot = finite(player.rot), fx = Math.cos(rot), fz = Math.sin(rot);
+  const pr = finite(player.radius, 12);
+  const midpoint = def.originGap + radius * 0.5;
+  const center = { x: player.pos.x + fx * midpoint, z: player.pos.z + fz * midpoint };
+  const searchRadius = (def.radius * 0.5 + 40) * (radius / def.radius);
+  const found = queryPhysicalBodies(state, center, searchRadius, helpers, [], { includeAnchored: false, readOnly });
+  const heldIds = new Set(held.map(r => r.id));
+  const tanHalf = Math.tan(def.halfAngleRad);
+  const plan = [];
+  for (const source of found) {
+    const body = readOnly ? { ...source, occupantGeneration: source.occupantGeneration } : source;
+    if (heldIds.has(body.id) || (!plowCapturable(body, state.playerId)
+      && !landslideTakes(state, body, readOnly ? { ...player } : player, k))) continue;
+    const loc = toLocal(player, body.pos.x, body.pos.z);
+    const br = finite(body.radius, 8);
+    if (loc.f < pr || loc.f > def.originGap + radius) continue;
+    if (Math.abs(loc.l) > (loc.f + def.originGap) * tanHalf + br) continue;
+    const mass = bodyMass(body);
+    if (mass > k.maxMass || heldIds.size >= k.capacity) {
+      const side = loc.l >= 0 ? 1 : -1;
+      plan.push({ body, mass, push: true, dx: -fz * side * 0.8 + fx * 0.6, dz: fx * side * 0.8 + fz * 0.6 });
+      continue;
+    }
+    const f = Math.max(pr + k.pocketGap + br, Math.min(def.originGap + radius * k.pocketDepth, loc.f));
+    const lMax = Math.max(0, (f + def.originGap) * tanHalf * 0.9 - br * 0.5);
+    const l = Math.max(-lMax, Math.min(lMax, loc.l));
+    plan.push({ body, mass, f, l });
+    heldIds.add(body.id);
+  }
+  return plan;
+}
+
+export function plowLaunchVelocity(state, player) {
+  const speed = plowTuning(state, player).launchSpeed;
+  const rot = finite(player.rot);
+  return { x: finite(player.vel?.x) + Math.cos(rot) * speed, z: finite(player.vel?.z) + Math.sin(rot) * speed };
+}
+
 /**
  * One Plow tick: scan the wedge for new bodies, hold the pocket, push the over-budget. Returns the
  * number of bodies held after the tick.
  */
-export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus }) {
-  const def = FIELD_DEFS.cone;
+export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus, contacts = null }) {
   const k = plowTuning(state);
   const plow = ensurePlow(rt);
   if (!player || !player.pos) return plow.held.length;
@@ -138,8 +181,6 @@ export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus }) {
   const rot = finite(player.rot);
   const fx = Math.cos(rot);
   const fz = Math.sin(rot);
-  const pr = finite(player.radius, 12);
-  const minF = pr + k.pocketGap;
   const pvx = finite(player.vel && player.vel.x);
   const pvz = finite(player.vel && player.vel.z);
 
@@ -173,40 +214,21 @@ export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus }) {
 
   // 2. Scan the wedge (every scanEveryTicks) for loose bodies to take or push.
   const tick = state.tick | 0;
-  if (tick - plow.lastScanTick < k.scanEveryTicks) return plow.held.length;
+  if (!contacts && tick - plow.lastScanTick < k.scanEveryTicks) return plow.held.length;
   plow.lastScanTick = tick;
   const radius = coneRadius ?? playerFieldRadius('cone', player, state);
-  const midpoint = def.originGap + radius * 0.5;
-  const center = { x: player.pos.x + fx * midpoint, z: player.pos.z + fz * midpoint };
-  // Scale the original search circle with the wedge so its outer corners still fit.
-  const searchRadius = (def.radius * 0.5 + 40) * (radius / def.radius);
-  const found = queryPhysicalBodies(state, center, searchRadius, helpers, [], { includeAnchored: false });
-  const heldIds = new Set(plow.held.map((r) => r.id));
-  const tanHalf = Math.tan(def.halfAngleRad);
   let captured = 0;
   let capturedIds;
-  for (const body of found) {
-    if ((!plowCapturable(body, state.playerId) && !landslideTakes(state, body, player, k)) || heldIds.has(body.id)) continue;
-    const loc = toLocal(player, body.pos.x, body.pos.z);
-    const br = finite(body.radius, 8);
-    if (loc.f < pr || loc.f > def.originGap + radius) continue;
-    if (Math.abs(loc.l) > (loc.f + def.originGap) * tanHalf + br) continue;
-    const mass = bodyMass(body);
-    if (mass > k.maxMass || plow.held.length >= k.capacity) {
-      // Over the budget (or the pocket is full): the wedge shoves it aside, it is not taken.
-      const side = loc.l >= 0 ? 1 : -1;
-      const push = k.pushAccel * step * k.scanEveryTicks * Math.max(0.1, mass);
-      queuePhysicsImpulse(body, { x: (-fz * side * 0.8 + fx * 0.6) * push, z: (fx * side * 0.8 + fz * 0.6) * push },
-        { tick, provenance: 'plow_push' });
+  for (const row of plowPlan(state, player, radius, plow.held, helpers, false)) {
+    const { body, mass, f, l } = row;
+    if (row.push) {
+      const dv = k.pushAccel * step * k.scanEveryTicks;
+      if (queuePhysicsImpulse(body, { x: row.dx * dv * mass, z: row.dz * dv * mass },
+        { tick, provenance: 'plow_push' })) contacts?.push(powerContact(body, row.dx * dv, row.dz * dv));
       continue;
     }
-    // Its slot: where it was caught, pulled into the pocket (never inside the hull, never wider
-    // than the wedge), so the pack forms a wall ahead of the bow.
-    const f = Math.max(minF + br, Math.min(def.originGap + radius * k.pocketDepth, loc.f));
-    const lMax = Math.max(0, (f + def.originGap) * tanHalf * 0.9 - br * 0.5);
-    const l = Math.max(-lMax, Math.min(lMax, loc.l));
     plow.held.push({ id: body.id, generation: body.occupantGeneration, f, l, at: now, mass });
-    heldIds.add(body.id);
+    contacts?.push(powerContact(body, 0, 0, 'capture'));
     captured += 1;
     (capturedIds ??= []).push(body.id);
   }
@@ -215,7 +237,7 @@ export function tickPlow({ state, rt, player, coneRadius, dt, helpers, bus }) {
 }
 
 /** Launch everything aboard along the nose. Returns how many bodies left. */
-export function launchPlow({ state, rt, player, bus }) {
+export function launchPlow({ state, rt, player, bus, contacts = null }) {
   const k = plowTuning(state, player);
   const plow = ensurePlow(rt);
   if (!player || !player.pos || plow.held.length === 0) { plow.held.length = 0; return 0; }
@@ -228,12 +250,12 @@ export function launchPlow({ state, rt, player, bus }) {
   let n = 0;
   const ids = [];
   let traits;
+  const velocity = plowLaunchVelocity(state, player);
   for (const rec of plow.held) {
     const body = heldBody(state, rec);
     if (!body) continue;
     const m = bodyMass(body);
-    const vx = pvx + fx * k.launchSpeed;
-    const vz = pvz + fz * k.launchSpeed;
+    const { x: vx, z: vz } = velocity;
     const impulse = { x: (vx - finite(body.vel && body.vel.x)) * m, z: (vz - finite(body.vel && body.vel.z)) * m };
     const magnitude = Math.hypot(impulse.x, impulse.z);
     if (!(magnitude > 0) || !queuePhysicsImpulse(body, impulse, { tick: state.tick, provenance: 'plow_launch' })) continue;
@@ -246,6 +268,7 @@ export function launchPlow({ state, rt, player, bus }) {
     body.data = body.data || {};
     body.data.energisedUntil = now + k.energisedS;
     body.data.energisedBy = player.id;
+    contacts?.push(powerContact(body, impulse.x / m, impulse.z / m, 'launch'));
     ids.push(body.id);
     n += 1;
   }

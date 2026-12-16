@@ -20,10 +20,8 @@ export {
 // consumers, all reachable on the default route via real input (the five powers, powerVerbs.js):
 //   • Well     (PULL, 1)  — deployed at the aim point; PULLS light bodies/projectiles/marked targets,
 //                           and marks the locked target it lands on (_pullMarkLockedTarget).
-//   • Repulsor (SHOVE, 2) — dropped at the ship; SHOVES bodies outward (the same press detonates
-//                           armed charges and drift bombs in their own owners).
-//   • Cone     (RIG, 5)   — a player-attached sustained forward wedge (toggle); the gravitic snowplow.
-//                           In a planet band the RIG press goes to the skim scoop instead.
+//   • Repulsor (SHOVE, 2) — a ship-centred pulse. Bomb owns manual detonation.
+//   • Plow (RIG, 5) — the ship's forward wedge. Press again to launch its load.
 //
 // Physics: every force crosses the SG-02 command membrane as an ADDITIVE impulse
 // (queuePhysicsImpulse — the proven dockingCorridor/Tideline pattern: a·mass·dt per tick). It
@@ -71,6 +69,7 @@ import { COLLECTOR_KNOT } from '../data/collectorKnot.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 import { swarmFieldCooldownScale } from './playerModifiers.js';
 import {
+  powerContact, powerOutcome, broodPowerPass,
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,
   pilotHas,
@@ -79,6 +78,7 @@ import {
 } from './powerVerbs.js';
 import { syncRookReceivingBrake, noteRookPadSpawned, resetRookPadIndex, resolveRookPadEntity } from './rookReceivingBrake.js';
 import { syncKesslerDeckDamping } from './kesslerDeckDamping.js';
+import { lockedBody } from '../combat/aimPoint.js';
 import { ensurePlow, launchPlow, tickPlow, plowFieldExclusionIds } from './plow.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 
@@ -545,6 +545,9 @@ export const fields = {
         }),
         this.bus.on('entity:spawned', (payload) => this._onEntitySpawned(payload)),
         this.bus.on('fields:deployed', (p) => this._onWellDeployed(p)),
+        this.bus.on('fields:contacts', p => {
+          if (this._collectingLoads) this._castLoads = p.contacts;
+        }),
         this.bus.on('chain:slam', (p) => this._onClusterReceipt('chain:slam', p)),
         this.bus.on('chain:detonated', (p) => this._onClusterReceipt('chain:detonated', p)),
         this.bus.on('charge:detonated', (p) => this._onClusterReceipt('charge:detonated', p)),
@@ -554,11 +557,6 @@ export const fields = {
         // Re-roping a hitched body is the manual release: the latch path is player-only, so a
         // hitch on the seed ring is cut by roping the same body again.
         this.bus.on('tether:latched', (p) => this._onTetherLatchedForHitch(p)),
-        // SHOVE is one press for two owners: bombs and charges (earlier in UPDATE_ORDER) set off
-        // armed ordnance, then the repulsor answers here. Remember when the press already did its
-        // job this tick, so a cooling repulsor does not read the press as a failure.
-        this.bus.on('bombs:commanded', (p) => this._noteShoveDetonation(p)),
-        this.bus.on('charge:detonated', (p) => { if (p && p.trigger === 'manual') this._noteShoveDetonation(p); }),
         // OVH-01c2 conjurer_combo — the Bomb's blast touches every body it reaches; the combo
         // ledger (this file) already sees the four field powers per tick in _applyForces.
         this.bus.on('bombs:detonated', (p) => this._noteBombComboTouch(p || {})),
@@ -964,6 +962,8 @@ export const fields = {
   },
 
   update(dt, state) {
+    // A wave transition can retire the population before its step.
+    broodPowerPass.get(state)?.finish();
     // Even a skipped force tick retires feedback from the preceding pass.
     this._fieldForcePass++;
     const rt = ensureRuntime(state);
@@ -997,7 +997,7 @@ export const fields = {
       state.fieldsRuntime.quietLatched = false;
       return;
     }
-    this._handleInput(state, rt);
+    const casts = this._handleInput(state, rt);
     // The receiving brake rides input like the cone: it must run before the idle-quiet
     // latch below, or a long quiet tow would pause the brake the player is holding.
     syncRookReceivingBrake(this, state, dt);
@@ -1062,7 +1062,7 @@ export const fields = {
     } else if (this._fieldsIdleQuiet) {
       this._fieldsIdleQuiet = null;
     }
-    this._syncCone(state, rt);
+    this._syncCone(state, rt, casts?.find(c => c.power === 'rig')?.contacts);
     this._syncNpcFields(state, rt);
     this._syncAnchoredFields(state, rt);
     this._syncOrbit(state);
@@ -1073,7 +1073,11 @@ export const fields = {
     this._syncHitches(state, rt);
     // _syncEmitters returns nothing; force application happens in _applyForces so the accel sum can
     // be published. Order: geometry settled → forces → publish.
+    this._collectingLoads = !!casts;
     const applied = this._applyForces(dt, state, rt);
+    this._collectingLoads = false;
+    if (casts) for (const cast of casts) this._reportCast(state, cast, dt);
+    this._castLoads = null;
     // PT-FIX-C item 4 — queued combos fire HERE, after the force pass: iterative, capped, and
     // never inside the membership loop that queued them.
     this._drainComboQueue(state);
@@ -1282,12 +1286,88 @@ export const fields = {
   _handleInput(state, rt) {
     const actions = state.input && state.input.actions;
     if (!actions) return;
-    if (actions.deployWell) { actions.deployWell = false; this._deployRadial(state, rt, 'well'); }
-    if (actions.deployRepulsor) { actions.deployRepulsor = false; this._deployRadial(state, rt, 'repulsor'); }
-    if (actions.toggleClearingCone) { actions.toggleClearingCone = false; this._toggleCone(state, rt); }
+    if (!actions.deployWell && !actions.deployRepulsor && !actions.toggleClearingCone) return;
+    const casts = [];
+    if (actions.deployWell) { actions.deployWell = false; this._deployRadial(state, rt, 'well', { casts }); }
+    if (actions.deployRepulsor) { actions.deployRepulsor = false; this._deployRadial(state, rt, 'repulsor', { casts }); }
+    if (actions.toggleClearingCone) { actions.toggleClearingCone = false; this._toggleCone(state, rt, casts); }
+    return casts;
   },
 
-  // ── OVH-01c2 Conjurer: Echo's second fire and the Combo ledger ─────────────────────────────
+  // Only the first force pass of a manual deployment reports. Reuse the admitted
+  // lives and solver feedback, including mass, status, cap and constraint exclusions.
+  _reportCast(state, cast, dt) {
+    const { fieldId, power, contacts, readyAt } = cast;
+    const field = this._kernel.get(fieldId);
+    if (!field) return powerOutcome(this.bus, state, power, 'miss');
+    const selected = lockedBody(state);
+    let immune = null;
+    if (selected && fieldContainsPoint(field, selected.pos.x, selected.pos.z)
+      && (!isForceableFieldBody(selected) || selected.physicsBody === false
+        || !couplingScale(fieldBodyProfile(selected, state)))) immune = selected;
+    // Prefer the solver's own per-field contribution, including a pressure front.
+    // Its drawing pool is capped. Additional bodies still have per-slot feedback.
+    const seen = new Set();
+    for (const load of this._castLoads || []) {
+      if (load.fieldId !== fieldId) continue;
+      const body = state.entities.get(load.targetId);
+      if (!body || body.occupantGeneration !== load.generation) continue;
+      contacts.push(powerContact(body, load.dx, load.dz));
+      seen.add(body.id);
+    }
+    for (const [body, membership] of this._affected) {
+      if (seen.has(body.id) || !membership.includes(field)) continue;
+      const sample = this._acceptedSampleIfCurrent(body);
+      if (!sample) {
+        if (!immune && !couplingScale(fieldBodyProfile(body, state))) immune = body;
+        continue;
+      }
+      let { ax, az } = sample;
+      if (membership.length > 1) {
+        // The delivered sum can include an opposing well. Attribute only this
+        // field's share, using the kernel's own post-cap contribution rows.
+        const profile = fieldBodyProfile(body, state);
+        profile.primed = fieldEntityIsPrimed(this.registry, state, body);
+        const receipt = { entries: [] };
+        sampleFieldAcceleration(body.pos, fieldVelocityTermApplies(body, profile) ? body.vel : null,
+          membership, nowOf(state), profile, {}, receipt);
+        const part = receipt.entries.find(row => row.field === field);
+        if (!part) continue;
+        ax = part.ax; az = part.az;
+      }
+      if (ax || az) contacts.push(powerContact(body, ax * dt, az * dt));
+    }
+    // Collateral movement still reaches the field effects when the marked hull resists.
+    const blockedLock = immune && immune === selected && !contacts.some(c => c.targetId === selected.id);
+    const report = { power, contacts, target: immune, pos: field.center, readyAt, selected, blockedLock, collector: cast.collector };
+    if (power !== 'rig' && state.swarmBrood?.aliveCount && state.run?.phase === 'active') {
+      let pass = broodPowerPass.get(state);
+      if (!pass) {
+        const pending = new Map();
+        pass = {
+          add(id, serial, x, z, dx, dz) {
+            pending.get(id)?.contacts.push({ targetId: 'brood:' + serial, targetGeneration: serial,
+              x, z, dx, dz, effect: 'impulse' });
+          },
+          finish: () => {
+            broodPowerPass.delete(state);
+            for (const cast of pending.values()) this._finishCast(state, cast);
+          },
+          pending,
+        };
+        broodPowerPass.set(state, pass);
+      }
+      pass.pending.set(fieldId, report);
+    } else this._finishCast(state, report);
+  },
+
+  _finishCast(state, cast) {
+    const { power, contacts, target: immune } = cast;
+    const captured = contacts.some(c => c.effect === 'capture');
+    const result = cast.blockedLock ? 'immune' : captured ? 'captured' : contacts.length ? 'hit' : immune ? 'immune'
+      : power === 'rig' ? 'opened' : cast.collector ? 'deployed' : 'miss';
+    powerOutcome(this.bus, state, power, result, cast);
+  },
 
   /**
    * conjurer_echo — fire the remembered second shot: the SAME deploy path (a real emitter, a real
@@ -1439,12 +1519,6 @@ export const fields = {
     return state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   },
 
-  _noteShoveDetonation(payload) {
-    const state = this.state;
-    if (!state || !payload || payload.ownerId !== state.playerId) return;
-    this._shoveDetonatedTick = state.tick;
-  },
-
   _deployBlocked(state, player) {
     if (!player || !player.alive) return true;
     if (player.flags && player.flags.docked) return true;
@@ -1480,9 +1554,11 @@ export const fields = {
     const echoDeploy = !!(opts && opts.echo);
     if (kind === 'well' && !echoDeploy && collectorFitted(state)) {
       const intent = this._knots.intent(state, rt);
-      if (intent === 'busy') return;
+      if (intent === 'busy') return powerOutcome(this.bus, state, 'pull', 'busy');
       if (intent === 'release') {
-        this._knots.commit(state, rt, player);
+        const target = state.entities.get(state.fieldsRuntime?.collector?.coreId);
+        const release = this._knots.commit(state, rt, player);
+        powerOutcome(this.bus, state, 'pull', release.ok ? 'released' : 'busy', { target });
         this._knots.publish(state, true);
         return;
       }
@@ -1509,10 +1585,8 @@ export const fields = {
     if (!free && now < cd) {
       rt.lastDenial = { kind, reason: 'cooldown', at: now, readyAt: cd };
       this.bus.emit('fields:deployDenied', { kind, reason: 'cooldown', readyAt: cd });
-      // The same SHOVE press set off armed ordnance this tick: the press worked, so no warning.
-      if (kind === 'repulsor' && this._shoveDetonatedTick === state.tick) return;
+      powerOutcome(this.bus, state, kind === 'well' ? 'pull' : 'shove', 'cooldown', { readyAt: cd });
       this.bus.emit('toast', { text: `${kind === 'well' ? 'Pull' : 'Shove'} recharging — ${Math.ceil(cd - now)}s`, kind: 'warn', ttl: 1.6 });
-      this.bus.emit('audio:cue', { id: 'ui_deny' });
       return;
     }
 
@@ -1570,7 +1644,10 @@ export const fields = {
         collector: collector || undefined,
       },
     });
-    if (!emitter) return;
+    if (!emitter) {
+      if (opts?.casts) powerOutcome(this.bus, state, kind === 'well' ? 'pull' : 'shove', 'full');
+      return;
+    }
 
     this._kernel.register({
       ...spec,
@@ -1596,6 +1673,8 @@ export const fields = {
           // echoes; a swarm drop's one-off free deploy stays unnamed).
           powerVerb: (!free || echoDeploy) ? (kind === 'well' ? 'pull' : 'shove') : undefined };
     if (!free) rt.cooldowns[kind] = now + deployCooldownS;
+    opts?.casts?.push({ fieldId, power: kind === 'well' ? 'pull' : 'shove',
+      contacts: [], readyAt: rt.cooldowns[kind], collector });
     rt.lastDenial = null;
 
     this.bus.emit('fields:deployed', collector
@@ -1629,9 +1708,8 @@ export const fields = {
   // assault. Only a hostile hull or a non-ship body (rock, wreck, pod, cargo) is marked; a locked
   // civilian is left alone.
   _pullMarkLockedTarget(state, player, cx, cz, radius, fieldId) {
-    const targetId = state.player && state.player.targetId;
-    if (targetId == null || !player || targetId === player.id) return false;
-    const target = state.entities && typeof state.entities.get === 'function' ? state.entities.get(targetId) : null;
+    const target = lockedBody(state);
+    if (!target || target.physicsBody === false || !isForceableFieldBody(target) || !couplingScale(fieldBodyProfile(target, state))) return false;
     if (!pullMarkTargetEligible(state, player, target, cx, cz, radius)) return false;
     const kernel = this._combatKernel;
     if (!kernel || !kernel.statuses || typeof kernel.statuses.schedule !== 'function') return false;
@@ -1641,19 +1719,23 @@ export const fields = {
       attackerId: player.id,
       actionId: `field:${fieldId}:pull_mark`,
     });
-    this.bus.emit('fields:pullMarked', { fieldId, targetId: target.id });
+    this.bus.emit('fields:pullMarked', { fieldId, targetId: target.id, targetGeneration: target.occupantGeneration });
     return true;
   },
 
-  _toggleCone(state, rt) {
+  _toggleCone(state, rt, casts) {
     const player = this._player(state);
     if (this._deployBlocked(state, player)) return;
     // R17 / 03 §4: the second press fires the pack. Everything aboard leaves along the nose,
     // energised, and the Plow closes.
+    const contacts = [];
     if (rt.coneActive && ensurePlow(rt).held.length > 0) {
-      launchPlow({ state, rt, player, bus: this.bus });
+      launchPlow({ state, rt, player, bus: this.bus, contacts });
     }
+    const center = rt.coneActive && this._kernel.get(rt.coneFieldId)?.center;
     this._setConeActive(state, rt, !rt.coneActive, FIELD_END_REASONS.toggledOff);
+    if (rt.coneActive) casts.push({ fieldId: rt.coneFieldId, power: 'rig', contacts });
+    else powerOutcome(this.bus, state, 'rig', contacts.length ? 'launched' : 'folded', { contacts, selected: lockedBody(state), pos: center });
   },
 
   _setConeActive(state, rt, active, offReason) {
@@ -1693,7 +1775,7 @@ export const fields = {
     }
   },
 
-  _syncCone(state, rt) {
+  _syncCone(state, rt, contacts) {
     if (!rt.coneActive || !rt.coneFieldId) return;
     const player = this._player(state);
     if (!player || !player.alive || (player.flags && player.flags.docked)) {
@@ -1706,7 +1788,7 @@ export const fields = {
     this._coneCenter.x = player.pos.x + this._coneDir.x * def.originGap;
     this._coneCenter.z = player.pos.z + this._coneDir.z * def.originGap;
     const cone = this._kernel.update(rt.coneFieldId, { center: this._coneCenter, dir: this._coneDir });
-    tickPlow({ state, rt, player, coneRadius: cone?.radius, dt: this._familyDt, helpers: this.helpers, bus: this.bus });
+    tickPlow({ state, rt, player, coneRadius: cone?.radius, contacts, dt: this._familyDt, helpers: this.helpers, bus: this.bus });
   },
 
   /**

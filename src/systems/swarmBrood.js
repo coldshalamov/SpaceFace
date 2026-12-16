@@ -47,6 +47,7 @@
 // renderer consumes the same retained buffers through the published view.
 
 import { mulberry32 } from '../core/rng.js';
+import { broodPowerPass } from './powerVerbs.js';
 import { sampleFieldAcceleration } from '../core/fields/fieldKernel.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
@@ -1593,6 +1594,7 @@ export function createBroodEngine(deps = {}) {
     for (const field of fields) {
       if (state.playerId != null && field?.ownerId === state.playerId) playerFields.push(field);
     }
+    const cast = broodPowerPass.get(state);
     const dragKeep = Math.max(0, 1 - BROOD_DRAG_PER_S * dt);
     let fieldContacts = null;
     const fieldsEmpty = fields.length === 0;
@@ -1828,18 +1830,21 @@ export function createBroodEngine(deps = {}) {
           fieldProfileScratch.mass = liveFamilyMass[fam];
           const showLoad = playerFields.length && bus && (i + state.tick) % 6 === 0
             && !(def?.births && dp > 1e-4) && (fieldContacts?.length ?? 0) < 24;
+          const report = cast && !(def?.births && dp > 1e-4);
           sampleFieldAcceleration(posScratch, velScratch, fields, simTime, fieldProfileScratch, accel,
-            showLoad ? fieldParts : null);
+            showLoad || report ? fieldParts : null);
           // Brood serials overlap entity ids. Carry the surface at the instant of transfer.
-          if (showLoad && (accel.ax || accel.az)) {
+          if ((showLoad || report) && (accel.ax || accel.az)) {
             for (let j = 0; j < fieldParts.count; j++) {
               const part = fieldParts.entries[j], field = part.field;
               if (field.ownerId !== state.playerId || (!part.ax && !part.az)
                 || (field.kind !== 'well' && field.kind !== 'repulsor')) continue;
+              if (report) cast.add(field.id, serial[i], bx, bz, part.ax * dt * dragKeep, part.az * dt * dragKeep);
+              if (!showLoad || fieldContacts?.length >= 24) continue;
               (fieldContacts ??= []).push({ fieldId: field.id, kind: field.kind,
                 surface: { pos: { x: bx, z: bz }, radius: liveFamilyRadius[fam] },
                 dx: part.ax * dt * dragKeep, dz: part.az * dt * dragKeep });
-              if (fieldContacts.length >= 24) break;
+              if (!report && fieldContacts.length >= 24) break;
             }
           }
           ax += accel.ax;
@@ -2050,6 +2055,7 @@ export function createBroodEngine(deps = {}) {
     }
 
     if (fieldContacts) bus.emit('fields:contacts', { tick: state.tick, contacts: fieldContacts });
+    cast?.finish();
     sweepWhipLine(state);
     stepLobs(state, dt);
     stepPools(state, dt);

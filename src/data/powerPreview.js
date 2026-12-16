@@ -22,8 +22,9 @@ import { GRAVITY_MARK_FIELD_COUPLING } from './combatDefs.js';
 import {
   couplingScale, fieldAffectsBody, fieldContainsPoint, normalizeField, sampleFieldAcceleration,
 } from '../core/fields/fieldKernel.js';
-import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
-import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { lockedBody } from '../combat/aimPoint.js';
+import { hasBlockingPanels, interceptSegment, PYLON_CONTACT } from '../combat/pylonShieldQuery.js';
+import { plowPlan, plowLaunchVelocity } from '../systems/plow.js';
 import { queryPhysicalBodies, resolvePhysicalImpulse } from '../combat/physicalEffects.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { bombRadialDirection, bombSurfaceFalloff, integrateBombDrift } from '../combat/bombDynamics.js';
@@ -32,12 +33,13 @@ import {
   activeFieldSnapshot, collectorFitted, fieldBodyProfile, fieldEntityIsPrimed, fieldLifecyclePhase, fieldVelocityTermApplies,
   isForceableFieldBody, pilotFieldDurationMult, playerFieldSpec, pullMarkTargetEligible,
 } from '../core/fields/fieldReadModel.js';
-import { massSeedLaunchPlan, massSeedStakeTarget } from '../systems/massSeed.js';
+import { massSeedLaunchPlan, massSeedPick } from '../systems/massSeed.js';
 import { swarmFieldRadiusScale } from '../systems/playerModifiers.js';
 import { chargeThrowPlan } from './impulseChargeReadModel.js';
-import { bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombs.js';
+import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombs.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
+  chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
   POWER_VERBS, bombUsesCharge, heldPower, playerImpulseCharges, powerUsesReleasePreview, resolveRigTarget,
 } from '../systems/powerVerbs.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
@@ -68,20 +70,11 @@ const PATH_EVERY = 6;             // one path point per 0.1 s
 const KICK_ARROW_S = 0.6;         // a blast arrow carries the kick's change of speed for 0.6 s
 const KICK_ARROW_MAX_WU = 240;
 const THROW_HORIZON_S = 3;        // a sticky charge still flying after 3 s draws its line to there
-const MAX_MOVES = 24;             // the presenter's pool: the bodies nearest the power's centre
 const BLAST_LOOKAHEAD_WU = 160;   // bodies this far outside a later blast may drift into it
-// impulseCharges' stick law (private there): the plate sticks to hulls and rocks, or the live tow,
-// at host radius + plate radius (1.2) + stickRadius, and never to its thrower for the first 0.35 s.
-const STICK_TYPES = new Set(['ship', 'drone', 'asteroid']);
 const CHARGE_RADIUS = 1.2;
-const OWNER_STICK_LOCKOUT_S = 0.35;
 
 const finite = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const simNow = (state) => (Number.isFinite(state && state.simTime) ? state.simTime : ((state && state.tick) || 0) / 60);
-// bombs.js: the blast shoves every body that has one, moving or anchored.
-const blastShoveEligible = (e) => !!e && e.physicsBody !== false
-  && (isDynamicPhysicsBodyEntity(e) || isAnchoredPhysicalBody(e));
-
 /**
  * The aimed power being previewed right now, or null. input.js publishes the newest live grip through
  * powerVerbs.heldPower; a merged `state.input.actions[p].held` flag is read when no grip is
@@ -106,12 +99,6 @@ export function powerHeld(state) {
   return null;
 }
 
-function compareIds(a, b) {
-  if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
-  const sa = String(a), sb = String(b);
-  return sa < sb ? -1 : sa > sb ? 1 : 0;
-}
-
 function massOf(e) {
   const m = Number(e && e.physicsBody && e.physicsBody.mass != null ? e.physicsBody.mass : e && e.mass);
   return Number.isFinite(m) && m > 0 ? m : 1;
@@ -126,8 +113,8 @@ function solverMass(state, e) {
 }
 
 // A blast impulse as the change of speed it gives this body (environment/anchor scaling included).
-function kickOf(state, e, jx, jz) {
-  const j = resolvePhysicalImpulse(e, { x: jx, z: jz });
+function kickOf(state, e, jx, jz, referenceImpulse) {
+  const j = resolvePhysicalImpulse(e, { x: jx, z: jz }, { referenceImpulse });
   const m = solverMass(state, e);
   return { dvx: j.x / m, dvz: j.z / m };
 }
@@ -145,7 +132,7 @@ function bodiesNear(state, center, radius, contains = null) {
   const out = new Array(_query.length);
   for (let i = 0; i < _query.length; i++) {
     const e = _query[i];
-    const view = { ...e };
+    const view = { ...e, occupantGeneration: e.occupantGeneration };
     const dormant = !(state.entities && typeof state.entities.get === 'function' && state.entities.get(e.id) === e);
     if (dormant && e.fieldResident === true && Number.isFinite(e.lastExactT) && now > e.lastExactT) {
       const dt = now - e.lastExactT;
@@ -181,16 +168,15 @@ const _inside = [];
  * One body under the release's new field plus every live field, from its current velocity, with
  * production's velocity gate (fieldVelocityTermApplies) and the new field's wind-up. `own` is a
  * private normalized copy this module may ramp and move; `drift` carries a ship-attached rig's
- * centre with the ship. `kicks` ([{t, dvx, dvz}], time-ordered) adds blasts that land inside it.
+ * centre with the ship.
  */
-function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = null, kicks = null, phases = null }) {
+function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = null, phases = null }) {
   const gated = fieldVelocityTermApplies(e, profile);
   let px = e.pos.x, pz = e.pos.z;
   let vx = finite(e.vel && e.vel.x), vz = finite(e.vel && e.vel.z);
   const cx0 = own.center.x, cz0 = own.center.z;
   const path = [px, pz];
   const steps = Math.round(FIELD_HORIZON_S / STEP_S);
-  let k = 0;
   const baseDamping = finite(own.damping);
   const baseFalloff = finite(own.falloff, 1.5);
   const couple = couplingScale(profile);
@@ -231,7 +217,6 @@ function fieldPath(e, profile, own, live, { now, baseStrength, expireS, drift = 
         }
       }
     }
-    while (kicks && k < kicks.length && kicks[k].t <= t) { vx += kicks[k].dvx; vz += kicks[k].dvz; k++; }
     px += vx * STEP_S; pz += vz * STEP_S;
     if ((i + 1) % PATH_EVERY === 0) path.push(px, pz);
   }
@@ -251,16 +236,10 @@ function kickArrow(x, z, dvx, dvz) {
 function moveRow(e, path, extra = null) {
   const n = path.length;
   const row = {
-    id: e.id, x: e.pos.x, z: e.pos.z, radius: finite(e.radius, 10) || 10,
+    id: e.id, targetGeneration: e.occupantGeneration ?? null, x: e.pos.x, z: e.pos.z, radius: finite(e.radius, 10) || 10,
     path, toX: path[n - 2], toZ: path[n - 1], shrug: false, marked: false,
   };
   return extra ? Object.assign(row, extra) : row;
-}
-
-function sortAndCap(moves, cx, cz) {
-  moves.sort((a, b) => ((a.x - cx) ** 2 + (a.z - cz) ** 2) - ((b.x - cx) ** 2 + (b.z - cz) ** 2) || compareIds(a.id, b.id));
-  if (moves.length > MAX_MOVES) moves.length = MAX_MOVES;
-  return moves;
 }
 
 function ring(role, x, z, r) { return { kind: 'ring', role, x, z, r }; }
@@ -277,22 +256,23 @@ function fieldArea(role, spec) {
 
 /**
  * Every body the new field will move, each with its path. `targetId` is the locked target a Pull
- * marks (×3 grip); `blasts` maps body id → kicks landing on it in the same release (Shove).
+ * marks for a stronger grip.
  */
 function fieldMoves(state, player, spec, opts) {
-  const { registry, live, drift = null, markTargetId = null, kicksById = null } = opts;
+  const { registry, live, drift = null, markTargetId = null } = opts;
   const own = normalizeField({ ...spec, id: `preview:${spec.kind}` });
   const now = simNow(state);
-  const phases = oneFeelPhaseTable(own.kind, pilotFieldDurationMult(own.kind, player, state));
+  const phases = own.kind === 'well' && collectorFitted(state) ? null : oneFeelPhaseTable(own.kind, pilotFieldDurationMult(own.kind, player, state));
   const durationS = phases ? phases.punchS + phases.fadeS : finite(spec.durationS, Infinity);
   const envelope = own.kind === 'sheet' ? Math.hypot(own.radius, finite(own.halfWidth)) : own.radius;
   const bodies = bodiesNear(state, own.center, envelope, (e) => fieldContainsPoint(own, e.pos.x, e.pos.z));
   const moves = [];
-  const seen = new Set();
+  const held = state.fields?.plow?.held;
   for (const e of bodies) {
-    if (!e || e.id === player.id || !isForceableFieldBody(e)) continue;
+    if (!e || e.id === player.id || e.physicsBody === false || !isForceableFieldBody(e)) continue;
     const profile = profileFor(state, e, registry);
-    if (!fieldAffectsBody(own, profile)) continue;
+    if (e.flags?.docked || !fieldAffectsBody(own, profile) || !couplingScale(profile)
+      || held?.some(r => r.id === e.id && r.generation === e.occupantGeneration)) continue;
     let marked = false;
     if (markTargetId != null && e.id === markTargetId
       && pullMarkTargetEligible(state, player, e, own.center.x, own.center.z, own.radius)) {
@@ -304,15 +284,17 @@ function fieldMoves(state, player, spec, opts) {
     }
     const couple = couplingScale(profile);
     const shrug = profile.anchored === true || couple <= FIELD_COUPLING.minShipCouple + 1e-9;
-    const kicks = kicksById ? kicksById.get(e.id) || null : null;
     const path = fieldPath(e, profile, own, live, {
       now, baseStrength: own.strength, expireS: durationS,
-      drift, kicks, phases,
+      drift, phases,
     });
     moves.push(moveRow(e, path, { shrug, marked }));
-    seen.add(e.id);
   }
-  return { moves, seen, durationS };
+  // A locked, resistant hull stays the subject of the cast. Only the bystanders
+  // that can actually move get trajectories.
+  const lock = opts.selected;
+  const target = lock && fieldContainsPoint(own, lock.pos.x, lock.pos.z) ? lock : null;
+  return { moves, durationS, target };
 }
 
 /**
@@ -320,9 +302,10 @@ function fieldMoves(state, player, spec, opts) {
  * player's own hull is one of them (blasts are friendly-fire: a plate or bomb next to you shoves
  * you too); field tugs leave the player out, since the pilot's thrust owns that path.
  */
-function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excludeId = null, tangentRatio = 0 }) {
+function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excludeId = null, tangentRatio = 0, charge = null }) {
   const out = [];
-  const reach = t > 0 ? radius + BLAST_LOOKAHEAD_WU : radius;
+  const reach = t > 0 ? radius + BLAST_LOOKAHEAD_WU : radius + (charge?.aftDrop ? player.radius || 0 : 0);
+  const panels = hasBlockingPanels(state);
   const bodies = bodiesNear(state, { x, z }, reach);
   for (const e of bodies) {
     if (!e || e.id === excludeId || e.type === 'bomb') continue;
@@ -330,7 +313,9 @@ function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excl
     const bx = e.pos.x + finite(e.vel && e.vel.x) * t;
     const bz = e.pos.z + finite(e.vel && e.vel.z) * t;
     const dx = bx - x, dz = bz - z;
-    let dirX, dirZ, scale;
+    if (panels && interceptSegment(state, PYLON_CONTACT.BLAST, player.id, x, z, bx, bz, 0,
+      { exemptId: e.id, ignoreStartInside: true })) continue;
+    let dirX, dirZ, scale, referenceImpulse;
     if (falloff === 'surface') {
       const radial = bombRadialDirection(dx, dz, { x: 0, z: 0, dist: 0 });
       scale = bombSurfaceFalloff(radial.dist > 0 ? radial.dist : Math.hypot(dx, dz), e.radius, radius);
@@ -341,12 +326,14 @@ function blastKicks(state, player, { x, z, radius, impulse, falloff, t = 0, excl
         dirX = (dirX - dirZ * tangentRatio) / norm; dirZ = (dirZ + ox * tangentRatio) / norm;
       }
     } else {
-      const dist = Math.hypot(dx, dz);
-      scale = radius > 0 ? Math.max(0, 1 - dist / radius) : 0;
-      dirX = dist > 1e-4 ? dx / dist : 0; dirZ = dist > 1e-4 ? dz / dist : 1;
+      const load = chargeLoad(e, { x, z }, player, charge);
+      if (!load || !(impulse > 0)) continue;
+      dirX = load.dirX; dirZ = load.dirZ;
+      scale = load.magnitude / impulse;
+      referenceImpulse = 1280 * load.magnitude / impulse;
     }
     if (!(scale > 0) || (dirX === 0 && dirZ === 0)) continue;
-    const kick = kickOf(state, e, dirX * impulse * scale, dirZ * impulse * scale);
+    const kick = kickOf(state, e, dirX * impulse * scale, dirZ * impulse * scale, referenceImpulse);
     out.push({ e, t, dvx: kick.dvx, dvz: kick.dvz, x: bx, z: bz });
   }
   return out;
@@ -359,13 +346,14 @@ function planPull(state, player, rail, opts) {
   const knotThrow = planCollectorRelease(state, player);
   if (knotThrow) return knotThrow;
   const spec = playerFieldSpec('well', player, state);
+  if (!collectorFitted(state)) spec.strength *= previewPowerDepthScale(state, 'pull');
   const areas = [fieldArea('field', spec)];
   const slot = rail[1];
   if (slot && slot.state === 'cooling') return { center: spec.center, radius: spec.radius, areas, moves: [], blocked: slot.why };
-  const targetId = state.player && state.player.targetId;
-  const { moves, durationS } = fieldMoves(state, player, spec, { ...opts, live: liveFields(state), markTargetId: targetId });
+  const selected = lockedBody(state);
+  const { moves, durationS, target } = fieldMoves(state, player, spec, { ...opts, selected, live: liveFields(state), markTargetId: selected?.id });
   return {
-    center: spec.center, radius: spec.radius, areas, moves: sortAndCap(moves, spec.center.x, spec.center.z), blocked: null,
+    target, center: spec.center, radius: spec.radius, areas, moves: visiblePowerTargets(moves, spec.center, selected), blocked: null,
     durationS: collectorFitted(state) ? null : durationS,
   };
 }
@@ -379,14 +367,15 @@ function planShove(state, player, rail, opts) {
   if (repCooling) {
     const slot = rail[2];
     return {
-      center, radius: FIELD_DEFS.repulsor.radius, areas: [fieldArea('field', spec)], moves: [],
+      center, radius: spec.radius, areas: [fieldArea('field', spec)], moves: [],
       blocked: (slot && slot.why) || `Recharging — ${Math.ceil(state.fields.cooldowns.repulsor - now)}s`,
     };
   }
-  const { moves } = fieldMoves(state, player, spec, { ...opts, live: liveFields(state) });
+  const selected = lockedBody(state);
+  const { moves, target } = fieldMoves(state, player, spec, { ...opts, selected, live: liveFields(state) });
   return {
-    center, radius: FIELD_DEFS.repulsor.radius, areas: [fieldArea('field', spec)],
-    moves: sortAndCap(moves, center.x, center.z), blocked: null,
+    center, radius: spec.radius, areas: [fieldArea('field', spec)],
+    target, moves: visiblePowerTargets(moves, center, selected), blocked: null,
   };
 }
 
@@ -400,10 +389,15 @@ function planBombDetonate(state, player) {
   for (const c of indexedTypeScan(state, 'charges')) {
     if (!c || !c.alive || c.type !== 'charge' || !c.data || !c.data.armed || c.data.ownerId !== player.id || !c.pos) continue;
     const def = IMPULSE_CHARGES[c.data.chargeId] || IMPULSE_CHARGES.charge_standard;
-    if (!firstCenter) { firstCenter = { x: c.pos.x, z: c.pos.z }; firstRadius = def.radius; }
-    areas.push(ring('blast', c.pos.x, c.pos.z, def.radius));
+    const radius = def.radius * (c.data.radiusScale > 0 ? c.data.radiusScale : 1);
+    if (!firstCenter) { firstCenter = { x: c.pos.x, z: c.pos.z }; firstRadius = radius; }
+    areas.push(ring('blast', c.pos.x, c.pos.z, radius));
+    const combo = chargeCombo(c.data, player.id, state);
+    const charge = { ...c.data, combo, radius, impulse: def.impulse,
+      impulseMult: (combo?.combo === 'slingBomb' ? combo.def.impulseMult : 1)
+        * (c.data.strengthScale > 0 ? c.data.strengthScale : 1) };
     kicks.push(...blastKicks(state, player, {
-      x: c.pos.x, z: c.pos.z, radius: def.radius, impulse: def.impulse, falloff: 'linear', excludeId: c.id,
+      x: c.pos.x, z: c.pos.z, radius, impulse: def.impulse, falloff: 'linear', excludeId: c.id, charge,
     }));
   }
   const bombList = entityIndexLane(state, 'bombs') || (state.entityList || []);
@@ -423,7 +417,7 @@ function planBombDetonate(state, player) {
     if (def.field && def.field.kind === 'singularity') { areas.push(ring('field', drift.x, drift.z, def.radius)); continue; }
     areas.push(ring('blast', drift.x, drift.z, def.radius));
     kicks.push(...blastKicks(state, player, {
-      x: drift.x, z: drift.z, radius: def.radius, impulse: def.impulse, falloff: 'surface', t,
+      x: drift.x, z: drift.z, radius: def.radius, impulse: def.impulse * (d.strengthScale > 0 ? d.strengthScale : 1), falloff: 'surface', t,
       excludeId: b.id, tangentRatio: def.tangentRatio || 0,
     }));
   }
@@ -445,7 +439,7 @@ function planBombDetonate(state, player) {
   }
   return {
     center: firstCenter, radius: firstRadius, areas,
-    moves: sortAndCap(moves, firstCenter.x, firstCenter.z), blocked: null,
+    moves: visiblePowerTargets(moves, firstCenter, lockedBody(state)), blocked: null,
     note: 'Press Bomb to detonate armed ordnance',
   };
 }
@@ -453,7 +447,8 @@ function planBombDetonate(state, player) {
 function planPin(state, player, rail) {
   const slot = rail[3];
   // R17: cast on a body, Pin stakes it where it is; in empty space it plants a post at the cursor.
-  const stake = massSeedStakeTarget(player, state);
+  const pick = massSeedPick(player, state);
+  const stake = pick?.target || pick?.rejected;
   if (stake) {
     return {
       center: { x: stake.pos.x, z: stake.pos.z }, radius: stake.radius || FIELD_DEFS.seed.radius,
@@ -462,8 +457,10 @@ function planPin(state, player, rail) {
         ring('lock', stake.pos.x, stake.pos.z, (stake.radius || 0) + 6),
       ],
       moves: [],
-      blocked: slot && slot.state === 'cooling' ? slot.why : null,
-      note: 'Stakes it here — it strains, it cannot leave',
+      target: stake,
+      blocked: slot && slot.state === 'cooling' ? slot.why
+        : pick.rejected ? 'Immune' : null,
+      note: pick.rejected ? null : 'Stakes it here — it strains, it cannot leave',
     };
   }
   const { spawnPos, lockPos } = massSeedLaunchPlan(player, state);
@@ -486,7 +483,7 @@ function planChargeThrow(state, player) {
     : throwCd > 0 ? `Arming — ${Math.ceil(throwCd)}s` : null;
   const plan = chargeThrowPlan(state, player);
   // A01-05 Wide Bore: the thrown plate stamps this scale at the throw; draw the resolved reach.
-  const def = { ...plan.def, radius: plan.def.radius * swarmFieldRadiusScale(state) };
+  const def = { ...plan.def, radius: plan.def.radius * swarmFieldRadiusScale(state) * pilotPowerReachScale(state) };
   if (plan.trap) {
     const areas = [ring('trap', plan.pos.x, plan.pos.z, finite(def.triggerRadius, def.radius)), ring('armed', plan.pos.x, plan.pos.z, def.radius)];
     return { center: plan.pos, radius: def.radius, areas, moves: [], blocked, note: 'Repulsion trap — it fires when a hull comes close' };
@@ -495,8 +492,6 @@ function planChargeThrow(state, player) {
   const vx = plan.vel.x, vz = plan.vel.z;
   const reach = Math.hypot(vx, vz) * THROW_HORIZON_S;
   const mid = { x: plan.pos.x + vx * THROW_HORIZON_S / 2, z: plan.pos.z + vz * THROW_HORIZON_S / 2 };
-  const tether = state.player && state.player.tether;
-  const towId = tether && tether.active && tether.targetId != null ? tether.targetId : null;
   // The owner's stick query (impulseCharges.stickCandidatesNear): the spatial hash, else the
   // collidables list. It reads positions only, so no view is needed.
   const index = state.entityIndex;
@@ -505,7 +500,7 @@ function planChargeThrow(state, player) {
   const near = queryNearbyEntities(state, mid, reach / 2 + 80, [], fallback) || [];
   const hosts = [];
   for (const h of near) {
-    if (h && h.alive !== false && h.pos && (STICK_TYPES.has(h.type) || h.id === towId)) hosts.push(h);
+    if (chargeHostEligible(state, h, player.id, THROW_HORIZON_S)) hosts.push(h);
   }
   const route = [plan.pos.x, plan.pos.z];
   let stuck = null, sx = plan.pos.x, sz = plan.pos.z;
@@ -515,7 +510,7 @@ function planChargeThrow(state, player) {
     sx = plan.pos.x + vx * t; sz = plan.pos.z + vz * t;
     let bestD = Infinity;
     for (const h of hosts) {
-      if (h.id === player.id && t < OWNER_STICK_LOCKOUT_S) continue;
+      if (!chargeHostEligible(state, h, player.id, t)) continue;
       const hx = h.pos.x + finite(h.vel && h.vel.x) * t, hz = h.pos.z + finite(h.vel && h.vel.z) * t;
       const dist = Math.hypot(sx - hx, sz - hz);
       if (dist <= finite(h.radius, 6) + CHARGE_RADIUS + def.stickRadius && dist < bestD) { bestD = dist; stuck = h; }
@@ -523,7 +518,7 @@ function planChargeThrow(state, player) {
     if (i % PATH_EVERY === 0 || stuck) route.push(sx, sz);
   }
   const areas = [{ kind: 'route', role: 'route', points: route }, ring('armed', sx, sz, def.radius)];
-  const host = stuck ? { id: stuck.id, x: stuck.pos.x, z: stuck.pos.z, radius: finite(stuck.radius, 10) || 10 } : null;
+  const host = stuck ? { id: stuck.id, targetGeneration: stuck.occupantGeneration ?? null, x: stuck.pos.x, z: stuck.pos.z, radius: finite(stuck.radius, 10) || 10 } : null;
   return { center: { x: sx, z: sz }, radius: def.radius, areas, moves: [], host, blocked, note: 'Sticks — press Bomb again to detonate' };
 }
 
@@ -536,7 +531,7 @@ function planDriftBomb(state, player, rail) {
   let blocked = slot && (slot.state === 'cooling' || slot.state === 'locked' || slot.state === 'empty') ? slot.why : null;
   if (!blocked && (!id || !loaded)) blocked = 'That bomb is not loaded';
   // A01-05 Wide Bore: the drop will stamp this scale on the bomb, so the ring is the resolved radius.
-  const def = resolvedBombDef({ bombId: id, radiusScale: swarmFieldRadiusScale(state) });
+  const def = resolvedBombDef({ bombId: id, radiusScale: swarmFieldRadiusScale(state) * pilotPowerReachScale(state) });
   const drop = bombDropPlan(player);
   // Drift until the fuze or the first craft the proximity fuze takes after arming, then the
   // warning beat (bombs._tickBombs / _findTriggerVictim).
@@ -607,30 +602,52 @@ function planDriftBomb(state, player, rail) {
   }
   const moves = [];
   for (const k of blastKicks(state, player, {
-    x: m.x, z: m.z, radius: def.radius, impulse: def.impulse, falloff: 'surface', t: tDet,
+    x: m.x, z: m.z, radius: def.radius, impulse: def.impulse * previewPowerDepthScale(state, 'bomb'), falloff: 'surface', t: tDet,
     tangentRatio: def.tangentRatio || 0,
   })) {
     const path = [k.e.pos.x, k.e.pos.z, k.x, k.z, ...kickArrow(k.x, k.z, k.dvx, k.dvz)];
     moves.push(moveRow(k.e, path, { trigger: trigger != null && k.e.id === trigger.id }));
   }
-  return { center, radius: def.radius, areas, moves: sortAndCap(moves, m.x, m.z), blocked, etaS: tDet };
+  return { center, radius: def.radius, areas, moves: visiblePowerTargets(moves, m, lockedBody(state)), blocked, etaS: tDet };
 }
 
 function planRig(state, player, rail, opts) {
-  const target = resolveRigTarget(state);
-  const kind = target === 'skim' ? 'skim' : 'cone';
-  const spec = playerFieldSpec(kind, player, state);
+  const spec = playerFieldSpec(resolveRigTarget(state), player, state);
   const slot = rail[5];
-  if (slot && slot.state === 'armed') {
-    // An explicit inspection plan can show Rig; it folds on its next press and moves nothing.
-    return { center: spec.center, radius: spec.radius, areas: [fieldArea('fold', spec)], moves: [], blocked: null, note: slot.why };
+  const selected = lockedBody(state);
+  const moves = [];
+  const plan = (role, note = null) => ({
+    center: spec.center, radius: spec.radius, areas: [fieldArea(role, spec)],
+    moves: visiblePowerTargets(moves, spec.center, selected), blocked: null, note,
+  });
+  if (slot?.state === 'armed' || state.fields?.coneActive) {
+    const v = plowLaunchVelocity(state, player);
+    for (const rec of state.fields?.plow?.held || []) {
+      const e = state.entities.get(rec.id);
+      if (!e?.pos || e.alive === false || e.occupantGeneration !== rec.generation) continue;
+      moves.push(moveRow(e, [e.pos.x, e.pos.z, ...kickArrow(e.pos.x, e.pos.z, v.x, v.z)], { effect: 'launch' }));
+    }
+    return plan('fold', slot?.why);
   }
-  const drift = { x: finite(player.vel && player.vel.x), z: finite(player.vel && player.vel.z) };
-  const { moves } = fieldMoves(state, player, spec, { ...opts, live: liveFields(state), drift });
-  return {
-    center: spec.center, radius: spec.radius, areas: [fieldArea('field', spec)],
-    moves: sortAndCap(moves, spec.center.x, spec.center.z), blocked: null,
-  };
+  const { x: fx, z: fz } = spec.dir;
+  const captures = new Set();
+  for (const row of plowPlan(state, player, spec.radius)) {
+    const e = row.body;
+    const path = [e.pos.x, e.pos.z];
+    if (row.push) {
+      const dv = FIELD_DEFS.cone.plow.pushAccel * STEP_S * FIELD_DEFS.cone.plow.scanEveryTicks;
+      path.push(...kickArrow(e.pos.x, e.pos.z, row.dx * dv, row.dz * dv));
+    } else {
+      captures.add(e.id);
+      path.push(player.pos.x + fx * row.f - fz * row.l, player.pos.z + fz * row.f + fx * row.l);
+    }
+    moves.push(moveRow(e, path, { effect: row.push ? 'impulse' : 'capture' }));
+  }
+  spec.filters.types = ['ship'];
+  const drift = { x: finite(player.vel?.x), z: finite(player.vel?.z) };
+  const ships = fieldMoves(state, player, spec, { ...opts, selected, live: liveFields(state), drift });
+  for (const move of ships.moves) if (!captures.has(move.id)) moves.push(move);
+  return { ...plan('field'), target: ships.target };
 }
 
 /**
@@ -639,13 +656,13 @@ function planRig(state, player, rail, opts) {
  * `durationS` is the full lifetime of a projected Pull well, independent of the path horizon.
  * `areas` are the shapes the release makes — {kind:'ring'|'wedge'|'sheet'|'route', role, …}; role
  * 'field' is the power's own field, 'blast' a blast the release sets off, 'armed' one a later
- * Shove sets off, 'lock' the Pin anchor, 'trap', 'fold' a rig the release turns off.
+ * Bomb press sets off, 'lock' the Pin anchor, 'trap', 'fold' a rig the release turns off.
  * `moves` are the bodies the release moves: {id, x, z, radius, path:[x0,z0,x1,z1,…], toX, toZ,
  * shrug, marked} — `shrug` a heavy the field barely moves, `marked` the locked target a Pull grips
  * ×3. `blocked` is the rail's reason when releasing would do nothing (recharging, empty, locked).
  * `host` is the body a thrown plate will stick to; `etaS` how long a dropped bomb drifts before it
  * goes off (0 when the release acts at once).
- * Deterministic: owner rules, fixed steps, bodies ordered nearest-first then by id.
+ * Fixed steps. Show the selected life first, then neighbours by distance and id.
  * `opts.registry` lets the primed-light check ask impulseCharges directly (tests, probes).
  */
 export function powerPreviewPlan(state, power, opts = {}) {
@@ -666,6 +683,8 @@ export function powerPreviewPlan(state, power, opts = {}) {
   if (!plan) return null;
   return Object.freeze({
     power: p,
+    targetId: plan.target?.id ?? plan.host?.id ?? plan.moves[0]?.id ?? null,
+    targetGeneration: plan.target?.occupantGeneration ?? plan.host?.targetGeneration ?? plan.moves[0]?.targetGeneration ?? null,
     tint: POWER_PREVIEW_TINT[p],
     center: plan.center,
     radius: plan.radius,

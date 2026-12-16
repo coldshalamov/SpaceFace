@@ -301,10 +301,6 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       || (slot.index === 6 && (acts?.massline?.held === true || acts?.massline?.source != null)));
 
     const isFiring = slot.index !== 5 && ((firingUntil && firingUntil.has(slot.index) && nowWall < firingUntil.get(slot.index))
-      || (slot.index === 1 && (acts?.pull?.pressed === true || acts?.deployWell === true))
-      || (slot.index === 2 && (acts?.shove?.pressed === true || acts?.deployRepulsor === true))
-      || (slot.index === 3 && (acts?.pin?.pressed === true || acts?.deployMassSeed === true))
-      || (slot.index === 4 && (acts?.bomb?.pressed === true || acts?.chargeThrow === true || acts?.dropBomb === true || acts?.swarmBombThrow === true || acts?.chargeDetonate === true))
       || (slot.index === 6 && (acts?.tetherFire === true || acts?.massline?.latch === true)));
 
     if (isHeld) entry.held = true;
@@ -557,7 +553,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   let captionTimer = null;
   let cachedProfile = null;
   let cachedProfileRunId = null;
-  const prevPressedSlots = new Set();
+  let linePressed = false;
 
   const readProfileForRun = (liveState) => {
     const runKey = liveState?.run ? `${liveState.run.kind || ''}:${liveState.run.phase || ''}:${liveState.run.seed || ''}` : 'adventure';
@@ -621,13 +617,13 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
         text: device === 'kbm' ? TK_SLOT.description : telekinesisPrompt(state, device) });
       return;
     }
-    if (slotIdx >= 1 && slotIdx <= 6) triggerPowerCaption(state, slotIdx);
+    if (slotIdx === 6) triggerPowerCaption(state, slotIdx);
     const action = slot?.action || power || (slotIdx === 1 ? 'pull' : slotIdx === 2 ? 'shove' : slotIdx === 3 ? 'pin' : slotIdx === 4 ? 'bomb' : slotIdx === 5 ? 'rig' : slotIdx === 6 ? 'tether' : '');
     if (action && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       const codes = resolveActionCodes(state, action);
       const code = codes && codes[0];
       if (code) {
-        if (slotIdx > 0 && slotIdx !== 5) {
+        if (slotIdx === 6) {
           const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
           firingUntil.set(slotIdx, nowWall + FLASH_DURATION_MS);
         }
@@ -681,6 +677,19 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
   let lastOrdnanceWall = -Infinity;
   let lastClaimedDigits = null;
   // Refusals the matter tools publish reach the pilot as a toast and as the Pull tip's last line.
+  const offOutcome = bus?.on?.('presentation:powerOutcome', p => {
+    const slot = VERB_TO_SLOT[p?.power];
+    if (!slot || p.ownerId !== state.playerId) return;
+    if (p.accepted) {
+      if (slot !== 5) firingUntil.set(slot, performance.now() + FLASH_DURATION_MS);
+      triggerPowerCaption(state, slot);
+    } else {
+      firingUntil.delete(slot);
+      const text = { miss: 'Miss', immune: 'Immune', cooldown: 'Recharging',
+        empty: 'Out of ammo', full: 'Bay full', busy: 'Unavailable' }[p.result];
+      if (text) showPowerCaption({ power: p.power, name: FLIGHT_POWER_COPY[slot].name, text });
+    }
+  });
   let lastDenial = null;
   const offDenials = mountArsenalDenials(bus, { onDenial: (record) => { lastDenial = record; } });
   const syncLegend = (liveState = state, livePlayer = liveState?.entities?.get?.(liveState.playerId)) => {
@@ -768,21 +777,12 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
       const held = heldPower(liveState);
       const nowWall = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
 
-      let firingEdge = false;
-      const nowPressed = new Set();
-      if (acts) {
-        if (acts.pull?.pressed || acts.deployWell) { firingUntil.set(1, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(1); }
-        if (acts.shove?.pressed || acts.deployRepulsor) { firingUntil.set(2, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(2); }
-        if (acts.pin?.pressed || acts.deployMassSeed) { firingUntil.set(3, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(3); }
-        if (acts.bomb?.pressed || acts.chargeThrow || acts.dropBomb || acts.swarmBombThrow || acts.chargeDetonate) { firingUntil.set(4, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(4); }
-        if (acts.rig?.pressed || acts.toggleClearingCone || acts.toggleSkimCollector) { firingUntil.set(5, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(5); }
-        if (acts.tetherFire || acts.massline?.latch) { firingUntil.set(6, nowWall + FLASH_DURATION_MS); firingEdge = true; nowPressed.add(6); }
+      const firingEdge = !!(acts?.tetherFire || acts?.massline?.latch);
+      if (firingEdge) {
+        firingUntil.set(6, nowWall + FLASH_DURATION_MS);
+        if (!linePressed) triggerPowerCaption(liveState, 6);
       }
-      for (const slotIdx of nowPressed) {
-        if (!prevPressedSlots.has(slotIdx)) triggerPowerCaption(liveState, slotIdx);
-      }
-      prevPressedSlots.clear();
-      for (const slotIdx of nowPressed) prevPressedSlots.add(slotIdx);
+      linePressed = firingEdge;
 
       if (activeCaption && nowWall >= captionUntilWall) {
         activeCaption = null;
@@ -837,6 +837,7 @@ export function mountOrreryCluster(root, state, { bus = null, helpers = null, ri
     dispose() {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
+      offOutcome?.();
       try { offDenials(); } catch (_) {}
       if (rightUnder) rightDock?.classList.remove('is-ship-under');
       cluster.dispose();
