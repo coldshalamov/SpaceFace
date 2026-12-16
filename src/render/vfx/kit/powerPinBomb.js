@@ -1,4 +1,5 @@
 import { Color } from 'three';
+import { powerIdentity } from '../../../data/vfxProfiles.js';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { worldNowFor } from '../../worldFrame.js';
@@ -6,9 +7,11 @@ import { entityIndexLane } from '../../../core/entityIndexRead.js';
 import { MASS_SEED_DEF } from '../../../data/massSeed.js';
 import { TAU, unit, emitSheet, emitSustainedSheet, powerLight, powerDeckY, hasPowerDeck, powerBody } from './powerVisualShared.js';
 
-export const PIN_COLOR = '#9ff7ff';
+const pinLook = powerIdentity('pin').picture;
+const chargeLook = powerIdentity('bomb').picture.charge;
+export const PIN_COLOR = pinLook.color;
 export const PIN_LANDING_LIGHT_SECONDS = 0.1;
-export const PIN_WHIP_SECONDS = 0.2;
+export const PIN_WHIP_SECONDS = pinLook.unloadS;
 const pinColor = new Color(PIN_COLOR);
 const pr = pinColor.r * 2.1, pg = pinColor.g * 2.1, pb = pinColor.b * 2.1;
 const lightPacket = { x: 0, y: 12, z: 0, color: PIN_COLOR, intensity: 0, radius: 0, until: 0 };
@@ -96,8 +99,8 @@ export function emitPinStaked(fx, p, state, seed) {
   // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
   fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
     born: fx.time, endAt, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
-  landingSparks(fx, p.pos, seed);
-  flare(fx, pinKey(p), p.pos, 10, PIN_LANDING_LIGHT_SECONDS);
+  if (!fx.reduced.motion) landingSparks(fx, p.pos, seed);
+  flare(fx, pinKey(p), p.pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
 function stakeShape(fx, x, z, top, seed) {
@@ -119,21 +122,36 @@ function drawStake(fx, state, st, index) {
   const sx = ex - Math.cos(rotation) * radius * 0.72;
   const sz = ez - Math.sin(rotation) * radius * 0.72;
   const top = Math.max(2.5, radius * 0.18), anchorTop = Math.max(9, radius * 1.35);
+  const cache = fx.activeStakes?.get(st.targetId);
+  const age = fx.reduced.motion || !cache ? Infinity : fx.time - cache.born;
+  const extension = Math.hypot(ax - ex, az - ez);
+  const strain = Math.min(1, extension / radius);
   stakeShape(fx, ax, az, anchorTop, index * 0.13);
+  // Three pawls seat around the bolt one after another. Displacement from
+  // the fixed anchor tightens the jaws and loads the cable without moving its ends.
+  for (let i = 0; i < 3; i++) {
+    const seat = Math.min(1, age / pinLook.lockStepS - i - 1);
+    if (seat <= 0) break;
+    const a = 0.35 + i * TAU / 3;
+    const offset = 11 - 5 * seat - strain;
+    emitSustainedSheet(fx, ax, anchorTop, az, a, offset, offset,
+      4, 4, 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
+      0.8, seat * (fx.reduced.flash ? 0.45 : 0.8), i * 0.21, 1, 1);
+  }
   emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
-    pr, pg, pb, 0.65, 0.96, index * 0.17, 2, 0);
+    pr, pg, pb, 0.65, 0.96, index * 0.17, 2 + strain * 2, strain * 2);
   // Spark grains slide along the cable; the engine response uses its own production nozzle.
   const dx = ax - sx, dy = anchorTop + 2.5 - top, dz = az - sz;
   const length = Math.hypot(dx, dy, dz) || 1;
-  for (let i = 0; i < 6; i++) {
-    const f = ((Math.floor(fx.time * 60) % 12) / 12 + i / 6) % 1;
+  for (let i = 0; !fx.reduced.motion && i < 3; i++) {
+    const f = (fx.time * 3 + i / 3) % 1;
     fx._spark(sx + dx * f, top + dy * f, sz + dz * f, dx / length * 8, dy / length * 8, dz / length * 8,
       fx.time, 0.06, 0.5, 0.2, 0, 0.025,
       pr, pg, pb, pr, pg, pb, SPARK_SHAPE.STREAK, SPARK_ADD);
   }
-  const cache = fx.activeStakes?.get(st.targetId);
-  flare(fx, pinKey(st), st.pos, fx.time < (cache?.pulseUntil || 0) ? 10 : 2.5, 1 / 30, anchorTop + 4);
+  const pulse = !fx.reduced.flash && fx.time < (cache?.pulseUntil || 0);
+  flare(fx, pinKey(st), st.pos, pulse ? 10 : 2.5 + strain * 2, 1 / 30, anchorTop + 4);
   return true;
 }
 
@@ -203,9 +221,9 @@ export function sustainPinAnchor(fx, pin) {
 }
 
 
-export const BOMB_LAMP_COLOR = '#ff5a3c';
-export const BOMB_LAMP_PERIOD = 0.5;
-export const BOMB_LAMP_RADIUS = 40;
+export const BOMB_LAMP_COLOR = chargeLook.color;
+export const BOMB_LAMP_PERIOD = chargeLook.periodS;
+export const BOMB_LAMP_RADIUS = chargeLook.radius;
 export const BOMB_LIGHT_SECONDS = 0.25;
 export const BOMB_SCORCH_SECONDS = 6;
 const lampColor = new Color(BOMB_LAMP_COLOR);
@@ -236,7 +254,7 @@ export function sustainLiveCharges(fx, state) {
     if (!charge) continue;
     const local = fx._toLocal(charge.pos.x, charge.pos.z), x = local.x, z = local.z;
     const top = Math.max(1.2, retained.radius * 0.18);
-    const brightness = bombLampBrightness(time);
+    const brightness = fx.reduced.flash ? chargeLook.quietLevel : bombLampBrightness(time);
     // The charge's lamp is a tiny raised, beveled housing on the actual moving host.
     emitSustainedSheet(fx, x, top, z, Number(charge.rot) || 0, 0, 0, 4.5, 4.5, 2.2, 1.4,
       lampColor.r * 2.8, lampColor.g * 2.8, lampColor.b * 2.8, SHEET_KIND.CLAMP_VANE,

@@ -32,9 +32,9 @@ export function emitPullStreams(fx, w, ramp, throat) {
     const dx = Math.cos(a), dz = Math.sin(a);
     emitSustainedSheet(fx, w.x + dx * reach, 1, w.z + dz * reach,
       w.x - dz * spin * throat * 0.54, 3, w.z + dx * spin * throat * 0.54,
-      0.6, 4 + i, 4, -spin * reach * 0.24,
-      0.24, 0.12, 0.55, SHEET_KIND.FLANK_CURTAIN, 1.6, 1.24, 2.6,
-      0.12, ramp * (fx.reduced.flash ? 0.26 : 0.56), unit(w.seed, i), 1.4 + i * 0.3, 1);
+      3, 10 + i * 2, 5, -spin * reach * 0.29,
+      1.05, 0.56, 2.3, SHEET_KIND.FLANK_CURTAIN, 1.9, 1.54, 2.8,
+      0.23, ramp * (fx.reduced.flash ? 0.36 : 0.82), unit(w.seed, i), 1.4 + i * 0.3, 1);
   }
 }
 
