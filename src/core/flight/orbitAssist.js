@@ -1,4 +1,4 @@
-// The engine pushes along the nose. About the anchor, torque = r Ã— F, so
+// The engine pushes along the nose. About the anchor, torque = r × F, so
 // tangential thrust in the direction of angular momentum builds spin fastest.
 // Radial thrust goes into tension. Inward thrust can lose the constraint
 // entirely, so lean slightly outward, especially while the radius is shrinking.
@@ -9,7 +9,7 @@ const OUTWARD_MAX = 15 * DEG;
 // A taut spring breathes even on a steady burn. At a 10% inward component
 // add just over half a degree, reserving the full tilt for a collapsing orbit.
 const RADIAL_GAIN = 0.1;
-// a = -3.5 / rad gives a rising, saturating exponential. At 10Â° of error
+// a = -3.5 / rad gives a rising, saturating exponential. At 10° of error
 // it already asks for 46% of the fitted yaw rate, with no dead zone.
 const EXPONENT = -3.5;
 const EXP_RANGE = Math.expm1(EXPONENT * Math.PI);

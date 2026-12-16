@@ -78,7 +78,7 @@ for (const ship of ['ship_kestrel', 'ship_wasp']) {
 const DEG = Math.PI / 180;
 for (const direction of [-1, 1]) {
   for (const degrees of [30, 90, 150]) {
-    test(`W catches and holds a taut swing from ${degrees}Â° off tangent (sign ${direction})`, async t => {
+    test(`W catches and holds a taut swing from ${degrees}° off tangent (sign ${direction})`, async t => {
       const error = degrees * DEG;
       const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error });
       const ceiling = Math.min(profile.maxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
@@ -103,7 +103,7 @@ for (const direction of [-1, 1]) {
       }
       assert.ok(start < 30, 'the attachment took load and W engaged');
       t.diagnostic(`settled by ${(lastOutside + SIM_DT).toFixed(3)} s / ${deadline.toFixed(3)} s, `
-        + `peak after deadline ${peak.toFixed(2)}Â°, spin ${initialRate.toFixed(3)} â†’ ${rate.toFixed(3)} rad/s`);
+        + `peak after deadline ${peak.toFixed(2)}°, spin ${initialRate.toFixed(3)} → ${rate.toFixed(3)} rad/s`);
       assert.ok(lastOutside + SIM_DT <= deadline && peak < 5);
       assert.ok(rate > initialRate);
     });
@@ -131,9 +131,9 @@ for (const [ship, radius, direction, code, speed] of [
       const assist = player._flightFrame.orbitAssist;
       const error = wrap(player.rot - Math.atan2(direction * x, -direction * z));
       assert.ok(assist.active, `tick ${tick}: ${assist.reason}`);
-      assert.ok(Math.abs(error) < 10 * DEG, `tick ${tick}: ${error / DEG}Â° off tangent`);
+      assert.ok(Math.abs(error) < 10 * DEG, `tick ${tick}: ${error / DEG}° off tangent`);
     }
-    assert.ok(direction * angle > Math.PI, `swept ${angle / DEG}Â°`);
+    assert.ok(direction * angle > Math.PI, `swept ${angle / DEG}°`);
   });
 }
 
