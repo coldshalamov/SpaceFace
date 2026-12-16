@@ -14,6 +14,10 @@ The picker reserves file and folder paths, consumers explicitly listed in the jo
 
 If the picker reports a scope decision, the director uses the current failure or surviving callers to replace a broad directory with exact producers, readers, tests and removals on the existing row. Set the reviewed scope in that row before assignment. Merge empty cleanup into the responsible row with `absorbedInto` and redirect its dependents. Never create work just to make a count reach zero. If a worker discovers an unlisted caller, the director extends that same assignment after checking overlaps. Leave other workers’ files intact.
 
+## DeepSeek helpers
+
+The director, Codex workers and Claude subagents may all call `node scripts/fleet/oc.mjs "<exact task and files>"` for grunt sub-work, or `node scripts/fleet/oc.mjs --review "<what to check>"` for an adversarial review. It runs DeepSeek V4.1 Flash at maximum reasoning and alternates between the two OpenCode Go accounts; at most four run at once. The caller owns the result and reads the diff. No frontend, visual or art judgement.
+
 ## Worker
 
 Read only the current brief, relevant outcome and code. Confirm the implementation still matches the premise before editing. The budget is for a coherent change. A renamed helper, new switch, disconnected path, test-only state injection or source grep cannot deliver it.
