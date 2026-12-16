@@ -222,8 +222,36 @@ function installStartupObserver() {
   };
   document.addEventListener('click', publicClick, true);
   unsubs.push(() => document.removeEventListener('click', publicClick, true));
+  // The last inputs and every time the pause screen appears, so a pause nobody asked for has a cause.
+  const trail = [];
+  const trace = (type, detail) => {
+    if (trail.length >= 40) trail.shift();
+    trail.push({ type, at: Math.round(performance.now()), ...detail });
+  };
+  const input = event => trace(event.type, { key: event.key || null, x: Math.round(event.clientX ?? -1),
+    y: Math.round(event.clientY ?? -1), trusted: event.isTrusted,
+    target: `${event.target?.tagName || ''}.${String(event.target?.className || '').slice(0, 60)}` });
+  const host = typeof window.addEventListener === 'function' ? window : null;
+  for (const type of host ? ['pointerdown', 'click', 'keydown'] : []) {
+    window.addEventListener(type, input, true);
+    unsubs.push(() => window.removeEventListener(type, input, true));
+  }
+  for (const type of host ? ['blur', 'focus', 'visibilitychange', 'gamepaddisconnected'] : []) {
+    const note = () => trace(type, { hidden: document.hidden });
+    window.addEventListener(type, note);
+    unsubs.push(() => window.removeEventListener(type, note));
+  }
+  let paused = false;
+  const watch = typeof MutationObserver === 'function' && document.body ? new MutationObserver(() => {
+    const element = document.querySelector('[data-screen="pause"]');
+    const shown = !!element && element.getClientRects().length > 0;
+    if (shown !== paused) { paused = shown; trace(shown ? 'pause-shown' : 'pause-hidden', {}); }
+  }) : null;
+  watch?.observe(document.body, { subtree: true, childList: true, attributes: true,
+    attributeFilter: ['style', 'class', 'hidden'] });
+  unsubs.push(() => watch?.disconnect());
   window.__SF_MOBILE_STARTUP_OBSERVER__ = {
-    snapshot: () => ({ busAvailable: typeof bus?.on === 'function', events: events.slice(),
+    snapshot: () => ({ busAvailable: typeof bus?.on === 'function', events: events.slice(), trail: trail.slice(),
       lastPublicClick: lastPublicClick ? { ...lastPublicClick,
         simLaneEventsBeforeClick: lastPublicClick.simLaneEventsBeforeClick.slice() } : null }),
     stop() { for (const off of unsubs) if (typeof off === 'function') off(); },
