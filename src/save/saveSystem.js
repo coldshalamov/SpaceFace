@@ -3183,7 +3183,9 @@ export const save = {
       // Continue used to call enterSector while the main menu was still the live mode. The renderer
       // then took the in-flight sector-prewarm path instead of the loading compile path, and the
       // prewarm finally-hook could stampede authored upgrades after flight had already started.
-      if (finalizeLoadedGame && state.mode !== 'loading') {
+      // Keyed on deferred admission, not on a local finalizer: the sim worker restores for a page
+      // that owns the finalizer, and its sector:enter must carry 'loading' too.
+      if (flightAdmissionPending && state.mode !== 'loading') {
         const previousMode = state.mode;
         state.mode = 'loading';
         this._restoreModeBeforeLoading = previousMode;

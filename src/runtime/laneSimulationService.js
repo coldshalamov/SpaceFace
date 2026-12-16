@@ -3078,7 +3078,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
               value: { holds: {} }, writable: true, configurable: true, enumerable: false,
             });
           }
-          state.render.loadSession.holds.sectorShellAdmission = p.sectorShellAdmission;
+          // An arrival hold belongs to a flight arrival. A restore or menu owns its own holds,
+          // so a page edge from before the swap must not freeze the restored flight.
+          state.render.loadSession.holds.sectorShellAdmission = p.sectorShellAdmission === true && state.mode === 'flight';
         }
         // The sim reads ui.screenStack's DEPTH for neutralization; contents are
         // presentation-owned and never cross the lane.
