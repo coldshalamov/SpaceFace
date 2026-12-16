@@ -14,7 +14,7 @@ import {
 import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
-import { planForFiles } from './agentLoopPlan.mjs';
+import { planForFiles } from '../test-kit/ownerCases.mjs';
 
 const MODULE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const FINISH_OUTPUT_ROOT = '.devshots/finish';

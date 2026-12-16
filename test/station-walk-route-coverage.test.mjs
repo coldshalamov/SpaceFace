@@ -1,27 +1,29 @@
 // Station screen walk coverage.
 //
-// The route tier names one `ui-bench --walk` command for the station module. This test keeps
-// that command honest: every station surface the bench can mount (tabs, dock, special fixtures)
-// must be named in the walk, and every named id must resolve in the committed catalog. Adding a
-// station destination without adding its walk is a route-coverage regression, not a UI detail.
+// The ownerCases route tier names one boot-only `ui-bench --walk` command for the station
+// module. This test keeps that command honest: every station surface the bench can mount
+// (tabs, dock, special fixtures) must be named in the walk, and every named id must resolve in
+// the committed catalog. Adding a station destination without adding its walk is a route-coverage
+// regression, not a UI detail.
 import assert from 'node:assert/strict';
-import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 
 import { UI_BENCH_SHOTS, listShotIds, resolveShot } from '../scripts/lib/uiBenchCatalog.mjs';
-import { readTierFile } from '../scripts/lib/testTier.mjs';
+import { tierCases } from '../scripts/test-kit/ownerCases.mjs';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+function stationWalkCase() {
+  return tierCases('route').find((item) => item.command.includes('scripts/ui-bench.mjs')
+    && item.command.includes('--walk') && item.command.includes('station'));
+}
 
 function stationWalk() {
-  const entries = readTierFile(ROOT, 'route').entries;
-  return entries.find((line) => line.includes('scripts/ui-bench.mjs')
-    && line.includes('--walk') && line.includes('station'));
+  return stationWalkCase()?.command;
 }
 
 test('the route tier has one station walk command and every named shot resolves', () => {
   const line = stationWalk();
-  assert.ok(line, 'route.txt must name the station ui-bench walk');
+  assert.ok(line, 'ownerCases route tier must name the boot-only station ui-bench walk');
+  assert.equal(stationWalkCase().boot, true, 'the station walk stays isolated from focused checks');
   const match = /--shot=([^\s]+)/.exec(line);
   assert.ok(match, 'the station walk names its shots with --shot=');
   const ids = match[1].split(',').filter(Boolean);

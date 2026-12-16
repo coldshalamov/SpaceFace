@@ -95,20 +95,21 @@ default on it. Never make a fixed multi-session matrix a routine step.
 
 ## Test tiers and versioned references
 
-Three plain manifests under `test/tiers/` are the durable answer to "which suite protects the
-game?" `scripts/test-tier.mjs` reads them, validates every path/command before running, prints the
-exact command, supports `--shard=i/N`, `--json` and `--timeout=<seconds>`, and exits non-zero on a
-failure or a drifted entry.
+One table, `scripts/test-kit/ownerCases.mjs`, says which tests protect which files. Every row names
+its owners, risk, whether it needs a game boot and which tier holds it. The landing gate, `agent-loop
+plan` and these commands all read that table; there is no second list. The runner checks every path
+first, supports `--shard=i/N`, `--json` and `--timeout=<seconds>`, and exits non-zero on a failure or
+a missing entry.
 
 ```powershell
-npm run test:fast                 # measured core behaviour; target < 2 min
+npm run test:fast                 # measured core behaviour
 npm run test:route                # real boot / input / station screens / Electron units
 npm run test:reference            # determinism, 47-A gates, save schema/fuzz, baseline
-node scripts/test-tier.mjs all --shard=2/3 --json
+node scripts/test-kit/ownerCases.mjs all --shard=2/3 --json
 ```
 
-`fast.txt` is a 36-file core set plus the guards that keep the tier itself honest. A red file is
-not deleted to make the tier green: fix the stale fixture or report the product defect.
+A red file is not removed from the table to make a tier green: fix the stale fixture or report the
+product defect.
 
 Reference goldens are re-recorded only through `scripts/reference.mjs`, never by editing
 `test/47a.*.expected.json`:

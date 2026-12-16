@@ -46,35 +46,6 @@ export function scenarioPath(root, ref) {
   return insideRoot(root, name);
 }
 
-export function planForFiles(paths) {
-  const files = [...new Set(paths.map(p => p.replaceAll('\\', '/')))].sort();
-  const advice = [], obligations = [], unmapped = [];
-  const add = (id, command, reason) => {
-    if (!advice.some(a => a.id === id)) advice.push({ id, command, reason });
-  };
-  for (const file of files) {
-    if (/^(docs\/|design\/)|\.(md|txt)$/.test(file)) {
-      add('docs', 'git diff --check', 'Check edited links/metadata too; prose alone needs no browser.');
-    } else if (/^(src\/ui\/|styles\/|tools\/ui-bench|scripts\/ui-bench)/.test(file)) {
-      add('ui', 'node scripts/ui-bench.mjs --list', 'Select the real screen, then batch it with --shot and --viewports; inspect PNGs and walk changed controls.');
-      obligations.push('UI fixture interactions do not prove live screen transitions, input routing, or persistence.');
-    } else if (/flight|massline|tether|physics|combat|weapons/i.test(file) && file.startsWith('src/')) {
-      add('sim', 'node scripts/agent-loop.mjs sim flight-fixed-input', 'Example only: select or author a scenario that exercises the changed owner; this is not universal gameplay coverage.');
-      obligations.push('Simulation changes: builders run npm run -s check:sim:quick directly, no game-lock; the lead plays the landed batch once.');
-    } else if (/^(src\/runtime\/|src\/core\/|electron\/)|(^|\/)(main|boot|loop)\.[cm]?js$|^assets\//.test(file)) {
-      add('wiring', 'Read docs/VALIDATION_WORKFLOW.md', 'Focused owner/import checks through own-tree; startup, registration, asset and shell changes are tested through the live producer in Node.');
-      obligations.push('Test startup, registration and asset wiring through the live producer; builders boot nothing, the lead boots the landed batch once.');
-    } else if (/^(scripts\/|test\/|tools\/)/.test(file)) {
-      add('harness', 'Read scripts/AGENTS.md and test/AGENTS.md', 'Run the exact owner regression; a test filename does not imply it is browser-free.');
-    } else unmapped.push(file);
-  }
-  if (!files.length) obligations.push('No changed paths were supplied or detected; no coverage claim was made.');
-  if (unmapped.length) obligations.push('Unmapped paths need an explicit owner test/scenario; they are not silently covered.');
-  return { schema: 'spaceface.agentLoopPlan.v1', nonPromoting: true, files, advice,
-    unresolved: [...new Set(obligations)], unmapped, gameBoots: 0,
-    note: 'Routing suggestions only. No tests ran; no integration or player-acceptance claim.' };
-}
-
 // Failure suppression only, NEVER a cache of passing acceptance. Hash bytes, not mtimes.
 export function failureKey(root, files, invocation, environment = {}) {
   const hash = createHash('sha256');

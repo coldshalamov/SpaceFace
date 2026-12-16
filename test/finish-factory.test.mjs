@@ -315,6 +315,22 @@ test('simultaneous cross-run GPU requests admit one owner and allow the loser af
   await returnFactoryJob({ repoRoot, runDir: runs[loser], jobId: 'asset-001', owner: `simultaneous-${loser}`, summary: 'retry released' });
 });
 
+test('factory fastLoop reads the shared owner-case selection without game boots', async (t) => {
+  const fixture = await makeFixture({ rows: [{ id: 'renderer-piece', allowedWritePaths: ['src/render/renderer.js', 'docs/NOTE.md'] }] });
+  t.after(() => cleanupFixture(fixture));
+  await initializeFactory({ repoRoot, inventoryPath: fixture.inventoryPath, boardPath: fixture.boardPath,
+    controller: 'controller-test', outDir: fixture.runA });
+  const next = await nextFactoryJob({ repoRoot, runDir: fixture.runA });
+  const { fastLoop } = next.packet.existingWorkflow;
+  assert.equal(fastLoop.gameBoots, 0);
+  assert.equal(fastLoop.nonPromoting, true);
+  assert.ok(fastLoop.cases.length > 0);
+  assert.ok(fastLoop.testFiles.includes('test/pause-freezes-ship-presentation.test.mjs'));
+  assert.ok(fastLoop.cases.every((item) => item.boot === false));
+  assert.deepEqual(fastLoop.advice.map((item) => item.id).includes('renderer'), true);
+  assert.equal(fastLoop.cases.some((item) => /ui-bench|check:playable|game-lock/.test(item.command)), false);
+});
+
 function repoPath(file) { return path.relative(repoRoot, file).replaceAll('\\', '/'); }
 
 async function makeFixture(inventory) {

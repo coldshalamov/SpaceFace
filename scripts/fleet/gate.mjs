@@ -6,9 +6,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, cpSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import { hostname, release } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { DELETES_CLEAR_GUIDANCE, verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
+import { selectOwnerCases } from '../test-kit/ownerCases.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const HASH = /^[a-f0-9]{64}$/;
@@ -156,14 +157,54 @@ export async function deletesStage({ root, commit, base = null, deadline, manife
   };
 }
 
+function tapCounts(output) {
+  return key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)\\r?$', 'm'))?.[1]);
+}
+
 async function contracts({ run }) {
   const output = await run({ args: ['--test', '--test-concurrency=1', '--test-reporter=tap', ...CONTRACTS] });
-  const count = key => Number(output.match(new RegExp('^# ' + key + ' (\\d+)\\r?$', 'm'))?.[1]);
+  const count = tapCounts(output);
   if (!(count('tests') >= CONTRACTS.length) || count('pass') !== count('tests')
       || ['fail', 'cancelled', 'skipped', 'todo'].some(key => count(key) !== 0)) {
     throw new Error('Empty, skipped or incomplete foundation contracts');
   }
   return { tests: count('pass') };
+}
+
+// The landing cases stage runs the candidate's own focused owner cases for the
+// paths changed since the last green receipt. Boot-only journeys stay isolated
+// in the route tier, so this stage never starts a game or a browser.
+async function casesStage({ cleanRoot, changed = [], run, env: baseEnv = {} }) {
+  const selection = selectOwnerCases(changed);
+  if (selection.gameBoots !== 0 || selection.cases.some(item => item.boot)) {
+    throw new Error('Owner cases selected a game boot');
+  }
+  const testCases = [];
+  const seen = new Set();
+  const missing = [];
+  for (const item of selection.cases) {
+    if (item.kind !== 'node-test' || !item.path) continue;
+    if (!existsSync(join(cleanRoot, item.path))) { missing.push(item.path); continue; }
+    if (seen.has(item.path)) continue;
+    seen.add(item.path);
+    testCases.push(item.path);
+  }
+  if (missing.length) throw new Error(`Selected owner cases are missing: ${missing.join(', ')}`);
+  const selected = selection.cases.map(item => ({ id: item.id, command: item.command, risk: item.risk }));
+  const result = { cases: selected.length, tests: 0, selected, owners: selection.owners, risk: selection.risk, gameBoots: 0 };
+  if (!testCases.length) return result;
+  const register = join(cleanRoot, 'scripts/test-kit/register.mjs');
+  const stageEnv = existsSync(register)
+    ? { ...baseEnv, NODE_OPTIONS: `--import=${pathToFileURL(register).href}` }
+    : baseEnv;
+  const output = await run({ name: 'owner cases', args: ['--test', '--test-concurrency=1', '--test-reporter=tap', ...testCases], env: stageEnv });
+  const count = tapCounts(output);
+  if (!(count('tests') >= testCases.length) || count('pass') !== count('tests')
+      || ['fail', 'cancelled', 'skipped', 'todo'].some(key => count(key) !== 0)) {
+    throw new Error('Empty, skipped or incomplete owner cases');
+  }
+  result.tests = count('pass');
+  return result;
 }
 
 async function replay({ cleanRoot, run }) {
@@ -293,7 +334,9 @@ const stages = {
   resolve:         { depth: 'landing', ms: 60_000, check: resolveInputs },
   products:        { depth: 'landing', ms: PRODUCT_STAGE_MS, check: checkSource },
   contracts:       { depth: 'landing', ms: 180_000, check: contracts },
-  cases:           { depth: 'landing', ms: 180_000, check: null },
+  // A batch selects about 75 test files and they run one at a time (machine safety):
+  // 6 minutes on the lead's laptop.
+  cases:           { depth: 'landing', ms: 900_000, check: casesStage },
   'sim-47a':       { depth: 'landing', ms: 180_000, check: replay },
   lockset:         { depth: 'landing', ms: 300_000, check: null },
   deletes:         { depth: 'landing', ms: 300_000, check: deletesStage },

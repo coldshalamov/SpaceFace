@@ -1,14 +1,17 @@
 // Fast, dependency-free regressions. Browser doubles prove lifecycle/reporting, NOT visual quality.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync, readFileSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { EventEmitter } from 'node:events';
-import { parseOptions, planForFiles, failureKey, insideRoot, aggregateRows } from '../scripts/lib/agentLoopPlan.mjs';
+import { parseOptions, failureKey, insideRoot, aggregateRows } from '../scripts/lib/agentLoopPlan.mjs';
+import { OWNER_CASES, planForFiles, selectOwnerCases, tierCases, validateOwnerCases } from '../scripts/test-kit/ownerCases.mjs';
 import { summarizeTrace, compareHandling, handlingHtml } from '../scripts/lib/labTraceReport.mjs';
 import { parseBenchArgs, runUiBenchBatch } from '../scripts/lib/uiBenchBatch.mjs';
 
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
 function temp(t) { const dir = mkdtempSync(join(tmpdir(), 'sf-loop-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; }
 const sample = (tick, x = tick, vx = 1, rot = 0) => ({ tick, playerX: x, playerZ: 0, playerVelX: vx, playerVelZ: 0, playerRot: rot });
 const traced = trace => ({ trace, scenarioId: 'test', seed: 47, scenarioDigest: 'scenario', inputDigest: 'input', evidenceClass: 'focused-fixture' });
@@ -40,6 +43,46 @@ test('runtime and asset changes test the live producer and leave the boot to the
     assert.match(plan.unresolved.join(' '), /lead boots/);
     assert.doesNotMatch(plan.unresolved.join(' ') + plan.advice[0].reason, /public route|public-route|player-truth/);
   }
+});
+test('renderer, input, simulation and docs changes select focused headless owner cases from one table', () => {
+  const samples = {
+    renderer: ['src/render/renderer.js', 'styles/hud.css'],
+    input: ['src/input/textEntry.js', 'src/core/inputCapture.js'],
+    simulation: ['src/sim/step.js', 'src/systems/flightV3.js'],
+    docs: ['docs/ARCHITECTURE.md'],
+  };
+  for (const [owner, paths] of Object.entries(samples)) {
+    const selection = selectOwnerCases(paths);
+    assert.ok(selection.cases.length > 0, owner);
+    assert.equal(selection.gameBoots, 0, owner);
+    assert.equal(selection.unmapped.length, 0, owner);
+    assert.ok(selection.cases.every(item => item.boot === false && item.focus === true), owner);
+    assert.ok(selection.cases.every(item => !/ui-bench|check:playable|game-lock/.test(item.command)), owner);
+    assert.ok(selection.cases.length < OWNER_CASES.length, `${owner} must not select the whole suite`);
+    assert.ok(selection.risk && ['low', 'normal', 'high'].includes(selection.risk), owner);
+    assert.ok(selection.tests.every(file => existsSync(join(ROOT, file))), owner);
+    // Calling with duplicate paths or through the CLI plan gives the same cases.
+    assert.deepEqual(selectOwnerCases([...paths, ...paths]).cases, selection.cases);
+    const plan = planForFiles(paths);
+    assert.deepEqual(plan.cases, selection.cases, `${owner} plan uses the same table`);
+    assert.equal(plan.risk, selection.risk);
+  }
+  assert.ok(selectOwnerCases(['docs/ARCHITECTURE.md']).commands.includes('git diff --check'));
+});
+test('boot-only journeys stay isolated and owner tiers are deduplicated', () => {
+  const route = tierCases('route');
+  const fast = tierCases('fast');
+  assert.ok(fast.length >= 36);
+  assert.equal(fast.some(item => item.path === 'test/test-tiers.test.mjs'), false);
+  assert.ok(route.length > 0);
+  assert.ok(route.filter(item => !item.tiers.includes('fast')).every(item => item.boot === true && item.focus === false));
+  const all = tierCases('all');
+  assert.equal(new Set(all.map(item => item.id)).size, all.length, 'no duplicate case ids');
+  assert.equal(new Set(all.map(item => item.command)).size, all.length, 'no duplicate case commands');
+  assert.equal(all.filter(item => item.boot).every(item => !item.focus), true);
+  assert.ok(route.some(item => item.command.includes('scripts/ui-bench.mjs') && item.command.includes('--walk') && item.boot));
+  assert.deepEqual(validateOwnerCases(), { ok: true, errors: [], cases: OWNER_CASES.length,
+    tiers: { fast: fast.length, route: route.length, reference: tierCases('reference').length } });
 });
 test('file boundary rejects traversal and symlink escape', t => {
   const root = temp(t), external = temp(t); writeFileSync(join(external, 'x'), 'x');

@@ -8,9 +8,9 @@
     "node": ">=22.12.0 <25"
   },
   "scripts": {
-    "test:fast": "node scripts/test-tier.mjs fast",
-    "test:route": "node scripts/test-tier.mjs route",
-    "test:reference": "node scripts/test-tier.mjs reference",
+    "test:fast": "node scripts/test-kit/ownerCases.mjs fast",
+    "test:route": "node scripts/test-kit/ownerCases.mjs route",
+    "test:reference": "node scripts/test-kit/ownerCases.mjs reference",
     "ref:record": "node scripts/reference.mjs record",
     "ref:diff": "node scripts/reference.mjs diff",
     "ref:list": "node scripts/reference.mjs list",

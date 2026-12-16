@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { fixFor } from '../scripts/fleet/precheck.mjs';
+import { OWNER_CASES } from '../scripts/test-kit/ownerCases.mjs';
 
 function tempRoot(t) {
   const root = mkdtempSync(join(tmpdir(), 'spaceface fleet gate test '));
@@ -680,7 +681,9 @@ function landingFixture(t) {
     'assets/wreck-court', 'assets/cooked', 'assets/ships/render-packages', 'assets/ships/release/render-packages/ship',
     'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
-  for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs']) {
+  for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs',
+    'scripts/test-kit/ownerCases.mjs']) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
   // Exercise the real byte verifier and release lock without copying their asset graph.
@@ -743,6 +746,12 @@ function landingFixture(t) {
       assert.equal(process.env.SPACEFACE_GAME_LOCK_OWNER, undefined);
     });
   `);
+  // The landing cases stage runs focused owner cases selected by changed paths.
+  // This fixture only needs executable headless placeholders for them.
+  for (const item of OWNER_CASES) {
+    if (!item.path || !item.focus || existsSync(join(root, item.path))) continue;
+    write(item.path, `import test from 'node:test';\ntest(${JSON.stringify(item.id + ' fixture stub')}, () => {});\n`);
+  }
   write('scripts/quick.mjs', `
     import { execFileSync } from 'node:child_process';
     import { readFileSync } from 'node:fs';
@@ -849,7 +858,7 @@ test('landing checks the committed headless export without building or spawning 
   assert.equal(result.base, null);
   assert.equal(result.steps.find(step => step.name === 'sim-47a').sha256, 'a'.repeat(64));
   assert.equal(result.depth, 'landing');
-  assert.deepEqual(result.required, ['resolve', 'products', 'contracts', 'sim-47a', 'deletes']);
+  assert.deepEqual(result.required, ['resolve', 'products', 'contracts', 'cases', 'sim-47a', 'deletes']);
   assert.ok(!existsSync(join(f.root, 'lock-spawned')));
   assert.ok(!existsSync(join(f.root, 'build/gate-cache')));
   assert.equal(result.releaseDigest, undefined);
@@ -901,19 +910,19 @@ test('a candidate that fills an empty stage slot resolves against an older green
   const f = landingFixture(t);
   f.run('clean', 0);
   const before = JSON.parse(readFileSync(f.receipt(f.commit)));
-  assert.ok(!before.required.includes('cases'), 'the fixture gate starts with an empty cases slot');
+  assert.ok(!before.required.includes('lockset'), 'the fixture gate starts with an empty lockset slot');
   const gatePath = 'scripts/fleet/gate.mjs';
   const source = readFileSync(join(f.root, gatePath), 'utf8');
-  const filled = source.replace(/(cases:\s*\{[^}\n]*?)check: null/, '$1check: async () => ({})');
-  assert.notEqual(filled, source, 'the fixture gate has an empty cases slot to fill');
+  const filled = source.replace(/(lockset:\s*\{[^}\n]*?)check: null/, '$1check: async () => ({})');
+  assert.notEqual(filled, source, 'the fixture gate has an empty lockset slot to fill');
   f.write(gatePath, filled);
-  f.git('commit', '--quiet', '-m', 'Fill the cases stage', '--', gatePath);
+  f.git('commit', '--quiet', '-m', 'Fill the lockset stage', '--', gatePath);
   const summary = f.run('filled', 0);
   assert.match(summary, /GATE PASS/);
   const next = JSON.parse(readFileSync(f.receipt(f.git('rev-parse', 'HEAD'))));
-  assert.equal(next.base, f.commit, 'the older receipt without cases is still a valid green base');
-  assert.ok(next.required.includes('cases'));
-  assert.equal(next.steps.find(step => step.name === 'cases').outcome, 'passed');
+  assert.equal(next.base, f.commit, 'the older receipt without lockset is still a valid green base');
+  assert.ok(next.required.includes('lockset'));
+  assert.equal(next.steps.find(step => step.name === 'lockset').outcome, 'passed');
 });
 
 test('a products step that exceeds its own deadline fails naming that step; precheck says the machine was busy, never --tighten (GATE-3G)', t => {
@@ -1203,7 +1212,7 @@ test('the deletes stage checks every tagged commit since the green base, not onl
 
 test('failed child, replay drift and incomplete report cannot certify a landing; a moving HEAD certifies the checked commit only', t => {
   const f = landingFixture(t);
-  assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: contracts/);
+  assert.match(f.run('fail'), /FAIL sim-47a: .*exited with 17.*last completed: cases/);
   assert.match(f.run('drift'), /FAIL sim-47a: 47-A expected a{64}, got b{64}/);
   assert.match(f.run('partial', 1, 'release'), /FAIL player-bundle: Missing or duplicate player check ADVENTURE_CONTROL/);
   // Other agents commit while the gate runs. Every check reads the exported tree of the resolved

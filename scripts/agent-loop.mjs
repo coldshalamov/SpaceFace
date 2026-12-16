@@ -6,7 +6,7 @@ import { resolve, relative, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { parseOptions, positiveInteger, insideRoot, scenarioPath, planForFiles, failureKey, aggregateRows } from './lib/agentLoopPlan.mjs';
+import { parseOptions, positiveInteger, insideRoot, scenarioPath, failureKey, aggregateRows } from './lib/agentLoopPlan.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const COMMANDS = {
@@ -75,6 +75,7 @@ Final integration: builders boot nothing; the lead boots the game once per lande
     const files = options.files ? options.files.split(',').filter(Boolean) : [
       ...git(['diff', '--name-only', '-z', base, '--']), ...git(['ls-files', '--others', '--exclude-standard', '-z']),
     ];
+    const { planForFiles } = await import('./test-kit/ownerCases.mjs');
     console.log(JSON.stringify(planForFiles(files), null, 2)); return 0;
   }
   const refs = [...new Set(positional.flatMap(s => s.split(',')).map(s => s.trim()).filter(Boolean))];
