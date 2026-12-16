@@ -35457,7 +35457,8 @@
   "leadNotes": [
    "Pose half landed 2026-12-16 (column writes stamp their row, the end-of-step compare skips unwritten rows, cached views retire with the row). Do not rebuild it.",
    "Remaining: deaths recorded at the write instead of the per-tick corpse scan (true-to-false alive changes). Entity getters cost 18.71 to 20.35 ms per step when measured, so keep reads free of accessor cost.",
-   "A dead pilot does not keep alive=false through reload (src/save/saveSystem.js forces out.alive = true); add that file if the row needs it."
+   "A dead pilot does not keep alive=false through reload (src/save/saveSystem.js forces out.alive = true); add that file if the row needs it.",
+   "Deaths at the write landed 2026-12-16. Dead-pilot alive=false was tried and reverted: the load refuses a save with no flyable pilot, and the defeat already survives through flags.defeated with the same recovery. Persisting alive=false needs render and loading work first."
   ],
   "verify": {
     "ok": true,
