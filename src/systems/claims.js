@@ -64,7 +64,7 @@ export {
   SPEC_RAID_EVERY_S, RAID_SECURITY_FLOOR, SPEC_RAID_LOSS_FRAC, DEPOT_SUPPORT_GRACE_S,
   DEPOT_PATROL_SHAPE_ID, DEPOT_PATROL_FACTION_ID, DEPOT_PATROL_ANCHOR_FRAC,
   DEPOT_PATROL_ZONE_RADIUS_WU, DEPOT_PATROL_ID_PREFIX, raidTripChance, repelChance,
-  claimDefenseRating, claimsReadView,
+  claimDefenseRating, claimsReadView, depotPatrolMarker,
 } from './claimsReadModel.js';
 import { techDisplayName } from '../data/tech.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
@@ -182,27 +182,6 @@ export const DEPOT_PATROL_CREDIT_FLOOR_S = 60;
 // virtualize the hulls two ticks after they spawned and the beat would churn spawns unseen.
 export const DEPOT_PATROL_PRESENCE_RANGE_WU = 1400;
 
-
-/**
- * WORLD-37: pure projector for the chart's moving law presence. A supported depot whose
- * patrol beat is live (encounterId set) publishes one marker; anything else yields null,
- * so lapsed, resolving and off-window beats draw nothing. Position prefers the live hull
- * (resolved by the caller, which owns the entity scan); the stored post anchor, then the
- * depot body, are the deterministic fallbacks. Never serialized separately — depotSupport
- * already persists on the claim body.
- */
-export function depotPatrolMarker(body, livePos = null) {
-  const ds = body && body.depotSupport;
-  const encounterId = ds && ds.patrol && ds.patrol.encounterId;
-  if (!ds || ds.supported !== true || !encounterId) return null;
-  const anchor = ds.patrol.anchor;
-  const live = livePos && Number.isFinite(livePos.x) && Number.isFinite(livePos.z) ? livePos : null;
-  const fallback = anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.z)
-    ? anchor
-    : { x: Number(body.x) || 0, z: Number(body.z) || 0 };
-  const pos = live || fallback;
-  return { bodyId: body.id || null, encounterId, x: pos.x, z: pos.z };
-}
 export const ENDGAME_PULLS_SCHEMA = 'endgame_pulls_v1';
 export const LEGENDARY_HEADS_SCHEMA = 'legendary_heads_v1';
 export const ACE_TROPHY_TIER_MAX = 3;

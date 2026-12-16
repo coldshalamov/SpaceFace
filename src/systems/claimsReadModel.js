@@ -54,6 +54,26 @@ export const DEPOT_PATROL_ZONE_RADIUS_WU = 280;
 
 export const DEPOT_PATROL_ID_PREFIX = 'depot-patrol:';
 
+/**
+ * WORLD-37: pure projector for the chart's moving law presence. A supported depot whose
+ * patrol beat is live (encounterId set) publishes one marker; anything else yields null,
+ * so lapsed, resolving and off-window beats draw nothing. Position prefers the live hull
+ * (resolved by the caller, which owns the entity scan); the stored post anchor, then the
+ * depot body, are the deterministic fallbacks. Never serialized separately — depotSupport
+ * already persists on the claim body.
+ */
+export function depotPatrolMarker(body, livePos = null) {
+  const ds = body && body.depotSupport;
+  const encounterId = ds && ds.patrol && ds.patrol.encounterId;
+  if (!ds || ds.supported !== true || !encounterId) return null;
+  const anchor = ds.patrol.anchor;
+  const live = livePos && Number.isFinite(livePos.x) && Number.isFinite(livePos.z) ? livePos : null;
+  const fallback = anchor && Number.isFinite(anchor.x) && Number.isFinite(anchor.z)
+    ? anchor
+    : { x: Number(body.x) || 0, z: Number(body.z) || 0 };
+  const pos = live || fallback;
+  return { bodyId: body.id || null, encounterId, x: pos.x, z: pos.z };
+}
 
 export function sumStore(bucket) {
   let total = 0;
@@ -307,4 +327,38 @@ export function claimsReadView(state) {
   view.bus = null;
   view.ctx = { state, bus: null };
   return view;
+}
+
+// Durable claim-ledger projections for the chart and fleet screens. These read the same
+// records the claims worker writes and never expose a write path.
+export function claimBodies(state) {
+  const bodies = state && state.claims && state.claims.bodies;
+  return Array.isArray(bodies) ? bodies : [];
+}
+
+export function claimStationGrowth(state) {
+  return (state && state.claims && state.claims.stationGrowth) || null;
+}
+
+export function claimLegendaryHeads(state) {
+  const heads = state && state.claims && state.claims.legendaryHeads && state.claims.legendaryHeads.heads;
+  return Array.isArray(heads) ? heads : null;
+}
+
+export function claimSectorHoldings(state, sectorId) {
+  const allBodies = claimBodies(state);
+  const bodies = allBodies.filter((body) => body && body.sectorId === sectorId);
+  if (!bodies.length) return { count: 0, active: 0, moduleCount: 0, defenseAvg: 0 };
+  const active = bodies.filter((body) => body.spec && body.spec.status === 'active').length;
+  const moduleCount = bodies.reduce((sum, body) => {
+    const modules = Array.isArray(body.modules) ? body.modules.filter(Boolean).length : 0;
+    return sum + modules;
+  }, 0);
+  const defenseSum = bodies.reduce((sum, body) => sum + Math.max(0, Number(claimDefenseRating(body, allBodies)) || 0), 0);
+  return {
+    count: bodies.length,
+    active,
+    moduleCount,
+    defenseAvg: defenseSum / Math.max(1, bodies.length),
+  };
 }

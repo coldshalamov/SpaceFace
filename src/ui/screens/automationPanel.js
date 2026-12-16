@@ -1,5 +1,5 @@
 // src/ui/screens/automationPanel.js — Automation / passive-fleet screen (ARCHITECTURE §5, spec 09).
-// Tabs: Drones / Traders / Outposts / Fleet. Reads state.automation (+ static defs for the
+// Tabs: Drones / Traders / Outposts / Fleet. Reads the automation read model (+ static defs for the
 // purchasable catalog). Buy / assign / order buttons emit ui:fleetOrder{shipId,order,targetRef}
 // (the automation system is the sole handler — §4.4). Shows passive-income rate + a passive-cap
 // bar derived from the active-income reference curve. READ-ONLY on state; emits intents only.
@@ -12,7 +12,11 @@ import { MODULES } from '../../data/modules.js';
 import { CLAIM_REFINERY_RECIPES } from '../../data/sites.js';
 import { COMMODITIES , COMMODITY_BY_ID } from '../../data/commodities.js';
 import { TECH_NODES } from '../../data/tech.js';
-import { droneBayCapacityForState, droneRecoveryCost, normalizeAutomationRecordId, passiveCapPerMinForTier } from '../../systems/automation.js';
+import {
+  automationReadProjection, droneBayCapacityForState, droneRecoveryCost,
+  normalizeAutomationRecordId, passiveCapPerMinForTier,
+} from '../../systems/automationReadModel.js';
+import { claimBodies } from '../../systems/claimsReadModel.js';
 import { seedCharterOffer, seedCharterRecord, SEED_CHARTER_STATION, SEED_CHARTER_SECTOR } from '../../systems/seedCharter.js';
 import { describeProgrammedMinerOperation } from '../../systems/automationOperations.js';
 import { outpostInputCapacity, outpostInputIds, outpostInputUsed, outpostLevel, outpostSaleExplanation,
@@ -1263,9 +1267,7 @@ export const automationScreen = {
 
   // ---- internals ----------------------------------------------------------
   _auto() {
-    const st = this._ctx.state;
-    return st.automation || { drones: [], traders: [], outposts: [], fleet: [], fleetCap: 0,
-      meta: {}, accumulators: {}, balance: AUTO_BALANCE };
+    return automationReadProjection(this._ctx.state);
   },
 
   _balance() {
@@ -1350,7 +1352,7 @@ export const automationScreen = {
         </div>`;
     }
     const st = this._ctx.state;
-    const a = (st && st.automation) || {};
+    const a = automationReadProjection(st);
     const classRate = {
       drones: (a.drones || []).reduce((s, d) => s + (d.ratePerMin != null ? d.ratePerMin : estDroneRate(d)), 0),
       traders: (a.traders || []).reduce((s, t) => s + (t.ratePerMin != null ? t.ratePerMin : 0), 0),
@@ -2077,9 +2079,9 @@ export const automationScreen = {
 
   _loopTargets(groupId, type = 'all') {
     const st = this._ctx.state;
-    const group = st.automation?.drones?.find((g) => g.id === groupId);
+    const group = automationReadProjection(st).drones?.find((g) => g.id === groupId);
     const options = type === 'all' ? [{ value: 'field', label: 'Asteroid field' }, { value: 'depot', label: 'Nearest depot' }, { value: 'player', label: 'Player' }] : [];
-    if (type !== 'station') for (const b of st.claims?.bodies || []) {
+    if (type !== 'station') for (const b of claimBodies(st)) {
       if (b.owned === true && b.spec?.status === 'active' && b.sectorId === group?.sectorId) options.push({ value: `claim:${b.id}`, label: b.name });
     }
     if (type !== 'claim' && group?.sectorId === st.world?.currentSectorId) for (const e of st.entities?.values() || []) {
@@ -2172,7 +2174,7 @@ export const automationScreen = {
     if (act === 'assignProgram' && extra === 'custom') return;
     if (act === 'locateOutpost') {
       const ctx = this._ctx;
-      const outpost = ctx.state.automation?.outposts.find(row => String(row.id) === String(ref));
+      const outpost = (automationReadProjection(ctx.state).outposts || []).find(row => String(row.id) === String(ref));
       if (!outpost) return;
       this._close();
       openGalaxyMap(ctx, { focus: outpost.sectorId === ctx.state.world?.currentSectorId ? MAP_FOCUS.LOCAL : MAP_FOCUS.GALAXY,
@@ -2181,7 +2183,7 @@ export const automationScreen = {
     }
     if (act === 'locateDrone') {
       const ctx = this._ctx;
-      const drone = (ctx.state.automation?.drones || []).find((d) => String(d.id) === String(ref));
+      const drone = (automationReadProjection(ctx.state).drones || []).find((d) => String(d.id) === String(ref));
       if (!drone?.recovery) return;
       const local = drone.recovery.sectorId === ctx.state.world?.currentSectorId
         ? (drone.entityIds || []).map((id) => ctx.state.entities?.get(id))
@@ -2335,7 +2337,7 @@ function automationFocusKey(element) {
 
 // ---- helpers ----------------------------------------------------------------
 export function summarizeAutomationOperations(state) {
-  const a = automationState(state);
+  const a = automationReadProjection(state);
   const drones = (a.drones || []).length;
   const traders = (a.traders || []).length;
   const outposts = (a.outposts || []).length;
@@ -2433,7 +2435,7 @@ export function describeWingmanDeployment(fs = {}) {
 }
 
 export function automationNextAction(state) {
-  const a = automationState(state);
+  const a = automationReadProjection(state);
   const player = (state && state.player) || {};
   const credits = player.credits || 0;
   const researched = player.researchedNodes || [];
@@ -2584,13 +2586,8 @@ function cheapestOutpost() {
     .sort((a, b) => automationPurchaseCost('outpost', a) - automationPurchaseCost('outpost', b))[0] || {};
 }
 
-function automationState(state) {
-  return (state && state.automation) || { drones: [], traders: [], outposts: [], fleet: [], fleetCap: 0,
-    meta: {}, accumulators: {}, balance: AUTO_BALANCE };
-}
-
 function passiveCapPerMin(state) {
-  const a = automationState(state);
+  const a = automationReadProjection(state);
   return passiveCapPerMinForTier(a.balance || AUTO_BALANCE, playerTierFromState(state));
 }
 

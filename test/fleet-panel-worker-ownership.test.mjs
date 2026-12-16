@@ -8,6 +8,10 @@ import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { laneCommandSink, installSimCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { automationScreen } from '../src/ui/screens/automationPanel.js';
+import {
+  automationReadProjection, droneBayCapacityForState, droneRecoveryCost,
+  normalizeAutomationRecordId, passiveCapPerMinForTier,
+} from '../src/systems/automationReadModel.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
@@ -210,6 +214,49 @@ test('panel keeps one owned hull in one fleet assignment through save, index shi
     await asWorker(() => host.host.registry.get('wingmen')._spawnWingmen());
     assert.equal(state.automation.fleet.find((row) => row.id === 'tracked_wing')._liveId, undefined, 'an older linked tracked vessel is retained without a duplicate spawn'); 
   } finally { screen?.dispose(); lane?.close(); host.shutdown(); globalThis.document = oldDocument; }
+});
+
+test('the fleet panel reads automation and claim projections, not the worker systems', () => {
+  const panel = readFileSync(new URL('../src/ui/screens/automationPanel.js', import.meta.url), 'utf8');
+  assert.match(panel, /from '\.\.\/\.\.\/systems\/automationReadModel\.js'/);
+  assert.match(panel, /from '\.\.\/\.\.\/systems\/claimsReadModel\.js'/);
+  assert.doesNotMatch(panel, /from '\.\.\/\.\.\/systems\/automation\.js'/);
+  assert.doesNotMatch(panel, /from '\.\.\/\.\.\/systems\/claims\.js'/);
+  assert.doesNotMatch(panel, /(?:state|st)\.automation\b/);
+  assert.doesNotMatch(panel, /(?:state|st)\.claims\b/);
+  const readModel = readFileSync(new URL('../src/systems/automationReadModel.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(readModel, /from '\.\/automation\.js'/);
+  assert.doesNotMatch(readModel, /Math\.random|Date\.now|performance\.now/);
+  const writer = readFileSync(new URL('../src/systems/automation.js', import.meta.url), 'utf8');
+  assert.match(writer, /from '\.\/automationReadModel\.js'/);
+  for (const name of ['normalizeAutomationRecordId', 'droneBayCapacityForState', 'passiveCapPerMinForTier', 'droneRecoveryCost']) {
+    assert.doesNotMatch(writer, new RegExp(`(?:export\\s+)?function\\s+${name}\\b`), `${name} is owned by the read model`);
+  }
+});
+
+test('automation read model projects the committed state shape and selectors', () => {
+  const state = {
+    player: { credits: 0, droneTierCap: 2, activeShipIndex: 0, ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], researchedNodes: [] },
+    automation: {
+      drones: [{ id: 'drone_1', defId: 'drone_mk1', status: 'stranded', fuel: 0, fuelMax: 240 }],
+      traders: [], outposts: [], fleet: [],
+      accumulators: { upkeepDebt: 15 },
+    },
+  };
+  assert.equal(automationReadProjection(state), state.automation, 'the projection reads the committed ledger');
+  const empty = automationReadProjection(null);
+  assert.deepEqual(empty.drones, []);
+  assert.ok(empty.balance, 'empty projection carries the authored balance table');
+  assert.equal(normalizeAutomationRecordId(' drone_1 '), 'drone_1');
+  assert.equal(normalizeAutomationRecordId('<bad>', 'drone_2'), 'drone_2');
+  assert.equal(passiveCapPerMinForTier({ activeRefByTier: [100], passiveCapFrac: 0.5 }, 1), 50);
+  const bill = droneRecoveryCost(state, state.automation.drones[0]);
+  assert.equal(bill.upkeepCr, 15);
+  assert.equal(bill.fuelCr, 120);
+  assert.equal(bill.totalCr, 135);
+  const bay = droneBayCapacityForState(state);
+  assert.equal(bay.used, 1);
+  assert.equal(bay.capacity, 0, 'a hull without a drone bay holds no capacity');
 });
 
 

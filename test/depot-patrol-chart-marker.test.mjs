@@ -3,9 +3,13 @@
 // that follows the patrol hull; lapsed, resolving and off-sector beats draw nothing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createGameState } from '../src/core/gameState.js';
 import { buildClaimOwnershipMarkers } from '../src/ui/chart/chartScreen.js';
-import { depotPatrolMarker, DEPOT_PATROL_SHAPE_ID } from '../src/systems/claims.js';
+import {
+  claimDefenseRating, claimSectorHoldings, depotPatrolMarker,
+  DEPOT_PATROL_FACTION_ID, DEPOT_PATROL_SHAPE_ID,
+} from '../src/systems/claimsReadModel.js';
 
 const SEED = 4242;
 const SECTOR = 'sector_ceres_belt';
@@ -142,4 +146,29 @@ test('the projector is pure: null unless supported with a live beat', () => {
   assert.equal(depotPatrolMarker(idle, live), null);
   assert.equal(depotPatrolMarker(null, live), null);
   assert.ok(DEPOT_PATROL_SHAPE_ID, 'the beat shape id exists for the follow contract');
+});
+
+test('sector holdings read the same defense rating through the claims read model', () => {
+  const body = relayBody();
+  body.modules = ['mod_defense'];
+  const state = stateWith(body, []);
+  const holdings = claimSectorHoldings(state, SECTOR);
+  assert.equal(holdings.count, 1);
+  assert.equal(holdings.active, 1);
+  assert.equal(holdings.moduleCount, 1);
+  assert.equal(holdings.defenseAvg, claimDefenseRating(body, state.claims.bodies));
+});
+
+test('the chart reads claim markers and holdings from the read model, not the claims worker', () => {
+  const chart = readFileSync(new URL('../src/ui/chart/chartScreen.js', import.meta.url), 'utf8');
+  assert.match(chart, /from '\.\.\/\.\.\/systems\/claimsReadModel\.js'/);
+  assert.doesNotMatch(chart, /from '\.\.\/\.\.\/systems\/claims\.js'/);
+  assert.doesNotMatch(chart, /state\??\.claims\b/);
+  const writer = readFileSync(new URL('../src/systems/claims.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(writer, /(?:export\s+)?function\s+depotPatrolMarker\b/);
+  assert.match(writer, /from '\.\/claimsReadModel\.js'/);
+  const readModel = readFileSync(new URL('../src/systems/claimsReadModel.js', import.meta.url), 'utf8');
+  assert.match(readModel, /export function depotPatrolMarker\b/);
+  assert.doesNotMatch(readModel, /from '\.\/claims\.js'/);
+  assert.equal(DEPOT_PATROL_FACTION_ID, 'faction_scn');
 });

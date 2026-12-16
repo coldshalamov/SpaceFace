@@ -76,7 +76,7 @@ import { conflictPairsForSector, CONTESTED_SECTOR_BY_PAIR } from '../../data/con
 import { isPlayerWanted, heatLevelFor, heatClearSecondsForLevel } from '../../systems/heat.js';
 import { regionalEcologyReadout } from '../../systems/regionalEcology.js';
 import { REGIONAL_ECONOMY_PROFILES } from '../../data/regionalEconomyProfiles.js';
-import { claimDefenseRating, depotPatrolMarker, DEPOT_PATROL_FACTION_ID } from '../../systems/claims.js';
+import { claimBodies, claimLegendaryHeads, claimSectorHoldings, claimStationGrowth, depotPatrolMarker, DEPOT_PATROL_FACTION_ID } from '../../systems/claimsReadModel.js';
 import { bestKnownSellAtStations, knownStationQuotes, AGE_HOLLOW_S } from '../marketIntelligence.js';
 import { ChartWorldModel, projectTrack } from './chartWorldModel.js';
 import { buildTradeLanesModel as buildCargoDeckTradeLanesModel } from '../navigation/cargoDeck.js';
@@ -1352,7 +1352,7 @@ export function buildClaimOwnershipMarkers(state, sectorId, claimsSystem = null)
   const sid = sectorId || currentSectorId(state);
   const bodies = claimsSystem && typeof claimsSystem.list === 'function'
     ? claimsSystem.list()
-    : state && state.claims && Array.isArray(state.claims.bodies) ? state.claims.bodies : [];
+    : claimBodies(state);
   const liveByPoi = new Map();
   const liveByInfrastructurePart = new Map();
   visitClaimMarkerEntities(state, (entity) => {
@@ -1539,7 +1539,7 @@ export function buildClaimOwnershipMarkers(state, sectorId, claimsSystem = null)
   // NXB-036: a station grown to the top of its ladder by player freight publishes the same
   // constructed corridor the claim Throughline does — chart it with the same markers and route
   // line, sourced from the durable growth record, not a second renderer guess.
-  const stationGrowth = state && state.claims && state.claims.stationGrowth;
+  const stationGrowth = claimStationGrowth(state);
   if (stationGrowth) {
     for (const growthStationId in stationGrowth) {
       const rec = stationGrowth[growthStationId];
@@ -1723,10 +1723,10 @@ export function buildGalaxyModel(state) {
 //
 //   tide        state.worldPressure.tide              — the Bloom tide line (per-node too)
 //   gates       state.worldPressure.gates (+catalog)  — audit docket/weld/sealed on the lane
-//   structures  state.claims.bodies (owned) + state.frontier.homesteads — your stations
+//   structures  owned claim bodies + state.frontier.homesteads — your stations
 //   gardens     state.understory.gardens              — fed Understory gardens
 //   litPaths    claims body infrastructure            — commissioned throughlines
-//   trophyWall  state.claims.legendaryHeads           — the ace heads on your wall
+//   trophyWall  claimed legendaryHeads                — the ace heads on your wall
 //   colossus    state.worldPressure.colossusRemains   — where a colossus fell
 //
 // UI only reads; it never writes the facts. A mark with no charted endpoint is kept
@@ -1734,7 +1734,7 @@ export function buildGalaxyModel(state) {
 export function buildWorldReceiptMarks(state, nodeById) {
   const wp = state && state.worldPressure && typeof state.worldPressure === 'object'
     ? state.worldPressure : null;
-  const claims = state && state.claims && typeof state.claims === 'object' ? state.claims : null;
+  const claimList = claimBodies(state);
   const frontier = state && state.frontier && typeof state.frontier === 'object' ? state.frontier : null;
   const understory = state && state.understory && typeof state.understory === 'object' ? state.understory : null;
   const at = (sectorId) => (nodeById && nodeById.get(sectorId)) || null;
@@ -1767,8 +1767,8 @@ export function buildWorldReceiptMarks(state, nodeById) {
       });
     }
   }
-  if (claims && Array.isArray(claims.bodies)) {
-    for (const body of claims.bodies) {
+  if (claimList.length) {
+    for (const body of claimList) {
       if (!body || body.owned !== true) continue;
       const n = chartedAt(body.sectorId);
       if (!n) continue;
@@ -1817,12 +1817,11 @@ export function buildWorldReceiptMarks(state, nodeById) {
       });
     }
   }
-  const heads = claims && claims.legendaryHeads && Array.isArray(claims.legendaryHeads.heads)
-    ? claims.legendaryHeads.heads : null;
+  const heads = claimLegendaryHeads(state);
   if (heads && heads.length) {
     // The wall hangs where the yard is: the first owned claim. Heads in the hold of a
     // ship with no wall do not paint — the mark is a place, not a ledger count.
-    const wallBody = (claims.bodies || []).find((b) => b && b.owned === true);
+    const wallBody = claimList.find((b) => b && b.owned === true);
     const wallNode = wallBody ? chartedAt(wallBody.sectorId) : null;
     marks.trophyWall = {
       count: heads.length,
@@ -3667,21 +3666,7 @@ function sectorConflictSignal(state, sectorId) {
 }
 
 function sectorHoldingsSignal(state, sectorId) {
-  const allBodies = (state && state.claims && state.claims.bodies) || [];
-  const bodies = allBodies.filter((body) => body && body.sectorId === sectorId);
-  if (!bodies.length) return { count: 0, active: 0, moduleCount: 0, defenseAvg: 0 };
-  const active = bodies.filter((body) => body.spec && body.spec.status === 'active').length;
-  const moduleCount = bodies.reduce((sum, body) => {
-    const modules = Array.isArray(body.modules) ? body.modules.filter(Boolean).length : 0;
-    return sum + modules;
-  }, 0);
-  const defenseSum = bodies.reduce((sum, body) => sum + Math.max(0, Number(claimDefenseRating(body, allBodies)) || 0), 0);
-  return {
-    count: bodies.length,
-    active,
-    moduleCount,
-    defenseAvg: defenseSum / Math.max(1, bodies.length),
-  };
+  return claimSectorHoldings(state, sectorId);
 }
 
 function weightedCommodityLabel(lines = []) {

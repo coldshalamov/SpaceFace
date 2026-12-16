@@ -20,7 +20,7 @@
 import { DRONES, TRADERS, OUTPOSTS, AUTO_BALANCE, EXCAVATION_ROBOT } from '../data/automation.js';
 import { builderUpkeepScale } from '../data/pilotWork.js';
 import { CLAIM_REFINERY_RECIPES, CLAIM_REFINERY_INPUT_IDS } from '../data/sites.js';
-import { TECH_NODES, techDisplayName } from '../data/tech.js';
+import { techDisplayName } from '../data/tech.js';
 import { SECTORS, SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -74,7 +74,12 @@ import {
   normalizePersistedWingOrder,
 } from '../data/wingOrders.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { droneBayCompatibleSlotCount, droneBayCountForFittings } from './ships.js';
+import {
+  droneBayCapacityForState, droneRecoveryCost, normalizeAutomationRecordId, passiveCapPerMinForTier,
+} from './automationReadModel.js';
+export {
+  droneBayCapacityForState, droneRecoveryCost, normalizeAutomationRecordId, passiveCapPerMinForTier,
+} from './automationReadModel.js';
 import {
   dropDressingRow,
   forEachDressingRow,
@@ -100,9 +105,7 @@ const feedsOutpostGood = (g, goodId) => (
 const DRONE_BY_ID = new Map(DRONES.map((d) => [d.id, d]));
 const TRADER_BY_ID = new Map(TRADERS.map((t) => [t.id, t]));
 const OUTPOST_BY_ID = new Map(OUTPOSTS.map((o) => [o.id, o]));
-const TECH_BY_ID = new Map(TECH_NODES.map((node) => [node.id, node]));
 const ASTEROID_BY_ID = new Map(ASTEROIDS.map((a) => [a.id, a]));
-const AUTOMATION_RECORD_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;
 const COMMON_ORES = ['cmdty_ore_iron', 'cmdty_ore_copper', 'cmdty_ore_titanium', 'cmdty_ore_platinoid'];
 const TRADER_SHIP_DEF = Object.freeze({
   trader_hauler_l: 'ship_mule',
@@ -124,17 +127,6 @@ const OUTPOST_VISUAL_BY_DEF = Object.freeze({
   }),
 });
 
-/** Keep persisted automation identities stable when valid, and replace malformed identities with
- * a caller-supplied canonical fallback before UI/data-ref consumers can observe them. */
-export function normalizeAutomationRecordId(value, fallback = null) {
-  const candidate = typeof value === 'string'
-    ? value.trim()
-    : (Number.isSafeInteger(value) ? String(value) : '');
-  if (candidate && AUTOMATION_RECORD_ID_RE.test(candidate)) return candidate;
-  const safeFallback = typeof fallback === 'string' ? fallback.trim() : '';
-  return safeFallback && AUTOMATION_RECORD_ID_RE.test(safeFallback) ? safeFallback : null;
-}
-
 function normalizeAutomationRecordList(value, prefix) {
   const list = Array.isArray(value) ? value : [];
   const used = new Set();
@@ -151,63 +143,6 @@ function normalizeAutomationRecordList(value, prefix) {
     out.push(record);
   }
   return out;
-}
-
-/**
- * Resolve the active hull's durable drone capacity.
- *
- * Existing drone groups are never removed when a refit or ship swap lowers capacity; callers use
- * `available` only to authorize a new purchase. Research ids are deduplicated and resolved through
- * the canonical tech catalog so malformed save entries cannot inflate the multiplier.
- */
-export function droneBayCapacityForState(state = {}) {
-  const player = state && state.player;
-  const ownedShips = player && Array.isArray(player.ownedShips) ? player.ownedShips : [];
-  const activeShipIndex = player && player.activeShipIndex;
-  const activeShip = Number.isInteger(activeShipIndex)
-    && activeShipIndex >= 0
-    && activeShipIndex < ownedShips.length
-    ? ownedShips[activeShipIndex]
-    : null;
-  const bayCount = activeShip && typeof activeShip.defId === 'string'
-    ? droneBayCountForFittings(activeShip.defId, activeShip.fittings)
-    : 0;
-  const compatibleSlotCount = activeShip && typeof activeShip.defId === 'string'
-    ? droneBayCompatibleSlotCount(activeShip.defId)
-    : 0;
-
-  let extraPerBay = 0;
-  const researched = new Set(player && Array.isArray(player.researchedNodes)
-    ? player.researchedNodes.filter((id) => typeof id === 'string')
-    : []);
-  const droneControlResearched = researched.has('tech_drone_control');
-  if (droneControlResearched) {
-    for (const id of researched) {
-      const node = TECH_BY_ID.get(id);
-      const value = node && node.unlocks && node.unlocks.extraDronePerBay;
-      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) continue;
-      const next = extraPerBay + value;
-      if (Number.isSafeInteger(next)) extraPerBay = next;
-    }
-  }
-
-  const perBay = 1 + extraPerBay;
-  const rawCapacity = bayCount * perBay;
-  const capacity = Number.isSafeInteger(rawCapacity) && rawCapacity >= 0 ? rawCapacity : 0;
-  const groups = state && state.automation && Array.isArray(state.automation.drones)
-    ? state.automation.drones
-    : [];
-  const used = groups.length;
-  return Object.freeze({
-    bayCount,
-    compatibleSlotCount,
-    droneControlResearched,
-    extraPerBay,
-    perBay,
-    capacity,
-    used,
-    available: Math.max(0, capacity - used),
-  });
 }
 
 // stationId -> { sectorId, factionId, type, position } from the SECTORS graph (same resolve
@@ -275,17 +210,6 @@ export const OFFLINE_RECEIPT_SCHEMA_ID = 'spaceface.automationOfflineReceipt.v1'
 // Hard upper bound strictly below 1 so presence always out-earns offline for the same gross.
 export const OFFLINE_EFF_MAX = 0.999;
 
-export function passiveCapPerMinForTier(balance = AUTO_BALANCE, tier = 1) {
-  const bal = balance || AUTO_BALANCE;
-  const ref = bal.activeRefByTier || AUTO_BALANCE.activeRefByTier || [];
-  const maxTier = Math.max(1, ref.length);
-  const safeTier = clamp(Math.round(tier) || 1, 1, maxTier);
-  const active = ref[safeTier - 1] || ref[0] || 0;
-  const frac = bal.passiveCapFrac != null ? bal.passiveCapFrac
-    : (AUTO_BALANCE.passiveCapFrac != null ? AUTO_BALANCE.passiveCapFrac : 0.45);
-  return active * frac;
-}
-
 function recoveryPosition(pos) {
   return pos && Number.isFinite(pos.x) && Number.isFinite(pos.z)
     ? { x: pos.x, z: pos.z } : null;
@@ -302,15 +226,6 @@ function normalizeDroneRecovery(record) {
     stationId: STATION_SECTOR.has(record.stationId) ? record.stationId : null,
     delivered: record.delivered === true, startedAt: record.startedAt,
   };
-}
-
-/** Same whole-credit arrears and fuel tariff as the existing manual service paths. */
-export function droneRecoveryCost(state, group) {
-  const def = DRONE_BY_ID.get(group.defId) || group;
-  const fuelCr = (Number(group.fuel) || 0) <= 0
-    ? Math.round(Math.max(0, (def.fuelMax || group.fuelMax || 0) - (Number(group.fuel) || 0)) * 0.5) : 0;
-  const upkeepCr = Math.max(0, Math.floor(Number(state.automation?.accumulators?.upkeepDebt) || 0));
-  return { fuelCr, upkeepCr, totalCr: fuelCr + upkeepCr };
 }
 
 export function creditPassiveFromBudget(grossAmount, capBudget) {
