@@ -17,14 +17,12 @@ function host(ctx, over = {}) {
   h.bus = { emitted: [], emit(name, payload) { this.emitted.push([name, payload]); } };
   h._isMuted = () => over.muted === true;
   h._resumeMusicSchedulers = () => { h.schedulerResumes = (h.schedulerResumes || 0) + 1; };
-  h._startFrameLoop = () => { h.frameLoopStarts = (h.frameLoopStarts || 0) + 1; };
   h.rt = {
     ctx,
     _lifecycleSuspended: over.lifecycleSuspended === true,
     _resumeAfterLifecycle: false,
     _resumePromise: null,
     _contextEverRan: over.everRan !== false,
-    _lastWallTime: 5,
     stems: { A: null, B: null, C: null, D: null },
   };
   return h;
@@ -63,7 +61,6 @@ test('a stopped, previously-running context resumes through the lifecycle owner 
   assert.equal(ctx.state, 'running');
   assert.equal(h.rt.ctx, ctx, 'the context is the same object: never rebuilt, so no second set of loops');
   assert.equal(h.schedulerResumes, 1, 'the paused music schedulers restart once');
-  assert.equal(h.frameLoopStarts, 1, 'the frame loop restarts once');
   assert.equal(h.bus.emitted.length, 1);
   assert.equal(h.bus.emitted[0][0], 'audio:outputDeviceChanged');
   assert.equal(h.bus.emitted[0][1].action, 'resume');
@@ -77,7 +74,7 @@ test('a burst of device events resumes once, not once per event', async () => {
   assert.equal(h._onOutputDeviceChange(), 'none', 'the second event finds a context that is already moving');
   await settle();
   assert.equal(ctx.resumes, 1);
-  assert.equal(h.frameLoopStarts, 1);
+  assert.equal(h.schedulerResumes, 1);
 });
 
 test('a context that never ran stays locked and nothing is emitted as a launch', async () => {
@@ -99,7 +96,7 @@ test('a running context retargets the default sink without a second context or a
   assert.deepEqual(sinks, [''], 'the same context follows the OS default output');
   assert.equal(ctx.resumes, 0);
   assert.equal(h.rt.ctx, ctx);
-  assert.equal(h.frameLoopStarts, undefined);
+  assert.equal(h.schedulerResumes, undefined);
   assert.deepEqual(h.bus.emitted, [['audio:outputDeviceChanged', { action: 'none', sink: 'rebind-default', state: 'running' }]]);
 });
 

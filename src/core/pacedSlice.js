@@ -7,70 +7,56 @@ export const PACED_FRAME_BUDGET_MS = 8;
 // later in the same frame window can read what the frame has already spent and stand down for
 // the frame instead of stacking its budget on top.
 //
-// The wallet is keyed on the present boundary, not a wall-clock window: an 8ms
-// anchor re-mints a fresh wallet per >8ms frame, so the effective budget scaled
-// with frame length — worst exactly on the heavy frames the ledger exists for.
-// A lazily-armed rAF pump bumps the epoch each displayed frame; spend minted
-// under an older epoch is invisible to this frame's readers. Headless hosts
-// (no rAF) keep the legacy wall-clock window of one paced budget — there are no presents to key.
+// The host opens the budget before any work on each callback, including title,
+// loading and GPU cap skips. An idle host (or a headless drain) uses a time
+// window, and so does a host whose callbacks stopped without saying so: an
+// unpainted window must not leave its last budget spent forever, because the
+// decoder waits on this between frames. 250 ms sits above the worst presented
+// frame, so an ordinary hitch still gets one budget.
 const paceNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
   ? () => performance.now()
   : () => Date.now();
-let paceFrameStartedAt = -Infinity;
-let paceFrameSpentMs = 0;
+const PACE_STALE_MS = 250;
 let paceFrameEpoch = 0;
-let paceSpentEpoch = -1;
-let pacePumpArmed = false;
-// Last pump fire in wall-clock ms: a hidden/occluded window freezes the epoch
-// while paced spend keeps accumulating — beyond this age the wallet re-keys on
-// the 8ms window instead of reading permanently over-budget. 250ms sits above
-// the worst honest presented frame (a 4fps hitch) so ordinary slow frames keep
-// epoch-keyed isolation while a genuinely starved pump still falls back.
-let pacePumpFiredAt = 0;
-const PACE_EPOCH_STALE_MS = 250;
+let presenting = false;
+let frameOpenedAt = -Infinity;
+let idleStartedAt = -Infinity;
+let paceFrameSpentMs = 0;
+
+export function beginPacedFrame() {
+  presenting = true;
+  frameOpenedAt = paceNow();
+  paceFrameEpoch++;
+  paceFrameSpentMs = 0;
+}
+
+export function idlePacedFrames() {
+  presenting = false;
+  idleStartedAt = -Infinity;
+  paceFrameSpentMs = 0;
+}
+
+function framesArriving() {
+  return presenting && paceNow() - frameOpenedAt < PACE_STALE_MS;
+}
 
 export function paceEpochNow() {
-  // Only a real browser frame loop keys the epoch — headless/test hosts that stub
-  // globalThis.requestAnimationFrame (often microtask-driven) would either hang the
-  // pump's self-re-arm chain or freeze the epoch and livelock paced drains. No
-  // `window` means no presents, so the wall-clock window below is the right key.
-  if (typeof window !== 'object' || typeof window.requestAnimationFrame !== 'function') return -1;
-  if (!pacePumpArmed) {
-    pacePumpArmed = true;
-    const pump = () => {
-      paceFrameEpoch += 1;
-      pacePumpFiredAt = paceNow();
-      window.requestAnimationFrame(pump);
-    };
-    window.requestAnimationFrame(pump);
-  }
-  if (paceNow() - pacePumpFiredAt > PACE_EPOCH_STALE_MS) return -1;
-  return paceFrameEpoch;
+  return framesArriving() ? paceFrameEpoch : -1;
 }
 
 export function notePacedFrameSpend(ms) {
-  const epoch = paceEpochNow();
-  if (epoch >= 0) {
-    if (paceSpentEpoch !== epoch) {
-      paceSpentEpoch = epoch;
+  if (!framesArriving()) {
+    const t = paceNow();
+    if (t - idleStartedAt >= PACED_FRAME_BUDGET_MS) {
+      idleStartedAt = t;
       paceFrameSpentMs = 0;
     }
-    paceFrameSpentMs += Math.max(0, Number(ms) || 0);
-    return;
-  }
-  const t = paceNow();
-  if (t - paceFrameStartedAt >= PACED_FRAME_BUDGET_MS) {
-    paceFrameStartedAt = t;
-    paceFrameSpentMs = 0;
   }
   paceFrameSpentMs += Math.max(0, Number(ms) || 0);
 }
 
 export function pacedFrameSpend() {
-  const epoch = paceEpochNow();
-  if (epoch >= 0) return paceSpentEpoch === epoch ? paceFrameSpentMs : 0;
-  const t = paceNow();
-  return (t - paceFrameStartedAt < PACED_FRAME_BUDGET_MS) ? paceFrameSpentMs : 0;
+  return framesArriving() || paceNow() - idleStartedAt < PACED_FRAME_BUDGET_MS ? paceFrameSpentMs : 0;
 }
 
 // Urgent work may use the remainder of the same frame budget up to this ceiling.

@@ -21,6 +21,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { advancePresentationHolds, createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
+import { beginPacedFrame, idlePacedFrames } from './pacedSlice.js';
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
 
@@ -226,6 +227,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     || null;
   const bus = registry?.ctx?.bus || null;
   const ui = registry.get?.('ui');
+  const audio = registry.get?.('audio');
   if (bus && typeof bus.setEmitSliceBudget === 'function') {
     bus.setEmitSliceBudget('sector:enter', SECTOR_ENTER_LISTENER_BUDGET);
   }
@@ -613,6 +615,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     destroyed = true;
     diagnostics.destroyed = true;
     diagnostics.stopCount++;
+    idlePacedFrames();
+    if (!suspended) setAudioLifecycle('suspendForLifecycle', 'stop');
     const errors = [];
     try {
       if (lineMarkRender?.getSubmittedLineMark === readSubmittedLineMark) delete lineMarkRender.getSubmittedLineMark;
@@ -720,10 +724,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function setAudioLifecycle(method, reason) {
-    const audioOwner = typeof registry.get === 'function' ? registry.get('audio') : null;
-    if (!audioOwner || typeof audioOwner[method] !== 'function') return;
     try {
-      audioOwner[method](reason);
+      audio?.[method]?.(reason);
     } catch (error) {
       console.error(`[loop] failed to ${method} audio:`, error);
     }
@@ -732,6 +734,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   function enterNonPresenting(next, reason) {
     const wasSuspended = suspended;
     suspended = true;
+    idlePacedFrames();
     setWorkerClockActive(false, reason);
     syncEmitSliceSuspension();
     diagnostics.suspended = true;
@@ -1256,8 +1259,14 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function recordPictureSubmitted() {
-    if (destroyed || suspended || presentationFrame.lifecycleGeneration !== lifecycleGeneration
-        || !flightPictureEligible() || worldHoldPlateVisible()) {
+    if (destroyed || suspended || presentationFrame.lifecycleGeneration !== lifecycleGeneration) {
+      clearSubmittedLineMark();
+      return;
+    }
+    // onPictureSubmitted can synchronously deliver positional combat sounds.
+    try { audio?.captureListener?.(); }
+    catch (error) { console.error('[loop] listener capture failed:', error); }
+    if (!flightPictureEligible() || worldHoldPlateVisible()) {
       clearSubmittedLineMark();
       return;
     }
@@ -1540,6 +1549,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameHandle = null;
     if (destroyed || suspended || !isPresentingState(lifecycleState)) return;
 
+    beginPacedFrame();
     diagnostics.executedFrames++;
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;
     const callbackStart = measureNow();
@@ -1809,6 +1819,12 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         notifyPresentationFailure('PRESENTATION_FAILED', diagnostics.lastFrameError);
       }
     } finally {
+      // The displayed frame record is now final. Loading, a cap skip or a
+      // refused draw still advances the mix, using the last submitted listener.
+      if (!destroyed && !suspended && frameGeneration === lifecycleGeneration) {
+        try { audio?.update?.(frameDt, now); }
+        catch (error) { console.error('[loop] audio update failed:', error); }
+      }
       // The tail must never abort the frame function: a throw past this finally's catch path
       // skips schedule() and dies silently — frameHandle is already null and nothing else
       // reschedules. Keep every tail consumer inside its own guard so schedule() stays
@@ -2021,7 +2037,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     if (typeof unsubscribe === 'function') unsubscribeLifecycle = unsubscribe;
   }
   if (suspended && diagnostics.suspendCount === 0) {
+    idlePacedFrames();
     setAudioLifecycle('suspendForLifecycle', 'startup');
+  } else if (!suspended && audio?.rt?._lifecycleSuspended && lifecycleState !== LOOP_LIFECYCLE_STATES.RESTORING) {
+    // Worker recovery replaces the runner, keeping the page registry and context.
+    setAudioLifecycle('resumeFromLifecycle', 'restart');
   }
   // The 1 Hz flight recorder beats on its own clock, never from the frame loop: it must keep
   // sampling when frames stop, to report the stall. Dev-only; a player bundle never samples it.

@@ -1,3 +1,12 @@
+import { beginPacedFrame, idlePacedFrames } from '../core/pacedSlice.js';
+
+// Audio can initialize during the title's asynchronous registry setup. Let it
+// join that host without pulling the game or Web Audio graph into cold boot.
+let titleHost = null;
+export function bindStartupAudio(audio) {
+  return titleHost?.(audio);
+}
+
 // Cold boot cannot import the renderer. Reserve one browser slot here and let the
 // runner claim it without cancelling or posting a second callback. Dispatch chooses
 // its owner at entry, so even a handoff inside a title job cannot pump twice.
@@ -5,6 +14,33 @@ export function startBrowserFrameHost(win) {
   let pending = null;
   let titleInput = null;
   let next = null;
+  const doc = win.document;
+  let audio = null;
+  let hidden = doc?.visibilityState === 'hidden';
+  function attachAudio(owner) {
+    audio = owner;
+    if (hidden) audio.suspendForLifecycle('startup');
+    return () => { if (audio === owner) audio = null; };
+  }
+  function visibilityChanged() {
+    hidden = doc.visibilityState === 'hidden';
+    if (hidden) {
+      idlePacedFrames();
+      lastPumpAt = null;
+      audio?.suspendForLifecycle('title-hidden');
+    } else {
+      audio?.resumeFromLifecycle('title-visible');
+    }
+    // Keep a frame requested either way: a hidden page simply does not deliver it, and Electron
+    // can report "hidden" for a window that is on screen (see presentationRunner).
+    schedule();
+  }
+  function releaseTitle() {
+    if (titleHost !== attachAudio) return;
+    doc?.removeEventListener?.('visibilitychange', visibilityChanged);
+    titleHost = null;
+    audio = null;
+  }
   function schedule() {
     return pending ??= win.requestAnimationFrame(dispatch);
   }
@@ -23,20 +59,30 @@ export function startBrowserFrameHost(win) {
       return;
     }
     // A title job can adopt or stop this next slot.
+    beginPacedFrame();
     schedule();
+    const listener = audio;
     try { titleInput?.poll(now); } catch (error) { console.warn('[title] pad poll failed', error); }
-    pumpUiFrame(now);
+    const dt = pumpUiFrame(now);
+    try { listener?.update(dt, now); } catch (error) { console.warn('[title] audio update failed', error); }
   }
   function stop() {
     if (pending !== null) win.cancelAnimationFrame(pending);
     pending = null;
     next = null;
+    idlePacedFrames();
+    lastPumpAt = null;
+    audio?.suspendForLifecycle('title-stop');
+    releaseTitle();
     endTitle();
   }
+  titleHost = attachAudio;
+  doc?.addEventListener?.('visibilitychange', visibilityChanged);
+  if (hidden) idlePacedFrames();
   schedule();
   return {
     setTitleInput(input) { titleInput = input; },
-    requestFrame(frame) { next = frame; return schedule(); },
+    requestFrame(frame) { releaseTitle(); next = frame; return schedule(); },
     cancelFrame(id) { if (id === pending) stop(); },
     stop,
   };
@@ -108,6 +154,7 @@ export function pumpUiFrame(now) {
       if (!keep) listeners.delete(listener);
     }
   }
+  return uiDt;
 }
 
 /** Test seam: drop every registration. */

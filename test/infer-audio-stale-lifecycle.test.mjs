@@ -6,9 +6,7 @@ function deferred() { let resolve; const promise = new Promise(r => { resolve = 
 function hostFor(ctx) {
   const host = Object.create(audio);
   host.rt = { ctx, _lifecycleSuspended: false, _resumeAfterLifecycle: true, _contextEverRan: true };
-  host.starts = 0;
   host.resumes = 0;
-  host._startFrameLoop = () => host.starts++;
   host._resumeMusicSchedulers = () => host.resumes++;
   return host;
 }
@@ -22,7 +20,6 @@ test('a superseded device resume cannot start audio in the next runtime', async 
   ctx.state = 'running';
   pending.resolve();
   await promise;
-  assert.equal(host.starts, 0);
   assert.equal(host.resumes, 0);
   assert.equal(host.rt._contextEverRan, false);
 });
@@ -36,7 +33,7 @@ test('a dead graph cannot restart its loop when a delayed resume resolves', asyn
   ctx.state = 'running';
   pending.resolve();
   await promise;
-  assert.equal(host.starts, 0);
+  assert.equal(host.resumes, 0);
 });
 
 test('an old suspension completing cannot resume the new autoplay-locked graph', async () => {
@@ -54,13 +51,14 @@ test('an old suspension completing cannot resume the new autoplay-locked graph',
 
 test('a delayed lifecycle-return continuation cannot act on a reinitialized runtime bag', async () => {
   const pending = deferred();
-  const host = hostFor({ state: 'suspended' });
-  host.rt._lifecycleSuspendPromise = pending.promise;
+  const host = hostFor({ state: 'running', suspend: () => pending.promise });
+  host.suspendForLifecycle();
+  const completion = host.rt._lifecycleSuspendPromise;
   host.resumeFromLifecycle();
   host.rt.ctx = { state: 'suspended' };
   let attempts = 0;
   host._resumeAudioContext = () => attempts++;
   pending.resolve();
-  await pending.promise;
+  await completion;
   assert.equal(attempts, 0);
 });

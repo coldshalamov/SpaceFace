@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createBus } from '../src/core/eventBus.js';
 import { audio, AUDIO_UNLOCK_EVENTS } from '../src/audio/audioSystem.js';
 
 async function settle() {
@@ -71,7 +72,6 @@ function createHost(ctx, { muted = false } = {}) {
   host.state = { settings: { audio: { muted } } };
   host.rt = {
     ctx,
-    _rafId: 0,
     _lifecycleSuspended: false,
     _lifecycleReason: null,
     _resumeAfterLifecycle: false,
@@ -79,7 +79,6 @@ function createHost(ctx, { muted = false } = {}) {
     _resumePromise: null,
     _contextEverRan: !!ctx && ctx.state === 'running',
     _contextStateChangeHandler: null,
-    _lastWallTime: 12,
     stems: { A: null, B: null, C: null, D: null, E: null },
   };
   host.schedulerResumes = 0;
@@ -90,21 +89,21 @@ function createHost(ctx, { muted = false } = {}) {
   return host;
 }
 
-// rAF stub: hands out ids but never runs the audio frame body (it would post background work).
+// A gesture can claim the device but never a browser frame.
 function withEnv(win, fn) {
   const prevWindow = globalThis.window;
   const prevRaf = globalThis.requestAnimationFrame;
   const prevCancel = globalThis.cancelAnimationFrame;
-  let nextId = 1;
+  win.frameRequests = 0;
   globalThis.window = win;
-  globalThis.requestAnimationFrame = () => nextId++;
+  globalThis.requestAnimationFrame = win.requestAnimationFrame = () => ++win.frameRequests;
   globalThis.cancelAnimationFrame = () => {};
   const restore = () => {
     if (prevWindow === undefined) delete globalThis.window; else globalThis.window = prevWindow;
     if (prevRaf === undefined) delete globalThis.requestAnimationFrame; else globalThis.requestAnimationFrame = prevRaf;
     if (prevCancel === undefined) delete globalThis.cancelAnimationFrame; else globalThis.cancelAnimationFrame = prevCancel;
   };
-  return Promise.resolve().then(fn).finally(restore);
+  return Promise.resolve().then(fn).then(() => assert.equal(win.frameRequests, 0)).finally(restore);
 }
 
 test('unlock listens on every activation input, including the touch ones an iPhone uses', () => {
@@ -120,7 +119,7 @@ test('unlock listens on every activation input, including the touch ones an iPho
 test('init binds the unlock listeners in capture phase, re-init never stacks them, destroy removes them all', async () => {
   const win = fakeWindow();
   await withEnv(win, () => {
-    const bus = { on() { return () => {}; }, emit() {} };
+    const bus = createBus();
     const state = {
       mode: 'menu',
       playerId: 0,
@@ -133,6 +132,8 @@ test('init binds the unlock listeners in capture phase, re-init never stacks the
     };
     const host = Object.create(audio);
     host.init({ state, bus, helpers: {} });
+    let cues = 0;
+    host._noteAnomalyCandidate = () => { cues++; };
     const unlock = () => win.listeners.filter((l) => AUDIO_UNLOCK_EVENTS.includes(l.type));
     assert.deepEqual(unlock().map((l) => l.type).sort(), [...AUDIO_UNLOCK_EVENTS].sort());
     for (const l of unlock()) {
@@ -143,7 +144,11 @@ test('init binds the unlock listeners in capture phase, re-init never stacks the
     host.init({ state, bus, helpers: {} });
     assert.equal(unlock().length, AUDIO_UNLOCK_EVENTS.length, 're-init replaces the unlock listeners, never stacks them');
 
+    bus.emit('scan:shipRevealed', {});
+    assert.equal(cues, 1, 'the old graph released its bus subscription');
     host.destroy();
+    bus.emit('scan:shipRevealed', {});
+    assert.equal(cues, 1, 'a disposed graph receives no cues');
     assert.equal(unlock().length, 0, 'destroy removes every unlock listener (same capture flag)');
     assert.equal(host._gestureHandler, null);
   });
@@ -168,14 +173,14 @@ test('a resume parked by a non-activating touch never blocks the next tap from u
     assert.equal(ctx.resumeCalls, 2, 'the tap re-issues resume() past the parked promise');
     await settle();
     assert.equal(ctx.state, 'running');
-    assert.ok(host.rt._rafId, 'the audio frame loop starts once the context runs');
+    assert.equal(host.rt._contextEverRan, true);
     assert.equal(host.schedulerResumes, 1, 'music schedulers resume once');
     assert.equal(host.rt._resumePromise, null);
     host._unbindGestureUnlock();
   });
 });
 
-test('a WebKit tap (state stays suspended until the device starts) ends with one live loop and no stale resume', async () => {
+test('a WebKit tap (state stays suspended until the device starts) resumes the music once and leaves no stale transfer', async () => {
   const win = fakeWindow();
   await withEnv(win, async () => {
     // WebKit: an honoured resume() still leaves state 'suspended' until the output device starts,
@@ -198,7 +203,7 @@ test('a WebKit tap (state stays suspended until the device starts) ends with one
     ctx.setState('running');
     for (const resolve of waiting.splice(0)) resolve();
     await settle();
-    assert.ok(host.rt._rafId, 'the frame loop runs once the device starts');
+    assert.equal(host.schedulerResumes, 1, 'only the latest transfer owns scheduler restart');
     assert.equal(host.rt._resumePromise, null, 'no superseded resume is left pending');
 
     const resumes = ctx.resumeCalls;
@@ -223,10 +228,8 @@ test('once the context runs, taps on the touch sticks do no audio work at all', 
     win.dispatch('pointerdown'); // desktop mouse: honoured at once
     await settle();
     assert.equal(ctx.state, 'running');
-    assert.ok(host.rt._rafId);
     const resumes = ctx.resumeCalls;
     const schedulerResumes = host.schedulerResumes;
-    host.rt._lastWallTime = 5;
     let ensures = 0;
     const realEnsure = host._ensureContext;
     host._ensureContext = function () { ensures++; return realEnsure.call(this); };
@@ -234,15 +237,14 @@ test('once the context runs, taps on the touch sticks do no audio work at all', 
     for (let i = 0; i < 20; i++) {
       for (const type of ['pointerdown', 'pointerup', 'touchend', 'click']) win.dispatch(type);
     }
-    assert.equal(ensures, 0, 'a running context with a live loop is left alone');
+    assert.equal(ensures, 0, 'a running context is left alone');
     assert.equal(ctx.resumeCalls, resumes);
     assert.equal(host.schedulerResumes, schedulerResumes, 'no per-tap scheduler re-arm');
-    assert.equal(host.rt._lastWallTime, 5, 'no per-tap wall-clock reset');
     host._unbindGestureUnlock();
   });
 });
 
-test('a running context whose resume promise never settled still gets its frame loop on the next tap', async () => {
+test('a running context whose resume promise never settled recovers its music on the next tap', async () => {
   const win = fakeWindow();
   await withEnv(win, async () => {
     const ctx = fakeContext('running');
@@ -251,7 +253,6 @@ test('a running context whose resume promise never settled still gets its frame 
     host._bindGestureUnlock();
 
     win.dispatch('touchend');
-    assert.ok(host.rt._rafId, 'the tap takes the stale transfer and starts the loop');
     assert.equal(host.schedulerResumes, 1);
     assert.equal(ctx.resumeCalls, 0, 'a running context needs no resume() call');
     assert.equal(host.rt._resumePromise, null);
@@ -266,12 +267,10 @@ test('after an iOS interruption (a call) the next tap brings sound back, even if
     const host = createHost(ctx);
     host._bindGestureUnlock();
     host._bindContextState(ctx);
-    host._startFrameLoop();
-    assert.ok(host.rt._rafId);
 
-    // The call takes the audio session: WebKit reports 'interrupted'; the frame loop stops.
+    // The call takes the audio session: WebKit reports 'interrupted'.
     ctx.setState('interrupted');
-    assert.equal(host.rt._rafId, 0);
+    assert.equal(host.schedulerResumes, 0);
 
     // A tap during the call: resume() parks until the interruption ends.
     ctx.nextResume = 'park';
@@ -285,7 +284,7 @@ test('after an iOS interruption (a call) the next tap brings sound back, even if
     assert.equal(ctx.resumeCalls, 2, 'the next tap re-issues resume() instead of waiting on the call-time promise');
     await settle();
     assert.equal(ctx.state, 'running');
-    assert.ok(host.rt._rafId, 'the frame loop is back');
+    assert.equal(host.schedulerResumes, 1);
     host._unbindGestureUnlock();
   });
 });
@@ -309,8 +308,8 @@ test('returning to the foreground re-issues resume past a promise parked before 
     host.resumeFromLifecycle('restore-frame-complete');
     await settle();
     assert.equal(ctx.resumeCalls, 2, 'the visibility return does not wait on the parked promise');
+    assert.equal(host.schedulerResumes, 1);
     assert.equal(ctx.state, 'running');
-    assert.ok(host.rt._rafId);
     host._unbindGestureUnlock();
   });
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFrameTaskScheduler, frameTaskStats, notePacedFrameSpend, pacedFrameSpend } from '../src/core/pacedSlice.js';
+import { beginPacedFrame, idlePacedFrames, paceEpochNow, createFrameTaskScheduler, frameTaskStats, notePacedFrameSpend, pacedFrameSpend } from '../src/core/pacedSlice.js';
 
 // A clock the test advances by hand; a job "costs" time by advancing it.
 let clockStart = 1000;
@@ -55,23 +55,52 @@ test('the most overdue job runs first and a starving job runs even when the budg
   assert.ok(slow.maxLateMs <= 300 + 16 + 6 + 1, `lateness bounded near maxLateMs (${slow.maxLateMs})`);
 });
 
-test('overdue jobs make bounded progress when every frame starts at the shared ceiling', () => {
-  const previousWindow = globalThis.window;
+test('a hitch cannot refill the active budget and idle work cannot freeze the next frame', () => {
   const previousPerformance = globalThis.performance;
   const clock = harness();
-  let nextFrame;
-  globalThis.window = { requestAnimationFrame(callback) { nextFrame = callback; } };
+  try {
+    beginPacedFrame();
+    const epoch = paceEpochNow();
+    notePacedFrameSpend(9);
+    clock.advance(200);
+    assert.equal(paceEpochNow(), epoch);
+    assert.equal(pacedFrameSpend(), 9);
+    // Callbacks stopped without saying so: the budget must refill.
+    clock.advance(50);
+    assert.equal(paceEpochNow(), -1);
+    assert.equal(pacedFrameSpend(), 0);
+    notePacedFrameSpend(14);
+    clock.advance(9);
+    assert.equal(pacedFrameSpend(), 0, 'a decoder between frames is not starved forever');
+    idlePacedFrames();
+    assert.equal(paceEpochNow(), -1);
+    assert.equal(pacedFrameSpend(), 0);
+    notePacedFrameSpend(14);
+    assert.equal(pacedFrameSpend(), 14);
+    clock.advance(9);
+    assert.equal(pacedFrameSpend(), 0);
+    notePacedFrameSpend(6);
+    beginPacedFrame();
+    assert.equal(paceEpochNow(), epoch + 1);
+    assert.equal(pacedFrameSpend(), 0);
+  } finally {
+    idlePacedFrames();
+    globalThis.performance = previousPerformance;
+  }
+});
+
+test('overdue jobs make bounded progress when every frame starts at the shared ceiling', () => {
+  const previousPerformance = globalThis.performance;
+  const clock = harness();
   try {
     const s = createFrameTaskScheduler({ now: clock.now });
     let count = 0;
     for (const name of ['scope', 'target']) {
       s.register(name, () => { count++; clock.advance(1); }, { hz: 60, maxLateMs: 100 });
     }
-    // Arm the present epoch pump before advancing the first frame.
-    pacedFrameSpend();
     for (let frame = 0; frame < 100; frame++) {
       clock.advance(16);
-      nextFrame();
+      beginPacedFrame();
       notePacedFrameSpend(14);
       const before = count;
       s.run();
@@ -81,8 +110,7 @@ test('overdue jobs make bounded progress when every frame starts at the shared c
     assert.ok(count > 0, 'overdue requested jobs are not starved');
     assert.ok(s.stats().tasks.every((task) => task.runs > 0), 'both jobs make progress');
   } finally {
-    if (previousWindow === undefined) delete globalThis.window;
-    else globalThis.window = previousWindow;
+    idlePacedFrames();
     globalThis.performance = previousPerformance;
   }
 });

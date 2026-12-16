@@ -184,7 +184,8 @@ globalThis.window = {
   webkitAudioContext: MockAudioContext,
 };
 globalThis.performance = { now: () => FAKE_NOW_MS };
-globalThis.requestAnimationFrame = () => 7;
+let requestAnimationFrameCalls = 0;
+globalThis.requestAnimationFrame = () => { requestAnimationFrameCalls += 1; return 7; };
 globalThis.cancelAnimationFrame = () => {};
 
 const {
@@ -243,7 +244,7 @@ function frame(h, n = 1) {
     FAKE_NOW_MS += 1000 / 60;
     h.state.simTime += 1 / 60;
     h.state.tick += 1;
-    audio._frame();
+    audio.update(1 / 60, FAKE_NOW_MS);
   }
 }
 
@@ -418,12 +419,11 @@ test('mute and resume keep the tether tone and do not replay the latch', () => {
   frame(h, 4);
   assert.equal(plays.filter((id) => id === 'sfx_tether_latch_lock').length, latch, 'unmute does not replay the latch');
   assert.ok(h.rt._elemVoice.ropeGain > 0.001, 'the ongoing tether tone is still the desired loop');
+  const requestAnimationFrameCallsBeforePause = requestAnimationFrameCalls;
   audio._onPause(true);
   audio._onPause(false);
   assert.equal(plays.filter((id) => id === 'sfx_tether_latch_lock').length, latch, 'resume does not replay expired one-shots');
-  const raf = h.rt._rafId;
-  audio._startFrameLoop();
-  assert.equal(h.rt._rafId, raf, 'resume does not start a second audio update loop');
+  assert.equal(requestAnimationFrameCalls, requestAnimationFrameCallsBeforePause, 'resume does not start a second audio update loop');
   assert.ok(h.rt.voices.length <= MAX_AUDIO_VOICES);
   audio.play = orig;
 });

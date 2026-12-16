@@ -6,11 +6,8 @@
 // low-hull alarm loops, and an adaptive 4-state music bed (calm/tense/combat/docked) driven by a
 // derived threat level. Honors settings.audio.{master,sfx,music,muted} and settings:changed.
 //
-// IMPORTANT: the registry never calls audio.update() (audio is init-only; it is not in
-// UPDATE_ORDER and not invoked in renderUpdate). So runtime audio work is driven by a self-owned
-// requestAnimationFrame loop that starts once the AudioContext exists. Audible scheduling and voice
-// GC still run every frame; analysis-style music threat scans and loop-position automation are
-// cadence-limited inside that loop. update(dt,state) is implemented too (harmless if ever wired in).
+// The page host calls update once per callback, after selecting the displayed listener.
+// The worker never updates audio. Voice starts and lookahead stay on AudioContext time.
 //
 // Robustness: nothing throws if there is no AudioContext yet (suspended/autoplay-blocked).
 // Early events before the first user gesture are dropped (one-shots) or remembered as desired
@@ -95,7 +92,7 @@ import {
   resolveBombBlinkStep,
 } from './massAwareSound.js';
 import { tetherBreakCueForReason } from '../systems/presentationOrchestrator.js';
-import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
+import { bindStartupAudio } from '../ui/uiFrameClock.js';
 import { entityIndexLaneVersion, indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { ceresActivityActorWorldRecordId } from '../data/trafficPresentationReads.js';
 import { isRunSealed } from '../core/runSeal.js';
@@ -2941,9 +2938,7 @@ export const audio = {
   name: 'audio',
 
   init(ctx) {
-    this.rt?._emergentCueDispose?.();
-    this.rt?._commissionCueDispose?.();
-    this.rt?._ironKrakenAudioDispose?.();
+    if (this.rt && !this.rt._destroyed) this.destroy();
     this.state = ctx.state;
     this.bus = ctx.bus;
     this.helpers = ctx.helpers;
@@ -2996,7 +2991,8 @@ export const audio = {
     rt._paused = false;           // set by sim:pause, cleared by sim:resume (gate sim-driven audio)
     rt._alarmNext = { lowShield: 0, lowHull: 0 }; // next scheduled beep time (ctx.currentTime)
     rt._alarmFlip = { lowShield: false };
-    rt._rafId = 0;
+    rt._listenerPose = { x: 0, z: 0, rot: 0 };
+    rt._listenerId = null;
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = null;
     rt._resumeAfterLifecycle = false;
@@ -3004,7 +3000,6 @@ export const audio = {
     rt._resumePromise = null;
     rt._contextEverRan = false;
     rt._contextStateChangeHandler = null;
-    rt._lastWallTime = undefined;
     rt._wantBeam = {};            // owners desiring a beam loop (started on resume)
     rt._wantBeamLife = {};
     rt._wantMining = null;        // { minerId, targetId } desired mining loop
@@ -3125,9 +3120,17 @@ export const audio = {
     // preset change), never re-sized under load.
     this._resolveVoicePool();
 
-    const bus = this.bus;
-    rt._commissionCueDispose?.();
-    rt._commissionCueDispose = bindCommissionCues(this, bus);
+    // Registry recreation may reuse the page bus. Own anonymous cue subscriptions
+    // alongside the device and gesture listeners, including those in the cue binders.
+    const offs = rt._cueUnsubs = [];
+    const bus = Object.create(this.bus);
+    bus.on = (event, fn, options) => {
+      const off = ctx.bus.on(event, fn, options);
+      offs.push(typeof off === 'function' ? off : () => ctx.bus.off?.(event, fn));
+      return off;
+    };
+    rt._commissionCueDispose = bindCommissionCues(this, this.bus);
+    rt._detachStartupAudio = bindStartupAudio(this);
     bus.on('scan:shipRevealed', (p) => this._noteAnomalyCandidate(p));
     bus.on('scan:wreckRevealed', (p) => this._noteAnomalyCandidate(p));
 
@@ -4003,22 +4006,32 @@ export const audio = {
     installWorldFeelSeams(this, bus);
     // The simulation emits the contact. Only the presentation realm has
     // the unlocked context, listener and the current pool of combat voices.
-    rt._emergentCueDispose = bus.on('emergent:audio', cue => {
+    bus.on('emergent:audio', cue => {
       if (typeof cue?.id !== 'string' || !cue.id.startsWith('sfx_emergent_')
         || !AUDIO_RECIPE_BY_ID[cue.id]) return;
       const position = Number.isFinite(cue.x) && Number.isFinite(cue.z) ? { x: cue.x, z: cue.z } : null;
       this.play(cue.id, { position, pan: cue.pan, gain: cue.gain ?? 0.8 });
     });
-
-    // If a context already exists (hot reload), wire immediately.
-    if (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext)) {
-      // do not auto-create — wait for gesture; but be ready.
-    }
   },
 
-  // Implemented for completeness; the rAF loop is the real per-frame driver since the
-  // registry does not call audio.update().
-  update(dt, state) { /* no-op: driven by _frame() */ },
+  // Commit the listener before the worker releases this picture's impacts.
+  // Skips and refused draws retain it even if the worker mirror moves ahead.
+  captureListener() {
+    const rt = this.rt;
+    if (!rt || rt._destroyed) return;
+    const state = this.state;
+    const pose = state.render?.frameRecord?.presented?.(state.playerId, rt._listenerPose);
+    rt._listenerId = pose ? state.playerId : null;
+    rt._listenerSector = state.world?.currentSectorId;
+    rt._listenerEnter = state.world?.enterSerial;
+  },
+
+  update(dt, nowMs) {
+    const rt = this.rt;
+    if (!rt || rt._destroyed) return;
+    if (rt._lifecycleSuspended || rt.ctx?.state !== 'running' || rt._resumePromise || rt._resumeAfterLifecycle) return;
+    this._frame(dt, nowMs / 1000);
+  },
 
   destroy() {
     this._instructorLastText = '';
@@ -4026,23 +4039,27 @@ export const audio = {
     this._instructorClearAt = -Infinity;
     this._instructorChain = Promise.resolve();
     const rt = this.rt;
-    if (!rt) return;
+    if (!rt || rt._destroyed) return;
     rt._lifecycleSuspended = true;
     // Hard-stop generation: queued _defer() cues die here and nothing defers into a dead runtime.
     rt._destroyed = true;
+    rt._detachStartupAudio?.();
+    rt._detachStartupAudio = null;
+    for (const off of rt._cueUnsubs || []) off();
+    rt._cueUnsubs = null;
     this._clearDeferred();
-    this._stopFrameLoop();
     this._stopMusicSchedulers();
     this._unbindContextState();
     this._unbindGestureUnlock();
     rt._trailerScoreDispose?.();
     rt._ironKrakenAudioDispose?.();
     rt._ironKrakenAudioDispose = null;
-    rt._emergentCueDispose?.();
-    rt._emergentCueDispose = null;
     rt._commissionCueDispose?.();
     rt._commissionCueDispose = null;
     this._unbindOutputDeviceFollow();
+    this._retireElementaryMount();
+    rt._threatEar?.destroy();
+    rt._threatEar = null;
     this._teardownMine();
     if (rt.bandBed && typeof rt.bandBed.destroy === 'function') rt.bandBed.destroy();
     rt.bandBed = null;
@@ -4051,6 +4068,7 @@ export const audio = {
     // Decoded buffers + in-flight fetch/decode work must not survive the runtime — dispose()
     // drops the resident store and makes late decode completions no-op on the dead generation.
     if (rt._samples && typeof rt._samples.dispose === 'function') rt._samples.dispose();
+    rt._samples = null;
     if (rt.ctx && rt.ctx.state !== 'closed' && typeof rt.ctx.close === 'function') {
       try {
         const closing = rt.ctx.close();
@@ -4075,7 +4093,7 @@ export const audio = {
   /**
    * AUDIO-DEVICE-FOLLOW (board row 301). An output-device change must carry the mix to the new device
    * without a silent launch (an unlocked-never context stays locked until a gesture) and without doubled
-   * loops (the context is resumed, never rebuilt: the schedulers and frame loop that paused when the
+   * loops (the context is resumed, never rebuilt: the music schedulers that paused when the
    * context stopped are restarted by the one resume owner). When the context can retarget, the same
    * graph is pointed at the OS default output with setSinkId('') — a running context does not stay
    * on a headset that just left.
@@ -4134,32 +4152,24 @@ export const audio = {
   // ---- context lifecycle ----
   suspendForLifecycle(reason = 'lifecycle') {
     const rt = this.rt;
-    if (!rt) return;
+    if (!rt || rt._destroyed || rt._lifecycleSuspended) return;
     rt._lifecycleSuspended = true;
     rt._lifecycleReason = reason;
-    rt._lastWallTime = undefined;
-    this._stopFrameLoop();
+    this._clearDeferred();
     this._pauseMusicSchedulers();
     this._suspendRunningContext();
   },
 
   resumeFromLifecycle(reason = 'lifecycle') {
     const rt = this.rt;
-    if (!rt) return;
+    if (!rt || rt._destroyed) return;
     rt._lifecycleSuspended = false;
     rt._lifecycleReason = reason;
-    rt._lastWallTime = undefined;
     // A return to the foreground is a fresh attempt: it re-issues resume() past any resume still
     // parked from before the page hid (an iOS call or backgrounding leaves the context
     // 'interrupted'), but only for a context lifecycle itself suspended (_resumeAfterLifecycle).
-    if (rt._lifecycleSuspendPromise) {
-      const ctx = rt.ctx;
-      rt._lifecycleSuspendPromise.then(() => {
-        if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx) return;
-        if (!rt._lifecycleSuspended) this._resumeAudioContext(false, true);
-      });
-      return;
-    }
+    // An in-flight suspension owns the single wake-up on completion.
+    if (rt._lifecycleSuspendPromise) return;
     this._resumeAudioContext(false, true);
   },
 
@@ -4257,12 +4267,11 @@ export const audio = {
     if (!rt || !ctx || typeof ctx.addEventListener !== 'function') return;
     this._unbindContextState();
     const onStateChange = () => {
-      if (!this.rt || this.rt.ctx !== ctx) return;
+      if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx) return;
       if (ctx.state === 'running') {
         rt._contextEverRan = true;
         if (rt._lifecycleSuspended) {
           rt._resumeAfterLifecycle = true;
-          this._stopFrameLoop();
           this._pauseMusicSchedulers();
           this._suspendRunningContext();
           return;
@@ -4271,12 +4280,9 @@ export const audio = {
         // device acquisition has actually settled, especially on interrupted mobile contexts.
         if (rt._resumePromise) return;
         rt._resumeAfterLifecycle = false;
-        rt._lastWallTime = undefined;
         this._resumeMusicSchedulers();
-        this._startFrameLoop();
         return;
       }
-      this._stopFrameLoop();
       this._pauseMusicSchedulers();
     };
     rt._contextStateChangeHandler = onStateChange;
@@ -4303,17 +4309,11 @@ export const audio = {
     if (rt._lifecycleSuspendPromise) return;
     let result;
     try { result = ctx.suspend(); } catch (_) { return; }
-    const pending = Promise.resolve(result)
-      .catch(() => {})
-      .then(() => {
-        if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx) return;
-        if (!rt._lifecycleSuspended && rt._resumeAfterLifecycle) {
-          this._resumeAudioContext(false);
-        }
-      })
-      .finally(() => {
-        if (rt._lifecycleSuspendPromise === pending) rt._lifecycleSuspendPromise = null;
-      });
+    const pending = Promise.resolve(result).catch(() => {}).then(() => {
+      if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx || rt._lifecycleSuspendPromise !== pending) return;
+      rt._lifecycleSuspendPromise = null;
+      if (!rt._lifecycleSuspended && rt._resumeAfterLifecycle) this._resumeAudioContext(false, true);
+    });
     rt._lifecycleSuspendPromise = pending;
   },
 
@@ -4325,7 +4325,7 @@ export const audio = {
   // keep the game silent for the session. Not running: call resume() again (the spec makes repeat
   // calls harmless and the identity checks below ignore the superseded promise). Running with the
   // promise still pending: the transfer may be stale (a promise that never settled), so take it
-  // here; taking it early is idempotent and the promise's own transfer simply runs again.
+  // here and ignore the superseded completion.
   _resumeAudioContext(allowAutoplayResume, reissue = false) {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._destroyed || rt._lifecycleSuspended || ctx.state === 'closed') return null;
@@ -4340,9 +4340,7 @@ export const audio = {
     if (running) {
       rt._contextEverRan = true;
       rt._resumeAfterLifecycle = false;
-      rt._lastWallTime = undefined;
       this._resumeMusicSchedulers();
-      this._startFrameLoop();
       return null;
     }
     if (!mayResume) return null;
@@ -4360,7 +4358,7 @@ export const audio = {
     }
     const pending = Promise.resolve(result)
       .then(() => {
-        if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx) return;
+        if (this.rt !== rt || rt._destroyed || rt.ctx !== ctx || rt._resumePromise !== pending) return;
         if (rt._lifecycleSuspended) {
           this._suspendRunningContext();
           return;
@@ -4368,9 +4366,7 @@ export const audio = {
         if (ctx.state === 'running') {
           rt._contextEverRan = true;
           rt._resumeAfterLifecycle = false;
-          rt._lastWallTime = undefined;
           this._resumeMusicSchedulers();
-          this._startFrameLoop();
         }
       }, () => {
         // Preserve lifecycle-owned resume intent. A later gesture or context statechange can retry
@@ -4409,16 +4405,13 @@ export const audio = {
     }
   },
 
-  // Runs on every listed input. Once the context is running with its frame loop alive this is one
-  // state read: touch sticks fire up to four of these per tap and must not reset the wall clock or
-  // re-arm the music schedulers each time. Otherwise (first gesture, autoplay-locked, or
-  // suspended/interrupted by the platform after an iOS call) the gesture creates or resumes the
-  // context, and _ensureContext re-issues resume() past any earlier resume still parked.
+  // Touch sticks can emit four activations per tap. Only a parked transfer or
+  // an interrupted device needs another attempt once the context has started.
   _onUnlockGesture() {
     const rt = this.rt;
     if (!rt || rt._destroyed) return;
     const ctx = rt.ctx;
-    if (ctx && ctx.state === 'running' && rt._rafId) return;
+    if (ctx && ctx.state === 'running' && !rt._resumePromise && !rt._resumeAfterLifecycle) return;
     if (this._isMuted()) return;
     this._ensureContext();
   },
@@ -5722,6 +5715,11 @@ export const audio = {
 
   _playerPos() {
     const st = this.state;
+    const rt = this.rt;
+    if (rt?._listenerId != null && rt._listenerId === st?.playerId
+      && rt._listenerSector === st.world?.currentSectorId && rt._listenerEnter === st.world?.enterSerial) {
+      return rt._listenerPose;
+    }
     const entities = st && st.entities;
     const e = entities && typeof entities.get === 'function' && st.playerId != null
       ? entities.get(st.playerId)
@@ -8252,6 +8250,7 @@ export const audio = {
   _sessionBoundaryReset({ forceUndock = false } = {}) {
     const rt = this.rt;
     if (!rt) return;
+    rt._listenerId = null;
     this._resetPitCues();
     rt._pitPhase = null;
     rt._pitRank = 0;
@@ -8643,6 +8642,7 @@ export const audio = {
     const state = this.state;
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     if (!player || !player.pos) return null;
+    const listener = this._playerPos();
     const list = (state.entityIndex && state.entityIndex.stations) || state.entityList || [];
     let best = null;
     let bestD2 = Infinity;
@@ -8652,8 +8652,8 @@ export const audio = {
       // Gates spawn as station bodies (data.isGate, wormholes included) but are no berth: they
       // sing their own throat (_updateGateThroat) instead of a docking station's bed.
       if (e.data && (e.data.isGate === true || e.data.isWormhole === true)) continue;
-      const d2 = (e.pos.x - player.pos.x) * (e.pos.x - player.pos.x)
-        + (e.pos.z - player.pos.z) * (e.pos.z - player.pos.z);
+      const d2 = (e.pos.x - listener.x) * (e.pos.x - listener.x)
+        + (e.pos.z - listener.z) * (e.pos.z - listener.z);
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
     return best;
@@ -8683,7 +8683,8 @@ export const audio = {
       ? state.entities.get(state.playerId) : null;
     if (!player || player.alive === false || !player.pos) { stop(); return; }
     const gates = state.entityIndex && state.entityIndex.gates;
-    const plan = planGateThroat(gates, player.pos, rt.threat,
+    const listener = this._playerPos();
+    const plan = planGateThroat(gates, listener, rt.threat,
       rt._gateThroatPlan || (rt._gateThroatPlan = {}));
     if (!plan) { rt._hearingGate = null; stop(); return; }
     if (rt._hearingGate !== plan.gateId || rt._hearingKind !== plan.kind) {
@@ -8713,7 +8714,7 @@ export const audio = {
     voice._baseGain = plan.gain;
     this._setParam(voice.gain && voice.gain.gain, plan.gain * duck, t, 0.35);
     if (voice._panner && voice._panner.pan) {
-      this._setParam(voice._panner.pan, cameraFramePan(plan.x, player.pos.x), t, 0.25);
+      this._setParam(voice._panner.pan, cameraFramePan(plan.x, listener.x), t, 0.25);
     }
     this._detuneGateThroat(voice, plan.spinCents, t);
   },
@@ -8756,7 +8757,7 @@ export const audio = {
     const memory = rt._wreckCooling || (rt._wreckCooling = createWreckCoolingMemory());
     const rows = rt._wreckCoolingRows || (rt._wreckCoolingRows = []);
     const wrecks = (state.entityIndex && state.entityIndex.wrecks) || state.entityList || null;
-    const count = planWreckCooling(wrecks, player.pos, Number(state.simTime) || 0, memory, rows);
+    const count = planWreckCooling(wrecks, this._playerPos(), Number(state.simTime) || 0, memory, rows);
     for (let i = 0; i < count; i++) {
       const row = rows[i];
       // The first voice a hulk speaks carries its authored caption (bearing included); the rest
@@ -9265,11 +9266,11 @@ export const audio = {
     // which would cull and attenuate a far hail the receiver still hears clearly). The distance
     // rides the channel itself instead: a far hail is narrower, hissier, more driven (barkVoice's
     // three bands), so the ear can hear how far away the speaker is without the words fading.
-    const speakerDistanceWu = speakerPos && player && player.pos
-      ? Math.hypot(speakerPos.x - player.pos.x, speakerPos.z - player.pos.z) : null;
+    const listener = player?.pos && this._playerPos();
+    const speakerDistanceWu = speakerPos && listener
+      ? Math.hypot(speakerPos.x - listener.x, speakerPos.z - listener.z) : null;
     const voiced = withRadioBand(resolved, speakerDistanceWu);
-    const pan = speakerPos && player && player.pos
-      ? cameraFramePan(speakerPos.x, player.pos.x) : 0;
+    const pan = speakerPos && listener ? cameraFramePan(speakerPos.x, listener.x) : 0;
     // Cold cue: the register sample is only ~1 s, so playing it now would burst a second of
     // voice and then hold silence for the rest of the line while the tail and the next radio
     // slot still schedule on the full duration. Wait (bounded) for the worker's rendered
@@ -10814,35 +10815,6 @@ export const audio = {
     o.onended = () => { try { o.disconnect(); g.disconnect(); } catch (_) {} };
   },
 
-  // ---- per-frame driver (self-owned rAF; registry does not call audio.update) ----
-  _startFrameLoop() {
-    const rt = this.rt;
-    if (!rt || rt._rafId || rt._lifecycleSuspended || !rt.ctx
-      || rt.ctx.state !== 'running' || typeof requestAnimationFrame === 'undefined') return;
-    const tick = () => {
-      rt._rafId = 0;
-      if (rt._lifecycleSuspended || !rt.ctx || rt.ctx.state !== 'running') return;
-      // The ~25-call body rides a bounded background post instead of running
-      // inside the rAF task — the last unbudgeted per-frame work in the
-      // presented frame. _frame() re-guards suspended/context state itself.
-      postTaskAtBackgroundPriorityBounded(() => { this._frame(); });
-      if (!rt._lifecycleSuspended && rt.ctx && rt.ctx.state === 'running') {
-        rt._rafId = requestAnimationFrame(tick);
-      }
-    };
-    rt._rafId = requestAnimationFrame(tick);
-  },
-
-  _stopFrameLoop() {
-    const rt = this.rt;
-    if (!rt || !rt._rafId) return;
-    const frameId = rt._rafId;
-    rt._rafId = 0;
-    if (typeof cancelAnimationFrame !== 'undefined') {
-      try { cancelAnimationFrame(frameId); } catch (_) {}
-    }
-  },
-
   // Bark voice plumbing: captions release at the voice-body start (they were queued while the
   // mic was still open), and arbiter-bound receipts that never surfaced are dropped — a bark
   // the floor refused is never heard. `now` is the audio clock; `nowWall` is wall seconds.
@@ -10914,7 +10886,7 @@ export const audio = {
     }
   },
 
-  _frame() {
+  _frame(dt = 1 / 60, nowWall = this._wallClockMs() / 1000) {
     const rt = this.rt, ctx = rt && rt.ctx;
     if (!ctx || rt._lifecycleSuspended || ctx.state !== 'running') return;
     if (!rt._paused && rt._screenNotes?.size) {
@@ -10928,11 +10900,7 @@ export const audio = {
     // DEMO-ADV-2: a payoff held by the opening's throw lesson replays here the frame it lands.
     this._drainOpeningPayoffs();
     this._stepCombatJuiceCues();
-    const nowWall = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const now = ctx.currentTime;
-
-    const dt = rt._lastWallTime !== undefined ? (nowWall - rt._lastWallTime) : 0.016;
-    rt._lastWallTime = nowWall;
 
     if (rt._pendingClear && now >= rt._bossClearAt && rt._pitPhase !== 'boss') {
       const cue = rt._pendingClear;

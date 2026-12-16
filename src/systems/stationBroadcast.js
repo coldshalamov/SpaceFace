@@ -217,6 +217,7 @@ export const stationBroadcast = {
   name: 'stationBroadcast',
 
   init(ctx) {
+    if (this._bus) this.destroy();
     this._ctx = ctx;
     this._clinicGeneration = (this._clinicGeneration || 0) + 1;
     this._bus = ctx && ctx.bus;
@@ -257,14 +258,11 @@ export const stationBroadcast = {
       }
     };
     if (this._bus && this._bus.on) this._bus.on('combat:damage', this._onDamage);
-    // One clock on every lane: the existing economy:tick (economy market sweep, ~5 s sim time)
-    // drives _tick(); there is no wall-clock timer. Ordinary headless runs that never emit
-    // economy:tick stay silent.
-    this._onEconomyTick = null;
-    if (ctx && ctx.bus && typeof ctx.bus.on === 'function') {
-      this._onEconomyTick = () => this._tick();
-      this._bus.on('economy:tick', this._onEconomyTick);
-    }
+    // The worker owns eligibility and line choice. Use the sweep's phase for
+    // both the voice and its dish beat, even when a reply covers several ticks.
+    // The host consumes the pair with that reply, never on a page timer.
+    this._onEconomyTick = receipt => this._tick(receipt?.t);
+    this._bus?.on?.('economy:tick', this._onEconomyTick);
     this._onClinicRestore = () => { this._clinicGeneration++; };
     this._bus?.on?.('save:restoring', this._onClinicRestore);
     this._bus?.on?.('game:newGame', this._onClinicRestore);
@@ -300,13 +298,13 @@ export const stationBroadcast = {
   // One evaluation pass. All gates re-checked every fire; every early return is a strict no-op
   // (no state writes, no voice, no events). Exposed for the headless acceptance check, which
   // drives it directly — in play the shared economy:tick cadence calls it on every lane.
-  _tick() {
+  _tick(phase) {
     const state = this._state;
     if (!state || this._restoring || state.mode !== 'flight') return;
     // One-voice: yield the channel entirely while the first-hour tutorial is active.
     // Cosmetic only — no sim writes; speech resumes after tutorial completion.
     if (isOnboardingActive(state)) return;
-    const now = state.simTime || 0;
+    const now = Number.isFinite(phase) ? phase : state.simTime || 0;
 
     if ((now - this._lastCombatAt) < COMBAT_SILENCE_S) return;   // in/just-after combat → silent
     if (this._voiceFloorBusy()) return;                          // anything speaking/queued → yield
@@ -434,6 +432,7 @@ export const stationBroadcast = {
     this._bus?.off?.('save:loaded', this._onLoaded);
     this._bus?.off?.('save:error', this._onRestoreError);
     this._bus?.off?.('game:newGame', this._onLoaded);
+    this._bus = null;
     this._restoring = true;
   },
 };
