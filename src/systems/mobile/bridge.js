@@ -1,6 +1,7 @@
 import { MobileGestures, canFly, shouldEnable, screenDirection, shipOnScreen, steerToward } from './model.js';
 import { mountMobileView } from './view.js';
-import { ALL_POWERS } from './catalog.js';
+import { TOUCH_ACTIONS } from './catalog.js';
+import { createTouchReducer, resolveDeckActions } from './laneTouchReducer.js';
 import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
@@ -40,7 +41,6 @@ function mobileVibrateSupported(navigatorRef) {
 }
 
 const NEUTRAL = () => ({ flight: { active:false, magnitude:0, boost:false, brake:false }, actions:{}, aim:null });
-const VIRTUAL_ACTIONS = new Set(['tether','reelIn','reelOut','brake', ...ALL_POWERS.filter(p => p.kind !== 'ui').map(p => p.id)]);
 
 /**
  * Adapts mobile intent to the existing input instance. No fake KeyboardEvents, physics writes,
@@ -52,9 +52,9 @@ export function enhanceMobileTouch(touch, ctx = {}, {
 } = {}) {
   const state = ctx.state;
   const model = new MobileGestures();
-  const deviceTick = touch.tick.bind(touch), clearDevice = touch._clearTouchState.bind(touch);
-  let view = null, host = null, detach = null, frame = NEUTRAL(), unsubDock = null, unsubGuide = null;
-  let lastContext = '', lastTick = -1, allowedLastTick = false, previousHolds = {};
+  const reducer = createTouchReducer(touch, state);
+  let view = null, unsubDock = null, unsubGuide = null;
+  let lastContext = '', lastTick = -1, allowedLastTick = false;
   let previousLinePoint = null, linePointer = null;
   let observedTouch = false, stopDiscovery = null;
   const cfg = () => state?.settings?.controls?.touch || {};
@@ -108,51 +108,16 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     ctx.bus?.emit?.('settings:changed', { section:'controls' });
   };
   // Test/debug inspectable device state, not part of the serialized simulation.
-  touch.mobile = { model, vibratePulse, get frame() { return frame; } };
+  touch.mobile = { model, vibratePulse, frame: NEUTRAL() };
 
-  function attach(nextHost) {
-    if (!nextHost || nextHost === host) return;
-    detach?.(); host = nextHost;
-    const originalHeld = host._held, originalExcept = host._heldExcept;
-    if (typeof originalHeld !== 'function') return;
-    const virtual = action => touch.active && VIRTUAL_ACTIONS.has(action) && frame.actions[action] === true;
-    const held = function(live, action) { return originalHeld.call(this, live, action) || virtual(action); };
-    const except = function(live, action, code) { return originalExcept.call(this, live, action, code) || virtual(action); };
-    host._held = held;
-    if (typeof originalExcept === 'function') host._heldExcept = except;
-    const attached = host;
-    detach = () => {
-      if (attached._held === held) attached._held = originalHeld;
-      if (attached._heldExcept === except) attached._heldExcept = originalExcept;
-      detach = null;
-    };
+  function neutralize(role) {
+    // Individual cancellations travel once with the model's next sample.
+    if (role) return;
+    reducer.clear(NEUTRAL());
   }
-  function neutralize(role = null) {
-    // A lost contact is NOT a short tether tap. Reset the authoritative grammar silently.
-    if (!role || role === 'tether') {
-      const grammar = host?._masslineGrammar;
-      const actions = host?.state?.input?.actions || state?.input?.actions;
-      // The grammar reuses a command object: preserve the last committed input snapshot.
-      if (grammar?.snapshot && actions?.massline === grammar.command) actions.massline = grammar.snapshot();
-      grammar?.reset?.(true);
-    }
-    if (!role) {
-      frame = NEUTRAL();
-      clearDevice();
-      if (host?._holdToggleLatches) {
-        for (const verb of ['boost','brake','massline','reelIn','reelOut','gyreSnare']) host._holdToggleLatches[verb] = false;
-      }
-    } else if (role === 'fire' || role === 'mine') {
-      frame.actions[role] = false; touch._btnHeld[role] = false;
-      if (touch.actions[role]) touch.actions[role].held = false;
-    } else if (role === 'reverse') {
-      frame.actions.reverse = false; touch.axes.leftY = 0;
-    } else if (role === 'stick') {
-      touch.axes.leftX = 0; touch.axes.leftY = 0; touch._btnHeld.boost = false;
-    }
-  }
-  function activate(power) {
-    if (!touch.active || !canFly(state, doc)) return;
+  function activate({ id }) {
+    const power = TOUCH_ACTIONS[id];
+    if (!power || !touch.active || !canFly(state, doc)) return;
     if (power.kind === 'ui') {
       model.reset(); neutralize();
       ctx.bus?.emit?.('touch:uiAction', { action:power.id });
@@ -170,7 +135,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     const { targetId, attachmentId } = state.player.tether;
     const command = { type: 'touchThrow', targetId, attachmentId, ...direction };
     if (ctx.sendTouchThrow) ctx.sendTouchThrow(command);
-    else if (host?.ingestLaneDomEvent) host.ingestLaneDomEvent(command);
+    else if (reducer.host?.ingestLaneDomEvent) reducer.host.ingestLaneDomEvent(command);
     else return false;
     return true;
   }
@@ -218,7 +183,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     const changed = this.active !== (enable && !!view);
     this.active = enable && !!view;
     if (!this.active) {
-      model.reset(); neutralize(); detach?.(); host = null;
+      model.reset(); reducer.disable();
       allowedLastTick = false; lastContext = ''; lastTick = -1;
       if (mobileVibrateSupported(win?.navigator)) {
         try { win.navigator.vibrate(0); } catch (_) { /* vibration is best-effort */ }
@@ -260,23 +225,17 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     this.autoDetect();
   };
   touch.tick = function(dt, live = state, inputHost = null) {
-    if (!this.active) { deviceTick(dt, live, inputHost); return; }
-    attach(inputHost);
+    if (!this.active) { reducer.tick(live, inputHost); return; }
     const chase = resolveSteeringView(live) === 'racing';
     const context = `${live.mode}:${live.playerId}:${chase}`;
     const allowed = canFly(live, doc);
     const tick = Number.isFinite(live.tick) ? live.tick : lastTick;
-    if (!allowed || (lastContext && context !== lastContext) || tick < lastTick) {
-      model.reset(); neutralize();
+    // A new flight session requires fresh contacts, never inherited holds.
+    if ((!allowed && allowedLastTick) || (lastContext && context !== lastContext) || tick < lastTick) {
+      this._clearTouchState();
     }
-    lastContext = context; lastTick = tick;
-    // Entering a different flight session requires fresh contacts, never inherited holds.
-    if (!allowed && allowedLastTick) view?.cancelAll();
-    allowedLastTick = allowed;
-    frame = allowed ? model.sample(dt) : NEUTRAL();
-    frame.actions.brake = !!frame.flight.brake;
-    if (allowed) for (const [action, held] of Object.entries(model.toggle)) frame.actions[action] = !!held;
-    if (frame.cancelledRoles?.has('tether')) neutralize('tether');
+    lastContext = context; lastTick = tick; allowedLastTick = allowed;
+    const frame = allowed ? model.sample(dt) : NEUTRAL();
     const p = live.entities?.get?.(live.playerId);
     const width = win?.innerWidth || 1280, height = win?.innerHeight || 800;
     const linePoint = allowed ? model.linePoint : null;
@@ -299,41 +258,28 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     // thumb's hold-still brake gives way to the deliberate press.
     if (frame.actions.reverse) {
       drive.thrust = -1; drive.brake = false;
-      frame.flight.brake = frame.actions.brake = false;
+      frame.flight.brake = false;
     }
     if (chase) {
-      frame.flight.brake = frame.actions.brake = drive.brake;
+      frame.flight.brake = drive.brake;
       frame.flight.boost = frame.flight.boost && !drive.brake && drive.thrust > 0.1;
     }
-    // The main-lane surface ships action snapshots, so boost must cross the same boundary as fire/brake.
-    frame.actions.boost = !!frame.flight.boost;
-    this.axes.leftX = drive.turn; this.axes.leftY = -drive.thrust;
-    this.axes.rightX = 0; this.axes.rightY = 0;
+    const needsAim = resolveDeckActions(frame, allowed ? model.toggle : null);
     // Gun drag is deliberate independent aim; otherwise weapons/tether follow stick or heading.
     let aim = frame.aim ? screenDirection(frame.aim.x, frame.aim.y, ctx.helpers, p, width, height) : direction;
-    if (!aim && (frame.actions.fire || frame.actions.mine || frame.actions.tether
-      || Object.keys(frame.actions).some(a => VIRTUAL_ACTIONS.has(a) && frame.actions[a]))) {
+    if (!aim && needsAim) {
       aim = { x:Math.cos(p?.rot || 0), z:Math.sin(p?.rot || 0) };
     }
-    if (aim) { this.axes.rightX = aim.x; this.axes.rightY = -aim.z; }
+    frame.axes = { leftX: drive.turn, leftY: -drive.thrust, rightX: aim?.x || 0, rightY: aim ? -aim.z : 0 };
     // What only the view needs to draw: the hull's place and nose on screen, while a thumb is flying or aiming.
     const ship = (frame.flight.active || frame.aim) ? shipOnScreen(ctx.helpers, p) : null;
     frame.shipScreen = ship; frame.heading = ship ? ship.headingDeg : null;
-    // Gesture holds never inherit desktop accessibility latches after the thumb lifts.
-    const holds = { boost:frame.flight.boost, brake:frame.actions.brake, massline:frame.actions.tether,
-      reelIn:frame.actions.reelIn, reelOut:frame.actions.reelOut,
-      gyreSnare:frame.actions.gyreSnare };
-    for (const key of Object.keys(holds)) {
-      if (previousHolds[key] && !holds[key] && host?._holdToggleLatches) host._holdToggleLatches[key] = false;
-    }
-    previousHolds = holds;
-    this._btnHeld.fire = !!frame.actions.fire;
-    this._btnHeld.mine = !!frame.actions.mine;
-    this._btnHeld.boost = !!frame.flight.boost;
-    if (model.activity) { this._activityPending = true; model.activity = false; }
-    deviceTick(dt, live, inputHost);
+    frame.activityPending = model.activity;
+    model.activity = false;
+    reducer.applyFrame(frame, inputHost);
     // Rendering is event/tick driven, with numerics throttled by view. No second animation loop.
     view?.render(frame);
+    reducer.tick(live, inputHost);
   };
   touch.destroy = function() { this.setEnabled(false); while (vibrationUnsubs.length) vibrationUnsubs.pop()(); };
   return touch;

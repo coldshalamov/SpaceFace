@@ -8,6 +8,10 @@ import { mountMobileView } from '../src/systems/mobile/view.js';
 import { POWER_PAGES } from '../src/systems/mobile/catalog.js';
 import { enhanceMobileTouch } from '../src/systems/mobile/bridge.js';
 import { createReadModel, applySpawnInfos, applyEntityVitals } from '../src/sim/runtime/simReadModel.js';
+import { installSimCommandSink } from '../src/core/simLaneCommands.js';
+import { createLaneTouchSurface } from '../src/systems/mobile/laneTouchSurface.js';
+import { createTouch } from '../src/systems/touch.js';
+import { handsFlight } from './helpers/handsFlight.mjs';
 
 const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
 const VOID = new Set(['input', 'br', 'img', 'meta', 'link', 'hr']);
@@ -185,6 +189,114 @@ function pinWheel(w, bank = 0) {
   w.finger.up(9, 366, 470, edge);
 }
 const wheelOpen = w => w.q('.mf-wheel').hidden === false;
+
+for (const lane of ['local', 'worker']) {
+  test(`${lane} phone deck keeps one press, independent aim and boost after a remap, then cancels cleanly`, t => {
+    const { win, doc, frames, canvas } = makeWorld({ width: 844, height: 390 });
+    const { state, host, line, bus, step } = handsFlight(t, lane === 'local'
+      ? { createTouch, mobileSeams: { win, doc }, helpers: {} } : {});
+    line.active = false;
+    state.settings.controls.touch = { enabled: true };
+    state.settings.controls.bindings = { boost: ['KeyU'], fire: ['KeyI'], tether: ['KeyO'], shove: ['KeyP'] };
+    state.settings.accessibility.holdToToggle = { boost: true, reelIn: true };
+    const requests = [];
+    bus.on('touch:uiAction', ({ action }) => {
+      requests.push(action);
+      if (action === 'pause') state.ui.screenStack = ['pause'];
+    });
+    globalThis.window = win;
+    globalThis.document = doc;
+    let surface, removeSink;
+    const key = selector => doc.body.querySelector(selector);
+    let ms = 0;
+    const finger = (type, pointerId, clientX, clientY, target = canvas) =>
+      win.dispatch(makeEvent('pointer' + type, {
+        pointerId, pointerType: 'touch', clientX, clientY, target, timeStamp: (ms += 16),
+      }));
+    const sample = () => frames.splice(0).forEach(fn => fn());
+    const tick = () => { sample(); return step(); };
+    try {
+      if (lane === 'worker') {
+        removeSink = installSimCommandSink(({ d }) => { if (d) host.ingestLaneDomEvent(structuredClone(d)); });
+        surface = createLaneTouchSurface({ state, bus, helpers: {} });
+      } else host.touch.autoDetect();
+      tick();
+      finger('down', 1, 80, 250);
+      finger('move', 1, 140, 250);
+      key('.mf-boost').click();
+      finger('down', 2, 715, 280, key('.mf-gun'));
+      finger('move', 2, 715, 190);
+      key('[data-power="shove"]').click();
+      assert.equal(tick().deployRepulsor, true);
+      assert.equal(host.touch.actions.shove.pressed, true);
+      assert.equal(host.touch.lastActiveTick, state.tick);
+      assert.equal(state.input.fire, true);
+      assert.equal(state.input.boost, true);
+      assert.ok(state.input.moveZ > 0, 'the left thumb still flies forward');
+      assert.ok(state.input.aimIntentActive && state.input.aimWorld.z > 0, 'the gun drag aims off the nose');
+      assert.equal(step().deployRepulsor, false, 'a second simulation tick cannot replay the tap');
+      assert.equal(host.touch.actions.shove.pressed, false, 'the device edge is spent even without another frame');
+      finger('cancel', 2, 715, 190);
+      assert.equal(tick().deployRepulsor, false);
+      assert.equal(state.input.fire, false);
+      assert.equal(state.input.boost, true, 'losing the gun does not cancel the other thumb');
+
+      finger('down', 3, 620, 300, key('.mf-tether'));
+      assert.equal(tick().tetherFire, true);
+      finger('move', 3, 620, 245);
+      const drag = tick();
+      assert.equal(drag.tetherFire, false, 'dragging does not latch again');
+      assert.equal(drag.reelDelta, -1);
+      finger('cancel', 3, 620, 245);
+      const cancelled = tick();
+      assert.equal(cancelled.tetherCut || cancelled.tetherFire, false);
+      assert.equal(cancelled.reelDelta, 0, 'cancellation releases the reel latch');
+
+      finger('down', 5, 620, 300, key('.mf-tether'));
+      finger('move', 5, 620, 245);
+      assert.equal(tick().reelDelta, -1);
+      finger('down', 6, 235, 250);
+      finger('move', 6, 275, 250);
+      assert.equal(tick().reelDelta, 0, 'a pinch taking over cancels even a displaced Rope contact');
+      finger('up', 6, 275, 250);
+      assert.equal(tick().reelDelta, 0, 'ending the pinch cannot revive the cancelled drag');
+      finger('up', 5, 620, 245);
+
+      finger('down', 4, 715, 280, key('.mf-gun'));
+      key('[data-power="shove"]').click();
+      // A held gun and a complete power tap can both be queued in slow time.
+      if (surface) { sample(); sample(); }
+      key('.mf-pause').click();
+      sample(); // The menu can open and close without a simulation tick in between.
+      assert.deepEqual(requests, ['pause']);
+      state.ui.screenStack = [];
+      assert.equal(tick().deployRepulsor, false, 'a queued tap cannot escape pause');
+      assert.equal(state.input.fire, false, 'a queued gun press cannot escape pause');
+      assert.equal(state.input.boost, false);
+      assert.equal(Math.abs(state.input.moveZ), 0);
+      finger('up', 4, 715, 280);
+      finger('up', 1, 140, 250);
+      tick();
+      assert.equal(state.input.fire || state.input.boost, false, 'old releases stay silent');
+      finger('down', 7, 715, 280, key('.mf-gun'));
+      tick();
+      assert.equal(state.input.fire, true, 'the first fresh press after pause works');
+      finger('up', 7, 715, 280);
+      tick();
+      assert.equal(state.input.fire, false);
+      assert.equal(host.touch.actions.fire.released, true);
+      step();
+      assert.equal(host.touch.actions.fire.released, false, 'one release lasts only one simulation step');
+      assert.deepEqual(Object.keys(host._keys), [], 'no keyboard binding was injected');
+    } finally {
+      surface?.dispose();
+      removeSink?.();
+      if (!surface) host.touch.destroy();
+      delete globalThis.document;
+      delete globalThis.window;
+    }
+  });
+}
 
 test('the nearby Swarm Select key arms only a presented floor quote', () => {
   const w = mount();
@@ -562,36 +674,23 @@ test('Fullscreen that is refused or throws says so; fullscreen that works stays 
   }
 });
 
-test('the gyre verb latches on the touch deck and reaches acts.gyreSnare', () => {
+test('the gyre verb latches on the touch deck and reaches acts.gyreSnare', t => {
   // The catalog row is the verb's ONLY door onto the deck — kind 'toggle' so a
   // tap holds the latch until a second tap bowls (the desktop contract).
   const power = POWER_PAGES.flatMap(p => p.powers).find(p => p.id === 'gyreSnare');
   assert.ok(power, 'gyreSnare is in POWER_PAGES — a missing row is a dead verb');
   assert.equal(power.kind, 'toggle', 'tap lashes, tap again bowls');
 
-  // model.toggle → frame.actions → VIRTUAL_ACTIONS → host._held → acts.gyreSnare.
-  const state = { mode: 'flight', playerId: 'p1', tick: 1, player: { alive: true },
-    entities: new Map(), input: {}, ui: {}, settings: {} };
-  const touch = {
-    active: true,
-    axes: { leftX: 0, leftY: 0, rightX: 0, rightY: 0 },
-    actions: { fire: { held: false }, tether: { held: false } },
-    _btnHeld: {}, _activityPending: false,
-    tick() {}, _clearTouchState() {},
-  };
-  const host = {
-    _held() { return false; },
-    _heldExcept() { return false; },
-    _holdToggleLatches: {},
-  };
-  enhanceMobileTouch(touch, { state, bus: null, helpers: null });
-  touch.mobile.activate(power);            // tap → the latch engages
-  touch.tick(1 / 60, state, host);
-  assert.equal(touch.mobile.frame.actions.gyreSnare, true, 'the toggle reaches frame.actions');
-  assert.equal(host._held(state, 'gyreSnare'), true, 'the virtual hold reaches acts.gyreSnare');
-  touch.mobile.activate(power);            // second tap → the bowl edge
-  touch.tick(1 / 60, { ...state, tick: 2 }, host);
-  assert.equal(host._held(state, 'gyreSnare'), false, 'the second tap releases the latch');
+  const { state, host, step } = handsFlight(t, { createTouch, mobileSeams: {
+    doc: { body: {} }, win: {}, mountView: () => ({ root: {}, render() {}, destroy() {} }),
+  } });
+  state.settings.accessibility.holdToToggle = { gyreSnare: true };
+  host.touch.setEnabled(true);
+  host.touch.mobile.activate(power);
+  assert.equal(step().gyreSnare, true);
+  assert.equal(step().gyreSnare, true, 'the first tap holds across ticks');
+  host.touch.mobile.activate(power);
+  assert.equal(step().gyreSnare, false, 'the second tap releases both the deck and accessibility latch');
 });
 
 test('a failed mobile stylesheet disables only its still-current mount without changing preference', async () => {

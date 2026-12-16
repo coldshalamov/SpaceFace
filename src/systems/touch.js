@@ -1,6 +1,5 @@
-// Touch input: the one touch system. createTouch builds a slim touch device (activity stamps, the
-// trackpad verbs, the action and axis slots input.js merges) and hands it to the phone deck
-// (mobile/bridge.js), which owns the on-screen controls, enable/auto-detect and the overlay config.
+// The phone deck samples gestures for the same reducer the worker uses. Only the
+// local device needs trackpad events, the on-screen controls and overlay config.
 // The Steam Deck helpers, the trackpad mapping and the overlay-config vocabulary that Settings and
 // the save sanitizer read live here too.
 import { perfNow } from '../core/perfRuntime.js';
@@ -341,47 +340,6 @@ export function readTouchOverlayConfig(settings) {
   };
 }
 
-function createTouchDevice(ctx) {
-  const state = ctx?.state;
-  return {
-    active: false, lastActiveTick: -1, lastActiveSeq: -1, lastActiveMs: 0,
-    _activityPending: false, axes: { leftX: 0, leftY: 0, rightX: 0, rightY: 0 },
-    actions: Object.fromEntries(['fire', 'mine', 'boost', 'localmap', 'missionLog', 'starmap', 'dock', 'pause']
-      .map(action => [action, { held: false, pressed: false, released: false, value: 0 }])),
-    _overlay: null, _btnHeld: {}, _btnPulse: {}, _enabledByAuto: false,
-    trackpad: emptyTrackpadState(), _trackpadInjected: [],
-    isConnected() { return this.active; },
-    _clearTouchState() {
-      Object.assign(this.axes, { leftX: 0, leftY: 0, rightX: 0, rightY: 0 });
-      this._btnHeld = {}; this._btnPulse = {}; this._activityPending = false;
-      for (const action in this.actions) this.actions[action] = { held: false, pressed: false, released: false, value: 0 };
-    },
-    ingestTrackpadWheel(ev, live) { return ingestTrackpadWheel(this, ev, live || state); },
-    ingestTrackpadPointer(ev, live) { return ingestTrackpadPointer(this, ev, live || state); },
-    tick(_dt, tickState = null, host = null) {
-      const live = tickState || state;
-      applyTrackpadToInputHost(this, host, live);
-      if (this._activityPending) {
-        if (host && typeof host._bumpActivityStamp === 'function') {
-          const stamp = host._bumpActivityStamp(live);
-          this.lastActiveTick = stamp.tick; this.lastActiveSeq = stamp.seq;
-        } else {
-          this.lastActiveTick = Number.isFinite(live?.tick) ? live.tick | 0 : 0;
-          this.lastActiveSeq = (this.lastActiveSeq | 0) + 1;
-        }
-        this._activityPending = false;
-      }
-      if (!this.active) return;
-      for (const act of ['fire', 'mine', 'boost']) {
-        const held = !!this._btnHeld[act], pulse = !!this._btnPulse[act];
-        const prev = !!this.actions[act]?.held;
-        this.actions[act] = { held, pressed: pulse || (held && !prev), released: !held && prev, value: held ? 1 : 0 };
-        this._btnPulse[act] = false;
-      }
-    },
-  };
-}
-
 export function createTouch(ctx) {
   // Seams: win, doc and mountView are the phone deck's injection points for the browser host and
   // focused tests. `lane: 'worker'` is the worker-realm twin: no DOM, resolved frames arrive as
@@ -396,9 +354,18 @@ export function createTouch(ctx) {
     if (ctx.sendTouchThrow) ctx.sendTouchThrow(command);
     else host?.ingestLaneDomEvent?.(command);
   });
-  touch = enhanceMobileTouch(createTouchDevice(ctx), ctx, seams);
-  const tick = touch.tick.bind(touch), destroy = touch.destroy?.bind(touch) || (() => touch.setEnabled(false));
-  touch.tick = (dt, state, inputHost) => { host = inputHost || host; return tick(dt, state, inputHost); };
+  touch = enhanceMobileTouch({
+    _overlay: null, _enabledByAuto: false, lastActiveMs: 0,
+    trackpad: emptyTrackpadState(), _trackpadInjected: [],
+    ingestTrackpadWheel(ev, live) { return ingestTrackpadWheel(this, ev, live || ctx?.state); },
+    ingestTrackpadPointer(ev, live) { return ingestTrackpadPointer(this, ev, live || ctx?.state); },
+  }, ctx, seams);
+  const tick = touch.tick.bind(touch), destroy = touch.destroy.bind(touch);
+  touch.tick = (dt, state = ctx?.state, inputHost) => {
+    host = inputHost || host;
+    applyTrackpadToInputHost(touch, inputHost, state);
+    return tick(dt, state, inputHost);
+  };
   touch.destroy = () => {
     unbindWorld();
     return destroy();

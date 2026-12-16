@@ -1,8 +1,12 @@
 // Input action IDs, not key codes. Rebinding the desktop cannot break the phone.
 // The five powers' words are the arsenal's own sentences (src/data/arsenalWords.js), never retyped here.
 import { staticVerbSentence } from '../../data/arsenalWords.js';
-const power = (id, label, symbol, description, kind = 'pulse') => Object.freeze({ id, label, symbol, description, kind });
-export const POWER_PAGES = Object.freeze([
+const action = (id, options) => Object.freeze({ id, ...options });
+const power = (id, label, symbol, description, kind = 'pulse') => action(id, {
+  label, symbol, description, kind, viaHeld: kind !== 'ui', aim: kind !== 'ui',
+  latch: kind === 'toggle' ? id : null,
+});
+const pages = [
   // The five powers (owner 2026-10-22, src/systems/powerVerbs.js): one page, one job each.
   { name: 'Powers', powers: [
     power('pull', 'PULL', 'well', staticVerbSentence('pull')),
@@ -37,8 +41,24 @@ export const POWER_PAGES = Object.freeze([
     power('help', 'TOUCH GUIDE', 'help', 'Pause and read the touch controls.', 'ui'),
     power('fullscreen', 'FULLSCREEN', 'full', 'Request fullscreen when supported. Optional.', 'ui'),
   ] },
-]);
-export const ALL_POWERS = POWER_PAGES.flatMap(p => p.powers);
+];
+export const POWER_PAGES = Object.freeze(pages.map(({ name, powers }) =>
+  Object.freeze({ name, powers: Object.freeze(powers) })));
+export const ALL_POWERS = Object.freeze(POWER_PAGES.flatMap(p => p.powers));
+
+// The deck and both input hosts read these same definitions. Fire, mine and boost
+// already have dedicated merge channels. Only viaHeld actions join the key queries.
+export const TOUCH_ACTIONS = Object.freeze(Object.fromEntries([
+  action('fire', { aim: true }),
+  action('mine', { aim: true }),
+  action('boost', { latch: 'boost' }),
+  action('brake', { viaHeld: true, aim: true, latch: 'brake' }),
+  action('reverse'),
+  action('tether', { viaHeld: true, aim: true, latch: 'massline' }),
+  action('reelIn', { viaHeld: true, aim: true, latch: 'reelIn', role: 'tether' }),
+  action('reelOut', { viaHeld: true, aim: true, latch: 'reelOut', role: 'tether' }),
+  ...ALL_POWERS,
+].map(definition => [definition.id, definition])));
 const paths = {
   gun: 'M5 9h13l3 3-3 3h-5l-2 6H7l1-7H5z M18 9V5 M21 8V5',
   pick: 'M4 20L15.5 8.5 M8 5a11 11 0 0 1 11 11',

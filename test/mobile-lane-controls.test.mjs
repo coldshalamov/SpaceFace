@@ -1,20 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { POWER_PAGES, TOUCH_ACTIONS } from '../src/systems/mobile/catalog.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
+
+test('the phone pages share the reducer’s immutable action definitions', () => {
+  assert.ok(Object.isFrozen(TOUCH_ACTIONS));
+  for (const action of Object.values(TOUCH_ACTIONS)) assert.ok(Object.isFrozen(action), action.id);
+  for (const { powers } of POWER_PAGES) {
+    for (const power of powers) assert.equal(TOUCH_ACTIONS[power.id], power);
+  }
+});
 
 test('worker touch snapshots release omitted brake, fire and power actions', () => {
   const touch = createLaneTouchReducer();
   const host = { _held:()=>false, _heldExcept:()=>false, _holdToggleLatches:{} };
-  touch.applyLaneFrame({ active:true, axes:{leftY:0}, actions:{brake:true,fire:true,dropBomb:true} }, host);
+  touch.applyLaneFrame({ active:true, axes:{leftY:0}, actions:{brake:true,fire:true,bomb:true} }, host);
   assert.equal(touch.actions.brake.held, true);
+  assert.equal(host._held({}, 'bomb'), true);
+  assert.equal(host._heldExcept({}, 'bomb', 'Digit4'), true, 'excluding a key leaves the touch hold intact');
+  assert.equal(host._held({}, 'fire'), false, 'fire already has a dedicated input channel');
   touch.applyLaneFrame({ active:true, axes:{leftY:-.63}, actions:{} }, host);
-  for (const id of ['brake','fire','dropBomb']) {
+  for (const id of ['brake','fire','bomb']) {
     assert.equal(touch.actions[id].held, false, `${id} is released when absent from the next complete snapshot`);
     assert.equal(touch.actions[id].released, true);
   }
   assert.equal(touch.axes.leftY, -.63, 'releasing the brake leaves the flight thumb live');
   assert.equal(host._held({},'brake'),false);
+  assert.equal(host._heldExcept({}, 'bomb', 'Digit4'), false);
   touch.applyLaneFrame({ active:true, axes:{leftY:-.63}, actions:{fire:true} }, host);
   assert.equal(touch.actions.fire.pressed,true,'a fresh tap creates a new edge');
 });
