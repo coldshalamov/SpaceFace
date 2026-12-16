@@ -3,7 +3,12 @@
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { isSwarmBossWave } from '../data/swarmMode.js';
+import { queryTypes } from '../core/entityQuery.js';
+import { queryPlacementObstacles } from './spawnClearance.js';
 import { findSwarmArrival, swarmPlacementIsClear, sweptDiscsOverlap } from './swarmSafety.js';
+
+const _bankObstacleScratch = [];
+const _bankRockScratch = [];
 
 // The first Charger starts 90 WU behind the pilot and can dash at most 210 WU.
 // A nearby pebble leaves room to sidestep and still puts its body on that pass.
@@ -31,7 +36,8 @@ export function planSwarmBank(state, run, wave, plan, candidate = null) {
   const pilotRadius = Math.max(6, player.radius || 0, resolvePhysicsBodySpec(player)?.radius || 0);
   // Keep explicit bodyless sentinels out of every geometry query. The shared radius
   // reader normalizes absent bodies; a preview must not turn a disabled one back on.
-  const occupants = [...state.entities.values()].filter(bodyEnabled);
+  const occupants = queryPlacementObstacles(state, _bankObstacleScratch, 'map',
+    () => state.entities.values()).filter(bodyEnabled);
   const placementState = { playerId: state.playerId, entities: {
     get: id => state.entities.get(id), values: () => occupants.values(),
   } };
@@ -50,7 +56,7 @@ export function planSwarmBank(state, run, wave, plan, candidate = null) {
     if (d < BANK_STONE_MIN_DISTANCE || d > BANK_STONE_MAX_DISTANCE || !resolvePhysicsBodySpec(e)?.dynamic) return;
     rocks.push({ e, d });
   }
-  for (const e of state.entities.values()) consider(e);
+  for (const e of queryTypes(state, 'asteroid', _bankRockScratch, 'map')) consider(e);
   if (candidate) consider(candidate);
   rocks.sort((a, b) => a.d - b.d || (String(a.e.id) < String(b.e.id) ? -1
     : String(a.e.id) > String(b.e.id) ? 1 : 0));

@@ -4,6 +4,8 @@
 import { resolvePhysicsBodySpec, physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';
+import { queryTypes } from '../core/entityQuery.js';
+import { queryPlacementObstacles } from './spawnClearance.js';
 import {
   FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
@@ -17,6 +19,8 @@ export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
 export const SWARM_SPAWN_RETRY_TICKS = 30;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
+const _placementScratch = [];
+const _debutRockScratch = [];
 
 /** Closest approach of two discs over the next horizon seconds (XZ world units). */
 export function sweptDiscsOverlap(pos, radius, other, {
@@ -65,8 +69,9 @@ export function swarmPlacementIsClear(state, pos, radius, options = {}) {
 function placementIsClear(state, pos, radius, options, footprints) {
   if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
     || !Number.isFinite(radius) || radius < 0) return false;
-  const occupants = state?.entities && typeof state.entities.values === 'function'
-    ? state.entities.values() : (state?.entityList || []);
+  const useMapOrder = !!(state?.entities && typeof state.entities.values === 'function');
+  const occupants = queryPlacementObstacles(state, _placementScratch, useMapOrder ? 'map' : 'list',
+    () => (useMapOrder ? state.entities.values() : (state?.entityList || [])));
   const skipHall = options.skipHallPieces === true;
   const useSpaceLevelBoxes = options.useSpaceLevelBoxes === true && options.velocity == null;
   for (const entity of occupants) {
@@ -405,12 +410,7 @@ function debutScene(state) {
   if (!player?.alive || !Number.isFinite(player.pos?.x) || !Number.isFinite(player.pos?.z)) return null;
   const pilotRadius = Math.max(finite(player.radius), finite(resolvePhysicsBodySpec(player)?.radius));
   if (!(pilotRadius > 0)) return null;
-  const solids = [];
-  for (const entity of state.entities.values()) {
-    if (!entity || (!SOLIDS.has(entity.type)
-      && !(entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))) continue;
-    solids.push(entity);
-  }
+  const solids = queryPlacementObstacles(state, [], 'map', () => state.entities.values());
   return { player, pilotRadius, solids };
 }
 
@@ -423,7 +423,8 @@ function debutScene(state) {
  */
 function debutMassAnchors(state, player, pilotRadius, solids, loose) {
   const candidates = [];
-  for (const rock of state.entities.values()) {
+  const rocks = queryTypes(state, ['asteroid', 'wreck'], _debutRockScratch, 'map');
+  for (const rock of rocks) {
     if (!rock?.alive || rock.collides === false || rock.physicsBody === false
       || !Number.isFinite(rock.pos?.x) || !Number.isFinite(rock.pos?.z)
       || !Number.isFinite(rock.vel?.x) || !Number.isFinite(rock.vel?.z)
@@ -492,7 +493,8 @@ function debutBeyondMass(state, player, pilotRadius, solids, radius, anchors, {
  */
 function debutScrapeSurface(state, player, pilotRadius, solids, radius) {
   const candidates = [];
-  for (const rock of state.entities.values()) {
+  const rocks = queryTypes(state, 'asteroid', _debutRockScratch, 'map');
+  for (const rock of rocks) {
     if (!rock?.alive || rock.type !== 'asteroid' || rock.collides === false
       || rock.physicsBody === false || !physicsBodyNativeReady(rock)
       || (Number.isFinite(rock.data?.despawnAt) && rock.data.despawnAt <= finite(state.simTime) + 30)

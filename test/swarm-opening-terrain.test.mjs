@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { entityIndexFresh, queryTypes } from '../src/core/entityQuery.js';
 import { swarmArenaTierForRun, swarmArenaDebrisLayout, rockBodyIdsFor, themedRockBodyFor } from '../src/data/swarmArenaLadder.js';
 import {
   swarmOpeningTerrainStage as stageFor, planSwarmOpeningTerrain as plan, planSwarmLessonObjects, LESSON_OBJECTS_PER_ROUND,
@@ -122,7 +123,7 @@ function arenaHarness({ source, clearance = true, pocket = false } = {}) {
     swarmArenaTierForRun, swarmArenaDebrisLayout: () => layout, rockBodyIdsFor, themedRockBodyFor,
     mulberry32: () => () => 0.5, validateRunState: () => ({ ok: true }),
     validateRunStateForTick: () => ({ ok: true }), isSwarmRuleset: x => x === 'swarm',
-    indexedShipLikeScan: () => [], indexedTypeScan: () => [],
+    entityIndexFresh, queryTypes,
     ENVIRONMENT_FAMILIES: ['rock', 'metal', 'crystal', 'volatile', 'debris', 'cryo', 'calcite'],
     environmentMaterialOf: e => e.data?.material,
     environmentSurfaceData: (material, data) => ({ ...data, material }),

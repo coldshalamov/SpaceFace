@@ -33,6 +33,7 @@ import { WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
 import { SURVIVAL_COHORT_TAG, levelForWave } from './waveMaterialization.js';
 import { GAUNTLET_REGENT_FIGHT_ID, SURVIVAL_WAVE_OWNER_PREFIX } from './survivalWave.js';
 import { swarmPilotHasActed, swarmPlacementIsClear, findSwarmLocalSeat } from './swarmSafety.js';
+import { queryPlacementObstacles } from './spawnClearance.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_KEEP_KEY, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
 import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
@@ -194,7 +195,8 @@ function planMawHalves(record, boss) {
 // and rotate only the loose scatter, leaving the keel on its original axis.
 // Test after balancing so no later recoil or translation invalidates a seat.
 function seatSwarmBreak(state, boss, specs, keelCount) {
-  const field = { entityList: [...state.entities.values()].filter(e => e !== boss) };
+  const field = { entityList: queryPlacementObstacles(state, [], 'map',
+    () => state.entities.values()).filter(e => e !== boss) };
   const initial = specs.map(p => ({
     x: p.pos.x - boss.pos.x, z: p.pos.z - boss.pos.z,
     vx: p.vel.x - (boss.vel?.x || 0), vz: p.vel.z - (boss.vel?.z || 0), spin: p.angVel,

@@ -49,6 +49,7 @@
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { SWARM_ROOM_KILL_PAY, swarmKillClass } from './survivalRewards.js';
 import { capitalBossMeterFraction, capitalBossRecordFor } from './capitalBossRecord.js';
@@ -306,8 +307,7 @@ export const swarmJuice = {
       return;
     }
     if (this._cueQueue && this._cueQueue.length) this._drainCues(simTimeOf(st));
-    // The boss bar polls the champion bodies it knows about; on a boss round it also scans
-    // for late-landing champions (they arrive on their own schedule, not with the slam).
+    // Champions may land after the round starts. Poll the live hulls until the wing falls.
     if (this._bossWave === run.wave && !this._bossDownSent) {
       if (--this._bossScanIn <= 0) {
         this._bossScanIn = 15;
@@ -1237,12 +1237,15 @@ export const swarmJuice = {
   },
 
   _collectChampions(state, wave) {
-    const entities = state.entities;
+    const entities = state?.entities;
     if (!entities || typeof entities.values !== 'function') return;
-    for (const e of entities.values()) {
-      if (!e) continue;
-      // A champion felled inside the first scan window still counts toward the wing's
-      // census — `total` is what the wave fielded, not what happens to be standing.
+    // Read the raw hull lane, including unswept casualties. The bar's own
+    // roster retains each member's contribution after the body leaves play.
+    const index = state.entityIndex;
+    const rows = entityIndexFresh(state) && index._indexedIds.size === entities.size
+      && Array.isArray(index.shipLike) ? index.shipLike : entities.values();
+    for (const e of rows) {
+      if (!e || (typeof entities.get === 'function' && entities.get(e.id) !== e)) continue;
       const data = e.data;
       if (data && data.boss?.kind === 'swarm' && data.boss.wave === wave) this._addBossBody(e);
     }

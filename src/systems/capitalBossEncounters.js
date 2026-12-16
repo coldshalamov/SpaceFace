@@ -1,4 +1,4 @@
-import { entityIndexLane } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { CAPITAL_BOSS_ENCOUNTER_ID, CAPITAL_BOSS_FOREMAN_ENCOUNTER_ID, requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { weaponBurst } from '../data/swarmBossTricks.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
@@ -37,6 +37,8 @@ const MAW_SWEEP_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const MAW_SUPPLY_WAIT_TICKS = SWARM_BREATH_TICKS + SWARM_SPAWN_RETRY_TICKS + 1;
 const MAW_FOOD_PACKAGE_INDEX = 65;
 const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
+const MAW_FOOD_SKIP_TYPES = new Set(['projectile', 'fx', 'beacon', 'station', 'wall', 'obstacle']);
+const MAW_FOOD_TYPES = Object.freeze(['ship', 'drone']);
 const THROWN_MASS_ROLE_FALLBACK = Object.freeze([
   'subsystem_drive', 'subsystem_weapon', 'subsystem_tether_spool',
 ]);
@@ -149,6 +151,13 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
   const mawPreviousCrossing = {};
   const mawCurrentCrossing = {};
   const mawCandidates = [];
+  const mawThrowableScratch = [];
+  const mawThrowableTypeScratch = [];
+  const mawFoodScratch = [];
+  const physicsDynamicRows = (state) => entityIndexFresh(state)
+    && Array.isArray(state.entityIndex.physicsDynamics)
+    ? state.entityIndex.physicsDynamics
+    : state.entities.values();
   const mawSpec = IRON_MAW.swarmMouth;
   const mawLineAttempt = (body, record, attachmentId) => {
     let attempt = mawLineAttempts.get(body);
@@ -597,7 +606,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
         if (state.run?.wave !== 5 || state.run?.arenaId !== FOUNDRY_ARENA_ID) return null;
         const r = liveSwarmIronMaw(state);
         if (!openingMaw(r, r?.cast?.beatId) || r.suspended || r.phase !== 'tell' || r.cast.fired) return null;
-        for (const body of entityIndexLane(state, 'physicsDynamics') ?? state.entities.values()) {
+        for (const body of physicsDynamicRows(state)) {
           if (!body?.alive || !body.prevPos || !body.pos || !(body.radius > 0)
               || (body.type !== 'asteroid' && body.type !== 'wreck')
               || (state.player?.tether?.active && state.player.tether.targetId === body.id)) continue;
@@ -621,14 +630,15 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       const prevAngle = boss.prevRot ?? boss.rot ?? 0;
       const prevX = prevBoss.x + Math.cos(prevAngle) * mawSpec.centerAhead;
       const prevZ = prevBoss.z + Math.sin(prevAngle) * mawSpec.centerAhead;
-      const bodies = entityIndexLane(state, 'physicsDynamics');
+      const indexedBodies = entityIndexFresh(state) && Array.isArray(state.entityIndex.physicsDynamics)
+        ? state.entityIndex.physicsDynamics : null;
       // `speedAbove` is the drift floor: a body nobody on the player's side delivered must be
       // moving faster than this to be eaten. The player's own payloads have no floor.
       const minStepDistance2 = (mawSpec.speedAbove * dt) ** 2;
-      for (const body of bodies ?? state.entities.values()) {
+      for (const body of indexedBodies ?? state.entities.values()) {
         if (!body?.alive || body === boss || body.id === state.playerId || !body.pos
             || !(body.radius > 0) || !(body.mass > 0) || body.type === 'projectile' || body.type === 'fx'
-            || (!bodies && (!shouldSyncPhysicsBodyEntity(body) || !isDynamicPhysicsBodyEntity(body)))) continue;
+            || (!indexedBodies && (!shouldSyncPhysicsBodyEntity(body) || !isDynamicPhysicsBodyEntity(body)))) continue;
         const from = body.prevPos || body.pos;
         // A lunge can sweep the mouth over slow bodies. Qualify the body's own motion
         // before using the moving mouth's frame to test contact.
@@ -781,7 +791,18 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       if (!player?.pos) return 0;
       const limit2 = mawSpec.food.withinWu * mawSpec.food.withinWu;
       let count = 0;
-      const bodies = Array.isArray(state.entityList) ? state.entityList : state.entities.values();
+      let bodies;
+      if (entityIndexFresh(state) && state.entityIndex.byType instanceof Map) {
+        mawThrowableTypeScratch.length = 0;
+        for (const type of state.entityIndex.byType.keys()) {
+          if (!MAW_FOOD_SKIP_TYPES.has(type)) mawThrowableTypeScratch.push(type);
+        }
+        bodies = mawThrowableTypeScratch.length
+          ? queryTypes(state, mawThrowableTypeScratch, mawThrowableScratch, 'list')
+          : ((mawThrowableScratch.length = 0), mawThrowableScratch);
+      } else {
+        bodies = Array.isArray(state.entityList) ? state.entityList : state.entities.values();
+      }
       for (const body of bodies) {
         if (!body || body.alive === false || !body.pos || body.id === state.playerId || body.id === bossId) continue;
         if (body.type === 'projectile' || body.type === 'fx' || body.type === 'beacon'
@@ -859,7 +880,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       if (!state?.entities) return 0;
       const remove = ctx.helpers && ctx.helpers.removeEntity;
       let cleared = 0;
-      for (const body of state.entityList || []) {
+      for (const body of queryTypes(state, MAW_FOOD_TYPES, mawFoodScratch, 'list')) {
         if (!body?.alive || body.data?.mawFood !== true) continue;
         if (typeof remove === 'function') remove(body.id, { reason: 'maw_food_wave_end' });
         else body.alive = false;

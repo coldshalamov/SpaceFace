@@ -61,8 +61,7 @@
 // cycle is a cheap no-op unless that trial is live.
 
 import { liveSurvivalRun } from '../core/runState.js';
-import { entityIndexLane } from '../core/entityIndexRead.js';
-import { isFixedRoomWall, queryRoomSolid } from '../core/entityQuery.js';
+import { entityIndexFresh, isFixedRoomWall, queryRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
@@ -109,7 +108,6 @@ import {
   forgetSwarmSpaceLevel,
 } from './swarmSpaceLevelRuntime.js';
 import { foundryBreachId, foundryHallEnclosed } from '../data/foundryHall.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { createPlateTheft, preparePlateTheftRoom } from './foundryPlateTheft.js';
 import { foundryFurnitureProxy } from '../data/foundryFurniture.js';
 import {
@@ -188,8 +186,34 @@ export const ARENA_MINE_OWNER = 'survival-arena';
 export const ARENA_MINE_MAX = 4;
 
 const _arenaBodiesScratch = [];
+const _arenaTypeScratch = [];
 const _throatImpulseResult = { accepted: false, x: 0, y: 0, z: 0 };
 const _throatScratch = [];
+
+// Type-lane reads in the arena keep the replaced walk's source preference: the indexed list
+// when fresh, the entity Map fallback when the index is stale (minimal fixtures), else the list.
+function queryArenaTypes(state, types, out = _arenaTypeScratch, order = null) {
+  if (order) return queryTypes(state, types, out, order);
+  if (entityIndexFresh(state)) return queryTypes(state, types, out, 'list');
+  const entities = state && state.entities;
+  if (entities && typeof entities.values === 'function') return queryTypes(state, types, out, 'map');
+  return queryTypes(state, types, out, 'list');
+}
+
+function arenaDynamicBodies(state) {
+  if (entityIndexFresh(state) && Array.isArray(state.entityIndex.physicsDynamics)) {
+    return state.entityIndex.physicsDynamics;
+  }
+  const entities = state && state.entities;
+  if (entities && typeof entities.values === 'function') return entities.values();
+  return (state && state.entityList) || [];
+}
+
+// Same fallback domain as indexedTypeScan: the fresh lane, else entityList (never the Map).
+function arenaIndexedTypeRows(state, lane) {
+  if (entityIndexFresh(state) && Array.isArray(state.entityIndex[lane])) return state.entityIndex[lane];
+  return (state && state.entityList) || [];
+}
 // The Lagrange throat: a centre held inside the radius this long is consumed; the pilot pays a
 // fraction of max hull per second instead; a towed totem is shoved back out at this acceleration.
 const THROAT_DWELL_S = 0.25;
@@ -931,26 +955,12 @@ function sortArenaBodiesById(list) {
 function liveArenaBodies(state) {
   const list = _arenaBodiesScratch;
   list.length = 0;
-  const shipLike = entityIndexLane(state, 'shipLike');
-  if (shipLike) {
-    for (let i = 0; i < shipLike.length; i++) {
-      const entity = shipLike[i];
-      if (!entity || entity.alive === false || !entity.pos) continue;
-      list.push(entity);
-    }
-  } else if (state && state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (!entity || entity.alive === false || !entity.pos) continue;
-      if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-      list.push(entity);
-    }
-  } else if (state && Array.isArray(state.entityList)) {
-    for (let i = 0; i < state.entityList.length; i++) {
-      const entity = state.entityList[i];
-      if (!entity || entity.alive === false || !entity.pos) continue;
-      if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-      list.push(entity);
-    }
+  const rows = queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch);
+  for (let i = 0; i < rows.length; i++) {
+    const entity = rows[i];
+    if (!entity || entity.alive === false || !entity.pos) continue;
+    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
+    list.push(entity);
   }
   sortArenaBodiesById(list);
   return list;
@@ -995,21 +1005,11 @@ function toyBodyOf(entity) {
 function liveProjectiles(state) {
   const list = _arenaProjectileScratch;
   list.length = 0;
-  const indexed = state && state.entityIndex && Array.isArray(state.entityIndex.projectiles)
-    ? state.entityIndex.projectiles
-    : null;
-  const source = indexed || (state && Array.isArray(state.entityList) ? state.entityList : null);
-  if (source) {
-    for (let i = 0; i < source.length; i++) {
-      const entity = source[i];
-      if (!entity || entity.alive === false || entity.type !== 'projectile' || !entity.pos) continue;
-      list.push(entity);
-    }
-  } else if (state && state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (!entity || entity.alive === false || entity.type !== 'projectile' || !entity.pos) continue;
-      list.push(entity);
-    }
+  const rows = queryArenaTypes(state, 'projectile', _arenaTypeScratch);
+  for (let i = 0; i < rows.length; i++) {
+    const entity = rows[i];
+    if (!entity || entity.alive === false || entity.type !== 'projectile' || !entity.pos) continue;
+    list.push(entity);
   }
   sortArenaBodiesById(list);
   return list;
@@ -1223,7 +1223,7 @@ export const survivalArena = {
     if (!this._hall || (state.tick | 0) % 6 !== 0) return;
     const hall = this._hall.hall;
     const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
-    for (const e of indexedTypeScan(state, 'wrecks')) {
+    for (const e of arenaIndexedTypeRows(state, 'wrecks')) {
       if (!e || e.alive === false || e.type !== 'wreck' || !e.pos || !e.data) continue;
       if (e.data.collisionTearOff !== true && !e.data.fracturePiece) continue;
       if (foundryHallEnclosed(hall, e.pos.x, e.pos.z, 0)) continue;
@@ -1283,8 +1283,8 @@ export const survivalArena = {
     if (((state.tick | 0) % 15) !== 0) return;
     // Loose dynamic debris is kept inside the same rectangle. This is a gentle turn-back, not
     // an ownership write: the body keeps its spin, its contacts and its mass.
-    for (const type of ['asteroids', 'wrecks']) {
-      for (const entity of indexedTypeScan(state, type)) {
+    for (const lane of ['asteroids', 'wrecks']) {
+      for (const entity of arenaIndexedTypeRows(state, lane)) {
         if (!entity || entity.alive === false || !entity.pos || entity.data?.roomOwner === ARENA_ROOM_OWNER) continue;
         if (!(entity.physicsBody?.dynamic !== false)) continue;
         const dx = entity.pos.x - level.at.x;
@@ -1309,7 +1309,7 @@ export const survivalArena = {
   /** The plates handle contact around the rim. The Jump-Rings leave their inbound lanes open. */
   _containLagrangeGates(state, level, dt) {
     let alert = false;
-    for (const entity of indexedTypeScan(state, 'physicsDynamics')) {
+    for (const entity of arenaIndexedTypeRows(state, 'physicsDynamics')) {
       if (!entity || entity.alive === false || !entity.pos || entity.physicsBody?.dynamic === false) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone'
         && entity.type !== 'asteroid' && entity.type !== 'wreck') continue;
@@ -2063,16 +2063,16 @@ export const survivalArena = {
         if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
         if (ram && pressPhase !== 'surge') continue;
         const swallows = radial && toy.swallow === true;
-        let candidates = ram ? (entityIndexLane(state, 'physicsDynamics')
-          || state.entities.values()) : bodies;
+        let candidates = ram ? arenaDynamicBodies(state) : bodies;
         if (swallows) {
           // The throat pulls and eats loose rocks and wrecks by the same law as hulls.
           const all = _throatScratch;
           all.length = 0;
           for (let b = 0; b < bodies.length; b++) all.push(bodies[b]);
-          for (const [lane, type] of [['asteroids', 'asteroid'], ['wrecks', 'wreck']]) {
-            for (const rock of indexedTypeScan(state, lane)) {
-              if (!rock || rock.type !== type || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
+          for (const lane of ['asteroids', 'wrecks']) {
+            for (const rock of arenaIndexedTypeRows(state, lane)) {
+              if (!rock || rock.type !== (lane === 'asteroids' ? 'asteroid' : 'wreck')
+                || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
                 || rock.physicsBody?.dynamic === false) continue;
               all.push(rock);
             }
@@ -2200,8 +2200,7 @@ export const survivalArena = {
     const minSpeedSq = trap.minSpeedWuS * trap.minSpeedWuS;
     const trapRun = liveSurvivalRun(state);
     const swarmRoom = !!(trapRun && isSwarmRuleset(trapRun.ruleset));
-    const candidates = entityIndexLane(state, 'physicsDynamics')
-      || state.entities.values();
+    const candidates = arenaDynamicBodies(state);
     let tripped = false;
     let bedPlayerActorId = null;
     for (const entity of candidates) {
@@ -2391,7 +2390,8 @@ export const survivalArena = {
         speed: landing.speed, radius: billet.radius, wave: this._wave });
     }
     let landed = false;
-    for (const entity of state.entities.values()) {
+    const hullOrder = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+    for (const entity of queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch, hullOrder)) {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
       const reach = billet.radius + finiteOf(entity.radius, 0);

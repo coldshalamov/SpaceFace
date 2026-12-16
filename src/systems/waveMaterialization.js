@@ -12,6 +12,7 @@
 // counting entities.
 
 import { mulberry32 } from '../core/rng.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { findSwarmArrival } from './swarmSafety.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { prepareFoundryPressApproach, startFoundryPressApproach } from './foundryGate.js';
@@ -122,6 +123,8 @@ export function lawArenaBossDressing(arenaId, enemyId, role) {
 // solver on its first tick and dies of the impact before the player has touched anything.
 const SPAWN_ROCK_CLEARANCE_WU = 24;
 const SPAWN_HULL_CLEARANCE_WU = 14;
+const SPAWN_OBSTACLE_TYPES = Object.freeze(['asteroid', 'ship', 'drone']);
+const spawnObstacleScratch = [];
 
 function spawnObstacleNeed(state, e) {
   if (!e || e.alive === false || !e.pos) return 0;
@@ -134,7 +137,9 @@ function spawnObstacleNeed(state, e) {
 }
 
 function overlapsObstacle(state, pos) {
-  for (const e of state.entities.values()) {
+  const rows = queryTypes(state, SPAWN_OBSTACLE_TYPES, spawnObstacleScratch, 'map');
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i];
     const need = spawnObstacleNeed(state, e);
     if (need <= 0) continue;
     const dx = pos.x - e.pos.x;
@@ -151,7 +156,9 @@ function clearOfRocks(state, pos) {
   const ring = player && player.pos ? Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z) : 0;
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
-    for (const e of entities.values()) {
+    const rows = queryTypes(state, SPAWN_OBSTACLE_TYPES, spawnObstacleScratch, 'map');
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
       const need = spawnObstacleNeed(state, e);
       if (need <= 0) continue;
       const dx = pos.x - e.pos.x;

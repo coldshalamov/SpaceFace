@@ -10,6 +10,7 @@
 import { SIM_TIER, PRESENTATION_TIER } from '../world/activityClassification.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { queryStepColliders } from '../core/spatialQuery.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 
 export const SPAWN_CLEAR_RADIUS_MULT = 2;
@@ -21,7 +22,9 @@ const TAU = Math.PI * 2;
 const GOLDEN_ANGLE = 2.399963229728653;
 const EPS = 1e-9;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
+const OBSTACLE_SOLID_TYPES = Object.freeze([...SOLIDS]);
 const finite = (n, fallback = 0) => (Number.isFinite(n) ? n : fallback);
+const placementObstacleScratch = [];
 
 /** The R11 clearance radius a spawn of `bodyRadius` owes every live body. */
 export function spawnClearanceRadius(bodyRadius) {
@@ -69,11 +72,40 @@ function normalizeSkip(ignore) {
 
 /** Solid occupants only — any live body the solver would push apart is an obstacle. */
 function isObstacle(row, skip) {
-  if (!row || row.alive === false || row.collides === false || !row.pos) return false;
-  if (skip && skip(row)) return false;
+  return isPlacementObstacle(row) && row.collides !== false && !!row.pos && !(skip && skip(row));
+}
+
+/** The type/schema half of isObstacle, used for indexed candidate rows. */
+function isPlacementObstacle(row) {
+  if (!row || row.alive === false) return false;
   if (SOLIDS.has(row.type)) return true;
   const spec = row.physicsBody;
   return !!(spec && spec.schemaVersion === 1 && spec.material !== 'massline_sensor');
+}
+
+/**
+ * Live solid candidates from the typed solid lanes plus the physics-body lane. When the index
+ * is not fresh (or absent) the caller's original walk supplies the rows in its original order,
+ * so minimal fixtures and mid-step foreign mutations keep the old answer. `order` is 'list' or
+ * 'map' to match the iteration the replaced scan used.
+ */
+export function queryPlacementObstacles(state, out = placementObstacleScratch, order = 'list', fallback = null) {
+  out.length = 0;
+  if (entityIndexFresh(state)) {
+    queryTypes(state, OBSTACLE_SOLID_TYPES, out, order);
+    const bodies = state.entityIndex.physicsBodies;
+    if (Array.isArray(bodies)) {
+      for (let i = 0; i < bodies.length; i++) {
+        const entity = bodies[i];
+        if (!entity || SOLIDS.has(entity.type) || !isPlacementObstacle(entity)) continue;
+        out.push(entity);
+      }
+    }
+    return out;
+  }
+  const source = typeof fallback === 'function' ? fallback() : ((state && state.entityList) || []);
+  for (const entity of source) if (isPlacementObstacle(entity)) out.push(entity);
+  return out;
 }
 
 // First intersection along a relative step, in [0, 1]. This is an entry time,
@@ -185,9 +217,10 @@ export function spawnPointIsClear(state, request = {}) {
       }
     }
   }
-  const occupants = entities && typeof entities.values === 'function'
-    ? entities.values()
-    : (state && state.entityList) || [];
+  const occupants = queryPlacementObstacles(state, placementObstacleScratch, 'map',
+    () => (entities && typeof entities.values === 'function'
+      ? entities.values()
+      : ((state && state.entityList) || [])));
   for (const entity of occupants) {
     if (!isObstacle(entity, skip)) continue;
     if (!clearsObstacle(request.x, request.z, vel, clearance, horizon, entity)) return false;

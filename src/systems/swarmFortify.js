@@ -32,7 +32,12 @@ import {
   swarmFortifySocket,
 } from '../data/swarmFortify.js';
 import { foundryPlateProxy } from '../data/foundryPlate.js';
+import { queryTypes } from '../core/entityQuery.js';
+import { queryPlacementObstacles } from './spawnClearance.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
+
+const _fortifyTerrainScratch = [];
+const _fortifyBeaconScratch = [];
 
 let nextFortifyRunToken = 1;
 
@@ -299,11 +304,10 @@ export const swarmFortify = {
       };
     });
     const anchor = runtime?.arenaAnchor;
-    const terrain = anchor ? (this.state?.entityList || []).filter(entity =>
+    const terrain = anchor ? queryPlacementObstacles(this.state, _fortifyTerrainScratch, 'list',
+      () => (this.state?.entityList || [])).filter(entity =>
       entity.alive !== false && entity.collides !== false && entity.pos
-      && !entity.data?.swarmFortify && entity.id !== this.state.playerId
-      && (['asteroid', 'wreck', 'station', 'ship', 'drone'].includes(entity.type)
-        || entity.physicsBody?.schemaVersion === 1 && entity.physicsBody.material !== 'massline_sensor'))
+      && !entity.data?.swarmFortify && entity.id !== this.state.playerId)
       .map(entity => ({ id: entity.id, type: entity.type, x: entity.pos.x, z: entity.pos.z,
         radius: resolvePhysicsBodySpec(entity)?.radius ?? entity.radius ?? 10 }))
       .filter(body => Math.hypot(body.x - anchor.x, body.z - anchor.z) < 650 + body.radius)
@@ -650,7 +654,7 @@ export const swarmFortify = {
           || runtime.structures.get(record.entityId) !== record || record.entity.alive === false) throw new Error('spawn_refused');
       } catch {
         if (entity?.id != null) this._removeEntity(entity, 'spawn_failed');
-        for (const candidate of this.state.entities?.values?.() || []) {
+        for (const candidate of queryTypes(this.state, 'beacon', _fortifyBeaconScratch, 'map')) {
           const mark = candidate?.data?.swarmFortify;
           if (!existingIds.has(candidate.id) && mark?.pairId === record.pairId && mark.endpointIndex === endpointIndex) {
             this._removeEntity(candidate, 'spawn_failed');
@@ -774,7 +778,7 @@ export const swarmFortify = {
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.values !== 'function') return false;
     let removed = false;
-    for (const entity of entities.values()) {
+    for (const entity of queryTypes(this.state, 'beacon', _fortifyBeaconScratch, 'map')) {
       if (entity?.data?.swarmFortify?.requestId !== requestId) continue;
       removed = this._removeEntity(entity, reason) || removed;
     }

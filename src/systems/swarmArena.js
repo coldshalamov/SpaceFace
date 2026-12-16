@@ -37,7 +37,7 @@
 // callbacks from swarmReinforceCount (which survivalWave already calls on the sim tick).
 
 import { ENVIRONMENT_FAMILIES, environmentSurfaceData, environmentMaterialOf } from '../data/environmentMaterials.js';
-import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 
 /**
  * The material families a room rolls. Each Swarm arena throws what belongs there
@@ -106,7 +106,6 @@ import {
 } from '../data/survivalMutators.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { gateBearing } from './waveMaterialization.js';
-import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
@@ -135,6 +134,14 @@ const THROW_CARRY_PROVENANCE_TICKS = 2700;
 export const SWARM_CARRY_MAX_BODIES = 3;
 
 const WELL_SOLID_TYPES = new Set(['asteroid', 'wreck', 'station']);
+const ARENA_SOLID_TYPES = Object.freeze(['asteroid', 'station', 'wreck']);
+const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
+const ARENA_OPTIC_TYPES = Object.freeze(['asteroid', 'wreck', 'station', 'ship', 'drone']);
+const ARENA_LAGRANGE_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop']);
+const _arenaTypeScratch = [];
+const _arenaMapScratch = [];
+const _arenaCohortScratch = [];
+const _arenaRockScratch = [];
 
 // ── Arena-law voice ─────────────────────────────────────────────────────────
 // The room's law flips twice a player can feel: per wave, when the phase machine installs a
@@ -178,8 +185,8 @@ function lawPhaseOf(source, elapsedS) {
  * No clear disc means no teaching well; never choose a least-bad occupied location.
  */
 export function quietWellCenter(state, anchor, offset, radius) {
-  const list = state?.entities?.values?.() || state?.entityList || [];
-  const solids = Array.from(list).filter(e => e && WELL_SOLID_TYPES.has(e.type));
+  const order = state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+  const solids = queryTypes(state, ARENA_SOLID_TYPES, _arenaTypeScratch, order);
   const dist = Math.hypot(offset.x, offset.z);
   const base = Math.atan2(offset.z, offset.x);
   for (let k = 0; k < 16; k++) {
@@ -226,7 +233,8 @@ export const SWARM_DEBRIS_KEEP_RADIUS = 900;
 // radius can describe a long offset wreck or compound hull; it is not their contact footprint.
 function opticPlacementFootprints(state, native, excluded = null) {
   const footprints = [];
-  for (const entity of state.entities?.values?.() || state.entityList || []) {
+  const order = state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+  for (const entity of queryTypes(state, ARENA_OPTIC_TYPES, _arenaTypeScratch, order)) {
     if (!entity || entity === excluded || entity.alive === false || entity.collides === false || entity.physicsBody === false
       || !entity.pos || !WELL_SOLID_TYPES.has(entity.type) && entity.type !== 'ship' && entity.type !== 'drone') continue;
     const spec = resolvePhysicsBodySpec(entity);
@@ -701,7 +709,9 @@ function liveCohortCount(state) {
   if (!state) return 0;
   const playerId = state.playerId;
   let n = 0;
-  for (const entity of indexedShipLikeScan(state)) {
+  const order = entityIndexFresh(state) ? 'list'
+    : (state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+  for (const entity of queryTypes(state, ARENA_HULL_TYPES, _arenaCohortScratch, order)) {
     if (!entity || entity.alive === false) continue;
     if (entity.id === playerId) continue;
     if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
@@ -1131,9 +1141,9 @@ export const swarmArena = {
   _lagrangeSlingshotTick(state) {
     const level = activeSwarmSpaceLevel(state);
     if (!level || !state.entities) return;
-    for (const body of state.entities.values()) {
+    for (const body of queryTypes(state, ARENA_LAGRANGE_TYPES, _arenaMapScratch, 'map')) {
       if (!body || body.alive === false || !body.pos || !body.vel
-        || !['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'prop'].includes(body.type)
+        || !ARENA_LAGRANGE_TYPES.includes(body.type)
         || !isDynamicPhysicsBodyEntity(body)) continue;
       const cap = body.id === state.playerId ? 900 : 1400;
       const dv = stepLagrangeSlingshot(this._slingshotPasses, body, level.at, cap);
@@ -1161,7 +1171,7 @@ export const swarmArena = {
     const anchor = playerAnchor(state);
     const r2 = SWARM_VIEW_KEEP_RADIUS * SWARM_VIEW_KEEP_RADIUS;
     const horizon = now + SWARM_RELEASE_HOLD_EVERY_S * 2;
-    for (const e of state.entities.values()) {
+    for (const e of queryTypes(state, ARENA_SOLID_TYPES, _arenaMapScratch, 'map')) {
       if (!e || e.alive === false || !e.pos || !e.data || !SOLID_TYPES.has(e.type)) continue;
       const due = e.data.despawnAt;
       if (!Number.isFinite(due) || due > horizon || scheduledSurplusRelease(e)) continue;
@@ -1226,7 +1236,7 @@ export const swarmArena = {
     this._pressureAlive = liveCohortCount(this.state);
     this._raiseCapacity();
     const carried = wave > 1
-      ? this._pickCarriedThrows(this.state.entities, this.state.tick || 0, SWARM_SETTLE_SPEED)
+      ? this._pickCarriedThrows(this.state, this.state.tick || 0, SWARM_SETTLE_SPEED)
       : null;
     this._cullWrecks(wave, carried);
     // Wave 1 stays in motion. Seed 4242 idle: settling the opener, then again
@@ -1300,7 +1310,7 @@ export const swarmArena = {
     const player = state.entities.get(state.playerId);
     if (!player?.pos || !Number.isFinite(player.pos.x) || !Number.isFinite(player.pos.z)) return null;
     let existing = 0;
-    for (const entity of state.entities.values()) {
+    for (const entity of queryTypes(state, 'asteroid', _arenaTypeScratch, 'map')) {
       if (entity?.alive !== false && entity?.data?.[SWARM_DEBRIS_TAG]) existing++;
     }
     if (existing >= SWARM_DEBRIS_MAX) return null;
@@ -1346,7 +1356,7 @@ export const swarmArena = {
         wave: 1,
         ratingT: Number(state.rockCore && state.rockCore.ratingT) || 0,
       });
-      const existing = (state.entityList || [])
+      const existing = queryTypes(state, ARENA_SOLID_TYPES, _arenaTypeScratch, 'list')
         .filter((e) => e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
         .map((e) => ({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 }));
       spots = planOpeningThrowables({ anchor, headingRad, tier, existing });
@@ -1396,7 +1406,7 @@ export const swarmArena = {
       }
       if (existing.length >= (space ? spaceDebrisCap(space) : SWARM_DEBRIS_MAX)) return;
     } else {
-      for (const e of state.entityList || []) {
+      for (const e of queryTypes(state, ARENA_SOLID_TYPES, _arenaTypeScratch, 'list')) {
         if (e && e.alive !== false && e.pos && SOLID_TYPES.has(e.type))
           existing.push({ x: e.pos.x, z: e.pos.z, radius: e.radius || 0 });
       }
@@ -1565,9 +1575,9 @@ export const swarmArena = {
     if (carriedIds) {
       for (const id of carriedIds) if (!entities.get(id)?.alive) carriedIds.delete(id);
     } else {
-      carriedIds = this._pickCarriedThrows(entities, tick, SWARM_SETTLE_SPEED);
+      carriedIds = this._pickCarriedThrows(this.state, tick, SWARM_SETTLE_SPEED);
     }
-    for (const e of entities.values()) {
+    for (const e of queryTypes(this.state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
       if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel) continue;
       if (carriedIds.has(e.id)) continue;
       if (typeof physics.settlePassiveBody === 'function') {
@@ -1626,12 +1636,13 @@ export const swarmArena = {
    * on id — never insertion order, never a roll. Provenance older than one long round's worth
    * of ticks reads stale: the room tidies what the pilot has not claimed in 45 s.
    */
-  _pickCarriedThrows(entities, tick, settleSpeed) {
-    const playerId = this.state && this.state.playerId != null ? this.state.playerId : null;
+  _pickCarriedThrows(state, tick, settleSpeed) {
+    const entities = state && state.entities;
+    const playerId = state && state.playerId != null ? state.playerId : null;
     const carried = new Set();
     if (playerId == null || typeof entities?.values !== 'function') return carried;
     const candidates = [];
-    for (const e of entities.values()) {
+    for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
       if (!e || (e.type !== 'asteroid' && e.type !== 'wreck') || e.alive === false || !e.vel) continue;
       const vx = Number.isFinite(e.vel.x) ? e.vel.x : 0;
       const vz = Number.isFinite(e.vel.z) ? e.vel.z : 0;
@@ -1663,7 +1674,7 @@ export const swarmArena = {
     if (!Number.isFinite(px) || !Number.isFinite(pz)) return;
     const limit2 = SWARM_EMBEDDED_DEBRIS_WU * SWARM_EMBEDDED_DEBRIS_WU;
     const doomed = [];
-    for (const e of entities.values()) {
+    for (const e of queryTypes(state, ['asteroid', 'wreck'], _arenaMapScratch, 'map')) {
       if (!e || e === player || e.alive === false || !e.pos) continue;
       if (e.type !== 'asteroid' && e.type !== 'wreck') continue;
       const dx = e.pos.x - px;
@@ -1685,7 +1696,9 @@ export const swarmArena = {
     // everything, the loop then skipped the already-marked ones, and each pass released far fewer
     // than it meant to — a walk to wave 13 held at ~145 wrecks instead of the intended forty.
     const standing = [];
-    for (const entity of indexedTypeScan(state, 'wrecks')) {
+    const wreckRows = entityIndexFresh(state) && Array.isArray(state.entityIndex.wrecks)
+      ? state.entityIndex.wrecks : (state.entityList || []);
+    for (const entity of wreckRows) {
       if (!entity || entity.alive === false || entity.type !== 'wreck' || !entity.pos) continue;
       if (entity.data?.[SWARM_DEBRIS_TAG]) continue; // Authored conductive cover uses the terrain lifetime.
       // PRI-11c — the Maw's kept offcut holds its lifetime through the round after its fight: it is never
@@ -1827,7 +1840,7 @@ export const swarmArena = {
     const counts = new Map();
     const nearCounts = new Map();
     const surviving = [];
-    for (const entity of state.entities ? state.entities.values() : []) {
+    for (const entity of queryTypes(state, 'asteroid', _arenaMapScratch, 'map')) {
       if (!liveSwarmDebris(entity)) continue;
       surviving.push(entity.id);
       const id = entity.data && entity.data.stockpileId;
@@ -1924,7 +1937,7 @@ export const swarmArena = {
     let openingPocketCount = 0;
     const surviving = [];
     const index = state.entityIndex;
-    const indexed = entityIndexReady(state);
+    const indexed = entityIndexFresh(state);
     const solidLists = indexed
       ? [index.asteroids, index.stations, index.wrecks]
       : [state.entityList || []];
@@ -2007,8 +2020,9 @@ export const swarmArena = {
     ));
     const spawnedIds = [];
     const placementOptions = { clearance: 24, skipHallPieces: !!hall, useSpaceLevelBoxes: !!spaceLevel };
-    const presentMaterials = !spaceLevel && new Set((state.entityList || []).filter(e => e.alive !== false && e.data?.[SWARM_DEBRIS_TAG]
-      && Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= fightRadius).map(environmentMaterialOf));
+    const presentMaterials = !spaceLevel && new Set(queryTypes(state, ['asteroid', 'wreck'], _arenaRockScratch, 'list')
+      .filter(e => e.alive !== false && e.data?.[SWARM_DEBRIS_TAG]
+        && Math.hypot(e.pos.x - anchor.x, e.pos.z - anchor.z) <= fightRadius).map(environmentMaterialOf));
     const families = spaceLevel ? [] : environmentFamiliesFor(run && run.arenaId);
     const missingMaterials = spaceLevel ? [] : families.filter(m => !presentMaterials.has(m));
     // The reef planner spaces by the footprints the live recheck below will measure —
@@ -2401,7 +2415,8 @@ export const swarmArena = {
     // skips this machinery, so the wall has to check the room it is landing in. Snapshot the
     // blockers once: a wall rock must never read its own chordmates as ambient geometry.
     const blockers = [];
-    const blockersDomain = indexedTypeScan(state, 'asteroids');
+    const blockersDomain = entityIndexFresh(state) && Array.isArray(state.entityIndex.asteroids)
+      ? state.entityIndex.asteroids : (state.entityList || []);
     for (const e of blockersDomain) {
       if (!e || e.alive === false || e.type !== 'asteroid' || !e.pos) continue;
       blockers.push({ x: e.pos.x, z: e.pos.z, r: Number.isFinite(e.radius) ? e.radius : 0 });
@@ -2595,7 +2610,8 @@ export const swarmArena = {
     this._lessonWellPlacement = null;
     if (!placement) return;
     // Revalidate on activation: the furniture can have moved since the sleeping well was planted.
-    const bodies = this.state?.entities?.values?.() || this.state?.entityList || [];
+    const order = this.state?.entities && typeof this.state.entities.values === 'function' ? 'map' : 'list';
+    const bodies = queryTypes(this.state, ARENA_SOLID_TYPES, _arenaTypeScratch, order);
     for (const entity of bodies) {
       if (entity && WELL_SOLID_TYPES.has(entity.type)
         && sweptDiscsOverlap(placement.center, placement.radius, entity, { clearance: 8 })) return;
