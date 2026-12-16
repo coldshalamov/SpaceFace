@@ -1,19 +1,8 @@
-// GLB structural pre-pass for render packages: a small module-worker pool takes the whole verified
-// GLB by transfer, and glbPrepassWorker.js batch-decodes every meshopt-compressed bufferView plus
-// slices each embedded image's bytes for the KTX2 transcoder, then transfers everything back in one
-// reply. GLTFLoader.parse still runs on the calling thread — but where it used to fan out into one
-// worker round trip per bufferView (~135-214 postMessage/dispatch pairs per render package, each
-// with a decode-budget acquire and two transfers) and one memcpy per embedded KTX2 image, it now
-// serves the same byte-identical results straight off the parser's predecoded/presliced maps.
-// What the loader builds from them is unchanged, so the produced scene graph is identical.
-//
-// Failure discipline: each job first takes one shared decode-budget
-// token; a worker lost while holding the buffer resolves `null` and the caller re-reads the package
-// (content-hash immutable, so force-cache makes the re-read cheap); a clean error reply hands the
-// GLB back inside the result so the stock parse still runs on the same bytes. When workers are
-// unavailable the prepass resolves to the input buffer untouched, which is the stock path.
-import { activeDecodeClass, resolveDecodeTaskBudgetLimit, sharedDecodeTaskBudget } from './decodeTasks.js';
-import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+// The shared decode budget owns both queue priority and peak-byte admission.
+// A worker owns only a dispatched GLB. Losing a transferred input asks the
+// loader to re-fetch it, while cancellation never launches a fallback parse.
+import { activeDecodeClass, sharedDecodeTaskBudget } from './decodeTasks.js';
+import { freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 
 const WORKER_NAME = 'spaceface-glb-prepass';
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -29,6 +18,44 @@ function defaultWorkerUrl() {
   catch (_) { return null; }
 }
 
+// Resource verification already parsed the GLB header. Count each output
+// view once, regardless of accessor aliases. meshopt's WASM sbrk scratch is
+// reused serially and rounds each target count up to four (see decode()).
+export function glbDecodePeakBytes(glb, json, keepPositions = true) {
+  const header = new DataView(glb);
+  if (header.byteLength < 20 || header.getUint32(0, true) !== 0x46546c67) return glb.byteLength;
+  const jsonLength = header.getUint32(12, true);
+  json ??= JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, jsonLength)));
+  let output = 0, scratch = 2 * jsonLength;
+  const usedViews = new Set((json.accessors || []).map(a => a.bufferView));
+  if (keepPositions) {
+    const positions = new Set();
+    for (const mesh of json.meshes || []) {
+      for (const primitive of mesh.primitives || []) positions.add(primitive.attributes?.POSITION);
+    }
+    for (const index of positions) {
+      const accessor = json.accessors?.[index];
+      const stride = json.bufferViews?.[accessor?.bufferView]?.byteStride;
+      // A dense retained position is never larger than its strided source.
+      if (stride) output += accessor.count * stride;
+    }
+  }
+  for (const [index, view] of (json.bufferViews || []).entries()) {
+    const spec = view.extensions?.EXT_meshopt_compression || view.extensions?.KHR_meshopt_compression;
+    if (spec && spec.buffer === 0) {
+      output += spec.count * spec.byteStride;
+      scratch = Math.max(scratch, spec.byteLength + Math.ceil(spec.count / 4) * 4 * spec.byteStride);
+    } else if (view.buffer === 0 && usedViews.has(index)) {
+      output += view.byteLength;
+    }
+  }
+  for (const index of new Set((json.images || []).map(image => image.bufferView))) {
+    const view = json.bufferViews?.[index];
+    if (view?.buffer === 0 && !Object.keys(view.extensions || {}).length) output += view.byteLength;
+  }
+  return glb.byteLength + scratch + output;
+}
+
 export function createGlbPrepasser(options = {}) {
   const WorkerImpl = Object.hasOwn(options, 'WorkerImpl') ? options.WorkerImpl : globalThis.Worker;
   const workerUrl = options.workerUrl || defaultWorkerUrl();
@@ -37,27 +64,31 @@ export function createGlbPrepasser(options = {}) {
   const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : IDLE_TRIM_MS;
   const setTimer = options.setTimer || setTimeout, clearTimer = options.clearTimer || clearTimeout;
   const budget = options.budget || sharedDecodeTaskBudget();
-  const cores = Number.isFinite(options.cores) ? options.cores
-    : (Number.isFinite(globalThis.navigator?.hardwareConcurrency) ? navigator.hardwareConcurrency : 4);
-  const poolSize = Math.max(1, resolveDecodeTaskBudgetLimit(cores));
-  const workers = [], queue = [];
+  const workers = [], pending = new Set();
   let unavailable = typeof WorkerImpl !== 'function' || !workerUrl, nextId = 1;
   let idleTrimTimer = null;
 
   const passthrough = glb => ({ glb, bufferViews: null, sourceBytes: null });
-  const finish = (job, result) => {
-    if (job.finished) return;
-    job.finished = true;
-    clearTimer(job.timer); job.timer = null;
-    // A disposed/expired queued job must also leave the shared semaphore's wait list.
+  const finish = (job, result, error = null) => {
+    if (!pending.delete(job)) return;
+    clearTimer(job.timer);
+    job.signal?.removeEventListener('abort', job.cancel);
     job.controller.abort();
-    if (job.release) { job.release(); job.release = null; }
-    job.resolve(result);
+    if (job.worker) job.worker.current = null;
+    if (job.release && result && job.holdBytes && job.release.workerDone) {
+      job.release.workerDone();
+      result.releaseBytes = job.release;
+    } else {
+      job.release?.();
+    }
+    if (error) job.reject(error);
+    else job.resolve(result);
+    if (!pending.size && workers.length) scheduleIdleTrim();
   };
   const settleLost = job => finish(job, job.glb?.byteLength > 0 ? passthrough(job.glb) : null);
   const trimIdleWorkers = () => {
     let retired = 0;
-    if (queue.length > 0) return { retired, instantiated: workers.length };
+    if (pending.size > 0) return { retired, instantiated: workers.length };
     for (let i = workers.length - 1; i >= 0; i--) {
       const worker = workers[i];
       if (worker.current) continue;
@@ -71,7 +102,7 @@ export function createGlbPrepasser(options = {}) {
     if (idleTrimMs <= 0 || unavailable || idleTrimTimer !== null) return;
     idleTrimTimer = setTimer(() => {
       idleTrimTimer = null;
-      if (!unavailable && workers.some((worker) => !worker.current) && queue.length === 0) {
+      if (!unavailable && workers.some((worker) => !worker.current) && pending.size === 0) {
         trimIdleWorkers();
       }
       if (!unavailable && workers.length > 0) scheduleIdleTrim();
@@ -80,96 +111,75 @@ export function createGlbPrepasser(options = {}) {
   const retire = () => {
     unavailable = true;
     if (idleTrimTimer !== null) { clearTimer(idleTrimTimer); idleTrimTimer = null; }
-    const pending = queue.splice(0);
     for (const worker of workers.splice(0)) {
-      if (worker.current) pending.push(worker.current);
-      worker.current = null;
       try { worker.object.terminate(); } catch (_) { /* already gone */ }
     }
     for (const job of pending) settleLost(job);
   };
-  const settle = (worker, job, result) => {
-    if (worker.current !== job || job.finished) return;
-    worker.current = null;
-    finish(job, result);
-    pump();
-  };
   const spawn = () => {
     let object;
-    try { object = new WorkerImpl(workerUrl, { name: WORKER_NAME, type: 'module' }); }
+    try { object = new WorkerImpl(freshWorkerUrl(workerUrl), { name: WORKER_NAME, type: 'module' }); }
     catch (_) { retire(); return false; }
-    const worker = { object, current: null, urgentStreak: 0 };
+    const worker = { object, current: null };
     object.addEventListener('message', event => {
       const data = event?.data || {}, job = worker.current;
       if (!job || data.id !== job.id) return;
-      if (data.ok === true) settle(worker, job, {
+      if (data.ok === true) finish(job, {
         glb: data.glb, bufferViews: new Map(data.decoded || []), sourceBytes: new Map(data.images || []),
+        attributes: data.attributes || [],
       });
-      else settle(worker, job, data.glb ? passthrough(data.glb) : null);
+      else finish(job, data.glb ? passthrough(data.glb) : null);
     });
-    object.addEventListener('error', event => { event?.preventDefault?.(); retire(); });
-    object.addEventListener('messageerror', () => retire());
+    const failed = () => { if (workers.includes(worker)) retire(); };
+    object.addEventListener('error', event => { event?.preventDefault?.(); failed(); });
+    object.addEventListener('messageerror', failed);
     workers.push(worker);
-    return true;
+    return worker;
   };
-  const pump = () => {
-    if (unavailable) return;
-    // Instantiate only demanded workers, not hardwareConcurrency-2 WASM heaps for ONE GLB.
-    // Keep the existing maximum and shared CPU budget; asset fidelity is unchanged.
-    let idle = workers.reduce((n, worker) => n + (worker.current ? 0 : 1), 0);
-    while (queue.length > idle && workers.length < poolSize) {
-      if (!spawn()) return;
-      idle += 1;
-    }
-    for (const worker of workers) {
-      if (!queue.length) break;
-      if (worker.current) continue;
-      const urgent = job => job.decodeClass === 'visible' || job.decodeClass === 'deadline';
-      let index = queue.findIndex(job => job.decodeClass === 'visible');
-      if (index < 0) index = queue.findIndex(job => job.decodeClass === 'deadline');
-      if (index < 0) index = 0;
-      else if (worker.urgentStreak >= 2) {
-        const ambient = queue.findIndex(job => !urgent(job));
-        if (ambient >= 0) index = ambient;
-      }
-      const job = queue.splice(index, 1)[0];
-      worker.urgentStreak = urgent(job) ? worker.urgentStreak + 1 : 0;
+  const dispatch = (job, release) => {
+    if (!pending.has(job)) { release(); return; }
+    job.release = release;
+    try {
+      if (job.isLive && !job.isLive()) { finish(job, null); return; }
+      const worker = workers.find(w => !w.current) || spawn();
+      if (!worker) return; // spawn failure retired all pending requests
       worker.current = job;
-      Promise.resolve().then(() => budget.acquire({ decodeClass: job.decodeClass, signal: job.controller.signal }))
-        .then(release => {
-          if (job.finished || worker.current !== job) { release(); return; }
-          job.release = release;
-          // Queue contention is not a silent worker. Start the execution deadline only
-          // once the job owns a decode token and is actually being posted.
-          clearTimer(job.timer); job.timer = null;
-          if (timeoutMs > 0) job.timer = setTimer(retire, timeoutMs);
-          try { worker.object.postMessage({ id: job.id, glb: job.glb }, [job.glb]); }
-          catch (_) { settle(worker, job, job.glb?.byteLength > 0 ? passthrough(job.glb) : null); }
-        }, () => {
-          if (!job.finished) settle(worker, job, passthrough(job.glb));
-        });
+      job.worker = worker;
+      clearTimer(job.timer);
+      job.timer = timeoutMs > 0 ? setTimer(retire, timeoutMs) : null;
+      worker.object.postMessage({ id: job.id, glb: job.glb, keepPositions: job.keepPositions }, [job.glb]);
+    } catch (error) {
+      if (job.worker) settleLost(job);
+      else finish(job, null, error);
     }
-    if (queue.length === 0 && workers.length > 0) scheduleIdleTrim();
   };
   const prepasser = {
     get usingWorker() { return !unavailable && workers.length > 0; },
+    promote(token, decodeClass) { return budget.promote(decodeClass, token); },
     prepass(glb, request = {}) {
+      const { signal, token, isLive, holdBytes, keepPositions = false } = request;
+      if (signal?.aborted) return Promise.reject(signal.reason);
       if (unavailable) return Promise.resolve(passthrough(glb));
-      return new Promise(resolve => {
-        const job = { id: nextId++, glb, resolve, release: null, timer: null, finished: false,
-          controller: new AbortController(), decodeClass: request.decodeClass || activeDecodeClass() };
-        if (queueTimeoutMs > 0) job.timer = setTimer(() => {
-          // Only this caller waited too long. Its bytes have never left this thread;
-          // return them intact without killing unrelated workers/forcing GLB rereads.
-          const index = queue.indexOf(job);
-          if (index >= 0) queue.splice(index, 1);
-          const worker = workers.find(entry => entry.current === job);
-          if (worker) worker.current = null;
-          finish(job, passthrough(glb));
-          pump();
-        }, queueTimeoutMs);
-        queue.push(job);
-        pump();
+      return new Promise((resolve, reject) => {
+        const peakBytes = glbDecodePeakBytes(glb, request.json, keepPositions);
+        const job = { id: nextId++, glb, resolve, reject, signal, isLive, holdBytes, keepPositions,
+          controller: new AbortController() };
+        pending.add(job);
+        job.cancel = () => {
+          // Only a dispatched job owns a worker. Terminating that isolate
+          // retires its transferred bytes without touching a sibling decode.
+          if (job.worker) {
+            workers.splice(workers.indexOf(job.worker), 1);
+            try { job.worker.object.terminate(); } catch (_) { /* already gone */ }
+          }
+          finish(job, null, signal.reason);
+        };
+        signal?.addEventListener('abort', job.cancel, { once: true });
+        if (queueTimeoutMs > 0) job.timer = setTimer(() => finish(job, passthrough(glb)), queueTimeoutMs);
+        if (!workers.length && !spawn()) return;
+        budget.acquire({ decodeClass: request.decodeClass || activeDecodeClass(), token, peakBytes,
+          signal: job.controller.signal }).then(release => dispatch(job, release),
+          error => finish(job, null, error));
       });
     },
     trimIdleWorkers,

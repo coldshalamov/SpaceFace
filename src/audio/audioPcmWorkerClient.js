@@ -5,7 +5,7 @@
 // for beds, the register sample voice for barks); there is deliberately no main-thread render
 // fallback. A worker error or timeout fails the pending requests with null and the next
 // request respawns a fresh worker.
-import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -47,7 +47,7 @@ export function createAudioPcmWorkerClient(options = {}) {
   function spawn() {
     if (typeof WorkerImpl !== 'function' || !workerUrl) return false;
     try {
-      worker = new WorkerImpl(workerUrl, { name: 'spaceface-audio-pcm', type: 'module' });
+      worker = new WorkerImpl(freshWorkerUrl(workerUrl), { name: 'spaceface-audio-pcm', type: 'module' });
     } catch (_) {
       worker = null;
       return false;

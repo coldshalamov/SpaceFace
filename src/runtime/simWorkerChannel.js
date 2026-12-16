@@ -1,5 +1,5 @@
 // One page host owns the early worker, its adopted lane and any replacement.
-import { runtimeAssetUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { runtimeAssetUrl, freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
 import { createRenderTable } from '../core/renderTable.js';
@@ -181,7 +181,7 @@ class WorkerChannel {
         this.unsubscribeMessage = adapter.onMessage(msg => this.receive(msg));
         this.unsubscribeError = adapter.onError?.(error => this.fail(error));
       } else {
-        const worker = this.raw = new WorkerImpl(url ?? runtimeWorkerUrl('simLane', import.meta.url), { type: 'module' });
+        const worker = this.raw = new WorkerImpl(freshWorkerUrl(url ?? runtimeWorkerUrl('simLane', import.meta.url)), { type: 'module' });
         // Start while the worker graph evaluates. Node hosts use the same files locally.
         const code = physicsModules ?? (import.meta.url.startsWith('file:') ? null : compilePhysicsModules());
         if (code) {

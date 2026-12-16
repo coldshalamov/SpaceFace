@@ -264,6 +264,9 @@ async function deployPreview(candidate) {
 
 async function promoteProduction() {
   const preview = await readPromotionPreview();
+  // Phones loop back to the menu when the host breaks this; only the live host can show it.
+  console.log(`\n[deploy] checking that returning phone players can start the game on ${preview.url}`);
+  run(process.execPath, [join(ROOT, 'scripts', 'check-deployed-workers.mjs'), preview.url]);
   console.log(`\n[deploy] promoting the verified preview to production: ${preview.url}`);
   run('vercel', ['promote', preview.url, '--yes'], { capture: false });
   const receipt = { ...preview, promotedAt: new Date().toISOString() };

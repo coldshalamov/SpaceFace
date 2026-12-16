@@ -45,7 +45,10 @@ test('deployment filtering retains retail build settings and worker cache header
   assert.equal(config.outputDirectory, 'build/web');
   const headers = Object.fromEntries(config.headers.map(row => [row.source,
     Object.fromEntries(row.headers.map(header => [header.key, header.value]))]));
-  assert.equal(headers['/workers/:path*']['Cache-Control'], 'public, max-age=0, must-revalidate');
+  // Never cached: a revalidated worker script loses its cross-origin headers in
+  // Vercel's 304 and iPhone Safari then refuses to start it.
+  assert.equal(headers['/workers/:path*']['Cache-Control'], 'no-store');
+  assert.equal(headers['/vendor/addons/libs/basis/basis_transcoder.worker.js']['Cache-Control'], 'no-store');
   assert.equal(headers['/workers/:path*']['X-Content-Type-Options'], 'nosniff');
   assert.equal(headers['/main.js']['Cache-Control'], 'public, max-age=0, must-revalidate');
 });

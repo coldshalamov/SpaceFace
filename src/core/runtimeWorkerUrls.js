@@ -17,6 +17,21 @@ export const RUNTIME_WORKERS = Object.freeze([
     output: 'workers/saveWorkerEntry.js', type: 'module', format: 'esm' }),
 ]);
 
+// Every browser worker spawn goes through this (test/worker-spawn-address.test.mjs).
+// Safari blocks a worker script answered "304 Not Modified" without the
+// cross-origin headers, and Vercel's 304 carries none, so every return visit on
+// an iPhone failed to start the simulation and bounced back to the menu. A new
+// address per spawn means there is never a cached copy to revalidate.
+const pageStamp = Math.floor(globalThis.performance?.timeOrigin ?? 0).toString(36);
+let spawnSerial = 0;
+export function freshWorkerUrl(url, base = globalThis.document?.baseURI ?? globalThis.location?.href) {
+  let fresh;
+  try { fresh = new URL(String(url), base); } catch { return url; }
+  if (fresh.protocol !== 'https:' && fresh.protocol !== 'http:') return url;
+  fresh.searchParams.set('w', `${pageStamp}-${(spawnSerial++).toString(36)}`);
+  return fresh.href;
+}
+
 export function runtimeWorkerUrl(id, moduleUrl, options = {}) {
   const spec = RUNTIME_WORKERS.find(entry => entry.id === id);
   if (!spec) throw new RangeError(`Unknown runtime worker: ${id}`);

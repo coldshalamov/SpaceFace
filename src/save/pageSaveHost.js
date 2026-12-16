@@ -1,4 +1,4 @@
-import { runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
+import { freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { createSaveClient } from './saveClient.js';
 import { createSaveFileTransport } from './store/saveFileStore.js';
 import { AUTO_SLOTS, notifyCampaignChange } from './saveSlots.js';
@@ -7,7 +7,7 @@ import { MAX_SFS_BYTES, saveFolder, validSaveName } from './store/sfsCodec.js';
 // The page owns the writer, its control channel and all accepted requests.
 // A port belongs to exactly one simulation (or page profile) for its lifetime.
 export function createPageSaveHost({
-  createWriter = () => new Worker(runtimeWorkerUrl('save', import.meta.url),
+  createWriter = () => new Worker(freshWorkerUrl(runtimeWorkerUrl('save', import.meta.url)),
     { type: 'module', name: 'spaceface-save' }),
   transport = createSaveFileTransport(), onAccepted, onReceipt,
 } = {}) {

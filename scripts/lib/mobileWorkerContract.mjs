@@ -190,6 +190,15 @@ export function recordMobileRequestFailure(ledger, failure) {
   return { entry, critical };
 }
 
+// freshWorkerUrl() adds `w` per spawn (src/core/runtimeWorkerUrls.js).
+function withoutSpawnStamp(value) {
+  try {
+    const url = new URL(value);
+    url.searchParams.delete('w');
+    return url.href;
+  } catch { return value; }
+}
+
 function sameResourceUrl(left, right) {
   try {
     const a = new URL(left);
@@ -212,7 +221,7 @@ export function observedWorkerFailures(responses, workerUrls, priorFailures = []
     if (!url) continue;
     const knownSuccesses = [...priorSuccesses];
     for (const response of responses || []) {
-      if (!sameResourceUrl(response.url, url)) continue;
+      if (!sameResourceUrl(withoutSpawnStamp(response.url), url)) continue;
       if (isValidWorkerResponse(response)) {
         knownSuccesses.push({ id, status: response.status, mime: response.mime, url: response.url,
           ...(responseSequence(response) === null ? {} : { __mobileResponseSequence: responseSequence(response) }) });

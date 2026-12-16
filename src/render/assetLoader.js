@@ -34,6 +34,7 @@ import { preuploadAuthoredTextures } from './textureUploadLane.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 import { SF_DEV } from '../core/devMode.js';
 import { wallNowMs as decoderNowMs } from '../core/wallNow.js';
+import { freshWorkerUrl } from '../core/runtimeWorkerUrls.js';
 
 /** The boot timeline records the first presented title frame; read-only here (a probe surface). */
 function titleFramePresented() {
@@ -640,7 +641,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
         this.transcoderBinary = binary;
         this.workerPool.setWorkerCreator(() => {
           if (typeof WorkerImpl !== 'function') throw new Error('KTX2 transcoder requires Web Workers.');
-          const worker = new WorkerImpl(workerUrl);
+          const worker = new WorkerImpl(freshWorkerUrl(workerUrl));
           const transcoderBinary = this.transcoderBinary.slice(0);
           installWorkerFailureDrain(worker, MessageEventImpl);
           worker.postMessage({ type: 'init', config: this.workerConfig, transcoderBinary }, [transcoderBinary]);
