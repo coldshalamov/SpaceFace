@@ -517,28 +517,39 @@ export class PowerFx {
     sustainPinStakes(this, state);
   }
 
-  /**
-   * MINING contact: the beam's energy shows where it lands — a hot point on the rock, chips and
-   * sparks kicked back toward the ship. Called every frame while the beam is on (fixed cadence).
-   */
-  miningContact(gx, gz, nx, nz, verb, dt) {
-    this._mineAcc = (this._mineAcc || 0) + Math.max(0, dt || 0);
+  // The shader owns the hot face. Only displaced or arriving matter is emitted here.
+  miningContact(gx, gz, nx, nz, verb, seed, gain, velocity) {
     const { x, z } = this._toLocal(gx, gz);
-    const t = this.time;
-    const hot = verb === 'repair' ? [1.6, 4.5, 3.2] : [6, 4.6, 2.6];
-    this._spark(x, 2.2, z, 0, 0, 0, t, 0.06, 5, 6, 0, 0, hot[0], hot[1], hot[2], hot[0] * 0.5, hot[1] * 0.5, hot[2] * 0.5, SPARK_SHAPE.GLOW, SPARK_ADD);
-    if (this._mineAcc < 0.06) return;
-    this._mineAcc %= 0.06;
-    this._mineN = (this._mineN || 0) + 1;
+    const vx = velocity?.x || 0, vz = velocity?.z || 0;
+    if (verb === 'transfer' || verb === 'repair') {
+      // A transfer terminates along the feed axis. Repair stitches two opposing
+      // shoulders into the seam. Neither operation tears chips off the receiver.
+      const feed = verb === 'transfer';
+      for (let side = -1; side <= 1; side += 2) {
+        const dx = feed ? nx * 9 - nz * side * 1.4 : -nz * side * 6;
+        const dz = feed ? nz * 9 + nx * side * 1.4 : nx * side * 6;
+        this._spark(x + dx, 2, z + dz, vx - dx / 0.12, 0, vz - dz / 0.12,
+          this.time, 0.12, feed ? 1.3 : 0.8, 0.32, 0, 0.032,
+          0.6 * gain, 2.6 * gain, (feed ? 4 : 1.7) * gain,
+          0.5 * gain, gain, gain, SPARK_SHAPE.STREAK, SPARK_ADD);
+      }
+      return;
+    }
+    const cut = verb === 'cut';
     const base = Math.atan2(nz, nx);
     for (let i = 0; i < 4; i++) {
-      const a = base + (unit(this._mineN, i) - 0.5) * 1.6;
-      const v = 120 + 200 * unit(this._mineN, 10 + i);
-      this._spark(x, 2, z, Math.cos(a) * v, 0, Math.sin(a) * v, t, 0.2, 1.4, 0.4, 5, 0.04, hot[0], hot[1], hot[2], hot[0] * 0.3, hot[1] * 0.2, hot[2] * 0.1, SPARK_SHAPE.STREAK, SPARK_ADD);
+      const jitter = unit(seed, i) - 0.5;
+      const a = base + (cut ? (i % 2 ? 1 : -1) * 1.22 + jitter * 0.4 : jitter * 1.5);
+      const speed = (cut ? 100 : 55) + 110 * unit(seed, i + 10);
+      this._spark(x, 2, z, vx + Math.cos(a) * speed, 0, vz + Math.sin(a) * speed,
+        this.time, cut ? 0.23 : 0.16, 1.3, 0.35, 5, 0.04,
+        (cut ? 5 : 2.8) * gain, 2.6 * gain, (cut ? 0.7 : 2.3) * gain,
+        gain, 0.4 * gain, 0.12 * gain, SPARK_SHAPE.STREAK, SPARK_ADD);
     }
-    if (verb !== 'repair') {
-      const a = base + (unit(this._mineN, 20) - 0.5) * 1.2;
-      this._spark(x, 2, z, Math.cos(a) * 60, 0, Math.sin(a) * 60, t, 0.7, 1.8, 1.4, 1.6, 0.004, 0.55, 0.45, 0.38, 0.3, 0.27, 0.25, SPARK_SHAPE.CHIP, 0.8);
+    if (!cut) {
+      const a = base + (unit(seed, 20) - 0.5) * 1.2;
+      this._spark(x, 2, z, vx + Math.cos(a) * 60, 0, vz + Math.sin(a) * 60, this.time,
+        0.7, 1.8, 1.4, 1.6, 0.004, 0.55, 0.45, 0.38, 0.3, 0.27, 0.25, SPARK_SHAPE.CHIP, 0.8);
     }
   }
 

@@ -7053,7 +7053,7 @@ export const vfx = {
     const beam = this._miningBeam;
     // Retargeting mid-beam must not re-spool: the attack only resets on an inactive -> active edge.
     if (!beam.active) {
-      beam.attack = 0; beam.t = 0; beam.sparkAcc = 0;
+      beam.attack = 0; beam.t = 0; beam.sparkAcc = 0.06;
       beam.shaderShared.seed.value = (++beam.serial * 2.399963 + String(p?.targetId || '').length * .71) % 6.283185;
       const player = this.helpers?.player?.() || this._ent(this.state.playerId);
       beam.sourceSocket = player?.view?.root?.getObjectByName?.('SOCKET_Mining_Front') || null;
@@ -7146,25 +7146,24 @@ export const vfx = {
     // energy (kit: hot point, chips and sparks at the rock), so the line itself stays slim.
     beam.shaderShared.coreRadius.value = verb === 'cut' ? 0.7 : verb === 'repair' ? 0.9 : 0.8;
     beam.shaderShared.sheathRadius.value = verb === 'cut' ? 1.2 : verb === 'repair' ? 1.5 : 1.4;
-    if (beam.active && !reduced) this._ensurePowerFx()?.miningContact(txG, tzG, dx / dist, dz / dist, verb, dt);
+    // One contact cadence for all tools. The conduit owns the continuous
+    // work face, including reduced motion and the cooling tail.
+    // Match the conduit shader's 130 ms outbound front. Extraction starts here.
+    if (beam.active && !reduced && dt > 0 && (verb === 'extract' || beam.t >= 0.13)) {
+      beam.sparkAcc += dt;
+      if (beam.sparkAcc >= 0.06) {
+        beam.sparkAcc %= 0.06;
+        const workX = sxG - txG, workZ = szG - tzG;
+        const chord = Math.hypot(workX, workZ);
+        if (chord > 0.001) this._ensurePowerFx()?.miningContact(txG, tzG, workX / chord, workZ / chord,
+          verb, beam.serial + Math.floor(beam.t / 0.06), accessibility.flashOpacityScale, target.vel);
+      }
+    }
     beam.shaderShared.contactRadius.value = Math.max(3.6, Math.min(8, r * .65));
     beam.shaderShared.targetRadius.value = r;
     beam.mesh.visible = beam.glow.visible = true;
     beam.mesh.material.opacity = verb === 'cut' ? .82 : .72;
     beam.glow.material.opacity = .14;
-    if (verb === 'cut' && beam.active && !reduced) {
-      // Fixed cadence and seeded direction avoid frame-rate dependent spark showers.
-      beam.sparkAcc += dt;
-      if (beam.sparkAcc >= .055) {
-        beam.sparkAcc %= .055;
-        const k = Math.floor(beam.t / .055), phase = beam.shaderShared.seed.value + k * 2.399963;
-        const angle = Math.atan2(dz, dx) + Math.sin(phase) * 1.15;
-        const speed = 16 + 14 * (.5 + .5 * Math.sin(phase * 1.7));
-        this._spawnProjectileTrailStreak(txG, 1.6, tzG, .32, .16, 1.6, .8,
-          k % 3 ? '#ffc35c' : '#fff1da', Math.cos(angle) * speed, Math.sin(angle) * speed,
-          Math.cos(angle), Math.sin(angle));
-      }
-    }
   },
 
   // -------------------------------------------------------------------------
