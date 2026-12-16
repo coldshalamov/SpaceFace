@@ -17,7 +17,7 @@ function wrap(angle) {
   return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
-async function flightFixture(t, { direction = 1, tethered = true, error = 0, speed = 76, ship = 'ship_kestrel' } = {}) {
+async function flightFixture(t, { direction = 1, tethered = true, error = 0, speed = 76, radius = 120, enemy = false, ship = 'ship_kestrel' } = {}) {
   const sim = createSimulation({ seed: 47, systems: [input, actions, flightV3, physics, combat, tetherGameplay] });
   const { state, registry } = sim;
   state.mode = 'flight';
@@ -26,10 +26,12 @@ async function flightFixture(t, { direction = 1, tethered = true, error = 0, spe
   // fixture also proves a legacy stored value flies the keyboard scheme.
   state.settings.gameplay.controlScheme = 'helm-assist';
   const player = sim.spawn(makeShipEntitySpec(ship, {
-    team: 0, isPlayer: true, player: state.player, pos: { x: 120, z: 0 },
+    team: 0, isPlayer: true, player: state.player, pos: { x: radius, z: 0 },
     rot: direction * (Math.PI / 2 - error),
   }));
-  const anchor = sim.spawn({
+  const anchor = enemy ? sim.spawn(makeShipEntitySpec('ship_wasp', {
+    team: 1, pos: { x: 0, z: 0 },
+  })) : sim.spawn({
     type: 'payload', pos: { x: 0, z: 0 }, radius: 6, mass: 5000, collides: true,
     physicsBody: { schemaVersion: 1, radius: 6, mass: 5000, inertiaY: 40000,
       dynamic: true, ccd: false, material: 'payload', revision: 0 },
@@ -76,7 +78,7 @@ for (const ship of ['ship_kestrel', 'ship_wasp']) {
 const DEG = Math.PI / 180;
 for (const direction of [-1, 1]) {
   for (const degrees of [30, 90, 150]) {
-    test(`W catches and holds a taut swing from ${degrees}° off tangent (sign ${direction})`, async t => {
+    test(`W catches and holds a taut swing from ${degrees}Â° off tangent (sign ${direction})`, async t => {
       const error = degrees * DEG;
       const { sim, player, anchor, key, profile } = await flightFixture(t, { direction, error });
       const ceiling = Math.min(profile.maxYawRate, ORBIT_LINE_YAW_LOCK.absoluteYawCap);
@@ -101,26 +103,51 @@ for (const direction of [-1, 1]) {
       }
       assert.ok(start < 30, 'the attachment took load and W engaged');
       t.diagnostic(`settled by ${(lastOutside + SIM_DT).toFixed(3)} s / ${deadline.toFixed(3)} s, `
-        + `peak after deadline ${peak.toFixed(2)}°, spin ${initialRate.toFixed(3)} → ${rate.toFixed(3)} rad/s`);
+        + `peak after deadline ${peak.toFixed(2)}Â°, spin ${initialRate.toFixed(3)} â†’ ${rate.toFixed(3)} rad/s`);
       assert.ok(lastOutside + SIM_DT <= deadline && peak < 5);
       assert.ok(rate > initialRate);
     });
   }
 }
 
-test('a held turn overrides W immediately and releasing it resumes steering', async t => {
+for (const [ship, radius, direction, code, speed] of [
+  ['ship_kestrel', 90, -1, 'KeyA', 0],
+  ['ship_wasp', 150, 1, 'KeyD', -30],
+]) {
+  test(`${ship} W+${code} holds the tangent around an enemy at ${radius} m`, async t => {
+    const { sim, player, anchor, key } = await flightFixture(t, {
+      ship, radius, direction, enemy: true, speed, error: 30 * DEG,
+    });
+    key('KeyW', true);
+    key(code, true);
+    let angle = 0, previous = 0;
+    for (let tick = 0; tick < 360; tick++) {
+      sim.step(SIM_DT);
+      const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
+      const bearing = Math.atan2(z, x);
+      angle += wrap(bearing - previous);
+      previous = bearing;
+      if (tick < 90) continue;
+      const assist = player._flightFrame.orbitAssist;
+      const error = wrap(player.rot - Math.atan2(direction * x, -direction * z));
+      assert.ok(assist.active, `tick ${tick}: ${assist.reason}`);
+      assert.ok(Math.abs(error) < 10 * DEG, `tick ${tick}: ${error / DEG}Â° off tangent`);
+    }
+    assert.ok(direction * angle > Math.PI, `swept ${angle / DEG}Â°`);
+  });
+}
+
+test('countersteering overrides W immediately and releasing it resumes steering', async t => {
   const { sim, player, key } = await flightFixture(t);
   key('KeyW', true);
   for (let i = 0; i < 60; i++) sim.step(SIM_DT);
   assert.equal(player._flightFrame.orbitAssist.active, true);
-  for (const code of ['KeyA', 'KeyD']) {
-    key(code, true);
-    sim.step(SIM_DT);
-    assert.equal(player._flightFrame.orbitAssist.reason, 'manual-override');
-    key(code, false);
-    sim.step(SIM_DT);
-    assert.equal(player._flightFrame.orbitAssist.active, true);
-  }
+  key('KeyA', true);
+  sim.step(SIM_DT);
+  assert.equal(player._flightFrame.orbitAssist.reason, 'manual-override');
+  key('KeyA', false);
+  sim.step(SIM_DT);
+  assert.equal(player._flightFrame.orbitAssist.active, true);
   key('KeyW', false);
   sim.step(SIM_DT);
   assert.equal(player._flightFrame.orbitAssist.active, false);

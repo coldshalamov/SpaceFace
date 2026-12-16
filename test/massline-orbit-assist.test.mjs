@@ -80,7 +80,7 @@ test('the signed exponential closes even sub-degree and backwards errors with th
   }
 });
 
-test('only a taut swing under forward thrust with a free helm engages', () => {
+test('only a taut swing under forward thrust without countersteering engages', () => {
   for (const phase of ['capture', 'loaded', 'overload']) {
     assert.equal(swing({ tether: { active: true, targetId: 2, phase } }).active, true);
   }
@@ -88,7 +88,7 @@ test('only a taut swing under forward thrust with a free helm engages', () => {
     { strength: 'off' }, { controlsBlocked: true }, { speed: 0, radial: 80 }, { speed: 0.5 },
     { tether: { active: false } }, { tether: { active: true, targetId: 2, phase: 'slack' } },
     { input: { throttle: 0 } }, { input: { throttle: -1 } }, { input: { throttle: 1, brake: true } },
-    { input: { throttle: 1, turn: -0.1 } }, { input: { throttle: 1, turn: 1 } },
+    { input: { throttle: 1, turn: -0.1 } }, { input: { throttle: 1, turn: 1, aimSteered: true } },
   ]) {
     const result = swing(options);
     assert.equal(result.active, false);

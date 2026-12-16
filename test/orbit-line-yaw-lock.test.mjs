@@ -83,13 +83,12 @@ test('line-locked swing governor holds the orbit under the physics ceiling in th
   assert.equal(orbitSwingThrottleScale({ ...t, radius: 0 }, 300), 1, 'fails open');
 });
 
-test('the helm overrides a fast swing in either direction even with thrust held', () => {
-  for (const lateral of [-1, 1]) {
-    const result = orbitStep({ lateral });
-    assert.equal(result.active, false);
-    assert.equal(result.telemetry.reason, 'manual-override');
-    assert.equal(result.input.turn, lateral);
-  }
+test('forward and matching turn track a fast swing, countersteering releases it', () => {
+  assert.equal(orbitStep({ lateral: 1 }).active, true);
+  const result = orbitStep({ lateral: -1 });
+  assert.equal(result.active, false);
+  assert.equal(result.telemetry.reason, 'manual-override');
+  assert.equal(result.input.turn, -1);
 });
 
 function harness() {

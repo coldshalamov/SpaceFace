@@ -25,8 +25,8 @@ for (const mode of ['latched', 'unlatched', 'phase-change', 'error']) {
       flightIntent: { forward: 1, lateral: 1 } });
     if (tether.active) {
       const owned = steering();
-      assert.equal(owned.active, false, 'manual pursuit steering overrides orbit assist');
-      assert.equal(owned.input.turn, 1);
+      assert.equal(owned.active, true, 'forward and matching turn track the swing until cut');
+      assert.equal(owned.telemetry.direction, 1);
     }
     const grammar = createMasslineInputGrammar();
     const held = new Set(), presses = [], chase = [], turnTaps = []; let cuts = 0;

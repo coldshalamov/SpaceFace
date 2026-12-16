@@ -1,4 +1,4 @@
-// The engine pushes along the nose. About the anchor, torque = r × F, so
+// The engine pushes along the nose. About the anchor, torque = r Ã— F, so
 // tangential thrust in the direction of angular momentum builds spin fastest.
 // Radial thrust goes into tension. Inward thrust can lose the constraint
 // entirely, so lean slightly outward, especially while the radius is shrinking.
@@ -9,7 +9,7 @@ const OUTWARD_MAX = 15 * DEG;
 // A taut spring breathes even on a steady burn. At a 10% inward component
 // add just over half a degree, reserving the full tilt for a collapsing orbit.
 const RADIAL_GAIN = 0.1;
-// a = -3.5 / rad gives a rising, saturating exponential. At 10° of error
+// a = -3.5 / rad gives a rising, saturating exponential. At 10Â° of error
 // it already asks for 46% of the fitted yaw rate, with no dead zone.
 const EXPONENT = -3.5;
 const EXP_RANGE = Math.expm1(EXPONENT * Math.PI);
@@ -47,7 +47,8 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   if (tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
     return inactive('line-slack');
   }
-  if (options.controlsBlocked || input.brake || finite(input.turn) || finite(flightIntent?.lateral)) {
+  const heldTurn = Math.sign(finite(input.turn) || finite(flightIntent?.lateral));
+  if (options.controlsBlocked || input.brake || (input.aimSteered && heldTurn)) {
     return inactive('manual-override');
   }
   if (!(finite(flightIntent?.forward ?? input.throttle) > 0)) return inactive('no-thrust');
@@ -56,7 +57,7 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const anchorMass = positive(anchor.mass, positive(anchor.physicsBody?.mass));
   const hostMass = positive(host.mass, positive(host.physicsBody?.mass, 1));
   const armShare = anchor.physicsBody?.dynamic === false || !anchorMass ? 1 : anchorMass / (anchorMass + hostMass);
-  if (armShare < 0.5) return inactive('towing');
+  if (!heldTurn && armShare < 0.5) return inactive('towing');
 
   const x = host.pos.x - anchor.pos.x;
   const z = host.pos.z - anchor.pos.z;
@@ -66,12 +67,18 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
   const vz = host.vel.z - anchor.vel.z;
   const signedSpeed = (x * vz - z * vx) / radius;
   const tangentialSpeed = Math.abs(signedSpeed);
-  if (tangentialSpeed <= MIN_TANGENTIAL_SPEED) return inactive('not-orbiting');
-
-  const direction = Math.sign(signedSpeed);
+  // W+A/D selects the tangent even from rest or against a lighter enemy.
+  // Once swinging, let the opposite key countersteer immediately.
+  const swinging = tangentialSpeed > MIN_TANGENTIAL_SPEED;
+  if (!heldTurn && !swinging) return inactive('not-orbiting');
+  const direction = heldTurn || Math.sign(signedSpeed);
   const radialSpeed = (x * vx + z * vz) / radius;
-  const tilt = clamp(OUTWARD_BASE - RADIAL_GAIN * radialSpeed / tangentialSpeed, 0, OUTWARD_MAX);
+  const tilt = clamp(OUTWARD_BASE - RADIAL_GAIN * radialSpeed / Math.max(MIN_TANGENTIAL_SPEED, tangentialSpeed), 0, OUTWARD_MAX);
   const tangent = Math.atan2(direction * x, -direction * z);
+  // Countersteer freely until thrust points into the requested swing. Then
+  // track that tangent through zero speed, even if the enemy still drifts against it.
+  if (heldTurn && swinging && heldTurn !== Math.sign(signedSpeed)
+      && Math.cos(tangent - finite(host.rot)) <= 0) return inactive('manual-override');
   const desiredHeading = wrapAngle(tangent - direction * tilt);
   const headingError = wrapAngle(desiredHeading - finite(host.rot));
   const hullMaxYawRate = positive(options.profile?.maxYawRate, 2.5);
