@@ -94,6 +94,15 @@ export function createSightMarks(THREE, inkCapacity, lightCapacity) {
   return {
     geometry,
     reset() { ink = 0; light = split; },
+    // Same eight-float record as a glyph. Negative opacity tags two world
+    // endpoints rather than centre, diameter and shape. No extra upload or draw.
+    filament(x, z, endX, endZ, tint, opacity) {
+      if (opacity <= .002) return;
+      data[light++] = x; data[light++] = z;
+      data[light++] = endX; data[light++] = endZ;
+      data[light++] = tint.r; data[light++] = tint.g;
+      data[light++] = tint.b; data[light++] = -opacity;
+    },
     add(x, z, size, shape, r, g, b, a) {
       if (a <= 0.002) return;
       const offset = shape < 0 ? ink : light;

@@ -147,14 +147,11 @@ test('the leash tail ends on the lead glyph when the lead is nonzero', () => {
   drive(reticle, fake.state, 40);
   const d = reticle._debug;
   const g = d.glyph;
-  const { instanceCount, attributes: { aMark } } = d.points.geometry;
+  const { instanceCount, attributes: { aMark, aColor } } = d.points.geometry;
   const i = instanceCount - 2;
-  assert.equal(aMark.getW(i + 1), 1, 'the lead glyph follows the leash motes');
-  assert.equal(aMark.getW(i), 0);
-  const k = 13 / 14;
-  const x = aMark.getX(i), z = aMark.getY(i);
-  // tail end is k of the way from the target centre (40,10) to the glyph.
-  const ex = 40 + (g.x - 40) * k; const ez = 10 + (g.z - 10) * k;
-  assert.ok(Math.hypot(x - ex, z - ez) < 1.5, `tail end ${x},${z} vs ${ex},${ez}`);
+  assert.equal(aMark.getW(i + 1), 1, 'the glyph follows the filament');
+  assert.ok(aColor.getW(i) < 0, 'the final span carries two endpoints');
+  assert.ok(Math.hypot(aMark.getZ(i) - g.x, aMark.getW(i) - g.z) < .001,
+    'the continuous leash terminates on the glyph, including the true lead');
   reticle.dispose();
 });

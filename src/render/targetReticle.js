@@ -20,6 +20,7 @@
 // One instanced quad draw above the world, with separate depth-tested ink and particles below the hull.
 
 import * as THREE from 'three';
+import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { POINTER_LEASH, leashBreakPx } from '../ui/pointerLeash.js';
 import { presentedXZ } from './frameView.js';
@@ -53,11 +54,10 @@ const I_BURST = I_TAIL + N_TAIL;
 const I_GLYPH = I_BURST + N_BURST;
 const I_TICK = I_GLYPH + 1;
 const N_LIT = I_TICK + 1;
-// Only the spark, trail and leash motes have a dark twin. The lead and hit
-// glyphs draw their own ink, and the assembly burst is purely additive.
+// Only the central spark needs separate ink. Filaments and glyphs carry their own keyline.
 const UNDER_SCALE = 1.6;
 const UNDER_ALPHA = 0.78;
-export const RETICLE_PARTICLES = I_BURST + N_LIT + 1; // one final slot for the free pointer
+export const RETICLE_PARTICLES = N_CORE + N_LIT + 1; // one final slot for the free pointer
 
 const CORE_PX = 7.5;
 const SHAPE_INK = -1, SHAPE_DISC = 0, SHAPE_GLYPH = 1, SHAPE_TICK = 2, SHAPE_POINTER = 3;
@@ -94,6 +94,14 @@ void main() {
   vHot = vPx > 14.0 ? 1.0 : 0.0;
   vec4 world = vec4(aMark.x, ${RETICLE.y.toFixed(1)}, aMark.y, 1.0);
   gl_Position = projectionMatrix * modelViewMatrix * world;
+  if (aColor.w < 0.0) {
+    vec4 tip = projectionMatrix * modelViewMatrix * vec4(aMark.z, world.y, aMark.w, 1.0);
+    vec2 span = (tip.xy / tip.w - gl_Position.xy / gl_Position.w) / uPixelScale;
+    vec2 across = vec2(-span.y, span.x) / max(length(span), .001);
+    gl_Position = mix(gl_Position, tip, position.x * .5 + .5);
+    gl_Position.xy += across * position.y * 6.0 * uPixelScale * gl_Position.w;
+    return;
+  }
   vec2 scale = vShape > 2.5 ? 1.0 / uRes : uPixelScale;
   gl_Position.xy += vCorner * vPx * scale * gl_Position.w;
 }
@@ -115,6 +123,17 @@ float segPx(vec2 p, vec2 a, vec2 b) {
   return length(pa - ba * clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0));
 }
 void main() {
+  if (vAlpha < 0.0) {
+    // Constant screen-space width. Interpolated endpoints meet exactly,
+    // and the penumbra keeps the current legible against white metal.
+    float d = abs(vCorner.y);
+    float aa = max(.035, .5 * fwidth(vCorner.y));
+    float filament = 1.0 - smoothstep(.17-aa, .17+aa, d);
+    float scatter = exp(-d*d*5.8);
+    float ink = (1.0-smoothstep(.27, .88, d)) * .62;
+    gl_FragColor = vec4(vTint * (.56*scatter + .93*filament) + .26*filament, ink) * -vAlpha;
+    return;
+  }
   if (vShape > 2.5) {
     drawPointer(vec2(vCorner.x, -vCorner.y) * (0.5 * vPx));
     return;
@@ -155,7 +174,7 @@ void main() {
   if (d > 1.0 || vAlpha <= 0.002) discard;
   if (vShape < -0.5) {
     // The under-stroke: a firm dark disc that darkens what is under it (premultiplied: ink colour, alpha = ink).
-    float ink = vAlpha * smoothstep(1.0, 0.62, d);
+    float ink = vAlpha * (1.0 - smoothstep(0.62, 1.0, d));
     gl_FragColor = vec4(vTint * ink, ink);
     return;
   }
@@ -181,7 +200,7 @@ export function createTargetReticle({
   const marksFade = createMarksFade();
 
   const pointer = createFreePointer();
-  const sight = createSightMarks(THREE, I_BURST, N_LIT + 1);
+  const sight = createSightMarks(THREE, N_CORE, N_LIT + 1);
   const { geometry } = sight;
   const alphas = new Float32Array(N_LIT);
   const viewport = new THREE.Vector4();
@@ -323,7 +342,7 @@ export function createTargetReticle({
     alphas[i] = a;
     if (a <= 0.002) return;
     const px = s * SIZE_SCALE;
-    if (i < I_BURST) sight.add(x, z, px * UNDER_SCALE, SHAPE_INK, 8 / 255, 10 / 255, 16 / 255, a * UNDER_ALPHA);
+    if (i === I_CORE) sight.add(x, z, px * UNDER_SCALE, SHAPE_INK, 8 / 255, 10 / 255, 16 / 255, a * UNDER_ALPHA);
     sight.add(x, z, px, SHAPE_DISC, c.r, c.g, c.b, a);
   }
   function putShape(i, x, z, a, px, c) {
@@ -557,33 +576,41 @@ export function createTargetReticle({
     const showSpark = mode !== 'free' || colorMix > 0.02;
     put(I_CORE, cx, cz, showSpark ? sparkA : 0, CORE_PX, tint);
     const ptrA = (cursor.ok || mode !== 'free') && gather > 0.02 ? Math.min(1, gather * 1.4) : 0;
-    const flashCalm = !!(stateRef && stateRef.settings && stateRef.settings.video && stateRef.settings.video.flashReduce);
+    const flashCalm = resolveVfxAccessibilityProfile(stateRef?.settings).flashOpacityScale < 1;
     pointer.draw(screen.x, screen.y, step, clock, ptrA * marks, 0.45 + 0.55 * gather, reduced, flashCalm);
 
-    // Comet tail behind the core while it moves (free and sweep).
-    const vx = cx - px; const vz = cz - pz;
-    const sp = Math.hypot(vx, vz);
-    const moving = !reduced && mode === 'sweep' && sp > 0.4 * wpp;
-    for (let t = 0; moving && t < N_TRAIL; t++) {
-      const i = I_TRAIL + t;
-      const k = (t + 1) / (N_TRAIL + 1);
-      const len = Math.min(sp * 5, 70 * wpp);
-      put(i, cx - (vx / sp) * len * k, cz - (vz / sp) * len * k, 0.8 * (1 - k), 3.2 * (1 - k * 0.6), tint2);
+    // A transported afterimage. Never extrapolate a sweep past its source.
+    const vx = cx - px, vz = cz - pz, sp = Math.hypot(vx, vz);
+    const gainScale = (flashCalm ? .48 : 1) * marks;
+    if (!reduced && sweeping && sp > .4 * wpp) {
+      const length = Math.min(sp * 5, 70 * wpp, Math.hypot(cx - startX, cz - startZ));
+      let x = cx, z = cz;
+      for (let t = 0; t < N_TRAIL; t++) {
+        const k = (t + 1) / N_TRAIL;
+        const ex = cx - vx / sp * length * k, ez = cz - vz / sp * length * k;
+        const a = alphas[I_TRAIL + t] = gainScale * .82 * (1.08 - k);
+        sight.filament(x, z, ex, ez, tint2, a);
+        x = ex; z = ez;
+      }
     }
 
-    // Leash tail: a stretched run of motes from the sigil centre to the leaning core.
+    // A bowed load path to the lead glyph. Current travels toward the aim point.
     const lean = Math.hypot(leanX, leanZ);
-    const leashOn = mode === 'locked' && sub && lean > 0.35 * wpp;
-    const tailLed = leashOn ? leadOffset(sub) : null;
-    const tx = leanX + (tailLed ? tailLed.dx : 0); const tz = leanZ + (tailLed ? tailLed.dz : 0);
-    for (let t = 0; leashOn && t < N_TAIL; t++) {
-      const i = I_TAIL + t;
-      const k = t / N_TAIL;
-      // The spring sags slightly: motes bow sideways in proportion to the stretch, a little more at the middle.
-      const bow = Math.sin(k * Math.PI) * Math.min(0.12, lean * 0.0015);
-      const nx = -leanZ / lean; const nz = leanX / lean;
-      put(i, sub.x + tx * k + nx * bow * lean, sub.z + tz * k + nz * bow * lean,
-        (0.4 + 0.6 * k) * Math.min(1, lean / (6 * wpp + 1e-6)), 3 + 3 * k, tint2);
+    if (mode === 'locked' && sub && lean > .35 * wpp) {
+      const led = leadOffset(sub);
+      const tx = leanX + (led?.dx || 0), tz = leanZ + (led?.dz || 0);
+      const sag = Math.min(.12, lean * .0015);
+      const load = gainScale * Math.min(1, lean / (6 * wpp + 1e-6));
+      let x = sub.x, z = sub.z;
+      for (let t = 0; t < N_TAIL; t++) {
+        const k = (t + 1) / N_TAIL;
+        const bow = Math.sin(k * Math.PI) * sag;
+        const ex = sub.x + tx * k - leanZ * bow, ez = sub.z + tz * k + leanX * bow;
+        const wave = reduced ? .5 : .5 + .5 * Math.cos(6.283185 * k - clock * 6);
+        const a = alphas[I_TAIL + t] = load * (.29 + .24 * k + .37 * wave * wave);
+        sight.filament(x, z, ex, ez, tint2, a);
+        x = ex; z = ez;
+      }
     }
 
     placeGlyph(sub, reduced, marks);
@@ -610,9 +637,12 @@ export function createTargetReticle({
       const angle = phase - tooth * (0.16 - 0.029 * assembly);
       const r = hub + (rim - hub) * assembly + wpp * (1 - assembly) * Math.sin(phase * 2 - tooth);
       const weight = tooth < 3 ? 1 - tooth * 0.24 : assembly * 0.65;
-      put(I_BURST + b, centerX + Math.cos(angle) * r, centerZ + Math.sin(angle) * r,
-        gain * weight * (1 - u) * marks, 1.9 + wind * 0.8 - (tooth % 3) * 0.26,
-        train & 1 ? tint2 : tint);
+      const next = angle - (.16 - .029 * assembly);
+      const nextR = hub + (rim - hub) * assembly + wpp * (1 - assembly) * Math.sin(phase * 2 - tooth - 1);
+      const a = alphas[I_BURST + b] = gain * weight * (1 - u) * marks;
+      sight.filament(centerX + Math.cos(angle) * r, centerZ + Math.sin(angle) * r,
+        centerX + Math.cos(next) * nextR, centerZ + Math.sin(next) * nextR,
+        train & 1 ? tint2 : tint, a);
     }
   }
 

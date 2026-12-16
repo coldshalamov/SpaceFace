@@ -1,34 +1,7 @@
-// src/render/selectionSigil.js — the ORRERY selection marker: a mechanism made of light.
-//
-// This is a procedural marker draw with no particle simulation (all motion is a pure function of uniforms in
-// the vertex shader); it folds into a GPU particle pool family after the show.
-//
-// The mark under a Tab-locked enemy or a Shift-Tab object is NOT a model. It is a swarm of about 2.4k
-// additive light particles that gather into a clockwork and keep working: an outer toothed gear ring,
-// an inner toothed ring turning the other way, a chronometer bezel whose ticks step in escapement
-// detents and light as they pass the fixed pointer, a ratchet wheel with spokes at the hub, small idler
-// gears (hostile only) and loose dust that swirls between the rings and trades places. Bright packets
-// race along the teeth and rails. The hue shimmers inside the class colour; the class always dominates.
-//
-// ALL MOTION IS IN THE VERTEX SHADER. One THREE.Points draw reads a STATIC attribute buffer (ring id,
-// angular slot, radial slot, four seeds) written once in the constructor; every frame only a handful
-// of uniforms change (clock, escapement angle, assembly age, retract, class colour). There is no CPU
-// loop over particles, no buffer upload and no allocation per frame. Under it sits one faint dark
-// pool (the early 'over' draw at SELECTION_SIGIL_INK_RENDER_ORDER) so the light reads on the Foundry's
-// tan floors; it is a soft annulus, never an outline.
-//
-// CLASS IS FORM FIRST, TINT SECOND. hostile = 36-tooth gear, 24-tooth inner ring, three idlers and all
-// 60 ticks; focus (blue) = 30 and 18 teeth, every second tick; object = 24 teeth, no inner ring, no
-// idlers, only the 12 long ticks. So the marker reads in greyscale. Out of the Line's reach the same
-// mechanism is sparse (gaps, half the particles), grey and dim, with its clock near-stalled.
-//
-// ARRIVAL / DEPARTURE are structural: on a new lock the particles stream in from a wide scatter and
-// snap into the clockwork (staggered by seed); on release they unravel outward and fade over
-// SIGIL_RETRACT_SECONDS.
-//
-// ACCESSIBILITY. `motionReduce` holds the arranged mechanism still (clock frozen, so no drift or hue
-// cycling) and assembles instantly. `flashReduce` (uCalm) removes the travelling bright packets, the
-// lit tick, the lock ripple and the twinkle; every figure stays at full strength.
+// Selection is an instrument under the displayed hull. The deck takes a
+// soft keyline before combat renders. A second depth-tested additive layer
+// carries the clockwork, reach dashes and action marks. Only uniforms move.
+// The free pointer transports light into this mechanism on acquisition.
 
 import * as THREE from 'three';
 
@@ -79,7 +52,7 @@ export const PALETTE = Object.freeze({
   // Blue leans cyan and gray leans cool so both stay in their colour family when the light-adding
   // blend lands on the orange Foundry floor (a plain blue went violet there, a plain gray peach).
   friendly: Object.freeze({ primary: 0x2eaaff, secondary: 0xb4e4ff }),
-  // Lifted to about 0.9 luminance and lit as particles, so the gray reads as
+  // Lifted to about 0.9 luminance so the gray reads as
   // plainly as the red on a light shaft or the tan floor.
   cargo: Object.freeze({ primary: 0xc6d6ea, secondary: 0xf0f6ff }),
 });
@@ -349,7 +322,7 @@ void main() {
   float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.3, 0.0, 1.0);
   float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r));
   float a = band * (uKlass < 0.5 ? 0.62 : 0.5) * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
-  // The faint modeled guide: a low neon line under each ring path; the particles shimmer along it.
+  // The faint modeled guide: a low neon line under each ring path; the current travels along it.
   float w = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
   float g = 0.0;
   g += 1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.885));
@@ -369,319 +342,114 @@ void main() {
 `;
 
 // ---------------------------------------------------------------------------------------------------
-// The particles. position = (ring, u, v); aSeed = four fixed random numbers. Everything else is time.
-//   ring 0 outer gear outline   1 outer rail   2 inner gear outline   3 inner rail
-//        4 bezel ticks (u = tick, v = along the tick)   5 bezel rails   6 hub ratchet + hub ring
-//        7 hub spokes   8 idler gears   9 loose dust   10 the stencilled F (the rope prompt)
-//        11 the hail broadcast glyph (dot + three arcs) inside the blue friendly circle
-const RING_COUNTS = Object.freeze([1100, 360, 420, 240, 400, 360, 170, 36, 150, 50, 110, 96]);
-export const SIGIL_PARTICLE_COUNT = RING_COUNTS.reduce((a, b) => a + b, 0);
-
-const PARTICLE_VERT = /* glsl */`
+// The light is evaluated in polar coordinates. A moving head and its
+// afterglow share each machined path. No point grid or per-frame uploads.
+const LIGHT_FRAG = /* glsl */`
 precision highp float;
-attribute vec4 aSeed;
-uniform vec3  uPrimary;
-uniform vec3  uSecondary;
-uniform float uKlass;    // 0 hostile, 1 focus (blue), 2 object (gray)
-uniform float uPhase;    // the mechanism clock (frozen under reduced motion, crawling out of reach)
-uniform float uStepped;  // the escapement angle: holds, snaps one detent, rocks back, holds
-uniform float uAge;
-uniform float uInstant;
-uniform float uRetract;
-uniform float uCalm;     // 1 = reduced flash: no travelling packets, lit tick, ripple or twinkle
-uniform float uOut;      // 1 = an object pick past the Line's reach: sparse, grey, dim
-uniform float uRope;     // the rope prompt: 1 = the Line can latch this pick (stencilled F), 2 = past reach (dashed rim)
-uniform float uHail;     // 1 = the locked contact answers a hail: the broadcast glyph stands inside the blue circle
-uniform float uScale;    // marker radius in world units
-uniform float uParallax; // height of the bezel layer above the deck layer
-uniform float uViewH;    // render-target height in px (point sizes are screen-consistent)
-uniform float uBreath;
-uniform float uGain;
-varying vec3  vCol;
-varying float vHot;
-
-const float TAU = 6.28318530718;
-const float PI = 3.14159265359;
-
-vec2 rot2(vec2 p, float a) { float c = cos(a), s = sin(a); return vec2(c * p.x - s * p.y, s * p.x + c * p.y); }
-// Tooth profile over one pitch. kind 0 = cog (flat top, flat root, ramped flanks), 1 = ratchet.
-float prof(float x, float kind) {
-  float f = fract(x);
-  float cog = smoothstep(0.0, 0.12, f) * (1.0 - smoothstep(0.38, 0.5, f));
-  float saw = min(f / 0.85, (1.0 - f) / 0.15);
-  return kind < 0.5 ? cog : saw;
+varying vec2 vP;
+uniform vec3 uPrimary, uSecondary;
+uniform float uKlass, uPhase, uStepped, uInstant, uCalm, uAge, uBreath;
+uniform float uOut, uRope, uHail, uHull, uRetract, uFade;
+const float TAU = 6.283185307;
+float stroke(float d, float halfWidth, float px) {
+  float w = max(halfWidth, .46*px);
+  return 1.0-smoothstep(w-.56*px,w+.56*px,abs(d));
 }
-float gearR(float th, float n, float base, float h, float kind) { return base + h * prof(th / TAU * n, kind); }
-// A bright packet running along a path parameter u: hot head, fading tail.
-float pk(float u, float n, float lap, float dir, float T) {
-  float p = fract(n * (u - dir * T * lap));
-  float t = dir > 0.0 ? 1.0 - p : p;
-  float tail = exp(-t * 5.0) * (1.0 - smoothstep(0.7, 1.0, t));
-  float tu = t / n;
-  return tail * 0.8 + exp(-pow(tu / 0.016, 2.0)) * 2.2;
+float pitch(float a, float count) {
+  return abs(fract(a*count+.5)-.5);
 }
-vec3 hueRot(vec3 c, float a) {
-  float s = sin(a), co = cos(a);
-  vec3 k = vec3(0.57735027);
-  return c * co + cross(k, c) * s + k * dot(k, c) * (1.0 - co);
+// Distances to the crown, root and sloping flank of the nearest tooth.
+// Both radial and angular distance matter along a nearly vertical gear edge.
+float gearDistance(float a,float q,float count,float base,float height) {
+  float span=TAU*base/count;
+  vec2 p=vec2(pitch(a,count)*span,q-base);
+  vec2 crown=vec2(.14*span,height),root=vec2(.31*span,0.0);
+  vec2 edge=root-crown;
+  float h=clamp(dot(p-crown,edge)/dot(edge,edge),0.0,1.0);
+  float flank=length(p-crown-edge*h);
+  float face=p.x<crown.x?abs(p.y-height):p.x>root.x?abs(p.y):flank;
+  return min(face,flank);
 }
-
+float current(float a) {
+  float d = fract(a);
+  return exp(-7.0*d) * smoothstep(0.0,.025,d);
+}
+float segment(vec2 p,vec2 a,vec2 b) {
+  vec2 ab=b-a;
+  return length(p-a-ab*clamp(dot(p-a,ab)/dot(ab,ab),0.0,1.0));
+}
 void main() {
-  float ring = floor(position.x + 0.5);
-  float u = position.y;
-  float v = position.z;
-  float s1 = aSeed.x, s2 = aSeed.y, s3 = aSeed.z, s4 = aSeed.w;
-  bool hostile = uKlass < 0.5;
-  bool focus = uKlass > 0.5 && uKlass < 1.5;
-  bool object = uKlass > 1.5;
-  float T = uPhase * 1.6;
-  float spin = uInstant > 0.5 ? 0.0 : 7.0 * pow(1.0 - clamp(uAge / 0.5, 0.0, 1.0), 2.0);
-  float slide = 0.0035 * sin(uPhase * 1.3 + s1 * TAU);   // particles trade places along their ring
-
-  vec2 p = vec2(0.0);
-  float lay = 0.0;
-  float bright = 0.6;
-  float sz = 0.0125;
-  float alive = 1.0;
-  float th, r, a;
-
-  if (ring < 0.5) {
-    float N = object ? 24.0 : (focus ? 30.0 : 36.0);
-    th = (u + slide) * TAU;
-    r = gearR(th, N, 0.935, 0.05, 0.0) * (1.0 + (hostile ? 0.012 * (uBreath - 0.5) : 0.0)) + (s2 - 0.5) * 0.007;
-    a = th + uPhase * 0.32 + spin;
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.62 + (1.0 - uCalm) * pk(u, object ? 2.0 : 4.0, 0.42, 1.0, T);
-    sz = 0.0135;
-  } else if (ring < 1.5) {
-    th = (u + slide) * TAU;
-    a = th - uPhase * 0.22 - spin * 0.6;
-    r = 0.885 + (s2 - 0.5) * 0.006;
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.45 + (1.0 - uCalm) * 0.7 * pk(u, 2.0, 0.22, -1.0, T);
-    sz = 0.010;
-  } else if (ring < 2.5) {
-    alive = object ? 0.0 : 1.0;
-    float N = hostile ? 24.0 : 18.0;
-    th = (u + slide) * TAU;
-    r = gearR(th, N, 0.595, 0.04, 0.0) + (s2 - 0.5) * 0.006;
-    a = th - (uPhase * 0.5 + spin * 1.4);
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.62 + (1.0 - uCalm) * pk(u, 2.0, 0.4, -1.0, T);
-    sz = 0.0125;
-  } else if (ring < 3.5) {
-    alive = object ? 0.0 : 1.0;
-    th = (u + slide) * TAU;
-    a = th + uPhase * 0.3 + spin * 0.8;
-    r = 0.515 + (s2 - 0.5) * 0.008;
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.4;
-    sz = 0.009;
-  } else if (ring < 4.5) {
-    // Chronometer ticks: the whole bezel steps with uStepped; the tick at the fixed pointer lights.
-    float i = floor(u * 60.0);
-    float major = mod(i, 5.0) < 0.5 ? 1.0 : 0.0;
-    alive = object ? major : (focus ? (mod(i, 2.0) < 0.5 ? 1.0 : 0.0) : 1.0);
-    float len = mix(0.030, 0.062, major) * (object ? 1.3 : 1.0);
-    r = 0.865 - len * v;
-    a = i * TAU / 60.0 + uStepped + (s2 - 0.5) * 0.010 / r;
-    p = r * vec2(cos(a), sin(a));
-    float diff = abs(mod(a + PI * 0.5 + PI, TAU) - PI);
-    float hit = exp(-pow(diff / (TAU / 60.0 * 0.8), 2.0));
-    bright = mix(0.85, 1.3, major) + (1.0 - uCalm) * hit * 2.4;
-    lay = 1.0;
-    sz = 0.0115;
-  } else if (ring < 5.5) {
-    th = (u + slide) * TAU;
-    float outer = v < 0.5 ? 0.0 : 1.0;
-    a = th + (outer > 0.5 ? 1.0 : -1.0) * uPhase * 0.16;
-    r = mix(0.795, 0.865, outer) + (s2 - 0.5) * 0.008;
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.4 + (1.0 - uCalm) * 0.7 * pk(u, 3.0, 0.18, outer > 0.5 ? 1.0 : -1.0, T);
-    lay = 1.0;
-    sz = 0.0095;
-  } else if (ring < 6.5) {
-    float aW = -uStepped * (5.0 / 3.0);
-    th = u * TAU;
-    r = v < 0.7 ? gearR(th, 18.0, 0.19, 0.06, 1.0) : 0.06;
-    a = th + aW;
-    p = (r + (s2 - 0.5) * 0.008) * vec2(cos(a), sin(a));
-    bright = 0.7 + (1.0 - uCalm) * 0.9 * pk(u, 1.0, 0.6, 1.0, T);
-    lay = 1.0;
-    sz = 0.0125;
-  } else if (ring < 7.5) {
-    float aW = -uStepped * (5.0 / 3.0);
-    float k = floor(u * 3.0);
-    a = aW + PI * 0.5 + k * TAU / 3.0 + (s2 - 0.5) * 0.03;
-    r = 0.06 + 0.14 * v;
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.65;
-    lay = 1.0;
-    sz = 0.011;
-  } else if (ring < 8.5) {
-    alive = hostile ? 1.0 : 0.0;
-    float k = floor(u * 3.0);
-    float u2 = fract(u * 3.0);
-    float ca = PI * 0.5 + k * TAU / 3.0;
-    th = u2 * TAU;
-    float dirk = mod(k, 2.0) < 0.5 ? 1.0 : -1.0;
-    float gr = th + dirk * uPhase * 0.9 + spin * 1.3;
-    float rr = v < 0.75 ? gearR(th, 12.0, 0.062, 0.026, 0.0) : 0.026;
-    p = 0.715 * vec2(cos(ca), sin(ca)) + rr * vec2(cos(gr), sin(gr));
-    bright = 0.75;
-    sz = 0.0105;
-  } else if (ring < 9.5) {
-    // Loose dust: orbits between the rings in both directions, drifting in and out.
-    alive = object ? step(0.5, fract(s4 * 7.3)) : 1.0;
-    float dir = s4 > 0.5 ? 1.0 : -1.0;
-    r = 0.12 + 0.84 * pow(s1, 0.8) + 0.03 * sin(uPhase * 0.8 + s3 * TAU);
-    a = s2 * TAU + dir * uPhase * (0.18 + 0.5 * s3) + spin * (0.5 + s3);
-    p = r * vec2(cos(a), sin(a));
-    bright = 0.22 + 0.3 * s3;
-    sz = 0.0085;
-  } else if (ring < 10.5) {
-    // The rope prompt: a stencilled F, upright on screen, standing at the circle's screen-bottom (6 o'clock) edge as the chase camera sees it (screen right = world -x,
-    // screen up = world +z). It
-    // exists only while the Line can latch this pick (uRope 1); the verb word lives in text, not here.
-    alive = (uRope > 0.5 && uRope < 1.5) ? 1.0 : 0.0;
-    const float GH = 0.30;
-    const float GW = 0.21;
-    float L = GH + 1.75 * GW;
-    float sL = u * L;
-    vec2 g;   // glyph space: x right, y up, origin at the glyph centre
-    if (sL < GH) g = vec2(-0.5 * GW, -0.5 * GH + sL);
-    else if (sL < GH + GW) g = vec2(-0.5 * GW + (sL - GH), 0.5 * GH);
-    else g = vec2(-0.5 * GW + (sL - GH - GW), 0.08 * GH);
-    g += (s2 - 0.5) * 0.006;
-    p = vec2(-g.x, g.y - 1.17);
-    bright = 1.05;
-    sz = 0.0105;
-  } else {
-    // The hail glyph: a broadcast dot throwing three arcs screen-up, standing inside the blue
-    // circle above its hub (screen right = world -x, screen up = world +z, as the F reads).
-    // It exists only on the friendly class while the locked contact answers (uHail 1); the
-    // verb word (HAIL) lives in text, not here.
-    alive = (uHail > 0.5 && focus) ? 1.0 : 0.0;
-    float seg = floor(u * 4.0);
-    float t = fract(u * 4.0);
-    vec2 g;
-    if (seg < 0.5) {
-      g = vec2((s2 - 0.5) * 0.04, (s3 - 0.5) * 0.04);
-    } else {
-      float R = seg < 1.5 ? 0.055 : (seg < 2.5 ? 0.095 : 0.135);
-      float a = (t * 2.0 - 1.0) * 1.05;
-      g = vec2(R * sin(a), R * cos(a)) + (s2 - 0.5) * 0.005;
+  float r=length(vP);
+  float px=max(.0001,length(vec2(dFdx(r),dFdy(r))));
+  float t=uInstant>.5?1.0:smoothstep(0.0,.31,uAge);
+  float live=uFade*uRetract;
+  float gate=min(t,uRetract);
+  float energy=0.0, white=0.0;
+  if(r>1.02){
+    if(uRope<.5 || uRope>1.5 || vP.y>-.99 || abs(vP.x)>.17)discard;
+    vec2 p=vec2(-vP.x,vP.y+1.19);
+    float d=min(segment(p,vec2(-.09,-.135),vec2(-.09,.135)),
+      min(segment(p,vec2(-.09,.135),vec2(.105,.135)),segment(p,vec2(-.09,.017),vec2(.057,.017))));
+    white=stroke(d,.019,px)*t;
+    energy=white;
+  }else if(uHail>.5 && uKlass>.5 && uKlass<1.5 && abs(vP.x)<.17 && vP.y>.23 && vP.y<.51){
+    vec2 p=vP-vec2(0.0,.30);
+    float h=length(p);
+    float d=min(abs(h-.067),min(abs(h-.115),abs(h-.163)));
+    white=t*max(stroke(h,.022,px),step(h*.45,p.y)*stroke(d,.009,px));
+    energy=white;
+  }else{
+    float scale=.42+.58*gate;
+    float distanceToRim=r/scale;
+    if(distanceToRim>1.02 || distanceToRim<.44)discard;
+    float q=distanceToRim;
+    float pixel=px/scale;
+    float a=atan(vP.y,vP.x)/TAU;
+    float spin=(1.0-gate)*(1.0-gate)*.22;
+    float rotor=a-.049*uPhase-spin;
+    float reverse=a+.083*uPhase+spin;
+    float calm=1.0-max(uInstant,uCalm);
+    bool cargo=uKlass>1.5;
+    float n=cargo?24.0:(uKlass<.5?36.0:30.0);
+    // The outer gear is a contour with short bevels, never a row of points.
+    float detail=smoothstep(3.0,7.0,TAU/(n*pixel));
+    float profile=gearDistance(rotor,q,n,.926,.05*detail);
+    float lip=stroke(profile,.0085,pixel);
+    float rail=stroke(q-.886,.005,pixel);
+    float stepAngle=a-uStepped/TAU;
+    float major=stroke(pitch(stepAngle,12.0)*TAU*.84/12.0,.012,pixel);
+    float minor=stroke(pitch(stepAngle,60.0)*TAU*.84/60.0,.005,pixel);
+    float ticks=major*stroke(q-.821,.036,pixel);
+    if(!cargo)ticks=max(ticks,minor*stroke(q-.84,.015,pixel)*.61*detail);
+    float shoulder=stroke(q-.762,.004,pixel)*smoothstep(.035,.075,pitch(reverse,4.0));
+    float c=calm*current(4.0*rotor-uPhase*1.65);
+    float bank=smoothstep(.025,.075,pitch(rotor,4.0));
+    float gear=(lip*(.83+.95*c)+.43*rail)*bank;
+    float inner=0.0;
+    if(!cargo && uHull<.61){
+      float face=gearDistance(reverse,q,18.0,.565,.036*detail);
+      inner=(stroke(face,.007,pixel)*.78+.35*stroke(q-.51,.005,pixel))
+          *smoothstep(.08,.14,pitch(reverse,3.0));
     }
-    p = vec2(-g.x, g.y + 0.30);
-    bright = 1.15;
-    sz = 0.011;
-  }
-
-  // Out of the Line's reach: half the particles gone and the rest in dashes (sparse, broken, quiet).
-  if (uOut > 0.5) {
-    alive *= step(0.5, fract(s3 * 13.7 + s1 * 3.1));
-    alive *= step(0.3, fract(u * 16.0));
-    bright *= 0.55;
-  }
-  // Past reach the rim itself is the hint: ten clean dashes instead of the sparse scatter.
-  if (ring < 0.5 && uRope > 1.5) alive = step(fract(u * 10.0), 0.58);
-
-  // Wander: every particle jitters on its own phases (frozen under reduced motion, where the clock is 0).
-  p += 0.0030 * (0.6 + s3) * vec2(sin(uPhase * 3.1 + s1 * 37.0), cos(uPhase * 2.7 + s2 * 29.0));
-
-  // Assembly: staggered by seed, streaming in from a wide scatter and snapping onto the mechanism.
-  float e = uInstant > 0.5 ? 1.0 : clamp(uAge / 0.5 * 1.7 - s3 * 0.7, 0.0, 1.0);
-  float snap = 1.0 - pow(1.0 - e, 3.0);
-  vec2 scat = rot2(p * (1.5 + 1.6 * s4), (s1 - 0.5) * 3.2);
-  vec2 pos = mix(scat, p, snap);
-  // Release: unravel outward and fade (structural, over SIGIL_RETRACT_SECONDS).
-  float rel = 1.0 - clamp(uRetract, 0.0, 1.0);
-  float d = clamp(rel * 1.4 - s2 * 0.4, 0.0, 1.0);
-  pos = mix(pos, rot2(p * (1.8 + 1.4 * s4), (s2 - 0.5) * 2.4), d * d);
-  float vis = alive * (1.0 - d) * smoothstep(0.0, 0.2, e + 0.15);
-
-  // Lock ripple: a brief hot flash as each particle snaps home (none in reduced flash / reduced motion).
-  float lt = max(uAge - (0.2 + 0.3 * s3), 0.0);
-  float ripple = (1.0 - uCalm) * (uInstant > 0.5 ? 0.0 : 1.6 * min(lt * 14.0, 1.0) * exp(-lt * 7.0));
-  float twinkle = 1.0 + (1.0 - uCalm) * 0.18 * sin(uPhase * 5.0 + s1 * 50.0);
-  bright = (bright + ripple) * twinkle;
-
-  // Colour: the class colour with the hue drifting inside it; grey (object, out of reach) barely tints.
-  float wave = 0.5 + 0.5 * sin(s1 * TAU + atan(pos.y, pos.x) * 2.0 + uPhase * 1.1);
-  // Hostile hue drifts red -> magenta -> hot pink (a negative turn); the others drift a little either way.
-  float hue = object ? 0.25 * (wave - 0.5) * 2.0 : -0.38 * wave * wave;
-  vec3 col = hueRot(mix(uPrimary, uSecondary, 0.18 * s2), hue);
-  if (uOut > 0.5) col = vec3(dot(col, vec3(0.2126, 0.7152, 0.0722))) * 0.8;
-  vCol = col * bright * uGain * (object ? 1.0 : 2.0) * vis;
-  vHot = clamp((bright - 0.9) * 0.45, 0.0, 1.0);
-
-  vec4 mv = modelViewMatrix * vec4(pos.x, lay * uParallax, pos.y, 1.0);
-  float depth = projectionMatrix[3][3] > 0.5 ? 1.0 : max(-mv.z, 0.01);
-  float sizePx = 2.5 * sz * (0.85 + 0.3 * s4) * uScale * projectionMatrix[1][1] * uViewH * 0.5 / depth;
-  // Distant markers keep a readable dot rather than vanishing; the extra size is paid for in brightness.
-  vCol *= clamp(sizePx / 3.0, 0.4, 1.0);
-  gl_PointSize = clamp(sizePx, 3.0, 40.0);
-  gl_Position = vis > 0.003 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
-}
-`;
-
-const PARTICLE_FRAG = /* glsl */`
-precision highp float;
-varying vec3  vCol;
-varying float vHot;
-uniform float uFade;     // 1 = on; fades to 0 with the card screens (multiplies the white specular too)
-void main() {
-  vec2 c = gl_PointCoord * 2.0 - 1.0;
-  float d2 = dot(c, c);
-  if (d2 > 1.0) discard;
-  float body = exp(-d2 * 2.6) * 0.62;
-  float core = exp(-d2 * 14.0);
-  vec3 col = vCol * body + mix(vCol, vec3(1.0), 0.55) * core * (0.5 + vHot * 1.6);
-  gl_FragColor = vec4(col * uFade, 1.0);
-}
-`;
-
-// Static particle layout, written once. Deterministic: the same marker on every launch.
-function buildParticleGeometry() {
-  const n = SIGIL_PARTICLE_COUNT;
-  const slot = new Float32Array(n * 3);
-  const seed = new Float32Array(n * 4);
-  let st = 0x9e3779b1;
-  const rnd = () => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st / 4294967296; };
-  let i = 0;
-  const put = (ring, u, v) => {
-    slot[i * 3] = ring; slot[i * 3 + 1] = u; slot[i * 3 + 2] = v;
-    seed[i * 4] = rnd(); seed[i * 4 + 1] = rnd(); seed[i * 4 + 2] = rnd(); seed[i * 4 + 3] = rnd();
-    i++;
-  };
-  for (let ring = 0; ring < RING_COUNTS.length; ring++) {
-    const c = RING_COUNTS[ring];
-    for (let k = 0; k < c; k++) {
-      if (ring === 4) {
-        const per = c / 60;
-        const tick = Math.floor(k / per);
-        const j = k % per;
-        put(4, (tick + 0.5) / 60, (j + rnd() * 0.8) / per);
-      } else if (ring === 7) {
-        const per = c / 3;
-        put(7, (Math.floor(k / per) + 0.5) / 3, ((k % per) + rnd() * 0.8) / per);
-      } else if (ring === 8) {
-        const per = c / 3;
-        put(8, (Math.floor(k / per) + ((k % per) + rnd() * 0.8) / per) / 3, rnd());
-      } else {
-        put(ring, (k + rnd() * 0.8) / c, rnd());
-      }
+    float build=smoothstep(.0,.38,gate-pitch(rotor,4.0)*.91);
+    energy=build*(gear+ticks*.74+shoulder*.45)+inner*smoothstep(.12,.82,gate);
+    white=build*((.13+c)*lip*bank+.42*major*ticks+.35*inner*calm*current(3.0*reverse+uPhase*1.9));
+    // A newly acquired lock winds outward along four arcs, inside the true rim.
+    float wake=stroke(q-.888-.056*sin(4.0*TAU*rotor),.014,pixel)
+        *smoothstep(.09,.26,pitch(rotor,4.0))*(1.0-gate);
+    energy+=wake;
+    energy+=.18*exp(-profile/max(pixel*1.7,.022))*build*bank;
+    if(uRope>1.5){
+      float dash=1.0-smoothstep(.265,.30,pitch(a,10.0));
+      energy=(lip+.46*rail)*dash*gate;
+      white=0.0;
     }
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(slot, 3));
-  geometry.setAttribute('aSeed', new THREE.BufferAttribute(seed, 4));
-  // The unit-disc layout never leaves a radius of about 3 (the scatter), so cull with a fixed sphere.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 4);
-  return geometry;
+  vec3 base=uOut>.5?vec3(.55):uPrimary;
+  vec3 rgb=base*energy*(.92+.12*uBreath)+uSecondary*white;
+  gl_FragColor=vec4(rgb*live,1.0);
 }
-
-const _viewSize = new THREE.Vector2();
+`;
 
 export class SelectionSigil {
   constructor(scene = null) {
@@ -700,16 +468,8 @@ export class SelectionSigil {
       uOut: { value: 0 },
       uRope: { value: 0 },
       uHail: { value: 0 },
-      uScale: { value: 1 },
-      uParallax: { value: SIGIL_PARALLAX_MIN },
-      uViewH: { value: 800 },
       uHull: { value: 1 / SIGIL_RADIUS_SCALE },
-      // The card-screen hide: a persistent multiplier both shaders honour (uGain is reset every
-      // setSubject and the ink shader ignores it, so the hide needs its own uniform).
       uFade: { value: 1 },
-      // The selected body is the combat subject. Keep the light below the radiance of a weapon
-      // contact so chips, shield hits and attached tools stay readable inside it.
-      uGain: { value: 1.0 },
     };
 
     // The dark pool: the early 'over' draw (premultiplied), the root of the marker.
@@ -742,36 +502,26 @@ export class SelectionSigil {
     mesh.renderOrder = SELECTION_SIGIL_INK_RENDER_ORDER;
     mesh.visible = false;
 
-    // The light: one Points draw, plain additive. rtScene is linear HDR and a raw ShaderMaterial never
-    // receives three's tonemapping chunk, so this writes linear radiance deliberately; the hot cores run
-    // past 1.0 so the selective bright-pass blooms them.
-    const pointsMaterial = new THREE.ShaderMaterial({
-      name: 'sf-selection-sigil-particles',
-      uniforms,
-      vertexShader: PARTICLE_VERT,
-      fragmentShader: PARTICLE_FRAG,
-      transparent: true,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      toneMapped: false,
+    const lightMaterial = new THREE.ShaderMaterial({
+      name: 'sf-selection-sigil-light', uniforms,
+      vertexShader: POOL_VERT, fragmentShader: LIGHT_FRAG,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, toneMapped: false, forceSinglePass: true,
     });
-    pointsMaterial.forceSinglePass = true;
-    const pointsGeometry = buildParticleGeometry();
-    const points = new THREE.Points(pointsGeometry, pointsMaterial);
-    points.name = 'sf-selection-sigil-particles';
-    points.frustumCulled = false;
-    points.renderOrder = SELECTION_SIGIL_RENDER_ORDER;
-    // Point sizes are screen-consistent: tell the shader the height of whatever is being drawn into.
-    points.onBeforeRender = (renderer) => {
-      const rt = renderer.getRenderTarget();
-      uniforms.uViewH.value = rt ? rt.height : renderer.getDrawingBufferSize(_viewSize).y;
-    };
-    mesh.add(points);
+    // The bezel extends below the dial only far enough for the latch hint.
+    const lightGeometry = new THREE.PlaneGeometry(2.08, 2.40);
+    lightGeometry.rotateX(-Math.PI / 2);
+    lightGeometry.translate(0, 0, -.16);
+    const light = new THREE.Mesh(lightGeometry, lightMaterial);
+    light.name = 'sf-selection-sigil-light';
+    light.userData.spacefaceOpeningImmediateFirstUse = true;
+    light.frustumCulled = false;
+    light.renderOrder = SELECTION_SIGIL_RENDER_ORDER;
+    mesh.add(light);
     if (scene && typeof scene.add === 'function') scene.add(mesh);
 
     this.mesh = mesh;
-    this._points = points;
+    this._light = light;
     this._u = uniforms;
     this._x = 0;
     this._z = 0;
@@ -881,7 +631,7 @@ export class SelectionSigil {
       : SIGIL_CLASS.FRIENDLY;
 
     this._applyAccessibility(settings);
-    // A new subject re-runs the whole arrival: the particles stream in onto the new body rather than
+    // A new subject re-runs the whole arrival: the mechanism winds onto the new body instead of
     // sliding across the sector, so a retarget reads as a fresh acquisition, not a teleport.
     if (!subject || subject.id !== this._id) {
       this._age = 0;
@@ -912,9 +662,7 @@ export class SelectionSigil {
     const base = Number(subject && subject.radius);
     this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
       ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
-    this._u.uScale.value = radius;
-    this._u.uParallax.value = heights.parallax;
-    this._u.uGain.value = 1.0;
+    this._light.position.y = heights.parallax;
     this._u.uOut.value = out ? 1 : 0;
     this._u.uRope.value = rope;
     this._u.uHail.value = this._hailGlyph ? 1 : 0;
@@ -945,8 +693,7 @@ export class SelectionSigil {
   }
 
   /**
-   * Begin (or continue) unravelling the marker. Structural, not a dissolve: the particles stream
-   * outward and thin out over SIGIL_RETRACT_SECONDS, then the mesh is hidden outright.
+   * Unwind the four banks back toward the hub over SIGIL_RETRACT_SECONDS, then hide the mesh.
    */
   clear(dt = 0, settings = null) {
     if (this._disposed || !this.mesh || !this.mesh.visible) return;
@@ -991,14 +738,14 @@ export class SelectionSigil {
     return {
       schema: 'spaceface.selection-sigil.v1',
       visible: !!(this.mesh && this.mesh.visible),
-      renderOrder: this._points ? this._points.renderOrder : null,
+      renderOrder: this._light ? this._light.renderOrder : null,
       klass: this._klass,
       hailGlyph: this._hailGlyph === true,
       fade: this._u ? this._u.uFade.value : 1,
       radius: this._radius,
       x: this._x,
       z: this._z,
-      particles: SIGIL_PARTICLE_COUNT,
+      particles: 0,
     };
   }
 
@@ -1009,13 +756,13 @@ export class SelectionSigil {
       this.mesh.removeFromParent();
       if (this.mesh.geometry) this.mesh.geometry.dispose();
       if (this.mesh.material) this.mesh.material.dispose();
-      if (this._points) {
-        this._points.geometry.dispose();
-        this._points.material.dispose();
+      if (this._light) {
+        this._light.geometry.dispose();
+        this._light.material.dispose();
       }
       this.mesh = null;
     }
-    this._points = null;
+    this._light = null;
     this._u = null;
   }
 }

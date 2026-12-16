@@ -86,6 +86,12 @@ Follow `salvage:cutComplete` to `_onSalvageCutComplete`. Resolve the released pa
 - Both sprite and GPU puff materials bind this field through loading. A fire fragment emits light and attenuates the background under dense soot in one pass. Sparks remain additive. Never multiply a warm source by a saturated orange tint twice. Give an elongated jet its aspect at constant projected area.
 - Both shield renderers use `SHIELD_FLEX_GLSL` with the four existing world-space hit records. Their lengths carry stress propagation, while their fourth components carry decaying intensity. The shared clock disables radial movement under reduced motion. The interference colour follows the loaded portion of the membrane and leaves clear panes alone.
 
+## Flight pointer and selection
+
+`targetReticle.js` keeps the free clock, sweep, lead and leash in one instanced draw. A negative opacity in the eight-float sight record selects two world endpoints for a filament. Project both endpoints before extruding its screen-space width. Adjacent spans meet at the same position and the leash ends on the displayed lead. `freePointer.js` stops evaluating the history stroke once the mouse settles.
+
+`selectionSigil.js` lays down ink before trails and draws depth-tested light above it. Distances to each gear crown, flank and root keep the lit contour connected while four banks engage. A short reach draws a dashed perimeter. Only the live latch verdict permits the F, and hail belongs to a responding friendly. Keep the player’s aim clear through engagement and release. Never scatter acquisition light across neighbouring targets. The frame clock drives both mechanisms. Reduced motion seats the lock immediately and reduced flash removes the travelling highlights.
+
 ## Cost, accessibility and inspection
 
 - Share geometry, materials and analytic time. Prewarm through the existing loading path including `createPowerFxPrecompileGroup`. Do not add a private frame loop or allocate lights per effect. Release all resources on teardown. Idle effects should have no animation work.

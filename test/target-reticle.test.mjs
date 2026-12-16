@@ -57,6 +57,12 @@ test('free: the blue neon-clockwork pointer at the mouse, platform cursor handed
   assert.equal(geometry.attributes.aMark.count, RETICLE_PARTICLES);
   assert.equal(geometry.instanceCount, 13, 'the clock shares its draw with four three-tooth trains');
   assert.equal(geometry.attributes.aMark.getW(12), 3, 'the clock is above the motes');
+  const { aMark, aColor } = geometry.attributes;
+  for (let i = 0; i < 8; i++) {
+    assert.ok(aColor.getW(i) < 0, 'the handoff uses filaments');
+    assert.equal(aMark.getZ(i), aMark.getX(i + 4), 'successive arcs share the same endpoint');
+    assert.equal(aMark.getW(i), aMark.getY(i + 4));
+  }
   const before = geometry.attributes.aMark.getX(0);
   run(0.1);
   assert.notEqual(geometry.attributes.aMark.getX(0), before, 'teeth travel even at rest');

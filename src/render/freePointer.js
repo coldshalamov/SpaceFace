@@ -10,7 +10,7 @@
 //   dark     a firm ink edge under every lit line so it reads on tan decking and on lit floors.
 //
 // It answers the hand: the instrument leans (stretches) along the pointer's motion and sheds a short
-// fading streak of neon points that replays the last positions the pointer really had. At rest it
+// fading streak of neon that replays the last positions the pointer really had. At rest it
 // settles and only ticks. All motion is shader work from uniforms (centre, velocity, streak offsets,
 // time); the update writes a handful of numbers and allocates nothing.
 //
@@ -92,7 +92,7 @@ void drawPointer(vec2 vP) {
   // between the recent positions (nearest first), thinner and dimmer toward the tail.
   float sLit = 0.0; float sInk = 0.0;
   vec2 pa = vec2(0.0);
-  for (int i = 0; i < ${N}; i++) {
+  if (uStreak > 0.0) for (int i = 0; i < ${N}; i++) {
     vec2 pb = uTrail[i];
     float k0 = float(i) / ${N}.0;
     float k1 = float(i + 1) / ${N}.0;
@@ -186,15 +186,17 @@ export function createFreePointer() {
         acc = 0; head = (head + 1) % N; histX[head] = sx; histY[head] = sy;
       }
       u.uVel.value.set(velX, velY);
-      u.uStreak.value = 1;
+      let streak = false;
       const cap = FREE_POINTER.streakMaxPx;
       for (let i = 0; i < N; i++) {
         const h = (head - i + N * 2) % N;
         let ox = histX[h] - sx; let oy = histY[h] - sy;
         const m = Math.hypot(ox, oy);
+        if (m > 1) streak = true;
         if (m > cap) { ox *= cap / m; oy *= cap / m; }
         trail[i].set(ox, oy);
       }
+      u.uStreak.value = streak ? 1 : 0;
     },
   };
 }
