@@ -33,20 +33,20 @@ test('material source and cause select visibly different constructions, not a sh
     [entry({ sourceType: 'asteroid' }), 'mineral', new Set([0])],
     [entry({ cause: 'kinetic' }), 'armor', new Set([1])],
     [entry(), 'reactor', new Set([2])],
-    [entry({ sourceType: 'volatile_asteroid' }), 'fuel', new Set([3])],
+    [entry({ sourceType: 'volatile_asteroid' }), 'fuel', new Set()],
   ];
   for (const [receipt, family, kinds] of cases) {
     const owner = make();
     assert.equal(explosionRuptureFamily(receipt), family);
     assert.equal(owner.emitPhase('rupture', receipt), true);
     assert.deepEqual(new Set(owner.records.filter(r => r.alive).map(r => r.kind)), kinds);
-    assert.ok(owner.records.some(r => r.alive && r.width > receipt.radius * 0.17), 'body-scale broad material, not a wire');
+    if (family === 'fuel') assert.equal(owner.activeCount,0,'fuel gets a thermal body without phantom solid seams');
     assert.equal(owner.emitPhase('debris', receipt), false, 'existing solid debris retains its phase');
     owner.dispose();
   }
 });
 
-test('mineral and reactor releases transport short broad parcels from unequal seats and times', () => {
+test('mineral and reactor breaks open from unequal seats and times', () => {
   for (const sourceType of ['asteroid', 'ship']) {
     const owner = make();
     const receipt = entry({ sourceType });
@@ -55,10 +55,10 @@ test('mineral and reactor releases transport short broad parcels from unequal se
     assert.ok(parcels.every(r => r.length < receipt.radius * 1.02), 'no hull-length petal or pressure rim');
     assert.ok(parcels.every(r => r.length / (r.width * 2) < 2.2), 'material occupies a broad cross-section');
     assert.ok(new Set(parcels.map(r => r.x)).size > 2, 'release seats are not a mirrored two-point fan');
-    assert.ok(Math.max(...parcels.map(r => r.born)) > 0.10, 'late parcels arrive after the first throat opens');
+    assert.ok(Math.max(...parcels.map(r => r.born)) > 0.03, 'branches arrive in sequence');
     assert.ok(Math.max(...parcels.map(r => r.speed)) / Math.min(...parcels.map(r => r.speed)) > 1.2,
       'matter separates along unequal trajectories rather than moving as one object');
-    owner.update(0.045);
+    owner.update(0.018);
     const early = owner.mesh.geometry.instanceCount;
     owner.update(0.24);
     assert.ok(early > 0 && early < owner.mesh.geometry.instanceCount, 'later releases survive the native clock');
@@ -190,7 +190,7 @@ test('the precompile salvo family probes admit every rupture construction into o
   // Mirror of the probe entries in createVfxPrecompileSalvo — the warm enumerates the whole
   // combat family matrix so no family's admission path can silently fall out of the staged draw.
   const probes = [
-    { materialId: 'fuel' },
+    { materialId: 'ice' },
     { sourceType: 'asteroid' },
     { sourceType: 'ship', cause: 'ship_collision' },
     { sourceType: 'ship', cause: 'generic' },
@@ -202,8 +202,8 @@ test('the precompile salvo family probes admit every rupture construction into o
     });
   }
   owner.update(0.16);
-  assert.deepEqual(new Set(owner.records.filter(r => r.alive).map(r => r.kind)), new Set([0, 1, 2, 3]),
-    'mineral/armor/reactor/fuel all stage inside the same warm draw');
+  assert.deepEqual(new Set(owner.records.filter(r => r.alive).map(r => r.kind)), new Set([-1, 0, 1, 2]),
+    'ice, stone, armor and reactor tears stage in the same warm draw');
   assert.ok(owner.mesh.visible, 'the warm mesh must actually draw for the program to link');
   owner.dispose();
 });
@@ -244,7 +244,7 @@ test('native destruction routes rocks into mineral chips and bounds capital pane
   harness._admitAndSpawnArcadeStructural=(_event,_payload,emitStructure)=>structure.push(emitStructure);
   harness._composeImpact=(...args)=>calls.push(['panels',args[9]]);
   harness._leanEffects={fragments:{
-    spawnCollisionSpall:(...args)=>calls.push(['stone',args.at(-1)]),
+    spawnFracture:(_x,_y,_z,source)=>calls.push(['stone',source.materialId]),
     spawnExplosion:()=>calls.push(['hull']),
   }};
   harness._queueExplosion({id:2,type:'asteroid',pos:{x:0,z:0},radius:11,cause:'explosive',entity:{data:{typeId:'ast_common_rock'}}},'ordinary');

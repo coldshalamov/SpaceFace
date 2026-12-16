@@ -36,14 +36,14 @@ export function installToolConduitShader(material, shared, role) {
       uSfBeamRadius: role === 'core' ? shared.coreRadius : shared.sheathRadius,
       uSfBeamMotion: shared.motion,
       uSfBeamVerb: shared.verb, uSfBeamStop: shared.stop, uSfBeamSeed: shared.seed,
-      uSfBeamContact: shared.contactRadius, uSfBeamTarget: shared.targetRadius,
+      uSfBeamContact: shared.contactRadius, uSfBeamTarget: shared.targetRadius, uSfBeamEmbed: shared.embed,
     });
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       attribute float aConduitStrand, aConduitKind;
       varying vec2 vSfBeam; varying vec3 vSfMember; varying float vSfFacing;
       uniform vec3 uSfBeamStart, uSfBeamEnd;
       uniform float uSfBeamTime,uSfBeamMotion,uSfBeamVerb,uSfBeamRadius,uSfBeamFlow;
-      uniform float uSfBeamContact,uSfBeamTarget,uSfBeamSeed;
+      uniform float uSfBeamContact,uSfBeamTarget,uSfBeamSeed,uSfBeamEmbed;
     `).replace('#include <begin_vertex>', `
       float t=uv.x,v=uv.y*2.0-1.0,id=aConduitStrand,kind=aConduitKind;
       float time=uSfBeamTime*uSfBeamMotion,seed=uSfBeamSeed;
@@ -62,6 +62,7 @@ export function installToolConduitShader(material, shared, role) {
         vec3 radial=side*cos(phase)+up*sin(phase),tangent=side*-sin(phase)+up*cos(phase);
         normal=radial*cos(section)+tangent*sin(section);
         transformed=mix(uSfBeamStart,uSfBeamEnd,t)+radial*spread
+          +axis*uSfBeamEmbed*smoothstep(.74,1.0,t)
           +normal*thickness*(.85+.15*sin(t*13.0-time*3.7+id));
       }else if(kind<1.5){
         // Work faces meet the actual curved receiving surface. Unequal members lay, vent or peel.
@@ -74,7 +75,10 @@ export function installToolConduitShader(material, shared, role) {
         else if(uSfBeamVerb<2.5){lateral+=(id-2.5)*reach*.14;depth*=.35;height+=(id-2.5)*reach*.085;}
         else{lateral=cos(a+id*1.0472)*reach*.6;height+=sin(a+id*1.0472)*reach*.45;depth+=reach*.2;}
         float curvature=lateral*lateral/(2.0*max(2.0,uSfBeamTarget));
-        transformed=uSfBeamEnd+side*lateral+up*height-axis*(depth+curvature);
+        // The shoulders recede around convex matter. For an unresolved rock,
+        // fan the work face through the shell and let depth clip each tongue.
+        float seat=uSfBeamEmbed*(.26+.055*id+.17*v);
+        transformed=uSfBeamEnd+side*lateral+up*height+axis*(seat+curvature-depth);
         normal=normalize(-axis+up*.6+side*sin(a)*.45);
       }else{
         float angle=mix(-1.15,1.15,t)+id*3.14159;
@@ -109,12 +113,21 @@ export function installToolConduitShader(material, shared, role) {
         body=.13+.08*packet;
         crest=.045+sfBand(v-.30*sin(t*8.0-time*2.8+id),.21)*pow(packet,4.0);
       }
+      // Six overlapping work strips share one exposure. Keep a narrow hot
+      // ridge on each fold instead of bleaching the entire receiving face.
       float heat=arrival*cooling*uSfBeamPower;
+      if(kind>.5&&kind<1.5){
+        float ridge=sfBand(v-.32*sin(5.0*t+id-time*2.0),.15);
+        heat*=.17+.31*ridge;
+        crest*=.48+.52*ridge;
+      }
       vec3 tint=mix(diffuseColor.rgb*vec3(.34,.26,.42),diffuseColor.rgb,sqrt(cooling));
+      if(kind>.5&&kind<1.5&&uSfBeamVerb>.5&&uSfBeamVerb<1.5)
+        tint*=mix(vec3(1.0,.22,.045),vec3(1.0,.81,.48),crest);
       diffuseColor.rgb=tint*(body+crest*${role === 'core' ? '5.2' : '2.2'})*vSfFacing*heat;
       diffuseColor.rgb+=vec3(1.0,.84,.57)*pow(crest,3.0)*${role === 'core' ? '.52' : '.10'}*heat;
       diffuseColor.a*=edge*(.24+packet*.45+crest*.25)*arrival*cooling;
     `);
   };
-  material.customProgramCacheKey = () => `sf-tool-work-surface-v5-${role}`;
+  material.customProgramCacheKey = () => `sf-tool-work-surface-v6-${role}`;
 }

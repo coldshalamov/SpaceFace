@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { EVENT_COMMON_GLSL, EVENT_VOLUME_GLSL } from '../vfx/runtime/eventMaterial.glsl.js';
 import { createVfxEventGeometry } from '../vfx/runtime/eventGeometry.js';
 import { explosionPattern01 } from './phasedExplosions.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
@@ -57,58 +56,61 @@ function ruptureAxis(entry) {
   return Math.atan2(finite(entry.dirZ), finite(entry.dirX, 1));
 }
 
+// A rupture is the short split in the surface, not another debris or smoke
+// emitter. Each branch shares its trunk, then opens on its own fault line.
 const VERTEX = /* glsl */`
-  ${EVENT_COMMON_GLSL}
   attribute vec3 aOrigin;
-  attribute vec4 aShape; // family, length, width, height
-  attribute vec4 aPhase; // age, lifetime, seed, motion scale
-  attribute vec4 aMotion; // angle, speed, inherited x, inherited z
-  attribute vec2 aAppearance; // alpha, heat multiplier
+  attribute vec4 aShape;
+  attribute vec4 aPhase;
+  attribute vec4 aMotion;
+  attribute vec2 aAppearance;
   attribute vec2 aEventSection;
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying vec4 vPhase;
-  varying vec2 vAppearance;
-  varying vec2 vSection;
-  varying float vKind;
+  varying vec4 vBreak;
+  varying vec4 vSurface;
   void main() {
     float age = aPhase.x;
     float t = clamp(age / max(aPhase.y, 0.0001), 0.0, 1.0);
     float seed = aPhase.z;
-    float motion = aPhase.w;
-    vec3 local = sfEventLocal(aShape.x, uv, aEventSection, seed, t, aShape.yzw);
-    // Pressure loses acceleration before it loses matter. Analytic drag keeps pause,
-    // cadence and rebases from changing a parcel's trajectory.
-    float drift = (1.0 - exp(-age * 2.6)) / 2.6 * motion;
-    local.x += aMotion.y * drift;
-    local = sfEventRotate(local, aMotion.x);
-    local.xz += aMotion.zw * age * 0.12 * motion;
-    vec4 world = modelMatrix * vec4(aOrigin + local, 1.0);
-    vWorld = world.xyz;
-    vUv = uv;
-    vPhase = aPhase;
-    vAppearance = aAppearance;
-    vSection = aEventSection;
-    vKind = aShape.x;
-    gl_Position = projectionMatrix * viewMatrix * world;
+    float branch = aEventSection.x - 1.0;
+    float u = uv.x;
+    float fork = max(0.0, u - (0.27 + branch * 0.11));
+    bool mineral = aShape.x < 0.5;
+    float span = aShape.y * (mineral ? 1.6 : 1.24);
+    float cleave = sin(11.0*u+seed*53.0)*0.28 + sin(29.0*u+seed*27.0)*0.14;
+    float flare = sin(6.0*u+seed*17.0+t*2.5*aPhase.w)*0.26;
+    float bend = (mineral ? cleave : flare) + fork*branch*(1.45+seed);
+    float width = (mineral ? 0.12 : 0.33) * (1.0-0.48*abs(branch));
+    float profile = (1.0-u*u) * (0.6+0.4*sin(3.14159*u));
+    float theta = uv.y * 6.2831853;
+    float drift = (1.0-exp(-age*2.6))*aPhase.w/2.6;
+    float x = u * span * (1.0-0.31*abs(branch)) + aMotion.y * drift * 0.42;
+    float z = aShape.z * bend + cos(theta)*profile*width*max(2.8,aShape.z);
+    float y = sin(theta)*profile*width*aShape.w;
+    vec2 axis = vec2(cos(aMotion.x),sin(aMotion.x));
+    vec2 plane = x*axis + z*vec2(-axis.y,axis.x) + aMotion.zw * age;
+    vec3 world = aOrigin + vec3(plane.x,y,plane.y);
+    vBreak = vec4(u, abs(branch), t, fork);
+    vSurface = vec4(aShape.x,aAppearance,seed);
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(world,1.0);
   }
 `;
 
 const FRAGMENT = /* glsl */`
-  ${EVENT_VOLUME_GLSL}
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying vec4 vPhase;
-  varying vec2 vAppearance;
-  varying vec2 vSection;
-  varying float vKind;
+  varying vec4 vBreak;
+  varying vec4 vSurface;
   void main() {
-    float t = clamp(vPhase.x / max(vPhase.y, 0.0001), 0.0, 1.0);
-    vec3 pigment = sfEventFamilyColor(vKind, vPhase.z);
-    vec4 event = sfEventSurface(vKind, vUv, vSection, vPhase.z, t, vWorld,
-      pigment, vAppearance.x, vAppearance.y);
-    if (event.a < 0.003) discard;
-    gl_FragColor = event;
+    float u = vBreak.x, t = vBreak.z, kind = vSurface.x;
+    float head = 1.0 - (1.0-t)*(1.0-t)*(1.0-t);
+    float exposure = 1.0-smoothstep(head,head+0.12,u);
+    float split = mix(1.0,smoothstep(0.0,0.12,vBreak.w),vBreak.y);
+    float peak = (1.0-smoothstep(0.0,0.17,abs(u-head))) * (1.0-t);
+    float end = 1.0-smoothstep(0.12,kind < 0.5 ? 0.57 : 0.95,t);
+    float opacity = min(0.56,vSurface.y*split*exposure*end*(0.9+peak));
+    if (opacity < 0.003) discard;
+    vec3 cold = kind < -0.5 ? vec3(0.50,0.90,1.25) : vec3(0.85,0.67,0.46);
+    vec3 jet = kind > 1.5 && kind < 2.5 ? vec3(0.38,0.72,1.45) : vec3(1.42,0.42,0.08);
+    vec3 colour = kind < 0.5 ? cold : mix(jet,vec3(1.55,0.92,0.42),vSurface.z*(1.0-t));
+    gl_FragColor = vec4(colour*(0.75+0.9*peak),opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -154,7 +156,10 @@ export class ExplosionRupture {
   emitPhase(phase, entry, settings) {
     if (this.disposed || !entry || !HANDLED_PHASES.has(phase)) return false;
     const family = explosionRuptureFamily(entry), kind = RUPTURE_FAMILY[family];
-    // Ice shares the mineral lifecycle and pool. A negative shape selects cold cleavage.
+    // The thermal atlas and the dust pool own the cooling body. Only a
+    // fracture, compressed surface or opened vent needs a tear.
+    if (phase === 'residue' || phase === 'pressure' || family === 'fuel'
+        || (family === 'mineral' && phase !== 'rupture')) return true;
     const ice = entry.materialId === 'ice';
     const sourceRadius = Math.max(2, finite(entry.radius, 8));
     // Scale tightly to what was hit and cap every family so a single rupture lobe never
@@ -171,15 +176,11 @@ export class ExplosionRupture {
       || video.particleQuality === 'low'
     );
     const rawCount = phase === 'rupture' ? (kind === 0 ? 4 : kind === 2 ? (entry.classId === 'capital' ? 7 : 4) : 3)
-      : phase === 'ignition' ? 2
-      : phase === 'residue' ? 2
-      : phase === 'pressure' ? (kind === 2 ? 1 : 0)
       : phase === 'terrain-spall' || phase === 'kinetic-tear' ? 3 : 2;
     const count = lowBudget && rawCount > 0 ? Math.max(1, Math.ceil(rawCount * 0.5)) : rawCount;
     const maxActive = lowBudget ? Math.min(this.capacity, 24) : this.capacity;
     const radiusScale = entry.classId === 'capital' ? 1.12 : 1;
     const axis = ruptureAxis(entry);
-    const residual = phase === 'residue';
     this.scratch.x = finite(entry.x); this.scratch.z = finite(entry.z);
     if (this.localize) this.localize(this.scratch.x, this.scratch.z, this.scratch);
     for (let i = 0; i < count; i++) {
@@ -188,13 +189,9 @@ export class ExplosionRupture {
       const pick = explosionPattern01(entry.serial, phase, i, 45);
       const side = i % 2 ? 1 : -1;
       const primary = phase === 'rupture' || phase === 'kinetic-tear';
-      // Fracture and pressure carry separate short volumes. Their source seats, arrival and
-      // velocity differ, leaving an irregular cavity rather than tracing its entire rim.
       const compact = kind === 0 || kind === 2;
-      const phaseReach = compact
-        ? (phase === 'ignition' ? 0.40 : primary ? 0.70 : residual ? 0.44 : 0.52)
-        : phase === 'ignition' ? 0.40 : primary ? (kind === 3 ? 0.85 : 0.88) : residual ? 0.58 : 0.60;
-      const spread = kind === 1 ? 0.44 : kind === 0 ? 1.75 : kind === 2 ? 5.8 : 2.3;
+      const phaseReach = phase === 'ignition' ? 0.40 : primary ? (compact ? 0.70 : 0.88) : 0.52;
+      const spread = kind === 1 ? 0.44 : kind === 0 ? 4.75 : 5.8;
       let angle = axis + ((i + 0.5) / Math.max(1, count) - 0.5) * spread + (seed - 0.5) * (compact ? 0.82 : 0.34);
       if (ice) angle = axis + (i % 2 ? Math.PI : 0) + (Math.floor(i / 2) - 0.5) * 0.56 + (seed - 0.5) * 0.2;
       if (phase === 'internal-secondary') angle += 1.4;
@@ -204,26 +201,25 @@ export class ExplosionRupture {
       const seatAlong = compact ? (seed - 0.5) * seat * 0.70 : 0;
       let rec = this.records.find(row => !row.alive);
       if (!rec) break; // preserves admitted choreography rather than recycling live volumes
+      const delay = i * (kind === 0 ? 0.014 : compact ? 0.036 + pick * 0.012 : 0.008);
+      const vx = finite(entry.targetVelocityX), vz = finite(entry.targetVelocityZ);
       Object.assign(rec, {
         alive: true, family, phase, serial: entry.serial,
-        born: this.time + i * (compact ? 0.036 + pick * 0.012 : residual ? 0.024 : 0.008),
-        // A mineral fan needs to outlive the flash to be followed: unequal lobes peel open,
-        // travel, and cool across a beat-and-a-half — but each still ends on its own clock.
-        life: (kind === 0 ? 0.78 : kind === 1 ? 0.52 : kind === 2 ? 0.55 : 0.60)
-          * (residual ? 1.25 : 1) * (0.78 + pick * 0.44),
-        x: this.scratch.x + Math.cos(axis + Math.PI * 0.5) * seatSide * seat + Math.cos(axis) * seatAlong,
+        born: this.time + delay,
+        life: (kind === 0 ? 0.34 : kind === 1 ? 0.31 : 0.39) * (0.85 + pick * 0.3),
+        x: this.scratch.x + vx * delay + Math.cos(axis + Math.PI * 0.5) * seatSide * seat + Math.cos(axis) * seatAlong,
         y: -0.90 - i * 0.04,
-        z: this.scratch.z + Math.sin(axis + Math.PI * 0.5) * seatSide * seat + Math.sin(axis) * seatAlong,
+        z: this.scratch.z + vz * delay + Math.sin(axis + Math.PI * 0.5) * seatSide * seat + Math.sin(axis) * seatAlong,
         kind: ice ? -1 : kind, length: (ice ? 1.45 : 1) * r * phaseReach * radiusScale * (0.72 + seed * 0.48),
         width: r * (ice ? 0.135 : kind === 0 ? 0.25 : kind === 1 ? 0.22 : kind === 2 ? 0.27 : 0.30) * (0.85 + pick * 0.30),
         height: Math.min(2.0, r * (kind === 0 ? 0.12 : kind === 1 ? 0.15 : kind === 2 ? 0.18 : 0.16)),
-        angle, speed: r * (primary ? (compact ? 2.2 : 1.7) : residual ? 0.6 : 0.45)
+        angle, speed: r * (primary ? (compact ? 2.2 : 1.7) : 0.45)
           * (compact ? 0.55 + pick * 1.05 : 0.7 + pick * 0.6),
-        vx: finite(entry.targetVelocityX), vz: finite(entry.targetVelocityZ),
+        vx, vz,
         seed, motion: 1,
         // Mineral cleavage carries as a coherent body; hot families keep their softer fronts.
-        alpha: residual ? 0.18 : (kind === 0 ? 0.56 : 0.40),
-        heat: ice ? 0 : residual ? 0.06 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
+        alpha: kind === 0 ? 0.56 : 0.40,
+        heat: ice ? 0 : phase === 'ignition' ? 0.95 : (kind === 0 ? 0.88 : 0.68),
       });
       this.activeCount++;
     }

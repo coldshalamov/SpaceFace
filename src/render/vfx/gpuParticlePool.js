@@ -557,7 +557,7 @@ function baseGeometryFrom(source, round = false) {
   return geometry;
 }
 
-function familySpec(id, smokeSheet) {
+function familySpec(id, smokeSheet, smokeFlow) {
   if (id === 'shard') {
     const geometry = createShardGeometry();
     const material = new THREE.ShaderMaterial({
@@ -600,17 +600,14 @@ function familySpec(id, smokeSheet) {
     return { geometry, material, renderOrder: 11 };
   }
   if (id === 'puff') {
-    const legacy = createFlipbookMaterial('smoke', smokeSheet);
+    const legacy = createFlipbookMaterial('smoke', smokeSheet, smokeFlow);
     const geometry = baseGeometryFrom(createFlipbookGeometry(), true);
     const hulls = [];
     for (let i = 0; i < GPU_SMOKE_PROTECTED_HULL_CAP; i++) hulls.push(new THREE.Vector4());
     const material = new THREE.ShaderMaterial({
       name: 'SF_GpuPool_puff',
       uniforms: {
-        uSheet: { value: legacy.uniforms.uSheet.value },
-        uHdr: { value: legacy.uniforms.uHdr.value },
-        uCooling: { value: legacy.uniforms.uCooling.value },
-        uAdditive: { value: legacy.uniforms.uAdditive.value },
+        ...legacy.uniforms,
         uGpMaxSmokeScale: { value: 1e9 },
         uGpHullCount: { value: 0 },
         uGpHulls: { value: hulls },
@@ -655,9 +652,9 @@ function boundedCapacity(id, capacity) {
   return Math.min(FAMILY_CAPACITY[id], Math.max(1, Math.floor(capacity || 1)));
 }
 
-function createFamily(scene, id, capacity, smokeSheet, solid = null) {
+function createFamily(scene, id, capacity, smokeSheet, solid = null, smokeFlow = null) {
   const cap = solid ? capacity : boundedCapacity(id, capacity);
-  const { geometry, material, renderOrder } = solid ?? familySpec(id, smokeSheet);
+  const { geometry, material, renderOrder } = solid ?? familySpec(id, smokeSheet, smokeFlow);
   const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * STRIDE), STRIDE, 1);
   buffer.setUsage(THREE.DynamicDrawUsage);
   for (let k = 0; k < ATTRIBUTE_NAMES.length; k++) {
@@ -752,21 +749,21 @@ export function createGpuParticlePool(scene, {
   shardCapacity = FAMILY_CAPACITY.shard,
   streakCapacity = FAMILY_CAPACITY.streak,
   puffCapacity = FAMILY_CAPACITY.puff,
-  smokeSheet = null,
+  smokeSheet = null, smokeFlow = null,
   coverBudget = 0,
-  fragments = false,
+  fragments = false, fragmentCapacity = POOL_CAPS.debris.cap,
 } = {}) {
   const families = {
     shard: createFamily(scene, 'shard', shardCapacity, smokeSheet),
     streak: createFamily(scene, 'streak', streakCapacity, smokeSheet),
-    puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet) : null,
+    puff: puffCapacity > 0 && smokeSheet ? createFamily(scene, 'puff', puffCapacity, smokeSheet, null, smokeFlow) : null,
     spark: createFamily(scene, 'spark', FAMILY_CAPACITY.spark),
     ember: createFamily(scene, 'ember', FAMILY_CAPACITY.ember),
   };
   const pool = new GpuParticlePool(scene, families, { coverBudget });
   if (fragments) {
     pool.fragments = new FragmentBursts(pool, (id, cap, spec) => {
-      const family = families[id] = createFamily(scene, id, cap, null, spec);
+      const family = families[id] = createFamily(scene, id, Math.min(cap, fragmentCapacity), null, spec);
       pool._familyList.push(family);
       return family;
     }, GP_COMMON);
@@ -1061,7 +1058,7 @@ export class GpuParticlePool {
     const slot = this._claim(family, 0);
     if (slot < 0) return -1;
     this._write(family, slot, x, y, z, vx, vy, vz, 0, 0, 0, 0.38, life,
-      size, 0, angle, yaw, type.r, type.g, type.b, 1, 0.84, 0.86, 0.92, 1, seed, spin);
+      size, type.family === 'stone' || type.family === 'ice' ? 1 : 0, angle, yaw, type.r, type.g, type.b, 1, 0.84, 0.86, 0.92, 1, seed, spin);
     deck.order[deck.length++] = (family.solidIndex << 16) | slot;
     return slot;
   }

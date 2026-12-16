@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 
 export const FLIPBOOK_SHEETS = Object.freeze({
-  fire: Object.freeze({ file: 'fire_burst_sheet', blend: 'add', hdr: 2.0, cooling: 1 }),
+  motion: Object.freeze({ file: 'thermal_motion', data: true }),
+  fire: Object.freeze({ file: 'fire_burst_sheet', blend: 'thermal', hdr: 2.0, cooling: 1 }),
   smoke: Object.freeze({ file: 'smoke_billow_sheet', blend: 'normal', hdr: 1, cooling: 0 }),
   ring: Object.freeze({ file: 'shock_ring_sheet', blend: 'add', hdr: 1.9, cooling: 0 }),
   spark: Object.freeze({ file: 'spark_ember_sheet', blend: 'add', hdr: 2.3, cooling: 1 }),
@@ -39,7 +40,7 @@ export function getFlipbookTexture(id) {
     () => { tex.userData.spacefaceLoadFailed = true; },
   );
   tex.name = `sf-flipbook:${id}`;
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.colorSpace = FLIPBOOK_SHEETS[id].data ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
@@ -92,6 +93,9 @@ const VERT = /* glsl */`
 
 const FRAG = /* glsl */`
   uniform sampler2D uSheet;
+  uniform sampler2D uFlow;
+  uniform float uFlowChannel;
+  uniform float uPunch;
   uniform float uHdr;
   uniform float uCooling;
   uniform float uAdditive;
@@ -99,23 +103,34 @@ const FRAG = /* glsl */`
   varying vec3 vTint;
   varying float vOpacity;
   flat varying vec2 vPhase;
-  vec4 frame(float f) {
+  vec4 frame(float f, vec2 coord) {
     vec2 cell = vec2(mod(f, 4.0), 3.0 - floor(f / 4.0));
     // Inset half a texel so bilinear filtering never bleeds the neighbouring cell in.
-    vec2 uv = (cell + clamp(vUv, 0.004, 0.996)) * 0.25;
-    return texture2D(uSheet, uv);
+    vec2 uv = (cell + clamp(coord, 0.004, 0.996)) * 0.25;
+    vec2 d = abs(coord-0.5);
+    return texture2D(uSheet, uv) * (1.0-smoothstep(0.46,0.50,max(d.x,d.y)));
   }
   void main() {
     float film = clamp(vPhase.x, 0.0, 1.0) * 15.0;
     float f0 = floor(film);
-    vec4 a = frame(f0), b = frame(min(15.0, f0 + 1.0));
     float k = fract(film);
-    vec4 tx = mix(a, b, k);
+    vec2 offset = vec2(0.0);
+    if (uFlowChannel > 0.5) {
+      vec2 cell = vec2(mod(f0, 4.0), 3.0-floor(f0/4.0));
+      vec4 velocity = texture2D(uFlow,(cell+clamp(vUv,0.008,0.992))*0.25);
+      offset = ((uFlowChannel < 1.5 ? velocity.rg : velocity.ba)*255.0-128.0)*(0.16/127.0);
+    }
+    vec4 a = frame(f0, vUv-k*offset);
+    vec4 b = frame(min(15.0,f0+1.0), vUv+(1.0-k)*offset);
+    // Interpolate radiance with coverage, preserving thin, fast-moving edges.
+    float coverage = mix(a.a,b.a,k);
+    vec4 tx = vec4(mix(a.rgb*a.a,b.rgb*b.a,k)/max(0.0001,coverage),coverage);
     // Straight-alpha sheets: weight colour by coverage so transparent texels add no fringe.
     float rDist = length(vUv - vec2(0.5)) * 2.0;
     float radial = 1.0 - smoothstep(0.45, 1.0, rDist);
     float cover = tx.a * radial;
-    if (cover * vOpacity < 0.004) discard;
+    float punch = uPunch * (1.0-smoothstep(0.0,0.56,vPhase.x)) * exp(-rDist*rDist*22.0);
+    if ((cover+punch)*vOpacity < 0.004) discard;
     vec3 rgb = tx.rgb;
     float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
     if (uAdditive > 0.5) {
@@ -131,8 +146,16 @@ const FRAG = /* glsl */`
       vec3 body = rgb * vTint * (0.78 + 0.45 * lum) * min(1.0, fireOnly);
       vec3 hotCol = vec3(1.0, 0.90, 0.72) * max(vTint.r, max(vTint.g, vTint.b));
       vec3 col = mix(body, hotCol, core * 0.30) * (1.0 + uHdr * core * core);
-      vec3 outCol = min(col * cover * vOpacity * lifeFade, vec3(2.4));
-      gl_FragColor = vec4(outCol, 1.0);
+      if (uAdditive > 1.5) {
+        // Multiplying warm ink by a second orange tint crushes the bright fissures.
+        float heat = smoothstep(0.03,0.92,lum);
+        vec3 flame = rgb * mix(vec3(1.0),vTint,0.23) * (1.38 + 1.42*heat);
+        col = mix(flame, vec3(2.35,1.94,1.36), core*0.57);
+      }
+      vec3 outCol = min((col*cover*lifeFade + vTint*punch*1.8)*vOpacity,vec3(2.4));
+      // Dense soot occludes the deck while hot fissures emit in the same pass.
+      float extinction = min(0.64,cover*vOpacity*lifeFade*(1.0-smoothstep(0.035,0.54,lum)));
+      gl_FragColor = vec4(outCol, uAdditive > 1.5 ? extinction : 1.0);
     } else {
       // Smoke: lit-from-ink body tinted by the sprite colour, low capped alpha so ships stay clear.
       float smokeFade = 1.0 - smoothstep(0.22, 1.0, vPhase.x);
@@ -144,24 +167,30 @@ const FRAG = /* glsl */`
   }
 `;
 
-export function createFlipbookMaterial(familyId, texture = null) {
+export function createFlipbookMaterial(familyId, texture = null, flow = null) {
   const spec = FLIPBOOK_SHEETS[familyId];
-  const additive = spec.blend === 'add';
+  const thermal = spec.blend === 'thermal';
+  const additive = thermal || spec.blend === 'add';
   const material = new THREE.ShaderMaterial({
     name: `SF_Flipbook_${familyId}`,
     uniforms: {
       uSheet: { value: texture || getFlipbookTexture(familyId) },
+      uFlow: { value: flow || texture || getFlipbookTexture(familyId) },
+      uFlowChannel: { value: flow ? (thermal ? 1 : 2) : 0 },
+      uPunch: { value: familyId === 'spark' ? 1 : 0 },
       uHdr: { value: spec.hdr },
       uCooling: { value: spec.cooling },
-      uAdditive: { value: additive ? 1 : 0 },
+      uAdditive: { value: thermal ? 2 : additive ? 1 : 0 },
     },
     vertexShader: VERT,
     fragmentShader: FRAG,
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    // Additive output is premultiplied by coverage in the shader, so plain ONE/ONE.
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    blending: thermal ? THREE.CustomBlending : additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
+    forceSinglePass: true,
     side: THREE.DoubleSide,
     toneMapped: !additive,
   });

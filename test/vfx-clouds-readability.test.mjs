@@ -32,6 +32,11 @@ test('ExplosionRupture keeps each material family within its translucent envelop
     const owner = new ExplosionRupture(new THREE.Scene());
     owner.emitPhase('rupture', { serial: 9, classId: 'ordinary', radius: 60, x: 0, z: 0, dirX: 1, dirZ: 0, ...receipt });
     const parcels = owner.records.filter((r) => r.alive);
+    if (family === 'fuel') {
+      assert.equal(parcels.length,0,'the flame sheet owns fuel without a secondary volume');
+      owner.dispose();
+      continue;
+    }
     assert.ok(parcels.length > 0 && parcels.length <= 4, `${family} parcel count stays bounded`);
     assert.ok(parcels.every((r) => r.family === family), 'the ruptured material owns the parcel family');
     assert.ok(parcels.every((r) => r.length < 18), 'no oversized cream-white curved shell on large hits');
@@ -40,7 +45,7 @@ test('ExplosionRupture keeps each material family within its translucent envelop
     const { material, geometry } = owner.mesh;
     assert.equal(material.blending, THREE.NormalBlending);
     assert.ok(material.transparent && material.depthTest && !material.depthWrite);
-    assert.match(material.fragmentShader, /min\(0\.56,\s*clamp\(alpha\*end\*opacityWeight/, 'shader applies the dissolve and caps parcel coverage');
+    assert.match(material.fragmentShader, /min\(0\.56,\s*vSurface\.y\*split\*exposure\*end/, 'shader applies the dissolve and caps parcel coverage');
 
     owner.update(0.16, { video: { flashReduce: true } });
     assert.equal(geometry.instanceCount, parcels.length);

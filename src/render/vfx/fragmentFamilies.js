@@ -211,6 +211,40 @@ function paintSurface(page, family, band, roughness, metalness) {
   ]);
 }
 
+// A fractured mineral face has cells of unequal size. Dark joint lines and the
+// fresh, light-catching side of each joint stay visible at gameplay mip levels.
+// Painted once into the shared atlas, never evaluated in the fragment shader.
+function paintCleavage(page, band, fresh) {
+  const { x, y, w, h } = band;
+  for (let j = 0; j < h; j++) {
+    for (let i = 0; i < w; i++) {
+      const u = (i + 0.43*j) / 15, v = (j - 0.12*i) / 8;
+      const bx = Math.floor(u), by = Math.floor(v);
+      let nearest = 10, next = 10, grain = 0, side = 0;
+      for (let ix = bx-1; ix <= bx+1; ix++) {
+        for (let iy = by-1; iy <= by+1; iy++) {
+          const dx = ix + hash2(ix+12, iy) - u, dy = iy + hash2(iy+8, ix) - v;
+          const d = dx*dx + dy*dy;
+          if (d < nearest) {
+            next = nearest;
+            nearest = d;
+            grain = hash2(ix, iy+67);
+            side = dy - 0.54*dx;
+          } else if (d < next) next = d;
+        }
+      }
+      const joint = next-nearest;
+      const rim = joint < 0.06 ? -46 : joint < 0.16 && side > 0 ? 27 : 0;
+      const height = Math.round((grain-0.55)*54 + side*15 + rim);
+      const o = ((y+j)*FRAGMENT_ATLAS_SIZE+x+i)*4;
+      for (let k=0; k<3; k++) {
+        const crust = fresh ? 0 : 27 + k*5;
+        page[o+k] = Math.max(12,Math.min(255,page[o+k]+height-crust));
+      }
+    }
+  }
+}
+
 function paintAlbedoPages() {
   const albedo = makePage([120, 120, 120]);
   const surface = makePage([128, 200, 0]);
@@ -269,6 +303,8 @@ function paintAlbedoPages() {
   raggedBand(albedo, b.x, b.y + 10, b.w, 5, [214, 199, 138], 23, 2);
   raggedBand(albedo, b.x, b.y + 26, b.w, 3, [186, 170, 112], 29, 2);
   paintSurface(surface, S, 'vein', 0.48, 0.38);
+  paintCleavage(albedo, bandBox(S, 'face'), false);
+  paintCleavage(albedo, bandBox(S, 'fresh'), true);
 
   // --- ice -------------------------------------------------------------------------------
   // clear: the shear plane. Nearly white, very smooth, with straight internal fracture lines.

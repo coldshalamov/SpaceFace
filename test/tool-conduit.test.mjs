@@ -39,6 +39,22 @@ test('moving tool endpoints bind local uniforms without uploading new mesh verti
   assert.ok(system._powerFx && system._powerFx.stats.particles > 0, 'the contact throws sparks at the rock');
 });
 
+test('unresolved rock chords clip against the mesh until the first real cut arrives', () => {
+  const { system, player, beam, target } = fixture();
+  target.type = 'asteroid';
+  system.state.playerId = player.id;
+  system._onMiningStart({ targetId: target.id, verb: 'extract' });
+  system._updateMiningBeam(.08);
+  assert.ok(!system._powerFx?.stats.particles);
+  assert.equal(beam.mesh.geometry, beam.glow.geometry);
+  assert.equal(beam.shaderShared.embed.value, target.radius);
+  system._onMiningTick({ sourceEntityId: player.id, targetId: target.id, contactLocal: { x: -7, z: 3 } });
+  system._updateMiningBeam(.08);
+  assert.ok(system._powerFx?.stats.particles > 0);
+  assert.equal(beam.shaderShared.embed.value, 0);
+  assert.deepEqual(beam.shaderShared.end.value.toArray(), [93, 1.5, 3]);
+});
+
 test('tool verbs select distinct shapes and transport direction; reduced motion and flash reach both draws', () => {
   const { system, beam } = fixture();
   system.state.settings.video.motionReduce = true;

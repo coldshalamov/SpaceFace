@@ -139,6 +139,9 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   for (const mesh of [...variants.values(), ...lineMeshes, rupture]) {
     assert.ok(openingDrawables.includes(mesh), `immediate Play admits ${mesh.name || mesh.material.name || 'the hitch'}`);
   }
+  for (const kind of ['metal', 'stone', 'ice', 'crystal', 'cargo', 'casing', 'ember', 'spark']) {
+    assert.ok(warmVariants.has(kind), 'loading has a drawable ' + kind + ' sample');
+  }
   for (const [kind, mesh] of variants) {
     // Coarse carriers share the material and attribute layout of the full-resolution bucket.
     const warm = warmVariants.get(kind.replace(/Lo$/, ''));

@@ -829,7 +829,7 @@ export async function preparePictureVfxTextures({ loadTexture, signal, flipbooks
   }
   for (const id of flipbooks ? Object.keys(FLIPBOOK_SHEETS) : []) {
     pending.push((async () => {
-      const texture = await load(flipbookSheetPath(id), id, 'flipbook', THREE.SRGBColorSpace, 2);
+      const texture = await load(flipbookSheetPath(id), id, 'flipbook', FLIPBOOK_SHEETS[id].data ? THREE.NoColorSpace : THREE.SRGBColorSpace, 2);
       texture.userData.spacefaceFlipbook = true;
       flipbookTextures[id] = texture;
     })());
@@ -3291,7 +3291,7 @@ export const vfx = {
     this._leanEffects = createGpuParticlePool(scene, {
       fragments: true,
       puffCapacity: smokeSheet ? SPRITE_CAP : 0,
-      smokeSheet,
+      smokeSheet, smokeFlow: this._spriteBatches.flip?.smoke.mesh.material.uniforms.uFlow.value,
       coverBudget: poolCoverBudgetForPreset(this.state?.settings?.video?.qualityPreset),
     });
     if (!this._leanReceipt) this._leanReceipt = { lean: true, slot: -1, life: 0, size0: 0, size1: 0, op0: 0 };
@@ -6105,10 +6105,7 @@ export const vfx = {
         || (killedEntity && killedEntity.ai && killedEntity.ai.role) || '').toLowerCase();
       const cargoShare = /haul|trade|freight|transport|barge|tanker|miner/.test(killedRole) ? 0.55 : 0;
       if (mineralSource) {
-        this._leanEffects.fragments.spawnCollisionSpall(
-          local.x, 0.4, local.z, entry?.dirX || 1, 0.25, entry?.dirZ || 0,
-          Math.min(24, Math.max(8, Math.round(radius))), sourceMaterial,
-        );
+        if (entry) this._leanEffects.fragments.spawnFracture(local.x, 0.4, local.z, entry);
         // The dust lags behind the cleavage fan by design (mineral law); a shot-killed rock
         // owns the same dispersal the mining shatter plays, seeded off the entry serial.
         if (this._gas && entry) {
@@ -6117,16 +6114,17 @@ export const vfx = {
             x: pos.x, y: 0.3, z: pos.z,
             heading: Math.atan2(entry.dirZ || 0, entry.dirX || 1) + (seed - 0.5) * 1.4,
             severity: 0.95,
+            // The intact asteroid has already gone. Opaque moving fragments
+            // supply the real occlusion instead of leaving a hollow dust core.
             scale: radius * 2.0,
             seed,
-            occluderX: pos.x, occluderY: 0, occluderZ: pos.z, occluderRadius: radius * 0.7,
           });
         }
       } else if (!krakenPieces && sourceMaterial !== 'fuel') {
         this._leanEffects.fragments.spawnExplosion(
           local.x, 0.4, local.z,
           Math.min(48, Math.max(12, Math.round(radius * 2.5))),
-          cargoShare > 0 ? { cargoShare } : null,
+          { cargoShare, source: entry, seed: entry?.serial },
         );
       }
     }
@@ -7014,14 +7012,13 @@ export const vfx = {
     this._scene.add(mesh);
 
     // Core glow — a second, wider, dimmer beam layered underneath for bloom feel.
-    const geo2 = geo.clone();
     const mat2 = new THREE.MeshBasicMaterial({
       color: new THREE.Color('#60d0ff'),
       transparent: true, opacity: 0.25,
       depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       forceSinglePass: true,
     });
-    const glow = new THREE.Mesh(geo2, mat2);
+    const glow = new THREE.Mesh(geo, mat2);
     glow.frustumCulled = false;
     glow.renderOrder = 9;
     glow.visible = false;
@@ -7030,7 +7027,7 @@ export const vfx = {
     const shaderShared = {
       time: { value: 0 }, flow: { value: 1 }, power: { value: 0 }, motion: { value: 1 },
       verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 },
-      contactRadius: { value: 5 }, targetRadius: { value: 6 },
+      contactRadius: { value: 5 }, targetRadius: { value: 6 }, embed: { value: 0 },
       start: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() },
       coreRadius: { value: 0.8 }, sheathRadius: { value: 2.5 },
     };
@@ -7136,6 +7133,9 @@ export const vfx = {
       txG = destination.x + x * c - z * s;
       tzG = destination.z + x * s + z * c;
     }
+    // Only the broad-phase radius is known before the first cut. Let opaque
+    // rock depth terminate the channel until the miner supplies its local hit.
+    beam.shaderShared.embed.value = target.type === 'asteroid' && !beam.cutContact ? r : 0;
     const start = this._toLocalXZ(sxG, szG, this._spawnLocalXZ);
     const end = this._toLocalXZ(txG, tzG, this._entityLocalXZ);
     beam.shaderShared.start.value.set(start.x, sy, start.z);
@@ -7150,7 +7150,7 @@ export const vfx = {
     // One contact cadence for all tools. The conduit owns the continuous
     // work face, including reduced motion and the cooling tail.
     // Match the conduit shader's 130 ms outbound front. Extraction starts here.
-    if (beam.active && !reduced && dt > 0 && (verb === 'extract' || beam.t >= 0.13)) {
+    if (beam.active && !beam.shaderShared.embed.value && !reduced && dt > 0 && (verb === 'extract' || beam.t >= 0.13)) {
       beam.sparkAcc += dt;
       if (beam.sparkAcc >= 0.06) {
         beam.sparkAcc %= 0.06;
@@ -16619,23 +16619,27 @@ export const vfx = {
       const flip = this._spriteBatches.flip;
       if (flip && (s.kind === SPR_COMBUSTION || s.kind === SPR_RING || s.kind === SPR_FRESNEL)) {
         // Authored flipbooks (LOOK-05C): the painted fireball / shock ring replaces the volume
-        // proxy; the square quad faces the camera and the sheet fills ~70% of its cell.
+        // proxy. Restore jet aspect while preserving projected area.
         const fire = s.kind === SPR_COMBUSTION;
+        const span = scale * (fire ? 1.35 : 1.2);
+        const aspect = fire ? Math.sqrt(s.aspect) : 1;
         writeInstancedSpriteFields(
           this._spriteBatches, fire ? 'flipFire' : 'flipRing',
-          s.x, s.y, s.z, scale * (fire ? 1.35 : 1.2), scale * (fire ? 1.35 : 1.2), scale * (fire ? 1.35 : 1.2),
+          s.x, s.y, s.z, span, span * aspect, span / aspect,
           s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
         );
         cursor++;
         continue;
       }
       if (flip && s.kind === SPR_FLASH && scale >= 6) {
-        // Sparks and embers ride the flash glow: an authored burst, not just a soft disc.
+        // The spark material supplies the radiant core and ejecta together.
         writeInstancedSpriteFields(
           this._spriteBatches, 'flipSpark',
           s.x, s.y, s.z, scale * 1.15, scale * 1.15, scale * 1.15,
-          s.roll, s.r, s.g, s.b, op * 0.7, t, s.seed, s.axis,
+          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis,
         );
+        cursor++;
+        continue;
       }
       const bucketKind = s.kind === SPR_COMBUSTION
         ? 'combustion'
@@ -16790,7 +16794,12 @@ const VFX_SALVO_SECTIONS = [
       const smokeSheet = flipbookSheetTexture(ctx.spriteBatches, 'smoke');
       const leanWarm = createGpuParticlePool(group, {
         shardCapacity: 4, streakCapacity: 2, puffCapacity: smokeSheet ? 2 : 0, smokeSheet,
+        smokeFlow: ctx.spriteBatches.flip?.smoke.mesh.material.uniforms.uFlow.value,
+        fragments: true, fragmentCapacity: 1,
       });
+      leanWarm.fragments.stageSamples();
+      leanWarm.spawnEmber(0, 1, -12, 1, 1, 0, 17);
+      leanWarm.spawnSpark(0, 1, -12, 1, 1, 0, 29);
       leanWarm.spawnShard(-4, 1.2, -12, 6, 0, 2, 1, 2.5, 0.6, 1, 0.8, 0.3, 0.6, 0.2, 0.1,
         1.4, 0.3, 4, 0.37, 0);
       leanWarm.spawnStreak(0, 1, -12, 0, 0, 1, 1.2, 4, 0.5, 1, 0.9, 0.6, 0.7, 0);
@@ -16831,7 +16840,7 @@ const VFX_SALVO_SECTIONS = [
       // warm and stays correct if a family ever splits into its own material or define.
       const ruptureWarm = new ExplosionRupture(group, { capacity: 32 });
       const ruptureFamilyEntries = [
-        { materialId: 'fuel' },                                       // fuel
+        { materialId: 'ice' },                                        // ice
         { sourceType: 'asteroid' },                                   // mineral
         { sourceType: 'ship', cause: 'ship_collision' },              // armor
         { sourceType: 'ship', cause: 'generic' },                     // reactor

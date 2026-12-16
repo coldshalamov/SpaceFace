@@ -38,13 +38,13 @@ Read the picture in this order. Preserve danger and player decisions first, then
 |---|---|---|
 | Receipts | `src/core/eventBus.js`, registered systems | What happened, both actors, contact axis, measured consequence |
 | Family vocabulary | `src/render/forceLanguage/catalog.js`, `src/render/vfx/livingVfxCatalog.js` | Force family, verb, material and silhouette vocabulary |
-| Shared event carrier | `src/render/vfx/runtime/eventGeometry.js`, `eventMaterial.glsl.js` | Closed three-lobe volumes for flashes, combustion, pressure and rupture; designed folds, dark cavities, HDR crests |
+| Shared event carrier | `src/render/vfx/runtime/eventGeometry.js`, `eventMaterial.glsl.js` | Shared topology for transient folds and pressure. Rupture uses its own branch deformation on this geometry |
 | Field picture compiler | `src/render/vfx/runtime/forceRecipe.js` | Turns deployed-field descriptors into local layered bands with a quiet measured perimeter |
 | Surface pool | `src/render/forceLanguage/sweptSurfaceBatch.js` | One instanced folded-surface draw for fields, muzzle/contact matter and action answers |
 | Field presentation outside the kit | `src/render/forceLanguage/fieldForcePresentation.js` | Shared field surfaces and aura parcels. Check kit ownership before admitting another surface |
 | Carried energy | `src/render/weapons/energyBoltPool.js`, `ribbonPool.js`, `projectileGeometries.js` | True 3D bolts, wakes, family cross-sections and analytic transport |
 | Beams | `src/render/combat/persistentBeams.js` | Two-layer core/sheath, travelling structure and a work face at the authoritative contact |
-| Destruction | `src/render/combat/explosionRupture.js`, `phasedExplosions.js` | Mineral, armor, reactor and fuel phase grammar and solid breakup |
+| Destruction | `src/render/combat/explosionRupture.js`, `phasedExplosions.js` | Phase timing and surface splits. FragmentBursts supplies opaque debris, fire and smoke use the thermal atlas |
 | Impact/contact | `src/render/forceLanguage/weaponDischargePool.js`, `weapons/heavyImpactVfx.js`, `combat/arcadeStructuralFx.js` | Family contact beats, heavy structural consequence, scorch and spall |
 | Particle matter | `src/render/vfx/quarksSystem.js`, `forceParticleFlow.js` | Bounded debris, sparks, gas/combustion and field parcels; no new particle engine |
 | Materials / diagnostics | `src/render/vfx/materialDirector.js`, `materialEnvironment.js` | Combined occupancy, strongest actual contact and one shared contact light |
@@ -61,7 +61,7 @@ For a moving constraint, start from the actual load. Pin seats its pawls in sequ
 
 ### Pull
 
-A `fields:deployed` well opens a light and a throat. The kit follows the live centre and radius. Three bowed sheets feed the throat at different reaches while accelerating motes turn inward. Scene refraction belongs to the weapon presenter. None of these require a receiver.
+A `fields:deployed` well opens a light and a throat. The kit follows the live centre and radius. Four tapered strips follow the spiral normal. The intake recipe sets their reach, twist and throat size. Longitudinal texture coordinates compress inward, so the travelling highlights speed up on approach. They drain with the iris on release. Avoid a second mote emitter. Scene refraction belongs to the weapon presenter. None of these require a receiver.
 
 For a load, follow `fieldStepAccelerator.runForcePass` after impulse acceptance. It reads the kernel's post-coupling, post-clamp contribution rows before scratch storage is reused. The travelling pressure impulse joins the corresponding body's row when sampled together. Swarm brood supplies a world surface because brood serials can overlap entity IDs. `fields:contacts` carries finite batches to `showFieldContacts`. Each contribution sets its own direction. Never use frame-to-frame velocity differences, which include thrust and collisions. On release stop feeding the throat and decay the leased light. Test an empty cast, opposing loads and a recycled target.
 
@@ -71,13 +71,20 @@ Resolve the weapon's existing impact grammar with `weaponImpactGrammarFor`. Keep
 
 ### Fuel explosion
 
-Start at the destruction material decision in `vfx.js`. Let the rupture and phased explosion owners shape ignition, turbulent expansion and cooling. Give luminous gas a dense, darker interior and let nearby surfaces catch the short light. Fuel gas has no solid plates to throw. A mineral source belongs to mineral spall. In `ExplosionRupture`, icy asteroids keep the mineral clock and momentum. Negative shape kind selects cold, opposed prisms in the same shader. Stone opens into a broad unequal fan. Only combine both responses when the source supplies both facts. Check the same event over dark space and bright decking with bloom reduced.
+Start at the destruction material decision in `vfx.js`. Let the rupture and phased explosion owners shape ignition, turbulent expansion and cooling. Give luminous gas a dense, darker interior and let nearby surfaces catch the short light. Fuel gas has no solid plates to throw. A mineral source belongs to mineral spall. `ExplosionRupture` draws only short-lived seam and vent branches. A negative kind selects cold seams. The solid particle pool opens stone and ice across a common fault, inheriting source velocity. Its atlas carries a weathered crust and brighter cleavage planes. The dust field has no intact rock left to occlude it. Only combine both responses when the source supplies both facts. Check the same event over dark space and bright decking with bloom reduced.
 
 ### Salvage cut
 
-While the tool is live, `_updateMiningBeam` supplies one cadence to `PowerFx.miningContact`. Use the socket-to-work-face chord and inherit target velocity. The outgoing front takes 130 ms to reach the face. Cutting throws a pair of opposing fans across the chord, repair closes a seam and transfer brings two packets together. Extraction begins at the rock and can shed chips immediately. During shutdown let the conduit drain without starting new contact particles.
+While the tool is live, `_updateMiningBeam` supplies one cadence to `PowerFx.miningContact`. Use the socket-to-work-face chord and inherit target velocity. The outgoing front takes 130 ms to reach the face. Cutting throws a pair of opposing fans across the chord, repair closes a seam and transfer brings two packets together. Before the miner supplies a local strike, the two draws share one geometry and extend the channel into the depth-tested rock. Keep chips off until the measured point replaces the broad-phase radius. Transform that point with the receiving body as it turns. During shutdown let the conduit drain without starting new contact particles.
 
 Follow `salvage:cutComplete` to `_onSalvageCutComplete`. Resolve the released payload first, the target second and the recorded point last. The plate-release cue belongs there. `salvage:completed` leaves visual collapse to ActionVfx and the legacy handler supplies audio. An interrupted cut must not free a plate visually. Inspect the work face as the wreck turns and verify that one completion produces one collapse.
+
+## Thermal assets and contact materials
+
+- Rebuild the fire and smoke motion data after changing either source sheet. Run `node scripts/fleet/game-lock.mjs run -- python tools/bake-thermal-flow.py` with NumPy and OpenCV installed. The bake reads the original 4 by 4 sheets and writes `assets/fx/sprites/thermal_motion.png`. Commit the baked output with source changes.
+- Keep the data texture linear with unpremultiplied alpha. Red and green carry fire displacement, blue and alpha carry smoke. The midpoint estimate is shared by two backtraced colour samples. A value of 128 is neutral and 127 levels cover 0.16 of a tile in either direction. The final frame has no outgoing motion.
+- Both sprite and GPU puff materials bind this field through loading. A fire fragment emits light and attenuates the background under dense soot in one pass. Sparks remain additive. Never multiply a warm source by a saturated orange tint twice. Give an elongated jet its aspect at constant projected area.
+- Both shield renderers use `SHIELD_FLEX_GLSL` with the four existing world-space hit records. Their lengths carry stress propagation, while their fourth components carry decaying intensity. The shared clock disables radial movement under reduced motion. The interference colour follows the loaded portion of the membrane and leaves clear panes alone.
 
 ## Cost, accessibility and inspection
 

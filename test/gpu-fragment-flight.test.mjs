@@ -39,6 +39,26 @@ test('all solid batches share one lit shader and release the shared atlas and bu
   disposeDynamicBufferCoordinator(coordinator);
 });
 
+test('destruction carries the velocity of the broken body into stone, ice and hull GPU records', () => {
+  for (const materialId of ['rock','ice','hull']) {
+    const run = speed => {
+      const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+      const source = { materialId, serial: 7, dirX: 1, dirZ: 0, radius: 15, targetVelocityX: speed, targetVelocityZ: -speed };
+      if (materialId === 'hull') pool.fragments.spawnExplosion(0,0,0,14,{source, seed: 7});
+      else pool.fragments.spawnFracture(0,0,0,source);
+      const family = materialId === 'rock' ? 'stone' : materialId === 'ice' ? 'ice' : 'metal';
+      const data = pool.families[family].data.slice(0,32);
+      assert.ok(pool.liveCount(family) >= 4);
+      if (family !== 'metal') assert.ok(data[12] > 7, 'large fragments carry the silhouette');
+      pool.dispose();
+      return data;
+    };
+    const moving = run(63), stationary = run(0);
+    assert.ok(Math.abs(moving[4]-stationary[4]-63) < 0.001);
+    assert.ok(Math.abs(moving[6]-stationary[6]+63) < 0.001);
+  }
+});
+
 test('createSpindleGeometry produces 3D multi-planar vertices and indices', () => {
   const geo = createSpindleGeometry(3);
   const positions = geo.attributes.position;

@@ -38,7 +38,15 @@ function bindSolidShader(shader) {
       float roll = aGp6.x * 6.2831853 + age * aGp6.y;
       float cy = cos(yaw), sy = sin(yaw), cr = cos(roll), sr = sin(roll);
       mat3 tumble = mat3(cy, 0., -sy, sy*sr, cr, cy*sr, sy*cr, -sr, cy*cr);
+      // Solid batches reserve the unused end-size channel for fracture shape.
+      // Apply the inverse transpose to the normal before rotating the block.
+      vec3 axes = mix(vec3(1.0), vec3(0.77+0.7*aGp6.x, 0.97-0.42*aGp6.x,
+        1.12-0.54*aGp6.x), aGp3.y);
+      objectNormal /= axes;
       objectNormal = tumble * objectNormal;
+      tumble[0] *= axes.x;
+      tumble[1] *= axes.y;
+      tumble[2] *= axes.z;
       vGpPaint = mix(aGp4.rgb, aGp5.rgb, smoothstep(0., .72, t));
     `)
     .replace('#include <begin_vertex>', `
@@ -117,28 +125,39 @@ export class FragmentBursts {
     this.atlas.dispose();
   }
 
-  _burst(type, x, y, z, nx, ny, nz, count, radial = false, seed = 0) {
+  _burst(type, x, y, z, nx, ny, nz, count, radial = false, seed = 0, source = null) {
     const n = Math.min(CAP, Math.max(0, Math.round(count || 0)));
     const scale = this.reduced ? 0.55 : 1;
     const family = this.pool.families[type.family];
     const base = hash32(seed, ++this.serial);
     const phase = radial ? range(base, 0) * TAU : Math.atan2(nz, nx);
+    const vx = source?.targetVelocityX || 0, vz = source?.targetVelocityZ || 0;
+    const radius = Math.min(36, Math.max(0, source?.radius || 0));
+    const split = radius > 0 && (type === STONE || type === ICE);
     const incline = radial ? 0 : Math.atan2(ny, Math.hypot(nx, nz));
     let emitted = 0;
     for (let i = 0; i < n; i++) {
       const key = hash32(base, i);
-      const angle = phase + (radial ? i * TAU / n : (range(key, 0) - 0.5) * 1.55);
+      // Opening the two sides of the same fault gives the fragments a common
+      // history. Faster small ejecta carry the direction of the impact.
+      const slab = split && i < 4;
+      const angle = slab
+        ? phase + (i % 2 ? Math.PI : 0) + (i < 2 ? -0.45 : 0.56) + (range(key, 0) - 0.5) * 0.46
+        : phase + (radial ? i * TAU / n : (range(key, 0) - 0.5) * 1.55);
       const tilt = incline + (range(key, 8) - 0.4) * 0.72;
-      const speed = (type.speed + range(key, 16) * type.speedVar) * scale;
+      const speed = (type.speed + range(key, 16) * type.speedVar) * scale
+        * (slab ? 0.75 + radius * 0.025 : split ? 2.25 : 1);
       const planar = Math.cos(tilt) * speed;
       const dx = Math.cos(angle), dz = Math.sin(angle);
-      const size = type.size + range(key, 24) * type.sizeVar;
+      const size = slab ? radius * (1.04 - 0.185 * i + range(key, 24) * 0.20)
+        : (type.size + range(key, 24) * type.sizeVar) * (split ? Math.min(1.7,0.65 + radius*0.038) : 1);
       const spin = hash32(i, key);
       const life = type.life + range(spin, 0) * type.lifeVar;
-      const spawn = type === CRYSTAL ? 6 : 0;
+      const spawn = slab ? radius * 0.36 : type === CRYSTAL ? 6 : radius * range(spin, 16) * 0.28;
+      const tumble = slab ? 0.25 : 1;
       if (this.pool.spawnFragment(family, type, x + dx * spawn, y, z + dz * spawn,
-        dx * planar, Math.sin(tilt) * speed, dz * planar, size, life, angle,
-        (range(spin, 8) - 0.5) * 17 * scale, range(spin, 16), (range(spin, 24) - 0.5) * 23 * scale) >= 0) emitted++;
+        vx + dx * planar, Math.sin(tilt) * speed, vz + dz * planar, size, life, angle,
+        (range(spin, 8) - 0.5) * 17 * scale * tumble, range(spin, 16), (range(spin, 24) - 0.5) * 23 * scale * tumble) >= 0) emitted++;
     }
     return emitted;
   }
@@ -147,6 +166,13 @@ export class FragmentBursts {
     const amount = Math.max(0, Math.round(n));
     return (this.budget || this.reduced) && amount > 1
       ? Math.max(1, Math.round(amount * VFX_BUDGET.fragmentBurstScale)) : amount;
+  }
+
+  // Loading needs a non-empty draw for each lit geometry and material layout.
+  stageSamples() {
+    for (const type of [METAL, STONE, ICE, CRYSTAL, CARGO, CASING]) {
+      this._burst(type, 0, 1, -12, 1, 0, 0, 1);
+    }
   }
 
   spawnMiningEjecta(x, y, z, nx, ny, nz, count = 8, hint) {
@@ -159,6 +185,12 @@ export class FragmentBursts {
       x, y, z, nx, ny, nz, this._count(count));
   }
 
+  spawnFracture(x, y, z, entry) {
+    const type = entry.materialId === 'ice' ? ICE : STONE;
+    const count = Math.max(6, this._count(Math.min(24, Math.max(8, entry.radius))));
+    return this._burst(type, x, y, z, entry.dirX, 0.12, entry.dirZ, count, false, entry.serial, entry);
+  }
+
   spawnCrystalShards(x, y, z, count) {
     return this._burst(CRYSTAL, x, y, z, 0, 0, 0, count, true);
   }
@@ -168,8 +200,8 @@ export class FragmentBursts {
     if (!requested) return 0;
     const cargo = clamp01(options?.cargoShare);
     const plates = Math.max(3, Math.round(requested * 0.45 * (1 - cargo * 0.5)));
-    let emitted = this._burst(METAL, x, y, z, 0, 0, 0, this._count(plates), true, options?.seed);
-    if (cargo) emitted += this._burst(CARGO, x, y, z, 0, 0, 0, this._count(requested * 0.3 * cargo), true, options?.seed);
+    let emitted = this._burst(METAL, x, y, z, 0, 0, 0, this._count(plates), true, options?.seed, options?.source);
+    if (cargo) emitted += this._burst(CARGO, x, y, z, 0, 0, 0, this._count(requested * 0.3 * cargo), true, options?.seed, options?.source);
     // The kill lifecycle owns its single mass-scaled ember release.
     return emitted;
   }

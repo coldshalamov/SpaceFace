@@ -64,8 +64,8 @@ export function createInstancedSpriteBuckets(
   if (flipbookTextures != null || (flipbookTextures === undefined && flipbooksAvailable() && !flipbooksDisabled())) {
     const textureFor = flipbookTextures ? family => flipbookTextures[family] : getFlipbookTexture;
     buckets.flip = {
-      fire: createBucket(scene, 'flipFire', safeCapacity, textureFor('fire'), THREE.AdditiveBlending, 1, 'fire'),
-      smoke: createBucket(scene, 'flipSmoke', safeCapacity, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke'),
+      fire: createBucket(scene, 'flipFire', safeCapacity, textureFor('fire'), THREE.CustomBlending, 1, 'fire', null, null, textureFor('motion')),
+      smoke: createBucket(scene, 'flipSmoke', safeCapacity, textureFor('smoke'), THREE.NormalBlending, 1, 'smoke', null, null, textureFor('motion')),
       ring: createBucket(scene, 'flipRing', safeCapacity, textureFor('ring'), THREE.AdditiveBlending, 1, 'ring'),
       spark: createBucket(scene, 'flipSpark', safeCapacity, textureFor('spark'), THREE.AdditiveBlending, 1, 'spark'),
       // One crackling Line arc at a time; a tiny bucket keeps its buffers negligible.
@@ -264,7 +264,7 @@ export function commitInstancedSpriteBuckets(buckets) {
   if (buckets.lo) { commitBucket(buckets.lo.glow, glowVis); commitBucket(buckets.lo.ring, ringVis); }
 }
 
-function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, flipFamily = null, geoOpts = null, sharedMaterial = null) {
+function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, flipFamily = null, geoOpts = null, sharedMaterial = null, flow = null) {
   const volume = !flipFamily && (id === 'smoke' || id === 'combustion');
   const geometry = flipFamily ? createFlipbookGeometry() : (volume ? new THREE.BoxGeometry(1, 1, 1) : createVfxEventGeometry(geoOpts || {}));
   const stream = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * SPRITE_STRIDE), SPRITE_STRIDE);
@@ -282,7 +282,7 @@ function createBucket(scene, id, capacity, texture, blending, radiance = 1.0, fl
   const phase = field('aSpritePhase', 2, 10);
   const axis = field('aSpriteAxis', 1, 12);
 
-  const material = sharedMaterial || (flipFamily ? createFlipbookMaterial(flipFamily, texture) : createTransientVfxMaterial(id, radiance, volume ? texture : null));
+  const material = sharedMaterial || (flipFamily ? createFlipbookMaterial(flipFamily, texture, flow) : createTransientVfxMaterial(id, radiance, volume ? texture : null));
   // The bucket owns this material exclusively. Keep empty batches out of Three's render list;
   // object.visible remains independent for VFX isolation and other scene-level owners.
   material.visible = false;
