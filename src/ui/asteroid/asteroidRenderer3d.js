@@ -37,10 +37,9 @@ import { hash32 } from '../../core/rng.js';
 import { DRILL_CONST, tileIndex, avatarDrawPos, drillTierReqForOre } from '../../systems/drill.js';
 import { connectivityMask, storeTotal } from '../../systems/siteLogistics.js';
 import { contactKind, contactProfile } from '../../systems/siteProduction.js';
-// PQ-130.10b: the Faces lens asks the SIM whether a seat is legal — canInstall is the same answer
-// asteroidScreen's ghost gets, so a mint cell can never disagree with the refusal the click earns.
-// `asteroidSites` is the module singleton the registry hands to ctx, so this is the live system.
-import { asteroidSites } from '../../systems/asteroidSites.js';
+import {
+  CONTACT_RING, classifyWorksBuildSeats, worksSeatsMatchCursor, worksFlashPresentation,
+} from './worksReadModel.js';
 import { bankPlateFacingOffset } from '../../data/sites.js';
 import { spawnParticleBurst, stepParticles } from '../screens/drill.js';
 import { ORE_TINTS, STATUS_COLORS } from './asteroidRenderer2d.js';
@@ -84,68 +83,8 @@ import {
 const { COLS, ROWS, SCAN_RADIUS, SCAN_ACTIVE_S, CHARGE_FUSE_S } = DRILL_CONST;
 export const VIEW_ROWS = 18;
 
-// A worker's begin intent precedes its authoritative presentation. Never latch an
-// absent/partial field as a permanent empty board. Legacy hand-built sessions may
-// lack identity generations; the screen checks that explicit legacy case separately.
-export function readWorksDrillSession(drill) {
-  if (!drill || drill.active !== true || !Array.isArray(drill.field)
-    || drill.field.length !== DRILL_CONST.COLS
-    || !drill.field.every(column => Array.isArray(column) && column.length === DRILL_CONST.ROWS)
-    || !Number.isInteger(drill.avatar?.col) || !Number.isInteger(drill.avatar?.row)
-    || drill.avatar.col < 0 || drill.avatar.col >= DRILL_CONST.COLS
-    || drill.avatar.row < 0 || drill.avatar.row >= DRILL_CONST.ROWS) return null;
-  return drill;
-}
-
 const TILE = 40;              // px-space kept for parity with the shipped particle/shake helpers
 const S = 2.2;                // world units per cell — the astlab-proven scale for these builders
-// Same 8-cell contact ring as siteProduction.contactProfile (RING_OFFSETS is not exported).
-// Exported so the ring contract is checkable without a canvas — see contactRingDivergence().
-export const CONTACT_RING = Object.freeze([
-  [-1, -1], [0, -1], [1, -1],
-  [-1, 0], [1, 0],
-  [-1, 1], [0, 1], [1, 1],
-]);
-
-// The Faces lens is a view of the installation rule, not a second placement rule.
-// A selected processor may legally sit in a hall, and geology includes diagonal contacts.
-export function classifyWorksBuildSeats({ field, avatar, machines = [], defId = null,
-  canInstall, cols = COLS, rows = ROWS } = {}) {
-  const seats = [];
-  const blocked = [];
-  const taken = new Set(machines.map((m) => `${m.col},${m.row}`));
-  for (let c = 0; c < cols; c++) {
-    for (let r = 0; r < rows; r++) {
-      if (field?.[c]?.[r]?.type !== 'empty') continue;
-      if (!defId && !CONTACT_RING.some(([dc, dr]) => (
-        contactKind(field?.[c + dc]?.[r + dr]) !== 'empty'
-      ))) continue;
-      if (taken.has(`${c},${r}`)) {
-        if (defId) blocked.push({ c, r, reason: 'occupied' });
-        continue;
-      }
-      if (avatar?.col === c && avatar?.row === r) {
-        if (defId) blocked.push({ c, r, reason: 'rover-here' });
-        continue;
-      }
-      if (!defId) { seats.push({ c, r }); continue; }
-      const check = canInstall?.({ defId, col: c, row: r });
-      if (check?.ok) seats.push({ c, r });
-      else blocked.push({ c, r, reason: check?.reason || 'blocked' });
-    }
-  }
-  return { seats, blocked };
-}
-
-// Reduced flashes is independent of reduced motion: keep the moving machinery, but remove
-// large-area breach/cargo flashes and hold emissive lamps steady.
-export function worksFlashPresentation({ motionReduce = false, flashReduce = false } = {}) {
-  return {
-    flashPeak: flashReduce ? 0 : (motionReduce ? 9 : 17),
-    vignetteScale: flashReduce ? 0 : (motionReduce ? 0.6 : 1),
-    steadyLamps: !!(motionReduce || flashReduce),
-  };
-}
 
 // Heat made visible by SHAPE in 3D (parity with the 2D gear-tick ring): throttle/fault is not
 // a lamp hue alone. heatBandForStatus reads the same status fields the 2D painter reads —
@@ -1550,8 +1489,7 @@ export const WORKS_CELL_GEOMETRY_OPTIONS = Object.freeze({
   jointOcclusion: 0.38, wallTopOcclusion: 0.30, grooveDepthScale: 0.35, bevelScale: 0.55, reliefScale: 0.3,
 });
 
-export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getSite, getProjection,
-  canInstall = (request) => asteroidSites.canInstall(request) }) {
+export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, canInstall }) {
   injectOverlayStyle();
 
   // ---------------------------------------------------------------- renderer + shared bloom pipeline
@@ -5011,6 +4949,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   function refreshCells(cells) {
     if (!field) return;
+    facesCache.sig = ''; // A break, fill or cave-in can change seats without moving the rover.
     let touchedColor = false;
     let needsRebuild = false;
     for (const { col, row } of cells) {
@@ -6363,7 +6302,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return 5;
   }
 
-  function syncCrates(site, projection) {
+  function syncCrates(site, projection, avatar) {
     const port = site ? site.machines.find((m) => m.defId === 'sm_cargo_port') : null;
     const total = site
       ? storeTotal(site.exportBuffer)
@@ -6401,8 +6340,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       const tile = field && field[c] && field[c][r];
       if (!tile || tile.type !== 'empty') return true;
       if (site.machines.some((m) => m.col === c && m.row === r)) return true;
-      const d = getDrill ? getDrill() : null;
-      return !!(d && d.avatar && d.avatar.col === c && d.avatar.row === r);
+      return avatar.col === c && avatar.row === r;
     };
     // ADJACENT OR ON THE PORT — never further. A pile two cells up the shaft reads as the rover's
     // ore, not as the port's shipment; the whole point of the crates is whose output they are.
@@ -6438,16 +6376,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   //     machine in a hollowed hall works nothing, so it is not a seat). Cost, adjacency and
   //     uniqueness are machine-specific and unknowable with nothing in hand, so they are NOT
   //     applied and nothing is glyphed as blocked.
-  function facesFor(d, defId, timeS) {
-    const sig = `${defId || ''}|${overlaySig}|${d.avatar.col},${d.avatar.row}`;
-    // The signature covers topology and the rig; affordability moves on its own as production
-    // runs, so a coarse clock re-asks anyway. Without it a mint seat could outlive the materials.
-    if (sig === facesCache.sig && timeS - facesCache.t < 0.4) return facesCache;
+  function facesFor(ui, timeS) {
+    const { drill: d, buildDefId: defId, cursor, placement } = ui;
+    const sig = `${defId || ''}|${overlaySig}|${d.tilesCleared}|${d.avatar.col},${d.avatar.row}`;
+    if (sig === facesCache.sig && timeS - facesCache.t < 0.4
+      && worksSeatsMatchCursor(ui, facesCache)) return facesCache;
     facesCache.sig = sig;
     facesCache.t = timeS;
-    const site = getSite ? getSite() : null;
     const { seats, blocked } = classifyWorksBuildSeats({
-      field, avatar: d.avatar, machines: site?.machines || [], defId,
+      field, avatar: d.avatar, machines: ui.site?.machines, defId, cursor, placement,
       canInstall: (request) => canInstall({ asteroidId: d.asteroidId, ...request }),
     });
     facesCache.seats = seats;
@@ -6479,16 +6416,15 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   // Auto-on while a ghost is live (law §6.5), otherwise only under the Faces lens. Seats are marked
   // with corner brackets on the block — never a painted face (owner ruling 2026-08-21).
-  function syncFaces(d, ui, timeS) {
-    const ghosting = !!(ui && ui.mode === 'build' && ui.buildKind === 'machine' && ui.buildDefId);
-    const on = ghosting || lensName === 'faces';
+  function syncFaces(ui, timeS) {
+    const on = ui.buildDefId || lensName === 'faces';
     whyUsed = 0;
     facesShown = 0;
     if (!on || !field) {
       for (const plate of whyPool) plate.mesh.visible = false;
       return;
     }
-    const res = facesFor(d, ghosting ? ui.buildDefId : null, timeS);
+    const res = facesFor(ui, timeS);
     for (const seat of res.seats) {
       if (facesShown >= 96) break;
       markSeat(seat.c, seat.r, 'seat');
@@ -6499,7 +6435,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // rover, is clutter restating what the object under it already says — those two refusals get
     // the bone bracket and nothing else. The plates carry the causes you CANNOT see: an unpaid
     // cost, a rig too far away, a missing gas contact, a rule you have already spent.
-    if (ghosting && ui.cursor) {
+    if (ui.buildDefId && ui.cursor) {
       const near = res.blocked
         .filter((b) => !SELF_EVIDENT_REFUSALS.has(b.reason))
         .map((b) => ({ ...b, d2: (b.c - ui.cursor.col) ** 2 + (b.r - ui.cursor.row) ** 2 }))
@@ -7508,12 +7444,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // before the following render frame can sample it. Measured: polling it caught zero of the
   // refusals a real held keypress produced. The poll below is kept as a belt-and-braces edge (both
   // paths run through the same 5s suppression, so they can never double-speak).
-  function refuseTier(col, row) {
+  function refuseTier(col, row, d = getDrill()) {
     if (col == null || row == null) return;
     if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return;
     const idx = tileIndex(col, row);
     if (!allowRefusal(idx, 'tier')) return;
-    const d = getDrill();
     // the bit SKATES: sparks thrown off the contact point, which is the face between rig and cell
     const dir = (d && d.avatar && d.avatar.faceDir) || 'down';
     let cx = col * TILE + TILE / 2;
@@ -7559,7 +7494,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const req = tile.tierReq || (tile.ore ? drillTierReqForOre(tile.ore) : 1);
     const reason = structure ? 'structure' : (drillSys.getDrillTier() < req ? 'tier' : 'other');
     if (reason !== 'tier') return;                     // the housing refusal is .09's ghost language
-    refuseTier(t.col, t.row);
+    refuseTier(t.col, t.row, d);
   }
 
   // ---------------------------------------------------------------- courier launch (law §5)
@@ -8087,8 +8022,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // own bevel rings, and the ghost machine itself is the object you are placing.
   function syncCursor(ui) {
     const cursor = ui && ui.cursor;
-    const showGhost = !!(cursor && ui.mode === 'build' && ui.buildKind === 'machine' && ui.buildDefId
-      && ui.showMachineGhost !== false);
+    const showGhost = cursor && ui.buildDefId && ui.showMachineGhost;
     cursorGroup.visible = !!cursor;
     // 1.5px, solved against the live camera EVERY frame — before the no-cursor early return, so a
     // reading taken with the pointer off the board still reports the hairline the board will draw
@@ -8133,8 +8067,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       frameMat.color.setHex(ui.canOk ? 0x7cd9a2 : 0xf2e8d5);
       frameMat.opacity = 0.85;
       if (ui.canOk) {
-        const site = getSite ? getSite() : null;
-        for (const m of (site && site.machines) || []) {
+        for (const m of ui.site?.machines || []) {
           if (Math.abs(m.col - cursor.col) <= 1 && Math.abs(m.row - cursor.row) <= 1) markSeat(m.col, m.row, 'contact');
         }
       }
@@ -8797,7 +8730,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function begin(opts = {}) {
     motionReduce = !!opts.motionReduce;
     flashPresentation = worksFlashPresentation(opts);
-    const d = readWorksDrillSession(getDrill());
+    const d = opts.drill;
     field = d ? d.field : null;
     hostStone = worksHostStone(d && d.boreFamily);
     buildDomOverlay();
@@ -8959,7 +8892,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   // ---------------------------------------------------------------- frame
   function render(dt, timeS, ui) {
-    const d = readWorksDrillSession(getDrill());
+    const { drill: d, site } = ui;
     if (!d || !field) return;
     if (d.field !== field) {
       field = d.field;
@@ -8968,7 +8901,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       refreshCells(Array.from({ length: COLS * ROWS }, (_, index) => ({ col: index % COLS, row: Math.floor(index / COLS) })));
     }
     timeSNow = timeS;
-    const site = getSite ? getSite() : null;
     const projection = getProjection ? getProjection() : null;
 
     // camera + the law's 4px/180ms kick (law §5 gas row, §9 "camera kick, never a modal").
@@ -9149,7 +9081,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // setTimeout half can starve for the whole settle window on a contended host while frames
     // keep running. No-op unless an acquisition is actually stalled past its budget.
     if (conduitMountLifecycle) conduitMountLifecycle.tick();
-    syncCrates(site, projection);
+    syncCrates(site, projection, d.avatar);
     syncUmbilical(d, rx, ry, moving, dt);
 
     // dig progress: crack + sink the target block, dribble dust off the face
@@ -9202,7 +9134,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       const tint = ui.guidedRun.kind === 'power' ? 'cableRoute' : 'laneRoute';
       for (const cell of ui.guidedRun.cells) markSeat(cell.col, cell.row, tint);
     }
-    syncFaces(d, ui, timeS);
+    syncFaces(ui, timeS);
     syncCharge(d, timeS);
     flushSeats();
     syncGrid(ui, dt);

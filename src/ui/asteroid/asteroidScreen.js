@@ -27,7 +27,8 @@ import { rockAssayLine } from './rockAssay.js';
 import { ROCK_GEOLOGY, resolveBoreFamily } from '../../systems/drillFieldModel.js';
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
-import { createAsteroidRenderer3d, readWorksDrillSession } from './asteroidRenderer3d.js';
+import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
+import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
 import {
   createAsteroidController,
   MODES,
@@ -142,6 +143,12 @@ export function createPublishedDrillBoardGate({ readDrill, readEntity, isOpen, b
     return !!(expected && drill && drill.asteroidId === expected.id
       && (drill.asteroidGeneration ?? null) === expected.generation);
   };
+  const read = () => {
+    if (rejected || !accepted) return null;
+    const drill = matches();
+    if (drill && !started) { begin(drill); started = true; }
+    return drill;
+  };
   return {
     request(id, requestId = null) {
       const entity = readEntity(id);
@@ -150,13 +157,8 @@ export function createPublishedDrillBoardGate({ readDrill, readEntity, isOpen, b
       rejected = false;
       accepted = requestId == null;
     },
-    poll() {
-      if (rejected || !accepted) return false;
-      const drill = matches();
-      if (!drill) return false;
-      if (!started) { begin(drill); started = true; }
-      return true;
-    },
+    read,
+    poll: () => !!read(),
     ready: () => started && !!matches(),
     status,
     ownsSession,
@@ -942,9 +944,9 @@ export const asteroidScreen = {
       readDrill: () => state.drill,
       readEntity: id => state.entities?.get?.(id),
       isOpen: () => screen._active,
-      begin() {
+      begin(drill) {
         ensureRenderer3d();
-        renderer3d.begin({ motionReduce, flashReduce: !!state.settings?.accessibility?.flashReduce });
+        renderer3d.begin({ motionReduce, flashReduce: !!state.settings?.accessibility?.flashReduce, drill });
         projDirty = true;
         refreshProjection();
         seedLedgerFromSite();
@@ -953,7 +955,7 @@ export const asteroidScreen = {
         const allowed = paletteSettleAllowed;
         paletteSettleAllowed = false;
         try { updateHud(); } finally { paletteSettleAllowed = allowed; }
-        if ((state.drill?.tilesCleared || 0) <= 1) {
+        if ((drill.tilesCleared || 0) <= 1) {
           announce('Rig tethered to the surface winch — hold a direction to drive, keep holding to bore through rock.');
         }
       },
@@ -971,6 +973,7 @@ export const asteroidScreen = {
     let lensPointer = null;        // { x, y } client coords of the live pointer, null if keyboard
     let lensDelay = -1;            // seconds left before the card may appear; < 0 = disarmed
     let lensDirty = true;          // the subject changed, rebuild the model on the next tick
+    let lensRefusal = null;        // refresh immediately when the displayed seat changes eligibility
     let currentSiteId = null;
     let projection = null;
     let projDirty = true;
@@ -1126,7 +1129,7 @@ export const asteroidScreen = {
           inspectFacing = true;
           lensPointer = null;
           armLens(0);
-          const model = lensModel();
+          const model = lensModel(readBoard(state.drill, true));
           if (model) announce([model.name, model.numerals, ...model.chips.map(chip => chip.text), model.body]
             .filter(Boolean).join('. '));
         },
@@ -1380,9 +1383,9 @@ export const asteroidScreen = {
       }
     }
 
-    function updateGuide() {
+    function updateGuide(ready = boardReady()) {
       guideToggle.setAttribute('aria-expanded', String(!guideDismissed));
-      guide.hidden = guideDismissed || !boardReady() || drawerTab !== null;
+      guide.hidden = guideDismissed || !ready || drawerTab !== null;
       if (guide.hidden) return;
       if (guidedRun) {
         const n = guidedRun.cells.length;
@@ -1476,7 +1479,7 @@ export const asteroidScreen = {
 
     let paletteSettleAllowed = false; // a cold session start must not replay the §9 birth beat
     function syncPalette() {
-      // Resolve the owner first, exactly as lensModel() does. Callers happen to refresh before
+      // Resolve the owner first, exactly as readBoard() does. Callers happen to refresh before
       // this today; a palette that only tells the truth when someone else refreshed first is one
       // reordering away from showing a stale row.
       if (projDirty) refreshProjection();
@@ -1553,14 +1556,13 @@ export const asteroidScreen = {
       return { x: subject.right, y: subject.bottom };
     }
 
-    function inspectionCursor() {
+    function inspectionCursor(drill) {
       if (controller.state.mode === MODES.BUILD) return controller.state.cursor;
-      const avatar = state.drill?.avatar;
+      const avatar = drill?.avatar;
       return inspectFacing && avatar ? drillFacingCell(avatar) : hover;
     }
 
-    function lensSubject() {
-      const cursor = inspectionCursor();
+    function lensSubject(cursor) {
       return cursor ? cellRect(cursor.col, cursor.row) : null;
     }
 
@@ -1622,30 +1624,38 @@ export const asteroidScreen = {
         });
       }
       if (item.kind === 'remove') { commitRemoval(cursor); return; }
-      if (item.kind === 'fill') return commitFill(cursor, astId);
       if (!siteSys) return;
       armedSpill = null; // any non-overlay action disarms a pending spill confirmation
-      const request = { asteroidId: astId, defId: item.id, col: cursor.col, row: cursor.row };
-      const placement = siteSys.canInstall({ ...request, preview: true });
-      request.source = 'player'; // the Building skill gate reads player installs only
-      const seat = `${item.id}:${tileIndex(cursor.col, cursor.row)}`;
-      if (placement?.sealsReturn && armedReturn !== seat) {
+      // Input can arrive between frames. Read the clicked cell afresh and keep its
+      // coordinates through settlement even if the player moves the cursor.
+      const { col, row } = cursor;
+      const { placement } = readBoard(state.drill, true, cursor);
+      if (!placement?.ok) {
+        disarmReturn();
+        announce(placementReason(placement || {}));
+        lensDirty = true;
+        return;
+      }
+      const seat = `${item.id}:${tileIndex(col, row)}`;
+      if (placement.sealsReturn && armedReturn !== seat) {
         armedReturn = seat;
-        const warning = 'Seals the return tunnel. Press again to place.';
+        const warning = item.kind === 'fill' ? 'Seals the return tunnel. Press again to pack.'
+          : 'Seals the return tunnel. Press again to place.';
         showBanner('return-tunnel', warning);
         announce(warning);
         lensDirty = true;
         return;
       }
       disarmReturn();
+      if (item.kind === 'fill') return commitFill({ asteroidId: astId, col, row });
       return settleSiteMutation(
-        siteSys.installMachine(request),
+        siteSys.installMachine({ asteroidId: astId, defId: item.id, col, row, source: 'player' }),
         (res) => {
           if (res.ok) {
-            if (renderer3d) renderer3d.notify('install', { col: cursor.col, row: cursor.row });
+            if (renderer3d) renderer3d.notify('install', { col, row });
             projDirty = true;
-            announce(`${item.name} installed at ${cursor.col},${cursor.row}.`);
-            pushLedgerLine('good', `${item.name} installed at ${cursor.col},${cursor.row}.`);
+            announce(`${item.name} installed at ${col},${row}.`);
+            pushLedgerLine('good', `${item.name} installed at ${col},${row}.`);
             // Law §9 first-Core beat: the palette grows on the frame the site grew, not 150ms later
             // on the next HUD tick. A unique machine also drops its own key here.
             refreshProjection();
@@ -1663,27 +1673,12 @@ export const asteroidScreen = {
       );
     }
 
-    // Pack one dug cell solid again. Same refuse-then-confirm arming as a machine that would
-    // close the way back: the block can be bored again, so it is a warning and never a refusal.
-    function commitFill(cursor, astId) {
-      if (!siteSys || typeof siteSys.packFill !== 'function') return;
-      armedSpill = null;
-      const request = { asteroidId: astId, col: cursor.col, row: cursor.row };
-      const quote = siteSys.canPackFill({ ...request, preview: true });
-      const seat = `fill:${tileIndex(cursor.col, cursor.row)}`;
-      if (quote?.ok && quote.sealsReturn && armedReturn !== seat) {
-        armedReturn = seat;
-        const warning = 'Seals the return tunnel. Press again to pack.';
-        showBanner('return-tunnel', warning);
-        announce(warning);
-        lensDirty = true;
-        return;
-      }
-      disarmReturn();
+    function commitFill(request) {
+      if (typeof siteSys.packFill !== 'function') return;
       return settleSiteMutation(siteSys.packFill(request), (res) => {
         if (res.ok) {
           projDirty = true;
-          const line = `Packed fill set at ${cursor.col},${cursor.row}.`;
+          const line = `Packed fill set at ${request.col},${request.row}.`;
           announce(line);
           pushLedgerLine('good', line);
           refreshProjection();
@@ -1764,7 +1759,7 @@ export const asteroidScreen = {
       // Law §6.4: 150ms of hover while driving earns the card; build mode gets it instantly. An
       // already-open card follows the pointer without re-serving the delay.
       if (!cell) hideLens();
-      else if (lens.visible) lens.showAt(ev.clientX, ev.clientY, lensSubject());
+      else if (lens.visible) lens.showAt(ev.clientX, ev.clientY, lensSubject(cell));
       else if (lensDelay < 0 || changed) armLens(controller.state.mode === MODES.BUILD ? 0 : LENS_DELAY_S);
       // A live charge follows the pointer when it names a face the boom can reach; the sim
       // validates the cell, so off-reach hovers simply fall back to the auger's own face.
@@ -2946,6 +2941,7 @@ export const asteroidScreen = {
     }));
     unsubs.push(ctx.bus.on('drill:caveIn', (p) => {
       if (renderer3d) renderer3d.notify('caveIn', { fell: p.fell || [], dropped: p.dropped || [] });
+      lensDirty = true;
       pushLedgerLine('bad', `Cave-in — the roof dropped across the span. The rubble will have to be bored again.`);
       announce('Cave-in. The hall outgrew its roof.');
       projDirty = true;
@@ -2973,6 +2969,7 @@ export const asteroidScreen = {
       if (!state.drill) return;
       if (renderer3d) renderer3d.notify('break', { col: p.col, row: p.row });
       projDirty = true; // excavation changes contact rings
+      lensDirty = true;
     }));
     unsubs.push(ctx.bus.on('drill:spark', (p) => {
       if (!state.drill) return;
@@ -3101,7 +3098,7 @@ export const asteroidScreen = {
       refs.arc.classList.toggle('bad', mode === 'bad');
     }
 
-    function updateHud() {
+    function updateHud(ready) {
       const d = state.drill;
       if (!d) return;
       let total = 0;
@@ -3191,7 +3188,17 @@ export const asteroidScreen = {
       // §6.3: the palette earns, loses and re-prices its keys on the HUD's own cadence. Cheap —
       // the owner's runtime reconcile is dirty-flag guarded and the funding stores are read once.
       syncPalette();
-      updateGuide();
+      updateGuide(ready);
+    }
+
+    // Read after the controller and palette have settled. The renderer and the
+    // inspector consume this same cell, including its placement preview.
+    function readBoard(drill, preview, cursor = inspectionCursor(drill)) {
+      if (projDirty) refreshProjection();
+      return readWorksBoard({
+        drill, site: lastProjSite, mode: controller.state.mode, cursor,
+        selected: palette.selected, siteSys, preview, guidedRun,
+      });
     }
 
     // ---------- the lens model (law §6.4) ----------
@@ -3199,44 +3206,15 @@ export const asteroidScreen = {
     // Networks lost their card
     // with the context bay — a lane/cable is drawn ON the board (law §7), and naming it beside the
     // cursor would be the old bay in miniature.
-    //
-    // NOTE ON DATA: everything here is the plumbing the old inspector already used —
-    // siteSys.machineAt / canInstall / surveyCellRole, drillSys.getTargetTelemetry /
-    // getDrillTier, and the renderer's own cellAppearance so the swatch can never disagree with
-    // the rock. Only the prose was deleted.
-    function lensModel() {
-      const d = state.drill;
-      if (!d) return null;
-      if (projDirty) refreshProjection();
-      const build = controller.state.mode === MODES.BUILD;
-      const cursor = inspectionCursor();
+    function lensModel({ drill: d, site: s, cursor, tile, machine, buildDefId, buildKind, placement }) {
       if (!cursor) return null;
-      const s = site();
-
-      if (s && projection && siteSys) {
-        const m = siteSys.machineAt(s, cursor.col, cursor.row);
-        if (m) {
-          const pm = projection.machines.find((x) => x.id === m.id);
-          if (pm) return machineLensModel(pm);
-        }
+      if (machine && projection) {
+        const pm = projection.machines.find((x) => x.id === machine.id);
+        if (pm) return machineLensModel(pm);
       }
+      if (buildDefId) return ghostLensModel(buildDefId, placement);
+      if (buildKind === 'fill') return fillLensModel(placement);
 
-      if (build && palette.selected && palette.selected.kind === 'machine') {
-        const check = siteSys ? siteSys.canInstall({
-          asteroidId: asteroidId(), defId: palette.selected.id,
-          col: cursor.col, row: cursor.row, preview: true,
-        }) : null;
-        return ghostLensModel(palette.selected.id, check);
-      }
-      if (build && palette.selected && palette.selected.kind === 'fill' && siteSys
-        && typeof siteSys.canPackFill === 'function') {
-        return fillLensModel(siteSys.canPackFill({
-          asteroidId: asteroidId(), col: cursor.col, row: cursor.row, preview: true,
-        }));
-      }
-
-      if (!d.field) return null;
-      const tile = d.field[cursor.col] && d.field[cursor.col][cursor.row];
       if (!tile) return null;
       const hook = canvas.__ast3d;
       // The renderer is the single source of truth for material identity and seam SIZE; the
@@ -3261,7 +3239,7 @@ export const asteroidScreen = {
         // Claim-formation membership (PQ-024) survives the context bay as a ring on the swatch,
         // not as a sentence. This is the lens's only reader of the survey record.
         formation: siteSys
-          ? siteSys.surveyCellRole(asteroidId(), tileIndex(cursor.col, cursor.row)) : null,
+          ? siteSys.surveyCellRole(d.asteroidId, tileIndex(cursor.col, cursor.row)) : null,
         cutPreview,
         anomaly,
       });
@@ -3270,47 +3248,31 @@ export const asteroidScreen = {
     // Rebuild + place. Returns false when there is nothing to describe, which closes the card.
     // A not-yet-ready board also closes it: the card's anchor is the renderer's own cell
     // projection, and a half-up scene produced a clamped, clipped card in the walk.
-    function renderLens() {
-      if (!boardReady()) { hideLens(); return false; }
-      const model = lensModel();
+    function renderLens(board) {
+      const model = lensModel(board);
       if (!model) { hideLens(); return false; }
-      const subject = lensSubject();
+      const subject = lensSubject(board.cursor);
       const anchor = lensAnchor(subject);
       if (!anchor) { hideLens(); return false; }
       lens.render(model);
       lens.showAt(anchor.x, anchor.y, subject);
+      lensRefusal = board.placement?.reason ?? null;
       lensDirty = false;
       return true;
     }
 
-    // ---------- per-frame UI info handed to the 3D renderer ----------
-    // Cursor + ghost validity are recomputed here (the shell owns siteSys) exactly as the 2D
-    // render pass did per repaint; the renderer just draws what it is told.
-    function buildUiFrame() {
-      const mode = controller.state.mode;
-      const cursor = inspectionCursor();
-      let buildKind = null;
-      let buildDefId = null;
-      let canOk = false;
-      let showMachineGhost = true;
-      if (mode === MODES.BUILD && palette.selected) {
-        buildKind = palette.selected.kind;
-        if (buildKind === 'machine') {
-          buildDefId = palette.selected.id;
-          const check = siteSys ? siteSys.canInstall({
-            asteroidId: asteroidId(), defId: buildDefId,
-            col: controller.state.cursor.col, row: controller.state.cursor.row,
-          }) : null;
-          canOk = !!(check && check.ok);
-          showMachineGhost = check?.reason !== 'occupied' && check?.reason !== 'rover-here';
-        } else if (buildKind === 'fill') {
-          const check = siteSys && typeof siteSys.canPackFill === 'function' ? siteSys.canPackFill({
-            asteroidId: asteroidId(), col: controller.state.cursor.col, row: controller.state.cursor.row,
-          }) : null;
-          canOk = !!(check && check.ok);
-        }
-      }
-      return { mode, cursor, buildKind, buildDefId, canOk, showMachineGhost, guidedRun };
+    // Decide before reading the board whether the lens needs the costly return
+    // path / fill gains. Position the card after rendering with the new camera.
+    function lensDue(dt) {
+      inspElapsed += dt;
+      if (!lens.visible) {
+        if (lensDelay < 0) return false;
+        lensDelay -= dt;
+        if (lensDelay > 0) return false;
+        lensDelay = -1;
+      } else if (!lensDirty && inspElapsed < 0.5) return false;
+      inspElapsed = 0;
+      return true;
     }
 
     // ---------- frame loop ----------
@@ -3320,7 +3282,8 @@ export const asteroidScreen = {
       rafId = requestUiFrame(frame);
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
-      if (!boardPublication.poll()) {
+      const drill = boardPublication.read();
+      if (!drill) {
         controller.cancel();
         const status = boardPublication.status();
         const failure = status === 'target-lost'
@@ -3331,15 +3294,13 @@ export const asteroidScreen = {
         if (failure) hideLanding(); else showLanding('Opening the rock…');
         if (failure && entryFailure !== failure) announce(failure);
         entryFailure = failure;
-        updateGuide();
+        updateGuide(false);
         return;
       }
       entryFailure = null;
-      const d = state.drill;
-      if (!d) return;
-
       const readiness = renderer3d?.readiness?.();
-      if (readiness && !readiness.ready) {
+      const ready = !readiness || readiness.ready;
+      if (!ready) {
         controller.cancel();
         // Name the actual stage: once terrain is up the wait is the rig docking, not the rock.
         const stageText = readiness.failed
@@ -3352,12 +3313,19 @@ export const asteroidScreen = {
       controller.tick(dt);
       pumpWorkbench(dt);
       refreshProjectionIfIdentityShifted();
-      if (renderer3d) renderer3d.render(dt, now / 1000, buildUiFrame());
       hudElapsed += dt;
       if (hudElapsed >= 0.15) {
-        if (projDirty) refreshProjection();
-        updateHud();
+        updateHud(ready);
         hudElapsed = 0;
+      }
+      const inspect = lensDue(dt);
+      // A refused seat has no preview cost. Ask for the full preview on the
+      // first frame it opens so the return warning arrives with the mint ghost.
+      const board = readBoard(drill, inspect || (lens.visible && lensRefusal !== null));
+      renderer3d.render(dt, now / 1000, board);
+      if (inspect || (lens.visible && lensRefusal !== (board.placement?.reason ?? null))) {
+        if (ready) renderLens(board);
+        else hideLens();
       }
       // ---- §6.6 drawers: an open sheet re-reads on a slow cadence ----
       // Half a second is bookkeeping speed. Faster would spend the frame budget rebuilding
@@ -3365,18 +3333,6 @@ export const asteroidScreen = {
       // cannot tick into a torn-down session.
       drawerElapsed += dt;
       if (drawerTab !== null && drawerElapsed >= 0.5) refreshDrawer();
-      // ---- cursor lens (law §6.4) ----
-      // The hover delay is spent here rather than on a timer, so it pauses with the screen and
-      // cannot fire a card into a torn-down session.
-      inspElapsed += dt;
-      if (lensDelay >= 0 && !lens.visible) {
-        lensDelay -= dt;
-        if (lensDelay <= 0) { lensDelay = -1; renderLens(); }
-      } else if (lens.visible && (lensDirty || inspElapsed >= 0.5)) {
-        // Live values (bore progress, machine status) keep the open card honest.
-        renderLens();
-        inspElapsed = 0;
-      }
     }
 
     // ---------- lifecycle ----------
@@ -3387,7 +3343,6 @@ export const asteroidScreen = {
         wrapEl: stage,
         drillSys,
         getDrill: () => state.drill,
-        getSite: site,
         getProjection: () => projection,
         canInstall: (request) => siteSys?.canInstall(request),
       });

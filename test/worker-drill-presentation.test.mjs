@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { drill, drillReadView, avatarDrawPos, DRILL_CONST } from '../src/systems/drill.js';
+import { drill, drillFacingCell, drillReadView, avatarDrawPos, DRILL_CONST } from '../src/systems/drill.js';
+import { canInstallAsteroidSiteFromState } from '../src/systems/asteroidSiteReadModel.js';
 import { createPublishedDrillBoardGate } from '../src/ui/asteroid/asteroidScreen.js';
-import { readWorksDrillSession, classifyWorksBuildSeats } from '../src/ui/asteroid/asteroidRenderer3d.js';
+import { readWorksBoard, readWorksDrillSession, classifyWorksBuildSeats } from '../src/ui/asteroid/worksReadModel.js';
+import { ghostLensModel } from '../src/ui/asteroid/inspector.js';
 import { createDomainDiffer, applyDomainPathUpdate, configureDomainMirroring } from '../src/sim/runtime/simReadModel.js';
 
 function fixture() {
@@ -23,7 +25,7 @@ function fixture() {
       main.drill = domains.get('drill');
       return updates.filter(update => update.segs[0] === 'drill');
     },
-    destroy() { producer.destroy(); },
+    destroy() { producer.end(); },
   };
 }
 
@@ -47,6 +49,65 @@ test('published drill begins the board once after the actual producer field/avat
     assert.ok(seats.blocked.some(cell => cell.reason === 'rover-here' && cell.c === view.avatar.col && cell.r === view.avatar.row));
     open = false;assert.equal(gate.ready(), false);gate.invalidate();
     open = true;assert.equal(gate.poll(), false);assert.equal(starts, 1);
+  } finally { f.destroy(); }
+});
+
+test('a published cut changes the same seat for the ghost, inspection and Faces', () => {
+  const f = fixture();
+  let started;
+  const gate = createPublishedDrillBoardGate({
+    readDrill: () => f.main.drill, readEntity: id => f.main.entities.get(id),
+    isOpen: () => true, begin(drill) { started = drill; },
+  });
+  try {
+    gate.request(f.asteroid.id);
+    f.producer.begin(f.asteroid.id);
+    f.publish();
+    const cursor = drillFacingCell(gate.read().avatar);
+    const selected = { kind: 'machine', id: 'sm_massline_core' };
+    const requests = [];
+    const siteSys = {
+      canInstall(request) {
+        requests.push(request);
+        return canInstallAsteroidSiteFromState(f.main, request);
+      },
+    };
+    const read = () => readWorksBoard({ drill: gate.read(), cursor, mode: 'build', selected, siteSys, preview: true });
+    const solid = read();
+    assert.equal(solid.drill, started);
+    assert.equal(solid.placement.reason, 'not-hollow');
+    assert.notEqual(solid.tile.type, 'empty');
+
+    for (let i = 0; i < 120 && f.state.drill.avatar.row !== cursor.row; i++) {
+      f.producer.tickInput({ down: true }, 1 / 60);
+    }
+    f.state.tick++;
+    f.publish();
+    const parked = read();
+    assert.equal(parked.drill, started, 'the worker updated the live session in place');
+    assert.equal(parked.tile, started.field[cursor.col][cursor.row]);
+    assert.equal(parked.tile.type, 'empty');
+    assert.equal(parked.placement.reason, 'rover-here');
+    assert.equal(parked.showMachineGhost, false);
+    assert.equal(requests.length, 0, 'solid and rover cells are never offered for installation');
+
+    for (let i = 0; i < 60 && f.state.drill.avatar.row === cursor.row; i++) {
+      f.producer.tickInput({ up: true }, 1 / 60);
+    }
+    f.state.tick++;
+    f.publish();
+    const board = read();
+    assert.equal(board.showMachineGhost, true);
+    assert.equal(board.canOk, false);
+    assert.equal(board.placement.reason, 'materials');
+    assert.equal(ghostLensModel(board.buildDefId, board.placement).lamp, 'coral');
+    const faces = classifyWorksBuildSeats({
+      field: board.drill.field, avatar: board.drill.avatar, defId: board.buildDefId,
+      cursor: board.cursor, placement: board.placement, canInstall: siteSys.canInstall,
+    });
+    assert.ok(faces.blocked.some(cell => cell.c === cursor.col && cell.r === cursor.row && cell.reason === 'materials'));
+    assert.deepEqual(requests, [{ asteroidId: f.asteroid.id, ...cursor, defId: selected.id, preview: true }],
+      'the inspected seat gets just one placement query, including its preview');
   } finally { f.destroy(); }
 });
 

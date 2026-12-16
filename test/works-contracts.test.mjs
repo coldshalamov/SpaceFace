@@ -10,6 +10,9 @@ import {
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { missions } from '../src/systems/missions.js';
+import { siteDrawerModel } from '../src/ui/asteroid/asteroidScreen.js';
+import { readWorksBoard, classifyWorksBuildSeats, worksSeatsMatchCursor } from '../src/ui/asteroid/worksReadModel.js';
+import { fillLensModel } from '../src/ui/asteroid/inspector.js';
 
 function harness(id, { sites = null } = {}) {
   const state = createGameState(312);
@@ -281,6 +284,52 @@ async function yardHarness(id) {
   const beat = () => { h.state.tick = (h.state.tick | 0) + 60; h.host.update(1 / 60, h.state); };
   return { ...h, sitesSys: box.sites, stake, beat };
 }
+
+test('packing a cell retires its cached machine seat on the next board read', async () => {
+  const h = await yardHarness('works_proteus_two_quiet_rocks');
+  const siteSys = h.sitesSys;
+  const site = siteSys.getSite(h.stake(9200).anchor());
+  const drill = h.state.drill;
+  const cursor = { col: 13, row: 2 };
+  const read = selected => readWorksBoard({ drill, site, mode: 'build', cursor, selected, siteSys, preview: true });
+  const extractor = { kind: 'machine', id: 'sm_extractor' };
+  const open = read(extractor);
+  assert.equal(open.canOk, true, open.placement.reason);
+  const faces = classifyWorksBuildSeats({
+    field: drill.field, avatar: drill.avatar, machines: site.machines, defId: open.buildDefId,
+    cursor, placement: open.placement,
+    canInstall: request => siteSys.canInstall({ asteroidId: drill.asteroidId, ...request }),
+  });
+  assert.equal(worksSeatsMatchCursor(open, faces), true);
+  const fill = read({ kind: 'fill', id: 'fill' });
+  assert.equal(fill.canOk, true, fill.placement.reason);
+  assert.equal(fillLensModel(fill.placement).lamp, 'mint');
+  assert.equal(siteSys.packFill({ asteroidId: drill.asteroidId, ...cursor }).ok, true);
+  const packed = read(extractor);
+  assert.equal(packed.placement.reason, 'not-hollow');
+  assert.equal(worksSeatsMatchCursor(packed, faces), false, 'an old mint mark cannot survive packing');
+});
+
+test('assigning a factory robot from the Works drawer sends one fleet order', async () => {
+  const h = await yardHarness('works_proteus_two_quiet_rocks');
+  const { ent: target } = h.stake(9202);
+  const siteId = h.stake(9201).anchor();
+  const siteSys = h.sitesSys;
+  const site = siteSys.getSite(siteId);
+  h.state.player.cargo.items.cmdty_electronics = 1;
+  const factory = siteSys.installMachine({ asteroidId: site.asteroidId, defId: 'sm_robot_factory', col: 13, row: 2 });
+  assert.equal(factory.ok, true, factory.reason);
+  const robot = siteSys._completeExcavationRobot(site, siteSys.machineAt(site, 13, 2), h.state);
+  const orders = [];
+  h.bus.on('ui:fleetOrder', order => orders.push(order));
+  const { robotAssign } = siteDrawerModel({ siteSys, siteId, bus: h.bus }).verbs;
+  assert.equal(robotAssign.disabled, false);
+  assert.equal(robotAssign.robots[0].id, robot.id);
+  assert.ok(robotAssign.targets.some(option => option.id === target.id));
+  assert.equal(robotAssign.apply(robot.id, target.id).ok, true);
+  assert.deepEqual(orders, [{ shipId: robot.id, order: 'assignProgram', targetRef: target.id, kind: 'robot' }]);
+  assert.equal(robot.targetAsteroidId, null, 'the drawer leaves the assignment to the fleet owner');
+});
 
 test('a claims job counts real anchored claims in its sector, even after their rocks stream out', async () => {
   const h = await yardHarness('works_proteus_two_quiet_rocks');

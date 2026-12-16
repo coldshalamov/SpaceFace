@@ -4,11 +4,11 @@
 // from `projection.machines[i].geo`, which is an alias of asteroidSites' cached `rt.geo[id]`. That
 // cache is rebuilt wholesale when a neighbour is bored, so until the screen's projection cache
 // caught up the arms kept clamping a cell the player had already hollowed out. The renderer now
-// walks its own CONTACT_RING over the LIVE drill field instead — which is the same field-truth
+// walks the shared CONTACT_RING over the LIVE drill field instead — which is the same field-truth
 // rule asteroidSites.canInstall already states for itself ("the live session field when drilling,
 // else the durable record").
 //
-// That correctness now rests on the renderer's private ring being byte-identical in ORDER and
+// That correctness now rests on the Works ring being byte-identical in ORDER and
 // MEANING to siteProduction's unexported RING_OFFSETS. The renderer reports a divergence to the
 // console at module load but deliberately does NOT throw: uiRoot.registerScreens() swallows a
 // module-evaluation rejection with a console.warn and skips the screen, so throwing would delete
@@ -23,12 +23,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 import {
-  CONTACT_RING,
   contactRingDivergence,
   setWorksAnnotationTexture,
-  classifyWorksBuildSeats,
-  worksFlashPresentation,
 } from '../src/ui/asteroid/asteroidRenderer3d.js';
+import {
+  CONTACT_RING,
+  classifyWorksBuildSeats,
+  readWorksBoard,
+  worksFlashPresentation,
+} from '../src/ui/asteroid/worksReadModel.js';
 import { contactKind, contactProfile } from '../src/systems/siteProduction.js';
 
 test('Faces shows diagonal geology and delegates selected-machine seats to installation rules', () => {
@@ -58,6 +61,36 @@ test('Faces shows diagonal geology and delegates selected-machine seats to insta
   assert.ok(selected.blocked.some((cell) => cell.c === 1 && cell.r === 1 && cell.reason === 'materials'));
   assert.ok(requested.every((request) => request.defId === 'sm_refinery'));
   assert.equal(requested.length, 22, 'solid, occupied and rover cells cannot ask to install');
+});
+
+test('a selected seat shares its preview with Faces and never covers a machine housing', () => {
+  const field = [[{ type: 'empty' }, { type: 'empty', structure: 'm1' }]];
+  const drill = { asteroidId: 5, field, avatar: { col: 1, row: 0 } };
+  const selected = { kind: 'machine', id: 'sm_refinery' };
+  const requests = [];
+  const siteSys = {
+    canInstall(request) {
+      requests.push(request);
+      return { ok: true, sealsReturn: request.preview };
+    },
+  };
+  const read = (row) => readWorksBoard({
+    drill, mode: 'build', selected, cursor: { col: 0, row }, siteSys, preview: true,
+  });
+  const board = read(0);
+  assert.equal(board.placement.sealsReturn, true);
+  assert.equal(board.canOk, true);
+  const faces = classifyWorksBuildSeats({
+    field, avatar: drill.avatar, cols: 1, rows: 2, defId: board.buildDefId,
+    cursor: board.cursor, placement: board.placement, canInstall: siteSys.canInstall,
+  });
+  assert.deepEqual(faces.seats, [{ c: 0, r: 0 }]);
+  assert.deepEqual(faces.blocked, [{ c: 0, r: 1, reason: 'occupied' }]);
+  const housing = read(1);
+  assert.equal(housing.canOk, false);
+  assert.equal(housing.showMachineGhost, false);
+  assert.equal(housing.placement.reason, 'occupied');
+  assert.deepEqual(requests, [{ asteroidId: 5, col: 0, row: 0, defId: selected.id, preview: true }]);
 });
 
 test('Works reduced flashes removes breach and cargo flashes independently of reduced motion', () => {
@@ -104,7 +137,7 @@ test('pooled Works annotations only invalidate a material when their texture ide
 test('renderer CONTACT_RING agrees with the sim ring on every kind and on the boundary', () => {
   assert.equal(
     contactRingDivergence(), null,
-    'asteroidRenderer3d.CONTACT_RING no longer matches siteProduction.contactProfile — the clamp '
+    'worksReadModel.CONTACT_RING no longer matches siteProduction.contactProfile — the clamp '
     + 'arms would be built for different cells than the sim pays yield for',
   );
 });
