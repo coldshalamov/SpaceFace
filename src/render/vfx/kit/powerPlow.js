@@ -1,3 +1,4 @@
+import { powerIdentity } from '../../../data/vfxProfiles.js';
 import * as THREE from 'three';
 import { SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
 import { SHEET_KIND } from './forceSheets.js';
@@ -7,8 +8,7 @@ import { unit, emitSustainedSheet, emitSustainedStraightCable, powerLight, power
 import { FIELD_DEFS } from '../../../data/fields.js';
 import { clearPlowRims, flushPlowRimDrawHandbacks, markPlowRim, PLOW_RIM_STRENGTH } from '../../forceLanguage/plowRim.js';
 
-export const PLOW_LOOK = Object.freeze({ color: '#8fd8ff', segments: 4, reseedTicks: 6,
-  rimColor: '#ffb35c', rimStrength: 0.3, launchPulseS: 0.15, trailS: 3 });
+export const PLOW_LOOK = powerIdentity('rig').picture;
 const arcColor = new THREE.Color(PLOW_LOOK.color);
 const rimSparkColor = new THREE.Color(PLOW_LOOK.rimColor);
 const scratchArc = new Float32Array((PLOW_LOOK.segments + 1) * 2);
@@ -126,6 +126,11 @@ export function sustainPlowPower(fx, state, hashString) {
   const bow = mount.bow, sideOffset = mount.side, y = mount.y;
   if (!fx.plow) { fx.plow = { seed: hashString(`plow:${cone.id}`), born: t, half, R: cone.radius }; fx.stats.casts++; }
   const rows = collectHeld(fx, state);
+  // The pressure ridge rises under captured matter while the leading lip
+  // remains at the simulation radius. A full pocket never extends the reach.
+  let span = 0;
+  for (const row of rows) span += 2 * (row.body.radius || 8);
+  const load = Math.min(1, span / Math.max(1, 2 * cone.radius * Math.sin(half)));
   const roots = fx._plowRimRoots || (fx._plowRimRoots = new Map());
   for (const [id, root] of roots) {
     let held = false;
@@ -173,9 +178,9 @@ export function sustainPlowPower(fx, state, hashString) {
     : fx._toLocal(cone.center.x, cone.center.z);
   // Thin open leading-edge ridge showing live cone reach without filling the cone or closing a ring.
   emitSustainedSheet(fx, center.x, Math.max(1.2, y * 0.6), center.z, heading, cone.radius, cone.radius,
-    6.0, 6.0, 1.8, half,
+    6 + 8 * load, 6 + 8 * load, 1.8 + 7 * load, half,
     arcColor.r * 2.3, arcColor.g * 2.3, arcColor.b * 2.3, SHEET_KIND.BOW_WALL,
-    arcColor.r * 1.4, arcColor.g * 1.4, arcColor.b * 1.4, 0.06, 0.78, 0.29, 1.6, 1);
+    arcColor.r * 1.4, arcColor.g * 1.4, arcColor.b * 1.4, 0.06 + load * 0.22, 0.78, 0.29, 1.6 + 1.4 * load, 1);
   if (fx.host.distortion && !fx.reduced.motion) {
     const front = fx._plowDistortionSpec || (fx._plowDistortionSpec = {
       y: 0, mode: 2, speed: 0, strength: 1, maxPixels: 10, width: 5.5, life: 0.04,
@@ -184,7 +189,10 @@ export function sustainPlowPower(fx, state, hashString) {
     front.arcStart = heading - half; front.arcSpan = half * 2;
     fx.host.distortion(front);
   }
-  grindingContacts(fx, rows, tick);
+  if (fx.plow.lastGrindTick !== tick) {
+    grindingContacts(fx, rows, tick);
+    fx.plow.lastGrindTick = tick;
+  }
   fx.stats.plowHeldBodies = rows.length;
   fx.stats.plowArcSegments = rows.length * 2 * PLOW_LOOK.segments;
 }

@@ -27,6 +27,7 @@
 // Every stroke is a flat quad of constant world width (a GL line is always one pixel). Both batches
 // are built once; nothing allocates per frame and nothing runs while telekinesis is idle.
 
+import { powerIdentity } from '../data/vfxProfiles.js';
 import * as timeEffects from '../core/timeEffects.js';
 import { createVerbMarks } from './verbMarks.js';
 import { createPointerRay } from '../core/pointerRay.js';
@@ -98,6 +99,7 @@ const RUBBER_DIM = 0.45;
 const MAX_WALL_DT = 0.1;
 
 // One cream throughout (no heat colouring by box size), plus the dark under-stroke it is sprayed over.
+const grip = powerIdentity('tk').picture;
 const CREAM = [0.98, 0.94, 0.82];
 const UNDER_STROKE = [0.10, 0.09, 0.07];
 const MUTED = [0.56, 0.59, 0.65];
@@ -410,6 +412,7 @@ export function createTelekinesisVfx({
   const flashes = [];
   for (let i = 0; i < MAX_STREAKS; i++) flashes.push({ id: null, age: BODY_FLASH_S });
   let seenCast = undefined; // lastCast.tick last seen (undefined = first sight: never flash on load)
+  let gripTime = 0;
   let easedDepth = 0;
   let easedPaceDepth = 0;
   let drew = false;
@@ -663,18 +666,24 @@ export function createTelekinesisVfx({
     }
   }
 
-  function drawBrackets(x, z, r, rgb, alpha, scale = 1) {
+  function drawBrackets(x, z, r, rgb, alpha, scale = 1, dir = null, travel = 0) {
     const e = (r * 1.25 + 2.5) * scale;
     // The same 18 px arms as the box corners, capped so a small body's arms stay on its own square.
     const arm = Math.min(BRACKET_ARM_WU * scale, Math.max(3, e * 0.75));
     for (let sx = -1; sx <= 1; sx += 2) {
       for (let sz = -1; sz <= 1; sz += 2) {
-        const px = x + sx * e; const pz = z + sz * e;
+        // The leading jaws stretch with the predicted throw. The trailing
+        // pair stays planted on the body. Reuse the eight existing segments.
+        const forward = dir ? sx * dir.x + sz * dir.z : 0;
+        const shift = Math.max(0, forward) * travel;
+        const px = x + sx * e + (dir ? dir.x * shift : 0);
+        const pz = z + sz * e + (dir ? dir.z * shift : 0);
+        const metal = travel > 0 ? (forward > 0 ? grip.leading : grip.trailing) : rgb;
         // Same gate as the box corner brackets: a corner outside the frame insets draws no arms,
         // so a caught body at the screen edge never paints L-arms under a HUD panel.
         if (!insideFrameClip(px, pz)) continue;
-        marks.seg(px + sx * BRACKET_HALF_WU, pz, px - sx * arm, pz, BRACKET_HALF_WU, rgb[0], rgb[1], rgb[2], alpha);
-        marks.seg(px, pz + sz * BRACKET_HALF_WU, px, pz - sz * arm, BRACKET_HALF_WU, rgb[0], rgb[1], rgb[2], alpha);
+        marks.seg(px + sx * BRACKET_HALF_WU, pz, px - sx * arm, pz, BRACKET_HALF_WU, metal[0], metal[1], metal[2], alpha);
+        marks.seg(px, pz + sz * BRACKET_HALF_WU, px, pz - sz * arm, BRACKET_HALF_WU, metal[0], metal[1], metal[2], alpha);
       }
     }
   }
@@ -754,6 +763,7 @@ export function createTelekinesisVfx({
       // The one frame clock (worldFrame.js frameClock): wall seconds for this overlay's animation
       // (the sim runs at 0.03x while aiming) and the eased pacing rate, both read once per frame.
       const reduced = !!(opts && opts.reduced);
+      gripTime = aiming && !reduced ? gripTime + wallDt : 0;
 
       // Slow time: the eased pacing scale if the clock host exposes one, else our own ease to the same ends.
       const normalScale = timeEffects.normalizeGameSpeed(state?.settings?.gameplay?.gameSpeed);
@@ -870,7 +880,10 @@ export function createTelekinesisVfx({
         const dir = vf && cursor.ok ? telekinesisDirection(vf, cursor, null) : null;
         for (let i = 0; i < bodies.n; i++) {
           const muted = dir && mutedBody(i);
-          drawBrackets(bodies.x[i], bodies.z[i], bodies.r[i], muted ? mutedColor : CREAM, muted ? 0.5 : 0.95);
+          const travel = dir && !muted ? Math.min(bodies.r[i] * 0.38, bodies.dv[i] * 0.035) : 0;
+          const stroke = reduced ? 0.7 : 0.72 + 0.28 * Math.sin(gripTime * 7 + i);
+          drawBrackets(bodies.x[i], bodies.z[i], bodies.r[i], muted ? mutedColor : CREAM,
+            muted ? 0.5 : 0.95, 1, dir, travel * stroke);
         }
         if (dir) {
           // the vector, press point to cursor, then every body's straight path

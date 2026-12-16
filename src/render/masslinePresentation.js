@@ -3,6 +3,7 @@
 // Consumers: shipPitchPresentation (pose), vfx (continuous thrash / neon force cues), feel (punches).
 // Simulation authority for tumble scheduling and player immunity remains in tumbleStates / combat.
 
+import { powerIdentity } from '../data/vfxProfiles.js';
 import { INACTIVE_TUMBLE_VFX_PLAN } from './inactiveVfxPlan.js';
 import { worldNowFor } from './worldFrame.js';
 import { LINE_ENVELOPE } from '../core/constraints/masslineController.js';
@@ -869,10 +870,11 @@ export function resolveMasslineWhipGlow(tether = null) {
 // This is an effect-family colour, not a stage look value: moods (lookMoods.js) own the sector's
 // light rig and grade; the Line's signal colour is the same in every mood, like its physics.
 // ---------------------------------------------------------------------------
-export const MASSLINE_LINE_COLOR = Object.freeze({ r: 0.49, g: 0.89, b: 1.0 });
+const lineLook = powerIdentity('massline').picture;
+export const MASSLINE_LINE_COLOR = lineLook.thread;
 
-export const MASSLINE_CABLE_BLUE = 0x39d0ff;
-export const MASSLINE_CABLE_RED = 0xff3030;
+export const MASSLINE_CABLE_BLUE = lineLook.slack;
+export const MASSLINE_CABLE_RED = lineLook.overload;
 
 // Only the rated load can turn a line red. The committed pose omits the HUD's
 // tensionEstimate, so pair it with the same hold if the attachment isn't present.

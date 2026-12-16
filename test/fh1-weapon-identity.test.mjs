@@ -68,7 +68,7 @@ test('FH1: every shipped weapon and power has a complete canonical identity row'
     assert.ok(weaponSignature(row.picture.variant), `${def.id} (${row.picture.variant}) has force-language signature`);
   }
 
-  const expectedPowers = ['pull', 'shove', 'pin', 'bomb', 'plow', 'line', 'gyre', 'cloak'];
+  const expectedPowers = ['pull', 'shove', 'pin', 'bomb', 'plow', 'line', 'telekinesis', 'gyre', 'cloak'];
   assert.deepEqual(Object.keys(POWER_IDENTITIES).sort(), [...expectedPowers].sort());
   for (const key of expectedPowers) {
     const p = powerIdentity(key);
