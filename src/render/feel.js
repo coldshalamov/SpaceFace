@@ -899,54 +899,6 @@ html.sf-reduce-motion #sf-hull-crit.on, html.sf-reduce-flash #sf-hull-crit.on {
     return this._grainPattern;
   },
 
-  // One lateral streak in screen-space coordinates.
-  // uv  = signed distance along the flow axis from screen center.
-  // p   = signed distance along the perpendicular axis from the flow axis.
-  // len = streak length as a fraction of screen height.
-  _newStreak(spawnCenter, span) {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (spawnCenter) {
-      // Spawn ahead of center (negative uv) with a random lateral offset, so the streak still
-      // sweeps past the ship. uv = 0 is screen center; positive uv moves with the flow (behind the
-      // ship). The spread runs across the whole approach stretch rather than the old narrow
-      // 0.08..0.43 band: at high flow speed every streak recycles almost every frame, so a narrow
-      // band put the entire field inside one stripe of screen — the "streaks cluster at the top"
-      // artifact. The 1.05 outer bound is set by edgeFade, which extinguishes a streak once it has
-      // travelled 1.10 * span; spawning further out would kill it before it ever reached the ship.
-      const uv = -(0.08 + Math.random() * 0.97) * span;
-      return {
-        uv,
-        // Same value, not a second independent draw. They used to diverge, so `travelled` started
-        // at a random offset and a recycled streak popped straight in at full brightness instead of
-        // fading up — the other half of the high-speed glare.
-        spawnU: uv,
-        p: (Math.random() - 0.5) * Math.max(w, h) * 0.95,
-        v: 0.65 + Math.random() * 0.85,
-        len: 0.10 + Math.random() * 0.18,
-        b: 0.40 + Math.random() * 0.55,
-        w: 0.7 + Math.random() * 1.5,
-      };
-    }
-    // Distribute across the screen so the first frame isn't empty.
-    // `spawnU` mirrors `uv` here for the same reason it does in the recycle branch above: `travelled`
-    // is measured as |uv - spawnU|, so two independent draws start a brand-new streak mid-fade. With
-    // both ends of the span in play the expected offset is ~0.53 * span, well past the 0.12 * span
-    // fade-in ramp, so the streak popped in at full brightness (and a minority drew past the
-    // 1.10 * span extinction point and were born invisible). The pool grows with speed
-    // (`drive.count`), so this branch runs on every acceleration — not just the first frame.
-    const uv = (Math.random() - 0.5) * span * 1.6;
-    return {
-      uv,
-      spawnU: uv,
-      p: (Math.random() - 0.5) * Math.max(w, h) * 1.1,
-      v: 0.65 + Math.random() * 0.85,
-      len: 0.10 + Math.random() * 0.18,
-      b: 0.40 + Math.random() * 0.55,
-      w: 0.7 + Math.random() * 1.5,
-    };
-  },
-
   _subscribe() {
     const state = this.state;
     // Every subscription is tracked so destroy()/re-init can finish through the old bus instead

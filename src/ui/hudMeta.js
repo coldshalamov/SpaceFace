@@ -43,14 +43,8 @@ export function createHudMeta(ctx) {
     '<span class="sf-stableload__k mono">CARGO</span>' +
     '<span class="sf-stableload__v mono">STABLE LOAD</span>';
   document.getElementById('hud').appendChild(stableLoad);
-  let stableLoadArmed = false;     // Phase 1+ has begun → the line exists
-  let stableLoadHidden = false;    // player toggled it off (it returns)
   // Always-the-same status lines ("CARGO: STABLE LOAD", "SYS: NOMINAL") are retired from the
   // flight HUD. Keep the hidden elements so legacy DOM queries/teardown stay inert and safe.
-  const showStableLoad = () => {
-    stableLoad.classList.remove('sf-stableload--visible');
-    stableLoad.style.display = 'none';
-  };
   const onResize = () => {};
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
     window.addEventListener('resize', onResize);
@@ -74,7 +68,6 @@ export function createHudMeta(ctx) {
   phaseReadout.innerHTML = '<span class="sf-hudphase__k mono">SYS</span><span class="sf-hudphase__v mono">NOMINAL</span>';
   phaseReadout.style.display = 'none';
   document.getElementById('hud').appendChild(phaseReadout);
-  const phaseValue = phaseReadout.querySelector('.sf-hudphase__v');
 
   // New Run+ receipt: the prior ending remains legible throughout the carried run. It is a quiet
   // provenance line, not a second progression meter or an objective.
@@ -172,15 +165,6 @@ export function createHudMeta(ctx) {
     tagFlicker.title = note || '';
   });
 
-  // ── player can toggle the STABLE LOAD line off (it returns) ───────────────────────────────
-  const onStableLoadClick = () => {
-    if (!stableLoadArmed) return;
-    stableLoadHidden = true;
-    stableLoad.classList.remove('sf-stableload--visible');
-    // per the doc: "The player can toggle it off. The line stays." It returns on next cargo change.
-  };
-  stableLoad.addEventListener('click', onStableLoadClick);
-
   on('cargo:changed', maybeShowManifestGhost);
 
   // ── per-frame tick (called from hud.frame via the returned api) ───────────────────────────
@@ -247,7 +231,6 @@ export function createHudMeta(ctx) {
       if (typeof window !== 'undefined' && window.removeEventListener) {
         window.removeEventListener('resize', onResize);
       }
-      stableLoad.removeEventListener('click', onStableLoadClick);
       for (const node of [stableLoad, tagFlicker, phaseReadout, legacyReadout, manifestGhost]) {
         if (node && node.parentNode) node.parentNode.removeChild(node);
       }

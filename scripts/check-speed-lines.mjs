@@ -54,7 +54,7 @@ import {
 } from '../src/render/velocityLanguage.js';
 
 const MAX_SPEED = 150;   // a representative hull maxSpeed (propulsionCatalog: 150-168)
-const BRIGHT_MAX = 0.95; // largest per-streak brightness `b` that _newStreak can roll (0.40 + 0.55)
+const BRIGHT_MAX = 0.95; // largest per-streak brightness `b` that fillSpeedLineStreak can roll (0.40 + 0.55)
 const RATIOS = [0, 0.3, 0.38, 0.5, 1, 2, 5, 10, 25, 50, 100, 1000, Infinity, NaN];
 
 let failures = 0;
