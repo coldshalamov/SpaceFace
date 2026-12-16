@@ -384,6 +384,22 @@ const restoreInjectedContextLoss = page => boundedBrowserRead(() => page.evaluat
   ext.restoreContext();
   return { restored: true };
 }));
+async function proveThrustMoves(page, { holdMs = 20000 } = {}) {
+  const read = () => page.evaluate(() => Number(document.querySelector('[data-speed]')?.getAttribute('data-speed') ?? NaN));
+  const before = await read();
+  let peak = before;
+  await page.keyboard.down('KeyW');
+  try {
+    for (const until = Date.now() + holdMs; Date.now() < until && !(peak > before + 4);) {
+      await page.waitForTimeout(500);
+      peak = Math.max(peak, await read());
+    }
+  } finally {
+    await page.keyboard.up('KeyW');
+  }
+  return { before, peak, passed: Number.isFinite(before) && peak > before + 4 };
+}
+
 async function exerciseRendererRecovery(page, { report, timeoutMs = 120000 } = {}) {
   const startedAt = Date.now();
   const before = await snapshot(page, true);
@@ -718,6 +734,12 @@ try {
           previousSimTime = simTime;
         }
       }
+      // A release build has no debug clock. Motion is proved after flight by holding thrust and
+      // reading the HUD's own speed (proveThrustMoves), so the clock gate stands down here.
+      if (route === 'continue' && state.runtime?.debugStateAvailable === false) {
+        advanced = true;
+        report.continueWitness = 'hud-speed';
+      }
       const observation = { route, elapsedMs: Date.now() - launchAt, ...state };
       report.observations.push(observation);
       if (observations++ % 5 === 0) {
@@ -961,6 +983,12 @@ try {
         || continueClick.disabled || continueClick.ariaDisabled === 'true')
       throw new Error('Continue public tap was not delivered to an enabled Continue control');
     report.continueLaunchMs = await waitForFlight('continue', Date.now());
+    if (report.continueWitness === 'hud-speed') {
+      actorStage = 'continue-thrust';
+      report.continue.thrust = await proveThrustMoves(page);
+      if (!report.continue.thrust.passed)
+        throw new Error(`Continue reached flight but thrust did not move the ship: ${JSON.stringify(report.continue.thrust)}`);
+    }
     actorStage = 'continue-flight-controls';
     const continueFlightStage = { stage: 'continue-flight', ...report.observations.at(-1) };
     report.stages.push(continueFlightStage);
