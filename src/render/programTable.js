@@ -373,9 +373,8 @@ function writeMaterialBlock(block, material, u) {
   const changed = block.version !== material.version || data[13] !== +!!material.toneMapped
     || data[4] !== map || data[5] !== emission || data[6] !== roughness || data[7] !== metalness
     || data[8] !== ao || data[9] !== normal
-    || (block.token !== pass && (data[14] !== pass[2] || data[15] !== pass[3]
-      || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3]));
-  block.token = pass;
+    || data[14] !== pass[2] || data[15] !== pass[3]
+    || !sameRow(data, output) || data[10] !== detail[2] || data[11] !== detail[3];
   if (changed) {
     block.version = material.version;
     data.set(output, 0);
