@@ -51,6 +51,7 @@ attribute vec4 fF; // alpha, seed, speed/style, ease/strain (ease < -0.1 => ease
 
 uniform float uTime;
 uniform float uMotion;
+uniform float uRasterHeight;
 
 varying vec2 vUv;
 varying vec4 vColor;
@@ -159,6 +160,12 @@ void main() {
     }
     float bow = fC.w * env;
     float halfW = mix(fC.x, fC.y, u) * 0.5 * (1.0 + strain * 0.22);
+    if (fF.z < 0.0) {
+      // A subpixel triangle has no fragments to filter. Expand only the
+      // carrier, using clip W for perspective and orthographic flight.
+      float clipW = (projectionMatrix * modelViewMatrix * vec4(mix(p0,p1,u),1.0)).w;
+      halfW = max(halfW, 3.5 * clipW / max(.001, uRasterHeight * projectionMatrix[1][1]));
+    }
     vec2 centerXZ = mix(p0.xz, p1.xz, u) + side * (bow + crackle);
     float liftY = fC.z > 1e-4 ? (1.2 + fC.z * 0.24) * env : 0.0;
     world = vec3(centerXZ.x + side.x * v * halfW, mix(p0.y, p1.y, u) + liftY, centerXZ.y + side.y * v * halfW);
@@ -357,14 +364,22 @@ void main() {
   } else if (kind < 2.5) {
     // TENSION_CABLE: high-contrast braided armored cable (matter > 0) or crackling tractor arc (matter == 0).
     alphaCap = 0.94;
-    float ends = smoothstep(0.0, 0.02, u) * smoothstep(1.0, 0.98, u);
+    // Electrical spans share one phase from prong to receiver. Only the
+    // actual endpoints taper. Internal joints must carry current at all times.
+    bool tractor = speed < 0.0;
+    if (tractor) u = (u - speed - 1.0) * .25;
+    float ends = smoothstep(0.0, 0.02, u) * (1.0 - smoothstep(.98, 1.0, u));
     float av = abs(v);
     float mAmt = clamp(matter, 0.0, 1.0);
     // Armored Pin cable: solid dark steel outer casing + crisp flat-topped inner energy braid (NO bloom blob!).
     float crispCore = 1.0 - smoothstep(0.18, 0.44, av);
     float arcCore = exp(-v * v * 22.0);
+    if (tractor) {
+      float width = sqrt(.056 + .46 * pow(fwidth(v), 2.0));
+      arcCore = exp(-v*v/(width*width)) * .24 / width;
+    }
     float core = mix(arcCore, crispCore, mAmt);
-    float braid = 0.5 + 0.5 * sin(u * 26.0 - clock * max(6.0, speed * 9.0) + seed * 19.0);
+    float braid = 0.5 + 0.5 * sin(u * (tractor ? 9.0 : 26.0) - clock * max(6.0, speed * 9.0) + seed * 19.0);
     float braidPulse = mix(
       0.68 + 0.62 * pow(clamp(braid, 1e-4, 1.0), 3.0),
       0.72 + 0.42 * smoothstep(0.25, 0.85, braid),
@@ -627,6 +642,7 @@ export function createForceSheetMaterial() {
       uMotion: { value: 1 },
       uFlash: { value: 1 },
       uPlayer: { value: new THREE.Vector4(0, 0, 0, 0) },
+      uRasterHeight: { value: 720 },
     },
     transparent: true,
     depthWrite: false,
@@ -670,6 +686,12 @@ export class ForceSheetField {
     // Sibling draw order preserves the original premultiplied blend order.
     this.straight = makeSheetBatch(this.root, this.material, `${name}_Straight`, sheetArrays(this.sustainedCapacity),
       sheetGridGeometry(1, 2));
+    const viewport = new THREE.Vector4();
+    this.straight.mesh.onBeforeRender = renderer => {
+      renderer.getCurrentViewport(viewport);
+      this.material.uniforms.uRasterHeight.value = Math.max(1, viewport.w);
+      this.material.uniformsNeedUpdate = true;
+    };
     this.trailing = makeSheetBatch(this.root, this.material, `${name}_Trailing`, sheetArrays(this.sustainedCapacity));
     this.transient = makeSheetBatch(this.root, this.material, `${name}_Transient`, sheetArrays(this.transientCapacity));
     this.batches = [this.sustained, this.straight, this.trailing, this.transient];

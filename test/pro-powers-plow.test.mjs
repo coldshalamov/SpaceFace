@@ -70,6 +70,12 @@ test('P8: every rock receives two four-segment arcs at both density limits, with
     assert.deepEqual(draws.map(({ geometry }) => [geometry.instanceCount, geometry.index.count / 3]),
       [[2, 384], [count * 8, 4], [1, 384]], 'draw the detailed prongs, four-triangle cables, and detailed wall in order');
     const ribbon = draws[1];
+    const style = ribbon.geometry.getAttribute('fF');
+    for (let i = 0; i < count * 8; i++) {
+      assert.equal(style.getZ(i), -1 - i % 4, 'each prong carries one phase across four spans');
+    }
+    ribbon.onBeforeRender({ getCurrentViewport(out) { out.set(0, 0, 960, 540); } });
+    assert.equal(ribbon.material.uniforms.uRasterHeight.value, 540);
     assert.equal(ribbon.material, f.fx.sheets.material, 'the ribbon shares the force shader and blend state');
     assert.deepEqual(Array.from(ribbon.geometry.getAttribute('position').array), [
       0, -1, 0, 0, 0, 0, 0, 1, 0,

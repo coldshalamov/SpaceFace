@@ -61,14 +61,14 @@ function arcToBody(fx, body, bx, bz, by, tick, prong) {
   const radius = Math.max(2, body.radius || 8);
   const hitX = ex - dx / len * radius * 0.88, hitZ = ez - dz / len * radius * 0.88;
   const hitY = Number.isFinite(body.pos.y) ? body.pos.y + 1 : 1;
-  writePlowArc(scratchArc, bx, bz, hitX, hitZ, tick, body.id, prong);
+  writePlowArc(scratchArc, bx, bz, hitX, hitZ, fx.reduced.motion ? 0 : tick, body.id, prong);
   const r = arcColor.r * 2, g = arcColor.g * 2, b = arcColor.b * 2;
   for (let segment = 0; segment < PLOW_LOOK.segments; segment++) {
     const y0 = by + (hitY - by) * segment / PLOW_LOOK.segments;
     const y1 = by + (hitY - by) * (segment + 1) / PLOW_LOOK.segments;
     emitSustainedStraightCable(fx, scratchArc[segment * 2], y0, scratchArc[segment * 2 + 1],
       scratchArc[(segment + 1) * 2], y1, scratchArc[(segment + 1) * 2 + 1],
-      0.68, r, g, b, 0.88, (body.id % 29) / 29);
+      0.68, r, g, b, 0.88, ((Number(body.id) || 0) % 29) / 29, segment);
   }
 }
 
