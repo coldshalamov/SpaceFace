@@ -588,17 +588,31 @@ export function createTargetReticle({
 
     placeGlyph(sub, reduced, marks);
 
-    // Assembly burst: motes run out from the centre to the rim as the circle draws itself.
-    const burstOn = mode === 'locked' && burstT < RETICLE.burstS && sub;
-    if (burstOn) burstT += step;
-    if (!burstOn || burstT >= RETICLE.burstS) return;
-    for (let b = 0; b < N_BURST; b++) {
-      const i = I_BURST + b;
-      const u = burstT / RETICLE.burstS;
-      const rim = sigilRadius(sub.radius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.92;
-      const ang = b * 2.399963 + (b & 1 ? 0.5 : 0);
-      const r = rim * easeOut(u) * (0.55 + 0.45 * ((b * 37) % 11) / 10);
-      put(i, sub.x + Math.cos(ang) * r, sub.z + Math.sin(ang) * r, (1 - u) * 0.9, 3 * (1 - 0.5 * u), tint2);
+    // Four trains of teeth circulate around the free instrument, wind into
+    // the travelling core and split into the selection's rim. The same slots
+    // survive the handoff. The settled sigil owns the rim after assembly.
+    const locked = mode === 'locked';
+    if (locked) burstT = Math.min(RETICLE.burstS, burstT + step);
+    if (reduced || !marks || (locked && (!sub || burstT >= RETICLE.burstS))
+      || (mode === 'free' && !cursor.ok)) return;
+    const u = locked ? burstT / RETICLE.burstS : 0;
+    const assembly = easeOut(u);
+    const wind = locked ? 1 : sweeping ? easeOut(sweepT) : 0;
+    const hub = wpp * (17 - wind * 13);
+    const rim = locked ? sigilRadius(sub.radius, lockKlass === SIGIL_CLASS.CARGO ? 2.4 : 3) * 0.92 : 0;
+    const centerX = locked ? cx + (sub.x - cx) * assembly : cx;
+    const centerZ = locked ? cz + (sub.z - cz) * assembly : cz;
+    const count = locked ? N_BURST : 12;
+    const gain = flashCalm ? 0.42 : 0.74;
+    for (let b = 0; b < count; b++) {
+      const train = b % 4, tooth = Math.floor(b / 4);
+      const phase = train * Math.PI / 2 + clock * 1.9 + wind * 1.3;
+      const angle = phase - tooth * (0.16 - 0.029 * assembly);
+      const r = hub + (rim - hub) * assembly + wpp * (1 - assembly) * Math.sin(phase * 2 - tooth);
+      const weight = tooth < 3 ? 1 - tooth * 0.24 : assembly * 0.65;
+      put(I_BURST + b, centerX + Math.cos(angle) * r, centerZ + Math.sin(angle) * r,
+        gain * weight * (1 - u) * marks, 1.9 + wind * 0.8 - (tooth % 3) * 0.26,
+        train & 1 ? tint2 : tint);
     }
   }
 

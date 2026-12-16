@@ -169,7 +169,9 @@
 .boot-progress > span {
   display: block;
   height: 100%;
-  width: 0;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
   background: #4ec3e6;
   box-shadow: 0 0 8px rgba(78, 195, 230, .55);
   /* Motion is owned by loadingPresenter's rAF model — a CSS width transition here would
@@ -598,7 +600,11 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress {
   display:block; position:relative; flex:1; height:4px; border-radius:2px; overflow:hidden; background:rgb(236 230 216 / .18); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress > span {
-  display:block; height:100%; width:0; background:var(--dp-hand, #f2b950); box-shadow:none; }
+  display:block; height:100%; width:100%; box-shadow:none;
+  background:var(--dp-hand, #f2b950) linear-gradient(90deg,transparent 0% 90%,#ffdb87 97%,#fff6d7); }
+#boot-overlay[data-loading-scene] .boot-progress::after {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:repeating-linear-gradient(90deg,transparent 0 calc(5% - 1px),rgb(10 15 20 / .68) calc(5% - 1px) 5%); }
 #boot-overlay#boot-overlay[data-loading-scene] .boot-progress-pct {
   display:block; position:static; inset:auto; transform:none; min-width:40px; text-align:right; font:600 13px/1 "Instrument Sans", system-ui, sans-serif;
   font-variant-numeric:tabular-nums; letter-spacing:.02em; color:rgb(236 230 216 / .86); text-shadow:none; }

@@ -64,7 +64,7 @@ test('loading presenter replaces a frozen route with stage progress and releases
   // tells the player which piece of the phase is running instead of sitting blank.
   assert.equal(label.textContent, 'Setting the stage');
   assert.equal(detail.textContent, 'Loading only assets visible at launch');
-  assert.equal(progress.style.width, '50%');
+  assert.equal(progress.style.transform, 'scaleX(0.5)');
 
   bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
   assert.equal(label.textContent, 'Setting the stage',
@@ -204,7 +204,7 @@ test('loading bar eases into each stage and keeps creeping while a stage runs', 
     overlay.style.display = 'none';
 
     const presenter = createLoadingPresenter({ document, bus });
-    const width = () => parseFloat(progress.style.width) || 0;
+    const width = () => 100 * (parseFloat(progress.style.transform?.slice(7)) || 0);
     // Drain one queued frame per pump step, handing the loop a deterministic clock.
     let clock = 0;
     const pump = (frames, stepMs = 16.7) => {

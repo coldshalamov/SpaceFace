@@ -55,8 +55,13 @@ test('free: the blue neon-clockwork pointer at the mouse, platform cursor handed
   const { geometry } = d.points;
   assert.ok(geometry.isInstancedBufferGeometry);
   assert.equal(geometry.attributes.aMark.count, RETICLE_PARTICLES);
-  assert.equal(geometry.instanceCount, 1, 'a steady free cursor submits no empty particle slots');
-  assert.equal(geometry.attributes.aMark.getW(0), 3, 'the clock is the submitted mark');
+  assert.equal(geometry.instanceCount, 13, 'the clock shares its draw with four three-tooth trains');
+  assert.equal(geometry.attributes.aMark.getW(12), 3, 'the clock is above the motes');
+  const before = geometry.attributes.aMark.getX(0);
+  run(0.1);
+  assert.notEqual(geometry.attributes.aMark.getX(0), before, 'teeth travel even at rest');
+  run(STEP, { reduced: true });
+  assert.equal(geometry.instanceCount, 1, 'reduced motion keeps the still clock');
   assert.equal(d.pointerVisible, true, 'the free pointer draws while the platform cursor is handed over');
   assert.ok(!reticle.sigil.mesh.visible, 'no circle without a lock');
   reticle.dispose();

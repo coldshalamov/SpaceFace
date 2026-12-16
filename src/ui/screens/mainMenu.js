@@ -699,6 +699,7 @@ export const mainMenuScreen = {
       button.dataset.door = art;
       const pic = el('span', 'of-door__art');
       pic.setAttribute('aria-hidden', 'true');
+      pic.appendChild(el('span', 'of-door__air'));
       const kicker = el('span', 'of-door__kicker', door.kicker);
       kicker.setAttribute('aria-hidden', 'true');
       const name = el('span', 'of-door__name', door.name);

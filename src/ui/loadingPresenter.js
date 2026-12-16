@@ -796,7 +796,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // every admission handle as soon as its owner publishes it, not after the wait has ended.
     if (state) watchOpeningHandles(getLoadSession(state));
     if (!visible() || disposed || startupFailure) return;
-    if (progress) progress.style.width = animated ? `${(fraction * 100).toFixed(2)}%` : `${Math.round(fraction * 100)}%`;
+    if (progress) {
+      // Keep the track's layout fixed while the same clock drives the illuminated edge.
+      const fill = animated ? Math.round(fraction * 10000) / 10000 : Math.round(fraction * 100) / 100;
+      const pose = `scaleX(${fill})`;
+      if (progress.style.transform !== pose) progress.style.transform = pose;
+    }
     if (pctEl && pctEl.textContent !== formatted) pctEl.textContent = formatted;
     trackStall(formatted);
     (terminalArt || NO_ART).updateProgress({ id: activeStage?.id || 'loading', progress: fraction });

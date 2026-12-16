@@ -134,13 +134,13 @@ test('one browser callback carries title input, covered film, capped flight and 
   });
   check('title', 'shell');
   assert.ok(loadOwnsFrame(state));
-  const before = parseFloat(bar.style.width);
+  const before = parseFloat(bar.style.transform.slice(7));
   bus.emit('game:loadingProgress', { id: 'authored-library', progress: .25 });
   check('controls', 'lane', 'shell');
   assert.equal(pad.isStopped(), true);
   check('controls', 'lane', 'shell');
   assert.equal(overlay.dataset.bootVisualState, 'video', 'native playback reported two distinct frames under cover');
-  assert.ok(parseFloat(bar.style.width) > before, 'the same bar advances while the world is covered');
+  assert.ok(parseFloat(bar.style.transform.slice(7)) > before, 'the same bar advances while the world is covered');
   switchMode('flight');
   for (let i = 0; i < 10 && !overlay.classList.contains('hidden'); i++) pump();
   assert.equal(overlay.classList.contains('hidden'), true, 'the shell reached reveal on the single queue');

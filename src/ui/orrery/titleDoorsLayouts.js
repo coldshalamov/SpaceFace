@@ -363,6 +363,55 @@ ${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${
   ${ROW_LI} { flex:1 1 calc(50% - 6px) !important; }
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; margin:0 !important; }
 }
+/* The painted bays own their atmosphere. The sill and lintel stay in front.
+   Restrict work to the two clipped picture areas. The card and text never move. */
+${DOOR} .of-door__air {
+  position:absolute; inset:14px 14px 10px; overflow:hidden; pointer-events:none;
+  opacity:.52; transition:opacity .18s ease-out;
+}
+${DOOR}:is(:hover,:focus,[data-awake]) .of-door__air { opacity:1; }
+${DOOR} .of-door__air::before, ${DOOR} .of-door__air::after {
+  content:""; position:absolute; pointer-events:none;
+}
+${DOOR}[data-door="swarm"] .of-door__air::before {
+  inset:0;
+  background:radial-gradient(ellipse 41% 15% at 50% 24%, #ffdb75a8, transparent),
+    radial-gradient(ellipse 15% 9% at 30% 89%, #ff652ea1, transparent),
+    radial-gradient(ellipse 15% 9% at 70% 89%, #ff652ea1, transparent);
+  animation:sf-forge-draft 3.8s ease-in-out infinite alternate;
+}
+${DOOR}[data-door="swarm"] .of-door__air::after {
+  width:2px; height:2px; top:76%; left:12%; background:#ffe499;
+  box-shadow:14px -37px #ffad44,31px 12px #ffcb65,48px -12px #fff3bc,74px -56px #ffae42,
+    103px 9px #ffbc74,137px -21px #ffe797,168px -45px #ffad44,210px 6px #ffe192,
+    243px -14px #ff9837,270px -35px #ffe2a6,328px 7px #ffe897;
+  animation:sf-forge-lift 4.6s linear infinite;
+}
+${DOOR}[data-door="adventure"] .of-door__air::before {
+  inset:0; background:radial-gradient(ellipse 29% 6% at 50% 51%, #76dcff60, transparent),
+    radial-gradient(circle at 50% 24%, #fff6d8 0 1px, #ffa24490 2px, transparent 7px),
+    radial-gradient(circle at 67% 47%, #acebff 0 1px, #60d6ff70 2px, transparent 5px);
+  animation:sf-forge-draft 2.8s ease-in-out infinite alternate-reverse;
+}
+${DOOR}[data-door="adventure"] .of-door__air::after {
+  left:0; top:69%; width:14px; height:2px;
+  background:linear-gradient(90deg, transparent, #67c9ed 78%, #fff 85%);
+  box-shadow:-2px 5px 0 -0.5px #7bcedf;
+  animation:sf-quay-approach 9s linear infinite;
+}
+@keyframes sf-forge-draft { from { opacity:.24; } to { opacity:.88; } }
+@keyframes sf-forge-lift {
+  0% { transform:translate(0,12px); opacity:0; }
+  28% { opacity:.95; } 100% { transform:translate(17px,-65px); opacity:0; }
+}
+@keyframes sf-quay-approach {
+  0% { transform:translate(-15px,15px) rotate(-12deg); opacity:0; }
+  18%,64% { opacity:1; }
+  90%,100% { transform:translate(45cqi,-24px) rotate(-12deg) scale(.42); opacity:0; }
+}
+html.sf-reduce-motion ${DOOR} .of-door__air,
+html.sf-reduce-flash ${DOOR} .of-door__air { display:none; }
+@media (prefers-reduced-motion:reduce) { ${DOOR} .of-door__air { display:none; } }
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
 ${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
