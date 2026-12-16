@@ -31,6 +31,8 @@ import {
 } from '../data/stationLife.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const SYNC_PERIOD_S = 0.5;      // calendar-clock sweep cadence (the parts system rides that clock)
 const SPARK_PERIOD_S = 2.5;     // welder arc cadence while a crew rebuilds
@@ -72,6 +74,11 @@ export function createStationParts() {
       this._welderBodyIds = new Set();
       this._wreckBodyIds = new Set();
       this._nextSyncAt = 0;
+      this._stationScratch = [];
+      this._payloadScratch = [];
+      this._droneScratch = [];
+      this._partBodyScratch = [];
+      this._blastScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -147,37 +154,69 @@ export function createStationParts() {
       // lab harnesses without a run kind) may host them.
       return kind !== 'survival';
     },
-    _entities(state) {
-      const s = state || this.state;
-      if (Array.isArray(s?.entityList)) return s.entityList;
-      if (s?.entities && typeof s.entities.values === 'function') return [...s.entities.values()];
-      return [];
+    _order(state) {
+      return Array.isArray((state || this.state)?.entityList) ? 'list' : 'map';
     },
     _entityById(id) {
       const s = this.state;
-      return s?.entities?.get?.(id) || this._entities(s).find((e) => e && e.id === id) || null;
+      const direct = s?.entities?.get?.(id);
+      if (direct) return direct;
+      return Array.isArray(s?.entityList) ? (s.entityList.find((e) => e && e.id === id) || null) : null;
     },
-    _stations() {
-      return this._entities().filter((e) => e && e.alive !== false && e.type === 'station'
+    _partStation(e) {
+      return !!(e && e.alive !== false && e.type === 'station'
         && e.pos && e.data && typeof e.data.stationId === 'string'
         && stationPartDefForStationType(e.data.stationTypeId)
         && e.data.isGate !== true && e.data.dockless !== true);
     },
+    _stations(state = this.state) {
+      const s = state || this.state;
+      const lane = queryLane(s, 'stations', this._stationScratch || (this._stationScratch = []), this._order(s));
+      const out = [];
+      for (let i = 0; i < lane.length; i++) if (this._partStation(lane[i])) out.push(lane[i]);
+      if (this._stationScratch) this._stationScratch.length = 0;
+      return out;
+    },
+    _stationFor(state, stationId) {
+      if (!state || !stationId) return null;
+      const index = state.entityIndex;
+      const indexed = entityIndexReady(state) && index?.byStationId instanceof Map
+        ? index.byStationId.get(stationId) : null;
+      if (this._partStation(indexed) && indexed.data.stationId === stationId) return indexed;
+      const lane = queryLane(state, 'stations', this._stationScratch || (this._stationScratch = []), this._order(state));
+      let found = null;
+      for (let i = 0; i < lane.length; i++) {
+        const station = lane[i];
+        if (this._partStation(station) && station.data.stationId === stationId) { found = station; break; }
+      }
+      if (this._stationScratch) this._stationScratch.length = 0;
+      return found;
+    },
     _findPart(stationId, wreck) {
-      for (const e of this._entities()) {
-        if (!e || e.alive === false || !e.data) continue;
+      const state = this.state;
+      const lane = queryLane(state, 'payloads', this._payloadScratch || (this._payloadScratch = []), this._order(state));
+      let found = null;
+      for (let i = 0; i < lane.length; i++) {
+        const e = lane[i];
+        if (!e || !e.data) continue;
         if (e.data.stationPartId !== 'fuelTank' || e.data.stationId !== stationId) continue;
         const isWreck = e.data.stationPartWreck === true;
-        if (wreck ? isWreck : !isWreck) return e;
+        if (wreck ? isWreck : !isWreck) { found = e; break; }
       }
-      return null;
+      if (this._payloadScratch) this._payloadScratch.length = 0;
+      return found;
     },
     _findWelder(stationId) {
-      for (const e of this._entities()) {
+      const state = this.state;
+      const lane = queryLane(state, 'drones', this._droneScratch || (this._droneScratch = []), this._order(state));
+      let found = null;
+      for (let i = 0; i < lane.length; i++) {
+        const e = lane[i];
         if (e && e.alive !== false && e.data?.stationPartWelder === true
-          && e.data?.welderForStationId === stationId) return e;
+          && e.data?.welderForStationId === stationId) { found = e; break; }
       }
-      return null;
+      if (this._droneScratch) this._droneScratch.length = 0;
+      return found;
     },
     _removeEntity(e) {
       if (e && e.alive !== false && typeof this.helpers?.removeEntity === 'function') {
@@ -185,12 +224,17 @@ export function createStationParts() {
       }
     },
     _removeOwned() {
-      for (const e of this._entities()) {
+      const state = this.state;
+      const lane = queryTypes(state, ['payload', 'drone'],
+        this._partBodyScratch || (this._partBodyScratch = []), this._order(state));
+      const owned = [];
+      for (let i = 0; i < lane.length; i++) {
+        const e = lane[i];
         if (e && e.alive !== false && e.data
-          && (e.data.stationPartId === 'fuelTank' || e.data.stationPartWelder === true)) {
-          this._removeEntity(e);
-        }
+          && (e.data.stationPartId === 'fuelTank' || e.data.stationPartWelder === true)) owned.push(e);
       }
+      if (this._partBodyScratch) this._partBodyScratch.length = 0;
+      for (let i = 0; i < owned.length; i++) this._removeEntity(owned[i]);
     },
 
     /** Seat the tank on the flank of the actual approach lane. The hull's docking
@@ -375,7 +419,11 @@ export function createStationParts() {
     },
 
     _blast(state, stationId, def, at, killerId) {
-      for (const e of this._entities(state)) {
+      const lane = queryLane(state, 'shipLike', this._blastScratch || (this._blastScratch = []), this._order(state));
+      const targets = lane.slice();
+      if (this._blastScratch) this._blastScratch.length = 0;
+      for (let i = 0; i < targets.length; i++) {
+        const e = targets[i];
         if (!e || e.alive === false || !e.pos) continue;
         if (e.type !== 'ship' && e.type !== 'drone') continue;
         if (e.data?.stationPartWelder === true) continue; // the crew drone rides out its own fire
@@ -532,11 +580,15 @@ export function createStationParts() {
       const def = STATION_PART_DEFS.fuelTank;
       // Capture every owned body's station for the kill-receipt fallback (bodies materialized
       // before this system booted, or restored by a load, register here on the first sweep).
-      for (const e of this._entities()) {
+      const ownedBodies = queryTypes(state, ['payload', 'drone'],
+        this._partBodyScratch || (this._partBodyScratch = []), this._order(state));
+      for (let i = 0; i < ownedBodies.length; i++) {
+        const e = ownedBodies[i];
         if (!e || e.alive === false || !e.data) continue;
         if (e.data.stationPartWelder === true) this._registerBody(e, e.data.welderForStationId);
         else if (e.data.stationPartId === 'fuelTank') this._registerBody(e, e.data.stationId);
       }
+      if (this._partBodyScratch) this._partBodyScratch.length = 0;
       // Repair accounting settles first. A repairing row with no finite deadline (a legacy
       // 'destroyed' row normalized on load, a hand-corrupt save) gets a fresh full crew window
       // now — it must never sit down forever. While the station is here and its welder is dead
@@ -546,7 +598,6 @@ export function createStationParts() {
       // while the station was away), as does any row whose station left the sector.
       const bag = state.stationParts;
       if (bag && typeof bag === 'object') {
-        const liveStations = this._stations();
         for (const stationId of Object.keys(bag)) {
           const row = stationPartRow(state, stationId, 'fuelTank');
           if (!row || row.state !== 'repairing') continue;
@@ -556,7 +607,7 @@ export function createStationParts() {
             this._setRow(stationId, { ...row, repairUntil: now + def.repairS, lastSyncAt: now });
             continue;
           }
-          const station = liveStations.find((s) => s.data.stationId === stationId) || null;
+          const station = this._stationFor(state, stationId);
           const welderGone = !!station && !this._findWelder(stationId);
           // Only a stamped-down welder (shot down; _onKilled stamps the muster time) freezes the
           // clock. A merely not-yet-spawned welder is _ensurePart's job later in this same sync.
@@ -582,14 +633,20 @@ export function createStationParts() {
       const liveIds = new Set(stations.map((s) => s.data.stationId));
       // Orphans: parts whose station left the sector go with it — no husk drifting in a
       // neighbour's airspace, no welder holding a post in an empty sector.
-      for (const e of [...this._entities()]) {
+      const partBodies = queryTypes(state, ['payload', 'drone'],
+        this._partBodyScratch || (this._partBodyScratch = []), this._order(state));
+      const orphans = [];
+      for (let i = 0; i < partBodies.length; i++) {
+        const e = partBodies[i];
         if (!e || e.alive === false || !e.data) continue;
         const ownerStationId = e.data.stationPartWelder === true ? e.data.welderForStationId : e.data.stationId;
         if ((e.data.stationPartId === 'fuelTank' || e.data.stationPartWelder === true)
           && ownerStationId && !liveIds.has(ownerStationId)) {
-          this._removeEntity(e);
+          orphans.push(e);
         }
       }
+      if (this._partBodyScratch) this._partBodyScratch.length = 0;
+      for (let i = 0; i < orphans.length; i++) this._removeEntity(orphans[i]);
       for (const station of stations) {
         this._ensurePart(station);
         const row = stationPartRow(state, station.data.stationId, 'fuelTank');

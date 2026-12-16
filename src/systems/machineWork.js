@@ -3,6 +3,7 @@
 import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { MACHINE_SITES, machineKindById } from '../data/precursorMachines.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { markDressingRowVisualDirty } from '../world/dressingTable.js';
 
 function siteRecord(state, siteId) {
@@ -15,21 +16,49 @@ function log(world, from, text) { world.bus.emit('comms:log', { from, text, kind
 function distance(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
 const workpieceBodies = new WeakMap();
 const protocolOffers = new WeakMap();
+const _machineScratch = [];
+const _workpieceScratch = [];
+const _siteMachineScratch = [];
+
+function siteMachines(state, siteId, kind, out) {
+  const machines = queryTypes(state, 'machine', out);
+  let found = null;
+  for (let i = 0; i < machines.length; i++) {
+    const e = machines[i];
+    if (!e || e.alive === false || e.data?.machine?.siteId !== siteId || e.data.machine.kind !== kind) continue;
+    found = e;
+    break;
+  }
+  out.length = 0;
+  return found;
+}
+
+function siteWorkpiece(state, siteId, requireHull = false) {
+  const candidates = queryLane(state, 'asteroids', _workpieceScratch);
+  let found = null;
+  for (let i = 0; i < candidates.length; i++) {
+    const e = candidates[i];
+    if (e?.data?.machineWorkpiece === siteId && (!requireHull || e.hull > 0)) { found = e; break; }
+  }
+  _workpieceScratch.length = 0;
+  return found;
+}
 
 // Live frames file their job on `kind`. Callers pass that job as `role`; a frame
 // that also carries `role` matches the same way. The flag is what the weld/repair
 // cadence reads, so idle frames stay dark.
 function syncSiteRoleFlag(state, siteId, role, field, value) {
-  const entities = state?.entities;
-  if (!entities) return;
-  const list = typeof entities.values === 'function' ? entities.values() : entities;
+  if (!state?.entities) return;
+  const list = queryTypes(state, 'machine', _machineScratch, 'map');
   const on = Boolean(value);
-  for (const e of list) {
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
     const machine = e?.data?.machine;
     if (!machine || machine.siteId !== siteId) continue;
     if (machine.kind !== role && machine.role !== role) continue;
     machine[field] = on;
   }
+  _machineScratch.length = 0;
 }
 
 // Completion files what the site granted. The two-order filing already owns
@@ -73,7 +102,7 @@ export function offerFoundryProtocol(world, force = false) {
   if (!state || state.world?.currentSectorId !== site.sectorId) return false;
   const rec = siteRecord(state, site.siteId), protocol = foundryProtocol(rec);
   const player = state.entities.get(state.playerId), center = world._toGlobal(site.center, site.sectorId);
-  const body = state.entityList.find(e => e.alive !== false && e.hull > 0 && e.data?.machineWorkpiece === site.siteId);
+  const body = siteWorkpiece(state, site.siteId, true);
   if (!player?.pos || player.alive === false || distance(player.pos, center) > site.radius + 400
       || !body || rec.jurisdiction?.status === 'resolved') {
     if (protocolOffers.has(rec)) { world.bus.emit('siteEvidence:closed', { siteId: site.siteId }); protocolOffers.delete(rec); }
@@ -123,13 +152,13 @@ export function handleFoundryProtocolAction(world, request = {}) {
     world.bus.emit('siteEvidence:closed', { siteId: site.siteId });
     return { ok: true, waiting: true };
   }
-  const body = state.entityList.find(e => e.alive !== false && e.data?.machineWorkpiece === site.siteId);
+  const body = siteWorkpiece(state, site.siteId);
   if (!body || body.hull <= 0 || rec.masonry?.status === 'lost') return refuse('The named workpiece is unavailable or destroyed.');
   if (request.verb === 'observe') {
     const approach = request.approach || protocol.approach;
     if (!Object.hasOwn(protocol.sequences, approach)) return refuse('Read preservation or construction first.');
-    if (!state.entityList.some(e => e.alive !== false && e.data?.machine?.siteId === site.siteId && e.data.machine.kind === 'conservator')
-        || !state.entityList.some(e => e.alive !== false && e.data?.machine?.siteId === site.siteId && e.data.machine.kind === 'mason')) return refuse('Both procedures must be available to observe.');
+    if (!siteMachines(state, site.siteId, 'conservator', _siteMachineScratch)
+        || !siteMachines(state, site.siteId, 'mason', _siteMachineScratch)) return refuse('Both procedures must be available to observe.');
     if (protocol.approach !== approach || !protocol.evidence) {
       protocol.approach = approach; protocol.step = 1; protocol.presented = false;
       protocol.evidence = { workpiece: site.siteId, hull: body.hull, observedAt: Number(state.simTime) || 0 };
@@ -347,7 +376,7 @@ export function tickMasonWork(world, entity, dt) {
   }
   const job = rec.masonry ||= { status: 'moving', pos: { x: center.x - 260, z: center.z }, settled: 0 };
   if (job.status === 'lost') { markWorking(false); return true; }
-  let body = state.entityList.find(e => e.alive !== false && e.data?.machineWorkpiece === m.siteId);
+  let body = siteWorkpiece(state, m.siteId);
   if (!body) {
     const previous = workpieceBodies.get(job) || (m.workpieceId != null && state.entities.get(m.workpieceId));
     if (previous?.data?.machineWorkpiece === m.siteId && previous.hull <= 0) {

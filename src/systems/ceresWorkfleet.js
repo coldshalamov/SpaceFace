@@ -108,6 +108,8 @@ import { machineryPresentationPlace, machineryRequestedPresentation, markMachine
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexReady, entityIndexLane } from '../core/entityIndexRead.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
 import { CERES_WORKFLEET_SLIDE_SECONDS } from '../data/ceresWorkfleetArticulation.js';
 import { SIM_DT } from '../core/sim.js';
@@ -137,6 +139,17 @@ const CANONICAL_BODIES = Object.fromEntries(['breaker','cradle','cutterHead'].ma
 }));
 const LEGACY_CRADLE_BODY=ceresWorkfleetHardwareSpec('cradle',{pos:{x:0,z:0},vel:{x:0,z:0},rot:0,angVel:0,itinerary:{ceresWorkfleet:{slide:0,cradleLayout:'open-v1'}}}).physicsBody;
 const ROLES = ['breaker','cradle','cutterHead'];
+const WORKFLEET_ROLE_IDS = Object.freeze([
+  ['breaker', C.identities.worker], ['cradle', C.identities.cradle],
+  ['cutterHead', C.identities.cutterHead], ['section', C.identities.payload],
+]);
+const WORKFLEET_HARDWARE_IDS = Object.freeze([C.identities.worker, C.identities.cradle, C.identities.cutterHead]);
+const WORKFLEET_QUERY_TYPES = Object.freeze([
+  'ship', 'wreck', 'drone', 'station', 'payload', 'pickup', 'container', 'fx', 'asteroid', 'fauna', 'machine',
+]);
+const WORKFLEET_HARDWARE_TYPES = Object.freeze(['ship', 'wreck']);
+const _workfleetLiveScratch = [];
+const _workfleetHardwareScratch = [];
 const TERMINAL = new Set([...C.persistence.terminalStates,'recovery-interrupted']);
 const registryOf = owner => owner.registry || owner._registry;
 const attachmentsOf = owner => registryOf(owner)?.get('combat')?.kernel?.attachments;
@@ -144,6 +157,11 @@ const siteRecord = state => state.sites?.worldById?.[C.siteId];
 const jobOf = state => state.npcJobs?.ceresWorkfleet;
 const admitted = (entity,state) => !!entity && (ceresWorkfleetRoleForEntity(entity)
   ? machineryHasEffectivePresentation(entity,state) : entity.data?.worldSitePresentationAdmitted!==false) && physicsBodyNativeReady(entity);
+function addWorkfleetBody(found,contenders,role,e) {
+  contenders.push({role,e});
+  const valid=role==='section'?exactSection(e):ceresWorkfleetRoleForEntity(e)===role;
+  found[role]=Object.hasOwn(found,role)||!valid?null:e;
+}
 function liveBodies(state) {
   const version=entityIndexVersion(state),prior=LIVE.get(state);
   if(prior&&prior.entities===state.entities&&prior.version===version&&prior.size===state.entities.size
@@ -151,16 +169,59 @@ function liveBodies(state) {
       &&e.data?.worldRecordId===C.identities[role==='breaker'?'worker':role==='section'?'payload':role]
       &&(role==='section'?exactSection(e):ceresWorkfleetRoleForEntity(e)===role)))return prior.found;
   const found={},contenders=[];
-  for(const e of state.entities.values()) {
-    if(e.alive===false)continue;
-    const role=ROLES.find(role=>e.data?.worldRecordId===C.identities[role==='breaker'?'worker':role])
-      ||(e.data?.worldRecordId===C.identities.payload?'section':null);
-    if(!role)continue;
-    contenders.push({role,e});
-    const valid=role==='section'?exactSection(e):ceresWorkfleetRoleForEntity(e)===role;
-    found[role]=Object.hasOwn(found,role)||!valid?null:e;
+  const index=state.entityIndex;
+  const byRecord=entityIndexReady(state)&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
+  const counts=entityIndexReady(state)&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
+  let indexed=false;
+  if(byRecord&&counts){
+    let ambiguous=false;
+    for(const [role,id] of WORKFLEET_ROLE_IDS)if((counts.get(id)||0)>1){ambiguous=true;break;}
+    if(!ambiguous){
+      indexed=true;
+      for(const [role,id] of WORKFLEET_ROLE_IDS){
+        if((counts.get(id)||0)!==1)continue;
+        const e=byRecord.get(id)||null;
+        if(e&&e.alive!==false)addWorkfleetBody(found,contenders,role,e);
+      }
+    }
+  }
+  if(!indexed){
+    const list=queryTypes(state,WORKFLEET_QUERY_TYPES,_workfleetLiveScratch,'map');
+    for(let i=0;i<list.length;i++){
+      const e=list[i];
+      if(!e||e.alive===false)continue;
+      const role=ROLES.find(role=>e.data?.worldRecordId===C.identities[role==='breaker'?'worker':role])
+        ||(e.data?.worldRecordId===C.identities.payload?'section':null);
+      if(!role)continue;
+      addWorkfleetBody(found,contenders,role,e);
+    }
+    _workfleetLiveScratch.length=0;
   }
   LIVE.set(state,{entities:state.entities,version,size:state.entities.size,found,contenders});return found;
+}
+function forEachWorkfleetHardware(state,fn){
+  if(!state||typeof fn!=='function')return;
+  const index=state.entityIndex;
+  const byRecord=entityIndexReady(state)&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
+  const counts=entityIndexReady(state)&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
+  if(byRecord&&counts){
+    let ambiguous=false;
+    for(const id of WORKFLEET_HARDWARE_IDS)if((counts.get(id)||0)>1){ambiguous=true;break;}
+    if(!ambiguous){
+      for(const id of WORKFLEET_HARDWARE_IDS){
+        if((counts.get(id)||0)!==1)continue;
+        const e=byRecord.get(id)||null;
+        if(e&&ceresWorkfleetRoleForEntity(e))fn(e);
+      }
+      return;
+    }
+  }
+  const list=queryTypes(state,WORKFLEET_HARDWARE_TYPES,_workfleetHardwareScratch,'map');
+  for(let i=0;i<list.length;i++){
+    const e=list[i];
+    if(e&&ceresWorkfleetRoleForEntity(e))fn(e);
+  }
+  _workfleetHardwareScratch.length=0;
 }
 function exactSection(e) {
   return e?.type==='wreck'&&e.data?.worldRecordId===C.identities.payload
@@ -505,7 +566,7 @@ export function consumeCeresBreakerControl(entity,state) {
 }
 export function clearCeresWorkfleetControls(state) {
   clearActivityPins(state);
-  for(const e of state?.entities?.values()||[])if(ceresWorkfleetRoleForEntity(e)){CONTROL.delete(e);HEAD_CONTROL.delete(e);publishCeresWorkfleetActuation(e,null,state.tick);}
+  forEachWorkfleetHardware(state,e=>{CONTROL.delete(e);HEAD_CONTROL.delete(e);publishCeresWorkfleetActuation(e,null,state.tick);});
 }
 
 /** The detached head consumes one jobs-owned request at the existing pre-physics seam. */
@@ -621,9 +682,9 @@ function stampCeresWorkfleetCustody(owner,e) {
 }
 export function captureCeresWorkfleetHardware(owner) {
   const world=registryOf(owner)?.get('world');if(!world?.upsertWorldRecord)return;
-  for(const e of owner.state.entities.values())if(ceresWorkfleetRoleForEntity(e)) {
+  forEachWorkfleetHardware(owner.state,e=>{
     e.data.itinerary.ceresWorkfleet.slide=e.data.ceresWorkfleetSlide;stampCeresWorkfleetCustody(owner,e);world.upsertWorldRecord(e);
-  }
+  });
 }
 export function restoreCeresWorkfleetJob(raw) {
   if(!raw||raw.id!==CERES_WORKFLEET_JOB_ID||raw.worker!==C.identities.worker||raw.section!==C.identities.payload
@@ -672,7 +733,9 @@ export function validateCeresWorkfleetOperation(state,request) {
   const focus=ceresWorkfleetSocket(head,'cutterHead','SOCKET_Cut'),cut=ceresWorkfleetSocket(b.section,'section',C.route.targetCutSocket);
   if(Math.hypot(focus.x-cut.x,focus.z-cut.z)>3||Math.abs(wrap(head.rot-b.section.rot-Math.PI/2))>.02)return false;
   const emitter=ceresWorkfleetPoint({...head.pos,rot:head.rot},C.assets.cutterHead.cutFocus.emitter),hit={};
-  for(const e of state.entities.values()) {
+  const collidables=entityIndexLane(state,'collidables');
+  const candidates=collidables||(state.entities&&typeof state.entities.values==='function'?state.entities.values():[]);
+  for(const e of candidates) {
     if(e===head||e===b.section||e.alive===false||e.collides===false||!e.physicsBody||e.physicsBody.material==='massline_sensor')continue;
     const proxy=resolveCollisionProxyManifest(e);if(proxy&&sweepCollisionProxyInto(hit,e,proxy,emitter,cut,0))return false;
     if(!proxy&&e.radius>0){const dx=cut.x-emitter.x,dz=cut.z-emitter.z,t=clamp(((e.pos.x-emitter.x)*dx+(e.pos.z-emitter.z)*dz)/(dx*dx+dz*dz||1),0,1);

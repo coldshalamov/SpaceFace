@@ -3,8 +3,12 @@
 
 import { WAKE_HANDOFF, buildWakeHandoffOffer, wakePassRead } from '../data/wakeHandoff.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { queryTypes } from '../core/entityQuery.js';
 
 const LANE_START = sectorLocalToGlobalForSector(WAKE_HANDOFF.start, WAKE_HANDOFF.sectorId);
+const _wakeActorScratch = [];
+const _wakeDropScratch = [];
+const WAKE_ACTOR_TYPES = Object.freeze(['ship', 'pickup']);
 
 export function syncWakeHandoffOffer(host, info, board) {
   if (!info || info.id !== WAKE_HANDOFF.stationId || !board || !Array.isArray(board.slots)) return false;
@@ -38,11 +42,15 @@ function rememberWakeBodies(state, mission) {
     return { hauler: hauler && hauler.alive !== false ? hauler : null, pod: pod && pod.alive !== false ? pod : null };
   }
   if (!hauler || hauler.alive === false || !pod || pod.alive === false) {
-    for (const entity of state.entities.values()) {
+    const id = String(mission.id);
+    const actors = queryTypes(state, WAKE_ACTOR_TYPES, _wakeActorScratch, 'map');
+    for (let i = 0; i < actors.length; i++) {
+      const entity = actors[i];
       if (!entity || entity.alive === false || !entity.data) continue;
-      if (entity.data.wakeHaulerOf === String(mission.id)) hauler = entity;
-      if (entity.data.wakePodOf === String(mission.id)) pod = entity;
+      if (entity.data.wakeHaulerOf === id) hauler = entity;
+      if (entity.data.wakePodOf === id) pod = entity;
     }
+    _wakeActorScratch.length = 0;
   }
   if (hauler && hauler.alive !== false) mission._wakeHaulerId = hauler.id;
   else hauler = null;
@@ -53,12 +61,14 @@ function rememberWakeBodies(state, mission) {
 
 function dropWakeBodies(state, mission) {
   if (!state || !state.entities || typeof state.entities.values !== 'function') return;
-  for (const entity of state.entities.values()) {
+  const id = String(mission.id);
+  const actors = queryTypes(state, WAKE_ACTOR_TYPES, _wakeDropScratch, 'map');
+  for (let i = 0; i < actors.length; i++) {
+    const entity = actors[i];
     if (!entity || entity.alive === false || !entity.data) continue;
-    if (entity.data.wakeHaulerOf === String(mission.id) || entity.data.wakePodOf === String(mission.id)) {
-      entity.alive = false;
-    }
+    if (entity.data.wakeHaulerOf === id || entity.data.wakePodOf === id) entity.alive = false;
   }
+  _wakeDropScratch.length = 0;
 }
 
 function ensureWakeLane(host, mission, spec) {

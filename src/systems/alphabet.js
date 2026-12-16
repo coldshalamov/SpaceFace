@@ -31,6 +31,7 @@ function holdFullForAlphabet(cargo) {
 // Programmed mining fills the operation shipment (PQ-177.06), never the player hold; credits
 // still go through economy:grantCredits via the automation seller.
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -188,6 +189,12 @@ export function resolveReactionToken(token) {
 }
 
 const _threatScratch = [];
+const _stationScratch = [];
+const _poiScratch = [];
+// POI claim carriers are authored as fx landmarks; fixtures and legacy markers use actor types.
+const POI_BEACON_QUERY_TYPES = Object.freeze([
+  'fx', 'wreck', 'asteroid', 'station', 'ship', 'drone', 'payload', 'pickup', 'container', 'fauna', 'machine',
+]);
 
 export function resolveStationDisplayName(state, stationId, beacon = null) {
   if (beacon && beacon.entity) {
@@ -206,16 +213,16 @@ export function resolveStationDisplayName(state, stationId, beacon = null) {
         if (ent.data && ent.data.stationName) return ent.data.stationName;
       }
     }
-    if (state.entities && typeof state.entities.values === 'function') {
-      for (const ent of state.entities.values()) {
-        if (!ent || ent.type !== 'station') continue;
-        if (ent.id === stationId || (ent.data && ent.data.stationId === stationId)) {
-          if (ent.name) return ent.name;
-          if (ent.data && ent.data.name) return ent.data.name;
-          if (ent.data && ent.data.stationName) return ent.data.stationName;
-        }
+    const stations = queryLane(state, 'stations', _stationScratch, 'map');
+    for (let i = 0; i < stations.length; i++) {
+      const ent = stations[i];
+      if (!ent || ent.type !== 'station') continue;
+      if (ent.id === stationId || (ent.data && ent.data.stationId === stationId)) {
+        const name = ent.name || ent.data?.name || ent.data?.stationName || '';
+        if (name) { _stationScratch.length = 0; return name; }
       }
     }
+    _stationScratch.length = 0;
   }
   const catalog = stationId ? STATION_NAME_BY_ID.get(stationId) : '';
   if (catalog) return catalog;
@@ -343,19 +350,57 @@ const BEACON_ASTEROID_QUERY_RADIUS_PAD = 64;
 // pass 'depot' resolves to the player's current position (a stand-in until beacon placement lands)
 // and 'field' to the nearest asteroid field, 'player' to the live player entity. Keeps templates
 // portable (V2 §4 beacons-not-coords).
+function poiCarrierByPoiId(state, poiId) {
+  if (!state || !state.entities) return null;
+  const activePois = state.world?.activeSector?.pois;
+  if (Array.isArray(activePois)) {
+    for (let i = 0; i < activePois.length; i++) {
+      const row = activePois[i];
+      if (!row || row.poiId !== poiId || row.id == null) continue;
+      const entity = state.entities.get?.(row.id) || null;
+      if (entity && entity.alive !== false && entity.data?.poiId === poiId) return entity;
+    }
+  }
+  const candidates = queryTypes(state, POI_BEACON_QUERY_TYPES, _poiScratch, 'map');
+  for (let i = 0; i < candidates.length; i++) {
+    const entity = candidates[i];
+    if (entity && entity.alive !== false && entity.data?.poiId === poiId) {
+      _poiScratch.length = 0;
+      return entity;
+    }
+  }
+  _poiScratch.length = 0;
+  return null;
+}
+
+function stationBeaconById(state, stationId) {
+  if (!state) return null;
+  const index = state.entityIndex;
+  const indexed = index?.byStationId?.get?.(stationId) || null;
+  const matches = (e) => !!e && e.alive !== false && e.type === 'station'
+    && !e.data?.isGate && e.data?.stationId === stationId;
+  if (matches(indexed) && state.entities?.get(indexed.id) === indexed) return indexed;
+  const stations = queryLane(state, 'stations', _stationScratch, 'map');
+  for (let i = 0; i < stations.length; i++) {
+    const e = stations[i];
+    if (matches(e)) { _stationScratch.length = 0; return e; }
+  }
+  _stationScratch.length = 0;
+  return null;
+}
+
 export function resolveBeacon(name, ctx) {
   const state = ctx.state;
   if (name?.startsWith('claim:')) {
     const body = state.claims?.bodies?.find((b) => b.id === name.slice(6));
     if (!body || body.owned !== true || body.spec?.status !== 'active' || body.sectorId !== ctx.group?.sectorId
       || !Number.isFinite(body.x) || !Number.isFinite(body.z)) return null;
-    const entity = Array.from(state.entities.values()).find((e) => e.alive !== false && e.data?.poiId === body.poiId);
+    const entity = poiCarrierByPoiId(state, body.poiId);
     return { x: body.x, z: body.z, claim: body, bodyId: body.id, entity };
   }
   if (name?.startsWith('station:')) {
     if (ctx.group?.sectorId !== state.world?.currentSectorId) return null;
-    const e = Array.from(state.entities.values()).find((e) => e.alive !== false && e.type === 'station'
-      && !e.data?.isGate && e.data?.stationId === name.slice(8));
+    const e = stationBeaconById(state, name.slice(8));
     return e ? { x: e.pos.x, z: e.pos.z, entity: e, stationId: e.data.stationId } : null;
   }
   if (name === 'player') {

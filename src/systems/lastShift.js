@@ -7,6 +7,8 @@ import { resolveDockRange } from '../core/dockRange.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { queryLane } from '../core/entityQuery.js';
+
 
 
 const returnRefusal = Object.freeze({
@@ -63,6 +65,7 @@ export const lastShift = {
   name: 'lastShift',
   init(ctx) {
     this.ctx = ctx; this.state = ctx.state; this.bus = ctx.bus; this._bindings = new Map();
+    this._wreckScratch = []; this._stationScratch = []; this._siteScratch = [];
     this._subs = []; this._restoring = false; this._nextTick = 0; this._lastReturnOffer = null; this._lastRecoveryState = null;
     this._adopt(ctx.state.world?.lastShift);
     const on = (event, fn) => this._subs.push(this.bus.on(event, fn));
@@ -136,7 +139,14 @@ export const lastShift = {
     const world = this.state.world || (this.state.world = {}); world.lastShift = row;
   },
   newGame() {
-    for (const e of this.state.entities.values()) if (e.data?.lastShiftSiteId === C.siteId) this.ctx.helpers.removeEntity(e.id);
+    const owned = queryLane(this.state, 'wrecks', this._siteScratch || (this._siteScratch = []), 'map');
+    const ids = [];
+    for (let i = 0; i < owned.length; i++) {
+      const e = owned[i];
+      if (e && e.data?.lastShiftSiteId === C.siteId) ids.push(e.id);
+    }
+    if (this._siteScratch) this._siteScratch.length = 0;
+    for (let i = 0; i < ids.length; i++) this.ctx.helpers.removeEntity(ids[i]);
     this._bindings.clear(); this._adopt(null); this._nextTick = 0; this._lastReturnOffer = null; this._restoring = false; this._nextCueAt = 0; this._revisitPending = false;
   },
   serialize() { this._capture(); return clone(this._row); },
@@ -164,8 +174,14 @@ export const lastShift = {
         // LastShift's row is the durable pose owner. A body can be absent from an older save's
         // persistent-entity envelope and materialize only when Ceres becomes resident again.
         // Do not adopt a row while any live semantic body is present under a mismatched key.
-        const competingBody = [...this.state.entities.values()].some(candidate =>
-          candidate.data?.lastShiftSiteId === C.siteId && candidate.data?.lastShiftClueId === clue.id);
+        const candidates = queryLane(this.state, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
+        let competingBody = false;
+        for (let i = 0; i < candidates.length; i++) {
+          const candidate = candidates[i];
+          if (candidate && candidate.data?.lastShiftSiteId === C.siteId
+            && candidate.data?.lastShiftClueId === clue.id) { competingBody = true; break; }
+        }
+        if (this._wreckScratch) this._wreckScratch.length = 0;
         if (competingBody) continue;
         record.pos = { ...destination };
         continue;
@@ -195,14 +211,18 @@ export const lastShift = {
     if (bound && this.state.entities.get(bound.id) === bound.entity && bound.entity.alive !== false
       && bound.entity.occupantGeneration === bound.life && bound.entity.data?.lastShiftBodyKey === expected) { alignFairleadBody(bound.entity); return bound.entity; }
     this._bindings.delete(clueId);
-    for (const entity of this.state.entities.values()) {
-      if (entity.alive !== false && entity.data?.lastShiftSiteId === C.siteId
-        && entity.data?.lastShiftBodyKey === expected) {
-        alignFairleadBody(entity);
-        this._bindings.set(clueId, { id: entity.id, life: entity.occupantGeneration, entity }); return entity;
-      }
+    const wrecks = queryLane(this.state, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
+    let found = null;
+    for (let i = 0; i < wrecks.length; i++) {
+      const entity = wrecks[i];
+      if (entity && entity.alive !== false && entity.data?.lastShiftSiteId === C.siteId
+        && entity.data?.lastShiftBodyKey === expected) { found = entity; break; }
     }
-    return null;
+    if (this._wreckScratch) this._wreckScratch.length = 0;
+    if (!found) return null;
+    alignFairleadBody(found);
+    this._bindings.set(clueId, { id: found.id, life: found.occupantGeneration, entity: found });
+    return found;
   },
   _materialize() {
     if (this.state.world?.currentSectorId !== C.sectorId) return;
@@ -319,8 +339,10 @@ export const lastShift = {
   _recoveryReceiver() {
     const player = this.state.entities.get(this.state.playerId);
     if (!player?.alive) return null;
+    const stations = queryLane(this.state, 'stations', this._stationScratch || (this._stationScratch = []));
     let best = null;
-    for (const station of this.state.entityIndex?.stations || []) {
+    for (let i = 0; i < stations.length; i++) {
+      const station = stations[i];
       if (!station?.alive || station.type !== 'station' || station.data?.isGate || !station.data?.stationId
         || !Number.isFinite(station.pos?.x) || !Number.isFinite(station.pos?.z)) continue;
       const manifest = resolveCollisionProxyManifest(station);
@@ -329,9 +351,17 @@ export const lastShift = {
       const range = distance(player.pos, anchor);
       if (!best || range < best.range) best = { station, anchor, range };
     }
+    const count = stations.length;
+    if (this._stationScratch) this._stationScratch.length = 0;
     this._guidanceStation = best?.station || null;
-    this._guidanceStationCount = this.state.entityIndex?.stations?.length || 0;
+    this._guidanceStationCount = count;
     return best;
+  },
+  _stationCount(state = this.state) {
+    const stations = queryLane(state, 'stations', this._stationScratch || (this._stationScratch = []));
+    const count = stations.length;
+    if (this._stationScratch) this._stationScratch.length = 0;
+    return count;
   },
   _recoveryGuidance() {
     if (!this._row.recoveryActive || terminal.has(this._row.bodies.recorder?.status)) return null;
@@ -461,7 +491,7 @@ export const lastShift = {
     const receiver = this._guidanceStation;
     if (this._row.recoveryActive && ((receiver && (receiver.alive === false
       || state.entities.get(receiver.id) !== receiver))
-      || this._guidanceStationCount !== (state.entityIndex?.stations?.length || 0))) this._offer('recoveryUpdate');
+      || this._guidanceStationCount !== this._stationCount(state))) this._offer('recoveryUpdate');
     const gate = this._returnEligibility(), recovery = this._recorderRecovery(gate);
     if (recovery !== this._lastRecoveryState) {
       this._lastRecoveryState = recovery; this._offer('recoveryUpdate');

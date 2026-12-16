@@ -1,5 +1,6 @@
 import {ballisticDrift} from '../world/worldCatchup.js';
 import {SIM_TIER} from '../world/activityClassification.js';
+import {entityIndexLane} from '../core/entityIndexRead.js';
 import {resolveCraftProportions} from '../core/craftProportions.js';
 import {articulatedColliderRadius} from '../core/articulatedColliderBounds.js';
 import {resolveCollisionProxyManifest,proxyOuterRadiusWu,proxyScaleFor} from '../data/collisionProxyManifests.js';
@@ -171,7 +172,9 @@ export function ceresWorkfleetRecoveryClear(native,state,b,from,to,{loaded=false
  const radius=Math.max(...parts.map(({box,local,head,section})=>Math.hypot(local.x||0,local.z||0)+Math.hypot(box.center.x,box.center.z)+Math.hypot(box.size.x/2,box.size.z/2)+(head?1+2*C.assets.cutterHead.radius*Math.sin(.04/2):section?1+2*C.existing.section.radius*Math.sin(.006/2):0)));
  const cx=(from.x+to.x)/2,cz=(from.z+to.z)/2,reach=distance(from,to)/2+radius;
  const peers=[];let shapes=0;
- for(const e of state.entities.values()){
+ const collidables=entityIndexLane(state,'collidables');
+ const peerSource=collidables||(state.entities&&typeof state.entities.values==='function'?state.entities.values():[]);
+ for(const e of peerSource){
   if(own.has(e)||e.alive===false||e.collides===false||!e.physicsBody||e.physicsBody.material==='massline_sensor')continue;
   const r=native.records.get(e.id),origin=native._frameOrigin||{x:0,z:0};
   const valid=r?.entity===e&&r.body.isEnabled()!==false;

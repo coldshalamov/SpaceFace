@@ -11,8 +11,13 @@ import {
   BERTH_STAGES, berthStageDef, berthGrant, berthTrophyLabel,
 } from '../data/longBerth.js';
 import { COMMODITY_NAME_BY_ID } from '../data/commodities.js';
+import { WORLD_ONE_OFFS } from '../data/worldOneOffs.js';
 import { STATION_INFO } from './missions.js';
 import { removeCargo } from './cargo.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
+import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { stableRecordId, RECORD_KIND } from '../world/worldRecords.js';
 
 
 function goodsLabel(id, qty) {
@@ -22,6 +27,11 @@ function goodsLabel(id, qty) {
 
 const SCAN_S = 1.0;
 const TOW_SPEED_EPS = 8; // WU/s — the tug must be parked before the claim holds
+const LONG_BERTH_TUG_ONE_OFF = WORLD_ONE_OFFS.find((row) => row.id === LONG_BERTH_ONEOFF_ID) || null;
+const LONG_BERTH_QUERY_TYPES = Object.freeze([
+  'wreck', 'ship', 'drone', 'station', 'payload', 'pickup', 'container', 'fx', 'asteroid', 'fauna', 'machine',
+]);
+const _longBerthTrophyScratch = [];
 
 function ensureSlice(state) {
   const lb = state.longBerth || (state.longBerth = { version: 1 });
@@ -126,11 +136,25 @@ export const longBerth = {
   },
 
   _findTug() {
-    const entities = this.state.entities;
+    const state = this.state, entities = state?.entities;
     if (!entities) return null;
-    for (const e of entities.values()) {
-      if (e && e.alive !== false && e.data && e.data.oneOffId === LONG_BERTH_ONEOFF_ID) return e;
+    const lb = ensureSlice(state);
+    const recordId = (typeof lb.tugWorldRecordId === 'string' && lb.tugWorldRecordId)
+      || (LONG_BERTH_TUG_ONE_OFF ? stableRecordId((state.meta && state.meta.seed) || 1,
+        LONG_BERTH_TUG_ONE_OFF.sectorId, RECORD_KIND.WRECK, `worldOneOff:${LONG_BERTH_TUG_ONE_OFF.id}`) : null);
+    if (recordId) {
+      const indexed = indexedWorldRecordEntity(state, recordId);
+      if (indexed && indexed.alive !== false && indexed.data?.oneOffId === LONG_BERTH_ONEOFF_ID) return indexed;
     }
+    const wrecks = queryLane(state, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
+    for (let i = 0; i < wrecks.length; i++) {
+      const e = wrecks[i];
+      if (e && e.alive !== false && e.data && e.data.oneOffId === LONG_BERTH_ONEOFF_ID) {
+        wrecks.length = 0;
+        return e;
+      }
+    }
+    wrecks.length = 0;
     return null;
   },
 
@@ -236,9 +260,19 @@ export const longBerth = {
   },
 
   _findMarker() {
-    for (const e of this.state.entities.values()) {
-      if (e && e.data && e.data.longBerthMarker && e.alive !== false) return e;
+    const state = this.state, index = state?.entityIndex;
+    const indexed = entityIndexReady(state) && index?.byStationId instanceof Map
+      ? index.byStationId.get(LONG_BERTH_STATION_ID) : null;
+    if (indexed && indexed.alive !== false && indexed.data?.longBerthMarker) return indexed;
+    const stations = queryLane(state, 'stations', this._stationScratch || (this._stationScratch = []), 'map');
+    for (let i = 0; i < stations.length; i++) {
+      const e = stations[i];
+      if (e && e.data && e.data.longBerthMarker && e.alive !== false) {
+        stations.length = 0;
+        return e;
+      }
     }
+    stations.length = 0;
     return null;
   },
 
@@ -293,19 +327,20 @@ export const longBerth = {
   // Released towed bodies inside the yard radius join the persistent trophy roster, once each.
   _yardTrophies(tug, lb) {
     if (!berthGrant(Math.max(1, lb.stage), 'yard')) return;
-    const entities = this.state.entities;
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || e === tug || !e.data) continue;
-      const wrid = e.data.worldRecordId;
-      if (!wrid || !lb.towedIds.includes(wrid)) continue;
-      if (lb.trophies.some((t) => t.worldRecordId === wrid)) continue;
+    const state = this.state;
+    const index = state.entityIndex;
+    const indexedReady = entityIndexReady(state)
+      && index?.byWorldRecordId instanceof Map && index?.byWorldRecordIdCount instanceof Map;
+    const addTrophy = (e, wrid) => {
+      if (!e || e.alive === false || e === tug || !e.data || !e.pos) return false;
+      if (lb.trophies.some((t) => t.worldRecordId === wrid)) return false;
       const dx = e.pos.x - tug.pos.x, dz = e.pos.z - tug.pos.z;
-      if (dx * dx + dz * dz > BERTH_YARD_RADIUS_WU * BERTH_YARD_RADIUS_WU) continue;
+      if (dx * dx + dz * dz > BERTH_YARD_RADIUS_WU * BERTH_YARD_RADIUS_WU) return false;
       lb.trophies.push({
         worldRecordId: wrid,
         label: berthTrophyLabel(e),
         type: e.type || 'wreck',
-        at: Number(this.state.simTime) || 0,
+        at: Number(state.simTime) || 0,
       });
       if (lb.trophies.length > 24) lb.trophies.splice(0, lb.trophies.length - 24);
       this.bus.emit('longBerth:trophy', { worldRecordId: wrid, label: berthTrophyLabel(e), count: lb.trophies.length });
@@ -313,6 +348,23 @@ export const longBerth = {
         text: `${berthTrophyLabel(e)} parked in the Long Berth yard.`,
         kind: 'info', ttl: 5,
       });
+      return true;
+    };
+    for (const wrid of lb.towedIds) {
+      if (!wrid || lb.trophies.some((t) => t.worldRecordId === wrid)) continue;
+      if (indexedReady && (index.byWorldRecordIdCount.get(wrid) || 0) === 1) {
+        addTrophy(index.byWorldRecordId.get(wrid) || null, wrid);
+        continue;
+      }
+      // Ambiguous/multiple carriers and standalone fixtures keep the old Map-order scan
+      // through the live actor lanes, selecting the first qualifying body.
+      const matches = queryTypes(state, LONG_BERTH_QUERY_TYPES, _longBerthTrophyScratch, 'map');
+      for (let i = 0; i < matches.length; i++) {
+        const e = matches[i];
+        if (!e || e.alive === false || !e.data || e.data.worldRecordId !== wrid) continue;
+        if (addTrophy(e, wrid)) break;
+      }
+      _longBerthTrophyScratch.length = 0;
     }
   },
 };

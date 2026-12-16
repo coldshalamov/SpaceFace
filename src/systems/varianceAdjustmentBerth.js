@@ -9,16 +9,25 @@ import {
 } from '../data/collisionProxyManifests.js';
 import { makeShipEntitySpec } from './ships.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const BERTH_SIDES = Object.freeze([1, -1, 0.75, -0.75]);
 const CLEARANCE_TYPES = new Set(['ship', 'asteroid', 'wreck', 'station']);
+const CLEARANCE_TYPE_LIST = Object.freeze([...CLEARANCE_TYPES]);
+const CLAIM_QUERY_TYPES = Object.freeze([
+  'ship', 'wreck', 'drone', 'station', 'payload', 'pickup', 'container', 'fx', 'asteroid', 'fauna', 'machine',
+]);
 const DEG = Math.PI / 180;
+const _clearanceScratch = [];
+const _stationScratch = [];
+const _claimScratch = [];
+const _shipScratch = [];
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 
-function entitiesOf(state) {
-  if (state?.entities && typeof state.entities.values === 'function') return [...state.entities.values()];
-  return Array.isArray(state?.entityList) ? state.entityList : [];
+function entityOrder(state) {
+  return state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
 }
 
 function storyFlags(state) {
@@ -70,9 +79,23 @@ function wrapRadians(angle) {
   return a;
 }
 
+function matchesStation(entity) {
+  return !!entity && entity.alive !== false && entity.type === 'station'
+    && entity.data?.stationId === VA.stationId;
+}
+
 function stationFor(state) {
-  return entitiesOf(state).find((entity) => entity?.alive !== false && entity.type === 'station'
-    && entity.data?.stationId === VA.stationId) || null;
+  const index = state?.entityIndex;
+  const indexed = entityIndexReady(state) && index?.byStationId instanceof Map
+    ? index.byStationId.get(VA.stationId) : null;
+  if (matchesStation(indexed)) return indexed;
+  const stations = queryLane(state, 'stations', _stationScratch, entityOrder(state));
+  let found = null;
+  for (let i = 0; i < stations.length; i++) {
+    if (matchesStation(stations[i])) { found = stations[i]; break; }
+  }
+  _stationScratch.length = 0;
+  return found;
 }
 
 /** Deterministic candidate search against the live station proxy, approach lane, Slate pillar,
@@ -96,7 +119,8 @@ export function varianceAdjustmentBerthPosition(state, station, outBlocked = [])
   const hullAngularRadius = Math.asin(Math.min(1, VA.hullRadiusWu / distance));
   const columnCenter = sectorLocalToGlobalForSector(SLATE_COLUMN.pos, SLATE_COLUMN.sectorId, {});
   const minColumnDistance = SLATE_COLUMN.readRadius + VA.hullRadiusWu + VA.slateColumnMarginWu;
-  const entities = entitiesOf(state);
+  const entities = queryTypes(state, CLEARANCE_TYPE_LIST, _clearanceScratch, entityOrder(state));
+  let result = null;
 
   for (const side of BERTH_SIDES) {
     const angle = axis + side * Math.PI / 2;
@@ -110,7 +134,8 @@ export function varianceAdjustmentBerthPosition(state, station, outBlocked = [])
     if (Math.hypot(pos.x - columnCenter.x, pos.z - columnCenter.z) < minColumnDistance) continue;
 
     let blocked = false;
-    for (const entity of entities) {
+    for (let i = 0; i < entities.length; i++) {
+      const entity = entities[i];
       if (!entity || entity === station || entity.alive === false || entity.collides === false
         || hasIdentityTags(entity) || !CLEARANCE_TYPES.has(entity.type) || !entity.pos) continue;
       const required = VA.hullRadiusWu + hullEnvelopeWu(entity) + VA.nearbyBodyMarginWu;
@@ -120,9 +145,10 @@ export function varianceAdjustmentBerthPosition(state, station, outBlocked = [])
         blocked = true;
       }
     }
-    if (!blocked) return { pos, rot: angle };
+    if (!blocked) { result = { pos, rot: angle }; break; }
   }
-  return null;
+  _clearanceScratch.length = 0;
+  return result;
 }
 
 function actorSpec(station, berth) {
@@ -169,7 +195,7 @@ function eventEntity(state, payload) {
   const id = payload?.entityId ?? payload?.id ?? payload?.targetId;
   if (id == null) return null;
   if (state?.entities && typeof state.entities.get === 'function') return state.entities.get(id) || null;
-  return entitiesOf(state).find((entity) => entity?.id === id) || null;
+  return Array.isArray(state?.entityList) ? (state.entityList.find((entity) => entity?.id === id) || null) : null;
 }
 
 export const varianceAdjustmentBerth = {
@@ -261,15 +287,37 @@ export const varianceAdjustmentBerth = {
     const flags = storyFlags(state);
     if (flags?.[VA.storyFlags.lost] === true) return;
 
-    const entities = entitiesOf(state);
-    const claims = entities.filter(partialIdentityClaim);
-    const liveClaims = claims.filter(sameIdentity);
-    const deadCanonical = claims.some((entity) => hasIdentityTags(entity)
+    const claims = [];
+    const seen = new Set();
+    const addClaim = (entity) => {
+      if (!entity || seen.has(entity) || !partialIdentityClaim(entity)) return;
+      seen.add(entity);
+      claims.push(entity);
+    };
+    // Durable world-record key first, then the live actor lanes for duplicates and
+    // foreign partial claims in the same Map order the previous population walk used.
+    const index = state.entityIndex;
+    if (entityIndexReady(state) && index?.byWorldRecordId instanceof Map) {
+      addClaim(index.byWorldRecordId.get(VA.worldRecordId));
+    }
+    const liveCandidates = queryTypes(state, CLAIM_QUERY_TYPES, _claimScratch, entityOrder(state));
+    for (let i = 0; i < liveCandidates.length; i++) addClaim(liveCandidates[i]);
+    _claimScratch.length = 0;
+    let deadCanonical = claims.some((entity) => hasIdentityTags(entity)
       && entity.alive === false && state?.entities?.get?.(entity.id) === entity);
+    if (!deadCanonical && claims.length === 0 && state?.entities && typeof state.entities.values === 'function') {
+      // Dead rows are not in the live type lanes. A repair pass with no live claim still has
+      // to see a saved-alive-then-dead canonical row that the index dropped.
+      for (const entity of state.entities.values()) {
+        if (entity && entity.alive === false && hasIdentityTags(entity)
+          && state.entities.get(entity.id) === entity) { deadCanonical = true; break; }
+      }
+    }
     if (deadCanonical) {
       if (flags) flags[VA.storyFlags.lost] = true;
       return;
     }
+    const liveClaims = claims.filter(sameIdentity);
     const actors = liveClaims.filter((entity) => isLiveCanonical(state, entity))
       .sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (claims.some((entity) => !hasIdentityTags(entity))) return; // conflicting authored identity: fail closed
@@ -365,7 +413,12 @@ export const varianceAdjustmentBerth = {
   },
 
   _removeOwned() {
-    for (const entity of entitiesOf(this.state)) if (sameIdentity(entity)) this._removeOne(entity);
+    const state = this.state;
+    const ships = queryLane(state, 'ships', _shipScratch, entityOrder(state));
+    const owned = [];
+    for (let i = 0; i < ships.length; i++) if (sameIdentity(ships[i])) owned.push(ships[i]);
+    _shipScratch.length = 0;
+    for (let i = 0; i < owned.length; i++) this._removeOne(owned[i]);
   },
 
   _recordExternalLoss(payload) {

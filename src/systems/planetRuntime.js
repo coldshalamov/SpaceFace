@@ -42,7 +42,9 @@ import { createOrchardMotorState } from '../core/anvilOrchardNative.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
 import { stableEntityKey } from '../data/interactionDescriptorCatalog.js';
 import { beamRangeFor, isBeamTargetEligible } from './miningBeamTargetingRead.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
+import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { anvilWorkerRecordId } from './anvilWork.js';
 
 const MAX_TRACKED_SHIPS = 8;   // bounded per-tick work: player + the nearest 7 ships in the bands
 const MAX_AFTERMATH = 4;       // bounded presentation memory of recent plunge terminations
@@ -202,6 +204,7 @@ export const planetRuntime = {
     this.registry = ctx.registry || null;
     this._queryOut = [];
     this._scratchIds = [];
+    this._slingScratch = [];
     this._orchardFeedHeld = false;
     this._orchardFeedGesture = null;
     ensureRuntime(ctx.state);
@@ -330,13 +333,17 @@ export const planetRuntime = {
     if (typeof traffic?.ensureAnvilWorker === 'function') {
       return traffic.ensureAnvilWorker(state, spawnEntity, center);
     }
-    const list = state.entityList || [];
+    const durable = indexedWorldRecordEntity(state, anvilWorkerRecordId(state, 'collector'));
+    if (durable && durable.alive !== false && durable.data?.anvilSlingWitness === true) return durable;
+    const list = queryLane(state, 'ships', this._slingScratch || (this._slingScratch = []));
     for (let i = 0; i < list.length; i++) {
       const existing = list[i];
       if (existing && existing.alive !== false && existing.data && existing.data.anvilSlingWitness === true) {
+        if (this._slingScratch) this._slingScratch.length = 0;
         return existing;
       }
     }
+    if (this._slingScratch) this._slingScratch.length = 0;
     const pose = anvilSlingWitnessPose(center);
     return spawnEntity({
       type: 'ship',
@@ -411,24 +418,9 @@ export const planetRuntime = {
 
     // The world-record index is the existing residency lane. Reuse a live exact frame rather
     // than minting a second owner when save/load or sector residency already materialized it.
-    let frame = null;
-    const index = state.entityIndex;
-    if (entityIndexMarked(index) && index.ready === true
-      && index.byWorldRecordId instanceof Map) {
-      frame = index.byWorldRecordId.get(ORCHARD_GEOMETRY.worldRecordId) || null;
-    }
-    if (!frame || frame.alive === false || state.entities?.get?.(frame.id) !== frame) {
-      const entities = state.entities;
-      if (entities && typeof entities.values === 'function') {
-        for (const candidate of entities.values()) {
-          if (candidate?.alive !== false
-            && candidate.data?.worldRecordId === ORCHARD_GEOMETRY.worldRecordId) {
-            frame = candidate;
-            break;
-          }
-        }
-      }
-    }
+    let frame = indexedWorldRecordEntity(state, ORCHARD_GEOMETRY.worldRecordId);
+    if (frame && (frame.alive === false
+      || (typeof state.entities?.get === 'function' && state.entities.get(frame.id) !== frame))) frame = null;
     if (frame) {
       if (!isOrchardFrame(frame) || frame.data?.isLandmark !== true
         || frame.data?.worldSiteTargetable !== true) return null;

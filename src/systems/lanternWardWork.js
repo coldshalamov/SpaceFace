@@ -10,6 +10,8 @@ import {
   LANTERN_WARD_ID, LANTERN_WARD_SECTOR, LANTERN_WARD_BODY_CONTRACTS,
   lanternWardPoint, lanternWardSocketWorld,
 } from '../data/lanternWardLayout.js';
+import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
+import { queryTypes } from '../core/entityQuery.js';
 import {
   LANTERN_WARD_RECORD_IDS as IDS, LANTERN_WARD_LAMP_SERIAL as SERIAL,
   LANTERN_WARD_PART_SERIAL as PART_SERIAL,
@@ -24,6 +26,10 @@ const ROLES = Object.keys(IDS);
 const ACTORS = ['tug', 'commuter', 'maintenance'];
 const CONTROL = 'lantern_ward_attended_work';
 const runtimes = new WeakMap();
+const _wardEntityScratch = [];
+const WARD_ENTITY_QUERY_TYPES = Object.freeze([
+  'ship', 'payload', 'wreck', 'drone', 'station', 'fx', 'pickup', 'container', 'asteroid', 'fauna', 'machine',
+]);
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const distance = (a, b) => a && b ? Math.hypot(a.x - b.x, a.z - b.z) : Infinity;
@@ -80,12 +86,40 @@ function entityFor(owner, role) {
     if (e.alive === false || (e.hull != null && e.hull <= 0)) row.lost = true;
     return null;
   }
-  const matches = (owner.state.entityList || [...(owner.state.entities?.values() || [])])
-    .filter(e => e?.alive !== false && e.data?.worldRecordId === IDS[role]
-      && (!LANTERN_WARD_HARDWARE_ROLES.includes(role) || isLanternWardHardwareEntity(e)));
-  if (matches.length !== 1) return null;
-  const e = matches[0];
-  if (owner.state.entities?.get(e.id) !== e) return null;
+  const state = owner.state, id = IDS[role];
+  const hardware = LANTERN_WARD_HARDWARE_ROLES.includes(role);
+  const matchesRole = e => e?.alive !== false && e.data?.worldRecordId === id
+    && (!hardware || isLanternWardHardwareEntity(e));
+  const index = state.entityIndex;
+  if (entityIndexReady(state) && index.byWorldRecordId instanceof Map
+      && index.byWorldRecordIdCount instanceof Map) {
+    const count = index.byWorldRecordIdCount.get(id) || 0;
+    if (count === 0) return null;
+    if (count === 1) {
+      const e = index.byWorldRecordId.get(id);
+      if (!matchesRole(e) || state.entities?.get(e.id) !== e) return null;
+      r.bindings.set(role, { entity: e, generation: e.occupantGeneration, invalid: false });
+      row.spawned = true;
+      return e;
+    }
+  }
+  let candidates;
+  if (entityIndexMarked(index)) {
+    candidates = queryTypes(state, WARD_ENTITY_QUERY_TYPES, _wardEntityScratch);
+  } else {
+    candidates = (state.entityList || [...(state.entities?.values() || [])]).filter(matchesRole);
+  }
+  let e = null;
+  let count = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
+    if (!matchesRole(candidate)) continue;
+    count += 1;
+    e = candidate;
+  }
+  if (entityIndexMarked(index) && state.entityIndex === index) _wardEntityScratch.length = 0;
+  if (count !== 1) return null;
+  if (state.entities?.get(e.id) !== e) return null;
   r.bindings.set(role, { entity: e, generation: e.occupantGeneration, invalid: false });
   row.spawned = true;
   return e;

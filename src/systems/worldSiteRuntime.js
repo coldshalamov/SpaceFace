@@ -2,7 +2,8 @@ import { ceresWorkfleetRetainsSection } from './ceresWorkfleet.js';
 import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/coreSystem.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexMarked, entityIndexLane } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
 import {
   discardWorldSiteStaticFarRows,
   farActorTableRadius,
@@ -28,6 +29,8 @@ export const WORLD_SITE_PAYLOAD_CAPTURE_EPSILON = 0.25;
 
 const SITE_APPROACH_FLOOR_WU = 480;
 const SITE_RETIRE_PAD_WU = 120;
+const WORLD_SITE_PICKUP_SCRATCH = [];
+const WORLD_SITE_RADIATOR_SCRATCH = [];
 
 export function siteApproachRadius(manifest) {
   const envelope = Number(manifest && manifest.debug && manifest.debug.reservationEnvelope);
@@ -248,7 +251,6 @@ export function captureWorldSitePayloadState({
   // walk, so a forever-released pod no longer costs two full-map scans per capture.
   const index = state.entityIndex;
   const byWorldRecordId = index && index.byWorldRecordId instanceof Map ? index.byWorldRecordId : null;
-  const pickupScan = index && Array.isArray(index.pickups) ? index.pickups : null;
   // Coverage-provable index: when _indexedIds mirrors every live entities entry, a
   // byWorldRecordId miss is the authoritative answer — a consumed pod would walk the
   // whole map forever for a provably-absent holder.
@@ -257,14 +259,19 @@ export function captureWorldSitePayloadState({
     && index.ready === true
     && index._indexedIds instanceof Set
     && index._indexedIds.size === entities.size);
+  const pickups = queryLane(state, 'pickups', WORLD_SITE_PICKUP_SCRATCH, 'map');
   for (const payload of manifest.payloads) {
     const durable = record.payloads && record.payloads[payload.id];
     if (!durable || durable.status !== 'released' && !(payload.structural && durable.status === 'stowed')) continue;
     if (payload.structural && !durable.destroyed) {
       // A destroyed finite section is not rematerialized on the next sync/Continue. Normal
       // sector retirement leaves positive hull and must never be interpreted as destruction.
-      const destroyed = [...state.entities.values()].some((entity) => entity?.data?.worldRecordId === payload.worldObjectId
-        && entity.data.worldSiteId === manifest.id && entity.hull <= 0);
+      let destroyed = false;
+      const siteEntities = worldSiteEntitySource(state, manifest.id);
+      for (const entity of siteEntities) {
+        if (entity?.data?.worldRecordId === payload.worldObjectId
+          && entity.data.worldSiteId === manifest.id && entity.hull <= 0) { destroyed = true; break; }
+      }
       if (destroyed) { writablePayload(payload.id, durable).destroyed = true; changed = true; continue; }
     }
     let live = null;
@@ -289,12 +296,15 @@ export function captureWorldSitePayloadState({
       }
     }
     if (!live && !indexAnswered) {
-      live = [...state.entities.values()]
-        .filter((entity) => entity && entity.alive !== false && entity.data
-          && entity.data.worldSiteId === manifest.id
-          && entity.data.worldSitePayloadId === payload.id
-          && entity.data.worldRecordId === payload.worldObjectId)
-        .sort((a, b) => stableEntityId(a) - stableEntityId(b))[0] || null;
+      let best = null;
+      for (const entity of worldSiteEntitySource(state, manifest.id)) {
+        if (!entity || entity.alive === false || !entity.data) continue;
+        if (entity.data.worldSiteId !== manifest.id
+          || entity.data.worldSitePayloadId !== payload.id
+          || entity.data.worldRecordId !== payload.worldObjectId) continue;
+        if (!best || stableEntityId(entity) < stableEntityId(best)) best = entity;
+      }
+      live = best;
     }
     // The released pod's live pool plus any beam-split spills carrying the same payload
     // provenance together are the durable remainder; depletion and scattering both persist.
@@ -307,7 +317,8 @@ export function captureWorldSitePayloadState({
         if (commodityId && Number.isFinite(whole) && whole > 0) mergedPool[commodityId] = (mergedPool[commodityId] || 0) + whole;
       }
     }
-    for (const entity of (pickupScan || state.entities.values())) {
+    for (let i = 0; i < pickups.length; i++) {
+      const entity = pickups[i];
       const d = entity && entity.data;
       if (!entity || entity.alive === false || !d || entity.type !== 'pickup') continue;
       if (d.worldSiteId !== manifest.id || d.worldSitePayloadId !== payload.id) continue;
@@ -339,6 +350,7 @@ export function captureWorldSitePayloadState({
     if (poolChanged) writable.remainingPool = mergedPool;
     changed = true;
   }
+  WORLD_SITE_PICKUP_SCRATCH.length = 0;
   if (changed) {
     next.updatedTick = Math.max(Number(next.updatedTick) || 0, Math.max(0, Math.trunc(Number(tick) || 0)));
     next.revision = Math.max(0, Math.trunc(Number(next.revision) || 0)) + 1;
@@ -1518,8 +1530,18 @@ function findRadiatorBody(state, site, rt) {
     const hit = entities.get(remembered);
     if (hit && hit.data && hit.data.radiatorFin === true && hit.data.siteId === site.id) return hit;
   }
-  if (typeof entities.values !== 'function') return null;
-  for (const entity of entities.values()) {
+  const live = queryLane(state, 'payloads', WORLD_SITE_RADIATOR_SCRATCH, 'map');
+  for (let i = 0; i < live.length; i++) {
+    const entity = live[i];
+    if (!entity || !entity.data || entity.data.radiatorFin !== true) continue;
+    if (entity.data.siteId === site.id) { WORLD_SITE_RADIATOR_SCRATCH.length = 0; return entity; }
+  }
+  WORLD_SITE_RADIATOR_SCRATCH.length = 0;
+  // Dead radiator bodies remain in the map until the corpse sweep; keep the prior dead-row
+  // semantics without scanning when the indexed payload lane is available.
+  const rawLane = entityIndexLane(state, 'payloads');
+  if (!rawLane && typeof entities.values !== 'function') return null;
+  for (const entity of (rawLane || entities.values())) {
     if (!entity || !entity.data || entity.data.radiatorFin !== true) continue;
     if (entity.data.siteId === site.id) return entity;
   }
