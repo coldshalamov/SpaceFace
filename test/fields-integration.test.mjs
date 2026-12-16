@@ -22,6 +22,8 @@ import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
 import { physics } from '../src/core/physics.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { applyFrameOrigin } from '../src/core/coordinates.js';
 import { FIELD_DEFS, FIELD_MAX_ACTIVE } from '../src/data/fields.js';
 import { oneFeelCooldownS, oneFeelPhaseTable } from '../src/data/swarmFeelProfile.js';
 
@@ -86,6 +88,72 @@ function pressDeploy(t, action, aim) {
 }
 function speed(e) { return Math.hypot(e.vel.x, e.vel.z); }
 
+
+test('a teleported tow, a refitted hull and a reused id reach Rapier before the next solve', async () => {
+  const t = await bootPhysics();
+  try {
+    const tow = lightBody(t.sim, 300, 90);
+    const rest = lightBody(t.sim, -800, 0);
+    for (let i = 0; i < 240 && !(tow.physicsSleeping && rest.physicsSleeping); i++) t.sim.step();
+    assert.ok(tow.physicsSleeping && rest.physicsSleeping, 'loose bodies settle asleep');
+    const owner = t.physicsSys._sg02;
+    const recTow = owner.records.get(tow.id), recRest = owner.records.get(rest.id);
+    let resyncs = 0;
+    const resync = owner._maybeResyncBodyPose;
+    owner._maybeResyncBodyPose = function (...args) {
+      resyncs++;
+      return resync.apply(this, args);
+    };
+    let restReads = 0;
+    const translation = recRest.body.translation.bind(recRest.body);
+    recRest.body.translation = () => { restReads++; return translation(); };
+    t.sim.step();
+    assert.equal(resyncs, 0, 'an unchanged resting body skips the pose reference path');
+    assert.equal(restReads, 0, 'an unchanged resting body issues no native pose readback');
+
+    // Teleport the tow through its transform columns.
+    tow.pos.x = -300; tow.pos.z = -120;
+    t.sim.step();
+    assert.equal(resyncs, 1, 'only the displaced tow reaches the resync path');
+    let pose = recTow.body.translation();
+    assert.equal(pose.x + owner._frameOrigin.x, -300);
+    assert.equal(pose.z + owner._frameOrigin.z, -120);
+    assert.equal(recTow.body.isSleeping(), false);
+
+    // Refit the hull shape at a new pose; one queued impulse lands once on the new body.
+    tow.physicsBody.radius = tow.radius = 7;
+    tow.physicsBody.revision++;
+    tow.pos.x = -280; tow.pos.z = -100;
+    queuePhysicsImpulse(tow, { x: tow.physicsBody.mass * 200, z: 0 });
+    t.sim.step();
+    const refit = owner.records.get(tow.id);
+    assert.notEqual(refit, recTow, 'the hull refit remints the native body');
+    assert.equal(refit.collider.shape.radius, 7);
+    pose = refit.body.translation();
+    assert.ok(Math.abs(pose.x + owner._frameOrigin.x + 280) <= 5, 'the first solve starts at the refitted pose');
+    assert.ok(refit.body.linvel().x > 180 && refit.body.linvel().x < 220,
+      `one impulse lands once, got ${refit.body.linvel().x}`);
+
+    // Rebase the frame, then retire the tow's id and reuse it for a new body.
+    assert.equal(applyFrameOrigin(t.state, { x: 4096, z: 0 }), true);
+    t.sim.step();
+    assert.equal(owner.getFrameOrigin().x, 4096);
+    const oldId = tow.id, oldGeneration = tow.occupantGeneration;
+    t.sim.helpers.removeEntity(oldId, { immediate: true });
+    const successor = lightBody(t.sim, 200, -60);
+    assert.equal(successor.id, oldId, 'the allocator reuses the retired id');
+    assert.notEqual(successor.occupantGeneration, oldGeneration);
+    t.sim.step();
+    const next = owner.records.get(oldId);
+    assert.equal(next.entity, successor);
+    assert.equal(next._poseLife, successor.occupantGeneration);
+    pose = next.body.translation();
+    assert.equal(pose.x + owner._frameOrigin.x, 200);
+    assert.equal(pose.z + owner._frameOrigin.z, -60);
+    assert.equal(restReads, 0, 'the untouched resting body never read its native pose');
+    recRest.body.translation = translation;
+  } finally { t.cleanup(); }
+});
 
 test('a Well wakes a settled wreck on the first field impulse and leaves distant debris at rest', async () => {
   const t = await bootPhysics();

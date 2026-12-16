@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSg02CombatPhysicsPort, createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
+import { ColumnVec3, TransformTable } from '../src/core/transformTable.js';
 import { markFieldRockAtRest } from '../src/systems/spawnClearance.js';
 
 const dt = 1 / 60;
@@ -106,6 +107,62 @@ test('sparse input and output follow native order across bit 31, table growth an
     assert.equal(report.dynamicSleeping, 66);
     assert.ok(bodies[65].angVel > 0);
     assert.ok(replacement.pos.x > 102 * 40);
+  } finally { owner.dispose(); }
+});
+
+function trackOre(entity, transforms) {
+  const x = entity.pos.x, z = entity.pos.z;
+  const slot = transforms.allocSlot(entity.id);
+  entity.pos = transforms.vec('pos', slot);
+  entity.prevPos = transforms.vec('prevPos', slot);
+  entity.vel = transforms.vec('vel', slot);
+  entity.pos.set(x, 0, z);
+  entity.prevPos.copy(entity.pos);
+  return entity;
+}
+
+test('a resting tracked ore stays untouched until its column write displaces it', async () => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    const transforms = new TransformTable({ capacity: 8 });
+    const a = trackOre(ore(1, 0), transforms), b = trackOre(ore(2, 300), transforms);
+    const state = { transforms, entities: new Map([[a.id, a], [b.id, b]]) };
+    owner.drainWorldPoseChanges(state);
+    sync(owner, [a, b]);
+    assert.equal(owner.step(dt, 0, summary).dynamicSleeping, 2);
+    const recA = owner.records.get(a.id), recB = owner.records.get(b.id);
+    let resyncs = 0;
+    const resync = owner._maybeResyncBodyPose;
+    owner._maybeResyncBodyPose = function (...args) {
+      resyncs++;
+      return resync.apply(this, args);
+    };
+    owner.drainWorldPoseChanges(state);
+    sync(owner, [a, b]);
+    assert.equal(resyncs, 0, 'an unchanged sleeping row does not take the pose reference path');
+    owner.step(dt, 1, summary);
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 0, 'solver writeback is not a world change');
+
+    // Teleport only the first ore through its transform view.
+    a.pos.x = 150; a.pos.z = 20;
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 1);
+    assert.equal(owner._worldPoseResynced, 0);
+    assert.equal(resyncs, 0);
+    sync(owner, [a, b]);
+    assert.equal(owner._worldPoseResynced, 1);
+    assert.equal(resyncs, 1);
+    assert.equal(recA.body.translation().x, 150);
+    assert.equal(recA.body.translation().z, 20);
+    assert.equal(recA.body.isSleeping(), false);
+    assert.equal(recB.body.isSleeping(), true);
+    assert.equal(transforms.isLive(ColumnVec3.slotOf(b.pos)), true);
+
+    // One queued impulse applies once to the displaced body.
+    queuePhysicsImpulse(a, { x: a.physicsBody.mass * 200, z: 0 });
+    owner.step(dt, 2, summary);
+    assert.ok(a.vel.x > 190 && a.vel.x < 210, `one impulse lands once, got ${a.vel.x}`);
   } finally { owner.dispose(); }
 });
 

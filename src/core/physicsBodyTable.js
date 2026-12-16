@@ -141,6 +141,7 @@ export class PhysicsBodyTable {
     this.poseX = new Float32Array(0);
     this.poseZ = new Float32Array(0);
     this.flags = new Uint8Array(0);
+    this.posePending = new Uint8Array(0);
     this.proxyKind = new Uint8Array(0);
     this.stamp = new Int32Array(0);
     this.post = new Float32Array(0);
@@ -174,6 +175,7 @@ export class PhysicsBodyTable {
     this.poseZ = copy(Float32Array, this.poseZ);
     this.reach = copy(Float64Array, this.reach);
     this.flags = copy(Uint8Array, this.flags);
+    this.posePending = copy(Uint8Array, this.posePending);
     this.proxyKind = copy(Uint8Array, this.proxyKind);
     this.stamp = copy(Int32Array, this.stamp, -1);
     this.handle = copy(Float64Array, this.handle, NaN);
@@ -235,6 +237,7 @@ export class PhysicsBodyTable {
     this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.reach[row] = 0;
+    this.posePending[row] = 0;
     this.proxyKind[row] = 0;
     this.stamp[row] = -1;
     this.postFlags[row] = 0;
@@ -303,6 +306,7 @@ export class PhysicsBodyTable {
     this.proxyId[row] = null;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
+    this.posePending[row] = 0;
     this.proxyKind[row] = 0;
     this.stamp[row] = -1;
     this.postFlags[row] = 0;

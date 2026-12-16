@@ -224,6 +224,13 @@ export class Sg02DynamicBodyOwner {
       freeNativeHandles(this);
       throw error;
     }
+    // World pose change-list bindings: the transform world the owner last drained and a
+    // one-shot full-reseed mark for rebase, load, slot loss and journal overflow.
+    this._poseWorld = null;
+    this._poseReseed = false;
+    this._worldPoseDrained = 0;
+    this._worldPoseResynced = 0;
+    this._posePendingRows = [];
   }
 
   _initializeWorld(RAPIER, options) {
@@ -278,12 +285,101 @@ export class Sg02DynamicBodyOwner {
     this._frameOriginSeq = nseq;
     this._diagnostics.frameOriginSeq = nseq;
     this._reprojectAllBodiesToFrame();
+    // A rebase changes every body's frame-local pose; reseed the bindings once after it.
+    this._poseReseed = true;
     if (this._floorStatic) this.floorPhysics.placeFloorStatic();
     return true;
   }
 
+  /** Ask the next sync pass to reconcile every binding once through the reference pose path. */
+  reseedWorldPoseBindings() { this._poseReseed = true; }
+
+  /**
+   * Drain the world's pose change list immediately before native sync. Each listed slot is
+   * resolved by transform world, bound entity, occupant generation and slot to the owner's
+   * record; only a displaced tracked body reaches the reference resync (origin + resync
+   * epsilon), so an unchanged resting body pays no pose read or comparison. A stale slot,
+   * lost binding or journal overflow asks for one full reseed instead.
+   */
+  drainWorldPoseChanges(state) {
+    const transforms = state && state.transforms;
+    if (!transforms || typeof transforms.drainPoseChanges !== 'function') {
+      this._poseWorld = null;
+      return 0;
+    }
+    if (this._poseWorld !== transforms) {
+      // A new transform world (first sync or a load that replaced its table): reseed once.
+      this._poseWorld = transforms;
+      this._poseReseed = true;
+    }
+    const entities = state.entities;
+    const table = this._bodyTable;
+    let resolved = 0;
+    this._worldPoseResynced = 0;
+    const overflow = transforms.drainPoseChanges((slot) => {
+      if (!transforms.isLive(slot)) {
+        // A listed slot that left the world before it could be resolved: bindings cannot be
+        // trusted from the list alone this pass.
+        this._poseReseed = true;
+        return;
+      }
+      const id = transforms.entityIds[slot];
+      const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
+      if (!entity || entity.alive === false || entity.physicsBody === false) return;
+      const pos = entity.pos;
+      if (ColumnVec3.tableOf(pos) !== transforms || ColumnVec3.slotOf(pos) !== slot) {
+        this._poseReseed = true;
+        return;
+      }
+      const rec = this.records.get(id);
+      if (!rec || rec.entity !== entity || !rec.body || !rec.spec) return;
+      const life = occupantGenerationOf(entity);
+      if (rec._poseLife !== life || recordBelongsToPriorLife(rec, entity)) return;
+      // Only the dynamic roster was compared by the old per-row pose test; in-place static
+      // pose handling keeps its static-version reference path.
+      if (rec.spec.dynamic !== true) return;
+      // Coalesce every write to this body before this sync into one pending reference resync,
+      // consumed in the dynamic roster's existing activity order during syncFromEntityLayers.
+      const row = table.owns(rec._row, rec) ? rec._row : this._ensureRow(rec);
+      resolved++;
+      if (table.posePending[row] === 0) {
+        table.posePending[row] = 1;
+        this._posePendingRows.push(row);
+      }
+    });
+    if (overflow) this._poseReseed = true;
+    this._worldPoseDrained = resolved;
+    return resolved;
+  }
+
+  // Clear any pose-change marks not consumed by a sync pass (removed rows, skipped layers, or
+  // an unbudgeted full sync that reconciled every record through the reference path already).
+  _clearPosePendingRows() {
+    const pending = this._posePendingRows;
+    if (pending.length === 0) return;
+    const table = this._bodyTable;
+    for (let i = 0; i < pending.length; i++) {
+      const row = pending[i];
+      if (row >= 0 && row < table.capacity) table.posePending[row] = 0;
+    }
+    pending.length = 0;
+  }
+
+  // True when the entity's pose lives in this owner's world transform table at a live slot bound
+  // to this entity id. Untracked positions keep the reference compare path.
+  _isTrackedWorldPose(entity) {
+    const world = this._poseWorld;
+    if (!world || !entity) return false;
+    const pos = entity.pos;
+    if (ColumnVec3.tableOf(pos) !== world) return false;
+    const slot = ColumnVec3.slotOf(pos);
+    return slot >= 0 && world.isLive(slot) && world.entityIds[slot] === entity.id;
+  }
+
   syncFromEntities(entities = []) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
+    this._poseReseed = false;
+    this._clearPosePendingRows();
     this._syncSerial++;
     const live = this._liveEntityIds;
     live.clear();
@@ -373,6 +469,8 @@ export class Sg02DynamicBodyOwner {
   // presented beats instead of one atomic WASM-build span inside the veil window.
   *syncFromEntitiesSteps(entities = [], yieldEvery = 16) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
+    this._poseReseed = false;
+    this._clearPosePendingRows();
     const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
     this._syncSerial++;
     const live = this._liveEntityIds;
@@ -415,6 +513,8 @@ export class Sg02DynamicBodyOwner {
 
   syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null, options = null) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
+    const poseReseed = this._poseReseed;
+    this._poseReseed = false;
     this._syncSerial++;
     // Rows follow the records map: a record swapped or discarded outside the owner (Orchard
     // recovery, Ceres layout staging) gives its row back here. Never true in steady play.
@@ -519,7 +619,7 @@ export class Sg02DynamicBodyOwner {
       if (!orderedEntities && record !== undefined) {
         const hint = byInput[index];
         if (table.records[hint] === record && table.ids[hint] === id
-          && this._rosterRowSettled(table, hint, entity, id, body, type)) {
+          && this._rosterRowSettled(table, hint, entity, id, body, type, poseReseed)) {
           if (table.stamp[hint] !== serial && (!dynamicLive.size || !dynamicLive.has(id))) liveCount++;
           table.stamp[hint] = serial;
           dynamicCount++;
@@ -547,7 +647,7 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type)) {
+      if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type, poseReseed)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
         byInput[index] = row;
@@ -588,6 +688,7 @@ export class Sg02DynamicBodyOwner {
         }
       }
     }
+    this._clearPosePendingRows();
     this._diagnostics.rosterObjectVisits = rosterObjectVisits;
     if (sphOn) { sph.record('body.roster', nowNs() - sphT); sphT = nowNs(); }
     resumeSuspendedAttachments(this, { has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
@@ -611,7 +712,7 @@ export class Sg02DynamicBodyOwner {
     if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
   }
 
-  _rosterRowSettled(table, row, entity, id, body, type) {
+  _rosterRowSettled(table, row, entity, id, body, type, reseed = false) {
     if (!this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
@@ -622,8 +723,12 @@ export class Sg02DynamicBodyOwner {
     if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
       && !table.workfleetSkippable(row, entity)) return false;
     const flags = entity.flags;
-    if (this._reboundEntityIds.has(id) || flags?.noInterp
-      || !table.poseKnown(row) || !this._rosterPoseSettled(table, row, entity.pos)) return false;
+    // Tracked poses changed since the last drain were already fed to Rapier from the world
+    // change list before this sync. Only untracked positions and the cheap special-state
+    // guards reach the reference path here.
+    if (reseed || this._reboundEntityIds.has(id) || flags?.noInterp
+      || table.posePending[row] !== 0
+      || !table.poseKnown(row) || !this._isTrackedWorldPose(entity)) return false;
     const ccdEnabled = (rowFlags & ROSTER_CCD) !== 0;
     if (spec.ccd && entity.physicsSleeping !== true
       && this.contactResponse.ccdWanted(entity, type, flags, ccdEnabled, (rowFlags & ROSTER_FLOOR) !== 0) !== ccdEnabled) return false;
@@ -637,23 +742,9 @@ export class Sg02DynamicBodyOwner {
       && !(this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id));
   }
 
-  _rosterPoseSettled(table, row, pos) {
-    const columns = ColumnVec3.tableOf(pos);
-    if (table.rosterPos[row] !== pos || !columns) {
-      table.rosterPos[row] = pos;
-      table.slot[row] = columns ? ColumnVec3.slotOf(pos) : -1;
-    }
-    const slot = table.slot[row];
-    const x = columns ? columns.pos.x[slot] : pos && pos.x;
-    const z = columns ? columns.pos.z[slot] : pos && pos.z;
-    const dx = finite(x) - this._frameOrigin.x - finite(table.poseX[row]);
-    const dz = finite(z) - this._frameOrigin.z - finite(table.poseZ[row]);
-    return dx * dx + dz * dz <= POSE_RESYNC_EPS2;
-  }
-
   // A changed bound row may still keep its native body. Preserve the proxy, articulation,
   // resync and CCD argument order for every row that reaches Rapier.
-  _reconcileBoundRosterRow(rec, row, entity, id, body, type) {
+  _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed = false) {
     const table = this._bodyTable;
     if (rec.entity !== entity || !this._rosterBindingMatches(table, row, entity, id, body, type)) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
@@ -679,23 +770,21 @@ export class Sg02DynamicBodyOwner {
     if (proxyId !== rec.proxyId) return false;
     if (this._bodyPlugins.needsSync(table, row, entity, body, rec)) this._syncBodyPlugins(rec);
 
-    // Pose: the entity's transform columns against the row's f32 pose mirror, in
-    // _maybeResyncBodyPose's expression order. Only a moved, unknown, noInterp or sleeping body
-    // takes the full resync path (which repeats this test and does the Rapier writes).
+    // Pose: tracked body displacements came from the world change list before sync. Keep the
+    // reference path for untracked positions, an unknown mirror, noInterp and rebound bodies
+    // while those writers still invalidate bindings through their own flags.
     const flags = entity.flags;
     let sleeping = entity.physicsSleeping === true;
+    const pendingPose = table.posePending[row] !== 0;
     if (this._reboundEntityIds.size !== 0 && this._reboundEntityIds.has(id)) {
       this._reboundEntityIds.delete(id);
-    } else {
-      let settled = false;
-      if (!sleeping && !(flags && flags.noInterp) && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
-        settled = this._rosterPoseSettled(table, row, entity.pos);
-      }
-      if (!settled) {
-        this._maybeResyncBodyPose(rec, entity, row);
-        // A resync wakes the body (and clears the entity's sleep mirror).
-        sleeping = entity.physicsSleeping === true;
-      }
+      if (pendingPose) table.posePending[row] = 0;
+      this._maybeResyncBodyPose(rec, entity, row);
+      sleeping = entity.physicsSleeping === true;
+    } else if (reseed || pendingPose || flags?.noInterp
+      || !table.poseKnown(row) || !this._isTrackedWorldPose(entity)) {
+      if (pendingPose) { table.posePending[row] = 0; this._worldPoseResynced++; }
+      if (this._maybeResyncBodyPose(rec, entity, row)) sleeping = entity.physicsSleeping === true;
     }
     // CCD gate from the velocity columns (the binding proved the spec dynamic).
     if (spec.ccd && !sleeping) this.contactResponse.ccdGateDecide(rec, entity, type, flags);
@@ -3082,7 +3171,7 @@ export class Sg02DynamicBodyOwner {
       const slot = pos === table.rosterPos[row] ? table.slot[row] : ColumnVec3.slotOf(pos);
       posColumns.pos.x[slot] = gx;
       posColumns.pos.z[slot] = gz;
-      posColumns.notePose(slot);
+      posColumns.notePoseWriteback(slot);
     } else {
       pos.x = gx;
       pos.z = gz;

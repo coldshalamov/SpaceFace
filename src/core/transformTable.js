@@ -21,6 +21,13 @@
 // POSE CHANGE LIST: slot s is listed while poseStamp[s] === poseEpoch. Writes through a pos or
 // prevPos view list it; code that writes the columns directly calls notePose. The consumer opens a
 // new window with beginPoseBoundary once pos and prevPos agree, so an unlisted slot has not moved.
+//
+// WORLD POSE LOG: the SG-02 owner needs the world's `pos` writes across steps (systems after
+// physics write a pose that the next native sync must see). `notePose` appends each slot once per
+// drain to `poseLog`; `drainPoseChanges` hands the slots to a visitor and opens the next drain.
+// The solver's own writeback calls `notePoseWriteback`: it lists the slot for the pose-dirty pass
+// but does not add it to the world log, and a writeback that lands over a logged world write marks
+// that entry as writeback so the owner does not wake itself from its own solver pose.
 import { SimVector3, bindEntityLife, retireEntityLife } from './entity.js';
 
 export const FIELD_NAMES = ['pos', 'prevPos', 'vel'];
@@ -36,6 +43,14 @@ export class TransformTable {
     this._views = new Array(capacity * FIELD_NAMES.length);
     this.poseStamp = new Uint32Array(capacity);
     this.poseEpoch = 1;
+    // World pose writes since the last drain. Capacity-1 entries: when every slot (or more)
+    // moved, resolving the list costs as much as reseeding every binding once.
+    this.poseLog = new Int32Array(Math.max(1, capacity - 1));
+    this._poseLogStamp = new Uint32Array(capacity);
+    this.poseLogEpoch = 1;
+    this.poseLogCount = 0;
+    this.poseLogOverflow = false;
+    this.poseWriteback = new Uint8Array(capacity);
     this._slotGen = new Uint32Array(capacity);
     this._bound = new WeakMap(); // entity -> slot generation * capacity + slot
     this._owners = new Array(capacity);
@@ -110,6 +125,7 @@ export class TransformTable {
     }
     this.head = this.tail = -1;
     this._heapSize = this._fresh = this.count = 0;
+    this._resetPoseJournal();
   }
 
   isLive(s) { return s >= 0 && s < this.capacity && this._live[s] === 1; }
@@ -144,8 +160,53 @@ export class TransformTable {
     return key === this._slotGen[s] * this.capacity + s ? s : -1;
   }
 
-  /** List a slot whose pose columns were written directly, not through a view. */
-  notePose(s) { this.poseStamp[s] = this.poseEpoch; }
+  /** List a slot whose pos/prevPos columns were written (the pose-dirty pass). A pos write also
+   * belongs to the world pose log the SG-02 owner drains before its native sync. */
+  notePose(s) { this.noteWorldPose(s); }
+  noteWorldPose(s) {
+    this.poseStamp[s] = this.poseEpoch;
+    this.poseWriteback[s] = 0;
+    if (this._poseLogStamp[s] === this.poseLogEpoch) return;
+    this._poseLogStamp[s] = this.poseLogEpoch;
+    if (this.poseLogCount < this.poseLog.length) this.poseLog[this.poseLogCount++] = s;
+    else this.poseLogOverflow = true;
+  }
+  /** The solver wrote this pose back through the owner: list it for dirty publication, but keep
+   * it out of the world pose log so the owner does not resync/wake itself. */
+  notePoseWriteback(s) {
+    this.poseStamp[s] = this.poseEpoch;
+    this.poseWriteback[s] = 1;
+  }
+  /** Mark a non-world column write (prevPos) for the pose-dirty pass only. */
+  notePoseStamp(s) { this.poseStamp[s] = this.poseEpoch; }
+  /** Visit each world-written slot not superseded by a writeback, then open the next drain.
+   * Returns true when the bounded log overflowed and the consumer must reseed all bindings. */
+  drainPoseChanges(visit) {
+    const log = this.poseLog, writeback = this.poseWriteback, count = this.poseLogCount;
+    let overflow = false;
+    try {
+      for (let i = 0; i < count; i++) {
+        const slot = log[i];
+        if (writeback[slot] !== 0) continue;
+        visit(slot);
+      }
+    } finally {
+      overflow = this.poseLogOverflow;
+      this.poseLogCount = 0;
+      this.poseLogOverflow = false;
+      let next = (this.poseLogEpoch + 1) >>> 0;
+      if (next === 0) { this._poseLogStamp.fill(0); next = 1; }
+      this.poseLogEpoch = next;
+    }
+    return overflow;
+  }
+  _resetPoseJournal() {
+    this.poseLogCount = 0;
+    this.poseLogOverflow = false;
+    this._poseLogStamp.fill(0);
+    this.poseWriteback.fill(0);
+    this.poseLogEpoch = 1;
+  }
   beginPoseBoundary() {
     this.poseEpoch = (this.poseEpoch + 1) >>> 0;
     if (this.poseEpoch === 0) { this.poseStamp.fill(0); this.poseEpoch = 1; }
@@ -165,6 +226,7 @@ export class TransformTable {
       views[i] = undefined;
     }
     this.poseStamp[s] = 0;
+    this.poseWriteback[s] = 0;
     this._slotGen[s]++;
   }
 
@@ -197,7 +259,7 @@ export class TransformTable {
  * The constructor's finite check is intentionally not applied to columns (slot starts at 0).
  */
 export class ColumnVec3 {
-  #X; #Y; #Z; #s; #T; #P; // #P: the table whose pose change list this view writes, or null
+  #X; #Y; #Z; #s; #T; #P; #Pos; // #P: the table whose pose change list this view writes, or null
 
   // x/y/z are OWN enumerable accessors (shared getter/setter functions, so every view has one hidden
   // class). That keeps `{ ...e.pos }`, Object.assign({}, v), Object.keys, JSON.stringify and
@@ -214,12 +276,15 @@ export class ColumnVec3 {
     this.#X = columnSet.x; this.#Y = columnSet.y; this.#Z = columnSet.z;
     this.#s = slot;
     this.#P = table !== null && columnSet !== table.vel ? table : null;
+    this.#Pos = table !== null && columnSet === table.pos;
     Object.defineProperties(this, ColumnVec3.#XYZ);
   }
 
   #note() {
     const table = this.#P;
-    if (table !== null) table.poseStamp[this.#s] = table.poseEpoch;
+    if (table === null) return;
+    if (this.#Pos) table.noteWorldPose(this.#s);
+    else table.notePoseStamp(this.#s);
   }
 
   /**

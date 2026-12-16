@@ -6,7 +6,18 @@ import {
   PhysicsBodyTable, ROW_FLAG_POSE_KNOWN, ROW_FLAG_WORKFLEET,
 } from '../src/core/physicsBodyTable.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { createEntityTransforms } from '../src/core/transformTable.js';
+import { ColumnVec3, createEntityTransforms, TransformTable } from '../src/core/transformTable.js';
+
+function track(entity, transforms) {
+  const x = entity.pos.x, z = entity.pos.z;
+  const slot = transforms.allocSlot(entity.id);
+  entity.pos = transforms.vec('pos', slot);
+  entity.prevPos = transforms.vec('prevPos', slot);
+  entity.vel = transforms.vec('vel', slot);
+  entity.pos.set(x, 0, z);
+  entity.prevPos.copy(entity.pos);
+  return entity;
+}
 
 function craft(id, x, extra = {}) {
   return {
@@ -137,6 +148,103 @@ test('the workfleet verdict is skippable only for an unchanged no-role row', () 
   table.captureWorkfleet(rec._row, entity, true);
   assert.ok((table.flags[rec._row] & ROW_FLAG_WORKFLEET) !== 0);
   assert.equal(table.workfleetSkippable(rec._row, entity), false, 'a role row is always visited');
+});
+
+test('owner: the world pose list feeds only displaced tracked bodies and tags writeback', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const transforms = createEntityTransforms();
+    const moved = track(craft(1, 0), transforms), rest = track(craft(2, 300), transforms);
+    const state = { transforms, entities: new Map([[moved.id, moved], [rest.id, rest]]) };
+    owner.drainWorldPoseChanges(state);
+    owner.syncFromEntityLayers([], [moved, rest], 0);
+    const movedRec = owner.records.get(1), restRec = owner.records.get(2);
+    assert.ok(movedRec && restRec);
+    let resyncCalls = 0;
+    const resync = owner._maybeResyncBodyPose;
+    owner._maybeResyncBodyPose = function (rec, entity, ...args) {
+      resyncCalls++;
+      return resync.call(this, rec, entity, ...args);
+    };
+    let restReads = 0;
+    const translation = restRec.body.translation.bind(restRec.body);
+    restRec.body.translation = () => { restReads++; return translation(); };
+
+    // An unchanged tracked tick drains nothing and never touches the pose reference path.
+    owner.drainWorldPoseChanges(state);
+    owner.syncFromEntityLayers([], [moved, rest], 0);
+    assert.equal(owner._worldPoseDrained, 0);
+    assert.equal(resyncCalls, 0, 'unchanged tracked rows skip the reference pose path');
+    assert.equal(restReads, 0, 'an unchanged resting body issues no pose readback');
+
+    // A column write lists only that slot and reaches Rapier in the same native sync.
+    moved.pos.x = 420; moved.pos.z = -35;
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 1);
+    assert.equal(owner._worldPoseResynced, 0);
+    assert.equal(resyncCalls, 0, 'the sync consumes the resolved pending row in roster order');
+    owner.syncFromEntityLayers([], [moved, rest], 0);
+    assert.equal(owner._worldPoseResynced, 1);
+    assert.equal(resyncCalls, 1);
+    const bodyPose = movedRec.body.translation();
+    assert.equal(bodyPose.x, 420);
+    assert.equal(bodyPose.z, -35);
+    assert.equal(restReads, 0);
+
+    // Solver writeback lists poseStamp for publication but not the world pose log, so the next
+    // drain neither resyncs nor wakes the body from its own writeback.
+    owner.drainWorldPoseChanges(state);
+    owner.step(1 / 60, 1);
+    assert.equal(transforms.poseLogCount, 0, 'simulation writeback does not enter the world change list');
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._worldPoseDrained, 0);
+    assert.equal(owner._worldPoseResynced, 0);
+    assert.equal(restReads, 0);
+    restRec.body.translation = translation;
+  } finally { owner.dispose(); }
+});
+
+test('owner: journal overflow, slot loss and a rebase each reseed all bindings once', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const transforms = new TransformTable({ capacity: 2 });
+    const a = track(craft(1, 0), transforms), b = track(craft(2, 100), transforms);
+    const entities = new Map([[a.id, a], [b.id, b]]);
+    const state = { transforms, entities };
+    owner.drainWorldPoseChanges(state);
+    owner.syncFromEntityLayers([], [a, b], 0);
+    assert.equal(owner._poseReseed, false);
+
+    // Both slots written before the drain overflow the one-entry journal; the overflow reseed
+    // still moves both bodies once.
+    a.pos.x = 30; b.pos.x = 130;
+    owner.drainWorldPoseChanges(state);
+    assert.equal(transforms.poseLogOverflow, false, 'the overflow flag is consumed by the drain');
+    assert.equal(owner._poseReseed, true, 'journal overflow asks for one full reseed');
+    owner.syncFromEntityLayers([], [a, b], 0);
+    assert.equal(owner._poseReseed, false);
+    assert.equal(owner.records.get(1).body.translation().x, 30);
+    assert.equal(owner.records.get(2).body.translation().x, 130);
+
+    // Rebase reprojects every body and marks one full reseed.
+    assert.equal(owner.setFrameOrigin({ x: 100, z: 0 }, 2), true);
+    assert.equal(owner._poseReseed, true);
+    assert.equal(owner.records.get(1).body.translation().x, -70);
+    owner.syncFromEntityLayers([], [a, b], 0);
+    assert.equal(owner._poseReseed, false);
+
+    // A listed slot freed before its drain is slot loss: reseed all bindings once.
+    a.pos.x = 40;
+    assert.equal(transforms.freeSlot(ColumnVec3.slotOf(a.pos)), true);
+    owner.drainWorldPoseChanges(state);
+    assert.equal(owner._poseReseed, true, 'slot loss asks for one full reseed');
+    owner.syncFromEntityLayers([], [a, b], 0);
+    assert.equal(owner._poseReseed, false);
+    owner.reseedWorldPoseBindings();
+    assert.equal(owner._poseReseed, true, 'load reseed is a one-shot mark');
+    owner.syncFromEntityLayers([], [a, b], 0);
+    assert.equal(owner._poseReseed, false);
+  } finally { owner.dispose(); }
 });
 
 test('owner: each record holds a row; the pose mirror and roster stamps live in the table', async () => {

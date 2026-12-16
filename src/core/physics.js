@@ -706,6 +706,7 @@ export const physics = {
       if (!current()) return 'superseded';
     }
     if(!current())return 'superseded';
+    owner.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
@@ -760,6 +761,7 @@ export const physics = {
       orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
     });
     if(!current())return false;
+    this._sg02.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreContext = null;
@@ -1336,6 +1338,11 @@ export const physics = {
       this._diag.activityS3Mobile = activity.s3MobileCount | 0;
       this._diag.activityPhysicsBodies = activity.counts.physics;
       this._diag.activitySetPieceRetains = activity.setPieceRetains | 0;
+    }
+    // Drain the world's pose change list immediately before native sync: tracked bodies the
+    // world displaced reach their Rapier bodies here, unchanged ones are never compared.
+    if (this._sg02 && typeof this._sg02.drainWorldPoseChanges === 'function') {
+      this._sg02.drainWorldPoseChanges(state);
     }
     if (this._sg02 && typeof this._sg02.syncFromEntityLayers === 'function' && activity) {
       // Solid dressing rows ride the static layer without entityList membership
