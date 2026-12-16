@@ -2,7 +2,7 @@
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { projectileStore } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
-import { collidesFlipEpoch } from '../world/livingWorldViews.js';
+import { collidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 
 const pt=p=>({x:p.x,z:p.z});
@@ -41,33 +41,21 @@ function isThreatCandidateType(type) {
 // covering minimal states. Threat scan order matters: it determines which tracks open first.
 const threatShipScratch = [];
 const threatProjectileScratch = [];
-// Near-body history candidates need every live colliding body of any type. Read the
-// collidables lane directly with the shared freshness fallback; a collides-flip epoch change
-// rebuilds from the Map so post-spawn `collides` writes that skipped index membership sync
-// still join the next frame. The cheap volatile checks (pos/vel alive/deleted) stay per tick.
-const _nearBodyCandidates = { epoch: null, index: undefined, source: null, list: [], owned: false };
+// The 32-body cap needs Map order. A collides flip can precede index membership
+// sync, so use the lane as a change clock, never as a complete set of bodies.
+const NEAR_BODY_LANES = ['collidables'];
+const _nearBodyCandidates = { epoch: -1, version: -1, source: null, list: [] };
 function nearBodyCandidatesFor(state) {
+  const version = entityIndexFresh(state) ? entityIndexLaneVersion(state, NEAR_BODY_LANES) : -1;
+  if (version < 0) return state.entities.values();
   const epoch = collidesFlipEpoch();
   const cache = _nearBodyCandidates;
-  const index = state && state.entityIndex;
-  if (cache.source === state.entities && cache.epoch === epoch && cache.index === index && cache.list) return cache.list;
-  if (entityIndexFresh(state) && Array.isArray(index.collidables)) {
+  if (cache.source !== state.entities || cache.epoch !== epoch || cache.version !== version) {
     cache.epoch = epoch;
-    cache.index = index;
+    cache.version = version;
     cache.source = state.entities;
-    cache.list = index.collidables;
-    cache.owned = false;
-    return cache.list;
-  }
-  if (!cache.owned || !Array.isArray(cache.list)) cache.list = [];
-  cache.epoch = epoch;
-  cache.index = index;
-  cache.source = state.entities;
-  cache.owned = true;
-  cache.list.length = 0;
-  const entities = state && state.entities;
-  if (entities && typeof entities.values === 'function') {
-    for (const e of entities.values()) {
+    cache.list.length = 0;
+    for (const e of state.entities.values()) {
       if (e && e.collides !== false) cache.list.push(e);
     }
   }

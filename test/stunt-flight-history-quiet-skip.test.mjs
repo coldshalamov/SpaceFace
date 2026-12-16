@@ -78,3 +78,26 @@ test('live projectile lane keeps history recording even with no open tracks', ()
   assert.ok(observer.history.length >= 15, `expected history with live ammo, got ${observer.history.length}`);
   unbindStuntEvidence(state);
 });
+
+test('a new obstacle enters the gap history and a removed one leaves on the next step', () => {
+  const state = makeQuietState();
+  // A partial roster has no membership clock. The observer must keep reading the live Map.
+  delete state.entityIndex;
+  const shot = { id: 2, type: 'projectile', alive: true, ownerId: 1, team: 1,
+    pos: { x: 300, z: 0 }, vel: { x: -50, z: 0 }, radius: 1, mass: 0.1, data: {}, collides: true };
+  state.entities.set(2, shot);
+  const observer = new StuntFlightObserver();
+  bindStuntEvidence(state);
+  try {
+    observer.update(state);
+    const rock = { id: 3, type: 'asteroid', pos: { x: 12, z: 0 }, vel: { x: 0, z: 0 }, collides: true };
+    state.entities.set(3, rock);
+    state.tick++;
+    observer.update(state);
+    assert.ok(observer.history.at(-1).bodies.some(b => b.id === rock.id));
+    state.entities.delete(rock.id);
+    state.tick++;
+    observer.update(state);
+    assert.ok(!observer.history.at(-1).bodies.some(b => b.id === rock.id));
+  } finally { unbindStuntEvidence(state); }
+});
