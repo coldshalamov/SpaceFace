@@ -34,7 +34,7 @@ import {
 } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { listSelectableComponents, nextComponentSelection } from '../systems/interactionDescriptors.js';
-import { pointerLockIsLegitimate } from '../systems/autoTargetAssist.js';
+import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
 import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
@@ -103,6 +103,119 @@ export function createFlightPointerTracker(win, doc) {
     pointer,
     destroy() {
       for (const [target, type, listener, capture] of bindings) target.removeEventListener(type, listener, capture);
+    },
+  };
+}
+
+// Page-side owner of the canvas pointer lock. The worker simulation owns state.input.autoFire
+// only and never touches the pointer-lock API or page focus; this lease belongs to the page.
+// The lock is legitimate only in combat-stick mode during visible, focused pure flight — the
+// deterministic state check stays free of page visibility facts.
+function modalChromeActive(doc) {
+  const body = doc && doc.body;
+  return !!(body && body.classList && (body.classList.contains('ui-modal-open')
+    || body.classList.contains('ui-live-screen')));
+}
+
+export function pointerLockIsLegitimate(state, visible = true, doc = null) {
+  if (!visible || !state || !state.input || state.input.autoFire !== true) return false;
+  if (shouldNeutralizeFlightInput(state, modalChromeActive(doc))) return false;
+  if (doc) {
+    if (doc.hidden === true) return false;
+    if (typeof doc.hasFocus === 'function' && !doc.hasFocus()) return false;
+  }
+  return true;
+}
+
+// One page owner for the pointer-lock lease: release on blur, menu, hidden page and a
+// late-landing grant; never initiate a new lock while the simulation runs in its worker.
+export function createPointerLockWatchdog({
+  state = null, bus = null,
+  doc = typeof document !== 'undefined' ? document : null,
+  win = typeof window !== 'undefined' ? window : null,
+  workerLane = true,
+} = {}) {
+  const cleanups = [];
+  let destroyed = false;
+  let wasAutoFire = !!(state && state.input && state.input.autoFire === true);
+  const canvas = () => (doc && typeof doc.getElementById === 'function' ? doc.getElementById('gl-canvas') : null);
+  const lockHeld = () => {
+    const c = canvas();
+    return !!(doc && c && doc.pointerLockElement === c);
+  };
+  const release = () => {
+    if (!doc) return;
+    if (lockHeld() && typeof doc.exitPointerLock === 'function') {
+      try { doc.exitPointerLock(); } catch (_) { /* the render watchdog retries */ }
+    }
+  };
+  const request = () => {
+    if (destroyed || workerLane) return;
+    const c = canvas();
+    if (!c || doc.pointerLockElement === c || typeof c.requestPointerLock !== 'function') return;
+    try {
+      const pending = c.requestPointerLock();
+      if (pending && typeof pending.then === 'function') {
+        pending.then(() => {
+          if (!lockHeld()) return;
+          if (destroyed || !pointerLockIsLegitimate(state, true, doc)) release();
+        }, () => {});
+      }
+    } catch (_) { /* Unlocked relative mouse motion remains a supported path. */ }
+  };
+  const sync = (visible = true) => {
+    if (destroyed) return;
+    const legitimate = pointerLockIsLegitimate(state, visible, doc);
+    if (lockHeld() && !legitimate) release();
+    const autoFire = !!(state && state.input && state.input.autoFire === true);
+    // A new lock starts only when the mode turns on, and never in worker play. Focus return
+    // and the render loop alone cannot recapture the mouse.
+    if (autoFire && !wasAutoFire && legitimate) request();
+    wasAutoFire = autoFire;
+  };
+  const onPointerLockChange = () => {
+    if (destroyed || !lockHeld()) return;
+    if (!pointerLockIsLegitimate(state, true, doc)) release();
+  };
+  const onVisibility = () => {
+    if (doc && (doc.hidden === true || doc.visibilityState === 'hidden')) release();
+  };
+  const onPointerDown = (e) => {
+    if (destroyed || workerLane) return;
+    if (!state || !state.input || state.input.autoFire !== true || lockHeld()) return;
+    if (!pointerLockIsLegitimate(state, true, doc) || isUiCommandTarget(e && e.target)) return;
+    request();
+  };
+  const listen = (target, type, handler, options) => {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    target.addEventListener(type, handler, options);
+    cleanups.push(() => target.removeEventListener?.(type, handler, options));
+  };
+  const subscribe = (event, handler) => {
+    if (!bus || typeof bus.on !== 'function') return;
+    const off = bus.on(event, handler);
+    cleanups.push(() => { try { off?.(); } catch (_) {} });
+  };
+  listen(doc, 'pointerlockchange', onPointerLockChange);
+  listen(win, 'blur', release);
+  listen(win, 'pagehide', release);
+  listen(doc, 'visibilitychange', onVisibility);
+  listen(doc, 'mousedown', onPointerDown, { capture: true });
+  subscribe('sim:pause', release);
+  subscribe('mode:changed', ({ mode } = {}) => { if (mode !== 'flight') release(); });
+  subscribe('ui:screenTop', ({ id } = {}) => { if (id) release(); });
+  subscribe('dock:docked', release);
+  subscribe('save:restoring', release);
+  subscribe('save:loaded', release);
+  return {
+    sync,
+    request,
+    release,
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      release();
+      for (const off of cleanups.splice(0)) off();
     },
   };
 }
@@ -1159,10 +1272,18 @@ export const ui = {
     const hudRoot = document.getElementById('hud');
     const flightPointer = createFlightPointerTracker(window, document);
     const nativeCursor = installNativeFlightCursor(document);
+    const pointerLockWatchdog = createPointerLockWatchdog({
+      state: this.state,
+      bus: this.bus,
+      doc: typeof document !== 'undefined' ? document : null,
+      win: typeof window !== 'undefined' ? window : null,
+      workerLane: ctx.simLane === 'worker',
+    });
 
     this._destroyFlightCursor = () => {
       flightPointer.destroy();
       nativeCursor.destroy();
+      pointerLockWatchdog.destroy();
       document.body.classList.remove('sf-flight-cursor', 'sf-flight-pointer', 'sf-flight-pointer-world');
       this._syncFlightCursor = null;
       this._destroyFlightCursor = null;
@@ -1203,17 +1324,10 @@ export const ui = {
       const position = padPosition
         || flightReticlePosition(st, viewW, viewH, flightPointer.pointer);
       const flightStick = st && st.input && st.input.autoTargetVector;
-      // Tick-independent pointer-lock watchdog: the sim-side reconcile stops while a menu
-      // freezes ticks, so a lock held — or granted late — outside pure-flight+G-mode would
-      // otherwise strand the player with no OS cursor (hidden by the lock) and no world
-      // pointer (hidden with the HUD). This sync runs every render frame in every UI state, so the
-      // invariant cannot stick; the mode itself is untouched and re-acquires on the next
-      // canvas mousedown.
-      if (typeof document !== 'undefined' && document.pointerLockElement
-        && !pointerLockIsLegitimate(st, visible)
-        && typeof document.exitPointerLock === 'function') {
-        try { document.exitPointerLock(); } catch (_) { /* best effort: the next frame retries */ }
-      }
+      // Page-owned pointer-lock lease: the render loop enforces the invariant in every UI
+      // state, including while a menu freezes simulation ticks. Release is checked against
+      // page facts plus pure flight; the mode itself is untouched.
+      pointerLockWatchdog.sync(visible);
       // Only combat-stick mode hides the native pointer for a centered sight. Ordinary
       // flight always selects the native target image, even before the first mouse event
       // or after a transient focus/input reset. Windows/browser owns its actual position.

@@ -89,6 +89,13 @@ import {
 import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 import { isSelectableHostile } from '../combat/targetSelect.js';
 
+// Deterministic pure-flight gate shared with autoTargetAssist. Reads state and the lane's
+// modal latch only; page visibility and window focus are page facts and stay on the page
+// owner so they can never enter a deterministic simulation step.
+export function inPureFlightForLock(state) {
+  return !shouldNeutralizeFlightInput(state, modalInputActive());
+}
+
 // R17: S held above this forward speed (wu/s) is a brake; below it, S reverses.
 const S_BRAKE_MIN_FORWARD_SPEED = 25;
 

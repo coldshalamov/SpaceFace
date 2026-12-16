@@ -18,8 +18,6 @@ function host(beatKey, done = false) {
   owner._enterBeat = beat => owner.entered.push(beat.key);
   owner._sayTutorial = text => owner.spoken.push(text);
   owner._refreshBeatPanel = () => {};
-  owner._injectStyle = () => {};
-  owner._buildPanel = () => {};
   return { state, owner };
 }
 
@@ -94,35 +92,30 @@ test('Continue never claims a captured or remote Raider and keeps the surviving 
   assert.equal(state.entities.get(remote.id), remote);
 });
 
-test('Continue rebuilds the tracker panel on every resume branch and re-speaks the live rescue verb', () => {
+test('Continue resumes the claimed rail without building a page panel and re-speaks the live rescue verb', () => {
   const { state, owner } = host('claimed');
   const ob = state.onboarding;
   ob.claimed = { active: true, resolved: false, ids: { patrol: null, pickups: [] }, taken: false };
   owner._resumeMainTutorial = true;
-  let panelBuilds = 0;
-  let styles = 0;
-  owner._injectStyle = () => { styles += 1; };
-  owner._buildPanel = () => { panelBuilds += 1; };
   owner._spawnClaimedCast = () => {};
   assert.equal(owner._resumeSavedRail(), true);
-  assert.equal(panelBuilds, 1, 'the step strip / Range chip mounts on the claimed resume branch');
-  assert.equal(styles, 1);
+  assert.equal(owner._injectStyle, undefined, 'the worker rail injects no page styles');
+  assert.equal(owner._buildPanel, undefined, 'the worker rail builds no page panel or second card');
   assert.equal(ob.claimed.active, true);
   // No rescue verb is current, so the saved main beat's line re-speaks through the one voice.
   assert.equal(owner.spoken.at(-1), ob.beatAction);
 });
 
-test('Continue mounts the panel even when only a side rail resumes', () => {
+test('Continue resumes a side rail without mounting a page panel', () => {
   const { state, owner } = host('thrust');
   const ob = state.onboarding;
   ob.currentBeat = -1; // saved before the main rail ever spoke
   ob.rescue = { active: true, completed: false, current: 'shove', beats: { shove: { state: 'current' } } };
-  let panelBuilds = 0;
-  owner._buildPanel = () => { panelBuilds += 1; };
   owner._spawnRescueCast = () => {};
   assert.equal(owner._resumeSavedRail(), true);
-  assert.equal(panelBuilds, 1);
+  assert.equal(owner._buildPanel, undefined, 'no page panel is built on a side-rail resume');
   assert.equal(ob.active, true);
+  assert.equal(ob.rescue.beats.shove.state, 'current');
 });
 
 test('a raid beat with no live raider restages the lesson instead of waiting forever', () => {

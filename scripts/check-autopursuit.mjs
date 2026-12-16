@@ -9,10 +9,14 @@ const assistSource = readFileSync(new URL('src/systems/autoTargetAssist.js', ROO
 const checks = [];
 
 check('G remains the auto-target toggle', () => {
-  assertSource(/binding\(state,\s*'autoFire'\)/, assistSource,
-    'the shipped G handler must resolve the autoFire binding');
+  assertSource(/takeSampledPress\(this,\s*state,\s*'autoFire'\)/, inputSource,
+    'the input reducer samples the bound autoFire press');
+  assertSource(/autoTargetToggle/, inputSource,
+    'the input reducer publishes the sampled auto-target toggle');
+  assertSource(/autoTargetToggle/, assistSource,
+    'the worker assist reads the sampled toggle action');
   assertSource(/toggleAutoTarget/, assistSource,
-    'the shipped G handler must toggle auto-target mode');
+    'the worker assist toggles auto-target mode');
 });
 
 check('trackpad motion drives a bounded dynamic combat stick', () => {

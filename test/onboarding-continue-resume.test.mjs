@@ -1,6 +1,7 @@
 // Continue mid-lesson — a save written in the middle of ANY first-hour rail must
-// resume with its actors restaged, its panel mounted, its voice re-armed, and a
-// real completion path left standing. Actor ids are session-local: the saved
+// resume with its actors restaged, its state restored, its voice re-armed, and a
+// real completion path left standing. The worker rail owns no page panel/card; the
+// HUD tracker + voice are the one visible route. Actor ids are session-local: the saved
 // record deliberately carries empty id slots, so the restore (not the record)
 // owns re-staging the world. A restore that returns "resumed" with no live
 // lesson is the stranded-pilot bug this file pins.
@@ -246,7 +247,8 @@ test('Continue mid-raid restages the raid cast AND the still-open rescue cast, t
   const h = continueFrom(record);
   const ob = h.state.onboarding;
   assert.equal(ob.active, true, 'the rail re-arms on Continue');
-  assert.ok(h.sys._panel, 'the objective panel mounts on a sub-rail resume');
+  assert.equal(h.sys._panel, null, 'the worker rail builds no page panel or second card');
+  assert.ok(ob.beatAction, 'the resumed instruction state is restored');
   assert.notEqual(h.sys._storyMode, true, 'story mode must not shadow a live rail');
 
   // The SAVED raid record survives — _enterBeat would have rebuilt it and
@@ -308,7 +310,8 @@ test('Continue mid-swing rewinds latch state, restages the cast, re-speaks the v
     'the standing pieces for the pending verbs come back too');
   assert.ok(tutorialLines(h).some((line) => /^Rope the loose rock/.test(line)),
     'the interrupted swing explains how to latch the new rock');
-  assert.ok(h.sys._panel, 'the panel mounts on a rescue-verb resume');
+  assert.equal(h.sys._panel, null, 'the worker rail builds no page panel or second card');
+  assert.equal(ob.beatAction, tutorialLines(h).at(-1), 'first-use guidance resumes in the saved lesson');
 
   // The lesson is finishable on the restaged bodies.
   const rock = entityOf(h, rescue.ids.rock);
@@ -338,23 +341,27 @@ test('Continue mid-tether rewinds a saved reel flag — the restaged derelict is
   const ob = h.state.onboarding;
   assert.equal(ob.tetherReeled, false, 'a saved reel asks again on the fresh derelict');
   assert.ok(alive(h, h.sys._derelictId), 'the training derelict is restaged');
-  assert.ok(h.sys._panel, 'the panel mounts on a main-rail resume');
+  assert.equal(h.sys._panel, null, 'the worker rail builds no page panel or second card');
+  assert.equal(h.state.onboarding.active, true, 'the main rail resumes');
   assert.ok(alive(h, ob.rescue.ids.derelict), 'the authored rescue tableau is alongside');
 });
 
 test('an active power situation saved mid-setup re-queues instead of holding a phantom lesson', () => {
   // OPENING-1: the power ladder anchors to the dock beat's DONE, so an honest mid-setup save is
-  // post-dock — a pre-dock live setup is impossible under the new order.
+  // post-dock — a save at the ticket beat with the berth still live keeps the rail open while the
+  // setup is requeued.
   const record = saveMidRail((ob) => {
-    ob.currentBeat = BEATS.findIndex((b) => b.key === 'marker');
-    ob.beatDoneAt = {
-      thrust: 10, brake: 15, tether: 20, raid: 25, claimed: 30, seam: 35, dock: 40,
-    };
+    ob.currentBeat = BEATS.findIndex((b) => b.key === 'ticket');
+    ob.beatDoneAt = { rope: 20, raider: 25, dock: 40 };
     ob.powerSit = { next: 1, doneAt: {}, active: { power: 'pull', placedAtS: 90 }, nextAtS: 0 };
   });
   assert.equal(record.powerSit.active.power, 'pull');
 
-  const h = continueFrom(record);
+  const b = boot();
+  b.state.ui = { docked: true };
+  b.sys.deserialize(JSON.parse(JSON.stringify(record)));
+  b.bus.emit('save:loaded', {});
+  const h = b;
   const ob = h.state.onboarding;
   // Transient props never serialize: the restored situation owns no entities.
   assert.equal(h.sys._powerSitIds, null, 'the restore owns no phantom props');

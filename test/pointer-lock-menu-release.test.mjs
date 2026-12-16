@@ -1,13 +1,10 @@
 // Pointer-lock menu trap — the OS cursor must never strand while a menu is open.
 //
-// The canvas lock belongs to combat-stick mode (autoFire) in pure flight. Opening any
-// screen freezes sim ticks (shouldSkipFullTickSystems), which kills autoTargetAssist.update's
-// per-tick reconcile, and pause flips mode directly without a mode:changed event, so the
-// reset path never runs either. A lock held (or landing late) across that boundary used to
-// stay held: the browser hides the OS cursor while locked and the software reticle is off
-// under any menu, so the player sits in front of a menu with NO cursor at all — the mouse
-// looks dead. This drives the REAL screenManager + REAL autoTargetAssist together so the
-// release is proven across the boundary, not inside one module.
+// The canvas lock belongs to the PAGE pointer-lock owner (createPointerLockWatchdog), not the
+// worker simulation. Opening any screen freezes sim ticks, and pause flips mode directly without
+// a mode:changed event; the page watchdog releases at the menu boundary itself, before any tick.
+// This drives the REAL screenManager + REAL page watchdog together so the release is proven
+// across the boundary, not inside one module.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -16,7 +13,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { shouldSkipFullTickSystems } from '../src/core/presentationFreeze.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
-import { autoTargetAssist, inPureFlightForLock, pointerLockIsLegitimate } from '../src/systems/autoTargetAssist.js';
+import { inPureFlightForLock } from '../src/systems/input.js';
+import { createPointerLockWatchdog, pointerLockIsLegitimate } from '../src/ui/uiRoot.js';
 
 class FakeClassList {
   constructor() { this.values = new Set(); }
@@ -62,14 +60,20 @@ class FakeElement {
 
 class EventTarget {
   constructor() { this.listeners = new Map(); }
-  addEventListener(type, cb) {
+  addEventListener(type, cb, opts) {
+    const capture = !!(opts && typeof opts === 'object' ? opts.capture : opts);
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-    this.listeners.get(type).add(cb);
+    this.listeners.get(type).add({ cb, capture });
   }
-  removeEventListener(type, cb) { this.listeners.get(type)?.delete(cb); }
+  removeEventListener(type, cb, opts) {
+    const capture = !!(opts && typeof opts === 'object' ? opts.capture : opts);
+    for (const entry of [...(this.listeners.get(type) || [])]) {
+      if (entry.cb === cb && entry.capture === capture) this.listeners.get(type).delete(entry);
+    }
+  }
   dispatch(type, props = {}) {
     const e = { type, preventDefault() {}, stopImmediatePropagation() {}, ...props };
-    for (const cb of [...(this.listeners.get(type) || [])]) cb(e);
+    for (const entry of [...(this.listeners.get(type) || [])]) entry.cb(e);
   }
 }
 
@@ -93,6 +97,10 @@ function installFixtureDom() {
   doc.activeElement = body;
   doc.pointerLockElement = null;
   doc.exitCalls = 0;
+  doc.hidden = false;
+  doc.visibilityState = 'visible';
+  const focused = { value: true };
+  doc.hasFocus = () => focused.value;
   doc.getElementById = (id) => elements.get(id) || null;
   doc.createElement = (tagName) => new FakeElement(tagName);
   doc.exitPointerLock = () => {
@@ -107,7 +115,7 @@ function installFixtureDom() {
   stash('requestAnimationFrame', (callback) => { callback(0); return 1; });
   stash('cancelAnimationFrame', () => {});
   return {
-    win, doc, canvas, body,
+    win, doc, canvas, body, focused,
     restore() {
       for (const [key, desc] of originals) {
         if (desc) Object.defineProperty(globalThis, key, desc);
@@ -117,10 +125,11 @@ function installFixtureDom() {
   };
 }
 
-function boot({ grant = 'sync' } = {}) {
+function boot({ grant = 'sync', workerLane = false } = {}) {
   const d = installFixtureDom();
   const state = createGameState(11);
   state.mode = 'flight';
+  state.ui.screenStack = [];
   state.settings.gameplay.controlScheme = 'pilot';
   state.settings.controls.bindings = { autoFire: ['KeyG'] };
   const bus = createBus();
@@ -128,40 +137,45 @@ function boot({ grant = 'sync' } = {}) {
   const manager = createScreenManager({ state, bus, timeEffects: effects });
   // Mirror the real pause screen's mode flip (src/ui/screens/pause.js onShow).
   manager.register({ id: 'pause', onShow: (ctx) => { if (ctx.state.mode === 'flight') ctx.state.mode = 'paused'; } });
-  const assist = Object.create(autoTargetAssist);
-  assist.init({ state, bus });
+  const watchdog = createPointerLockWatchdog({ state, bus, doc: d.doc, win: d.win, workerLane });
   let releaseGrant = null;
+  let requests = 0;
   if (grant === 'sync') {
     d.canvas.requestPointerLock = () => {
+      requests += 1;
       d.doc.pointerLockElement = d.canvas;
       d.doc.dispatch('pointerlockchange');
       return Promise.resolve();
     };
   } else if (grant === 'pending') {
-    d.canvas.requestPointerLock = () => new Promise((resolve) => {
-      releaseGrant = () => {
-        d.doc.pointerLockElement = d.canvas;
-        d.doc.dispatch('pointerlockchange');
-        resolve();
-      };
-    });
+    d.canvas.requestPointerLock = () => {
+      requests += 1;
+      return new Promise((resolve) => {
+        releaseGrant = () => {
+          d.doc.pointerLockElement = d.canvas;
+          d.doc.dispatch('pointerlockchange');
+          resolve();
+        };
+      });
+    };
   }
-  const pressG = () => {
-    d.win.dispatch('keydown', { code: 'KeyG' });
-    d.win.dispatch('keyup', { code: 'KeyG' });
+  const arm = () => {
+    state.input.autoFire = true;
+    watchdog.sync(true);
   };
   return {
-    d, state, bus, manager, assist,
-    pressG,
+    d, state, bus, manager, watchdog,
+    arm,
+    get requests() { return requests; },
     grantPending: () => { if (!releaseGrant) throw new Error('no pending lock request'); releaseGrant(); },
-    destroy() { try { assist.destroy(); } finally { d.restore(); } },
+    destroy() { try { watchdog.destroy(); } finally { d.restore(); } },
   };
 }
 
 test('a lock held when a menu opens is released even though sim ticks freeze', () => {
   const f = boot();
   try {
-    f.pressG();
+    f.arm();
     assert.equal(f.state.input.autoFire, true, 'G enables combat-stick mode');
     assert.equal(f.d.doc.pointerLockElement, f.d.canvas, 'the mode holds the canvas lock');
     f.manager.pushScreen('pause');
@@ -175,7 +189,7 @@ test('a lock held when a menu opens is released even though sim ticks freeze', (
 test('a lock granted late while a menu is open is released on arrival, not kept', () => {
   const f = boot({ grant: 'pending' });
   try {
-    f.pressG();
+    f.arm();
     assert.equal(f.state.input.autoFire, true);
     assert.equal(f.d.doc.pointerLockElement, null, 'grant still pending');
     f.manager.pushScreen('pause');
@@ -189,7 +203,7 @@ test('a lock granted late while a menu is open is released on arrival, not kept'
 test('losing window focus releases a held lock so Alt-Tab cannot strand the cursor', () => {
   const f = boot();
   try {
-    f.pressG();
+    f.arm();
     assert.equal(f.d.doc.pointerLockElement, f.d.canvas);
     f.d.win.dispatch('blur');
     assert.equal(f.d.doc.pointerLockElement, null, 'blur releases the lock');
@@ -201,18 +215,48 @@ test('the lock is legitimate only for G-mode in pure flight', () => {
   try {
     // Pure flight, mode off: a stray lock is never legitimate.
     assert.equal(inPureFlightForLock(f.state), true);
-    assert.equal(pointerLockIsLegitimate(f.state, true), false);
+    assert.equal(pointerLockIsLegitimate(f.state, true, f.d.doc), false);
     // Pure flight, mode on: the one legitimate hold.
     f.state.input.autoFire = true;
-    assert.equal(pointerLockIsLegitimate(f.state, true), true);
+    assert.equal(pointerLockIsLegitimate(f.state, true, f.d.doc), true);
     // Mode on but a menu is up: the reticle is gone, so the lock must go too.
     f.d.body.classList.add('ui-modal-open');
-    assert.equal(inPureFlightForLock(f.state), false);
-    assert.equal(pointerLockIsLegitimate(f.state, inPureFlightForLock(f.state)), false);
+    assert.equal(pointerLockIsLegitimate(f.state, true, f.d.doc), false);
+    assert.equal(pointerLockIsLegitimate(f.state, inPureFlightForLock(f.state), f.d.doc), false);
     // Mode on but paused: same — no reticle, no lock.
     f.d.body.classList.remove('ui-modal-open');
     f.state.mode = 'paused';
     assert.equal(inPureFlightForLock(f.state), false);
-    assert.equal(pointerLockIsLegitimate(f.state, inPureFlightForLock(f.state)), false);
+    assert.equal(pointerLockIsLegitimate(f.state, inPureFlightForLock(f.state), f.d.doc), false);
+    // Page-only facts revoke it without changing the deterministic state decision.
+    f.state.mode = 'flight';
+    f.d.doc.hidden = true;
+    assert.equal(pointerLockIsLegitimate(f.state, true, f.d.doc), false);
+    f.d.doc.hidden = false;
+    f.d.focused.value = false;
+    assert.equal(pointerLockIsLegitimate(f.state, true, f.d.doc), false);
+  } finally { f.destroy(); }
+});
+
+test('worker play keeps the pointer free across menu and resume and never initiates a new lock', () => {
+  const f = boot({ grant: 'pending', workerLane: true });
+  try {
+    f.arm();
+    assert.equal(f.requests, 0, 'turning combat-stick mode on does not request a lock in worker play');
+    assert.equal(f.d.doc.pointerLockElement, null);
+    f.manager.pushScreen('pause');
+    f.manager.popScreen();
+    f.d.win.dispatch('focus');
+    f.d.win.dispatch('mousedown');
+    f.d.doc.dispatch('mousedown', { target: f.d.canvas });
+    f.watchdog.sync(true);
+    assert.equal(f.requests, 0, 'resume, focus and a canvas click never initiate a forced lock');
+    assert.equal(f.d.doc.pointerLockElement, null);
+    assert.equal(f.state.input.autoFire, true, 'the mode survives the menu round trip');
+    // A lock that existed from elsewhere is still freed when the menu opens.
+    f.d.doc.pointerLockElement = f.d.canvas;
+    f.d.doc.dispatch('pointerlockchange');
+    f.manager.pushScreen('pause');
+    assert.equal(f.d.doc.pointerLockElement, null, 'a pre-existing lock is released at the menu boundary');
   } finally { f.destroy(); }
 });

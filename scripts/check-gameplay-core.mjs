@@ -831,11 +831,11 @@ function checkAutoTargetAssistReinitNoListenerLeak() {
     const bus = createBus();
     const sys = Object.create(autoTargetAssist);
     autoTargetAssist.init.call(sys, { state, bus, helpers: {} });
-    assert.equal(listeners.length, 2, 'first init must register keydown+keyup listeners');
+    assert.equal(listeners.length, 0, 'worker assist attaches no DOM key listeners');
     autoTargetAssist.init.call(sys, { state, bus, helpers: {} });
-    assert.equal(listeners.length, 2, 're-init must destroy old listeners before attaching new ones');
+    assert.equal(listeners.length, 0, 're-init attaches no DOM listeners either');
     autoTargetAssist.destroy.call(sys);
-    assert.equal(listeners.length, 0, 'destroy must remove capture-phase listeners');
+    assert.equal(listeners.length, 0, 'destroy leaves no DOM listeners');
     console.log('[PASS] autoTargetAssist-reinit listener count stable after destroy');
   } finally {
     globalThis.addEventListener = origAdd;

@@ -8,6 +8,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { tab } from '../test/helpers/tabSelect.mjs';
 import { autoTargetAssist } from '../src/systems/autoTargetAssist.js';
+import { applyFlightKeyEvent } from '../src/systems/input.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const DT = 1 / 60;
@@ -29,11 +30,22 @@ try {
   tab(state); // the one selection: Tab locks the hostile
   assert.equal(state.player.targetId, target.id, 'Tab must lock the hostile');
   const assist = registry.getSystem('autoTargetAssist');
+  const inputSys = registry.getSystem('input');
   assert(assist, 'registry must expose the shipped G auto-target system');
+  assert(inputSys, 'registry must expose the input reducer that samples G');
 
-  assist._onKeyDown(keyEvent('KeyG'));
-  assist._onKeyUp(keyEvent('KeyG'));
-  assert.equal(state.input.autoFire, true, 'G must enable auto-target');
+  const step = () => {
+    inputSys.update(DT, state);
+    assist.update(DT, state);
+  };
+  const pressG = () => {
+    applyFlightKeyEvent(inputSys, { code: 'KeyG', pressed: true });
+    step();
+    applyFlightKeyEvent(inputSys, { code: 'KeyG', pressed: false });
+    step();
+  };
+  pressG();
+  assert.equal(state.input.autoFire, true, 'G must enable auto-target through the input reducer');
 
   assist.update(DT, state);
   // The pointer (aimWorld) is raw; the lead is published on state.player.aimLead.
@@ -43,20 +55,18 @@ try {
   // Draw-to-fly was removed by the owner 12-07: the stick only leads aim, it flies no drawn path.
   console.log('[PASS] registry G toggle -> lead aim');
 
-  assist._onKeyDown(keyEvent('KeyG'));
-  assist._onKeyUp(keyEvent('KeyG'));
+  pressG();
   assert.equal(state.input.autoFire, false, 'a second G press must disable auto-target');
 
-  assert(assist._onKeyDown && assist._onKeyUp, 'registry init must attach G handlers');
+  assert(!assist._onKeyDown && !assist._onKeyUp, 'the worker assist attaches no G DOM handlers');
   const keydownBeforeDestroy = listeners.get('keydown')?.size || 0;
   registry.dispose();
-  assert.equal(assist._onKeyDown, null, 'runtime.dispose must clear the G keydown handler');
-  assert((listeners.get('keydown')?.size || 0) < keydownBeforeDestroy,
-    'runtime.dispose must remove the capture-phase listener');
+  assert((listeners.get('keydown')?.size || 0) <= keydownBeforeDestroy,
+    'runtime.dispose leaves no G listener behind');
   autoTargetAssist.init.call(assist, ctx);
   const keydownAfterReinit = listeners.get('keydown')?.size || 0;
   autoTargetAssist.destroy.call(assist);
-  assert((listeners.get('keydown')?.size || 0) < keydownAfterReinit,
+  assert((listeners.get('keydown')?.size || 0) <= keydownAfterReinit,
     're-init/destroy must not stack G listeners');
   console.log('[PASS] registry teardown + re-init listener lifecycle');
 } finally {

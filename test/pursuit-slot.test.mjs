@@ -216,7 +216,10 @@ test('the shipped route uses the dynamic combat stick while removing pursuit imp
   assert.match(flightSource, /stepPursuitSlotAssist/);
   assert.match(flightSource, /gameplay\.pursuitSlotAssist/, 'the assist must be gated behind its setting');
   assert.doesNotMatch(flightSource, /pursuitFollowPoint|AUTOPURSUIT_FOLLOW_DIST/);
-  assert.match(assistSource, /requestPointerLock|exitPointerLock|pointerlockchange/);
+  assert.match(uiRootSource, /requestPointerLock|exitPointerLock|pointerlockchange/,
+    'the page pointer-lock watchdog owns the canvas lock');
+  assert.doesNotMatch(assistSource, /requestPointerLock|exitPointerLock|pointerlockchange/,
+    'the worker auto-target assist owns no pointer-lock API');
   assert.match(modeSource, /inp\.aimAngle\s*=|inp\.aimWorld\.[xz]\s*=|followAutoTargetPath/);
   assert.doesNotMatch(weaponsSource, /if \(state\.input\.autoFire\)|_autoFireTarget|_selectedAutoFireTarget/,
     'weapon aim is owned by auto-target mode; weapons must not choose another target');

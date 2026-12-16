@@ -1,8 +1,8 @@
 // Onboarding / objective system. Gives a brand-new pilot a premise and a staged "learn the ropes"
 // chain so the game makes sense instead of dropping them into space with no explanation. Entirely
 // optional and non-blocking: it never freezes the sim, never steals movement, and respects
-// state.settings.gameplay.tutorialHints. Self-contained — it builds its own DOM (an objective
-// tracker panel + a dismissible intro card) and drives progress off real gameplay events.
+// state.settings.gameplay.tutorialHints. Runs in the simulation lane and owns the rail state,
+// lesson progress, event queue and save record; the page-side HUD tracker and voice present it.
 //
 // CONTEXTUAL FIRST-TIME HINTS (Phase 2): on top of the staged tutorial, the system fires one-shot
 // toast hints the first time the player encounters a new mechanic (combat, shield break, stations,
@@ -30,7 +30,6 @@ import { firstUseLine, resolveFirstUseEntityId, RANGE_POINTER_LINE, shelfVerbLin
 import { BINDINGS, getPromptDevice } from '../ui/bindings.js';
 import { attentionAdmits } from '../ui/attentionGlass.js';
 import { bindFirstHourFelt } from '../ui/firstHourFelt.js';
-import { deboxCss, INK_SHADOW } from '../ui/hudBrackets.js';
 import { continueRecap } from '../ui/sim/missionRecap.js';
 import { makeEnemySpawnSpec } from './combat.js';
 import { claimJumperSpec } from '../onboarding/claimJumper.js';
@@ -217,8 +216,6 @@ const FIT_FEEL_DEFS = new Map();
 for (const def of [...MODULES, ...WEAPONS]) {
   if (def && def.id && fitFeelRowFor(def)) FIT_FEEL_DEFS.set(def.id, def);
 }
-const PANEL_ID = 'sf-onboarding';
-const STYLE_ID = 'sf-onboarding-style';
 const TAU = Math.PI * 2;
 
 // ── Save/load helpers (FB-114) ────────────────────────────────────────────────
@@ -582,7 +579,6 @@ export const onboarding = {
     this._progressEl = null;
     this._flavorEl = null;
     this._kickerLabelEl = null;
-    this._modalAriaHidden = null;
     this._accum = 0;
     this._autoFireWasOn = null;
     this._combatStickHintOwed = false;
@@ -1595,8 +1591,6 @@ export const onboarding = {
       this._beginStoryMode();
       return;
     }
-    this._injectStyle();
-    this._buildPanel();
     // The rescue opening stages on the default route only: harness boots that name a scenario
     // slice (47a sim, lab scenarios) keep their own cast and their golden snapshots.
     if (!payload || payload.scenario == null) {
@@ -1924,10 +1918,6 @@ export const onboarding = {
       resumed = true;
     }
     if (!resumed) return false;
-    // The tracker chrome (step strip, Range chip) is part of the restored tutorial
-    // floor on EVERY resume branch, not only the main-rail one.
-    this._injectStyle();
-    this._buildPanel();
     const rescueCurrent = rescue && rescue.current && rescue.beats[rescue.current]
       && rescue.beats[rescue.current].state === 'current' ? rescue.current : null;
     const ticket = trackedOpeningTicket(st);
@@ -1990,7 +1980,6 @@ export const onboarding = {
     this._rangePromptEl = null;
     this._flavorEl = null;
     this._kickerLabelEl = null;
-    this._modalAriaHidden = null;
     this._clearObjectiveWaypoint();
     this._storyMode = false;
     this._storySig = '';
@@ -2071,15 +2060,9 @@ export const onboarding = {
     if (!ob || !ob.active || ob.finished) return;
     let nextIndex = ob.currentBeat + 1;
     if (nextIndex >= BEATS.length) return;
-    // First-run opening line owns the screen until its fade has completed.
-    if (nextIndex === 0 && this._firstRunSplashPending) {
-      const splashLive = typeof document !== 'undefined'
-        && document.querySelector('.sf-firstrun-splash');
-      if (splashLive) return;
-      // Splash node was torn down without a done event (boot/UI replacement). Do not
-      // leave B0 gated forever.
-      this._firstRunSplashPending = false;
-    }
+    // First-run opening line owns the screen until its fade has completed. The page emits
+    // ui:firstRunSplash:active/done on the bus; the worker never reads the page's DOM.
+    if (nextIndex === 0 && this._firstRunSplashPending) return;
     if (nextIndex === 0) {
       // Cold-open: frame the 47-A contract as the rail claims its first beat (replaces the old
       // intro modal's headline intent, spec2/03 B0 "no modal"). The caption id rides tutorial:say
@@ -2545,33 +2528,10 @@ export const onboarding = {
     if (this._storyMode) this._retireTutorialPanel();
   },
 
-  // Keep the objective panel's assistive-tree state in sync with the modal UI. When a modal or
-  // dock screen hides the panel via CSS, we also mark it aria-hidden so screen readers do not
-  // traverse the hidden content; removing the class restores it accurately.
-  _syncModalAccessibility() {
-    if (!this._panel || typeof document === 'undefined') return;
-    // Both pausing modals and live overlays hide the onboarding panel (CSS), so both count here.
-    const modalOpen = !!(document.body && (document.body.classList.contains('ui-modal-open')
-      || document.body.classList.contains('ui-live-screen')));
-    if (modalOpen) {
-      if (this._panel.getAttribute('aria-hidden') !== 'true') {
-        this._panel.setAttribute('aria-hidden', 'true');
-        this._modalAriaHidden = true;
-      }
-    } else {
-      if (this._panel.hasAttribute('aria-hidden')) {
-        this._panel.removeAttribute('aria-hidden');
-        this._modalAriaHidden = false;
-      }
-    }
-  },
-
-  // per-frame: proximity check for the starter claim + panel fade-out + contextual hints + control bar.
+  // per-frame: proximity check for the starter claim + contextual hints + control bar.
   update(dt, state) {
     if (isRacingCorridorSession(state)) return;
     this._teachFirstHostile(state, dt);
-    // Modal UI hides the objective via CSS; mirror that in assistive state without focus side-effects.
-    try { this._syncModalAccessibility(); } catch (_) { /* non-critical a11y mirror */ }
     try { this._speakCombatStickHint(state); } catch (_) { /* never let onboarding break the loop */ }
 
     // ── First-hour pacing (only while active) ────────────────────────────────────────────
@@ -4882,88 +4842,10 @@ export const onboarding = {
     };
   },
 
-  // ---- DOM ------------------------------------------------------------------------------------
-  // All DOM surfaces are browser sugar around the sim-side beat FSM; headless hosts (probes,
-  // playthrough pilots) run the same state machine with the panel absent.
-  _injectStyle() {
-    if (typeof document === 'undefined') return;
-    if (document.getElementById(STYLE_ID)) return;
-    const s = document.createElement('style');
-    s.id = STYLE_ID;
-    s.textContent = `
-    #${PANEL_ID} { position:relative; width:100%; z-index:60; pointer-events:none;
-      font-family:var(--hud-body, "IBM Plex Sans", "Segoe UI", system-ui, sans-serif); }
-    #ui-root > #${PANEL_ID} { position:absolute; left:20px; top:150px; width:340px; }
-    /* J07 de-box (NEXT_JOBS J07 "ink on vacuum"): the onboarding status card was the topmost
-       plate in the left stack. Brackets + a per-glyph scrim read the same and spend far less ink. */
-    #${PANEL_ID} .sf-ob-card { padding:8px 10px 9px;
-      ${deboxCss()} text-shadow:${INK_SHADOW}; }
-    #${PANEL_ID} .sf-ob-kicker { font:700 9px var(--hud-display,"Saira SemiCondensed",sans-serif); letter-spacing:.12em;
-      text-transform:uppercase; color:var(--hud-cyan,#83ced8); margin-bottom:4px; display:flex; justify-content:space-between;
-      text-shadow:none; }
-    #${PANEL_ID} .sf-ob-title { font-size:13px; color:var(--hud-paper,#e7edf5); font-weight:500; margin-bottom:4px; text-shadow:none; }
-    #${PANEL_ID} .sf-ob-hint { font-size:12px; line-height:1.45; color:var(--text-secondary,#84a0c8); text-shadow:var(--text-shadow-hard); }
-    #${PANEL_ID} .sf-ob-flavor { font-size:11.5px; line-height:1.45; color:var(--ink-mute,#6b7d99);
-      font-style:italic; margin-top:7px; border-top:1px dashed rgba(132,160,200,.18); padding-top:6px; text-shadow:var(--text-shadow-hard); }
-    #${PANEL_ID} .sf-ob-progress { margin-top:7px; font-family:var(--mono,monospace); font-size:11px; color:var(--accent-2,#7af7d0); }
-    #${PANEL_ID} .sf-ob-steps { display:flex; gap:3px; margin-top:7px; }
-    #${PANEL_ID} .sf-ob-dot { flex:1; height:2px; border-radius:0; background:rgba(132,160,200,.2); }
-    #${PANEL_ID} .sf-ob-dot.done { background:#789da6; box-shadow:none; }
-    #${PANEL_ID} .sf-ob-dot.curr { background:var(--hud-cyan,#83ced8); box-shadow:0 0 4px rgba(131,206,216,.35); }
-    @media (max-width:760px), (max-height:620px) {
-      .sf-leftcontext > #${PANEL_ID} { left:auto !important; top:auto !important; width:100% !important; }
-    }
-    `;
-    document.head.appendChild(s);
-  },
-
-  _buildPanel() {
-    if (typeof document === 'undefined') return;
-    if (this._panel) this._panel.remove();
-    const root = document.querySelector('.sf-leftcontext') || document.getElementById('ui-root') || document.body;
-    const el = document.createElement('div');
-    el.id = PANEL_ID;
-    el.setAttribute('role', 'region');
-    el.setAttribute('aria-label', 'Objective tracker');
-
-    const card = document.createElement('div');
-    card.className = 'sf-ob-card';
-
-    const kicker = document.createElement('div');
-    kicker.className = 'sf-ob-kicker';
-    const kickerLabel = document.createElement('span');
-    kickerLabel.textContent = 'Objective';
-    const count = document.createElement('span');
-    count.className = 'sf-ob-count';
-    kicker.appendChild(kickerLabel);
-    kicker.appendChild(count);
-
-    const body = document.createElement('div');
-    body.className = 'sf-ob-body';
-    const title = document.createElement('div');
-    title.className = 'sf-ob-title';
-    body.appendChild(title);
-
-    const steps = document.createElement('div');
-    steps.className = 'sf-ob-steps';
-    steps.setAttribute('aria-hidden', 'true');
-
-    card.appendChild(kicker);
-    card.appendChild(body);
-    card.appendChild(steps);
-    el.appendChild(card);
-    if (root.classList && root.classList.contains('sf-leftcontext')) root.prepend(el);
-    else root.appendChild(el);
-
-    this._panel = el;
-    this._kickerLabelEl = kickerLabel;
-    this._countEl = count;
-    this._bodyEl = body;
-    this._titleEl = title;
-    this._stepsEl = steps;
-    this._syncModalAccessibility();
-  },
-
+  // ---- Tracker view projection ----------------------------------------------------------------
+  // The worker rails own no page DOM. The HUD mission tracker paints the actionable objective from
+  // nav.waypoint and the voice arbiter speaks the lines; these helpers remain pure view projections
+  // (and keep the injected-panel contract used by the planning checks) without touching the page.
   _beatPanelYields() {
     const beat = BEATS[this.state.onboarding?.currentBeat];
     const waypoint = this.state.nav?.waypoint;
@@ -5019,13 +4901,17 @@ export const onboarding = {
     }
 
     if (this._stepsEl) {
+      this._stepsEl.className = 'sf-ob-steps';
       this._stepsEl.innerHTML = '';
-      TRACKER_BEAT_KEYS.forEach((key, i) => {
-        const d = document.createElement('div');
-        const isDone = ob.beatDoneAt?.[key] != null;
-        d.className = 'sf-ob-dot' + (isDone ? ' done' : (i === step.index ? ' curr' : ''));
-        this._stepsEl.appendChild(d);
-      });
+      const stepsDoc = this._stepsEl.ownerDocument;
+      if (stepsDoc && typeof stepsDoc.createElement === 'function') {
+        TRACKER_BEAT_KEYS.forEach((key, i) => {
+          const d = stepsDoc.createElement('div');
+          const isDone = ob.beatDoneAt?.[key] != null;
+          d.className = 'sf-ob-dot' + (isDone ? ' done' : (i === step.index ? ' curr' : ''));
+          this._stepsEl.appendChild(d);
+        });
+      }
     }
 
     // Range pointer affordance (PQ-163.01 — "The Range is the door").
@@ -5034,9 +4920,13 @@ export const onboarding = {
     // so it carries no data-action for a dead affordance to advertise.
     if (ob.rangePromptActive) {
       if (!this._rangePromptEl && this._bodyEl) {
-        this._rangePromptEl = document.createElement('div');
-        this._rangePromptEl.className = 'sf-ob-range-prompt';
-        this._bodyEl.appendChild(this._rangePromptEl);
+        const bodyDoc = this._bodyEl.ownerDocument;
+        this._rangePromptEl = bodyDoc && typeof bodyDoc.createElement === 'function'
+          ? bodyDoc.createElement('div') : null;
+        if (this._rangePromptEl) {
+          this._rangePromptEl.className = 'sf-ob-range-prompt';
+          this._bodyEl.appendChild(this._rangePromptEl);
+        }
       }
       const promptText = ob.rangePrompt || RANGE_POINTER_LINE;
       if (this._rangePromptEl && this._rangePromptEl.textContent !== promptText) {
