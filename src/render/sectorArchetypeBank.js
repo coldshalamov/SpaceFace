@@ -19,7 +19,7 @@
 import { levelStackFor, needSetFor } from './contentManifest.js';
 import { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
-import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residencyManager.js';
+import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residency/planTable.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
 import {
   canonicalWholeHulkDefId,
@@ -846,7 +846,7 @@ export function createSectorArchetypeBank(options = {}) {
   function isSectorLoaded(sectorId) {
     const id = entryIdBySector.get(String(sectorId || ''));
     const entry = id ? sectorLoads.get(id) : null;
-    return !!entry && entry.run === null && !!entry.plan && planTable.gate(entry.plan).complete;
+    return !!entry && entry.run === null && !!entry.plan && planTable.gate(entry.plan).settled;
   }
 
   /** The Plan of a sector's load, or null: the one thing that answers finished, how far, and who owns it. */

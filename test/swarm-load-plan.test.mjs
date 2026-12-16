@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { createSectorArchetypeBank, stackCastItems } from '../src/render/sectorArchetypeBank.js';
-import { DEADLINE_CLASS, RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residencyManager.js';
+import { DEADLINE_CLASS, RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residency/planTable.js';
 import { levelStackFor } from '../src/render/contentManifest.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 
@@ -37,6 +37,7 @@ test('the run Plan holds every file of the swarm stack, lowercase, and the veil 
   assert.equal(planTable.gate(plan).open, false, 'the gate is closed while any key is only requested');
   await handle.ready;
   assert.equal(planTable.gate(plan).open, true);
+  assert.equal(planTable.gate(plan).complete, true);
   assert.equal(bank.loadProgress(FOUNDRY_ARENA_ID), 1);
   assert.equal(new Set(requested).size, expected.size, 'each file decoded once');
 });
@@ -123,7 +124,7 @@ test('a menu forecast that already finished cannot omit the chosen hull on retry
   assert.equal(bank.planOf(arenaId).keys.includes('wholeships/kestrel.glb'), false);
 });
 
-test('progress only moves forward as keys decode, and a failed key opens the gate without a hang', () => {
+test('progress only moves forward as keys decode, a failed key settles without success, and a retry can complete it', () => {
   const planTable = createResidencyPlanTable({ fileBytesEstimate: 1024 * 1024 });
   const plan = planTable.createPlan({ id: 'swarm-test', keys: ['a.glb', 'b.glb', 'c.glb'], deadlineClass: DEADLINE_CLASS.BLOCKING });
   let last = planTable.progress(plan);
@@ -135,9 +136,15 @@ test('progress only moves forward as keys decode, and a failed key opens the gat
     assert.ok(now >= last, 'progress is monotonic');
     last = now;
   }
-  assert.equal(planTable.gate(plan).open, true);
+  assert.equal(planTable.gate(plan).open, true, 'a terminal failed key opens the required gate, never a hang');
+  assert.equal(planTable.gate(plan).settled, true);
   assert.equal(planTable.gate(plan).failed, 1);
+  assert.equal(planTable.gate(plan).complete, false, 'only the completed required set reports success');
   assert.equal(last, 1);
+  planTable.notePlanKey('b.glb', RESOURCE_STATE.REQUESTED);
+  assert.equal(planTable.gate(plan).open, false, 'a retry closes the required gate again');
+  planTable.notePlanKey('b.glb', RESOURCE_STATE.DECODED);
+  assert.deepEqual(planTable.gate(plan), { open: true, complete: true, settled: true, pending: 0, failed: 0 });
 });
 
 test('the survival opening awaits the run plan before the arena cook', () => {

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import {
   DEADLINE_CLASS,
   createFrameWallet,
-} from '../src/render/residencyManager.js';
+} from '../src/render/residency/planTable.js';
 import { shouldContinueAdmissionSlice } from '../src/render/admissionSliceBudget.js';
 import { PACED_FRAME_BUDGET_MS, FORCED_FRAME_BUDGET_MS, notePacedFrameSpend } from '../src/core/pacedSlice.js';
 
@@ -55,7 +55,7 @@ test('the admission slice always reads the shared paced ledger (no per-caller op
 // ---------------------------------------------------------------------------------------------
 // The table of resource states and Plans.
 // ---------------------------------------------------------------------------------------------
-import { RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residencyManager.js';
+import { RESOURCE_STATE, createResidencyPlanTable } from '../src/render/residency/planTable.js';
 import { createSectorArchetypeBank } from '../src/render/sectorArchetypeBank.js';
 
 const MB = 1024 * 1024;
@@ -87,13 +87,15 @@ test('a BLOCKING gate opens when every key is decoded or failed, and never block
   const runway = table.createPlan({ id: 'prefetch', keys: ['a', 'b', 'c'], deadlineClass: DEADLINE_CLASS.RUNWAY });
   table.notePlanKey('a', RESOURCE_STATE.DECODED);
   table.notePlanKey('b', RESOURCE_STATE.REQUESTED);
-  assert.deepEqual(table.gate(blocking), { open: false, complete: false, pending: 2, failed: 0 });
+  assert.deepEqual(table.gate(blocking), { open: false, complete: false, settled: false, pending: 2, failed: 0 });
   assert.equal(table.gate(runway).open, true, 'a gate only ever blocks a BLOCKING plan');
   assert.equal(table.gate(runway).complete, false, 'but the runway plan still knows it is unfinished');
   table.notePlanKey('b', RESOURCE_STATE.DECODED);
   table.notePlanKey('c', RESOURCE_STATE.FAILED);
-  assert.deepEqual(table.gate(blocking), { open: true, complete: true, pending: 0, failed: 1 },
-    'a file that cannot load keeps the procedural body and never holds the veil');
+  assert.equal(table.gate(blocking).open, true, 'a file that cannot load keeps the procedural body and never holds the veil');
+  assert.equal(table.gate(blocking).settled, true, 'the failed key is terminal: nothing is still in flight');
+  assert.equal(table.gate(blocking).failed, 1);
+  assert.equal(table.gate(blocking).complete, false, 'a required failure is settled but not successful completion');
 });
 
 test('a gate never waits for a state nothing writes: DECODED is enough with the default until', () => {
@@ -128,8 +130,25 @@ test('progress is finished cost over planned cost, weighted by bytes, and never 
   assert.equal(readings[3], 1);
 });
 
+test('a failed key settles optional progress but only a clean retry reports required success', () => {
+  const table = createResidencyPlanTable({ fileBytesEstimate: MB });
+  const optional = table.createPlan({ id: 'optional', keys: ['a', 'b'], deadlineClass: DEADLINE_CLASS.RUNWAY });
+  const required = table.createPlan({ id: 'required', keys: ['a', 'b'], deadlineClass: DEADLINE_CLASS.BLOCKING });
+  table.notePlanKey('a', RESOURCE_STATE.DECODED);
+  table.notePlanKey('b', RESOURCE_STATE.FAILED);
+  assert.equal(table.progress(optional), 1, 'terminal failed keys still complete the optional progress');
+  assert.deepEqual(table.gate(optional), { open: true, complete: false, settled: true, pending: 0, failed: 1 });
+  assert.deepEqual(table.gate(required), { open: true, complete: false, settled: true, pending: 0, failed: 1 },
+    'required failure settles and lifts the veil but never reports successful completion');
+  table.notePlanKey('b', RESOURCE_STATE.REQUESTED);
+  assert.deepEqual(table.gate(required), { open: false, complete: false, settled: false, pending: 1, failed: 0 },
+    'a retry closes the gate again until the key lands');
+  table.notePlanKey('b', RESOURCE_STATE.DECODED);
+  assert.deepEqual(table.gate(required), { open: true, complete: true, settled: true, pending: 0, failed: 0 });
+});
+
 test('a cancelled plan drops its claims and removes no key another plan shares', () => {
-  const table = createResidencyPlanTable();
+  const table = createResidencyPlanTable({ registry: fakeRegistry({ shared: 2 * MB }, { shared: 3 }) });
   const a = table.createPlan({ id: 'a', keys: ['shared', 'only-a'], deadlineClass: DEADLINE_CLASS.RUNWAY });
   const b = table.createPlan({ id: 'b', keys: ['shared'], deadlineClass: DEADLINE_CLASS.BLOCKING });
   table.notePlanKey('shared', RESOURCE_STATE.DECODED);
@@ -137,8 +156,11 @@ test('a cancelled plan drops its claims and removes no key another plan shares',
   table.cancelPlan(a);
   assert.equal(table.stateOf('shared'), RESOURCE_STATE.DECODED, 'finished keys stay cached');
   assert.equal(table.stateOf('only-a'), RESOURCE_STATE.REQUESTED, 'a cancelled run leaves its keys requested, never open');
+  assert.equal(table.gate(a).settled, false);
   assert.equal(table.gate(a).complete, false);
+  assert.equal(table.gate(a).open, false, 'a cancelled plan is never open');
   assert.equal(table.gate(b).open, true);
+  assert.equal(table.ownerCount('shared'), 3, 'dropping one plan preserves the shared owner in the registry');
   assert.equal(table.snapshot().plans.length, 1);
 });
 
@@ -198,7 +220,10 @@ test('a file that fails to load is counted once and the plan still opens', async
   await handle.ready;
   const gate = planTable.gate(bank.planOf('sector_ceres_belt'));
   assert.equal(gate.open, true);
+  assert.equal(gate.settled, true);
+  assert.equal(gate.complete, false, 'a failed required key never reports successful completion');
   assert.equal(gate.failed, 1);
+  assert.equal(bank.loadFailure('sector_ceres_belt').failedKeys.length, 1);
 });
 
 test('a lease that goes before the run finishes cancels nothing finished and leaves the keys requested', async () => {
@@ -213,6 +238,7 @@ test('a lease that goes before the run finishes cancels nothing finished and lea
   await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(bank.isSectorLoaded('sector_ceres_belt'), false, 'an aborted run is never reported loaded');
   assert.equal(planTable.gate(bank.planOf('sector_ceres_belt')).complete, false);
+  assert.equal(planTable.gate(bank.planOf('sector_ceres_belt')).settled, false);
 });
 
 test('prepareSectorCast marks keys DECODED in the same table the loader reads', async () => {

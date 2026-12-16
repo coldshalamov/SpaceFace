@@ -662,7 +662,6 @@ import {
 } from './residencyManager.js';
 import {
   createResidencyManager,
-  createResidencyPlanTable,
   currentResidencyContextGeneration,
   geometryGpuResident,
   invalidateResidencyContextGeneration,
@@ -671,6 +670,7 @@ import {
   FLIGHT_KEEP_SECONDS,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
+import { createResidencyPlanTable } from './residency/planTable.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootShellPacing.js';
 import { beginBootWork } from '../core/bootWork.js';
