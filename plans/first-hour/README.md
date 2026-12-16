@@ -57,10 +57,11 @@ Start with the [foundation program](foundation/FOUNDATION.md). Its domain assign
 [built-but-off backlog](fh2-jobs.json) share the same rows. Search for `builtButOff` to see each
 catalogue number, the work still owned by that row and the commits for completed work.
 
-Use `node scripts/fleet/fnd-next.mjs 20` for the current FND file leases. Inspect a row with
-`node scripts/fleet/fnd-packet.mjs STRUCT-2 --dry-run`. Foundation briefs live directly on
-the rows. Tag a completed part with `[FND:STRUCT-2]` using its own id. A surviving delete keeps
-the original claim open. Follow `supersededBy` to the job that owns the remaining work.
+Preview current work with `node scripts/fleet/fnd-next.mjs 3 --briefs`. The director follows
+[the batch instructions](foundation/BUILD-RULES.md) to reserve compatible work, hand it off and
+integrate the results. Both the named preview and the parallel view use this picker. Existing
+gameplay groups point to their foundation owner. Use them for design detail. Only tag a completed
+change with `[FND:<id>]`. A surviving deletion keeps a claim open.
 
 For a specific gameplay brief use `node plans/first-hour/fh2-status.mjs --find=throw` or its named `--job` view. Combine related checks with `--check=chart,log`. Keep each producer and its readers together. The director tests integrated changes in the actual release.
 

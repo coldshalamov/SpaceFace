@@ -6,7 +6,7 @@
 //   node plans/first-hour/fh2-status.mjs --open       # open jobs only, one line each (id, lane, seat, risk, wave)
 //   node plans/first-hour/fh2-status.mjs --find=rope  # search open jobs by id, title, owner path or area
 //   node plans/first-hour/fh2-status.mjs --job=carry-fitted # one brief and scoped checks, no game boot
-//   node plans/first-hour/fh2-status.mjs --parallel=4 # plan disjoint writes against the current checkout
+//   node plans/first-hour/fh2-status.mjs --parallel=3 # preview the same assignments as fnd-next
 //   node plans/first-hour/fh2-status.mjs --json       # structured assignments and open parts
 //   node plans/first-hour/fh2-status.mjs --parts --json # individual receipt ids, including history
 //   node plans/first-hour/fh2-status.mjs --all # include later content
@@ -495,11 +495,27 @@ function describeChecks(groups) {
     .map(p => p.domain ? '[FND:' + p.id + ']' : '[fh2:' + p.id.replace(/^fh2-/, '') + ']').join(' '));
 }
 
-function main() {
+async function main() {
   const argvList = process.argv.slice(2);
   const argv = new Set(argvList);
   const option = key => argvList.find(a => a.startsWith(key + '='))?.slice(key.length + 1).trim();
   const jobsPath = option('--jobs') || DEFAULT_JOBS;
+  if (jobsPath === DEFAULT_JOBS && (argv.has('--parallel') || option('--parallel') !== undefined)) {
+    // The older grouping algorithm remains useful for fixtures. Live workers share a
+    // single picker, including reservations that have no working tree changes yet.
+    const { pickLive } = await import('../../scripts/fleet/fnd-next.mjs');
+    const { head, picks, blocked, decisions, active } = pickLive({ width: Number(option('--parallel') ?? 3) });
+    const ids = picks.map(p => p.id);
+    if (argv.has('--json')) {
+      console.log(JSON.stringify({ head, active, batches: ids.length ? [ids] : [], blocked, decisions,
+        parts: Object.fromEntries(ids.map(id => [id, [id]])) }));
+    } else {
+      console.log('Preview ·', ids.join(' ') || 'no free jobs');
+      if (active.length) console.log('Assigned ·', active.join(' '));
+      if (decisions.length) console.log('Lead scope ·', decisions.map(j => j.id).join(' '));
+    }
+    return;
+  }
   const plan = JSON.parse(readFileSync(jobsPath, 'utf8'));
   const jobs = Array.isArray(plan) ? plan : plan.briefs;
 
@@ -587,6 +603,8 @@ function main() {
       return;
     }
     const detail = jobs.find(p => p.id === id || p.id === 'fh2-' + id);
+    const owner = jobs.find(j => j.domain && j.references?.includes(group.id));
+    if (owner) console.log('Design reference for', owner.id, '·', owner.title, '· use fnd-next for current assignments');
     if (detail?.supersededBy && argv.has('--available')) {
       console.log(detail.id, checker.status(detail).text, 'Superseded by', detail.supersededBy);
       return;
@@ -624,7 +642,7 @@ function main() {
       for (const p of group.pending) console.log(' -', p.id, p.title, '·', p.brief || p.seat);
       console.log('Owners:', group.files.filter(p => !p.startsWith('test/')).join(', '));
     }
-    if (group.pending.length) describeChecks([group]);
+    if (group.pending.length && !owner) describeChecks([group]);
     return;
   }
   if (query !== undefined) {
@@ -676,4 +694,4 @@ function main() {
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMain) main();
+if (isMain) main().catch(error => { console.error(error.message); process.exitCode = 1; });

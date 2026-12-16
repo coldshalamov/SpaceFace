@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { changeClaims, planBatch, validateGraph } from '../scripts/fleet/fnd-next.mjs';
+import { formatBrief } from '../scripts/fleet/fnd-packet.mjs';
+import { assignmentsFor } from '../plans/first-hour/fh2-status.mjs';
+
+const job = (id, files, extra = {}) => ({ id, title: id, design: `Build ${id}`, check: `Check ${id}`, files, ...extra });
+const ids = (result) => result.picks.map(({ id }) => id);
+const blockedRows = (result) => result.blocked.map(({ id, reason }) => [id, reason]);
+
+test('active folder lease holds even when clean; legacy packet extras lease active paths', () => {
+  const out = planBatch({ running: ['RUN'], dirty: [],
+    jobs: [job('RUN', ['src'], { priority: 1 }), job('CAND', ['src/clean.js'], { priority: 2 })] });
+  assert.deepEqual(out.picks, []);
+  assert.deepEqual(out.blocked.find(b => b.id === 'CAND'), { id: 'CAND', reason: 'owned', detail: { id: 'RUN', path: 'src' } });
+  const packet = (j) => j.id === 'RUN' ? ['scripts/legacy-caller.mjs'] : [];
+  const legacy = planBatch({ running: ['RUN'], packet,
+    jobs: [job('RUN', ['src/own.js'], { priority: 1 }), job('CALLER', ['scripts/legacy-caller.mjs'], { priority: 2 })] });
+  assert.deepEqual(legacy.blocked.find(b => b.id === 'CALLER'), { id: 'CALLER', reason: 'owned', detail: { id: 'RUN', path: 'scripts/legacy-caller.mjs' } });
+});
+
+test('dirty rename pair is held with case and backslash normalization', () => {
+  const out = planBatch({ dirty: ['SRC\\VALUE.js', 'src/value2.JS'],
+    jobs: [job('OLD', ['src/value.js'], { priority: 1 }), job('NEW', ['src/Value2.js'], { priority: 2 })] });
+  assert.deepEqual(out.picks, []);
+  assert.deepEqual(out.blocked, [
+    { id: 'OLD', reason: 'dirty', detail: 'src/value.js' }, { id: 'NEW', reason: 'dirty', detail: 'src/Value2.js' },
+  ]);
+});
+
+test('two replay-moving jobs cannot share a batch', () => {
+  const out = planBatch({ jobs: [
+    job('REPLAY-A', ['scripts/a.mjs'], { movesReplays: true, priority: 1 }),
+    job('REPLAY-B', ['scripts/b.mjs'], { movesReplays: true, priority: 2 }),
+  ] });
+  assert.deepEqual(ids(out), ['REPLAY-A']);
+  assert.ok(out.picks[0].resources.includes('replays'));
+  assert.deepEqual(out.blocked, [{ id: 'REPLAY-B', reason: 'owned', detail: { id: 'REPLAY-A', path: 'replays' } }]);
+});
+
+test('exclusive jobs run alone and exclude disjoint work; exclusive claims do too', () => {
+  const out = planBatch({ width: 3,
+    jobs: [job('SOLO', ['src/solo.js'], { parallelSafe: false, priority: 1 }), job('OTHER', ['src/other.js'], { priority: 2 })] });
+  assert.deepEqual(ids(out), ['SOLO']);
+  assert.equal(out.picks[0].exclusive, true);
+  assert.deepEqual(blockedRows(out), [['OTHER', 'solo']]);
+  const claimed = planBatch({ jobs: [job('CAND', ['src/cand.js'])],
+    claims: [{ id: 'LOCK', resources: ['src/lock.js'], exclusive: true }] });
+  assert.deepEqual(claimed.picks, []);
+  assert.deepEqual(blockedRows(claimed), [['CAND', 'solo']]);
+});
+
+test('priority sorting is ascending and stable for ties', () => {
+  const out = planBatch({ width: 3, jobs: [
+    job('LATE', ['src/a.js'], { priority: 2 }), job('HIGH', ['src/b.js'], { priority: 1 }), job('TIE', ['src/c.js'], { priority: 2 }),
+  ] });
+  assert.deepEqual(ids(out), ['HIGH', 'LATE', 'TIE']);
+});
+
+test('verify.ok false returns a decision and does not assign', () => {
+  const out = planBatch({ jobs: [
+    { ...job('BAD', ['src/bad.js']), verify: { ok: false, problems: ['stale'], fix: 'refresh' } },
+    job('GOOD', ['src/good.js'], { priority: 2 }),
+  ] });
+  assert.deepEqual(out.decisions, [{ id: 'BAD', reason: ['stale'], fix: 'refresh' }]);
+  assert.deepEqual(ids(out), ['GOOD']);
+  assert.deepEqual(out.blocked, []);
+});
+
+test('dependencies must be integrated; a batch pick cannot satisfy them', () => {
+  const jobs = [job('BASE', ['src/base.js'], { priority: 1 }), job('NEXT', ['src/next.js'], { priority: 2, dependsOn: ['BASE'] })];
+  const pending = planBatch({ jobs, width: 2 });
+  assert.deepEqual(ids(pending), ['BASE']);
+  assert.deepEqual(pending.blocked.map(({ id, reason, detail }) => [id, reason, detail]), [['NEXT', 'needs', ['BASE']]]);
+  const integrated = planBatch({ jobs, width: 2, landed: new Set(['BASE']) });
+  assert.deepEqual(ids(integrated), ['NEXT']);
+  assert.deepEqual(integrated.blocked, []);
+  assert.deepEqual(blockedRows(planBatch({ jobs, landed: new Set(['BASE']), only: ['BASE'] })), [['BASE', 'integrated']]);
+});
+
+test('capacity counts running, queued and claimed slots', () => {
+  const jobs = [
+    job('RUN', ['src/run.js'], { priority: 1 }), job('QUEUE', ['src/queue.js'], { priority: 2 }),
+    job('X', ['src/x.js'], { priority: 3 }), job('Y', ['src/y.js'], { priority: 4 }),
+  ];
+  const claims = [{ id: 'CLAIM', resources: ['src/claim.js'], exclusive: false }];
+  const full = planBatch({ jobs, running: ['RUN'], queued: ['QUEUE'], claims, width: 3 });
+  assert.deepEqual(full.active, ['RUN', 'QUEUE', 'CLAIM']);
+  assert.deepEqual(full.picks, []);
+  assert.deepEqual(blockedRows(full), [['RUN', 'active'], ['QUEUE', 'active'], ['X', 'capacity'], ['Y', 'capacity']]);
+  const room = planBatch({ jobs, running: ['RUN'], queued: ['QUEUE'], claims, width: 4 });
+  assert.deepEqual(ids(room), ['X']);
+  assert.deepEqual(blockedRows(room), [['RUN', 'active'], ['QUEUE', 'active'], ['Y', 'capacity']]);
+});
+
+test('stale candidate packet paths never add ownership', () => {
+  const out = planBatch({ width: 2, packet: (j) => j.id === 'CAND' ? ['src/shared.js'] : [],
+    jobs: [job('CAND', ['src/cand.js'], { priority: 1 }), job('NEXT', ['src/shared.js'], { priority: 2 })] });
+  assert.deepEqual(ids(out), ['CAND', 'NEXT']);
+  assert.deepEqual(out.picks[0].files, ['src/cand.js']); assert.deepEqual(out.picks[0].resources, ['src/cand.js']);
+  assert.deepEqual(out.blocked, []);
+});
+
+test('validateGraph rejects missing prerequisites and dependency cycles', () => {
+  assert.throws(() => validateGraph([job('A', ['src/a.js'], { dependsOn: ['GHOST'] })]), /Missing prerequisite GHOST/);
+  assert.throws(() => validateGraph([
+    job('A', ['src/a.js'], { dependsOn: ['B'] }), job('B', ['src/b.js'], { dependsOn: ['A'] }),
+  ]), /Dependency cycle/);
+});
+
+test('generated brief leases the same files, tests and deletes as planBatch', () => {
+  const out = planBatch({ width: 1, jobs: [{
+    id: 'SHAPE', title: 'Shape job', files: ['src/blob.js'], tests: ['test/blob.test.mjs'],
+    deletes: ['src/old.js:oldFn', 'src/gone.js'], design: 'Change layout', check: 'node --test test/blob.test.mjs',
+  }] });
+  const writeSet = ['src/blob.js', 'src/old.js', 'src/gone.js', 'test/blob.test.mjs'];
+  assert.deepEqual(out.picks[0].files, writeSet);
+  const brief = formatBrief(out.picks[0], 'abc123');
+  assert.equal(brief.split('\n').find((l) => l.startsWith('Changes: ')), `Changes: ${writeSet.join(', ')}`);
+  assert.match(brief, /Remove these in the same change\n- src\/old\.js:oldFn\n- src\/gone\.js/);
+  assert.match(brief, /Focused tests through own-tree[\s\S]*test\/blob\.test\.mjs/);
+});
+
+test('changeClaims creates, updates and preserves claims when an update rejects', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fnd-batch-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'assigned.json');
+  const first = changeClaims(file, () => [{ id: 'A', resources: ['src/a.js'], exclusive: false }]);
+  assert.deepEqual(first, [{ id: 'A', resources: ['src/a.js'], exclusive: false }]);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), first);
+  changeClaims(file, (current) => [...current, { id: 'B', resources: ['src/b.js'], exclusive: true }]);
+  const saved = JSON.parse(readFileSync(file, 'utf8')); assert.deepEqual(saved.map(({ id }) => id), ['A', 'B']);
+  assert.throws(() => changeClaims(file, (current) => {
+    if (current.some(({ id }) => id === 'A')) throw new Error('already claimed A'); return current;
+  }), /already claimed A/);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), saved);
+  assert.equal(existsSync(`${file}.writing`), false);
+  changeClaims(file, current => {
+    assert.throws(() => changeClaims(file, () => []), { code: 'EEXIST' });
+    return current;
+  });
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), saved);
+});
+
+test('an explicit worker filter keeps visual and mobile work with Codex even if a seat is stale', () => {
+  const jobs = ['src/render/view.js', 'src/ui/panel.js', 'src/systems/mobile/deck.js', 'scripts/tool.mjs']
+    .map((path, i) => job(String(i), [path], { seat: 'deepseek' }));
+  assert.deepEqual(ids(planBatch({ jobs, worker: 'deepseek' })), ['3']);
+  assert.deepEqual(ids(planBatch({ jobs, worker: 'codex' })), ['0', '1', '2']);
+});
+
+test('a glob cannot bypass an edited folder or take a second writer’s test', () => {
+  const jobs = [job('A', ['src/systems/*.js']), job('B', ['src/a.js'], { tests: ['test/shared.test.mjs'] }),
+    job('C', ['test/shared.test.mjs'])];
+  const result = planBatch({ jobs, dirty: ['src/systems/foreign.js'] });
+  assert.deepEqual(ids(result), ['B']);
+  assert.deepEqual(blockedRows(result), [['A', 'dirty'], ['C', 'owned']]);
+});
+
+test('the live foundation resolves every current gameplay group once and each dependency can run', () => {
+  const plan = JSON.parse(readFileSync(new URL('../plans/first-hour/fh2-jobs.json', import.meta.url), 'utf8'));
+  const jobs = plan.briefs.filter(j => j.domain && !j.absorbedInto && !j.packetId && !j.supersededBy);
+  validateGraph(jobs);
+  const groups = assignmentsFor(plan);
+  const design = groups.filter(g => g.scope !== 'later' && g.scope !== 'repair'
+    && !g.pending.some(j => j.domain) && !g.id.startsWith('foundation-'));
+  const references = jobs.flatMap(j => j.references || []);
+  assert.deepEqual(references.sort(), design.map(g => g.id).sort());
+  for (const j of jobs) {
+    for (const file of [...(j.tests || []), ...(j.readTests || [])]) {
+      assert.ok(existsSync(new URL('../' + file, import.meta.url)), j.id + ' missing check ' + file);
+    }
+  }
+});

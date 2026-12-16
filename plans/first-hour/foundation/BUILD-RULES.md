@@ -1,34 +1,25 @@
-# Foundation build rules (every FND-* packet; read once, in full)
+# One foundation batch
 
-You are building the SpaceFace foundation. The owner (a non-coder) has ruled that the repo is converged into a professional
-engine and codebase BEFORE any new powers, levels or ships: "agents get confused, bugs keep appearing or not going away",
-"no wiggle room for anything broken or inefficient". Judge your work the way a veteran engine lead with many shipped titles
-would: one obvious system per concern, the replaced code deleted in the same change, nothing behind a switch, nothing
-half-wired, no second path, nothing an agent next month cannot read and reason about.
+Use the [foundation plan](FOUNDATION.md) for the player outcome and [AGENTS.md](../../../AGENTS.md) for shared checkout and laptop safety. The [job list](../fh2-jobs.json) owns dependencies, implementation choices, tests and priorities. Older briefs supply examples. They cannot add a second job or override a current decision.
 
-Plans of record for this phase (read the section your packet names, not all of them):
-- `.devshots/foundation/FND-ASTRA-1-runtime-foundation.md` (runtime: time, transport, simulation, drawing, loading)
-- `.devshots/foundation/FND-ASTRA-2-code-foundation.md` (code: gate, sessions, saves, transitions, input, structure, docs)
-- `.devshots/foundation/FACTS-1214.md` (measured state; owner rulings that bind)
-The packet's design call is decided. If the code shows it is wrong, build the better design that meets the same goal and say
-why in the receipt. Never remove a player-facing feature; never weaken a check to go green.
+## Director
 
-**Delegation (owner 12-14).** You are the senior builder at high reasoning. Hand grunt sub-work to cheaper agents instead of
-doing it yourself: mechanical caller migrations across many files, read-only sweeps ("list every caller of X"), rewriting a
-batch of tests to a rule you wrote, deleting a list of dead files. Write a sub-packet
-`design/program/fleet/packets/<YOUR-PACKET-ID>-sub-<n>.md` (headers on single lines: `Budget: <minutes>`, `Changes: <exact
-files>`, `Number: <the check>`; then the exact instruction), run it with
-`node scripts/fleet/run.mjs <YOUR-PACKET-ID>-sub-<n> deepseek --timeout-min=40` or `deepseek2` (two free OpenCode Go accounts: alternate them, odd sub-packets on deepseek, even on deepseek2) (DeepSeek V4.1 Flash, new 12-14 checkpoint: the
-stronger of the two, with looser rate limits; give it anything that needs judgement: caller migrations with edge cases, test
-rewrites, read-only reasoning sweeps) or `... ember11 --timeout-min=40` / `ember11b` (alternate the same way) (Ember 1.1: the grunt worker for purely mechanical edits
-over exact files: renames, deletions, import rewrites; never 3D, shader or look work). Split sub-work about evenly between the two, and read its RECEIPT.md under
-`.devshots/fleet/runs/`. At most two subagents at once; never give a subagent a file you are editing at the same time. Review
-every subagent diff before it lands; you own the result. Sub-packets you write are working files: never commit them.
+1. From the repo root preview `node scripts/fleet/fnd-next.mjs 3`. Use `--explain` for conflicts, `--briefs` for ready handoffs and `--json` for automation. Width counts active work. A preview changes nothing and starts no process.
+2. Use `node scripts/fleet/fnd-next.mjs 2 --worker=codex --claim` to reserve up to two concurrent owners. Then use `node scripts/fleet/fnd-next.mjs 3 --worker=deepseek --claim` for a free backend slot if the laptop has room. For a specific group use `--only=ID,ID --claim`. A named group is accepted together or refused together. Adjust width down when other sessions are busy. These commands reserve files and print briefs. Give one brief to each worker. Do not start multiple independent dispatchers.
+3. A worker gets the current changes list and its focused checks. Codex owns design, timing, input, pictures, sound, gameplay decisions and integration. Give mechanical backend work or isolated test fixtures to OpenCode Go using the authenticated DeepSeek Flash model at maximum reasoning. No frontend work for DeepSeek. Review its actual diff. Do not stack child fleets or grant new files implicitly.
+4. Keep an assignment until its worker has stopped and the director has inspected the edits. Review the producer, consumers, deleted path and real player consequence together. Integrate by exact owned path with `[FND:<id>]` only for a completed job. Never take someone else’s changes. Release the matching ids with `node scripts/fleet/fnd-next.mjs --release=ID,ID`. Recompute the next group against the new checkout. Assignments persist locally across a restart. An abandoned worker needs an ownership check before release. No automatic expiry.
+5. Run the appropriate combined checks once. The director alone boots the game, builds, selects Play or publishes. Use the combined product routes in the plan and the exact verified host and client. Keep the last known playable pair available. Update the release decision in the plan only when it changes.
 
-**Landing.** Tests through `node scripts/test-kit/own-tree.mjs --own=<your files> -- <cmd>` (`--test-concurrency=1`). Simulation
-code: `npm run -s check:sim:quick` through own-tree; if replays can move, behaviour-lock record+check in
-`.devshots/lock/<packet>` and name the moved replays in the receipt (the lead re-records). A full game boot only through
-`node scripts/fleet/game-lock.mjs run -- <cmd>` and only if the packet says so. Commit by exact path
-(`git commit -m "<msg> [FND:<id>]" -- <paths>`; in a file someone else has dirty use
-`bash scripts/fleet/own-commit.sh begin|commit --as=<id>`). Do not push. Never git reset/restore/checkout --/stash/clean/merge/
-rebase. Update the owning `docs/systems/*.md` page in the same commit when a contract changes.
+The picker reserves file and folder paths, consumers explicitly listed in the job, focused test writes, deletions, serial resources and legacy live packets. Dirty paths remain protected even without an active worker record. A job marked solo runs by itself. Only one change that can move replays runs at once. An unfinished dependency cannot be satisfied by another proposal in the same group.
+
+If the picker reports a scope decision, the director uses the current failure or surviving callers to replace a broad directory with exact producers, readers, tests and removals on the existing row. Set the reviewed scope in that row before assignment. Merge empty cleanup into the responsible row with `absorbedInto` and redirect its dependents. Never create work just to make a count reach zero. If a worker discovers an unlisted caller, the director extends that same assignment after checking overlaps. Leave other workers’ files intact.
+
+## Worker
+
+Read only the current brief, relevant outcome and code. Confirm the implementation still matches the premise before editing. The budget is for a coherent change. A renamed helper, new switch, disconnected path, test-only state injection or source grep cannot deliver it.
+
+- Start from the actual input or data producer. Preserve the fixed simulation, existing devices, art direction, world density and deliberate slow time. Migrate every reader in your assignment and remove what it supersedes. Leave no separate implementation for Play.
+- Change only the assigned files. Another worker may own the rest of the checkout. Never revert their edits. Keep the director informed of any change in the required write set. Do not commit, push or change the release unless explicitly assigned.
+- Run small producer tests through `node scripts/test-kit/own-tree.mjs --own=path1,path2 -- node --test --test-concurrency=1 test/name.test.mjs`. Use the actual owned paths. Read-only tests stay unchanged. Run `npm run -s check:sim:quick` through the same wrapper for simulation changes. Use a private replay folder for affected recordings. The director owns shared goldens.
+- No independent launch, broad test suite, capture campaign or performance run. Every heavy command uses the shared slot. The director runs any game inside `node scripts/fleet/game-lock.mjs run -- <command>` and plays once per integrated batch. A visible change needs a real look. A source test cannot judge motion.
+- Return the user-visible result, exact changed paths, displaced code, focused check result and any remaining risk. Call out changes to simulation behavior, save shape, authority, loading or device input. Leave unverified play clearly labeled.

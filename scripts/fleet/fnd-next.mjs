@@ -1,69 +1,193 @@
-// node scripts/fleet/fnd-next.mjs [N]  (run from the repo root)
-// The runtime file lease: lists up to N foundation jobs that are ready now. Ready = open, not a vision row, every
-// dependsOn landed (including the gate's deletion checks), not running, and no owned file shared with a running
-// FND job or with a job already picked in this list. Order by the player outcome each job directly serves or enables.
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
+// From the repo root: fnd-next.mjs [width] [--json | --briefs] [--claim | --release=id,...]
+// A single director assigns the batch. A preview is read-only. Reservations survive a chat restart.
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { dirtyFiles, landingChecker, packetChangesPaths, pathsOverlap, readFoundationJobs, reservations } from '../../plans/first-hour/fh2-status.mjs';
-const N = Number(process.argv[2] || 6);
-// Standalone LOAD and CAM packets already have their own dispatch ids.
-const jobs = readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto);
-const byId = new Map(jobs.map((j) => [j.id, j]));
-const checker = landingChecker(jobs);
-const landed = new Set(jobs.filter(checker.isLanded).map(j => j.id));
-// A job is running while any of its top-level run folders lacks an exit record (a re-run leaves the stopped folder behind).
-const runs = existsSync('.devshots/fleet/runs') ? readdirSync('.devshots/fleet/runs') : [];
-const running = [...new Set(runs.filter((d) => d.startsWith("FND-") && !d.includes("-sub-") && !existsSync(`.devshots/fleet/runs/${d}/EXIT.json`))
-  .map((d) => d.split(".")[0].replace(/^FND-/, "")))].filter((id) => byId.has(id));
-const qa = [".devshots/fleet/director-queue.txt", ".devshots/fleet/director-queue.add"].filter((f) => existsSync(f)).map((f) => readFileSync(f, "utf8")).join("\n");
-const queued = qa.split("\n").map((l) => l.split(" ")[0].replace(/^FND-/, "")).filter((id) => byId.has(id));
-// Leases are the union of the row's files and the dispatch packet's Changes: paths (fnd-packet adds
-// caller files there). A RUNNING row that leases a whole folder holds only its dirty files under
-// that folder plus its packet's exact named files, so it stops blocking every other job; a queued
-// job has no in-flight edits yet and, like a candidate, still leases its full folder.
-const dirty = dirtyFiles();
-const packetCache = new Map();
-const packetPathsOf = (job) => {
-  if (!packetCache.has(job.id)) packetCache.set(job.id, packetChangesPaths(job));
-  return packetCache.get(job.id);
-};
-const leaseFor = (job, narrowFolders) => reservations(job, { packetPaths: packetPathsOf(job), dirtyFiles: dirty, narrowFolders });
-const leased = new Set([
-  ...running.flatMap(id => leaseFor(byId.get(id), true)),
-  ...queued.flatMap(id => leaseFor(byId.get(id), false)),
-]);
-const overlaps = pathsOverlap;
-// Direct player work comes before indirect dependencies. Do not propagate
-// priorities down the old wave graph: a tooling prerequisite for a release
-// receipt must not outrank an available combat or loading fix.
-const outcomes = [
-  ['play', ['GATE-24']],
-  ['combat', ['TIME-10', 'TIME-11', 'TIME-13', 'TIME-14', 'TIME-12', 'FX-8', 'TIME-27']],
-  ['crowds', ['DRAW-8', 'DRAW-6', 'DRAW-14', 'LOAD-31', 'SIM-22', 'SIM-23', 'FX-14', 'FX-16', 'FX-18']],
-  ['streaming', ['LOAD-9', 'LOAD-20', 'LOAD-14', 'LOAD-16', 'DRAW-5', 'LOAD-12']],
-  ['simulation', ['SIM-3', 'SIM-7', 'SIM-9', 'SIM-21', 'LIFE-27', 'LIFE-28']],
-  ['transitions', ['LIFE-43', 'LIFE-45', 'LIFE-46', 'LIFE-W10', 'GATE-23']],
-];
-const priorities = new Map();
-for (const [name, ids] of outcomes) {
-  for (const id of ids) priorities.set(id, { rank: priorities.size, name });
+import { parseDelete } from '../lib/landingDeletes.mjs';
+
+const fleet = '.devshots/fleet';
+const claimFile = fleet + '/fnd-assigned.json';
+const list = values => [...new Set(values)];
+const gitHead = () => execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+
+// Reserve the directory containing a wildcard. For deletions and tests the brief and the
+// scheduler use exactly the same write set. Never grant extra writes at handoff.
+export function writePaths(job, packet = []) {
+  const deletes = (job.deletes || []).map(d => parseDelete(d)?.path).filter(Boolean);
+  const paths = reservations({ files: [...(job.files || []), ...deletes, ...(job.tests || [])] }, { packetPaths: packet });
+  return list(paths.map(p => {
+    const glob = p.search(/[*?\[]/);
+    return glob < 0 ? p : p.slice(0, p.lastIndexOf('/', glob) + 1).replace(/\/$/, '');
+  }));
 }
-const other = { rank: priorities.size, name: 'foundation' };
-const priority = job => priorities.get(job.id) || other;
-// Ids in .devshots/fleet/fnd-hold.txt wait on a pending lead design call. Vision rows are dispatched (fnd-packet writes
-// them as goal + boundary + check, the builder picks the mechanics); only the CONTENT-* contract rows wait for the
-// foundation to finish.
-const held = new Set(existsSync(".devshots/fleet/fnd-hold.txt") ? readFileSync(".devshots/fleet/fnd-hold.txt", "utf8").split(/\s+/).filter(Boolean) : []);
-const ready = jobs.filter((j) => !held.has(j.id) && !(j.firmness === 'vision' && j.id.startsWith('CONTENT-')) && !landed.has(j.id) && !running.includes(j.id) && !queued.includes(j.id)
-  && j.dependsOn.every((d) => landed.has(d)))
-  .sort((a, b) => priority(a).rank - priority(b).rank);
-const pick = []; const mine = new Set();
-const blocked = [];
-for (const j of ready) {
-  const owns = leaseFor(j, false);
-  const clash = owns.find((p) => [...leased, ...mine].some((l) => overlaps(p, l)));
-  if (clash) { blocked.push(`${j.id} (lease: ${clash})`); continue; }
-  if (pick.length < N) { pick.push(j); owns.forEach((p) => mine.add(p)); }
+function resources(job, files) {
+  return list([...files, ...(job.serialOn || []), ...(job.movesReplays ? ['replays'] : [])]);
 }
-console.log(`landed ${[...landed].filter((id) => byId.has(id)).length}  running ${running.join(',') || '-'}  queued ${queued.join(',') || '-'}  ready ${ready.length}`);
-for (const j of pick) console.log(`${j.id}\t${j.seat}\t${j.budgetMin}m\tverify=${j.verify && j.verify.ok}\toutcome=${priority(j).name}\t${j.title}`);
-if (blocked.length) console.log('waiting on a file lease:', blocked.slice(0, 12).join('; '));
+function overlaps(a, b) {
+  return pathsOverlap(a.toLowerCase(), b.toLowerCase());
+}
+
+export function validateGraph(jobs) {
+  const byId = new Map(jobs.map(j => [j.id, j]));
+  if (byId.size !== jobs.length) throw Error('Duplicate foundation id');
+  const seen = new Set(), visiting = new Set();
+  function visit(id) {
+    if (seen.has(id)) return;
+    if (!byId.has(id)) throw Error('Missing prerequisite ' + id);
+    if (visiting.has(id)) throw Error('Dependency cycle through ' + [...visiting, id].join(' → '));
+    visiting.add(id);
+    for (const dep of byId.get(id).dependsOn || []) visit(dep);
+    visiting.delete(id);
+    seen.add(id);
+  }
+  for (const j of jobs) visit(j.id);
+}
+
+// One selection pass for the CLI, manual packets and the live queue. A dependency has to
+// be integrated before its consumer starts. Two jobs in a proposed batch cannot unblock each other.
+export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
+  claims = [], width = 3, only = [], worker, packet = () => [] }) {
+  if (!Number.isSafeInteger(width) || width < 1) throw Error('Width must be a positive integer');
+  if (worker && !['codex', 'deepseek'].includes(worker)) throw Error('Use --worker=codex or --worker=deepseek');
+  validateGraph(jobs);
+  const byId = new Map(jobs.map(j => [j.id, j]));
+  for (const id of only) if (!byId.has(id)) throw Error('Unknown job ' + id);
+  const active = list([...running, ...queued, ...claims.map(c => c.id)]);
+  const locked = [];
+  let exclusive = false;
+  function hold(id, paths, alone) {
+    for (const path of paths) locked.push({ id, path });
+    if (alone) exclusive = true;
+  }
+  for (const id of active) {
+    const j = byId.get(id);
+    if (j) hold(id, resources(j, writePaths(j, packet(j))), j.parallelSafe === false);
+  }
+  for (const c of claims) hold(c.id, c.resources, c.exclusive);
+  const picks = [], blocked = [], decisions = [];
+  const candidates = only.length ? only.map(id => byId.get(id)) :
+    jobs.filter(j => !landed.has(j.id)).sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+  for (const job of candidates) {
+    const { id } = job;
+    const reject = (reason, detail) => blocked.push({ id, reason, detail });
+    if (landed.has(id)) { reject('integrated'); continue; }
+    if (active.includes(id)) { reject('active'); continue; }
+    const missing = (job.dependsOn || []).filter(d => !landed.has(d));
+    if (missing.length) { reject('needs', missing); continue; }
+    if (job.verify?.ok === false) {
+      decisions.push({ id, reason: job.verify.problems, fix: job.verify.fix });
+      continue;
+    }
+    const files = writePaths(job);
+    if (!files.length || files.some(p => !p || /(^|\/)\.\.(\/|$)|^\/|:/.test(p))) {
+      reject('scope', files); continue;
+    }
+    const conflict = files.find(p => dirty.some(d => overlaps(p, d)));
+    if (conflict) { reject('dirty', conflict); continue; }
+    const alone = job.parallelSafe === false;
+    if (exclusive || (alone && (active.length || picks.length))) { reject('solo'); continue; }
+    const keys = resources(job, files);
+    const clash = locked.find(l => keys.some(k => overlaps(k, l.path)));
+    if (clash) { reject('owned', clash); continue; }
+    if (active.length + picks.length >= width) { reject('capacity'); continue; }
+    const frontend = files.some(p => /^(?:src\/(?:ui|render|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i.test(p));
+    const role = job.seat === 'deepseek' && !frontend ? 'deepseek' : 'codex';
+    if (worker && role !== worker) { reject('owner', role); continue; }
+    picks.push({ id, files, resources: keys, exclusive: alone, role, job });
+    hold(id, keys, alone);
+  }
+  return { active, picks, blocked, decisions };
+}
+
+function activeWork(jobs) {
+  const ids = new Set(jobs.map(j => j.id));
+  const runs = fleet + '/runs';
+  const running = (existsSync(runs) ? readdirSync(runs) : [])
+    .filter(d => d.startsWith('FND-') && !d.includes('-sub-') && !existsSync(runs + '/' + d + '/EXIT.json'))
+    .map(d => d.split('.')[0].slice(4)).filter(id => ids.has(id));
+  const queued = ['director-queue.txt', 'director-queue.add'].map(n => fleet + '/' + n).filter(existsSync)
+    .flatMap(p => readFileSync(p, 'utf8').split(/\r?\n/))
+    .map(l => l.trim().split(/\s+/)[0].replace(/^FND-/, '')).filter(id => ids.has(id));
+  return { running, queued };
+}
+
+// Re-read under an exclusive writer guard. Never let a second director replace an
+// assignment from a concurrent invocation. The old file stays intact on failure.
+export function changeClaims(path, update) {
+  const tmp = path + '.writing';
+  writeFileSync(tmp, '', { flag: 'wx' });
+  try {
+    const claims = existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : [];
+    const next = update(claims);
+    writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n');
+    renameSync(tmp, path);
+    return next;
+  } catch (e) {
+    // After a successful rename the next writer may already own the guard.
+    unlinkSync(tmp);
+    throw e;
+  }
+}
+
+export function pickLive({ width, only = [], claim = false, worker }) {
+  const head = gitHead();
+  const jobs = readFoundationJobs().filter(j => !j.packetId && !j.absorbedInto && !j.supersededBy);
+  const checker = landingChecker(jobs);
+  const landed = new Set(jobs.filter(checker.isLanded).map(j => j.id));
+  const pick = claims => {
+    const result = planBatch({ jobs, landed, dirty: dirtyFiles(), ...activeWork(jobs), claims,
+      width, only, worker, packet: packetChangesPaths });
+    if (gitHead() !== head) throw Error('HEAD changed during selection. Run the picker again.');
+    return { head, integrated: landed.size, open: jobs.length - landed.size, ...result };
+  };
+  if (!claim) return pick(existsSync(claimFile) ? JSON.parse(readFileSync(claimFile, 'utf8')) : []);
+  mkdirSync(fleet, { recursive: true });
+  let result;
+  changeClaims(claimFile, current => {
+    result = pick(current);
+    if (only.length && result.picks.length !== only.length) {
+      throw Error('Requested group cannot start together. ' + JSON.stringify([...result.blocked, ...result.decisions]));
+    }
+    return [...current, ...result.picks.map(({ id, resources, exclusive }) => ({ id, resources, exclusive, head }))];
+  });
+  return result;
+}
+
+async function main(args) {
+  const val = key => args.find(s => s.startsWith(key + '='))?.split('=')[1];
+  const release = val('--release')?.split(',');
+  if (release) {
+    if (args.length !== 1 || !existsSync(claimFile)) throw Error('Release exact active ids with --release=id,id');
+    changeClaims(claimFile, current => {
+      for (const id of release) if (!current.some(c => c.id === id)) throw Error('No assignment for ' + id);
+      return current.filter(c => !release.includes(c.id));
+    });
+    console.log('Released ' + release.join(', '));
+    return;
+  }
+  if (args.some(a => !/^(?:\d+|--(?:claim|briefs|json|explain)|--only=[\w,-]+|--worker=(?:codex|deepseek))$/.test(a))) {
+    throw Error('Usage: fnd-next.mjs [width] [--only=id,id] [--worker=codex|deepseek] [--claim] [--briefs|--json] [--explain]');
+  }
+  const width = Number(args.find(a => /^\d+$/.test(a)) || 3);
+  const claim = args.includes('--claim');
+  const { formatBrief } = await import('./fnd-packet.mjs');
+  const result = pickLive({ width, only: val('--only')?.split(','), claim, worker: val('--worker') });
+  if (args.includes('--json')) { console.log(JSON.stringify({ ...result, claimed: claim })); return; }
+  const { active, picks, blocked, decisions } = result;
+  console.log(result.open + ' open · active ' + (active.join(', ') || 'none') + ' · ' + (claim ? 'assigned' : 'preview'));
+  for (const p of picks) {
+    console.log(args.includes('--briefs') || claim ? formatBrief(p, result.head) :
+      [p.id, p.role, p.job.outcome || p.job.domain, p.job.title].join('\t'));
+  }
+  if (decisions.length) console.log('Lead must correct the brief before assignment: ' + decisions.map(d => d.id).join(', '));
+  if (args.includes('--explain') || val('--only') || !picks.length) {
+    for (const row of [...blocked, ...decisions]) {
+      if (!['needs', 'owner'].includes(row.reason) || val('--only')) console.log(row.id, row.reason, row.detail || row.fix || '');
+    }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv.slice(2)).catch(e => { console.error(e.message); process.exitCode = 1; });
+}
