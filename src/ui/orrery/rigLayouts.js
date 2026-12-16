@@ -76,6 +76,10 @@ const CSS = `
  .sf-rig .sf-rig__faces button { flex-direction:row; flex-basis:88px; font-size:12px; }
  .sf-rig .sf-rig__faces img {width:30px; height:34px;}
 }
+/* A landscape phone is about 340px tall: the pilot row must end on screen. */
+@media (max-height:360px) and (min-width:661px) {
+ .sf-rig { grid-template-rows:auto minmax(196px,1fr) auto; padding-bottom:2px; }
+}
 @media (max-width:660px) {
  .sf-rig { grid-template-columns:1fr; grid-template-rows:auto minmax(168px,27vh) auto auto; padding:16px; }
  .sf-rig .sf-rig__mount { width:44px; height:44px; }
