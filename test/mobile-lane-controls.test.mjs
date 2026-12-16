@@ -85,3 +85,26 @@ test('worker lane: a phone tap released before the step still fires exactly once
     assert.notEqual(read(run()), true, `${action} must not replay on the next step`);
   }
 });
+
+test('worker lane: an ordinary tap that spans two steps fires once, never twice', t => {
+  const { host, state, step } = handsFlight(t, {});
+  // Cloak and cruise are toggles: a second fire undoes the first, which the player reads as a dead button.
+  const cases = [
+    ['countermeasure', () => state.input.deployCountermeasure],
+    ['cloak', actions => actions.cloakToggle],
+    ['cruise', actions => actions.cruise],
+    ['travelBurn', actions => actions.travelBurn],
+    ['deployBeacon', actions => actions.deployBeacon],
+    ['cycleBomb', actions => actions.cycleBomb],
+    ['jettisonLot', actions => actions.jettisonLot],
+  ];
+  const fired = read => { const on = read(step()) === true; state.input.deployCountermeasure = false; return on ? 1 : 0; };
+  for (const [action, read] of cases) {
+    host.ingestLaneDomEvent({ type: 'touchFrame', frame: { active: true, actions: { [action]: true } } });
+    let count = fired(read);
+    host.ingestLaneDomEvent({ type: 'touchFrame', frame: { active: true, actions: {} } });
+    count += fired(read);
+    count += fired(read);
+    assert.equal(count, 1, `${action} tapped across two steps must fire exactly once`);
+  }
+});
