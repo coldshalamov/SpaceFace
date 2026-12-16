@@ -2559,7 +2559,7 @@ function buildLane({
     if (state.render?.contextRecovery?.simPaused === true) return;
     // The reducer retains this physical sample and advances held controls on sim
     // ticks; unchanged rAF samples are not a heartbeat or a new command.
-    const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || state.ui?.cargoPanelOpen === true);
+    const frame = sampleGamepadFrame(!!getGamepadCaptureHandler() || state.ui?.cargoPanelOpen === true, registry?.ctx);
     const promptDevice = getPromptDevice();
     const prior = lastGamepadGeneration === lifecycleGeneration ? lastGamepadFrame : null;
     const deadzone = state.settings?.controls?.gamepad?.deadzone;
@@ -3048,7 +3048,7 @@ function buildLane({
         ? Math.max(0, state.accumulator) : 0;
       const controlsFirst = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
       if (controlsFirst) {
-        // Poll the gamepad and publish the current controls before decoding or
+        // Publish the page's sampled controls before decoding or
         // replaying a batch of read-model work. Projection uses the last drawn view.
         sampleLaneUiFold();
         flushDirectives({ projectCursor: true, frame: true });
@@ -3332,12 +3332,7 @@ function buildLane({
           reader: (rosterFromTable ? renderTableReader : poseReader).getStats(),
         },
         coalescedPointerEvents,
-        gamepadIds: (() => {
-          try {
-            const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-            return [...pads].filter(Boolean).map((g) => g.id);
-          } catch (_) { return null; }
-        })(),
+        gamepadIds: (registry?.ctx?.gamepadCapture?.current ?? lastGamepadFrame)?.pads.filter(Boolean).map(g => g.id) ?? [],
         lean: {
           requested: true,
           active: leanActive,

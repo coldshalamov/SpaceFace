@@ -1559,13 +1559,8 @@ export function createContractsScreen(ctx) {
 
   const holdClock = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
   const acceptKey = () => dossierEl.querySelector('.sx-ct-commit[data-accept]:not(:disabled)');
-  function padHeld() {
-    try {
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-      for (const p of pads || []) if (p && p.buttons && p.buttons[0] && p.buttons[0].pressed) return true;
-    } catch (_) { /* no pads */ }
-    return false;
-  }
+  // The same selected pad and binding that clicked the key must sustain it.
+  const padHeld = () => ctx.gamepad?.actions?.accept?.held === true;
   /** One paint for the whole hold: the key's ring and the route's combined path move together. */
   function paintHold() {
     const key = acceptKey();
@@ -1619,6 +1614,7 @@ export function createContractsScreen(ctx) {
     const t = holdClock();
     const dt = Math.max(0, t - hold.last);
     hold.last = t;
+    if (hold.source === 'pad' && hold.generation !== ctx.gamepad?.holdGeneration) { endHold(); return; }
     if (hold.source === 'pad' && hold.dir > 0 && !padHeld()) hold.dir = -1;
     if (hold.dir > 0) {
       // Progress is elapsed monotonic press time; rAF only paints it. If frames stall while the
@@ -1643,6 +1639,7 @@ export function createContractsScreen(ctx) {
     if (terms == null) return;
     if (hold && (hold.missionId !== missionId || hold.terms !== terms)) endHold();
     if (hold && hold.done) return;
+    if (hold?.source === 'pad' && hold.generation !== ctx.gamepad?.holdGeneration) endHold();
     if (!hold) {
       const startedAt = holdClock();
       hold = { frac: 0, dir: 1, source, ms: acceptHoldMs, last: startedAt,
@@ -1656,6 +1653,7 @@ export function createContractsScreen(ctx) {
       hold.startedAt = resumedAt - hold.frac * hold.ms;
       hold.last = resumedAt;
     }
+    if (source === 'pad') hold.generation = ctx.gamepad.holdGeneration;
     if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = holdClock(); hold.frame = requestUiFrame(stepHold); }
     else if (typeof requestAnimationFrame !== 'function') { hold.frac = 1; fireHold(); }
   }

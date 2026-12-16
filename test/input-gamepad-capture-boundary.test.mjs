@@ -19,21 +19,16 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
     addEventListener() {}, removeEventListener() {}, querySelectorAll: () => [],
     querySelector: () => null, closest: () => null, contains: () => false,
   };
-  let onKeyDown;
-  const doc = {
+  const doc = Object.assign(new EventTarget(), {
     body: element, documentElement: element, activeElement: null,
     getElementById: () => element, querySelector: () => null,
-    addEventListener(type, listener, capture) {
-      if (type === 'keydown' && !capture) onKeyDown = listener;
-    },
-    removeEventListener() {},
-  };
+  });
   const pad = {
     id: 'capture-boundary', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
   };
   install('document', doc);
-  install('window', { addEventListener() {}, removeEventListener() {} });
+  install('window', new EventTarget());
   const pads = [connected ? pad : null];
   install('navigator', { getGamepads: () => pads });
   const bus = createBus();
@@ -70,7 +65,7 @@ function fixture({ cargoOpen = false, flight = false, simLane, connected = true 
     gamepad, tick, doc, state, bus, opened, confirms: () => confirms,
     axis(index, value) { pad.axes[index] = value; },
     button(index, held) { pad.buttons[index] = { pressed: held, value: held ? 1 : 0 }; },
-    keyboard() { onKeyDown({ key: 'Shift', code: 'ShiftLeft', target: element }); },
+    keyboard() { doc.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Shift', code: 'ShiftLeft' })); },
     plug() { pads[0] = pad; },
     unplug() { pads[0] = null; },
     cleanup() {
@@ -107,6 +102,35 @@ test('worker flight relabels on the first pad gesture, never a neutral hot-plug'
     f.tick();
     assert.equal(getPromptDevice(), 'kbm');
     assert.equal(promptLabel('dock'), '[ E ]');
+  } finally { f.cleanup(); }
+});
+
+test('focus loss drops the pad immediately and refocus needs a fresh button and stick', () => {
+  const f = fixture({ flight: true, simLane: 'worker' });
+  try {
+    f.axis(0, 0.8);
+    f.button(7, true);
+    f.tick();
+    assert.equal(f.gamepad.actions.fire.held, true);
+    window.dispatchEvent(new Event('blur'));
+    assert.equal(f.gamepad.actions.fire.held, false);
+    assert.equal(f.gamepad.axes.leftX, 0);
+    f.button(9, true);
+    f.tick();
+    window.dispatchEvent(new Event('focus'));
+    f.tick();
+    assert.equal(f.gamepad.actions.fire.held, false);
+    assert.equal(f.gamepad.axes.leftX, 0);
+    assert.deepEqual(f.opened, []);
+    f.axis(0, 0);
+    f.button(7, false);
+    f.button(9, false);
+    f.tick();
+    f.axis(0, 0.8);
+    f.button(7, true);
+    f.tick();
+    assert.equal(f.gamepad.actions.fire.pressed, true);
+    assert.ok(f.gamepad.axes.leftX > 0.5);
   } finally { f.cleanup(); }
 });
 

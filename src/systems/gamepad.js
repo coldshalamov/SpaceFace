@@ -14,10 +14,11 @@ import { isThrownMassTag } from '../combat/killCausality.js';
 // RC-FELT: the ONE data import this layer carries — the shared weapon-family classifier —
 // so accepted damage pulses read the same family vocabulary as the VFX they accompany.
 import { classifyWeaponFamily } from '../data/vfxProfiles.js';
+import { gamepadActuator, gamepadSnapshot, PAD_SLOT_LIMIT } from '../core/inputCapture.js';
 
-// Gamepad polling layer (goal P1-12).
+// Gamepad reducer (goal P1-12).
 //
-// Polls navigator.getGamepads() once per tick and exposes normalized, deadzoned axes plus
+// Translates the page's physical sample into normalized, deadzoned axes plus
 // per-action button state (pressed / released / held / analog value). The layer is intentionally
 // dumb: it only translates the raw standard-gamepad layout into game actions. Flight behavior is
 // merged in src/systems/input.js; UI navigation is consumed in src/ui/input.js.
@@ -802,7 +803,6 @@ export function shapePadVector(x, y, curve = 'linear', sensitivity = 1) {
   };
 }
 
-const PAD_SLOT_LIMIT = 8;
 export const GAMEPAD_LANE_TRANSITION_LIMIT = 16;
 
 export function laneFrameChanged(a, b, deadzone = DEFAULT_DEADZONE) {
@@ -1018,12 +1018,6 @@ function observeHapticCompletion(request) {
   if (request && typeof request.catch === 'function') request.catch(ignoreHapticFailure);
 }
 
-function gamepadSampleWallMs() {
-  const clock = globalThis.performance;
-  return Number.isFinite(clock?.timeOrigin) && typeof clock.now === 'function'
-    ? clock.timeOrigin + clock.now() : null;
-}
-
 // The comms presenter may own a tap of Y before the physical sample reaches flight.
 let commsReplayPadHandler = null;
 export function setCommsReplayPadHandler(handler) {
@@ -1035,31 +1029,21 @@ export function captureCommsReplayPad(buttons, captureMode) {
   return commsReplayPadHandler?.(buttons, captureMode) === true;
 }
 
-// The Gamepad API belongs to the main realm. Ship only cloneable physical samples;
-// both realms keep the existing reducer for deadzones, remaps and device generations.
-export function sampleGamepadFrame(captureMode = false, { nativeHaptics = false } = {}) {
-  const list = typeof navigator !== 'undefined' && navigator.getGamepads
-    ? (navigator.getGamepads() || []) : [];
-  const pads = [];
-  for (let i = 0; i < Math.min(list.length, PAD_SLOT_LIMIT); i++) {
-    const pad = list[i];
-    pads.push(pad && pad.connected ? {
-      id: pad.id || '', connected: true, index: pad.index, mapping: pad.mapping,
-      ...(nativeHaptics ? { vibrationActuator: pad.vibrationActuator, hapticActuators: pad.hapticActuators } : null),
-      axes: Array.from(pad.axes || []).slice(0, 4),
-      buttons: Array.from(pad.buttons || []).slice(0, 17).map(button => ({
-        pressed: !!button.pressed,
-        value: typeof button.value === 'number' ? button.value : (button.pressed ? 1 : 0),
-      })),
-    } : null);
-  }
+// The page supplies the same snapshot it just reduced for menus. A standalone
+// lane without a UI host owns its own input phase. Only the worker's copy may
+// lose Y to a comms replay, never the frame Help and menu handlers are reading.
+export function sampleGamepadFrame(captureMode = false, ctx) {
+  const snapshot = gamepadSnapshot(ctx);
+  let { pads } = snapshot;
   if (commsReplayPadHandler) {
-    const pad = pads.find(Boolean);
+    const pad = ctx?.gamepadCapture ? ctx.gamepad?.rawPad : pads.find(Boolean);
     if (captureCommsReplayPad(pad?.buttons, captureMode) && pad?.buttons[STD.alt]) {
-      pad.buttons[STD.alt] = { pressed: false, value: 0 };
+      const buttons = pad.buttons.slice();
+      buttons[STD.alt] = { pressed: false, value: 0 };
+      pads = pads.map(p => p === pad ? { ...p, buttons } : p);
     }
   }
-  return { pads, captureMode: captureMode === true, sampledAtMs: gamepadSampleWallMs() };
+  return { pads, captureMode: captureMode === true, sampledAtMs: snapshot.sampledAtMs };
 }
 
 export function createGamepad(ctx, { connectionEvents = true, laneHaptics = false } = {}) {
@@ -1375,6 +1359,8 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // NXB-001: one sampled pad. Generation + id, never the array index alone.
     helmGestureEdge: false,
     deviceLostThisFrame: false,
+    // Long-running UI holds must not cross a device swap or a focus reset.
+    holdGeneration: 0,
     _active: null,
     _slots: [],
     _sawDisconnect: false,
@@ -1508,10 +1494,10 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         && this._laneGroups.some(group => group.edges.some(edge => edge.action === 'massline' && edge.released));
     },
 
-    tick(dt, tickState = null, inputHost = null) {
+    tick(dt, tickState = null, inputHost = null, snapshot) {
       this._laneMasslineTransition = null;
       if (!this._laneFrame) {
-        this._tickSample(dt, tickState, inputHost);
+        this._tickSample(dt, tickState, inputHost, snapshot ?? gamepadSnapshot(ctx));
         return;
       }
       this._laneTransitionGroup = null;
@@ -1601,7 +1587,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       }
     },
 
-    _tickSample(/* dt */ _dt, tickState = null, inputHost = null, laneFrame = null, haptics = true) {
+    _tickSample(/* dt */ _dt, tickState, inputHost, snapshot, haptics = true) {
       // Prefer live state passed from input.update so tick stamps stay authoritative.
       const live = tickState || state;
       const cfg =
@@ -1614,11 +1600,11 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       const dzRight = typeof cfg.deadzoneRight === 'number' ? cfg.deadzoneRight : dz;
       const invertY = !!cfg.invertY;
 
-      const padList = !enabled ? [] : laneFrame ? laneFrame.pads
-        : (typeof navigator !== 'undefined' && navigator.getGamepads)
-          ? (navigator.getGamepads() || []) : [];
+      const padList = enabled ? snapshot.pads : [];
       const reconnecting = this._sawDisconnect;
-      const pad = selectActivePad(this, padList, dz);
+      const prior = this._active;
+      const pad = this.rawPad = selectActivePad(this, padList, dz);
+      if (pad && prior && prior !== this._active) this.holdGeneration++;
 
       const wasConnected = this.connected;
       if (this.deviceLostThisFrame || (!pad && wasConnected)) {
@@ -2132,8 +2118,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // frames are re-issued every tick (the effect is short), and the motors are reset once when the
     // frame goes quiet so a disconnected/reduce-motion pad is never left buzzing.
     _applyHaptics(pad, frame) {
-      const actuator = pad && (pad.vibrationActuator
-        || (Array.isArray(pad.hapticActuators) && pad.hapticActuators[0]));
+      const actuator = gamepadActuator(pad);
       if (!actuator) return;
       const active = !!(frame && frame.enabled && (frame.strong > 0.001 || frame.weak > 0.001));
       if (!active) {
@@ -2159,6 +2144,9 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     },
 
     _resetState() {
+      this.holdGeneration++;
+      this.rawPad = null;
+      this._downNow = null;
       this.axes.leftX = 0;
       this.axes.leftY = 0;
       this.axes.rightX = 0;
@@ -2202,6 +2190,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
 
     destroy() {
       this.cancelLaneTransitions();
+      this._resetState();
       for (const off of unsubs) if (typeof off === 'function') off();
       unsubs.length = 0;
     },

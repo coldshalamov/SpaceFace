@@ -7,7 +7,7 @@ import { createUiInput } from '../src/ui/input.js';
 import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
 import { crucibleRefitScreen } from '../src/ui/screens/crucibleDraft.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';
-import { createTitlePadPoller } from '../src/ui/titlePadPoller.js';
+import { createTitleInput } from '../src/ui/titleEntry.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function padMenu(t, simLane) {
@@ -112,9 +112,9 @@ test('title B routes one Escape to the focused surface and never double-accepts'
     constructor(type, init) { this.key = init.key; }
   } } };
   const pad = { buttons: [{ pressed: false }, { pressed: false }] };
-  const poller = createTitlePadPoller({ document: doc, navigator: { getGamepads: () => [pad] } });
-  poller.poll(0);
+  const title = createTitleInput({ document: doc, window: { navigator: { getGamepads: () => [pad] } } });
+  title.poll(0);
   pad.buttons.forEach(b => { b.pressed = true; });
-  poller.poll(16); poller.poll(32);
+  title.poll(16); title.poll(32);
   assert.deepEqual(log, ['Escape']);
 });

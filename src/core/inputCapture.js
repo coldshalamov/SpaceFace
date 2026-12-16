@@ -22,6 +22,127 @@ import { topScreenId } from '../data/inputContexts.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { frameInsetNdcRect } from './frameInsets.js';
 
+// The browser can mutate a Gamepad (including its nested arrays) in place.
+// Copy only the standard layout, preserving holes and device identity. Actuators
+// stay on the presenting side even when the frame is cloned for the worker.
+export const PAD_SLOT_LIMIT = 8;
+const actuators = new WeakMap();
+export const gamepadActuator = pad => actuators.get(pad)
+  ?? pad?.vibrationActuator ?? pad?.hapticActuators?.[0];
+
+export function snapshotGamepads(list, sampledAtMs = null) {
+  const pads = [];
+  for (let i = 0; i < Math.min(list.length, PAD_SLOT_LIMIT); i++) {
+    const source = list[i];
+    if (!source || source.connected === false) { pads.push(null); continue; }
+    const buttons = [];
+    const raw = source.buttons || [];
+    for (let j = 0; j < Math.min(raw.length, 17); j++) {
+      const button = raw[j];
+      const value = button?.value ?? (button?.pressed ? 1 : 0);
+      buttons.push({ pressed: !!button?.pressed || value > 0.5, value });
+    }
+    const pad = {
+      id: source.id || '', connected: true, index: source.index ?? i, mapping: source.mapping,
+      axes: Array.prototype.slice.call(source.axes || [], 0, 4), buttons,
+    };
+    const actuator = source.vibrationActuator || source.hapticActuators?.[0];
+    if (actuator) actuators.set(pad, actuator);
+    pads.push(pad);
+  }
+  return { pads, sampledAtMs };
+}
+
+function pollGamepads(nav = globalThis.navigator) {
+  let list;
+  try { list = nav?.getGamepads?.(); } catch { /* API blocked by the host */ }
+  if (!list) return { pads: [], sampledAtMs: null };
+  const clock = globalThis.performance;
+  const now = Number.isFinite(clock?.timeOrigin) && typeof clock.now === 'function'
+    ? clock.timeOrigin + clock.now() : null;
+  return snapshotGamepads(list, now);
+}
+
+// A page keeps this owner on the context adopted from the cold title. Only the
+// current host's input phase advances it. The worker and UI jobs borrow current.
+export function pageGamepads(ctx) {
+  return ctx.gamepadCapture ??= createGamepadCapture(ctx);
+}
+
+// Standalone input hosts (without a page) run their own input phase. A
+// registered page always returns its current sample, even before first input.
+export function gamepadSnapshot(ctx) {
+  return ctx?.gamepadCapture?.current ?? pollGamepads();
+}
+
+export function createGamepadCapture(ctx) {
+  let current = { pads: [], sampledAtMs: null };
+  let blurred = false;
+  let rearm = false;
+  const carried = [];
+  function heldControls(pad) {
+    const config = ctx?.state?.settings?.controls?.gamepad;
+    const dz = config?.deadzone ?? 0.12;
+    let bits = 0;
+    for (let j = 0; j < pad.buttons.length; j++) {
+      if (pad.buttons[j].pressed) bits |= 1 << j;
+    }
+    if (Math.hypot(pad.axes[0], pad.axes[1]) > dz) bits |= 1 << 17;
+    if (Math.hypot(pad.axes[2], pad.axes[3]) > (config?.deadzoneRight ?? dz)) bits |= 1 << 18;
+    return bits;
+  }
+  function handoff({ keepSticks = false } = {}) {
+    // Keep the connection, but require neutral on every control the old owner
+    // was using. Preserve other controls' first fresh edges on the next frame.
+    // Menus opening and closing keep the sticks: a held stick goes on steering.
+    const pads = current.pads.map((pad, i) => {
+      if (!pad) return null;
+      const mask = carried[i] || (carried[i] = { id: pad.id, bits: 0 });
+      mask.bits |= heldControls(pad) & (keepSticks ? ~(1 << 17 | 1 << 18) : -1);
+      return { ...pad, axes: [], buttons: [] };
+    });
+    current = { pads, sampledAtMs: current.sampledAtMs };
+  }
+  return {
+    get current() { return current; },
+    get blurred() { return blurred; },
+    handoff,
+    blur() { blurred = true; handoff(); },
+    focus() { if (blurred) rearm = true; blurred = false; },
+    poll(nav) {
+      if (blurred) return current;
+      const next = pollGamepads(nav);
+      // The new snapshot is still private here. Never patch a published sample.
+      for (let i = 0; i < Math.max(next.pads.length, carried.length); i++) {
+        const pad = next.pads[i];
+        if (!pad) { carried[i] = null; continue; }
+        let mask = carried[i];
+        if (rearm) mask = carried[i] = { id: pad.id, bits: -1 };
+        if (!mask || mask.id !== pad.id) { carried[i] = null; continue; }
+        mask.bits &= heldControls(pad);
+        if (!mask.bits) { carried[i] = null; continue; }
+        for (let j = 0; j < pad.buttons.length; j++) {
+          if (mask.bits & (1 << j)) pad.buttons[j] = { pressed: false, value: 0 };
+        }
+        if (mask.bits & (1 << 17)) pad.axes[0] = pad.axes[1] = 0;
+        if (mask.bits & (1 << 18)) pad.axes[2] = pad.axes[3] = 0;
+      }
+      rearm = false;
+      return current = next;
+    },
+  };
+}
+
+// Passive devices such as Help follow the same selected controller as the UI.
+const padObservers = new Set();
+export function observeGamepad(listener) {
+  padObservers.add(listener);
+  return () => padObservers.delete(listener);
+}
+export function publishGamepad(pad) {
+  for (const listener of padObservers) listener(pad);
+}
+
 const KEY_CODE_FALLBACKS = {
   w: 'KeyW',
   a: 'KeyA',

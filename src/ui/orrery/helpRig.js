@@ -19,9 +19,10 @@
 // flight input layer is already neutralised under it (systems/input.js shouldNeutralizeFlightInput).
 
 import { ensureStyle } from '../kit/style.js';
+import { observeGamepad } from '../../core/inputCapture.js';
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { svg, polar, arcD, ticksD, circularText } from './svg.js';
-import { reducedMotion, onFrame } from './motion.js';
+import { reducedMotion } from './motion.js';
 import { injectOrrery } from './tokens.js';
 import { stackEvenly } from './hullSchematic.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -1079,6 +1080,7 @@ export function createInputEcho({ root, rigHost = null, onInput }) {
   const onBlur = () => {
     for (const code of downKeys) send({ device: 'kbm', code, down: false });
     downKeys.clear();
+    echoPad(null);
   };
   doc.addEventListener('keydown', onKeyDown, true);
   doc.addEventListener('keyup', onKeyUp, true);
@@ -1088,55 +1090,34 @@ export function createInputEcho({ root, rigHost = null, onInput }) {
   root.addEventListener('contextmenu', onContext);
   if (win && typeof win.addEventListener === 'function') win.addEventListener('blur', onBlur);
 
-  // Pads: poll the raw buttons only while a pad is (or was just) connected.
-  let offFrame = null;
-  let prev = [];
-  let prevAxes = { up: false, down: false, left: false, right: false, aim: false };
-  const nav = win && win.navigator ? win.navigator : globalThis.navigator;
-  const readPad = () => {
-    try {
-      const list = nav && typeof nav.getGamepads === 'function' ? nav.getGamepads() : null;
-      if (!list) return null;
-      for (const p of list) if (p && p.connected !== false) return p;
-    } catch (e) { /* no pad API */ }
-    return null;
-  };
-  const poll = () => {
-    if (!active()) {
-      prev = [];
-      prevAxes = { up: false, down: false, left: false, right: false, aim: false };
-      return true;
+  // No wake-up listener or frame loop. A null sample releases both buttons
+  // and sticks, even if the device disappeared without a final neutral frame.
+  let previous = null;
+  function echoPad(pad) {
+    if (!pad && !previous) return;
+    if (!active()) { previous = null; return; }
+    for (let i = 0; i < PAD_STD_NAMES.length; i++) {
+      const down = !!pad?.buttons[i]?.pressed;
+      if (down !== !!previous?.buttons[i]?.pressed) {
+        send({ device: 'pad', button: PAD_STD_NAMES[i], down });
+      }
     }
-    const p = readPad();
-    if (!p) { if (prev.length) { prev.forEach((on, i) => { if (on) send({ device: 'pad', button: PAD_STD_NAMES[i], down: false }); }); prev = []; } return true; }
-    const now = (p.buttons || []).map((b) => !!(b && (b.pressed || (typeof b.value === 'number' && b.value > 0.5))));
-    now.forEach((on, i) => {
-      if (on === !!prev[i]) return;
-      const name = PAD_STD_NAMES[i];
-      if (name) send({ device: 'pad', button: name, down: on });
-    });
-    prev = now;
-    const ax = p.axes || [];
-    const dz = 0.5;
-    const axes = {
-      up: (ax[1] || 0) < -dz, down: (ax[1] || 0) > dz, left: (ax[0] || 0) < -dz, right: (ax[0] || 0) > dz,
-      aim: Math.hypot(ax[2] || 0, ax[3] || 0) > dz,
-    };
-    for (const k of Object.keys(axes)) {
-      if (axes[k] !== prevAxes[k]) send({ device: 'pad', axis: k, down: axes[k] });
+    const a = pad?.axes || [];
+    const b = previous?.axes || [];
+    function axis(name, down, wasDown) {
+      if (down !== wasDown) send({ device: 'pad', axis: name, down });
     }
-    prevAxes = axes;
-    return true;
-  };
-  const startPoll = () => { if (!offFrame) offFrame = onFrame(poll); };
-  const onConnect = () => startPoll();
-  if (win && typeof win.addEventListener === 'function') win.addEventListener('gamepadconnected', onConnect);
-  if (readPad()) startPoll();
+    axis('up', a[1] < -0.5, b[1] < -0.5);
+    axis('down', a[1] > 0.5, b[1] > 0.5);
+    axis('left', a[0] < -0.5, b[0] < -0.5);
+    axis('right', a[0] > 0.5, b[0] > 0.5);
+    axis('aim', Math.hypot(a[2], a[3]) > 0.5, Math.hypot(b[2], b[3]) > 0.5);
+    previous = pad;
+  }
+  const offPad = observeGamepad(echoPad);
 
   return {
     pointer: () => pointer,
-    /** Poll now (tests and stills call this after stubbing navigator.getGamepads). */
-    pollNow() { poll(); startPoll(); },
     dispose() {
       doc.removeEventListener('keydown', onKeyDown, true);
       doc.removeEventListener('keyup', onKeyUp, true);
@@ -1144,11 +1125,9 @@ export function createInputEcho({ root, rigHost = null, onInput }) {
       root.removeEventListener('pointerdown', onPointerDown);
       doc.removeEventListener('pointerup', onPointerUp);
       root.removeEventListener('contextmenu', onContext);
-      if (win && typeof win.removeEventListener === 'function') {
-        win.removeEventListener('blur', onBlur);
-        win.removeEventListener('gamepadconnected', onConnect);
-      }
-      if (offFrame) { offFrame(); offFrame = null; }
+      win?.removeEventListener?.('blur', onBlur);
+      offPad();
+      previous = null;
     },
   };
 }

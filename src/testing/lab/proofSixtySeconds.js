@@ -13,6 +13,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SIM_DT } from '../../core/sim.js';
+import { snapshotGamepads } from '../../core/inputCapture.js';
 import {
   CERES_ACTIVITY_POCKETS_BY_ID,
   CERES_ACTIVITY_SECTOR_ID,
@@ -366,9 +367,8 @@ export function buildProofInputTape() {
 
 // --------------------------------------------------------------------------------------------
 // PQ-164.04 — the same 60-second proof, played on the pad's twin-stick scheme. The tape
-// below never writes input state: it drives a synthetic standard-layout pad through the
-// production navigator.getGamepads() poll, so every beat is produced by the real
-// gamepad.tick → input merge → massline grammar path a controller takes.
+// snapshots a synthetic standard-layout pad and sends the same descriptor as the
+// page, including the worker's ordered button transitions.
 
 /** Standard-layout button indices the tape drives (mirrors systems/gamepad.js STD). */
 export const PAD_STD = Object.freeze({
@@ -385,7 +385,7 @@ export function createProofPad() {
   };
 }
 
-/** Scoped navigator.getGamepads stub; returns a restore() the caller must run in finally. */
+/** Standalone controller fixtures without a lane use this scoped device. */
 export function installProofPad(pad) {
   const prev = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   Object.defineProperty(globalThis, 'navigator', {
@@ -641,6 +641,9 @@ function applyProofPadTick(state, player, tape, pad, inputSys, tick) {
   padReachLineForVictim(state, tape, pad, tick);
   padGateThrowArmByRange(state, pad, tick);
   padGuardFireThroughSwingPayload(state, pad);
+  inputSys.ingestLaneDomEvent({
+    type: 'gamepadFrame', frame: snapshotGamepads([pad]), promptDevice: 'gamepad',
+  });
 }
 
 function nearest(state, player, predicate) {
@@ -1606,13 +1609,10 @@ export async function runProofSixtySeconds(seed, options = {}) {
   const relocatePocketId = options.relocatePocketId || PROOF_AMBUSH_POCKET_ID;
   const host = await bootCeresPocket(seed, { pocketId: bootPocketId });
   const { runtime, state, bus, player } = host;
-  // PQ-164.04: inputDevice 'gamepad' replays the scenario through a synthetic standard-layout
-  // pad on the twin-stick scheme — the real navigator.getGamepads poll feeds input.js, so the
-  // beats are produced by the same axis/action merge a controller player drives.
+  // Drive only this runtime. The tape never installs a process-wide device.
   const usePad = options.inputDevice === 'gamepad';
   const padTape = usePad ? buildProofPadTape() : null;
   const pad = usePad ? createProofPad() : null;
-  const restorePad = usePad ? installProofPad(pad) : null;
   if (usePad) {
     state.settings.controls = state.settings.controls || {};
     state.settings.controls.gamepad = { ...(state.settings.controls.gamepad || {}), scheme: 'twinstick' };
@@ -1702,7 +1702,6 @@ export async function runProofSixtySeconds(seed, options = {}) {
     };
   } finally {
     for (const unsub of off) if (typeof unsub === 'function') unsub();
-    if (restorePad) restorePad();
     runtime.dispose();
   }
 }

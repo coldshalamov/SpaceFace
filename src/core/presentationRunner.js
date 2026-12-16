@@ -876,6 +876,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     shellState = command.state;
     diagnostics.shellSequence = shellSequence;
     diagnostics.shellState = shellState;
+    // Native focus can change without a DOM event while menus still get frames.
+    ui?.input?.onShellFocus?.(shellState === LOOP_LIFECYCLE_STATES.FOREGROUND_VISIBLE);
     if (command.state === LOOP_LIFECYCLE_STATES.FOREGROUND_VISIBLE
       || command.state === LOOP_LIFECYCLE_STATES.FOREGROUND_OCCLUDED) {
       // The accepted native state owns both focus edges, including a missing

@@ -42,11 +42,91 @@ import { mountStartupReportControl } from './startupReportControl.js';
 import { createRuntimeFailurePresenter, describeBootFailure } from './runtimeFailurePresenter.js';
 import { presentWorkerRestartFailure } from './bootStartupFailure.js';
 import { requestUiFrame, startBrowserFrameHost } from './uiFrameClock.js';
-import { createTitlePadPoller } from './titlePadPoller.js';
+import { pageGamepads, registerScreenHandler } from '../core/inputCapture.js';
 import { createGameGraphWaves, createEarlyPressCapture, fetchGameGraphAhead, OPENING_SCREEN_ID } from './gameGraphWaves.js';
 
 // main.js (and anything else that loads it) must not boot on its own once the title owns the page.
 globalThis.__SF_TITLE_HANDOFF__ = true;
+
+// Only the title's focus ladder is specific to cold boot. The page keeps the
+// capture across adoption so a held door press cannot also activate its target.
+export function createTitleInput({ document: doc, window: win = doc.defaultView, ctx = {} }) {
+  const capture = pageGamepads(ctx);
+  let stopped = false;
+  let previous = null;
+  let direction = null;
+  let nextRepeat = Infinity;
+  function blur() {
+    capture.blur();
+    previous = direction = null;
+    nextRepeat = Infinity;
+  }
+  const detach = registerScreenHandler({
+    getScreenId: () => 'mainMenu', onBlur: blur, onFocus: capture.focus,
+  }, win);
+
+  function activate(key) {
+    const active = doc.activeElement;
+    if (!active || active === doc.body || !active.matches?.('button[data-action], [data-action][tabindex], a[href]')) {
+      if (key === 'Escape') return;
+      const first = doc.querySelector('[data-screen="mainMenu"] .dp-lit__item--primary')
+        || doc.querySelector('[data-screen="mainMenu"] button[data-action]');
+      first?.focus({ preventScroll: true });
+    } else if (key) {
+      const KeyEvent = doc.defaultView?.KeyboardEvent || globalThis.KeyboardEvent;
+      if (KeyEvent) active.dispatchEvent(new KeyEvent('keydown', { key, bubbles: true, cancelable: true }));
+    } else active.click();
+  }
+
+  function poll(now) {
+    if (stopped) return;
+    // A browser can deliver blur and never the matching focus.
+    if (capture.blurred && doc.hasFocus?.() === true) capture.focus();
+    if (capture.blurred) return;
+    const { pads } = capture.poll(win?.navigator);
+    let confirm = false, back = false;
+    let up = false, down = false, left = false, right = false;
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (!pad) continue;
+      const { buttons, axes } = pad;
+      // A browser hides a pad until its first button, so after the first poll a pad
+      // that just appeared brings that press with it.
+      if (previous) {
+        const was = previous[i]?.id === pad.id ? previous[i].buttons : [];
+        confirm ||= (buttons[0]?.pressed && !was[0]?.pressed)
+          || (buttons[9]?.pressed && !was[9]?.pressed);
+        back ||= buttons[1]?.pressed && !was[1]?.pressed;
+      }
+      up ||= !!buttons[12]?.pressed || axes[1] < -0.5;
+      down ||= !!buttons[13]?.pressed || axes[1] > 0.5;
+      left ||= !!buttons[14]?.pressed || axes[0] < -0.5;
+      right ||= !!buttons[15]?.pressed || axes[0] > 0.5;
+    }
+    const vertical = up === down ? null : up ? 'ArrowUp' : 'ArrowDown';
+    const want = vertical || (left === right ? null : left ? 'ArrowLeft' : 'ArrowRight');
+    if (!previous) direction = want; // Already down at startup is not a press.
+    previous = pads;
+    if (back) return activate('Escape');
+    if (direction !== want) {
+      direction = want;
+      nextRepeat = now + 360;
+      if (want) activate(want);
+    } else if (want && now >= nextRepeat) {
+      nextRepeat += 120;
+      activate(want);
+    }
+    if (confirm && !stopped) activate();
+  }
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    detach();
+    previous = direction = null;
+    capture.handoff();
+  }
+  return { poll, stop, isStopped: () => stopped };
+}
 
 /**
  * Mirror the live boot-stage label under the title plate (titleDoorsLayouts' `.sf-title-plate__stage`).
@@ -157,7 +237,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const failurePresenter = createRuntimeFailurePresenter({ document: doc, getDiagnosticsState: () => state });
 
   const content = createTitleContentLeg({ win, doc });
-  frameHost.setTitleInput(createTitlePadPoller({ document: doc, navigator: win.navigator }));
+  frameHost.setTitleInput(createTitleInput({ document: doc, window: win, ctx }));
 
   // The one dwell runner, and the game graph as its first lane.
   const runner = getTitleDwellRunner();

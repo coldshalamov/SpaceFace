@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createTitlePadPoller } from '../src/ui/titlePadPoller.js';
+import { createTitleInput } from '../src/ui/titleEntry.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function rig() {
@@ -25,120 +25,120 @@ function rig() {
 
 test('a fresh A or Start press clicks the focused title control, a held one does not', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
   r.setPads([r.pad([0])]);
-  poller.poll(0);                       // held when polling began: not a press
-  poller.poll(16);
+  title.poll(0);                       // held when polling began: not a press
+  title.poll(16);
   assert.deepEqual(r.log, []);
-  r.setPads([r.pad([])]); poller.poll(32);
-  r.setPads([r.pad([0])]); poller.poll(48);
+  r.setPads([r.pad([])]); title.poll(32);
+  r.setPads([r.pad([0])]); title.poll(48);
   assert.deepEqual(r.log, ['click:swarm']);
-  poller.poll(64);                      // still held: no second click
-  r.setPads([r.pad([])]); poller.poll(80);
-  r.setPads([r.pad([9])]); poller.poll(96);
+  title.poll(64);                      // still held: no second click
+  r.setPads([r.pad([])]); title.poll(80);
+  r.setPads([r.pad([9])]); title.poll(96);
   assert.deepEqual(r.log, ['click:swarm', 'click:swarm']);
 });
 
 test('d-pad and left stick move focus on the edge, then repeat after 360 ms every 120 ms', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
-  r.setPads([r.pad()]); poller.poll(0);
-  r.setPads([r.pad([13])]); poller.poll(100);
+  r.setPads([r.pad()]); title.poll(0);
+  r.setPads([r.pad([13])]); title.poll(100);
   assert.deepEqual(r.log, ['keydown:ArrowDown@swarm']);
-  poller.poll(300); poller.poll(450);
+  title.poll(300); title.poll(450);
   assert.equal(r.log.length, 1, 'no repeat inside the initial delay');
-  poller.poll(470);
+  title.poll(470);
   assert.equal(r.log.length, 2);
-  poller.poll(600);
+  title.poll(600);
   assert.equal(r.log.length, 3);
-  r.setPads([r.pad([], [0, -0.9])]); poller.poll(700);
+  r.setPads([r.pad([], [0, -0.9])]); title.poll(700);
   assert.equal(r.log.at(-1), 'keydown:ArrowUp@swarm', 'the left stick is the same edge as the d-pad');
 });
 
 test('d-pad left/right and the left stick x move focus sideways', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
-  r.setPads([r.pad([14])]); poller.poll(0);    // held when polling began: not a step
-  poller.poll(100);
+  r.setPads([r.pad([14])]); title.poll(0);    // held when polling began: not a step
+  title.poll(100);
   assert.deepEqual(r.log, []);
-  r.setPads([r.pad()]); poller.poll(150);
-  r.setPads([r.pad([15])]); poller.poll(200);
+  r.setPads([r.pad()]); title.poll(150);
+  r.setPads([r.pad([15])]); title.poll(200);
   assert.deepEqual(r.log, ['keydown:ArrowRight@swarm']);
-  r.setPads([r.pad([14])]); poller.poll(300);
+  r.setPads([r.pad([14])]); title.poll(300);
   assert.deepEqual(r.log, ['keydown:ArrowRight@swarm', 'keydown:ArrowLeft@swarm']);
-  r.setPads([r.pad([], [0.9, 0])]); poller.poll(400);
+  r.setPads([r.pad([], [0.9, 0])]); title.poll(400);
   assert.equal(r.log.at(-1), 'keydown:ArrowRight@swarm', 'the left stick x is the same edge as the d-pad');
-  r.setPads([r.pad([], [-0.9, 0])]); poller.poll(500);
+  r.setPads([r.pad([], [-0.9, 0])]); title.poll(500);
   assert.equal(r.log.at(-1), 'keydown:ArrowLeft@swarm');
 });
 
 test('a held horizontal direction repeats after 360 ms, then every 120 ms, and stops on release', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
-  r.setPads([r.pad()]); poller.poll(0);
-  r.setPads([r.pad([15])]); poller.poll(100);
+  r.setPads([r.pad()]); title.poll(0);
+  r.setPads([r.pad([15])]); title.poll(100);
   assert.deepEqual(r.log, ['keydown:ArrowRight@swarm']);
-  poller.poll(300);
+  title.poll(300);
   assert.equal(r.log.length, 1, 'no repeat inside the initial delay');
-  poller.poll(460);
+  title.poll(460);
   assert.equal(r.log.length, 2);
-  poller.poll(580);
+  title.poll(580);
   assert.equal(r.log.length, 3);
-  r.setPads([r.pad()]); poller.poll(700);
-  poller.poll(900); poller.poll(1100);
+  r.setPads([r.pad()]); title.poll(700);
+  title.poll(900); title.poll(1100);
   assert.equal(r.log.length, 3, 'no stale step after the direction is released');
 });
 
 test('vertical wins while both are pressed and hands over the moment it releases', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
-  r.setPads([r.pad()]); poller.poll(0);
-  r.setPads([r.pad([13, 15])]); poller.poll(100);
+  r.setPads([r.pad()]); title.poll(0);
+  r.setPads([r.pad([13, 15])]); title.poll(100);
   assert.deepEqual(r.log, ['keydown:ArrowDown@swarm']);
-  r.setPads([r.pad([15])]); poller.poll(120);
+  r.setPads([r.pad([15])]); title.poll(120);
   assert.deepEqual(r.log, ['keydown:ArrowDown@swarm', 'keydown:ArrowRight@swarm']);
 });
 
 test('releasing a vertical press leaves no direction behind to repeat', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
   r.doc.activeElement = r.button.swarm;
-  r.setPads([r.pad()]); poller.poll(0);
-  r.setPads([r.pad([12])]); poller.poll(100);
+  r.setPads([r.pad()]); title.poll(0);
+  r.setPads([r.pad([12])]); title.poll(100);
   assert.deepEqual(r.log, ['keydown:ArrowUp@swarm']);
-  r.setPads([r.pad()]); poller.poll(200);
-  poller.poll(600); poller.poll(700); poller.poll(800);
+  r.setPads([r.pad()]); title.poll(200);
+  title.poll(600); title.poll(700); title.poll(800);
   assert.equal(r.log.length, 1, 'a released press never repeats');
 });
 
 test('with nothing focused a press or a move focuses the first control; stop() ends it', () => {
   const r = rig();
-  const poller = createTitlePadPoller({ document: r.doc, navigator: r.nav });
-  r.setPads([r.pad()]); poller.poll(0);
-  r.setPads([r.pad([12])]); poller.poll(16);
+  const title = createTitleInput({ document: r.doc, window: { navigator: r.nav } });
+  r.setPads([r.pad()]); title.poll(0);
+  r.setPads([r.pad([12])]); title.poll(16);
   assert.equal(r.doc.activeElement, r.button.swarm);
-  poller.stop();
-  r.setPads([r.pad([0])]); poller.poll(32); poller.poll(48);
+  title.stop();
+  r.setPads([r.pad([0])]); title.poll(32); title.poll(48);
   assert.deepEqual(r.log, []);
-  assert.equal(poller.isStopped(), true);
+  assert.equal(title.isStopped(), true);
 });
 
 test('no gamepad API or a throwing one is silent', () => {
   const r = rig();
-  const a = createTitlePadPoller({ document: r.doc, navigator: {} });
+  const a = createTitleInput({ document: r.doc, window: { navigator: {} } });
   a.poll(0); a.poll(16);
-  const b = createTitlePadPoller({ document: r.doc, navigator: { getGamepads() { throw new Error('blocked'); } } });
+  const b = createTitleInput({ document: r.doc, window: { navigator: { getGamepads() { throw new Error('blocked'); } } } });
   b.poll(0);
   assert.deepEqual(r.log, []);
 });
 
 // Real title markup through the real screen (same MiniDOM harness pattern as
-// test/title-door-ladder.test.mjs): the poller's first control must be the
+// test/title-door-ladder.test.mjs): the title's first control must be the
 // title's lit primary, scoped to [data-screen="mainMenu"].
 function makeTitleCtx(registered) {
   const listeners = new Map();
@@ -218,17 +218,17 @@ test('real title: a d-pad edge with nothing focused lands on the lit primary ins
   assert.ok(swarm, 'the real swarm door is mounted');
   assert.ok(swarm.classList.contains('dp-lit__item--primary'), 'the live render stamped swarm as the lit primary (no save in this ctx)');
   // A stray control earlier in the body, outside the title. The old global
-  // selector focused this one; the scoped poller must never.
+  // selector focused this one; the scoped title must never.
   const decoy = doc.createElement('button');
   decoy.setAttribute('data-action', 'outside');
   doc.body.insertBefore(decoy, h.root);
   assert.ok(doc.querySelector('button[data-action]') === decoy, 'the decoy is document-first, so the old selector takes it');
   doc.activeElement = null; // blurred: nothing focused
   let pads = [realPad()];
-  const poller = createTitlePadPoller({ document: doc, navigator: { getGamepads: () => pads } });
-  poller.poll(0); // arm: records what is already held
+  const title = createTitleInput({ document: doc, window: { navigator: { getGamepads: () => pads } } });
+  title.poll(0); // arm: records what is already held
   pads = [realPad([13])]; // d-pad down edge
-  poller.poll(16);
+  title.poll(16);
   // Boolean form, not assert.equal on the nodes: a failed node equality makes
   // node format the whole circular MiniDOM graph and appears to hang.
   assert.ok(doc.activeElement === swarm, 'focus lands on the title primary door, got data-action=' + doc.activeElement?.getAttribute?.('data-action'));
@@ -244,10 +244,10 @@ test('with no title mounted a d-pad edge focuses nothing outside the title', () 
     doc.body.appendChild(decoy);
     doc.activeElement = null;
     let pads = [realPad()];
-    const poller = createTitlePadPoller({ document: doc, navigator: { getGamepads: () => pads } });
-    poller.poll(0);
+    const title = createTitleInput({ document: doc, window: { navigator: { getGamepads: () => pads } } });
+    title.poll(0);
     pads = [realPad([13])];
-    poller.poll(16);
+    title.poll(16);
     assert.ok(doc.activeElement === null, 'no title mounted: nothing is focused, got data-action=' + doc.activeElement?.getAttribute?.('data-action'));
   } finally {
     dom.restore();

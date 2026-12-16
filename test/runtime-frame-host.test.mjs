@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { startLoop } from '../src/core/loop.js';
 import { getLoadSession, loadOwnsFrame } from '../src/core/loadSession.js';
-import { createTitlePadPoller } from '../src/ui/titlePadPoller.js';
+import { createTitleInput } from '../src/ui/titleEntry.js';
 import { createLoadingPresenter } from '../src/ui/loadingPresenter.js';
 import { getSharedLoadingDriver } from '../src/ui/loadingProgressDriver.js';
 import { ui } from '../src/ui/uiRoot.js';
@@ -88,7 +88,8 @@ test('one browser callback carries title input, covered film, capped flight and 
   const progress = getSharedLoadingDriver(document, win);
   progress.report({ id: 'boot-modules', progress: .01 });
   progress.start();
-  const pad = createTitlePadPoller({ document, navigator: { getGamepads() { phases.push('title'); return []; } } });
+  win.navigator = { getGamepads() { phases.push('title'); return []; } };
+  const pad = createTitleInput({ document, window: win });
   frameHost.setTitleInput(pad);
   const shell = createLoadingPresenter({ document, bus, state });
   const stopShell = onUiFrame(time => { phases.push(['shell', time]); });

@@ -542,13 +542,8 @@ export function createIndustryScreen(ctx) {
   let hold = null; // { frac, dir, source, bpId, last, frame, done }
   const clock = () => (globalThis.performance && performance.now ? performance.now() : Date.now());
   const buildKey = () => stageEl.querySelector('.sx-fab-build[data-build]:not(:disabled)');
-  function padHeld() {
-    try {
-      const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
-      for (const p of pads || []) if (p && p.buttons && p.buttons[0] && p.buttons[0].pressed) return true;
-    } catch (_) { /* no pads */ }
-    return false;
-  }
+  // The same selected pad and binding that clicked the key must sustain it.
+  const padHeld = () => ctx.gamepad?.actions?.accept?.held === true;
   function paintHold() {
     const key = buildKey();
     const f = hold ? hold.frac : 0;
@@ -572,6 +567,7 @@ export function createIndustryScreen(ctx) {
     const t = clock();
     const dt = Math.min(64, Math.max(0, t - hold.last));
     hold.last = t;
+    if (hold.source === 'pad' && hold.generation !== ctx.gamepad?.holdGeneration) { endHold(); return; }
     if (hold.source === 'pad' && hold.dir > 0 && !padHeld()) hold.dir = -1;
     // filling runs at the hold's pace; a released hold falls back twice as fast
     hold.frac += (dt / INDUSTRY_HOLD_MS) * (hold.dir > 0 ? 1 : -2);
@@ -585,8 +581,10 @@ export function createIndustryScreen(ctx) {
     const key = buildKey();
     if (!key) return;
     if (hold && hold.done) return;
+    if (hold?.source === 'pad' && hold.generation !== ctx.gamepad?.holdGeneration) endHold();
     if (!hold) hold = { frac: 0, dir: 1, source, bpId: key.getAttribute('data-build'), last: clock(), frame: 0, done: false };
     else { hold.dir = 1; hold.source = source; }
+    if (source === 'pad') hold.generation = ctx.gamepad.holdGeneration;
     if (!hold.frame && typeof requestAnimationFrame === 'function') { hold.last = clock(); hold.frame = requestUiFrame(stepHold); }
     else if (typeof requestAnimationFrame !== 'function') { hold.frac = 1; fireHold(); }
   }

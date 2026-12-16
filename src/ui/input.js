@@ -26,7 +26,7 @@ import {
   setGamepadGlyphSet,
   getGamepadCaptureHandler,
 } from './bindings.js';
-import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
+import { pageGamepads, publishGamepad, registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { readKeyboardLayout, resolveActionLabel } from '../data/inputBindingLabels.js';
 import { captureCommsReplayPad, resolveGamepadBindings } from '../systems/gamepad.js';
 import { MAP_FOCUS, openGalaxyMap, isMapScreenId } from './mapAuthority.js';
@@ -262,6 +262,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     else { hitchReadout?.dispose(); hitchReadout = null; }
   }
   const gp = ctx.gamepad;
+  const pads = pageGamepads(ctx);
+  let disposed = false;
   let dockInRange = false;
   let dockStationId = null;
   let biohazardHold = null;
@@ -284,7 +286,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     y: { ready: false, held: false, heldFor: 0 },
   };
   let padVerbOwner = null;
-  let padBlurred = false;
+  let padOwner;
+  let nativeFocus = false;
   function sendPadVerb(owner, name, sample) {
     try { owner.onPadButton(name, sample, ctx); }
     catch (e) { dedupError('uiInput.pad-button', '[uiInput] onPadButton error:', e); }
@@ -302,8 +305,21 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       if (held) sendPadVerb(owner, name, { held: false, pressed: false, released: true, heldFor: 0 });
     }
   }
-  function onPadBlur() { padBlurred = true; cancelPadVerbs(); }
-  function onPadFocus() { padBlurred = false; }
+  function cancelPadHolds() {
+    cancelPadVerbs();
+    feedFocusedHold(globalThis.document?.activeElement, null, 0);
+    _nav.up = _nav.down = _nav.left = _nav.right = false;
+    _nav.holdT = _nav.repeatT = _padScroll.t = 0;
+    _padScroll.last = null;
+    captureCommsReplayPad(null, true);
+    publishGamepad(null);
+  }
+  function onPadBlur() {
+    if (pads.blurred) return;
+    pads.blur();
+    gp?._resetState?.();
+    cancelPadHolds();
+  }
   // CONTROLLER-1: the right stick scrolls the focused pane on a screen. Throttled so a held
   // stick is a steady walk, not a jump per frame.
   const _padScroll = { t: 0, last: null };
@@ -1417,9 +1433,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (control && !isTextEntryTarget(control)) ev.preventDefault();
   };
 
+  const getScreenId = () => isConfirmOpen() ? 'confirm'
+    : topScreenId(state) || screenManager.top?.() || (screenManager.isOpen() ? 'modal' : null);
   const disposeCapture = registerScreenHandler({
-    getScreenId: () => isConfirmOpen() ? 'confirm'
-      : topScreenId(state) || screenManager.top?.() || (screenManager.isOpen() ? 'modal' : null),
+    getScreenId,
     onKeyCapture(ev) {
       if (isUiInteractionFenced(state)) onBlackoutKeyDown(ev);
       else onFlightHudFocusKeyDown(ev);
@@ -1427,11 +1444,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     onKeyDown, onWheel,
     onFocusIn: onFlightHudFocusIn,
     onResize: onFlightHudResize,
-    onFocus: onPadFocus,
+    onFocus() { if (!nativeFocus) pads.focus(); },
     onBlur() {
       leashButtons = 0;
       resetPointerLeash(leash);
-      onPadBlur();
+      if (!nativeFocus) onPadBlur();
     },
     onMouseMove: onLeashPointer,
     onPointerCapture(ev, type) {
@@ -1733,12 +1750,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       left: gp.axes.leftX < -dz,
       right: gp.axes.leftX > dz,
     };
-    // D-pad overrides / extends stick navigation.
-    const dpad = gp.actions || {};
-    // d-pad buttons are not in the action map, read raw pad state via getGamepad? We don't expose
-    // raw button array, so we expose them as pseudo actions on the gamepad object for convenience.
-    // Since gamepad.js does not export dpad actions, read from the connected pad directly.
-    const rawPad = getRawPad();
+    // The same slot that won the helm drives D-pad, chart and screen verbs.
+    const rawPad = gp.rawPad;
     if (!rawPad) cancelPadVerbs();
     if (rawPad) {
       if (rawPad.buttons[12] && rawPad.buttons[12].pressed) navNow.up = true;
@@ -1923,7 +1936,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       // Named pad verbs for screens that declare `onPadButton` (D30 refit footer): raw X/Y —
       // UI-layer buttons like the d-pad read above, so a screen can offer a tap verb and a
       // hold-to-fire verb without touching the flight action map or owning a timer.
-      if (def && typeof def.onPadButton === 'function' && rawPad && !padBlurred) {
+      if (def && typeof def.onPadButton === 'function' && rawPad) {
         // Accept above can synchronously replace the screen or open a confirmation.
         if (screenManager.top?.() !== top || isConfirmOpen()) { cancelPadVerbs(); return; }
         padVerbOwner = def;
@@ -2010,17 +2023,20 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     }
   }
 
-  function getRawPad() {
-    if (typeof navigator === 'undefined' || !navigator.getGamepads) return null;
-    const pads = navigator.getGamepads();
-    for (let i = 0; i < pads.length; i++) {
-      const p = pads[i];
-      if (p && p.connected) return p;
-    }
-    return null;
-  }
-
   function tick(dt) {
+    if (disposed) return;
+    const owner = getScreenId() || (state.ui?.cargoPanelOpen ? 'cargo'
+      : state.ui?.commsBacklogOpen ? 'comms' : null);
+    if (padOwner !== undefined && padOwner !== owner) {
+      pads.handoff({ keepSticks: true });
+      gp?._resetState?.();
+      cancelPadHolds();
+    }
+    padOwner = owner;
+    // A browser can deliver blur and never the matching focus. A focused document
+    // is the proof, unless the desktop shell is the one reporting focus.
+    if (pads.blurred && !nativeFocus && globalThis.document?.hasFocus?.() === true) pads.focus();
+    const snapshot = pads.poll();
     // The dev trace shortcut and URL opt into the same display as F3.
     if (state.frameTruth && state.frameTruth.overlayVisible !== !!hitchReadout) {
       showHitches(state.frameTruth.overlayVisible);
@@ -2031,22 +2047,25 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Gesture capture must own the sample itself. Applying this after gp.tick commits the
     // first modifier as a solo press, and eats the first ordinary press after cancellation.
     if (gp) gp.captureMode = !!getGamepadCaptureHandler();
-    // Poll the pad whenever a modal owns input, not only when timeScale has already dropped.
-    // A first-frame push can race the pause request; D-pad/A/B still have to land.
+    // Main-lane flight shares its reducer with input.update. The presentation
+    // lane reduces every page sample, including covered and paused frames.
     const modalOpen = !!(screenManager && screenManager.isOpen && screenManager.isOpen());
     const menusLive = state.mode !== 'flight' || state.timeScale === 0 || modalOpen
       || !!(state.ui && state.ui.docked);
-    if (gp && (menusLive || ctx.simLane === 'worker')) {
-      gp.tick(dt);
+    const generation = gp?.holdGeneration;
+    if (gp && !pads.blurred && (menusLive || ctx.simLane === 'worker')) {
+      gp.tick(dt, null, null, snapshot);
     }
     // The local flight sampler stops while docked. The station still has a comms strip.
     if (ctx.simLane !== 'worker' && state.ui?.docked) {
-      captureCommsReplayPad(getRawPad()?.buttons, !!gp?.captureMode);
+      captureCommsReplayPad(gp?.rawPad?.buttons, !!gp?.captureMode);
     }
     // The worker presentation pad samples hardware without emitting connection events. The
     // main lane instead latches the loss broadcast by its simulation-side input sampler.
     const padLost = ctx.simLane === 'worker' ? gp?.deviceLostThisFrame === true : padDisconnectPending;
     padDisconnectPending = false;
+    if (padLost || generation !== gp?.holdGeneration) cancelPadHolds();
+    if (!padLost && !pads.blurred) publishGamepad(gp?.rawPad ?? null);
     if (ctx.touch && menusLive) {
       ctx.touch.tick(dt);
     }
@@ -2069,7 +2088,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     syncPromptDevice();
     // The host samples through loading, including the callback that attempts
     // reveal. Consume edges without opening a menu behind the opaque shell.
-    if (state.render?.loadSession?.veil?.opaque) {
+    if (pads.blurred || state.render?.loadSession?.veil?.opaque) {
       cancelPadVerbs();
       gp?.drainButtonPresses?.();
       return;
@@ -2084,10 +2103,19 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   return {
     doDock, undock, tick,
+    onShellFocus(focused) {
+      nativeFocus = true;
+      if (focused) pads.focus();
+      else onPadBlur();
+    },
     dispose() {
+      if (disposed) return;
+      disposed = true;
       showHitches(false);
       cancelBiohazardDock();
-      cancelPadVerbs();
+      pads.handoff();
+      gp?._resetState?.();
+      cancelPadHolds();
       disposeCapture();
       for (const unsubscribe of unsubscribers.splice(0)) {
         try { unsubscribe(); } catch (_) {}
