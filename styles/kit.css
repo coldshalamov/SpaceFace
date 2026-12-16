@@ -198,6 +198,45 @@ html[data-k-temp="works"]    { /* Asteroid Works keeps its own law; the kit sets
 
 /* A kit screen replaces the legacy screen ground and the screen manager's fade (§11.1). */
 .screen.k-screen { transition: none; transform: none; }
+/* The bezel engages independently of the controls. One pass per stack edge. */
+@keyframes sf-bezel-seat {
+  0% { transform: scaleX(.04); opacity: .3; }
+  58% { transform: scaleX(.76); opacity: .94; }
+  70% { transform: scaleX(.76); }
+  100% { transform: scaleX(1); opacity: .62; }
+}
+@keyframes sf-bezel-unseat {
+  to { transform: scaleX(.04); opacity: 0; }
+}
+@keyframes sf-word-seat {
+  0% { transform: scaleX(.18); }
+  62% { transform: scaleX(1); }
+  80% { transform: scaleX(.84); }
+  100% { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  html:not(.sf-reduce-motion):not(.sf-reduce-flash)
+    .screen:is(.k-screen,.dp-frame):is(.sf-screen--visible,.sf-screen--exiting):not(.of-title)::after {
+    content: ""; position: absolute; pointer-events: none; z-index: 3;
+    inset: 3px 4% auto; height: 5px; color: var(--k-signal, #73e7da);
+    background:
+      linear-gradient(90deg,currentColor 0 3%,transparent 3% 97%,currentColor 97%) center/100% 100% no-repeat,
+      repeating-linear-gradient(115deg,currentColor 0 2px,transparent 2px 11px) center/100% 3px no-repeat,
+      linear-gradient(currentColor,currentColor) center bottom/100% 1px no-repeat;
+    opacity: .62; transform-origin: var(--bezel-seat, left);
+    animation: sf-bezel-seat 320ms cubic-bezier(.24,.66,.34,1);
+  }
+  .screen.dp-frame, .screen[data-screen="station"] { --bezel-seat: center; }
+  .screen[data-screen="crucibleResults"] { --bezel-seat: right; }
+  html:not(.sf-reduce-motion):not(.sf-reduce-flash)
+    .screen:is(.k-screen,.dp-frame).sf-screen--exiting:not(.of-title)::after {
+    animation: sf-bezel-unseat 125ms ease-in forwards;
+  }
+  html:not(.sf-reduce-motion):not(.sf-reduce-flash)
+    .k-word:is([aria-pressed="true"],[aria-current="true"])::after {
+    animation: sf-word-seat 195ms ease-out;
+  }
+}
 .screen.k-screen.sf-screen--exiting { opacity: 0; transition: opacity var(--k-d-settle) var(--k-ease); }
 body.k-screen-top #screens { background-image: none !important; background-color: transparent !important; }
 body.k-screen-top #screens::before { display: none !important; }
