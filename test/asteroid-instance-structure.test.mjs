@@ -8,12 +8,14 @@ import {
   clearAsteroidInstancePool,
   createAsteroidInstancePool,
   disposeAsteroidInstancePool,
+  invalidateAsteroidInstancePool,
   isBorrowedAsteroidInstanceResource,
   registerAsteroidBaseLeaf,
   releaseAsteroidInstancesForEntity,
   resolveAsteroidInstanceEntityId,
   syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
+import { setRockHitFlash } from '../src/render/forceLanguage/plowRim.js';
 
 const scene = new THREE.Scene();
 const pool = createAsteroidInstancePool(scene);
@@ -172,3 +174,102 @@ assert.equal(geometryDisposals, 0, 'pool disposal does not own shared source geo
 assert.equal(materialDisposals, 0, 'pool disposal does not own shared source material');
 
 console.log('asteroid-instance-structure: ok');
+
+{
+  // Compaction updates the moved slot, reverse identity and appearance together while the
+  // untouched bucket retains its committed bytes and issues no upload.
+  const compactScene = new THREE.Scene();
+  const compactPool = createAsteroidInstancePool(compactScene);
+  const compactGeometry = new THREE.IcosahedronGeometry(1, 2);
+  const compactMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 0.98 });
+  const addRock = (id, variant, x) => {
+    const root = new THREE.Group();
+    root.position.set(x, 0, 0);
+    const leaf = new THREE.Mesh(compactGeometry, compactMaterial);
+    leaf.scale.setScalar(8);
+    leaf.userData.asteroidInstanceTypeId = 'ast_common_rock';
+    leaf.userData.asteroidInstanceVariant = variant;
+    root.userData.asteroidInstanceBody = leaf;
+    root.add(leaf);
+    compactScene.add(root);
+    assert.equal(registerAsteroidBaseLeaf(compactPool, { id, type: 'asteroid' }, root), true);
+    return { id, root, leaf };
+  };
+  const a = addRock(10, 0, 0);
+  const b = addRock(11, 0, 20);
+  const c = addRock(12, 0, 40);
+  const d = addRock(13, 1, 60);
+  assert.equal(syncAsteroidInstancePool(compactPool).submitted, 4);
+  const bucket0 = compactPool.variants[0];
+  const bucket1 = compactPool.variants[1];
+  const mesh0 = bucket0.mesh;
+  const mesh1 = bucket1.mesh;
+  const matrixVersion1 = mesh1.instanceMatrix.version;
+  const colorVersion1 = mesh1.instanceColor.version;
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 0), 10);
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 1), 11);
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 2), 12);
+
+  setRockHitFlash(b.root, 0.5);
+  assert.equal(releaseAsteroidInstancesForEntity(compactPool, 10), true);
+  const compacted = syncAsteroidInstancePool(compactPool, { records: [], recordsDirty: false });
+  assert.equal(compacted.matrixEvaluations, 0, 'release compaction does not reclassify poses');
+  assert.equal(compacted.variants[1].uploads, 0, 'the other bucket issues no upload');
+  assert.equal(mesh1.instanceMatrix.version, matrixVersion1);
+  assert.equal(mesh1.instanceColor.version, colorVersion1);
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 0), 11);
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 1), 12);
+  assert.equal(resolveAsteroidInstanceEntityId(compactPool, mesh0, 2), null);
+  assert.equal(mesh0.instanceMatrix.array[0 * 16 + 12], 20, 'the moved slot carries its pose');
+  assert.equal(mesh0.instanceMatrix.array[1 * 16 + 12], 40, 'the tail slot shifted with its pose');
+  assert.ok(mesh0.instanceColor.getY(0) < -1, 'the moved slot carries the flashed appearance');
+  assert.equal(mesh0.instanceColor.getY(1), 1, 'the shifted tail keeps its neutral appearance');
+  assert.equal(a.leaf.visible, true, 'the released source leaf draws on its own again');
+  assert.equal(c.root.userData.asteroidInstanceBody, c.leaf);
+  assert.equal(d.leaf.visible, false);
+  compactPool.dispose();
+  compactGeometry.dispose();
+  compactMaterial.dispose();
+}
+
+{
+  // A root posed outside the render table (a field row moved by the presentation-table mesh pass)
+  // marks only that owner's record dirty; the untouched bucket keeps its bytes and uploads nothing.
+  const fieldScene = new THREE.Scene();
+  const fieldPool = createAsteroidInstancePool(fieldScene);
+  const fieldGeometry = new THREE.IcosahedronGeometry(1, 2);
+  const fieldMaterial = new THREE.MeshStandardMaterial({ color: 0x4a4540, roughness: 0.98 });
+  const addRock = (id, variant, x) => {
+    const root = new THREE.Group();
+    root.position.set(x, 0, 0);
+    const leaf = new THREE.Mesh(fieldGeometry, fieldMaterial);
+    leaf.scale.setScalar(8);
+    leaf.userData.asteroidInstanceTypeId = 'ast_common_rock';
+    leaf.userData.asteroidInstanceVariant = variant;
+    root.userData.asteroidInstanceBody = leaf;
+    root.add(leaf);
+    fieldScene.add(root);
+    assert.equal(registerAsteroidBaseLeaf(fieldPool, { id, type: 'asteroid' }, root), true);
+    return { id, root, leaf };
+  };
+  const movedRock = addRock(20, 0, 0);
+  addRock(21, 1, 20);
+  assert.equal(syncAsteroidInstancePool(fieldPool).submitted, 2);
+  const mesh0 = fieldPool.variants[0].mesh;
+  const mesh1 = fieldPool.variants[1].mesh;
+  const mesh1MatrixVersion = mesh1.instanceMatrix.version;
+  const mesh1ColorVersion = mesh1.instanceColor.version;
+  movedRock.root.position.x = 12;
+  assert.equal(invalidateAsteroidInstancePool(fieldPool, 20), true);
+  const posed = syncAsteroidInstancePool(fieldPool, { records: [], recordsDirty: false });
+  assert.equal(posed.matrixEvaluations, 1, 'only the externally posed root is reconciled');
+  assert.equal(posed.matrixUploads, 1, 'the moved root uploads once');
+  assert.equal(posed.variants[1].uploads, 0, 'the untouched bucket issues no upload');
+  assert.equal(mesh1.instanceMatrix.version, mesh1MatrixVersion);
+  assert.equal(mesh1.instanceColor.version, mesh1ColorVersion);
+  assert.equal(mesh0.instanceMatrix.array[12], 12, 'the moved root reaches its published slot');
+  assert.equal(resolveAsteroidInstanceEntityId(fieldPool, mesh0, 0), 20);
+  fieldPool.dispose();
+  fieldGeometry.dispose();
+  fieldMaterial.dispose();
+}

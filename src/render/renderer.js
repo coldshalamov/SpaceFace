@@ -23557,6 +23557,8 @@ export const render = {
           noteBodyDrawn(entityId, false);
           if (mesh.userData && mesh.userData.asteroidInstanceBody) {
             mesh.userData.asteroidInstanceViewCulled = true;
+            // Its pool slot is retained while nothing moves: mark it so the hide reaches the batch.
+            invalidateAsteroidInstancePool(this._asteroidInstancePool, entityId);
           }
           world.clearDirty(slot);
           this._queueHiddenSubtreeFreeze(mesh);
@@ -25067,6 +25069,10 @@ export const render = {
       if (row.fieldResident === true && representativeActorForId(this.state, row.id)) return false;
       const mesh = this._meshes && this._meshes.get(row.id);
       if (!mesh) return false;
+      const previousX = mesh.position.x;
+      const previousY = mesh.position.y;
+      const previousZ = mesh.position.z;
+      const previousRotationY = mesh.rotation.y;
       const warm = row.data?.warmFreighterHostMarkerId && row.data?.warmFreighterVisualPose;
       if (warm) applyWarmFreighterDressingPose(mesh, row, this._frameMembrane);
       else {
@@ -25079,6 +25085,11 @@ export const render = {
       const occEntry = this._cameraOccluderState && this._cameraOccluderState.entries.get(row.id);
       if (occEntry && occEntry.applied !== 0) mesh.position.y -= occEntry.applied;
       if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+      if (mesh.userData?.asteroidInstanceBody
+          && (previousX !== mesh.position.x || previousY !== mesh.position.y
+            || previousZ !== mesh.position.z || previousRotationY !== mesh.rotation.y)) {
+        invalidateAsteroidInstancePool(this._asteroidInstancePool, row.id);
+      }
       return true;
     };
     if (fieldStale) {
@@ -25102,7 +25113,6 @@ export const render = {
       this._worldFieldPoseOriginSeq = originSeq;
       this._worldFieldPoseVersion = fieldVersion;
       this._worldFieldPoseCount = fieldCount;
-      if (posedField) invalidateAsteroidInstancePool(this._asteroidInstancePool);
     }
     if (dressingStale) {
       const dressingDirty = dressing.dirtyPoseIds;
