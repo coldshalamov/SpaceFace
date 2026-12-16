@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { exactProgramStatus } from './shaderLinkReporter.js';
+import {
+  prepareExactShaderProgram, programCompleted, programCompletion, programReadyForDraw,
+  programReleasedOnly, programWrapperDead,
+} from './shaderLinkReporter.js';
+export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
@@ -18,7 +22,7 @@ import {
 } from './leanDrawProof.js';
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import { programKeyTable } from './programCanon.js';
-import { makeGpuQueuePacer, deviceBudgetSpent, scheduleDeviceCheck } from './gpuQueuePace.js';
+import { makeGpuQueuePacer, deviceBudgetRemaining, deviceBudgetSpent, deviceLifetime, scheduleDeviceCheck } from './gpuQueuePace.js';
 import {
   orientationDetachedHoldActive,
   orientationHoldHidesDrawable,
@@ -2017,48 +2021,32 @@ const TEXTURE_REFUSAL_DEADLINE_MS = 600;
 // Keep a single promise for that lifetime, including errors, so concurrent load
 // sessions cannot resubmit a partial table or admit an unsuccessful link.
 const flightTables = new WeakMap();
-const preparingFlightTables = new WeakSet();
+function currentFlightTable(info, gl) {
+  const table = flightTables.get(info);
+  return table && table.gl === gl && table.generation === contextLossGeneration(gl) ? table : null;
+}
 
-const FLIGHT_ISSUE_CHUNK_DRAWS = 32;
-const FLIGHT_ISSUE_PROGRAMS = 8;
-
-// Use the same context queue as scene links. Poll pending siblings in
-// rotation so one slow shader cannot stall reflection for the others.
-function prepareProgramsCooperatively(renderer, programs, { isActive, timeoutMs = 20_000 }) {
-  const info = renderer.info;
-  const gl = renderer.getContext();
-  const deadline = shaderPollNow() + timeoutMs;
-  const pending = new Set(programs.keys());
-  const outcomes = new Array(programs.length);
+// One reservation at a time per producer. Only GL issue runs in the callback.
+// Further slices go to the back, where uploads and other compiles get a turn.
+// The caller's own pacing (boot film, presented flight frame) still runs
+// between its slices; siblings keep using the queue meanwhile.
+function issueProgramSlices(gl, issue, pace) {
   return new Promise((resolve, reject) => {
-    const check = poll => {
+    const queue = () => { scheduleDeviceCheck(gl, step, 0); };
+    const step = turn => {
       try {
-        if (isActive?.() === false || renderer.info !== info || renderer.getContext() !== gl || gl.isContextLost?.()) {
-          throw Object.assign(new Error('flight program owner changed'), { name: 'AbortError' });
-        }
-        let left = pending.size;
-        for (const i of pending) {
-          if (!left-- || deviceBudgetSpent(poll)) break;
-          pending.delete(i);
-          poll.queries++;
-          try {
-            const status = exactProgramStatus(renderer, programs[i]);
-            if (status === 'ready') outcomes[i] = { ok: true };
-            else if (status === 'invalid') throw new Error('exact shader program is unavailable');
-            else if (shaderPollNow() >= deadline) {
-              throw Object.assign(new Error('exact shader program link timed out'), { code: 'SHADER_LINK_TIMEOUT' });
-            } else pending.add(i);
-          } catch (error) {
-            outcomes[i] = { ok: false, error };
-          }
-        }
-        if (pending.size) scheduleDeviceCheck(gl, check);
-        else resolve(outcomes);
+        if (issue(turn)) resolve();
+        else if (pace) Promise.resolve(pace()).then(queue).catch(reject);
+        else queue();
       } catch (error) { reject(error); }
     };
-    // First use runs on the next turn. Only a pending link needs a retry delay.
-    scheduleDeviceCheck(gl, check, 0);
+    scheduleDeviceCheck(gl, step, 0, true);
   });
+}
+
+function prepareProgramsCooperatively(renderer, programs, options) {
+  return Promise.all(programs.map(program => prepareExactShaderProgram(renderer, program, options)
+    .then(() => ({ ok: true }), error => ({ ok: false, error }))));
 }
 
 function applyPreparedFlightProgram(renderer, program, outcome, options, roots) {
@@ -2075,28 +2063,36 @@ function applyPreparedFlightProgram(renderer, program, outcome, options, roots) 
 }
 
 export function flightTablePending(renderer) {
-  return preparingFlightTables.has(renderer.info);
+  return currentFlightTable(renderer.info, renderer.getContext())?.pending === true;
 }
 
 export function precompileFlightTable(renderer, render) {
-  const info = renderer.info;
-  let table = flightTables.get(info);
-  if (table) return table;
+  const { info, properties } = renderer;
   const gl = renderer.getContext();
-  const isActive = () => renderer.info === info && renderer.getContext() === gl && !gl.isContextLost?.();
-  table = (async () => {
+  const existing = currentFlightTable(info, gl);
+  if (existing) return existing.promise;
+  const generation = deviceLifetime(gl, renderer.domElement).generation;
+  const isActive = () => renderer.info === info && renderer.properties === properties
+    && renderer.getContext() === gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
+  const table = (async () => {
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
     const programs = [];
-    for (let first = 0; first < recipes.length; first += FLIGHT_ISSUE_PROGRAMS) {
+    let first = 0;
+    if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
+      const end = Math.min(recipes.length, first + deviceBudgetRemaining(turn));
+      if (end === first) return false;
+      turn.queries += end - first;
       // Absolute indices keep cache keys unique across issue slices.
-      programs.push(...renderer.compileFlightPrograms(recipes.slice(first, first + FLIGHT_ISSUE_PROGRAMS), first));
-      if (programs.length < recipes.length) await yieldToBrowser();
-    }
+      programs.push(...renderer.compileFlightPrograms(recipes.slice(first, end), first));
+      first = end;
+      return first === recipes.length;
+    }, yieldToBrowser);
     const ready = new Set();
     const options = { isActive, timeoutMs: 60_000 };
     if (programs.length) {
       const outcomes = await prepareProgramsCooperatively(renderer, programs, options);
+      if (!isActive()) throw new Error('flight program context changed');
       for (let i = 0; i < programs.length; i++) {
         // A declared program that cannot link leaves the table. Only a lost
         // owner fails the gate; live materials then build their own programs.
@@ -2109,9 +2105,9 @@ export function precompileFlightTable(renderer, render) {
     throw Object.assign(new Error('WebGL context lost during flight precache', { cause: error }),
       { code: 'GPU_CONTEXT_LOST' });
   });
-  flightTables.set(info, table);
-  preparingFlightTables.add(info);
-  const settled = () => preparingFlightTables.delete(info);
+  const record = { gl, generation, promise: table, pending: true };
+  flightTables.set(info, record);
+  const settled = () => { record.pending = false; };
   table.then(settled, settled);
   const gates = getLoadSession(render).veil.hardGates;
   for (const gate of gates.keys()) {
@@ -2121,101 +2117,136 @@ export function precompileFlightTable(renderer, render) {
   return table;
 }
 
-// One target and light census for the whole set. The patched renderer binds each
-// unique material/layout and returns every actual program, including back faces.
-// No parent edges change and no warm material clones outlive the loading session.
+// WebGLRenderer.compile walks the subject for materials and the scene for
+// lights. Split only the former. Each material can issue two face variants.
+// A multi-material mesh borrows its real layout without mutating the mesh.
+function programDraws(subject) {
+  if (subject.draws && !subject.draws.some(draw => Array.isArray(draw.material))) return subject.draws;
+  const draws = [];
+  subject.traverse(draw => {
+    if (!(draw.isMesh || draw.isPoints || draw.isLine || draw.isSprite) || !draw.material) return;
+    if (Array.isArray(draw.material)) {
+      for (const material of draw.material) {
+        if (material) draws.push(Object.assign(Object.create(draw), { material }));
+      }
+    } else draws.push(draw);
+  });
+  return draws;
+}
+
+function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace) {
+  const draws = native && subject.traverse ? programDraws(subject) : null;
+  let first = 0;
+  return issueProgramSlices(gl, turn => {
+    if (!active()) return true;
+    let chunk = subject;
+    if (draws?.length) {
+      const limit = deviceBudgetRemaining(turn);
+      let end = first, units = 0;
+      while (end < draws.length) {
+        // A body can be torn down between the call and its turn.
+        const mat = draws[end].material;
+        const cost = mat?.transparent && mat.side === THREE.DoubleSide && mat.forceSinglePass === false ? 2 : 1;
+        if (units + cost > limit) break;
+        units += cost;
+        end++;
+      }
+      if (first === end) return false;
+      turn.queries += units;
+      if (first || end < draws.length) {
+        const slice = draws.slice(first, end);
+        chunk = {
+          draws: slice, materials: subject.materials,
+          traverse(visit) { for (const draw of slice) visit(draw); },
+          traverseVisible(visit) { if (subject !== scene) subject.traverseVisible?.(visit); },
+        };
+      }
+      first = end;
+    } else turn.queries++;
+
+    // Even a retry can run between two presented frames. Borrow the target
+    // at issue time and put it back before the queue visits another owner.
+    const previous = renderer.getRenderTarget?.() ?? null;
+    try {
+      renderer.setRenderTarget?.(target);
+      if (native) renderer.compile(chunk, camera, scene, programs);
+      else {
+        const materials = compileWithProgramCapture(renderer, chunk, camera, scene, programs);
+        for (const material of materials ?? []) {
+          const program = renderer.properties.get(material)?.currentProgram;
+          if (typeof program?.isReady === 'function') programs.add(program);
+        }
+      }
+    } finally {
+      renderer.setRenderTarget?.(previous);
+    }
+    return !draws || first === draws.length;
+  }, pace);
+}
+
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
   isActive, upload, yieldToMain, leavesOnly = false,
 } = {}) {
-  const info = renderer.info;
-  const declared = flightTables.get(info);
+  const { info, properties } = renderer;
+  const gl = renderer.getContext();
+  const device = deviceLifetime(gl, renderer.domElement);
+  const generation = device.generation;
+  const declared = currentFlightTable(info, gl)?.promise;
   const view = flightBindings(roots, leavesOnly);
   const selectedPrograms = new Set();
-  const before = renderer.info?.programs?.length || 0;
-  const yieldIssue = typeof yieldToMain === 'function' ? yieldToMain : yieldToBrowser;
-  const chunkView = (bindings, draws) => ({
-    draws,
-    materials: bindings.materials,
-    traverse(visit) { for (const draw of draws) visit(draw); },
-    traverseVisible() {},
-  });
-  const issueTarget = (bindings, selected) => {
-    const previous = renderer.getRenderTarget();
-    try {
-      renderer.setRenderTarget(target || null);
-      renderer.compile(bindings, camera, scene, selected);
-    } finally {
-      renderer.setRenderTarget(previous);
+  const before = info.programs?.length || 0;
+  const active = () => {
+    if (renderer.info !== info || renderer.properties !== properties || renderer.getContext() !== gl
+        || device.generation !== generation || gl.isContextLost?.()) {
+      throw Object.assign(new Error('WebGL context changed during flight binding'), { code: 'GPU_CONTEXT_LOST' });
     }
+    return isActive?.() !== false;
   };
-  // On the flight renderer the driver work is already in flight. Three still needs to bind the
-  // actual materials to their programs on the right target. Issue bounded draw slices with a
-  // real yield between them, restoring the target around each slice so uploads and frames keep
-  // their own target during the yield.
-  const bind = async (bindings, selected) => {
-    const draws = bindings.draws;
-    if (!draws.length) return { skipped: false };
-    for (let i = 0; i < draws.length; i += FLIGHT_ISSUE_CHUNK_DRAWS) {
-      if (isActive?.() === false) return { skipped: true };
-      if (renderer.info !== info) return { contextLost: true, reason: 'WebGL context changed during binding' };
-      const chunk = draws.length <= FLIGHT_ISSUE_CHUNK_DRAWS
-        ? bindings : chunkView(bindings, draws.slice(i, i + FLIGHT_ISSUE_CHUNK_DRAWS));
-      if (declared) issueTarget(chunk, selected);
-      else {
-        const result = await compileScenePipelinesForRenderTarget(renderer, target, chunk, camera, scene, {
-          isActive, skipSharedBatch: true, selectedPrograms: selected,
-        });
-        if (result?.skipped || result?.incomplete || result?.contextLost) return result;
-      }
-      if (i + FLIGHT_ISSUE_CHUNK_DRAWS < draws.length) await yieldIssue();
-    }
-    return declared;
-  };
-  const links = bind(view, selectedPrograms);
-  // compile() issues synchronously per slice. Upload while the driver is linking. Settle
-  // both owners before a stale load can release their geometry or materials.
-  const [linked, uploaded] = await Promise.allSettled([links, Promise.resolve().then(upload)]);
-  if (isActive?.() === false) return { skipped: true, reason: 'superseded' };
+  const bind = (bindings, selected) => bindings.draws.length
+    ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
+      !!declared || renderer.compile.collectsPrograms, yieldToMain)
+    : Promise.resolve();
+  // Upload while the driver is linking. Settle both owners before a stale
+  // load can release the geometry or materials that are still in use.
+  const [linked, uploaded] = await Promise.allSettled([
+    bind(view, selectedPrograms), Promise.resolve().then(() => active() && upload?.()),
+  ]);
+  const superseded = { skipped: true, reason: 'superseded' };
+  if (!active()) return superseded;
   if (linked.status === 'rejected') throw linked.reason;
   if (uploaded.status === 'rejected') throw uploaded.reason;
-  const result = linked.value;
-  if (result?.skipped || result?.incomplete || result?.contextLost) {
-    const error = new Error('Flight program table could not finish: ' + (result.reason || 'links pending'));
-    if (result.contextLost) error.code = 'GPU_CONTEXT_LOST';
-    if (result.readinessTimedOut) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
-    throw error;
-  }
-  // KHR completion is distinct from LINK_STATUS. Use the reporter that owns
-  // link failure and reflection, after completion, once per selected handle.
+
   const ready = await declared;
   const fallbacks = new Set();
-  const prepare = async (programs) => {
+  const prepare = async (programs, recovery = false) => {
     const pending = [];
     for (const program of programs) {
-      if (!ready?.has(program)) pending.push(program);
+      if (!ready?.has(program) || programWrapperDead(gl, program)) pending.push(program);
     }
-    if (!pending.length) return;
-    const options = { isActive };
+    if (!pending.length || !active()) return;
+    const options = { isActive: active };
     const outcomes = await prepareProgramsCooperatively(renderer, pending, options);
+    if (!active()) return;
     for (let i = 0; i < pending.length; i++) {
       const moved = applyPreparedFlightProgram(renderer, pending[i], outcomes[i], options, view.draws);
-      if (moved) for (const draw of moved) fallbacks.add(draw);
+      if (moved && !recovery) for (const draw of moved) fallbacks.add(draw);
     }
   };
   await prepare(selectedPrograms);
-  // A shared program that cannot link never stops the load: its materials
-  // now use Three's own programs, bound and linked here behind the veil.
-  const switched = fallbacks.size;
-  if (switched) {
+  if (!active()) return superseded;
+  // A failed shared link is never reflected. Rebind its draws on the
+  // original target and finish the stock programs before releasing the cook.
+  if (fallbacks.size) {
     const replacements = new Set();
     await bind(flightBindings([...fallbacks], true), replacements);
-    // A material whose own program fails too is broken without the table.
-    // It is reported once and draws nothing; the load still finishes.
-    await prepare(replacements);
+    if (!active()) return superseded;
+    if (!replacements.size) throw new Error('Flight recovery did not bind a replacement program');
+    await prepare(replacements, true);
+    if (!active()) return superseded;
   }
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
-    materials: view.materials, issued: Math.max(0, (renderer.info?.programs?.length || 0) - before),
-    incomplete: 0, buffers: uploaded.value, fallbacks: switched };
+    materials: view.materials, issued: Math.max(0, (info.programs?.length || 0) - before),
+    incomplete: 0, buffers: uploaded.value, fallbacks: fallbacks.size };
 }
 
 const reportedFallbacks = new WeakSet();
@@ -2270,9 +2301,8 @@ function drawsBoundTo(renderer, program, roots) {
  * Compile one Object3D subtree against the exact output target used by the live renderer.
  *
  * Three.js includes the active render target's output color space in its shader-program key. A
- * screen-target compile therefore does not prepare the linear-HDR variants used by the bloom scene
- * pass. Keep target selection around compileAsync so authored assets cannot appear "ready" while
- * their first real HDR frame still has to synchronously compile on the driver.
+ * screen-target compile therefore does not prepare the linear-HDR variants used by the bloom pass.
+ * The queue owns target selection only during issue, including serial drivers and retries.
  */
 export async function compileScenePipelinesForRenderTarget(
   renderer, renderTarget, subject, camera, lightingScene = subject, options = {},
@@ -2280,45 +2310,31 @@ export async function compileScenePipelinesForRenderTarget(
   if (!renderer || typeof renderer.compileAsync !== 'function') {
     return { skipped: true, reason: 'compileAsync unavailable' };
   }
-  const previousTarget = typeof renderer.getRenderTarget === 'function'
-    ? renderer.getRenderTarget()
-    : null;
-  let targetRestored = false;
+  // An owned compile borrows the target only while it issues, so the hall can
+  // submit its next pair. An adapter may read it until it settles.
+  const owned = ownsPipelineReadiness(renderer);
+  const previous = owned ? null : renderer.getRenderTarget?.() ?? null;
+  let admission;
   try {
-    renderer.setRenderTarget(renderTarget || null);
+    if (!owned) renderer.setRenderTarget?.(renderTarget ?? null);
     const pending = compilePipelinesContextSafe(
-      renderer, subject, camera, lightingScene || subject, options,
+      renderer, subject, camera, lightingScene || subject, options, renderTarget ?? null,
     );
-    // Owned compile() performs its complete GL issue synchronously; keep unsupported
-    // compileAsync implementations on the original serialized lifetime.
-    if (typeof renderer.compile === 'function'
-        && renderer.properties?.get && renderer.extensions?.get
-        && renderer.domElement?.addEventListener && renderer.domElement?.removeEventListener
-        && renderer.getContext && renderer.extensions.get('KHR_parallel_shader_compile')) {
-      renderer.setRenderTarget(previousTarget || null);
-      targetRestored = true;
-      options.onIssueComplete?.();
-    }
-    const admission = await pending;
-    if (admission && admission.contextLost) {
-      return {
-        skipped: true,
-        reason: admission.reason,
-        contextLost: true,
-      };
-    }
-    if (admission?.readinessTimedOut === true || admission?.incomplete === true) {
-      return { skipped: false, incomplete: true, readinessTimedOut: admission.readinessTimedOut === true };
-    }
-    return {
-      skipped: false,
-      programCount: Array.isArray(renderer.info && renderer.info.programs)
-        ? renderer.info.programs.length
-        : null,
-    };
+    if (owned) options?.onIssueComplete?.();
+    admission = await pending;
   } finally {
-    if (!targetRestored) renderer.setRenderTarget(previousTarget || null);
+    if (!owned) renderer.setRenderTarget?.(previous);
   }
+  if (admission?.contextLost || admission?.skipped) {
+    return { ...admission, skipped: true };
+  }
+  if (admission?.readinessTimedOut === true || admission?.incomplete === true) {
+    return { skipped: false, incomplete: true, readinessTimedOut: admission.readinessTimedOut === true };
+  }
+  return {
+    skipped: false,
+    programCount: Array.isArray(renderer.info?.programs) ? renderer.info.programs.length : null,
+  };
 }
 
 /**
@@ -2349,133 +2365,10 @@ export async function compileScenePipelinesForRenderTarget(
  */
 let pipelineReadinessBatch = null;
 
-// gl.isProgram() is a synchronous round trip to the GPU process. Asked for every pending program on
-// every readiness poll, it was ~9 s of main thread during New Game loading (2026-09-13 launch profile,
-// warm caches); rate-limited per waiter it was still 2.5 s, because dozens of waits were live at once;
-// with one shared recheck per 2 s it still cost 10-28 ms per call on the owner's iGPU (37 ms/s in
-// flight whenever a compile was pending, 2026-09-22 profile). Each call waits for the GPU process to
-// drain EVERY queued link, so on the quiet VM a single in-flight recheck blocked 0.1-3.4 s behind the
-// streamed-admission link queue (#169 profiles) while the drawables it guarded were already hidden.
-// COMPLETION_STATUS_KHR (program.isReady) is answered without that wait, and it already reports a
-// handle this context no longer owns: WebGL answers null (not false) for it, so a dead handle is
-// seen on the very next non-blocking poll. Handle validity therefore comes from the context-loss
-// event, three's destroy(), and that null — never from a native round trip. A handle the driver
-// silently forgets while WebGL still vouches for it (never observed) is bounded by the waits' own
-// 20 s readiness deadline.
-const programHandleContexts = new WeakMap();
-
-function programHandleContext(gl) {
-  let record = programHandleContexts.get(gl);
-  if (!record) {
-    record = { generation: 0 };
-    programHandleContexts.set(gl, record);
-    const canvas = gl.canvas;
-    if (canvas && typeof canvas.addEventListener === 'function') {
-      // Bumped by the canvas's own event, so a context lost and restored between polls is still seen.
-      canvas.addEventListener('webglcontextlost', () => { record.generation += 1; }, false);
-    }
-  }
-  return record;
-}
-
+// Handle ownership and completion live with the reporter. Never call
+// gl.isProgram() here: it can stall behind every queued link.
 function contextLossGeneration(gl) {
-  return gl && typeof gl === 'object' ? programHandleContext(gl).generation : 0;
-}
-
-// A WebGLProgram wrapper carries the GL handle it was created with. Context loss kills every
-// handle without touching the wrappers, and destroy() clears program.program — in both cases
-// isReady() reads a handle the live context does not own: it answers null and warns
-// GL_INVALID_VALUE forever. The wrapper can never become ready either; the material re-acquires
-// a fresh wrapper on its next use. Track the originating context and generation so normal polls
-// never need a synchronous native check. If an already-seen wrapper crosses GL contexts, cancel
-// it before calling isReady() on the wrong context.
-const programSeenGenerations = new WeakMap();
-const retiredProgramWrappers = new WeakSet();
-
-// A wrapper can reach its first readiness poll only after restoration. Retire the
-// exact old cache while it still exists, before Three replaces info.programs.
-export function retireScenePipelineReadinessPrograms(renderer) {
-  const programs = renderer?.info?.programs;
-  if (!Array.isArray(programs)) return;
-  for (const program of programs) {
-    if (program && typeof program === 'object') retiredProgramWrappers.add(program);
-  }
-}
-
-export function programWrapperDead(gl, program) {
-  if (!program || !program.program || retiredProgramWrappers.has(program)) return true;
-  if (!gl || typeof gl !== 'object') return false;
-  const generation = contextLossGeneration(gl);
-  const seen = programSeenGenerations.get(program);
-  if (seen === undefined) {
-    const lost = typeof gl.isContextLost === 'function' && gl.isContextLost();
-    programSeenGenerations.set(program, {
-      gl,
-      generation: lost ? generation - 1 : generation,
-      handle: program.program,
-    });
-    return lost;
-  }
-  return seen.gl !== gl || seen.generation !== generation || seen.handle !== program.program;
-}
-
-/**
- * A pending program that can no longer be queried: its handle was released (three's
- * WebGLProgram.destroy clears it) or the context was lost since `generation`. Both are known
- * without a native call; a handle WebGL itself rejects surfaces as isReady() === null
- * (programReadiness below).
- */
-/**
- * True when a pending program was only released (three's WebGLProgram.destroy() clears the handle
- * once a material.dispose() drops usedTimes to 0) while the GL context is live and unchanged.
- * Nothing was lost, so the caller may recompile; a retired wrapper, a lost or restored context or
- * a wrapper from another GL is never "released only".
- */
-function programReleasedOnly(gl, program, generation) {
-  if (!program || program.program || retiredProgramWrappers.has(program)) return false;
-  if (!gl || typeof gl !== 'object') return false;
-  if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
-  return programHandleContext(gl).generation === generation;
-}
-
-// A program WebGL answers null for while its own context is alive and unrestored was deleted under
-// the poll (a released material), the same recoverable case as a released wrapper: a fresh compile
-// gets a fresh program. Only a lost or restored context is not worth a retry.
-function contextAliveSameGeneration(gl, generation) {
-  if (!gl || typeof gl !== 'object') return false;
-  if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return false;
-  return programHandleContext(gl).generation === generation;
-}
-
-function programHandleInvalid(gl, program, generation) {
-  if (!program || !program.program || retiredProgramWrappers.has(program)) return true;
-  if (!gl || typeof gl !== 'object') return false;
-  if (programHandleContext(gl).generation !== generation) return true;
-
-  const handle = program.program;
-  const seen = programSeenGenerations.get(program);
-  if (seen && (seen.gl !== gl || seen.handle !== handle)) {
-    // WebGLProgram handles are context-affine. A wrapper observed under another GL cannot be
-    // queried here; isReady() remains bound to its original context.
-    return true;
-  }
-  if (!seen) {
-    const lost = typeof gl.isContextLost === 'function' && gl.isContextLost();
-    if (lost) return true;
-    programSeenGenerations.set(program, { gl, generation, handle });
-    return false;
-  }
-  return seen.generation !== generation;
-}
-
-// 'ready' | 'pending' | 'invalid'. three's WebGLProgram.isReady() returns getProgramParameter(
-// COMPLETION_STATUS_KHR): a boolean for a handle this context owns, null (with GL_INVALID_VALUE /
-// GL_INVALID_OPERATION) for one it does not — and it caches that null, so it stays null.
-function programReadiness(program) {
-  if (!program || typeof program.isReady !== 'function') return 'pending';
-  const ready = program.isReady();
-  if (ready === null) return 'invalid';
-  return ready ? 'ready' : 'pending';
+  return gl ? deviceLifetime(gl).generation : 0;
 }
 
 const shaderPollNow = () => globalThis.performance?.now?.() ?? Date.now();
@@ -2491,7 +2384,7 @@ function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, pro
   const check = poll => {
     if (stopped) return;
     try {
-      if (gl?.isContextLost?.()) {
+      if (gl?.isContextLost?.() || generation !== contextLossGeneration(gl)) {
         finish({ contextLost: true, reason: 'WebGL context lost during shader compilation' }, 'context-lost');
         return;
       }
@@ -2500,27 +2393,16 @@ function watchShaderLinks(gl, generation, programs, timeoutMs, finish, fail, pro
         const next = cursor.next();
         if (next.done) { cursor = null; break; }
         const program = next.value;
-        const invalid = programHandleInvalid(gl, program, generation);
-        let readiness = invalid ? 'invalid' : poll.results.get(program);
-        if (readiness === undefined) {
-          readiness = programReadiness(program);
-          poll.results.set(program, readiness);
-          poll.queries++;
-        }
+        const invalid = programWrapperDead(gl, program);
+        const readiness = invalid ? 'invalid' : programCompletion(gl, program, poll);
         if (readiness === 'invalid') {
           const released = invalid ? programReleasedOnly(gl, program, generation)
-            : contextAliveSameGeneration(gl, generation);
+            : !!gl && !gl.isContextLost?.() && generation === contextLossGeneration(gl);
           finish({ contextLost: true, reason: 'WebGL program invalidated during shader compilation', released },
             invalid ? 'invalid-program-handle' : 'invalid-program-readiness');
           return;
         }
-        if (readiness === 'ready') {
-          // Three links a wrapper once. Remember only completed links on
-          // the same handle record that owns context-loss invalidation.
-          const seen = programSeenGenerations.get(program);
-          if (seen && seen.gl === gl) seen.linked = true;
-          programs.delete(program);
-        }
+        if (readiness === 'ready') programs.delete(program);
       }
       if (stopped) return;
       progress?.update(total - programs.size);
@@ -2543,6 +2425,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
     depth: 1,
     accepting: true,
     programs: new Set(),
+    issuing: [],
     waiters: [],
     gl: null,
     generation: 0,
@@ -2565,7 +2448,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
   const paceQueue = makeGpuQueuePacer(renderer, { scheduleTask: postTaskAtBackgroundPriorityBounded });
   batch.handle = {
     paceQueue,
-    join(gl, programs, settle) {
+    join(gl, programs, settle, issuance) {
       if (!batch.accepting) return false;
       // A shared drain can poll only one WebGL context. Another renderer keeps its own guarded
       // standalone wait rather than mixing foreign handles into this cohort.
@@ -2574,12 +2457,19 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
         batch.gl = gl;
         batch.generation = contextLossGeneration(gl);
       }
-      for (const program of programs) batch.programs.add(program);
+      const collect = () => {
+        if (batch.depth > 0) for (const program of programs) batch.programs.add(program);
+      };
+      // Reserve the join before the first yield. Drain may start while a
+      // sibling still has a target slice queued behind an upload.
+      if (issuance) batch.issuing.push(issuance.then(collect));
+      else collect();
       batch.waiters.push(settle);
       return true;
     },
     async drain(options = {}) {
       batch.accepting = false;
+      if (batch.issuing.length) await Promise.all(batch.issuing);
       const gl = batch.gl;
       const timeoutMs = Number.isFinite(Number(options.timeoutMs)) ? Number(options.timeoutMs) : 20000;
       const total = batch.programs.size;
@@ -2605,13 +2495,7 @@ export function beginScenePipelineReadinessBatch(renderer = null, options = {}) 
         batch.cancelDrain = () => { cancel(); finish({ contextLost: false }); };
       });
     },
-    /**
-     * Every joined call captured a render target on entry and restores it in a `finally` that runs
-     * in a microtask AFTER settle — and those captures nest, so call k captured what call k-1 had
-     * just set. Their unwinding therefore leaves the renderer on a compile target, and re-asserting
-     * inside settleAll would be ordered before them and lose. The caller must invoke this once its
-     * issued promises have all settled, which is the first moment every `finally` has run.
-     */
+    // Compatibility for callers staging their own targets around a cohort.
     restoreEntryTarget() {
       if (!batch.renderer || typeof batch.renderer.setRenderTarget !== 'function') return false;
       batch.renderer.setRenderTarget(batch.entryTarget || null);
@@ -2693,54 +2577,46 @@ const RELEASED_PROGRAM_RETRY_ATTEMPTS = 3;
  * context: recompile up to three attempts in total. Persistent destruction, real context loss,
  * retired wrappers and rejected handles return as before, so strict admission still fails loudly.
  */
-export async function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {}) {
+export async function compilePipelinesContextSafe(renderer, subject, camera, lightingScene, options = {},
+  entryTarget = renderer.getRenderTarget?.() ?? null) {
   const device = currentResidencyContextGeneration();
-  // The first attempt issues synchronously inside the caller's renderer state (the caller restores
-  // its target right after this returns). A retry runs later, so it re-issues under the output
-  // target the caller compiled for: the program variant (output colour space, tone mapping) is
-  // keyed on it, and a retry under the frame's target would link a variant the warm never draws.
-  const canTarget = !!renderer && typeof renderer.getRenderTarget === 'function'
-    && typeof renderer.setRenderTarget === 'function';
-  const entryTarget = canTarget ? renderer.getRenderTarget() : null;
   let result;
   for (let attempt = 1; attempt <= RELEASED_PROGRAM_RETRY_ATTEMPTS; attempt++) {
-    let pending;
-    if (attempt > 1 && canTarget) {
-      const frameTarget = renderer.getRenderTarget();
-      renderer.setRenderTarget(entryTarget || null);
-      try {
-        pending = compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
-      } finally {
-        renderer.setRenderTarget(frameTarget || null);
-      }
-    } else {
-      pending = compilePipelinesOnce(renderer, subject, camera, lightingScene, options);
-    }
-    result = await pending;
-    // A restored canvas can keep the same Three renderer and even GL object.
-    // Never let an old callback resolve a new package or retry on its target.
+    result = await compilePipelinesOnce(renderer, subject, camera, lightingScene, options, entryTarget);
     if (device !== currentResidencyContextGeneration()) {
       return { contextLost: true, reason: 'shader compilation belongs to a retired graphics context' };
     }
-    if (!(result && result.contextLost === true && result.released === true)) return result;
-    const gl = typeof renderer?.getContext === 'function' ? renderer.getContext() : null;
-    if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) return result;
+    if (!result?.contextLost || !result.released || renderer.getContext?.()?.isContextLost?.()) return result;
   }
   return result;
 }
 
-function compilePipelinesOnce(renderer, subject, camera, lightingScene, options = {}) {
-  // Callers forward a nullable compileOptions slot: an explicit null slips past the `= {}`
-  // default and would throw on the skipSharedBatch read below, rejecting every admission.
-  if (options == null) options = {};
+function ownsPipelineReadiness(renderer) {
   const canvas = renderer && renderer.domElement;
-  const canOwnReadiness = typeof renderer.compile === 'function'
+  return !!(typeof renderer.compile === 'function'
     && renderer.properties && typeof renderer.properties.get === 'function'
     && renderer.extensions && typeof renderer.extensions.get === 'function'
     && canvas && typeof canvas.addEventListener === 'function'
     && typeof canvas.removeEventListener === 'function'
-    && typeof renderer.getContext === 'function';
-  if (!canOwnReadiness) return renderer.compileAsync(subject, camera, lightingScene);
+    && typeof renderer.getContext === 'function');
+}
+
+function compilePipelinesOnce(renderer, subject, camera, lightingScene, options, target) {
+  // Callers forward a nullable compileOptions slot: an explicit null slips past the `= {}`
+  // default and would throw on the skipSharedBatch read below, rejecting every admission.
+  if (options == null) options = {};
+  const canvas = renderer && renderer.domElement;
+  if (!ownsPipelineReadiness(renderer)) {
+    // Lightweight preview adapters only expose compileAsync.
+    const previous = renderer.getRenderTarget?.() ?? null;
+    if (previous === (target ?? null)) return renderer.compileAsync(subject, camera, lightingScene);
+    try {
+      renderer.setRenderTarget?.(target);
+      return renderer.compileAsync(subject, camera, lightingScene);
+    } finally {
+      renderer.setRenderTarget?.(previous);
+    }
+  }
 
   return new Promise((resolve, reject) => {
     const gl = renderer.getContext();
@@ -2771,71 +2647,53 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options 
 
     canvas.addEventListener('webglcontextlost', onContextLost, false);
 
-    let materials;
-    const programs = new Set();
-    try {
-      // Program keys must use the material's settled family spelling before the first compile.
-      // Canonicalization otherwise happens after some warm passes and renames the cache key for
-      // the identical shader, so the live draw pays a second link for a program already resident.
-      canonicalizeObjectSurfaceProgramKeys(subject);
-      materials = renderer.compile.collectsPrograms
-        ? renderer.compile(subject, camera, lightingScene, programs)
-        : compileWithProgramCapture(renderer, subject, camera, lightingScene, programs);
-      if (options.selectedPrograms && renderer.compile.collectsPrograms) {
-        options.selectedPrograms.clear();
-        for (const program of programs) options.selectedPrograms.add(program);
-      }
-    } catch (error) {
-      fail(error);
-      return;
-    }
-    if (settled) return;
-
-    // Measured on this project's Intel/ANGLE D3D11 baseline: the extension IS present here, and
-    // renderer.compile() above returns in ~0.4 ms because it only STARTS the driver link. The
-    // seconds live in the readiness wait below, which is why pooling that wait across a cohort
-    // (beginScenePipelineReadinessBatch) is worth 15 s of loading.
-    const parallelCompile = renderer.extensions.get('KHR_parallel_shader_compile');
-    if (!parallelCompile || !materials || materials.size === 0) {
-      finish({ contextLost: false });
-      return;
-    }
-
-    if (!renderer.compile.collectsPrograms) for (const material of materials) {
-      const properties = renderer.properties.get(material);
-      const program = properties && properties.currentProgram;
-      if (program && typeof program.isReady === 'function') programs.add(program);
-    }
-    // A mesh, a shadow pass and the pool census regularly encounter the
-    // same program in separate batches. A known link costs no query slot
-    // and a wholly warm compile needs no timer or readiness waiter.
+    const { info, properties } = renderer;
     const generation = contextLossGeneration(gl);
-    if (gl && !gl.isContextLost?.()) {
-      for (const program of programs) {
-        const seen = programSeenGenerations.get(program);
-        if (seen?.linked && seen.gl === gl && seen.generation === generation
-          && program.program && seen.handle === program.program && !retiredProgramWrappers.has(program)) {
-          programs.delete(program);
-        }
+    const active = () => {
+      if (settled) return false;
+      if (gl?.isContextLost?.() || generation !== contextLossGeneration(gl) || renderer.info !== info
+          || renderer.properties !== properties || renderer.domElement !== canvas
+          || (gl?.canvas && renderer.getContext() !== gl)) {
+        onContextLost();
+        return false;
       }
-    }
-    if (programs.size === 0) {
-      finish({ contextLost: false });
-      return;
-    }
-
-    // Deadline compiles (e.g. a mesh already on the live glass) cannot pool their wait into
-    // whoever's batch happens to be open — that owner's drain schedule is not this caller's.
-    // skipSharedBatch keeps this wait on its own poll so it settles on link completion alone.
-    const readinessBatch = options.readinessBatch
-      || (pipelineReadinessBatch && pipelineReadinessBatch.accepting ? pipelineReadinessBatch.handle : null);
-    if (options.skipSharedBatch !== true && readinessBatch
-      && readinessBatch.join(gl, programs, finish)) {
-      return;
-    }
-
-    const timeout = Number.isFinite(options.readinessTimeoutMs) ? options.readinessTimeoutMs : 20000;
-    cancelPoll = watchShaderLinks(gl, generation, programs, timeout, finish, fail);
+      if (options.isActive?.() === false) {
+        finish({ skipped: true, reason: 'superseded' });
+        return false;
+      }
+      return true;
+    };
+    const programs = new Set();
+    const parallel = renderer.extensions.get('KHR_parallel_shader_compile');
+    const batch = parallel && options.skipSharedBatch !== true
+      && (options.readinessBatch || pipelineReadinessBatch?.handle);
+    try {
+      canonicalizeObjectSurfaceProgramKeys(subject);
+      const issuance = issueTargetPrograms(renderer, gl, target, subject, camera, lightingScene, programs,
+        active, renderer.compile.collectsPrograms).then(() => {
+        if (!active()) {
+          programs.clear();
+          return;
+        }
+        if (options.selectedPrograms) {
+          options.selectedPrograms.clear();
+          for (const program of programs) options.selectedPrograms.add(program);
+        }
+        // A serial compile never waits on the GPU inside the issue callback.
+        // Exact flight admission separately owns link success and reflection.
+        if (!parallel) programs.clear();
+        else for (const program of programs) {
+          if (programCompleted(gl, program)) programs.delete(program);
+        }
+        if (!programs.size) finish({ contextLost: false });
+      }).catch(error => { programs.clear(); fail(error); });
+      if (batch && batch.join(gl, programs, finish, issuance)) return;
+      issuance.then(() => {
+        if (settled) return;
+        const timeout = Number.isFinite(options.readinessTimeoutMs) ? options.readinessTimeoutMs : 20000;
+        cancelPoll = watchShaderLinks(gl, generation, programs, timeout, finish, fail);
+      });
+    } catch (error) { fail(error); }
   });
 }
 
@@ -2930,7 +2788,6 @@ export function installFlightGpuCounters(renderer, render, revealed) {
   renderer.sfDeferFlightLink = (program, object) => {
     if (linking.has(program)) return true;
     if (!revealed()) return false;
-    if (program.sfParallelLink && program.isReady()) return false;
     linking.add(program);
     const info = renderer.info;
     const isActive = () => renderer.info === info && !!program.program && info.programs.includes(program);
@@ -3152,7 +3009,7 @@ function installUnreadyDrawGuard(renderer) {
   const bindContext = () => {
     renderer.__sfPipelineAdmissions = new WeakSet();
     drawGuardGl = renderer.getContext?.() ?? null;
-    drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? programHandleContext(drawGuardGl) : null;
+    drawGuardCtxRecord = drawGuardGl && typeof drawGuardGl === 'object' ? deviceLifetime(drawGuardGl) : null;
   };
   drawGuardContextBindings.set(renderer, bindContext);
   bindContext();
@@ -3163,7 +3020,7 @@ function installUnreadyDrawGuard(renderer) {
   renderer.__sfDeferSelectedProgram = (program, object, material) => {
     let ready = !!program && !programWrapperDead(drawGuardGl, program);
     if (ready && typeof program.isReady === 'function') {
-      try { ready = program.isReady() === true; } catch (_) { ready = false; }
+      try { ready = programReadyForDraw(program); } catch (_) { ready = false; }
     }
     if (ready) return false;
     queueDrawProgramAdmission(renderer, object, material);
@@ -3183,7 +3040,7 @@ function installUnreadyDrawGuard(renderer) {
     try { variant = linkedDrawProgramVariant(renderer, rec, previous, object); } catch (_) { return null; }
     if (!variant || programWrapperDead(drawGuardGl, variant)) return null;
     if (typeof variant.isReady === 'function') {
-      try { if (variant.isReady() !== true) return null; } catch (_) { return null; }
+      try { if (!programReadyForDraw(variant)) return null; } catch (_) { return null; }
     }
     return previous;
   }
@@ -3197,7 +3054,7 @@ function installUnreadyDrawGuard(renderer) {
     } catch (_) { return null; }
     if (!variant || programWrapperDead(drawGuardGl, variant)) return null;
     if (typeof variant.isReady === 'function') {
-      try { if (variant.isReady() !== true) return null; } catch (_) { return null; }
+      try { if (!programReadyForDraw(variant)) return null; } catch (_) { return null; }
     }
     return variant;
   };
@@ -3272,7 +3129,7 @@ function installUnreadyDrawGuard(renderer) {
       if (object.__sfLeanProven) {
         const kind = leanPassKind(renderer);
         const entry = leanDrawProven(renderer, object, geometry, material, kind);
-        if (entry && !retiredProgramWrappers.has(entry.variants[kind])) {
+        if (entry && !programWrapperDead(drawGuardGl, entry.variants[kind])) {
           noteLeanDraw();
           const leanResult = admitExactTouchProgram
             ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
@@ -3411,7 +3268,7 @@ function installUnreadyDrawGuard(renderer) {
               && rec.__sfWarmTone === toneMapping
               && rec.__sfWarmCs === cs;
             const cachedVariant = cacheValid && rec.__sfWarmVariants ? rec.__sfWarmVariants[drawMask] : null;
-            if (cachedVariant && cachedVariant.program && !retiredProgramWrappers.has(cachedVariant)
+            if (cachedVariant && cachedVariant.program && !programWrapperDead(drawGuardGl, cachedVariant)
                 && cachedVariant.program === (rec.__sfWarmHandles && rec.__sfWarmHandles[drawMask])) {
               compiled = true;
             } else {
@@ -3423,7 +3280,7 @@ function installUnreadyDrawGuard(renderer) {
               compiled = !!variant && !programWrapperDead(drawGuardGl, variant);
               if (variant && !compiled) deadProgram = variant;
               if (compiled && typeof variant.isReady === 'function') {
-                try { compiled = variant.isReady() === true; } catch (_) { compiled = false; }
+                try { compiled = programReadyForDraw(variant); } catch (_) { compiled = false; }
               }
               if (compiled && variant) {
                 if (!cacheValid) {
@@ -3790,7 +3647,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       if (!program || typeof program.isReady !== 'function') continue;
       if (programWrapperDead(admissionGl, program)) continue;
       let ready = true;
-      try { ready = program.isReady() === true; } catch (_) { ready = false; }
+      try { ready = programReadyForDraw(program); } catch (_) { ready = false; }
       if (!ready) { unreadyProgramsPending = true; break; }
     }
     if (!admissionTargetChanged && !orientationHold && detachGuardSettled && !unreadyProgramsPending && (unchanged || !pending)
@@ -3940,7 +3797,7 @@ export function createUnreadyDrawableGuard(renderer, options = {}) {
       return false;
     }
     let ready = true;
-    try { ready = variant.isReady() === true; } catch (_) { ready = false; }
+    try { ready = programReadyForDraw(variant); } catch (_) { ready = false; }
     if (ready) {
       unreadyCheckedMaterials.set(material, wanted);
       return false;

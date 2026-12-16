@@ -109,12 +109,14 @@ test('after the first observation, only the unlinked variant misses the draw, in
   };
   frame();
   assert.equal(draws.length, 2, 'the warm hull drew in both frames');
+  assert.equal(polls, 0, 'no completion poll inside the submitting frame');
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(polls, 1, 'both new draws share one outstanding link');
   assert.equal(render.flightGpu.programLinks, 1);
   assert.equal(render.drawMisses.lateCompile, 1);
   assert.equal(renderer.renderLists.get(scene, 0).refused.has(effect), true);
   pending = false;
-  await new Promise(resolve => setTimeout(resolve, 0));
+  await new Promise(resolve => setTimeout(resolve, 40));
   frame();
   assert.equal(draws.length, 5);
   assert.equal(renderer.renderLists.get(scene, 0).refused.size, 0);

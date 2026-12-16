@@ -12,10 +12,94 @@
 // so shader work still gets three's full report with the failing source lines.
 
 import { wallNowMs as nowMs } from '../core/wallNow.js';
+import { deviceBudgetSpent, deviceLifetime, scheduleDeviceCheck } from './gpuQueuePace.js';
 
-const guardedPrograms = new WeakSet();
+const guardedPrograms = new WeakMap();
 const installedReporters = new WeakMap();
-const SHADER_LINK_POLL_MS = 8;
+const programOwners = new WeakMap();
+const retiredPrograms = new WeakSet();
+
+// Three owns wrappers. The driver owns links. Two wrappers for one handle share
+// the completion read, the link result and first use, only until device loss.
+function programLink(gl, program) {
+  const handle = program?.program;
+  if (!handle || retiredPrograms.has(program)) return null;
+  const device = deviceLifetime(gl);
+  const owner = programOwners.get(program);
+  if (owner) {
+    return owner.device === device && owner.handle === handle && owner.link.generation === device.generation
+      ? owner.link : null;
+  }
+  if (gl.isContextLost?.()) {
+    retiredPrograms.add(program);
+    return null;
+  }
+  const links = device.links ??= new WeakMap();
+  let link = links.get(handle);
+  if (!link || link.generation !== device.generation) {
+    link = { generation: device.generation, complete: false, verified: false, reflected: false, failed: false };
+    links.set(handle, link);
+  }
+  programOwners.set(program, { device, handle, link });
+  return link;
+}
+
+export function programWrapperDead(gl, program) {
+  if (!gl) return !program?.program || retiredPrograms.has(program);
+  return !programLink(gl, program);
+}
+
+export function retireScenePipelineReadinessPrograms(renderer) {
+  for (const program of renderer?.info?.programs ?? []) {
+    if (program && typeof program === 'object') retiredPrograms.add(program);
+  }
+}
+
+export function programReleasedOnly(gl, program, generation) {
+  return !!gl && !!program && !program.program && !retiredPrograms.has(program)
+    && !gl.isContextLost?.() && deviceLifetime(gl).generation === generation;
+}
+
+export function programCompleted(gl, program) {
+  return programLink(gl, program)?.complete === true;
+}
+
+// A completed link may have failed. Only exact admission inspects LINK_STATUS
+// and reflects the interface. Scene batches only need the completion fence.
+export function programCompletion(gl, program, turn) {
+  const link = gl && programLink(gl, program);
+  if (gl && !link) return 'invalid';
+  if (link?.complete) return 'ready';
+  const key = link || program;
+  if (turn.results.has(key)) return turn.results.get(key);
+  const reporter = guardedPrograms.get(program);
+  let ready;
+  if (reporter && !reporter.parallelCompile) ready = true;
+  else {
+    turn.queries++;
+    ready = typeof program.isReady === 'function' ? program.isReady()
+      : reporter ? gl.getProgramParameter(program.program, reporter.parallelCompile.COMPLETION_STATUS_KHR) : false;
+  }
+  const status = ready === true ? 'ready' : ready === false ? 'pending' : 'invalid';
+  if (link && ready === true) link.complete = true;
+  turn.results.set(key, status);
+  return status;
+}
+
+// The presented guard may see the same link as a loading batch. Draws only
+// request completion, leaving interface discovery to the actual admission.
+export function programReadyForDraw(program) {
+  const reporter = guardedPrograms.get(program);
+  if (!reporter) return program.isReady() === true;
+  const link = programLink(reporter.gl, program);
+  if (!link || link.failed) return false;
+  if (!reporter.parallelCompile) return true;
+  // Three may have had to read the interface inside a draw while this check was
+  // still queued. That link is finished: hiding the object again would blink it.
+  const usable = link.complete || link.reflected;
+  if (!usable) settleUnused(reporter, program, false);
+  return (link.complete || link.reflected) && !link.failed;
+}
 
 export function rebindShaderLinkReporter(renderer) {
   const owner = installedReporters.get(renderer);
@@ -45,25 +129,9 @@ export function installShaderLinkReporter(renderer, options = {}) {
     parallelCompile: typeof gl.getExtension === 'function'
       ? gl.getExtension('KHR_parallel_shader_compile')
       : null,
-    generation: 0,
-    programGenerations: new WeakMap(),
-    settledPrograms: new WeakSet(),
-    verifiedPrograms: new WeakSet(),
-    failedPrograms: new WeakSet(),
-    // While a program reports still-linking its draw path pays ZERO further GPU-process queries:
-    // the first 'false' arms one shared settle poll (a timer off the draw path), and binds answer
-    // 'unsettled' from the armed set alone. Previously every drawable binding a pending program
-    // re-issued a COMPLETION_STATUS round trip — ~1.7 s of serialized IPC inside a single
-    // presented frame on the 2026-10-02 frame-solid profile.
-    settleArmed: new Set(),
-    settleArmedAt: new WeakMap(),
-    settlePollTimer: null,
+    armed: new WeakMap(),
     ledger: createLinkBlockLedger(),
-    // Programs three has created but never used (no first-use introspection yet). A program
-    // acquired behind the loading veil but first drawn in flight pays its whole driver link
-    // inside a measured frame (oc1v6: a 278 ms Forge_ore_barge_paint link at +9.45 s on a
-    // wreck admitted 0.5 s after the first picture). drainUnused() lets the
-    // veil force those first uses while it still owns the picture.
+    // Never-used programs can also be requested by a hidden packaged body.
     unused: new Set(),
     programs: renderer.info.programs,
   };
@@ -74,42 +142,18 @@ export function installShaderLinkReporter(renderer, options = {}) {
   renderer.userData.spacefaceUnusedPrograms = {
     get size() { return pruneUnused(context); },
     drain: (max = 1) => drainUnused(context, max),
-    // First-use the listed programs now (still-unused, settled ones only); returns how many linked.
-    linkNow: (programs) => linkUnusedNow(context, programs),
-    prepareExact(program) {
-      if (context.programGenerations.get(program) !== context.generation
-          || !program.program || !context.programs?.includes(program)
-          || context.failedPrograms.has(program)) return 'invalid';
-      // A presented draw may have attempted first use while the link was pending.
-      // Removing it from the unused queue does not verify that the link succeeded.
-      if (context.verifiedPrograms.has(program)) return 'ready';
-      if (!programSettled(program, context)) return 'pending';
-      try {
-        program.getUniforms();
-        if (!context.verifiedPrograms.has(program) && !context.failedPrograms.has(program)) {
-          checkLinkStatus(program, context);
-        }
-      } catch {
-        context.failedPrograms.add(program);
-      }
-      return context.verifiedPrograms.has(program) && !context.failedPrograms.has(program) ? 'ready' : 'invalid';
-    },
+    linkNow: programs => linkUnusedNow(context, programs),
   };
+  deviceLifetime(gl, renderer.domElement);
   guardProgramList(renderer, context);
   let canvas;
   function onLost() {
-    context.generation += 1;
     context.unused.clear();
-    // Handles die with the context: stop the poll instead of querying dead programs.
-    context.settleArmed.clear();
-    if (context.settlePollTimer != null) {
-      clearTimeout(context.settlePollTimer);
-      context.settlePollTimer = null;
-    }
   }
   // Three rebuilds the caches first. Extension handles also belong to the restored context.
   function onRestored() {
     context.gl = renderer.getContext();
+    deviceLifetime(context.gl, renderer.domElement);
     context.parallelCompile = context.gl?.getExtension?.('KHR_parallel_shader_compile') ?? null;
     guardProgramList(renderer, context);
   }
@@ -151,26 +195,31 @@ function guardProgramList(renderer, context) {
 function guardFirstUse(program, context) {
   if (!program || guardedPrograms.has(program)) return;
   if (typeof program.getUniforms !== 'function' || typeof program.getAttributes !== 'function') return;
-  guardedPrograms.add(program);
-  context.programGenerations.set(program, context.generation);
+  guardedPrograms.set(program, context);
+  const link = programLink(context.gl, program);
+  if (!link) return;
   context.unused.add(program);
   const getUniforms = program.getUniforms;
   const getAttributes = program.getAttributes;
-  const beforeFirstUse = (self) => {
+  function firstUse(self, accessor) {
     context.unused.delete(self);
-    if (!programSettled(self, context)) return false;
-    self.getUniforms = getUniforms;
-    self.getAttributes = getAttributes;
-    checkLinkStatus(self, context);
-    return true;
-  };
+    // A direct draw must return Three's accessor result synchronously. If it
+    // beat admission, let the same device queue finish the status check.
+    if (!link.verified && !link.failed) settleUnused(context, self, false);
+    const checked = link.verified || link.failed;
+    if (checked) {
+      self.getUniforms = getUniforms;
+      self.getAttributes = getAttributes;
+    }
+    const value = checked ? accessor.call(self) : timedBlockingFirstUse(context.ledger, self, accessor);
+    link.reflected = true;
+    return value;
+  }
   program.getUniforms = function getUniformsAfterLinkCheck() {
-    if (beforeFirstUse(this)) return getUniforms.call(this);
-    return timedBlockingFirstUse(context.ledger, this, getUniforms);
+    return firstUse(this, getUniforms);
   };
   program.getAttributes = function getAttributesAfterLinkCheck() {
-    if (beforeFirstUse(this)) return getAttributes.call(this);
-    return timedBlockingFirstUse(context.ledger, this, getAttributes);
+    return firstUse(this, getAttributes);
   };
 }
 
@@ -178,7 +227,7 @@ function guardFirstUse(program, context) {
 function pruneUnused(context) {
   const list = Array.isArray(context.programs) ? context.programs : null;
   for (const program of context.unused) {
-    if (!program.program || context.programGenerations.get(program) !== context.generation
+    if (programWrapperDead(context.gl, program)
         || (list && !list.includes(program))) {
       context.unused.delete(program);
     }
@@ -186,30 +235,102 @@ function pruneUnused(context) {
   return context.unused.size;
 }
 
-// Admit up to `max` unused programs to first use. KHR links must settle before uniform discovery:
-// a first-use query on an incomplete link blocks the loading presenter until the driver finishes.
-// Incomplete programs stay pending under the veil's existing deadline and rotate behind siblings.
+// A direct bind, a hidden admission and the table may all want this handle.
+// Keep their cancellation and deadlines private, sharing only native results.
+function watchExactProgram(gl, program, { renderer, context, isActive, signal, timeoutMs = 20_000 }, finish) {
+  const info = renderer?.info;
+  const properties = renderer?.properties;
+  const programs = info?.programs ?? context?.programs;
+  const device = deviceLifetime(gl, renderer?.domElement);
+  const generation = device.generation;
+  const link = programLink(gl, program);
+  const deadline = nowMs() + timeoutMs;
+  let cancel;
+  const done = error => {
+    signal?.removeEventListener('abort', abort);
+    finish(error);
+  };
+  const abort = () => {
+    cancel?.();
+    done(Object.assign(new Error('exact shader program owner became inactive'), { name: 'AbortError' }));
+  };
+  const check = turn => {
+    try {
+      if (isActive?.() === false || signal?.aborted || device.generation !== generation || gl.isContextLost?.()
+          || (renderer && (renderer.getContext() !== gl || renderer.info !== info
+            || renderer.properties !== properties || info?.programs !== programs))
+          || (context && (context.gl !== gl || context.programs !== programs))) return abort();
+      if (!link || programLink(gl, program) !== link || !programs?.includes(program) || link.failed) {
+        return done(new Error('exact shader program is unavailable'));
+      }
+      const status = advanceProgram(gl, program, link, turn, !context || context.armed.get(program));
+      if (status === 'ready') return done();
+      if (status === 'invalid') return done(new Error('exact shader program is unavailable'));
+      if (status === 'pending' && nowMs() >= deadline) {
+        return done(Object.assign(new Error('exact shader program link timed out'), { code: 'SHADER_LINK_TIMEOUT' }));
+      }
+      cancel = scheduleDeviceCheck(gl, check, status === 'budget' ? 0 : 10);
+    } catch (error) { done(error); }
+  };
+  if (signal?.aborted) return abort();
+  signal?.addEventListener('abort', abort, { once: true });
+  cancel = scheduleDeviceCheck(gl, check, 0, !!context);
+}
+
+function advanceProgram(gl, program, link, turn, reflect) {
+  const completion = programCompletion(gl, program, turn);
+  if (completion !== 'ready') return completion;
+  const reporter = guardedPrograms.get(program);
+  if (reporter && !link.verified) {
+    if (deviceBudgetSpent(turn)) return 'budget';
+    turn.queries++;
+    const linked = gl.getProgramParameter(program.program, gl.LINK_STATUS);
+    if (linked == null) return 'invalid';
+    if (linked !== true) {
+      link.failed = true;
+      reporter.unused.delete(program);
+      reporter.report(program, gl);
+      return 'invalid';
+    }
+    link.verified = true;
+  }
+  if (reflect && !link.reflected) {
+    if (deviceBudgetSpent(turn)) return 'budget';
+    turn.queries++;
+    try {
+      // In shader-debug mode Three performs its own link diagnostics here.
+      program.getUniforms();
+      link.reflected = true;
+      link.failed = program.diagnostics?.runnable === false;
+    } catch (error) {
+      link.failed = true;
+      throw error;
+    }
+  }
+  if (link.reflected) reporter?.unused.delete(program);
+  return link.failed ? 'invalid' : 'ready';
+}
+
+function settleUnused(context, program, reflect = true) {
+  if (context.armed.has(program)) {
+    // A hidden mount can request full reflection after the draw guard
+    // requested just the link check.
+    if (reflect) context.armed.set(program, true);
+    return;
+  }
+  context.armed.set(program, reflect);
+  watchExactProgram(context.gl, program, { context }, () => {
+    context.armed.delete(program);
+  });
+}
+
 function drainUnused(context, max) {
-  if (pruneUnused(context) === 0) return 0;
-  // Bound probes as well as admissions. Iterating this Set avoids a per-frame snapshot allocation;
-  // limiting attempts to its starting size also prevents revisiting a rotated pending program.
-  let left = Math.min(context.unused.size, Math.max(0, Math.floor(Number(max) || 0)));
-  try {
-    if (typeof context.gl.isContextLost === 'function' && context.gl.isContextLost()) {
-      context.unused.clear();
-      return 0;
-    }
-  } catch (_) { return 0; }
+  let left = Math.min(pruneUnused(context), Math.max(0, Math.floor(Number(max) || 0)));
   for (const program of context.unused) {
-    if (left <= 0) break;
-    left -= 1;
-    if (!programSettled(program, context)) {
-      context.unused.delete(program);
-      context.unused.add(program);
-      continue;
-    }
+    if (!left--) break;
     context.unused.delete(program);
-    try { program.getUniforms(); } catch (_) { /* a failed discovery reports through the draw path */ }
+    context.unused.add(program);
+    settleUnused(context, program);
   }
   return context.unused.size;
 }
@@ -218,58 +339,26 @@ function linkUnusedNow(context, programs) {
   if (!programs || pruneUnused(context) === 0) return 0;
   let linked = 0;
   for (const program of programs) {
-    if (!program || !context.unused.has(program) || !programSettled(program, context)) continue;
-    context.unused.delete(program);
-    try { program.getUniforms(); linked += 1; } catch (_) { /* reported through the draw path */ }
+    if (!context.unused.has(program)) continue;
+    // The caller publishes the body as soon as this returns, behind the veil.
+    // A queued check can lose that race to the first draw, so pay it here.
+    const link = programLink(context.gl, program);
+    const turn = { started: Infinity, queries: 0, bytes: 0, results: new Map() };
+    try {
+      const status = advanceProgram(context.gl, program, link, turn, true);
+      if (status === 'ready') linked++;
+      else if (status === 'pending') settleUnused(context, program);
+    } catch (_) { /* reported through the draw path */ }
   }
   return linked;
 }
 
-// The frame queue and one-off post passes share link verification and reflection.
-export function exactProgramStatus(renderer, program) {
-  const pool = renderer.userData?.spacefaceUnusedPrograms;
-  let status;
-  if (!program?.program || !renderer.info.programs.includes(program)) {
-    status = 'invalid';
-  } else if (pool) {
-    status = pool.prepareExact(program);
-  } else {
-    // Shader-debug mode keeps Three's own diagnostics and accessors.
-    const linked = program.isReady();
-    if (linked === false) status = 'pending';
-    else if (linked === true) {
-      program.getUniforms();
-      status = program.diagnostics?.runnable === false ? 'invalid' : 'ready';
-    } else status = 'invalid';
-  }
-  return status;
-}
-
-/** Prepare the wrapper captured by the exact target compile, without binding any sibling variant. */
-export async function prepareExactShaderProgram(renderer, program, { isActive, timeoutMs = 20_000 } = {}) {
-  const gl = renderer.getContext();
-  const timeoutAt = nowMs() + timeoutMs;
-  for (;;) {
-    if (isActive?.() === false || renderer.getContext() !== gl || gl.isContextLost?.()) {
-      const error = new Error('exact shader program owner became inactive');
-      error.name = 'AbortError';
-      throw error;
-    }
-    const status = exactProgramStatus(renderer, program);
-    if (status === 'invalid') throw new Error('exact shader program is unavailable');
-    if (status === 'ready') return;
-    const remainingMs = timeoutAt - nowMs();
-    if (remainingMs <= 0) {
-      const error = new Error('exact shader program link timed out');
-      // The one marker that separates "gave up waiting" from "this program failed": the caller
-      // reports a timed-out link to the load report and still falls back.
-      error.code = 'SHADER_LINK_TIMEOUT';
-      throw error;
-    }
-    // A pending driver link needs a real pause: scheduler.yield() can resume immediately
-    // and keep the same render thread polling ahead of compositor and GPU tasks.
-    await new Promise(resolve => setTimeout(resolve, Math.min(SHADER_LINK_POLL_MS, remainingMs)));
-  }
+/** Prepare only the wrapper captured by the exact target compile. */
+export function prepareExactShaderProgram(renderer, program, { isActive, signal, timeoutMs } = {}) {
+  return new Promise((resolve, reject) => {
+    watchExactProgram(renderer.getContext(), program, { renderer, isActive, signal, timeoutMs },
+      error => error ? reject(error) : resolve());
+  });
 }
 
 // Wreck/packaged-body admission (oc1v28 smoke29): on the serial-link route (no
@@ -303,74 +392,6 @@ export function linkObjectProgramsWhileHidden(renderer, root) {
     }
   });
   return pool.linkNow(programs);
-}
-
-// COMPLETION_STATUS_KHR is the non-blocking readiness read: false while the link is in flight,
-// true once it has finished whether it succeeded or not. Without the extension the link is already
-// synchronous, so the program is always treated as settled and the check behaves exactly as before.
-// The read is non-blocking for the driver but still a GPU-process IPC, so the first 'false' arms
-// a shared settle poll and later binds answer unsettled for free until the poll sees the link
-// finish — draw calls never re-query a pending program.
-function programSettled(program, context) {
-  const { gl, parallelCompile } = context;
-  if (!parallelCompile || !program.program || context.settledPrograms.has(program)) return true;
-  if (context.settleArmed.has(program)) return false;
-  let settled = true;
-  try {
-    settled = gl.getProgramParameter(program.program, parallelCompile.COMPLETION_STATUS_KHR) !== false;
-  } catch (_) {
-    // A failed query answers as settled, as before — the program then pays one LINK_STATUS read.
-  }
-  if (!settled) armSettlePoll(program, context);
-  else context.settledPrograms.add(program);
-  return settled;
-}
-
-// One timer walks every armed program once per interval — the whole pending set costs one
-// query per program per ~16 ms spread across wall time, instead of one per draw per frame.
-const SETTLE_POLL_MS = 16;
-// A driver wedge could leave a link pending forever; stop polling (the next bind pays one
-// query and re-arms) rather than hold a timer for the session. 20 s matches the readiness
-// deadline the pipeline waits already use.
-const SETTLE_POLL_MAX_MS = 20_000;
-
-function armSettlePoll(program, context) {
-  if (!context.settleArmed.has(program)) {
-    context.settleArmed.add(program);
-    context.settleArmedAt.set(program, Date.now());
-  }
-  if (context.settlePollTimer != null) return;
-  const tick = () => {
-    context.settlePollTimer = null;
-    const gl = context.gl;
-    const parallelCompile = context.parallelCompile;
-    for (const pending of [...context.settleArmed]) {
-      if (!pending.program
-        || context.programGenerations.get(pending) !== context.generation
-        || Date.now() - (context.settleArmedAt.get(pending) || 0) > SETTLE_POLL_MAX_MS) {
-        context.settleArmed.delete(pending);
-        continue;
-      }
-      let settled = true;
-      try {
-        settled = gl.getProgramParameter(pending.program, parallelCompile.COMPLETION_STATUS_KHR) !== false;
-      } catch (_) { /* keep polling next interval */ settled = false; }
-      if (settled) {
-        context.settleArmed.delete(pending);
-        context.settledPrograms.add(pending);
-      }
-    }
-    if (context.settleArmed.size > 0) {
-      context.settlePollTimer = setTimeout(tick, SETTLE_POLL_MS);
-      if (context.settlePollTimer && typeof context.settlePollTimer.unref === 'function') {
-        context.settlePollTimer.unref();
-      }
-    }
-  };
-  context.settlePollTimer = setTimeout(tick, SETTLE_POLL_MS);
-  if (context.settlePollTimer && typeof context.settlePollTimer.unref === 'function') {
-    context.settlePollTimer.unref();
-  }
 }
 
 // ── The link-block ledger ────────────────────────────────────────────────────────────────────────
@@ -444,31 +465,6 @@ function timedBlockingFirstUse(ledger, program, firstUse) {
     return firstUse.call(program);
   } finally {
     recordLinkBlock(ledger, program, nowMs() - started);
-  }
-}
-
-function checkLinkStatus(program, context) {
-  const { gl, report } = context;
-  if (!program.program) return;
-  let linked = true;
-  try {
-    if (typeof gl.isContextLost === 'function' && gl.isContextLost()) return;
-    // A handle orphaned by context loss (the new context recreates it lazily on the
-    // next acquire) reads as GL_INVALID_VALUE on ANGLE when queried. isProgram()
-    // answers false for that dead handle without raising — same check pipelineReadiness.js's
-    // readiness wait uses for handles released under it. The call is a synchronous
-    // round trip to the GPU process, so it only runs for a wrapper that could carry
-    // a stale handle — one guarded before the last context loss.
-    if (context.programGenerations.get(program) !== context.generation
-        && typeof gl.isProgram === 'function' && gl.isProgram(program.program) === false) return;
-    linked = gl.getProgramParameter(program.program, gl.LINK_STATUS) !== false;
-  } catch (_) {
-    return;
-  }
-  if (linked) context.verifiedPrograms.add(program);
-  else {
-    context.failedPrograms.add(program);
-    report(program, gl);
   }
 }
 

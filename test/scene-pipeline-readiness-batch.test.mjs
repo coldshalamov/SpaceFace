@@ -502,7 +502,7 @@ test('retry rule: real context loss is never retried and carries no released fla
   const r1 = await compilePipelinesContextSafe(lost.renderer, {}, {}, {});
   assert.equal(r1.contextLost, true);
   assert.notEqual(r1.released, true);
-  assert.equal(lost.calls.compile, 1);
+  assert.equal(lost.calls.compile, 0, 'an already-lost device rejects the first issue as well as retries');
 
   const bumped = releasedRenderer({
     makePrograms(attempt) { const p = fakeProgram('y', 1e9); p.program = undefined; return p; },
@@ -619,4 +619,20 @@ test('a loading batch shares shader queries with live compiles and yields during
     assert.equal(first.polls(), 1, 'one native query for both owners');
     assert.ok(peak > 0 && peak <= 8, 'a cold roster yields before querying every link');
   } finally { batch.close(); }
+});
+
+test('a material torn off between the call and its issue turn does not reject the compile', async () => {
+  const gl = { isContextLost: () => false };
+  const renderer = {
+    domElement: fakeCanvas(), info: { programs: [] }, properties: { get: () => ({}) }, getContext: () => gl,
+    extensions: { get: () => null }, getRenderTarget: () => null, setRenderTarget() {},
+    compileAsync() {}, compile: () => new Set(),
+  };
+  renderer.compile.collectsPrograms = true;
+  const draws = Array.from({ length: 20 }, () => ({ isMesh: true, material: { isMaterial: true } }));
+  const work = compileScenePipelinesForRenderTarget(renderer, null, {
+    traverse: visit => draws.forEach(visit),
+  }, {}, {});
+  draws[15].material = null;
+  assert.equal((await work).skipped, false);
 });

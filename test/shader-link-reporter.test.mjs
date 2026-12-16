@@ -1,10 +1,13 @@
-import { stageLoadSession } from '../src/core/loadSession.js';
 import test from 'node:test';
 import { getLoadSession } from '../src/core/loadSession.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { installShaderLinkReporter, prepareExactShaderProgram, rebindShaderLinkReporter } from '../src/render/shaderLinkReporter.js';
-import { createVeilReadiness } from '../src/render/pipelineReadiness.js';
+import {
+  installShaderLinkReporter, linkObjectProgramsWhileHidden, prepareExactShaderProgram, programReadyForDraw,
+  rebindShaderLinkReporter,
+} from '../src/render/shaderLinkReporter.js';
+import { beginScenePipelineReadinessBatch, createUnreadyDrawableGuard, precompileFlightTable } from '../src/render/pipelineReadiness.js';
+import { scheduleDeviceCheck, submitFlightUpload } from '../src/render/gpuQueuePace.js';
 
 const LINK_STATUS = 0x8b82;
 
@@ -31,17 +34,9 @@ function fakeGl({ linked = true, lost = false } = {}) {
 }
 
 function fakeCanvas() {
-  const listeners = new Map();
-  return {
-    addEventListener(type, listener) { listeners.set(type, listener); },
-    removeEventListener(type, listener) {
-      if (listeners.get(type) === listener) listeners.delete(type);
-    },
-    dispatch(type) {
-      const listener = listeners.get(type);
-      if (listener) listener({ type });
-    },
-  };
+  const canvas = new EventTarget();
+  canvas.dispatch = type => canvas.dispatchEvent(new Event(type));
+  return canvas;
 }
 
 // Shaped like three's WebGLProgram: own accessors that run one first-use step between them.
@@ -186,7 +181,8 @@ test('installing twice guards each program once', () => {
   assert.deepEqual(gl.calls, [['getProgramParameter', LINK_STATUS]]);
 });
 
-test('a still-linking program is queried once on the draw path, then polled off it', async () => {
+test('a still-linking program is queried once on the draw path, then polled off it', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const COMPLETION_STATUS_KHR = 0x82cf;
   const calls = [];
   let complete = false;
@@ -223,7 +219,7 @@ test('a still-linking program is queried once on the draw path, then polled off 
   // The shared poll re-asks off the draw path; once the driver finishes, the next bind
   // restores three's accessors and runs the one LINK_STATUS read, exactly as before.
   complete = true;
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  t.mock.timers.tick(10);
   program.getUniforms();
   program.getUniforms();
   assert.ok(completionQueries() >= 2);
@@ -255,7 +251,9 @@ test('unused admission never forces a linking program and services ready sibling
   assert.equal(ready.firstUses, 0, 'one drain probes at most one program');
   assert.deepEqual(queries, [[linking.program, COMPLETION_STATUS_KHR]]);
 
-  assert.equal(pool.drain(1), 1, 'a ready sibling must not starve behind the linking program');
+  pool.drain(1);
+  t.mock.timers.tick(0);
+  assert.equal(pool.size, 1, 'a ready sibling must not starve behind the linking program');
   assert.equal(ready.firstUses, 1);
   assert.equal(linking.firstUses, 0);
   complete.set(linking.program, true);
@@ -282,37 +280,103 @@ test('unused admission follows the rebuilt program list after context restoratio
   assert.equal(old.firstUses, 0, 'dead-generation programs are never queried');
 });
 
-test('veil admission remains pending until a KHR program is ready, then performs its first use', (t) => {
+test('the flight hard gate waits for link verification and reflection without a presented frame', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const COMPLETION_STATUS_KHR = 0x82cf;
-  let complete = false;
   const gl = fakeGl();
-  gl.getExtension = () => ({ COMPLETION_STATUS_KHR });
-  gl.getProgramParameter = (handle, pname) => pname === COMPLETION_STATUS_KHR ? complete : true;
+  let complete = false;
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: 0x91b1 });
+  gl.getProgramParameter = (_handle, key) => key === LINK_STATUS ? true : complete;
   const renderer = fakeRenderer(gl);
   installShaderLinkReporter(renderer);
   const program = fakeProgram();
-  renderer.info.programs.push(program);
-  let now = 0;
-  const idle = [];
-  const render = stageLoadSession({ 'veil.holdsSim': true, 'paint.firstPlayableFrameAt': 1 });
-  const pending = createVeilReadiness(render, {
-    now: () => now,
-    host: { requestIdleCallback: (cb) => idle.push(cb) },
-    unusedPrograms: () => renderer.userData.spacefaceUnusedPrograms,
-  });
-  assert.equal(pending(), 1);
+  renderer.spacefaceProgramFactory = { declaredPrograms: () => [{}] };
+  renderer.compileFlightPrograms = () => {
+    renderer.info.programs.push(program);
+    return [program];
+  };
+  const render = {};
+  const table = precompileFlightTable(renderer, render);
+  await Promise.resolve();
+  t.mock.timers.tick(0);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 1);
   assert.equal(program.firstUses, 0);
-  for (let i = 0; i < 3; i += 1) idle.shift()({ didTimeout: false, timeRemaining: () => 40 });
-  now = 1300;
-  assert.equal(pending(), 1, 'idle settle does not admit an unfinished link');
-  assert.equal(program.firstUses, 0, 'the loading presenter stays responsive while the link is pending');
   complete = true;
-  t.mock.timers.tick(16);
-  now += 10;
-  assert.equal(pending(), 0);
+  t.mock.timers.tick(10);
+  assert.ok((await table).has(program));
   assert.equal(program.firstUses, 1);
-  assert.equal(getLoadSession(render).veil.drain.drained, 1);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 0);
+});
+
+test('scene, unused and exact owners share one poll per handle per turn while an upload and cancellation progress', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.mock.method(performance, 'now', () => 0); // per-turn counts must not depend on machine load
+  const gl = fakeGl();
+  const renderer = fakeRenderer(gl);
+  const program = fakeProgram(), alias = fakeProgram();
+  alias.program = program.program;
+  let complete = false, polls = 0, status = 0, uploads = 0;
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: 0x91b1 });
+  gl.getProgramParameter = (handle, key) => {
+    assert.equal(handle, program.program);
+    if (key === LINK_STATUS) { status++; return true; }
+    polls++;
+    return complete;
+  };
+  installShaderLinkReporter(renderer);
+  program.isReady = () => gl.getProgramParameter(program.program, 0x91b1);
+  renderer.info.programs.push(program, alias);
+  renderer.renderBufferDirect = () => {};
+  createUnreadyDrawableGuard(renderer);
+  const owner = new AbortController();
+  const cancelled = assert.rejects(prepareExactShaderProgram(renderer, alias, { signal: owner.signal }),
+    { name: 'AbortError' });
+  const kept = prepareExactShaderProgram(renderer, program);
+  const batch = beginScenePipelineReadinessBatch(renderer);
+  try {
+    batch.join(gl, [alias], () => {});
+    const drain = batch.drain();
+    const upload = submitFlightUpload(renderer, () => ++uploads);
+    assert.equal(renderer.__sfDeferSelectedProgram(program), true);
+    renderer.userData.spacefaceUnusedPrograms.drain(1);
+    t.mock.timers.tick(0);
+    assert.equal(await upload, 1);
+    assert.deepEqual([polls, status, program.firstUses], [1, 0, 0]);
+    assert.equal(renderer.__sfDeferSelectedProgram(program), true);
+    assert.equal(polls, 1, 'draw guard must not query the pending handle again');
+    owner.abort();
+    await cancelled;
+    t.mock.timers.tick(10);
+    assert.equal(polls, 2, 'the remaining owners still share a single poll');
+    complete = true;
+    t.mock.timers.tick(10);
+    await Promise.all([kept, drain]);
+    assert.equal(renderer.__sfDeferSelectedProgram(program), false);
+    assert.deepEqual([polls, status, program.firstUses + alias.firstUses], [3, 1, 1]);
+    t.mock.timers.tick(100);
+    assert.equal(polls, 3, 'no orphan poll survives completion');
+  } finally { batch.close(); }
+});
+
+test('a timed-out exact owner cannot fail or cancel a later deadline for the same handle', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const gl = fakeGl();
+  const renderer = fakeRenderer(gl);
+  let complete = false;
+  gl.getExtension = () => ({ COMPLETION_STATUS_KHR: 0x91b1 });
+  gl.getProgramParameter = (_handle, key) => key === LINK_STATUS || complete;
+  installShaderLinkReporter(renderer);
+  const program = fakeProgram();
+  renderer.info.programs.push(program);
+  const timedOut = assert.rejects(prepareExactShaderProgram(renderer, program, { timeoutMs: 0 }),
+    { code: 'SHADER_LINK_TIMEOUT' });
+  const kept = prepareExactShaderProgram(renderer, program);
+  t.mock.timers.tick(0);
+  await timedOut;
+  assert.equal(program.firstUses, 0);
+  complete = true;
+  t.mock.timers.tick(10);
+  await kept;
+  assert.equal(program.firstUses, 1);
 });
 
 test('the vendored three still has the program internals the reporter relies on', () => {
@@ -325,7 +389,8 @@ test('the vendored three still has the program internals the reporter relies on'
   assert.match(three, /info\.programs = programCache\.programs;/);
 });
 
-test('unused programs are tracked and drained one at a time; released and used ones drop out (oc1v7)', () => {
+test('unused programs are tracked and drained one at a time; released and used ones drop out (oc1v7)', t => {
+  t.mock.method(performance, 'now', () => 0); // the 2 ms turn cap must not depend on machine load
   const gl = fakeGl();
   const renderer = fakeRenderer(gl);
   installShaderLinkReporter(renderer);
@@ -366,7 +431,7 @@ test('exact target preparation waits for readiness and retires old context progr
   complete = false;
   const retired = fakeProgram();
   renderer.info.programs.push(retired);
-  const rejected = assert.rejects(prepareExactShaderProgram(renderer, retired), /exact shader program is unavailable/);
+  const rejected = assert.rejects(prepareExactShaderProgram(renderer, retired), { name: 'AbortError' });
   renderer.domElement.dispatch('webglcontextlost');
   renderer.info.programs = [];
   renderer.domElement.dispatch('webglcontextrestored');
@@ -397,4 +462,37 @@ test('exact admission checks link status after an unchecked draw-path first use'
   complete = true;
   await assert.rejects(prepareExactShaderProgram(renderer, program), /exact shader program is unavailable/);
   assert.deepEqual(failures, [program]);
+});
+
+function khrWorld(khr) {
+  const gl = fakeGl();
+  const state = { done: false };
+  gl.getExtension = () => (khr ? { COMPLETION_STATUS_KHR: 0x91b1 } : null);
+  gl.getProgramParameter = (_handle, parameter) => (parameter === LINK_STATUS ? true : state.done);
+  const renderer = fakeRenderer(gl);
+  installShaderLinkReporter(renderer, { report() {} });
+  return { gl, renderer, state };
+}
+
+test('a hidden-window link is paid before the caller publishes, even with the device queue busy', () => {
+  const { gl, renderer } = khrWorld(false);
+  renderer.userData.spacefaceHiddenLinkWindow = () => true;
+  const program = fakeProgram();
+  renderer.info.programs.push(program);
+  const material = {};
+  renderer.properties = { get: subject => (subject === material ? { currentProgram: program } : undefined) };
+  scheduleDeviceCheck(gl, () => {}, 0);
+  assert.equal(linkObjectProgramsWhileHidden(renderer, { traverse: visit => visit({ material }) }), 1);
+  assert.equal(program.firstUses, 1);
+});
+
+test('a program the draw already reflected is not hidden again while its check is queued', () => {
+  const { gl, renderer, state } = khrWorld(true);
+  const program = fakeProgram();
+  program.isReady = () => state.done;
+  renderer.info.programs.push(program);
+  state.done = true;
+  scheduleDeviceCheck(gl, () => {}, 0);
+  program.getUniforms();
+  assert.equal(programReadyForDraw(program), true);
 });

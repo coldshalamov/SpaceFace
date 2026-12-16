@@ -14,13 +14,53 @@ const deviceQueues = new WeakMap();
 const deviceNow = () => globalThis.performance?.now?.() ?? Date.now();
 const UPLOAD_TURN_BYTES = 2 * 1024 * 1024;
 
-export function deviceBudgetSpent(turn) {
-  return turn.queries >= 8 || turn.bytes >= UPLOAD_TURN_BYTES
-    || (turn.queries > 0 && deviceNow() - turn.started >= 2);
+const DEVICE_TURN_UNITS = 8;
+
+function deviceQueue(context) {
+  let queue = deviceQueues.get(context);
+  if (!queue) {
+    queue = {
+      lifetime: { generation: 0 }, checks: new Map(), immediate: 0,
+      timer: null, delay: 0, running: false, turn: null,
+    };
+    deviceQueues.set(context, queue);
+    observeLoss(queue, context.canvas);
+  }
+  return queue;
 }
 
-function armDeviceQueue(queue, delay = 10) {
-  if (queue.running || queue.checks.size === 0) return;
+// A loss and restore can both happen between turns with the same GL object.
+// Some WebGL hosts only expose the canvas through the renderer.
+function observeLoss(queue, canvas) {
+  if (queue.canvas || !canvas?.addEventListener) return;
+  queue.canvas = canvas;
+  canvas.addEventListener('webglcontextlost', () => { queue.lifetime.generation++; }, false);
+}
+
+export function deviceLifetime(context, canvas) {
+  const queue = deviceQueue(context);
+  if (canvas) observeLoss(queue, canvas);
+  return queue.lifetime;
+}
+
+export function deviceBudgetRemaining(turn) {
+  if (turn.bytes >= UPLOAD_TURN_BYTES || (turn.queries && deviceNow() - turn.started >= 2)) return 0;
+  return Math.max(0, DEVICE_TURN_UNITS - turn.queries);
+}
+
+export function deviceBudgetSpent(turn) {
+  return deviceBudgetRemaining(turn) === 0;
+}
+
+function removeCheck(queue, check) {
+  if (queue.checks.get(check)) queue.immediate--;
+  queue.checks.delete(check);
+}
+
+function armDeviceQueue(queue) {
+  if (queue.running || (!queue.turn && !queue.checks.size)) return;
+  // Start new work promptly. Only a pending driver link needs a real pause.
+  const delay = queue.immediate || !queue.checks.size ? 0 : 10;
   if (queue.timer !== null) {
     if (delay >= queue.delay) return;
     clearTimeout(queue.timer);
@@ -28,34 +68,47 @@ function armDeviceQueue(queue, delay = 10) {
   queue.delay = delay;
   queue.timer = setTimeout(() => {
     queue.timer = null;
-    queue.running = true;
-    const turn = { started: deviceNow(), queries: 0, bytes: 0, results: new Map() };
-    let remaining = queue.checks.size;
-    try {
-      for (const check of queue.checks) {
-        if (!remaining-- || deviceBudgetSpent(turn)) break;
-        queue.checks.delete(check);
-        // Pending links rotate to the back. Never await a nested owner here.
-        check(turn);
-      }
-    } finally {
-      queue.running = false;
-      armDeviceQueue(queue, queue.uploads > 0 ? 0 : 10);
-    }
+    queue.turn = null;
+    if (queue.checks.size) runDeviceTurn(queue);
   }, delay);
 }
 
-export function scheduleDeviceCheck(context, check, delay) {
-  let queue = deviceQueues.get(context);
-  if (!queue) {
-    queue = { timer: null, running: false, checks: new Set(), uploads: 0, delay: 0 };
-    deviceQueues.set(context, queue);
+function runDeviceTurn(queue) {
+  queue.running = true;
+  const turn = queue.turn ??= { started: deviceNow(), queries: 0, bytes: 0, results: new Map() };
+  let remaining = queue.checks.size;
+  try {
+    for (const check of queue.checks.keys()) {
+      if (!remaining-- || deviceBudgetSpent(turn)) break;
+      removeCheck(queue, check);
+      // Pending links rotate to the back. Never await a nested owner here.
+      check(turn);
+    }
+  } finally {
+    queue.running = false;
+    // Keep the spent budget through promise continuations and synchronous siblings.
+    armDeviceQueue(queue);
   }
-  queue.checks.add(check);
-  armDeviceQueue(queue, delay);
+}
+
+export function scheduleDeviceCheck(context, check, delay = 10, inline = false) {
+  const queue = deviceQueue(context);
+  const canStart = inline && !queue.checks.size && (!queue.turn || !deviceBudgetSpent(queue.turn));
+  if (canStart && queue.running) {
+    // A compile hook can issue another variant. Its parent reserved its
+    // units before entering Three, so only the same turn's remainder is free.
+    check(queue.turn);
+    return () => {};
+  }
+  if (!queue.checks.has(check)) {
+    queue.checks.set(check, delay === 0);
+    if (delay === 0) queue.immediate++;
+  }
+  if (canStart) runDeviceTurn(queue);
+  else armDeviceQueue(queue);
   return () => {
-    queue.checks.delete(check);
-    if (!queue.checks.size && queue.timer !== null) {
+    removeCheck(queue, check);
+    if (!queue.checks.size && queue.timer !== null && !queue.turn) {
       clearTimeout(queue.timer);
       queue.timer = null;
     }
@@ -66,20 +119,21 @@ export function scheduleDeviceCheck(context, check, delay) {
 // can consume a turn by itself. Do not drop it or reduce its resolution.
 export function submitFlightUpload(renderer, issue, bytes = 0) {
   const context = renderer.getContext();
-  const properties = renderer.properties;
+  const lifetime = deviceLifetime(context, renderer.domElement);
+  const generation = lifetime.generation;
+  const { properties, info } = renderer;
   return new Promise((resolve, reject) => {
     scheduleDeviceCheck(context, turn => {
-      deviceQueues.get(context).uploads--;
-      turn.queries++;
-      turn.bytes += bytes;
       try {
-        if (renderer.properties !== properties || renderer.getContext() !== context || context.isContextLost?.()) {
+        if (renderer.properties !== properties || renderer.info !== info || renderer.getContext() !== context
+            || lifetime.generation !== generation || context.isContextLost?.()) {
           throw Object.assign(new Error('Flight upload context changed'), { name: 'AbortError' });
         }
+        turn.queries++;
+        turn.bytes += bytes;
         resolve(issue());
       } catch (error) { reject(error); }
     }, 0);
-    deviceQueues.get(context).uploads++;
   });
 }
 
