@@ -26,6 +26,10 @@ import {
   RELEASE_RECEIPT_FILE,
   validateReleaseBuildReceipt,
 } from './lib/releasePackaging.mjs';
+import {
+  validateRetailModuleImports,
+} from './lib/retailRuntimeWorkers.mjs';
+import { RUNTIME_WORKERS } from '../src/core/runtimeWorkerUrls.js';
 import { assetIndexEntries } from '../src/render/assetIndex.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -85,6 +89,12 @@ assert.ok(existsSync(join(BUILD_WEB, 'main.js')), 'build/web/main.js must exist 
 const html = await readFile(join(BUILD_WEB, 'index.html'), 'utf8');
 assert.ok(!/importmap/i.test(html), 'bundled index.html must NOT contain an importmap (bundle resolves bare specifiers)');
 assert.ok(/src="\.\/main\.js"/.test(html), 'bundled index.html must load ./main.js');
+assert.ok(!/__SF_BOOT_TIMELINE__|boot timeline/i.test(html),
+  'bundled index.html must carry no boot-timeline probe writer (telemetry absent in the player route)');
+const moduleScripts = [...html.matchAll(/<script\b[^>]*\btype=["']module["'][^>]*>/gi)];
+assert.equal(moduleScripts.length, 1, 'the player page boots through one module script');
+assert.match(moduleScripts[0][0], /\bsrc="\.\/main\.js"/,
+  'the one module script loads the bundled ./main.js');
 
 // 3. main.js is valid (esbuild produced parseable output — node --check is a cheap proxy).
 // (Skipped: node --check on an ES module with import statements works, but the bundle uses relative
@@ -98,6 +108,33 @@ assert.ok(existsSync(SCENARIO_47A_BUNDLE_PATH),
 const scenario47a = JSON.parse(await readFile(SCENARIO_47A_BUNDLE_PATH, 'utf8'));
 assert.equal(scenario47a.id, 'scenario.47a.mass-discrepancy',
   'bundled 47-A scenario contract must be the canonical contract');
+// World data: the cooked archetype index and every table it names are fetched by the renderer.
+const cookedIndexRel = 'assets/cooked/archetypes.index.json';
+const cookedIndexPath = join(BUILD_WEB, ...cookedIndexRel.split('/'));
+assert.ok(existsSync(cookedIndexPath), `${cookedIndexRel} must ship for the world's cooked tables`);
+const cookedIndex = JSON.parse(await readFile(cookedIndexPath, 'utf8'));
+assert.ok(Array.isArray(cookedIndex.levels) && cookedIndex.levels.length > 0,
+  'shipped cooked index must enumerate the world tables');
+for (const level of cookedIndex.levels) {
+  assert.ok(typeof level.file === 'string' && /^[\w.-]+\.json$/.test(level.file),
+    `cooked table entry must name a local JSON file: ${JSON.stringify(level)}`);
+  assert.ok(existsSync(join(BUILD_WEB, 'assets', 'cooked', level.file)),
+    `cooked world table ${level.file} must ship with the bundle`);
+}
+const censusRel = 'src/data/modelTruthCensus.json';
+assert.ok(existsSync(join(BUILD_WEB, ...censusRel.split('/'))),
+  `${censusRel} must ship for the simulation worker's model truth`);
+assert.deepEqual(await readFile(join(BUILD_WEB, ...censusRel.split('/'))),
+  await readFile(join(ROOT, ...censusRel.split('/'))),
+  `${censusRel} must be the exact verified census the page and worker decode`);
+const census = JSON.parse(await readFile(join(BUILD_WEB, ...censusRel.split('/')), 'utf8'));
+assert.ok(Array.isArray(census.rows) && census.rows.length > 0, 'shipped census must carry measured rows');
+const visualManifestRel = 'assets/ships/release/release_manifest.json';
+const visualManifestPath = join(BUILD_WEB, ...visualManifestRel.split('/'));
+assert.ok(existsSync(visualManifestPath), `${visualManifestRel} must ship with the release assets`);
+const visualManifest = JSON.parse(await readFile(visualManifestPath, 'utf8'));
+assert.ok(Array.isArray(visualManifest.assets) && visualManifest.assets.length > 0,
+  'shipped visual manifest must enumerate release assets');
 // Every Signal Archive cinematic — poster JPG + 6s clip — must ship in the bundle. The codex Archive
 // tab and the main-menu "Signal Archive" entry reference these by URL; a missing copy is a 404 in the
 // release route (One Game Path: browser dev and packaged build must expose the same cinematics).
@@ -142,6 +179,26 @@ for (const omission of shippedAssets.omissions) {
 console.log(`[check-bundle] render packages replace ${shippedAssets.omittedFileCount} source GLBs ` +
   `(${(shippedAssets.omittedBytes / 1024 / 1024).toFixed(2)} MB removed from retail)`);
 
+// 5b. One coherent player graph on disk: every runtime worker entry ships, the page
+// and worker chunks are all in the bundle inventory, and every import in that
+// inventory resolves to another shipped chunk (no bare specifier, no missing file).
+const inventoryFiles = releaseReceipt.output.files.map((file) => file.path);
+const inventory = new Set(inventoryFiles);
+const graphModules = inventoryFiles.filter((path) => /^(?:[^/]+|ui\/[^/]+|workers\/[^/]+)\.m?js$/.test(path));
+assert.ok(graphModules.includes('main.js'), 'the bundle inventory must include the page entry main.js');
+for (const spec of RUNTIME_WORKERS) {
+  assert.ok(spec.type === 'module', `runtime worker ${spec.id} must be a module entry in the one player graph`);
+  assert.ok(graphModules.includes(spec.output), `runtime worker entry ${spec.output} missing from the bundle inventory`);
+  assert.ok(existsSync(join(BUILD_WEB, ...spec.output.split('/'))), `runtime worker entry ${spec.output} missing from disk`);
+}
+assert.ok(graphModules.includes('workers/saveWorkerEntry.js') && existsSync(join(BUILD_WEB, 'workers', 'saveWorkerEntry.js')),
+  'the save worker entry (storage protocol) must ship');
+for (const rel of [censusRel, cookedIndexRel, visualManifestRel, 'data/scenarios/47a.scenario.json']) {
+  assert.ok(inventory.has(rel), `required runtime dependency ${rel} missing from the bundle inventory`);
+}
+await validateRetailModuleImports({ outdir: BUILD_WEB, files: graphModules });
+console.log(`[check-bundle] player graph: ${graphModules.length} JS modules across page and ${RUNTIME_WORKERS.length} workers resolve inside the bundle inventory`);
+
 // Production-only debug entry routes must be tree-shaken from the shipped player entrypoint. This
 // does not ban internal diagnostics used by systems; it rejects public query routes and boot handles.
 const bundledMain = await readFile(join(BUILD_WEB, 'main.js'), 'utf8');
@@ -170,13 +227,15 @@ assert.deepEqual(sourceMaps, [], `source maps must not ship: ${sourceMaps.slice(
 const authoringScripts = bundleFiles.filter((f) => /^assets\/.*\.(?:py|mjs)$/i.test(f));
 assert.deepEqual(authoringScripts, [], `authoring scripts must not ship: ${authoringScripts.slice(0, 5).join(', ')}`);
 let devPillFound = false;
+const bootTimelineProbeFiles = [];
 for (const file of bundleFiles.filter((entry) => entry.endsWith('.js'))) {
-  if ((await readFile(join(BUILD_WEB, ...file.split('/')), 'utf8')).includes('sf-af-trigger')) {
-    devPillFound = true;
-    break;
-  }
+  const text = await readFile(join(BUILD_WEB, ...file.split('/')), 'utf8');
+  if (text.includes('sf-af-trigger')) devPillFound = true;
+  if (text.includes('__SF_BOOT_TIMELINE__')) bootTimelineProbeFiles.push(file);
 }
 assert.ok(!devPillFound, 'the agent-feedback "Mark" pill must not enter the player bundle');
+assert.deepEqual(bootTimelineProbeFiles, [],
+  `the player bundle must carry no boot-timeline probe writer: ${bootTimelineProbeFiles.slice(0, 5).join(', ')}`);
 
 // 6. The bundle is meaningfully smaller than raw JS. Keep this JS-to-JS measure independent from
 // the source-GLB projection asserted above.

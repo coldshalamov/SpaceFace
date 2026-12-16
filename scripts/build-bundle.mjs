@@ -29,7 +29,7 @@ import { BOOT_DIET_TITLE_BANNED_PREFIXES } from './lib/bootDietPrefixes.mjs';
 import { retailBundleAliases, retailThreeCorePlugin } from './lib/retailBundleAliases.mjs';
 import { pinVercelReleaseHtml, vercelReleaseBase } from './lib/vercelReleaseBase.mjs';
 import {
-  assertRetailGraph, assertRetailGraphBytes, buildRetailRuntimeWorkers, moduleWorkerEntryPoints,
+  assertRetailGraph, assertRetailGraphBytes, moduleWorkerEntryPoints,
   validateRetailModuleWorkers, validateRetailPhysicsAssets, RETAIL_BROWSER_TARGETS,
 } from './lib/retailRuntimeWorkers.mjs';
 import { assertWorkerRealm, linkFlightChunks, wavePlugin } from './lib/retailFlightChunks.mjs';
@@ -110,10 +110,27 @@ async function jsSize(dir) {
 //    branch (`Ld && push(...import('./screens/sandbox.js')...)`) still emits its chunk even
 //    once the value inlines; only a literal condition removes the call site. No file on disk
 //    is touched — the zero-build dev path keeps every tool.
-const playerDevFlagPlugin = {
+// The startup boot-timeline instrumentation (window.__SF_BOOT_TIMELINE__ probe writers) is a
+// probe surface, not player runtime work: the player build replaces the module with inert
+// no-ops so no probe code ships. Errors, loading, controls and saves never read it.
+const PLAYER_BOOT_TIMELINE_STUB = [
+  'const INERT = Object.freeze({ version: 1, timeOrigin: 0, epochWall: 0, marks: [],',
+  '  mark() { return null; }, table() { return []; }, line() { return ""; } });',
+  'export function ensureBootTimeline() { return INERT; }',
+  'export function bootMark() { return null; }',
+  'export function bootMarkOnce() { return null; }',
+  'export function bootMarkAt() { return null; }',
+  'export function bootTimelineTable() { return []; }',
+  'export function bootTimelineLine() { return ""; }',
+].join('\n');
+
+export const playerDevFlagPlugin = {
   name: 'player-dev-flag-fold',
   setup(esbuildBuild) {
     esbuildBuild.onLoad({ filter: /[\\/]src[\\/].*\.js$/ }, async (args) => {
+      if (/[\\/]src[\\/]core[\\/]bootTimeline\.js$/.test(args.path)) {
+        return { contents: PLAYER_BOOT_TIMELINE_STUB, loader: 'js' };
+      }
       const text = await readFile(args.path, 'utf8');
       if (/[\\/]src[\\/]core[\\/]devMode\.js$/.test(args.path)) {
         return { contents: playerDevModeStubSource(text, args.path), loader: 'js' };
@@ -139,8 +156,8 @@ async function bundleScripts(write) {
   const entryPoints = { main: join(SRC, 'ui/bootEntry.js'), 'ui/loadingTerminalArt': join(SRC, 'ui/loadingTerminalArt.js'),
     'ui/introSignalRemixBoot': join(SRC, 'ui/introSignalRemixBoot.js'),
     // Module Workers join the main build as entries so code splitting dedupes
-    // their vendored deps into shared chunks instead of re-bundling them
-    // (~14 MB on the sim lane). Classic workers stay separate below.
+    // their vendored deps and gameplay modules into one shared graph instead of
+    // re-bundling them or emitting a second worker-only build.
     ...moduleWorkerEntryPoints(ROOT) };
 
   console.log('[bundle] entry points:', Object.keys(entryPoints).length, '(bootEntry -> game + loadingTerminalArt + intro remix optics; ' + screens.length + ' screens via dynamic imports)');
@@ -183,7 +200,6 @@ async function bundleScripts(write) {
   });
   // The outputs now live in this process. The esbuild service (a Go process) still holds the whole
   // graph, about 3.2 GB, and counts against the same memory limit as the rollup link below: stop it.
-  // The classic worker build later starts a fresh service.
   await esbuild.stop();
 
   await linkFlightChunks(result, { root: ROOT, outdir: OUT, entries: entryPoints, write });
@@ -226,10 +242,8 @@ async function packageRelease(result) {
     '--package-dir', join(OUT, 'assets', 'ships', 'release', 'render-packages'),
   ]);
 
-  // URL-created workers are separate programs, not dependencies of the main bundle.
-  // Classic workers emit here; module workers already emitted inside the main
-  // build — validate their import graph resolves inside the deployment root.
-  await buildRetailRuntimeWorkers({ esbuild, root: ROOT, outdir: OUT });
+  // Classic workers are gone: every runtime worker is a module entry of the one
+  // build above. Validate their emitted files resolve inside the deployment root.
   await validateRetailModuleWorkers({ outdir: OUT });
 
   // Write a bundled index.html (no importmap — the bundle resolves everything).
@@ -414,8 +428,8 @@ export async function buildBundledHtml(metafile, read = readFile) {
   // entry point). Keep the CSS links, the DOM shell, the meta, the icon.
   const html = devHtml
     // Boot timeline instrumentation exists only so probes can read parse-time startup marks.
-    // The retail route strips both inline writers; src/core/bootTimeline.js additionally returns
-    // an inert table under the dev define, so module-side bootMark calls publish nothing either.
+    // The retail route strips both inline writers; the player build also stubs
+    // src/core/bootTimeline.js to inert no-ops (playerDevFlagPlugin), so no probe code ships.
     .replace(/\s*<!--[^>]*boot timeline[^>]*-->\s*<script>\s*\(function \(\) \{[\s\S]*?window\.__SF_BOOT_TIMELINE__[\s\S]*?\)\(\);\s*<\/script>/i, '')
     .replace(/\s*<script>\s*\/\/ Whole document parsed[\s\S]*?__SF_BOOT_TIMELINE__[\s\S]*?<\/script>/i, '')
     // strip the importmap block (the bundle resolves bare specifiers itself), including the
@@ -439,6 +453,9 @@ export async function buildBundledHtml(metafile, read = readFile) {
   }
   if (/["'(]\s*\.\/src\//.test(html) || /from\s+['"]\.\/src\//.test(html)) {
     throw new Error('index.html rewrite missed a source-module reference; update buildBundledHtml');
+  }
+  if (/__SF_BOOT_TIMELINE__|boot timeline/i.test(html)) {
+    throw new Error('index.html rewrite left the boot-timeline probe writer in place; update buildBundledHtml');
   }
   return pinVercelReleaseHtml(withGamePreloadList(html, metafile), process.env.VERCEL_URL);
 }

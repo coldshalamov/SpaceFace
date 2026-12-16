@@ -93,6 +93,35 @@ test('retail worker chunks keep opposite-door plants out of each static import c
   }
 });
 
+test('the page and every worker share one link: each gameplay module is emitted in exactly one file', async () => {
+  const { outputs } = await linkGame(GAME);
+  const owners = new Map();
+  for (const [file, row] of Object.entries(outputs)) {
+    for (const [input, part] of Object.entries(row.inputs)) {
+      if (!part?.bytesInOutput || input.startsWith('<') || input.startsWith('flight-wave:')) continue;
+      assert.equal(owners.get(input), undefined, `${input} is emitted twice: ${owners.get(input)} and ${file}`);
+      owners.set(input, file);
+    }
+  }
+  const closure = (file) => {
+    const seen = new Set([file]);
+    for (const path of seen) for (const edge of outputs[path].imports) seen.add(edge.path);
+    return seen;
+  };
+  const page = closure('out/main.js');
+  const sim = closure('out/workers/simWorker.js');
+  const save = closure('out/workers/saveWorker.js');
+  for (const [input, reach] of [
+    ['src/systems/flight.js', [page, sim]],
+    ['src/systems/ledger.js', [page, save]],
+    ['src/data/rules.js', [page, sim, save]],
+  ]) {
+    const chunk = owners.get(input);
+    assert.ok(chunk, `${input} is linked`);
+    for (const side of reach) assert.ok(side.has(chunk), `${input} is one chunk every realm imports: ${chunk}`);
+  }
+});
+
 test('files that only list imports fold into a chunk that already loads them; the rest of the graph keeps its shape', async () => {
   const { outputs, leaks, fileOf } = await linkGame(GAME);
   assert.deepEqual(leaks, [], 'no worker can load page code');
