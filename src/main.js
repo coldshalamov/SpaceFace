@@ -827,7 +827,6 @@ async function bootBody(handoff = null) {
       getLifecycleState: () => loopController.getLifecycleState(),
       isSuspended: () => loopController.isSuspended(),
       simStep: () => loopController.stepOnce(),
-      openCombatPictureSource: simLaneRuntime.runner.openCombatPictureSource,
     };
     SF_DEBUG_ONLY: if (SF_DEBUG) window.SF = Object.assign(window.SF || {}, {
       state, bus, registry, ctx, helpers, timeEffects, THREE, telemetry, eventTrace, loop: loopDebug,

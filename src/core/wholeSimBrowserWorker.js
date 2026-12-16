@@ -27,29 +27,16 @@ import { archetypeIndexOf } from '../data/archetypeKeys.js';
 import { SimEventRingProducer, MAX_UNREAD_EVENT_RECORDS } from './simEventRing.js';
 import { createInputRing } from './inputRing.js';
 import { createLeanTurnPublisher } from './leanTurnPublish.js';
-import {
-  COMBAT_DRAW_PACKET_SCHEMA,
-  createCombatDrawPacketWriter,
-  createSharedCombatDrawPacket,
-} from '../runtime/combatDrawPacket.js';
-import {
-  rejectCombatPictureSource, stageCombatPictureSource,
-} from '../runtime/combatPicturePublisher.js';
+import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createProjectileDrawWriter } from '../runtime/projectileDrawFrames.js';
-import { SWARM_RULESET } from '../data/swarmMode.js';
-import { planSwarmTerrainStock } from '../systems/swarmArena.js';
 import { createRepresentativeCombatActorWriter } from '../runtime/representativeCombatActors.js';
-import { createAdventurePlacePictureCollector } from '../runtime/adventurePlacePicture.js';
-import { createAdventureFieldPictureCollector } from '../runtime/adventureFieldPicture.js';
-import { createAdventureFarPictureCollector } from '../runtime/adventureFarPicture.js';
 import { createCombatLineAcquisitionWriter, fillCommittedLine } from '../runtime/combatLineFrames.js';
 import {
   stampCapturedImpactCue,
   createRequiredCombatOutcomeProducer,
   isRequiredCombatOutcome,
 } from '../runtime/requiredCombatOutcomes.js';
-import { ACTIVE_COMBAT_BEAM_CAPACITY, fillCombatBeamRows } from '../runtime/combatBeamFrames.js';
-import { writeCommittedCombatFrame } from '../runtime/committedCombatFrame.js';
+import { fillCombatBeamRows } from '../runtime/combatBeamFrames.js';
 // Transfer fallback only. Shared workers publish the roster in the render table.
 let poseWriter = null;
 let posePort = null;
@@ -258,29 +245,18 @@ function publishLeanTurn(reply, detail) {
   }
 }
 
-const combatPacketOptions = { attachmentCapacity: 1, cueCapacity: 0, beamCapacity: ACTIVE_COMBAT_BEAM_CAPACITY };
 let combatDrawTransport = null;
-let combatDrawWriter = null;
 let lastFlightPublication = -1;
 let combatSequence = 0;
 let combatDrawLifecycle = -1;
-let stagedCombatPicture = null;
 let combatDrawEpoch = 0;
 let combatDrawAdmission = 0;
 let requestedDrawAdmission = 0;
-let fillProjectileRows = null;
 let appendCombatActorRows = null;
 let combatDrawPlayer = null;
 let combatDrawSector = null;
 let combatDrawEntities = null;
 let combatDrawEnterSerial = null;
-let combatPoseState = null;
-let combatPoseTick = -1;
-let foundryWave = null;
-let adventurePictureScene = null;
-const collectAdventurePlacePicture = createAdventurePlacePictureCollector();
-const collectAdventureFieldPicture = createAdventureFieldPictureCollector();
-const collectAdventureFarPicture = createAdventureFarPictureCollector();
 const requiredOutcomes = createRequiredCombatOutcomeProducer();
 const fillCombatLineAcquisition = createCombatLineAcquisitionWriter();
 let postedOutcomeSequence = 0;
@@ -309,145 +285,7 @@ function scheduleWireRetry() {
 
 function acceptDrawAdmission(message) {
   if (Number.isSafeInteger(message.admissionGeneration) && message.admissionGeneration > requestedDrawAdmission) {
-    retireStagedCombatPicture('admission-changed');
     requestedDrawAdmission = message.admissionGeneration;
-  }
-}
-
-function retireStagedCombatPicture(reason) {
-  stagedCombatPicture?.retire(reason);
-  stagedCombatPicture = null;
-  combatDrawWriter = null;
-}
-
-function captureFoundryWave(state, payload) {
-  foundryWave = null;
-  const run = state.run;
-  const plan = payload?.plan;
-  const wave = payload?.wave;
-  if (!combatDrawTransport || run?.ruleset !== SWARM_RULESET || typeof run.arenaId !== 'string' || !run.arenaId
-    || !Number.isSafeInteger(run.retireToken) || plan?.mode !== SWARM_RULESET
-    || plan.ok === false || !Array.isArray(plan.schedule) || wave !== run.wave) return;
-  const player = state.entities.get(state.playerId);
-  if (!player || !Number.isSafeInteger(player.occupantGeneration)) return;
-  foundryWave = {
-    player,
-    enterSerial: state.world?.enterSerial,
-    descriptor: {
-      coverageTick: state.tick, arenaId: run.arenaId, sectorId: state.world?.currentSectorId,
-      seed: run.seed, runToken: run.retireToken, wave, plan, playerId: player.id, playerGeneration: player.occupantGeneration,
-      terrainStock: run.arenaMutators?.length ? [] : planSwarmTerrainStock({
-        arenaId: run.arenaId, wave,
-      }),
-    },
-  };
-}
-
-function foundryWaveFor(state, coverageTick) {
-  if (!state || !foundryWave) return null;
-  const { descriptor, player, enterSerial } = foundryWave;
-  // Phase transitions replace state.run while preserving the authority's run token.
-  const run = state.run;
-  return coverageTick >= descriptor.coverageTick && run?.retireToken === descriptor.runToken
-    && run.wave === descriptor.wave && run.arenaId === descriptor.arenaId
-    && run.seed === descriptor.seed && run.wavePlanId === descriptor.plan.id
-    && state.world?.currentSectorId === descriptor.sectorId && state.world?.enterSerial === enterSerial
-    && state.playerId === descriptor.playerId && state.entities.get(state.playerId) === player
-    && player.occupantGeneration === descriptor.playerGeneration ? descriptor : null;
-}
-
-function foundryStreamHintFor(state, wavePlan, coverageTick) {
-  if (!wavePlan) return null;
-  const stock = simulation.host.registry?.get('survivalWave')?.readNextSwarmReinforcementStock(state.run) ?? null;
-  if (!stock && !foundryWave.streamHint) return null;
-  if (stock !== foundryWave.streamStock) {
-    const previous = foundryWave.streamHint;
-    foundryWave.streamStock = stock;
-    foundryWave.streamHint = Object.freeze({ runToken: wavePlan.runToken, wave: wavePlan.wave, coverageTick,
-      revision: (previous?.revision ?? 0) + 1,
-      ...(stock ?? { nextStreamIndex: previous.nextStreamIndex, enemyId: null, batchLimit: 0 }),
-    });
-  }
-  return foundryWave.streamHint;
-}
-
-function adventureSceneFor(state, coverageTick) {
-  const world = state?.world;
-  if (!state || state.mode !== 'flight' || state.run?.kind !== 'adventure' || !world?.activeSector) return null;
-  const { currentSectorId: sectorId, enterSerial, frameOrigin, frameOriginSeq } = world;
-  const player = state.entities.get(state.playerId);
-  if (!player || player.alive === false || !Number.isSafeInteger(player.occupantGeneration)
-      || player.occupantGeneration < 1 || typeof sectorId !== 'string' || !sectorId
-      || !Number.isSafeInteger(enterSerial) || enterSerial < 0 || !Number.isSafeInteger(state.meta?.seed)
-      || !Number.isSafeInteger(frameOriginSeq) || frameOriginSeq < 0
-      || !Number.isFinite(frameOrigin?.x) || !Number.isFinite(frameOrigin?.z)) return null;
-  const requiredPlaces = [];
-  for (const rows of [world.activeSector.stations, world.activeSector.gates]) {
-    for (const { id } of rows ?? []) {
-      const entity = state.entities.get(id);
-      if (entity?.type !== 'station' || entity.alive === false) continue;
-      if (!Number.isSafeInteger(id) || id < 1 || !Number.isSafeInteger(entity.occupantGeneration)
-          || entity.occupantGeneration < 1) return null;
-      requiredPlaces.push({ id, occupantGeneration: entity.occupantGeneration });
-    }
-  }
-  const placePicture = collectAdventurePlacePicture(state);
-  const fieldPicture = collectAdventureFieldPicture(state);
-  const farPicture = collectAdventureFarPicture(state);
-  const focusId = state.player?.targetId ?? player.targetId;
-  const targetId = Number.isSafeInteger(focusId) && focusId > 0 ? focusId : null;
-  const playerMaxSpeed = Number.isFinite(player.maxSpeed) && player.maxSpeed > 0 ? player.maxSpeed : null;
-  const previous = adventurePictureScene;
-  if (previous?.epoch === combatDrawEpoch && previous.frameOriginSeq === frameOriginSeq
-      && previous.sectorId === sectorId && previous.enterSerial === enterSerial && previous.seed === state.meta.seed
-      && previous.playerId === player.id && previous.playerGeneration === player.occupantGeneration
-      && previous.targetId === targetId && previous.playerMaxSpeed === playerMaxSpeed
-      && previous.frameOrigin.x === frameOrigin.x && previous.frameOrigin.z === frameOrigin.z
-      && sameAdventurePicture(previous.placePicture, placePicture)
-      && sameAdventurePicture(previous.fieldPicture, fieldPicture)
-      && sameAdventurePicture(previous.farPicture, farPicture)
-      && previous.requiredPlaces.length === requiredPlaces.length
-      && requiredPlaces.every(({ id, occupantGeneration }, index) => id === previous.requiredPlaces[index].id
-        && occupantGeneration === previous.requiredPlaces[index].occupantGeneration)) return previous;
-  adventurePictureScene = {
-    epoch: combatDrawEpoch, revision: previous?.epoch === combatDrawEpoch ? previous.revision + 1 : 1,
-    coverageTick, sectorId, enterSerial, seed: state.meta.seed,
-    frameOrigin: { x: frameOrigin.x, z: frameOrigin.z }, frameOriginSeq,
-    playerId: player.id, playerGeneration: player.occupantGeneration, targetId, playerMaxSpeed,
-    requiredPlaces, placePicture, fieldPicture, farPicture,
-  };
-  return adventurePictureScene;
-}
-
-function sameAdventurePicture(previous, next) {
-  return previous === next || (next.status === 'unavailable' && previous?.status === next.status && previous.reason === next.reason);
-}
-
-function attachCombatPictureSource({ port, token, admissionGeneration, lifecycleGeneration }) {
-  if (!(port instanceof MessagePort) || port === posePort) return;
-  const descriptor = combatDrawTransport === 'shared'
-    ? createSharedCombatDrawPacket(undefined, combatPacketOptions) : null;
-  const identity = {
-    token, admissionGeneration, lifecycleGeneration, epoch: combatDrawEpoch,
-    transport: descriptor ? 'shared' : 'transfer',
-  };
-  if (!localClock.enabled || localClock.stopped || !combatDrawTransport) {
-    rejectCombatPictureSource(port, identity, 'unsupported');
-  } else if (!combatPoseState || admissionGeneration !== requestedDrawAdmission
-    || admissionGeneration !== combatDrawAdmission || lifecycleGeneration !== localClock.lifecycleGeneration
-    || lifecycleGeneration !== combatDrawLifecycle) {
-    rejectCombatPictureSource(port, identity, 'source-mismatch');
-  } else if (stagedCombatPicture?.active) {
-    rejectCombatPictureSource(port, identity, 'already-attached');
-  } else {
-    // This optional independent picture port has its own codec. Normal play
-    // allocates neither a packet nor a spare bank.
-    combatDrawWriter = createCombatDrawPacketWriter(descriptor, combatPacketOptions);
-    const wavePlan = foundryWaveFor(combatPoseState, combatPoseTick);
-    stagedCombatPicture = stageCombatPictureSource(
-      port, identity, descriptor, localWallNowMs, wavePlan, null,
-      foundryStreamHintFor(combatPoseState, wavePlan, combatPoseTick),
-    );
   }
 }
 
@@ -460,10 +298,9 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
     || state.entities !== combatDrawEntities || enterSerial !== combatDrawEnterSerial;
   if (changedWorld && state.camera?.fieldRunwayFrame) state.camera.fieldRunwayFrame = null;
   // Clock control can announce Again while the last arena is still stepping. The
-  // prepared world owns the stamp carried by the roster, outcomes and attached
-  // pictures. A sector or pilot change within that world keeps its launch stamp.
+  // prepared world owns the stamp carried by the roster and outcomes. A sector
+  // or pilot change within that world keeps its launch stamp.
   if (stagedAdmission !== null || !combatDrawEpoch || changedWorld) {
-    retireStagedCombatPicture('epoch-changed');
     combatDrawLifecycle = -1;
     combatSequence = 0;
     const epoch = combatDrawEpoch + 1;
@@ -473,7 +310,6 @@ function ensureCombatDrawWorld(state, stagedAdmission = null) {
     combatDrawPlayer = player;
     combatDrawEntities = state.entities;
     combatDrawEnterSerial = enterSerial;
-    fillProjectileRows = createProjectileDrawWriter();
     requiredOutcomes.reset(epoch);
     if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
     outcomeCreditRetry = null;
@@ -570,36 +406,9 @@ function publishCombatDraw(state, commits, stagedAdmission = null, journal = sim
   combatSequence = sequence;
   lastFlightPublication = stepCount;
   combatDrawLifecycle = localClock.lifecycleGeneration;
-  combatPoseState = state;
-  combatPoseTick = state.tick;
   const sealed = requiredOutcomes.seal(coverage);
   if (sealed > 0 || retryOutcomePost) postRequiredCombatOutcomes();
-  if (stagedCombatPicture?.active) publishAttachedPicture(state, commits, coverage);
   return sequence;
-}
-
-function publishAttachedPicture(state, commits, coverage) {
-  const wavePlan = foundryWaveFor(state, coverage.coverageTick);
-  const foundryStreamHint = foundryStreamHintFor(state, wavePlan, coverage.coverageTick);
-  const adventureScene = !wavePlan ? adventureSceneFor(state, coverage.coverageTick) : null;
-  stagedCombatPicture.publishWavePlan(wavePlan);
-  stagedCombatPicture.publishFoundryStreamHint(foundryStreamHint);
-  if (writeCommittedCombatFrame(combatDrawWriter, state, coverage, {
-    admissionGeneration: combatDrawAdmission,
-    lifecycleGeneration: localClock.lifecycleGeneration,
-    physicsCommit: commits.physics,
-    timeOrigin: globalThis.performance?.timeOrigin ?? 0,
-    monotonicMs: localNowMs(),
-    resolvedInputSequence: commits.resolvedInputSequence,
-    adventureSceneRevision: adventureScene?.revision ?? 0,
-    outcomes: requiredOutcomes,
-    fillProjectileRows,
-    appendCombatActorRows,
-    fillAcquisition: fillCombatLineAcquisition,
-  })) {
-    stagedCombatPicture.publishAdventureScene(adventureScene);
-    stagedCombatPicture.publish(combatDrawWriter);
-  }
 }
 
 function postContinuePicture() {
@@ -674,7 +483,6 @@ function createWorkerSimulation() {
     onRestorePicture: publishRestorePicture,
     onFlightSpawn: (state, entity) => appendCombatActorRows?.recordBirth(state, entity),
     onFlightOutcome: captureRequiredCombatOutcome,
-    onWavePlanned: captureFoundryWave,
     poseTableOwnsTransforms: () => (renderTableWriter !== null || poseWriter !== null) && !localClock.stopped,
   });
 }
@@ -716,9 +524,6 @@ const LOCAL_PENDING_COMMAND_LIMIT = 1024;
 
 function advanceInputContext(generation) {
   if (!Number.isSafeInteger(generation) || generation <= localClock.lifecycleGeneration) return;
-  // The candidate uses a fixed renderer lifecycle. Keep the picture route
-  // isolated until the owner can bind the next lifecycle or hand back.
-  retireStagedCombatPicture('lifecycle-changed');
   localClock.rejectedContextInputs = (localClock.rejectedContextInputs || 0)
     + localClock.pendingCommands.discardFlightInput();
   localClock.lifecycleGeneration = generation;
@@ -1534,7 +1339,6 @@ async function dispatchDirective(msg) {
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
       initClaimed = true;
-      retireStagedCombatPicture('shutdown');
       localClock.stopped = true;
       localClock.active = false;
       if (wireRetry != null) clearTimeout(wireRetry);
@@ -1600,14 +1404,6 @@ self.onmessage = (event) => {
   }
   if (msg.kind === 'lanePing') {
     answerLanePing(msg, self);
-    return;
-  }
-  if (msg.kind === 'attachCombatPicture') {
-    attachCombatPictureSource(msg);
-    return;
-  }
-  if (msg.kind === 'detachCombatPicture') {
-    if (stagedCombatPicture?.active && msg.token === stagedCombatPicture.token) retireStagedCombatPicture('detached');
     return;
   }
   if (msg.kind === 'eventJournalRead') {

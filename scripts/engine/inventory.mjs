@@ -196,8 +196,8 @@ const DUP_DEFS = [
     ext: /admission|readiness|residency|flightready|prewarm/i, dirs: /^src\/(render|presentation|runtime|core)\// },
   { id: 'clocks', seeds: ['worldFrame', 'presentationSimClock', 'periodicClock'],
     ext: /clock|localClock/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },
-  { id: 'snapshot-publication', seeds: ['snapshotFence', 'presentationSnapshot', 'presentationWorld', 'presentationPublisher', 'presentationBindMemo', 'simPoseTable', 'simSnapshot', 'committedCombatFrame', 'combatDrawPacket', 'combatPicturePublisher'],
-    ext: /snapshot|posetable|presentation(world|publisher|bindmemo)|combat(drawpacket|picturepublisher|frame)|committedcombat/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },
+  { id: 'snapshot-publication', seeds: ['snapshotFence', 'presentationSnapshot', 'presentationWorld', 'presentationPublisher', 'presentationBindMemo', 'simPoseTable', 'simSnapshot', 'committedCombatFrame', 'combatDrawPacket'],
+    ext: /snapshot|posetable|presentation(world|publisher|bindmemo)|combat(drawpacket|frame)|committedcombat/i, dirs: /^src\/(render|presentation|runtime|core|sim)\// },
 ];
 const dupGroups = DUP_DEFS.map(g => {
   const seedSet = new Set(g.seeds);

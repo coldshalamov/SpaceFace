@@ -1,6 +1,6 @@
-import { COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader } from './combatDrawPacket.js';
-import { createCombatBeamDrawView, fillCombatBeamRows } from './combatBeamFrames.js';
-import { createCombatLineAcquisitionView, createCommittedLineView, fillCommittedLine } from './combatLineFrames.js';
+import { createCombatDrawPacketReader } from './combatDrawPacket.js';
+import { createCombatBeamDrawView } from './combatBeamFrames.js';
+import { createCombatLineAcquisitionView, createCommittedLineView } from './combatLineFrames.js';
 import { createProjectileDrawView } from './projectileDrawFrames.js';
 import { isAdventurePlayerRecipeKey, readAdventurePlayerRecipe } from './adventurePlayerPictureRecipe.js';
 import {
@@ -20,54 +20,6 @@ const DRAWN_CLOCK_WINDOW_S = 3.5;
 // never knock the fight off the surface's clock.
 const DRAWN_CLOCK_GRACE_MS = 250;
 const DRAWN_CLOCK_STEP_MAX_MS = 50;
-
-function wallNowMs() {
-  const clock = globalThis.performance;
-  return Number.isFinite(clock?.timeOrigin) ? clock.timeOrigin + clock.now() : null;
-}
-
-/** Assemble one committed picture using the publication adapter's clock and writers. */
-export function writeCommittedCombatFrame(writer, state, coverage, {
-  admissionGeneration, lifecycleGeneration = 0, physicsCommit, timeOrigin, monotonicMs, resolvedInputSequence,
-  adventureSceneRevision = 0,
-  outcomes, fillProjectileRows, appendCombatActorRows, fillAcquisition,
-}) {
-  const sequence = writer.write({
-    ...coverage,
-    admissionGeneration,
-    lifecycleGeneration,
-    adventureSceneRevision,
-    schema: COMBAT_DRAW_PACKET_SCHEMA,
-    contentVersion: CONTENT_VERSION,
-    scope: REPRESENTATIVE_COMBAT_SCOPE,
-    physicsCommit,
-    timeOrigin,
-    monotonicMs,
-    simTime: state.simTime,
-    resolvedInputSequence,
-    outcomeSequence: outcomes.sequenceForCoverage(coverage),
-    playerId: state.playerId ?? 0,
-  }, columns => {
-    // A null filler means the render table publishes all three groups under
-    // its seqlock. Keep actor recipes and acquisition on the actor stream.
-    const tableFed = fillProjectileRows === null;
-    let rowCount = tableFed ? 0 : fillProjectileRows(state, columns).rowCount;
-    if (rowCount > columns.capacity) return { rowCount };
-    rowCount += appendCombatActorRows(state, columns, rowCount);
-    if (rowCount > columns.capacity) return { rowCount };
-    const playerRecipe = appendCombatActorRows.playerRecipe?.();
-    return {
-      rowCount,
-      attachmentCount: tableFed ? 0 : fillCommittedLine(state, columns, rowCount),
-      beamCount: tableFed ? 0 : fillCombatBeamRows(state, columns),
-      playerRecipeKey: playerRecipe?.playerRecipeKey,
-      playerRecipeBytes: playerRecipe?.playerRecipeBytes,
-      ...fillAcquisition(state, columns),
-    };
-  });
-  if (sequence) appendCombatActorRows.confirmPublication();
-  return sequence;
-}
 
 /** Retain the covered picture and its observation across all presentation adapters. */
 export function createCommittedCombatFrameView() {
@@ -381,99 +333,4 @@ export function createCommittedCombatPictureHost() {
   };
 }
 
-/** Keep the current wire reader while a new transport proves its first sample. */
-export function createCommittedCombatFrameReceiver(frameView, admissionGeneration, lifecycleGeneration) {
-  let active = null;
-  let waitingShared = null;
-  let retiredEpoch = 0;
-  let refusedTransitions = 0;
-  let latestTransfer = null;
-  let sampledTransfer = null;
 
-  function accepts(envelope) {
-    return Number.isSafeInteger(envelope?.epoch) && envelope.epoch > retiredEpoch
-      && envelope.admissionGeneration === admissionGeneration()
-      && (!active || envelope.epoch >= active.epoch);
-  }
-
-  function makeTransport(envelope, mode) {
-    const reader = frameView.createReader(admissionGeneration, lifecycleGeneration);
-    reader.reset(envelope.epoch);
-    return { reader, mode, epoch: envelope.epoch, admission: envelope.admissionGeneration };
-  }
-
-  function activate(transport) {
-    active = transport;
-    latestTransfer = sampledTransfer = null;
-    if (waitingShared && waitingShared.epoch <= active.epoch) waitingShared = null;
-  }
-
-  return {
-    bindShared(envelope) {
-      if (!accepts(envelope) || envelope.epoch === active?.epoch) return false;
-      const transport = makeTransport(envelope, 'shared');
-      if (!transport.reader.bindShared(envelope.descriptor)) {
-        refusedTransitions++;
-        return false;
-      }
-      waitingShared = transport;
-      return true;
-    },
-    acceptTransfer(envelope) {
-      if (!(envelope?.buffer instanceof ArrayBuffer)) return null;
-      if (!accepts(envelope)) return envelope;
-      const receivedAtMs = wallNowMs();
-      const transport = active?.epoch === envelope.epoch ? active : makeTransport(envelope, 'transfer');
-      const credit = transport.reader.acceptTransfer(envelope);
-      const frame = transport.mode === 'transfer' ? transport.reader.read() : null;
-      if (transport !== active) {
-        if (!frame) {
-          refusedTransitions++;
-          return credit;
-        }
-        activate(transport);
-      }
-      if (frame?.sequence === envelope.sequence && frame.sequence !== latestTransfer?.sequence) {
-        latestTransfer = {
-          epoch: frame.epoch, sequence: frame.sequence, coverageTick: frame.coverageTick,
-          committedAtMs: frame.timeOrigin + frame.monotonicMs,
-          sentAtMs: Number.isFinite(envelope.workerSentAtMs) ? envelope.workerSentAtMs : null,
-          receivedAtMs,
-        };
-      }
-      return credit;
-    },
-    read() {
-      const staged = waitingShared?.reader.read();
-      if (staged) {
-        activate(waitingShared);
-        return staged;
-      }
-      const frame = active?.reader.read() ?? null;
-      if (latestTransfer && frame?.sequence === latestTransfer.sequence && frame.sequence !== sampledTransfer?.sequence) {
-        sampledTransfer = { ...latestTransfer, sampledAtMs: wallNowMs() };
-      }
-      return frame;
-    },
-    retire(epoch) {
-      retiredEpoch = Math.max(retiredEpoch, epoch);
-      waitingShared = null;
-      if (active && (active.epoch <= retiredEpoch || active.admission !== admissionGeneration())) {
-        retiredEpoch = Math.max(retiredEpoch, active.epoch);
-        active = null;
-        latestTransfer = sampledTransfer = null;
-      }
-    },
-    getStats() {
-      if (!active && !waitingShared && !refusedTransitions) return null;
-      return {
-        ...active?.reader.getStats(),
-        mode: active?.mode ?? null,
-        refusedTransitions,
-        stagedSharedInvalid: waitingShared?.reader.getStats().invalid ?? 0,
-        latestTransfer,
-        sampledTransfer,
-      };
-    },
-  };
-}

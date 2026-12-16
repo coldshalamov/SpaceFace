@@ -4,13 +4,8 @@ import {
   createRenderTable, createRenderTableReader, createRenderTableWriter,
 } from '../src/core/renderTable.js';
 import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
-import {
-  COMBAT_DRAW_PACKET_SCHEMA,
-  COMBAT_DRAW_ROW,
-  createCombatDrawPacketWriter,
-  createSharedCombatDrawPacket,
-} from '../src/runtime/combatDrawPacket.js';
-import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
+import { COMBAT_DRAW_ROW } from '../src/runtime/combatDrawPacket.js';
+import { createCommittedCombatFrameView } from '../src/runtime/committedCombatFrame.js';
 import { REPRESENTATIVE_COMBAT_SCOPE } from '../src/runtime/representativeCombatActors.js';
 import {
   createProjectileDrawView,
@@ -380,59 +375,4 @@ test('parked window defers a dense projectile sample and restores exact position
   assert.deepEqual(positions(parked), positions(baseline), 'a superseded deferred sample cannot overwrite a newer held commit');
 });
 
-test('future transfer and shared epochs must validate a picture before displacing the current reader', () => {
-  const view = createCommittedCombatFrameView();
-  const receiver = createCommittedCombatFrameReceiver(view, () => 2);
-  const writer = createCombatDrawPacketWriter(null, { capacity: 4 });
-  const descriptor = createSharedCombatDrawPacket(4);
-  const sharedWriter = createCombatDrawPacketWriter(descriptor);
-  const meta = (epoch, tick, contentVersion = 1) => ({
-    schema: COMBAT_DRAW_PACKET_SCHEMA, scope: REPRESENTATIVE_COMBAT_SCOPE,
-    epoch, contentVersion, admissionGeneration: 2, lifecycleGeneration: tick, coverageTick: tick,
-    gameplayCommit: tick, physicsCommit: tick, simTime: tick / 60,
-    timeOrigin: 1, monotonicMs: tick * 1000 / 60,
-    resolvedInputSequence: tick, outcomeSequence: tick, playerId: 2,
-  });
-  const empty = () => ({ rowCount: 0 });
-  function postTransfer(tick) {
-    assert.ok(writer.write(meta(1, tick), empty));
-    assert.ok(writer.returnCredit(receiver.acceptTransfer({
-      ...writer.takeTransfer(), admissionGeneration: 2, workerSentAtMs: 1000 + tick,
-    })));
-    const received = receiver.getStats().latestTransfer;
-    assert.equal(received.coverageTick, tick);
-    assert.equal(received.committedAtMs, 1 + tick * 1000 / 60);
-    assert.equal(received.sentAtMs, 1000 + tick);
-    assert.ok(Number.isFinite(received.receivedAtMs));
-    assert.notEqual(receiver.getStats().sampledTransfer?.coverageTick, tick);
-    const sample = receiver.read();
-    assert.equal(sample.coverageTick, tick);
-    assert.equal(sample.lifecycleGeneration, tick);
-    const sampled = receiver.getStats().sampledTransfer;
-    assert.equal(sampled.coverageTick, tick);
-    assert.ok(sampled.sampledAtMs >= received.receivedAtMs);
-    receiver.read();
-    assert.equal(receiver.getStats().sampledTransfer, sampled);
-  }
 
-  postTransfer(50);
-  const invalidTransfer = { epoch: 10, sequence: 1, admissionGeneration: 2, buffer: new ArrayBuffer(1) };
-  assert.equal(receiver.acceptTransfer(invalidTransfer), invalidTransfer);
-  assert.equal(receiver.getStats().latestTransfer.coverageTick, 50);
-  assert.equal(receiver.bindShared({ epoch: 9, admissionGeneration: 2, descriptor: {} }), false);
-  assert.equal(receiver.bindShared({ epoch: 2, admissionGeneration: 2, descriptor }), true);
-  assert.ok(sharedWriter.write(meta(2, 16, 9), empty));
-  postTransfer(51);
-  assert.equal(receiver.getStats().mode, 'transfer');
-  assert.equal(receiver.getStats().refusedTransitions, 2);
-  assert.equal(receiver.getStats().stagedSharedInvalid, 1);
-
-  assert.ok(sharedWriter.write(meta(2, 17), empty));
-  const shared = receiver.read();
-  assert.equal(shared.epoch, 2);
-  assert.equal(shared.coverageTick, 17);
-  assert.equal(shared.lifecycleGeneration, 17);
-  assert.equal(receiver.getStats().mode, 'shared');
-  assert.equal(receiver.getStats().latestTransfer, null);
-  assert.equal(receiver.getStats().sampledTransfer, null);
-});

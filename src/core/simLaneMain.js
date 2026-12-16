@@ -4,7 +4,7 @@
 // window. On failure, close the lane before asking presentation to recover.
 
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
-import { createCommittedCombatFrameReceiver, createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
+import { createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {
   COMMITTED_IMPACT_CUE_EVENTS,
   combatCueRidesLeadClock,
@@ -286,7 +286,6 @@ function buildLane({
   const laneWeaponVfxProjectiles = [];
   let combatDrawEnabled = false;
   let combatFrameView = null;
-  let combatFrameReceiver = null;
   let combatDrawView = null;
   let combatActorView = null;
   let combatActors = null;
@@ -640,41 +639,6 @@ function buildLane({
   // All hosts retain the required combat outcome port. A non-isolated
   // page also carries its latest compact pose on that port.
   const poseChannel = initParts.poseChannel;
-  let nextCombatPictureToken = 0;
-  let stagedCombatPicture = null;
-
-  function closeCombatPictureSource(source = stagedCombatPicture) {
-    if (!source || stagedCombatPicture !== source) return;
-    stagedCombatPicture = null;
-    source.port.close();
-    try { channel.post({ kind: 'detachCombatPicture', token: source.token }); }
-    catch (_) { /* The authority may already have terminated. */ }
-  }
-
-  function openCombatPictureSource() {
-    const admissionGeneration = drawAdmissionGeneration();
-    if (laneClosed || !ready || !combatDrawEnabled
-        || state.mode !== 'flight' || !currentDrawAdmission() || admissionGeneration < 1
-        || typeof MessageChannel !== 'function') return null;
-    syncCombatDrawAdmission();
-    closeCombatPictureSource();
-    const { port1, port2 } = new MessageChannel();
-    const source = {
-      port: port1, token: ++nextCombatPictureToken, admissionGeneration, lifecycleGeneration,
-      get detached() { return stagedCombatPicture !== source; },
-      close: () => closeCombatPictureSource(source),
-    };
-    try {
-      channel.post({ kind: 'attachCombatPicture', port: port2, token: source.token,
-        admissionGeneration, lifecycleGeneration }, [port2]);
-    } catch (_) {
-      port1.close();
-      port2.close();
-      return null;
-    }
-    stagedCombatPicture = source;
-    return source;
-  }
   const poseReader = createPoseTableReader();
   const flightActionReceiptLimit = 128;
   const flightActionReceipts = [];
@@ -690,7 +654,6 @@ function buildLane({
       if (channel.closed) return;
       if (data?.kind === 'laneProgress' || data?.kind === 'laneStage' || data?.kind === 'lanePong') supervisor.receive(data);
       if (data?.kind === 'poseTable') receivePoseTransfer(data);
-      if (data?.kind === 'combatDrawPacket') receiveCombatDrawTransfer(data);
       if (data?.kind === 'requiredCombatOutcomes') receiveRequiredCombatOutcomes(data);
       if (data?.kind === 'flightActionReceipts') receiveFlightActionReceipts(data);
       if (data?.kind === 'continuePictureStaged') receiveContinuePicture(data);
@@ -776,16 +739,6 @@ function buildLane({
       if (poseChannel) poseChannel.port1.postMessage(ack, transfer);
       else channel.post(ack, transfer);
     }
-  }
-
-  function receiveCombatDrawTransfer(msg) {
-    if (laneClosed || !combatFrameReceiver) return;
-    syncCombatDrawAdmission();
-    const credit = combatFrameReceiver.acceptTransfer(msg);
-    if (!credit) return;
-    const ack = { ...credit, kind: 'combatDrawCredit' };
-    if (poseChannel) poseChannel.port1.postMessage(ack, [ack.buffer]);
-    else channel.post(ack, [ack.buffer]);
   }
 
   function dispatchRequiredCombatOutcome(outcome, coverage) {
@@ -892,10 +845,8 @@ function buildLane({
     if (laneClosed || !combatDrawEnabled || currentDrawAdmission()) return false;
     combatDrawAdmissionGeneration = drawAdmissionGeneration();
     poseFacadePending = true;
-    closeCombatPictureSource();
     combatDrawRetiredEpoch = Math.max(combatDrawRetiredEpoch, combatDrawObservation?.epoch ?? 0);
     if (combatDrawRetiredEpoch > 0) requiredOutcomes.reset(combatDrawRetiredEpoch + 1);
-    combatFrameReceiver?.retire(combatDrawRetiredEpoch);
     combatDrawObservation = null;
     combatFrameView.clear();
     renderTableFloor = renderTableFloorNow();
@@ -1149,7 +1100,7 @@ function buildLane({
     if (advanced || poseFeed.active !== wasActive) poseFacadePending = true;
     const combatDraw = rosterFromTable
       ? combatFrameView && poseFeed.active && (advanced || !wasActive || held) && snapshot.combat
-      : combatFrameReceiver?.read();
+      : null;
     // A packet can outlive its lifecycle between transport receipt and projection. Continue's
     // sealed restore sample is held by the worker until this window paints it and sends readiness.
     // Actor and projectile histories need the very same endpoints as
@@ -1422,15 +1373,6 @@ function buildLane({
       receivePoseTransfer(msg);
       return;
     }
-    if (msg.kind === 'combatDrawShared') {
-      syncCombatDrawAdmission();
-      combatFrameReceiver?.bindShared(msg);
-      return;
-    }
-    if (msg.kind === 'combatDrawPacket') {
-      receiveCombatDrawTransfer(msg);
-      return;
-    }
     if (msg.kind === 'requiredCombatOutcomes') {
       receiveRequiredCombatOutcomes(msg);
       return;
@@ -1491,7 +1433,6 @@ function buildLane({
           combatFrameView = createCommittedCombatFrameView();
           renderTableFed = renderTableReader !== null && msg.leanTransport?.renderTable === true;
           combatFrameView.setTableFed(renderTableFed);
-          if (!rosterFromTable) combatFrameReceiver = createCommittedCombatFrameReceiver(combatFrameView, drawAdmissionGeneration);
           combatDrawView = combatFrameView.projectiles;
           combatActorView = combatFrameView.actors;
           combatBeamView = combatFrameView.beams;
@@ -3171,7 +3112,6 @@ function buildLane({
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
       if (nextGeneration !== lifecycleGeneration) {
         poseFacadePending = true;
-        closeCombatPictureSource();
         dirtyActorPoseIds.clear();
         dirtyActorAngleIds.clear();
         if (discardFlightInput) {
@@ -3212,7 +3152,6 @@ function buildLane({
       return workerClockRequested;
     },
     getLifecycleGeneration: () => lifecycleGeneration,
-    openCombatPictureSource,
     getPendingCompletedTickCount: () => completedCount
       + (completedOverflow ? completedRecordCount(completedOverflow) : 0),
     isClosed: () => laneClosed,
@@ -3241,7 +3180,7 @@ function buildLane({
     getDiagnostics() {
       const combatWireStats = rosterFromTable && combatDrawObservation
         ? { mode: transferRoster ? 'transfer' : 'shared', sequence: combatDrawObservation.sequence }
-        : combatFrameReceiver?.getStats();
+        : null;
       const posePlayer = (() => {
         const snap = poseFeed.snapshot;
         if (!snap || !snap.rows || !Number.isSafeInteger(snap.playerId)) return null;
@@ -3440,7 +3379,6 @@ function buildLane({
     queuedOperation = null;
     pendingRestore = null;
     poseFeed.active = false;
-    closeCombatPictureSource();
     setActivePoseFeed(null);
     combatFrameView?.clear();
     if (state.render?.combatActors === combatActors) delete state.render.combatActors;
