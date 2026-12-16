@@ -1,9 +1,67 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { AmbientLight, DirectionalLight, FogExp2, Scene } from 'three';
 import {
   evaluateFoundryFirstScreen, foundryFirstScreenLandmarks, readFoundryFirstScreenProjection,
 } from '../scripts/lib/foundryFirstScreenEvidence.mjs';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { ensureLoadSession } from '../src/core/loadSession.js';
+import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { FOUNDRY_LIGHT, resolveLookLighting, resolveLookMood } from '../src/data/lookMoods.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import {
+  resolveBackgroundPaintedSky, resolveBackgroundSky, resolveSectorVisualProfile,
+} from '../src/data/sectorVisualProfiles.js';
+import { arenaLookProfile, LOOK_SURFACE_UNIFORMS } from '../src/render/look.js';
+import { createSectorPaletteRig, render } from '../src/render/renderer.js';
+
+test('Helios and the Foundry change the hull finish and scene light together on entry', async t => {
+  const sector = SECTOR_BY_ID.get('sector_helios_prime');
+  const scene = new Scene();
+  scene.fog = new FogExp2();
+  const key = new DirectionalLight(), rim = new DirectionalLight();
+  const rig = createSectorPaletteRig(scene, new AmbientLight(), key, rim, new DirectionalLight());
+  const state = { mode: 'flight', camera: { tilt: 60 }, render: {}, settings: { video: { shadows: false } },
+    playerId: 1, entities: new Map([[1, { pos: { x: 600, z: 400 } }]]) };
+  ensureLoadSession(null, state);
+  let sky;
+  const owner = Object.assign(Object.create(render), {
+    state, scene, _sectorPaletteRig: rig, _keyLight: key,
+    spaceBg: { onSectorEnter(_sector, profile) { sky = profile; }, syncBackdropVisibility() {} },
+    setSectorPostProfile() {}, _markShadowReceiversDirty() {}, _ensureKeyLightShadows() {},
+    _syncShadowMapEnabled() {}, _updateShadowFollow() {}, _admitFoundryHallForFlight: async () => null,
+  });
+  owner._applySectorLook(sector);
+  owner._updateSectorPaletteTransition(1.5);
+  const cloud = resolveBackgroundPaintedSky(sky);
+  assert.ok(cloud.parallax > resolveBackgroundSky(sky).parallax && cloud.saturation < 1);
+  assert.ok(key.color.r > key.color.b && rim.color.b > rim.color.r);
+  const edge = LOOK_SURFACE_UNIFORMS.sfLookRimStrength;
+  const spaceEdge = edge.value, hallEdge = resolveLookMood('foundry').surface.rimStrength;
+  state.run = { kind: 'survival', arenaId: FOUNDRY_ARENA_ID };
+  owner._syncFoundrySet('swarm:arenaEntered', state.run);
+  t.after(() => owner._syncFoundrySet('sector:enter', { kind: 'adventure' }));
+  await owner._foundrySet.ready;
+  owner._applySectorLook(sector);
+  owner._updateSectorPaletteTransition(0.75);
+  assert.ok(Math.abs(edge.value - (spaceEdge + hallEdge) / 2) < 1e-6);
+  assert.equal(rig.skyAngle, null, 'the port sun no longer steers the hall key');
+  owner._applySectorLook(sector);
+  owner._updateSectorPaletteTransition(0.75);
+  assert.equal(rig.active, false, 'a repeated sector notification cannot restart the blend');
+  assert.equal(edge.value, hallEdge);
+  assert.equal(key.intensity, FOUNDRY_LIGHT.rig.key);
+});
+
+test('the Cryo Graveyard keeps its cold key and rim when the host sector warms its own', () => {
+  const home = resolveSectorVisualProfile(SECTOR_BY_ID.get('sector_helios_prime'));
+  const rig = resolveLookLighting(arenaLookProfile(home, 'cryo_drift'));
+  const mood = resolveLookMood('cryo_graveyard').rig;
+  assert.equal(rig.keyColor, mood.keyHex);
+  assert.equal(rig.rimColor, mood.rimHex);
+  assert.equal(rig.key, home.lighting.key, 'the room keeps the sector light levels');
+  assert.notEqual(resolveLookLighting(home).keyColor, mood.keyHex, 'the port keeps its own warm sun');
+});
 
 const raster = { width: 1280, height: 720 };
 const point = (x, y, onScreen = true, behind = false) => ({ screen: { x, y, onScreen, behind } });

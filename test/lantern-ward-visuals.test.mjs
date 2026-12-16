@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'meshoptimizer';
 import {
-  LANTERN_WARD_ID, LANTERN_WARD_BODY_CONTRACTS, LANTERN_WARD_OFFSETS,
+  LANTERN_WARD_ID, LANTERN_WARD_BODY_CONTRACTS, LANTERN_WARD_OFFSETS, LANTERN_WARD_ANCHOR, LANTERN_WARD_SECTOR,
   LANTERN_WARD_KIT_DRESSING, LANTERN_WARD_SHORE_SPINES,
   lanternWardPoint, lanternWardSocketWorld,
 } from '../src/data/lanternWardLayout.js';
@@ -12,6 +15,16 @@ import {
 import { createVisualFactory } from '../src/render/visualFactory.js';
 import { installVisualOverrides, packagedPropSpec } from '../src/render/visualOverrides.js';
 import { lanternWardHardwareSpec } from '../src/data/lanternWardHardware.js';
+import { materializeLanternWardDressing } from '../src/world/lanternWardDressing.js';
+import { SECTOR_BY_ID } from '../src/data/sectors.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { adventureTrafficVisualReserveRows } from '../src/runtime/adventureTrafficRecipes.js';
+import { representativeCombatActorRecipe } from '../src/runtime/representativeCombatActors.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
+import { prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
+import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
+import { paletteFor, sharedMaterialFor, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
+import { readRenderPackage } from './fixtures/render-package-surface.mjs';
 
 function entity(role, extra = {}) {
   return { id: `lantern:${role}`, type: role === 'lamp' ? 'payload' : 'wreck', alive: true,
@@ -113,6 +126,82 @@ function exposedTop(root, x, z) {
   });
 }
 
+test('White Side Rim keeps its shaded panels, hatches and recessed lamp housings in the live dressing', t => {
+  const state = { entities: new Map(), world: {} };
+  materializeLanternWardDressing({ state, _spawnPlaceProp: () => null }, { id: LANTERN_WARD_SECTOR }, {
+    pois: [{ poiId: LANTERN_WARD_ANCHOR, pos: { x: 1792, z: -640 } }], dressing: [],
+  });
+  const rim = state.world.dressing.rows.find(e => e.data.lanternWardWhiteSide);
+  const factory = installVisualOverrides(createVisualFactory(), { releaseMode: true, directAuthoredMount: true });
+  const root = factory.build(rim);
+  t.after(() => root.userData.disposeLanternWardVisual());
+  root.updateMatrixWorld(true);
+  const top = (x, z) => exposedTop(root, x, z).object.material;
+  const plate = top(4, 0), hatch = top(1.5, 2.6), lens = top(-24, 4.9), hood = top(-23.4, 4.9);
+  assert.ok(plate.color.b > plate.color.r && hatch.color.r > hatch.color.b);
+  assert.ok(plate.roughness >= 0.7 && hatch.roughness === plate.roughness);
+  assert.ok(lens.emissiveIntensity > 0 && lens.emissiveIntensity < 0.5);
+  assert.ok(hood.color.r < lens.color.r && hood.emissiveIntensity === 0);
+});
+
+// Bind the release runtime table and select the same material variants as the
+// mounted leaves. Only the compressed texture pixels need a GPU transcoder.
+async function packageFinish(t, ref, entity) {
+  const pilot = lookupAsset(ref);
+  assert.ok(pilot, ref);
+  const metadata = JSON.parse(readFileSync(new URL('../' + pilot.metadataUrl, import.meta.url)));
+  const loader = createRenderPackageLoader({
+    loadGlb: async () => {
+      const { bytes } = readRenderPackage(pilot.key);
+      const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+      parser.register(() => ({ name: 'KHR_texture_basisu', loadTexture: async () => null }));
+      await MeshoptDecoder.ready;
+      return parser.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length), '');
+    },
+    prepareDecoded: (gltf, pkg, url, plan) => prepareRenderPackageBlueprint(pilot, gltf, pkg, { plan }),
+  });
+  t.after(() => loader.dispose());
+  const { prepared } = await loader.load(metadata, {
+    expectedContentHash: metadata.contentHash, expectedRuntimeHash: metadata.runtimeHash,
+  });
+  const palette = paletteFor(entity);
+  return name => {
+    const leaf = prepared.primitives.find(p => p.material.name === name);
+    assert.ok(leaf, `${pilot.key} has ${name}`);
+    return sharedMaterialFor(leaf.material, leaf.tags, palette);
+  };
+}
+
+test('Helios keeps pilot paint across flyby distances and working lights below navigation lights', async t => {
+  const sector = SECTOR_BY_ID.get('sector_helios_prime');
+  const player = makeShipEntitySpec('ship_kestrel', { isPlayer: true });
+  const freighter = adventureTrafficVisualReserveRows(sector.id, representativeCombatActorRecipe)
+    .find(r => r.slotId === 'helios_freight_hauler').exemplar;
+  const ship = lookupAsset(wholeShipVisualForEntity(player).file);
+  const playerFinish = await packageFinish(t, ship.key, player);
+  const hull = playerFinish('Material_Hull');
+  assert.ok(hull.color.g > 0.13 && hull.color.b > hull.color.g && hull.emissive.getHex() === 0);
+  for (const lod of ['lod1', 'lod2']) {
+    const distant = await packageFinish(t, ship.key + '-' + lod, player);
+    assert.equal(distant('Material_Hull').color.getHex(), hull.color.getHex());
+    assert.equal(distant('Material_Hull').roughness, hull.roughness);
+    assert.equal(distant('Material_Emissive_Cyan').emissiveIntensity, playerFinish('Material_Emissive_Cyan').emissiveIntensity);
+  }
+  const traffic = await packageFinish(t, wholeShipVisualForEntity(freighter).file, freighter);
+  const station = sector.stations.find(s => s.id === 'station_helios');
+  const port = await packageFinish(t, 'helios-trade-hub', { ...station, type: 'station' });
+  const dock = await packageFinish(t, 'shuttle-dock', { type: 'fx' });
+  const workHull = traffic('Material_Hull'), cap = port('Material_Hull_cap');
+  assert.ok(hull.roughness < workHull.roughness && workHull.roughness < cap.roughness);
+  assert.ok(hull.envMapIntensity > workHull.envMapIntensity && workHull.envMapIntensity > cap.envMapIntensity);
+  assert.ok(cap.color.r < workHull.color.r && hull.color.r < cap.color.r);
+  assert.ok(dock('esk_paint_civic_bone').roughness >= cap.roughness);
+  const peak = m => Math.max(...m.emissive.toArray()) * m.emissiveIntensity;
+  const window = peak(port('Material_Emissive_Warm')), marker = peak(port('Material_Emissive_Amber'));
+  assert.ok(window > 0 && window < marker && marker < peak(port('Material_Emissive_NavGreen')));
+  assert.ok(peak(dock('esk_light_cabin')) <= window && peak(dock('esk_light_flood')) <= marker);
+});
+
 test('three broad matching brass strokes are exposed on the lamp cap and both seats at every LOD', () => {
   const factory = installVisualOverrides(createVisualFactory(), { releaseMode: true, directAuthoredMount: true });
   let brassColor;
@@ -132,7 +221,11 @@ test('three broad matching brass strokes are exposed on the lamp cap and both se
       brassColor ??= mark.material.color.getHex();
       assert.equal(mark.material.color.getHex(), brassColor, 'all three bodies carry the same brass finish');
       for (const lod of ['lod0', 'lod1', 'lod2']) {
-        root.userData.updateLod(lod); root.updateMatrixWorld(true);
+        root.userData.updateLod?.(lod); root.updateMatrixWorld(true);
+        if (role === 'cradle') {
+          assert.equal(exposedTop(root, -11.8, -8.15)?.object, root.getObjectByName('Cradle_Fixed_metal'),
+            'the rail and its raised fasteners stay in the same draw throughout the pass');
+        }
         for (const stroke of [-1, 0, 1]) {
           // Probe a broad patch on each stroke, not just a potentially exposed
           // vertex. Other geometry above it would defeat the first-hit check.
@@ -292,7 +385,7 @@ test('bounded graph and private resources survive LOD, malformed poses and repea
   for (let i = 0; i < 120; i++) {
     Object.assign(e.data, { lanternWardPhase: i % 2 ? 'unknown' : 'retreat', lanternWardProgress01: NaN,
       lanternWardClamp01: Infinity, lanternWardDamage01: -10 });
-    root.userData.updateRuntimeState(e); root.userData.updateLod(i % 2 ? 'lod0' : 'lod2');
+    root.userData.updateRuntimeState(e); root.userData.updateLod?.(i % 2 ? 'lod0' : 'lod2');
   }
   const after = []; root.traverse(n => after.push(n)); assert.deepEqual(after, nodes);
   assert.ok(root.getObjectByName('Cradle_Retainer_Port').visible, 'LOD never removes the working silhouette');

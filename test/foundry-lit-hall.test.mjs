@@ -2,8 +2,11 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as THREE from 'three';
+import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
+import { createVisualFactory } from '../src/render/visualFactory.js';
 import {
-  FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, buildFoundryLevelRows, foundryOccupancyBoxes,
+  FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, LEVEL_COLORS, buildFoundryLevelRows,
+  foundryOccupancyBoxes,
 } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { eventPass } from './fixtures/foundryEventPass.mjs';
 import { createFoundryOccupancy } from '../src/render/arenaSets/foundryOccupancy.js';
@@ -13,7 +16,8 @@ import {
   createFoundryStoredLight, makeFoundryStoredLightMaterial,
 } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import {
-  FOUNDRY_DECK_ALBEDO_LINEAR, FOUNDRY_GRATING_ALBEDO_LINEAR, FOUNDRY_GROUT_ALBEDO_LINEAR, FOUNDRY_WORN_STEEL_MEAN, foundryDeckAlbedoFinishes,
+  FOUNDRY_DECK_ALBEDO_LINEAR, FOUNDRY_GRATING_ALBEDO_LINEAR, FOUNDRY_GROUT_ALBEDO_LINEAR, FOUNDRY_WORN_STEEL_MEAN,
+  createFoundrySet, foundryDeckAlbedoFinishes,
 } from '../src/render/arenaSets/foundrySet.js';
 
 const lum = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -33,6 +37,16 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });
 
+test('structure the pilot steers around is authored a step above the deck, hazard trim higher still', () => {
+  const albedo = key => lum(new THREE.Color(LEVEL_COLORS[key]).toArray());
+  for (const key of ['wall', 'wallDark', 'cap', 'leaf', 'pressBase', 'pressTop', 'concrete', 'pillarCap', 'bed']) {
+    assert.ok(albedo(key) > FOUNDRY_DECK_ALBEDO_LINEAR, `${key} stands off the plate`);
+  }
+  for (const key of ['wall', 'wallDark', 'leaf', 'pressBase']) {
+    assert.ok(albedo('hazard') > albedo(key), `hazard paint outshines ${key}`);
+  }
+});
+
 test('deck albedo reads as dark steel: plating 0.10 to 0.14 linear once the worn map multiplies it', () => {
   const finishes = foundryDeckAlbedoFinishes();
   const mean = finishes.reduce((sum, hex) => {
@@ -41,6 +55,32 @@ test('deck albedo reads as dark steel: plating 0.10 to 0.14 linear once the worn
   }, 0) / finishes.length;
   const plate = mean * FOUNDRY_WORN_STEEL_MEAN;
   assert.ok(plate >= 0.10 && plate <= 0.14, `plate luminance ${plate} stays within 0.10 to 0.14 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
+});
+
+test('Foundry work lights sit below warnings and the crane hands off the same hot-edged billet', async t => {
+  const set = createFoundrySet(new THREE.Scene());
+  t.after(() => set.dispose());
+  await set.ready;
+  const find = name => set.root.getObjectByName('Foundry ' + name);
+  const work = find('work-lamp lenses').material.color;
+  const warning = find('blast door lamps').material.color;
+  const core = find('furnace cores').material.color;
+  assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
+  assert.equal(find('billet drop zone').material, find('blast door lamps').material);
+  const factory = createVisualFactory();
+  const billet = factory.build({
+    type: FOUNDRY_BILLET.entityType, radius: FOUNDRY_BILLET.radius,
+    data: { roomOwner: 'survival-arena', propRole: FOUNDRY_BILLET.propRole },
+  });
+  const furnace = factory.build({ type: 'station', radius: 24, data: { roomOwner: 'survival-arena', roomKind: 'furnace' } });
+  const proxy = find('crane load');
+  assert.ok(new THREE.Box3().setFromObject(proxy).equals(new THREE.Box3().setFromObject(billet)));
+  for (const body of [proxy, billet, furnace]) {
+    const steel = body.children.find(m => m.material?.isMeshStandardMaterial);
+    const ember = body.children.find(m => m.material?.isMeshBasicMaterial);
+    assert.equal(steel.material.emissive.getHex(), 0, 'the steel takes room and event light');
+    assert.ok(ember.material.color.equals(core), 'only the hot edges and openings carry furnace light');
+  }
 });
 
 test('nothing in the hall is unlit except lamps and signs', t => {

@@ -47,13 +47,11 @@ const SECTOR_FAMILY_PROFILES = Object.freeze({
     skyPalette: 'AZURE',
     // Broad sunlight and cool planet bounce reveal the painted fleet without filling its
     // mechanical recesses. The rim describes the silhouette against the dark stellar field.
-    lighting: { ambient: 0.16, key: 3.4, rim: 1.72, fill: 0.55 },
+    lighting: { ambient: 0.16, key: 3.4, rim: 1.72, fill: 0.55, keyColor: 0xffe2bd, rimColor: 0x89daff },
     background: {
-      // The original stellar island and ringed planet remain the landmarks. The painted
-      // estuary is distant atmosphere around them, held below the lit machinery — dimmed and
-      // desaturated (owner 2026-10-27: the amber clouds carried more weight than gameplay, so
-      // the accent drops further; the planet itself is receded in spaceBackground's planet style).
-      paintedSky: { plate: 'helios-amber-estuary', strength: 0.30, parallax: 0.003, saturation: 1.0 },
+      // The estuary drifts over the deeper star plate, well behind the ringed
+      // planet. Keep its luminance and reserve the strongest amber for the port.
+      paintedSky: { plate: 'helios-amber-estuary', strength: 0.30, parallax: 0.006, saturation: 0.72 },
       // §22.5 C6 — the sector's baked sky backdrop (vm-drop/sector-skies). It substitutes the
       // procedural composite base under everything: the paintedSky accent plate, the star
       // associations and the bodies still draw over it. `sky` is the deep-field mood named by

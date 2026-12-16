@@ -17,6 +17,7 @@ import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows, foundryOccupancyBoxes,
 } from './foundryLevelArchitecture.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
+import { foundryCoreColor } from '../look.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
@@ -75,9 +76,11 @@ export const FOUNDRY_WORK_POOLS = Object.freeze((() => {
   return pools;
 })());
 
-// Deck albedo is one table. Plating reads as dark steel at about 0.12 linear luminance once the deck plate
-// map multiplies it. Use mean linear luminance of the shipped, decoded sRGB tile.
-export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.12;
+// Cool, worn plate below the moving hulls. Keep the warm response in the
+// hall light so a furnace or passing blast still lands on the steel.
+export const FOUNDRY_DECK_ALBEDO_LINEAR = 0.11;
+/** Extra irradiance on standing structure, over the hemisphere fill and its third of the pools. */
+export const FOUNDRY_STRUCTURE_FILL = 1.2;
 export const FOUNDRY_GRATING_ALBEDO_LINEAR = 0.06;
 /** The deck plate map: ONE scuffed plate per tile, gasket on all four edges (the plate UVs run 0..1). */
 export const FOUNDRY_DECK_TEXTURE = 'assets/background/foundry-deck-x3.webp';
@@ -86,7 +89,7 @@ export const FOUNDRY_WORN_STEEL_MEAN = 0.396455;
 /** Grout seams sit 35 percent darker than plate and never below 0.03 linear, so the seams read as lines, not holes. */
 export const FOUNDRY_GROUT_ALBEDO_LINEAR = Math.max(0.03, FOUNDRY_DECK_ALBEDO_LINEAR * 0.65);
 const foundryGroutColor = () => new THREE.Color(0.9, 0.97, 1).multiplyScalar(FOUNDRY_GROUT_ALBEDO_LINEAR / (0.2126 * 0.9 + 0.7152 * 0.97 + 0.0722));
-const DECK_FINISH_HUES = [0x38434c, 0x3d454d, 0x3a424a, 0x3b454f, 0x39434e];
+const DECK_FINISH_HUES = [0x334354, 0x394553, 0x364253, 0x374557, 0x354453];
 const linearLuminance = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 /** The five plate finishes: the authored hues, scaled so plate x map lands on the albedo constant. */
 export function foundryDeckAlbedoFinishes(target = FOUNDRY_DECK_ALBEDO_LINEAR) {
@@ -335,7 +338,7 @@ const ESCAPEMENT_PIT_ROWS = Array.from({ length: 6 }, (_, i) => {
 });
 // The wheel's bite clock, hall-local: the same toy the room installs, so the pit flares on the CLACK.
 const ESCAPEMENT_CLOCK = foundryEscapementToy({ x: 0, z: 0 });
-const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0xb8401a, warning: 0xff5a1e, surge: 0xffefd2 });
+const ESCAPEMENT_PIT_HEX = Object.freeze({ calm: 0xb8401a, warning: 0xff5a1e, surge: GRATE_GLOW_HEX.surge });
 // fh2-x-foundry-works: the bridge crane, in crane-local rows whose origin is the drop (mid-rail).
 // The runway: two rails the length of the run and an amber stop tie at the near end.
 const CRANE_RUN = FOUNDRY_CRANE.railLength;
@@ -579,7 +582,7 @@ function forEachDeckPlate(visit) {
   }
 }
 
-function buildDeck(root, planeMaterial, steel, plateGeometry, storedSurface) {
+function buildDeck(root, planeMaterial, steel, plateGeometry) {
   const { minX, maxX, minZ, maxZ } = deckExtent();
   const foundation = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, maxZ - minZ), planeMaterial);
   foundation.name = 'Foundry deck foundation';
@@ -593,17 +596,13 @@ function buildDeck(root, planeMaterial, steel, plateGeometry, storedSurface) {
   freezeStaticMatrix(foundation);
 
   const plate = [];
-  const finishes = [0x454743, 0x494945, 0x464946, 0x484b48, 0x444644];
-  const albedoFinishes = foundryDeckAlbedoFinishes();
-  const tone = new THREE.Color();
+  const finishes = foundryDeckAlbedoFinishes();
   forEachDeckPlate((r, c, x, z) => {
     const finish = (Math.abs(r * 19 + c * 13) + c * c) % finishes.length;
     // The square plate silhouette is unchanged by quarter turns, while its worn
     // surface no longer repeats in the same orientation on every bay.
     const yaw = ((r * 17 + c * 29 + r * c * 7) % 4) * Math.PI / 2;
-    tone.setHex(finishes[finish]);
-    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, tone.getHex(), yaw]);
-    if (storedSurface) storedSurface.albedo.push(albedoFinishes[finish]);
+    plate.push([x, FOUNDRY_DECK_Y - 0.6, z, BAY - 1, 1.2, BAY - 1, finishes[finish], yaw]);
   });
   const tiles = blocks(root, 'Foundry steel plating', plateGeometry, steel, plate, true, false);
   return { foundation, tiles };
@@ -782,9 +781,6 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
 // Pieces that never move are merged into one mesh per material (mountStaticChunksMerged).
 const SET_PIECE_LOD = 'lod1';
 const STATIC_PROP_LOD = 'lod2';
-// The level's bay machines number in the dozens and are seen at 60-150 px: their LOD2 bodies keep
-// the silhouettes and materials at about a third of LOD1's triangles.
-const LEVEL_PROP_LOD = 'lod2';
 
 
 /**
@@ -800,12 +796,12 @@ export function foundryPropJobs() {
     // INSTANCED: one draw per prop primitive for all of them. (Merging them into the static chunk
     // pool failed whenever the package had released its CPU arrays, which left every primitive of
     // every placement a mesh of its own: +110 draw calls on the gate fight.)
-    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', LEVEL_PROP_LOD, true],
-    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', LEVEL_PROP_LOD, true],
-    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', LEVEL_PROP_LOD, true],
+    ['place_container_rack', LEVEL_ROWS.props.racks, 'Foundry bay racks', STATIC_PROP_LOD, true],
+    ['place_maintenance_gantry', LEVEL_ROWS.props.gantries, 'Foundry bay gantries', STATIC_PROP_LOD, true],
+    ['place_conveyor_truss', LEVEL_ROWS.props.trusses, 'Foundry bay conveyors', STATIC_PROP_LOD, true],
     // The conveyor lines' cargo is the authored pod, not a flat painted box: the same body the
     // wing belts carry, instanced on the same six material leaves for every pod on the floor.
-    ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', LEVEL_PROP_LOD, true],
+    ['place_cargo_pod_standard', LEVEL_ROWS.props.cargo, 'Foundry bay cargo', STATIC_PROP_LOD, true],
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
@@ -1264,7 +1260,6 @@ function* createFoundrySetSteps(scene, {
   let disposed = false;
   const active = () => !disposed && !signal?.aborted;
   const bakeReady = renderer ? loadFoundryLightBake() : null;
-  const storedSurface = bakeReady ? { albedo: [] } : null;
   let storedLight = null;
   // The round's bank plates as moving solids for the light mask; applied now or when the bake lands.
   let bankSolids = [];
@@ -1332,16 +1327,11 @@ function* createFoundrySetSteps(scene, {
   if (steel.isMeshStandardMaterial) steel.envMapIntensity = 0;
   // Floor paint is flat worn paint: no sheen, no panel seams, no sky.
   const paint = own(new THREE.MeshLambertMaterial({ color: 0xffffff }));
-  const floor = shareDeckProgram && !canLoadDeckTexture
-    ? steel
-    : own(cheapMat
-      ? new THREE.MeshLambertMaterial({ color: 0xffffff })
-      : new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x252322, shininess: 19 }));
+  const floor = markWideReceiver(own(steel.clone()));
+  // The map replaces its own mean in one material write. Compacted instances
+  // keep their exact colours through streaming, a missing map and the light bake.
+  floor.color.setScalar(FOUNDRY_WORN_STEEL_MEAN);
   const grout = markWideReceiver(own(new THREE.MeshLambertMaterial({ color: foundryGroutColor() })), { underlay: true });
-  // The deck plates are a wide receiver; when the cheap path shares the steel material for the
-  // plates, the machinery must not be flagged with it — the stored-light deck material below is
-  // flagged in its own right once the bake lands.
-  if (floor !== steel) markWideReceiver(floor);
   if (!shareDeckProgram) {
     useDeckShadowFilter(floor);
     useDeckShadowFilter(grout);
@@ -1358,18 +1348,21 @@ function* createFoundrySetSteps(scene, {
     && (path => loadSetTexture(path).then(texture => (active() ? texture : (texture?.dispose?.(), null)))));
   backdrop.set(foundryBackdropForRound(runRound));
   const fixtures = {
-    hot: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4) })),
-    // Lenses sit in a dark housing (foundryLevelArchitecture's lamp rows) and read as warm glass,
-    // not as a blown-out card: just above the paint ceiling, and the bloom carries the glow.
-    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15) })),
+    hot: own(new THREE.MeshBasicMaterial({ color: foundryCoreColor() })),
+    lamp: own(new THREE.MeshBasicMaterial({ color: new THREE.Color(FOUNDRY_LIGHT.lampCore).multiplyScalar(0.72) })),
   };
+  // Repeated housing lenses stay below bloom. Door and crane warnings keep
+  // their bright cores and the same boss tint, with no extra lamp draws.
+  const warningLens = own(fixtures.lamp.clone());
+  warningLens.color.setHex(FOUNDRY_LIGHT.lampCore).multiplyScalar(1.15);
   useLampTint(fixtures.lamp, lampTint);
+  useLampTint(warningLens, lampTint);
   const box = machinedBoxGeometry();
   const simpleBox = own(buildSimpleBoxGeometry());
   const machineBox = own(buildMachineBoxGeometry());
   const paintMark = own(buildPaintMarkGeometry());
   const plateGeometry = own(buildDeckPlateGeometry());
-  const { foundation, tiles } = buildDeck(root, grout, floor, plateGeometry, storedSurface);
+  const { foundation, tiles } = buildDeck(root, grout, floor, plateGeometry);
   own(foundation.geometry);
   yield 'foundation';
   let deckReady = null;
@@ -1381,6 +1374,7 @@ function* createFoundrySetSteps(scene, {
     if (texture?.isTexture !== true) throw new Error('Foundry deck texture is unavailable');
     if (!active()) return texture.dispose();
     floor.map = own(prepareDeckTexture(texture));
+    floor.color.setScalar(1);
     floor.needsUpdate = true;
   };
   const applySteelTexture = texture => {
@@ -1562,7 +1556,7 @@ function* createFoundrySetSteps(scene, {
     }
     strips.push([sign * .6, 155, 0, .034, 45, .034, 0xffb23d]);
   }
-  const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, fixtures.lamp, strips, false, false);
+  const dropLight = blocks(root, 'Foundry billet drop zone', simpleBox, warningLens, strips, false, false);
   dropLight.visible = false;
   let litBillet = null;
   // The crane and the Escapement are hall furniture: drawn on their hall-local seats in every round
@@ -1623,7 +1617,7 @@ function* createFoundrySetSteps(scene, {
   const gateDoor = doors.find(d => d.door.opening === true) || null;
   const leaves = own(blocks(root, 'Foundry blast door leaves', simpleBox, steel,
     Array(doors.length * 4).fill(blank), true, false));
-  const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, fixtures.lamp,
+  const doorLamps = own(blocks(root, 'Foundry blast door lamps', simpleBox, warningLens,
     Array(doors.length * 2).fill(blankUncolored), false, false));
   const updateDoorMotion = createFoundryDoorMotion({
     doors, leaves, doorLamps, leafColor: LEVEL_COLORS.leaf, hazardColor: LEVEL_COLORS.hazard,
@@ -1816,27 +1810,15 @@ function* createFoundrySetSteps(scene, {
     const racks = own(makeFoundryStoredLightMaterial(rackMaterial, storedLight, { floor: true, lambert: true }));
     const materials = new Map([[steel, structure], [paint, painted], [grout, joint], [stencil, stenciled],
       [grateMaterial, grates], [rackMaterial, racks]]);
-    // The stored machinery shader previously ignored the color lane. Keep that neutral response
-    // outside the authored billet ranges and consume the existing RGB lane for the billets.
-    const instanceColor = machinery.instanceColor;
-    let end = 0;
-    for (const [firstBillet, afterBillets] of LEVEL_ROWS.billetRanges) {
-      instanceColor.array.fill(1, end * instanceColor.itemSize, firstBillet * instanceColor.itemSize);
-      end = afterBillets;
+    // Keep the authored foot, face and worn lip on every machine. The wheel
+    // and crane use the same box coordinates and steel as the press and walls.
+    // Everything the pilot steers around takes the shop fill, so it stands off the deck.
+    const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight,
+      { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat, fill: FOUNDRY_STRUCTURE_FILL }));
+    for (const mesh of [machinery, walls, leaves, ramMesh, escapement, crane, craneHouse, craneTrolley]) {
+      mesh.material = tintedStructure;
     }
-    instanceColor.array.fill(1, end * instanceColor.itemSize);
-    instanceColor.needsUpdate = true;
-    const tintedStructure = own(makeFoundryStoredLightMaterial(steel, storedLight, { wornSteel: structureSteel, instanceTint: true, lambert: cheapMat }));
-    machinery.material = tintedStructure;
-    walls.material = tintedStructure;
-    leaves.material = tintedStructure;
-    ramMesh.material = tintedStructure;
-    const { albedo } = storedSurface;
     tiles.material = deck;
-    staticRows.refreshColors(tiles, palette => {
-      for (let i = 0; i < albedo.length; i++) color.setHex(albedo[i]).toArray(palette, i * 3);
-    });
-    albedo.length = 0;
     for (const object of root.children) {
       const material = materials.get(object.material);
       if (object !== tiles && material) object.material = material;
@@ -2294,7 +2276,7 @@ function* createFoundrySetSteps(scene, {
           }
           fixture.surging = active;
         }
-        const hex = active ? 0xffefd2 : warning ? 0xff3325 : hearth ? (hearthSwell > 0 ? 0xff9a58 : 0xe97043) : 0x6c231b;
+        const hex = active ? GRATE_GLOW_HEX.surge : warning ? GRATE_GLOW_HEX.warning : hearth ? (hearthSwell > 0 ? 0xff9a58 : 0xe97043) : 0x6c231b;
         if (hex === fixture.last) continue;
         fixture.last = hex;
         color.setHex(hex);

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import {
   FOUNDRY_DECK_TEXTURE, FOUNDRY_DECK_Y, FOUNDRY_PAINT_LIGHT_RESPONSE, FOUNDRY_PRESS_SLATS_TEXTURE, FOUNDRY_PRESS_SLIDER_TEXTURE,
-  createFoundrySet, isFoundrySetEntry,
+  createFoundrySet, FOUNDRY_STRUCTURE_FILL, FOUNDRY_WORN_STEEL_MEAN, isFoundrySetEntry,
 } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
@@ -79,8 +79,9 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const tiles = set.root.getObjectByName('Foundry steel plating');
   const machines = set.root.getObjectByName('Foundry machinery and trusses');
   const fallback = tiles.material;
-  // A preview can cull the deck before the stored palette arrives. Its compacted slot zero
-  // must still receive the colour of the authored plate that occupies it.
+  const authoredTints = machines.instanceColor.array.slice();
+  // A preview can cull the deck before the map arrives. Its compacted slot zero
+  // must keep the colour of the authored plate that occupies it.
   const allTiles = tiles.count;
   const originalX = tiles.instanceMatrix.array[12];
   const preview = new THREE.OrthographicCamera(-220, 220, 125, -125, 1, 900);
@@ -94,10 +95,13 @@ test('the Foundry admits stored room light without additive pools or practical-l
   tiles.getMatrixAt(0, previewTile);
   assert.notEqual(previewTile.elements[12], originalX);
   const coldColor = tiles.instanceColor.array.slice(0, 3);
+  assert.equal(fallback.color.r, FOUNDRY_WORN_STEEL_MEAN);
   await set.ready;
   const previewColor = tiles.instanceColor.array.slice(0, 3);
-  assert.notDeepEqual(previewColor, coldColor);
+  assert.deepEqual(previewColor, coldColor, 'texture admission keeps the same plate tint');
+  assert.equal(tiles.material.color.r, 1, 'the real map replaces its mean exactly once');
   set.applyStaticSectorVisibility(null);
+  assert.deepEqual(machines.instanceColor.array, authoredTints, 'the light bake preserves all machinery colours');
   assert.equal(tiles.count, allTiles);
   const restoredTile = new THREE.Matrix4();
   let restoredSlot = 0;
@@ -175,12 +179,12 @@ test('the Foundry admits stored room light without additive pools or practical-l
   assert.equal(billetIndices.size, 9 * billetStacks.length + patchedRows, 'billets and patched steel share the tint channel');
   const actualTint = new THREE.Color();
   const expectedTint = new THREE.Color();
-  for (let index = 0; index < machines.count; index++) {
+  for (let index = 0; index < blocks.length; index++) {
     machines.getColorAt(index, actualTint);
-    expectedTint.setHex(billetIndices.has(index) ? blocks[index][6] : 0xffffff);
+    expectedTint.setHex(blocks[index][6]);
     const expectedChannels = expectedTint.toArray();
     assert.ok(actualTint.toArray().every((channel, i) => Math.abs(channel - expectedChannels[i]) < 1e-6),
-      `machinery row ${index} retains the authored billet tint or a neutral response`);
+      `machinery row ${index} retains its authored metal finish`);
   }
   const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   machines.material.onBeforeCompile(machineryShader);
@@ -189,6 +193,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
   // the instance-tint program now owns the colour chunk and applies the tint once, unconditionally.
   assert.match(machineryShader.fragmentShader, /diffuseColor\.rgb \*= foundryInstanceTint;/);
   assert.doesNotMatch(machineryShader.fragmentShader, /#include <color_fragment>/);
+  assert.equal(machineryShader.uniforms.foundryStructureFill.value, FOUNDRY_STRUCTURE_FILL,
+    'standing structure takes the shop fill that stands it off the deck');
+  for (const name of ['blast door leaves', 'press rams', 'bridge crane', 'escapement wheel']) {
+    assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
+  }
   const shader = { ...THREE.ShaderLib.standard, uniforms: {} };
   tiles.material.onBeforeCompile(shader);
   assert.doesNotMatch(shader.fragmentShader, /foundryInstanceTint/);

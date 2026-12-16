@@ -8,6 +8,7 @@ import { lastShiftPackagedFile } from './lastShiftVisualIdentity.js';
 export { lastShiftPackagedFile };
 import { buildRigWorkshopBody, isRigWorkshopBody } from '../features/rigWorkshop/view.js';
 import { buildLanternWardVisual, isLanternWardBody } from './lanternWardVisuals.js';
+import { foundryCoreColor, PORT_FINISH } from './look.js';
 import { isOrchardFrame, ORCHARD_FRAME_FILE } from '../data/anvilOrchardIdentity.js';
 import { isLatchActor } from './latchNineVisuals.js';
 import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
@@ -3217,13 +3218,12 @@ export function buildFoundryBillet(e) {
   const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
   const body = new THREE.Mesh(getGeometry('foundry:kiln', () => machinedBoxGeometry()),
     getMaterial('foundrytoy:billet-steel', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      color: 0x6d7178, roughness: 0.42, metalness: 0.72, emissive: 0x3a1206, emissiveIntensity: 0.35,
+      color: 0x6d7178, roughness: 0.52, metalness: 0.72,
     }), SHARED_MATERIAL_ROLE.STATION)));
   body.scale.set(2 * hx, 2 * hy, 2 * hz);
   body.castShadow = true;
   body.receiveShadow = true;
   g.add(body);
-  const ember = getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3c).multiplyScalar(4) }));
   const t = Math.max(1, 0.07 * R);
   // The four strips always move together, including on the returning trolley.
   const rim = getGeometry('foundry:billet-rim:' + R, () => mergeCompatibleGeometries([
@@ -3232,10 +3232,14 @@ export function buildFoundryBillet(e) {
     new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(hx, hy, 0),
     new THREE.BoxGeometry(2 * t, t, 2 * hz + t).translate(-hx, hy, 0),
   ]));
-  g.add(new THREE.Mesh(rim, ember));
+  g.add(new THREE.Mesh(rim, foundryEmberMaterial()));
   g.userData.kind = 'prop';
   g.userData.roomToy = 'billet';
   return g;
+}
+
+function foundryEmberMaterial() {
+  return getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: foundryCoreColor() }));
 }
 
 /** Dark industrial furniture. Matte, no white rings, no hostile-red lamps. */
@@ -3254,12 +3258,10 @@ function buildFoundryToy(e) {
     }), SHARED_MATERIAL_ROLE.STATION))
     : threeValue
       ? arenaMaterials().threeValue
-      : getMaterial(`foundrytoy:${kind}`, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-        color: kind === 'furnace' ? 0x3a2418 : 0x2c2926,
+      : getMaterial('foundrytoy:furnace', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+        color: 0x3a2418,
         roughness: 0.94,
         metalness: 0.06,
-        emissive: kind === 'furnace' ? 0x4a2410 : 0x000000,
-        emissiveIntensity: kind === 'furnace' ? 0.16 : 0,
       }), SHARED_MATERIAL_ROLE.STATION));
   let body;
   if (kind === 'plate') {
@@ -3325,8 +3327,7 @@ function buildFoundryToy(e) {
     const shape = furniture.mouth;
     const mouth = new THREE.Mesh(
       getGeometry('foundry:mouth', () => new THREE.BoxGeometry(shape.width, shape.height, shape.depth)),
-      // Small and HOT: an HDR core (x4) the bloom chain spreads into a halo, not a big dim patch.
-      getMaterial('foundry:ember', () => new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff8a3c).multiplyScalar(4) })),
+      foundryEmberMaterial(),
     );
     mouth.position.set(0, furniture.scale * shape.offsetY, furniture.scale * shape.offsetZ);
     mouth.scale.setScalar(furniture.scale);
@@ -3348,7 +3349,8 @@ function stationMaterial(pal) {
     const greeble = getTexture(`greeble:${pal.hull}`, () =>
       makeGreebleTexture({ size: 256, seed, base: pal.hull, plate: shade(pal.hull, 1.25), line: shade(pal.hull, 0.4), accent: pal.accent }));
     return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-      map: greeble, roughness: 0.7, metalness: 0.5, color: 0xffffff,
+      map: greeble, roughness: PORT_FINISH.roughness, metalness: 0.5, color: 0xffffff,
+      envMapIntensity: PORT_FINISH.environment,
     }), SHARED_MATERIAL_ROLE.STATION);
   });
 }
@@ -3856,7 +3858,7 @@ function buildStation(e) {
   r2.receiveShadow = true; r2.castShadow = true;
   for (const arm of spars) { arm.receiveShadow = true; arm.castShadow = true; }
   // window strips
-  const winMat = emissiveMaterial('#ffd98a', 1.2, SHARED_MATERIAL_ROLE.STATION);
+  const winMat = emissiveMaterial('#ffd98a', PORT_FINISH.window, SHARED_MATERIAL_ROLE.STATION);
   for (let i = 0; i < 3; i++) {
     const w = new THREE.Mesh(getGeometry('stat:win', () => new THREE.BoxGeometry(0.5, 0.04, 0.04)), winMat);
     w.position.set(0, R * (-0.2 + i * 0.18), R * 0.44); w.scale.setScalar(R); g.add(w);

@@ -19,32 +19,33 @@ const HX = FOUNDRY_HALL_HALF_X;
 const HZ = FOUNDRY_HALL_HALF_Z;
 const D = FOUNDRY_WALL_HALF_DEPTH;
 
-// Structural steel sits dark (the floor plates' worn-steel map reads about albedo 0.02, and a wall
-// several times brighter than the floor reads as white plastic under the hall's exposure); hazard
-// paint carries the bright accents.
+// Structure the pilot steers around is worn mid steel: a clear step above the cool deck (about 0.11
+// linear), because a standing face takes less of the stored light than the floor does. Darker and
+// the gate columns vanish into the plate; near white and the hall reads as plastic. Hazard paint,
+// lamps and the hulls stay brighter. Only the works past the walls and true recesses stay dark.
 export const LEVEL_COLORS = Object.freeze({
-  wall: 0x25282b,
-  wallDark: 0x1b1d20,
-  cap: 0x34373a,
-  rib: 0x2a2d30,
-  hazard: 0xc98a2c,
+  wall: 0x686f77,
+  wallDark: 0x5c636b,
+  cap: 0x7a828a,
+  rib: 0x747b84,
+  hazard: 0xe29c30,
   hazardDark: 0x161616,
   opening: 0x050505,
-  leaf: 0x343a40,
-  // Machines sit a step above the perimeter's dark steel (about twice its albedo, the dark-mid
-  // band) with worn bright edges, so they read as machinery in the sodium light, not as holes.
-  pressBase: 0x2f3337,
-  pressTop: 0x3e4349,
-  piston: 0x6f767d,
-  concrete: 0x52534f,
-  rust: 0x523a2b,
-  smelterTop: 0x3e3632,
-  stack: 0x33363a,
-  pillarCap: 0x3c4044,
-  hearthRim: 0x3c4044,
-  bed: 0x373e43,
-  roller: 0x565d62,
-  edge: 0x6a7075,
+  leaf: 0x747c85,
+  // Machines sit a step above the perimeter's steel with worn bright edges, so they read as
+  // machinery in the sodium light, not as holes.
+  pressBase: 0x808891,
+  pressTop: 0x8d959e,
+  piston: 0x9aa2aa,
+  concrete: 0x8c8d87,
+  rust: 0x8f634a,
+  smelterTop: 0x857771,
+  stack: 0x747a81,
+  pillarCap: 0x8a929a,
+  hearthRim: 0x8a929a,
+  bed: 0x7b858f,
+  roller: 0x969ea6,
+  edge: 0xb2bac2,
   pipe: 0x2f3438,
   buttress: 0x222528,
   tank: 0x272b2f,
@@ -55,11 +56,12 @@ export const LEVEL_COLORS = Object.freeze({
   paintPale: 0x3f3c35,
 });
 
-// Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values.
+// Cast iron keeps a cool edge. Stable stack identities choose a narrow range of alloy values,
+// kept under the pilot's hull now that standing structure takes the shop fill.
 const INGOT_TINTS = [
-  [0x829aab, 0xd2e3e6],
-  [0x97aabd, 0xe1e4df],
-  [0x8396a3, 0xc0d5db],
+  [0x829aab, 0xa9babd],
+  [0x97aabd, 0xb4b7b2],
+  [0x8396a3, 0x9badb3],
 ];
 
 /** Authored prop heights in the level (WU): racks and gantries are squat enough to fly beside. */
@@ -178,7 +180,7 @@ function patchedSteelRows(o, rows) {
     const end = length - offset - r;
     add(s * (length - end / 2), 0, FLOOR + h * 0.46, end - 0.5, h * 0.92, depth * 1.85, 0x573531);
     add(0, s * depth * 0.47, FLOOR + h * 0.46, mid * 2 - 0.5, h * 0.92, depth * 0.87, 0x983f21);
-    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0xfff1bf, s * 0.71);
+    add(0, 0, o.top + (s + 1) * 0.72 + 1, Math.min(length * 1.23, 54), 1.3, 5.6, 0x9d9476, s * 0.71);
   }
 }
 

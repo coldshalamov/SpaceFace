@@ -79,6 +79,7 @@ import { dyingHullTier } from '../combat/lifecycle.js';
 import { paletteWithShipAppearance, resolveShipDecal, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { applyStationOwnerSurface } from './authoredMaterialProfiles.js';
+import { applyFlightFinish } from './look.js';
 import { stencilPayloadFor } from './illustratedStencils.js';
 import { wearPayloadFor } from './illustratedWear.js';
 import { SHIPS } from '../data/ships.js';
@@ -20436,7 +20437,6 @@ export function sharedMaterialFor(base, tags, palette) {
     }
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
-    applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, false);
     const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
     const tintToken = hullMaterialSuffix(tint);
@@ -20502,6 +20502,8 @@ function installHullFinish(material, base, palette) {
   const data = material.userData;
   const paint = fittedHullPaint(data, palette.threatPaint);
   if (paint) data.spacefaceHullLayout = { ...data.spacefaceHullBounds, ...paint };
+  applyStationOwnerSurface(material, palette.wearClass, palette.wear);
+  applyFlightFinish(material, palette);
 }
 
 export function hostileWarmTrim(material, base, palette) {
@@ -20541,7 +20543,6 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
     );
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
-    applyStationOwnerSurface(material, palette.wearClass, palette.wear);
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
       ...(material.userData || {}),

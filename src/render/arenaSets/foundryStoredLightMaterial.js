@@ -211,7 +211,7 @@ export function createFoundryStoredLight(bake, own, rim = new THREE.Color(0), re
 }
 
 export function makeFoundryStoredLightMaterial(source, lighting, {
-  floor = false, wornSteel = null, floorLightResponse = 1, instanceTint = false, lambert = false,
+  floor = false, wornSteel = null, floorLightResponse = 1, instanceTint = false, lambert = false, fill = 0,
 } = {}) {
   // A lit surface: the pooled lights (hot sources, the director's points) reach it through the
   // ordinary light loop, and the stored pools, the splat and the hemisphere fill join as irradiance.
@@ -309,7 +309,11 @@ ${tintVarying}${shader.vertexShader}`
             #endif` : ''}
         `);
       shader.uniforms.foundrySteel = { value: wornSteel };
-      shader.fragmentShader = `${hallLightsOnly}uniform vec4 foundryBounds;
+      // Every structure material declares the cell, so the hall's architecture and its props share
+      // one program; only the architecture asks for any.
+      shader.uniforms.foundryStructureFill = { value: fill };
+      shader.fragmentShader = `${hallLightsOnly}uniform float foundryStructureFill;
+uniform vec4 foundryBounds;
 ${eventAtGlsl}
 ${hemisphereGlsl}
 ${occupancyGlsl}
@@ -333,6 +337,9 @@ ${shader.fragmentShader}`
           {
             vec3 foundryIrradiance = foundryHemisphere(normalize(foundryFaceN)) * mix(0.6, 1.0, foundryHeight) * 1.6
               + foundrySurfaceLight;
+            // Shop fill for standing steel: a face takes about a third of the pools the floor takes.
+            // Even on every face; the sky above already makes the tops the brighter ones.
+            foundryIrradiance += foundryStructureFill;
             // A face is lit by a source on its own side of a wall: sample the splat one cell out along the
             // face normal and take it only where that point is open floor.
             vec2 foundryOut = foundryEventXZ + foundryFaceN.xz * 10.0;

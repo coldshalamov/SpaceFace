@@ -5,9 +5,76 @@
 // per-frame allocation. Consumers attach the SAME objects:
 //   illustratedSurface.js : Object.assign(shader.uniforms, LOOK_SURFACE_UNIFORMS)
 //   pipelineReadiness.js / spaceRenderGraph.js : { ...LOOK_POST_UNIFORMS } in the composite material
-import { Vector3 } from 'three';
+import { Color, Vector3 } from 'three';
 import { DEFAULT_LOOK_MOOD, FOUNDRY_LIGHT, resolveLookMood } from '../data/lookMoods.js';
 import { resolveBackgroundComposition } from '../data/sectorVisualProfiles.js';
+
+// Reflected paint and self-lit glazing are separate budgets. The same enamel and
+// lamp glass appear on the Ward's physical fittings and the packaged port.
+export const PORT_FINISH = Object.freeze({
+  roughness: 0.74,
+  environment: 0.68,
+  lensReflectance: 0.12,
+  window: 0.44,
+});
+
+function limitLamp(material, peak) {
+  const e = material.emissive;
+  const channel = Math.max(e.r, e.g, e.b);
+  if (channel > 0) material.emissiveIntensity = Math.min(material.emissiveIntensity, peak / channel);
+}
+
+// Called once per mounted finish, after livery, for both shared and articulated
+// leaves. The palette already separates these owners in the batch key. A pilot
+// flying a work hull must never change the paint on a passing copy of it.
+export function applyFlightFinish(material, palette) {
+  if (!material.isMeshStandardMaterial || material.transparent) return;
+  const data = material.userData;
+  const role = data.spacefaceMaterialRole;
+  const finish = data.forgeFinish;
+  const owner = palette.wearClass;
+  const name = data.spacefaceAuthoredMaterialName || material.name;
+  // The everyday kit (including the shuttle berth) arrives as world dressing,
+  // with its own material names and no station wear class.
+  const kit = name.startsWith('esk_');
+  const port = kit || owner === 'civil_station';
+  const pilot = owner === 'player';
+  const traffic = owner === 'civil_trader' || owner === 'friendly_military';
+  if (role === 'signal') {
+    // Keep actual navigation, warning and drive colours and their live clocks.
+    // A row of windows occupies much more screen area than a single beacon.
+    if (finish === 'glow_warm' && (port || traffic)) {
+      limitLamp(material, port ? PORT_FINISH.window : 0.62);
+    } else if (port && finish === 'glow_amber') {
+      limitLamp(material, 1.45);
+    } else if (kit && (name === 'esk_light_cabin' || name === 'esk_light_flood')) {
+      material.color.copy(material.emissive).multiplyScalar(PORT_FINISH.lensReflectance);
+      limitLamp(material, name === 'esk_light_cabin' ? PORT_FINISH.window : 1.45);
+    }
+    return;
+  }
+  if (role !== 'hull' || palette.appearanceHullOverride) return;
+  const c = material.color;
+  const value = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  if (port) {
+    // Chalk-white platforms and the station cap still show panel relief under
+    // the headlamp. Leave dark recesses and the separate stencil plates alone.
+    if (value > 0.38 && !name.includes('stencil')) c.multiplyScalar(0.38 / value);
+    material.roughness = Math.max(material.roughness, PORT_FINISH.roughness);
+    material.envMapIntensity = PORT_FINISH.environment;
+  } else if (finish === 'paint' && (pilot || traffic)) {
+    // Lift dark primary paint in linear light while retaining its hue, seams,
+    // black secondary armour and bare metal. No emission or distance override.
+    const floor = pilot ? 0.15 : 0.10;
+    if (value > 0 && value < floor) c.multiplyScalar(Math.min(2, floor / value));
+    material.roughness = pilot ? 0.46 : 0.56;
+    material.envMapIntensity = pilot ? 1.4 : 1.05;
+  }
+}
+
+export function foundryCoreColor() {
+  return new Color(FOUNDRY_LIGHT.furnaceCore).multiplyScalar(3.4);
+}
 
 export function resolveLookSkyAngle(profile, moodId) {
   const hero = profile?.background?.composition?.signatureHero;
@@ -28,12 +95,20 @@ export function setLookKeyAngle(frame, angle, fillColor, tiltDeg = 60) {
   if (Number.isFinite(fillColor)) frame.colors.fill.setHex(fillColor);
 }
 
-export function foundryLookProfile(profile) {
-  return { ...profile, look: 'foundry', lighting: FOUNDRY_LIGHT.rig };
-}
-
+const foundryProfiles = new WeakMap();
 const lagrangeProfiles = new WeakMap();
 const cryoProfiles = new WeakMap();
+
+export function foundryLookProfile(profile) {
+  // The sector rig compares lighting by identity. A second notification for
+  // the same hall must not restart its lighting transition.
+  let hall = foundryProfiles.get(profile);
+  if (!hall) {
+    hall = { ...profile, look: 'foundry', lighting: FOUNDRY_LIGHT.rig };
+    foundryProfiles.set(profile, hall);
+  }
+  return hall;
+}
 
 // The Cryo Graveyard's sky: the split ice shelf is the room's base, and the shared sector's warm
 // accent plate is cleared — Swarm rooms share Helios, whose amber estuary must not drift over ice.
@@ -48,10 +123,13 @@ export function arenaLookProfile(profile, arenaId) {
   if (arenaId === 'cryo_drift') {
     let arenaProfile = cryoProfiles.get(profile);
     if (!arenaProfile) {
+      // Keep the host sector's light levels, never its colours: an authored colour beats the mood's
+      // rig, so Helios's warm key would land on the ice. The cryo mood supplies the cold star.
+      const { keyColor, rimColor, fillColor, ambientColor, ...levels } = profile.lighting || {};
       arenaProfile = {
         ...profile,
         look: 'cryo_graveyard',
-        lighting: { ...profile.lighting, ambient: 0.16 },
+        lighting: { ...levels, ambient: 0.16 },
         background: {
           ...profile.background,
           paintedSky: null,
@@ -197,9 +275,9 @@ const state = {
 /** Start moving the picture to `moodId`. `seconds` <= 0 snaps (boot, captures). */
 export function beginLookMood(moodId, seconds = 0) {
   const mood = resolveLookMood(moodId);
-  // A snap always rewrites the uniforms (it also clears any tuneLook patch); only a lerp to the
-  // mood already showing is a no-op.
-  if (seconds > 0 && mood.id === state.moodId && !state.active) return mood.id;
+  // The light rig ignores repeat notifications for its current target. Keep
+  // surface and grade on that same clock. An explicit snap still resets both.
+  if (seconds > 0 && mood.id === state.moodId) return mood.id;
   state.moodId = mood.id;
   writeMoodToArray(mood, state.target);
   if (!(seconds > 0)) {

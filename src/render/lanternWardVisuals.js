@@ -8,6 +8,7 @@ import {
   LANTERN_WARD_ID, LANTERN_WARD_ASSET_VERSION, LANTERN_WARD_BODY_CONTRACTS,
 } from '../data/lanternWardLayout.js';
 import { installIllustratedSurface } from './illustratedSurface.js';
+import { PORT_FINISH } from './look.js';
 import { stampSharedMaterialRole, SHARED_MATERIAL_ROLE } from './sharedMaterialRoles.js';
 import { freezeStaticChildMatrices } from './staticChildMatrices.js';
 
@@ -46,6 +47,10 @@ export function lanternWardVisualPose(data, out = {}) {
 function material(name, color, roughness, metalness, emission = 0) {
   const m = new THREE.MeshStandardMaterial({ color, roughness, metalness,
     emissive: emission ? color : 0x000000, emissiveIntensity: emission });
+  // A lens reflects a little of the key even when powered. A full white
+  // diffuse layer underneath the emission washed out the brass around it.
+  if (emission) m.color.multiplyScalar(PORT_FINISH.lensReflectance);
+  if (name === 'painted_hull' || name === 'reused_enamel') m.envMapIntensity = PORT_FINISH.environment;
   m.name = `LanternWard_${name}`;
   m.userData.spacefaceFinish = 'forge-v1';
   m.userData.spacefaceMaterialRole = emission ? 'signal' : name === 'machinery' ? 'mechanical' : 'hull';
@@ -58,13 +63,13 @@ function material(name, color, roughness, metalness, emission = 0) {
 // fine hardware is merged by finish, so rivets do not each become a draw call.
 function palette(whiteSide = false, quiet = false) {
   return {
-    hull: material('painted_hull', whiteSide ? 0xc9d0ce : quiet ? 0x3e585c : 0x45676a, 0.58, 0.3),
-    cream: material('reused_enamel', quiet ? 0x84938e : 0xdbd1b8, 0.54, 0.12),
+    hull: material('painted_hull', whiteSide ? 0x8dabb7 : quiet ? 0x3e585c : 0x45676a, PORT_FINISH.roughness, 0.18),
+    cream: material('reused_enamel', quiet ? 0x84938e : 0xc6bda4, PORT_FINISH.roughness, 0.12),
     ochre: material('safety_ochre', quiet ? 0x887758 : 0xbf8242, 0.62, 0.18),
     dark: material('machinery', 0x202c33, 0.6, 0.45),
-    metal: material('bare_metal', quiet ? 0x6c7f83 : 0x8b9799, 0.38, 0.72),
+    metal: material('bare_metal', quiet ? 0x6c7f83 : 0x8b9799, 0.5, 0.72),
     brass: material('family_brass', 0xe3bf76, 0.55, 0.38),
-    warm: material('civic_lamp', 0xffc78a, 0.5, 0.08, 0.85),
+    warm: material('civic_lamp', 0xffc78a, 0.5, 0.08, PORT_FINISH.window),
     glass: material('frosted_globe', 0xbfc8b7, 0.34, 0.08),
   };
 }
@@ -90,7 +95,7 @@ function plate(length, height, width, bevel = 0.16) {
   return g;
 }
 
-function batch(root, materials, prefix, detail = false) {
+function batch(root, materials, prefix) {
   const bins = new Map(), transform = new THREE.Matrix4();
   const position = new THREE.Vector3(), rotation = new THREE.Euler(), quaternion = new THREE.Quaternion();
   const scale = new THREE.Vector3(1, 1, 1);
@@ -124,7 +129,6 @@ function batch(root, materials, prefix, detail = false) {
         const mesh = new THREE.Mesh(g, materials[finish]);
         mesh.name = `${prefix}_${finish}`;
         mesh.castShadow = mesh.receiveShadow = true;
-        if (detail) mesh.userData.lanternWardDetail = true;
         root.add(mesh);
       }
       bins.clear();
@@ -222,12 +226,12 @@ function cradle(root, materials) {
   b.ring('dark', -9.3, 1.5, 2.6, 1.35, 0.32);
   b.ring('ochre', -9.3, 1.8, 2.6, 1.05, 0.2);
   b.box('dark', 4.5, 1.86, 6.3, 6.5, 0.24, 3.9, 0, 0.08);
+  // The fasteners share the rail's metal draw. Their spacing stays a scale
+  // cue through a close pass without a separate popping LOD or extra mesh.
+  bolts(b, -8.6, 1.66, -6.3, 6.4, 3.7, 4);
+  bolts(b, 1.2, 1.66, 6.3, 17, 3.7, 7);
   b.flush();
   familyMark(root, materials, 4.5, 2.079, 6.3, 1.1);
-
-  const fine = batch(root, materials, 'Cradle_Manufacture', true);
-  bolts(fine, -8.6, 1.66, -6.3, 6.4, 3.7, 4); bolts(fine, 1.2, 1.66, 6.3, 17, 3.7, 7);
-  fine.flush();
 
   const jaws = [];
   for (const side of [-1, 1]) {
@@ -250,6 +254,13 @@ function cradle(root, materials) {
     arm.rotation.y = -0.75 + pose.arm * 0.75;
     arm.rotation.z = 0.24 * (1 - pose.arm) - pose.damage * 0.13;
   };
+}
+
+function serviceGlass(glass, powered, offColor, intensity) {
+  glass.color.setHex(powered ? 0xffdda2 : offColor);
+  if (powered) glass.color.multiplyScalar(PORT_FINISH.lensReflectance);
+  glass.emissive.setHex(powered ? 0xffba65 : 0x000000);
+  glass.emissiveIntensity = powered ? intensity : 0;
 }
 
 function lamp(root, materials) {
@@ -280,9 +291,7 @@ function lamp(root, materials) {
   crack.box('metal', -0.4, 2.5, 0, 1.6, 0.3, 0.3, 0.4, 0.04); crack.flush();
   fracture.visible = false;
   return pose => {
-    materials.glass.color.setHex(pose.lit ? 0xffdda2 : pose.damage > 0.65 ? 0x536063 : 0xbfc8b7);
-    materials.glass.emissive.setHex(pose.lit ? 0xffba65 : 0x000000);
-    materials.glass.emissiveIntensity = pose.lit ? 1.3 : 0;
+    serviceGlass(materials.glass, pose.lit, pose.damage > 0.65 ? 0x536063 : 0xbfc8b7, 1.3);
     fracture.visible = pose.damage > 0.25;
     fracture.rotation.z = -pose.damage * 0.52;
     globe.scale.y = 1.2 - pose.damage * 0.08;
@@ -397,9 +406,7 @@ function receiver(root, materials, shutter = false) {
   }
   return pose => {
     work(pose);
-    materials.glass.color.setHex(pose.lit || pose.shutter ? 0xffd7a0 : 0x354047);
-    materials.glass.emissive.setHex(pose.lit || pose.shutter ? 0xffb866 : 0x000000);
-    materials.glass.emissiveIntensity = pose.lit || pose.shutter ? 0.7 : 0;
+    serviceGlass(materials.glass, pose.lit || pose.shutter, 0x354047, 0.7);
     if (leaf) { leaf.rotation.z = pose.shutter ? 0 : -0.18; leaf.rotation.y = pose.shutter ? 0 : 0.12; }
   };
 }
@@ -452,7 +459,7 @@ function shoreSpine(root, materials, whiteSide) {
     b.box('cream', x + 1.5, 1.35, 2.6, whiteSide ? 5.2 : 4.3, 0.18, 4.5, whiteSide ? 0 : (i % 2 ? 0.05 : -0.03), 0.04);
     if (i % 2 === 0) {
       b.box('dark', x, 2.3, 4.9, 0.4, 2.2, 0.4, 0, 0.05);
-      b.box('cream', x, 3.65, 4.9, 1.5, 0.7, 1.3, 0, 0.12);
+      b.box('dark', x, 3.65, 4.9, 1.5, 0.7, 1.3, 0, 0.12);
       b.box('warm', x, 4.07, 4.9, 1.0, 0.18, 0.8, 0, 0.03);
     }
   }
@@ -501,11 +508,7 @@ export function buildLanternWardVisual(entity) {
   };
   let disposed = false;
   const ownerId = entity.id, generation = entity.occupantGeneration, recordId = entity.data.worldRecordId;
-  const pose = {}, details = [];
-  root.traverse(node => { if (node.userData?.lanternWardDetail) details.push(node); });
-  root.userData.updateLod = level => {
-    for (const node of details) node.visible = level === 'lod0' || level === 0;
-  };
+  const pose = {};
   root.userData.updateRuntimeState = live => {
     root.visible = !disposed && isLanternWardBody(live) && live.id === ownerId
       && live.occupantGeneration === generation && live.data.worldRecordId === recordId
