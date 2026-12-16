@@ -1,6 +1,10 @@
 import { successfulPickupAmount } from '../../core/pickupAcceptance.js';
 import { WORLD_CUE_ACTION_RECIPE, resolveWorldCueReceipt } from './worldCueRecipes.js';
 
+import { powerIdentity } from '../../data/vfxProfiles.js';
+
+const veil = powerIdentity('cloak').picture;
+
 // Rescue is green, ransom amber, loss red. Lost is the sim outcome "abandoned".
 const SURVIVOR_POD_RETIRE = Object.freeze({
   rescued: { verb: 'cool', primitive: 'deposition', color: 0x7dcea0, life: 0.72, continuous: false },
@@ -84,10 +88,10 @@ export const ADDITIONAL_ACTION_VFX_RECIPES = Object.freeze({
   'weapons:inertialShunt': {verb:'shove',primitive:'pressure',color:0xc4d8ff,life:.8},
   'cargo:volatileCorrosive': {verb:'grind',primitive:'deposition',color:0xbdde6d,life:1.1},
   'cargo:volatileCryo': {verb:'cool',primitive:'deposition',color:0x8fe1fa,life:1.3},
-  'cloak:engaged': {verb:'disrupt',primitive:'induction',color:0x7996bd,life:.85},
-  'cloak:dropped': {verb:'cut',primitive:'connection',color:0xaac8ef,life:.65},
+  'cloak:engaged': veil.engage,
+  'cloak:dropped': veil.drop,
   // A fade-out is a slow shimmer. The pilot's drop stays the short cut above.
-  'cloak:faded': {verb:'disrupt',primitive:'induction',color:0x6a7f9a,life:1.6,continuous:false},
+  'cloak:faded': veil.fade,
   'weapons:momentumSinkPlanted': {verb:'catch',primitive:'capture',color:0xff9d48,life:.55,continuous:false},
   'weapons:momentumSinkReleased': {verb:'fling',primitive:'pressure',color:0xfff0bf,life:.4,continuous:false},
   'optic:contact': {verb:'disrupt',primitive:'induction',color:0xbbdbff,life:.5},

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { powerIdentity } from '../../data/vfxProfiles.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { GYRE_SNARE } from '../../data/gyreSnare.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -156,6 +157,11 @@ void main() {
   // Warn reads rim-ward: the tear happens at the maw — the stressed mouth glows
   // amber while the apex stays glass, so 'about to slip' is localized not ambient.
   col = mix(col, uColWarn, uStrain * 0.45 * smoothstep(0.35, 1.0, vUv.y));
+  // A loaded mouth develops deeper, stationary notches even with tremble disabled.
+  float tooth = fract((1.0-vUv.y) * ${powerIdentity('gyre').picture.strainTeeth.toFixed(1)});
+  float load = smoothstep(0.28,0.92,uStrain) * smoothstep(0.93-uStrain*0.24,0.94,vUv.y);
+  float notch = smoothstep(0.24,0.38,tooth) * (1.0-smoothstep(0.62,0.78,tooth));
+  a = a * (1.0 - 0.94 * notch * load) + uAlpha * uShellA * load * 0.36 * (1.0-smoothstep(0.06,0.24,tooth));
   gl_FragColor = vec4(col, a);
 }
 `;

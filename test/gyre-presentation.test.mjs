@@ -16,6 +16,22 @@ function fixture() {
   return { scene, view, state, step };
 }
 
+test('Gyre keeps strain at the mouth when motion is disabled and sheds it on release', () => {
+  const { view, state, step } = fixture();
+  state.settings.video = { motionReduce: true };
+  state.gyreSnare.phase = 'holding';
+  state.gyreSnare.strain01 = 0.92;
+  step(3);
+  const uniforms = view._coneMat.uniforms;
+  assert.equal(uniforms.uCalm.value, 0);
+  assert.equal(uniforms.uStrain.value, 0.92);
+  state.gyreSnare.phase = 'beaming';
+  state.gyreSnare.strain01 = 0;
+  step(25);
+  assert.ok(uniforms.uStrain.value < 0.05);
+  view.dispose();
+});
+
 test('empty Gyre intake stays open and its geometric parcels drain on release', () => {
   const { scene, view, state, step } = fixture();
   try {
