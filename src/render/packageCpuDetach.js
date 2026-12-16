@@ -214,18 +214,23 @@ function geometryDetachEligible(geometry) {
 
 // Stride-copy kept coordinates into standalone attributes before their shared interleaved
 // buffer is retired. Raycast keeps position+index; CPU composition also keeps hull shading layout.
-function deinterleaveKeptAttribute(geometry, name) {
+function deinterleaveKeptAttribute(geometry, name, keptPositions) {
   const position = geometry.getAttribute && geometry.getAttribute(name);
   if (!position || position.isInterleavedBufferAttribute !== true) return;
   const interleaved = position.data;
   const source = interleaved.array;
   const itemSize = position.itemSize;
-  const standalone = new source.constructor(position.count * itemSize);
-  const stride = interleaved.stride;
-  const offset = position.offset;
-  for (let i = 0, n = position.count; i < n; i++) {
-    const base = i * stride + offset;
-    for (let j = 0; j < itemSize; j++) standalone[i * itemSize + j] = source[base + j];
+  // A cooked package already packed this exact accessor on the worker.
+  // Keep the original interleaved fingerprint above for restore donors.
+  let standalone = keptPositions?.get(position);
+  if (!standalone) {
+    standalone = new source.constructor(position.count * itemSize);
+    const stride = interleaved.stride;
+    const offset = position.offset;
+    for (let i = 0, n = position.count; i < n; i++) {
+      const base = i * stride + offset;
+      for (let j = 0; j < itemSize; j++) standalone[i * itemSize + j] = source[base + j];
+    }
   }
   const attribute = new BufferAttribute(standalone, itemSize, position.normalized);
   // The illustrated hull can alias POSITION before this pass. Move every alias with it so
@@ -522,7 +527,7 @@ export function createPackageDetachManifest(loaded, options = {}) {
     // bounds query (asteroidInstancePool culls, raycast early-outs) hits the cached fields once
     // the sibling buffers' arrays are released.
     for (const name of GEOMETRY_CPU_KEEP_ATTRIBUTES) {
-      const kept = deinterleaveKeptAttribute(geometry, name);
+      const kept = deinterleaveKeptAttribute(geometry, name, options.keptPositions);
       if (kept && name === 'position') {
         entry.uploadPositionShape = { ...entry.fingerprint.bufferShapes.position,
           length: kept.array.length, byteLength: kept.array.byteLength, stride: null, offset: null };

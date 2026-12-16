@@ -1,6 +1,91 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { createDecodeTaskBudget } from '../src/render/decodeTasks.js';
+import { createResourceGovernor } from '../src/render/resourceGovernor.js';
+import { createGlbPrepasser } from '../src/render/glbPrepass.js';
+import { replyToGlbPrepass } from '../src/render/glbPrepassWorker.js';
+
+test('a queued package promotion takes the next byte grant without blocking texture seats', async t => {
+  const governor = createResourceGovernor({ maxDecodeBytes: 8 });
+  const budget = createDecodeTaskBudget(2, governor);
+  const sent = [];
+  class Worker {
+    handlers = {};
+    addEventListener(type, fn) { this.handlers[type] = fn; }
+    postMessage(message, transfer) {
+      const data = structuredClone(message, { transfer });
+      sent.push({ label: new Uint8Array(data.glb)[0],
+        fail: () => this.handlers.message({ data: { ...data, ok: false } }) });
+    }
+    terminate() {}
+  }
+  const pool = createGlbPrepasser({ WorkerImpl: Worker, workerUrl: 'fixture', budget });
+  t.after(() => pool.dispose());
+  const post = (label, options, size = 6) => pool.prepass(new Uint8Array(size).fill(label).buffer, options);
+  const token = {}, abort = new AbortController();
+  const active = post(1);
+  const warm = post(2);
+  const joined = post(3, { token });
+  const gone = post(4, { signal: abort.signal });
+  abort.abort();
+  await assert.rejects(gone, { name: 'AbortError' });
+  assert.equal(budget.queued, 2);
+  assert.equal(pool.promote(token, 'visible'), true);
+  const small = post(5, {}, 2); // fits now but must not jump the visible waiter
+  assert.equal(governor.reservedDecodeBytes, 6);
+  const texture = await budget.acquire('ambient');
+  assert.deepEqual(sent.map(x => x.label), [1]);
+  sent[0].fail();
+  assert.equal((await active).glb.byteLength, 6, 'a failed worker returned the original bytes');
+  assert.deepEqual(sent.map(x => x.label), [1, 3]);
+  sent[1].fail();
+  await joined;
+  assert.deepEqual(sent.map(x => x.label), [1, 3, 2]);
+  sent[2].fail();
+  await warm;
+  assert.deepEqual(sent.map(x => x.label), [1, 3, 2, 5]);
+  sent[3].fail();
+  await small;
+  texture();
+  assert.equal(budget.queued, 0);
+  assert.equal(budget.inFlight, 0);
+  assert.equal(governor.reservedDecodeBytes, 0);
+});
+
+test('a shipped meshopt package transfers aliased index ranges and padded quantized attributes once', async () => {
+  const file = readFileSync(new URL('../assets/ships/release/render-packages/aftermath-aft-weapon-spar/render.glb', import.meta.url));
+  const glb = file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
+  const json = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+  const [first, second] = json.meshes[0].primitives;
+  let result, detached;
+  await replyToGlbPrepass({ id: 1, glb, keepPositions: true }, (message, transfer) => {
+    result = structuredClone(message, { transfer });
+    detached = transfer.every(buffer => buffer.byteLength === 0);
+  });
+  assert.equal(result.ok, true, result.error);
+  assert.equal(detached, true);
+  const byIndex = new Map(result.attributes.map(a => [a.index, a]));
+  const views = new Map(result.decoded);
+  const indices = byIndex.get(first.indices).array;
+  assert.ok(indices instanceof Uint16Array);
+  assert.strictEqual(indices.buffer, byIndex.get(second.indices).array.buffer);
+  assert.equal(byIndex.get(second.indices).array.byteOffset, json.accessors[second.indices].byteOffset);
+  const normal = byIndex.get(first.attributes.NORMAL);
+  assert.ok(normal.array instanceof Int8Array);
+  assert.equal(normal.normalized, true);
+  assert.equal(normal.itemSize, 3);
+  assert.equal(normal.stride, 4);
+  assert.strictEqual(normal.array.buffer, views.get(json.accessors[normal.index].bufferView));
+  const position = byIndex.get(first.attributes.POSITION);
+  assert.ok(position.keptPosition instanceof Int16Array);
+  assert.equal(position.normalized, true);
+  assert.equal(position.keptPosition.length, json.accessors[position.index].count * 3);
+  for (let i = 0; i < position.keptPosition.length; i++) {
+    assert.equal(position.keptPosition[i], position.array[Math.floor(i / 3) * position.stride + position.offset + i % 3]);
+  }
+});
 
 // Isolate browser scheduling and ask Node to fail on orphaned rejection branches.
 // The owner handles its rejection; accounting must not create a second one.

@@ -1,16 +1,8 @@
-// Shared in-flight budget for worker decode tasks (KTX2/Basis transcode and meshopt decode).
-//
-// Each decoder owns a private worker pool sized from navigator.hardwareConcurrency —
-// KTX2 up to min(8, cores-2), meshopt up to min(4, cores-1) — so a KTX2 burst overlapping a
-// meshopt burst can field more busy workers than the host has spare cores and starve the
-// present thread. Posting every decode task through one FIFO gate caps the TOTAL in-flight
-// work at `limit` across all decoders while each pool keeps its own internal ordering: tasks
-// leave the gate in arrival order and enter their pool's own queue in that same order. Idle
-// capacity flows to whichever decoder has work — a lone decoder still uses the whole budget.
-//
-// Scheduling only: decoded bytes, resolution values, and per-decoder task order are unchanged.
+// KTX2, meshopt and whole-package workers share the same CPU seats. A package
+// also reserves its transient byte peak before taking a seat.
 
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
+import { createResourceGovernor } from './resourceGovernor.js';
 import { wallNowMs } from '../core/wallNow.js';
 import {
   FORCED_FRAME_BUDGET_MS, forcedFrameSpend, noteForcedFrameSpend, notePacedFrameSpend, pacedFrameSpend,
@@ -50,48 +42,63 @@ export const DECODE_CLASS_RANK = Object.freeze({ ambient: 0, recovery: 1, deadli
 // recovery-class posts at four while leaving the shared budget and pool width unchanged.
 export const RECOVERY_DECODE_LIMIT = 4;
 
-export function createDecodeTaskBudget(limit) {
+export function createDecodeTaskBudget(limit, governor = createResourceGovernor()) {
   if (!Number.isFinite(limit) || limit <= 0) throw new RangeError('Decode budget limit must be finite and positive');
   const size = Math.max(1, Math.floor(limit));
   let available = size;
   let recoveryInFlight = 0;
   const recoveryLimit = Math.min(RECOVERY_DECODE_LIMIT, size);
   const waiters = [];
-  const canGrant = (decodeClass) => (
-    decodeClass !== 'recovery' || recoveryInFlight < recoveryLimit
+  // Admit the worker seat and its peak working set together. A byte-blocked
+  // GLB never holds a CPU seat needed by a texture transcode or a recovery.
+  const canGrant = (waiter) => (
+    (waiter.decodeClass !== 'recovery' || recoveryInFlight < recoveryLimit)
+    && governor.canReserveDecode(waiter.peakBytes)
   );
-  const grant = (decodeClass, consumeAvailable = true) => {
-    if (consumeAvailable) available -= 1;
+  const grant = ({ decodeClass, peakBytes }) => {
+    const freeBytes = peakBytes ? governor.reserveDecode(peakBytes) : null;
+    available -= 1;
     if (decodeClass === 'recovery') recoveryInFlight += 1;
-    return newLease(decodeClass);
-  };
-  const nextWaiterIndex = () => {
-    const lanes = ['visible', 'deadline', 'recovery'];
-    for (const lane of lanes) {
-      const index = waiters.findIndex((waiter) => (
-        waiter.decodeClass === lane && canGrant(waiter.decodeClass)
-      ));
-      if (index >= 0) return index;
-    }
-    return waiters.findIndex((waiter) => canGrant(waiter.decodeClass));
-  };
-  const returnToken = (decodeClass) => {
-    if (decodeClass === 'recovery') recoveryInFlight = Math.max(0, recoveryInFlight - 1);
-    const idx = nextWaiterIndex();
-    const next = idx >= 0 ? waiters.splice(idx, 1)[0] : null;
-    if (next) {
-      next.detach();
-      next.resolve(grant(next.decodeClass, false));
-    }
-    else available += 1;
-  };
-  const newLease = (decodeClass) => {
-    let released = false;
-    return () => {
+    let working = true, released = false;
+    const returnSeat = () => {
+      if (!working) return;
+      working = false;
+      if (decodeClass === 'recovery') recoveryInFlight -= 1;
+      available += 1;
+    };
+    const release = () => {
       if (released) return;
       released = true;
-      returnToken(decodeClass);
+      returnSeat();
+      freeBytes?.();
+      drain();
     };
+    // A transferred package still owns its output while waiting for the
+    // paced parser. Return the seat now so that parser can request KTX2 work.
+    release.workerDone = () => { returnSeat(); drain(); };
+    return release;
+  };
+  const drain = () => {
+    while (available && waiters.length) {
+      let index = -1, blocked = false;
+      // Do not let a stream of small warms keep a larger visible package
+      // waiting forever. Zero-byte jobs can still use the free CPU seats.
+      for (const lane of ['visible', 'deadline', 'recovery', 'ambient']) {
+        if (lane === 'recovery' && recoveryInFlight >= recoveryLimit) continue;
+        index = waiters.findIndex(w => {
+          if (w.decodeClass !== lane) return false;
+          if (!w.peakBytes) return true;
+          if (!blocked && governor.canReserveDecode(w.peakBytes)) return true;
+          blocked = true;
+          return false;
+        });
+        if (index >= 0) break;
+      }
+      if (index < 0) return;
+      const next = waiters.splice(index, 1)[0];
+      next.detach();
+      next.resolve(grant(next));
+    }
   };
   const abortError = (signal) => {
     const reason = signal.reason;
@@ -102,10 +109,16 @@ export function createDecodeTaskBudget(limit) {
   };
   const acquire = (options) => {
     const signal = options && typeof options === 'object' ? options.signal : null;
-    const decodeClass = typeof options === 'string' ? options : options && options.decodeClass;
+    const requested = typeof options === 'string' ? options : options?.decodeClass;
+    const decodeClass = Object.hasOwn(DECODE_CLASS_RANK, requested) ? requested : 'ambient';
+    const peakBytes = options?.peakBytes ?? 0;
     if (signal && signal.aborted) return Promise.reject(abortError(signal));
-    if (available > 0 && canGrant(decodeClass)) {
-      return Promise.resolve(grant(decodeClass));
+    if (!Number.isSafeInteger(peakBytes) || peakBytes < 0 || peakBytes > governor.maxCpuBytes) {
+      return Promise.reject(new RangeError('Decode peak exceeds the CPU byte ceiling.'));
+    }
+    const request = { decodeClass, peakBytes, token: options?.token };
+    if (available > 0 && (!waiters.length || !peakBytes) && canGrant(request)) {
+      return Promise.resolve(grant(request));
     }
     return new Promise((resolve, reject) => {
       const onAbort = () => {
@@ -114,28 +127,26 @@ export function createDecodeTaskBudget(limit) {
         waiters.splice(index, 1);
         waiter.detach();
         reject(abortError(signal));
+        drain();
       };
-      const waiter = { decodeClass, resolve, detach: () => signal && signal.removeEventListener('abort', onAbort) };
+      const waiter = { ...request, resolve, detach: () => signal && signal.removeEventListener('abort', onAbort) };
       waiters.push(waiter);
       if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      if (available) drain();
     });
   };
-  const CLASS_RANK = DECODE_CLASS_RANK;
-  /**
-   * Re-grade every queued waiter strictly below `decodeClass` up to it, preserving FIFO.
-   * A demand-joiner (a mount joining a task that posted decodes ambient) can't name the
-   * waiters its task is blocked behind — the ambient tail it sits in is promoted whole,
-   * matching the global-flag idiom the post path already applies for the rest of the join
-   * window. Visible waiters keep their rank.
-   */
-  const promote = (decodeClass) => {
-    const rank = CLASS_RANK[decodeClass] || 0;
+  const promote = (decodeClass, token = null) => {
+    const rank = DECODE_CLASS_RANK[decodeClass] || 0;
+    let matched = false;
     for (const w of waiters) {
-      // A recovery refill's four-seat ceiling is a resource bound, not merely a queue
-      // priority. A visible joiner may outrank it, but must not relabel it and bypass that cap.
-      if (w.decodeClass === 'recovery') continue;
-      if ((CLASS_RANK[w.decodeClass] || 0) < rank) w.decodeClass = decodeClass;
+      // Identified packages promote only on their own join. Anonymous
+      // decoders still share the ambient promotion window.
+      if ((w.token ?? null) !== token || w.decodeClass === 'recovery') continue;
+      if ((DECODE_CLASS_RANK[w.decodeClass] || 0) < rank) w.decodeClass = decodeClass;
+      matched = true;
     }
+    if (matched) drain();
+    return matched;
   };
   return Object.freeze({
     acquire,
@@ -371,10 +382,12 @@ function drainGltfParseQueue() {
   else gltfParseDrainScheduled = false;
 }
 
-export function scheduleGltfParse(fn, token = null, isLive = null) {
-  if (typeof requestAnimationFrame !== 'function') return Promise.resolve().then(fn);
+export function scheduleGltfParse(fn, token = null, isLive = null, decodeClass = activeDecodeClass()) {
+  if (typeof requestAnimationFrame !== 'function') {
+    return Promise.resolve().then(() => isLive && !isLive() ? null : fn());
+  }
   return new Promise((resolve, reject) => {
-    const lane = gltfParseLaneFor(activeDecodeClass());
+    const lane = gltfParseLaneFor(decodeClass);
     const entry = { fn, resolve, reject, token, isLive };
     lane.push(entry);
     if (token) gltfParseEntries.set(token, { entry, lane });

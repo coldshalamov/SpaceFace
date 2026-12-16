@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { createGlbPrepasser, glbDecodePeakBytes } from '../src/render/glbPrepass.js';
+import { replyToGlbPrepass } from '../src/render/glbPrepassWorker.js';
+import { createDecodeTaskBudget } from '../src/render/decodeTasks.js';
+import { createResourceGovernor } from '../src/render/resourceGovernor.js';
 
 import * as THREE from 'three';
 import { Object3D as VendoredObject3D, spacefaceShadowCastersIn } from '../vendor/three.module.js';
@@ -23,7 +27,7 @@ import {
 } from '../src/render/renderPackageLoader.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import {
-  detachPackageGeometry, isPackageGeometryDetached, noteOrientationDetachedHold,
+  detachPackageGeometry, isPackageGeometryDetached, noteOrientationDetachedHold, retainPackageGeometryCpu,
   presentedDetachRehydrateInFlight,
 } from '../src/render/packageCpuDetach.js';
 
@@ -349,7 +353,7 @@ function decodedFixture(disposals = null) {
   return { scene: root, geometry, material, texture };
 }
 
-test('private orientation trace follows the real verified GLTF decoder through refill and rebind', async () => {
+function trianglePackage({ interleaved = false, unsupported = false } = {}) {
   // An actual binary GLTF triangle, with the same semantic owners as packageMetadata().
   // No GPU or texture decoder is stubbed; this exercises the production decoder's CPU path.
   const bin = Buffer.alloc(80);
@@ -363,7 +367,8 @@ test('private orientation trace follows the real verified GLTF decoder through r
       { name: 'Turret', mesh: 0, extras: semanticLocator('Turret', ['fixture.turret']) },
       { name: 'FX_Trail_Left', extras: semanticLocator('FX_Trail_Left', ['fixture.trail.left']) },
     ],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2 }] }],
+    materials: [{ name: 'HullMaterial' }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, NORMAL: 1 }, indices: 2, material: 0 }] }],
     buffers: [{ byteLength: bin.length }],
     bufferViews: [
       { buffer: 0, byteOffset: 0, byteLength: 36 },
@@ -376,6 +381,21 @@ test('private orientation trace follows the real verified GLTF decoder through r
       { bufferView: 2, componentType: 5123, count: 3, type: 'SCALAR' },
     ],
   };
+  if (interleaved) {
+    const planar = Buffer.from(bin);
+    for (let i = 0; i < 3; i++) {
+      planar.copy(bin, 24 * i, 12 * i, 12 * i + 12);
+      planar.copy(bin, 24 * i + 12, 36 + 12 * i, 48 + 12 * i);
+    }
+    json.bufferViews = [
+      { buffer: 0, byteLength: 72, byteStride: 24 },
+      { buffer: 0, byteOffset: 72, byteLength: 8 },
+    ];
+    Object.assign(json.accessors[1], { bufferView: 0, byteOffset: 12 });
+    Object.assign(json.accessors[2], { bufferView: 1, byteOffset: 2 });
+    bin.copy(bin, 74, 72, 78);
+  }
+  if (unsupported) json.meshes[0].primitives[0].mode = 1; // authored lines
   const jsonChunk = glbJson(json);
   const bytes = Buffer.concat([jsonChunk, Buffer.alloc(8), bin]);
   bytes.writeUInt32LE(bytes.length, 8);
@@ -385,11 +405,235 @@ test('private orientation trace follows the real verified GLTF decoder through r
   metadata.render.sha256 = createHash('sha256').update(bytes).digest('hex');
   metadata.render.bytes = bytes.length;
   metadata.contentHash = createHash('sha256').update(stableJsonStringify(renderPackageContentIdentity(metadata))).digest('hex');
+  return { bytes, metadata };
+}
+
+// Exercise the production worker handler and both structured-clone transfers.
+// A gate between the post and reply makes cancellation deterministic.
+function workerPackage(t, options = {}) {
+  const { bytes, metadata } = trianglePackage(options);
+  const governor = createResourceGovernor();
+  const releases = [], posts = [], replies = [], parsed = [];
+  const reserve = governor.reserveDecode.bind(governor);
+  governor.reserveDecode = size => {
+    const free = reserve(size);
+    return () => { releases.push(size); free(); };
+  };
+  const budget = createDecodeTaskBudget(2, governor);
+  const posted = Promise.withResolvers();
+  class Worker {
+    handlers = {};
+    addEventListener(name, fn) { this.handlers[name] = fn; }
+    postMessage(message, transfer) {
+      const data = structuredClone(message, { transfer });
+      const deliver = () => replyToGlbPrepass(data, (reply, buffers) => {
+        const result = structuredClone(reply, { transfer: buffers });
+        replies.push(result);
+        this.handlers.message({ data: result });
+      });
+      posts.push({ worker: this, deliver, detached: message.glb.byteLength === 0 });
+      posted.resolve();
+      if (!options.manual) void deliver();
+    }
+    terminate() { this.terminated = true; }
+  }
+  const prepasser = createGlbPrepasser({ WorkerImpl: Worker, workerUrl: 'fixture', budget });
   let reads = 0;
-  const loader = createRenderPackageLoader({ fetchImpl: async () => {
-    reads++;
-    return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+  const loader = createRenderPackageLoader({
+    prepasser,
+    prepareDecoded: options.prepareDecoded,
+    fetchImpl: async () => {
+      reads++;
+      return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+    },
+    configureGltfLoader(loader) {
+      loader.register(parser => {
+        const original = parser.loadAccessor.bind(parser);
+        parser.loadAccessor = index => { parsed.push(index); return original(index); };
+        return { name: 'ObserveAccessorFallback' };
+      });
+      options.configure?.(governor);
+    },
+  });
+  t.after(() => { loader.dispose(); prepasser.dispose(); });
+  const peak = glbDecodePeakBytes(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  return { loader, metadata, posted: posted.promise, posts, replies, releases, governor, peak, parsed, budget,
+    get reads() { return reads; } };
+}
+
+test('two consumers share one transfer and instances adopt the exact worker views and bindings', async t => {
+  const f = workerPackage(t, { manual: true, interleaved: true });
+  const controller = new AbortController();
+  const first = f.loader.load(f.metadata, { signal: controller.signal });
+  const second = f.loader.load('ship.json', { expectedContentHash: f.metadata.contentHash });
+  await f.posted;
+  assert.equal(f.posts[0].detached, true);
+  controller.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  assert.equal(f.governor.reservedDecodeBytes, f.peak);
+  assert.equal(f.posts[0].worker.terminated, undefined);
+  await f.posts[0].deliver();
+  const loaded = await second;
+  assert.strictEqual(await f.loader.load(f.metadata), loaded);
+  assert.equal(f.reads, 1);
+  assert.equal(f.posts.length, 1);
+  assert.deepEqual(f.parsed, [], 'no accessor reached the general decoder');
+  const instance = loaded.createInstance();
+  const hull = instance.nodes.get('fixture.body');
+  const turret = instance.dynamicGroups.get('fixture.turret.group');
+  assert.equal(hull.material.name, 'HullMaterial');
+  assert.strictEqual(turret.material, hull.material);
+  assert.strictEqual(turret.geometry, hull.geometry);
+  assert.strictEqual(instance.anchors.get('fixture.trail.left').parent, hull);
+  const { position, normal } = hull.geometry.attributes;
+  const index = hull.geometry.index;
+  const arrays = new Map(f.replies[0].attributes.map(a => [a.index, a.array]));
+  assert.strictEqual(arrays.get(0), arrays.get(1), 'worker preserves the interleaved alias');
+  assert.strictEqual(position.array, f.replies[0].attributes.find(a => a.index === 0).keptPosition,
+    'the detach owner adopts the worker-packed position without a second copy');
+  assert.strictEqual(normal.array, arrays.get(1));
+  assert.strictEqual(index.array, arrays.get(2));
+  assert.equal(normal.data.stride, 6);
+  assert.equal(normal.offset, 3);
+  assert.equal(position.getX(1), 1);
+  assert.equal(normal.getZ(2), 1);
+  assert.ok(index.array instanceof Uint16Array);
+  assert.equal(index.array.byteOffset, 2);
+  assert.deepEqual([...index.array], [0, 1, 2]);
+  assert.deepEqual(f.releases, [f.peak]);
+  instance.dispose();
+  loaded.release();
+  loaded.release();
+  assert.equal(loaded.released, true, 'the canceled creator left no extra package lease');
+});
+
+test('last cancellation in transfer retires only that generation and ignores a late reply', async t => {
+  const f = workerPackage(t, { manual: true });
+  const a = new AbortController(), b = new AbortController();
+  const first = f.loader.load(f.metadata, { signal: a.signal });
+  await f.posted;
+  const second = f.loader.load(f.metadata, { signal: b.signal });
+  b.abort();
+  await assert.rejects(second, { name: 'AbortError' });
+  assert.equal(f.releases.length, 0);
+  a.abort();
+  await assert.rejects(first, { name: 'AbortError' });
+  assert.equal(f.posts[0].worker.terminated, true);
+  assert.equal(f.budget.inFlight, 0);
+  assert.equal(f.governor.reservedDecodeBytes, 0);
+  assert.equal(f.loader.diagnostics().cacheEntries, 0);
+  const retry = f.loader.load(f.metadata);
+  await new Promise(resolve => setImmediate(resolve));
+  await f.posts[0].deliver();
+  assert.deepEqual(f.releases, [f.peak]);
+  assert.equal(f.governor.reservedDecodeBytes, f.peak);
+  await f.posts[1].deliver();
+  assert.ok(await retry);
+  assert.equal(f.reads, 2, 'cancellation did not cause a fallback fetch');
+  assert.deepEqual(f.releases, [f.peak, f.peak]);
+});
+
+test('a fitting superseded during transfer skips construction and cannot replace its successor', async t => {
+  const mounted = [];
+  const f = workerPackage(t, { manual: true, prepareDecoded(_, metadata) {
+    mounted.push(metadata.contentHash);
+    return { url: PILOT_SOURCE_URL };
   } });
+  const runtime = pilotRuntimeFixture(f.loader);
+  const load = metadata => loadAuthoredRenderPackagePilot(runtime, {
+    metadataUrl: metadata, hash: metadata.contentHash, assetId: metadata.assetId,
+  }, PILOT_SOURCE_URL, { optional: true, slot: 'fitting', residencyOwner: {} });
+  const old = load(f.metadata);
+  await f.posted;
+  const replacement = structuredClone(f.metadata);
+  replacement.render.sha256 = '9'.repeat(64);
+  replacement.contentHash = createHash('sha256')
+    .update(stableJsonStringify(renderPackageContentIdentity(replacement))).digest('hex');
+  const current = load(replacement);
+  await new Promise(resolve => setImmediate(resolve));
+  await f.posts[1].deliver();
+  const record = await current;
+  await f.posts[0].deliver();
+  assert.equal(await old, null);
+  assert.strictEqual(await load(replacement), record);
+  assert.deepEqual(mounted, [replacement.contentHash]);
+  assert.equal(f.loader.diagnostics().cacheEntries, 1);
+  assert.equal(runtime.failures.size, 0);
+  assert.deepEqual(f.releases, [f.peak, f.peak]);
+});
+
+test('failed construction returns one byte reservation and authored lines keep general accessors', async t => {
+  const failure = workerPackage(t, {
+    configure(governor) {
+      assert.equal(governor.reservedDecodeBytes, failure.peak);
+      throw new Error('configuration failed');
+    },
+  });
+  await assert.rejects(failure.loader.load(failure.metadata), /configuration failed/);
+  assert.deepEqual(failure.releases, [failure.peak]);
+  assert.equal(failure.governor.reservedDecodeBytes, 0);
+  const lines = workerPackage(t, { unsupported: true });
+  const loaded = await lines.loader.load(lines.metadata);
+  assert.ok(loaded.resources.some(r => r.isBufferGeometry));
+  assert.deepEqual(lines.parsed.sort(), [0, 1, 2]);
+  assert.deepEqual(lines.releases, [lines.peak]);
+});
+
+test('a creator whose owner went idle but still receives the package keeps its own lease', async t => {
+  // Source tasks release a package they were handed (source-package-replaced). That
+  // release must not drop a live joiner's lease on the same generation.
+  const f = workerPackage(t, { manual: true });
+  let creatorActive = true;
+  const first = f.loader.load(f.metadata, { isResidencyOwnerActive: () => creatorActive });
+  await f.posted;
+  const second = f.loader.load(f.metadata);
+  creatorActive = false;
+  await f.posts[0].deliver();
+  const a = await first, b = await second;
+  assert.ok(a);
+  assert.strictEqual(a, b);
+  a.release();
+  assert.equal(b.released, false, 'the live joiner still holds its package lease');
+  b.release();
+  assert.equal(b.released, true);
+});
+
+test('a live joiner arriving after an idle decode bailed gets a fresh package, not null', async t => {
+  // Paced lanes (rAF) leave frames between the decoder's liveness bail and the compile tail.
+  const frames = [];
+  const priorRaf = globalThis.requestAnimationFrame;
+  globalThis.requestAnimationFrame = cb => { frames.push(cb); return frames.length; };
+  t.after(() => {
+    if (priorRaf) globalThis.requestAnimationFrame = priorRaf;
+    else delete globalThis.requestAnimationFrame;
+  });
+  const f = workerPackage(t, { manual: true });
+  let creatorActive = true;
+  const first = f.loader.load(f.metadata, { isResidencyOwnerActive: () => creatorActive });
+  await f.posted;
+  creatorActive = false;
+  f.posts[0].sent = true;
+  await f.posts[0].deliver();
+  for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  const second = f.loader.load(f.metadata);
+  let settled = false;
+  second.then(() => { settled = true; }, () => { settled = true; });
+  for (let i = 0; i < 200 && !settled; i++) {
+    for (const post of f.posts) if (!post.sent) { post.sent = true; await post.deliver(); }
+    for (const cb of frames.splice(0)) cb(performance.now());
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(await first, null);
+  const loaded = await second;
+  assert.ok(loaded?.createInstance, 'the live joiner received a package');
+  assert.equal(f.reads, 2);
+  assert.equal(f.governor.reservedDecodeBytes, 0);
+  loaded.release();
+});
+
+test('private orientation trace follows the real verified GLTF decoder through refill and rebind', async t => {
+  const f = workerPackage(t);
+  const { loader, metadata } = f;
   const priorDiagnostic = globalThis.__SF_BUFFER_RESIZE_DIAG__;
   const originalInfo = console.info;
   const rows = [];
@@ -397,6 +641,10 @@ test('private orientation trace follows the real verified GLTF decoder through r
     const loaded = await loader.load(metadata);
     const geometry = [...loaded.resources].find(resource => resource.isBufferGeometry);
     assert.ok(geometry, 'the real GLTF scene publishes geometry');
+    const releaseCpu = retainPackageGeometryCpu([geometry]);
+    assert.equal(detachPackageGeometry(geometry), false, 'an active CPU reader keeps its source');
+    releaseCpu();
+    const source = geometry.attributes.position.array;
     assert.equal(detachPackageGeometry(geometry), true);
     globalThis.__SF_BUFFER_RESIZE_DIAG__ = true;
     console.info = (label, value) => {
@@ -406,7 +654,10 @@ test('private orientation trace follows the real verified GLTF decoder through r
     noteOrientationDetachedHold({}, { geometries: [geometry], textures: [] });
     await presentedDetachRehydrateInFlight();
     assert.equal(isPackageGeometryDetached(geometry), false);
-    assert.equal(reads, 2, 'the refill uses the real verified package decoder again');
+    assert.equal(f.reads, 2, 'the refill uses the real verified package decoder again');
+    assert.strictEqual(geometry.attributes.position.array, source);
+    assert.strictEqual(geometry.attributes.normal.array, f.replies[1].attributes.find(a => a.index === 1).array);
+    assert.deepEqual(f.releases, [f.peak, f.peak]);
     assert.deepEqual(rows.map(row => row.stage), [
       'decode:start', 'fetch-verify-glb:start', 'fetch-verify-glb:complete',
       'prepass:start', 'prepass:complete', 'fetch-verify-images:start', 'fetch-verify-images:complete',

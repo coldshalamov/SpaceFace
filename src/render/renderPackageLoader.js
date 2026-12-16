@@ -10,7 +10,7 @@ import {
   getAssetResidency,
 } from './residencyManager.js';
 import * as THREE from 'three';
-import { activeDecodeClass, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTasks.js';
+import { activeDecodeClass, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget } from './decodeTasks.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { noteHitchTelemetryEvent } from '../core/hitchTelemetry.js';
 import { sharedGlbPrepasser } from './glbPrepass.js';
@@ -58,10 +58,12 @@ function createPackageEvictionHandler(entry, loaded, cache, contentHash, assetId
 export function createRenderPackageLoader(options = {}) {
   const fetchImpl = options.fetchImpl || globalThis.fetch;
   const defaultResourceCache = typeof options.loadGlb === 'function' ? null : createVerifiedRenderResourceCache();
+  const prepasser = defaultResourceCache ? options.prepasser || sharedGlbPrepasser() : null;
   const decodeGlb = defaultResourceCache ? createDefaultGlbDecoder({
     fetchImpl,
     configureGltfLoader: options.configureGltfLoader,
     resourceCache: defaultResourceCache,
+    prepasser,
   }) : options.loadGlb;
   const residency = options.residency
     || options.registry
@@ -129,7 +131,11 @@ export function createRenderPackageLoader(options = {}) {
         if (joined) return joined;
         admission.assertActive();
       }
-      const resolved = await admission.wait(resolveMetadata(metadataOrUrl, decodeOptions, fetchImpl, 'no-cache'));
+      // Join an inline package before a same-turn creator abort can retire
+      // the worker that the new caller also needs.
+      const resolved = metadataOrUrl && typeof metadataOrUrl === 'object'
+        ? { metadata: metadataOrUrl, baseUrl: decodeOptions.baseUrl || '' }
+        : await admission.wait(resolveMetadata(metadataOrUrl, decodeOptions, fetchImpl, 'no-cache'));
       try {
         return await admission.wait(loadResolved(resolved.metadata, resolved.baseUrl, expectedContentHash, expectedRuntimeHash, decodeOptions, admission, metadataOrUrl));
       } catch (error) {
@@ -187,9 +193,8 @@ export function createRenderPackageLoader(options = {}) {
       : [loadOptions];
     const consumerIsActive = (consumer) => typeof consumer.isResidencyOwnerActive !== 'function'
       || consumer.isResidencyOwnerActive() === true;
-    const decodeConsumerActive = typeof loadOptions.getSharedDecodeConsumers === 'function'
-      ? () => sharedConsumers().some(consumerIsActive)
-      : loadOptions.isResidencyOwnerActive;
+    const decodeConsumerActive = () => !requestAdmission.signal.aborted
+      && sharedConsumers().some(consumerIsActive);
     // Warm-purpose decodes must carry the flag through this route too — a retracted prewarm or
     // runway residue otherwise reads identical to ambient package-cache residue and loses the
     // soft-eviction LRU race first, exactly the pop the flag exists to prevent.
@@ -215,16 +220,28 @@ export function createRenderPackageLoader(options = {}) {
         });
       }
     };
+    const joinDecode = (entry) => {
+      const signal = requestAdmission.signal;
+      const consumer = { signal, isLive: decodeConsumerActive, retain: retainConsumer,
+        progress: loadOptions.onFetchProgress };
+      consumer.cancel = () => {
+        const group = entry.liveConsumers;
+        if (!group || !group.delete(consumer) || entry.loaded) return;
+        for (const other of group) if (other.isLive()) return;
+        if (cache.get(contentHash) === entry) cache.delete(contentHash);
+        entry.admission?.abort(signal.reason);
+      };
+      entry.liveConsumers.add(consumer);
+      signal.addEventListener('abort', consumer.cancel, { once: true });
+    };
     const existing = resident || cache.get(contentHash);
     if (existing) {
       if (existing.signature !== signature) {
         throw new Error(`Render package content hash collision for ${contentHash}.`);
       }
-      // Joiner liveness rides the shared entry: the compile tail skips genuinely-dead work
-      // only when no consumer remains — a departed creator must not null-settle the entry
-      // under a live joiner (the null would also poison every later caller of this hash).
-      if (typeof decodeConsumerActive === 'function' && existing.liveConsumers) {
-        existing.liveConsumers.push(decodeConsumerActive);
+      if (existing.liveConsumers && !existing.loaded) {
+        joinDecode(existing);
+        promoteEntry(existing, activeDecodeClass());
       }
       const loaded = await existing.promise;
       requestAdmission.assertActive();
@@ -240,6 +257,7 @@ export function createRenderPackageLoader(options = {}) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
         return null;
       }
+      if (!decodeConsumerActive()) return null;
       retainConsumer(existing.key);
       // retainPackageOwner owns both cases: an entry still held bumps its lease count, an
       // evicted-owner entry reacquires residency — with the decodeWarm flag threaded so a warm
@@ -264,20 +282,17 @@ export function createRenderPackageLoader(options = {}) {
       request: null,
       evicted: false,
       admission: newAdmission(`render-package:${metadata.assetId || contentHash}`),
-      // The decode's parse start keys its queued entry under this token so a
-      // later joiner can re-grade it (the parse lanes live inside
-      // scheduleGltfParse; the metadata object is unique per decode).
-      parseToken: metadata,
+      parseToken: {},
+      decodeClass: activeDecodeClass(),
       refCount: 1,
-      liveConsumers: typeof decodeConsumerActive === 'function'
-        ? [decodeConsumerActive]
-        : [],
+      liveConsumers: new Set(),
     };
-    // The decoder may report progress after the cache-facing admission has settled on
-    // cancellation. Keep only the callback itself, and release it with the task scope below.
-    let reportDecodeProgress = typeof loadOptions.onFetchProgress === 'function'
-      ? loadOptions.onFetchProgress
-      : null;
+    joinDecode(entry);
+    const isLive = () => {
+      if (entry.evicted || cache.get(contentHash) !== entry || !entry.liveConsumers) return false;
+      for (const consumer of entry.liveConsumers) if (consumer.isLive()) return true;
+      return false;
+    };
     // Keep decode-time callbacks on a local admission reference. The promise exposed to the
     // package cache may settle on cancellation before an underlying GLB decode does; those late
     // callbacks still need a valid admission to no-op/throw the original cancellation reason.
@@ -309,9 +324,11 @@ export function createRenderPackageLoader(options = {}) {
         };
         const decoding = decodeGlb(renderUrl, metadata, () => {
           decodeAdmission?.touch();
-          const reportProgress = reportDecodeProgress;
-          if (reportProgress) reportProgress();
-        });
+          if (entry.liveConsumers) {
+            for (const consumer of entry.liveConsumers) consumer.progress?.();
+          }
+        }, null, { signal: decodeAdmission.signal, isLive, token: entry.parseToken,
+          get decodeClass() { return entry.decodeClass; } });
         return Promise.resolve(decoding).then((decoded) => {
           finishDecodeNote('ok', decoded);
           return decoded;
@@ -320,38 +337,26 @@ export function createRenderPackageLoader(options = {}) {
           throw error;
         });
       })
-      // Package decodes resolve in clusters exactly like source-GLB parses, and this path is the
-      // dominant decode route — an unpaced tail stacks K plan+bind continuations (traverse,
-      // per-vertex layout rebake, canonicalize) inside one microtask drain. Pace it through the
-      // same class lanes; the class travels by the caller's decode-class flag window, which a
-      // joiner's wrap holds through settle — so joined tasks classify at the joiner's class too.
-      .then((decoded) => scheduleGltfCompile(() => {
-        // Same owner-activity re-check the source-GLB tail runs at drain time: an owner that
-        // departed while the tail queued skips the compile — but the pending residency
-        // request and the decoded payload must be released by hand, mirroring the GLB lane's
-        // 'owner-departed-during-decode' cancel (a commit or a promise rejection would do the
-        // teardown; a plain null settle does neither).
-        const consumers = entry.liveConsumers;
-        if (consumers && consumers.length > 0 && !consumers.some((isLive) => isLive())) {
-          disposeDecodedResources(decoded);
-          if (entry.request) {
-            entry.request.cancel('owner-departed-during-compile');
-            entry.request = null;
-          }
-          // A null settle resolves, not rejects — evict by hand or every later caller of
-          // this hash inherits the miss forever (the GLB lane's settled-null eviction).
-          if (cache.get(contentHash) === entry) cache.delete(contentHash);
-          return null;
-        }
+      // A decode that bailed for liveness leaves the cache in this turn. Queued
+      // behind the paced compile lane it would hand a later live joiner null.
+      .then((decoded) => (decoded ? scheduleGltfCompile(() => {
+        if (!isLive()) return abandonDecode(decoded);
         return preparePackageTail(decoded);
-      }, activeDecodeClass(), entry.promise));
+      }, entry.decodeClass, entry.promise) : abandonDecode(null)));
+
+    function abandonDecode(decoded, resources) {
+      disposeDecodedResources(decoded, resources);
+      entry.request?.cancel('owner-departed-during-compile');
+      entry.request = null;
+      if (cache.get(contentHash) === entry) cache.delete(contentHash);
+      return null;
+    }
 
     // The cache-facing wait can reject on cancellation while decodeWork continues. Keep the
     // admission only until that underlying work (including its compile tail) actually settles,
     // then clear the shared closure binding so a retained package callback cannot pin it.
     const decodeCompletion = decodeWork.finally(() => {
       decodeAdmission = null;
-      reportDecodeProgress = null;
     });
 
   function preparePackageTail(decoded) {
@@ -395,6 +400,7 @@ export function createRenderPackageLoader(options = {}) {
           decodeAdmission.abort(new Error(`Render package decode for ${metadata.assetId} was superseded.`));
           throw new Error(`Render package decode for ${metadata.assetId} was superseded.`);
         }
+        if (!isLive()) return abandonDecode(decoded, plan.resources);
         const loaded = createLoadedPackage(metadata, decoded, renderUrl, {
           residency,
           entry,
@@ -420,7 +426,11 @@ export function createRenderPackageLoader(options = {}) {
           disposeDecodedResources(decoded, loaded.resources);
           throw error;
         }
-        retainConsumer(entry.key);
+        // Claim every live boundary before commit can trigger eviction. The
+        // creator holds one package lease whenever it will receive the package:
+        // only an aborted request never sees it (and so can never release it).
+        entry.refCount = requestAdmission.signal.aborted ? 0 : 1;
+        for (const consumer of entry.liveConsumers) consumer.retain(entry.key);
         const retained = entry.request.commit();
         entry.request = null;
         if (retained) {
@@ -452,6 +462,7 @@ export function createRenderPackageLoader(options = {}) {
           entry.detachManifest = createPackageDetachManifest(loaded, {
             redecode: (trace) => decodeGlb(renderUrl, metadata, null, trace),
             collectResources: collectImmutableResources,
+            keptPositions: decoded.keptPositions,
           });
         } catch (error) {
           dedupWarn('renderPackageLoader:cpu-detach-manifest', '[renderPackageLoader] cpu detach manifest failed', error);
@@ -468,11 +479,13 @@ export function createRenderPackageLoader(options = {}) {
       // Consumer predicates keep boundary/entity request state alive. Their only job
       // is protecting a pending decode/compile from a departed creator; a fulfilled
       // package uses its residency owners and must not retain every past request.
+      for (const consumer of entry.liveConsumers) {
+        consumer.signal.removeEventListener('abort', consumer.cancel);
+      }
       entry.liveConsumers = null;
       // Persistent package callbacks share this load's closure scope. Drop its
       // settled request bag too, so they cannot pin the creator's callbacks.
       loadOptions = null;
-      reportDecodeProgress = null;
       // A completed package keeps `entry` reachable through LoadedRenderPackage's lifecycle.
       // Its AbortSignal is only meaningful during decode; detach it now so later cache eviction
       // cannot attach a cancellation Error/stack closure to an otherwise completed generation.
@@ -495,7 +508,7 @@ export function createRenderPackageLoader(options = {}) {
   function retainPackageOwner(entry, decodeWarm = false, decodeServed = false) {
     if (disposed || entry.evicted) return false;
     if (entry.packageOwner) {
-      entry.refCount = (entry.refCount || 1) + 1;
+      entry.refCount += 1;
       // A live-boundary serve upgrades a speculation-warm package lease in place —
       // residency .retain merges decodeServed onto the existing owner record.
       if (decodeServed === true) {
@@ -591,29 +604,26 @@ export function createRenderPackageLoader(options = {}) {
     });
   }
 
-  /**
-   * Re-grade a queued package compile tail to `joinClass` for the package loaded from
-   * `metadataUrl`. The dominant decode route's tail enqueues under the class that was active
-   * when its decode resolved — a deadline/visible joiner landing after the enqueue would
-   * otherwise sit behind every queued ambient compile. Returns true when a queued entry was
-   * re-graded; a settled or unstarted tail resolves false and the caller's flag window
-   * covers anything still to enqueue.
-   */
+  function promoteEntry(entry, joinClass) {
+    if (entry.decodeClass === 'recovery' || !(DECODE_CLASS_RANK[joinClass] > DECODE_CLASS_RANK[entry.decodeClass])) {
+      return false;
+    }
+    entry.decodeClass = joinClass;
+    const worker = prepasser?.promote?.(entry.parseToken, joinClass);
+    const parse = regradeGltfParse(entry.parseToken, joinClass);
+    const compile = regradeGltfCompile(entry.parseToken, joinClass) || regradeGltfCompile(entry.promise, joinClass);
+    return worker || parse || compile;
+  }
+
   function regradeCompileFor(metadataUrl, joinClass) {
-    if (typeof metadataUrl !== 'string' || !metadataUrl) return false;
+    if (!metadataUrl) return false;
     for (const entry of cache.values()) {
-      if (entry.metadataUrl === metadataUrl) {
-        // Re-grade the parse start AND the compile tail — a joiner's decode
-        // still queued for its parse would otherwise sit behind every ambient
-        // warm ahead of it even after the tail promotes.
-        const parse = entry.parseToken ? regradeGltfParse(entry.parseToken, joinClass) : false;
-        const compile = entry.promise ? regradeGltfCompile(entry.promise, joinClass) : false;
-        return parse || compile;
+      if (entry.liveConsumers && (entry.metadataUrl === metadataUrl || entry.metadata === metadataUrl)) {
+        return promoteEntry(entry, joinClass);
       }
     }
     return false;
   }
-
   return Object.freeze({
     load,
     loadWithSourceFallback,
@@ -1274,9 +1284,6 @@ function computeRuntimePackageSignature(metadata) {
 }
 
 async function resolveMetadata(metadataOrUrl, options, fetchImpl, cacheMode = 'no-cache') {
-  if (metadataOrUrl && typeof metadataOrUrl === 'object') {
-    return { metadata: metadataOrUrl, baseUrl: options.baseUrl || '' };
-  }
   if (typeof metadataOrUrl !== 'string' || !metadataOrUrl) {
     throw new Error('Render package loader requires metadata or a render-package.json URL.');
   }
@@ -1472,6 +1479,11 @@ export async function fetchVerifiedRenderResources(fetchImpl, renderUrl, metadat
 }
 
 export function assertRenderResourceBindings(renderBytes, metadata) {
+  verifiedRenderJson(renderBytes, metadata);
+  return true;
+}
+
+function verifiedRenderJson(renderBytes, metadata) {
   const bytes = renderBytes instanceof Uint8Array ? renderBytes : new Uint8Array(renderBytes);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 20 || view.getUint32(0, true) !== 0x46546c67) {
@@ -1497,7 +1509,7 @@ export function assertRenderResourceBindings(renderBytes, metadata) {
   for (const uri of resourceUris) {
     if (!imageUris.has(uri)) throw new Error(`Render package ${metadata.assetId} declares an unreferenced external KTX2 image: ${uri}`);
   }
-  return true;
+  return json;
 }
 
 // Meshopt decode runs on the decoder's own blob-URL WASM worker pool rather than the present
@@ -1547,6 +1559,28 @@ export function startMeshoptWorkerPool(MeshoptDecoder, options = {}) {
   }
 }
 
+// GLTFParser clears its dependency cache immediately before beforeRoot.
+// Seed the same accessor slots used by mesh, material and node construction.
+// No typed-array constructor or byte copy runs here, even for interleaved data.
+function installCookedAccessors(parser, attributes, keptPositions) {
+  const interleaved = new Map();
+  for (const { index, array, itemSize, normalized, stride, offset, keptPosition } of attributes) {
+    let attribute;
+    if (stride) {
+      let data = interleaved.get(array);
+      if (!data) {
+        data = new THREE.InterleavedBuffer(array, stride);
+        interleaved.set(array, data);
+      }
+      attribute = new THREE.InterleavedBufferAttribute(data, itemSize, offset, normalized);
+      if (keptPosition) keptPositions.set(attribute, keptPosition);
+    } else {
+      attribute = new THREE.BufferAttribute(array, itemSize, normalized);
+    }
+    parser.cache.add(`accessor:${index}`, Promise.resolve(attribute));
+  }
+}
+
 /**
  * The one GLB decode implementation: GLTFLoader + the shared meshopt worker pool, paced through
  * the shared parse/compile lanes, with cross-package image-source dedupe after parse. Render
@@ -1571,11 +1605,16 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   const preslicedSourceBytes = options.preslicedSourceBytes || null;
   const verifiedResources = options.verifiedExternalKtx2Resources || null;
   const trace = typeof options.trace === 'function' ? options.trace : null;
-  if ((predecodedBufferViews && predecodedBufferViews.size) || (preslicedSourceBytes && preslicedSourceBytes.size)) {
+  const attributes = options.attributes;
+  const keptPositions = attributes?.length ? new WeakMap() : null;
+  if (attributes?.length || predecodedBufferViews?.size || preslicedSourceBytes?.size) {
     loader.register((parser) => {
       parser.predecodedBufferViews = predecodedBufferViews;
       parser.preslicedSourceBytes = preslicedSourceBytes;
-      return { name: 'SpaceFaceGlbPrepass' };
+      return {
+        name: 'SpaceFaceGlbPrepass',
+        beforeRoot() { if (attributes?.length) installCookedAccessors(parser, attributes, keptPositions); },
+      };
     });
   }
   if (verifiedResources && verifiedResources.size) {
@@ -1588,8 +1627,10 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   trace?.('parse:queued');
   const gltf = await scheduleGltfParse(() => {
     trace?.('parse:start');
-    return loader.parseAsync(buffer, options.baseUrl || '');
-  }, options.parseToken || null);
+    return loader.parseAsync(options.cookedJson || buffer, options.baseUrl || '');
+  }, options.parseToken || null, options.request?.isLive, options.request?.decodeClass);
+  if (!gltf) return null;
+  if (keptPositions) gltf.keptPositions = keptPositions;
   trace?.('parse:complete');
   // Cross-package image-source dedupe: embedded PNG/JPEG copies collapse onto one THREE.Source
   // per distinct byte payload; embedded KTX2 sources already dedupe inside the texture plugin.
@@ -1598,66 +1639,71 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   await scheduleGltfCompile(() => {
     trace?.('dedupe:start');
     return dedupeGltfTextureSources(gltf);
-  }, activeDecodeClass());
+  }, options.request?.decodeClass || activeDecodeClass(), options.parseToken);
   trace?.('dedupe:complete');
   return gltf;
 }
 
-function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache }) {
-  return async (url, metadata, onProgress = null, trace = null) => {
+function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache, prepasser }) {
+  return async (url, metadata, onProgress = null, trace = null, request = {}) => {
     if (typeof fetchImpl !== 'function') throw new Error('Render package loader requires fetch to load render.glb.');
+    const live = () => !request.isLive || request.isLive();
+    if (!live()) return null;
     trace?.('fetch-verify-glb:start');
     let bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress);
     trace?.('fetch-verify-glb:complete');
-    assertRenderResourceBindings(bytes, metadata);
-
-    // Structural pre-pass (glbPrepass.js): the verified GLB goes to a worker by transfer, which
-    // batch-decodes every meshopt bufferView and slices embedded image bytes, then transfers it all
-    // back in one reply — replacing ~200 per-bufferView worker round trips plus one main-thread
-    // memcpy per texture. The stock parse below then serves identical bytes from parser maps; when
-    // the worker declines or is unavailable, `buffer` is simply the GLB as fetched.
-    let buffer = bytes.buffer;
-    let predecodedBufferViews = null;
-    let preslicedSourceBytes = null;
-    if (bytes.byteOffset === 0 && bytes.byteLength === buffer.byteLength) {
-      trace?.('prepass:start');
-      const prepared = await sharedGlbPrepasser().prepass(buffer);
-      trace?.('prepass:complete');
-      if (prepared === null) {
-        // The worker died holding the buffer; re-read (packages are content-hash immutable).
-        bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress);
-        buffer = bytes.buffer;
-      } else {
-        buffer = prepared.glb;
-        predecodedBufferViews = prepared.bufferViews;
-        preslicedSourceBytes = prepared.sourceBytes;
-      }
-    }
-
-    trace?.('fetch-verify-images:start');
-    const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
-    trace?.('fetch-verify-images:complete');
-    return decodeGlbBuffer(buffer, {
-      baseUrl: resourceBaseUrl(url),
-      parseToken: metadata,
-      predecodedBufferViews,
-      preslicedSourceBytes,
-      verifiedExternalKtx2Resources: verifiedResources,
-      trace,
-      configureGltfLoader: typeof configureGltfLoader === 'function'
-        ? (loader) => {
-          let configurationResources;
-          return configureGltfLoader(loader, metadata, {
-            baseUrl: url,
-            // Configuration hooks get their own writable views only if requested.
-            get resources() {
-              configurationResources ??= new Map(Array.from(verifiedResources, ([uri, value]) => [uri, value.slice()]));
-              return configurationResources;
-            },
-          });
+    if (!live()) return null;
+    const json = verifiedRenderJson(bytes, metadata);
+    let prepared;
+    try {
+      // Only freshly fetched, exclusively owned bytes may leave this thread.
+      // Restore requests re-read the immutable package under their own lease.
+      if (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength) {
+        trace?.('prepass:start');
+        prepared = await prepasser.prepass(bytes.buffer, { json, holdBytes: true, keepPositions: !!request.token, ...request });
+        trace?.('prepass:complete');
+        if (!live()) return null;
+        if (!prepared) {
+          bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress);
+          assertRenderResourceBindings(bytes, metadata);
         }
-        : null,
-    });
+      }
+      trace?.('fetch-verify-images:start');
+      const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
+      trace?.('fetch-verify-images:complete');
+      if (!live()) return null;
+      // Fully externalized packages need no binary parser at all. Mixed or
+      // embedded inputs keep the original body for unhandled dependencies.
+      const attributes = prepared?.attributes;
+      const complete = attributes?.length && attributes.length === json.accessors?.length
+        && !json.images?.some(image => image.bufferView !== undefined);
+      return await decodeGlbBuffer(prepared?.glb || bytes, {
+        baseUrl: resourceBaseUrl(url),
+        request,
+        parseToken: request.token || metadata,
+        cookedJson: complete ? json : null,
+        attributes,
+        predecodedBufferViews: prepared?.bufferViews,
+        preslicedSourceBytes: prepared?.sourceBytes,
+        verifiedExternalKtx2Resources: verifiedResources,
+        trace,
+        configureGltfLoader: typeof configureGltfLoader === 'function'
+          ? (loader) => {
+            let configurationResources;
+            return configureGltfLoader(loader, metadata, {
+              baseUrl: url,
+              // Configuration hooks get their own writable views only if requested.
+              get resources() {
+                configurationResources ??= new Map(Array.from(verifiedResources, ([uri, value]) => [uri, value.slice()]));
+                return configurationResources;
+              },
+            });
+          }
+          : null,
+      });
+    } finally {
+      prepared?.releaseBytes?.();
+    }
   };
 }
 

@@ -443,9 +443,30 @@ export function createResourceGovernor(options = {}) {
   const maxGpuBytes = Number(options.maxGpuBytes) > 0
     ? Number(options.maxGpuBytes)
     : GOVERNOR_RESIDENCY_BYTE_CEILING;
+  // Concurrent decoder working sets are transient. Keep most of the CPU ceiling
+  // available for resident packages. A single larger package can run alone.
+  const maxDecodeBytes = Math.min(maxCpuBytes, options.maxDecodeBytes > 0
+    ? options.maxDecodeBytes : Math.floor(GOVERNOR_CPU_RESIDENCY_BYTE_CEILING / 4));
+  let reservedDecodeBytes = 0;
   let lastPlan = null;
 
   return {
+    get reservedDecodeBytes() { return reservedDecodeBytes; },
+    canReserveDecode(bytes) {
+      return bytes === 0 || reservedDecodeBytes === 0 || reservedDecodeBytes + bytes <= maxDecodeBytes;
+    },
+    reserveDecode(bytes) {
+      if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > maxCpuBytes || !this.canReserveDecode(bytes)) {
+        throw new RangeError('Invalid or unavailable decode byte reservation.');
+      }
+      reservedDecodeBytes += bytes;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        reservedDecodeBytes -= bytes;
+      };
+    },
     plan(entries, kind = 'gpu', options = {}) {
       const maxBytes = kind === 'cpu' ? maxCpuBytes : maxGpuBytes;
       lastPlan = selectEvictions(entries, { ...options, maxBytes, kind });
