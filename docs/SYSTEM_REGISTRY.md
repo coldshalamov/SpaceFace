@@ -70,13 +70,13 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `impulseCharges` | `systems/impulseCharges.js` | 28 | 9 | `audio:cue`×6, `charge:detonated`×5, `chain:slam`×2 |
 | `hullBurst` | `systems/hullBurst.js` | 17 | 0 | `audio:cue`×5, `presentation:vfxCue`×5, `hullBurst:hit`×3 |
 | `mines` | `systems/mines.js` | 18 | 9 | `voice:say`×4, `mines:armed`×3, `mines:released`×2 |
-| `massSeed` | `systems/massSeed.js` | 27 | 7 | `massSeed:collapsed`×4, `massSeed:collapsing`×4, `presentation:vfxCue`×4 |
+| `massSeed` | `systems/massSeed.js` | 26 | 7 | `massSeed:collapsed`×4, `massSeed:collapsing`×4, `presentation:vfxCue`×4 |
 | `uniqueLootAbilities` | `systems/uniqueLootAbilities.js` | 3 | 5 | `uniqueLoot:choirBellPulse`×1, `uniqueLoot:nestbreakerSplit`×1, `uniqueLoot:paleCoilBlink`×1 |
 | `dockingCorridor` | `systems/dockingCorridor.js` | 0 | 4 | — |
 | `environmentalMachinery` | `systems/environmentalMachinery.js` | 15 | 10 | `environmentalMachinery:ensureAnvil`×2, `weather:ionBlackout`×2, `audio:cue`×1 |
 | `survivalArena` | `systems/survivalArena.js` | 3 | 14 | `encounter:resolved`×1, `encounter:telegraph`×1, `mines:placeRequest`×1 |
 | `swarmFortify` | `systems/swarmFortify.js` | 0 | 9 | — |
-| `fields` | `systems/fields.js` | 39 | 22 | `fields:deployed`×6, `fields:ended`×6, `audio:cue`×4 |
+| `fields` | `systems/fields.js` | 38 | 21 | `fields:deployed`×6, `fields:ended`×6, `fields:coneToggled`×4 |
 | `stormChase` | `features/stormChase/runtime.js` | 0 | 6 | — |
 | `gyreSnare` | `systems/gyreSnare.js` | 27 | 0 | `audio:cue`×25, `matter:refused`×2 |
 | `shieldPylons` | `systems/shieldPylons.js` | 17 | 6 | `audio:cue`×3, `economy:grantCredits`×2, `shieldPylon:placed`×2 |

@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "25f36fcce307ebfef81d860c8280ff5e7593245aae560987326141d5270f7b3c",
+  "inventoryDigest": "e8d4b007a6c5d079e316ef81d1941823956262066f86ac21ba3dbe2805dc9edb",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -15946,7 +15946,6 @@
     "loc.src.ui.orrery.marketlayouts.template.text.fb49013a5081": "\"; inherits:false; initial-value:0px; } @property --sx-mkt-fam-fr { syntax:\"",
     "loc.src.ui.orrery.mobilescreenlayouts.attr.aria.label.0ce1034bc0ad": "First flight",
     "loc.src.ui.orrery.mobilescreenlayouts.attr.aria.label.e1600a371bdd": "Loadout",
-    "loc.src.ui.orrery.mobilescreenlayouts.template.text.819081109c29": "dd { white-space:nowrap; overflow-wrap:normal; } } } /* Phone on its side (compact chart,",
     "loc.src.ui.orrery.mobilescreenlayouts.template.text.853ef9f3c51b": "\"; inherits:false; initial-value:40px; } @property --sxb-signs-fade-l { syntax:\"",
     "loc.src.ui.orrery.pipspannercrew.dom.textcontent.5259294ecca7": "Not installed. Check your current build and try again.",
     "loc.src.ui.orrery.pipspannercrew.dom.textcontent.8de260f1739d": "{offer_name_offer_defId} · schematic",
@@ -18648,7 +18647,7 @@
     "loc.src.ui.wingmanradial.template.text.a782c5ff6e28": "All wings",
     "loc.src.ui.wingmanradial.template.text.df3906038cc8": "{dpIcon_opt_icon_24}",
     "loc.src.ui.worldnewsbeats.field.text.a908b1a7cabf": "{sides} are at war.",
-    "loc.src.ui.worldobjectinteraction.field.text.122ea001e42f": "{beamVerbWord_entity} · {denialText_DENIAL_OUT_OF_RANGE}",
+    "loc.src.ui.worldobjectinteraction.field.text.5c95f445d883": "{beamVerbWord_entity} range · {formatDistance_range}",
     "loc.src.ui.worldsitemaplayer.field.detail.5a89d8a97c20": "{formatWorkAmount_work_applied} of {formatWorkAmount_work_threshold} — {formatWorkAmount_work_remaining} to go",
     "loc.src.ui.wreckchoiceprompt.field.label.02449a22cb9d": "LEAVE IT",
     "loc.src.ui.wreckchoiceprompt.field.label.725185da6a02": "TAKE THE CONTRACT",
