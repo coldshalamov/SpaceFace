@@ -4,8 +4,6 @@ import { readFile } from 'node:fs/promises';
 import { charonCameraEnabled, charonCameraPageOperation, captureCharonCameraDiagnostic, runOptionalCharonCameraDiagnostic } from '../scripts/lib/charonCameraDiagnostics.mjs';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
-// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
-globalThis.getLoadSession = getLoadSession;
 
 const snapshot=(ready=true,missing=false)=>({subjects:[{missing,assetState:ready?'authored':'authored-prepared'}],ready,presentCount:1});
 function fakePage({ready=true,missing=false}={}) {

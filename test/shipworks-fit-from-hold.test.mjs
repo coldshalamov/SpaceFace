@@ -153,9 +153,11 @@ test('a refused unfit (hold filled between render and intent) keeps the fit and 
   assert.equal(refusal.payload.defId, 'mod_cargo_pod_m');
   assert.equal(outcomes.some((o) => o.name === 'module:unequipped'), false,
     'no success outcome rides along with a refusal');
+  // The refusal explains the slot limit in numbers (red-tests 12-14): how many cargo slots the
+  // hold needs, how many the hull keeps without the module, and what to do about it.
   const toast = outcomes.find((o) => o.name === 'toast');
-  assert.ok(toast && /Cargo would overflow/.test(toast.payload.text),
-    'the refusal reason is named to the player');
+  assert.ok(toast && /^Cargo needs 14 slots\. Removing this module leaves \d+\. Sell or transfer cargo first\.$/.test(toast.payload.text),
+    `the refusal reason is named to the player with the slot counts (got: ${toast?.payload?.text})`);
 });
 
 test('an accepted unfit emits exactly one success outcome and never a refusal', () => {

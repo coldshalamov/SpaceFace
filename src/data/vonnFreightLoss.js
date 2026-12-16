@@ -4,6 +4,8 @@
 // owned freight loss + aftermath identity and exposes a map-only handoff when that wreck still
 // exists. Entity ids never cross the save boundary.
 
+import { pluralWord } from '../core/numberFormat.js';
+
 export const VONN_FREIGHT_CASE_VERSION = 1;
 export const VONN_FREIGHT_CONTACT_ID = 'contact_lira_vonn';
 export const VONN_FREIGHT_STATION_ID = 'station_drift';
@@ -180,20 +182,15 @@ export function vonnFreightLossMapOffer(state) {
   };
 }
 
-/** Singular for one, plural otherwise: the disposition never says "1 units". */
-function unitWord(qty) {
-  return qty === 1 ? 'unit' : 'units';
-}
-
 export function vonnFreightLossDisposition(caseFile) {
   const normalized = normalizeVonnFreightLoss(caseFile);
   const receipt = normalized && normalized.custody;
   if (!receipt) return 'The custody receipt has not settled yet.';
   const parts = [];
-  if (receipt.playerCollectedQty) parts.push(`${receipt.playerCollectedQty} ${unitWord(receipt.playerCollectedQty)} in your hold`);
-  if (receipt.raiderSecuredQty) parts.push(`${receipt.raiderSecuredQty} ${unitWord(receipt.raiderSecuredQty)} taken by raiders`);
-  if (receipt.stationRecoveredQty) parts.push(`${receipt.stationRecoveredQty} ${unitWord(receipt.stationRecoveredQty)} recovered by the station`);
-  if (receipt.deliveredQty) parts.push(`${receipt.deliveredQty} ${unitWord(receipt.deliveredQty)} delivered`);
-  if (receipt.lostQty) parts.push(`${receipt.lostQty} ${unitWord(receipt.lostQty)} lost in the drift`);
+  if (receipt.playerCollectedQty) parts.push(`${receipt.playerCollectedQty} ${pluralWord(receipt.playerCollectedQty, 'unit')} in your hold`);
+  if (receipt.raiderSecuredQty) parts.push(`${receipt.raiderSecuredQty} ${pluralWord(receipt.raiderSecuredQty, 'unit')} taken by raiders`);
+  if (receipt.stationRecoveredQty) parts.push(`${receipt.stationRecoveredQty} ${pluralWord(receipt.stationRecoveredQty, 'unit')} recovered by the station`);
+  if (receipt.deliveredQty) parts.push(`${receipt.deliveredQty} ${pluralWord(receipt.deliveredQty, 'unit')} delivered`);
+  if (receipt.lostQty) parts.push(`${receipt.lostQty} ${pluralWord(receipt.lostQty, 'unit')} lost in the drift`);
   return parts.length ? `Custody closed: ${parts.join(', ')}.` : 'Custody closed with no surviving cargo claim.';
 }

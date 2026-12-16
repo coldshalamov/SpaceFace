@@ -14,6 +14,7 @@
 // READ-ONLY on state; emits intents only. No 'three' import. Export: pilotTreeScreen (id 'pilotTree').
 
 import { menuBackLabel } from '../orrery/menuPrint.js';
+import { pluralWord } from '../numberFormat.js';
 import { SWARM_RULESET } from '../../data/swarmRuleset.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { createConstellation } from '../orrery/constellation.js';
@@ -476,7 +477,7 @@ export const pilotTreeScreen = {
     els.respec.hidden = !quote?.refunded;
     if (quote?.refunded) {
       setText(els.respec, `Respec · ${quote.fee.toLocaleString()} cr`);
-      els.respec.title = `Return ${quote.refunded} ${quote.refunded === 1 ? 'point' : 'points'}. Fitted gear stays yours.`;
+      els.respec.title = `Return ${quote.refunded} ${pluralWord(quote.refunded, 'point')}. Fitted gear stays yours.`;
     }
   },
 

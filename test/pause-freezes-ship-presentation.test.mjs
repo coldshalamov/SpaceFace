@@ -8,6 +8,7 @@ import * as THREE from 'three';
 
 import { finalizeShip } from '../src/render/ships/shipKit.js';
 import { factoryPresentationNow, setFactoryPresentationNow } from '../src/render/visualFactory.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 const RENDERER = new URL('../src/render/renderer.js', import.meta.url);
 const FACTORY = new URL('../src/render/visualFactory.js', import.meta.url);
@@ -54,8 +55,11 @@ test('syncEntityViews feeds simNow to the world-anchored closures', () => {
 
 test('the per-entity motion block and flash decay ride the scaled presentation delta', () => {
   const src = readFileSync(RENDERER, 'utf8');
-  assert.match(src, /const presentElapsedS = presentationFrame && Number\.isFinite\(presentationFrame\.presentElapsedS\)/);
-  assert.match(src, /_presentationFrameDt = Math\.max\(0, presentElapsedS \* presentationTs\)/);
+  // ONE WORLD CLOCK (perf-prepare-spine, 12-12): the flash-decay delta is the WorldFrame's
+  // game delta, not a separately scaled wall delta. gameDt already carries the time-effects
+  // rate and is exactly 0 while the world is held, so a pause freezes the flash decay.
+  assert.match(src, /const clock = presentationFrame\?\.worldFrame \?\? getWorldFrame\(\);/);
+  assert.match(src, /this\._presentationFrameDt = clock\.gameDt;/);
   assert.match(src, /if \(entity && !farSpeck && presFrameDt > 0\)/);
   // The motion block and ship tilt take the WorldFrame's delta: what the hulls advanced by.
   assert.match(src, /const presFrameDt = !headless \? worldFrame\.dt/);
@@ -63,6 +67,18 @@ test('the per-entity motion block and flash decay ride the scaled presentation d
   // No wall-clock dt feeds the micro-motion block: the old fallback would force a
   // motion step during the restore latch that is supposed to publish a held picture.
   assert.doesNotMatch(src, /const frameDt = this\._lastFrameDt \|\| 0\.016667/);
+});
+
+test('the WorldFrame game delta the renderer reads is zero while the world is held', () => {
+  resetWorldFrame();
+  const tick = (n, simTime) => ({ tick: n, simTime, rate: 1, epoch: 1, publish: n });
+  const history = (newest) => ({ count: 2, ticks: [tick(newest, newest / 60), tick(newest - 1, (newest - 1) / 60)] });
+  beginWorldFrame({ frame: 1, wallNowMs: 0, wallDt: 1 / 60, history: history(10) });
+  const running = beginWorldFrame({ frame: 2, wallNowMs: 16, wallDt: 1 / 60, history: history(11) });
+  assert.ok(running.gameDt > 0, 'a running world advances the presentation delta');
+  const held = beginWorldFrame({ frame: 3, wallNowMs: 33, wallDt: 1 / 60, history: history(11), worldState: 'held' });
+  assert.equal(held.gameDt, 0, 'a held world hands the flash decay and motion block a zero delta');
+  resetWorldFrame();
 });
 
 test('the factory self-animation lane follows the pushed presentation clock', () => {

@@ -1,4 +1,5 @@
 import { el } from './kit/index.js';
+import { pluralWord } from './numberFormat.js';
 import { normalizeLedger } from '../gallery/orbital/score.js';
 import { normalizeLeagueMemory } from '../sports/kineticLeague/memory.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
@@ -67,7 +68,7 @@ export function venueResultText(view) {
     const total = typeof r.score === 'number' ? r.score : r.score?.total;
     const outcome = r.won ? (league ? 'Event complete' : 'Challenge complete') : 'Try again';
     const scoreText = Number.isFinite(total)
-      ? (league ? `${total} ${total === 1 ? 'goal' : 'goals'}` : `${total} points`)
+      ? `${total} ${pluralWord(total, league ? 'goal' : 'point')}`
       : null;
     return [outcome, r.reason || null, scoreText].filter(Boolean).join(' · ');
   }
@@ -77,9 +78,10 @@ export function venueResultText(view) {
       const won = progress.won === true || progress.solved === true;
       const goals = typeof progress.score === 'number' ? progress.score
         : (typeof progress.points === 'number' ? progress.points : 0);
-      return `${won ? 'Event complete' : 'Try again'} · ${goals} ${goals === 1 ? 'goal' : 'goals'}`;
+      return `${won ? 'Event complete' : 'Try again'} · ${goals} ${pluralWord(goals, 'goal')}`;
     }
-    return `${progress.solved ? 'Event complete' : 'Try again'} · ${progress.points || progress.score || 0} points`;
+    const points = progress.points || progress.score || 0;
+    return `${progress.solved ? 'Event complete' : 'Try again'} · ${points} ${pluralWord(points, 'point')}`;
   }
   return `${Math.ceil(view?.remainingSeconds || 0)}s remaining${view?.target ? ` · ${view.shots || 0}/${view.target} deliveries` : ''}`;
 }

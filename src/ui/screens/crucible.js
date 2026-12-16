@@ -5364,8 +5364,8 @@ export function runOverTwistsLine(result) {
   if (names.length === 0) return null;
   const count = rows.length;
   const detail = lastWave > 31
-    ? `${count} ${count === 1 ? 'twist' : 'twists'} beaten, rounds 31–${lastWave}`
-    : `${count} ${count === 1 ? 'twist' : 'twists'} beaten past round 30`;
+    ? `${count} ${pluralWord(count, 'twist')} beaten, rounds 31–${lastWave}`
+    : `${count} ${pluralWord(count, 'twist')} beaten past round 30`;
   return { main: names.join(' · '), detail };
 }
 

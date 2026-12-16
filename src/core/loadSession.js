@@ -191,8 +191,9 @@ export function loadTimeoutThrows() { return throwOnLoadTimeout; }
 function pendingUnitsText(pending) {
   if (pending == null) return 'no named work';
   if (typeof pending === 'string') return pending;
-  if (typeof pending === 'number') return `${pending} unit${pending === 1 ? '' : 's'}`;
-  if (Array.isArray(pending)) return `${pending.length} units`;
+  // "1 of its work units" reads right at every count, so this boot-closure module needs no plural chooser.
+  if (typeof pending === 'number') return `${pending} of its work units`;
+  if (Array.isArray(pending)) return `${pending.length} of its work units`;
   try { return JSON.stringify(pending); } catch (_) { return 'unnamed work'; }
 }
 

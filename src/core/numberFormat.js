@@ -20,6 +20,7 @@
 // and a number readout must never be the thing that breaks a frame.
 
 import { currentGameLocale } from '../localization/sourceText.js';
+import { pluralWord } from './plural.js';
 
 export const FALLBACK_NUMBER_LOCALE = 'en-US';
 
@@ -82,18 +83,9 @@ const COUNT_WORDS_SMALL = Object.freeze([
   'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine',
 ]);
 
-/**
- * The ONE singular/plural chooser. `pluralWord(1, 'leg')` is "leg",
- * `pluralWord(3, 'leg')` is "legs"; pass both arms for irregular nouns
- * (`pluralWord(n, 'trophy', 'trophies')`) and for verb agreement
- * (`pluralWord(n, 'was taken', 'were taken')`). Never re-implement per screen —
- * `INFERENCE_CLASSES.md` guards this with test/player-counts.test.mjs.
- */
-export function pluralWord(count, singular, plural) {
-  const n = Number(count);
-  const whole = Number.isFinite(n) ? Math.abs(Math.round(n)) : 0;
-  return whole === 1 ? singular : (plural == null ? `${singular}s` : plural);
-}
+// The ONE singular/plural chooser lives in ./plural.js (no imports, so title-chunk modules can
+// use it without a cycle through sourceText.js); re-exported here beside counted().
+export { pluralWord };
 
 /**
  * "<n> <noun>" with the count in the player's locale: counted(3, 'entry')

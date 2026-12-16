@@ -15,6 +15,7 @@
 //   tether              masslineInstrumentReadout(tether) + the attached body's mass — for a
 //                       declared manifest, only the measurement the loaded rope earned
 import { ensureStyle } from '../kit/style.js';
+import { pluralWord } from '../numberFormat.js';
 import { weaponHeatSummary } from '../weaponHeat.js';
 import { telekinesisOwned } from '../../data/telekinesis.js';
 import { ALL_SLOTS, BOMB_SLOT_INDEX, FLIGHT_POWER_COPY, TK_SLOT_INDEX, readRailModel, RAIL_SLOTS, railSlotTip, telekinesisFill, telekinesisOrbitPlates, resolveSlotKeys, resolveSlotLabels, slotDescription } from '../powerRail.js';
@@ -233,7 +234,7 @@ function readTelekinesisEntry(state, device) {
   // recharge pip by the cluster. Nothing held publishes nothing.
   const orbitPlates = telekinesisOrbitPlates(state);
   if (orbitPlates.length) entry.orbitPlates = orbitPlates;
-  const orbitWhy = orbitPlates.length ? `${orbitPlates.length} plate${orbitPlates.length === 1 ? '' : 's'} orbiting` : '';
+  const orbitWhy = orbitPlates.length ? `${orbitPlates.length} ${pluralWord(orbitPlates.length, 'plate')} orbiting` : '';
   const why = [cooling ? `Recharging — ${entry.cooldownSec}s` : '', orbitWhy].filter(Boolean).join(' · ');
   const description = device === 'kbm' ? TK_SLOT.description : telekinesisPrompt(state, device);
   entry.tip = railSlotTip({ name: TK_SLOT.name, keys: key, description, why });

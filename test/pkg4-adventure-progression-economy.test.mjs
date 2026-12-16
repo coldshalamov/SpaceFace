@@ -69,8 +69,11 @@ test('every work helper reads identity without the node and its bent value with 
 test('consumers read the helpers: dent, fee, sale xp, mining, drill, drones, upkeep, storage', async () => {
   const fs = await import('node:fs');
   const econ = fs.readFileSync('src/systems/economy.js', 'utf8');
-  assert.match(econ, /appendDent\(entry, commodityId, state\.simTime \|\| 0, -realQty \* traderDentScale/, 'buy dent scaled');
-  assert.match(econ, /appendDent\(entry, commodityId, state\.simTime \|\| 0, realQty \* traderDentScale/, 'sell dent scaled');
+  // Trades dent the market through _appendMarketDent, which invalidates the station's save page
+  // before forwarding to appendDent; the trader scale still rides on the dented quantity.
+  assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, t, qty\) \{[\s\S]{0,200}?appendDent\(entry, commodityId, t, qty\)/, 'market dent forwards to appendDent');
+  assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, state\.simTime \|\| 0, -realQty \* traderDentScale\(state\)\)/, 'buy dent scaled');
+  assert.match(econ, /_appendMarketDent\(stationId, entry, commodityId, state\.simTime \|\| 0, realQty \* traderDentScale\(state\)\)/, 'sell dent scaled');
   assert.match(econ, /spread \/ 2\) \* feeScale/, 'house margin scaled');
   const xp = fs.readFileSync('src/world/adventureXp.js', 'utf8');
   assert.match(xp, /traderSaleXpMult\(state\)/, 'sale xp scaled');

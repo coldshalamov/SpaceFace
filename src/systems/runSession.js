@@ -9,6 +9,7 @@
 // Golden-safety: every handler is a strict no-op when state.run is absent or malformed.
 
 import { ADVENTURE_EPISODES } from '../data/adventureEpisodes.js';
+import { pluralWord } from '../core/numberFormat.js';
 import {
   RUN_OUTCOMES,
   canTransition,
@@ -1174,7 +1175,7 @@ export const runSession = {
     this._emit('pilot:respecced', receipt);
     this._emit('toast', {
       kind: 'good', ttl: 4,
-      text: `Returned ${refunded} ${refunded === 1 ? 'point' : 'points'} · Fitted gear stays yours`,
+      text: `Returned ${refunded} ${pluralWord(refunded, 'point')} · Fitted gear stays yours`,
     });
     return receipt;
   },

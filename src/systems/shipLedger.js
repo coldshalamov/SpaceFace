@@ -11,6 +11,7 @@
 // created lazily by the owner APIs at the bottom of this file and exists on no untouched run.
 
 import { hash32 } from '../core/rng.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { livingHullScars, livingHullRenown } from '../core/livingHull.js';
 import { activeHullIdentity, activeOwnedShip } from '../data/hullIdentity.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
@@ -456,7 +457,7 @@ function collectCandidates(state, options = {}) {
         verb: side === 'sell' ? 'Sold' : 'Bought',
         verbPast: side === 'sell' ? 'sold' : 'bought',
         qty,
-        units: qty === 1 ? 'unit' : 'units',
+        units: pluralWord(qty, 'unit'),
         commodity: commodityName(entry.commodityId),
         station: stationName(entry.stationId),
         credits: Math.round(Math.abs(finite(entry.total, 0))).toLocaleString('en-US'),

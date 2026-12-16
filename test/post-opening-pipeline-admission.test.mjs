@@ -17,8 +17,6 @@ import { cookLiveSceneGpu } from '../src/render/liveSceneCook.js';
 import { touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { waitForOpeningGpuResources } from '../src/render/pipelineReadiness.js';
 import { getLoadSession } from '../src/core/loadSession.js';
-// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
-globalThis.getLoadSession = getLoadSession;
 
 test('cookLiveSceneGpu compiles and uploads the live scene subjects', async () => {
   const calls = [];

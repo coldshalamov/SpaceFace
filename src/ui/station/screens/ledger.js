@@ -12,6 +12,7 @@
 // Field Hardware chrome (kit plates, keys, quiet type) is pinned from this module. Evidence,
 // paging and Back stay the same verbs.
 import { ensureStyle } from '../../kit/style.js';
+import { pluralWord } from '../../numberFormat.js';
 import { isTextEntryTarget } from '../../../input/textEntry.js';
 import { createShipLedgerPanel } from '../../shipLedgerPanel.js';
 import { createLedgerTape } from '../../orrery/ledgerTape.js';
@@ -80,7 +81,7 @@ export function readingOf(entry) {
       const credits = Number(String(t.credits || '').replace(/[^0-9.]/g, ''));
       const sold = t.verbPast === 'sold';
       const qty = Number(t.qty);
-      const unitWord = str(t.units) || (qty === 1 ? 'unit' : 'units');
+      const unitWord = str(t.units) || pluralWord(qty, 'unit');
       const perUnit = Number.isFinite(credits) && qty > 0 ? Math.round(credits / qty) : null;
       const effect = [perUnit != null ? `${perUnit.toLocaleString('en-US')} cr per unit` : '', str(t.station)].filter(Boolean).join(' · ');
       // one label says the direction (TRADE · SOLD); the unit is only the unit, on the numeral's baseline
@@ -435,7 +436,7 @@ export function createLedgerScreen(ctx) {
       if (line) {
         line.textContent = '';
         const item = document.createElement('span'); item.className = 'sx-ledger__item';
-        const units = String(t.units || (Number(t.qty) === 1 ? 'unit' : 'units'));
+        const units = String(t.units || pluralWord(t.qty, 'unit'));
         item.textContent = `${verb.charAt(0).toUpperCase()}${verb.slice(1)} ${t.qty != null ? `${t.qty} ${units} of ` : ''}${t.commodity || ''} \u00b7 ${t.station || ''}`;
         const fig = document.createElement('span'); fig.className = 'sx-ledger__fig';
         fig.textContent = `${sold ? '+' : '\u2212'}${credits.toLocaleString('en-US')} cr`;

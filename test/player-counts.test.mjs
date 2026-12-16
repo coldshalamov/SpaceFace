@@ -51,6 +51,7 @@ const ALLOWED_ARMS = new Set([
   'low|normal', // market demand label (level is a small int, but not a noun plural)
   'full|online', // hullIntegrity shield fraction (0..1 float — must stay === 1, never round)
   'enemy|ship', // sector cast team-ID kind label, not a noun count
+  'metal|rock', // foundryArenaPlan stockpile material by index % 3, not a count
 ]);
 
 test('counted()/pluralWord() are the one chooser and behave', () => {

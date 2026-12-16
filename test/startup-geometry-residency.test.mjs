@@ -18,8 +18,6 @@ import {
 } from '../src/render/residencyManager.js';
 import { stampInstanceResidency } from '../src/render/residencyManager.js';
 import { getLoadSession } from '../src/core/loadSession.js';
-// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
-globalThis.getLoadSession = getLoadSession;
 
 const RENDERER_SOURCE = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 

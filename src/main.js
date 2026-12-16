@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { getLoadSession, noteLoadTimerExpired, writeBootMark } from './core/loadSession.js';
 import { defaultSettings } from './core/defaultSettings.js';
-import { createGameState } from './core/gameState.js';
+import { adoptTitleState, createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
 import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
@@ -106,27 +106,6 @@ const SF_DEBUG = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)
 // rejections are logged to the console, kept in a bounded ring for the diagnostics report, and
 // surface as one rate-limited player toast over the bus captured right after createBus() below —
 // never through `window.SF`, which the retail bundle strips (SF_DEBUG_ONLY).
-
-/**
- * The title chunk built the state first. Keep its ui, render and settings objects (the screen stack,
- * the loading presenter and the title's applied profile hold them) and fill in everything the game
- * adds around them.
- */
-function adoptTitleState(title, fresh) {
-  const fillMissing = (into, from) => {
-    for (const key of Object.keys(from)) {
-      if (!(key in into)) { into[key] = from[key]; continue; }
-      const a = into[key];
-      const b = from[key];
-      if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && Object.getPrototypeOf(a) === Object.prototype) fillMissing(a, b);
-    }
-  };
-  for (const key of Object.keys(fresh)) {
-    if (key === 'ui' || key === 'render' || key === 'settings') fillMissing(title[key], fresh[key]);
-    else title[key] = fresh[key];
-  }
-  return title;
-}
 
 // The live game state, once boot() has made it. The recovery pane's "Copy details" and the
 // diagnostics report read it; null until then (a failure before the state exists still reports).

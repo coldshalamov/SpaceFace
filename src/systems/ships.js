@@ -21,6 +21,7 @@ import { BEAMS } from '../data/mining.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { STARTER_JOBS, starterJobStepsDone } from '../data/starterJobs.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { slotsNeededForHold } from './cargo.js';
 import { SECTORS, STATION_BY_ID as SHIPWORKS_STATION_BY_ID } from '../data/sectors.js';
 import { sableShipworksAvailable } from '../data/sableVenn.js';
@@ -3522,7 +3523,7 @@ export const ships = {
         if (!owned.fittedInstances) owned.fittedInstances = {};
         owned.fittedInstances[slotIndex] = inst;
       }
-      this.bus.emit('toast', { text: `Cargo needs ${overflow.needed} slots. Removing this module leaves ${overflow.capacity}. Sell or transfer cargo first.`, kind: 'error', ttl: 5 });
+      this.bus.emit('toast', { text: `Cargo needs ${overflow.needed} ${pluralWord(overflow.needed, 'slot')}. Removing this module leaves ${overflow.capacity}. Sell or transfer cargo first.`, kind: 'error', ttl: 5 });
       return refuse('cargo_overflow', defId, inst ? inst.instanceId : null);
     }
     p.moduleInventory.push(inst ? { ...inst } : { instanceId: this.nextInstanceId(), defId });

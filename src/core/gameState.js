@@ -64,6 +64,27 @@ function defaultAutomation() {
   };
 }
 
+/**
+ * The title chunk built the state first. Keep its ui, render and settings objects (the screen stack,
+ * the loading presenter and the title's applied profile hold them) and fill in everything the game
+ * adds around them.
+ */
+export function adoptTitleState(title, fresh) {
+  const fillMissing = (into, from) => {
+    for (const key of Object.keys(from)) {
+      if (!(key in into)) { into[key] = from[key]; continue; }
+      const a = into[key];
+      const b = from[key];
+      if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && Object.getPrototypeOf(a) === Object.prototype) fillMissing(a, b);
+    }
+  };
+  for (const key of Object.keys(fresh)) {
+    if (key === 'ui' || key === 'render' || key === 'settings') fillMissing(title[key], fresh[key]);
+    else title[key] = fresh[key];
+  }
+  return title;
+}
+
 export function createGameState(seed, transforms = createEntityTransforms()) {
   seed = (seed >>> 0) || 1;
   return {

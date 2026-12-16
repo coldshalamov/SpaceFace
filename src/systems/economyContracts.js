@@ -25,6 +25,7 @@
 // line per offer · draw:none.
 
 import { dedupError } from '../core/warnDedup.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 import { quoteMissionEconomics, affordableContractQuantity, economicRiskTier } from '../economy/economyMissionTerms.js';
@@ -869,7 +870,7 @@ export const economyContracts = {
     const station = STATION_INFO.get(fact.stationId);
     const minutes = Math.round(SHORTAGE_GATE_REPAIR.correctionDurationS / 60);
     const text = `${station.name}: ${cmdtyName(fact.commodityId)} back in stock (${fact.qty} received). `
-      + `Parts prices ease for the next ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+      + `Parts prices ease for the next ${minutes} ${pluralWord(minutes, 'minute')}.`;
     const receipt = { ...fact, shortageEventId: eventId,
       completionMethod: mission.params.contractWreckGone === 'drained' ? 'salvaged_workpiece' : 'replacement_delivery',
       correctionDurationS: SHORTAGE_GATE_REPAIR.correctionDurationS, text };

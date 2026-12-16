@@ -1,5 +1,6 @@
 // src/data/barks.js — per-faction radio VOICE corpus + deterministic selector.
 import { topUpBarkSituationCells } from './barkSituationFill.js';
+import { pluralWord } from '../core/plural.js';
 //
 // "The story is in the paperwork." Each of the fourteen code factions speaks in a DISTINCT
 // register so a scan/warn/attack line instantly reads as who is talking, without an
@@ -3650,9 +3651,9 @@ function runOverSpan(seconds) {
   if (seconds == null) return null;
   const s = Math.floor(Number(seconds));
   if (!Number.isFinite(s) || s < 1) return null;
-  if (s < 60) return `${runOverCountWords(s)} ${s === 1 ? 'second' : 'seconds'}`;
+  if (s < 60) return `${runOverCountWords(s)} ${pluralWord(s, 'second')}`;
   const m = Math.floor(s / 60);
-  if (m < 60) return `${runOverCountWords(m)} ${m === 1 ? 'minute' : 'minutes'}`;
+  if (m < 60) return `${runOverCountWords(m)} ${pluralWord(m, 'minute')}`;
   return 'An hour and change';
 }
 
@@ -3660,7 +3661,7 @@ function runOverSpan(seconds) {
 function runOverKillWords(kills) {
   const k = Math.max(0, Math.floor(Number(kills) || 0));
   if (k === 0) return 'No kills';
-  return `${runOverCountWords(k)} ${k === 1 ? 'kill' : 'kills'}`;
+  return `${runOverCountWords(k)} ${pluralWord(k, 'kill')}`;
 }
 
 // What got you, by the death the receipt recorded (the defeat receipt's physicalLabel or weapon).

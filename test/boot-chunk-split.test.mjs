@@ -7,6 +7,7 @@ import { posix } from 'node:path';
 import test from 'node:test';
 import { BOOT_DIET_TITLE_BANNED_PREFIXES } from '../scripts/lib/bootDietPrefixes.mjs';
 import { createBus } from '../src/core/eventBus.js';
+import { adoptTitleState } from '../src/core/gameState.js';
 import { createTitleDwellRunner } from '../src/core/titleDwellRunner.js';
 import {
   createEarlyPressCapture, createGameGraphWaves, GAME_GRAPH_LANE_ID, GAME_GRAPH_WAVES, WAVE_DEBIT_MS,
@@ -248,10 +249,8 @@ test('main.js adopts the title\'s objects and hands the frame pump over before t
 });
 
 test('adoptTitleState keeps the title\'s ui, render and settings objects and fills in the game around them', () => {
-  const main = read('src/main.js');
-  const start = main.indexOf('function adoptTitleState(');
-  const end = main.indexOf('// The live game state, once boot() has made it.');
-  const adopt = new Function(`${main.slice(start, end)}\nreturn adoptTitleState;`)();
+  // The real export main.js calls on the handoff (src/core/gameState.js owns state creation).
+  const adopt = adoptTitleState;
   const title = { mode: 'menu', settings: { video: { quality: 'low' } }, ui: { screenStack: ['mainMenu'] }, render: { veil: 1 }, menuContinueSavePresent: true };
   const ui = title.ui; const render = title.render; const settings = title.settings; const stack = title.ui.screenStack;
   const fresh = { mode: 'menu', settings: { video: { quality: 'high', fov: 70 }, audio: { master: 1 } }, ui: { screenStack: [], docked: false }, render: {}, entities: new Map(), tick: 0 };

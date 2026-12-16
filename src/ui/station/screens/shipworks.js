@@ -135,7 +135,7 @@ import {
   syncKeys,
 } from './fhChrome.js';
 import { bindStationMarkup, markStationControl, stationControlAttrs, stationControlLabel } from '../stationBindingMap.js';
-import { counted } from '../../numberFormat.js';
+import { counted, pluralWord } from '../../numberFormat.js';
 import { createFittedPilotCard, injectPilotCardsCss, pilotCardFace } from '../../pilotCards.js';
 import { adventureRigQuote, attackModifiersFromFit } from '../../../combat/adventureAttackReaders.js';
 import { effectivePilotRank, normalizeAdventureFitted, resolveAdventureRankRoute } from '../../../data/pilotAdventure.js';
@@ -851,7 +851,7 @@ export function bestSwarmRunBlock(best, openCounter, showChart) {
     more.className = 'k-row k-row--static';
     const word = document.createElement('span');
     word.className = 'k-row__name';
-    word.textContent = `and ${rest} more card${rest > 1 ? 's' : ''}`;
+    word.textContent = `and ${rest} more ${pluralWord(rest, 'card')}`;
     more.appendChild(word);
     list.appendChild(more);
   }

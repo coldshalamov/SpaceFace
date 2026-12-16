@@ -1,6 +1,7 @@
 // Read-only, request-time advice from the actual working cutter. Navigation, mining,
 // cargo and mission settlement keep their existing owners.
 import { activeOwnedShip, shipCarriesModule } from './starterJobs.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { ASTEROIDS } from './mining.js';
 import { beamRangeFor, isBeamTargetEligible } from '../systems/miningBeamTargetingRead.js';
 import { nearestMiningResourceFace } from '../missions/starterWorkday.js';
@@ -198,7 +199,7 @@ export function firstIronContactReply(state, worker, offer) {
     || !(offer.expiresAt > state.simTime) || !offer.actions?.some(a => a.id === 'route')) return null;
   if (identity.phase === 'homebound') {
     const station = ironBuyer(state), qty = identity.freeIronQuantity;
-    const reason = `${qty} ${qty === 1 ? 'unit' : 'units'} of unsealed iron aboard. Helios Market buys it — separate from your ticket pay.`;
+    const reason = `${qty} ${pluralWord(qty, 'unit')} of unsealed iron aboard. Helios Market buys it — separate from your ticket pay.`;
     return { lines: ['SEAM CUTTER · Cut is paid. That iron is yours.', reason],
       firstIronCourse: { ...identity, pos: { x: station.pos.x, z: station.pos.z }, sectorId: SECTOR,
         targetEntityId: station.id, label: 'Helios · sell held iron', reason, autopilot: false } };

@@ -3,6 +3,7 @@
 // Pure helpers for the scanner add-on. The system writes the returned payload to
 // entity.data.scanRevealed for UI consumers only; AI/combat never read this.
 import { SHIPS } from './ships.js';
+import { pluralWord } from '../core/numberFormat.js';
 import { WEAPONS } from './weapons.js';
 import { weakPointForEntity } from './weakPoints.js';
 import { hash32 } from '../core/rng.js';
@@ -122,7 +123,7 @@ export function wreckSalvageHintForEntity(entity) {
   const lots = wreckPoolLots(entity);
   if (!lots.length) return 'picked clean';
   const total = lots.reduce((s, lot) => s + lot.qty, 0);
-  return `${lots[0].id} (${total} ${total === 1 ? 'unit' : 'units'} aboard)`;
+  return `${lots[0].id} (${total} ${pluralWord(total, 'unit')} aboard)`;
 }
 
 export function buildWreckScanReveal(entity, state, options = {}) {

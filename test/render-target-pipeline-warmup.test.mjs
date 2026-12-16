@@ -22,8 +22,6 @@ import {
 import { getLoadSession } from '../src/core/loadSession.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
-// Source-slice tests evaluate renderer code with `new Function`; the slice reads this global.
-globalThis.getLoadSession = getLoadSession;
 
 const bloomRenderTargets = (bloom) => bloom.contextLossResources()
   .filter((resource) => resource?.isWebGLRenderTarget);
