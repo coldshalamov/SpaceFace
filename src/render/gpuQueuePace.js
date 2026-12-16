@@ -2,7 +2,8 @@
 // flush commands without waiting for the GPU. A flight draw must never pay
 // for the entire preceding command stream.
 
-import { bootShellPacingActive, pacedBootShellYield } from '../core/bootShellPacing.js';
+import { pacedBootShellYield } from '../core/bootShellPacing.js';
+import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 
 const DEFAULT_UNSTICK_MS = 48;
 
@@ -82,41 +83,6 @@ export function submitFlightUpload(renderer, issue, bytes = 0) {
   });
 }
 
-function paceYield(unstickMs, scheduleTask) {
-  if (bootShellPacingActive()) return pacedBootShellYield(() => Promise.resolve());
-  return waitForPresentedFrame(unstickMs, scheduleTask);
-}
-
-/**
- * One real task-queue slot: resume in a macrotask after the next rAF (falling back to a plain
- * task when there is no compositor cadence). Mirrors the shape of yieldToNextPresent in
- * residencyManager.js — reimplemented here to keep this module import-cycle free.
- */
-function waitForPresentedFrame(unstickMs = DEFAULT_UNSTICK_MS, scheduleTask = null) {
-  return new Promise((resolve) => {
-    const requestFrame = typeof globalThis.requestAnimationFrame === 'function'
-      ? globalThis.requestAnimationFrame.bind(globalThis)
-      : null;
-    // Resume outside the current frame's work.
-    const schedule = typeof scheduleTask === 'function'
-      ? scheduleTask
-      : (callback) => setTimeout(callback, 0);
-    if (!requestFrame) {
-      schedule(resolve);
-      return;
-    }
-    let fired = false;
-    const fire = () => {
-      if (fired) return;
-      fired = true;
-      schedule(resolve);
-    };
-    requestFrame(fire);
-    // An occluded or starved compositor may stall rAF; a parked admission must still advance.
-    setTimeout(fire, unstickMs);
-  });
-}
-
 /**
  * Returns an async pacing function for the GL context this renderer owns, or null when the
  * driver reports KHR_parallel_shader_compile — the batched-overlap route where pacing would
@@ -150,8 +116,13 @@ export function makeGpuQueuePacer(renderer, options = {}) {
   }
   if (parallel) return null;
   const unstickMs = Number.isFinite(options.unstickMs) ? options.unstickMs : DEFAULT_UNSTICK_MS;
+  // Covered work shares the film's slice. Outside it, give the driver
+  // a bounded task turn even when the compositor isn't producing frames.
+  const schedule = typeof options.scheduleTask === 'function'
+    ? options.scheduleTask : postTaskAtBackgroundPriorityBounded;
+  const yieldTask = () => new Promise(resolve => schedule(resolve, unstickMs));
   const paceQueue = async function paceGpuQueue() {
-    await paceYield(unstickMs, options.scheduleTask);
+    await pacedBootShellYield(yieldTask);
     let gl = null;
     try {
       gl = renderer.getContext();

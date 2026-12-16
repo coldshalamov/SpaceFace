@@ -7074,8 +7074,10 @@ export function resumeAuthoredUpgradeQueueAfterOpening(scene) {
 
 /** F9 / Continue: admit restored hulls, keep leftover entity:fx compiles held. */
 export function resumeAuthoredUpgradeQueueForLoadingHulls(scene) {
-  const state = scene && upgradeQueuesByScene.get(scene);
-  if (!state) return false;
+  if (!scene) return false;
+  // Record the hold even before the first enqueue: a queue born later must not
+  // start leftover FX under the loading film.
+  const state = upgradeQueueState(scene);
   state.openingHandoffHold = false;
   state.firstFlightHandoffHold = false;
   state.firstFlightDressingHoldOnly = false;
@@ -8939,7 +8941,20 @@ function openingPublicationPassCandidate(state, pipelineLimit, concurrencyLimit)
 }
 
 function scheduleNextUpgradeFrame(state) {
-  if (!state || state.retired || state.frameScheduled || state.openingHandoffHold === true) return;
+  if (!state || state.retired || state.openingHandoffHold === true) return;
+  const live = authoredRuntimeState(state.scene);
+  const load = live?.mode === 'loading' && live.render?.loadSession;
+  // A queued display callback may predate Play. Transfer its slot to the
+  // load, including wakes from enqueue, pipeline staging and completion.
+  if (load && (load.aborted || load.opening.requestMeshes)) {
+    if (state.frameScheduled) invalidateScheduledUpgradeFrame(state);
+    if (load.aborted) return;
+    if (state.jobs.length) {
+      load.opening.requestMeshes();
+      return;
+    }
+  }
+  if (state.frameScheduled) return;
   if (state.jobs.length === 0) {
     state.running = state.inFlight > 0 || state.diagnostics.activeJobs > 0;
     publishUpgradeDiagnostics(state);
@@ -8956,7 +8971,7 @@ function scheduleNextUpgradeFrame(state) {
   }
   if (state.firstFlightHandoffHold === true) primeNextAuthoredAssetPlan(state);
   const concurrencyLimit = authoredUpgradeConcurrencyLimit(state.scene);
-  const liveMode = authoredRuntimeState(state.scene)?.mode;
+  const liveMode = live?.mode;
   // Hard cap on total live jobs (including those in compiling-pipelines) so steadyPass /
   // onAuthoredPipelineStaged overlap can never pile 15-20 simultaneous GPU compiles onto an
   // integrated GPU and stall sector-entry cooks.
@@ -9020,7 +9035,7 @@ function updatePresentDtBaselineMs(lastPresentDtMs) {
   return upgradePresentDtBaselineMs;
 }
 
-function admitNextUpgradeJob(state, publicationPass = null) {
+function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.loadingHullsOnly) {
   if (state.retired) return null;
   state.frameScheduled = false;
   const stallBypassShipPass = state.stallBypassShipPass === true;
@@ -9121,7 +9136,7 @@ function admitNextUpgradeJob(state, publicationPass = null) {
     armStalledHogWake(state);
     return null;
   }
-  if (state.loadingHullsOnly === true) {
+  if (hullsOnly === true) {
     // The hulls-only hold defers leftover fx compiles, never a body the opening
     // frame shows: a shown owner is a hole in the picture, so it counts with the
     // hull cohort instead of being buried behind it (ZERO_TO_HERO 5.12).
@@ -9831,7 +9846,8 @@ export function inspectAuthoredBoundaryRegistrations(scene, boundary) {
 export function pumpAuthoredUpgradeQueue(scene, options = {}) {
   const state = scene && upgradeQueuesByScene.get(scene);
   if (!state) return { pumped: 0, pending: 0, inFlight: 0, held: false };
-  if (state.firstFlightHandoffHold === true && options.force !== true) {
+  if ((state.firstFlightHandoffHold === true && options.force !== true)
+      || (options.opening && state.openingHandoffHold)) {
     return { pumped: 0, pending: state.jobs.length, inFlight: state.inFlight, held: true };
   }
   if (state.openingHandoffHold === true) {
@@ -9848,12 +9864,15 @@ export function pumpAuthoredUpgradeQueue(scene, options = {}) {
     if (preferred.length) state.jobs = preferred.concat(deferred);
   }
   let pumped = 0;
+  if (options.opening && state.frameScheduled) invalidateScheduledUpgradeFrame(state);
   const limit = Math.max(1, authoredUpgradeConcurrencyLimit(state.scene));
+  const hullsOnly = state.loadingHullsOnly || options.hullsOnly;
   while (state.jobs.length > 0 && state.inFlight < limit && pumped < limit) {
+    if (options.opening && state.diagnostics.activeJobs >= Math.min(4, limit)) break;
     if (only && !only(state.jobs[0])) break;
     const pendingBefore = state.jobs.length;
     const inFlightBefore = state.inFlight;
-    admitNextUpgradeJob(state);
+    admitNextUpgradeJob(state, null, hullsOnly);
     if (state.jobs.length >= pendingBefore && state.inFlight <= inFlightBefore) break;
     pumped += 1;
   }

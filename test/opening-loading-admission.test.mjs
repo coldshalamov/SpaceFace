@@ -1,6 +1,7 @@
 import { stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { syncRepresentativeCombatActors } from '../src/render/representativeCombatActors.js';
-import { stageLoadSession } from '../src/core/loadSession.js';
+import { dropLoadSession, stageLoadSession } from '../src/core/loadSession.js';
+import { makeGpuQueuePacer } from '../src/render/gpuQueuePace.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -8,9 +9,13 @@ import * as THREE from 'three';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { prepareAuthoredVisualPipelines, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls,
   enqueueBoundaryUpgrade, resumeAuthoredUpgradeQueueAfterOpening, describeAuthoredUpgradeQueue,
-  prepareFirstQueuedAuthoredBoundaryForOpening } from '../src/render/partsLibrary.js';
+  bindAuthoredPartsRuntime } from '../src/render/partsLibrary.js';
 import { openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, releaseOpeningGraphPublication, enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem } from '../src/render/renderer.js';
+import {
+  applyFirstPlayablePaintRelease, releaseDeferredPipelineAdmissionsAfterVeil, freezeOpeningGraphPublication,
+  releaseOpeningGraphPublication, releaseOpeningMeshDefer, reattachResidentGpuMeshes, runWebGlContextRestoreRebuild,
+  enqueueMissingMeshBuildsSteps, preparePipelineSubjectResidency, render as renderSystem,
+} from '../src/render/renderer.js';
 import { openingPreparedLeafKey, openingAdmissionSubjects } from '../src/render/runtime/openingAdmissionPlanning.js';
 import { admitOpeningUnitsAcrossSlices, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
 import { collectFirstFlightLayerDrawables } from '../src/render/residencyManager.js';
@@ -18,7 +23,7 @@ import { revealSubjectForCompile, revealSubjectWithAncestors } from '../src/rend
 import { createGasSystem } from '../src/render/combat/gas/gasVolumeField.js';
 import { ExplosionRupture } from '../src/render/combat/explosionRupture.js';
 import {
-  createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
+  checkOpeningGpuResult, createOpeningLoadingAdmission, prepareMobileOpeningFirstPicture, waitForOpeningFirstPicture,
   waitForOpeningFirstPictureWithSingleOwnerRetry, OPENING_GPU_ABORT_REASONS, openingGpuAbortReason,
   holdOpeningPresentationUntilPaint, openingLoadingModeResetAction,
   openingFirstPictureIsReady, beginOpeningCookLedger, recordOpeningCookStep,
@@ -65,6 +70,11 @@ function loadingOwnerFixture() {
   const built = [];
   const scene = new THREE.Scene();
   const owner = { state, scene, _meshes: new Map(), _meshBuildQueuedIds: new Set(), _meshBuildQueue: [],
+    _startOpeningMeshDrain: renderSystem._startOpeningMeshDrain,
+    async _admitAdventureFlightStock() {},
+    *_publishOpeningFirstPictureSteps() { return true; },
+    *_openingFirstPictureUpgradePromisesSteps() { return []; },
+    _bakeEnv() {},
     _meshBuildQueueHead: 0, _sessionLiveSectorCookedId: 'sector_helios_prime',
     _frameMembrane: { toLocal(pos, out) { out.x = pos.x; out.z = pos.z; return out; } },
     *_drainMeshBuildQueueSteps(budget, { openingQueue }) {
@@ -78,6 +88,8 @@ function loadingOwnerFixture() {
     },
   };
   const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src/render/renderer.js', import.meta.url), 'utf8');
+  ensureLoadSession(owner, state);
+  bindAuthoredPartsRuntime(state.render.renderer, scene, () => state);
   const start = source.indexOf('state.render.beginOpeningLoadingAdmission = () => {');
   const nextOwner = source.indexOf('openingCohort = createOpeningAdmissionCohort();', start);
   const end = source.lastIndexOf('\n', nextOwner);
@@ -88,7 +100,7 @@ function loadingOwnerFixture() {
     'entityVisualCullRadius', 'isInitialAuthoredCompositionEntity', 'resumeAuthoredUpgradeQueueForLoadingHulls', 'scene',
     'syncRepresentativeCombatActors', 'resumeAuthoredUpgradeQueueAfterOpening', source.slice(start, end))
     .call(owner, state, { obj: { updateMatrixWorld() {} } }, THREE,
-      () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, () => {},
+      () => ({ frustum: { intersectsSphere: () => false } }), {}, () => true, releaseOpeningGraphPublication,
       createOpeningLoadingAdmission, stageOpeningMeshes, enqueueMissingMeshBuildsSteps, promise => promise,
       () => Promise.resolve(), () => 1, isInitialAuthoredCompositionEntity, resumeAuthoredUpgradeQueueForLoadingHulls, scene,
       syncRepresentativeCombatActors, resumeAuthoredUpgradeQueueAfterOpening);
@@ -105,10 +117,14 @@ function loadingOwnerFixture() {
     .call(owner, (_event, listener) => { loadingListener = listener; }, state,
       { clearReadyPackagedBodies() {} }, () => 'fixture', () => {},
       openingLoadingModeResetAction, queueMicrotask, () => {}, releaseOpeningGraphPublication);
-  return { state, owner, player, spindle, pelican, distant, built, loadingListener };
+  const backStart = source.indexOf("onBus('game:exitToMenu'");
+  const backEnd = source.indexOf("onBus('save:restoring'", backStart);
+  const back = new Function('onBus', 'state', 'dropLoadSession', 'return ' + source.slice(backStart, backEnd))
+    .call(owner, (_, callback) => callback, state, dropLoadSession);
+  return { state, owner, player, spindle, pelican, distant, built, loadingListener, back };
 }
 
-test('busy loading slices use one film handoff while idle polls service the driver on a bounded frame', async () => {
+test('busy loading slices share film pacing and idle driver polls yield a bounded task', async () => {
   const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
   const start = source.indexOf('const yieldLiveSectorGpuSlice =');
   const end = source.indexOf('const yieldLiveSectorGpu =', start);
@@ -116,18 +132,14 @@ test('busy loading slices use one film handoff while idle polls service the driv
   const code = source.slice(start, end);
   const evaluate = (code, owner, deps) =>
     new Function(...Object.keys(deps), code + '\nreturn yieldLiveSectorGpuSlice;').call(owner, ...Object.values(deps));
-  for (const [working, mode, losesContext, usesTimeout] of [
-    [false, 'loading', false, false],
-    [true, 'loading', false, false],
-    [true, 'flight', false, false],
-    [false, 'loading', false, true],
-    [true, 'loading', true, false],
+  for (const [working, mode, losesContext] of [
+    [false, 'loading', false],
+    [true, 'loading', false],
+    [true, 'flight', false],
+    [false, 'loading', true],
   ]) {
     const calls = [];
     const state = { mode };
-    let present;
-    let resume;
-    let timeout;
     const yieldLive = evaluate(code, {
       _drainHiddenFreezeQueue: () => calls.push('freeze'),
       _drainHiddenUnfreezeQueue: () => calls.push('unfreeze'),
@@ -135,58 +147,240 @@ test('busy loading slices use one film handoff while idle polls service the driv
     }, {
       state,
       renderer: { getContext: () => ({ flush: () => calls.push('flush'), isContextLost: () => losesContext }) },
-      globalThis: { requestAnimationFrame: (callback) => { present = callback; } },
-      setTimeout: (callback) => { timeout = callback; },
-      postTaskAtBackgroundPriorityBounded: (callback) => { calls.push('background'); resume = callback; },
-      yieldToBrowser: async () => { calls.push('browser-yield'); },
+      postTaskAtBackgroundPriorityBounded: callback => { calls.push('background'); queueMicrotask(callback); },
+      yieldToBrowser: async () => calls.push('film'),
+      yieldToNextPresent: async () => calls.push('present'),
     });
     const pending = yieldLive(working);
-    const paced = working && mode === 'loading';
-    if (paced) {
-      assert.equal(present, undefined, 'the film already owns the handoff');
-    } else {
-      if (usesTimeout) timeout();
-      present();
-      assert.deepEqual(calls, ['flush', 'background']);
-      resume();
-    }
     if (losesContext) await assert.rejects(pending, /webgl-context-lost-during-live-sector-cook/);
     else await pending;
-    const expected = ['flush', paced ? 'browser-yield' : 'background'];
+    const expected = ['flush', mode === 'flight' ? 'present' : working ? 'film' : 'background'];
     if (!losesContext) expected.push('freeze', 'unfreeze', 'foundry-env');
     assert.deepEqual(calls, expected);
   }
 });
 
-for (const kind of ['survival', 'adventure']) test(
-  kind === 'survival' ? 'Swarm can drain a queued arena prop when the exact picture rejoins without a world frame'
-    : 'Continue keeps ambient jobs out of the exact handoff when it rejoins the opening cohort', async t => {
-  const { state, owner } = loadingOwnerFixture();
-  const oldRaf = globalThis.requestAnimationFrame;
-  globalThis.requestAnimationFrame = () => 1;
-  t.after(() => {
-    if (oldRaf) globalThis.requestAnimationFrame = oldRaf;
-    else delete globalThis.requestAnimationFrame;
-  });
-  state.run = { kind, phase: 'wave' };
-  owner.serviceOpeningMeshes = renderSystem.serviceOpeningMeshes;
-  await state.render.beginOpeningLoadingAdmission();
+function backgroundOnly(t) {
+  const tasks = [];
+  const host = {
+    scheduler: { postTask(callback) { tasks.push(callback); } },
+    requestAnimationFrame() { throw new Error('the covered load requested a display callback'); },
+  };
+  for (const [key, value] of Object.entries(host)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => {
+      if (prior) Object.defineProperty(globalThis, key, prior);
+      else delete globalThis[key];
+    });
+  }
+  return {
+    tasks,
+    async drain() {
+      for (let i = 0; tasks.length; i++) {
+        assert.ok(i < 100, 'drain must sleep when it runs out of available slots or mesh work');
+        tasks.shift()();
+        await flush();
+      }
+    },
+  };
+}
+
+test('serial submissions share a bounded task turn without a compositor callback', async t => {
+  const { tasks, drain } = backgroundOnly(t);
+  const calls = [];
+  const gl = { flush: () => calls.push('flush') };
+  const renderer = { getContext: () => gl };
+  const a = makeGpuQueuePacer(renderer).submit(() => calls.push('a'));
+  const b = makeGpuQueuePacer(renderer).submit(() => calls.push('b'));
+  await flush();
+  assert.deepEqual(calls, ['a']);
+  assert.equal(tasks.length, 1);
+  await drain();
+  await Promise.all([a, b]);
+  assert.deepEqual(calls, ['a', 'flush', 'b', 'flush']);
+});
+
+function queueBoundary(owner, id, type, run) {
   const boundary = new THREE.Group();
   owner.scene.add(boundary);
-  let started = 0;
-  enqueueBoundaryUpgrade(owner.scene, {
-    boundary, entity: { id: 111, type: 'fx', alive: true, pos: { x: -5000, z: 0 }, mesh: boundary },
-    assetUrls: ['assets/arena.glb'], run: async () => { started++; },
+  return enqueueBoundaryUpgrade(owner.scene, {
+    boundary, entity: { id, type, alive: true, pos: { x: -5000, z: 0 }, mesh: boundary },
+    options: { admissionVisible: true }, assetUrls: ['assets/arena.glb'], run,
   });
-  state.render.liveSectorGpuAdmission = true;
-  resumeAuthoredUpgradeQueueAfterOpening(owner.scene);
+}
+
+test('Swarm wakes on new arena work and reuses freed slots without a loading frame', async t => {
+  const { tasks, drain } = backgroundOnly(t);
+  const { state, owner, built } = loadingOwnerFixture();
+  state.run = { kind: 'survival', phase: 'wave' };
   await state.render.beginOpeningLoadingAdmission();
-  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, 1);
-  getLoadSession(state).serviceFrame(state, owner, 1 / 60);
-  if (kind === 'adventure') await prepareFirstQueuedAuthoredBoundaryForOpening(owner.scene);
+  await drain();
+  assert.deepEqual(new Set(built), new Set([1, 373, 534]));
+  state.render.liveSectorGpuAdmission = true;
+  await renderSystem.prepareOpeningFirstPicture.call(owner);
+  assert.equal(getLoadSession(state).picture.prepared, true, 'the arena census is provisional');
+  const gate = deferred();
+  let started = 0;
+  const jobs = Array.from({ length: 8 }, (_, i) => queueBoundary(owner, 111 + i, 'fx', () => {
+    started++;
+    return gate.promise;
+  }));
+  assert.equal(tasks.length, 1, 'the load coalesces the burst');
+  await drain();
+  assert.ok(started > 0 && started < jobs.length, 'the pipeline cap still applies');
+  gate.resolve();
   await flush();
-  assert.equal(started, kind === 'survival' ? 1 : 0);
-  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, kind === 'survival' ? 0 : 1);
+  await drain();
+  assert.equal(started, jobs.length);
+  await Promise.all(jobs);
+  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, 0);
+  assert.equal(getLoadSession(state).veil.openingSubmitted, false);
+});
+
+test('Continue rekeys a resident, reconciles and admits hulls without presenting or pulling in ambient FX', async t => {
+  const { drain } = backgroundOnly(t);
+  const { state, owner, distant, built } = loadingOwnerFixture();
+  state.run = { kind: 'adventure' };
+  const load = replaceLoadSession(owner, state, { kind: 'restore', keepGpu: true });
+  const kept = new THREE.Group();
+  owner._meshes.set(997, kept);
+  state.sessionEntityIdRemap = new Map([['997', distant.id]]);
+  let reconciled = 0;
+  Object.assign(owner, {
+    _residentReattachStepped: true,
+    _reconcileMeshesSteps: renderSystem._reconcileMeshesSteps,
+    _bindPresentationMesh(entity, mesh) { entity.mesh = mesh; entity.view = { root: mesh }; },
+    _publishAssetResidencyDiagnostics() { reconciled++; },
+  });
+  const build = owner._drainMeshBuildQueueSteps;
+  owner._drainMeshBuildQueueSteps = function* (budget, options) {
+    if (options?.openingQueue) yield* build.call(this, budget, options);
+  };
+  await state.render.beginOpeningLoadingAdmission();
+  await drain();
+  assert.ok(built.includes(state.playerId));
+  reattachResidentGpuMeshes(owner);
+  releaseOpeningMeshDefer(owner, 'loading');
+  const started = [];
+  queueBoundary(owner, 101, 'fx', () => started.push('ambient'));
+  const ship = queueBoundary(owner, 102, 'ship', () => started.push('ship'));
+  freezeOpeningGraphPublication(owner);
+  await drain();
+  assert.equal(reconciled, 0);
+  assert.deepEqual(started, []);
+  // Exercise suspension between steps without relying on machine speed.
+  let clock = 100;
+  t.mock.method(performance, 'now', () => clock += 5);
+  releaseOpeningGraphPublication(owner);
+  await drain();
+  assert.equal(distant.mesh, kept);
+  assert.equal(owner._meshes.has(997), false);
+  assert.equal(reconciled, 1);
+  assert.deepEqual(started, ['ship']);
+  await ship;
+  assert.equal(describeAuthoredUpgradeQueue(owner.scene).pending, 1);
+  await renderSystem.prepareOpeningFirstPicture.call(owner);
+  assert.equal(load.picture.prepared, true);
+  assert.equal(load.holds.deferMeshStreaming, true);
+  assert.equal(load.veil.openingSubmitted, false);
+});
+
+test('a faulted residency pass during loading is asked again instead of stranding the load', async t => {
+  const { drain } = backgroundOnly(t);
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const warn = t.mock.method(console, 'warn', () => {});
+  const { state, owner } = loadingOwnerFixture();
+  state.run = { kind: 'adventure' };
+  let passes = 0;
+  Object.defineProperty(owner, '_sectorHandoffStreamHoldS', {
+    get() { if (passes++ === 0) throw new Error('transient residency fault'); return 0; },
+    set() {}, configurable: true,
+  });
+  let reconciled = 0;
+  Object.assign(owner, {
+    _reconcileMeshesSteps: renderSystem._reconcileMeshesSteps,
+    _bindPresentationMesh(entity, mesh) { entity.mesh = mesh; entity.view = { root: mesh }; },
+    _publishAssetResidencyDiagnostics() { reconciled++; },
+  });
+  await state.render.beginOpeningLoadingAdmission();
+  await drain();
+  releaseOpeningMeshDefer(owner, 'loading');
+  await drain();
+  assert.ok(passes >= 1, 'the residency pass ran and faulted');
+  assert.equal(reconciled, 0);
+  t.mock.timers.tick(1100);
+  await drain();
+  assert.ok(passes >= 2, 'the parked pass was asked again after its deadline');
+  assert.ok(warn.mock.callCount() >= 1);
+});
+
+test('context recovery wakes the current paused load without a display callback', async t => {
+  const { drain } = backgroundOnly(t);
+  const { state, owner } = loadingOwnerFixture();
+  state.run = { kind: 'adventure' };
+  owner.renderer = state.render.renderer;
+  owner._contextRecovery = { losses: 1, generation: 0 };
+  const rebuild = deferred();
+  await state.render.beginOpeningLoadingAdmission();
+  state.contextRestoreSeq += 1; // the native restore handler bumps this before it rebuilds
+  const restored = runWebGlContextRestoreRebuild(owner, owner._contextRecovery, () => rebuild.promise);
+  let started = 0;
+  queueBoundary(owner, 111, 'ship', () => started++);
+  await drain();
+  assert.equal(started, 0);
+  rebuild.resolve({});
+  assert.equal((await restored).ok, true);
+  await drain();
+  assert.equal(started, 1);
+});
+
+test('the sealed Swarm picture can still admit a body after the arena cook lets go', async t => {
+  const { drain } = backgroundOnly(t);
+  const { state, owner } = loadingOwnerFixture();
+  state.run = { kind: 'survival', phase: 'wave' };
+  await state.render.beginOpeningLoadingAdmission();
+  await drain();
+  state.render.liveSectorGpuAdmission = true;
+  await renderSystem.prepareOpeningFirstPicture.call(owner);
+  assert.equal(getLoadSession(state).picture.prepared, true);
+  state.render.liveSectorGpuAdmission = false; // the cook's own finally
+  let started = 0;
+  queueBoundary(owner, 111, 'ship', () => started++);
+  await drain();
+  assert.equal(started, 1);
+});
+
+test('once the exact cook releases the hulls-only hold, an off-camera payload it awaits still starts', async t => {
+  const { drain } = backgroundOnly(t);
+  const { state, owner } = loadingOwnerFixture();
+  state.run = { kind: 'adventure' };
+  await state.render.beginOpeningLoadingAdmission();
+  await drain();
+  let started = 0;
+  queueBoundary(owner, 373, 'payload', () => started++);
+  await drain();
+  assert.equal(started, 0, 'still held while only hulls may load');
+  resumeAuthoredUpgradeQueueAfterOpening(owner.scene);
+  await drain();
+  assert.equal(started, 1);
+});
+
+test('Back retires queued opening work before a background task can start it', async t => {
+  const { drain } = backgroundOnly(t);
+  const { state, owner, back } = loadingOwnerFixture();
+  state.run = { kind: 'survival', phase: 'wave' };
+  state.render.liveSectorGpuAdmission = true;
+  await state.render.beginOpeningLoadingAdmission();
+  const load = getLoadSession(state);
+  let started = false;
+  const job = queueBoundary(owner, 111, 'fx', () => { started = true; });
+  back();
+  await drain();
+  assert.equal(load.aborted, true);
+  assert.equal(started, false);
+  assert.equal((await job).status, 'cancelled-before-load');
+  assert.equal(getLoadSession(state).veil.openingSubmitted, false);
 });
 
 test('loading cohort schedules valid runway actors outside the camera before the authored gate', async () => {
@@ -951,21 +1145,28 @@ test('final live-sector handover replaces only stale composition samples with a 
   const start = source.indexOf('let finalOpening = opening;');
   const end = source.indexOf('\n      } finally {', start);
   const reserveStart = source.indexOf('let leanManifestProof = null;');
-  const reserveEnd = source.indexOf('\n      flushPipelinesBehindShell();', reserveStart);
+  const reserveEnd = source.indexOf('if (!recook && this._simHelpers)', reserveStart);
+  const paceStart = source.indexOf('const yieldLiveSectorGpuSlice =');
+  const paceEnd = source.indexOf('const yieldCookWork =', paceStart);
+  assert.ok(paceStart > 0 && paceEnd > paceStart);
   assert.ok(start > 0 && end > start);
   assert.ok(reserveStart > 0 && reserveEnd > reserveStart);
   for (const fresh of [{ settled: true, pending: 0 },
     { settled: false, pending: 1, reason: 'unstartable' },
     { settled: false, pending: 1, reason: 'timeout' }]) {
     const initial = { settled: false, pending: 3, reason: 'timeout' };
-    const state = { render: stageLoadSession({ 'census.cookLedger': [{ step: 'live.openingComposition', outcome: 'timeout' }] }) };
+    const state = { mode: 'loading', render: stageLoadSession({
+      'census.cookLedger': [{ step: 'live.openingComposition', outcome: 'timeout' }],
+    }) };
     const owner = { _meshes: new Map(), prepareOpeningFirstPicture: async () => true,
       _parkBoundedWarmRoots: () => ({ roots: 0, nodes: 0 }) }, rows = [];
     const env = { state, opening: initial, recook: false, sectorId: 'helios',
       resumed: null, upgrades: null, pending: null, cook: null, leftover: null,
       renderer: {}, scene: {}, cookSuperseded: {}, cookStale: () => false,
-      remainingMs: () => 400, prepareNow: () => 0, yieldAndFlushLiveSectorGpu: async () => {},
+      prepareNow: () => 0, checkOpeningGpuResult,
+      postTaskAtBackgroundPriorityBounded: queueMicrotask,
       waitForOpeningCompositionSettled: async (_state, options) => {
+        await options.yieldToMain();
         assert.equal(options.timeoutMs, openingLoadPolicy({ shouldAwaitGpuCook: true, mode: 'loading' }).compositionSettleMs);
         assert.equal(options.meshes, owner._meshes); return fresh;
       }, recordOpeningCookStep: (...row) => rows.push(row),
@@ -977,6 +1178,7 @@ test('final live-sector handover replaces only stale composition samples with a 
       PACED_FRAME_BUDGET_MS: 8, notePacedFrameSpend() {}, recordAuthoredAdmissionBlockingSlice() {},
     };
     const result = await new Function('env', `with (env) { return (async () => {
+      ${source.slice(paceStart, paceEnd)}
       ${source.slice(reserveStart, reserveEnd)}
       ${source.slice(start, end)}
     })(); }`).call(owner, env);

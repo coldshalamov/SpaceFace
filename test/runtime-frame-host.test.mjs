@@ -98,7 +98,6 @@ test('one browser callback carries title input, covered film, capped flight and 
   const load = getLoadSession(state);
   load.paint.tracked = true;
   const render = {
-    serviceOpeningMeshes() { phases.push('load'); },
     submitOpeningPicture() {
       state.render.renderer.info.render.frame++;
       load.paint.firstPlayableFrameAt = win.performance.now();
@@ -137,9 +136,9 @@ test('one browser callback carries title input, covered film, capped flight and 
   assert.ok(loadOwnsFrame(state));
   const before = parseFloat(bar.style.width);
   bus.emit('game:loadingProgress', { id: 'authored-library', progress: .25 });
-  check('controls', 'lane', 'shell', 'load');
+  check('controls', 'lane', 'shell');
   assert.equal(pad.isStopped(), true);
-  check('controls', 'lane', 'shell', 'load');
+  check('controls', 'lane', 'shell');
   assert.equal(overlay.dataset.bootVisualState, 'video', 'native playback reported two distinct frames under cover');
   assert.ok(parseFloat(bar.style.width) > before, 'the same bar advances while the world is covered');
   switchMode('flight');

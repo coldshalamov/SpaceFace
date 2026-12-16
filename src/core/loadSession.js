@@ -318,7 +318,7 @@ const PICTURE_NOT_CARRIED = Object.freeze(['ready', 'owner', 'phase']);
 
 function createOpening() {
   return {
-    loadingAdmission: null, loadingMeshesReady: null, pendingPostOpeningSector: null,
+    loadingAdmission: null, loadingMeshesReady: null, requestMeshes: null, pendingPostOpeningSector: null,
     preSubmitDrain: null, admissionWatch: null, currentActor: null,
   };
 }
@@ -431,12 +431,8 @@ export class LoadSession {
   // Called instead of a presentation. The opening cook already posed the
   // scene. Submit that picture once for the renderer's real paint receipt.
   // A refused draw or a missing restored pilot still owes the submission.
-  serviceFrame(state, render, dt) {
-    if (this.aborted || !render || render._contextLost) return;
-    if (state.mode === 'loading') {
-      render.serviceOpeningMeshes?.(dt, this);
-      return;
-    }
+  serviceFrame(state, render) {
+    if (this.aborted || state.render?.loadSession !== this || !render || render._contextLost) return;
     if (state.mode !== 'flight' || !this.veil.holdsSim) return;
     if (this.veil.openingSubmitted && Number.isFinite(this.paint.firstPlayableFrameAt)
         && state.render.contextRecovery?.awaitingWorldSubmit == null) return;
@@ -537,6 +533,7 @@ export class LoadSession {
     if (watch && typeof watch.stop === 'function') {
       try { watch.stop(); } catch (_) { /* best effort */ }
     }
+    this.opening.requestMeshes = null;
     this.veil.hardGates.clear();
     this.veil.opaque = false;
     this.veil.reveal = null;

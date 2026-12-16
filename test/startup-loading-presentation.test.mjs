@@ -764,7 +764,9 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
   }
 });
 
-test('Continue releases the restored pilot on the full reveal submit even if the next frame stalls', async (t) => {
+for (const restoring of [false, true]) test(restoring
+  ? 'Continue releases the restored pilot on the full reveal submit even if the next frame stalls'
+  : 'Swarm releases the cover only after a successful world submit and reveal', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let time = 0, token = 0;
   const raf = new Map();
@@ -785,18 +787,21 @@ test('Continue releases the restored pilot on the full reveal submit even if the
   const document = { defaultView: host, getElementById: () => overlay,
     querySelector: key => key === '[data-loading-label]' ? label : null };
   const state = { mode: 'menu', simTime: 0, tick: 0, accumulator: 0, timeScale: 0,
-    run: { kind: 'adventure' }, settings: { video: {} }, ui: {}, input: { actions: {} },
+    run: restoring ? { kind: 'adventure' } : { kind: 'survival', phase: 'wave', ruleset: 'swarm' }, settings: { video: {} }, ui: {}, input: { actions: {} },
     render: { renderer: { info: { render: { frame: 0 } }, getContext: () => ({ isContextLost: () => false }) },
       worldSubmittedFrames: 0, contextRecovery: { generation: 0, losses: 0 } } };
   const calls = [];
   let refuse = true, afterPaint, failures = 0;
   const pilot = { parent: {}, visible: true, userData: { presentationOccupantGeneration: 3 } };
   const render = {
-    state, bus, renderer: state.render.renderer, _contextRecovery: state.render.contextRecovery,
+    state, bus, scene: pilot.parent, renderer: state.render.renderer, _contextRecovery: state.render.contextRecovery,
     _meshes: new Map([[7, pilot]]), cam: { obj: {} }, _dynamicBuffers: { arm: () => null },
     _rendererLifecycle: { setTimeout(fn) { afterPaint = fn; } },
-    serviceOpeningMeshes() { calls.push('admission'); },
     submitOpeningPicture: renderer.submitOpeningPicture,
+    async _admitAdventureFlightStock() {},
+    *_publishOpeningFirstPictureSteps() { return true; },
+    *_openingFirstPictureUpgradePromisesSteps() { return []; },
+    _bakeEnv() {}, _bindPresentedRows() {}, _prepareWorldLighting() {},
     prepareFrame: renderer.prepareFrame,
     _preparePresentedFrame() { calls.push('prepare'); return true; },
     drawPreparedFrame: renderer.drawPreparedFrame,
@@ -823,36 +828,46 @@ test('Continue releases the restored pilot on the full reveal submit even if the
   });
   const presenter = createLoadingPresenter({ document, bus, state });
   try {
-    bus.emit('game:load', { slot: 'latest' });
+    if (restoring) bus.emit('game:load', { slot: 'latest' });
+    else bus.emit('game:new', { crucibleLaunch: true });
     pump();
-    assert.equal(label.textContent, 'Opening your save');
+    if (restoring) assert.equal(label.textContent, 'Opening your save');
     state.mode = 'loading';
     bus.emit('mode:changed', { previousMode: 'menu', mode: 'loading' });
-    const load = replaceLoadSession(render, state, { kind: 'restore' });
+    const load = replaceLoadSession(render, state, { kind: restoring ? 'restore' : 'launch' });
     load.picture.diagnosticsDeferred = true;
     state.world = { currentSectorId: 'helios', enterSerial: 2 };
     state.render.admissionRunGeneration = 5;
-    const restore = state.render.continueAdmission = {
+    const restore = state.render.continueAdmission = restoring && {
       admission: 5, submittedFrame: 0, uncoveredFrame: 0, fail: () => { failures++; },
       picture: { admission: 5, sectorId: 'helios', enterSerial: 2, playerId: 7, playerGeneration: 3 },
     };
-    pump();
+    await renderer.prepareOpeningFirstPicture.call(render);
+    assert.equal(load.picture.prepared, true);
+    assert.equal(state.render.worldSubmittedFrames, 0);
     assert.equal(runRenderUpdatePhase(phase), false);
     assert.equal(render.prepareFrame(1, 0), false);
-    assert.deepEqual(calls, ['admission']);
+    assert.deepEqual(calls, [], 'the covered host performs no mesh or draw work');
+    assert.equal(load.veil.openingSubmitted, false);
     state.mode = 'flight';
     bus.emit('mode:changed', { previousMode: 'loading', mode: 'flight' });
     pump();
     assert.equal(overlay.style.display, 'flex');
+    assert.equal(load.veil.openingSubmitted, false, 'the refused picture still owes a submit');
+    if (restoring) assert.equal(restore.submittedFrame, 0);
     refuse = false;
     pump();
+    assert.equal(load.veil.openingSubmitted, true);
+    if (restoring) assert.equal(restore.submittedFrame, 1, 'the first matching draw owns the receipt');
     const interrupted = afterPaint;
     pump();
     assert.equal(state.render.worldSubmittedFrames, 1, 'the pending paint gets no duplicate submission');
-    await runWebGlContextRestoreRebuild(render, render._contextRecovery, async () => ({}));
-    interrupted();
-    pump();
-    assert.notEqual(afterPaint, interrupted, 'the restored surface can still request its opening paint');
+    if (restoring) {
+      await runWebGlContextRestoreRebuild(render, render._contextRecovery, async () => ({}));
+      interrupted();
+      pump();
+      assert.notEqual(afterPaint, interrupted, 'the restored surface can still request its opening paint');
+    }
     afterPaint();
     calls.length = 0;
     // The final smooth callback requests reveal in its shell phase. Its present
@@ -864,18 +879,20 @@ test('Continue releases the restored pilot on the full reveal submit even if the
     assert.ok(calls.includes('draw'), 'the last smooth callback attempted the reveal');
     assert.equal(overlay.classList.contains('hidden'), false, 'a refused reveal retains the cover');
     refuse = false;
-    pilot.visible = false;
-    pump();
-    assert.equal(overlay.classList.contains('hidden'), false, 'a draw without the restored pilot cannot reveal');
-    assert.equal(load.veil.holdsSim, true);
+    if (restoring) {
+      pilot.visible = false;
+      pump();
+      assert.equal(overlay.classList.contains('hidden'), false, 'a draw without the restored pilot cannot reveal');
+      assert.equal(load.veil.holdsSim, true);
+      pilot.visible = true;
+    }
     calls.length = 0;
-    pilot.visible = true;
     pump();
     assert.deepEqual(calls, ['consume', 'prepare', 'vfx', 'draw', 'feel', 'hud']);
     assert.equal(overlay.classList.contains('hidden'), true);
     t.mock.timers.tick(2000); // The next animation frame arrives after the old reveal timeout.
     assert.equal(failures, 0, 'a slow next draw must not turn a playable Continue into startup failure');
-    assert.equal(restore.uncoveredFrame, state.render.worldSubmittedFrames);
+    if (restoring) assert.equal(restore.uncoveredFrame, state.render.worldSubmittedFrames);
     assert.equal(load.veil.holdsSim, false);
     assert.equal(loop.getDiagnostics().frameErrorCount, 0);
   } finally {

@@ -2220,6 +2220,7 @@ export function reattachResidentGpuMeshes(owner) {
   // keep the synchronous return contract.
   if (owner && owner._residentReattachStepped === true) {
     mintResidentReattachSweep(owner);
+    owner.state?.render?.loadSession?.opening.requestMeshes?.();
     return 0;
   }
   const it = reattachResidentGpuMeshesSteps(owner);
@@ -2508,7 +2509,12 @@ function enqueueInboundMeshes(owner, world) {
   }
 }
 
-function tailResidencyService(frameDt) { serviceRenderMeshResidency(this, frameDt); }
+function tailResidencyService(frameDt) { return serviceRenderMeshResidency(this, frameDt); }
+
+function requestMeshReconcile(owner) {
+  owner._meshReconcileDirty = true;
+  if (owner.state?.mode === 'loading') owner.state.render?.loadSession?.opening.requestMeshes?.();
+}
 function tailShipPitch(dt, t) { updateShipPitchPresentation(this.state, dt, t); }
 function tailCameraFollow(worldFrame, frameAlpha, presented) {
   // World-attached camera motion takes the world frame; the steered framing (and Photo's
@@ -3359,7 +3365,10 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     // field-table edit) stamps nothing — the sweep still re-runs every service
     // tick while the frame has paced headroom, and the paced sweep below keeps
     // each invocation's real cost bounded.
-    if (feedMoved || owner._residentReattachFrame === 0 || pacedFrameSpend() < 2) {
+    // A load task resumes a suspended reconcile without starting another
+    // complete reattachment sweep for each of its slices.
+    if (feedMoved || (!getLoadSession(owner).opening.requestMeshes
+        && (owner._residentReattachFrame === 0 || pacedFrameSpend() < 2))) {
       owner._residentReattachStamp = reattachFeed;
       const reattachEpoch = serviceFaultEpoch(st);
       if (!owner._residentReattachIter
@@ -6137,6 +6146,7 @@ export async function runWebGlContextRestoreRebuild(owner, recovery, rebuild) {
     }
   }
   publishContextLostState(owner, false);
+  if (ownerState.mode === 'loading') ownerRenderState?.loadSession?.opening.requestMeshes?.();
   // Authored boundaries that published while pending was set queued their exact-target
   // touch instead of linking into the dead context. Drain them synchronously — before this
   // tick ends and any presented frame can draw those roots cold against the fresh cache.
@@ -11313,12 +11323,15 @@ export const render = {
       // Select the queue on entry and when the exact pass rejoins. Swarm
       // drains the entire arena, including off-camera props. Continue and
       // F9 need the restored hulls while distant effects keep streaming.
-      if (state.mode === 'loading') {
-        if (state.run?.kind === 'survival') resumeAuthoredUpgradeQueueAfterOpening(scene);
-        else resumeAuthoredUpgradeQueueForLoadingHulls(scene);
+      const resume = state.run?.kind === 'survival'
+        ? resumeAuthoredUpgradeQueueAfterOpening : resumeAuthoredUpgradeQueueForLoadingHulls;
+      const load = getLoadSession(this);
+      const existing = load.opening.loadingAdmission;
+      if (existing?.owns(state.entities?.get(state.playerId))) {
+        resume(scene);
+        load.opening.requestMeshes?.();
+        return load.opening.loadingMeshesReady;
       }
-      const existing = getLoadSession(this).opening.loadingAdmission;
-      if (existing?.owns(state.entities?.get(state.playerId))) return getLoadSession(this).opening.loadingMeshesReady;
       // Again reuses ids. Retire the last picture and its roots before the
       // opening queue treats any mounted id as already served.
       state.render.combatActors?.retireFinishedWorld?.();
@@ -11330,11 +11343,14 @@ export const render = {
       const sector = world?.currentSectorId;
       const nativeRenderer = renderState.renderer;
       const context = state.contextRestoreSeq;
-      const active = () => rendererGenerationIsActive() && state.mode === 'loading'
+      // The drain serves this load through a context restore; only the roster
+      // staging below is tied to the context it started on.
+      const serves = () => rendererGenerationIsActive() && state.mode === 'loading'
         && state.render === renderState && state.world === world && world?.enterSerial === serial
         && world?.currentSectorId === sector && renderState.renderer === nativeRenderer
-        && state.render.admissionRunGeneration === generation && state.contextRestoreSeq === context
-        && getLoadSession(this).opening.loadingAdmission === cohort;
+        && state.render.admissionRunGeneration === generation
+        && !load.aborted && getLoadSession(this) === load && load.opening.loadingAdmission === cohort;
+      const active = () => serves() && state.contextRestoreSeq === context;
       getLoadSession(this).holds.deferMeshStreaming = false;
       releaseOpeningGraphPublication(this);
       getLoadSession(this).picture.prepared = false;
@@ -11359,7 +11375,11 @@ export const render = {
           return camera.frustum.intersectsSphere(sphere);
         },
       });
-      getLoadSession(this).opening.loadingAdmission = cohort;
+      load.opening.loadingAdmission = cohort;
+      if (active()) {
+        this._startOpeningMeshDrain?.(load, serves);
+        resume(scene);
+      }
       const keepSectorProofs = this._sessionLiveSectorCookedId != null
         && this._sessionLiveSectorCookedId === sector;
       if (!keepSectorProofs) getLoadSession(this).picture.preparedLeaves = new WeakMap();
@@ -11369,7 +11389,11 @@ export const render = {
           if (!active()) throw new Error('opening mesh preparation was superseded');
         }, yieldToBrowser).then(() => true);
       this._openingCastStage = 'staging';
-      ready.then(() => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = 'staged'; },
+      ready.then(() => {
+        if (!active()) return;
+        this._openingCastStage = 'staged';
+        load.opening.requestMeshes?.();
+      },
         (error) => { if (getLoadSession(this).opening.loadingAdmission === cohort) this._openingCastStage = `failed: ${error?.message || error}`; });
       getLoadSession(this).opening.loadingMeshesReady = observePipelineAdmission(ready);
       // Subject compiles/uploads overlap library loading. The post-visual readiness gate
@@ -12923,6 +12947,7 @@ export const render = {
         // waits for the stock so opening spawned ships claim it instead of building on glass.
         const previousLiveAdmission = state.render.liveSectorGpuAdmission === true;
         state.render.liveSectorGpuAdmission = true;
+        getLoadSession(state).opening.requestMeshes?.();
         releaseOpeningGraphPublication(this);
         resumeAuthoredUpgradeQueueAfterOpening(scene);
         const recookTrace = {
@@ -13108,6 +13133,7 @@ export const render = {
         let exactActive = true;
         releaseOpeningGraphPublication(this);
         state.render.liveSectorGpuAdmission = true;
+        getLoadSession(state).opening.requestMeshes?.();
         resumeAuthoredUpgradeQueueAfterOpening(scene);
         this._discardEarlyCrucibleWarm();
         try {
@@ -13701,26 +13727,14 @@ export const render = {
       releaseOpeningGraphPublication(this);
       if (cookStale()) return cookSuperseded;
       state.render.liveSectorGpuAdmission = true;
+      getLoadSession(state).opening.requestMeshes?.();
       const yieldLiveSectorGpuSlice = async (working = false) => {
-        // Busy slices share the film's existing handoff. Only an idle poll
-        // needs to wait for a frame so the decoder or driver can make progress.
+        // An idle driver poll needs a real task turn even when the film
+        // still has slice budget. Only visible flight waits for a present.
         try { renderer.getContext?.()?.flush?.(); } catch { /* context may already be lost */ }
-        if (working && state.mode === 'loading') {
-          await yieldToBrowser();
-        } else {
-          await new Promise(resolve => {
-            let fired = false;
-            const finish = () => {
-              if (fired) return;
-              fired = true;
-              postTaskAtBackgroundPriorityBounded(resolve);
-            };
-            if (typeof globalThis.requestAnimationFrame === 'function') {
-              globalThis.requestAnimationFrame(finish);
-              setTimeout(finish, 48);
-            } else setTimeout(finish, 16);
-          });
-        }
+        if (state.mode !== 'loading') await yieldToNextPresent();
+        else if (working) await yieldToBrowser();
+        else await new Promise(resolve => postTaskAtBackgroundPriorityBounded(resolve));
         const gl = renderer.getContext && renderer.getContext();
         if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) {
           throw new Error('webgl-context-lost-during-live-sector-cook');
@@ -15011,8 +15025,8 @@ export const render = {
         finalOpening = await waitForOpeningCompositionSettled(state, {
           stale: cookStale,
           // The broad cook's allowance can already be spent. This handoff still requires
-          // two fresh observations across a presented frame; its 400ms residual floor
-          // rejected fully authored pictures when that frame alone took longer. Keep the
+          // two fresh observations across a driver task. The old 400ms floor
+          // rejected fully authored pictures on a busy device. Keep the
           // bounded composition window, under the unchanged outer current-sector deadline.
           timeoutMs: loadPolicy.compositionSettleMs,
           yieldToMain: yieldLiveSectorGpu,
@@ -15610,10 +15624,10 @@ export const render = {
     // Share the singleton fast path and leave a full reconcile to unresolved rows.
     const admitSpawn = entity => this._admitSpawnedBody(entity);
     onBus('entity:spawnedBatch', (payload) => {
-      if (spawnBatchNeedsMeshReconcile(this.state, payload, undefined, admitSpawn)) this._meshReconcileDirty = true;
+      if (spawnBatchNeedsMeshReconcile(this.state, payload, undefined, admitSpawn)) requestMeshReconcile(this);
     });
     onBus('world:residency', ({ sectors } = {}) => {
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       // A sector leaving FULL loses the cohort its warm latches and session cook
       // armed for. The latches and the cooked stamp key on bare sector identity —
       // a return visit would suppress every re-warm and the keep-GPU recook would
@@ -15862,6 +15876,9 @@ export const render = {
     // A failed/abandoned transition never reaches the cook — drop the staged warm root now
     // rather than leaving it mounted hidden until the next New Game supersedes it.
     onBus('game:startFailed', () => { getTitleDwellRunner().reset(); this._discardEarlyCrucibleWarm(); this._cancelTitleSwarmLoad(); });
+    onBus('game:exitToMenu', () => {
+      if (getLoadSession(this).opening.requestMeshes) dropLoadSession(this, state, 'exit-to-menu');
+    });
     onBus('save:restoring', () => {
       getTitleDwellRunner().abortAndHandOver();
       this._cancelTitleSwarmLoad();
@@ -16298,7 +16315,7 @@ export const render = {
         reattachResidentGpuMeshes(this);
         // Keep the reconcile armed: restore reissues entity ids, so the kept set may not cover
         // every live entity — serviceRenderMeshResidency builds the gaps during loading.
-        this._meshReconcileDirty = true;
+        requestMeshReconcile(this);
         getLoadSession(state).promises.pipelinePrecompile = Promise.resolve({
           skipped: true,
           reason: 'session-recook-keep-gpu',
@@ -16329,7 +16346,7 @@ export const render = {
         this._sectorHandoffEpoch = null;
         // (already null above — see the arm site)
       }
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       if (cam.snapToPlayer) cam.snapToPlayer();
       // The continuous map presentation eases its palette, post, and background identity at the
       // boundary. Its resident graph is not rebaked here; continuous authored work stays on the
@@ -16467,7 +16484,7 @@ export const render = {
       // destination and keeps its decoded files owned for the stay.
       if (this._assetResidency && exactSectorId) queueResidencyWarmMint(this._assetResidency, exactSectorId);
       clearDecodeRunwayDedupe(this);
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       getLoadSession(state).promises.pipelinePrecompile = pipelinePrecompile;
       // Failure rule: a rejected arrival keeps the procedural boundary visible, logs once, and the
       // veil still lifts (the .finally above). A hung load is the watched-progress failure screen's
@@ -16631,10 +16648,10 @@ export const render = {
         }
         // Same as the sector:enter keep-GPU path: reattach only covers entities whose ids
         // survived the restore, so leave the reconcile armed for the loading-mode gap pass.
-        this._meshReconcileDirty = true;
+        requestMeshReconcile(this);
         return;
       }
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
     });
 
     this._windowResizePending = false;
@@ -19867,14 +19884,14 @@ export const render = {
     // the live entity now using the id.
     if ((receipt.reason === 'save_restore' || receipt.reason === 'run_reset')
         && still && still.alive !== false) {
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       return;
     }
     // Loading restores a static world: no gameplay death can newly happen behind the shell.
     // A death replay for a live entity is lifecycle residue from replacing the menu/previous
     // world, not a reason to tear down the exact picture the load is admitting.
     if (this.state.mode === 'loading' && still && still.alive !== false) {
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       return;
     }
     if (!destructionReceiptMatchesPresentationOwner(receipt, still, previousMesh)) {
@@ -19888,14 +19905,14 @@ export const render = {
         this._detachDestroyedEntityMesh(id, previousMesh, receipt);
         clearEntityMeshReference(still, previousMesh);
       }
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       return;
     }
     this._appearanceReplacements?.get(id)?.cancel('appearance-entity-destroyed');
     if (still && still.alive !== false && isPresentationLedgerRow(still)) {
       const mesh = this._meshes.get(id);
       if (mesh) this._bindPresentationMesh(still, mesh);
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       return;
     }
     if (getLoadSession(this).keepGpu === true) {
@@ -20231,7 +20248,7 @@ export const render = {
       ? this._canKeepPromotedFieldMesh(actor, mesh)
       : presentationMeshMatchesEntity(entity, mesh, this.state);
     if (!matches) {
-      this._meshReconcileDirty = true;
+      requestMeshReconcile(this);
       return false;
     }
     // A mesh rebound inside the release window must not drain against its old
@@ -20881,7 +20898,7 @@ export const render = {
       } catch (error) {
         // Isolate a bad body. The residency owner can restore it without
         // retrying every healthy binding or stranding the rest of the burst.
-        this._meshReconcileDirty = true;
+        requestMeshReconcile(this);
         noteLaneFault(this.state, 'presentationRebind');
         laneWarn(this.state, 'presentationRebind', '[render] presentation bind failed', id, error);
       }
@@ -25729,6 +25746,7 @@ export const render = {
         resumeAuthoredUpgradeQueueAfterOpening(this.scene);
         getLoadSession(this).holds.deferMeshStreaming = previousDefer;
         getLoadSession(this).picture.prepared = false;
+        getLoadSession(this).opening.requestMeshes?.();
         this._activityFrame = null;
         this._activityFrameTick = null;
         if (this.state && this.state.render) this.state.render.activityFrame = null;
@@ -25907,15 +25925,59 @@ export const render = {
     return 0;
   },
 
-  // The arena roster can still be attaching after the provisional picture
-  // is posed. Feed its decoder slots from the load, without advancing flight.
-  serviceOpeningMeshes(frameDt, load) {
-    if (survivalRunHoldsArena(this.state) && this.state.render.liveSectorGpuAdmission
-        && !load.holds.graphPublicationFrozen) pumpAuthoredUpgradeQueue(this.scene);
-    if (load.holds.deferMeshStreaming || load.picture.prepared) return;
-    if (this._residentReattachIter || this._reconcileIter || this._meshReconcileDirty) {
-      tryPresentedCall(this, 'residency-service', tailResidencyService, undefined, frameDt);
-    }
+  // One wake for the current cohort. Enqueues, slot releases and dirty
+  // roster events share it. Only unfinished iterator slices repost themselves.
+  _startOpeningMeshDrain(load, active) {
+    const scene = this.scene;
+    const slicing = () => this._reconcileIter || (load.keepGpu && this._residentReattachIter);
+    let retry = null;
+    let servicedAt = performance.now();
+    // Respect a retry deadline without busy polling.
+    const again = delayMs => {
+      if (retry !== null) return;
+      retry = setTimeout(() => {
+        retry = null;
+        request();
+      }, Math.max(0, delayMs));
+    };
+    const request = createBackgroundDrainDispatcher(() => {
+      if (load.opening.requestMeshes !== request || !active() || this.scene !== scene
+          || this._contextLost || this.state.render.contextLost || load.holds.graphPublicationFrozen) return;
+      const arena = survivalRunHoldsArena(this.state) && this.state.render.liveSectorGpuAdmission;
+      const streaming = !load.holds.deferMeshStreaming && !load.picture.prepared;
+      // The queue's own holds decide what may start. A second gate here
+      // strands jobs the sealed cook awaits: nothing else admits them.
+      // The arena also takes its slots through a handoff hold.
+      pumpAuthoredUpgradeQueue(scene, { opening: !arena });
+      if (!streaming || (!slicing() && !this._meshReconcileDirty)) return;
+      // The residency owner counts its holds down in real seconds, so hand it real ones.
+      const now = performance.now();
+      const dt = Math.min(0.1, (now - servicedAt) / 1000);
+      servicedAt = now;
+      const result = tryPresentedCall(this, 'residency-service', tailResidencyService, null, dt);
+      // A held or faulted pass still owes the work: ask again (a fault park has its own deadline).
+      if (!result || result === 'deferred' || result === 'held-opening-control') {
+        const parkedUntil = this._presentedFaults?.['residency-service']?.retryAt || 0;
+        again(Math.max(48, parkedUntil - Date.now()));
+        return;
+      }
+      if (slicing()) request();
+      else if (this._meshReconcileDirty) {
+        if (this._reconcileFaultEpoch !== serviceFaultEpoch(this.state)) request();
+        else if (this._reconcileFaultRetries < 3) again(this._reconcileRetryAt - performance.now());
+      }
+    }, { boundMs: 8, label: 'opening-meshes' });
+    load.opening.requestMeshes = request;
+    load.onAbort(reason => {
+      if (retry !== null) clearTimeout(retry);
+      // A replacement restore can reuse the scene. Back retires its jobs.
+      if (reason !== 'exit-to-menu' || load.opening.requestMeshes !== request) return;
+      cancelAuthoredUpgradeQueue(scene, reason);
+      abandonReconcile(this);
+      closeCookStepsIter(this._residentReattachIter);
+      this._residentReattachIter = null;
+    });
+    request();
   },
 
   submitOpeningPicture(load) {
@@ -27861,6 +27923,7 @@ export function applyFirstPlayablePaintRelease(owner) {
       render.releaseOpeningPresentationHold();
     }
     if (owner) {
+      getLoadSession(owner).opening.requestMeshes = null;
       getLoadSession(owner).opening.loadingAdmission = null;
       getLoadSession(owner).opening.loadingMeshesReady = null;
       // Keep the exact-leaf proofs through flight. They are WeakMap entries keyed by the
@@ -27879,7 +27942,7 @@ export function releaseOpeningMeshDefer(owner, mode, options = {}) {
   // publications held until the veil lifts, while the preroll can already draw VFX.
   if (owner.state && owner.state.render) getLoadSession(owner.state).holds.vfxFrozen = false;
   getLoadSession(owner).holds.deferMeshStreaming = false;
-  owner._meshReconcileDirty = true;
+  requestMeshReconcile(owner);
   // The exact first-picture activity frame is a startup latch, not a steady-flight update path.
   // Clear it with the mesh defer so ordinary prepareFrame() resumes its tick-gated classification.
   getLoadSession(owner).picture.prepared = false;
@@ -27914,6 +27977,7 @@ export function releaseOpeningGraphPublication(owner) {
   }
   if (!gate) return false;
   gate.resolveRelease();
+  if (owner.state?.mode === 'loading') getLoadSession(owner).opening.requestMeshes?.();
   return true;
 }
 
