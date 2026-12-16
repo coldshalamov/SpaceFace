@@ -20,6 +20,7 @@ import { warmPaths } from '../src/render/load/warmPaths.js';
 import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
+import { applyProjectedDetailLod } from '../src/render/hlod.js';
 import {
   CREDIT_CHIP_PART_NAMES,
   creditChipPartLeaves,
@@ -163,6 +164,44 @@ test('a hidden chip submits no instance, keeps drawing directly, and stays picka
   pool.dispose();
   for (const leaf of creditChipPartLeaves(lit.root)) assert.equal(leaf.visible, true, 'dispose restores');
   invalidateVisualFactoryCaches();
+});
+
+test('chip handoff preserves HLOD, picking and the original visibility fields across a graft', t => {
+  const scene = new THREE.Scene();
+  const pool = createCrowdDraw(scene);
+  t.after(() => { pool.dispose(); invalidateVisualFactoryCaches(); });
+  const { root } = buildChip(createVisualFactory(), scene, 930, 0, 0);
+  const [body] = creditChipPartLeaves(root);
+  const data = body.userData;
+  data.spacefaceTags = { ...data.spacefaceTags, greeble: true };
+  data.asteroidInstanceAdopted = false;
+  data.poolLeafVisible = true;
+  assert.equal(pool.sync([root]).instances, 4);
+  assert.ok(collectPresentedBodyLeaves(root).includes(body));
+  assert.equal(applyProjectedDetailLod(root, 'lod2'), 1);
+  assert.ok(!collectPresentedBodyLeaves(root).includes(body));
+  assert.equal(pool.sync([root]).instances, 3);
+  assert.equal(body.visible, false, 'the handoff keeps the later HLOD hide');
+  assert.equal(data.asteroidInstanceAdopted, false);
+  assert.equal(data.poolLeafVisible, true);
+  assert.equal(applyProjectedDetailLod(root, 'lod0'), 1);
+  assert.equal(pool.sync([root]).instances, 4);
+  const socket = new THREE.Group();
+  body.add(socket);
+  assert.ok(body.visible, 'adding a socket immediately releases the borrowed visibility');
+  assert.equal(pool.sync([root]).instances, 4);
+  assert.ok(body.visible && socket.visible, 'a mesh with children lends only its draw layer');
+  assert.equal(body.layers.mask, 0);
+  body.layers.set(4);
+  body.remove(socket);
+  assert.equal(body.layers.mask, 16, 'an external layer change survives invalidation');
+  assert.equal(pool.sync([root]).instances, 3);
+  body.layers.set(0);
+  assert.equal(pool.sync([root]).instances, 4);
+  pool.dispose();
+  assert.ok(body.visible);
+  assert.equal(data.asteroidInstanceAdopted, false);
+  assert.equal(data.poolLeafVisible, true);
 });
 
 test('the batch grows past its initial capacity and keeps every chip', () => {

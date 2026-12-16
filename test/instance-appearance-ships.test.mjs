@@ -47,6 +47,51 @@ test('late admission in a lost context cannot retire the new surface material', 
   assert.notEqual(carriers[3].material, restored.material);
 });
 
+test('rigid copies share resource checks but still follow individual paint, LOD and socket edits', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const base = new THREE.MeshStandardMaterial({ color: 0x4488bb });
+  const root = hull(base);
+  const [plate, wing] = root.children;
+  plate.matrixAutoUpdate = wing.matrixAutoUpdate = false;
+  scene.add(root);
+  crowd.bind(root, null, 20, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 2);
+  let reads = 0, version = base.version;
+  Object.defineProperty(base, 'version', {
+    get() { reads++; return version; }, set(value) { version = value; },
+  });
+  assert.equal(crowd.sync([root]).instances, 2);
+  assert.equal(reads, 1, 'one shared paint version check covers both rigid copies');
+  wing.material = base.clone();
+  wing.material.color.setHex(0xff0000);
+  assert.equal(crowd.sync([root]).instances, 2);
+  const repeated = scene.children.find(m => m.isInstancedMesh && m.visible);
+  assert.equal(repeated.geometry.attributes.sfBodyPaint.getX(1), 1);
+  wing.geometry = new THREE.BoxGeometry(2, 3, 4);
+  assert.equal(crowd.sync([root]).instances, 2);
+  assert.equal(repeated.count, 0);
+  const batch = scene.children.find(m => m.isBatchedMesh && m.visible);
+  const versions = [batch._matricesTexture.version, batch._finishTexture.version];
+  crowd.sync([root]);
+  assert.deepEqual([batch._matricesTexture.version, batch._finishTexture.version], versions);
+  const joint = new THREE.Group();
+  root.add(joint);
+  joint.add(wing);
+  assert.equal(wing.layers.mask, 1);
+  assert.equal(crowd.sync([root]).instances, 2);
+  joint.position.x = 7;
+  crowd.sync([root]);
+  const pose = new THREE.Matrix4();
+  batch.getMatrixAt(1, pose);
+  assert.equal(pose.elements[12], 7, 'a frozen child still moves with its socket');
+  wing.material.map = new THREE.Texture();
+  wing.material.needsUpdate = true;
+  crowd.sync([root]);
+  assert.equal(wing.layers.mask, 1, 'the new private finish leaves the old batch');
+  assert.equal(batch.visible, false);
+});
+
 test('a warm shelf is per ship paint, including repeated plates, late fittings and tint changes', () => {
   const base = new THREE.MeshStandardMaterial({ color: 0x834105, emissive: 0x052544, emissiveIntensity: 2 });
   const first = hull(base), other = hull(base);

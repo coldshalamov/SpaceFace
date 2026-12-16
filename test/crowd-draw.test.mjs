@@ -542,6 +542,68 @@ test('Swarm Kestrel and Wasps keep the released parts, paint, private joints and
   assert.equal(lightAt(hull), initial);
 });
 
+test('only admitted rows borrow layers and a failed resize hands an unavailable draw back once', async t => {
+  let reject;
+  const carriers = [];
+  const { bind, draw, scene } = liveScene(t, mesh => {
+    carriers.push(mesh);
+    if (carriers.length === 2) return new Promise((_, fail) => { reject = fail; });
+  });
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  function spawn(id) {
+    const root = new THREE.Group();
+    const leaf = new THREE.Mesh(geometry, material);
+    leaf.layers.enable(3);
+    leaf.castShadow = true;
+    root.position.x = id;
+    root.add(leaf);
+    bind({ id, type: 'wreck', occupantGeneration: 1, pos: root.position, data: {} }, root);
+    return leaf;
+  }
+  const first = spawn(200);
+  const writes = [];
+  let mask = first.layers.mask;
+  Object.defineProperty(first.layers, 'mask', {
+    get() { return mask; }, set(value) { writes.push(value); mask = value; },
+  });
+  assert.equal(draw().calls, 1);
+  assert.equal(draw().calls, 1);
+  assert.deepEqual(writes, [], 'a lone direct row never lends its layers');
+  spawn(201);
+  assert.equal(draw().calls, 1);
+  const [resident] = carriers;
+  assert.equal(resident.layers.mask, 9);
+  assert.equal(resident.count, 2);
+  draw();
+  assert.deepEqual(writes, [0]);
+  let overflow;
+  for (let id = 202; id <= 216; ++id) overflow = spawn(id);
+  const pending = draw();
+  assert.equal(pending.calls, 2);
+  assert.equal(pending.parts.length, 17);
+  assert.equal(resident.count, 16);
+  assert.equal(overflow.layers.mask, 9);
+  assert.deepEqual(writes, [0], 'the resident keeps ownership during growth');
+  reject(new Error('replacement admission cancelled'));
+  await Promise.resolve();
+  assert.equal(carriers[1].parent, null);
+  assert.deepEqual(draw(), pending, 'the failed replacement never takes a slot');
+  resident.castShadow = false;
+  const direct = draw();
+  assert.equal(direct.calls, 17);
+  assert.deepEqual(direct.parts, pending.parts);
+  assert.deepEqual(draw(), direct);
+  assert.deepEqual(writes, [0, 9], 'loss of the shadow gate returns the original mask once');
+  resident.castShadow = true;
+  assert.deepEqual(draw(), pending);
+  const fragment = new THREE.Group();
+  scene.add(fragment);
+  fragment.add(first);
+  assert.equal(first.layers.mask, 9, 'a new parent immediately inherits the authored layers');
+  draw();
+  assert.deepEqual(writes, [0, 9, 0, 9]);
+});
+
 test('a hit stays on the last arrival while the resident carrier grows', async t => {
   let admit;
   const { bind, draw } = liveScene(t, mesh => {
@@ -628,8 +690,11 @@ test('DRAW-8 keeps stationary wreck poses resident and rewrites only a translate
   let poseWrites = 0;
   const writeMatrix = carrier.setMatrixAt.bind(carrier);
   carrier.setMatrixAt = function (...args) { poseWrites++; return writeMatrix(...args); };
+  const finish = carrier.geometry.attributes.sfBodyPaint.data;
+  const versions = [carrier.instanceMatrix.version, finish.version];
   const repeated = draw();
   assert.deepEqual(repeated.parts, initial.parts);
+  assert.deepEqual([carrier.instanceMatrix.version, finish.version], versions, 'no pose or finish upload on a clean frame');
   assert.equal(poseWrites, 0, 'an unchanged repeat draw rewrites no crowd pose');
   wrecks[1].root.position.x += 9;
   poseWrites = 0;

@@ -215,6 +215,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     mesh.receiveShadow = range.receive;
     mesh.castShadow = range.cast;
     mesh.renderOrder = range.order;
+    mesh.layers.mask = options.mask ?? 1;
     mesh.instanceMatrix?.setUsage(THREE.DynamicDrawUsage);
     if (range.pulse) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * COL), COL)
       .setUsage(THREE.DynamicDrawUsage);
@@ -237,16 +238,16 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       const work = options.onMeshCreated?.(mesh);
       if (work?.then) {
         mesh[rangeAdmission] = work;
-        const settled = () => {
+        const settled = accepted => {
           mesh[rangeAdmission] = null;
-          // A world transition can cancel a touch without rejecting the
-          // promise. Drop only this failed request. Retry on sustained demand.
-          if (range.pending !== mesh || poolBatchDrawReady(mesh)) return;
+          // A cancelled touch can resolve without a receipt. A rejection
+          // always fails, even if the admission latch was already cleared.
+          if (range.pending !== mesh || (accepted && mesh.parent === scene && poolBatchDrawReady(mesh))) return;
           range.pending = null;
           range.retryAt = range.lastUse + 60;
           retire(mesh);
         };
-        work.then(settled, settled);
+        work.then(() => settled(true), () => settled(false));
       }
     } catch (error) {
       retire(mesh);
@@ -282,6 +283,11 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     refill = task;
   }
 
+  function ready(mesh) {
+    return mesh?.parent === scene && !mesh[rangeAdmission] && !mesh.userData.geometryPending
+      && poolBatchDrawReady(mesh) && (!range.cast || mesh.castShadow);
+  }
+
   range.reserve = (count) => {
     // Keep the old carrier drawable until its replacement has passed the
     // pipeline, exact-target and shadow gates. Overspill stays in the same
@@ -292,8 +298,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       if (surfaces?.some(isPackageGeometryDetached)) refillAndStage(capacity);
       else stage(capacity);
     }
-    if (range.pending?.parent === scene && !range.pending[rangeAdmission] && poolBatchDrawReady(range.pending)
-        && (!range.cast || range.pending.castShadow)) {
+    if (ready(range.pending)) {
       retire(range.mesh);
       range.mesh = range.pending;
       range.revision++;
@@ -304,8 +309,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
         || createBufferPublisher(range.mesh.instanceMatrix);
       range.publishColors = range.pulse ? createBufferPublisher(range.mesh.instanceColor) : null;
     }
-    return range.mesh?.parent === scene && poolBatchDrawReady(range.mesh)
-      && (!range.cast || range.mesh.castShadow) ? range.capacity : 0;
+    return ready(range.mesh) ? range.capacity : 0;
   };
 
   range.publish = (count) => {
