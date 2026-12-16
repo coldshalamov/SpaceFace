@@ -8,7 +8,7 @@
 //   node scripts/fleet/oc.mjs --file=<prompt.md> [...]    long prompt from a file
 //   node scripts/fleet/oc.mjs --ember "<exact edit or sweep>"  Muse Ember 1.1 (the `muse` command): the
 //                                                     smallest model, for narrow mechanical work only
-// Options: --account=1|2 (default: take turns)  --timeout-min=20  --title=<slug>  --raw (no preamble)
+// Options: --account=1|2 (default: take turns)  --timeout-min=30 (a max-reasoning review often takes 10-15 min)  --title=<slug>  --raw (no preamble)
 //
 // Prints the helper's final answer on stdout; a one-line summary on stderr; full event log under
 // .devshots/fleet/oc/runs/. Exit 0 answered, 1 failed, 124 timed out.
@@ -42,7 +42,7 @@ const REVIEW_RULES = [
 ];
 
 export function parseArgs(argv) {
-  const o = { review: false, ember: false, raw: false, account: 0, timeoutMin: 20, title: '', file: '', task: [] };
+  const o = { review: false, ember: false, raw: false, account: 0, timeoutMin: 30, title: '', file: '', task: [] };
   for (const a of argv) {
     const [k, v = ''] = a.startsWith('--') ? a.split(/=(.*)/s) : [null];
     if (k === '--review') o.review = true;
