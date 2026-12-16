@@ -3,7 +3,7 @@ import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFre
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
-import { SYSTEM_IDLE } from '../runtime/authoritativeSystemManifest.js';
+import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
 
 export function createAuthoritativeStepper({
   state,
@@ -24,11 +24,16 @@ export function createAuthoritativeStepper({
   // Owners the manifest lets sleep (SYSTEM_IDLE) and own a probe for.
   // Queue membership is fixed by the scheduler. Bind clocks and idle probes once,
   // but look up update on the live owner so a reinitialised system still takes over.
+  // The bound probe makes one admission decision per scheduled turn; that
+  // admission travels to update() so the owner never probes its ledger twice.
   const entries = new Map();
   const queues = new WeakMap();
   for (const system of postInputPartitions?.all || []) {
-    const probe = SYSTEM_IDLE[system.name];
-    entries.set(system, { system, clock: postInputPartitions.clockFor?.(system), idle: !!probe && typeof system[probe] === 'function' });
+    entries.set(system, {
+      system,
+      clock: postInputPartitions.clockFor?.(system),
+      idle: bindSystemIdleProbe(system),
+    });
   }
   function stepQueue() {
     const queue = updateQueueForThisStep(postInputPartitions, state);
@@ -159,9 +164,12 @@ export function createAuthoritativeStepper({
         // Include the idle probe in the timing row, but count only updates.
         rec?.begin();
         try {
-          if (idle && system.hasWork(state) === false) continue;
+          const admitted = idle ? idle(state) : true;
+          if (!admitted) continue;
           rec?.count(system.name);
-          system.update(turn?.dt ?? dt, state, turn?.work);
+          const stepDt = turn?.dt ?? dt;
+          if (idle) system.update(stepDt, state, turn?.work, admitted);
+          else system.update(stepDt, state, turn?.work);
         } finally {
           rec?.end(system.name);
         }

@@ -60,3 +60,20 @@ test('the Meridian ledger receives elapsed time while the hull couplers keep eve
   owner.update(SIM_DT, sim.state);
   assert.deepEqual(updates.at(-1), [8, 1], 'standalone updates have no hidden stride accumulator');
 });
+
+test('an idle near owner is decided and admitted only on its scheduled production ticks', () => {
+  const probes = [];
+  const turns = [];
+  const systems = [{
+    name: 'understoryGardens',
+    hasWork(state) { probes.push(state.tick); return true; },
+    update(dt, state, scans, admitted) { turns.push([state.tick, admitted]); },
+  }];
+  const sim = createSimulation({ systems, runtimeConfig: { profileId: 'production' } });
+  try {
+    sim.state.mode = 'flight';
+    sim.runTicks(14);
+  } finally { sim.dispose(); }
+  assert.deepEqual(probes, [1, 2, 8, 14]);
+  assert.deepEqual(turns, [[1, true], [2, true], [8, true], [14, true]]);
+});

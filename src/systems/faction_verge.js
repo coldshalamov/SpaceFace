@@ -1945,13 +1945,20 @@ export const vergeCourt = {
     if (!this._dormant(state)) return true;
     const v = state.verge;
     if (!v.treatment || typeof v.treatment !== 'object' || !v.watch || typeof v.watch !== 'object'
-        || !Array.isArray(v.incidents)) return true;
+        || !Array.isArray(v.incidents) || !Array.isArray(v.jurors) || !Array.isArray(v.appeals)
+        || !v.checkpoints || typeof v.checkpoints !== 'object' || Array.isArray(v.checkpoints)
+        || !Array.isArray(v.receipts) || !Array.isArray(v.permitLog)
+        || !Number.isFinite(v.seq) || !Number.isFinite(v.lineClassGrants)
+        || v.court === undefined || v.permit === undefined
+        || v.escort === undefined || v.pursuit === undefined) return true;
     const t = this._treatmentTarget(state, v);
     return t.level !== v.treatment.level || t.watch !== v.watch.level;
   },
 
-  update(dt, state, scans) {
-    if (!this.hasWork(state)) return;
+  update(dt, state, scans, admitted) {
+    // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
+    // call has none and probes for itself.
+    if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     ensureVergeState(state);
     // Keep border posture current even without a machine. Dormant arenas need
     // no repeated machine/evidence walks; live authority and pending work do.

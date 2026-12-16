@@ -2145,13 +2145,17 @@ export const understoryGardens = {
   hasWork(state) {
     if (state.run?.kind !== 'survival') return true;
     const u = state.understory;
-    if (isObj(u)) {
-      if (clamp01(u.notice) !== 0 || Math.max(0, intOr(u.debtCr)) !== 0 || num(u.blackoutUntil) !== 0
-        || intOr(u.favors) !== 0 || num(u.nextWildDropAt) !== 0) return true;
-      if ((Array.isArray(u.drops) && u.drops.length) || (Array.isArray(u.whispers) && u.whispers.length)
-        || (Array.isArray(u.covers) && u.covers.length)) return true;
-      if (hasKeys(u.gardens) || hasKeys(u.compost) || hasKeys(u.tidePushback) || hasKeys(u.informants)) return true;
-    }
+    if (!isObj(u) || !isObj(u.gardens) || !isObj(u.compost) || !isObj(u.tidePushback)
+      || !Array.isArray(u.drops) || !Array.isArray(u.whispers) || !Array.isArray(u.covers)
+      || !isObj(u.informants) || !isObj(u.paid) || !Number.isFinite(u.seq)
+      || !Number.isFinite(u.favors) || !Number.isFinite(u.tier) || !Number.isFinite(u.notice)
+      || !Number.isFinite(u.debtCr) || !Number.isFinite(u.blackouts)
+      || !Number.isFinite(u.blackoutUntil) || !Number.isFinite(u.nextWildDropAt)
+      || typeof u.freeCoverIssued !== 'boolean') return true;
+    if (clamp01(u.notice) !== 0 || Math.max(0, intOr(u.debtCr)) !== 0 || num(u.blackoutUntil) !== 0
+      || intOr(u.favors) !== 0 || num(u.nextWildDropAt) !== 0) return true;
+    if (u.drops.length || u.whispers.length || u.covers.length) return true;
+    if (hasKeys(u.gardens) || hasKeys(u.compost) || hasKeys(u.tidePushback) || hasKeys(u.informants)) return true;
     return state.entityList.some((e) => e && (e.data?.understoryCacheId != null
       && e.data?.understoryResolved !== true || e.alive !== false
       && (e.data?.understoryGarden === true || e.data?.lineHeadId === UNDERSTORY_SPORE_HEAD.id
@@ -2159,10 +2163,12 @@ export const understoryGardens = {
           && (e.data?.role === 'gardener-skiff' || e.data?.shipRole === 'gardener-skiff'))));
   },
 
-  update(dt, state) {
+  update(dt, state, _scans, admitted) {
     // A dormant arena seeds and polls nothing, and normalizes nothing. In Swarm the receiver
     // passes below are first-statement returns, so skipping them whole changes no state.
-    if (!this.hasWork(state)) return;
+    // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
+    // call has none and probes for itself.
+    if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     this.ensureAuthoredReceiver();
     this._reseedDestroyedReceiver();
     const u = ensureUnderstoryState(state);

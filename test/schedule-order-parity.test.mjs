@@ -110,3 +110,68 @@ test('headless invocation counts exclude idle probes and tick drains', t => {
     'core.preStep': 2, 'core.lifetimeSweep': 2, vaelLiens: 1,
   });
 });
+
+test('idle admission is decided once per scheduled turn and travels to update, measured or ordinary', t => {
+  const profiler = getSimStepProfiler();
+  t.after(() => {
+    profiler.setEnabled(false);
+    profiler.reset();
+  });
+  const trace = (measured) => {
+    profiler.setEnabled(measured);
+    if (measured) profiler.reset();
+    const calls = [];
+    const systems = [{
+      name: 'vaelLiens',
+      hasWork(state) { calls.push(['probe', state.tick]); return state.tick % 2 === 0; },
+      update(dt, state, scans, admitted) { calls.push(['update', state.tick, admitted]); },
+    }];
+    const sim = createSimulation({ systems, runtimeConfig: { profileId: 'production' } });
+    try {
+      sim.state.mode = 'flight';
+      sim.runTicks(4);
+    } finally { sim.dispose(); }
+    return calls;
+  };
+  const ordinary = trace(false);
+  const measured = trace(true);
+  assert.deepEqual(ordinary, [
+    ['probe', 1], ['probe', 2], ['update', 2, true],
+    ['probe', 3], ['probe', 4], ['update', 4, true],
+  ]);
+  assert.deepEqual(measured, ordinary);
+  assert.ok(profiler.lastTick().systems.some((row) => row.id === 'vaelLiens'),
+    'measured tick still profiles the idle owner');
+});
+
+test('a frozen pause tick runs keepalive services only and makes no idle decisions', t => {
+  const calls = [];
+  const systems = [{
+    name: 'vaelLiens',
+    hasWork() { calls.push('probe'); return true; },
+    update() { calls.push('update'); },
+  }];
+  const sim = createSimulation({ systems });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  sim.state.ui = { ...(sim.state.ui || {}), screenStack: ['pause'] };
+  assert.equal(sim.stepWithResult(SIM_DT), 'keepalive');
+  assert.deepEqual(calls, [], 'paused ticks neither probe nor update an idle owner');
+  sim.state.ui.screenStack = [];
+  assert.equal(sim.stepWithResult(SIM_DT), 'gameplay');
+  assert.deepEqual(calls, ['probe', 'update']);
+});
+
+test('every production step queue visits each system at most once per tick', () => {
+  for (const mode of ALL_SIM_MODES) {
+    for (const catchup of [0, 1]) {
+      const state = { mode, simCatchupIndex: catchup, runtime: { profileId: 'production' } };
+      const partitions = partitionUpdateSystems(PRODUCTION_UPDATE_ORDER.map(name => ({ name, update() {} })));
+      for (state.tick = 1; state.tick <= 120; ++state.tick) {
+        const names = updateQueueForThisStep(partitions, state).map((s) => s.name);
+        assert.equal(new Set(names).size, names.length, `${mode} catchup=${catchup} duplicate at tick ${state.tick}`);
+        assert.equal(names.length, new Set(names).size, `${mode} visited a system twice at tick ${state.tick}`);
+      }
+    }
+  }
+});

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSimulation } from '../src/core/sim.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { getSimStepProfiler } from '../src/core/simStepProfiler.js';
 import { runSession } from '../src/systems/runSession.js';
 import { vaelLiens, ensureVaelState } from '../src/systems/faction_vael.js';
 import { understoryGardens, ensureUnderstoryState } from '../src/systems/faction_understory.js';
@@ -45,13 +46,23 @@ test('Swarm sleeps both owners on closed ticks and wakes vael while a Vael hull 
   try {
     const vael = f.sys('vaelLiens'), under = f.sys('understoryGardens');
     const vaelCalls = countUpdates(vael), underCalls = countUpdates(under);
+    const realVaelProbe = vael.hasWork, realUnderProbe = under.hasWork;
+    let vaelProbes = 0, underProbes = 0;
+    vael.hasWork = function (state) { vaelProbes++; return realVaelProbe.call(this, state); };
+    under.hasWork = function (state) { underProbes++; return realUnderProbe.call(this, state); };
     let vaelOpen = 0, vaelClosed = 0;
     const tick = (n) => {
       for (let i = 0; i < n; i++) {
-        const open = vael.hasWork(f.state);
+        const open = realVaelProbe.call(vael, f.state);
         const before = vaelCalls.n;
+        const beforeVaelProbes = vaelProbes;
+        const beforeUnderProbes = underProbes;
         const rngProbe = JSON.stringify(f.state.vael);
         f.sim.step();
+        // Dispatch decides each idle owner exactly once per scheduled turn, and the
+        // admission travels into update(), so an admitted update never probes again.
+        assert.equal(vaelProbes - beforeVaelProbes, 1, 'one vael idle decision per scheduled update');
+        assert.equal(underProbes - beforeUnderProbes, 1, 'one understory idle decision per scheduled update');
         // Oracle: a gate-open tick reaches update(); a gate-closed tick never does and
         // leaves the ledger byte-identical.
         if (open) { vaelOpen++; assert.equal(vaelCalls.n, before + 1, 'gate-open tick runs update'); }
@@ -71,17 +82,121 @@ test('Swarm sleeps both owners on closed ticks and wakes vael while a Vael hull 
     const warden = body(f.sim, {}, 300, 'ship', { factionId: 'faction_vael' });
     tick(10);
     assert.equal(vaelOpen, 10);
-    assert.ok(vaelCalls.n >= 10);
+    assert.equal(vaelCalls.n, 10);
     // The sector visit the open gate wrote is itself owed ledger, so vael stays awake after the
     // hull is gone (exactly what the old in-update gate did): an idle skip never strands it.
     warden.alive = false;
     assert.equal(vael.hasWork(f.state), true, 'a recorded visit keeps the ledger awake');
 
-    // A reef or an owed favour wakes the Understory.
+    // A reef or an owed favour wakes the Understory on the first eligible tick.
     body(f.sim, { understoryGarden: true }, 400, 'station');
     f.sim.step();
-    assert.ok(underCalls.n >= 1, 'a live reef keeps the Understory awake');
+    assert.equal(underCalls.n, 1, 'a live reef keeps the Understory awake');
   } finally { f.sim.dispose(); }
+});
+
+test('scheduled dispatch decides each idle owner once, passes admission, and direct calls still probe', () => {
+  const f = boot();
+  try {
+    const owners = [f.sys('vaelLiens'), f.sys('understoryGardens')];
+    const boxes = owners.map((owner) => {
+      const realProbe = owner.hasWork;
+      const realUpdate = owner.update;
+      const box = { owner, probes: 0, updates: 0, admissions: [], argumentsLength: [] };
+      owner.hasWork = function (state) { box.probes++; return realProbe.call(this, state); };
+      owner.update = function (...args) {
+        box.updates++;
+        box.admissions.push(args.length > 3 ? args[3] : undefined);
+        box.argumentsLength.push(args.length);
+        return realUpdate.apply(this, args);
+      };
+      return box;
+    });
+    const snapshotCounts = () => boxes.map((b) => [b.probes, b.updates]);
+    let before = snapshotCounts();
+    f.sim.step();
+    boxes.forEach((box, i) => {
+      assert.equal(box.probes - before[i][0], 1, box.owner.name + ' decides once on a quiet scheduled turn');
+      assert.equal(box.updates - before[i][1], 0, box.owner.name + ' skips update while idle');
+    });
+
+    // New work wakes each owner on the same eligible scheduled turn, carrying its admission.
+    body(f.sim, {}, 300, 'ship', { factionId: 'faction_vael' });
+    body(f.sim, { understoryGarden: true }, 400, 'station');
+    before = snapshotCounts();
+    f.sim.step();
+    boxes.forEach((box, i) => {
+      assert.equal(box.probes - before[i][0], 1, box.owner.name + ' decides once on an open scheduled turn');
+      assert.equal(box.updates - before[i][1], 1, box.owner.name + ' runs once on an open scheduled turn');
+      assert.equal(box.argumentsLength.at(-1), 4, box.owner.name + ' receives the schedule admission');
+      assert.equal(box.admissions.at(-1), true, box.owner.name + ' admission is the probe result');
+    });
+    assert.ok(f.state.vael.visits.dormant_owner_test, 'vael processed the Warden on its wake tick');
+
+    // Direct owner calls still make their own check and pass no admission.
+    const vaelBox = boxes[0];
+    let probes = vaelBox.probes, updates = vaelBox.updates;
+    f.sys('vaelLiens').update(SIM_DT, f.state);
+    assert.equal(vaelBox.probes - probes, 1, 'direct update probes itself');
+    assert.equal(vaelBox.updates - updates, 1, 'direct update still runs');
+    assert.equal(vaelBox.admissions.at(-1), undefined, 'direct call has no scheduled admission');
+  } finally { f.sim.dispose(); }
+
+  const quiet = boot();
+  try {
+    const owner = quiet.sys('understoryGardens');
+    const realProbe = owner.hasWork;
+    const realUpdate = owner.update;
+    const box = { probes: 0, admission: undefined };
+    owner.hasWork = function (state) { box.probes++; return realProbe.call(this, state); };
+    owner.update = function (...args) {
+      box.admission = args.length > 3 ? args[3] : undefined;
+      return realUpdate.apply(this, args);
+    };
+    owner.update(SIM_DT, quiet.state);
+    assert.equal(box.probes, 1, 'a direct call on a quiet owner probes once');
+    assert.equal(box.admission, undefined);
+    const probes = box.probes;
+    owner.update(SIM_DT, quiet.state, undefined, false);
+    assert.equal(box.probes, probes, 'an explicit closed admission skips the probe');
+    assert.equal(box.admission, false);
+  } finally { quiet.sim.dispose(); }
+});
+
+test('measured and ordinary scheduled turns make the same idle decisions', (t) => {
+  const profiler = getSimStepProfiler();
+  t.after(() => { profiler.setEnabled(false); profiler.reset(); });
+  const trace = (measured) => {
+    profiler.setEnabled(measured);
+    if (measured) profiler.reset();
+    const f = boot();
+    try {
+      const log = [];
+      for (const [id, owner] of [['vael', f.sys('vaelLiens')], ['under', f.sys('understoryGardens')]]) {
+        const realProbe = owner.hasWork;
+        const realUpdate = owner.update;
+        owner.hasWork = function (state) { log.push(id + '.probe'); return realProbe.call(this, state); };
+        owner.update = function (...args) {
+          log.push(id + '.update:' + (args.length > 3 ? args[3] : 'direct'));
+          return realUpdate.apply(this, args);
+        };
+      }
+      f.sim.step();
+      body(f.sim, {}, 300, 'ship', { factionId: 'faction_vael' });
+      f.sim.step(); f.sim.step();
+      body(f.sim, { understoryGarden: true }, 400, 'station');
+      f.sim.step(); f.sim.step();
+      return { log, vael: JSON.stringify(f.state.vael), under: JSON.stringify(f.state.understory) };
+    } finally { f.sim.dispose(); }
+  };
+  const ordinary = trace(false);
+  const measured = trace(true);
+  assert.deepEqual(measured, ordinary);
+  assert.ok(ordinary.log.includes('vael.update:true'), 'admitted scheduled update ran');
+  assert.ok(ordinary.log.includes('under.update:true'), 'admitted scheduled update ran');
+  const rows = profiler.lastTick().systems.map((row) => row.id);
+  assert.ok(rows.includes('vaelLiens'), 'measured tick profiles vaelLiens');
+  assert.ok(rows.includes('understoryGardens'), 'measured tick profiles understoryGardens');
 });
 
 test('Swarm notices live changes of flag, marked cargo and outstanding mass after death', () => {
@@ -130,6 +245,21 @@ test('an open obligation keeps an owner awake, and Adventure never sleeps', () =
     assert.equal(a.sys('vaelLiens').hasWork(a.state), true);
     assert.equal(a.sys('understoryGardens').hasWork(a.state), true);
   } finally { a.sim.dispose(); }
+});
+
+test('an unversioned empty ledger slice wakes the owner to normalize it', () => {
+  const f = boot();
+  try {
+    const vael = f.sys('vaelLiens'), under = f.sys('understoryGardens');
+    f.state.vael = {};
+    f.state.understory = {};
+    assert.equal(vael.hasWork(f.state), true, 'an unnormalized Vael book wakes to heal');
+    assert.equal(under.hasWork(f.state), true, 'an unnormalized Understory ledger wakes to heal');
+    f.sim.step();
+    assert.ok(Array.isArray(f.state.vael.invoices) && Array.isArray(f.state.vael.writs));
+    assert.ok(Array.isArray(f.state.understory.drops) && Array.isArray(f.state.understory.whispers)
+      && Array.isArray(f.state.understory.covers));
+  } finally { f.sim.dispose(); }
 });
 
 test('loading a malformed ledger normalizes exactly as the old tick pass did', () => {

@@ -478,6 +478,20 @@ export const SYSTEM_CAPABILITIES = Object.freeze(Object.fromEntries(
 export const SYSTEM_IDLE = Object.freeze(Object.fromEntries(
   declarations.filter(d => d.idle).map(d => [d.id, d.idle])));
 
+/**
+ * Bind the schedule's declared idle probe to a live owner. The returned function
+ * is the owner's one eligibility decision for a scheduled turn (false only when
+ * the owner reports no work); null means the owner never sleeps. The declared
+ * method is read from the owner at call time so a reinitialised or wrapped owner
+ * still answers for itself. Dispatch passes the decision to update() as its
+ * fourth argument, so the owner does not re-read its ledger on a scheduled turn.
+ */
+export function bindSystemIdleProbe(owner) {
+  const probe = owner && SYSTEM_IDLE[canonicalSystemId(owner.name)];
+  if (!probe || typeof owner[probe] !== 'function') return null;
+  return (state) => owner[probe](state) !== false;
+}
+
 export function isWorkerLaneSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'worker'; }
 export function isMainLanePresentationSystemId(id) { return systems.get(canonicalSystemId(id))?.lane === 'presentation'; }
 export function isNodeSafeSystemId(id) { return getSystemCapability(id).nodeSafe; }

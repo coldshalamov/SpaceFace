@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
+import { getSimStepProfiler } from '../src/core/simStepProfiler.js';
 import { runSession } from '../src/systems/runSession.js';
 import { archiveRedaction, ensureArchiveState } from '../src/systems/faction_archive.js';
 import { vergeCourt, ensureVergeState } from '../src/systems/faction_verge.js';
@@ -43,15 +44,25 @@ test('Swarm sleeps all three on closed ticks and writes nothing', () => {
   const f = boot();
   try {
     const calls = owners.map((o) => countUpdates(f.sys(o.name)));
+    const rawProbes = owners.map((o) => f.sys(o.name).hasWork);
+    const probes = owners.map(() => 0);
+    owners.forEach((o, i) => {
+      const sys = f.sys(o.name);
+      sys.hasWork = function (state) { probes[i]++; return rawProbes[i].call(this, state); };
+    });
     for (let i = 0; i < 30; i++) {
-      for (const o of owners) {
-        const gate = f.sys(o.name).hasWork(f.state);
-        if (o.name === 'archiveRedaction') assert.equal(gate, false, 'archive quiet');
-        if (o.name === 'frontierHomesteads') assert.equal(gate, false, 'frontier quiet');
-      }
+      const gates = owners.map((o, n) => rawProbes[n].call(f.sys(o.name), f.state));
+      assert.equal(gates[0], false, 'archive quiet');
+      assert.equal(gates[2], false, 'frontier quiet');
       const snap = JSON.stringify([f.state.archive, f.state.frontier]);
       const before = calls.map((c) => c.n);
+      const beforeProbes = probes.slice();
       f.sim.step();
+      for (let n = 0; n < owners.length; n++) {
+        assert.equal(probes[n] - beforeProbes[n], 1, owners[n].name + ' decides once per scheduled update');
+        assert.equal(calls[n].n - before[n], gates[n] ? 1 : 0,
+          owners[n].name + (gates[n] ? ' runs once when admitted' : ' skipped while idle'));
+      }
       assert.equal(calls[0].n, before[0], 'archive skipped');
       assert.equal(calls[2].n, before[2], 'frontier skipped');
       assert.equal(JSON.stringify([f.state.archive, f.state.frontier]), snap);
@@ -109,6 +120,113 @@ test('an open row, a deed or a live body wakes the owner; Adventure never sleeps
   try {
     for (const o of owners) assert.equal(a.sys(o.name).hasWork(a.state), true, `${o.name} runs in Adventure`);
   } finally { a.sim.dispose(); }
+});
+
+test('a new obligation or live courier wakes its owner on the first scheduled tick', () => {
+  const checkWake = (woken, spawn, verify = null) => {
+    const f = boot();
+    try {
+      f.sim.step(); // Let Verge settle its initial border posture.
+      const boxes = {};
+      for (const definition of owners) {
+        const name = definition.name;
+        const owner = f.sys(name);
+        const realProbe = owner.hasWork;
+        const realUpdate = owner.update;
+        boxes[name] = { probes: 0, updates: 0, admissions: [] };
+        owner.hasWork = function (state) { boxes[name].probes++; return realProbe.call(this, state); };
+        owner.update = function (...args) {
+          boxes[name].updates++;
+          boxes[name].admissions.push(args.length > 3 ? args[3] : undefined);
+          return realUpdate.apply(this, args);
+        };
+      }
+      const expectTick = (expectedWoken) => {
+        const before = Object.fromEntries(Object.entries(boxes).map(([n, b]) => [n, [b.probes, b.updates]]));
+        f.sim.step();
+        for (const name of Object.keys(boxes)) {
+          assert.equal(boxes[name].probes - before[name][0], 1, name + ' decides once per scheduled update');
+          const ran = name === expectedWoken ? 1 : 0;
+          assert.equal(boxes[name].updates - before[name][1], ran,
+            name + (ran ? ' wakes on the first scheduled tick' : ' stays asleep'));
+          if (ran) assert.equal(boxes[name].admissions.at(-1), true, name + ' receives its admission');
+        }
+      };
+      expectTick(null); // Quiet turn: one probe each, no update.
+      spawn(f);
+      expectTick(woken);
+      if (verify) verify(f);
+    } finally { f.sim.dispose(); }
+  };
+  checkWake('archiveRedaction',
+    (f) => body(f.sim, { archiveCourier: true }, 300, 'ship'),
+    (f) => assert.equal(f.state.archive.traffic.sectorId, 'dormant_three_test',
+      'archive processed the live courier on its wake tick'));
+  checkWake('frontierHomesteads',
+    (f) => body(f.sim, { frontierRaider: true }, 300, 'ship'));
+  checkWake('vergeCourt',
+    (f) => body(f.sim, { machineKind: 'auditor' }, 5000, 'wreck'));
+});
+
+test('measured and ordinary scheduled turns agree for the three owners', (t) => {
+  const profiler = getSimStepProfiler();
+  t.after(() => { profiler.setEnabled(false); profiler.reset(); });
+  const trace = (measured) => {
+    profiler.setEnabled(measured);
+    if (measured) profiler.reset();
+    const f = boot();
+    try {
+      const log = [];
+      for (const definition of owners) {
+        const id = definition.name;
+        const owner = f.sys(id);
+        const realProbe = owner.hasWork;
+        const realUpdate = owner.update;
+        owner.hasWork = function (state) { log.push(id + '.probe'); return realProbe.call(this, state); };
+        owner.update = function (...args) {
+          log.push(id + '.update:' + (args.length > 3 ? args[3] : 'direct'));
+          return realUpdate.apply(this, args);
+        };
+      }
+      f.sim.step();
+      f.sim.step();
+      body(f.sim, { archiveCourier: true }, 300, 'ship');
+      body(f.sim, { frontierRaider: true }, 320, 'ship');
+      body(f.sim, { machineKind: 'auditor' }, 5000, 'wreck');
+      f.sim.step(); f.sim.step();
+      return {
+        log,
+        archive: JSON.stringify(f.state.archive),
+        frontier: JSON.stringify(f.state.frontier),
+        verge: JSON.stringify(f.state.verge),
+      };
+    } finally { f.sim.dispose(); }
+  };
+  const ordinary = trace(false);
+  const measured = trace(true);
+  assert.deepEqual(measured, ordinary);
+  for (const id of ['archiveRedaction', 'frontierHomesteads', 'vergeCourt']) {
+    assert.ok(ordinary.log.includes(id + '.update:true'), id + ' was admitted by scheduled dispatch');
+    assert.ok(profiler.lastTick().systems.some((row) => row.id === id), id + ' has a profiling row');
+  }
+});
+
+test('unversioned empty ledger slices wake the three owners to normalize', () => {
+  const f = boot();
+  try {
+    const arch = f.sys('archiveRedaction'), fr = f.sys('frontierHomesteads'), verge = f.sys('vergeCourt');
+    f.state.archive = {};
+    f.state.frontier = {};
+    f.state.verge = {};
+    assert.equal(arch.hasWork(f.state), true, 'unnormalized archive wakes to heal');
+    assert.equal(fr.hasWork(f.state), true, 'unnormalized frontier wakes to heal');
+    assert.equal(verge.hasWork(f.state), true, 'unnormalized verge wakes to heal');
+    f.sim.step();
+    assert.ok(Array.isArray(f.state.archive.accessions) && !Array.isArray(f.state.archive.circulated));
+    assert.ok(Array.isArray(f.state.frontier.justice) && Array.isArray(f.state.frontier.vendettas));
+    assert.ok(Array.isArray(f.state.verge.jurors) && Array.isArray(f.state.verge.incidents)
+      && Array.isArray(f.state.verge.appeals));
+  } finally { f.sim.dispose(); }
 });
 
 test('malformed ledgers load to the same normalized record and never sleep unhealed', () => {

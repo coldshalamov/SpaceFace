@@ -2158,14 +2158,21 @@ export const vaelLiens = {
   hasWork(state) {
     if (state.run?.kind !== 'survival') return true;
     const v = state.vael;
-    if (isObj(v)) {
-      if (v.pageNine || v.contractJobActive || v.giftPod?.entityId != null) return true;
-      if (_rows(v.invoices) || _rows(v.writs) || _rows(v.patrols) || _rows(v.clauses)
-        || _rows(v.debtors)) return true;
-      const b = v.book;
-      if (isObj(b) && (b.clauses || b.stains || b.settledCr)) return true;
-      if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
-    }
+    if (!isObj(v) || !Array.isArray(v.invoices) || !Array.isArray(v.writs)
+        || !Array.isArray(v.patrols) || !Array.isArray(v.clauses) || !Array.isArray(v.debtors)
+        || !Array.isArray(v.log) || !isObj(v.book) || !isObj(v.liens) || !isObj(v.telegraphs)
+        || !isObj(v.writTelegraphs) || !isObj(v.visits) || !isObj(v.hullScriptSeen)
+        || !isObj(v.paid) || !isObj(v.giftPod) || !Number.isFinite(v.seq)
+        || !Number.isFinite(v.transferredCount) || v.pageNine === undefined
+        || (v.pageNine !== null && !isObj(v.pageNine))
+        || !Number.isFinite(v.book.clauses) || !Number.isFinite(v.book.stains)
+        || !Number.isFinite(v.book.settledCr) || !Number.isFinite(v.book.tier)) return true;
+    if (v.pageNine || v.contractJobActive || v.giftPod?.entityId != null) return true;
+    if (_rows(v.invoices) || _rows(v.writs) || _rows(v.patrols) || _rows(v.clauses)
+      || _rows(v.debtors)) return true;
+    const b = v.book;
+    if (b.clauses || b.stains || b.settledCr) return true;
+    if (_keyed(v.liens) || _keyed(v.telegraphs) || _keyed(v.writTelegraphs) || _keyed(v.visits)) return true;
     const index = entityIndexFresh(state) && state.entityIndex;
     const marked = index && index.byTag.get(VAEL_TAG);
     if (!marked || !index.shipLike) return state.entityList.some(owesWork);
@@ -2176,9 +2183,11 @@ export const vaelLiens = {
       && this._lienMassBodies(state, sweepRows).length > 0;
   },
 
-  update(dt, state, scans) {
+  update(dt, state, scans, admitted) {
     // A dormant arena creates no sector visits or contract traffic and normalizes nothing.
-    if (!this.hasWork(state)) return;
+    // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
+    // call has none and probes for itself.
+    if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     const v = ensureVaelState(state);
     // One normalization at the update boundary. The ledger remains the same object
     // for the synchronous phases below, even when they add or settle rows.

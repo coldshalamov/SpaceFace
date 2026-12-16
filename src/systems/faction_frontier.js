@@ -2667,7 +2667,12 @@ export const frontierHomesteads = {
     const f = state.frontier;
     if (!isObj(f) || !Array.isArray(f.homesteads) || !Array.isArray(f.supplyRuns)
         || !Array.isArray(f.leads) || !Array.isArray(f.debts) || !Array.isArray(f.disputes)
-        || !Array.isArray(f.calls) || !Array.isArray(f.vendettas) || !isObj(f.sites)) return true;
+        || !Array.isArray(f.calls) || !Array.isArray(f.vendettas) || !Array.isArray(f.justice)
+        || !isObj(f.sites) || !isObj(f.paid) || f.barnAttempt === undefined
+        || (f.barnAttempt !== null && !isObj(f.barnAttempt))
+        || !Number.isFinite(f.seq) || !Number.isFinite(f.siteSeq) || !Number.isFinite(f.deeds)
+        || !Number.isFinite(f.tier) || !Number.isFinite(f.raidsSpawned)
+        || !Number.isFinite(f.nextDebtAt)) return true;
     if (f.barnAttempt || f.deeds || f.nextDebtAt || f.homesteads.length || f.supplyRuns.length
         || f.leads.length || f.debts.length || f.disputes.length || f.calls.length
         || f.vendettas.length) return true;
@@ -2675,10 +2680,12 @@ export const frontierHomesteads = {
     return queryTagged(state, FRONTIER_LIVE_TAG, frontierLiveRows).length !== 0;
   },
 
-  update(dt, state) {
+  update(dt, state, _scans, admitted) {
     // An arena has no ambient homestead/site business and normalizes nothing; every existing
     // board obligation and physical weld/frame path wakes the owner (hasWork).
-    if (!this.hasWork(state)) return;
+    // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
+    // call has none and probes for itself.
+    if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     ensureFrontierState(state);
     this._tickBarnAttempt(state);
     this._tickSiteSeeding(state);

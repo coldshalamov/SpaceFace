@@ -2037,19 +2037,29 @@ export const archiveRedaction = {
   hasWork(state) {
     if (state.run?.kind !== 'survival') return true;
     const a = state.archive;
-    if (!a || typeof a !== 'object' || !Array.isArray(a.copiedLogs) || !Array.isArray(a.marks)
+    if (!a || typeof a !== 'object' || Array.isArray(a)
+        || !Array.isArray(a.copiedLogs) || !Array.isArray(a.marks) || !Array.isArray(a.accessions)
         || !a.errands || !Array.isArray(a.errands.open) || !a.desk || typeof a.desk !== 'object'
-        || !a.traffic || typeof a.traffic !== 'object' || !a.traffic.live) return true;
-    if (a.redaction || a.copiedLogs.length || a.marks.length || a.errands.open.length
-        || a.desk.offer || a.annotatedUntil || a.expungedUntil || this._expungedWas
-        || !(a.traffic.nextSpawnAt < 0) || !(a.traffic.nextFieldAt < 0)) return true;
+        || Array.isArray(a.desk) || !a.cited || typeof a.cited !== 'object' || Array.isArray(a.cited)
+        || !a.indexed || typeof a.indexed !== 'object' || Array.isArray(a.indexed)
+        || !a.circulated || typeof a.circulated !== 'object' || Array.isArray(a.circulated)
+        || !a.traffic || typeof a.traffic !== 'object' || !a.traffic.live
+        || typeof a.traffic.live !== 'object' || a.redaction === undefined
+        || !Number.isFinite(a.droneCopies) || !Number.isFinite(a.seq) || !Number.isFinite(a.deeds)
+        || !Number.isFinite(a.annotatedUntil) || !Number.isFinite(a.expungedUntil)
+        || !Number.isFinite(a.traffic.nextSpawnAt) || !Number.isFinite(a.traffic.nextFieldAt)) return true;
+    if (a.redaction || a.copiedLogs.length || a.marks.length || a.accessions.length
+        || a.errands.open.length || a.desk.offer || a.annotatedUntil || a.expungedUntil
+        || this._expungedWas || !(a.traffic.nextSpawnAt < 0) || !(a.traffic.nextFieldAt < 0)) return true;
     for (const _k in a.traffic.live) return true;
     return this._anyArchiveBody(state);
   },
 
-  update(dt, state, scans) {
+  update(dt, state, scans, admitted) {
     // A dormant arena starts no Adventure field cast and normalizes nothing.
-    if (!this.hasWork(state)) return;
+    // Scheduled dispatch passes its one hasWork decision as `admitted`; a direct
+    // call has none and probes for itself.
+    if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     ensureArchiveState(state);
     if ((scans?.censors ?? dt) > 0) this._tickCensors(state);
     this._tickPageDrones(state, dt);
