@@ -57,7 +57,7 @@ The **director** is the owner-appointed lead session (2026-11-20). It assigns wo
 lands it.
 
 - Launched by the director: your brief is your whole assignment. Work in the files it names.
-- Any agent, including a subagent, may hand grunt work or an adversarial review to DeepSeek on the owner's two OpenCode Go accounts: `node scripts/fleet/oc.mjs "<task>"` or `node scripts/fleet/oc.mjs --review "<what to check>"` (they take turns; the caller reviews the result).
+- Any agent, including a subagent, may hand grunt work or an adversarial review to DeepSeek on the owner's two OpenCode Go accounts: `node scripts/fleet/oc.mjs "<task>"` or `node scripts/fleet/oc.mjs --review "<what to check>"` (they take turns; `--ember` sends the smallest mechanical jobs to Muse Ember 1.1 instead; the caller reviews the result).
 - Not launched by the director: do what the owner asked you, by the rule above.
 - **Foundation first (owner, 12-14).** The current program is [the foundation plan](plans/first-hour/foundation/FOUNDATION.md): converge the engine, saves and repo before any new powers, levels or ships. Its jobs are the foundation rows in `plans/first-hour/fh2-jobs.json` (pick with `node scripts/fleet/fnd-next.mjs`); saves follow [SAVE-STANDARD](plans/first-hour/foundation/SAVE-STANDARD.md). [First hour](plans/first-hour/README.md) and [Build map](build_map.md) describe the game's design.
 - For unassigned work use the foundation checklist and its picker above. Give one owner the entire change from producer to player. The first-hour briefs, build map and INFERENCE catalogue are design references. Use `fh2-status.mjs` for a named brief or a combined check. [Task router](docs/TASK_ROUTER.md) lists fast checks.

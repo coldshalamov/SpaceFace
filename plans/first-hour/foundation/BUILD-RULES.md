@@ -16,7 +16,7 @@ If the picker reports a scope decision, the director uses the current failure or
 
 ## DeepSeek helpers
 
-The director, Codex workers and Claude subagents may all call `node scripts/fleet/oc.mjs "<exact task and files>"` for grunt sub-work, or `node scripts/fleet/oc.mjs --review "<what to check>"` for an adversarial review. It runs DeepSeek V4.1 Flash at maximum reasoning and alternates between the two OpenCode Go accounts; at most four run at once. The caller owns the result and reads the diff. No frontend, visual or art judgement.
+The director, Codex workers and Claude subagents may all call `node scripts/fleet/oc.mjs "<exact task and files>"` for grunt sub-work, or `node scripts/fleet/oc.mjs --review "<what to check>"` for an adversarial review. It runs DeepSeek V4.1 Flash at maximum reasoning and alternates between the two OpenCode Go accounts; add `--ember` for the smallest narrow jobs (exact mechanical edits, grep sweeps), which runs Muse Ember 1.1 through the `muse` command. At most four helpers run at once. The caller owns the result and reads the diff. No frontend, visual or art judgement.
 
 ## Worker
 

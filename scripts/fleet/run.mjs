@@ -221,7 +221,7 @@ const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]
 const budgetMinForPrompt = packetBudgetMin || timeoutMin;
 const receiptSkeletonMin = Math.max(1, Math.round(budgetMinForPrompt * 0.25));
 const receiptStopMin = Math.max(receiptSkeletonMin, Math.round(budgetMinForPrompt * 0.8));
-const HELPER = `DEEPSEEK HELPERS (owner 2026-12-15): for grunt sub-work (mechanical migrations, sweeps, fixtures) or an adversarial review of your own diff, run \`node scripts/fleet/oc.mjs "<exact task and files>"\` or \`node scripts/fleet/oc.mjs --review "<what to check>"\`. It runs DeepSeek V4.1 Flash on the owner's two Go accounts in turn. You own its result: read its diff before you keep it. No frontend, visual or art judgement to DeepSeek; never two writers on one file.`;
+const HELPER = `DEEPSEEK HELPERS (owner 2026-12-15): for grunt sub-work (mechanical migrations, sweeps, fixtures) or an adversarial review of your own diff, run \`node scripts/fleet/oc.mjs "<exact task and files>"\` or \`node scripts/fleet/oc.mjs --review "<what to check>"\`. It runs DeepSeek V4.1 Flash on the owner's two Go accounts in turn. The smallest narrow jobs (an exact rename, a grep sweep, a mechanical edit in named files) go to Muse Ember 1.1 with \`--ember\`. You own its result: read its diff before you keep it. No frontend, visual or art judgement to DeepSeek; never two writers on one file.`;
 // Foundation packets (fnd-next briefs): BUILD-RULES owns them. Workers never commit; the director reviews and integrates.
 const foundationPrompt = () => [
   `You are a worker on the SpaceFace game repository (current folder). Other agents are editing it right now.`,

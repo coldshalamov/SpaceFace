@@ -6,6 +6,8 @@
 //   node scripts/fleet/oc.mjs "<task>"                  do a bounded task (may edit the files the task names)
 //   node scripts/fleet/oc.mjs --review "<what to check>"  adversarial read-only review
 //   node scripts/fleet/oc.mjs --file=<prompt.md> [...]    long prompt from a file
+//   node scripts/fleet/oc.mjs --ember "<exact edit or sweep>"  Muse Ember 1.1 (the `muse` command): the
+//                                                     smallest model, for narrow mechanical work only
 // Options: --account=1|2 (default: take turns)  --timeout-min=20  --title=<slug>  --raw (no preamble)
 //
 // Prints the helper's final answer on stdout; a one-line summary on stderr; full event log under
@@ -22,6 +24,8 @@ const DIR = join(REPO, '.devshots', 'fleet', 'oc');
 const HOME = process.env.SPACEFACE_REAL_HOME || (existsSync('C:\\Users\\93rob\\.config\\opencode') ? 'C:\\Users\\93rob' : homedir());
 const EXE = join(HOME, 'AppData', 'Roaming', 'npm', 'node_modules', '@opencode', 'cli', 'bin', 'opencode.exe');
 export const MODEL = 'opencode-go/deepseek-v4.1-flash#max';
+const MUSE = join(HOME, 'AppData', 'Local', 'Programs', 'muse', 'muse.cmd');
+export const EMBER_MODEL = 'muse-ember-1.1';
 const RATE_LIMIT = /rate.?limit|API error 429|quota exhausted|usage limit|insufficient.{0,20}(balance|credit)|overloaded/i;
 
 const RULES = [
@@ -38,11 +42,12 @@ const REVIEW_RULES = [
 ];
 
 export function parseArgs(argv) {
-  const o = { review: false, raw: false, account: 0, timeoutMin: 20, title: '', file: '', task: [] };
+  const o = { review: false, ember: false, raw: false, account: 0, timeoutMin: 20, title: '', file: '', task: [] };
   for (const a of argv) {
     const [k, v = ''] = a.startsWith('--') ? a.split(/=(.*)/s) : [null];
     if (k === '--review') o.review = true;
     else if (k === '--raw') o.raw = true;
+    else if (k === '--ember') o.ember = true;
     else if (k === '--account') o.account = Number(v);
     else if (k === '--timeout-min') o.timeoutMin = Number(v);
     else if (k === '--title') o.title = v;
@@ -171,6 +176,32 @@ function runOnce({ account, prompt, review, title, timeoutMs, stamp, runFile }) 
   });
 }
 
+// Muse Ember through the owner's `muse` command. Text mode prints only the final answer.
+function runEmber({ prompt, timeoutMs, runFile }) {
+  const promptFile = runFile + '.prompt.md';
+  writeFileSync(promptFile, prompt);
+  const line = `""${MUSE}" exec --model ${EMBER_MODEL} --reasoning-effort max --workspace "${REPO}" --disable-approval --disable-sandbox --no-session-log --prompt-file "${promptFile}""`;
+  return new Promise((done) => {
+    const child = spawn(process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', line],
+      { cwd: REPO, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, USERPROFILE: HOME, HOME, APPDATA: join(HOME, 'AppData', 'Roaming'), LOCALAPPDATA: join(HOME, 'AppData', 'Local') } });
+    let out = '', err = '', timedOut = false;
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { err += d; });
+    const stop = () => { try { execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch { child.kill(); } };
+    const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+    for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => { stop(); process.exit(130); });
+    const finish = (code) => {
+      clearTimeout(timer);
+      writeFileSync(runFile, out);
+      if (err) writeFileSync(runFile + '.err', err);
+      done({ code, timedOut, stderr: err, answer: out.trim() });
+    };
+    child.on('error', (e) => { err += String(e); finish(1); });
+    child.on('close', finish);
+  });
+}
+
 async function main(argv) {
   const o = parseArgs(argv);
   const task = [o.file ? readFileSync(resolve(o.file), 'utf8') : '', ...o.task].filter(Boolean).join('\n\n').trim();
@@ -190,6 +221,15 @@ async function main(argv) {
   const release = await takeSlot(title);
   const t0 = Date.now();
   try {
+    if (o.ember) {
+      const r = await runEmber({ prompt, timeoutMs: o.timeoutMin * 60_000, runFile: join(runs, `${stamp}-${process.pid}-ember.txt`) });
+      const ok = r.code === 0 && !!r.answer;
+      if (r.answer) console.log(r.answer);
+      else console.error(r.stderr.slice(-1500));
+      console.error(`[oc] muse ember · ${r.timedOut ? 'TIMED OUT' : ok ? 'answered' : 'FAILED'} in ${Math.round((Date.now() - t0) / 1000)} s`);
+      process.exitCode = r.timedOut ? 124 : ok ? 0 : 1;
+      return;
+    }
     let account = o.account || await nextAccount();
     let result;
     for (let attempt = 1; attempt <= 2; attempt++) {
