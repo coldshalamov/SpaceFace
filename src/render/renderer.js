@@ -18483,23 +18483,30 @@ export const render = {
       scene: createYieldGateLane({ id: 'title-yield-scene', door: 'swarm', priority: 4, runner, now: nowMs }),
     };
     for (const gate of Object.values(this._dwellGates)) runner.registerLane(gate.lane);
-    const once = (id, door, priority, run) => {
+    const once = (id, door, priority, run, { canRun = () => true, holdArmed = false } = {}) => {
       let armed = true;
       runner.registerLane({
         id, door, priority, persistent: false,
-        hasWork: () => armed && this.state?.mode === 'menu',
+        hasWork: () => armed && this.state?.mode === 'menu' && canRun(),
         step: (_budget, out) => {
           armed = false;
           out.done = true;
           try { run(); } catch (error) { stormWarn('title-warm-lane-failed', `[render] title warm lane ${id} failed`, error); }
         },
-        abort: () => { armed = false; },
-        reset: () => { armed = false; },
+        abort: () => { if (!holdArmed) armed = false; },
+        reset: () => { if (!holdArmed) armed = false; },
         handOver: () => [],
       });
     };
     // The door's Swarm run load (RUNWAY) and its forecast scene arm start from one lane.
-    once('title-roster', 'swarm', 1, () => this._beginMenuCrucibleRosterWarm());
+    // With an Adventure save the likely click is Continue, so this lane waits until the player
+    // chooses the Swarm door (hover, focus or press all reach the runner; Crucible screens focus
+    // it themselves). An unchosen lane keeps its arming across a runner reset so a later focus
+    // still starts the warm.
+    once('title-roster', 'swarm', 1, () => this._beginMenuCrucibleRosterWarm(), {
+      canRun: () => this.state?.menuContinueSavePresent !== true || runner.focusedDoor() === 'swarm',
+      holdArmed: true,
+    });
     once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
   },
 
