@@ -1949,7 +1949,7 @@ html.sf-reduce-motion .sf-drawer { transition: none; }
    The layer therefore stretches its host while open (.sf-drawerhost) and the class comes off on
    close, so no screen is left relaid-out. */
 .screen.sf-drawerhost { position: absolute; inset: 0; width: 100%; height: 100%; }
-.sf-drawerlayer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.sf-drawerlayer { position: absolute; inset: 0; z-index: 40; pointer-events: auto; background: rgb(5 6 9 / .62); }
 .sf-drawerlayer > .sf-drawer { pointer-events: auto; }   /* position now correct at source (§11) */
 
 /* An entity link reads as a link by UNDERLINE, not by colour alone — forced-colors and colour-blind
@@ -2573,83 +2573,9 @@ body .sf-contact-hail__panel .sf-contact-hail__actions button:is(:hover, :focus-
 body .sf-contact-hail__panel .sf-contact-hail__close:is(:hover, :focus-visible) {
   background: rgb(242 185 80 / .14); border-color: #f2b950; color: #ffd98c; }
 
-/* The popup family — find palette, dossier sheet, confirm dialog and why-tip — shares one machined
-   arcade-industrial hardware language with the level-up hand, receipt toasts and speaker card:
-   top-lit dark-iron plates, 6px precision corners, crisp 3px accent crown or rail, grounded shadows,
-   no glow blobs, no blur. */
-body .sf-find { padding-top: clamp(210px, 25vh, 244px); background: rgb(5 6 9 / .86); }
-body .sf-find .sf-find__pane {
-  max-height: calc(100dvh - clamp(210px, 25vh, 244px) - 20px);
-  border: 1px solid rgb(242 240 234 / .16) !important; border-top: 3px solid #f2b950 !important; border-radius: 6px !important;
-  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 24px 56px rgb(0 0 0 / .68), 0 4px 14px rgb(0 0 0 / .44) !important; }
-body .sf-find .sf-find__field { padding: 12px 16px; border-bottom: 1px solid rgb(242 240 234 / .14); }
-body .sf-find .sf-find__field::before {
-  width: 22px; height: 22px; background: rgb(242 240 234 / .72);
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='6.5'/%3E%3Cpath d='M16 16l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat; }
-body .sf-find .sf-find__field:focus-within::before { background: #f2b950; }
-body .sf-find .sf-find__field:focus-within { border-bottom-color: rgb(242 185 80 / .48); }
-/* The field header itself answers focus (amber lens + amber bottom seam); silence the consoleStandard
-   #screens input outline so the text box never draws a second yellow rectangle above the selected row. */
-html body #screens .sf-find input.sf-find__input:focus-visible,
-html body .sf-find input.sf-find__input:focus-visible { outline: none !important; }
-body .sf-find .sf-find__dismiss {
-  border: 1px solid rgb(242 240 234 / .16); border-radius: 5px; background: #1c1f26; color: #f4f2ec; }
-body .sf-find .sf-find__dismiss:is(:hover, :focus-visible) { background: #272b34; border-color: rgb(242 240 234 / .32); color: #f6f4ee; }
-body .sf-find .sf-find__dismiss:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
-body .sf-find :is(.sf-find__kind, .sf-find__name, .sf-find__detail, .sf-find__hint) { text-transform: none !important; letter-spacing: 0 !important; }
-body .sf-find :is(.sf-find__kind, .sf-find__hint) { color: rgb(242 240 234 / .68) !important; }
-body .sf-find .sf-find__row--sel .sf-find__kind { color: #ffd98c !important; }
-body .sf-find .sf-find__pane .sf-find__results { display: grid; gap: 3px; padding: 6px; }
-body .sf-find .sf-find__row { border: 1px solid transparent; border-radius: 5px; }
-body .sf-find .sf-find__row--sel { background: rgb(242 185 80 / .15) !important; border-color: #f2b950 !important; color: #f6f4ee !important; }
-body .sf-find .sf-find__row--sel:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: -2px !important; border-color: transparent !important; }
-body .sf-find .sf-find__pane .sf-find__hint { background: #0d0f14; border-top: 1px solid rgb(242 240 234 / .12); }
-body .sf-drawerlayer > .sf-drawer--entity {
-  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%) !important;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 22px 54px rgb(0 0 0 / .62) !important; border-top: 3px solid #f2b950 !important; border-radius: 6px !important; }
-body .sf-drawer--entity :is(.sf-tile__k, .sf-deck__label, .sf-drawer__kicker) { letter-spacing: 0 !important; }
-body .sf-drawer--entity .sf-tile--calm { background: none !important; }
-body .sf-drawer--entity .sf-entity-link--row { background: none !important; border-radius: 5px; }
-body .sf-drawer--entity .sf-entity-link--row:is(:hover, :focus-visible) { background: rgb(255 255 255 / .05) !important; }
-body .sf-confirm {
-  background: var(--dp-fin-sheen), #14161b !important;
-  box-shadow: var(--dp-fin-plate) !important;
-  border-radius: 8px !important; color: #f4f2ec;
-  font-synthesis: none; font-variant-numeric: tabular-nums; }
-body .sf-confirm:not(.sf-confirm--danger) { border: 1px solid rgb(255 255 255 / .14); border-top: 3px solid var(--dp-lamp, #f2b950); }
-body .sf-confirm.sf-confirm--danger { border: 1px solid rgb(255 255 255 / .14); border-top: 3px solid #ff624a; }
-body .sf-confirm .sf-confirm__flag { text-transform: none !important; letter-spacing: 0 !important; font-weight: 700; }
-body .sf-confirm .sf-confirm__title { color: #f6f4ee; text-shadow: var(--dp-fin-ink-drop); }
-body .sf-confirm .sf-confirm__body { color: #d6d8de; }
-body .sf-confirm .sf-confirm__note { border-inline-start: 3px solid #ff624a; border-radius: 5px; padding: 9px 12px;
-  background: rgb(255 80 56 / .10); box-shadow: var(--dp-fin-well); color: #ffa698; }
-body .sf-confirm .sf-confirm__keys { border-top-color: rgb(255 255 255 / .10); padding-top: 16px; gap: 10px; }
-body .sf-confirm .sf-confirm__key { border-radius: 6px !important; text-transform: none !important; letter-spacing: 0 !important;
-  box-shadow: var(--dp-fin-key); }
-body .sf-confirm .sf-confirm__key:active { box-shadow: var(--dp-fin-key-down); }
-body .sf-confirm .sf-confirm__cancel { background: var(--dp-fin-key-face), #1a1a1d; border: 1px solid rgb(255 255 255 / .16); color: #f4f2ec; }
-body .sf-confirm .sf-confirm__cancel:is(:hover, :focus-visible) { background: var(--dp-fin-key-face), #24252a; border-color: rgb(255 255 255 / .3); color: #ffffff; }
-body .sf-confirm .sf-confirm__key--lamp {
-  background: var(--dp-fin-lit), var(--dp-lamp, #f2b950); border: 1px solid rgb(255 232 180 / .38); color: #121010;
-  box-shadow: var(--dp-fin-key), 0 8px 20px -8px rgb(242 185 80 / .44); }
-body .sf-confirm .sf-confirm__key--lamp:is(:hover, :focus-visible) {
-  background: var(--dp-fin-lit), var(--dp-lamp-hot, #ffd98c); border-color: rgb(255 244 210 / .52); color: #121010; }
-body .sf-confirm .sf-confirm__key--lamp:active { box-shadow: var(--dp-fin-key-down); }
-body .sf-confirm .sf-confirm__key--hazard { border: 1px solid rgb(255 98 74 / .72) !important; background: var(--dp-fin-key-face), rgb(44 18 18); color: #ff9c8a; }
-body .sf-confirm .sf-confirm__key--hazard:is(:hover, :focus-visible) { background: var(--dp-fin-lit), #ff5e48; border-color: #ff5e48 !important; color: #121010; }
-body #sf-confirm-root .sf-confirm .sf-confirm__key:focus-visible { outline: 2px solid #f2b950 !important; outline-offset: 2px !important; }
-body #sf-confirm-root .sf-confirm .sf-confirm__key--lamp:focus-visible { outline: 2px solid #ffffff !important; outline-offset: 2px !important; }
-body .sf-confirm .sf-confirm__kbd { background: var(--dp-fin-well-bg); border: 1px solid rgb(255 255 255 / .16); color: rgb(242 240 234 / .86);
-  font-family: var(--dp-face-code, "Spline Sans Mono", monospace);
-  border-radius: 4px; box-shadow: var(--dp-fin-well); text-shadow: none; }
-body #sf-why-tip {
-  background: var(--dp-fin-sheen), #14161b !important;
-  border: 1px solid rgb(255 255 255 / .16) !important; border-left: 3px solid var(--dp-lamp, #f2b950) !important;
-  box-shadow: var(--dp-fin-plate) !important;
-  border-radius: 8px !important; color: #f4f2ec !important;
-  font-synthesis: none; font-variant-numeric: tabular-nums; text-shadow: var(--dp-fin-ink-drop); }
+/* The popup family — find palette, dossier sheet, confirm dialog and why-tip — is the printed
+   slip: src/ui/orrery/menuSlip.js owns its whole material (the pause sheet's ink, stencil, hatched
+   kicker and painted verb). The machined dark-iron plates that stood here are retired. */
 
 /* ============================================================================
    G16-02 — every popup through one door (design/program/fleet/drafts/G16-one-glass.md §2).
@@ -3221,20 +3147,11 @@ html.sf-reduce-motion .sf-airlock { transition:none; }
   font-family:var(--mono); font-size:12px; letter-spacing:.06em; padding:6px 18px; border-radius:5px; cursor:pointer; }
 .sf-endgame__accept:hover { background:rgba(167,139,202,.25); color:#fff; }
 .sf-endgame__footer { margin-top:18px; text-align:center; font-size:12px; color:var(--ink-mute); font-style:italic; }
-/* Physical-story decisions share the same instrument field as the station confirmation. */
-.sf-endgame--c { background: var(--sf-pop-scrim); }
-.sf-endgame--c .sf-endgame__panel--c {
-  box-sizing: border-box; width: min(500px, calc(100vw - 24px)); padding: clamp(18px,3vw,30px);
-  background: var(--sf-pop-glass); border: 1px solid var(--sf-pop-seam);
-  border-radius: 8px; box-shadow: var(--sf-pop-shadow); text-align: left;
-}
-.sf-endgame__c-prompt { margin: 0 0 10px; font: 700 clamp(20px,3vw,28px)/1.15 var(--dp-face-display); color: var(--dp-ink); overflow-wrap: anywhere; }
-.sf-endgame__c-hint { margin: 0 0 18px; font: 450 15px/1.5 var(--dp-face-read); color: var(--dp-ink-dim); }
-.sf-endgame__c-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--dp-rule-hi); }
-.sf-endgame__c-actions button { min-height: 42px; padding: 8px 18px; font: 650 14px/1.25 var(--dp-face-read);
-  cursor: pointer; color: var(--dp-ink); border: 1px solid var(--sf-pop-seam); border-radius: 4px; background: var(--dp-field); }
-.sf-endgame__c-actions .sf-endgame__c-yes { border-color: var(--dp-lamp); color: var(--dp-lamp-hot); }
-.sf-endgame__c-actions button:is(:hover,:focus-visible) { border-color: var(--dp-lamp-hot); background: var(--dp-field-ink-hi); }
+/* Physical-story decisions: the printed slip (src/ui/orrery/menuSlip.js) paints them; this is their
+   structure and the same flat voice as its fallback. */
+/* The shared slip owns the decision's face and buttons. */
+.sf-endgame__c-prompt, .sf-endgame__c-hint { overflow-wrap: anywhere; }
+.sf-endgame__panel--c > * { flex-shrink: 0; }
 
 /* ── Nemesis transmission (nemesisComms.js — G16-02: the <style> embedded in its innerHTML
    retired here verbatim; the card rides the Stage's prompt slot while visible) ───────────── */
@@ -3368,36 +3285,44 @@ html:not(.sf-reduce-motion) [data-nemesis-comms] {animation:nm-arrival .22s ease
 #toasts .sf-toast:focus-visible, #sf-stage-feed .sf-toast:focus-visible { outline: 2px solid #f2b950; outline-offset: 2px; }
 @media (forced-colors: active) { #toasts .sf-toast, #sf-stage-feed .sf-toast { border-color: CanvasText; background: Canvas; color: CanvasText; } }
 
-/* ── OPENING-3 speaker card (speakerCard.js — shared arcade-industrial popup family) ─────────
+/* ── OPENING-3 speaker card (speakerCard.js) ────────────────────────────────────────────────────
    Sender portrait, name, line and playback controls. Seats on the left rail under the
-   objective line, clear of the radar and centre. Shares the machined plate and amber accent rail. */
+   objective line, clear of the radar and centre. A line of dialogue is a note handed over: the
+   printed slip's ink (its tokens, src/ui/orrery/menuSlip.js) with the lamp rail on its leading
+   edge, who in the code face, what in the reading voice, the playback keys as printed chips. */
 #sf-stage-speaker .sf-stage__flow { position: absolute; left: var(--sf-hud-edge, 20px); top: var(--sf-speaker-top, 218px); z-index: 20; display: flex; flex-direction: column; align-items: flex-start; }
 #sf-stage-speaker.sf-stage-speaker--docked .sf-stage__flow { top: auto; bottom: 64px; z-index: 105; }
 .sf-speaker {
   display: flex; align-items: center; gap: 12px; box-sizing: border-box;
   width: min(352px, calc(100vw - 24px)); padding: 9px 14px 9px 10px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, #1d2026 0%, #14161b 55%, #101216 100%);
-  border: 1px solid rgb(242 240 234 / .16); border-left: 3px solid #f2b950;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 14px 34px rgb(0 0 0 / .58), 0 3px 10px rgb(0 0 0 / .4);
+  border-radius: 3px;
+  background: var(--slip-ink, #0c1218);
+  border: 1px solid var(--slip-hair, rgb(236 230 216 / .18)); border-left: 2px solid var(--menu-yellow, #f7b83d);
+  box-shadow: var(--slip-drop, 0 22px 52px rgb(0 0 0 / .55), 0 3px 10px rgb(0 0 0 / .42));
+  color: var(--menu-bone, #f5efdf);
   animation: sf-speaker-in 180ms cubic-bezier(.16, 1, .3, 1) backwards;
 }
 @keyframes sf-speaker-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
-.sf-speaker__face { display: block; width: 58px; height: 58px; object-fit: cover; border-radius: 4px; border: 1px solid rgb(242 240 234 / .2); background: #0c0e12; }
+.sf-speaker__face { display: block; width: 58px; height: 58px; object-fit: cover; border-radius: 3px; border: 1px solid rgb(236 230 216 / .3); background: #0c1218; }
 .sf-speaker__portrait { flex: 0 0 auto; align-self: flex-start; }
 .sf-speaker__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-.sf-speaker__name { font-family: var(--dp-face-read, "Instrument Sans", sans-serif); font-size: 13px; font-weight: 700; letter-spacing: .01em; text-transform: none; color: #ffd98c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sf-speaker__line { font-family: var(--dp-face-read, "Instrument Sans", sans-serif); font-size: 14px; line-height: 1.4; color: #f4f2ec;
+.sf-speaker__name { font-family: var(--menu-code, "Spline Sans Mono", monospace); font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--menu-yellow, #f7b83d); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-speaker__line { font-family: var(--dp-face-read, "Instrument Sans", sans-serif); font-size: 14px; line-height: 1.4; color: var(--menu-bone, #f5efdf);
   overflow-wrap: anywhere; }
-.sf-speaker__note { margin-top: 4px; color: #ffd98c; font-size: 12px; line-height: 1.4; }
-.sf-speaker__controls { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; }
+.sf-speaker__note { margin-top: 4px; color: var(--menu-yellow, #f7b83d); font-size: 12px; line-height: 1.4; }
+.sf-speaker__controls { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
 .sf-speaker__controls button {
-  pointer-events: auto; cursor: pointer; min-height: 24px; padding: 0 3px;
-  color: var(--dp-ink, #f4f2ec); background: transparent; border: 0; border-radius: 3px;
-  font: 600 12px var(--dp-face-read, "Instrument Sans", sans-serif);
+  pointer-events: auto; cursor: pointer; min-height: 26px; padding: 2px 8px;
+  color: var(--menu-bone, #f5efdf); background: none; border: 1px solid rgb(236 230 216 / .44); border-radius: 3px;
+  font: 600 12px/1.2 var(--menu-code, "Spline Sans Mono", monospace); letter-spacing: 0; text-transform: none;
 }
-.sf-speaker__controls button:hover, .sf-speaker__controls button:focus-visible { background: #353844; }
-.sf-speaker__controls kbd { margin-left: 5px; color: #ffd98c; font-size: 12px; }
+.sf-speaker__controls button:hover, .sf-speaker__controls button:focus-visible { background: rgb(236 230 216 / .07); border-color: rgb(236 230 216 / .85); }
+.sf-speaker__controls button:focus-visible { outline: 2px solid var(--menu-yellow, #f7b83d); outline-offset: 2px; }
+.sf-speaker__controls kbd { margin-left: 6px; color: var(--menu-yellow, #f7b83d); font: inherit; }
+@media (any-pointer: coarse) {
+  .sf-speaker__controls button { min-height: 44px; min-width: 76px; }
+  .sf-speaker__controls kbd { display: none; }
+}
 body.ui-modal-open #sf-stage-speaker:not(.sf-stage-speaker--docked), body.ui-live-screen #sf-stage-speaker { opacity: 0; visibility: hidden; }
 html.sf-reduce-motion .sf-speaker { animation: none; }
 @media (max-width: 760px) { #sf-stage-speaker .sf-stage__flow { top: auto; bottom: max(262px, 31vh); left: 12px; }

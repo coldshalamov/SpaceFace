@@ -30,6 +30,7 @@ import { createSignalInvestigationPrompt } from './signalInvestigationPrompt.js'
 import { createRecoveryEncounterPrompt } from './recoveryEncounterPrompt.js';
 import { createContactHailPrompt } from './contactHailPrompt.js';
 import { createCommsRadial } from './commsRadial.js';
+import { injectMenuSlip } from './orrery/menuSlip.js';
 import { createContextWheel } from './contextWheel.js';
 import { createEndingEpilogue } from './endingEpilogue.js';
 import { createCommsTrace } from './effects/commsTrace.js';
@@ -52,7 +53,16 @@ const dialogHost = (ctx) =>
 // mounts when the seat frees. Buttons keep their own click ownership; `open` lands on mount.
 function seatDialog(ctx, wrap, id) {
   const stage = ctx && ctx.stage && typeof ctx.stage.show === 'function' ? ctx.stage : null;
-  const open = () => requestUiFrame(() => wrap.classList.add('open'));
+  const open = () => requestUiFrame(() => {
+    if (!wrap.isConnected || wrap.inert) return;
+    const hud = document.getElementById('hud');
+    if (hud && !hud.inert && !hud.contains(wrap)) {
+      hud.inert = true;
+      wrap._sfCoveredHud = hud;
+    }
+    wrap.classList.add('open');
+    wrap.focus({ preventScroll: true });
+  });
   if (!stage) { dialogHost(ctx).appendChild(wrap); open(); return null; }
   return stage.show('dialog', wrap, { id, severity: 'warn', bare: true, onMount: open });
 }
@@ -342,7 +352,7 @@ export function createComms(ctx) {
   let choiceModalOpen = false;
   let destroyed = false;
   const unsubscribers = [];
-  const ownedModals = new Set();
+  let storyDialog = null;
   function listen(event, handler) {
     const off = bus.on(event, handler);
     if (typeof off === 'function') unsubscribers.push(off);
@@ -402,6 +412,8 @@ export function createComms(ctx) {
   let lastLine = null;
   let padHeld = false;
   let padReplayAt = null;
+  let replayedLine = null;
+  let skipUntil = 0;
   let nextDripAt = 0;
 
   function lineSurfaceOpen() {
@@ -425,6 +437,7 @@ export function createComms(ctx) {
     if (!activeLine) return;
     activeLine.stopSpeech();
     activeLine = null;
+    replayedLine = null;
     speakerCard.clear();
   }
 
@@ -518,8 +531,8 @@ export function createComms(ctx) {
     }
   }
 
-  // Tap Y/Triangle to replay during a lull. Forward holds and give Bomb the press as soon
-  // as the lull ends. Let bumper chords pass through.
+  // A tap replays immediately. A second tap skips that same replay without
+  // taking another flight button. Holds, combat and bumper chords pass through.
   const offReplayPad = setCommsReplayPadHandler((buttons, capture) => {
     const down = buttons?.[3]?.pressed === true;
     if (capture || !buttons || state.settings?.controls?.gamepad?.enabled === false) {
@@ -535,7 +548,14 @@ export function createComms(ctx) {
     if (padReplayAt == null) return false;
     if (down && now < padReplayAt && lineLull()) return true;
     padReplayAt = null;
-    if (!down && !buttons[4]?.pressed && !buttons[5]?.pressed) replayLine();
+    if (!down && !buttons[4]?.pressed && !buttons[5]?.pressed && lineLull()) {
+      if (activeLine && activeLine === replayedLine && now < skipUntil) {
+        skipLine();
+      } else if (replayLine()) {
+        replayedLine = activeLine;
+        skipUntil = now + 400;
+      }
+    }
     return false;
   });
   document.addEventListener('keydown', onLineKey, true);
@@ -950,12 +970,13 @@ export function createComms(ctx) {
   });
 
   // ── 4. Contextual ending confirmations. Contract endings A/B remain board rows. ──────────
-  function presentStoryChoice(title, hint, yes, no) {
+  function presentStoryChoice(title, hint, yes, no, canCancel = false) {
     if (choiceModalOpen) return;
+    injectMenuSlip();
     const opener = document.activeElement;
     const wrap = document.createElement('div');
     choiceModalOpen = true;
-    ownedModals.add(wrap);
+    storyDialog = wrap;
     wrap.className = 'sf-endgame sf-endgame--c';
     wrap.tabIndex = -1;
     wrap.setAttribute('role', 'dialog');
@@ -967,12 +988,16 @@ export function createComms(ctx) {
       '<p class="sf-endgame__c-hint">' + escapeHtml(hint) + '</p>' +
       '<div class="sf-endgame__c-actions"><button type="button" class="sf-endgame__c-no"></button><button type="button" class="sf-endgame__c-yes"></button></div></div>';
     const buttons = [wrap.querySelector('.sf-endgame__c-no'), wrap.querySelector('.sf-endgame__c-yes')];
+    if (canCancel) buttons[0].setAttribute('data-pad-back', '');
     for (const [i, action] of [no, yes].entries()) {
       const button = buttons[i];
       button.textContent = action.label;
       button.addEventListener('click', () => {
-        if (!ownedModals.delete(wrap)) return;
+        if (storyDialog !== wrap) return;
+        storyDialog = null;
         choiceModalOpen = false;
+        wrap.inert = true;
+        if (wrap._sfCoveredHud) wrap._sfCoveredHud.inert = false;
         if (seat) seat.clear({ keepEl: true });
         wrap.classList.remove('open');
         setTimeout(() => wrap.remove(), 220);
@@ -980,22 +1005,28 @@ export function createComms(ctx) {
         action.run();
       });
     }
-    // Both paths have consequences. Leave initial focus on the question so a held confirm
-    // cannot make the choice. Tab and Shift+Tab move between the two verbs.
+    // A held confirm cannot choose an ending. A claim with two consequences
+    // requires an explicit selection, even when Back is pressed.
     wrap.addEventListener('keydown', ev => {
-      if (ev.key !== 'Tab') return;
-      ev.preventDefault();
       ev.stopPropagation();
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        if (canCancel && !ev.repeat) buttons[0].click();
+        return;
+      }
+      if (ev.key === 'Enter' || ev.key === ' ') {
+        ev.preventDefault();
+        if (!ev.repeat && buttons.includes(document.activeElement)) document.activeElement.click();
+        return;
+      }
+      if (!['Tab', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown'].includes(ev.key)) return;
+      ev.preventDefault();
+      const back = ev.shiftKey || ev.key === 'ArrowLeft' || ev.key === 'ArrowUp';
       const active = document.activeElement;
-      const next = active === wrap ? (ev.shiftKey ? 1 : 0) : Number(active === buttons[0]);
-      buttons[next].focus();
+      buttons[active === wrap ? Number(back) : Number(active === buttons[0])].focus();
     });
     const seat = seatDialog(ctx, wrap, 'comms-choice');
     wrap._sfSeat = seat;
-    requestUiFrame(() => {
-      if (!wrap.isConnected) return;
-      wrap.focus({ preventScroll: true });
-    });
   }
 
   function presentPhysicalChoice(
@@ -1024,7 +1055,7 @@ export function createComms(ctx) {
           if (declineEffect) declineEffect();
         }
       },
-    });
+    }, true);
   }
   listen('endgame:promptChoiceC', ({ promptText }) => presentPhysicalChoice(
     'C', promptText || 'JUMP WITHOUT DESTINATION?',
@@ -1149,8 +1180,10 @@ export function createComms(ctx) {
     ]) {
       try { if (child && typeof child.destroy === 'function') child.destroy(); } catch (_) {}
     }
-    for (const modal of ownedModals) { if (modal._sfSeat) modal._sfSeat.clear(); modal.remove(); }
-    ownedModals.clear();
+    if (storyDialog?._sfCoveredHud) storyDialog._sfCoveredHud.inert = false;
+    storyDialog?._sfSeat?.clear();
+    storyDialog?.remove();
+    storyDialog = null;
     live.length = 0;
     held.length = 0;
     backlog.length = 0;
@@ -1163,7 +1196,12 @@ export function createComms(ctx) {
     placeGraffiti.destroy();
   }
 
-  return { tick, tickLines, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, endingEpilogue, pirateParleyPrompt, sectorLawPresenter, signalInvestigationPrompt, recoveryEncounterPrompt, contactHailPrompt, commsRadial, contextWheel };
+  return {
+    get padDialog() {
+      if (storyDialog?.classList.contains('open')) return storyDialog;
+      return commsRadial.padDialog;
+    },
+    tick, tickLines, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, endingEpilogue, pirateParleyPrompt, sectorLawPresenter, signalInvestigationPrompt, recoveryEncounterPrompt, contactHailPrompt, commsRadial, contextWheel };
 }
 
 function normalizeTtlMs(ttl) {

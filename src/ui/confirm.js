@@ -16,6 +16,7 @@
 
 import { planConfirmCopy } from './kit/motion.js';
 import { bindDestructiveHold, DESTRUCTIVE_HOLD_MS } from './kit/holdVerb.js';
+import { injectMenuSlip } from './orrery/menuSlip.js';
 import { getStage } from './stage.js';
 import { requestUiFrame } from './uiFrameClock.js';
 
@@ -28,6 +29,7 @@ let _openDismissValue = false;
 let _confirmOwnsModalOpen = false;
 
 function getRoot() {
+  injectMenuSlip();
   let root = document.getElementById('sf-confirm-root');
   if (!root) {
     root = document.createElement('div');
@@ -136,6 +138,8 @@ export function confirm(opts) {
   const titleCls = 'sf-confirm__title' + (opts.danger ? ' sf-confirm__title--danger' : '');
   const dialog = document.createElement('div');
   dialog.className = 'sf-confirm' + (opts.danger ? ' sf-confirm--danger' : '');
+  // The printed slip's masthead is the one capital on the dialog; it lives outside the type governor.
+  dialog.setAttribute('data-type-ink', 'keep');
   dialog.setAttribute('role', 'dialog');
   dialog.setAttribute('aria-modal', 'true');
   dialog.innerHTML =
@@ -179,12 +183,12 @@ export function confirm(opts) {
   kbd.setAttribute('aria-hidden', 'true');
   kbd.textContent = 'Esc';
   if (opts.escHint !== false) cancelBtn.appendChild(kbd);
-  let extraNode = null;
 
   root.innerHTML = '';
   root.appendChild(dialog);
   document.body.classList.add('ui-modal-open');
   if (typeof opts.render === 'function') {
+    let extraNode;
     try { extraNode = opts.render((v) => close(v)); } catch (_) { extraNode = null; }
     if (extraNode) dialog.insertBefore(extraNode, dialog.querySelector('#sf-confirm-note'));
   }
@@ -203,18 +207,29 @@ export function confirm(opts) {
       button.addEventListener('click', (ev) => { ev.stopPropagation(); close(choice.value); });
       keys.appendChild(button);
     }
-    extraNode = keys;
     initialFocus = keys.querySelector('.sf-confirm__key:not(:disabled)');
+  }
+  // Keep the covered screen out of the tab order and assistive navigation. A
+  // superseding confirm inherits the same set until the last dialog closes.
+  if (!root._sfCovered) {
+    root._sfCovered = [];
+    for (const screen of document.getElementById('screens')?.children || []) {
+      if (screen.inert || screen.contains?.(root)) continue;
+      screen.inert = true;
+      root._sfCovered.push(screen);
+    }
   }
   const focusInitial = () => {
     if (root._sfConfirmToken !== token) return;
-    try { initialFocus.focus({ preventScroll: true }); }
-    catch (e) {
-      try { initialFocus.focus(); } catch (_) {}
-    }
+    // A long run card should open at its question, with a reachable first
+    // choice. Focusing Fly would otherwise scroll past the stakes.
+    const firstWager = opts.render && dialog.scrollHeight > dialog.clientHeight
+      ? dialog.querySelector('.sf-confirm__key[role="checkbox"]') : null;
+    try { (firstWager || initialFocus).focus({ preventScroll: !!firstWager }); }
+    catch (_) { initialFocus?.focus?.(); }
   };
   const onFocusIn = (ev) => {
-    if (root._sfConfirmToken !== token || dialog.contains(ev.target)) return;
+    if (settled || root._sfConfirmToken !== token || dialog.contains(ev.target)) return;
     ev.stopPropagation();
     focusInitial();
   };
@@ -266,15 +281,20 @@ export function confirm(opts) {
     // emptied root is :empty (display:none) once teardown clears it, and a queued prompt that
     // never mounted just leaves the queue.
     if (stageHandle) { stageHandle.clear({ keepEl: true }); stageHandle = null; }
+    // Keep modal/input-fence ownership until delayed cleanup. Retire the
+    // buttons during the fade while the root still intercepts clicks and
+    // the router owns keys. Only the current token may restore the opener.
+    dialog.inert = true;
     root.classList.remove('sf-confirm--in');
-    // Keep modal/input-fence ownership until delayed cleanup completes so keyboard cannot race
-    // the fade-out while focus still lives on dialog controls. Supersession still works via
-    // settled + token check (second confirm() nulls _openResolver then takes ownership).
     setTimeout(() => {
       const sameDialog = root._sfConfirmToken === token;
       root.removeEventListener('click', onBackdropClick);
       document.removeEventListener('focusin', onFocusIn, true);
       if (sameDialog) {
+        for (const screen of root._sfCovered) {
+          if (!screen.hidden && screen.getAttribute('aria-hidden') !== 'true') screen.inert = false;
+        }
+        root._sfCovered = null;
         // Validate opener restorability; fall back to first valid control in visible active screen.
         let restored = false;
         if (isRestorableTarget(opener)) {
@@ -313,44 +333,23 @@ export function confirm(opts) {
   });
   // backdrop click (on the root, not the dialog) cancels
   root.addEventListener('click', onBackdropClick);
-  // Enter or Space on a focused key inside the card's own controls (Threat chips, Ship and room) presses it:
-  // input.js preventDefaults every key while a dialog is open, so the native button press never fires.
-  const pressExtraKey = (ev) => {
-    const at = document.activeElement;
-    if (!extraNode || !at || at === okBtn || at === cancelBtn || typeof extraNode.contains !== 'function' || !extraNode.contains(at)) return false;
-    if (!/(^|\s)sf-confirm__key(\s|$)/.test(String(at.className || ''))) return false;
-    ev.preventDefault(); ev.stopPropagation();
-    if (!ev.repeat) at.click();
-    return true;
-  };
-  // Esc cancels. Enter follows the focused button so danger dialogs can default safely to Cancel.
+  // The UI router prevents native presses while the dialog is up. Send
+  // keyboard and pad through the same click handler as mouse and touch.
   dialog.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(dismissValue); }
-    else if (needsHold && document.activeElement === okBtn && (ev.key === 'Enter' || ev.key === ' ')) {
-      ev.preventDefault(); // the button's hold owns the gesture
-    }
-    else if (ev.key === 'Enter') {
-      if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); close(true); }
-      else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); close(cancelValue); }
-      else pressExtraKey(ev);
-    }
-    else if (ev.key === ' ') {
-      // Space presses the card's own Fly/Back buttons like Enter (input.js blocks the native press).
-      if (document.activeElement === okBtn) { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) close(true); }
-      else if (document.activeElement === cancelBtn) { ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) close(cancelValue); }
-      else pressExtraKey(ev);
-    }
-    else if (ev.key === 'Tab' || (extraNode && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown'))) {
+    else if (ev.key === 'Enter' || ev.key === ' ') {
+      const active = document.activeElement;
+      if (!active || !dialog.contains(active) || !active.classList.contains('sf-confirm__key')) return;
       ev.preventDefault();
       ev.stopPropagation();
-      if (extraNode) {
-        // a dialog with extra keys walks every key in reading order
-        const keys = Array.from(dialog.querySelectorAll('.sf-confirm__key')).filter((k) => !k.disabled);
-        const back = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey);
-        const at = keys.indexOf(document.activeElement);
-        const next = keys[((at < 0 ? 0 : at) + (back ? -1 : 1) + keys.length) % keys.length];
-        if (next) next.focus({ preventScroll: true });
-      } else if (document.activeElement === okBtn) cancelBtn.focus(); else okBtn.focus();
+      if (needsHold && active === okBtn) return;
+      if (!ev.repeat) active.click();
+    }
+    else if (ev.key === 'Tab' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const back = ev.key === 'ArrowLeft' || ev.key === 'ArrowUp' || (ev.key === 'Tab' && ev.shiftKey);
+      moveConfirmFocus(root, back ? -1 : 1);
     }
   });
 
@@ -419,21 +418,21 @@ export function confirmGamepadAccept() {
   return false;
 }
 
-/** Gamepad D-pad/stick: move focus between the dialog's keys (Cancel <-> verb). */
-export function confirmGamepadNav(dir) {
-  if (!_openResolver) return false;
-  const root = confirmRoot();
-  if (!root) return false;
+/** Keyboard and pad walk the same enabled controls, including scrollable wagers. */
+function moveConfirmFocus(root, delta) {
   const keys = Array.from(root.querySelectorAll('.sf-confirm__key'))
-    .filter((el) => el && !el.disabled && typeof el.focus === 'function');
+    .filter((el) => !el.disabled);
   if (!keys.length) return false;
-  const delta = (dir === 'left' || dir === 'up') ? -1 : 1;
-  const idx = keys.indexOf(typeof document !== 'undefined' ? document.activeElement : null);
+  const idx = keys.indexOf(document.activeElement);
   const next = idx < 0 ? keys[delta > 0 ? 0 : keys.length - 1]
     : keys[(idx + delta + keys.length) % keys.length];
-  try { next.focus({ preventScroll: true }); }
-  catch (_) { try { next.focus(); } catch (_) { return false; } }
+  next.focus();
   return true;
+}
+
+export function confirmGamepadNav(dir) {
+  const root = _openResolver && confirmRoot();
+  return !!root && moveConfirmFocus(root, dir === 'left' || dir === 'up' ? -1 : 1);
 }
 
 /** Gamepad B/Circle: Cancel. */

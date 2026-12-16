@@ -23,9 +23,8 @@
 //     than the viewport. The layer therefore stretches its host (`.sf-drawerhost`) while open, and
 //     that class is removed on close so no screen is left relaid-out.
 //
-// Desktop dossiers sit beside their host. The narrow-screen sheet and a dossier opened above Find
-// own focus while they obscure the original controls. Following a link replaces the same sheet. An unknown ref does NOTHING — the causeLedger discipline, so a stale tag is inert rather
-// than a door into an empty room.
+// The drawer overlaps the host at every width, so it owns focus until dismissed.
+// Following links replaces its content. An unknown reference leaves it alone.
 
 import { resolveEntity } from './entityResolver.js';
 import { pinKindForRef, isWatched, toggleWatchPin, watchlistPins } from './watchlist.js';
@@ -109,7 +108,6 @@ export function createEntityLinks(ctx) {
   let opener = null;       // element that opened the drawer, for focus restore
   const back = [];         // ref trail within one drawer session
   let destroyed = false;
-  const compact = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 640px)') : null;
   const covered = new Set();
 
   function uncoverHost() {
@@ -117,23 +115,12 @@ export function createEntityLinks(ctx) {
     covered.clear();
   }
 
-  function syncModality() {
-    const drawer = layer?.firstElementChild;
-    if (!drawer) return;
-    const modal = compact?.matches || host.matches('.sf-find--host') || !!host.querySelector('.sf-find');
-    drawer.setAttribute('role', modal ? 'dialog' : 'region');
-    if (!modal) {
-      drawer.removeAttribute('aria-modal');
-      uncoverHost();
-      return;
-    }
-    drawer.setAttribute('aria-modal', 'true');
+  function coverHost() {
     for (const sibling of host.children) {
       if (sibling === layer || sibling.inert) continue;
       covered.add(sibling);
       sibling.inert = true;
     }
-    if (!drawer.contains(document.activeElement)) drawer.focus({ preventScroll: true });
   }
 
   /** The screen that owns the stack right now. screenManager marks it aria-modal; reading the DOM
@@ -151,6 +138,11 @@ export function createEntityLinks(ctx) {
     host = root;
     host.classList.add('sf-drawerhost');
     layer = el('div', 'sf-drawerlayer');
+    layer.addEventListener('click', ev => {
+      if (ev.target !== layer) return;
+      ev.stopPropagation();
+      close();
+    });
     host.appendChild(layer);
     return layer;
   }
@@ -406,10 +398,10 @@ export function createEntityLinks(ctx) {
     const deck = el('div', 'sf-drawer__deck', { children: kids, attrs: { tabindex: '0' } });
     const drawer = el('aside', 'sf-drawer sf-drawer--entity', {
       children: [closeX, deck, apron],
-      attrs: { role: 'region', 'aria-labelledby': headId, tabindex: '-1' },
+      attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': headId, tabindex: '-1' },
     });
     layer.appendChild(drawer);
-    syncModality();
+    coverHost();
     // Announce the drawer so overlays that outrank it can step back — the find palette (which
     // paints at z 4500 over this layer's z 40) recedes while a dossier is up, making "the palette
     // waits behind the drawer" true at the pixels, not just in the Esc order.
@@ -458,7 +450,7 @@ export function createEntityLinks(ctx) {
   const onKeydown = (ev) => {
     if (!layer) return;
     const drawer = layer.firstElementChild;
-    if (ev.key === 'Tab' && drawer?.getAttribute('aria-modal') === 'true') {
+    if (ev.key === 'Tab' && drawer) {
       const stops = Array.from(drawer.querySelectorAll('button:not([disabled]), summary, [tabindex="0"]'))
         .filter(node => node.getClientRects().length);
       const index = stops.indexOf(document.activeElement);
@@ -486,7 +478,6 @@ export function createEntityLinks(ctx) {
     if (ref && open(ref, link)) { ev.preventDefault(); ev.stopPropagation(); }
   };
 
-  compact?.addEventListener?.('change', syncModality);
   screensRoot.addEventListener('click', onClick);
   screensRoot.addEventListener('keydown', onKeydown, true);
   screensRoot.addEventListener('keydown', onActivateKey);
@@ -503,7 +494,6 @@ export function createEntityLinks(ctx) {
     if (destroyed) return;
     destroyed = true;
     if (layer && bus && bus.emit) bus.emit('ui:entityDrawer', { open: false });
-    compact?.removeEventListener?.('change', syncModality);
     screensRoot.removeEventListener('click', onClick);
     screensRoot.removeEventListener('keydown', onKeydown, true);
     screensRoot.removeEventListener('keydown', onActivateKey);
@@ -513,7 +503,7 @@ export function createEntityLinks(ctx) {
     opener = null;
   }
 
-  return { open, close, isOpen: () => !!layer, destroy };
+  return { open, close, isOpen: () => !!layer, get padDialog() { return layer?.firstElementChild; }, destroy };
 }
 
 export default createEntityLinks;

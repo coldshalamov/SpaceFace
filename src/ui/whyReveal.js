@@ -33,6 +33,7 @@
 // call-time guarded, matching the causeLedger import-before-DOM proof.
 
 import { getStage } from './stage.js';
+import { injectMenuSlip } from './orrery/menuSlip.js';
 
 const TIP_ID = 'sf-why-tip';
 
@@ -47,6 +48,8 @@ function tipElement() {
   if (typeof document === 'undefined') return null;
   let el = document.getElementById(TIP_ID);
   if (!el || !el.isConnected) {
+    // The tip is the printed slip: its sheet lands before the first tip is built.
+    injectMenuSlip();
     el = document.createElement('div');
     el.id = TIP_ID;
     el.setAttribute('role', 'tooltip');
@@ -266,7 +269,19 @@ export function mountWhyReveal(quiet = null) {
     hideWhyTip('data-why');
   };
 
+  // Touch has no hover. Reveal while a finger rests on the carrier and
+  // leave its native tap and scroll gestures alone.
+  const onTouchStart = (ev) => {
+    if (ev.pointerType === 'touch') onFocusIn(ev);
+  };
+  const onTouchEnd = (ev) => {
+    if (ev.pointerType === 'touch') hideWhyTip('data-why');
+  };
+
   // CAPTURE on document: the seat that fires before any inner stopPropagation (see header).
+  document.addEventListener('pointerdown', onTouchStart, true);
+  document.addEventListener('pointerup', onTouchEnd, true);
+  document.addEventListener('pointercancel', onTouchEnd, true);
   document.addEventListener('pointermove', onPointerMove, true);
   document.addEventListener('pointerout', onPointerOut, true);
   document.addEventListener('focusin', onFocusIn, true);
@@ -277,6 +292,9 @@ export function mountWhyReveal(quiet = null) {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      document.removeEventListener('pointerdown', onTouchStart, true);
+      document.removeEventListener('pointerup', onTouchEnd, true);
+      document.removeEventListener('pointercancel', onTouchEnd, true);
       document.removeEventListener('pointermove', onPointerMove, true);
       document.removeEventListener('pointerout', onPointerOut, true);
       document.removeEventListener('focusin', onFocusIn, true);

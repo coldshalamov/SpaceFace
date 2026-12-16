@@ -1063,6 +1063,15 @@ export const pauseScreen = {
     if (mapAction && !inRun) mk(mapAction.label, () => openPauseMapReview(ctx, mapAction), { icon: 'route', keycap: true });
     // On a phone the keyboard reference means nothing: Help opens the touch guide the deck carries instead.
     mk(coreText('helpControls'), () => { if (isPhoneLayout() && ctx.bus && ctx.bus.emit) ctx.bus.emit('touch:guide', {}); else nav(ctx, 'pushScreen', 'help'); }, { icon: 'help' });
+    // Hold-Alt has no equivalent on a pad or touchscreen. Offer the same
+    // contact fan from Pause when there is someone in range.
+    const hailAction = !inRun && mk('Resume and hail', () => {
+      const owner = ctx.registry?.get?.('ui');
+      if (pauseResumeDestination(ctx.state, owner).id !== 'flight') return;
+      owner.comms.commsRadial.hailAfterPause();
+      this._resume(ctx);
+    }, { icon: 'hail' });
+    if (!inRun) mk('Find', () => ctx.bus.emit('ui:globalFind', {}), { icon: 'find', hint: BINDINGS.find.label, keys: BINDINGS.find.key });
     if (!inRun) mk(coreText('codex'), () => nav(ctx, 'pushScreen', 'codex'), { icon: 'info' });
     // Achievements (PQ-033.03): the local ledger — the same screen the title's fine line opens.
     if (!inRun) mk(ACHIEVEMENTS_LABEL, () => nav(ctx, 'pushScreen', 'achievements'), { icon: 'ready' });
@@ -1198,13 +1207,15 @@ export const pauseScreen = {
     // one at tabindex -1 and re-parks them on every focus), then the flight-brief pin, wrapping.
     for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     const bResume = list.querySelector(`[data-action="${resumeAction}"]`);
+    const bHail = hailAction && list.querySelector(`[data-action="${hailAction}"]`);
+    if (bHail) bHail.hidden = bHail.disabled = true;
     stage.addEventListener('focusin', (event) => {
       if (event.target === bResume) column.scrollTop = 0;
       for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     });
     if (pauseTabLadder) pauseTabLadder.dispose();
-    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo });
-    els = { bResume, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb, berthLine };
+    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo && !ctx.globalFind?.isOpen() && !ctx.entityLinks?.isOpen() });
+    els = { bResume, bHail, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb, berthLine };
     briefStrip = null;
     briefHeldStrip = null;
     briefLast.save = undefined;
@@ -1263,7 +1274,11 @@ export const pauseScreen = {
     }
     renderFlightBrief(ctx);
     syncPauseRunSeed(ctx);
-    paintPauseResumeVerb(ctx);
+    const dest = paintPauseResumeVerb(ctx);
+    if (els?.bHail) {
+      const radial = ctx.registry?.get?.('ui')?.comms?.commsRadial;
+      els.bHail.hidden = els.bHail.disabled = dest.id !== 'flight' || !radial?.canHailOnResume?.();
+    }
     if (els) {
       if (els.title) settle(els.title, { from: 'left', state: 'pause-title' });
       if (els.stage) settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
@@ -1283,7 +1298,7 @@ export const pauseScreen = {
     const win = globalThis.window;
     if (!pausePhotoKeyHandler && win && typeof win.addEventListener === 'function') {
       pausePhotoKeyHandler = (ev) => {
-        if (photo || ev.repeat || !isPhotoBindingKey(ev)) return;
+        if (photo || ev.repeat || !isPhotoBindingKey(ev) || ctx.globalFind?.isOpen() || ctx.entityLinks?.isOpen()) return;
         if (!ctx.state || ctx.state.mode !== 'paused') return;
         if (isTextEntryTarget(ev.target)) return;
         ev.preventDefault();

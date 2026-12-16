@@ -23,6 +23,7 @@
 import { searchEntities, findRowOpens } from './entityResolver.js';
 import { ensurePopupsLayout } from './orrery/popupsLayouts.js';
 import { trapOverlayTab } from './overlayFocusTrap.js';
+import { getPromptDevice } from './bindings.js';
 
 const MAX_ROWS = 12;
 
@@ -47,6 +48,9 @@ export function createGlobalFind(ctx) {
   let listEl = null;
   let opener = null;
   let rows = [];
+  const covered = [];
+  let padKeys = null;
+  let dossierOnly = false;
   let selIdx = 0;
   let destroyed = false;
 
@@ -54,6 +58,18 @@ export function createGlobalFind(ctx) {
   function activeScreenRoot() {
     return screensRoot.querySelector('.screen[aria-modal="true"]')
       || screensRoot.querySelector('.screen.sf-screen--visible');
+  }
+
+  function selectRow(index) {
+    const old = listEl.children[selIdx];
+    old.classList.remove('sf-find__row--sel');
+    old.setAttribute('aria-selected', 'false');
+    selIdx = index;
+    const next = listEl.children[index];
+    next.classList.add('sf-find__row--sel');
+    next.setAttribute('aria-selected', 'true');
+    input.setAttribute('aria-activedescendant', next.id);
+    next.scrollIntoView({ block: 'nearest' });
   }
 
   function paintRows() {
@@ -70,22 +86,23 @@ export function createGlobalFind(ctx) {
       // between render and a POINTER click, which bypasses `activateSelected`; a stale row keeps
       // its text but loses the data-entity hook, so the delegate has nothing dead to open.
       const opens = findRowOpens(state, row.ref);
-      const btn = el('button', 'sf-find__row k-row' + (i === selIdx ? ' sf-find__row--sel' : ''), {
+      // No kit row class on purpose: the palette is a guest inside the station's screen, and a
+      // .k-row there takes the station's own row styling (orrery/menuSlip.js).
+      const btn = el('button', 'sf-find__row' + (i === selIdx ? ' sf-find__row--sel' : ''), {
         attrs: {
           type: 'button',
           role: 'option',
           id: 'sf-find-option-' + i,
-          tabindex: '-1',
+          ...(!opens ? { disabled: '' } : {}),
           ...(opens ? { 'data-entity': row.ref } : {}),
           'aria-selected': i === selIdx ? 'true' : 'false',
         },
       });
       btn.appendChild(el('span', 'sf-find__kind', { text: row.type }));
-      btn.appendChild(el('span', 'sf-find__name k-row__name', { text: row.label }));
-      if (row.detail) btn.appendChild(el('span', 'sf-find__detail k-row__sub', { text: row.detail }));
-      // Activation is the delegated data-entity path — but a plain click on the palette row is
-      // still a click; no extra wiring needed. What the row cannot do is lie: searchEntities only
-      // returns refs that resolve.
+      btn.appendChild(el('span', 'sf-find__name', { text: row.label }));
+      if (row.detail) btn.appendChild(el('span', 'sf-find__detail', { text: row.detail }));
+      btn.addEventListener('focus', () => selectRow(i));
+      // The same delegated data-entity activation handles every device.
       listEl.appendChild(btn);
     });
     input.setAttribute('aria-activedescendant', 'sf-find-option-' + selIdx);
@@ -98,15 +115,67 @@ export function createGlobalFind(ctx) {
     paintRows();
   }
 
-  function open() {
-    if (destroyed) return;
-    if (panel) { try { input && input.focus(); } catch (_) {} return; }
+  // The pad has no text entry of its own. Keep one query and result list for
+  // every device, and only mount character keys when a pad uses the field.
+  function showPadKeys() {
+    if (!padKeys) {
+      padKeys = el('div', 'sf-find__letters', { attrs: { role: 'group', 'aria-label': 'Type a search' } });
+      for (const key of [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 'Space', 'Delete']) {
+        const button = el('button', 'sf-find__letter', { text: key, attrs: { type: 'button' } });
+        button.addEventListener('click', () => {
+          input.value = key === 'Delete' ? input.value.slice(0, -1)
+            : input.value + (key === 'Space' ? ' ' : key);
+          refresh();
+        });
+        padKeys.appendChild(button);
+      }
+      pane.insertBefore(padKeys, listEl);
+      pane.querySelector('.sf-find__hint').textContent = 'Move down to results · Select a name to open its dossier';
+    }
+    padKeys.firstElementChild.focus();
+  }
+
+  // A contact details link in flight needs the same temporary #screens host
+  // as a search result. Skip the search UI and return straight to the link.
+  function openDossier(ref, link) {
+    if (destroyed || panel || !ctx.entityLinks) return false;
+    if (activeScreenRoot()) return ctx.entityLinks.open(ref, link);
+    dossierOnly = true;
+    mountHost('Contact details');
+    if (ctx.entityLinks.open(ref, link)) return true;
+    close();
+    return false;
+  }
+
+  function mountHost(label) {
     const host = activeScreenRoot();
     opener = document.activeElement;
     const bare = !host;
     panel = el('div', 'sf-find' + (bare ? ' screen sf-find--host' : ''), {
-      attrs: { role: 'dialog', 'aria-label': 'Find', 'aria-modal': 'true' },
+      attrs: { role: 'dialog', 'aria-label': label, 'aria-modal': 'true' },
     });
+    if (host) {
+      for (const child of host.children) {
+        if (child.inert) continue;
+        child.inert = true;
+        covered.push(child);
+      }
+    }
+    (host || screensRoot).appendChild(panel);
+    if (bare) {
+      // screenManager parks #screens at display:none + inert whenever the stack is empty, so a
+      // bare palette mounted there would lay out but never paint — lift the lid while it's up
+      // and put it back on close (close() restores only when still no stack screen).
+      screensRoot.style.display = 'flex';
+      screensRoot.inert = false;
+      screensRoot.removeAttribute('aria-hidden');
+    }
+  }
+
+  function open() {
+    if (destroyed) return;
+    if (panel) { input?.focus(); return; }
+    mountHost('Find');
     input = el('input', 'sf-find__input', {
       attrs: {
         type: 'text', role: 'combobox', 'aria-expanded': 'true',
@@ -119,7 +188,10 @@ export function createGlobalFind(ctx) {
       },
     });
     listEl = el('div', 'sf-find__results', { attrs: { id: 'sf-find-results', role: 'listbox', 'aria-label': 'Find results' } });
-    const hint = el('div', 'sf-find__hint k-t-fine', { text: '↑↓ pick · Enter opens the dossier · Esc closes' });
+    const hint = el('div', 'sf-find__hint');
+    for (const [key, does] of [['↑↓', 'pick'], ['Enter', 'opens the dossier'], ['Esc', 'closes']]) {
+      hint.append(el('kbd', 'sf-find__kbd', { text: key }), el('span', '', { text: does }));
+    }
     pane = el('div', 'sf-find__pane');
     const field = el('div', 'sf-find__field');
     const dismiss = el('button', 'sf-find__dismiss', { attrs: { type: 'button', 'aria-label': 'Close find' } });
@@ -127,17 +199,10 @@ export function createGlobalFind(ctx) {
     field.append(input, dismiss);
     pane.append(field, listEl, hint);
     panel.appendChild(pane);
-    (host || screensRoot).appendChild(panel);
-    if (bare) {
-      // screenManager parks #screens at display:none + inert whenever the stack is empty, so a
-      // bare palette mounted there would lay out but never paint — lift the lid while it's up
-      // and put it back on close (close() restores only when still no stack screen).
-      screensRoot.style.display = 'flex';
-      screensRoot.inert = false;
-      screensRoot.removeAttribute('aria-hidden');
-    }
-
     input.addEventListener('input', refresh);
+    input.addEventListener('click', () => {
+      if (getPromptDevice() === 'gamepad') showPadKeys();
+    });
     // Panel-level keys; Esc and Enter stop here so they never double-fire the screen behind.
     panel.addEventListener('keydown', onKey);
     // Click on the dimmed surround (not the field, not a row) dismisses — same muscle as Esc.
@@ -145,6 +210,7 @@ export function createGlobalFind(ctx) {
       if (ev.target === panel) { ev.preventDefault(); close(); }
     });
     refresh();
+    if (getPromptDevice() === 'gamepad') { showPadKeys(); return; }
     try { input.focus({ preventScroll: true }); } catch (_) { try { input.focus(); } catch (__) {} }
   }
 
@@ -163,35 +229,25 @@ export function createGlobalFind(ctx) {
   function onKey(ev) {
     // The flight-hosted drawer is a child of the palette. Its controls own their Enter and Tab.
     if (pane.inert || !pane.contains(ev.target)) return;
+    // Keep the host's hotkeys and Tab ladder out of this dialog.
+    ev.stopPropagation();
     if (ev.key === 'Tab') {
-      // WS6: the full ring — input -> visible result rows -> drawer controls -> dismiss -> input.
       trapOverlayTab(pane, ev);
       return;
     }
     if (ev.key === 'Escape') {
       ev.preventDefault();
-      ev.stopPropagation();
       close();
       return;
     }
     if (!rows.length || ev.target !== input) return;
     if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
       ev.preventDefault();
-      ev.stopPropagation();
-      const old = listEl.children[selIdx];
-      old.classList.remove('sf-find__row--sel');
-      old.setAttribute('aria-selected', 'false');
-      selIdx = (selIdx + (ev.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length;
-      const next = listEl.children[selIdx];
-      next.classList.add('sf-find__row--sel');
-      next.setAttribute('aria-selected', 'true');
-      input.setAttribute('aria-activedescendant', next.id);
-      next.scrollIntoView({ block: 'nearest' });
+      selectRow((selIdx + (ev.key === 'ArrowDown' ? 1 : -1) + rows.length) % rows.length);
       return;
     }
     if (ev.key === 'Enter') {
       ev.preventDefault();
-      ev.stopPropagation();
       activateSelected();
     }
   }
@@ -202,6 +258,9 @@ export function createGlobalFind(ctx) {
     const restore = p.contains(document.activeElement) ? opener : null;
     opener = null;
     panel = null;
+    padKeys = null;
+    dossierOnly = false;
+    for (const child of covered.splice(0)) child.inert = false;
     input = null;
     listEl = null;
     rows = [];
@@ -211,12 +270,7 @@ export function createGlobalFind(ctx) {
     const wasBareHost = p.classList.contains('sf-find--host');
     if (p.parentNode) p.parentNode.removeChild(p);
     if (wasBareHost) {
-      const stackScreen = [...screensRoot.children].find((child) => (
-        child !== p && child.classList
-        && child.classList.contains('screen')
-        && !child.classList.contains('sf-find--host')
-      ));
-      if (!stackScreen) {
+      if (!activeScreenRoot()) {
         screensRoot.style.display = 'none';
         screensRoot.inert = true;
         screensRoot.setAttribute('aria-hidden', 'true');
@@ -229,17 +283,25 @@ export function createGlobalFind(ctx) {
   // A dossier opened from a row (or anywhere) paints under this palette's z 4500 scrim; while it
   // is up the palette steps back so the drawer reads in front — "the palette waits behind the
   // drawer". entityLinks announces it (ui:entityDrawer); the class carries the recede look.
+  // A route replaces the picker. Leaving a bare flight picker up would
+  // keep intercepting the controls of the newly opened screen.
+  const offRoute = bus?.on?.('ui:entityRoute', () => {
+    if (panel?.classList.contains('sf-find--recede')) close();
+  });
   const offDrawer = bus && bus.on ? bus.on('ui:entityDrawer', (ev) => {
     if (!panel) return;
     const open = !!ev?.open;
-    pane.inert = open;
+    if (!open && dossierOnly) { close(); return; }
+    if (pane) pane.inert = open;
     panel.classList.toggle('sf-find--recede', open);
   }) : null;
 
   return {
     open,
+    openDossier,
     close,
     isOpen: () => !!panel,
+    get padDialog() { return pane; },
     // Test seam: pure search over live state, same as the palette's own query path.
     search: (q, opts) => searchEntities(state, q, opts),
     destroy() {
@@ -247,6 +309,7 @@ export function createGlobalFind(ctx) {
       close();
       if (typeof off === 'function') off();
       if (typeof offDrawer === 'function') offDrawer();
+      if (typeof offRoute === 'function') offRoute();
     },
   };
 }

@@ -1,6 +1,7 @@
 // The pilot's pause sheet. One list in DOM order at every size. The actual held flight
 // shows between two ink washes. The brief never sits over a button, even if it grows.
 import { ensureStyle } from '../kit/style.js';
+import { menuHatch } from './menuPrint.js';
 import { injectOrrery } from './tokens.js';
 
 const P = '#screens > .of-pause.orr-pause';
@@ -20,6 +21,8 @@ const icons = Object.entries({
   missions: 'M6 4H4v17h16V4h-2M9 3h6v4H9zm-1 9h8m-8 4h5',
   shipworks: 'M12 2 3 19l9-3 9 3zM12 11v8',
   route: 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16',
+  hail: 'M4 9a8 8 0 0 1 16 0M7 9a5 5 0 0 1 10 0M12 7a2 2 0 1 0 0 4 2 2 0 1 0 0-4M12 11l-4 10m4-10 4 10M10 17h4',
+  find: 'M16 16l5 5M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0',
   info: 'M12 6 3 4v15l9 2 9-2V4zM12 6v15',
   ready: 'M6 3h12v6a6 6 0 1 1-12 0zM6 5H2q0 6 5 6M18 5h4q0 6-5 6m-5 4v6m-5 0h10',
 }).map(([name, d]) => {
@@ -74,6 +77,7 @@ ${L} {
   width:100% !important; gap:0 !important; padding:0 !important; margin:0 !important; list-style:none; }
 ${P}[data-pause-mode="adventure"] .sf-pause-words {
   --pause-row:clamp(33px, calc((74vh - 28px) / var(--pause-actions)), 64px); }
+${L} > li:has(> button[hidden]) { display:none !important; }
 ${L} > li { display:block !important; width:100% !important; flex:none !important; position:relative; margin:0; isolation:isolate; }
 ${L} > li:has(.dp-lit__item--danger):not(:has(.dp-lit__item--danger) + li) {
   margin-top:calc(var(--pause-row) * .32); }
@@ -141,9 +145,7 @@ ${B} > .dp-etch:first-child {
   display:flex; align-items:center; gap:14px; color:var(--menu-yellow) !important;
   font:500 clamp(13px,1.7vh,18px)/1.4 var(--menu-code) !important; text-transform:uppercase !important;
   letter-spacing:.11em !important; margin-bottom:1.5vh !important; }
-${B} > .dp-etch:first-child::after { content:""; flex:1; height:8px;
-  background:linear-gradient(var(--menu-yellow),var(--menu-yellow)) left center / calc(100% - 62px) 1px no-repeat,
-    repeating-linear-gradient(120deg,transparent 0 4px,var(--menu-yellow) 4px 8px) right center / 54px 100% no-repeat; }
+${B} > .dp-etch:first-child::after { content:""; flex:1; height:8px; background:${menuHatch('var(--menu-yellow)')}; }
 ${B} .sf-journal-strip { display:grid !important; gap:6px; margin:0; text-align:left; text-wrap:pretty; }
 ${B} .sf-journal-strip__now { color:var(--menu-bone) !important; font:780 clamp(22px, 3.4vh, 42px)/1.12 var(--dp-face-display) !important; }
 ${B} .sf-journal-strip__now::after { content:none !important; }

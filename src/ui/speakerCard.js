@@ -6,9 +6,10 @@
 // The sender -> portrait map is the existing registry (src/data/portraits.js).
 // Comms schedules the lines. This card owns the Stage seat and its controls.
 import { CANONICAL_PORTRAITS, NAMED_CONTACT_PORTRAITS, PORTRAIT_ASSET_ROOT } from '../data/portraits.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
 import { getStage } from './stage.js';
 import { drawProceduralAvatar } from './portraitArt.js';
+import { injectMenuSlip } from './orrery/menuSlip.js';
 
 export const SPEAKER_SLOT = 'speaker';
 // Cast speak in these channels; ambient/machine/ecology/alert traffic never wears a face.
@@ -80,6 +81,8 @@ export function createSpeakerCard(ctx = {}) {
       host.style.setProperty('--sf-speaker-top', `${Math.max(218, Math.round(bottom + 12))}px`);
     }
 
+    // The card is printed on the slip's tokens (ui.css): they exist once the slip is in the document.
+    injectMenuSlip(doc);
     const card = doc.createElement('div');
     card.className = 'sf-speaker';
     const identity = doc.createElement('div');
@@ -131,6 +134,10 @@ export function createSpeakerCard(ctx = {}) {
       const hint = doc.createElement('kbd');
       hint.textContent = promptLabel(action).replace(/^\[\s*|\s*\]$/g, '');
       hint.setAttribute('aria-hidden', 'true');
+      if (action === 'commsSkip' && getPromptDevice() === 'gamepad') {
+        button.textContent = 'Skip · ' + promptLabel('commsReplay').replace(/^\[\s*|\s*\]$/g, '') + ' ×2';
+        hint.hidden = true;
+      }
       button.appendChild(hint);
       button.addEventListener('click', act);
       controls.appendChild(button);

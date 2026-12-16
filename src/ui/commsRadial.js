@@ -18,7 +18,7 @@ import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { buildSlotList, fits } from '../systems/ships.js';
-import { isUiInteractionFenced, spatialFocusTarget } from './input.js';
+import { isUiInteractionFenced } from './input.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 import { icon as stationIcon } from './station/icons.js';
 import { crestSvg } from './orrery/crests.js';
@@ -328,7 +328,7 @@ export function createCommsRadial(ctx) {
         <span class="sf-commsfan__deckhint" aria-hidden="true">Contact details</span>
       </button>
       <div class="sf-commsfan__wedgehost" data-k="wedgehost" role="group" aria-label="Hail actions"></div>
-      <button type="button" class="sf-commsfan__close" data-k="fan-close">Close <kbd>Esc</kbd></button>
+      <button type="button" class="sf-commsfan__close" data-k="fan-close" data-pad-back>Close <kbd>Esc</kbd></button>
     </div>
   `;
   root.appendChild(fan);
@@ -339,7 +339,7 @@ export function createCommsRadial(ctx) {
   deck.setAttribute('role', 'region');
   deck.setAttribute('aria-label', 'Tactical hail deck');
   deck.innerHTML = `
-    <button type="button" class="sf-drawer__x sf-haildeck__x" data-k="close-x" aria-label="Close tactical hail deck">${CLOSE_GLYPH}</button>
+    <button type="button" class="sf-drawer__x sf-haildeck__x" data-k="close-x" data-pad-back aria-label="Close tactical hail deck">${CLOSE_GLYPH}</button>
     <div class="sf-drawer__deck sf-haildeck__deck">
       <div class="sf-drawer__crest sf-haildeck__crest">
         <span class="sf-haildeck__crestmark" data-k="deck-crest"></span>
@@ -412,7 +412,8 @@ export function createCommsRadial(ctx) {
   let wedgeButtons = [];
   let lastWedgeSig = '';
   const responseLog = new Map();
-  const gamepadNavPrev = { up: false, down: false, left: false, right: false };
+  let linksKey = null;
+  let hailOnResume = false;
   const unsubs = [];
 
   function recordReceipt(payload) {
@@ -548,26 +549,23 @@ export function createCommsRadial(ctx) {
     return availability;
   }
 
-  function buildTargetAvailability() {
-    let availability = contactHailAvailability(state);
+  function buildTargetAvailability(source = state) {
+    let availability = contactHailAvailability(source);
     // Holding hail talks to the nearest ship that will answer unless the pilot has chosen a ship:
     // a rock, wreck or crate under the bracket (Shift-Tab picks those) is not someone to talk to,
     // so it must not turn the key dead beside a ship that would answer (the first job's cutter).
     // In a live arena run (Swarm) a selected rock is a throw being lined up: never steal it there.
     // The chip reads the same rule from hailTarget.js so Hold Alt and tap HAIL always agree.
     if (!availability || !availability.enabled) {
-      const fallback = hailFallbackAvailability(state);
-      if (fallback) {
-        selectHailTarget(state, fallback.targetId);
-        availability = fallback;
-      }
+      availability = hailFallbackAvailability(source);
     }
     if (!availability || !availability.enabled) return null;
     const probe = createContactHailOffer(
-      state,
+      source.player.targetId === availability.targetId ? source
+        : { ...source, player: { ...source.player, targetId: availability.targetId } },
       availability,
       '__quickfan_probe__',
-      (Number(state.simTime) || 0) + CONTACT_HAIL_REQUEST_TTL_S,
+      (Number(source.simTime) || 0) + CONTACT_HAIL_REQUEST_TTL_S,
     );
     if (!probe || !Array.isArray(probe.actions) || probe.actions.length === 0) return null;
     return { availability, probe };
@@ -585,6 +583,7 @@ export function createCommsRadial(ctx) {
       return false;
     }
     const { availability, probe } = info;
+    if (state.player.targetId !== availability.targetId) selectHailTarget(state, availability.targetId);
     open = true;
     currentTargetId = availability.targetId;
     currentAvailability = availability;
@@ -716,8 +715,24 @@ export function createCommsRadial(ctx) {
         deckReceiptsEl.appendChild(row);
       }
     }
-    deckLinksEl.replaceChildren();
     const refs = targetRefsForDeck(entity);
+    // Refresh the signal without replacing the focused contact eight times a second.
+    const key = JSON.stringify(refs);
+    if (key !== linksKey) {
+      linksKey = key;
+      renderLinks(refs);
+    }
+    const now = Number(state.simTime) || 0;
+    const ttl = payload && payload.choice ? CONTACT_HAIL_RECEIPT_TTL_S : CONTACT_HAIL_REQUEST_TTL_S;
+    const amplitude = payload ? clamp01((Number(payload.expiresAt) - now) / Math.max(1, ttl)) : 0.2;
+    const deckD = buildHailRibbonPath(visual.seed, amplitude, visual.density);
+    deckRibbonPath.setAttribute('d', deckD);
+    if (deckRibbonBloom) deckRibbonBloom.setAttribute('d', deckD);
+    return true;
+  }
+
+  function renderLinks(refs) {
+    deckLinksEl.replaceChildren();
     if (!refs.length) {
       const none = document.createElement('p');
       none.className = 'sf-drawer__prose';
@@ -733,19 +748,11 @@ export function createCommsRadial(ctx) {
         button.setAttribute('data-entity', ref);
         button.textContent = label;
         button.addEventListener('click', () => {
-          if (!ctx.entityLinks || typeof ctx.entityLinks.open !== 'function') return;
-          ctx.entityLinks.open(ref, button);
+          ctx.globalFind?.openDossier(ref, button);
         });
         deckLinksEl.appendChild(button);
       }
     }
-    const now = Number(state.simTime) || 0;
-    const ttl = payload && payload.choice ? CONTACT_HAIL_RECEIPT_TTL_S : CONTACT_HAIL_REQUEST_TTL_S;
-    const amplitude = payload ? clamp01((Number(payload.expiresAt) - now) / Math.max(1, ttl)) : 0.2;
-    const deckD = buildHailRibbonPath(visual.seed, amplitude, visual.density);
-    deckRibbonPath.setAttribute('d', deckD);
-    if (deckRibbonBloom) deckRibbonBloom.setAttribute('d', deckD);
-    return true;
   }
 
   function openDeck(targetId = null) {
@@ -761,11 +768,12 @@ export function createCommsRadial(ctx) {
     currentAvailability = contactHailAvailability({ ...state, player: { ...state.player, targetId: resolvedId } });
     if (!renderDeck(resolvedId)) return false;
     deckOpen = true;
+    fan.inert = true;
     deck.hidden = false;
     deck.classList.add('is-open');
     syncRadialOwnsFrame();
     nextUiUpdateAt = Number(state.simTime) || 0;
-    focusSafely(closeDeckBtn);
+    focusSafely(closeXBtn);
     return true;
   }
 
@@ -773,6 +781,8 @@ export function createCommsRadial(ctx) {
     if (!deckOpen) return;
     const heldFocus = deck.contains(document.activeElement);
     deckOpen = false;
+    deck.inert = false;
+    fan.inert = false;
     deck.classList.remove('is-open');
     deck.hidden = true;
     syncRadialOwnsFrame();
@@ -781,7 +791,7 @@ export function createCommsRadial(ctx) {
   }
 
   function onKeyDown(event) {
-    if (destroyed) return;
+    if (destroyed || ctx.globalFind?.isOpen?.()) return;
     if (event.key === 'Alt') {
       if (altHeld) return;
       altHeld = true;
@@ -789,17 +799,27 @@ export function createCommsRadial(ctx) {
       openFan();
       return;
     }
-    if (open && !deckOpen && ['Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
-      const choices = fanFocusControls();
+    // With Alt held, Enter is a browser shortcut, so native button activation
+    // alone misses a keyboard hail. Use the focused button's ordinary click.
+    if ((deckOpen || open) && (event.key === 'Enter' || event.key === ' ')) {
+      const button = document.activeElement;
+      if (!(deckOpen ? deck : fan).contains(button) || button.tagName !== 'BUTTON') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) button.click();
+      return;
+    }
+    if ((deckOpen || open) && ['Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+      const choices = deckOpen ? [closeXBtn, ...deckLinksEl.querySelectorAll('button'), closeDeckBtn] : fanFocusControls();
       const current = choices.indexOf(document.activeElement);
       const step = event.shiftKey || event.key === 'ArrowUp' ? -1 : 1;
       const next = current < 0 ? (step < 0 ? choices.length - 1 : 0) : (current + step + choices.length) % choices.length;
       event.preventDefault();
       event.stopPropagation();
-      focusSafely(choices[next]);
+      choices[next].focus();
       return;
     }
-    if (open && promptAnswerSlot(event.key) >= 0) {
+    if (open && !deckOpen && promptAnswerSlot(event.key) >= 0) {
       const idx = promptAnswerSlot(event.key);
       if (idx >= 0 && idx < wedgeButtons.length) {
         const btn = wedgeButtons[idx];
@@ -829,7 +849,7 @@ export function createCommsRadial(ctx) {
   }
 
   function onKeyUp(event) {
-    if (event.key !== 'Alt') return;
+    if (event.key !== 'Alt' || !altHeld) return;
     altHeld = false;
     escLatchedOnHold = false;
     closeFan();
@@ -845,40 +865,6 @@ export function createCommsRadial(ctx) {
   }
   function onVisibilityChange() {
     if (document.hidden) onWindowBlur();
-  }
-
-  function handleGamepadNav() {
-    if (!open || !ctx.gamepad || !ctx.gamepad.isConnected || !ctx.gamepad.isConnected()) return;
-    const gp = ctx.gamepad;
-    const actions = gp.actions || {};
-    const axis = gp.axes || {};
-    const held = {
-      left: !!(actions.tabPrev && actions.tabPrev.held) || Number(axis.leftX) < -0.55,
-      right: !!(actions.tabNext && actions.tabNext.held) || Number(axis.leftX) > 0.55,
-      up: Number(axis.leftY) < -0.55,
-      down: Number(axis.leftY) > 0.55,
-    };
-    const nodes = fanFocusControls();
-    if (!nodes.length) return;
-    if (!nodes.includes(document.activeElement)) focusSafely(nodes[0]);
-    for (const dir of ['left', 'right', 'up', 'down']) {
-      if (held[dir] && !gamepadNavPrev[dir]) {
-        const next = spatialFocusTarget(nodes, document.activeElement, dir) || nodes[0];
-        focusSafely(next);
-        bus.emit('audio:cue', { id: 'ui_hover' });
-      }
-      gamepadNavPrev[dir] = held[dir];
-    }
-    if (actions.accept && actions.accept.pressed) {
-      const active = document.activeElement;
-      if (active === hubBtn) openDeck(currentTargetId);
-      else if (active === closeFanBtn) closeFanBtn.click();
-      else if (active && active.dataset && active.dataset.choice) choose(active.dataset.choice, 'gamepad');
-    }
-    if (actions.cancel && actions.cancel.pressed) {
-      if (deckOpen) closeDeck();
-      else closeFan();
-    }
   }
 
   function fanFocusControls() {
@@ -938,12 +924,16 @@ export function createCommsRadial(ctx) {
   attachBus('contactHail:handoff', (payload) => {
     if (open && payload && payload.targetId === currentTargetId) closeFan();
   });
+  attachBus('ui:entityDrawer', ({ open }) => {
+    deck.inert = deckOpen && open;
+  });
   attachBus('contactHail:deck:open', (payload) => {
     const targetId = payload && payload.targetId != null ? payload.targetId : null;
     openDeck(targetId);
   });
   for (const event of ['mode:changed', 'dock:docked', 'game:new', 'game:load']) {
     attachBus(event, () => {
+      if (event !== 'mode:changed') hailOnResume = false;
       closeFan();
       closeDeck();
     });
@@ -952,8 +942,14 @@ export function createCommsRadial(ctx) {
   function tick() {
     if (destroyed) return;
     const now = Number(state.simTime) || 0;
+    // A worker can report Pause for a frame after the sheet closes. Hail
+    // once flight returns. Only the hold-Alt route ends on key release.
+    if (hailOnResume && state.mode !== 'paused') {
+      hailOnResume = false;
+      openFan();
+    }
     if (open) {
-      if (isFlightBlocked(state) || !altHeld) closeFan();
+      if (isFlightBlocked(state)) closeFan();
       else {
         const availability = refreshAvailabilityForTarget();
         if (!availability || !availability.enabled || availability.targetId !== currentTargetId) {
@@ -964,7 +960,6 @@ export function createCommsRadial(ctx) {
           nextUiUpdateAt = now + 0.12;
         }
       }
-      handleGamepadNav();
     }
     if (deckOpen) {
       if (isFlightBlocked(state)) closeDeck();
@@ -994,9 +989,10 @@ export function createCommsRadial(ctx) {
   }
 
   return { tick, destroy, openDeck,
-    // tick() only works while the fan or the deck is open — the same condition its own
-    // early-outs check — so an idle radial costs a flag read instead of a call.
-    get isActive() { return !destroyed && (open || deckOpen); } };
+    canHailOnResume: () => !!buildTargetAvailability({ ...state, mode: 'flight' }),
+    hailAfterPause() { hailOnResume = true; },
+    get padDialog() { return deckOpen ? deck : open ? fan : null; },
+    get isActive() { return !destroyed && (hailOnResume || open || deckOpen); } };
 }
 
 export default createCommsRadial;

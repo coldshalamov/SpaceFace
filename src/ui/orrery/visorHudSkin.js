@@ -837,18 +837,8 @@ ${S} .sf-comm-backlog__text { font:400 var(--sf-hud-fs-body)/1.4 var(--visor-fon
 ${S} .sf-comm-backlog__close:hover { border-color:var(--visor-ice); background:rgb(145 208 227 / .08); }
 ${S} .fb-pill-btn { border-radius:0; border-color:var(--visor-rule); background:var(--visor-glass); box-shadow:none; }
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:1px solid var(--visor-ice); outline-offset:2px; }
-${S} .sf-confirm, ${S} #hud .sf-cargo-panel { border-radius:0; border-color:var(--visor-rule); }
-${S} .sf-confirm.sf-confirm--danger { border-top-color:var(--dp-danger-hot); }
-${S} .sf-confirm :is(button,[role="button"]):focus-visible { outline:1px solid var(--visor-ice); outline-offset:2px; }
-${S} #sf-why-tip { border-radius:0; border-color:var(--visor-rule); background:var(--visor-glass); color:var(--visor-copy); }
-${S} #sf-why-tip[data-visor-tip] {
-  max-width:min(250px,calc(100vw - 24px)); padding:7px 13px 8px; line-height:1.34;
-  border-color:rgb(172 213 230 / .3); border-top-color:var(--visor-ice);
-  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,7px 100%,0 calc(100% - 7px));
-  color:#cbdde6; box-shadow:none;
-}
-${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#f1f5f3; }
-
+${S} #hud .sf-cargo-panel { border-radius:0; border-color:var(--visor-rule); }
+${S} #sf-why-tip[data-visor-tip] { max-width:min(250px,calc(100vw - 24px)); line-height:1.34; }
 ${S} #hud[data-hud="orrery"] > .sf-vtape { display:none !important; }
 ${S}[data-sf-rig-active="1"][data-sf-rig-active][data-sf-rig-active] .sf-field-pill.field-cone-projecting {
   display:none !important;
@@ -937,34 +927,10 @@ ${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
   background:color-mix(in srgb, var(--sf-toast-accent) 72%, transparent);
 }
 ${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; }
-${S} .sf-speaker {
-  border-radius:8px !important;
-  border:1px solid var(--visor-flight-glass-rim) !important;
-  border-left:3px solid #f2b950 !important;
-  background:var(--visor-glass) !important;
-  box-shadow:var(--visor-glass-lift) !important;
-  color:var(--visor-copy) !important;
-}
+/* The speaker card is the printed slip's (ui.css, on menuSlip.js's tokens): the slip owns its field. */
 ${S} .sf-comm-backlog { background:var(--visor-glass) !important; border:1px solid var(--visor-flight-glass-rim) !important; border-top:3px solid #f2b950 !important; border-radius:8px !important; box-shadow:var(--visor-glass-lift) !important; color:var(--visor-copy); }
 ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; display:none; }
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:rgb(214 236 246 / .08); }
-${S} .sf-confirm {
-  /* a decision holds the eye: the card weight of the smoke, a touch denser, with the deepest lift */
-  border:1px solid var(--visor-flight-glass-rim); border-top:3px solid #f2b950; border-radius:8px !important;
-  background:var(--visor-glass-light), linear-gradient(180deg, rgb(var(--visor-smoke) / .82), rgb(var(--visor-smoke) / .88)) !important;
-  box-shadow:inset 0 1px 0 rgb(255 255 255 / .08), 0 0 0 1px rgb(0 0 0 / .22), 0 18px 44px rgb(0 0 0 / .42) !important;
-  color:var(--visor-copy);
-}
-${S} .sf-confirm.sf-confirm--danger { border-color:var(--visor-flight-glass-rim); border-top:3px solid #ff624a; }
-${S} .sf-confirm :is(button,[role="button"]):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${S} .sf-confirm .sf-confirm__key--lamp:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
-${S} #sf-why-tip {
-  border:1px solid var(--visor-flight-glass-rim); border-left:3px solid #f2b950; border-radius:8px !important;
-  background:var(--visor-glass) !important;
-  box-shadow:var(--visor-glass-lift) !important;
-  color:var(--visor-copy);
-}
-${S} #sf-why-tip[data-visor-tip] { clip-path:none; border-color:var(--visor-flight-glass-rim); border-left:3px solid #f2b950; color:var(--visor-copy); }
 ${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#ffffff; }
 ${HUD_SIZE_CSS}`;

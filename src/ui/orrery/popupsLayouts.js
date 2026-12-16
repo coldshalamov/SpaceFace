@@ -1,6 +1,8 @@
-// Layout of the global entity search and dossier. The popup material and role marks
-// come from styles/kit.css. The independent record and action scrollports live here.
+// Layout of the global entity search and dossier. The popup material — the printed slip — comes
+// from menuSlip.js (the role marks still come from styles/kit.css). The independent record and
+// action scrollports live here.
 import { ensureStyle } from '../kit/style.js';
+import { injectMenuSlip } from './menuSlip.js';
 
 const STYLE_ID = 'sf-orrery-popups-layouts';
 
@@ -12,72 +14,21 @@ const CHEVRON = 'url("data:image/svg+xml,'
   + '")';
 
 const CSS = `
-/* ── 0. The popup family's type system (2026-11-23) ─────────────────────────────────────────
-   One face, sentence case, no tracking, for every surface this sheet owns: the find palette, the
-   dossier sheet and (via the same tokens) the confirm dialog. The base sheet's tracked capitals in
-   the condensed faces read as a different decade; the flag word, kickers, tile keys and deck labels
-   all speak here in the reading voice, with the display face reserved for the sheet's own title. */
-.sf-find :is(.sf-find__kind, .sf-find__name, .sf-find__detail, .sf-find__hint),
-.sf-drawer--entity :is(.sf-drawer__kicker, .sf-tile__k, .sf-deck__label, .sf-drawer__facts, .sf-drawer__prose, .sf-entity-link--row),
-#sf-confirm-root .sf-confirm__flag {
-  text-transform:none !important; letter-spacing:0 !important;
-  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; }
-.sf-drawer--entity .sf-drawer__title {
-  font-family:var(--dp-face-display, "Archivo"), sans-serif !important;
-  font-variation-settings:normal !important; letter-spacing:-.01em !important; }
-.sf-find .sf-find__kind { color:var(--dp-phos); }
-
-/* The sheet's keys speak like every other key: the reading face, sentence case, 8px corners. */
-.sf-drawer--entity :is(.sf-drawer__verb, .sf-drawer__x) {
-  text-transform:none !important; letter-spacing:0 !important;
-  font-family:var(--dp-face-read, "Instrument Sans"), system-ui, sans-serif !important; }
-.sf-drawer--entity .sf-drawer__verb { font-size:14px !important; font-weight:600 !important; border-radius:8px !important; }
-.sf-drawer--entity .sf-drawer__x { border-radius:8px !important; }
-
-/* Search has one listening field, one result ladder and a fixed key legend. */
+/* Search has one field, a scrolling result list and a fixed legend. */
 .sf-find .sf-find__pane {
   display: flex; flex-direction: column; box-sizing: border-box; width: min(620px, calc(100% - 24px));
-  max-height: calc(100dvh - 16vh - 20px); border: 1px solid var(--sf-pop-seam); border-top: 2px solid var(--dp-phos);
-  background: var(--sf-pop-glass); box-shadow: var(--sf-pop-shadow);
+  max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
 }
-.sf-find .sf-find__field {
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--sf-pop-seam);
-}
-.sf-find .sf-find__field::before {
-  content: ""; width: 40px; height: 40px; flex: none; background: var(--sf-pop-sweep) center / contain no-repeat;
-}
-.sf-find .sf-find__field:focus-within { border-bottom-color: var(--dp-lamp); }
-.sf-find .sf-find__field input.sf-find__input {
-  flex: 1; min-width: 0; width: 0; padding: 8px 0; font-size: clamp(16px, 2vw, 22px);
-  background: transparent; animation: none; backdrop-filter: none;
-}
-.sf-find .sf-find__dismiss {
-  position: relative; flex: none; width: 40px; height: 40px; padding: 0;
-  border: 1px solid var(--sf-pop-seam); border-radius: 2px; color: var(--dp-ink); background: transparent; cursor: pointer;
-}
+.sf-find .sf-find__field { display: flex; align-items: center; }
+.sf-find .sf-find__field::before { content: ""; flex: none; }
+.sf-find .sf-find__field input.sf-find__input { flex: 1; min-width: 0; width: 0; }
+.sf-find .sf-find__dismiss { position: relative; flex: none; padding: 0; cursor: pointer; }
 .sf-find .sf-find__dismiss::before, .sf-find .sf-find__dismiss::after {
   content: ""; position: absolute; left: 30%; top: 48%; width: 40%; height: 2px; background: currentColor; rotate: 45deg;
 }
 .sf-find .sf-find__dismiss::after { rotate: -45deg; }
-.sf-find .sf-find__dismiss:is(:hover,:focus-visible) { color: var(--dp-lamp-hot); border-color: currentColor; }
-.sf-find .sf-find__pane .sf-find__results {
-  width: auto; min-height: 0; overflow: auto; padding: 4px; background: none; animation: none; backdrop-filter: none;
-}
-.sf-find .sf-find__row {
-  grid-template-columns: 6em minmax(0,1fr) minmax(0,auto); gap: 10px; padding: 10px 14px;
-  min-height: 42px; border-bottom: 1px solid var(--dp-rule); align-items: center;
-}
-.sf-find .sf-find__kind { color: var(--dp-phos); letter-spacing: .045em; }
-.sf-find .sf-find__name, .sf-find .sf-find__detail { white-space: normal; overflow-wrap: anywhere; }
-.sf-find .sf-find__pane .sf-find__hint {
-  width: auto; padding: 10px 18px; border-top: 1px solid var(--dp-rule); background: rgb(0 0 0 / .13);
-  font: 500 13px/1.45 var(--dp-face-read); text-transform: none; letter-spacing: .02em; animation: none;
-}
-@media (max-width: 540px) {
-  .sf-find .sf-find__row { grid-template-columns: 5.5em minmax(0,1fr); row-gap: 3px; }
-  .sf-find .sf-find__detail { grid-column: 2; }
-  .sf-find .sf-find__field { padding: 8px; gap: 8px; }
-}
+.sf-find .sf-find__results { min-height: 0; overflow-y: auto; }
+.sf-find .sf-find__results:not(:empty) { min-height: 72px; }
 .sf-find.sf-find--host, .sf-find.sf-find--recede { backdrop-filter: none; }
 .sf-find.sf-find--recede { background: none; }
 .sf-find.sf-find--recede .sf-find__pane { opacity: .24; pointer-events: none; }
@@ -212,33 +163,24 @@ const CSS = `
 }
 .sf-drawer__verb[disabled]:hover, .sf-drawer__verb:disabled:hover,
 .sf-drawer__verb[disabled]:active, .sf-drawer__verb:disabled:active { transform: none; box-shadow: none; }
-/* One focus ring per key. The key draws its own rounded ring (ui.css button.sf-drawer__verb::after);
-   consoleStandard's #screens focus rule (!important 2px outline, 2px radius) stacked a second,
-   square-cornered ring on top and squared the key itself. Scoped here; the global rule is untouched. */
-#screens .sf-drawer__verb:focus-visible { outline: none !important; border-radius: 8px; }
-/* Forced colors (Windows High Contrast) strips the ::after box-shadow ring, so the outline is the only
-   focus mark there. ui.css's Highlight outline (.sf-drawer__verb:focus-visible, 0,2,0) cannot outrank
-   the rule above, so restate it here at the same weight, later in source order. */
-@media (forced-colors: active) {
-  #screens .sf-drawer__verb:focus-visible { outline: 2px solid Highlight !important; outline-offset: 2px !important; }
-}
-
+/* The slip draws one outline including in forced colors. */
 /* ── 4. The dossier is a floating sheet (2026-11-25) ──────────────────────────────────────────
-   It stood flush against the top and right edges of the screen, in a 2px ice-coloured frame with 2px
-   corners: its top and right sides were cut off by the screen edge. It sits 16px inside those edges
-   now, in the 1px neutral hairline and 10px corners of every other card. On a phone and on a very
-   short frame it still fills its side of the screen, as section 2 sets out. */
+   It stood flush against the top and right edges of the screen: its top and right sides were cut
+   off by the screen edge. It sits 16px inside those edges now. Its material is the printed slip
+   (menuSlip.js). On a phone and on a very short frame it still fills its side of the screen, as
+   section 2 sets out. */
 #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity {
   top: 16px; right: 16px; max-height: calc(100% - 32px);
-  border-width: 1px !important; border-style: solid !important; border-color: rgb(255 255 255 / .14) !important;
-  border-radius: 10px !important; background: var(--dp-fin-sheen), #14161b !important;
-  box-shadow: var(--dp-fin-plate) !important; font-synthesis: none; font-variant-numeric: tabular-nums; }
+  border-width: 1px !important; border-style: solid !important; border-top-width: 2px !important;
+  border-color: var(--slip-hair, rgb(236 230 216 / .18)) !important; border-top-color: var(--dp-phos) !important;
+  border-radius: 3px !important; background: var(--slip-ink, #0c1218) !important;
+  box-shadow: var(--slip-drop, 0 22px 52px rgb(0 0 0 / .55)) !important; font-synthesis: none; font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) {
   #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity { top: 0; right: 0; max-height: none; border-radius: 0 !important; }
 }
 @media (min-width: 641px) and (max-height: 560px) {
   #screens .sf-drawerlayer > .sf-drawer--entity.sf-drawer--entity {
-    top: 8px; right: 8px; max-height: none; border-radius: 10px 10px 0 0 !important; }
+    top: 8px; right: 8px; max-height: none; border-radius: 3px 3px 0 0 !important; }
 }
 
 @media (forced-colors: active) {
@@ -253,4 +195,5 @@ html.sf-reduce-motion .sf-entity-link--row::after { transition: none; }
  *  the bench harness both go through createGlobalFind / createEntityLinks). */
 export function ensurePopupsLayout(doc = globalThis.document) {
   ensureStyle(doc, STYLE_ID, CSS);
+  injectMenuSlip(doc);
 }

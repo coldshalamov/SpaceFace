@@ -1311,8 +1311,18 @@ export const physics = {
     // Entity restore rebuilds station/gate objects while UI docking alerts were cleared by the
     // previous dock. Reset edge caches so the first post-load physics step re-emits range=true
     // even when the rematerialized structural entity keeps the same stable station/gate id.
+    // The cached berth's stale range must close now: the restored ship may be in deep space, so
+    // updateDockRange's next comparison (null vs null) would never publish the exit edge.
+    const previousDockStationId = this._dockStationId;
     this._dockStationId = null;
     this._gateEntityId = null;
+    if (previousDockStationId && this.bus && typeof this.bus.emit === 'function') {
+      this.bus.emit('dock:range', {
+        stationId: previousDockStationId,
+        shipId: state && state.playerId != null ? state.playerId : null,
+        inRange: false,
+      });
+    }
     // The respawn also swapped every persistent entity object for a fresh one at the same tick.
     // Drop the cached activity classification so the next sync layers read live entities instead
     // of scratch arrays holding retired (alive=false) references — same ids and counts would

@@ -162,7 +162,7 @@ function isPadFocusable(el, root) {
 
 /** Visible pad-reachable controls inside a screen root, including roving-tabindex widgets. */
 export function listGamepadFocusables(root) {
-  if (!root || typeof root.querySelectorAll !== 'function') return [];
+  if (!root || root.inert || typeof root.querySelectorAll !== 'function') return [];
   return Array.from(root.querySelectorAll(
     'summary, button, [href], input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])'
   )).filter((el) => isPadFocusable(el, root));
@@ -382,22 +382,25 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     biohazardHold = null;
     getPromptDeck()?.resolveDecision('dockBiohazard');
   }
-  for (const event of ['sector:exit', 'game:new', 'game:load', 'game:over', 'player:death']) {
+  // A failed load can leave the current flight in place. Cancel a pending
+  // confirmation immediately, but keep the current berth until the swap.
+  for (const event of ['game:load', 'game:over', 'player:death']) {
     unsubscribers.push(bus.on(event, cancelBiohazardDock));
   }
 
-  // physics emits dock:range while the player is near a station
-  unsubscribers.push(bus.on('dock:range', ({ stationId, inRange }) => {
+  function setDockRange({ stationId, inRange }) {
     if (!inRange || (dockInRange && dockStationId !== stationId)) cancelBiohazardDock();
     dockInRange = !!inRange;
     dockStationId = inRange ? stationId : null;
-    // The dock prompt is a fact the HUD reads. The rope and the dock are different pad buttons,
-    // so a live prompt does not take the Massline press.
     if (!state.ui) state.ui = {};
     state.ui.dockInRange = dockInRange;
     state.ui.dockInRangeStationId = dockStationId ?? null;
-  }));
-  unsubscribers.push(bus.on('dock:undocked', () => { /* HUD restoration handled in uiRoot */ }));
+  }
+  unsubscribers.push(bus.on('dock:range', setDockRange));
+  const clearDockRange = () => setDockRange({ inRange: false });
+  for (const event of ['save:loaded', 'game:new', 'game:exitToMenu', 'sector:exit']) {
+    unsubscribers.push(bus.on(event, clearDockRange));
+  }
 
   // Emit the dock intent; uiRoot's dock:docked handler owns setting ui.docked + pushing the
   // station hub (single owner of the flight→dock transition, avoids a double-push).
@@ -645,6 +648,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (isConfirmOpen()) {
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       ev.preventDefault();
+      return;
+    }
+
+    // The dossier owns Escape in capture and its buttons keep native Enter/Space.
+    if (t?.closest?.('.sf-drawer--entity, .sf-drawer--haildeck, #sf-commsfan')) {
+      ev.stopPropagation();
       return;
     }
 
@@ -1772,6 +1781,28 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         if (navNow[d] && !_nav[d]) confirmGamepadNav(d);
         _nav[d] = navNow[d];
       }
+      return;
+    }
+
+    // A popup owns Back and navigation ahead of the screen (or flight)
+    // underneath it. Use the same focus graph as screens and native buttons.
+    const dossier = ctx.entityLinks?.padDialog;
+    const find = ctx.globalFind?.padDialog;
+    const popup = dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
+    if (popup) {
+      cancelPadVerbs();
+      if (gp.actions.cancel?.pressed) {
+        if (dossier) ctx.entityLinks.close();
+        else if (find) ctx.globalFind.close();
+        else popup.querySelector('[data-pad-back]')?.click();
+        return;
+      }
+      if (gp.actions.accept?.pressed) { activateFocused(popup); return; }
+      for (const dir of ['up', 'down', 'left', 'right']) {
+        if (navNow[dir] && !_nav[dir]) moveFocus(dir, popup);
+        _nav[dir] = navNow[dir];
+      }
+      if (gp.axes.rightY) scrollFocusedPane(gp.axes.rightY, popup, dt);
       return;
     }
 
