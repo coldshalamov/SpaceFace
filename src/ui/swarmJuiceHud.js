@@ -22,7 +22,7 @@ import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { verbChipKey } from './controlPrompts.js';
+import { pickWords, verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
 import {
@@ -669,7 +669,7 @@ export const swarmJuiceHud = {
           setHidden(dom.slamStars, !slam.chapter);
         }
         if (dom.slamChapter) setHidden(dom.slamChapter, !titleText);
-        this._text(dom.slamSub, slam.sub);
+        this._text(dom.slamSub, pickWords(slam.sub));
         setHidden(dom.slamSub, !slam.sub);
         this._paintAnswer(dom, slam.answer);
         const kiln = slam.kiln || '';

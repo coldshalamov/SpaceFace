@@ -37,7 +37,7 @@ import { PILOT_CARDS_CSS, PILOT_CARDS_STYLE_ID } from './pilotCardsCss.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_STRIP, powerKeyLabel } from './powerRail.js';
 import { getPromptDevice, getGamepadGlyphSet, getGamepadPromptRevision } from './bindings.js';
-import { verbChipKey } from './controlPrompts.js';
+import { pickWords, verbChipKey } from './controlPrompts.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
@@ -454,7 +454,7 @@ export function createHeldRanksStrip(doc, run, className = '') {
 export function paintChampionPreviewLine(el, run) {
   if (!el) return false;
   const next = run?.ruleset === 'swarm' && swarmCourseFor(run.wave + 1, run.arenaId);
-  const line = next && (isSwarmBossWave(next.round) ? swarmChampionPreviewLine(run)
+  const line = next && pickWords(isSwarmBossWave(next.round) ? swarmChampionPreviewLine(run)
     : 'Round ' + next.round + ' · ' + next.name + ' · ' + next.twist);
   el.hidden = !line;
   if (!line) { el._championPreviewLine = ''; return false; }

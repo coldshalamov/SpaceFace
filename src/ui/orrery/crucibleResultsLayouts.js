@@ -652,7 +652,8 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__impact-stage { min-height:108px; --hull:68px; }
 }
 @media (orientation:landscape) and (max-height:600px) {
-  ${SHORT_PLATE} { box-sizing:border-box; padding:4px 0; scroll-padding-bottom:60px; }
+  ${SHORT_PLATE} { box-sizing:border-box; scroll-padding-bottom:60px;
+    padding:10px max(14px, env(safe-area-inset-right, 0px)) 4px max(14px, env(safe-area-inset-left, 0px)); }
   ${SHORT_PLATE} .sf-runover__head { gap:12px; }
   ${SHORT_PLATE} .sf-runover__head .sf-mark--death { --sf-mark-size:56px; }
   ${SHORT_PLATE} .sf-runover__title { font-size:30px; }
@@ -668,7 +669,8 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-runover__row--build .sf-runover__body { text-align:left; }
   ${SHORT_PLATE} .sf-runover__key { display:none; }
   ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
-  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:1 1 152px; min-width:0; height:46px; padding:0 6px; font-size:16px; }
+  /* the left 24px is the key's painted hazard stripe (styles/crucible.css): the words start past it */
+  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:4 1 200px; min-width:0; height:46px; padding:0 10px 0 30px; font-size:16px; }
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; font-size:13px; }
   ${SHORT_PLATE} .sf-runover__again-readback { display:flex; justify-content:center; }
   ${SHORT_PLATE} .sf-runover__again-readback > :first-child { overflow:hidden; text-overflow:ellipsis; }

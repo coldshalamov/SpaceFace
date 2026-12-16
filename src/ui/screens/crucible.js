@@ -177,6 +177,7 @@ import { el, settle, stamp, cue } from '../kit/index.js';
 import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { KILN_WAGERS } from '../../data/swarmCourseCast.js';
+import { pickWords } from '../controlPrompts.js';
 import { runOverLine, PRACTICE_RUN_NOTE } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
@@ -4653,7 +4654,7 @@ export const crucibleResultsScreen = {
       body.appendChild(el('p', 'sf-runover__main', main));
       if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
       if (teach?.killerAnswer) body.appendChild(el('p', 'sf-runover__detail sf-runover__answer', teach.killerAnswer));
-      if (teach?.nextRound) body.appendChild(el('p', 'sf-runover__detail sf-runover__next', teach.nextRound));
+      if (teach?.nextRound) body.appendChild(el('p', 'sf-runover__detail sf-runover__next', pickWords(teach.nextRound)));
       r.appendChild(body);
       rows.appendChild(r);
       return r;

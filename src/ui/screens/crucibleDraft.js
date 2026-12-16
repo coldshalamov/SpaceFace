@@ -80,6 +80,7 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { injectCruciblePreparation } from '../orrery/cruciblePreparationLayouts.js';
 import { injectCrucibleRefitLayouts } from '../orrery/crucible-refitLayouts.js';
+import { pickWords } from '../controlPrompts.js';
 import { counted } from '../numberFormat.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { powerKeyLabel } from '../powerRail.js';
@@ -1162,7 +1163,7 @@ export function swarmNextLine(next) {
   if (next.boss) bits.push(`boss: ${next.boss.label}`);
   if (next.event) bits.push(`${next.event.name} — ${next.event.telegraph}`);
   if (next.specialistBrief?.counter) bits.push(next.specialistBrief.counter);
-  if (next.course?.question) bits.push(next.course.question);
+  if (next.course?.question) bits.push(pickWords(next.course.question));
   return `Next: ${bits.join(' · ')}`;
 }
 

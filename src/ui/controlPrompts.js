@@ -197,6 +197,12 @@ function actionKey(state, action, device) {
   return FIXED_KEY[action] || resolveActionLabel(state, action, { arrows: 'word' }) || '';
 }
 
+/** The wave table writes its round lines for keys ("Tab a Lancer"); a pad or a finger picks. */
+export function pickWords(text, device = getPromptDevice()) {
+  if (!text || (device !== 'touch' && device !== 'gamepad')) return text;
+  return String(text).replace(/\bTab to lead\b/g, 'Pick one to lead').replace(/\bTab (?=a |the |it\b)/g, 'Pick ');
+}
+
 /** Shared by the first cast lesson and the flight bar's tip and activation caption. */
 export function telekinesisPrompt(state, device = getPromptDevice()) {
   if (device === 'touch') return 'Tap Telekinesis to box targets. Drag Fire and lift to throw them.';

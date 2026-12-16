@@ -413,6 +413,12 @@ const CARD_CSS = `
    covers the speed dial, the Hull / Shield / Heat readout or the powers row at the bottom left. */
 @media (orientation: landscape) and (max-height: 520px) {
   #sf-teach-lane { top: 112px; bottom: auto; left: calc(var(--sf-hud-edge, 20px) + var(--sf-safe-inset-x, 0px)); }
+  /* Touch flight: that band holds the round plate, Boost and Back. The free ground is bottom centre, between the fly
+     stick and the gun. */
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #sf-teach-lane { top: auto;
+    bottom: calc(8px + var(--sf-safe-bottom, 0px)); left: 50%; transform: translateX(-50%); }
+  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-teach {
+    width: clamp(220px, calc(100vw - 470px - var(--sf-safe-left, 0px) - var(--sf-safe-right, 0px)), 304px); }
 }
 
   html.sf-reduce-motion .sf-teach--out { transition: none; transform: none; }

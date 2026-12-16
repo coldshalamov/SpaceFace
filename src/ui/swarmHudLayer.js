@@ -1538,9 +1538,10 @@ export const SWARM_HUD_LAYER_CSS = `
   left: calc(10px + var(--sf-safe-left, 0px));
   right: calc(10px + var(--sf-safe-right, 0px));
 }
+/* the top row between the vitals and MENU: under MENU sits the MORE key, which covered Scrap */
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__purse {
-  top: calc(62px + var(--sf-safe-top, 0px));
-  right: calc(10px + var(--sf-safe-right, 0px));
+  top: calc(10px + var(--sf-safe-top, 0px));
+  right: calc(134px + var(--sf-safe-right, 0px));
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__centre {
   top: calc(98px + var(--sf-safe-top, 0px));

@@ -542,7 +542,20 @@ try {
           .catch(writeError => report.finalDiagnosticErrors.push({ kind: 'first-control-error-write', error: String(writeError) }));
         throw error;
       }
-      // Other existing probe routes retain their animated-menu tap handling.
+      // Other existing probe routes retain their animated-menu tap handling, but keep why the
+      // tap failed: a stalled page and a covered or removed button need different fixes.
+      const asked = Date.now();
+      const under = typeof selector !== 'string' ? null : await boundedBrowserRead(() => page.evaluate(sel => {
+        const nodes = [...document.querySelectorAll(sel)];
+        const box = nodes[0]?.getBoundingClientRect();
+        const top = box ? document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) : null;
+        return { count: nodes.length, box: box ? [box.x, box.y, box.width, box.height].map(Math.round) : null,
+          underFinger: top ? `${top.tagName}.${String(top.getAttribute('class') || '').slice(0, 60)}` : null,
+          screens: [...document.querySelectorAll('[data-screen]')].filter(node => node.getClientRects().length)
+            .map(node => node.getAttribute('data-screen')) };
+      }, selector), 60000).catch(readError => ({ unavailable: String(readError?.message || readError) }));
+      (report.tapFallbacks ||= []).push({ actorStage, selector: typeof selector === 'string' ? selector : 'locator',
+        error: String(error?.message || error).slice(0, 1500), pageAnsweredAfterMs: Date.now() - asked, under });
     }
     // Under handset-class CPU throttle the animated menu never settles enough for the
     // scroll helper's stability gate; scrolling is best-effort (the tap reads the live box).

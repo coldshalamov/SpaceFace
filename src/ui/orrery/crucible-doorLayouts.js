@@ -312,13 +312,17 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
 }
 /* a sideways phone (844x390): the panel is a half-width column, not the portrait phone's full-width sheet, and the
    inline ship stage made it ~880px tall. Centred, it overflowed above the scroll top, where no scroll reaches: the
-   kicker, the Swarm title and its pitch were gone and the door opened on the ship's stat sheet with Launch 300px
-   down. The column starts at the top and reads tighter. Launch keeps its place in the column's scroll: the old
-   sticky Launch band pinned itself over whatever scrolled beneath it — the difficulty pick half-covered by
-   "Launch round 1" in a short window, the ship sheet's first stat rows buried under it on a phone — so it
-   rides in flow now and the panel scrolls the short distance to it. */
+   kicker, the Swarm title and its pitch were gone. The column starts at the top and reads tighter.
+   Launch is the door's one action, so it stands on its own footer under the column: the column ends above it and
+   nothing ever scrolls behind the key. (In the column's scroll it sat 540px below a 340px-tall phone.) */
 @media (orientation:landscape) and (max-height:500px) {
-  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px; }
+  ${PF} .sf-play__panel { justify-content:flex-start !important; padding-top:14px; padding-bottom:14px;
+    bottom:calc(62px + env(safe-area-inset-bottom, 0px)); }
+  ${PF}::after { content:""; position:absolute; left:0; bottom:0; width:var(--sf-play-panel-width); box-sizing:border-box;
+    height:calc(62px + env(safe-area-inset-bottom, 0px)); background:#0c0c0d; border-right:1px solid rgb(255 255 255 / .1); }
+  ${PF} .sf-play__panel .sf-play__go { position:fixed; z-index:1; margin:0;
+    left:calc(16px + env(safe-area-inset-left, 0px)); bottom:calc(9px + env(safe-area-inset-bottom, 0px));
+    width:calc(var(--sf-play-panel-width) - 32px - env(safe-area-inset-left, 0px)); }
   ${PF} .sf-play__kicker { margin:0; }
   ${PF} .sf-play__title { font-size:34px; line-height:1.05; }
   /* the ship and its names come straight under the title; the three-line pitch follows the ship */
@@ -326,7 +330,7 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-ship.is-inline { order:-1; margin:8px 0 6px; }
   ${PF} .sf-play__pitch { margin:0 0 10px; font-size:13px; line-height:1.4; }
   ${PF} .sf-play-ship.is-inline .sf-play-ship__yard { height:150px; }
-  ${PF} .sf-play__go { flex-shrink:0; margin-top:12px; height:48px; }
+  ${PF} .sf-play__go { height:44px; }
   ${PF} .sf-play__alt { padding-bottom:14px; }
 }
 /* a short landscape window (an 844px-wide desktop window at 390px tall): the non-inline ship stage used to
