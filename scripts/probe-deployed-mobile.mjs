@@ -414,7 +414,13 @@ const restoreInjectedContextLoss = page => boundedBrowserRead(() => page.evaluat
 }));
 async function proveThrustMoves(page, { holdMs = 20000 } = {}) {
   const read = () => page.evaluate(() => Number(document.querySelector('[data-speed]')?.getAttribute('data-speed') ?? NaN));
-  const before = await read();
+  // The HUD writes data-speed on its slow pass, which can trail the first flight frame. A first
+  // read of NaN would poison every later Math.max, so wait for a number before measuring.
+  let before = await read();
+  for (const until = Date.now() + holdMs; Date.now() < until && !Number.isFinite(before);) {
+    await page.waitForTimeout(500);
+    before = await read();
+  }
   let peak = before;
   await page.keyboard.down('KeyW');
   try {
