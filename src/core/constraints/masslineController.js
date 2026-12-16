@@ -251,9 +251,14 @@ function normalizeDef(defLike = {}) {
   return d;
 }
 
-// OVH-07 — scale a winch def by Line Class. Class I returns the normalized def untouched;
-// higher classes widen the rated tension and reel speeds, and reach further.
-export function scaleMasslineDefForClass(defLike, classIndex) {
+export function lineClassReachScale(classIndex) {
+  const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
+  return 1 + 0.12 * (idx - 1);
+}
+
+// Deployed lines already carry the length bought at latch. Class changes can
+// raise tension and reel speed without silently changing that joint's payout.
+export function scaleMasslineDefForClass(defLike, classIndex, deployedLength = null) {
   const def = normalizeDef(defLike);
   const idx = Math.max(1, Math.min(8, Math.floor(Number(classIndex) || 1)));
   const mult = LINE_CLASS_BUDGET_MULT[idx] || 1.0;
@@ -262,7 +267,7 @@ export function scaleMasslineDefForClass(defLike, classIndex) {
     maxTension: def.maxTension * mult,
     reelInSpeed: def.reelInSpeed * mult,
     reelOutSpeed: def.reelOutSpeed * mult,
-    maxLength: def.maxLength * (1 + 0.12 * (idx - 1)),
+    maxLength: deployedLength ?? def.maxLength * lineClassReachScale(idx),
   };
   Object.freeze(prepared.visual);
   preparedDefs.add(prepared);

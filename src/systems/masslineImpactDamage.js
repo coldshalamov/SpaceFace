@@ -73,6 +73,7 @@ export const masslineImpactDamage = {
     if (payload.rating !== 'solid' && payload.rating !== 'crushing') return;
     const mass = this._entity(payload.targetId); // the whipped mass (masslineImpacts naming)
     if (!mass || mass.alive === false || !DAMAGEABLE.has(mass.type)) return;
+    if (payload.targetGeneration != null && payload.targetGeneration !== mass.occupantGeneration) return;
     if (mass.id === this.state.playerId) return; // invariant: never the player
     const momentum = Math.max(0, Number(payload.momentum) || 0);
     let damage = Math.min(RECOIL_DAMAGE_MAX, momentum * MOMENTUM_DAMAGE_SCALE * WHIP_RECOIL_FRACTION);
@@ -80,12 +81,13 @@ export const masslineImpactDamage = {
     // (collisionConsequences is the first) and was finishing light hulls on their first swing hit
     // (credited to the player, line ended target_lost, no throw ever possible). While held, the
     // recoil takes the same scale and per-hit share cap; the club still pays in full once released.
-    if (isHeldOnPlayerLine(this.state, mass) || isPloughing(this.state, mass)) {
+    const heldAtContact = payload.slung == null ? isHeldOnPlayerLine(this.state, mass) : !payload.slung;
+    if (heldAtContact || isPloughing(this.state, mass)) {
       const left = Math.max(0, (Number(mass.hull) || 0) + (Number(mass.shield) || 0));
       damage = Math.min(damage * HELD_BODY_CONTACT_DAMAGE_SCALE, left * HELD_BODY_MAX_SHARE_PER_HIT);
     }
     if (damage <= 0) return;
-    this._routeKinetic(mass, damage, 'massline_whip_recoil');
+    this._routeKinetic(mass, damage, 'massline_whip_recoil', payload.pos);
   },
 
   _onPhysicsImpact(payload) {

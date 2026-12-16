@@ -5,13 +5,12 @@
 import { isMassSeedTetherEligible } from '../../systems/massSeed.js';
 import { isCrackerRunWorkLoad } from '../crackerRunGuidance.js';
 import { targetDisplayName } from '../targetPanel.js';
-import { tetherReachScale } from '../../combat/attachments.js';
-import { INPUT_WINDOWS } from '../../data/inputWindows.js';
+import { effectiveTetherMaxLength, withinLatchReach } from '../../combat/attachments.js';
 import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
 import { resolveWorldPresentationEntity } from '../../world/presentationSources.js';
 import { presentedXZ } from '../../render/frameView.js';
 import { LINE_ENVELOPE } from '../../core/constraints/masslineController.js';
-import { lineBodyFixed, LINE_RELATION_ANCHOR_RATIO } from '../lineRelation.js';
+import { lineBodyFixed, lineBodyMassT, LINE_RELATION_ANCHOR_RATIO } from '../lineRelation.js';
 
 export const finite = (v, fallback = 0) => Number.isFinite(v) ? v : fallback;
 // The body the player sees: the live entity (id, life, data) with its position replaced by the
@@ -196,8 +195,7 @@ export const MASS_BANDS = Object.freeze([
 ]);
 
 export function massPreviewRead(entity, playerMass) {
-  const body = entity && entity.physicsBody;
-  const targetMass = finite((body && Number.isFinite(body.mass)) ? body.mass : (entity && entity.mass));
+  const targetMass = lineBodyMassT(entity);
   const selfMass = finite(playerMass);
   if (!(targetMass > 0) || !(selfMass > 0)) return null;
   const share = targetMass / (selfMass + targetMass);
@@ -221,14 +219,8 @@ export function massPreviewWord(entity, playerMass, state = null) {
 // a HUGE body reads exactly as reachable as a LIGHT one. Null when either mass is unknown.
 export function massTag(entity, playerMass) {
   if (!entity) return null;
-  const coupled = couplingBodyMass(entity);
-  const mirrored = Number(entity.bodyMassT);
-  const targetMass = Number.isFinite(coupled) ? coupled
-    : (Number.isFinite(mirrored) && mirrored > 0 ? mirrored : NaN);
-  const selfMass = (playerMass && typeof playerMass === 'object')
-    ? (() => { const c = couplingBodyMass(playerMass); const m = Number(playerMass.bodyMassT);
-        return Number.isFinite(c) ? c : (Number.isFinite(m) && m > 0 ? m : NaN); })()
-    : Number(playerMass);
+  const targetMass = lineBodyMassT(entity);
+  const selfMass = typeof playerMass === 'object' ? lineBodyMassT(playerMass) : Number(playerMass);
   if (!(targetMass > 0) || !(selfMass > 0) || !Number.isFinite(targetMass) || !Number.isFinite(selfMass)) return null;
   const ratio = targetMass / selfMass;
   const tier = ratio < 0.5 ? 'LIGHT' : ratio <= 1.5 ? 'EVEN' : ratio <= 4 ? 'HEAVY' : 'HUGE';
@@ -272,10 +264,7 @@ export function resolveMassInterpretation(playerMass, targetMass) {
 
 /** Mass the live solver couples: physics-body mass, else the authored entity mass. */
 export function couplingBodyMass(entity) {
-  const body = Number(entity && entity.physicsBody && entity.physicsBody.mass);
-  if (Number.isFinite(body) && body > 0) return body;
-  const mass = Number(entity && entity.mass);
-  return Number.isFinite(mass) && mass > 0 ? mass : NaN;
+  return lineBodyMassT(entity) || NaN;
 }
 
 /**
@@ -406,11 +395,9 @@ export function meetingDiamondHidden(throwState, state) {
   const player = get.call(state.entities, state.playerId);
   const anchor = get.call(state.entities, throwState.payloadId);
   if (!player || !anchor) return false;
-  const anchorBody = Number(anchor.physicsBody && anchor.physicsBody.mass);
-  const playerBody = Number(player.physicsBody && player.physicsBody.mass);
-  const anchorMass = Number.isFinite(anchorBody) && anchorBody > 0 ? anchorBody : Number(anchor.mass);
-  const playerMass = Number.isFinite(playerBody) && playerBody > 0 ? playerBody : Number(player.mass);
-  return Number.isFinite(anchorMass) && Number.isFinite(playerMass) && anchorMass > playerMass;
+  const anchorMass = lineBodyMassT(anchor);
+  const playerMass = lineBodyMassT(player);
+  return playerMass > 0 && anchorMass > playerMass;
 }
 
 // Resolve the world anchor independently from DOM projection. R3B release targets are captured
@@ -517,34 +504,13 @@ export function dartLessonIsCurrent(state, target) {
 }
 
 export const STANDARD_LINE = ATTACHMENT_DEFS.find(def => def.id === 'tether_standard');
-const DEFAULT_LINE_REACH_WU = STANDARD_LINE.maxLength;
-
-/**
- * Maximum payout in world units, including the fitted spool and Swarm run modifier.
- */
+/** Nominal reach for the radar. Rounding is for display only. */
 export function lineReachForEntity(state, entity) {
-  if (!entity) return DEFAULT_LINE_REACH_WU;
-  const data = entity.data || {};
-  const derivedSpool = Number(data.derived && data.derived.tetherSpoolMult);
-  const runSpool = Number(data.swarmMods && data.swarmMods.tetherLenMult);
-  const spoolMult = Math.max(1, Math.min(6,
-    (Number.isFinite(derivedSpool) && derivedSpool > 0 ? derivedSpool : 1)
-    * (Number.isFinite(runSpool) && runSpool > 0 ? runSpool : 1)));
-  const reachScale = tetherReachScale(state, entity);
-  return Math.round(DEFAULT_LINE_REACH_WU * spoolMult * (Number.isFinite(reachScale) && reachScale > 0 ? reachScale : 1));
+  return Math.round(effectiveTetherMaxLength(STANDARD_LINE, entity, state));
 }
 
-/**
- * A ready latch callout uses the same surface distance and acquisition margin as the worker.
- * The submitted frame can supply drawn positions ahead of the structural mirror.
- */
 export function latchTargetWithinReach(state, player, target, from = player?.pos, to = target?.pos) {
-  if (!from || !to) return false;
-  // The payout spool affects joint travel, not acquisition.
-  const reach = DEFAULT_LINE_REACH_WU * tetherReachScale(state, player);
-  const radius = Math.max(0, Number(target.radius) || 0);
-  // The same test the sim's acquisition admission uses: the reach widened by the table margin.
-  return Math.hypot(to.x - from.x, to.z - from.z) <= reach * (1 + INPUT_WINDOWS.rangeMarginFrac) + radius;
+  return withinLatchReach(from, to, target, effectiveTetherMaxLength(STANDARD_LINE, player, state));
 }
 
 // VERB-29: the orbit assist publishes a live ship→anchor radius on every player flight frame

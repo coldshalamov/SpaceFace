@@ -9,6 +9,9 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { installSimCommandSink, laneCommandSink, uninstallSimCommandSink } from '../src/core/simLaneCommands.js';
 import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { COMBAT_DRAW_ATTACHMENT } from '../src/runtime/combatDrawPacket.js';
+import { modelTruthRopeEnd } from '../src/data/modelTruth.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { makeCatalogStationSpawnSpec } from '../src/systems/catalogStationSpawnSpec.js';
 import { createWorldObjectInteraction } from '../src/ui/worldObjectInteraction.js';
@@ -105,7 +108,7 @@ async function pointerScene(t, populate, zoom = 1) {
   }
   const player = spawn('ship', 0, 0, 7, { isPlayer: true, team: 1 });
   state.playerId = player.id;
-  const targets = populate(spawn, player);
+  const targets = populate(spawn, player, state);
   assert.ok(await inWorker(() => runtime.getSystem('physics').prepareBackend(state, { reset: true })));
   const latched = [], denied = [], receipts = [];
   worker.host.bus.on('tether:latched', p => { latched.push(p.targetId); receipts.push(p.selectionReceiptId); });
@@ -182,9 +185,102 @@ async function pointerScene(t, populate, zoom = 1) {
   const hint = () => hudRoot.querySelector('.sf-woi__hint').textContent;
   const meta = () => hudRoot.querySelector('.sf-woi__meta').textContent;
   const card = hudRoot.querySelector('.sf-woi');
-  return { state, main, ui, player, targets, doc, hudRoot, card, hint, meta, latched, denied,
+  return { state, main, ui, player, targets, bus: worker.host.bus,
+    remove: id => runtime.getSystem('tetherGameplay').helpers.removeEntity(id, { immediate: true }), doc, hudRoot, card, hint, meta, latched, denied,
     move, draw, press, release, turn, flush, dispatch, events, canvas, camera, receipts, get mark() { return mark; } };
 }
+
+test('Helios cargo stays on the solved line through blur and F lets go over the next HUD pick', async t => {
+  const scene = await pointerScene(t, (spawn, pilot, state) => {
+    state.world.currentSectorId = 'sector_helios_prime';
+    pilot.vel.z = 16;
+    return {
+      crate: spawn('payload', 155, 40, 12, { mass: 2300, vel: { x: 75, z: 16 },
+        data: { name: 'Helios freight' } }),
+      next: spawn('asteroid', -120, 60, 14),
+    };
+  });
+  const { state, targets: { crate, next }, dispatch, events, doc, hudRoot, move, draw, flush, turn,
+    press, bus, latched, denied } = scene;
+  const panel = hudRoot.appendChild(doc.createElement('article'));
+  const key = { target: doc.body, code: 'KeyF', key: 'KeyF', repeat: false };
+  const view = createCommittedLineView();
+  const columns = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
+  const commit = () => view.apply({ epoch: 1, tick: state.tick, attachments: columns.attachments,
+    attachmentCount: fillCommittedLine(state, columns, 0) });
+  draw();
+  move(crate.pos.x, crate.pos.z, panel);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, crate.id);
+  dispatch(events, { ...key, type: 'keydown' });
+  await flush();
+  const line = state.player.tether;
+  assert.equal(line.targetId, crate.id, JSON.stringify(denied));
+  const joint = state.combat.attachments.byId[line.attachmentId];
+  assert.equal(joint.targetGeneration, crate.occupantGeneration);
+  assert.ok(joint.physicsHandle);
+  dispatch(events, { type: 'blur', target: window });
+  await flush();
+  await turn(5);
+  assert.equal(line.active, true);
+  assert.ok(joint.lastTension > 0, 'outbound cargo loads the real spring');
+  assert.equal(line.strain, joint.loadRatio);
+  commit();
+  assert.equal(view.tether.targetGeneration, crate.occupantGeneration);
+  assert.equal(view.tether.target.pos.x, crate.pos.x);
+  const socket = modelTruthRopeEnd(scene.player);
+  assert.ok(Math.hypot(view.tether.sourceAnchor.x - socket.x, view.tether.sourceAnchor.z - socket.z) < 1e-5);
+  assert.equal(view.tether.strain, joint.loadRatio);
+  assert.ok(view.tether.load > 0);
+  const cuts = [];
+  bus.on('tether:cut', e => cuts.push({ id: e.targetId, vx: crate.vel.x, vz: crate.vel.z }));
+  move(next.pos.x, next.pos.z, panel);
+  draw();
+  dispatch(events, { ...key, type: 'keydown' });
+  await flush();
+  assert.deepEqual(cuts, [{ id: crate.id, vx: crate.vel.x, vz: crate.vel.z }]);
+  assert.equal(joint.state, 'broken');
+  assert.equal(line.active, false);
+  assert.deepEqual(latched, [crate.id]);
+  commit();
+  assert.equal(view.tether, null);
+  assert.equal(view.cut, true);
+  dispatch(events, { ...key, type: 'keyup' });
+  await flush();
+  draw();
+  await press();
+  assert.deepEqual(latched, [crate.id, next.id], JSON.stringify(denied));
+});
+
+test('a press on a retired mark catches the next body, and a retired tow leaves no line or sling', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    marked: spawn('asteroid', 100, -60, 15),
+    second: spawn('ship', 155, 60, 9, { team: 3, vel: { x: 45, z: 0 } }),
+  }));
+  const { state, targets: { marked, second }, draw, press, move, remove, denied, turn } = scene;
+  draw();
+  move(marked.pos.x, marked.pos.z);
+  draw();
+  assert.equal(scene.mark.selected.targetId, marked.id);
+  remove(marked.id);
+  await press();
+  // F still catches when the mark dies under the press: the next reachable body, never the retired one.
+  assert.equal(state.player.tether.targetId, second.id, JSON.stringify(denied));
+  const columns = { attachmentCapacity: 1, attachments: new Float64Array(COMBAT_DRAW_ATTACHMENT.STRIDE) };
+  const view = createCommittedLineView();
+  const publish = () => view.apply({ epoch: 1, tick: state.tick, attachments: columns.attachments,
+    attachmentCount: fillCommittedLine(state, columns, 0) });
+  publish();
+  const socket = modelTruthRopeEnd(second);
+  assert.ok(Math.hypot(view.tether.targetAnchor.x - socket.x, view.tether.targetAnchor.z - socket.z) < 1e-5,
+    'the moving hull presents its fitting while the solver pulls through its centre');
+  remove(second.id);
+  publish();
+  assert.equal(view.tether, null, 'no stale link even before the next reconcile');
+  await turn(1);
+  assert.equal(state.player.tether.active, false);
+  assert.equal(state.player.masslineImpacts.tracking, false);
+});
 
 test('worker F and the card follow the mouse across the HUD and forget it on a real exit', async t => {
   const scene = await pointerScene(t, spawn => {
@@ -326,6 +422,8 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   });
   const { state, main, ui, player, targets, hudRoot, card, hint, meta, latched, denied, move, draw, press, release, turn, flush } = scene;
   const { rock, pebble, wreck, hostile, friendly, ceres, behindStation, far, nearFar } = targets;
+  // Check beyond the stock line before the Ceres catches earn a higher class.
+  await fallsBack(far.pos.x, far.pos.z, far, /520 m/, nearFar);
   const catches = [rock, wreck, hostile, pebble, friendly, ceres];
   for (let trial = 0; trial < 20; trial++) {
     const body = catches[trial % catches.length];
@@ -392,7 +490,7 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
     }
     await release();
   }
-  assert.equal(latched.length, 20);
+  assert.equal(latched.length, 21);
   move(69, 0); // Three pixels to the large rock's edge and five to the pebble.
   draw();
   assert.equal(scene.mark.selected.targetId, rock.id);
@@ -428,7 +526,14 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
     await release();
   }
   await fallsBack(behindStation.pos.x, behindStation.pos.z, behindStation, /246 m/, ceres); // Ceres blocks it.
-  await fallsBack(far.pos.x, far.pos.z, far, /520 m/, nearFar); // Beyond the 390 m line.
+  assert.ok(state.lineProgression.classIndex > 1);
+  move(far.pos.x, far.pos.z);
+  draw();
+  assert.match(hint(), /F · ROPE/);
+  assert.equal(scene.mark?.selected.targetId, far.id);
+  await press();
+  assert.equal(state.player.tether.targetId, far.id, 'the upgraded line now takes the same rock directly');
+  await release();
   await fallsBack(rock.pos.x, rock.pos.z + 70, null); // Empty space.
   move(rock.pos.x, rock.pos.z + 38);
   draw();

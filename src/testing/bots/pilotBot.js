@@ -291,6 +291,7 @@ export class PilotBot {
     this.ropeManualThrowTick = -1;
     this.ropeThrowAim = null;
     this.ropeHammerTargetId = null;
+    this.lineKeyPressed = false;
     this.hammerAimId = null;
     this.hammerAimSinceTick = -1;
     this.hammerRestUntilTick = -1;
@@ -534,6 +535,9 @@ export class PilotBot {
       const aim = feedingMaw && mouth
         ? { x: mouth.x, z: mouth.z }
         : { x: struck.pos.x, z: struck.pos.z };
+      // A body swinging on the Line leaves the pilot's hands free: guns and powers stay on the
+      // hostiles. A Maw feed and a billet hammer keep the pointer where the load has to go.
+      const freeHands = !feedingMaw && !hammer;
       if (feedingMaw && !mouth) {
         return {
           hold: holdForSwing,
@@ -546,6 +550,7 @@ export class PilotBot {
         return {
           hold: true,
           aim,
+          freeHands,
           verb: 'swing',
           line: `swinging ${payloadName} toward ${entityName(struck)}`,
         };
@@ -576,6 +581,7 @@ export class PilotBot {
       return {
         hold: feedingMaw && holdForSwing,
         aim,
+        freeHands,
         verb: 'wait-throw',
         line: feedingMaw && mouth
           ? 'waiting for the mouth throw window'
@@ -656,15 +662,20 @@ export class PilotBot {
 
     const rope = this._ropeIntent(snapshot, target) || this._trainingRopeIntent(snapshot);
     const power = this._powerIntent(snapshot, target);
-    if (rope) {
+    if (rope?.hold) movement.keys.add('KeyF');
+    if (rope && !(rope.freeHands && power)) {
       actionLine = rope.line;
       activeVerb = rope;
-      aim = rope.aim;
-      if (rope.hold) movement.keys.add('KeyF');
+      if (!rope.freeHands) aim = rope.aim;
     } else if (power) {
       actionLine = power.line;
       activeVerb = power;
     }
+    // F is a toggle. The input bridge releases and re-presses a one-shot key on its second tick
+    // unless the intent still holds it, and that second press would drop what the first one
+    // caught (or catch again straight after a release). One decision is one press.
+    if (this.lineKeyPressed) movement.keys.add('KeyF');
+    this.lineKeyPressed = activeVerb?.code === 'KeyF';
 
     if (target) {
       if (!aim) {

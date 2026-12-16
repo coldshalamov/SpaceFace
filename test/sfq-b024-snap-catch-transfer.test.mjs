@@ -63,7 +63,7 @@ function harness() {
     player.vel = { x: -5, z: 70 };
     state.input.aimWorld = { ...aim.pos };
     step(1, { massline: { cut: true } });
-    assert.deepEqual(released, [{ targetId: a.id }], 'the swing is voluntarily released at one second');
+    assert.deepEqual(released.map((payload) => payload.targetId), [a.id], 'the swing is voluntarily released at one second');
     assert.equal(attachments.get(attachmentId)?.state,
       'broken', 'the old rope is cut by the attachment authority');
   };

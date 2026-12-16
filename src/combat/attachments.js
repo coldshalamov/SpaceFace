@@ -4,8 +4,10 @@ import { ensureCombatant, entityKey, noteAttachmentRosterChanged } from './runti
 import { appendCombatTrace } from './trace.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
-  LINE_ENVELOPE, createMasslineRuntime, stepLineEnvelope, stepMassline, scaleMasslineDefForClass,
+  LINE_ENVELOPE, createMasslineRuntime, stepLineEnvelope, stepMassline, scaleMasslineDefForClass, lineClassReachScale,
 } from '../core/constraints/masslineController.js';
+import { INPUT_WINDOWS } from '../data/inputWindows.js';
+import { bodyMassT } from '../data/lineProgression.js';
 import { SIM_DT } from '../core/sim.js';
 import { activePilotRecord } from '../data/pilotTree.js';
 import { effectivePilotRank } from '../data/pilotAdventure.js';
@@ -228,17 +230,29 @@ export function tetherReachScale(state, owner) {
   return 1 + effectivePilotRank(pilot, SWARM_RANK_LONG_REEL_ID) * SWARM_RANK_LONG_REEL_PER_RANK;
 }
 
-function effectiveTetherMaxLength(def, owner, state = null) {
+export function effectiveTetherMaxLength(def, owner, state = null) {
   const base = baseTetherMaxLength(def);
   if (!(base > 0) || !def) return base;
   if (def.id === 'tether_standard') {
-    const scaled = base * standardTetherSpoolMultiplier(owner) * tetherReachScale(state, owner);
-    return Number.isFinite(scaled) && scaled >= base ? scaled : base;
+    const reach = owner && owner.id === state?.playerId ? lineClassReachScale(state?.lineProgression?.classIndex) : 1;
+    // Bound the combined rating exactly as Continue does, before publishing any preview.
+    return base * clampTetherRatingMult(standardTetherSpoolMultiplier(owner) * tetherReachScale(state, owner) * reach);
   }
   // The twin bridle is the pilot's second rope (rigger_second_line): it reaches as far as the
   // pilot's reel does, so the pair admission check and the joint never disagree either.
   if (def.id === 'attachment_twin_bridle') return base * tetherReachScale(state, owner);
   return base;
+}
+
+// Aim grace belongs to the catch, never to the paid-out length of the joint.
+// The scorer, candidate collection and the submitted picture measure the same surface.
+export function latchReachAllowance(target, maxLength) {
+  return Math.max(0, finiteOrZero(target?.radius)) + maxLength * INPUT_WINDOWS.rangeMarginFrac;
+}
+
+export function withinLatchReach(from, to, target, maxLength) {
+  return !!from && !!to && maxLength > 0
+    && Math.hypot(to.x - from.x, to.z - from.z) <= maxLength + latchReachAllowance(target, maxLength);
 }
 
 /** Resolve player spool strength from immutable attachment data. Ratings are max-folded by ships;
@@ -420,7 +434,7 @@ function masslineDefFor(attachment, def, tetherPolicy, breakPolicy, lineClass) {
     reelInSpeed: reelRate == null ? undefined : reelRate,
     reelOutSpeed: reelRate == null ? undefined : reelRate,
     maxTension,
-  }, lineClass);
+  }, lineClass, maxLength);
   masslineDefs.set(attachment, { lineClass, minLength, maxLength, reelRate, maxTension, value });
   return value;
 }
@@ -631,7 +645,9 @@ export function createAttachmentService(context) {
     const physics = combatPhysics();
     if (!attachment || attachment.state !== 'active') return fail('attachment_missing');
     if (!physics || typeof physics.setAttachmentReel !== 'function') return fail('physics_port_unavailable');
-    const next = Math.max(Math.max(0, Number(minRestLength) || 0), attachment.restLength + (Number(restLengthDelta) || 0));
+    const policy = reelPolicy(attachmentId);
+    const next = Math.min(policy?.maxLength ?? Infinity,
+      Math.max(Math.max(0, Number(minRestLength) || 0), attachment.restLength + (Number(restLengthDelta) || 0)));
     const nextReelRevision = Math.max(0, Math.trunc(Number(attachment.reelRevision) || 0)) + 1;
     try {
       const accepted = physics.setAttachmentReel({
@@ -1084,6 +1100,12 @@ export function createAttachmentService(context) {
     return { ok: true, attachment };
   }
 
+  // One solved sample for the load envelope, the cable and the release sound.
+  // Rebinding invalidates it. No telemetry escapes into the save.
+  function solvedTelemetry(attachmentId) {
+    return telemetryTick === state.tick ? tickTelemetry.get(attachmentId) : null;
+  }
+
   function updateTelemetryAndBreak() {
     const active = orderedAttachments(true);
     if (active.length === 0) return;
@@ -1096,20 +1118,20 @@ export function createAttachmentService(context) {
       const owner = entity(attachment.ownerId);
       const target = entity(attachment.targetId);
       const breakPolicy = policyForAttachment(def, owner, attachment).break;
-      let telemetry;
-      const probed = telemetryTick === state.tick && tickTelemetry.has(attachment.id)
-        ? tickTelemetry.get(attachment.id)
-        : undefined;
-      if (probed !== undefined) {
-        telemetry = probed;
-      } else {
+      let telemetry = solvedTelemetry(attachment.id);
+      if (!telemetry) {
         try {
           telemetry = physics.getAttachmentTelemetry({ attachmentId: attachment.id, physicsHandle: attachment.physicsHandle, tick: state.tick });
         } catch (_) {
           continue;
         }
+        if (!telemetry) continue;
+        if (telemetryTick !== state.tick) {
+          tickTelemetry.clear();
+          telemetryTick = state.tick;
+        }
+        tickTelemetry.set(attachment.id, telemetry);
       }
-      if (!telemetry) continue;
       attachment.lastTension = finiteOrZero(telemetry.tension);
       attachment.lastImpulse = finiteOrZero(telemetry.impulse);
       attachment.lastYank = Math.abs(finiteOrZero(telemetry.yank));
@@ -1215,8 +1237,8 @@ export function createAttachmentService(context) {
         tension: telemetry.tension,
       },
       command: { reel: 0 },
-      ownerBody: owner && { mass: finiteOrZero(owner.physicsBody && owner.physicsBody.mass) || finiteOrZero(owner.mass) || 1 },
-      targetBody: target && { mass: finiteOrZero(target.physicsBody && target.physicsBody.mass) || finiteOrZero(target.mass) || 1 },
+      ownerBody: owner && { mass: bodyMassT(owner) },
+      targetBody: target && { mass: bodyMassT(target) },
     });
     attachment.masslineRuntime = ml.runtime;
     attachment.masslineTelemetry = ml.telemetry;
@@ -1258,7 +1280,7 @@ export function createAttachmentService(context) {
       .filter((attachment) => attachment.controllerId === controllerId);
   }
 
-  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, updateTelemetryAndBreak, addStoredLoad, listForEntity, listControlledBy, targetSocketBlocker });
+  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, solvedTelemetry, updateTelemetryAndBreak, addStoredLoad, listForEntity, listControlledBy, targetSocketBlocker });
 
   function combatPhysics() {
     return helpers && helpers.combatPhysics;

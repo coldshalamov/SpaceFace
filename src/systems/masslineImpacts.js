@@ -24,6 +24,7 @@
 // consumers can window them. Only the log cap trims them.
 
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
+import { bodyMassT } from '../data/lineProgression.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
@@ -76,12 +77,21 @@ export const masslineImpacts = {
     this._sweepScratch = [];
     this._sweepQueryCenter = { x: 0, z: 0 };
     this._solved = [];
-    this._offImpact = this.bus?.on?.('physics:impact', hit => this._captureWhip(hit));
+    this._unsubs = [];
+    if (!this.bus?.on) return;
+    this._unsubs.push(this.bus.on('physics:impact', hit => this._captureWhip(hit)));
+    const retire = () => {
+      this._latch = this._sling = null;
+      this._solved.length = 0;
+      const runtime = this.state.player?.masslineImpacts;
+      if (runtime) mirrorTrackers(runtime, null, null);
+    };
+    for (const event of ['save:loaded', 'game:new', 'game:started', 'player:death', 'player:respawn',
+      'ship:controlChanging', 'sector:exit']) this._unsubs.push(this.bus.on(event, retire));
   },
 
   destroy() {
-    this._offImpact?.();
-    this._offImpact = null;
+    for (const off of this._unsubs.splice(0)) off?.();
     this._solved.length = 0;
   },
 
@@ -91,10 +101,18 @@ export const masslineImpacts = {
   _captureWhip(hit) {
     if (!hit?.contactAdmitted || !(hit.preSolveClosingSpeed >= WHIP_IMPACT_MIN_SPEED)) return;
     const tether = this.state.player?.tether;
-    const id = tether?.active ? tether.targetId : this._latch?.massId;
-    const massId = hit.aId === id || hit.bId === id ? id : this._sling?.massId;
+    // Capture custody at contact. A cut or another latch can land before
+    // update, and neither changes the solve that already happened.
+    const held = tether?.active && (hit.aId === tether.targetId || hit.bId === tether.targetId);
+    const massId = held ? tether.targetId : this._sling?.massId;
     if (massId == null || (hit.aId !== massId && hit.bId !== massId)) return;
     const first = hit.aId === massId;
+    const generation = first ? hit.aGeneration : hit.bGeneration;
+    if (held) {
+      const joint = this.state.combat?.attachments?.byId?.[tether.attachmentId];
+      if (joint && (joint.state !== 'active' || joint.targetId !== massId
+          || (joint.targetGeneration != null && joint.targetGeneration !== generation))) return;
+    } else if (this._sling.massGeneration !== generation || this.state.simTime > this._sling.until) return;
     const victimId = first ? hit.bId : hit.aId;
     if (victimId === this.state.playerId || hit.causalActorId === victimId) return;
     const bodies = this.registry?.get?.('physics')?._sg02?.records;
@@ -108,7 +126,7 @@ export const masslineImpacts = {
     const sign = first ? -1 : 1;
     this._solved.push({
       tick: hit.tick, mass: m.entity, victim: v.entity, speed, closing: hit.preSolveClosingSpeed,
-      massGeneration: first ? hit.aGeneration : hit.bGeneration,
+      massGeneration: generation, slung: !held,
       victimGeneration: first ? hit.bGeneration : hit.aGeneration,
       geometry: {
         pos: { x: hit.pos.x, z: hit.pos.z }, axisSigned: true,
@@ -145,7 +163,11 @@ export const masslineImpacts = {
     // mirror already reads inactive while the freed mass still carries its post-cut velocity —
     // exactly the moment to decide whether it left the line as a genuine sling.
     if (this._latch && (this._latch.massId !== latchedId || this._latch.massGeneration !== massGeneration)) {
-      this._armSling(state, now, this._latch);
+      // Authority retirement, transfer and delivery also clear the mirror.
+      // Only a cut releases a live joint into the player's ballistic window.
+      if (!this._latch.joint || this._latch.joint.breakReason === 'tether_cut') {
+        this._armSling(state, now, this._latch);
+      }
       this._latch = null;
     }
     if (latchedMass && !this._latch) {
@@ -165,6 +187,8 @@ export const masslineImpacts = {
     }
 
     // Sling expiry: window over, or the mass died/vanished.
+    if (this._latch) this._latch.joint = state.combat?.attachments?.byId?.[tether.attachmentId];
+
     if (this._sling) {
       const mass = getEntity(state, this._sling.massId);
       if ((now != null && now > this._sling.until) || !mass?.alive
@@ -199,10 +223,7 @@ export const masslineImpacts = {
       if (hit.tick !== state.tick || !mass.alive || !victim.alive
         || mass.occupantGeneration !== hit.massGeneration || victim.occupantGeneration !== hit.victimGeneration
         || getEntity(state, mass.id) !== mass || getEntity(state, victim.id) !== victim) continue;
-      const slung = this._sling?.massId === mass.id;
-      if (slung || this._latch?.massId === mass.id) {
-        this._emitImpact(runtime, state, now, mass, victim, hit.closing, hit.speed, slung, hit.geometry);
-      }
+      this._emitImpact(runtime, state, now, mass, victim, hit.closing, hit.speed, hit.slung, hit.geometry);
     }
     this._solved.length = 0;
     mirrorTrackers(runtime, this._latch, this._sling);
@@ -358,7 +379,7 @@ export const masslineImpacts = {
   // same discipline as telemetry.snapCatch / masslineThreats.latest).
   _emitImpact(runtime, state, now, mass, victim, relSpeed, massSpeed, slung, geometry = null) {
     const tick = Number.isFinite(state.tick) ? state.tick : null;
-    const massKg = Math.max(0, finite(mass.mass, 0));
+    const tonnage = bodyMassT(mass);
     // OVH-01c2 rigger_crane — a body still ON your line hits as if it were twice as heavy. This
     // record's momentum is the damage-relevant read every consumer routes (combat.js's whip
     // damage on the struck body, masslineImpactDamage's recoil on the club), so the towed mass
@@ -370,6 +391,7 @@ export const masslineImpacts = {
       : relSpeed >= WHIP_IMPACT_SOLID ? 'solid'
       : 'glance';
     const record = {
+      sourceId: state.playerId,
       targetId: mass.id,               // the whipped mass — same field name as snapCatch/reelPump
       victimId: victim.id,
       // Neither end of this event is the player: the cue targets the struck body and sources the
@@ -386,8 +408,8 @@ export const masslineImpacts = {
       playerRelevance: 0.88,
       relSpeed,
       massSpeed,
-      mass: massKg,
-      momentum: massKg * relSpeed * towedMassMult, // the damage-relevant read for the rung-14 consumer
+      mass: tonnage,
+      momentum: tonnage * relSpeed * towedMassMult, // the damage-relevant read for the rung-14 consumer
       towedMassMult,
       slung,
       severity: clamp01(relSpeed / WHIP_IMPACT_CRUSHING),
@@ -537,8 +559,8 @@ function lineSweepContact(owner, target, victim, dt) {
 }
 
 function twoBodyReducedMass(a, b) {
-  const am = bodyMass(a);
-  const bm = bodyMass(b);
+  const am = bodyMassT(a);
+  const bm = bodyMassT(b);
   return am > 0 && bm > 0 ? (am * bm) / (am + bm) : 0;
 }
 
@@ -573,16 +595,12 @@ function appendUniqueCandidate(candidates, entity) {
   candidates.push(entity);
 }
 
-function bodyMass(entity) {
-  const direct = finite(entity && entity.mass, 0);
-  if (direct > 0) return direct;
-  return Math.max(0, finite(entity && entity.data && entity.data.mass, 0));
-}
-
 function mirrorTrackers(runtime, latch, sling) {
   runtime.tracking = !!(latch || sling);
-  runtime.slung = !latch && !!sling;
-  runtime.massId = latch ? latch.massId : (sling ? sling.massId : null);
+  // Collision consequences already read the held mass from player.tether.
+  // Keep the moving release visible there even while towing the next body.
+  runtime.slung = !!sling;
+  runtime.massId = sling?.massId ?? latch?.massId ?? null;
 }
 
 function ensureImpactsSubtree(playerState) {

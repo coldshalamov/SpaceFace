@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { laneInputWrite } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -79,7 +80,7 @@ function tick(h, { fire = false, aim = null, tap = false } = {}) {
     h.state.input.tetherPointer = { ...aim, active: true };
   }
   // A second Rope tap on a live line reaches tetherGameplay as the grammar's cut (owner ruling
-  // 2026-12-13: the tap lets go; aimed at another hull, a Coupler or Clamp hands it off instead).
+  // 2026-12-13: the tap lets go. A Coupler or Clamp can hand off to an explicit lock).
   h.state.input.actions = { tetherFire: fire, tetherCut: tap, reelDelta: 0, ...(tap ? { massline: { cut: true } } : {}) };
   h.system.update(DT, h.state);
   h.attachments.breakOrphans();
@@ -102,6 +103,7 @@ for (const staple of [false, true]) test((staple ? 'Clamp' : 'Coupler') + ' hand
   const key = h.state.player.tether.attachmentId;
   assert.equal(h.state.player.tether.targetId, a.id);
   const before = [{ ...a.vel }, { ...b.vel }];
+  laneInputWrite(h.state, 'player.targetId', b.id);
   tick(h, { aim: b.pos, tap: true });
   assert.equal(signals.length, 1);
   assert.equal(h.state.player.tether.active, false);
@@ -122,12 +124,24 @@ for (const staple of [false, true]) test((staple ? 'Clamp' : 'Coupler') + ' hand
   assert.deepEqual(joints(h).map(j => [j.ownerId, j.targetId]), [[1, c.id]]);
 });
 
+test('a Coupler releases on hover without creating a new web', () => {
+  const a = ship(2, { x: 140, z: 0 }, { x: 5, z: 0 });
+  const b = ship(3, { x: 200, z: 40 }, { x: -3, z: 2 });
+  const h = buildHarness([a, b]);
+  press(h, a.pos);
+  tick(h, { aim: b.pos, tap: true });
+  assert.equal(h.state.player.tether.active, false);
+  assert.equal(joints(h).length, 0);
+  assert.equal(h.snares.serialize().webs.length, 0);
+});
+
 test('losing a body in the rebound event leaves neither an expiry nor a joint', () => {
   const a = ship(2, { x: 140, z: 0 }, { x: 5, z: 0 });
   const b = ship(3, { x: 200, z: 40 }, { x: -3, z: 2 });
   const h = buildHarness([a, b]);
   press(h, a.pos); idle(h, a.pos);
   h.bus.on('tether:rebound', () => { b.alive = false; });
+  laneInputWrite(h.state, 'player.targetId', b.id);
   tick(h, { aim: b.pos, tap: true });
   tick(h);
   assert.equal(joints(h).length, 0);

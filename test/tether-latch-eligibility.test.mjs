@@ -959,7 +959,7 @@ test('PQ-003 normalized pay-out reaches attachment authority, respects max lengt
   assert.equal(h.events.lineControlDenied.at(-1)?.reason, 'maximum_length');
 });
 
-test('Massline Spools snapshot their authored payout ceiling without changing latch range', () => {
+test('Massline Spools share the fitted reach with the latch and snapshot it for payout', () => {
   const catalog = createCombatCatalog();
   const standard = catalog.attachments.get('tether_standard');
   const cases = [
@@ -997,9 +997,9 @@ test('Massline Spools snapshot their authored payout ceiling without changing la
     aimWorld: { x: 470, z: 0 },
   });
   fireLatch(longSpool);
-  assert.equal(longSpool.events.latched.length, 0,
-    'a long spool does not extend the 12% reach ring');
-  assert.equal(longSpool.events.denied.at(-1)?.reason, 'no-target');
+  assert.equal(longSpool.events.latched[0]?.targetId, tooFar.id,
+    'the same longer spool shown on the radar reaches the rock');
+  assert.ok(longSpool.attachments.get(longSpool.system._active.attachmentId).restLength > standard.maxLength);
 });
 
 test('Massline Spool payout and controller share the saved policy ceiling', () => {

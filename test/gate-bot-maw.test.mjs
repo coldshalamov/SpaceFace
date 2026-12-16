@@ -66,10 +66,11 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   const movedMouth = { ...mouth, z: 4 };
   const releasing = bot.decide(snapshotFor({ attached: true, mouth: movedMouth, throwWindowOpen: true }));
   assert.equal(releasing.verbPress, undefined);
-  assert.equal(releasing.keys.has('KeyF'), false);
+  assert.equal(releasing.keys.has('KeyF'), true, 'one decision is one press: F stays down one more tick');
   assert.equal(releasing.verb, 'throw-release-wait');
   assert.deepEqual(releasing.aim, { x: 369, z: 4 }, 'keep following the mouth through F release');
   const blink = bot.decide(snapshotFor({ attached: true }));
+  assert.equal(blink.keys.has('KeyF'), false, 'then F is let go');
   assert.deepEqual(blink.aim, { x: 369, z: 0 }, 'a closing cue still must not snap aim back to the payload');
 });
 

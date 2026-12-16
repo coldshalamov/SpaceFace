@@ -737,8 +737,7 @@ function writeMasslineHudFields(fields, state, player) {
     fields[index++] = !!access.flashReduce;
     fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
     fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
-    fields[index++] = Math.round(finite(player && player.physicsBody && player.physicsBody.mass)
-      || finite(player && player.mass));
+    fields[index++] = Math.round(lineBodyMassT(player));
     fields[index++] = !!cloak.available;
     fields[index++] = cloak.energy;
     return index;
@@ -823,15 +822,13 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = orbitRing ? Math.round(orbitRing.radius) : 0;
   // INF-013: effective masses + interpretation key — the caption repaints after cargo/fitting
   // changes because the signature rolls with them.
-  fields[index++] = Math.round(finite(player && player.physicsBody && player.physicsBody.mass)
-    || finite(player && player.mass));
+  fields[index++] = Math.round(lineBodyMassT(player));
   let selectedMass = 0;
   let seedTetherEligible = 0;
   let massSeedPhase = '';
   if (selected.targetId != null && state.entities && typeof state.entities.get === 'function') {
     const selectedEntity = state.entities.get(selected.targetId);
-    const bodyMass = selectedEntity && selectedEntity.physicsBody && selectedEntity.physicsBody.mass;
-    selectedMass = Math.round(finite(bodyMass) || finite(selectedEntity && selectedEntity.mass));
+    selectedMass = Math.round(lineBodyMassT(selectedEntity));
     // VERB-25: aiming at a seed publishes its latch eligibility into the preview model, so the
     // acquisition pill repaints the frame the anchor's lock flips rather than one frame late.
     const seedRead = massSeedPreviewRead(selectedEntity);
@@ -1412,7 +1409,7 @@ export const masslineHud = {
     // A latch caption must only point at a body the Line can actually take. Swarm's starter line
     // has a fixed reach and the radar ring draws that same number; a receipt that says ready for
     // a Wasp beyond it would promise a grab the press cannot make.
-    if (ready && !receipt.presentedPointer && isSwarmGlass(state) && !latchTargetWithinReach(state, player, target)) {
+    if (ready && !receipt.presentedPointer && !latchTargetWithinReach(state, player, target)) {
       return this._hideAcquisitionPreview(dom);
     }
     const readyDart = ready && target.alive === true && target.data?.lootTableId === 'detonator_dart'
@@ -1546,7 +1543,11 @@ export const masslineHud = {
   _renderHeldThrowCue(dom, state, player, w2s) {
     const read = tetherCueRead(state);
     const held = read && drawnBodyForId(state, read.targetId);
-    if (!held || !held.pos || held.id === state.playerId) return this._hideAcquisitionPreview(dom);
+    const line = displayedPlayerLine(state);
+    const joint = state.combat?.attachments?.byId?.[line?.attachmentId];
+    const generation = line?.targetGeneration ?? joint?.targetGeneration;
+    if (!held?.pos || held.id === state.playerId || line?.targetId !== held.id
+        || (generation != null && held.occupantGeneration !== generation)) return this._hideAcquisitionPreview(dom);
     const screen = projectWorld(w2s, held.pos.x, held.pos.z);
     if (!finiteProjection(screen) || !screen.onScreen) return this._hideAcquisitionPreview(dom);
     const liveObstacles = collectLiveHudPanelRects(this._flightTextObstacles);

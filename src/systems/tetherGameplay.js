@@ -22,7 +22,7 @@ import {
   rankMasslineIntent,
   stabilizeMasslineSelection,
 } from '../combat/masslineTargetScoring.js';
-import { automaticMasslineBreakAllowed, resolveWinchBrace, tetherReachScale, WINCH_BRACE } from '../combat/attachments.js';
+import { automaticMasslineBreakAllowed, effectiveTetherMaxLength, latchReachAllowance, resolveWinchBrace, withinLatchReach, WINCH_BRACE } from '../combat/attachments.js';
 import { tickLineHeadBehaviors, playerLineHeadId, tryBarbHook, trySealMark } from '../combat/lineHeadBehaviors.js';
 import { stepLatchRepair } from '../combat/latchRepair.js';
 import { entityLocalPointToWorld, worldPointToEntityLocal } from '../combat/geometry.js';
@@ -41,17 +41,11 @@ import {
 } from '../world/asteroidField.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../core/physicsAuthority.js';
 import { isHostileToPlayer } from './scanner.js';
-import { captureEntitySelection, resolveEntitySelection } from '../ui/sim/stableSelection.js';
+import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
 import { specialistPlanByEnemyId } from '../ai/specialistPlans.js';
 import { lineSweepContact } from './masslineImpacts.js';
-import {
-  lineClassForIndex,
-  lineClassForTonnage,
-  normalizeLineProgression,
-  stampLineRecord,
-} from '../data/lineProgression.js';
-
+import { bodyMassT } from '../data/lineProgression.js';
 import { THROW_CLASS_MAX_MASS } from '../data/survivalWaves.js';
 import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechnique } from './masslineControlLaw.js';
 // FB-013 — the copy owner for first-use lines. Pure data (no DOM, no Three.js), the same module
@@ -62,6 +56,8 @@ import { pilotHas } from '../data/pilotTree.js';
 import { entityIsPresented, ledgerAwarePos, resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
+// The lines F holds. Saves can still restore a pilot line of the older massline definition.
+const PLAYER_LINE_DEF_IDS = new Set([TETHER_DEF_ID, 'attachment_massline']);
 // PQ-137.09 — the tag a shared helm loss carries, and the loop guard. A shared tumble never
 // propagates again: one hit crosses the rope once, in the direction the rope actually runs.
 const TETHER_SHARE_SOURCE = 'tether_share';
@@ -137,11 +133,6 @@ const STRAIN_EVENT_INTERVAL_S = 0.2;
 // Detach boost (owner 2026-12-13): a small fixed velocity gain, never a teleport.
 const LINE_DETACH_BOOST_DV = 55;
 const LINE_DETACH_MIN_SPEED = 8;
-const LINE_OVERCLASS_HEAT_S = 7;
-const LINE_OVERCLASS_TURN_MIN = 0.45;
-const LINE_OVERCLASS_REEL_MIN = 0.28;
-const LINE_OVERCLASS_SNAP_GRACE_S = 2.5;
-const LINE_EXACT_MASS_T = 12.4;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
@@ -190,8 +181,7 @@ const LOAD_BASE_BY_PHASE = Object.freeze({ slack: 0, capture: 0.35, loaded: 0.55
 // breaking threshold, never invented from line length or phase. Only the DISPLAYED number is
 // smoothed: fast attack so a climb toward the envelope is readable inside the 15-tick (250 ms)
 // warning lease the authority grants, slower release so the bar does not chatter. The physical
-// inputs and tether.strain are never smoothed, rescaled, or written by this (scale contract:
-// the SCALE WARNING inside _emitStrain below).
+// inputs and tether.strain are never smoothed or rescaled for presentation.
 const ESTIMATE_ATTACK_TAU_S = 0.09;
 const ESTIMATE_RELEASE_TAU_S = 0.35;
 // Authored payloads and loose pickups are sensor bodies: they intentionally do not collide, so the
@@ -231,12 +221,6 @@ export function playerTetherSpoolOut(state, player) {
 // ── OVH-01c2 — the Rigger's Pilot Tree reads (06 §2.2) ──────────────────────────────────────
 // Pure pilot-record reads; every helper is the identity for a run with no pilot record, so
 // Adventure, NPCs and a pick-less Swarm run stay byte-identical.
-
-// rigger_long_reel — the line reaches 50 % further. The ONE scale lives in
-// ../combat/attachments.js (tetherReachScale) so the policy maxLength the Rapier joint clamps
-// to and every reach reader below (the acquisition snapshot, the latch validator, the
-// Ctrl-nearest command latch, the winch pay-out bound, the bridle pair check) agree by
-// construction — PT-FIX-C item 2.
 
 // rigger_quick_latch — inside 120 WU the latch answers immediately: the acquisition hold is dropped
 // for a challenger that close, instead of waiting out the 200 ms Schmitt window (the press path
@@ -438,77 +422,28 @@ export const tetherGameplay = {
     const cadence = this._ensureCadenceRuntime(state, this._active && this._active.attachmentId);
     if (lineLengthCommand === 0) { cadence.winch.velocity = 0; cadence.winch.lastDelta = 0; cadence.phase = 'coast'; }
 
-    // A plate stuck to the body on the line throws that body. The shove already went
-    // through the impulse authority; a line that stays up would haul the tow back.
-    if (this._pendingLatchThrow) {
-      this._pendingLatchThrow = false;
-      if (this._active) {
-        this._cutActive(attachments, state, player, now);
-        return;
-      }
-    }
-
-    // The normalized input grammar has already resolved tap vs hold. Execute its cut in this same
-    // tether tick.
-    if (!this._active) this._roundBoundaryCut = false;
-    // A second tap aimed at another hull hands off a Coupler. Empty space keeps the normal cut.
-    if (this._active && !this._drillApproach && !this._roundBoundaryCut
-        && (actions?.tetherFire || masslineCommand?.cut)) {
-      const head = playerLineHeadId(state);
-      if ((head === 'head_coupler' || head === 'head_evidence_clamp')
-          && this._tryCouple(state, kernel, player, now, head)) return;
-    }
-    if (this._active && ((masslineCommand && masslineCommand.cut) || this._roundBoundaryCut)) {
-      this._roundBoundaryCut = false;
-      const lineActionFields = masslineCommand?.cut ? this._lineActionFields(state, 'cut') : null;
-      this._cutActive(attachments, state, player, now, lineActionFields);
-      return;
-    }
-
+    const forcedRelease = this._pendingLatchThrow || this._roundBoundaryCut;
+    this._pendingLatchThrow = this._roundBoundaryCut = false;
     if (this._active) {
-      // Row 484 ROCK-FLAIL: a second catch while the Line is already thrown never reaches the
-      // acquisition path below, so the per-owner limit cannot deny it there. Offer the aimed
-      // body to rockCore's flail chain directly; an accepted link latched flail-side returns.
-      if (actions && actions.tetherFire && !this._drillApproach && this.bus && typeof this.bus.emit === 'function') {
-        const second = state.entities.get(state.masslineAcquisition?.selected?.targetId);
-        if (second && second.id !== this._active.targetId) {
-          const offer = { targetId: second.id, ownerId: player.id, accepted: false };
-          this.bus.emit('massline:flailOffer', offer);
-          if (offer.accepted === true) {
-            this.bus.emit('tether:latched', { attachmentId: null, targetId: second.id, flail: true, ...this._lineActionFields(state, 'latch') });
-            return;
-          }
-        }
-      }
-      // OWNER RULING 2026-12-13: a Line press on a live line detaches it, whatever the mirror the input
-      // layer read said a tick ago. This is what keeps F from ever being "stuck".
-      if (actions && actions.tetherFire) {
-        this._cutActive(attachments, state, player, now, this._lineActionFields(state, 'latch'));
+      this._clearAcquisitionPreview(state);
+      const boundAttachment = attachments.get(this._active.attachmentId);
+      const target = state.entities.get(this._active.targetId);
+      // Validate the endpoints before any deliberate cut can bill a recycled body.
+      const lost = lostLineEndpoint(boundAttachment, player, target);
+      if (lost) {
+        if (boundAttachment?.state === 'active') attachments.cut(boundAttachment.id, player.id, lost);
+        this._reconcileActive(attachments, state);
         return;
       }
-      this._clearAcquisitionPreview(state);
-      // Liveness belt-and-braces on the gameplay side: if the target vanished this tick and the
-      // service sweep hasn't caught it yet, force the cut ourselves rather than orbit a ghost.
-      const target = state.entities.get(this._active.targetId);
-      // Id-recycle guard on top of the alive checks: the bound attachment's recorded target
-      // generation proves which body this line named; a live occupant with a different token
-      // is a replacement, so the line is target_lost even though the id still resolves.
-      const boundAttachment = attachments && typeof attachments.get === 'function'
-        ? attachments.get(this._active.attachmentId) : null;
-      const targetRecycled = !!(boundAttachment && boundAttachment.targetGeneration != null
-        && occupantGenerationOf(target) !== boundAttachment.targetGeneration);
-      if (!target || target.alive === false || !target.pos || targetRecycled
-          || !Number.isFinite(target.pos.x) || !Number.isFinite(target.pos.z)) {
-        this._cancelDrillApproach('target_lost');
-        attachments.cut(this._active.attachmentId, player.id, 'target_lost');
-        this.bus.emit('tether:broke', { targetId: this._active.targetId, reason: 'target_lost' });
-        this.bus.emit('tether:releaseRated', rateRelease(state, this._active.targetId,
-          { targetGeneration: boundAttachment?.targetGeneration ?? null }));
-        this._active = null;
-        this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
-        this._noRelatchTargetId = null;
-        this._resetPhaseMirror();
-        this._mirror(state, null, 0);
+      // The joint wins over the gesture's older mirror, even during a reel or
+      // drill approach. One press ends custody and cannot acquire a second body.
+      const cut = masslineCommand?.cut || actions?.tetherCut;
+      if (cut || actions?.tetherFire || forcedRelease) {
+        const phase = cut ? 'cut' : actions?.tetherFire ? 'latch' : null;
+        const fields = phase && this._lineActionFields(state, phase);
+        if (!forcedRelease && !this._drillApproach && cut && this._handOffSelectedPair(state, kernel, player, boundAttachment, target)) return;
+        this._publishTow(attachments, state, player, target, boundAttachment, dt, masslineCommand, 0);
+        this._cutActive(attachments, state, player, now, fields);
         return;
       }
       const requestedApproach = this._drillApproach;
@@ -551,26 +486,10 @@ export const tetherGameplay = {
         if (this._drillApproachSettled(attachments, player, target, state)) this._completeDrillApproach(state);
         else this._queueDrillApproachAssist(attachments, player, target, dt, state);
       }
-      this._emitStrain(attachments, state, dt);
-      const att = attachments.get(this._active.attachmentId);
-      const phase = this._phaseFor(state, att, dt, this._lastStrainRatio || 0);
-      const attDef = attachmentDef(kernel, att && att.defId || this._active.type);
-      const automaticBreakAllowed = !!(att && attDef
-        && automaticMasslineBreakAllowed(attDef, player, target));
-      // SF-024: a pulled load pinned on real collision geometry reads as a snag with a located
-      // mark and a named choice — never a silent clip or a dead reel.
-      this._updateSnag(state, player, target, att, effectiveLineLengthCommand);
-      this._mirror(
-        state,
-        this._active.targetId,
-        this._lastStrainRatio || 0,
-        att ? att.restLength : 0,
-        phase,
+      this._updateSnag(state, player, target, boundAttachment, effectiveLineLengthCommand);
+      this._publishTow(attachments, state, player, target, boundAttachment, dt,
         approach ? { lineControl: true, lineLength: effectiveLineLengthCommand, orbitDirection: 0, pump: false } : masslineCommand,
-        effectiveLineLengthCommand,
-        automaticBreakAllowed,
-        att && att.tetherPolicy && att.tetherPolicy.headId,
-      );
+        effectiveLineLengthCommand);
       return;
     }
 
@@ -578,7 +497,7 @@ export const tetherGameplay = {
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     const drillIntent = this._takeDrillLatchIntent(now);
-    const wantsLatch = !!(actions && actions.tetherFire) || !!drillIntent;
+    const wantsLatch = !actions?.tetherCut && !masslineCommand?.cut && (!!actions?.tetherFire || !!drillIntent);
     const lineActionFields = actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
     if (wantsLatch && playerTetherSpoolOut(state, player)) {
       this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
@@ -615,10 +534,10 @@ export const tetherGameplay = {
     const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
     if (marked && !marked.pointerPick && def) {
-      const reach = positive(def.maxLength, positive(def.break?.maxLength, 390)) * tetherReachScale(state, player);
+      const reach = effectiveTetherMaxLength(def, player, state);
       if (state.player?.targetKind === 'object') {
         const lock = lockedBody(state);
-        if (lock && marked.targetId !== lock.id && !acquisitionOutOfRange(player, lock, reach)) marked = null;
+        if (lock && marked.targetId !== lock.id && withinLatchReach(player.pos, ledgerAwarePos(lock, state), lock, reach)) marked = null;
       }
     }
     let selectionReceipt = marked ? captured : null;
@@ -691,7 +610,7 @@ export const tetherGameplay = {
       if (denial.reason === 'out-of-range' && candidate?.pos) {
         if (selectionReceipt?.aim?.active) denial.aim = selectionReceipt.aim;
         denial.distance = distance2d(player.pos, ledgerAwarePos(candidate, state));
-        denial.reach = def.maxLength * tetherReachScale(state, player);
+        denial.reach = effectiveTetherMaxLength(def, player, state);
         denial.occupantGeneration = occupantGenerationOf(candidate);
       }
       if (denial.reason !== 'no-target' && denial.targetId == null
@@ -740,15 +659,6 @@ export const tetherGameplay = {
       return;
     }
 
-    // The pointer can change which body is carried without changing release selection.
-    // Record the eligible Shift-Tab payload the release solver previously excluded.
-    if (selectionReceipt?.selected?.pointerPick && state.player?.targetKind === 'object') {
-      const locked = lockedBody(state);
-      if (locked && locked.id !== target.id
-          && !validateAcquisitionTarget(this, player, locked, def, state, null, null, 'named')) {
-        Object.defineProperty(result.attachment, 'releaseAimExclusion', { value: captureEntitySelection(locked) });
-      }
-    }
     this._noRelatchUntil = 0;
     this._noRelatchTargetId = null;
     this._active = {
@@ -758,6 +668,11 @@ export const tetherGameplay = {
     };
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
+    // Publish before any latch listener runs. The next press, first solved
+    // collision and first submitted picture must all see this same joint.
+    // Keep the consumed receipt through this tick for the selection readers.
+    this._mirror(state, target.id, 0, result.attachment.restLength, 'slack', null, 0,
+      automaticMasslineBreakAllowed(def, player, target), result.attachment.tetherPolicy?.headId);
     if (drillIntent) {
       // The promoted rock may carry a new id; the approach names the body the line is really on.
       this._pendingDrillApproach = { asteroidId: target.id, attachmentId: result.attachment.id };
@@ -765,11 +680,13 @@ export const tetherGameplay = {
     // Truthfulness receipt: the latch reports WHICH rendered candidate it consumed, so a mismatch
     // between what the player saw and what they got is observable rather than a bug report.
     const selectedEntry = selectionReceipt && selectionReceipt.selected;
-    const pMass = bodyMassOf(player);
-    const tMass = bodyMassOf(target);
+    const pMass = bodyMassT(player);
+    const tMass = bodyMassT(target);
     const massRatio = pMass > 0 ? tMass / pMass : 1;
     this.bus.emit('tether:latched', {
       sourceId: player.id,
+      attachmentId: result.attachment.id,
+      targetGeneration: result.attachment.targetGeneration,
       targetId: target.id,
       ...lineActionFields,
       massRatio,
@@ -793,8 +710,7 @@ export const tetherGameplay = {
       });
       this._announceHead(state, 'tractor', target.id);
     }
-    // The active-line branch clears the standing preview on the next tick. The latch event
-    // identifies the exact consumed receipt even when the worker's standing preview advanced.
+    this._reconcileActive(attachments, state);
   },
 
   _handleTwinBridle(attachments, kernel, state, player, now, wantsLatch, masslineCommand, headFitted) {
@@ -1140,10 +1056,9 @@ export const tetherGameplay = {
     const source = state.entities?.get ? state.entities.get(attachment.ownerId) : null;
     const target = state.entities?.get ? state.entities.get(attachment.targetId) : null;
     const def = attachmentDef(combatKernel(this), attachment.defId);
-    const telemetry = attachmentTelemetry(this.helpers, attachment, state);
-    const threshold = positive(def && def.break && def.break.maxTension, 1);
+    const telemetry = combatKernel(this)?.attachments?.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
     const tension = Math.max(0, finite(telemetry && telemetry.tension, finite(attachment.lastTension)));
-    const strain = clamp(tension / threshold, 0, 2);
+    const strain = constraintLoadRatio(attachment);
     let phase = telemetry && telemetry.phase ? normalizePhase(telemetry.phase) : 'slack';
     const breakRequested = telemetry && telemetry.breakRequested === true;
     if (breakRequested || attachment.nearBreakWarned || strain >= 0.75) phase = 'overload';
@@ -1283,22 +1198,15 @@ export const tetherGameplay = {
     }
   },
 
-  _tryCouple(state, kernel, player, now, head) {
-    const primary = kernel.attachments.get(this._active.attachmentId);
-    const a = state.entities.get(this._active.targetId);
-    const def = attachmentDef(kernel, 'attachment_snarl');
+  // A fitted Coupler can leave a web between two deliberately selected bodies.
+  // Never pick a second body from hover, or search for a replacement during release.
+  _handOffSelectedPair(state, kernel, player, primary, a) {
+    const head = playerLineHeadId(state);
+    if (head !== 'head_coupler' && head !== 'head_evidence_clamp') return false;
     const web = this.helpers?.masslineSnares;
-    if (!web?.couple || !a?.alive || !def || !primary) return false;
-    const aim = liveTetherPointer(state);
-    let b;
-    if (aim?.active) {
-      // A miss must still throw. Never substitute a nearby auto-ranked hull.
-      const reach = def.maxLength * tetherReachScale(state, player);
-      const candidates = commandAcquireCandidates(state, player, reach, this._targetScratch ||= []);
-      b = pickTetherPointerTarget(candidates, aim, player, state);
-      if (!b || Math.hypot(aim.x - b.pos.x, aim.z - b.pos.z) > b.radius + 8) return false;
-    } else b = lockedBody(state);
-    if (!b || a === b || !b.pos || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > def.maxLength
+    const b = lockedBody(state);
+    const def = attachmentDef(kernel, 'attachment_snarl');
+    if (!web?.couple || !b || b === a || !def || distance2d(a.pos, b.pos) > def.maxLength
         || validateAcquisitionTarget(this, player, b, def, state, null, a, 'named')) return false;
     if (!web.couple(primary, a, b, head === 'head_evidence_clamp')) return false;
     this._clearAcquisitionPreview(state);
@@ -1324,7 +1232,7 @@ export const tetherGameplay = {
       const attachments = combatKernel(this)?.attachments;
       const catchable = attachments && this._acquireCommandTarget(player, def, state, { aim, attachments, now });
       if (catchable) {
-        const maxLength = def.maxLength * tetherReachScale(state, player);
+        const maxLength = effectiveTetherMaxLength(def, player, state);
         snapshot = pointerAcquisitionSnapshot(this, player, catchable.entity, state, { maxLength, intent, aim });
       }
     }
@@ -1411,8 +1319,7 @@ export const tetherGameplay = {
   // Explicit nearest commands measure from the ship. A missed F measures
   // from the pointer, without the hover hit radius.
   _acquireCommandTarget(player, def, state, fallback = null) {
-    const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
-      * tetherReachScale(state, player);
+    const maxLength = effectiveTetherMaxLength(def, player, state);
     const entities = commandAcquireCandidates(
       state,
       player,
@@ -1439,7 +1346,7 @@ export const tetherGameplay = {
       const range = distance2d(player.pos, entity.pos);
       if (surfaceDistance > nearestSurfaceDistance || (surfaceDistance === nearestSurfaceDistance
           && (range > nearestRange || (range === nearestRange && compareEntityIds(entity, nearest) >= 0)))) continue;
-      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, fallback ? 'named' : 'ranked')) continue;
+      if (validateAcquisitionTarget(this, player, entity, def, state, obstacles, null, fallback ? 'named' : 'ranked', maxLength)) continue;
       if (fallback?.attachments.targetSocketBlocker?.(def.id, entity.id)) continue;
       nearest = entity;
       nearestSurfaceDistance = surfaceDistance;
@@ -1550,16 +1457,9 @@ export const tetherGameplay = {
     if (this._active || typeof attachments.listForEntity !== 'function') return;
     const owned = attachments.listForEntity(state.playerId, true);
     for (const attachment of owned) {
-      if (attachment.ownerId !== state.playerId) continue;
-      const target = state.entities && state.entities.get
-        ? state.entities.get(attachment.targetId)
-        : null;
-      if (!target || target.alive === false || !target.pos
-          || !Number.isFinite(target.pos.x) || !Number.isFinite(target.pos.z)) continue;
-      // A record whose stored target generation no longer matches the occupant binds the dead
-      // body, not the replacement holding the id — never adopt it as the live line.
-      if (attachment.targetGeneration != null
-          && occupantGenerationOf(target) !== attachment.targetGeneration) continue;
+      if (attachment.ownerId !== state.playerId || !PLAYER_LINE_DEF_IDS.has(attachment.defId)) continue;
+      const target = state.entities.get(attachment.targetId);
+      if (lostLineEndpoint(attachment, state.entities.get(state.playerId), target)) continue;
       this._active = {
         attachmentId: attachment.id,
         targetId: attachment.targetId,
@@ -1575,7 +1475,16 @@ export const tetherGameplay = {
     if (!this._active) return;
     const attachment = attachments.get(this._active.attachmentId);
     if (attachment && attachment.state === 'active') {
-      if (attachment.ownerId === state.playerId) this._active.targetId = attachment.targetId;
+      if (attachment.ownerId === state.playerId && PLAYER_LINE_DEF_IDS.has(attachment.defId)) {
+        this._active.targetId = attachment.targetId;
+      } else {
+        // A transfer leaves a real joint in the world, but it no longer belongs to F.
+        this._active = null;
+        this._cancelDrillApproach('helm_transfer');
+        this._resetPhaseMirror();
+        this._mirror(state, null, 0);
+        this._clearAcquisitionPreview(state);
+      }
       return;
     }
     const targetId = this._active.targetId;
@@ -1586,7 +1495,7 @@ export const tetherGameplay = {
     this._active = null;
     const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
     this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
-    this._noRelatchTargetId = reason === 'tether_cut' ? targetId : null;
+    this._noRelatchTargetId = targetId;
     if (options && options.deferEcho) {
       // D235 — an out-of-update authority break lands here inside the tether:broken
       // dispatch, where this system's early binding still runs ahead of the audio
@@ -1675,8 +1584,7 @@ export const tetherGameplay = {
 
   /** The rock the rover was sent to, admitted by the same reach and line-of-sight rules as any latch. */
   _acquireDrillTarget(player, def, state, asteroidId) {
-    const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
-      * tetherReachScale(state, player);
+    const maxLength = effectiveTetherMaxLength(def, player, state);
     const entity = state.entities && state.entities.get ? state.entities.get(asteroidId) : null;
     if (!entity || entity.alive === false || entity.type !== 'asteroid') {
       this._lastLatchDenial = { reason: 'no-target', maxLength };
@@ -1902,7 +1810,7 @@ export const tetherGameplay = {
     // (attachments.js already folds the pilot's reach into tetherPolicy.maxLength). Only the
     // def fallback is scaled here, so a live policy is never doubled.
     const maxLength = positive(policy && policy.maxLength,
-      positive(def.maxLength, Infinity) * tetherReachScale(state, player));
+      effectiveTetherMaxLength(def, player, state) ?? Infinity);
     const before = finite(attachment.restLength);
     const maxTension = positive(policy && policy.break && policy.break.maxTension, Infinity);
     const automaticBreakAllowed = automaticMasslineBreakAllowed(def, player, target);
@@ -1984,53 +1892,24 @@ export const tetherGameplay = {
     if (!reelHeld && this._reelStrength < 0.01) this._reelStrength = 0;
   },
 
-  _emitStrain(attachments, state, dt) {
-    if (!this._active) return;
+  // Read the same solve on a release tick as on a tow tick. Only the audio
+  // event is rate limited. The mirror and release rating need this tick's load.
+  _publishTow(attachments, state, player, target, attachment, dt, command, lineLength) {
+    const telemetry = attachments.solvedTelemetry?.(attachment.id) ?? attachmentTelemetry(this.helpers, attachment, state);
+    const strain = constraintLoadRatio(attachment);
+    const phase = this._phaseFor(state, attachment, dt, strain, telemetry);
+    const def = attachmentDef(combatKernel(this), attachment.defId);
+    this._tensionEstimate = stepTensionEstimate(this._tensionEstimate, strain, dt);
+    this._mirror(state, target.id, strain, attachment.restLength, phase, command, lineLength,
+      !!def && automaticMasslineBreakAllowed(def, player, target), attachment.tetherPolicy?.headId, telemetry);
     const now = Number.isFinite(state.simTime) ? state.simTime : state.tick / 60;
-    const attachment = attachments.get(this._active.attachmentId);
-    const policy = attachment && typeof attachments.breakPolicy === 'function'
-      ? attachments.breakPolicy(attachment.id)
-      : null;
-    const kernel = combatKernel(this);
-    const def = attachment ? attachmentDef(kernel, attachment.defId) : null;
-    // SFQ-B026: the displayed estimate steps EVERY tick off the line's one load envelope, so an
-    // approach to a break is continuous; the strain event below keeps its 5 Hz cadence and its
-    // tension-only ratio untouched.
-    this._tensionEstimate = stepTensionEstimate(
-      this._tensionEstimate,
-      attachment && attachment.state === 'active' ? constraintLoadRatio(attachment) : 0,
-      dt,
-    );
-    if (!attachment || attachment.state !== 'active') return;
-    if (now - this._lastStrainT < STRAIN_EVENT_INTERVAL_S) return;
-    const threshold = positive(
-      (policy && policy.maxTension) || (def && (def.breakTension || (def.break && def.break.maxTension))),
-      0,
-    );
-    if (!(threshold > 0)) return;
-    // SCALE WARNING — read before "fixing" this ratio.
-    //
-    // strain is normalized against the attachment's break rating, and for tether_standard that
-    // rating is breakTension = 10500000 (src/data/combatDefs.js) because the Massline is
-    // deliberately near-unbreakable. The consequence is that strain is a very small number in
-    // ordinary play: measured with scripts/probe-tether-visual-drive.mjs (640-mass asteroid
-    // latched, full main thrust opposing the line for 240 ticks, line HELD) it peaked at ~1e-4,
-    // roughly four orders of magnitude below any 0..1 threshold you would naively key off it.
-    // That is CORRECT — it is an honest physical ratio against an enormous envelope, not a bug.
-    //
-    // So: do not rescale it to make a visual or a HUD bar move. Presentation consumers use
-    // tether.load / tether.phase (see computeTetherLoad below), which are built for that job.
-    // If this scale is ever changed, every threshold keyed to strain must be revisited in the same
-    // pass — at minimum src/render/vfx.js _updateTetherCable and src/ui/hud.js:423-425.
-    const ratio = Math.max(0, finite(attachment.lastTension) / threshold);
-    this._lastStrainT = now;
-    this._lastStrainRatio = ratio;
-    this.bus.emit('tether:strain', { ratio });
+    if (now - this._lastStrainT >= STRAIN_EVENT_INTERVAL_S) {
+      this._lastStrainT = now;
+      this.bus.emit('tether:strain', { ratio: strain });
+    }
   },
 
-  _phaseFor(state, attachment, dt, strain) {
-    if (!attachment || attachment.state !== 'active') return 'slack';
-    const telemetry = attachmentTelemetry(this.helpers, attachment, state);
+  _phaseFor(state, attachment, dt, strain, telemetry) {
     if (telemetry && telemetry.phase) return normalizePhase(telemetry.phase);
 
     const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
@@ -2377,10 +2256,17 @@ export const tetherGameplay = {
   _cutActive(attachments, state, player, now, lineActionFields = null) {
     if (!this._active) return false;
     const targetId = this._active.targetId;
+    const attachment = attachments.get(this._active.attachmentId);
+    const lost = lostLineEndpoint(attachment, player, state.entities.get(targetId));
+    if (lost) {
+      if (attachment?.state === 'active') attachments.cut(attachment.id, player.id, lost);
+      this._reconcileActive(attachments, state);
+      return !this._active;
+    }
     const cutPayload = this._cutPayload(state, player, targetId);
     const releaseRating = rateRelease(state, targetId, { deliberate: true,
-      targetGeneration: attachments.get?.(this._active.attachmentId)?.targetGeneration ?? null });
-    const result = attachments.cut(this._active.attachmentId, player.id, 'tether_cut');
+      targetGeneration: attachment.targetGeneration ?? null });
+    const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
       const reason = result && result.reason || 'cut_rejected';
       this.bus.emit('tether:cutDenied', { targetId, attachmentId: this._active.attachmentId,
@@ -2396,14 +2282,12 @@ export const tetherGameplay = {
       }
       return false;
     }
-    if (result && result.ok) {
-      this._launchOffLine(player);
-      this._emitWhipSnapIfStored(state, targetId);
-      if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
-      this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
-      this.bus.emit('tether:released', { targetId });
-      this.bus.emit('tether:releaseRated', releaseRating);
-    }
+    this._launchOffLine(player);
+    this._emitWhipSnapIfStored(state, targetId);
+    if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
+    this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
+    this.bus.emit('tether:released', { targetId, targetGeneration: attachment.targetGeneration });
+    this.bus.emit('tether:releaseRated', releaseRating);
     this._active = null;
     this._cancelDrillApproach('tether_cut');
     this._lastLineControlDenial = null;
@@ -2416,7 +2300,7 @@ export const tetherGameplay = {
     if (def && state.input?.tetherMode !== 'nearest') {
       this._refreshAcquisitionPreview(player, def, state, now, true, true);
     }
-    return !!(result && result.ok);
+    return true;
   },
 
   _tickSlingshotState(state, dt) {
@@ -2671,7 +2555,7 @@ export const tetherGameplay = {
     }
     const now = Number.isFinite(state.simTime) ? state.simTime : (state.tick || 0) / 60;
     this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
-    this._noRelatchTargetId = null;
+    this._noRelatchTargetId = targetId;
     this._resetPhaseMirror();
     if (state.player && state.player.targetId === targetId) state.player.targetId = null;
     this._mirror(state, null, 0);
@@ -3010,6 +2894,7 @@ export const tetherGameplay = {
     lineLengthCommand = 0,
     automaticBreakAllowed = false,
     headId = null,
+    telemetry = null,
   ) {
     const player = state.player || (state.player = {});
     const t = player.tether || (player.tether = { active: false, targetId: null, strain: 0, load: 0, attachmentId: null, restLength: 0, phase: 'slack' });
@@ -3021,7 +2906,8 @@ export const tetherGameplay = {
     t.strain = strain || 0;
     t.restLength = restLength || 0;
     t.phase = t.active ? normalizePhase(phase) : 'slack';
-    t.load = t.active ? computeTetherLoad(t.phase, t.strain) : 0;
+    t.load = t.active ? Math.max(computeTetherLoad(t.phase, t.strain),
+      t.phase === 'slack' ? 0 : clamp(finite(telemetry?.overloadRatio), 0, 1)) : 0;
     // SFQ-B026 — the smoothed display read of real constraint load vs break threshold. A gone line
     // clears it with the rest of its mirror; consumers degrade to strain when the field is absent.
     t.tensionEstimate = t.active ? Math.min(2, Math.max(0, finite(this._tensionEstimate, 0))) : 0;
@@ -3052,9 +2938,6 @@ export const tetherGameplay = {
       : 0;
     t.slingshotT = Math.max(0, finite(t.slingshotT, 0));
     t.slingshot = t.slingshotT > 0;
-    const telemetry = t.active && this._active
-      ? attachmentTelemetry(this.helpers, { id: this._active.attachmentId }, state)
-      : null;
     const stretch = t.active ? finite(telemetry && telemetry.stretch, 0) : 0;
     const storedEnergy = t.active
       ? finite(telemetry && telemetry.storedEnergy, whipStoredEnergy(stretch))
@@ -3155,7 +3038,7 @@ export function validateTwinBridlePair(host, state, player, source, target, def)
   if (source.id === target.id) return 'same_endpoint';
   // PT-FIX-C item 2 — the bridle pair admits what the pilot's reel reaches, the same ONE scale
   // the bridle attachment's own policy maxLength carries (attachments.js).
-  const maxLength = positive(def && def.maxLength, 480) * tetherReachScale(state, player);
+  const maxLength = effectiveTetherMaxLength(def, player, state) ?? 480;
   const worlds = contextualRemoteAttachmentWorlds(source, target);
   const physicalDistance = Math.hypot(
     worlds.targetWorld.x - worlds.sourceWorld.x,
@@ -3380,6 +3263,15 @@ function intentWorldDirection(player, intent) {
   return length > 1e-6 ? { x: x / length, z: z / length } : { x: fx, z: fz };
 }
 
+function lostLineEndpoint(attachment, player, target) {
+  if (!attachment || attachment.state !== 'active' || !player?.alive || attachment.ownerId !== player.id
+    || (attachment.ownerGeneration != null && occupantGenerationOf(player) !== attachment.ownerGeneration)) return 'endpoint_lost';
+  if (!target || target.alive === false || attachment.targetId !== target.id
+    || !Number.isFinite(target.pos?.x) || !Number.isFinite(target.pos?.z)
+    || (attachment.targetGeneration != null && occupantGenerationOf(target) !== attachment.targetGeneration)) return 'target_lost';
+  return null;
+}
+
 function lineTarget(state, id) {
   if (id == null) return null;
   // The sim list also holds spent Swarm wrecks. Distant traffic and dormant
@@ -3424,8 +3316,7 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
 }
 
 export function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
-  const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
-    * tetherReachScale(state, player);
+  const maxLength = effectiveTetherMaxLength(def, player, state);
   const aimPoint = aimWorldFor(player, state, maxLength);
   const pointer = capturedAim || liveTetherPointer(state);
   const aimSample = pointer || { active: false };
@@ -3458,8 +3349,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     if (!pointed && !('pickId' in pointer) && state.player?.targetKind === 'object') pointed = lockedBody(state);
     if (!pointed?.pos) return { ...emptyAcquisitionSnapshot('no-target', intent), aim: pointer };
     const snapshot = pointerAcquisitionSnapshot(host, player, pointed, state, { maxLength, intent, aim: pointer });
-    snapshot.denial = acquisitionOutOfRange(player, pointed, maxLength, ledgerAwarePos(pointed, state))
-      ? 'out-of-range' : validateAcquisitionTarget(host, player, pointed, def, state, null, null, 'named');
+    snapshot.denial = validateAcquisitionTarget(host, player, pointed, def, state, null, null, 'named', maxLength);
     return snapshot;
   }
   const cursorActive = !admissionSource && (capturedAim || 'tetherPointer' in (state.input || {}))
@@ -3474,7 +3364,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
   const spatial = hasActiveSpatialHash(state.spatialHash);
 
-  const reach = maxLength * (1 + INPUT_WINDOWS.rangeMarginFrac);
+  const reach = maxLength + latchReachAllowance(null, maxLength);
   const focus = state.player && state.player.flybyFocus;
   const focusTarget = focus && focus.active && focus.targetId != null && state.entities?.get
     ? state.entities.get(focus.targetId)
@@ -3538,10 +3428,10 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   // a station hull and the body's own class still refuse it.
   for (let i = 0; i < candidates.length; i++) {
     const entity = candidates[i];
-    if (!isAttachable(entity, player.id) || byId.has(entity.id)) continue;
+    if (!isAttachable(entity, player.id, state) || byId.has(entity.id)) continue;
     byId.set(entity.id, entity);
     const denial = validateAcquisitionTarget(host, player, entity, def, state, obstacles, admissionSource,
-      acquisitionModeFor(state, entity, admissionSource));
+      acquisitionModeFor(state, entity, admissionSource), maxLength);
     if (!admissionSource && denial === 'out-of-range') continue;
     denialById.set(entity.id, denial);
     if (denial) deniedCandidates.push(entity);
@@ -3601,8 +3491,8 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     isHostile: hostileOf,
     isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
-    // The ranker's reach gate and the admission's acquisitionOutOfRange take the same table margin.
-    reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+    // The ranker and admission share the same surface allowance.
+    reachAllowanceOf: (entity) => latchReachAllowance(entity, maxLength),
   });
   // The first lesson of the game is one press of the Line key near a rock, with the mouse wherever
   // it happens to be (issue #1352: zero latches in a minute of trying). When the aim cone holds
@@ -3632,7 +3522,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
         isHostile: hostileOf,
         isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
         ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
-        reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+        reachAllowanceOf: (entity) => latchReachAllowance(entity, maxLength),
       });
       if (locked.some((record) => record.id === lockId && record.score > 0)) { ranked = locked; leaseId = lockId; }
     }
@@ -3655,7 +3545,7 @@ function pointerAcquisitionSnapshot(host, player, picked, state, { maxLength, in
     maxRange: maxLength, aimField, scratch: host._rankScratch, selectedId: picked.id,
     isHostile: (entity) => isHostileToPlayer(entity, player.team, state),
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
-    reachAllowanceOf: (entity) => Math.max(0, finite(entity.radius)) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+    reachAllowanceOf: (entity) => latchReachAllowance(entity, maxLength),
   });
   const context = ranked[0].reasons.context;
   context.source = 'cursor-paint';
@@ -3695,13 +3585,13 @@ function rankNearestInReach(host, player, eligible, denialById, intent, maxLengt
     isHostile: hostileOf,
     isObstructed: (entity) => denialById.get(entity.id) === 'blocked',
     ownershipOf: (entity) => masslineScoringOwnership(entity, player, state),
-    reachAllowanceOf: (entity) => Math.max(0, Number(entity && entity.radius) || 0) + maxLength * INPUT_WINDOWS.rangeMarginFrac,
+    reachAllowanceOf: (entity) => latchReachAllowance(entity, maxLength),
   });
   if (!hasLiveRankedRecord(records)) return null;
   const byId = host._byId;
   const throwable = (record) => {
     const entity = byId && byId.get(record.id);
-    const mass = Number(entity && entity.mass);
+    const mass = bodyMassT(entity);
     return entity && entity.type !== 'station' && !(mass > MASSIVE_ANCHOR_MIN_MASS) ? 0 : 1;
   };
   const surface = (record) => {
@@ -3774,7 +3664,7 @@ function swarmCursorCandidates(host, eligible, player, state, aimField) {
 function isThrowableSwarmHostile(entity, team, state) {
   if (!isHostileToPlayer(entity, team, state)) return false;
   if (entity && entity.data && entity.data.physicalClass === 'ammunition') return true;
-  const mass = Number(entity && entity.mass);
+  const mass = bodyMassT(entity);
   return Number.isFinite(mass) && mass > 0 && mass <= THROW_CLASS_MAX_MASS;
 }
 
@@ -3928,12 +3818,6 @@ export function acquisitionDenialReason(entity, playerId) {
   return 'target-lost';
 }
 
-function acquisitionOutOfRange(player, target, maxLength, pos = target.pos) {
-  const distance = Math.hypot(pos.x - player.pos.x, pos.z - player.pos.z);
-  // The latch starts inside the table's range margin; the Line's own length does not change.
-  return distance > maxLength * (1 + INPUT_WINDOWS.rangeMarginFrac) + Math.max(0, finite(target.radius));
-}
-
 /** A crowded aim needs a wider decisive lead before the sight jumps between neighbours. */
 function denseAimInstantMargin(ranked) {
   let inAim = 0;
@@ -3952,13 +3836,12 @@ function acquisitionModeFor(state, target, admissionSource) {
   return selected && selected.id === target.id ? 'named' : 'ranked';
 }
 
-function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null, mode = 'ranked') {
+function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null,
+  mode = 'ranked', maxLength = effectiveTetherMaxLength(def, player, state)) {
   if (!isAttachable(target, player && player.id, state)) {
     return acquisitionDenialReason(target, player && player.id);
   }
-  const maxLength = positive(def && def.maxLength, positive(def && def.break && def.break.maxLength, 390))
-    * tetherReachScale(state, player);
-  if (acquisitionOutOfRange(player, target, maxLength)) return 'out-of-range';
+  if (!withinLatchReach(player.pos, ledgerAwarePos(target, state), target, maxLength)) return 'out-of-range';
   // Twin Bridle's second press is admitted on the remote A→candidate pair, the same segment the
   // pair validator and the bridle's own create call use. The controller ship is never an endpoint.
   const endpoints = admissionSource
@@ -4058,7 +3941,7 @@ function collectAcquisitionObstacles(host, state, player, candidates, maxLength,
     const entity = candidates[i];
     if (!entity || !entity.pos) continue;
     if (useReachableBounds && (!isAttachable(entity, player.id, state)
-      || acquisitionOutOfRange(player, entity, maxLength))) continue;
+      || !withinLatchReach(player.pos, ledgerAwarePos(entity, state), entity, maxLength))) continue;
     const worlds = admissionSource
       ? bridleAcquisitionEndpoints(admissionSource, entity)
       : acquisitionAttachmentEndpoints(player, entity);
@@ -4343,7 +4226,7 @@ export function rateRelease(state, targetId, opts) {
     targetGeneration,
     targetX: Number.isFinite(receiptTarget?.pos?.x) ? receiptTarget.pos.x : null,
     targetZ: Number.isFinite(receiptTarget?.pos?.z) ? receiptTarget.pos.z : null,
-    tonnageU: Number.isFinite(receiptTarget?.mass) ? receiptTarget.mass : null,
+    tonnageU: receiptTarget ? bodyMassT(receiptTarget) : null,
     load: tether?.targetId === targetId && Number.isFinite(tether.load) ? tether.load : null,
     receiptStrain: tether?.targetId === targetId && Number.isFinite(tether.strain) ? tether.strain : null,
     breakReason: opts?.breakReason ?? null,
@@ -4534,11 +4417,9 @@ function appendNonCollidingAttachableCandidates(candidates, state, player, maxLe
     if (!entities) continue;
     for (let i = 0; i < entities.length; i++) {
       const entity = entities[i];
-      if (!isAttachable(entity, player.id)) continue;
+      if (!isAttachable(entity, player.id, state)) continue;
       if (entity.collides !== false || !NON_COLLIDING_ACQUISITION_TYPES.has(entity.type)) continue;
-      const dx = entity.pos.x - player.pos.x;
-      const dz = entity.pos.z - player.pos.z;
-      if (Math.hypot(dx, dz) > maxLength + (entity.radius || 0)) continue;
+      if (!withinLatchReach(player.pos, ledgerAwarePos(entity, state), entity, maxLength)) continue;
       scratch.push(entity);
     }
   }
@@ -4664,7 +4545,7 @@ function drillApproachGeometry(def, attachment, player, asteroid, state = null) 
   const minLength = positive(def && def.minLength, 0);
   // PT-FIX-C item 2 — the drill approach desires lengths the policy would admit: the pilot's
   // own reach, never more (and the attachment's tetherPolicy clamp agrees downstream).
-  const maxLength = positive(def && def.maxLength, Infinity) * tetherReachScale(state, player);
+  const maxLength = attachment.tetherPolicy?.maxLength ?? effectiveTetherMaxLength(def, player, state) ?? Infinity;
   if (maxLength < minLength) return null;
   return {
     desiredCenterDistance,
@@ -4704,13 +4585,9 @@ function segmentIntersection(a, b, c, d) {
   return { x: a.x + t * (b.x - a.x), z: a.z + t * (b.z - a.z), t };
 }
 
-function bodyMassOf(entity) {
-  return positive(entity && entity.physicsBody && entity.physicsBody.mass, positive(entity && entity.mass, 1));
-}
-
 function twoBodyReducedMass(a, b) {
-  const am = bodyMassOf(a);
-  const bm = bodyMassOf(b);
+  const am = bodyMassT(a);
+  const bm = bodyMassT(b);
   return am > 0 && bm > 0 ? (am * bm) / (am + bm) : 0;
 }
 
@@ -4749,7 +4626,7 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
   if (kickIds && kickIds.has(body.id)) return;
   const kick = sweepKickVector(player, mass, contact);
   if (!kick) return;
-  const bodyM = bodyMassOf(body);
+  const bodyM = bodyMassT(body);
   const bladeM = kick.reducedMass;
   if (!(bodyM > 0) || !(bladeM > 0)) return;
   const mu = (bladeM * bodyM) / (bladeM + bodyM);

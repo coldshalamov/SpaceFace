@@ -6,6 +6,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { physics } from '../src/core/physics.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -15,7 +26,7 @@ import { planFoundryHall } from '../src/data/foundryHall.js';
 import { foundryMachinePhase } from '../src/data/foundryMachineCycle.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { buildKillPresentationReceipt } from '../src/systems/combat.js';
+import { combat, buildKillPresentationReceipt } from '../src/systems/combat.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -87,6 +98,74 @@ function reaver(state, id, pos, vel) {
   state.entities.set(id, enemy);
   return enemy;
 }
+
+test('a moving Foundry Reaver keeps its exit vector and earns one pilot kill after F catches the next body', async t => {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences,
+    physics, combat, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, survivalRewards] });
+  const { state, registry, bus } = sim;
+  const system = registry.get('physics');
+  t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
+  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: start, player: state.player }));
+  state.playerId = pilot.id;
+  const enemy = (kind, x, z, speed) => {
+    const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    return sim.spawn({ ...spec, vel: { x: speed, z: 0 } });
+  };
+  const club = enemy('reaver_pirate', -190, 80, 245);
+  const victim = enemy('wasp_swarmer', -65, 80, 0);
+  const next = enemy('wasp_swarmer', 130, -70, 0);
+  const hits = [], whips = [], kills = [], awards = [], releases = [], sounds = [];
+  bus.on('physics:impact', p => {
+    if ([p.aId, p.bId].includes(club.id) && [p.aId, p.bId].includes(victim.id)) hits.push(p.preSolveClosingSpeed);
+  });
+  bus.on('tether:whipImpact', p => whips.push(p));
+  bus.on('massline:throw', p => releases.push(p));
+  bus.on('audio:cue', p => { if (p.id === 'massline.throw') sounds.push(p); });
+  bus.on('entity:killed', p => kills.push({ id: p.id, killerId: p.killerId }));
+  bus.on('run:awardRequested', p => { if (p.reason === 'kill') awards.push(p); });
+  assert.ok(await system.prepareBackend(state, { reset: true }));
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const step = () => sim.step(SIM_DT);
+  function tap(body) {
+    const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
+    send({ type: 'cursorProjection', ...point, tetherPointer: point });
+    send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+    step();
+    send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    step();
+  }
+  step();
+  tap(club);
+  assert.equal(state.player.tether.targetId, club.id);
+  tap(next);
+  assert.equal(state.player.tether.active, false);
+  assert.equal(releases.length, 1);
+  assert.equal(releases[0].payloadId, club.id);
+  assert.deepEqual(releases[0].impulses, []);
+  assert.ok(Math.abs(releases[0].exitAngle) < 0.01, 'the mouse points away from the Reaver’s actual path');
+  assert.equal(sounds.length, 1);
+  tap(next);
+  assert.equal(state.player.tether.targetId, next.id);
+  for (let i = 0; i < 50 && !hits.length; i++) step();
+  assert.equal(hits.length, 1);
+  assert.equal(whips.length, 1);
+  const impact = whips[0];
+  assert.equal(impact.targetId, club.id);
+  assert.equal(impact.victimId, victim.id);
+  assert.equal(impact.slung, true);
+  assert.equal(impact.relSpeed, hits[0]);
+  assert.equal(impact.momentum, club.physicsBody.mass * hits[0]);
+  assert.equal(state.player.masslineImpacts.latest, impact);
+  assert.deepEqual(kills, [{ id: victim.id, killerId: pilot.id }]);
+  assert.equal(awards.length, 1);
+  assert.equal(state.player.tether.targetId, next.id);
+});
 
 const STARTS = [
   ['flying in at 700 WU/s', 700, 0],

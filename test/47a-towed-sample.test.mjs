@@ -67,7 +67,7 @@ test('47-A spawns a heavy tow body; mining does not deliver it, docking on the l
   const tether = Object.create(tetherGameplay);
   tether.init({ state: h.state, bus: h.bus, helpers, registry });
   tether.update(1 / 60, h.state);
-  assert.equal(h.state.player.tether.active, false, 'latch tick precedes the tether mirror');
+  assert.equal(h.state.player.tether.active, true, 'the latch tick publishes the tether mirror');
   h.owner.update(1 / 60, h.state);
   assert.equal(h.mission.params.sampleRecovered, true, 'latch tick keeps the dock objective');
   assert.equal(h.mission.objectiveProgress, 1);

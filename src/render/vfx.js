@@ -9668,9 +9668,12 @@ export const vfx = {
       || (committedLine && !remote ? tether?.source : null);
     const source = committedLine ? committedLineEntity(this.state, tether.source)
       : remote ? this._ent(tether.sourceId) : player;
-    const active = !!(tether?.active && (committedLine || player?.alive) && source?.alive);
+    const joint = !committedLine && tether?.active && this.state.combat?.attachments?.byId?.[tether.attachmentId];
+    const active = !!(tether?.active && (committedLine || player?.alive) && source?.alive
+      && (!joint || (joint.state === 'active' && joint.ownerId === source.id && joint.targetId === tether.targetId
+        && (joint.ownerGeneration == null || joint.ownerGeneration === source.occupantGeneration))));
     const target = active ? (committedLine ? committedLineEntity(this.state, tether.target)
-      : exactLineEntity(this, tether.targetId, tether.targetGeneration)) : null;
+      : exactLineEntity(this, tether.targetId, joint?.targetGeneration ?? tether.targetGeneration)) : null;
     const live = !!(active && target?.alive);
     const sourceId = live ? source.id : null;
     const targetId = live ? target.id : null;
@@ -17408,15 +17411,16 @@ function collisionVisualEntity(owner, id, generation) {
 
 function exactLineEntity(owner, id, generation) {
   const actor = representativeActorForId(owner.state, id);
-  if (actor && (generation == null || actor.occupantGeneration === generation)) return actor;
-  const legacy = owner._ent(id);
-  return legacy && (generation == null || legacy.occupantGeneration === generation) ? legacy : null;
+  const entity = actor || owner._ent(id);
+  if (!entity || entity.alive === false || (generation != null && entity.occupantGeneration !== generation)) return null;
+  return actor || !structuralActorIsSuperseded(owner.state, entity) ? entity : null;
 }
 
 function committedLineEntity(state, endpoint) {
   const actor = representativeActorForId(state, endpoint.id);
-  return actor?.worldEpoch === endpoint.worldEpoch && actor.occupantGeneration === endpoint.occupantGeneration
-    ? actor : endpoint;
+  if (!actor) return endpoint;
+  return actor.worldEpoch === endpoint.worldEpoch && actor.occupantGeneration === endpoint.occupantGeneration
+    ? actor : null;
 }
 
 // Writes the exact galactic-global cable endpoints used by both the live mesh and break VFX.
@@ -17457,7 +17461,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
       const generation = source ? a.ownerGeneration : a.targetGeneration;
       if (generation != null && generation !== entity.occupantGeneration) return null;
     }
-    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal, source && !remote);
+    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal);
     x = local?.x; y = local?.y; z = local?.z;
   }
   if (cable?.wasActive) {

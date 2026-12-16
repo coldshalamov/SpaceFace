@@ -115,7 +115,8 @@ function drive(seed, layout, options = {}) {
     tether.bus = built.bus;
     tether._active = { attachmentId: 'line', targetId: built.tetherTargetId };
     const cut = tether._cutActive(
-      { cut: (_id, _owner, reason) => { built.cutReason = reason; return { ok: true }; } },
+      { get: (id) => ({ id, state: 'active', ownerId: built.player.id, targetId: built.tetherTargetId }),
+        cut: (_id, _owner, reason) => { built.cutReason = reason; return { ok: true }; } },
       built.state,
       built.player,
       0,

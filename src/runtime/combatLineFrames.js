@@ -18,9 +18,9 @@ const finite = (value) => Number.isFinite(value) ? value : 0;
 // The joint and the visible fitting have different jobs. Never move the joint to
 // draw the cable. Both the table writer and the in-process presenter use this fit.
 const towMounts = new WeakMap();
-export function visualLineMount(body, local, tow) {
-  if (tow && body.type === 'ship' && !local?.x && !local?.z) {
-    // A centre-of-mass joint avoids steering the ship. Draw from its authored
+export function visualLineMount(body, local) {
+  if (!local?.x && !local?.z) {
+    // A centre-of-mass joint avoids steering a tow. Draw from its authored
     // socket (or measured aft hardpoint), in hull space before presentation.
     const row = modelTruthRowForEntity(body);
     if (!row) return local;
@@ -73,6 +73,11 @@ export function fillCommittedLine(state, columns, rowCount) {
   if (!attachmentCapacity) return 1;
   attachments.fill(0, 0, A.STRIDE);
   const attachment = state.combat?.attachments?.byId?.[tether.attachmentId];
+  // A retired player joint must commit an empty row. Falling through to
+  // legacy mode here would let an older structural mirror draw it again.
+  if (!remote && tether.attachmentId != null && !attachment) return 0;
+  if (attachment && (attachment.state !== 'active' || attachment.targetId !== tether.targetId
+    || attachment.ownerId !== (remote ? tether.sourceId : state.playerId))) return 0;
   const id = typeof attachment?.id === 'string' && /^att_\d{6,}$/.test(attachment.id)
     ? Number(attachment.id.slice(4)) : 0;
   const source = state.entities.get(attachment?.ownerId);
@@ -85,11 +90,10 @@ export function fillCommittedLine(state, columns, rowCount) {
     attachments[A.KIND] = LEGACY_LINE;
     return 1;
   }
-  if (attachment.state !== 'active' || source?.alive !== true || target?.alive !== true
-    || source.id !== (remote ? tether.sourceId : state.playerId) || target.id !== tether.targetId
+  if (source?.alive !== true || target?.alive !== true
     || source.occupantGeneration !== attachment.ownerGeneration || target.occupantGeneration !== attachment.targetGeneration) return 0;
-  const sourceMount = visualLineMount(source, attachment.sourceAnchorLocal, !remote);
-  const targetMount = visualLineMount(target, attachment.targetAnchorLocal, false);
+  const sourceMount = visualLineMount(source, attachment.sourceAnchorLocal);
+  const targetMount = visualLineMount(target, attachment.targetAnchorLocal);
   const sourceAnchor = entityLocalPointToWorld(source, sourceMount);
   const targetAnchor = entityLocalPointToWorld(target, targetMount);
   attachments[A.ID] = id;
@@ -143,11 +147,11 @@ export function createCommittedLineView() {
   // epoch) so the socket blends prev->curr at the hulls' alpha instead of sitting a tick ahead of
   // the drawn hull. A membership change (new id, recycled generation, new world epoch) snaps:
   // prev becomes curr, so nothing blends toward the previous body or the origin.
-  function advanceEndpoint(endpoint, id, generation, epoch, x, z, rot) {
+  function advanceEndpoint(endpoint, id, generation, frame, x, z, rot) {
+    const { epoch, tick } = frame;
     const sameLife = endpoint.id === id && endpoint.occupantGeneration === generation
       && endpoint.worldEpoch === epoch;
-    const nextSample = lastTick == null || tableFrame.tick !== lastTick;
-    if (!sameLife || nextSample) {
+    if (!sameLife || lastTick == null || tick !== lastTick) {
       endpoint.prevPos.x = sameLife ? endpoint.pos.x : x;
       endpoint.prevPos.z = sameLife ? endpoint.pos.z : z;
       if (rot !== undefined) endpoint.prevRot = sameLife ? endpoint.rot : rot;
@@ -212,13 +216,13 @@ export function createCommittedLineView() {
       line.targetAnchor.x = attachments[A.BX];
       line.targetAnchor.y = attachments[A.BY];
       line.targetAnchor.z = attachments[A.BZ];
-      advanceEndpoint(source, line.sourceId, line.sourceGeneration, frame.epoch,
+      advanceEndpoint(source, line.sourceId, line.sourceGeneration, frame,
         attachments[A.SOURCE_X], attachments[A.SOURCE_Z], attachments[A.SOURCE_ROT]);
       source.vel.x = attachments[A.SOURCE_VX];
       source.vel.z = attachments[A.SOURCE_VZ];
       source.radius = attachments[A.SOURCE_RADIUS];
       source.lineRadius = attachments[A.SOURCE_LINE_RADIUS];
-      advanceEndpoint(target, line.targetId, line.targetGeneration, frame.epoch,
+      advanceEndpoint(target, line.targetId, line.targetGeneration, frame,
         attachments[A.TARGET_X], attachments[A.TARGET_Z], attachments[A.TARGET_ROT]);
       target.lineRadius = attachments[A.TARGET_LINE_RADIUS];
       target.data.bolus = flags & BOLUS ? bolus : null;

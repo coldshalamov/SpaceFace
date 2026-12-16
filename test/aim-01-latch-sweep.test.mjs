@@ -119,7 +119,7 @@ function makeHarness({ swarm = true, hostile = true, turnIntent = 0 } = {}) {
     get: (id) => (active && active.id === id ? active : null),
     create: (request) => {
       created.push(structuredClone(request));
-      active = { id: `att-${created.length}`, targetId: request.targetId, state: 'active', restLength: 180 };
+      active = { id: `att-${created.length}`, targetId: request.targetId, state: 'active', restLength: 180, ownerId: request.ownerId, defId: request.defId };
       return { ok: true, attachment: active };
     },
     cut: () => ({ ok: true }),
