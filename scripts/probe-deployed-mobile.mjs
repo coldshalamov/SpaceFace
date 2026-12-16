@@ -205,10 +205,13 @@ function installStartupObserver() {
     unsubs.push(() => document.removeEventListener(type, contextEvent, true));
   }
   const publicClick = event => {
-    const control = event.target?.closest?.('button[data-action], .sf-ng-launch');
+    const control = event.target?.closest?.('button[data-action], .sf-ng-launch, #sf-confirm-root button');
     if (!control) return;
+    // The Adventure chooser's "Continue — <save>" choice is the returning player's Continue.
+    const chooserContinue = /^Continue\b/.test(String(control.textContent || '').trim())
+      && !!control.closest?.('#sf-confirm-root');
     lastPublicClick = { at: performance.now(), action: control.getAttribute('data-action')
-      || (control.classList.contains('sf-ng-launch') ? 'launch' : null),
+      || (control.classList.contains('sf-ng-launch') ? 'launch' : null) || (chooserContinue ? 'continue' : null),
       text: String(control.textContent || '').slice(0, 200), disabled: control.disabled === true,
       ariaDisabled: control.getAttribute('aria-disabled'), isTrusted: event.isTrusted,
       clientX: event.clientX, clientY: event.clientY,
@@ -948,7 +951,9 @@ try {
     actorStage = 'continue-enabled-wait';
     await waitForContinueEnabled(page);
     actorStage = 'continue-launch';
-    await tapControl('[data-screen="mainMenu"] button[data-action="continue"]');
+    // Returning players reach Continue through the Adventure door's chooser.
+    await tapControl(menu);
+    await tapControl(page.locator('#sf-confirm-root').getByRole('button', { name: /^Continue\b/ }));
     const continueClick = await boundedBrowserRead(() => page.evaluate(() =>
       window.__SF_MOBILE_STARTUP_OBSERVER__?.snapshot?.()?.lastPublicClick || null));
     report.continueClick = continueClick;

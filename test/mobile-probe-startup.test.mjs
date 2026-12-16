@@ -233,7 +233,8 @@ test('public click receipt survives heartbeat eviction and is removed with obser
 
 test('Continue route makes a public empty-slot save and waits for its completion before reload', () => {
   const routeStart = source.indexOf("  if (checkContinue) {");
-  const routeEnd = source.indexOf("    await tapControl('[data-screen=\"mainMenu\"] button[data-action=\"continue\"]');", routeStart);
+  const routeEnd = source.indexOf("    // Returning players reach Continue through the Adventure door's chooser.", routeStart);
+  assert.ok(routeEnd > routeStart, 'the actor takes the returning player route through the chooser');
   const route = source.slice(routeStart, routeEnd);
   const pause = route.indexOf("await page.locator('.mf-pause').tap()");
   const saveMenu = route.indexOf("[data-screen=\"pause\"] button");
