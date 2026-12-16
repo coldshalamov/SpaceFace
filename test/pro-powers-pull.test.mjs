@@ -74,14 +74,19 @@ test('P4: unrelated acceleration stays dark and a well has no more than 64 live 
   assert.equal(f.lights.size,1);f.fx.dispose();
 });
 
-test('P4: source ramps in over .15 s and release emits only a .2 s light pulse',()=>{
+test('P4: empty Pull drains the existing current and light over .2 s without spawning debris',()=>{
   const f=fixture();f.step(3);
   const initial=[...f.lights.values()][0].intensity;f.step(9);
   assert.ok([...f.lights.values()][0].intensity>initial);assert.equal(PULL_LOOK.rampS,.15);
   const particles=f.fx.stats.particles,sheets=f.fx.stats.sheets;
   f.state.fields.active=[];f.step(10);assert.equal(f.lights.size,1);
-  for(let t=11;t<=23;t++)f.step(t);
-  assert.equal(f.fx.stats.particles,particles);assert.equal(f.fx.stats.sheets,sheets);
+  assert.ok(f.fx.stats.sheets > sheets, 'the streams drain with the light');
+  const start = [...f.lights.values()][0].intensity;
+  for(let t=11;t<=16;t++)f.step(t);
+  assert.ok([...f.lights.values()][0].intensity < start);
+  for(let t=17;t<=23;t++)f.step(t);
+  assert.equal(f.fx.stats.particles,particles);
+  assert.equal(f.fx.wells.size,0);
   assert.equal(f.lights.size,0);f.fx.dispose();
 });
 

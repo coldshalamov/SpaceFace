@@ -33,6 +33,7 @@ export const SHEET_KIND = Object.freeze({
   HEAT_SHIMMER: 4,
   LENS_THROAT: 5,
   PLUME_SHEET: 6,
+  ACCRETION: 7,
 });
 
 const U_SEGS = 32;
@@ -204,6 +205,18 @@ void main() {
     vec2 xz = fA.xz + vec2(local.x * ch - local.y * sh, local.x * sh + local.y * ch);
     world = vec3(xz.x, fA.y, xz.y);
     heightRatio = 1.0;
+  } else if (kind > 6.5) {
+    // Spiral in radius space. Cross sections follow the curve normal so the
+    // stream stays continuous and does not fold over the aperture.
+    float radius = mix(fB.y, fB.z, u);
+    float turn = fC.y * u * (0.28 + 0.72 * u);
+    float a = fB.x + turn;
+    vec2 ray = vec2(cos(a), sin(a));
+    vec2 tangent = vec2(-ray.y, ray.x);
+    vec2 normal = normalize(ray * (radius * fC.y * (0.28 + 1.44*u)) + tangent * (fB.y-fB.z));
+    float width = min(radius * 0.5, fC.x * (0.32 + 0.68*sin(PI*u)));
+    world.xz += ray * radius + normal * (width * v);
+    world.y += fC.z * u + v * width * 0.11;
   } else {
     // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke sheet (fF.z >= 0) or volumetric boiling fireball lobe (fF.z < 0).
     float heading = fB.x;
@@ -233,6 +246,10 @@ void main() {
   float cool = isSustained ? 1.0 : mix(pow(max(1e-4, 1.0 - t), 1.35), 1.0 - t * t, matter);
   float fadeIn = isSustained ? 1.0 : mix(0.72, 1.0, smoothstep(0.0, 0.04, t));
   vColor = vec4(mix(fD.rgb, fE.rgb, t) * fadeIn, cool);
+  if (kind > 6.5) {
+    vec3 dye = mix(fD.rgb, vec3(1.30,0.24,2.30), smoothstep(0.15,0.78,u+seed*0.28-v*0.3));
+    vColor.rgb = mix(dye, fE.rgb, smoothstep(0.62,1.0,u));
+  }
   vMeta = vec4(kind, t, seed, matter);
   vExtra = vec4(fF.z, fF.w, fF.x, heightRatio);
   vWorldPos = world;
@@ -415,15 +432,21 @@ void main() {
     if (r > 1.0) discard;
     float ang = atan(p.y, p.x);
     if (speed < 0.5) {
-      // Deep light-swallowing void cavity carved by fine delicate swirling accretion wisps.
-      float spiral = sin(ang * 3.0 - r * 8.4 + clock * 4.6 * uMotion + seed * 17.0);
-      float spiral2 = sin(ang * 5.0 - r * 12.2 + clock * 6.8 * uMotion - seed * 9.0);
-      float tongues = pow(clamp(0.5 + 0.5 * spiral, 1e-4, 1.0), 5.0) * smoothstep(0.96, 0.24, r) * smoothstep(0.14, 0.42, r);
-      float wisps = pow(clamp(0.5 + 0.5 * spiral2, 1e-4, 1.0), 6.0) * smoothstep(0.90, 0.34, r) * 0.42;
-      float cavity = exp(-r * r * 4.4) * (1.0 - smoothstep(0.58, 0.98, r));
-      float pinpoint = exp(-r * r * 52.0) * 0.95;
-      darkBody = cavity * matter * 0.94;
-      hot = tongues * 0.72 + wisps + pinpoint;
+      // Occluding iris, two broken escapement tracks and a hot inner lip.
+      float aa = max(fwidth(r), 0.006);
+      float turn = ang + clock * 0.42;
+      float blade = sin(7.0*turn + 10.0*r + seed*9.0);
+      float rim = 0.373 + 0.027*blade;
+      float lip = 1.0-smoothstep(0.009,0.026+aa,abs(r-rim));
+      float corona = exp(-abs(r-rim)*9.0);
+      float cut = smoothstep(-0.36,0.12,sin(5.0*turn+r*5.0));
+      float teeth = smoothstep(0.14,0.68,cos(ang*32.0 - clock*4.0));
+      float track = (1.0-smoothstep(0.01,0.02+aa,abs(r-0.68))) * cut;
+      float ticks = teeth * (1.0-smoothstep(0.047,0.06+aa,abs(r-0.79))) * (1.0-cut*0.68);
+      darkBody = (1.0-smoothstep(0.28,0.71,r))*matter;
+      pigmentCol = vec3(0.007,0.002,0.025);
+      hot = lip*0.73 + corona*(0.17+0.09*blade) + track*0.44 + ticks*0.36;
+      pigmentCol += vec3(0.13,0.006,0.29)*corona;
       hdrCap = 2.6;
     } else {
       // Fractured ignition nucleus: razor cross-flares + tight pinpoint (NEVER a soft round halo).
@@ -436,6 +459,25 @@ void main() {
       darkBody = 0.0;
       hdrCap = 4.2;
     }
+  } else if (kind > 6.5) {
+    protectPlayer = true;
+    // The material coordinate advances faster as radius falls.
+    float flow = u*(1.64-0.64*u) - clock*speed*0.68 + seed*7.0;
+    float eddy = noise2(vec2(flow*6.0, v*1.7 + seed*17.0));
+    float q = v + (eddy-0.5)*0.43 + 0.14*sin(12.0*u+seed*32.0);
+    float filament = abs(q + 0.115*sin(flow*15.0+seed));
+    float thread = abs(q - 0.35 + 0.16*sin(flow*11.0+2.0));
+    float aa = min(0.24, fwidth(q)*0.65);
+    float seam = 1.0-smoothstep(0.012,0.049+aa,filament);
+    float lace = 1.0-smoothstep(0.006,0.025+aa,thread);
+    float pulse = smoothstep(0.24,0.82,noise2(vec2(flow*10.0,seed*42.0)));
+    float silk = noise2(vec2(flow*11.0, q*11.0+seed*31.0));
+    float veil = max(0.0,1.0-q*q);
+    float fade = smoothstep(0.0,0.24,u)*(1.0-smoothstep(0.91,1.0,u))*(1.0-smoothstep(0.68,1.0,abs(v)));
+    float glow = veil*veil*(0.05+silk*silk*0.4);
+    hot = fade*(seam*(0.32+pulse*0.89)+lace*(0.12+0.56*eddy)+glow)*(0.52+0.59*u);
+    darkBody = fade * veil * matter * 0.62;
+    pigmentCol = vec3(0.017,0.006,0.045);
   } else {
     // PLUME_SHEET (6): wind-ripped deck dust/grit/smoke (speed >= 0) OR volumetric boiling fireball (speed < 0).
     protectPlayer = true;

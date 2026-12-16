@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { SPARK_SHAPE, SPARK_MATTER } from './sparkField.js';
+import { powerIdentity } from '../../../data/vfxProfiles.js';
 import { SHEET_KIND } from './forceSheets.js';
 import { POWER_LENS_MAX_PIXELS } from '../../weapons/distortionField.js';
-import { TAU, unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
+import { unit, emitSustainedSheet, powerLight } from './powerVisualShared.js';
 
-export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, moteLimit: 64, maxOffsetPx: POWER_LENS_MAX_PIXELS });
+export const PULL_LOOK = Object.freeze({ color: '#d9c8ff', rampS: 0.15, releaseS: 0.2, maxOffsetPx: POWER_LENS_MAX_PIXELS });
 const pullColor = new THREE.Color(PULL_LOOK.color);
 export function pullLensOffsetPx(radiusFraction) {
   const r = Math.max(0, Math.min(1, Number(radiusFraction) || 0));
@@ -16,57 +16,45 @@ export function emitPullPower(fx, gx, gz, R, fieldId, state, { seed }) {
   const local = fx._toLocal(gx, gz), t = fx.time;
   const id = String(fieldId);
   fx.stats.casts++;
-  const well = { id, x: local.x, z: local.z, gx, gz, R, seed, n: 0, born: t,
-    nextMotes: t, alive: true, releaseAt: null,
+  const well = { id, x: local.x, z: local.z, gx, gz, R, seed, born: t, alive: true, releaseAt: null,
     light: { x: gx, y: 26, z: gz, color: PULL_LOOK.color, intensity: 0, radius: R, until: t + 1 / 30 } };
   fx.wells.set(id, well);
 }
 
-// Three asymmetrical filaments feed the refracting core even in empty space.
-export function emitPullStreams(fx, w, ramp, throat) {
-  const spin = w.seed & 1 ? 1 : -1;
-  const phase = w.seed % 628 * 0.01 + (fx.reduced.motion ? 0 : spin * (fx.time - w.born) * 0.76);
-  for (let i = 0; i < 3; i++) {
-    const a = phase + i * 2.094 + unit(w.seed, i) * 0.35;
-    const reach = w.R * (0.94 - i * 0.16);
-    const dx = Math.cos(a), dz = Math.sin(a);
-    emitSustainedSheet(fx, w.x + dx * reach, 1, w.z + dz * reach,
-      w.x - dz * spin * throat * 0.54, 3, w.z + dx * spin * throat * 0.54,
-      3, 10 + i * 2, 5, -spin * reach * 0.29,
-      1.05, 0.56, 2.3, SHEET_KIND.FLANK_CURTAIN, 1.9, 1.54, 2.8,
-      0.23, ramp * (fx.reduced.flash ? 0.36 : 0.82), unit(w.seed, i), 1.4 + i * 0.3, 1);
-  }
-}
+const picture = powerIdentity('pull').picture;
+const intake = picture.intake;
 
-function pullMotes(fx, w, t) {
-  const p = fx.p;
-  // Sixteen admissions per 0.2 s, each alive for 0.78 s: at most 64 debris motes per well.
-  for (let i = 0; i < 16; i++) {
-    const ordinal = w.n * 16 + i;
-    const angle = unit(w.seed, ordinal) * TAU;
-    const rho = w.R * (0.66 + 0.32 * unit(w.seed, ordinal + 10000));
-    const life = 0.78;
-    p.x = w.x + Math.cos(angle) * rho; p.y = 1 + unit(w.seed, ordinal + 20000) * 5;
-    p.z = w.z + Math.sin(angle) * rho;
-    p.vx = p.vy = p.vz = 0; p.birth = t; p.life = life;
-    p.size0 = 1.8 + unit(w.seed, ordinal + 30000) * 1.3; p.size1 = 0.55;
-    p.drag = 0; p.stretch = 0.032;
-    p.r0 = pullColor.r * 0.95; p.g0 = pullColor.g * 0.95; p.b0 = pullColor.b * 0.95;
-    p.r1 = pullColor.r * 2.4; p.g1 = pullColor.g * 2.4; p.b1 = pullColor.b * 2.4;
-    p.shape = SPARK_SHAPE.CHIP; p.blend = SPARK_MATTER * 0.65;
-    p.cx = w.x; p.cz = w.z; p.accel = 2 * rho / (0.84 * 0.84);
-    p.swirl = (w.seed & 1 ? 1 : -1) * (0.7 + unit(w.seed, ordinal + 40000) * 0.6);
-    fx.sparks.emit(p); fx.stats.particles++;
+// A ribbon carries the whole current, including its fine upstream dust. The
+// distance coordinate is shared by the leading edge, filaments and release.
+function drawIntake(fx, w, gain, drain) {
+  const spin = w.seed & 1 ? 1 : -1;
+  const phase = w.seed % 628 * 0.01 + (fx.reduced.motion ? 0 : spin * (fx.time - w.born) * 0.52);
+  const outer = w.R * (fx.reduced.motion ? 1 : 1 - drain * drain);
+  const throat = Math.min(54, w.R * intake.throatFraction) * (fx.reduced.motion ? 1 : 0.54 + gain * 0.46);
+  const edge = intake.edge, hot = picture.hot;
+  for (let i = 0; i < intake.reaches.length; i++) {
+    const seed = unit(w.seed, i);
+    const reach = outer * intake.reaches[i];
+    if (reach < throat * 0.6) continue;
+    const angle = phase + i * 1.571 + seed * 0.55;
+    emitSustainedSheet(fx, w.x, 1, w.z, angle, reach, throat * 0.34,
+      Math.min(28, reach * 0.17), spin * (intake.twist - i * 0.43), 4, 0,
+      edge[0], edge[1], edge[2], SHEET_KIND.ACCRETION, hot[0], hot[1], hot[2],
+      0.4, gain * (1 - 0.095 * i), seed, 0.76 + seed * 0.43, 1);
   }
-  w.n++;
+  emitSustainedSheet(fx, w.x, 6, w.z, phase, throat, throat,
+    1, spin * 0.17, 0, 0, hot[0], hot[1], hot[2], SHEET_KIND.LENS_THROAT,
+    hot[0], hot[1], hot[2], 1, gain, (w.seed % 97) / 97, 0.25, 1);
 }
 
 export function emitPullReleaseAfterglow(fx, w, t) {
   if (w.releaseAt == null) w.releaseAt = t;
   const age = t - w.releaseAt, u = Math.max(0, 1 - age / PULL_LOOK.releaseS);
-  // The source collapses its light only; no new shape, particles, or distortion after release.
+  // Drain only the energy which had time to build up before release.
+  const gain = Math.min(1, (w.releaseAt - w.born) / PULL_LOOK.rampS) * u * u;
+  drawIntake(fx, w, gain, 1 - u);
   const light = w.light || (w.light = { color: PULL_LOOK.color, y: 26 });
-  light.x = w.gx ?? w.x; light.z = w.gz ?? w.z; light.intensity = 36 * u * u; light.radius = w.R;
+  light.x = w.gx ?? w.x; light.z = w.gz ?? w.z; light.intensity = 36 * gain; light.radius = w.R;
   light.until = w.releaseAt + PULL_LOOK.releaseS;
   powerLight(fx, `pull:${w.id}`, light);
 }
@@ -92,17 +80,6 @@ export function sustainPullPower(fx, state) {
     const light = w.light;
     light.x = w.gx; light.y = 22; light.z = w.gz; light.intensity = 36 * ramp; light.radius = w.R; light.until = t + 1 / 30;
     powerLight(fx, `pull:${id}`, light);
-    // Compact gravitational throat at the well centre (dark void cavity + violet accretion wisps,
-    // never a ring) using the existing ForceSheetField draw call.
-    const throatR = Math.min(34, Math.max(16, w.R * 0.17)) * (0.35 + 0.65 * ramp);
-    emitSustainedSheet(fx, w.x, 1.8, w.z, (w.seed % 628) * 0.01, throatR, throatR,
-      1.0, (w.seed & 1 ? 1 : -1) * 1.4, 0, 0,
-      pullColor.r * 2.2, pullColor.g * 2.2, pullColor.b * 2.2, SHEET_KIND.LENS_THROAT,
-      pullColor.r * 1.1, pullColor.g * 1.1, pullColor.b * 1.1,
-      0.82, 0.88 * ramp, (w.seed % 97) / 97, 0.25, 1);
-    emitPullStreams(fx, w, ramp, throatR);
-    if (!fx.reduced.motion && t + 1e-8 >= w.nextMotes) {
-      w.nextMotes = t + 0.2; pullMotes(fx, w, t);
-    }
+    drawIntake(fx, w, ramp, 0);
   }
 }
