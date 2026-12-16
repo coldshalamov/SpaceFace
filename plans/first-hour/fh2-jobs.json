@@ -36586,7 +36586,10 @@
     "A1:rest"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": [
+   "Journal half landed 2026-12-15 (00464e3429a: arrivals and retirements are consumed from the record). Do not rebuild it.",
+   "Remaining: bodySettled in src/world/activityRuntime.js is still one common gate. Split it into explicit owner invalidation and presentation invalidation over shared inputs, keeping the verification oracle. Renaming it does not count."
+  ],
   "verify": {
     "ok": true,
     "fix": "Replace the joint bodySettled rescan for simulation and mirrors. Retain the unversioned local input check and independent verification mode."
