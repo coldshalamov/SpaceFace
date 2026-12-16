@@ -29,7 +29,7 @@ test('bundled production collector caps malformed/cyclic meshes',async()=>{
  const built=await build({entryPoints:[fileURLToPath(new URL('../src/render/cameraWitness.js',import.meta.url))],bundle:true,write:false,format:'iife',globalName:'CameraCollector',platform:'browser',minify:true,logLevel:'silent'});
  const mesh={matrixWorld:matrix,geometry:{boundingBox:{}},children:[]};mesh.children.push(mesh);
  const state={playerId:1,entities:new Map([[1,{id:1,pos:{x:0,y:0,z:0}}]]),render:{meshes:new Map([[1,mesh]])}};
- const context={};runInNewContext(built.outputFiles[0].text,context);
+ const context={TextDecoder,TextEncoder};runInNewContext(built.outputFiles[0].text,context);
  const result=context.CameraCollector.collectCameraWitness(state);
  assert.equal(result.player.render.visited,512);assert.equal(result.player.render.truncated,true);assert.equal(result.player.render.existingWorldBounds,null);
  assert.doesNotThrow(()=>JSON.stringify(result));
@@ -122,7 +122,7 @@ test('production-minified presentation bundle publishes camera facts with SF deb
  const { build }=await import('esbuild');const { runInNewContext }=await import('node:vm');
  const { fileURLToPath }=await import('node:url');
  const built=await build({stdin:{contents:`export { createPresentationRunner } from '../src/core/loop.js'; SF_DEBUG_ONLY: globalThis.window.SF = { forbidden: true };`,resolveDir:fileURLToPath(new URL('.',import.meta.url))},bundle:true,write:false,format:'iife',globalName:'ProductionWitnessSmoke',platform:'browser',minify:true,treeShaking:true,dropLabels:['SF_DEBUG_ONLY'],define:{__SPACEFACE_PRODUCTION__:'true',__SPACEFACE_DEMO__:'false',process:JSON.stringify({env:{NODE_ENV:'production'},versions:{},argv:[]})},logLevel:'silent'});
- const context={window:{},URLSearchParams,performance:{now:()=>0},console,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};runInNewContext(built.outputFiles[0].text,context);
+ const context={window:{},URLSearchParams,TextDecoder,TextEncoder,URL,self:{location:{href:'https://game.test/workers/probe.js'}},performance:{now:()=>0},console,setTimeout:()=>1,clearTimeout(){},setInterval:()=>1,clearInterval(){}};runInNewContext(built.outputFiles[0].text,context);
  const state={tick:42,simTime:1,timeScale:1,input:{actions:{}},meta:{seed:99},world:{currentSectorId:'sector_test'},render:{scene:{children:[]},renderer:{toneMappingExposure:1.2,getContext(){throw Error('No GL calls allowed');}},camera:{position:{x:1,y:20,z:3},matrixWorld:matrix,matrixWorldInverse:matrix,projectionMatrix:matrix}}};
  const runner=context.ProductionWitnessSmoke.createPresentationRunner(state,{get:()=>null},{clockOwner:'worker-local',prepareWithoutAdvance(){return {steps:0,shedBacklog:false,shedSteps:0,accumulator:0};},consumeLatestCompletedTick(){return 0;},interpolationAlpha(){return 0;},getDiagnostics:()=>({}),close(){}},{requestFrame:()=>1,cancelFrame(){},visibilityTarget:null,focusTarget:null,inputResumeTarget:null,lifecyclePort:null,nowMs:()=>0});
  try {

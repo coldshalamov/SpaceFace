@@ -784,7 +784,15 @@ try {
   await tapControl(menu);
   // Screen reveals are CPU/first-paint work; a throttled handset reveals them proportionally
   // later, so the actor's visibility budget follows the emulated device class.
-  await page.locator('.sf-ng-launch').waitFor({ state: 'visible', timeout: throttle ? 120000 : 30000 });
+  const revealMs = throttle ? 120000 : 30000;
+  // Adventure asks first: "New adventure" or "Load", then (over an existing save) a confirm.
+  const newAdventure = page.locator('#sf-confirm-root').getByRole('button', { name: 'New adventure', exact: true });
+  await newAdventure.waitFor({ state: 'visible', timeout: revealMs });
+  await tapControl(newAdventure);
+  const overwriteOk = '#sf-confirm-root.sf-confirm--in .sf-confirm__ok';
+  await page.locator(`.sf-ng-launch, ${overwriteOk}`).first().waitFor({ state: 'visible', timeout: revealMs });
+  if (await visible(page, overwriteOk)) await tapControl(overwriteOk);
+  await page.locator('.sf-ng-launch').waitFor({ state: 'visible', timeout: revealMs });
   report.stages.push({ stage: 'new-game', ...await snapshot(page) });
   console.log(`[mobile:${engine}] launching`);
   await page.screenshot({ path: join(out, '02-new-game.png') }).catch(error => report.finalDiagnosticErrors.push({ kind: 'stage-screenshot', name: '02-new-game.png', at: new Date().toISOString(), error: String(error?.message || error) }));
