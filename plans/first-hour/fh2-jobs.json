@@ -35732,9 +35732,7 @@
   "wave": 28,
   "phase": "world-store",
   "design": "Use the SIM-3 death list plus a dense set of exceptional unbound lives. Maintain list positions on append and swap-pop. After deferred spawns, visit the existing movable clock lane for ttl and nested data.despawnAt, including release reasons and direct edits. Merge those expiries with deaths, skip revived, replaced and player occupants, then compact unique indices descending as today. Keep the source-stamp repair for foreign mutation. Damage credit stays in combatOutcome.",
-  "deletes": [
-    "src/core/coreSystem.js:collectCorpses"
-  ],
+  "deletes": [],
   "check": "test/core-player-lifetime-sweep.test.mjs test/lifetime-sweep-quiet-clocks-skip.test.mjs test/damage-death-recovery.test.mjs test/inf-034-single-death-single-pay.test.mjs — Break cover and two ships while a field expires. Keep kill credit and loot once, the player available to recover, and the same survivor order through id reuse and a shortened despawn deadline.",
   "dependsOn": [
     "SIM-3"
@@ -35746,7 +35744,7 @@
     "C:L6-S4"
   ],
   "movesReplays": false,
-  "leadNotes": [],
+  "leadNotes": ["2026-12-16: collectCorpses is already gone (SIM-3, ea1e4b64776); what is left is the dense unbound-life set and the clock lane in the design."],
   "verify": {
     "ok": true,
     "fix": "Remove collectCorpses from the normal step. Preserve the clock lane because direct despawnAt writers do not announce deadline changes."
