@@ -1,5 +1,5 @@
 /**
- * The drive CONTRAIL — an immutable world-space history of the thruster base.
+ * The drive CONTRAIL â€” an immutable world-space history of the thruster base.
  *
  * THIS IS A RECORDER, NOT A ROPE
  * ------------------------------
@@ -17,7 +17,7 @@
  * it represents gas currently leaving the engine. This object represents light already left behind.
  */
 import * as THREE from 'three';
-// E5 — the jet/history appearance boundary. The engine-jet lane owns driveEnvelope.js and landed
+// E5 â€” the jet/history appearance boundary. The engine-jet lane owns driveEnvelope.js and landed
 // resolveJetHandoff in 145aaf929; the recorder reads it and never writes it.
 import { HANDOFF_TERMS, resolveJetHandoff } from './driveEnvelope.js';
 
@@ -41,7 +41,7 @@ const HANDOFF_ENERGY_REF = (() => {
 /** Seconds an emitted history sample remains alive. */
 export const TRAIL_SECONDS = 1.0;
 /**
- * Fixed buffer/geometry capacity. At normal 60–144 Hz presentation rates this is comfortably above
+ * Fixed buffer/geometry capacity. At normal 60â€“144 Hz presentation rates this is comfortably above
  * the number of samples that can be born during TRAIL_SECONDS. If an extreme frame rate fills the
  * buffer, new samples are skipped until age creates room; existing history is never deleted to make
  * space, because that would violate time-only retirement.
@@ -71,7 +71,7 @@ export const CURVE_GATE_MIN_FRACTION = 0.3;
  * TUMBLING SHIPS CORKSCREW (PQ-139.04, design/VISION.md "he becomes a projectile").
  *
  * A spun hull's nozzle traces a circle of a few units as the hull yaws, which the recorded history
- * already keeps — but at the chase camera that helix is narrower than the plume itself and reads as
+ * already keeps â€” but at the chase camera that helix is narrower than the plume itself and reads as
  * nothing. So the recorded point is offset ACROSS the exhaust axis by a spin-driven phase: the
  * offset is zero at rest (bit-identical to before), grows with the spin rate, saturates at a hard
  * tumble, and follows the hull's own phase (the phase advances by angVel * dt), so the helix on
@@ -128,7 +128,7 @@ export const SEAM_MAX_LIFE_FRACTION = 0.3;
  * project to. Sized for a 1080-line frame at a 60 degree vertical field: one pixel spans about
  * 0.00107 * distance world units there, so 0.0009 holds a sheet at roughly 1.7 px across.
  *
- * Below a pixel an additive sheet stops covering pixel centres reliably and crawls — the classic
+ * Below a pixel an additive sheet stops covering pixel centres reliably and crawls â€” the classic
  * thin-line sparkle. The fix is to widen the geometry and divide the radiance by exactly the same
  * factor, so the wake keeps its integrated light instead of gaining energy into the bloom pass.
  * Brightness is preserved; only the sampling is repaired. It never shortens or dims the history.
@@ -338,7 +338,7 @@ const TRAIL_VERT = /* glsl */`
 
     float halfWidth = mix(uWidthHead, uWidthTail, 0.18 + staticTexture * 0.66) * 0.5;
     halfWidth *= 0.62 + sheetSeed * 0.5;
-    halfWidth = mix(halfWidth, uWidthHead * 0.34, isCore);
+    halfWidth = mix(halfWidth, uWidthHead * 0.65, isCore);
     halfWidth *= birthScale;
 
     // E5 SEAM. The live jet covers the newest stretch of the flown line, so over that short overlap
@@ -366,7 +366,12 @@ const TRAIL_VERT = /* glsl */`
     // the retained surface only: its recorded centres, birth state and time-based retirement stay
     // untouched, and the sheet seed gives the outer filaments slightly different exit lengths.
     float runout = smoothstep(0.0, 5.0 + sheetSeed * 2.0, max(uLive - 1.0 - aSample, 0.0));
-    float edgeCoverage = segmentEdge * runout;
+    // Cool the sheath into the two central filaments. Close the outer
+    // sheets geometrically too, so the long tail costs little fill and
+    // the pixel-width floor cannot keep six transparent sheets open.
+    float sheath = 1.0 - smoothstep(0.055, 0.42, age);
+    float coverage = mix(sheath, 1.0, isCore);
+    float edgeCoverage = segmentEdge * runout * coverage;
     radius *= edgeCoverage;
     halfWidth *= edgeCoverage;
 
@@ -376,12 +381,15 @@ const TRAIL_VERT = /* glsl */`
     // wake keeps its brightness instead of gaining energy into the bloom pass as it recedes.
     float wantedHalf = halfWidth;
     float floorHalf = length(uCamPos - p) * uMinPxWidth;
-    halfWidth = max(halfWidth, floorHalf * edgeCoverage);
+    halfWidth = max(halfWidth, floorHalf * edgeCoverage * (1.0 + isCore));
     vWidthGain = halfWidth > 1e-5 ? clamp(wantedHalf / halfWidth, 0.06, 1.0) : 1.0;
 
     vec3 center = p + ref * (cos(theta) * radius) + up * (sin(theta) * radius);
 
     float twist = theta + 0.8 + sin(flowCoordinate * 0.7 + braid) * 1.1;
+    // The core banks gently across the flight plane. Letting both central
+    // sheets roll edge-on together makes the tracer blink out mid-turn.
+    twist = mix(twist, 0.35 * sin(flowCoordinate + aStrand), isCore);
     vec3 wide = normalize(ref * cos(twist) + up * sin(twist));
     vec3 sheetN = normalize(cross(tangent, wide));
 
@@ -403,7 +411,7 @@ const TRAIL_VERT = /* glsl */`
     vStaticTexture = staticTexture;
     vCore = isCore;
     vSeam = seam;
-    vRunout = runout;
+    vRunout = runout * coverage;
     vWorldPos = world;
     vNormal = normalize(cross(tangent, acrossTan + vec3(1e-6)));
 
@@ -457,8 +465,8 @@ const TRAIL_FRAG = /* glsl */`
     float graze = min(uGrazeGain, 1.0 / max(facing, uGrazeFloor));
     float spec = smoothstep(1.4, 4.8, graze);
 
-    // Cross-section folds. Across the seam the recorder adopts the jet's own motif — its fold count
-    // and its registration — so the structure crossing the join is one pattern rather than two that
+    // Cross-section folds. Across the seam the recorder adopts the jet's own motif â€” its fold count
+    // and its registration â€” so the structure crossing the join is one pattern rather than two that
     // happen to meet. This is a surface highlight: it reads the handoff's phase, it never moves a
     // recorded position, and the phase itself only advances when a new fact is written.
     float fold = 0.5 + 0.5 * cos(vSide * 4.3 + vStaticTexture * 2.0);
@@ -468,14 +476,16 @@ const TRAIL_FRAG = /* glsl */`
 
     // TIME IS THE ONLY TERMINATOR. This is monotonic in sample age and contains no spatial length,
     // current drive, speed, pulse phase, or current-nozzle term.
-    float life = pow(max(1.0 - vLife, 0.0), 1.35);
+    // Life weights both alpha and radiance. Keep a fine line readable
+    // through a turn after the surrounding plasma has dissipated.
+    float life = pow(max(1.0 - vLife, 0.0), mix(1.35, 0.65, vCore));
     float filament = 0.72 + vStaticTexture * 0.48;
     float birthEnergy = 0.55 + vDrive * 0.45 + vBoost * 0.18 + vDash * 0.34;
     // Coverage reaches zero with the finite sheet cap; the history's age fade still owns its life.
     float span = uMaxSpanWU > 0.0 ? length(vWorldPos - uHeadPos) / uMaxSpanWU : 0.0;
     float spanFade = 1.0 - smoothstep(0.55, 1.0, span);
     if (spanFade <= 0.001) discard;
-    float density = across * life * filament * birthEnergy * (1.0 + vCore * 0.6) * vRunout * spanFade;
+    float density = across * life * filament * birthEnergy * (1.0 + vCore * 1.8) * vRunout * spanFade;
 
     float alpha = clamp(uOpacity * 2.0 * density * (0.6 + spec * 1.1), 0.0, 1.0);
     if (alpha < 0.0015) discard;
@@ -486,7 +496,7 @@ const TRAIL_FRAG = /* glsl */`
     float cooling = max(vAge, span * 0.62);
     float heat = exp(-cooling * 3.4) * birthEnergy;
     float sear = exp(-cooling * mix(9.0, 4.5, vCore)) * birthEnergy;
-    // ONE HEAD, NOT TWO (E5). The recorder's own sear peaks at age zero — right where the live jet
+    // ONE HEAD, NOT TWO (E5). The recorder's own sear peaks at age zero â€” right where the live jet
     // is already burning its head. Two independently bright heads read as a join. Standing the
     // recorder's sear down across the overlap leaves the jet as the single bright mouth, and the
     // history opens out of it instead of starting again.
@@ -502,7 +512,7 @@ const TRAIL_FRAG = /* glsl */`
     float rad = uRadiance * life
       * (0.9 + heat * 0.85 + sear * 1.15 + spec * 1.25 + vStaticTexture * 0.18 + vCore * 1.6);
     // Radiance is NOT commensurable across the two shaders (different alpha, sheet count and
-    // overdraw), so the jet's absolute value is never imported — only how hard it is handing over,
+    // overdraw), so the jet's absolute value is never imported â€” only how hard it is handing over,
     // as a multiple of its own full-drive reference. Boost and dash therefore brighten the join
     // exactly as far as they brighten the jet, and the wake beyond the overlap is untouched.
     rad *= mix(1.0, uSeamEnergy, vSeam);
@@ -564,7 +574,7 @@ function buildTrailGeometry(T, sheets, samples, across) {
 // The ring stays full 32-bit float: rgb are world/render-frame positions and a is a birth time on
 // a clock that only grows, and half float would make the first jitter and the age fade step after
 // a few minutes. It is NEAREST-filtered because 32-bit float textures are only filterable where
-// OES_texture_float_linear exists — iPhone GPUs do not filter RGBA32F, and a LINEAR float texture
+// OES_texture_float_linear exists â€” iPhone GPUs do not filter RGBA32F, and a LINEAR float texture
 // there is incomplete and samples zero, which collapsed the whole wake. samplePath only ever reads
 // exact slot centres ((ring + 0.5) / uSampleCount with integer slots), so NEAREST returns the same
 // slots LINEAR did on every device, and it can never blend the ring's newest slot into its oldest
@@ -584,7 +594,7 @@ export function createContrailMaterial(T, opts = {}) {
       uPatternPhase: { value: new T.Vector2() },
       uHead: { value: 0 },
 
-      // The wake is a tight corded sheath around a searing core, roughly bell-radius — it must
+      // The wake is a tight corded sheath around a searing core, roughly bell-radius â€” it must
       // read as something the nozzle emitted, never as a field the ship is dragging alongside it.
       uRadiusHead: { value: opts.radiusHead != null ? opts.radiusHead : 1.25 },
       uRadiusTail: { value: opts.radiusTail != null ? opts.radiusTail : 1.95 },
@@ -632,7 +642,7 @@ export function createContrailMaterial(T, opts = {}) {
  * One nozzle's immutable emission history. Logical index 0 is the newest fact.
  *
  * Storage is a RING. A fact is written once, into one slot, and stays in that slot until its own
- * age retires it — it is never copied, shifted or compacted. The newest-first ordering the rest of
+ * age retires it â€” it is never copied, shifted or compacted. The newest-first ordering the rest of
  * the class speaks in is produced by a cursor (`_head`), and the shader turns a logical index into
  * a slot with one `mod`. The previous layout shifted the whole retained window down by one slot on
  * every recorded sample, which the 2026-09-16 quality audit named as this family's open cost.
@@ -732,7 +742,7 @@ export class ContrailTrail {
   /**
    * Advances the history clock and retires samples whose own lifetime expired. The oldest live fact
    * is always at logical index `_live - 1`, so expiry is a contiguous tail trim: no surviving fact
-   * is moved, rewritten or aged in place — the GPU derives age from uNow.
+   * is moved, rewritten or aged in place â€” the GPU derives age from uNow.
    */
   _age(dt) {
     this._now += dt;
@@ -867,7 +877,7 @@ export class ContrailTrail {
   _publish(env) {
     const u = this.material.uniforms;
     // Buffer bytes change only when a fact is recorded or reset. Aging and expiry move only the
-    // uNow/uLive uniforms and the draw range — a fading trail uploads nothing.
+    // uNow/uLive uniforms and the draw range â€” a fading trail uploads nothing.
     if (this._dirty) {
       this._history.sfPackedVersion++;
       this._dirty = false;
@@ -887,7 +897,7 @@ export class ContrailTrail {
       // `base * (0.72 + drive * 0.28)`, so dividing that shape back out recovers the drive-free
       // base; the vertex stage then re-applies each SAMPLE's own recorded drive. Writing the live
       // throat straight in, as this did, inflated and deflated the entire retained wake with the
-      // throttle — light already laid down changing thickness, which is the same class of untruth
+      // throttle â€” light already laid down changing thickness, which is the same class of untruth
       // as moving it. The width a sample is born with is now part of the record.
       const driveNorm = Math.max(0, Math.min(1,
         (env && env.drive != null ? env.drive : env && env.spool) || 0));
@@ -903,7 +913,7 @@ export class ContrailTrail {
     this._resolveSeam(env);
 
     // CX-086 trail length cap: anchor the fade envelope to sample 0 (the newest recorded
-    // position — immutable on cutoff, never the moving cold ship).
+    // position â€” immutable on cutoff, never the moving cold ship).
     const maxSpan = env && Number.isFinite(env.maxVisibleSpanWU) && env.maxVisibleSpanWU > 0
       ? env.maxVisibleSpanWU
       : (this._maxSpanWU > 0 ? this._maxSpanWU : 0);
@@ -943,7 +953,7 @@ export class ContrailTrail {
       const y = Number.isFinite(nozzle.y) ? nozzle.y : 0;
       const z = Number.isFinite(nozzle.z) ? nozzle.z : 0;
       // Across the FLOWN LINE in the flight plane (the perpendicular of the bell's own movement since
-      // the last recorded sample — never the exhaust axis, which this history must not know about):
+      // the last recorded sample â€” never the exhaust axis, which this history must not know about):
       // the recorded point rides the helix, the gate below reads the raw nozzle, so a spun ship
       // samples when its bell moves, not when the helix turns. The first sample of a segment has no
       // movement to be across, and records where the bell is.
@@ -1001,14 +1011,14 @@ export class ContrailTrail {
         } else {
           // CURVATURE-AWARE SAMPLING. The step gate exists so a ship holding station cannot grind
           // out a pile of samples in one spot. But a slow, hard turn also moves very little per
-          // frame, and a flat gate spent those frames recording nothing — so the tightest, most
+          // frame, and a flat gate spent those frames recording nothing â€” so the tightest, most
           // interesting part of a pivot came out as the straightest part of the line.
           //
           // The gate now shortens with how far the bell's heading has swung since the last recorded
           // step, so detail lands where the line actually bends. Three properties keep this honest:
           // the turn is read off the RAW bell track (never the helix-offset recorded point, so a
           // spun hull samples exactly where an unspun one does), it can only ever ADD a sample that
-          // the bell genuinely occupied, and the one-sample-per-update ceiling is unchanged — so
+          // the bell genuinely occupied, and the one-sample-per-update ceiling is unchanged â€” so
           // this buys detail on bends without raising the peak cost by a single vertex.
           let gate = MIN_STEP_WU;
           if (this._hasDir && dist > 1e-9) {

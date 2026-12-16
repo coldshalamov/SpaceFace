@@ -556,7 +556,7 @@ export class PlasmaStreamSystem {
     const paceStretch = Number.isFinite(driveInfo && driveInfo.paceStretch)
       ? Math.max(1, Math.min(1.3, driveInfo.paceStretch))
       : 1;
-    // CX-086: cap boost plume & visible boost trail at <= 1.5x hull length so the player ship
+    // CX-086: cap the live boost plume at <= 1.5x hull length so the player ship
     // stays the clearest thing on screen. Only enforce when the owner carries a hull radius
     // (live ships) or is actively boosting.
     const hasHullRadius = !!(owner && Number.isFinite(owner.radius) && owner.radius > 0);
@@ -643,9 +643,9 @@ export class PlasmaStreamSystem {
     // flow phase is a constant and the history has nothing to line its structure up with.
     this._ribbonShape.time = this._time;
     this._ribbonShape.recipe = this.recipe;
-    // The recorded cord reaches beyond the live jet. Give it the same
-    // cruise-to-boost length ratio, with the hull cap at full boost.
-    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU * boostLenMul / boostLength;
+    // The hot jet stays short. Allow the cooler flight record about four hull
+    // lengths at cruise and six in boost, still limited by its one-second life.
+    this._ribbonShape.maxVisibleSpanWU = maxTrailCapWU * (2.6 + 1.4 * boostSm);
 
     // EXHAUST LAG. Every drawn frame rebuilds the spine from the current bell pose plus the
     // recorded heading history, so the root stays exactly on the bell even while the demand

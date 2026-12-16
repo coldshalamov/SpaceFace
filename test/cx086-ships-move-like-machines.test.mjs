@@ -405,7 +405,7 @@ test('CX-086: presentation-only hull banking rolls player & enemy hulls into tur
   assert.ok(Math.abs(cur) < 0.01, `bank should level out cleanly, got ${cur}`);
 });
 
-test('CX-086: boost plume and visible boost trail stay capped at <= 1.5× hull length', () => {
+test('CX-086: boost jet stays compact while the player tracer records several hull lengths', () => {
   const scene = new THREE.Scene();
   const stream = new PlasmaStreamSystem(THREE, PLAYER_PLASMA_STREAM_RECIPE);
   stream.attach(scene);
@@ -428,11 +428,8 @@ test('CX-086: boost plume and visible boost trail stay capped at <= 1.5× hull l
     info.ribbon.jetLength <= maxAllowed + 1e-4,
     `boost live plume ${info.ribbon.jetLength.toFixed(2)} WU exceeded 1.5x hull (${maxAllowed.toFixed(2)} WU)`,
   );
-  assert.ok(
-    info.contrail.visibleSpanWU <= maxAllowed + 1e-4,
-    `boost trail visibleSpan ${info.contrail.visibleSpanWU.toFixed(2)} WU exceeded 1.5x hull (${maxAllowed.toFixed(2)} WU)`,
-  );
-  assert.ok(info.contrail.maxVisibleSpanWU > 0 && info.contrail.maxVisibleSpanWU <= maxAllowed + 1e-4);
+  assert.ok(info.contrail.visibleSpanWU > 4 * hullLen, 'the tracer should outlast the compact jet');
+  assert.ok(info.contrail.maxVisibleSpanWU <= 6 * hullLen + 1e-4);
   stream.dispose();
 });
 
