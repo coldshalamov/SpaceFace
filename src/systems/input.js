@@ -499,7 +499,7 @@ function resetHoldToggleLatches(latches, edges) {
 const KEY_EDGE_CAP = 64;
 // Touch snapshots can include a whole tap between fixed steps. Preserve discrete action presses
 // in the same bounded queue as keyboard edges; their final held levels alone cannot carry a tap.
-const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'fire', 'deployShieldPylon', 'scanPulse', 'telekinesis']);
+const SAMPLED_TOUCH_PRESS_ACTIONS = new Set([...POWER_VERBS, 'fire', 'deployShieldPylon', 'scanPulse', 'telekinesis', 'countermeasure', 'cloak', 'cruise', 'travelBurn', 'deployBeacon', 'cycleBomb', 'jettisonLot']);
 
 function flightEdgeQueue(host) {
   return host._keyEdgeQueue || (host._keyEdgeQueue = []);

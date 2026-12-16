@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { POWER_PAGES, TOUCH_ACTIONS } from '../src/systems/mobile/catalog.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
 import { createMasslineInputGrammar } from '../src/systems/masslineInputGrammar.js';
+import { handsFlight } from './helpers/handsFlight.mjs';
 
 test('the phone pages share the reducer’s immutable action definitions', () => {
   assert.ok(Object.isFrozen(TOUCH_ACTIONS));
@@ -60,4 +61,27 @@ test('disabling the touch surface releases held powers and its Massline grammar'
     'preserve the last committed command snapshot before resetting the grammar-owned object');
   assert.equal(grammar.snapshot().phase,'idle');
   assert.equal(grammar.snapshot().latch,false);
+});
+
+test('worker lane: a phone tap released before the step still fires exactly once', t => {
+  const { host, state, step } = handsFlight(t, {});
+  // countermeasure's read surface is state.input.deployCountermeasure (consumed and
+  // cleared by systems/countermeasures.js); the rest read state.input.actions.
+  const cases = [
+    ['countermeasure', run => run.input.deployCountermeasure],
+    ['cloak', run => run.actions.cloakToggle],
+    ['cruise', run => run.actions.cruise],
+    ['travelBurn', run => run.actions.travelBurn],
+    ['deployBeacon', run => run.actions.deployBeacon],
+    ['cycleBomb', run => run.actions.cycleBomb],
+    ['jettisonLot', run => run.actions.jettisonLot],
+  ];
+  const run = () => { const actions = step(); return { actions, input: state.input }; };
+  for (const [action, read] of cases) {
+    host.ingestLaneDomEvent({ type: 'touchFrame', frame: { active: true, actions: { [action]: true } } });
+    host.ingestLaneDomEvent({ type: 'touchFrame', frame: { active: true, actions: {} } });
+    assert.equal(read(run()), true, `${action} tap released before the step must fire exactly once`);
+    state.input.deployCountermeasure = false; // the consumer's consume, as in the live game
+    assert.notEqual(read(run()), true, `${action} must not replay on the next step`);
+  }
 });
