@@ -43191,17 +43191,23 @@
 },
 {
   "id": "STRUCT-33",
-  "title": "Delete the orphan modules GATE-4 lists: UI, render and audio half",
+  "title": "Delete the dead dial, speed-line and stable-load code left in three UI and render files",
   "wave": 4,
   "phase": "dead-code",
-  "design": "After GATE-4 lands the source graph, every module its baseline lists as in no closure under src/ui, src/render and src/audio is deleted, together with any test or script that exercises only that module. A module that an open fh2 row will wire keeps its baseline entry with that row id as its reason, and a module reached by a string the graph cannot see (a URL worker, a worklet, a CSS or build input) is declared as a root instead of deleted. Each deleted module leaves test/src-reachability.baseline.json in the same commit, and check-src-reachability fails on a stale or new entry, so the baseline is the receipt. The dead HUD views are already gone in STRUCT-13, and build-time CSS inputs such as the deckplate fragments and hudStyles.js belong to the style closure, not to this list.",
-  "deletes": [],
-  "check": "node scripts/check-src-reachability.mjs passes with no orphan entry left in this half except row-wired ones; node scripts/test-kit/own-tree.mjs --own=<edited files> -- node --test test/source-entry-roots.test.mjs; git grep finds no import of a deleted path; one ui-bench still of the title and flight HUD, unchanged.",
+  "design": "GATE-4 found no orphan module left in this half (knownOrphans is empty), so only dead code inside live files remains. In src/ui/orrery/stopDial.js delete createTurntable with slotAngles and any helper, constant or CSS only they use, and the createStopDial alias; keep createStopScale, createStationRow and injectOrreryTurntableStyles with the style text it injects. In src/render/feel.js delete the never-called _newStreak (update the script comment that names it). In src/ui/hudMeta.js delete the never-armed stable-load toggle (showStableLoad, its two flags, its click listener and the unread phaseValue query) while keeping any hidden element a live query still needs. git grep each name before deleting it.",
+  "deletes": [
+  "src/ui/orrery/stopDial.js:createTurntable",
+  "src/ui/orrery/stopDial.js:createStopDial",
+  "src/ui/orrery/stopDial.js:slotAngles",
+  "src/render/feel.js:_newStreak",
+  "src/ui/hudMeta.js:showStableLoad"
+ ],
+  "check": "git grep counts no createTurntable, createStopDial, slotAngles, _newStreak or showStableLoad left in src or test; node --check the three files; run the tests that import them (git grep them) through own-tree.",
   "dependsOn": [
     "FX-2",
     "STRUCT-32"
   ],
-  "parallelSafe": false,
+  "parallelSafe": true,
   "firmness": "direct",
   "sources": [
     "GATE-4:orphan-handoff",
@@ -43211,24 +43217,18 @@
   "movesReplays": false,
   "leadNotes": [],
   "verify": {
-    "ok": false,
-    "problems": "The eventual files depend on the surviving callers or failures when prerequisites land. A whole directory is not an assignment.",
-    "fix": "Director selects one actual failure or one replaced family. Put its exact producer, consumers and tests in files, remove obsolete deletes, then clear this scope warning. Fold an empty group into its surviving owner. Never give a worker blanket permission."
+    "ok": true
   },
   "plannedWave": 18,
   "domain": "STRUCT",
   "lane": "struct",
   "seat": "astra-high",
-  "budgetMin": 75,
+  "budgetMin": 40,
   "files": [
-    "src (each module in the GATE-4 orphan baseline under src/ui, src/render and src/audio)",
-    "test (tests that exercise only a deleted module)",
-    "scripts (scripts that exercise only a deleted module)",
-    "test/src-reachability.baseline.json",
-    "src/ui/hudMeta.js",
     "src/ui/orrery/stopDial.js",
+    "src/ui/hudMeta.js",
     "src/render/feel.js",
-    "src/ui/asteroid/asteroidRenderer2d.js"
+    "scripts/check-speed-lines.mjs"
   ],
   "serialOn": [],
   "tagAliases": [
