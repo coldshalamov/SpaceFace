@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2250 events · 8073 routing sites.
+> 2251 events · 8076 routing sites.
 
 ## By event (alphabetical)
 
@@ -571,7 +571,7 @@
 | `economy:shortageRelieved` | `systems/economy.js` | `systems/missions.js` |
 | `economy:shortageRepairRestored` | `systems/economyContracts.js` | — |
 | `economy:sinkCharged` | `systems/economy.js` | `ui/alerts.js` |
-| `economy:tick` | `systems/economy.js` | `systems/achievements.js`, `systems/economyContracts.js`, `systems/stationBroadcast.js` |
+| `economy:tick` | `systems/economy.js` | `systems/achievements.js`, `systems/economyContracts.js` |
 | `economy:towCharge` | `systems/world.js` | `systems/economy.js` |
 | `economy:tradeCompleted` | `systems/economy.js` | `audio/audioSystem.js` ×2, `save/saveSystem.js`, `systems/claims.js`, `systems/factions.js`, `systems/missions.js` ×2, `systems/onboarding.js`, `systems/sectorSim.js`, `systems/story.js`, `ui/adventureDecisions.js`, `ui/station/screens/market.js`, `world/adventureXp.js` |
 | `economy:tradeFailed` | `systems/economy.js` ×2 | `audio/audioSystem.js`, `ui/adventureDecisions.js`, `ui/station/screens/market.js` |
@@ -669,6 +669,7 @@
 | `fields:cleared` | `systems/fields.js` | `audio/fieldAudio.js`, `render/forceLanguage/fieldForcePresentation.js` |
 | `fields:clusterDetonate` | `systems/fields.js` | `systems/presentationOrchestrator.js` |
 | `fields:coneToggled` | `systems/fields.js` ×4 | `systems/onboarding.js` |
+| `fields:contacts` | `core/fields/fieldStepAccelerator.js`, `systems/swarmBrood.js` | `render/vfx.js` |
 | `fields:deployDenied` | `systems/fields.js` | — |
 | `fields:deployed` | `systems/fields.js` ×6 | `audio/audioSystem.js`, `render/vfx.js`, `systems/fields.js`, `systems/onboarding.js`, `ui/swarmTeaching.js` |
 | `fields:ended` | `systems/fields.js` ×6 | `audio/fieldAudio.js` |
@@ -1944,7 +1945,7 @@
 | `title:arrivalGreeted` | `ui/station/stationArrival.js` | `systems/titles.js` |
 | `title:holdResolved` | — | `systems/titles.js` |
 | `touch:guide` | `ui/screens/pause.js` | — |
-| `touch:uiAction` | — | `ui/input.js` |
+| `touch:uiAction` | `ui/hud.js` | `ui/input.js` |
 | `towlineTable:assistAccepted` | `systems/towlineTable.js` | — |
 | `towlineTable:assistFulfilled` | `systems/towlineTable.js` | — |
 | `towlineTable:cleanupAccepted` | `systems/towlineTable.js` | — |
@@ -2512,7 +2513,6 @@
 - `swarmrepair:weldseam` — 1 subscriber(s)
 - `tether:detached` — 1 subscriber(s)
 - `title:holdResolved` — 1 subscriber(s)
-- `touch:uiAction` — 1 subscriber(s)
 - `traffic:ceresCausalChain` — 1 subscriber(s)
 - `travelLanes:slingRingPass` — 1 subscriber(s)
 - `ui:buy` — 1 subscriber(s)
