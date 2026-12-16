@@ -7,7 +7,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { save } from '../src/save/saveSystem.js';
-import { writePhysicsBodyResponse } from '../src/core/physicsAuthority.js';
+import { queuePhysicsImpulse, writePhysicsBodyResponse } from '../src/core/physicsAuthority.js';
+import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { TransformTable } from '../src/core/transformTable.js';
 import { makeEntity } from '../src/core/entity.js';
 
@@ -184,3 +185,57 @@ test('scalar rebuild publication failure rolls back staged coincident positions 
   } finally { target.dispose(); }
 });
 
+
+test('a resting body that physics starts moving is published in that same step', async () => {
+  // Physics writes the pose columns directly, so this is the path no vector setter sees.
+  const published = [], journal = createPresentationJournal(256), record = journal.recordTransformIfChanged;
+  const spy = { ...journal, recordTransformIfChanged(tick, entity) {
+    const sequence = record(tick, entity);
+    if (sequence) published.push(entity.id);
+    return sequence;
+  } };
+  let shove = null;
+  const pusher = { name: 'pusher', update() { if (shove) queuePhysicsImpulse(shove, { x: 300, z: 0 }); shove = null; } };
+  const sim = createSimulation({ seed: 9, systems: [pusher, physics], presentationJournal: spy });
+  sim.state.mode = 'flight';
+  const ship = sim.spawn({ ...actor(1, 100), id: undefined, isPlayer: undefined, hull: 100 });
+  sim.spawn({ type: 'pickup', pos: { x: -500, z: -500 }, ttl: 100 });
+  const system = sim.registry.get('physics');
+  try {
+    assert.equal(await system.prepareBackend(sim.state), true);
+    for (let i = 0; i < 4; i++) sim.step(DT);
+    published.length = 0;
+    const from = ship.pos.x;
+    shove = ship;
+    sim.step(DT);
+    assert.ok(ship.pos.x > from, 'physics moved it');
+    assert.ok(published.includes(ship.id));
+  } finally { system._sg02?.dispose(); sim.dispose(); }
+});
+
+test('a dead pilot and a moving wreck keep their place through save and reload', () => {
+  let wreck = null;
+  const drift = { name: 'drift', update(dt) { if (wreck?.alive) wreck.pos.addScaledVector(wreck.vel, dt); } };
+  const sim = createSimulation({ seed: 5, systems: [drift, save] });
+  sim.state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 8, z: -4 }, hull: 100, data: { defId: 'ship_kestrel', fittings: [] } });
+  sim.state.playerId = pilot.id;
+  wreck = sim.spawn({ type: 'wreck', pos: { x: 40, z: 6 }, vel: { x: 3, z: -1 }, flags: { persistent: true }, data: {} });
+  pilot.alive = false; pilot.hull = 0;
+  sim.step(DT);
+  assert.equal(sim.state.entities.get(pilot.id), pilot, 'the dead pilot is not swept');
+  assert.equal(pilot.alive, false);
+  assert.ok(wreck.pos.x > wreck.prevPos.x, 'the wreck is mid-motion when saved');
+  const saver = sim.registry.get('save');
+  const envelope = clone(saver.serialize('dead-pilot'));
+  delete envelope.checksum;
+  const pose = (e) => [e.pos.x, e.pos.z, e.vel.x, e.vel.z];
+  const saved = [pose(pilot), pose(wreck)];
+  assert.equal(saver.loadEnvelope(envelope), true);
+  const nextPilot = sim.state.entities.get(sim.state.playerId);
+  const nextWreck = sim.state.entityList.find((e) => e.type === 'wreck');
+  assert.deepEqual([pose(nextPilot), pose(nextWreck)], saved);
+  for (const e of [nextPilot, nextWreck]) assert.deepEqual([e.prevPos.x, e.prevPos.z], [e.pos.x, e.pos.z]);
+  assert.equal(nextWreck.alive, true);
+  sim.dispose();
+});

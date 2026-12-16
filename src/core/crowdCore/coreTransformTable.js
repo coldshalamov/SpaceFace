@@ -4,17 +4,15 @@
 //
 // One table for the lifetime of this instance. A save or boot may clear its rows,
 // but no other state can take the columns from under live vectors.
-import { ColumnVec3, FIELD_NAMES, TransformTable } from '../transformTable.js';
+import { TransformTable } from '../transformTable.js';
 
 const XF_TABLE = 6;
-const FIELD_INDEX = { pos: 0, prevPos: 1, vel: 2 };
 
 export class CoreTransformTable extends TransformTable {
   constructor(core) {
     const { capacity, byteOffset, buffer } = core.claimTransformColumns();
     super({ capacity, buffer, byteOffset, slots: core.xf });
     this.core = core;
-    this._views = new Array(capacity * FIELD_NAMES.length);
   }
 
   get head() { return this.core.head(XF_TABLE); }
@@ -28,27 +26,14 @@ export class CoreTransformTable extends TransformTable {
   }
   freeSlot(s) {
     if (!(s >= 0 && s < this.capacity) || this._live[s] !== 1) return false;
-    if (this.core.xfFree(s) !== 1) return false;
-    const cap = this.capacity, views = this._views;
-    for (let f = 0; f < FIELD_NAMES.length; f++) views[f * cap + s] = undefined;
-    return true;
-  }
-  vec(field, slot) {
-    const i = FIELD_INDEX[field] * this.capacity + slot;
-    return this._views[i] ??= super.vec(field, slot);
+    this._retireSlot(s);
+    return this.core.xfFree(s) === 1;
   }
 
   clear() {
     // A queued event may still reference a dead entity's vector. Retire it
     // before the same slot can be used again, just as on individual removal.
-    for (const slot of this) {
-      for (let f = 0; f < FIELD_NAMES.length; f++) {
-        const i = f * this.capacity + slot;
-        const view = this._views[i];
-        if (ColumnVec3.tableOf(view) === this) ColumnVec3.retire(view);
-        this._views[i] = undefined;
-      }
-    }
+    for (const slot of this) this._retireSlot(slot);
     this.core.reset();
   }
 }

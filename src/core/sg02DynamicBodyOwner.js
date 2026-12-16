@@ -3082,6 +3082,7 @@ export class Sg02DynamicBodyOwner {
       const slot = pos === table.rosterPos[row] ? table.slot[row] : ColumnVec3.slotOf(pos);
       posColumns.pos.x[slot] = gx;
       posColumns.pos.z[slot] = gz;
+      posColumns.notePose(slot);
     } else {
       pos.x = gx;
       pos.z = gz;

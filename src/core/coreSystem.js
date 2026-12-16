@@ -1,6 +1,6 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
-import { bindEntityTransform, releaseEntityTransform } from './transformTable.js';
+import { bindEntityTransform, releaseEntityTransform, ColumnVec3 } from './transformTable.js';
 import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
@@ -450,14 +450,16 @@ export const core = {
         ? reserved
         : allocateEntityId(state);
       e.id = id;
-      bindEntityTransform(state.transforms, e, id);
       // A reserved id and a freeIds recycle are both a new occupant of that number.
       stampOccupantGeneration(state, e);
       stampAttackSource(state, e);
       // Reseat onto a fresh literal after the id and occupant stamp. makeEntity's map is shared
       // with every other spec shape; once that transition tree deprecates, the next read of a
       // station migrates it to dictionary mode. The sealed literal is not part of that tree.
-      return sealFastEntity(e);
+      const sealed = sealFastEntity(e);
+      // Bind the body the world keeps, so it frees its own row whatever vectors it holds by then.
+      bindEntityTransform(state.transforms, sealed, id);
+      return sealed;
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
     const publishIndexed = (index, e) => {
@@ -823,6 +825,8 @@ export const core = {
     beginDirtyTick(state, state.tick);
     if (state.mode === 'flight') buildStepSpatialQuery(state, snapshotMovers);
     else snapshotMovers(state);
+    // Every mover's prevPos now agrees with pos; table writes from here on are this step's motion.
+    state.transforms?.beginPoseBoundary();
     stampNearWorkBudget(state);
     index.ready = true;
     if (entityQueryVerifyEnabled()) auditEntityQueries(state);
@@ -1002,6 +1006,7 @@ export const core = {
       }
     }
     const list = state.entityList;
+    const transforms = state.transforms;
     // Deferred kill-decoration spawns mint here — before the clocks/dirty/corpse walks so a
     // drained body's own markDirty and corpse scan run inside this same step, exactly like a
     // same-step spawn used to. Bounded through the spawnBudget mint lane (owe, never drop).
@@ -1041,11 +1046,13 @@ export const core = {
           markDirty(state, e.id, DIRTY.MEMBERSHIP);
         }
         // Moving bodies are already marked in preStep. This catches a body
-        // starting from rest or a pose written directly during the step.
+        // starting from rest. Table rows list their own writes; plain and
+        // replaced vectors are compared.
         if (e.alive && !isDirty(state, e.id, DIRTY.POSE)) {
           const pos = e.pos;
           const prev = e.prevPos;
-          if (pos && prev && (pos.x !== prev.x || pos.z !== prev.z)) markDirty(state, e.id, DIRTY.POSE);
+          if (pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
+              && (pos.x !== prev.x || pos.z !== prev.z)) markDirty(state, e.id, DIRTY.POSE);
           else if (e.prevRot != null && e.rot !== e.prevRot) markDirty(state, e.id, DIRTY.POSE);
         }
       }

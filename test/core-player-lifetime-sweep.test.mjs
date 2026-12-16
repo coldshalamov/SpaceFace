@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { createPresentationJournal } from '../src/core/presentationJournal.js';
+import { ColumnVec3 } from '../src/core/transformTable.js';
 
 test('lifetimeSweep does not recycle or drop the current player wreck', () => {
   const sim = createSimulation({ seed: 3, systems: [] });
@@ -38,4 +40,53 @@ test('lifetimeSweep does not expire the current player via TTL', () => {
 
   assert.equal(player.alive, true, 'player hull is not a timed entity');
   assert.equal(sim.state.entities.get(player.id), player);
+});
+
+// The sweep is the publisher: which lives does it hand the presentation journal as moved?
+function publishingSim(update) {
+  const published = [];
+  const journal = createPresentationJournal(256);
+  const record = journal.recordTransformIfChanged;
+  const spy = { ...journal, recordTransformIfChanged(tick, entity) {
+    const sequence = record(tick, entity);
+    if (sequence) published.push(entity.id);
+    return sequence;
+  } };
+  const sim = createSimulation({ seed: 7, systems: [{ name: 'writer', update }], presentationJournal: spy });
+  return { sim, published };
+}
+
+test('a write to a resting body is published in the step that made it, however it is written', () => {
+  let write = null;
+  const { sim, published } = publishingSim(() => { write?.(); write = null; });
+  const bodies = [0, 1, 2, 3].map((i) => sim.spawn({ type: 'ship', pos: { x: 100 * i, z: 0 } }));
+  sim.spawn({ type: 'pickup', pos: { x: -400, z: -400 }, ttl: 100 }); // a live clock keeps the sweep walking
+  const [component, method, replaced, still] = bodies;
+  for (let i = 0; i < 3; i++) sim.step(SIM_DT);
+  published.length = 0;
+  write = () => {
+    component.pos.x += 2;
+    method.pos.addScaledVector({ x: 0, y: 0, z: 1 }, 3);
+    replaced.pos = { x: 205, y: 0, z: 0 };
+  };
+  sim.step(SIM_DT);
+  for (const body of [component, method, replaced]) assert.ok(published.includes(body.id), `body ${body.id}`);
+  assert.equal(published.includes(still.id), false);
+  sim.dispose();
+});
+
+test('Core retires the whole row of a body that replaced its vectors', () => {
+  const { sim } = publishingSim(() => {});
+  const wreck = sim.spawn({ type: 'wreck', pos: { x: 3, z: 4 }, vel: { x: 1, z: 0 } });
+  const transforms = sim.state.transforms;
+  const slot = ColumnVec3.slotOf(wreck.pos), held = [wreck.pos, wreck.prevPos, wreck.vel];
+  wreck.pos = { x: 30, y: 0, z: 40 }; wreck.prevPos = { x: 30, y: 0, z: 40 }; wreck.vel = { x: 0, y: 0, z: 0 };
+  const before = transforms.count;
+  sim.helpers.removeEntity(wreck.id, { immediate: true });
+  assert.equal(transforms.count, before - 1);
+  const next = sim.spawn({ type: 'ship', pos: { x: -10, z: -20 } });
+  assert.equal(ColumnVec3.slotOf(next.pos), slot, 'the row is reused');
+  for (const vector of held) vector.set(500, 0, 500);
+  assert.deepEqual([next.pos.x, next.pos.z, next.prevPos.x, next.vel.x], [-10, -20, -10, 0]);
+  sim.dispose();
 });

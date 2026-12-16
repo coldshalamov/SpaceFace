@@ -171,3 +171,43 @@ test('the core table throws a catchable RangeError when full, and memory never g
   assert.equal(core.memory.buffer, buffer0, 'the lane core never grew its memory');
   assert.equal(core.memoryBytes(), bytes0);
 });
+
+test('a freed row retires every vector, including the ones its entity replaced', () => {
+  for (const t of [new TransformTable({ capacity: 4 }), table]) {
+    const e = makeEntity({ type: 'wreck', pos: { x: 1, z: 2 }, vel: { x: 3, z: 4 } }, t);
+    bindEntityTransform(t, e, 7);
+    const held = [e.pos, e.prevPos, e.vel];
+    e.pos = { x: 10, y: 0, z: 0 }; e.prevPos = { x: 10, y: 0, z: 0 }; e.vel = { x: 0, y: 0, z: 0 };
+    assert.equal(releaseEntityTransform(t, e), true, 'the bound row is freed with no view left on the body');
+    assert.equal(releaseEntityTransform(t, e), false);
+    assert.equal(t.count, 0);
+    const next = makeEntity({ type: 'ship', pos: { x: -5, z: -6 }, vel: { x: 1, z: 1 } }, t);
+    for (const v of held) { assert.equal(ColumnVec3.tableOf(v), null); v.set(99, 99, 99); v.x = 98; }
+    assert.deepEqual([next.pos.x, next.pos.z, next.prevPos.x, next.vel.x], [-5, -6, -5, 1]);
+    assert.equal(releaseEntityTransform(t, e), false, 'a late second release cannot free the new tenant');
+    assert.equal(releaseEntityTransform(t, next), true);
+  }
+});
+
+test('pose writes list their row until the next boundary; velocity and retired writes do not', () => {
+  for (const t of [new TransformTable({ capacity: 4 }), table]) {
+    const e = makeEntity({ type: 'ship', pos: { x: 1, z: 2 } }, t);
+    const still = () => ColumnVec3.poseUnwritten(t, e.pos, e.prevPos);
+    const writes = [
+      () => { e.pos.x = 2; }, () => { e.pos.z += 1; }, () => e.pos.set(1, 0, 1), () => e.pos.copy({ x: 4, z: 4 }),
+      () => e.pos.addScaledVector({ x: 1, y: 0, z: 1 }, 2), () => e.pos.lerp({ x: 0, y: 0, z: 0 }, 0.5),
+      () => e.pos.normalize(), () => e.prevPos.copy(e.pos), () => Object.assign(e.pos, { x: 8 }),
+    ];
+    for (const write of writes) {
+      t.beginPoseBoundary(); assert.equal(still(), true);
+      write(); write(); assert.equal(still(), false, String(write));
+    }
+    t.beginPoseBoundary(); e.vel.set(5, 0, 5); e.vel.x += 1; assert.equal(still(), true);
+    e.pos.x += 1; assert.equal(still(), false, 'a write after the drain is kept');
+    const slot = ColumnVec3.slotOf(e.pos), old = e.pos;
+    releaseEntityTransform(t, e);
+    assert.notEqual(t.poseStamp[slot], t.poseEpoch, 'the freed row is no longer listed');
+    old.x = 3;
+    assert.notEqual(t.poseStamp[slot], t.poseEpoch, 'a retired vector lists nothing');
+  }
+});

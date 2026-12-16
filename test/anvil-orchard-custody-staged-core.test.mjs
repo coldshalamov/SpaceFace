@@ -112,3 +112,13 @@ for(const seam of ['preflight','commit'])test(`reentrant ${seam} abort is termin
   assert.equal(commits,seam==='commit'?1:0);assert.equal(aborts,1);assert.equal(stage.committed,false);assert.equal(stage.current(),false);assert.equal(sim.state.entities.has(stage.entity.id),false);assert.equal(sim.state.entityList.includes(stage.entity),false);
  }finally{sim.dispose();}
 });
+
+test('a staged body owns its transform row through abort and through retire after replacing its vectors',()=>{
+ const sim=createSimulation();try{const transforms=sim.state.transforms,before=transforms.count;
+  const dropped=sim.helpers.stageEntitySpawn(spec());assert.equal(transforms.count,before+1);assert.equal(dropped.abort(),true);assert.equal(transforms.count,before);
+  const stage=sim.helpers.stageEntitySpawn(spec()),e=stage.entity;assert.equal(stage.commit(accepted()),true);
+  const held=e.pos;e.pos={x:1,y:0,z:1};e.prevPos={x:1,y:0,z:1};e.vel={x:0,y:0,z:0};
+  assert.equal(sim.helpers.removeEntity(e.id,{immediate:true}),true);assert.equal(transforms.count,before);
+  const next=sim.spawn(spec());held.x=900;assert.deepEqual([next.pos.x,next.pos.z],[7,9]);
+ }finally{sim.dispose();}
+});
