@@ -123,22 +123,23 @@ test('target panel identifies a mineable asteroid by geological name and interac
   assert.equal(targetPanel.targetDisplayName(rock), 'Metallic Asteroid');
   assert.equal(typeof targetPanel.targetInteractionClass, 'function');
   // The class line reports what is INSIDE the body, not the verb restated next to a name that
-  // already said "Metallic Asteroid". Derived from the type's own ore table, heaviest first.
+  // already said "Metallic Asteroid". Derived from the type's own ore table, heaviest first,
+  // then the type's rock trait: how the cut will behave.
   assert.equal(targetPanel.targetInteractionClass(rock),
-    'Mineable · Iron Ore / Copper Ore / Titanium Ore');
+    'Mineable · Iron Ore / Copper Ore / Titanium Ore · Dense Veins');
 });
 
 test('the class line is the yield mix for every rock type, and falls back when the type is unknown', () => {
   const yields = (typeId) => targetPanel.targetInteractionClass(
     entity('rock', 'asteroid', { typeId }),
   );
-  assert.equal(yields('ast_common_rock'), 'Mineable · Silicate Rock / Iron Ore');
-  assert.equal(yields('ast_icy'), 'Mineable · Water Ice / Ice Volatiles');
-  assert.equal(yields('ast_gas_cloud'), 'Mineable · Hydrogen Gas / Helium-3');
+  assert.equal(yields('ast_common_rock'), 'Mineable · Silicate Rock / Iron Ore · Fractured Shell');
+  assert.equal(yields('ast_icy'), 'Mineable · Water Ice / Ice Volatiles · Cryo Crust');
+  assert.equal(yields('ast_gas_cloud'), 'Mineable · Hydrogen Gas / Helium-3 · Pressurized Plume');
   assert.equal(yields('ast_rare_exotic'),
-    'Mineable · Platinoid Ore / Phosphor Crystal / Xenium');
+    'Mineable · Platinoid Ore / Phosphor Crystal / Xenium · Exotic Core');
   // An untyped body keeps the honest generic rather than printing "Yields undefined".
-  assert.equal(yields('ast_not_a_real_type'), 'Mineable Asteroid');
+  assert.equal(yields('ast_not_a_real_type'), 'Mineable');
 
   // The mix is ordered by what mining will actually release, not alphabetically: the heaviest
   // commodity leads on every type that has one.

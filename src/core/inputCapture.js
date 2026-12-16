@@ -211,10 +211,13 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
       // F before the next draw carries the press point for the sim's next pick instead.
       const mark = state?.render?.getSubmittedLineMark?.();
       if (mark && sameLineAim(mark.aim, aim)) {
-        // A submitted mesh pick may carry only pixels. Keep the press world
-        // point too, so a miss can rank reachable bodies even after the mouse moves.
-        d.tetherPreview = activeWorldPoint(aim) && !activeWorldPoint(mark.aim)
-          ? { ...mark, aim: { ...mark.aim, x: aim.x, z: aim.z } } : mark;
+        // Send the drawn object itself: the HUD flashes the press for that one only.
+        d.tetherPreview = mark;
+        // A submitted mesh pick may carry only pixels. Send the press world point
+        // beside it, so a miss can rank reachable bodies even after the mouse moves.
+        if (activeWorldPoint(aim) && !activeWorldPoint(mark.aim)) {
+          d.tetherPressPoint = { x: aim.x, z: aim.z };
+        }
         return d;
       }
       d.tetherPreview = {
@@ -234,9 +237,11 @@ function activeWorldPoint(point) {
 function sameLineAim(previous, current) {
   const active = current?.active === true;
   if (active && 'pickId' in current) {
+    // The drawn mark has pointermove's subpixels, the press mousemove's whole pixels.
     return previous?.active === true && previous.pickId === current.pickId
       && previous.pickGeneration === current.pickGeneration
-      && previous.screenX === current.screenX && previous.screenY === current.screenY;
+      && Math.floor(previous.screenX) === Math.floor(current.screenX)
+      && Math.floor(previous.screenY) === Math.floor(current.screenY);
   }
   return (previous?.active === true) === active
     && (!active || (previous.x === current.x && previous.z === current.z));

@@ -9,23 +9,23 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-// The displayed Line mark is published on the frame owner, not by an input helper: the presentation
-// frame installs `state.render.getSubmittedLineMark`, and flightKeyDownDescriptor reads exactly that
-// when a tether key is pressed. masslineHud._displayedAcquisition() stamps the receipt it actually
-// painted with `submittedPicture`/`displayed` (plus the source life), and
-// tetherGameplay._consumeAcquisitionReceipt trusts a displayed mark past its worker preview deadline
-// only while that source life still matches. Mirror that exact shape so the latch is tested against
-// the same seam production uses.
+import { masslineHud } from '../src/ui/masslineHud.js';
+import { createCombatLineAcquisitionWriter } from '../src/runtime/combatLineFrames.js';
+import { COMBAT_DRAW_ACQUISITION_CAPACITY } from '../src/runtime/combatDrawPacket.js';
+// The browser receives the worker's receipt whole, in the draw packet. This harness has no packet
+// writer and its domain mirror drops the receipt's aim, so take the receipt through the packet's own
+// encoder. A mark without the aim never matches a press, and the worker quietly picks again.
+function sentLineReceipt(workerState) {
+  const columns = { acquisition: new Uint8Array(COMBAT_DRAW_ACQUISITION_CAPACITY) };
+  const { acquisitionLength } = createCombatLineAcquisitionWriter()(workerState, columns);
+  assert.ok(acquisitionLength > 0, 'the worker receipt fits the draw packet');
+  return JSON.parse(new TextDecoder().decode(columns.acquisition.subarray(0, acquisitionLength)));
+}
+// flightKeyDownDescriptor reads `state.render.getSubmittedLineMark` on a tether key. The HUD's own
+// stamp makes the mark, so it has the shape the player's screen holds.
 function publishDisplayedMasslineMark(mainState, receipt) {
   const source = mainState.entities?.get?.(mainState.playerId);
-  const shown = {
-    ...receipt,
-    submittedPicture: true,
-    displayed: true,
-    sourceId: source?.id ?? mainState.playerId,
-    sourceGeneration: source?.occupantGeneration ?? null,
-    selected: receipt?.selected ? { ...receipt.selected } : null,
-  };
+  const shown = masslineHud._displayedAcquisition(mainState, source, receipt);
   mainState.render.getSubmittedLineMark = () => shown;
   return shown;
 }
@@ -156,9 +156,15 @@ async function makeFixture(t) {
   const aim = { x: 0, z: 0 };
   let receive = null;
   const finish = { current: null };
+  // The body under the cursor, as the page's picker reports it to both the drawn mark and the press.
+  // It is cached per submitted picture, so it holds until the next draw even if the camera moves.
+  // Undefined leaves the lane without a picker.
+  const pointed = { body: undefined };
+  const picker = { worldObject: { pointerPick: () => ({
+    pickId: pointed.body?.id ?? null, pickGeneration: pointed.body?.occupantGeneration ?? null }) } };
   const lane = createSimLaneRuntime({
     state: mainState,
-    registry: {},
+    registry: { get: (name) => name === 'ui' && pointed.body !== undefined ? picker : null },
     bus: createBus(),
     flags: { lane: 'worker', warnings: [], sab: false },
     helpers: {
@@ -195,7 +201,7 @@ async function makeFixture(t) {
     finish.current = { resolve, reject };
     lane.runner.stepOnce();
   });
-  return { dom, lane, posts, state, mainState, aim, tick, worker };
+  return { dom, lane, posts, state, mainState, aim, pointed, tick, worker };
 }
 
 function assertNeutral(state, label) {
@@ -260,20 +266,21 @@ test('worker DOM adapter removes interruption listeners on teardown', async (t) 
   assert.equal(f.dom.documentTarget.listenerCount('pointerlockchange'), 0);
 });
 
-async function makeLatchFixture(t) {
+async function makeLatchFixture(t, { alternativeRock = true } = {}) {
   const f = await makeFixture(t);
   const spawnRock = (z) => f.worker.host.runtime.spawn({
     type: 'asteroid', mass: 5000, radius: 24, hull: 120, pos: { x: 150, z },
   });
   const marked = spawnRock(-120);
-  const alternative = spawnRock(120);
+  const alternative = alternativeRock ? spawnRock(120) : null;
+  f.pointed.body = marked;
   assert.equal(await f.worker.host.registry.get('physics').prepareBackend(f.state), true);
   Object.assign(f.aim, { x: marked.pos.x, z: marked.pos.z });
   f.dom.windowTarget.dispatch('mousemove', { clientX: 700, clientY: 340, movementX: 20, movementY: -10 });
   for (let i = 0; i < 18 && !f.mainState.masslineAcquisition?.selected; i++) await f.tick();
-  const preview = f.mainState.masslineAcquisition;
-  assert.equal(preview?.selected?.targetId, marked.id);
-  assert.equal(preview?.selected?.status, 'ready');
+  const preview = sentLineReceipt(f.state);
+  assert.equal(preview.selected?.targetId, marked.id);
+  assert.equal(preview.selected?.status, 'ready');
   publishDisplayedMasslineMark(f.mainState, preview);
   const latched = [];
   f.worker.host.bus.on('tether:latched', event => latched.push(event));
@@ -304,17 +311,24 @@ test('an aimed body still shown on the HUD survives the worker preview deadline'
   f.dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
   await f.tick();
   assert.equal(f.latched[0]?.targetId, f.marked.id);
+  assert.equal(f.latched[0].selectionReceiptId, f.preview.id, 'the shown mark made the latch, not a fresh pick');
   assert.deepEqual(f.denied, []);
 });
 
-test('a queued keyboard latch reports a lost target if the marked id is reused', async (t) => {
-  const f = await makeLatchFixture(t);
+// Press F on the marked rock, then give its id to a new rock before the worker sees the press.
+async function pressThenReuseMarkedId(f) {
   f.dom.windowTarget.dispatch('keydown', { code: 'KeyF', target: null });
   assert.equal(f.worker.host.sim.helpers.removeEntity(f.marked.id, { immediate: true }), true);
   const replacement = f.spawnRock(f.marked.pos.z);
   assert.equal(replacement.id, f.marked.id);
   assert.notEqual(replacement.occupantGeneration, f.preview.selected.occupantGeneration);
   await f.tick();
+  return replacement;
+}
+
+test('a queued keyboard latch reports a lost target if the marked id is reused', async (t) => {
+  const f = await makeLatchFixture(t, { alternativeRock: false });
+  await pressThenReuseMarkedId(f);
   assert.deepEqual(f.latched, []);
   assert.equal(f.denied.length, 1, 'the reused id produces exactly one denial');
   assert.equal(f.denied[0].targetId, f.marked.id, 'the denial names the marked id');
@@ -323,6 +337,18 @@ test('a queued keyboard latch reports a lost target if the marked id is reused',
   // The denial also carries the latch attempt receipt the Line action published; the rule above is
   // the behaviour, the receipt is bookkeeping that may grow.
   assert.equal(f.denied[0].lineActionReceipt?.phase, 'latch');
+});
+
+// A refused F press catches the nearest other reachable body. The recycled id is still off limits.
+test('a queued keyboard latch on a reused id catches another rock, never the heir', async (t) => {
+  const f = await makeLatchFixture(t);
+  const replacement = await pressThenReuseMarkedId(f);
+  assert.deepEqual(f.latched.map((event) => event.targetId), [f.alternative.id]);
+  assert.equal(f.latched[0].selectionReceiptId, null, 'the lost mark takes no credit for the other rock');
+  assert.equal(f.latched[0].previewMatched, false);
+  const lines = Object.values(f.state.combat.attachments.byId);
+  assert.equal(lines.some((line) => line.targetId === replacement.id), false, 'no line on the heir');
+  assert.deepEqual(f.denied, []);
 });
 
 test('a sampled CR-FEED pick does not latch a different worker life', async (t) => {

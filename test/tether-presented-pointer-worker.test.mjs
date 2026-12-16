@@ -66,7 +66,11 @@ async function pointerScene(t, populate, zoom = 1) {
   const ui = {};
   const registry = new Map([['ui', ui], ['masslineHud', hud]]);
   const helpers = {
-    raycastToPlane(ndc, out) { out.x = ndc.x * 640 / zoom; out.z = -ndc.y * 360 / zoom; return out; },
+    raycastToPlane(ndc, out) {
+      out.x = ndc.x * 640 / zoom + camera.position.x;
+      out.z = -ndc.y * 360 / zoom + camera.position.z;
+      return out;
+    },
     worldToScreen(pos) {
       const v = new THREE.Vector3(pos.x, 0, pos.z).project(camera);
       return { x: (v.x + 1) * 640, y: (1 - v.y) * 360, onScreen: Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 };
@@ -103,8 +107,8 @@ async function pointerScene(t, populate, zoom = 1) {
   state.playerId = player.id;
   const targets = populate(spawn, player);
   assert.ok(await inWorker(() => runtime.getSystem('physics').prepareBackend(state, { reset: true })));
-  const latched = [], denied = [];
-  worker.host.bus.on('tether:latched', p => latched.push(p.targetId));
+  const latched = [], denied = [], receipts = [];
+  worker.host.bus.on('tether:latched', p => { latched.push(p.targetId); receipts.push(p.selectionReceiptId); });
   worker.host.bus.on('tether:latchDenied', p => denied.push(p));
   let seq = 0;
   async function turn(steps, msg = { commands: [], generation: 0 }) {
@@ -179,7 +183,7 @@ async function pointerScene(t, populate, zoom = 1) {
   const meta = () => hudRoot.querySelector('.sf-woi__meta').textContent;
   const card = hudRoot.querySelector('.sf-woi');
   return { state, main, ui, player, targets, doc, hudRoot, card, hint, meta, latched, denied,
-    move, draw, press, release, turn, flush, dispatch, events, canvas, get mark() { return mark; } };
+    move, draw, press, release, turn, flush, dispatch, events, canvas, camera, receipts, get mark() { return mark; } };
 }
 
 test('worker F and the card follow the mouse across the HUD and forget it on a real exit', async t => {
@@ -438,4 +442,46 @@ test('the hover card agrees with worker F on Ceres, rocks, wrecks and ships, inc
   assert.equal(state.player.targetKind, 'object');
   await fallsBack(330, 240, null);
   assert.equal(state.player.targetId, selected, 'F leaves the selection alone');
+});
+
+test('F on a scaled display ropes through the drawn mark and flashes it', async t => {
+  const scene = await pointerScene(t, spawn => ({ rock: spawn('asteroid', 150, -60, 18) }));
+  const { targets, canvas, events, dispatch, draw, flush, turn, state, doc, hudRoot, receipts } = scene;
+  // Display scaling gives pointermove subpixels; its compatibility mousemove stays on whole pixels.
+  for (const [type, clientX, clientY] of [['pointermove', 790.4, 300.6], ['mousemove', 790, 300]]) {
+    const event = { type, pointerType: 'mouse', target: canvas, clientX, clientY, movementX: 0, movementY: 0 };
+    dispatch(events, event);
+    dispatch(canvas, event);
+  }
+  draw();
+  const drawn = scene.mark;
+  assert.equal(drawn?.selected.targetId, targets.rock.id);
+  const key = { target: doc.body, key: 'KeyF', code: 'KeyF', shiftKey: false, repeat: false, isTrusted: true };
+  dispatch(events, { ...key, type: 'keydown', timeStamp: performance.now() });
+  assert.equal(hudRoot.querySelector('.ml2-preview-mark').classList.contains('ml2-press-ack'), true,
+    'the mark answers the press before the worker does');
+  dispatch(events, { ...key, type: 'keyup', timeStamp: performance.now() });
+  await flush();
+  await turn(2);
+  assert.equal(state.player.tether.targetId, targets.rock.id);
+  assert.deepEqual(receipts, [drawn.id], 'the worker latched from the drawn mark, not from a fresh pick');
+});
+
+test('F keeps the drawn rock while the camera slides another one under the still cursor', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    marked: spawn('asteroid', 150, -60, 18),
+    other: spawn('asteroid', 150, 60, 18),
+  }));
+  const { targets, camera, state, move, draw, press, receipts } = scene;
+  move(targets.marked.pos.x, targets.marked.pos.z);
+  draw();
+  const drawn = scene.mark;
+  assert.equal(drawn?.selected.targetId, targets.marked.id);
+  // Camera follow before the next picture: the same pixel now lies on the other rock.
+  camera.position.z += targets.other.pos.z - targets.marked.pos.z;
+  camera.updateMatrixWorld();
+  await press();
+  assert.ok(Math.abs(state.input.aimWorld.z - targets.other.pos.z) < 1e-6, 'the worker aim is on the other rock');
+  assert.equal(state.player.tether.targetId, drawn.selected.targetId);
+  assert.deepEqual(receipts, [drawn.id]);
 });

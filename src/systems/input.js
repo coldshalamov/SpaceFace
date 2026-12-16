@@ -623,7 +623,11 @@ export function applyFlightKeyEvent(host, event = {}) {
         ? captureLineIdentity(host.state) : event.tetherAttachment;
       edge.pressWallMs = event.pressWallMs;
       downTimes[code] = { timeStamp, attachment: edge.attachment };
-      if (event.tetherPreview) edge.tetherPreview = event.tetherPreview;
+      const preview = event.tetherPreview;
+      if (preview) {
+        edge.tetherPreview = event.tetherPressPoint
+          ? { ...preview, aim: { ...preview.aim, ...event.tetherPressPoint } } : preview;
+      }
     } else {
       edge.attachment = downTimes[code]?.attachment;
       delete downTimes[code];
@@ -869,6 +873,7 @@ export function domKeyEvent(host, d = {}) {
     blocked: d.blocked === true,
     tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
+    tetherPressPoint: d.tetherPressPoint,
     pressWallMs: d.pressWallMs,
     timeStamp: d.timeStamp,
     capturedAt: d.capturedAt,
