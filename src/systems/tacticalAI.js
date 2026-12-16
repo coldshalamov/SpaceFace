@@ -551,14 +551,14 @@ export function createTacticalAISystem({
     // LEAN-SIM A2: the steering motor's live controls pass the same heavy rule (flag off: unused).
     if (typeof basePort.setSteeringShaper === 'function') basePort.setSteeringShaper(shapeSteeredManeuver);
     return {
-      request(request, frame) {
+      request(request, frame, producer = 'ai') {
         const state = typeof stateProvider === 'function' ? stateProvider() : null;
         const actor = entityForManeuver(state, request && request.entityId);
         const sensorPort = sensors || ctxRef?.helpers?.aiSensors;
         const view = frame ?? (actor?.data?.nemesis && brain?.lastTick === state.tick
           ? brain.turnFrames?.get(actor.id) : null);
         const informed = adventureManeuverFor(request, state, actor, sensorPort, view);
-        return basePort.request(shapeCapitalMotion(informed, state, actor), 'ai');
+        return basePort.request(shapeCapitalMotion(informed, state, actor), producer);
       },
     };
   }

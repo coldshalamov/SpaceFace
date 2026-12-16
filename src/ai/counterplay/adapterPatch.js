@@ -47,7 +47,7 @@ export function applyCounterplayIntent({
       reason: `counterplay:${decision.doctrineId}:${decision.phase}`,
     });
     if (packet.version === AI_CONTRACT_VERSION) {
-      result.maneuverOk = maneuverPort.request(packet, frame) === true;
+      result.maneuverOk = maneuverPort.request(packet, frame, 'counterplay') === true;
     }
   }
   const data = entity.data || (entity.data = {});

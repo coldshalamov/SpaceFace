@@ -262,7 +262,7 @@ export const aiPorts = {
           continue;
         }
         const helm = cast
-          ? cast.resolveHelm(entity, state, entry.core ? 'pack' : (entry.producer === 'ai' ? 'squad' : 'request'))
+          ? cast.resolveHelm(entity, state, entry.core ? 'pack' : entry.producer)
           : null;
         if (helm && !helm.ok) {
           this._rejectManeuver(helm.reason);
@@ -358,6 +358,9 @@ export const aiPorts = {
   },
 
   _stageManeuver(entity, key, entry) {
+    // A reused row can outlive a scripted activity. Only this request's live
+    // lease, attached by _requestActivityManeuver, may cancel this control.
+    this._maneuverEntryOwners.delete(entry);
     if (!this._pendingManeuvers.has(key)) {
       if (this._pendingManeuvers.size === 0 && this._pendingOrder.length) this._pendingOrder.length = 0;
       const order = this._pendingOrder;
@@ -454,10 +457,11 @@ export const aiPorts = {
     if (this.helpers.npcJobs?.ceresTenderOwnsFlight?.(entity)) return this._rejectManeuver('ceres_tender_owned');
     if (entity.physicsBody && entity.physicsBody.dynamic === false) return this._rejectManeuver('body_not_dynamic');
     // Resolve pilot control at submission so one request wins for this life.
-    const resolvedProducer = producer === 'ai' ? 'squad' : 'request';
+    const resolvedProducer = producer === 'ai' ? 'squad'
+      : producer === 'counterplay' ? 'counterplay' : 'request';
     const helm = this._resolveRequestHelm(entity, state, resolvedProducer);
     if (!helm.ok) {
-      if (helm.reason === 'helm_transferred' && producer !== 'ai' && playerGripsFighter(state, entity)) {
+      if (helm.reason === 'helm_transferred' && resolvedProducer === 'request' && playerGripsFighter(state, entity)) {
         // A gripped hull accepts no drive; keep the external port's legacy accepted receipt
         // while staging nothing, so the hull keeps its momentum and impulses.
         this._diag.acceptedManeuvers++;
@@ -477,7 +481,7 @@ export const aiPorts = {
     }
     entry.request = normalized;
     entry.core = false;
-    entry.producer = producer === 'ai' ? 'ai' : 'external';
+    entry.producer = resolvedProducer;
     this._stageManeuver(entity, key, entry);
     this._diag.acceptedManeuvers++;
     return true;

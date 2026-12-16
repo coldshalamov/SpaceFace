@@ -396,12 +396,14 @@ export class FighterCast {
     if (producer !== 'request' && row?.owner === 'dead') {
       return { ok: false, reason: 'entity_unavailable' };
     }
-    if (isCounterplayOwned(entity, state)) {
-      return producer === 'counterplay' || producer === 'request' || producer === 'fire'
-        ? { ok: true, helm: 'ai', owner: 'counterplay' }
-        : { ok: false, reason: 'helm_transferred' };
-    }
-    if (producer === 'pack') {
+    const counterplay = isCounterplayOwned(entity, state);
+    if (counterplay) {
+      if (producer !== 'counterplay' && producer !== 'request' && producer !== 'fire') {
+        return { ok: false, reason: 'helm_transferred' };
+      }
+    } else if (producer === 'counterplay') {
+      return { ok: false, reason: 'helm_transferred' };
+    } else if (producer === 'pack') {
       if (entity.data?.ai?.coreOwned !== true || (row && row.owner !== 'pack')) {
         return { ok: false, reason: 'helm_transferred' };
       }
@@ -432,7 +434,7 @@ export class FighterCast {
     if (producer !== 'fire' && driveAuthorityUnavailable(entity, state)) {
       return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
     }
-    return { ok: true, helm: 'ai', owner: row?.owner || producer };
+    return { ok: true, helm: 'ai', owner: counterplay ? 'counterplay' : row?.owner || producer };
   }
 
   bind(row, kind, sector, controlled, leased, grip, transfer) {

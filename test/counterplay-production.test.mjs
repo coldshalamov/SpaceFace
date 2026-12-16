@@ -81,6 +81,18 @@ test('live Counterplay restores only new mind snapshots and preserves the serial
   } finally { h.dispose(); }
 });
 
+test('the counterplay courier can drive its feint through the live tactical port', async () => {
+  const h = await host();
+  try {
+    const actor = h.hulls[1];
+    stamp(actor, 'cp_feint_break_courier', h.player, { feint: { x: 200, z: 90 }, gate: { x: -200, z: 0 } });
+    const { x, z } = actor.pos;
+    h.step(60);
+    assert.ok(actor.data.counterplay, 'the courier took its tactical turn');
+    assert.ok(Math.hypot(actor.pos.x - x, actor.pos.z - z) > 1, 'the courier received thrust');
+  } finally { h.dispose(); }
+});
+
 test('live tactical owner telegraphs then builds a native anchor rope; cut uses the same custody writer', async () => {
   const h = await host();
   try {
