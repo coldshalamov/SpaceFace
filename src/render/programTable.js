@@ -3,7 +3,9 @@ import {
 } from 'three';
 
 import { collection, effects, surfaces } from './flightPrograms.generated.js';
-import { specializeFlightLights } from './localLightShader.js';
+import {
+  lightFloats, specializeFlightLights, usesFlightLights, withFlightLights, writeLightBlock,
+} from './localLightShader.js';
 
 const surfaceBySource = new Map();
 for (const surface of surfaces) {
@@ -293,7 +295,7 @@ function framePrefix(prefix) {
 }
 
 function writeFrameBlock(block, camera, fog, exposure, outputSpace, toneMapping) {
-  const { data, ints, previous } = block;
+  const { data, ints } = block;
   camera.projectionMatrix.toArray(data, 0);
   camera.matrixWorldInverse.toArray(data, 16);
   const position = camera.matrixWorld.elements;
@@ -313,12 +315,6 @@ function writeFrameBlock(block, camera, fog, exposure, outputSpace, toneMapping)
   data[42] = exposure;
   data[44] = +(outputSpace === SRGBColorSpace);
   data[45] = +!!toneMapping;
-  for (let i = 0; i < ints.length; ++i) {
-    if (ints[i] === previous[i]) continue;
-    previous.set(ints);
-    return true;
-  }
-  return false;
 }
 
 // Authored layout, pigment and feature switches change on binding, unlike
@@ -483,6 +479,10 @@ function expandSurface(p) {
   const fragmentKey = common | (physical ? 4 : 0) | (geology ? 8 : 0);
   p.fragmentShader = fragments[fragmentKey] ??= expandFragment(p, block, physical, geology);
   if (block) p.flightMaterialBlock = true;
+  // Standalone flight hooks (including the Foundry floor) can share the
+  // rig even when they need their own material uniforms. The bake records
+  // this choice before Three expands the device-specific light counts.
+  if (usesFlightLights(p)) p.flightLightBlock = true;
 }
 
 function expandVertex(p, block) {
@@ -696,6 +696,9 @@ export const flightProgramFactory = Object.freeze({
   framePrefix,
   withoutFrameUniforms,
   writeFrameBlock,
+  withFlightLights,
+  lightFloats,
+  writeLightBlock,
   materialFloats: 64,
   writeMaterialBlock,
   sourceParameters,

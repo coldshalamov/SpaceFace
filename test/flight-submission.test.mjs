@@ -2,14 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from '../vendor/three.module.js';
 import { createUnreadyDrawableGuard, installFlightGpuCounters, fallBackFromFailedProgram } from '../src/render/pipelineReadiness.js';
-import { flightProgramFactory } from '../src/render/programTable.js';
+import { flightProgramFactory, useStockProgram } from '../src/render/programTable.js';
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import {
   admitStaticProjectionGroup, invalidateStaticProjectionGroup, freezeStaticChildMatrices,
 } from '../src/render/staticChildMatrices.js';
 
-function createContext() {
+const flightBlocks = { SfFlightMaterial: 0, SfFlightFrame: 1, SfFlightLights: 2 };
+
+function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
   const listeners = new Map();
   const canvas = {
     width: 8, height: 8, style: {},
@@ -28,7 +30,6 @@ function createContext() {
     }
     return constants.get(name);
   };
-  const uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }];
   const draws = [];
   const context = new Proxy({
     canvas,
@@ -53,6 +54,7 @@ function createContext() {
     getActiveAttrib: () => ({ name: 'position', type: 0x8b51, size: 1 }),
     getAttribLocation: () => 0,
     getUniformLocation: (_program, name) => name,
+    getUniformBlockIndex: (_program, name) => flightBlocks[name] ?? 0xffffffff,
     getProgramInfoLog: () => '',
     getShaderInfoLog: () => '',
     getShaderParameter: () => true,
@@ -220,7 +222,6 @@ test('a geometry admission uploads two shared stores and preserves each draw and
 test('folded hulls share aligned ranges without uploading static state again and keep live paint', () => {
   const { canvas, context } = createContext();
   const writes = [], binds = [], releases = [];
-  context.getUniformBlockIndex = (_program, name) => ({ SfFlightMaterial: 0, SfFlightFrame: 1 }[name] ?? 0);
   context.bindBufferRange = (target, point, buffer, offset, size) => binds.push({ buffer, offset, size });
   context.bufferSubData = (target, offset, data) => {
     if (target === context.UNIFORM_BUFFER && data.length === 64) writes.push(data.slice());
@@ -259,7 +260,6 @@ test('folded hulls share aligned ranges without uploading static state again and
 
 test('folded paint writes its block once and keeps live UV controls, texture swaps and hooks', () => {
   const { canvas, context } = createContext();
-  context.getUniformBlockIndex = (_, name) => name === 'SfFlightMaterial' ? 0 : 1;
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   renderer.spacefaceProgramFactory = flightProgramFactory;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
@@ -609,18 +609,20 @@ test('shared flight frame uploads once per changed camera or projection without 
   const { canvas, context, draws } = createContext();
   const uniformWrites = [], shaders = [];
   const frameStores = [], boundStores = [], released = new Set();
-  let uploadTarget;
+  let uploadTarget, framePoint;
+  context.uniformBlockBinding = (_, index, point) => {
+    if (index === flightBlocks.SfFlightFrame) framePoint = point;
+  };
   context.bindBuffer = (target, buffer) => {
     if (target === context.UNIFORM_BUFFER) uploadTarget = buffer;
   };
   context.bindBufferBase = (target, point, buffer) => {
     if (target !== context.UNIFORM_BUFFER) return;
     uploadTarget = buffer;
-    boundStores.push(buffer);
+    if (point === framePoint) boundStores.push(buffer);
   };
   context.deleteBuffer = buffer => released.add(buffer);
   context.shaderSource = (_, source) => shaders.push(source);
-  context.getUniformBlockIndex = (_program, name) => ({ SfFlightMaterial: 0, SfFlightFrame: 1 }[name] ?? 0);
   context.bufferSubData = (target, offset, data) => {
     if (target === context.UNIFORM_BUFFER) uniformWrites.push(data.slice());
     if (target === context.UNIFORM_BUFFER && data.length === 48) frameStores.push(uploadTarget);
@@ -722,4 +724,194 @@ test('shared flight frame uploads once per changed camera or projection without 
   for (const material of materials) material.dispose();
   renderer.dispose();
   assert.ok(frameStores.every(buffer => released.has(buffer)));
+});
+
+// Observe the actual indexed store at draw time, including the implicit
+// generic binding made by bindBufferBase before a bufferSubData upload.
+function observeLightBuffers(gl) {
+  const programs = new Map(), indexed = new Map(), writes = [], draws = [], released = new Set();
+  let active, upload;
+  gl.useProgram = program => { active = program; };
+  gl.uniformBlockBinding = (program, index, point) => {
+    if (index === flightBlocks.SfFlightLights) programs.set(program, point);
+  };
+  gl.bindBuffer = (target, buffer) => { if (target === gl.UNIFORM_BUFFER) upload = buffer; };
+  gl.bindBufferBase = (target, point, buffer) => {
+    if (target === gl.UNIFORM_BUFFER) indexed.set(point, upload = buffer);
+  };
+  gl.bufferSubData = (target, offset, data) => {
+    if (target !== gl.UNIFORM_BUFFER || upload !== indexed.get(programs.get(active))) return;
+    writes.push(upload.values = data.slice());
+  };
+  gl.drawElements = () => draws.push(indexed.get(programs.get(active))?.values);
+  gl.deleteBuffer = buffer => released.add(buffer);
+  return { programs, indexed, writes, draws, released };
+}
+
+test('lit flight draws share the view rig, keep shadow units and republish changed lights after restore', () => {
+  const { canvas, context } = createContext([{ name: 'spotShadowMap[0]', type: 0x8b62, size: 2 }]);
+  context.SAMPLER_2D_SHADOW = 0x8b62;
+  const { programs, indexed, writes, draws, released } = observeLightBuffers(context);
+  const shaders = [], shadowUnits = [];
+  context.shaderSource = (_, source) => {
+    if (source.includes('uniform SfFlightLights')) shaders.push(source);
+  };
+  context.uniform1iv = (name, units) => shadowUnits.push([name, ...units]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  let packs = 0;
+  renderer.spacefaceProgramFactory = { ...flightProgramFactory, writeLightBlock(block, lights) {
+    packs++;
+    flightProgramFactory.writeLightBlock(block, lights);
+  } };
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  const body = flightProgramFactory.declaredPrograms().find(p => p.surface === 'body');
+  renderer.compileFlightPrograms([body]);
+  const rig = source => source.match(/layout\(std140\) uniform SfFlightLights \{[^}]+\};/)[0];
+  const baked = rig(shaders.pop());
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const key = new THREE.DirectionalLight(0xff0000, 2);
+  key.position.set(1, 0, 0);
+  const point = new THREE.PointLight(0x00ff00, 3, 7, 1.5);
+  point.position.set(1, 2, 3);
+  const spot = new THREE.SpotLight(0x0000ff, 4, 11, Math.PI / 3, 0.5, 2.5);
+  spot.position.set(0, 3, 0);
+  const second = new THREE.SpotLight(0xffffff, 5);
+  spot.castShadow = second.castShadow = true;
+  scene.add(new THREE.AmbientLight(0xffffff, .25), key, new THREE.DirectionalLight(),
+    point, new THREE.PointLight(), spot, second);
+  const geometry = new THREE.PlaneGeometry();
+  const hull = new THREE.MeshStandardMaterial(), deck = new THREE.MeshPhongMaterial({ alphaTest: .5 });
+  scene.add(new THREE.Mesh(geometry, hull), new THREE.Mesh(geometry, deck));
+  renderer.render(scene, camera);
+  assert.equal(programs.size, 2);
+  assert.equal(new Set(programs.values()).size, 1);
+  assert.equal(packs, 1);
+  assert.equal(writes.length, 1);
+  const [first] = writes;
+  assert.equal(draws.length, 2);
+  assert.ok(draws.every(data => data === first), 'both programs see the upload before drawing');
+  assert.equal(first.length, 76);
+  assert.deepEqual([...first.slice(0, 12)], [.25, .25, .25, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+  assert.deepEqual([...first.slice(20, 29)], [1, 2, -2, 0, 0, 3, 0, 7, 1.5]);
+  assert.deepEqual([...first.slice(44, 59)], [0, 3, -5, 0, 0, 1, 0, 0, 0, 0, 4, 11, 2.5, .5, Math.fround(Math.cos(Math.PI / 6))]);
+  assert.equal(first[68], 5, 'second spot starts at a 16-float stride');
+  assert.deepEqual(shadowUnits, [['spotShadowMap[0]', 0, 1], ['spotShadowMap[0]', 0, 1]]);
+  assert.equal(shaders.length, 2);
+  for (const source of shaders) {
+    assert.equal(rig(source), baked);
+    assert.doesNotMatch(source, /uniform \w+ (?:ambientLightColor|directionalLights|pointLights|spotLights)\b/);
+    assert.match(source, /uniform sampler2DShadow spotShadowMap\[ 2 \];/);
+  }
+  renderer.render(scene, camera);
+  assert.equal(writes.length, 1, 'unchanged rig reuses its store');
+  point.intensity = 6;
+  renderer.render(scene, camera);
+  assert.equal(packs, 3, 'one pack per pass across both programs');
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1][25], 6, 'intensity changes with the same camera and layout');
+  const other = new THREE.OrthographicCamera(-2, 2, 2, -2, .1, 100);
+  other.position.z = 9;
+  other.rotation.z = Math.PI / 2;
+  renderer.render(scene, other);
+  assert.equal(writes.length, 3);
+  assert.equal(writes[2][5], -1, 'direction rotates into the current view');
+  assert.deepEqual([...writes[2].slice(20, 23)], [2, -1, -6]);
+  indexed.clear();
+  renderer.resetState();
+  renderer.render(scene, other);
+  assert.equal(writes.length, 3);
+  assert.strictEqual(draws.at(-1), writes[2], 'reset rebinds the last valid store');
+  canvas.emit('webglcontextlost', { preventDefault() {} });
+  canvas.emit('webglcontextrestored');
+  renderer.render(scene, other);
+  assert.equal(writes.length, 4);
+  assert.deepEqual(writes[3], writes[2]);
+  assert.strictEqual(draws.at(-1), writes[3]);
+  const restored = [...indexed.values()].find(buffer => buffer.values === writes[3]);
+  renderer.dispose();
+  assert.ok(released.has(restored));
+});
+
+test('a nested lit pass restores the parent rig on the same camera, including equal-sized layouts', () => {
+  const { canvas, context } = createContext();
+  const { writes, draws } = observeLightBuffers(context);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const geometry = new THREE.PlaneGeometry(), paint = new THREE.MeshStandardMaterial();
+  const outer = new THREE.Scene(), inner = new THREE.Scene();
+  const last = new THREE.Mesh(geometry, paint);
+  last.renderOrder = 1;
+  outer.add(new THREE.AmbientLight(0xffffff, 1), new THREE.DirectionalLight(), new THREE.DirectionalLight(),
+    new THREE.Mesh(geometry, paint), last);
+  const a = new THREE.DirectionalLight(), b = new THREE.DirectionalLight();
+  inner.add(new THREE.AmbientLight(0xffffff, 2), a, b, new THREE.Mesh(geometry, paint));
+  last.onBeforeRender = () => renderer.render(inner, camera);
+  renderer.render(outer, camera);
+  assert.deepEqual(draws.map(data => data[0]), [1, 2, 1]);
+  const parent = writes.at(-1);
+  inner.remove(a, b);
+  inner.add(new THREE.SpotLight());
+  renderer.render(outer, camera);
+  assert.deepEqual(draws.slice(3).map(data => data[0]), [1, 2, 1]);
+  assert.equal(writes.length, 4, 'only the new layout uploads on the second render');
+  assert.equal(writes[3].length, parent.length, 'one spot takes the space of two directionals');
+  assert.strictEqual(draws.at(-1), parent, 'returning to the original layout rebinds the parent store');
+  renderer.dispose();
+});
+
+test('the transmission target and main view each sample the rig once without copying identical bytes', () => {
+  const { canvas, context } = createContext();
+  const { writes, draws } = observeLightBuffers(context);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const targets = [];
+  renderer.spacefaceProgramFactory = { ...flightProgramFactory, writeLightBlock(block, lights) {
+    targets.push(renderer.getRenderTarget());
+    flightProgramFactory.writeLightBlock(block, lights);
+  } };
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const geometry = new THREE.PlaneGeometry();
+  scene.add(new THREE.PointLight(), new THREE.Mesh(geometry, new THREE.MeshStandardMaterial()),
+    new THREE.Mesh(geometry, new THREE.MeshPhysicalMaterial({ transmission: .5 })));
+  renderer.render(scene, camera);
+  assert.equal(targets.length, 2);
+  assert.ok(targets[0]?.isWebGLRenderTarget);
+  assert.equal(targets[1], null);
+  assert.equal(writes.length, 1);
+  assert.equal(draws.length, 3);
+  assert.ok(draws.every(data => data === writes[0]));
+  renderer.dispose();
+});
+
+test('a stock fallback still uploads numeric light uniforms through Three', () => {
+  const { canvas, context } = createContext([
+    { name: 'ambientLightColor', type: 0x8b51, size: 1 },
+    { name: 'directionalLights[0].direction', type: 0x8b51, size: 1 },
+    { name: 'pointLights[0].color', type: 0x8b51, size: 1 },
+    { name: 'spotLights[0].distance', type: 0x1406, size: 1 },
+  ]);
+  const writes = new Map();
+  context.uniform3fv = (name, values) => writes.set(name, [...values]);
+  context.uniform3f = (name, ...values) => writes.set(name, values);
+  context.uniform1f = (name, value) => writes.set(name, value);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const material = new THREE.MeshStandardMaterial();
+  useStockProgram(material);
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), material), new THREE.AmbientLight(0xffffff, .5),
+    new THREE.DirectionalLight(), new THREE.PointLight(0xff0000, 2), new THREE.SpotLight(0xffffff, 1, 12));
+  renderer.render(scene, camera);
+  assert.equal(renderer.properties.get(material).currentProgram.sfLightLayout, undefined);
+  assert.deepEqual(writes.get('ambientLightColor'), [.5, .5, .5]);
+  assert.deepEqual(writes.get('directionalLights[0].direction'), [0, 1, 0]);
+  assert.deepEqual(writes.get('pointLights[0].color'), [2, 0, 0]);
+  assert.equal(writes.get('spotLights[0].distance'), 12);
+  renderer.dispose();
 });

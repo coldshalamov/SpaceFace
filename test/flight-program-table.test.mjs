@@ -166,9 +166,34 @@ test('live Foundry deck and steel hooks reuse the prewarmed sources with their o
     if (!options.floor) assert.equal(p.flightSurface, 'steel', p.customProgramCacheKey);
     assert.strictEqual(p.uniforms.foundryOccupancy, lit.uniforms.foundryOccupancy);
     assert.match(p.fragmentShader, /vec3 sfToLight = pointLight.position - geometryPosition/);
-    assert.ok(recipes.some(entry => entry.vertexShader === p.vertexShader && entry.fragmentShader === p.fragmentShader),
+    assert.equal(p.flightLightBlock, true, 'the standalone floor shares lights with folded steel');
+    assert.ok(recipes.some(entry => entry.flightLightBlock && entry.vertexShader === p.vertexShader && entry.fragmentShader === p.fragmentShader),
       `${p.customProgramCacheKey} matches a declared program before Three resolves device lighting`);
   }
+});
+
+test('the flight bake shares numeric light declarations only with compatible lit programs', async () => {
+  const { collection } = await import('../src/render/flightPrograms.generated.js');
+  const recipes = flightProgramFactory.declaredPrograms();
+  for (const [i, p] of recipes.entries()) {
+    const lit = ['lambert', 'phong', 'physical'].includes(p.shaderID);
+    assert.equal(!!collection[i].flightLightBlock, lit, p.surface ?? p.shaderType);
+    assert.equal(!!p.flightLightBlock, lit);
+    if (!lit) continue;
+    const source = flightProgramFactory.withFlightLights(p.fragmentShader);
+    assert.equal(source.match(/uniform SfFlightLights\b/g)?.length, 1);
+    assert.match(source, /uniform HemisphereLight hemisphereLights/);
+    assert.match(source, /uniform bool receiveShadow;/);
+    assert.match(source, /#if NUM_POINT_LIGHTS > 0\s+PointLight pointLights\[ NUM_POINT_LIGHTS \];/);
+    assert.doesNotMatch(source, /uniform \w+ (?:ambientLightColor|directionalLights|pointLights|spotLights)\b/);
+  }
+  const shader = THREE.ShaderLib.physical;
+  const custom = { ...shader, shaderID: 'physical', uniforms: THREE.UniformsUtils.clone(shader.uniforms) };
+  flightProgramFactory.select(custom);
+  custom.fragmentShader = custom.fragmentShader.replace('#include <lights_pars_begin>', THREE.ShaderChunk.lights_pars_begin);
+  flightProgramFactory.bind(custom, null, spacefaceProgramSourceKey);
+  assert.equal(custom.flightLightBlock, undefined, 'a hook that owns its declarations stays on classic uniforms');
+  assert.match(custom.fragmentShader, /uniform vec3 ambientLightColor;/);
 });
 
 test('plain and mapped diffuse meshes share the opening shader while retaining real tangents and maps', async t => {
@@ -500,6 +525,7 @@ test('a shared program that fails under live draws switches their materials to T
   flightProgramFactory.select(p);
   flightProgramFactory.bind(p);
   assert.equal(p.flightStock, true);
+  assert.equal(p.flightLightBlock, undefined);
   assert.equal(p.fragmentShader, shader.fragmentShader);
   assert.equal(p.uniforms.sfFlightMaps, undefined);
   assert.equal(flightProgramFactory.sourceParameters(p), p);

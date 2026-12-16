@@ -1,5 +1,70 @@
 import { ShaderChunk } from 'three';
 
+// Keep Three's struct types, helpers, probes and shadow path. Move only the
+// four numeric declarations, after the struct definitions. The regular
+// light-count substitution specializes both the arrays and their readers.
+const lightInclude = '#include <lights_pars_begin>';
+const lightPars = ShaderChunk.lights_pars_begin
+  .replace('uniform vec3 ambientLightColor;', '')
+  .replace('uniform DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];', '')
+  .replace('uniform PointLight pointLights[ NUM_POINT_LIGHTS ];', '')
+  .replace('uniform SpotLight spotLights[ NUM_SPOT_LIGHTS ];', '') + `
+layout(std140) uniform SfFlightLights {
+  vec3 ambientLightColor;
+  #if NUM_DIR_LIGHTS > 0
+    DirectionalLight directionalLights[ NUM_DIR_LIGHTS ];
+  #endif
+  #if NUM_POINT_LIGHTS > 0
+    PointLight pointLights[ NUM_POINT_LIGHTS ];
+  #endif
+  #if NUM_SPOT_LIGHTS > 0
+    SpotLight spotLights[ NUM_SPOT_LIGHTS ];
+  #endif
+};`;
+
+export function usesFlightLights(p) {
+  return (p.shaderID === 'physical' || p.shaderID === 'lambert' || p.shaderID === 'phong')
+    && p.fragmentShader.includes(lightInclude);
+}
+
+export function withFlightLights(fragment) {
+  return fragment.replace(lightInclude, lightPars);
+}
+
+// std140 aligns each vec3 and struct array element to a vec4. The first
+// scalar after color shares its fourth lane, then decay starts a new row.
+export function lightFloats(p) {
+  return 4 + 8 * p.numDirLights + 12 * p.numPointLights + 16 * p.numSpotLights;
+}
+
+export function writeLightBlock(block, lights) {
+  const { data } = block;
+  data.set(lights.ambient);
+  let offset = 4;
+  for (let i = 0; i < lights.directional.length; ++i, offset += 8) {
+    const light = lights.directional[i];
+    light.direction.toArray(data, offset);
+    light.color.toArray(data, offset + 4);
+  }
+  for (let i = 0; i < lights.point.length; ++i, offset += 12) {
+    const light = lights.point[i];
+    light.position.toArray(data, offset);
+    light.color.toArray(data, offset + 4);
+    data[offset + 7] = light.distance;
+    data[offset + 8] = light.decay;
+  }
+  for (let i = 0; i < lights.spot.length; ++i, offset += 16) {
+    const light = lights.spot[i];
+    light.position.toArray(data, offset);
+    light.direction.toArray(data, offset + 4);
+    light.color.toArray(data, offset + 8);
+    data[offset + 11] = light.distance;
+    data[offset + 12] = light.decay;
+    data[offset + 13] = light.coneCos;
+    data[offset + 14] = light.penumbraCos;
+  }
+}
+
 export const DIRECT_LIGHT_CALL = 'RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );';
 
 const source = ShaderChunk.lights_fragment_begin;

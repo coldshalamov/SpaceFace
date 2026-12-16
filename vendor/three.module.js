@@ -7700,6 +7700,17 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 	}
 
+	// Live materials and prewarmed flight recipes use the same declarations.
+	// Leave the light loops and shadow samplers to Three's normal expansion.
+	const flightLights = parameters.flightLightBlock && renderer.spacefaceProgramFactory?.withFlightLights;
+	if ( flightLights ) {
+
+		fragmentShader = flightLights( fragmentShader );
+		this.sfLightLayout = parameters.numDirLights + ':' + parameters.numPointLights + ':' + parameters.numSpotLights;
+		this.sfLightFloats = renderer.spacefaceProgramFactory.lightFloats( parameters );
+
+	}
+
 	fragmentShader = resolveIncludes( fragmentShader );
 	fragmentShader = replaceLightNums( fragmentShader, parameters );
 	fragmentShader = replaceClippingPlaneNums( fragmentShader, parameters );
@@ -7903,6 +7914,13 @@ function WebGLProgram( renderer, cacheKey, parameters, bindingStates, spacefaceD
 
 		if ( parameters.flightMaterialBlock ) self.sfMaterialIndex = gl.getUniformBlockIndex( program, 'SfFlightMaterial' );
 		if ( flightFrame ) self.sfFrameIndex = gl.getUniformBlockIndex( program, 'SfFlightFrame' );
+		if ( flightLights ) {
+
+			const index = gl.getUniformBlockIndex( program, 'SfFlightLights' );
+			// A stored-light surface may consume no scene lights in this layout.
+			if ( index !== gl.INVALID_INDEX ) self.sfLightIndex = index;
+
+		}
 		cachedUniforms = new WebGLUniforms( gl, program );
 		cachedAttributes = fetchAttributeLocations( gl, program );
 		self.sfAwaitingLink = false;
@@ -16571,7 +16589,8 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	// Flight materials share one binding point, never one per hull. Each
 	// buffer belongs to the material properties of this WebGL context.
-	let flightPoint, boundFlightBlock, flightFrame;
+	let flightPoint, boundFlightBlock, flightFrame, flightLightPoint, boundFlightLights;
+	const flightLights = new Map();
 	const flightPages = new Set();
 	const availablePages = new Set();
 	const alignment = gl.getParameter( gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT );
@@ -16601,29 +16620,62 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 
 	}
 
-	// All folded surfaces share this view. Rotate its tiny backing stores
-	// only on a changed view so the next camera update doesn't overwrite
-	// the block still in use by either of the preceding submissions.
+	// Pass blocks rotate only on change, leaving the preceding two
+	// submissions' stores alone. Layouts share an indexed binding point.
+	function allocateFlightPassBlock( floats, point ) {
+
+		const data = new Float32Array( floats );
+		const stores = [];
+		for ( let i = 0; i < 3; i ++ ) {
+
+			const buffer = gl.createBuffer();
+			stores.push( buffer );
+			gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
+			gl.bufferData( gl.UNIFORM_BUFFER, data.byteLength, gl.DYNAMIC_DRAW );
+			info.spacefaceSubmission?.( 'bufferUploads' );
+
+		}
+
+		return { point, stores, current: - 1, serial: - 1, data,
+			ints: new Int32Array( data.buffer ), previous: new Int32Array( floats ) };
+
+	}
+
+	function publishFlightPassBlock( block, bound ) {
+
+		const { ints, previous, stores } = block;
+		let changed = block.current < 0;
+		for ( let i = 0; i < ints.length && ! changed; i ++ ) {
+
+			changed = ints[ i ] !== previous[ i ];
+
+		}
+
+		if ( changed ) {
+
+			previous.set( ints );
+			block.current = ( block.current + 1 ) % stores.length;
+
+		}
+
+		// The indexed bind also sets the generic upload target. A reset or
+		// layout switch only needs a rebind when the bytes are unchanged.
+		if ( changed || ! bound ) {
+
+			gl.bindBufferBase( gl.UNIFORM_BUFFER, block.point, stores[ block.current ] );
+			if ( changed ) gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+
+		}
+
+	}
+
 	function bindFlightFrame( factory, program, camera, fog, renderer, target, colorSpace, serial ) {
 
 		let block = flightFrame;
 		if ( ! block ) {
 
-			const data = new Float32Array( factory.frameFloats );
-			block = flightFrame = {
-				point: allocateBindingPointIndex(), stores: [], current: - 1, color: new Color(),
-				data, ints: new Int32Array( data.buffer ), previous: new Int32Array( data.length ),
-				bound: false, serial: - 1
-			};
-			for ( let i = 0; i < 3; i ++ ) {
-
-				const buffer = gl.createBuffer();
-				block.stores.push( buffer );
-				gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
-				gl.bufferData( gl.UNIFORM_BUFFER, data.byteLength, gl.DYNAMIC_DRAW );
-				info.spacefaceSubmission?.( 'bufferUploads' );
-
-			}
+			block = flightFrame = allocateFlightPassBlock( factory.frameFloats, allocateBindingPointIndex() );
+			block.color = new Color();
 
 		}
 
@@ -16638,36 +16690,56 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		if ( block.serial === serial && block.cameraId === camera.id && block.fog === fog &&
 			block.output === colorSpace && block.tone === tone && block.exposure === renderer.toneMappingExposure ) return;
 
+		const bound = block.serial !== - 1;
 		block.serial = serial;
 		block.cameraId = camera.id;
 		block.fog = fog;
 		block.output = colorSpace;
 		block.tone = tone;
 		block.exposure = renderer.toneMappingExposure;
-		const changed = factory.writeFrameBlock( block, camera, fog, block.exposure, colorSpace, tone ) || block.current < 0;
-		if ( changed ) block.current = ( block.current + 1 ) % block.stores.length;
-		if ( changed || ! block.bound ) {
+		factory.writeFrameBlock( block, camera, fog, block.exposure, colorSpace, tone );
+		publishFlightPassBlock( block, bound );
 
-			// The indexed bind also sets the generic upload target. After a
-			// state reset, rebind the last view even if its data hasn't moved.
-			gl.bindBufferBase( gl.UNIFORM_BUFFER, block.point, block.stores[ block.current ] );
-			block.bound = true;
+	}
 
-			if ( changed ) gl.bufferSubData( gl.UNIFORM_BUFFER, 0, block.data );
+	function bindFlightLights( factory, program, lights, camera, serial ) {
+
+		let block = program.sfLightBlock;
+		if ( ! block ) {
+
+			if ( flightLightPoint === undefined ) flightLightPoint = allocateBindingPointIndex();
+			block = flightLights.get( program.sfLightLayout );
+			if ( ! block ) {
+
+				block = allocateFlightPassBlock( program.sfLightFloats, flightLightPoint );
+				flightLights.set( program.sfLightLayout, block );
+
+			}
+
+			gl.uniformBlockBinding( program.program, program.sfLightIndex, flightLightPoint );
+			program.sfLightBlock = block;
 
 		}
+
+		// setupLightsView has already transformed these arrays. A new pass
+		// can change values without changing counts. The version distinguishes
+		// the restored parent light state after a nested render on the same camera.
+		const bound = boundFlightLights === block;
+		if ( bound && block.serial === serial && block.cameraId === camera.id && block.version === lights.version ) return;
+
+		block.serial = serial;
+		block.cameraId = camera.id;
+		block.version = lights.version;
+		factory.writeLightBlock( block, lights );
+		publishFlightPassBlock( block, bound );
+		boundFlightLights = block;
 
 	}
 
 	function resetFlightBindings() {
 
-		boundFlightBlock = null;
-		if ( flightFrame ) {
-
-			flightFrame.bound = false;
-			flightFrame.serial = - 1;
-
-		}
+		boundFlightBlock = boundFlightLights = null;
+		if ( flightFrame ) flightFrame.serial = - 1;
 
 	}
 
@@ -17139,6 +17211,9 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 		flightPages.clear();
 		availablePages.clear();
 		if ( flightFrame ) for ( const buffer of flightFrame.stores ) gl.deleteBuffer( buffer );
+		for ( const block of flightLights.values() ) for ( const buffer of block.stores ) gl.deleteBuffer( buffer );
+		flightLights.clear();
+		boundFlightLights = flightLightPoint = undefined;
 		boundFlightBlock = flightPoint = flightFrame = undefined;
 		allocatedBindingPoints = [];
 		buffers = {};
@@ -17149,7 +17224,7 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 	return {
 
 		bind: bind,
-		bindFlightFrame, resetFlightBindings, bindFlightMaterial, releaseFlightMaterial,
+		bindFlightFrame, bindFlightLights, resetFlightBindings, bindFlightMaterial, releaseFlightMaterial,
 		update: update,
 
 		dispose: dispose
@@ -18459,7 +18534,7 @@ class WebGLRenderer {
 		// Buffer rendering
 
 		const _sfProjectionGroupKey = Symbol.for( 'spaceface.staticProjectionGroup' );
-		// One serial per native render or quad pass scopes the shared flight camera block.
+		// Native renders, quads and target changes scope the shared pass blocks.
 		let _sfRenderSerial = 0;
 
 		// Foundry Tap admission can require an already-prepared program before drawing.
@@ -20038,16 +20113,21 @@ class WebGLRenderer {
 
 				// wire up the material to this renderer's lighting state
 
-				uniforms.ambientLightColor.value = lights.state.ambient;
+				if ( program.sfLightLayout === undefined ) {
+
+					uniforms.ambientLightColor.value = lights.state.ambient;
+					uniforms.directionalLights.value = lights.state.directional;
+					uniforms.pointLights.value = lights.state.point;
+					uniforms.spotLights.value = lights.state.spot;
+
+				}
+
 				uniforms.lightProbe.value = lights.state.probe;
-				uniforms.directionalLights.value = lights.state.directional;
 				uniforms.directionalLightShadows.value = lights.state.directionalShadow;
-				uniforms.spotLights.value = lights.state.spot;
 				uniforms.spotLightShadows.value = lights.state.spotShadow;
 				uniforms.rectAreaLights.value = lights.state.rectArea;
 				uniforms.ltc_1.value = lights.state.rectAreaLTC1;
 				uniforms.ltc_2.value = lights.state.rectAreaLTC2;
-				uniforms.pointLights.value = lights.state.point;
 				uniforms.pointLightShadows.value = lights.state.pointShadow;
 				uniforms.hemisphereLights.value = lights.state.hemi;
 
@@ -20466,6 +20546,12 @@ class WebGLRenderer {
 
 			}
 
+			if ( program.sfLightIndex !== undefined ) {
+
+				uniformsGroups.bindFlightLights( _this.spacefaceProgramFactory, program, lights.state, camera, _sfRenderSerial );
+
+			}
+
 			refreshShadowSamplers( materialProperties, lights, p_uniforms );
 
 			// skinning and morph target uniforms must be set even if material didn't change
@@ -20580,7 +20666,7 @@ class WebGLRenderer {
 					// use the current material's .needsUpdate flags to set
 					// the GL state when required
 
-					markUniformsLightsNeedsUpdate( m_uniforms, refreshLights );
+					markUniformsLightsNeedsUpdate( m_uniforms, refreshLights, program );
 
 				}
 
@@ -20657,16 +20743,20 @@ class WebGLRenderer {
 
 		// If uniforms are marked as clean, they don't need to be loaded to the GPU.
 
-		function markUniformsLightsNeedsUpdate( uniforms, value ) {
+		function markUniformsLightsNeedsUpdate( uniforms, value, program ) {
 
-			uniforms.ambientLightColor.needsUpdate = value;
+			if ( program.sfLightLayout === undefined ) {
+
+				uniforms.ambientLightColor.needsUpdate = value;
+				uniforms.directionalLights.needsUpdate = value;
+				uniforms.pointLights.needsUpdate = value;
+				uniforms.spotLights.needsUpdate = value;
+
+			}
+
 			uniforms.lightProbe.needsUpdate = value;
-
-			uniforms.directionalLights.needsUpdate = value;
 			uniforms.directionalLightShadows.needsUpdate = value;
-			uniforms.pointLights.needsUpdate = value;
 			uniforms.pointLightShadows.needsUpdate = value;
-			uniforms.spotLights.needsUpdate = value;
 			uniforms.spotLightShadows.needsUpdate = value;
 			uniforms.rectAreaLights.needsUpdate = value;
 			uniforms.hemisphereLights.needsUpdate = value;
@@ -20753,6 +20843,9 @@ class WebGLRenderer {
 		 * @param {number} [activeMipmapLevel=0] - The active mipmap level.
 		 */
 		this.setRenderTarget = function ( renderTarget, activeCubeFace = 0, activeMipmapLevel = 0 ) {
+
+			if ( _currentRenderTarget !== renderTarget || _currentActiveCubeFace !== activeCubeFace ||
+				_currentActiveMipmapLevel !== activeMipmapLevel ) _sfRenderSerial ++;
 
 			_currentRenderTarget = renderTarget;
 			_currentActiveCubeFace = activeCubeFace;
