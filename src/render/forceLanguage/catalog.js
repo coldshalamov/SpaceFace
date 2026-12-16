@@ -53,7 +53,7 @@ export const FIELD_SIGNATURES = freeze({
     // Hull-burst saucers that borrow this recipe still draw 23.
     surfaces: 0, burstSurfaces: 23 },
   cone: { lifecycle: FIELD_LIFECYCLES.cone, family: 'metric', name: 'Cone', shape: 'diverging banks with bowed transverse fronts', motion: 'source-to-tip arrival → unequal forward transport and countercurrents → cutoff overtakes remaining material', mode: 'forward', color: 0x54e5ed, accent: 0xb7f5ff, surfaces: 0 },
-  sheet: { lifecycle: FIELD_LIFECYCLES.sheet, family: 'metric', name: 'Skim', shape: 'parallel intake banks and inward-facing scoops', motion: 'staggered intake → unequal strokes and delayed return eddies → shed downstream and dissipate', mode: 'collect', color: 0x79f0c8, accent: 0xd9ffe0, surfaces: 18 },
+  sheet: { lifecycle: FIELD_LIFECYCLES.sheet, family: 'metric', name: 'Skim', shape: 'parallel intake banks and inward-facing scoops', motion: 'staggered intake → unequal strokes and delayed return eddies → shed downstream and dissipate', mode: 'collect', color: 0x79f0c8, accent: 0xd9ffe0, surfaces: 2 * (2 + 8) + 2 + 11 },
 });
 
 export function fieldSignature(kind) {

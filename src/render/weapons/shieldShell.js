@@ -58,6 +58,7 @@ export const SHIELD_SHELL_FRAME_UNIFORMS = Object.freeze([
 export function shieldShellUniforms() {
   return {
     [SHIELD_SHELL_TIME_UNIFORM]: { value: 0 },
+    uShellFlex: { value: 1 },
     uShellFrameX: { value: new Float32Array([1, 0, 0]) },
     uShellFrameY: { value: new Float32Array([0, 1, 0]) },
     uShellFrameZ: { value: new Float32Array([0, 0, 1]) },
@@ -135,12 +136,34 @@ export function setShieldShellClock(material, simTime, motionReduce = false) {
   const uniforms = material && material.uniforms;
   const uniform = uniforms && uniforms[SHIELD_SHELL_TIME_UNIFORM];
   if (!uniform) return 0;
+  if (uniforms.uShellFlex) uniforms.uShellFlex.value = motionReduce ? 0 : 1;
   if (motionReduce) return uniform.value;
   const next = Number.isFinite(simTime) ? simTime : uniform.value;
   uniform.value = next;
   updateShieldWorkingFrame(uniforms, next);
   return uniform.value;
 }
+
+// The hull-relative panel lattice moves with its vertices. Hits are world-space
+// unit normals with the front's progress encoded in their length.
+export const SHIELD_FLEX_GLSL = /* glsl */`
+  uniform float uShellFlex;
+  float sfMembraneLoad(vec3 n, vec4 hit) {
+    if (hit.w <= 0.001) return 0.0;
+    float len = max(length(hit.xyz), 0.0001);
+    float age = clamp(len-1.0, 0.0, 1.0);
+    float d = max(0.0, 1.0-dot(n,hit.xyz)/len);
+    float bowl = max(0.0,1.0-d/0.21);
+    float lip = max(0.0,1.0-abs(d-0.08-age*0.62)/0.108);
+    float recover = 1.0-smoothstep(0.0,0.58,age);
+    return clamp(hit.w,0.0,1.0)*(0.041*lip*lip-0.127*bowl*bowl*recover);
+  }
+  float sfMembraneRadius(vec3 n,vec4 a,vec4 b,vec4 c,vec4 d) {
+    if (uShellFlex < 0.5 || max(max(a.w,b.w),max(c.w,d.w)) <= 0.001) return 1.0;
+    float load = sfMembraneLoad(n,a)+sfMembraneLoad(n,b)+sfMembraneLoad(n,c)+sfMembraneLoad(n,d);
+    return 1.0+clamp(load,-0.12,0.052);
+  }
+`;
 
 export const SHIELD_SHELL_GLSL = /* glsl */`
   ${LIVING_NOISE_GLSL}
@@ -385,7 +408,11 @@ export const SHIELD_SHELL_GLSL = /* glsl */`
     float heat = clamp(core * 1.25 + ring * 0.45 + seam * panelCharge * 0.55
       + load * 0.22 + fail * 0.85, 0.0, 1.0);
     vec3 glassTint = mix(tint * vec3(0.50, 0.47, 0.94), tint, smoothstep(0.10, 0.45, heat));
+    // Thin-film hue separates the compressed face from the travelling ridge.
+    // Keep the pane transparent and never increase the contact's peak energy.
+    vec3 film = mix(vec3(0.61,1.0,0.96),vec3(0.94,0.64,1.0),smoothstep(0.12,0.79,rim+ring*0.5));
     vec3 col = mix(glassTint, vec3(0.90, 0.98, 1.0), heat * heat);
+    col *= mix(vec3(1.0),film,localLoad);
     // Lift hot impact cores and the seam current only where heat is already high, so weak
     // contacts keep their authored restraint. Alpha and panes untouched.
     float crestLift = smoothstep(0.30, 0.90, heat);

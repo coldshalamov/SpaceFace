@@ -22,7 +22,7 @@ import {
 import { attachDamageStateDriver } from './shipDamage.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface } from '../illustratedSurface.js';
-import { SHIELD_SHELL_GLSL, shieldShellUniforms } from '../weapons/shieldShell.js';
+import { SHIELD_SHELL_GLSL, SHIELD_FLEX_GLSL, shieldShellUniforms } from '../weapons/shieldShell.js';
 
 const TAU = Math.PI * 2;
 const DRIVE_POSE_KEY = 'spacefaceDrivePose';
@@ -473,15 +473,18 @@ export function addSocket(parent, name, position, role, forward = [1, 0, 0]) {
 export { SHIELD_SHELL_GLSL };
 
 const SHIELD_VERT = /* glsl */`
+  ${SHIELD_FLEX_GLSL}
+  uniform vec4 uHit0, uHit1, uHit2, uHit3;
   varying vec3 vNormal;
   varying vec3 vWorldPos;
   varying vec3 vObjDir;
   void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
     vNormal = normalize(mat3(modelMatrix) * normal);
+    float radius = sfMembraneRadius(vNormal,uHit0,uHit1,uHit2,uHit3);
+    vec4 wp = modelMatrix * vec4(position * radius, 1.0);
+    vWorldPos = wp.xyz;
     vObjDir = normalize(position);
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    gl_Position = projectionMatrix * viewMatrix * wp;
   }
 `;
 const SHIELD_FRAG = /* glsl */`

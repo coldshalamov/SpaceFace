@@ -32,6 +32,17 @@ import {
   SURFACE_FLOATS, SURFACE_VERTEX, SweptSurfaceBatch,
 } from '../src/render/forceLanguage/sweptSurfaceBatch.js';
 
+test('reduced motion freezes contact displacement without clearing the membrane clock', () => {
+  const material = { uniforms: shieldShellUniforms() };
+  setShieldShellClock(material, 2, false);
+  setShieldShellClock(material, 3, true);
+  assert.equal(material.uniforms.uShellFlex.value, 0);
+  assert.equal(material.uniforms.uShellTime.value, 2);
+  setShieldShellClock(material, 4, false);
+  assert.equal(material.uniforms.uShellFlex.value, 1);
+  assert.equal(material.uniforms.uShellTime.value, 4);
+});
+
 const STEP = 1 / 60;
 const SCRATCH = new Float32Array(SHIELD_HIT_SLOTS * 4);
 

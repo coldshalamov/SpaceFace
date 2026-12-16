@@ -381,7 +381,7 @@ import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
 import { shieldBubbleGeometry, SHIELD_SHELL_GLSL } from './ships/shipKit.js';
 import { isAnimatedDamageState } from './ships/shipDamage.js';
-import { setShieldShellClock, shieldShellUniforms } from './weapons/shieldShell.js';
+import { setShieldShellClock, shieldShellUniforms, SHIELD_FLEX_GLSL } from './weapons/shieldShell.js';
 import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius } from './lod.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
 import {
@@ -6496,6 +6496,7 @@ export function queueContextRecoveryExactTargetTouch(recovery, subject, options 
 }
 
 const SHIELD_POOL_VERT = /* glsl */`
+  ${SHIELD_FLEX_GLSL}
   attribute float instanceFlash;
   attribute float instanceBase;
   attribute vec4 instanceHit0;
@@ -6514,9 +6515,10 @@ const SHIELD_POOL_VERT = /* glsl */`
   varying vec3 vObjDir;
   void main() {
     mat4 instanceModel = modelMatrix * instanceMatrix;
-    vec4 wp = instanceModel * vec4(position, 1.0);
-    vWorldPos = wp.xyz;
     vNormal = normalize(mat3(instanceModel) * normal);
+    float radius = sfMembraneRadius(vNormal,instanceHit0,instanceHit1,instanceHit2,instanceHit3);
+    vec4 wp = instanceModel * vec4(position * radius, 1.0);
+    vWorldPos = wp.xyz;
     // Object space is shared with the per-ship lane: the panel lattice is welded to the hull.
     vObjDir = normalize(position);
     vInstanceColor = instanceColor;
@@ -6530,8 +6532,7 @@ const SHIELD_POOL_VERT = /* glsl */`
   }
 `;
 // Composed from the same shared shell construction as the per-ship material in shipKit.js, so the
-// pooled and fallback shields read as one effect. The pooled lane's only addition is that it has
-// four live contacts to hand the shared response; the fallback hands it none.
+// pooled and fallback shields respond to the same four live contacts.
 const SHIELD_POOL_FRAG = /* glsl */`
   precision highp float;
   ${SHIELD_SHELL_GLSL}
