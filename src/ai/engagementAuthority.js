@@ -1,4 +1,5 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
 import { shouldBlockForAdventureSense } from './adventureSenses.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
@@ -690,16 +691,14 @@ function doctrinePhase(reason, doctrineId) {
   return text.startsWith(prefix) ? text.slice(prefix.length) : null;
 }
 
+const stationScratch = [];
 function stationEntities(state) {
-  const index = state && state.entityIndex;
-  if (entityIndexReady(state) && Array.isArray(index.stations)) {
-    return index.stations;
-  }
-  if (Array.isArray(state.entityList)) return state.entityList.filter((entity) => entity && entity.type === 'station');
-  if (state.entities && typeof state.entities.values === 'function') {
-    return [...state.entities.values()].filter((entity) => entity && entity.type === 'station');
-  }
-  return [];
+  if (!state) return [];
+  if (entityIndexFresh(state)) return queryLane(state, 'stations', stationScratch);
+  const index = state.entityIndex;
+  if (entityIndexReady(state) && Array.isArray(index.stations)) return index.stations;
+  const order = Array.isArray(state.entityList) ? 'list' : 'map';
+  return queryLane(state, 'stations', stationScratch, order);
 }
 
 function inFirstSession(state, tick) {

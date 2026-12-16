@@ -1,4 +1,5 @@
 import { entityIndexObject } from '../core/entityIndexRead.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { isFurnaceOwnedLot } from '../missions/furnaceWorksite.js';
 // src/combat/industrialBeam.js — PQ-016 Contextual Industrial Beam Verb Resolver & Handlers
 // Pure module & single-writer helper for industrial beam verbs (cut, extract, repair, transfer) and payload lifecycle.
@@ -253,7 +254,16 @@ export function handlePayloadSectorTransition(state, helpers = null, boundary = 
   const removeEntity = helpers && typeof helpers.removeEntity === 'function'
     ? helpers.removeEntity
     : null;
-  for (const entity of Array.from(state.entities.values())) {
+  // Canonical removal mutates the Map, so walk a snapshot. When the payload lane provably
+  // covers the Map, copy that lane (dead rows stay in it until core sweeps/removes them);
+  // otherwise fall back to the exact Map snapshot, which also keeps any unindexed row.
+  const index = state.entityIndex;
+  const snapshot = entityIndexFresh(state) && Array.isArray(index.payloads)
+    && state.entities instanceof Map && index._indexedIds instanceof Set
+    && state.entities.size === index._indexedIds.size
+    ? index.payloads.slice()
+    : Array.from(state.entities.values());
+  for (const entity of snapshot) {
     // Canonical removal can synchronously re-enter a reset or recycle another row.
     // Revalidate ownership against the live map before acting on the snapshot.
     if (scoped && boundary.enterEpoch !== state.world?.enterSerial) break;

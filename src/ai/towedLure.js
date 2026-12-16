@@ -6,6 +6,7 @@
 // and the save boundary. A pursuer never gets a second steering path: the claim re-points the
 // ordinary combat/activity targetId, and the ordinary contact->intercept path flies the ship.
 import { ambushSignatureForShape } from '../data/ambushSignatures.js';
+import { queryLane } from '../core/entityQuery.js';
 import { effectiveActivityForAI, setEntityDoctrine } from './doctrine.js';
 
 /**
@@ -130,14 +131,10 @@ function clearLureClaim(combat) {
   combat.lureActivityTargetId = null;
 }
 
+const pursuitScanScratch = [];
 function shipsForPursuitScan(state) {
-  const entities = state.entities;
-  if (entities && typeof entities.values === 'function') {
-    const out = [];
-    for (const e of entities.values()) if (e) out.push(e);
-    return out;
-  }
-  return Array.isArray(state.entityList) ? state.entityList : [];
+  const order = state && state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+  return queryLane(state, 'ships', pursuitScanScratch, order);
 }
 
 function entityById(state, id) {

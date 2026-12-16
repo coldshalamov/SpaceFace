@@ -1,11 +1,13 @@
 // One durable subsystem-damage projection on the existing canonical world record.
 // No targets, entity IDs, actions, attachment refs, statuses or derived capabilities.
 import { hash32 } from '../core/rng.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { COMBAT_PROFILES, SUBSYSTEM_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 const FIELD = 'orchardSubsystemDamage';
 const defs = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
 const profiles = new Map(COMBAT_PROFILES.map(p => [p.id, p]));
+const orchardHullScratch = [];
 function identity(state, entity) {
   const d = entity?.data, route = d?.itinerary;
   if (!state || !entity || entity.alive !== true || !(entity.hull > 0)
@@ -18,7 +20,7 @@ function identity(state, entity) {
     || route?.kind !== 'anvil_work' || !['collector', 'receiver'].includes(route.role)) return null;
   const recordId = `wr_convoy_${(hash32(state.meta?.seed >>> 0 || 1, 'wr', PLANET_SITE.sectorId, 'convoy', `anvil:shift:${route.role}`) >>> 0).toString(16)}`;
   if (d.worldRecordId !== recordId) return null;
-  for (const other of state.entities.values())
+  for (const other of queryTypes(state, 'ship', orchardHullScratch, 'map'))
     if (other !== entity && other.alive !== false && other.hull > 0 && other.data?.worldRecordId === recordId) return null;
   const record = state.world?.records?.byId?.[recordId];
   if (record && (record.recordId !== recordId || record.type !== 'ship' || !(record.hull > 0)

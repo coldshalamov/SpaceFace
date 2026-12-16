@@ -44,6 +44,7 @@ import {
   protectedStationAt,
 } from './engagementAuthority.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../systems/lootShards.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 
 export const AMBIENT_PREDATION = Object.freeze({
@@ -616,7 +617,7 @@ export function releaseAmbientRaid(state, raidId, reason, ctx = {}, opts = {}) {
   const now = simNow(state);
   let raider = opts.raider || null;
   let victim = null;
-  for (const entity of entityScan(state)) {
+  for (const entity of ambientEntitySubsets(state).ships) {
     const data = entity && entity.data;
     if (!data || data.predationEncounterId !== raidId) continue;
     if (data.predationRole === 'raider' && !raider) raider = entity;
@@ -1227,9 +1228,12 @@ function entityScan(state) {
 // exactly, so early-breaks (maxRaidScan) pick the identical entities, and every volatile
 // gate (predation stamps, alive, hostility, liveIds) still re-runs per call per entity.
 const _ambientEntitySubsets = { version: null, source: null, ships: [], shipOrStation: [], pods: [] };
+const _ambientDeadShips = [];
 // Members are ship/station/payload/pickup — latch the lane sum over exactly that domain so
 // projectile/fx churn during combat stops re-walking the entity map per index bump. The
-// rebuild still runs the same entityScan (member order is load-bearing), only the key moves.
+// indexed rebuild reads the shared type queries in Map order; a dead stamped ship cached
+// while alive stays in the list so maintenance can release a binding whose kill receipt
+// never arrived (dead-row semantics). An unindexed state keeps the exact Map walk fallback.
 const AMBIENT_SUBSET_LANES = ['shipLike', 'stations', 'payloads', 'pickups'];
 function ambientEntitySubsets(state) {
   const laneVersion = entityIndexLaneVersion(state, AMBIENT_SUBSET_LANES);
@@ -1238,14 +1242,26 @@ function ambientEntitySubsets(state) {
   if (version == null || cache.version !== version || cache.source !== state.entities) {
     cache.version = version;
     cache.source = state.entities;
-    cache.ships.length = 0;
-    cache.shipOrStation.length = 0;
-    cache.pods.length = 0;
-    for (const e of entityScan(state)) {
-      if (!e) continue;
-      if (e.type === 'ship') { cache.ships.push(e); cache.shipOrStation.push(e); }
-      else if (e.type === 'station') cache.shipOrStation.push(e);
-      else if (e.type === 'payload' || e.type === 'pickup') cache.pods.push(e);
+    if (entityIndexFresh(state)) {
+      const dead = _ambientDeadShips;
+      dead.length = 0;
+      for (const e of cache.ships) {
+        if (e && e.alive === false && state.entities?.get?.(e.id) === e) dead.push(e);
+      }
+      queryTypes(state, 'ship', cache.ships, 'map');
+      for (const e of dead) if (!cache.ships.includes(e)) cache.ships.push(e);
+      queryTypes(state, ['ship', 'station'], cache.shipOrStation, 'map');
+      queryTypes(state, ['payload', 'pickup'], cache.pods, 'map');
+    } else {
+      cache.ships.length = 0;
+      cache.shipOrStation.length = 0;
+      cache.pods.length = 0;
+      for (const e of entityScan(state)) {
+        if (!e) continue;
+        if (e.type === 'ship') { cache.ships.push(e); cache.shipOrStation.push(e); }
+        else if (e.type === 'station') cache.shipOrStation.push(e);
+        else if (e.type === 'payload' || e.type === 'pickup') cache.pods.push(e);
+      }
     }
   }
   return cache;

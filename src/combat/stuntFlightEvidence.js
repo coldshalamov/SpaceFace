@@ -2,8 +2,8 @@
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { projectileStore } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
-import { collidesFlipEpoch, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { collidesFlipEpoch } from '../world/livingWorldViews.js';
+import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 
 const pt=p=>({x:p.x,z:p.z});
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -36,48 +36,38 @@ function isThreatCandidateType(type) {
   return type === 'ship' || type === 'projectile' || type === 'drone';
 }
 
-// Threat candidate types are spawn-fixed, so the subset is latched on the entity-index
-// version (rebuilt once per spawn/despawn bump, walked in entities-Map order to keep
-// track-creation order identical) instead of re-walking every entity every sim tick.
-const _threatCandidates = { version: null, source: null, list: [] };
-// Members are ship|projectile|drone — shipLike+projectiles lanes cover them exactly, so
-// wreck/station/payload churn during stunt windows can't rebuild the list. -1 (index
-// unready) falls back to the whole-version contract.
-const THREAT_CANDIDATE_LANES = ['shipLike', 'projectiles'];
-function threatCandidatesFor(state) {
-  const laneVersion = entityIndexLaneVersion(state, THREAT_CANDIDATE_LANES);
-  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-  const cache = _threatCandidates;
-  if (version == null || cache.version !== version || cache.source !== state.entities) {
-    cache.version = version;
-    cache.source = state.entities;
-    cache.list.length = 0;
-    for (const e of state.entities.values()) {
-      if (e && isThreatCandidateType(e.type)) cache.list.push(e);
-    }
-  }
-  return cache.list;
-}
-// Near-body history candidates have the same shape: pos/vel/collides-stable subset latched
-// on the collidables lane version plus the collides-flip epoch — post-spawn `collides`
-// writes that skip syncEntityCollisionIndexMembership bump no lane, so without the epoch a
-// flipped body keeps its stale membership until the next spawn sweep. -1 (index unready)
-// falls back to the whole-version contract. The cheap volatile checks (pos/vel alive/
-// deleted) stay per tick.
-const NEAR_BODY_LANES = ['collidables'];
-const _nearBodyCandidates = { version: null, epoch: -1, source: null, list: [] };
+// Threat candidates come from the shared ship-like and projectile lanes in Map order so
+// track creation order stays the entities-Map order, with the query API's freshness fallback
+// covering minimal states. Threat scan order matters: it determines which tracks open first.
+const threatShipScratch = [];
+const threatProjectileScratch = [];
+// Near-body history candidates need every live colliding body of any type. Read the
+// collidables lane directly with the shared freshness fallback; a collides-flip epoch change
+// rebuilds from the Map so post-spawn `collides` writes that skipped index membership sync
+// still join the next frame. The cheap volatile checks (pos/vel alive/deleted) stay per tick.
+const _nearBodyCandidates = { epoch: null, index: undefined, source: null, list: [], owned: false };
 function nearBodyCandidatesFor(state) {
-  const laneVersion = entityIndexLaneVersion(state, NEAR_BODY_LANES);
-  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
   const epoch = collidesFlipEpoch();
   const cache = _nearBodyCandidates;
-  if (version == null || cache.version !== version || cache.epoch !== epoch
-    || cache.source !== state.entities) {
-    cache.version = version;
+  const index = state && state.entityIndex;
+  if (cache.source === state.entities && cache.epoch === epoch && cache.index === index && cache.list) return cache.list;
+  if (entityIndexFresh(state) && Array.isArray(index.collidables)) {
     cache.epoch = epoch;
+    cache.index = index;
     cache.source = state.entities;
-    cache.list.length = 0;
-    for (const e of state.entities.values()) {
+    cache.list = index.collidables;
+    cache.owned = false;
+    return cache.list;
+  }
+  if (!cache.owned || !Array.isArray(cache.list)) cache.list = [];
+  cache.epoch = epoch;
+  cache.index = index;
+  cache.source = state.entities;
+  cache.owned = true;
+  cache.list.length = 0;
+  const entities = state && state.entities;
+  if (entities && typeof entities.values === 'function') {
+    for (const e of entities.values()) {
       if (e && e.collides !== false) cache.list.push(e);
     }
   }
@@ -99,14 +89,11 @@ export class StuntFlightObserver {
     const life=bodyLife(player,state),u=life.cruise,L=life.length,pr=life.radius;
     let incoming=false;const results=[];
     const previous=this.history.at(-1);
-    // entityIndex.projectiles is the live append/remove lane — a zero-length read
-    // is the cheap "empty projectile lane" test the exported package took from its
-    // threat-index lanes (#40). No open tracks + no live projectiles → history is
-    // only needle-gap input, which needs open tracks.
-    const index = state.entityIndex;
-    const hasIndex = entityIndexMarked(index);
-    const projectileLane = hasIndex ? index.projectiles : null;
-    const quietNoAmmo=this.tracks.size===0&&Array.isArray(projectileLane)&&projectileLane.length===0;
+    // No open tracks + no live projectiles → history is only needle-gap input, which needs
+    // open tracks. Both threat domains come from the shared index query in Map order.
+    const ships = queryLane(state, 'shipLike', threatShipScratch, 'map');
+    const projectiles = queryLane(state, 'projectiles', threatProjectileScratch, 'map');
+    const quietNoAmmo=this.tracks.size===0&&projectiles.length===0;
     const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
     const scanThreat = (e, slot = -1) => {
       if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||!isThreatCandidateType(e.type))return;
@@ -140,14 +127,8 @@ export class StuntFlightObserver {
       track.lastRelative={x:dx,z:dz};track.lastSeen=tick;
       track.maxSeparation=Math.max(track.maxSeparation,Math.hypot(dx,dz));
     };
-    if (hasIndex && index.ready === true && Array.isArray(index.shipLike) && Array.isArray(index.projectiles)) {
-      const ships = index.shipLike;
-      for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
-      projectileStore.visitActive(index.projectiles, scanThreat);
-    } else {
-      const list = threatCandidatesFor(state);
-      for (let i = 0; i < list.length; i++) scanThreat(list[i]);
-    }
+    for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
+    projectileStore.visitActive(projectiles, scanThreat);
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;

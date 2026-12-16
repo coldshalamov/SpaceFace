@@ -7,7 +7,9 @@ import { projectileAtContact, projectileStore } from '../core/projectileFlight.j
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';
 import { witnessLineOfSight } from './stuntWitnesses.js';
 import { readTumbleStatus } from './tumbleStatus.js';
+import { COMBAT_ACTIVE_TAG, queryTagged } from '../core/entityQuery.js';
 const LIMITS={shots:64,contacts:32,surfaces:8,history:121};
+const reflectionTargetScratch=[];
 const SURFACE_SAMPLE_RADIUS = 600;
 // Scratch for the spatial-hash surface query — material-surface candidates near the player
 // are the domain, and every per-candidate gate still re-runs below.
@@ -163,7 +165,7 @@ if(!root&&shot.ownerId===state.playerId&&solution&&angle>=25){root=createRoot(st
 if(!recent(root,state.tick)||shot.reflections.length>=4)return null;
 const reflection={kind:'reflection',tick:state.tick,entityId:body.id,lifeId:shot.lifeId,surfaceId:surface.id,surfaceLife:surfaceLife.id,normal:point(receipt.normal),pos:point(receipt.point),before:point(receipt.velocity),after:point(outgoing),angle,
 solutionTick:solution?.solutionTick??null,playerDisplacement:solution?.playerDisplacement??0,playerTurn:solution?.playerTurn??0,surfaceDisplacement:solution?.surfaceDisplacement??0,surfaceTurn:receipt.orientationSensitive===true?(solution?.surfaceTurn??0):0,surfaceWidth:solution?.surfaceWidth??0,targets:[]};
-for(const target of state.entities.values()){if(reflection.targets.length>=8)break;if(!target.alive||target.id===body.id||!valid(target.pos)||!valid(target.vel)||!isHostile(state,target))continue;const radius=(body.radius||0)+(target.radius||0),snapshot={pos:point(target.pos),vel:point(target.vel)};
+for(const target of queryTagged(state,COMBAT_ACTIVE_TAG,reflectionTargetScratch,'map')){if(reflection.targets.length>=8)break;if(!target.alive||target.id===body.id||!valid(target.pos)||!valid(target.vel)||!isHostile(state,target))continue;const radius=(body.radius||0)+(target.radius||0),snapshot={pos:point(target.pos),vel:point(target.vel)};
 if(approach(receipt.point,outgoing,snapshot,radius).clearance>0)continue;const miss=approach(receipt.point,receipt.velocity,snapshot,radius).clearance;
 const directOccluded=!witnessLineOfSight(state,{id:shot.ownerId,pos:shot.pos},target.pos,[target.id,body.id]);
 reflection.targets.push({lifeId:bodyLife(target,state).id,id:target.id,pos:snapshot.pos,velocity:snapshot.vel,unreflectedMiss:miss>=.25*radius,directOccluded,combinedRadius:radius});}

@@ -4,6 +4,7 @@
 // the minefield_wake encounter uses. It never writes entities, physics, or damage directly.
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { isSwarmSpecialistRun, swarmMineWakeSalvoLayout, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 
 const MINE_DROP_INTERVAL_TICKS = 42; // ~0.7 s between seeds across the drop line
@@ -21,6 +22,9 @@ const SALVO_DEBRIS_BAND_WU = 620;
 const SALVO_DEBRIS_MIN_SPEED = 6;
 /** Mines sit just off the rock's skin, on the face toward the jackal — never buried inside it. */
 const SALVO_DEBRIS_SKIN_PAD_WU = 6;
+const debrisScanTypes = Object.freeze(['asteroid', 'wreck']);
+const debrisScratch = [];
+const mineCountScratch = [];
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
@@ -46,8 +50,7 @@ export function anchorSalvoToDriftingDebris(state, entity, wakePoints, count) {
   const anchorGenerations = new Array(points.length).fill(null);
   if (!state || !entity || !entity.pos || wants <= 0) return { points, anchors, anchorGenerations };
   const candidates = [];
-  const list = Array.isArray(state.entityList) ? state.entityList : [];
-  for (const e of list) {
+  for (const e of queryTypes(state, debrisScanTypes, debrisScratch)) {
     if (!isDriftingDebris(e) || e === entity || occupantGenerationOf(e) == null
       || state.entities?.get?.(e.id) !== e) continue;
     const speed = Math.hypot(e.vel.x, e.vel.z);
@@ -91,8 +94,8 @@ function liveDriftingDebris(state, id, generation) {
 }
 
 function activeSpecialistMineCount(state, ownerId) {
-  const entities = Array.isArray(state.entityList) ? state.entityList
-    : state.entities?.values() || state.entityIndex?.mines || [];
+  const order = Array.isArray(state.entityList) ? 'list' : 'map';
+  const entities = queryLane(state, 'mines', mineCountScratch, order);
   let count = 0;
   for (const item of entities) {
     if (item?.alive === true && item.type === 'mine' && (item.ownerId === ownerId || item.data?.ownerId === ownerId)

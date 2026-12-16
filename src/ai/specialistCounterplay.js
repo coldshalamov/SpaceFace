@@ -32,7 +32,7 @@ import {
 import { specialistPlanForEntity } from './specialistPlans.js';
 import { wrapAngle } from './contracts.js';
 import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { SCISSORWAKE } from '../data/scissorwake.js';
@@ -57,6 +57,9 @@ const commitLedger = new WeakMap();
 // The warded id is a side channel so the halo can mark the hull that is being covered
 // until a later weapon/action check of the same pair finds no screen.
 const wardPublications = new WeakMap();
+const wardLookupScratch = [];
+const wardPoolScratch = [];
+const wardScreenScratch = [];
 
 export function publishedWardTarget(state) {
   const pub = state ? wardPublications.get(state) : null;
@@ -66,13 +69,17 @@ export function publishedWardTarget(state) {
 export function refreshWardScreenPublication(state) {
   const pub = state ? wardPublications.get(state) : null;
   if (!pub) return null;
-  const ships = shipsOf(state);
   let attacker = null;
   let target = null;
-  for (const ent of ships) {
-    if (!ent) continue;
-    if (ent.id === pub.attackerId) attacker = ent;
-    if (ent.id === pub.wardedId) target = ent;
+  if (state.entities && typeof state.entities.get === 'function') {
+    attacker = state.entities.get(pub.attackerId) || null;
+    target = state.entities.get(pub.wardedId) || null;
+  } else {
+    for (const ent of queryLane(state, 'ships', wardLookupScratch)) {
+      if (!ent) continue;
+      if (ent.id === pub.attackerId) attacker = ent;
+      if (ent.id === pub.wardedId) target = ent;
+    }
   }
   if (!attacker || !target || attacker.alive === false || target.alive === false) {
     wardPublications.delete(state);
@@ -98,13 +105,6 @@ function specialistIncapacitated(state, entity, capability = null) {
   return false;
 }
 
-function shipsOf(state) {
-  if (!state) return [];
-  if (Array.isArray(state.entityList)) return state.entityList;
-  if (state.entities && typeof state.entities.values === 'function') return [...state.entities.values()];
-  return [];
-}
-
 function enemyTypeId(entity) {
   const data = entity && entity.data;
   return (data && (data.lootTableId || data.enemyTypeId)) || null;
@@ -122,17 +122,17 @@ function enemyTypeId(entity) {
 const WARD_LANES = ['shipLike'];
 const _wardRoster = { version: null, source: null, list: [] };
 function wardRosterFor(state) {
-  const index = state && state.entityIndex;
-  const useIndex = !!(entityIndexMarked(index) && index.ready === true
-    && Array.isArray(index.shipLike));
-  const version = useIndex ? entityIndexLaneVersion(state, WARD_LANES) : entityIndexVersion(state);
-  const src = useIndex ? index.shipLike : (state && state.entities);
+  const laneVersion = entityIndexLaneVersion(state, WARD_LANES);
+  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
+  const src = state && state.entities;
   const cache = _wardRoster;
-  if (version == null || version === -1 || cache.version !== version || cache.source !== src) {
+  if (version == null || cache.version !== version || cache.source !== src) {
     cache.version = version;
     cache.source = src;
     cache.list.length = 0;
-    const pool = useIndex ? index.shipLike : shipsOf(state);
+    if (!state) return cache.list;
+    const order = src && typeof src.values === 'function' ? 'map' : 'list';
+    const pool = queryLane(state, 'shipLike', wardPoolScratch, order);
     for (const e of pool) {
       if (e && (enemyTypeId(e) === WARD_ID || e.data?.swarmChoirSinger === true)) cache.list.push(e);
     }
@@ -584,25 +584,17 @@ export function applySpecialistCounterplay({
         tick, specialistIncapacitated(state, specialist, 'drive'));
     }
     // Screen targets resolve to hulls — wardScreenTarget gates on type==='ship', so the
-    // stations lane is dead iteration: every member is rejected at the type check. The
-    // shipLike lane alone answers identically; the unindexed pool keeps its full walk.
-    const index = state && state.entityIndex;
-    const indexed = entityIndexMarked(index) && index.ready === true
-      && Array.isArray(index.shipLike);
-    const pool = indexed ? null : shipsOf(state);
-    const lanes = indexed ? [index.shipLike] : [pool];
-    // Pick the lowest entity id among valid screeners, not first-in-lane: the shipLike lane's
-    // append order and entityList's swap-pop order diverge, and a replay/test pinning a
-    // targetId must observe the same pick on both paths.
+    // shipLike query answers the live hulls; the shared query fallback keeps minimal states.
+    // Pick the lowest entity id among valid screeners so query order never changes the pick.
+    const order = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+    const pool = queryLane(state, 'shipLike', wardScreenScratch, order);
     let best = null;
-    for (const lane of lanes) {
-      for (const ent of lane) {
-        if (!ent || ent.alive === false || ent.id === specialist.id || ent.id === player.id) continue;
-        if (ent.team != null && specialist.team != null && ent.team !== specialist.team) continue;
-        if (best !== null && ent.id >= best) continue;
-        const blocked = wardScreenTarget(state, player, ent, { kind: 'weapon' });
-        if (blocked && blocked.id === specialist.id) best = ent.id;
-      }
+    for (const ent of pool) {
+      if (!ent || ent.alive === false || ent.id === specialist.id || ent.id === player.id) continue;
+      if (ent.team != null && specialist.team != null && ent.team !== specialist.team) continue;
+      if (best !== null && ent.id >= best) continue;
+      const blocked = wardScreenTarget(state, player, ent, { kind: 'weapon' });
+      if (blocked && blocked.id === specialist.id) best = ent.id;
     }
     if (best === null) return null;
     return { verb: 'ward_screen', ok: true, targetId: best };

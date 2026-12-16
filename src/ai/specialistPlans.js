@@ -3,6 +3,7 @@
 // No new hulls (PQ-050 owns form). Two plans share bruiser_armor; mass and speed separate them.
 import { SCISSORWAKE } from '../data/scissorwake.js';
 import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
+import { queryTypes } from '../core/entityQuery.js';
 
 export const BODY_LAUNCH = Object.freeze({
   WINDUP_TICKS: 54,
@@ -66,10 +67,12 @@ function launchCandidate(body, enemy, player) {
   return launchIntercept(body, player);
 }
 
+const bodyLaunchTypes = Object.freeze(['asteroid', 'wreck', 'pod']);
+const bodyLaunchScratch = [];
 export function selectBodyLaunchCandidate(state, enemy, player) {
   if (!enemy?.pos || !player?.pos || enemy.alive === false || player.alive === false) return null;
   let best = null, bestEta = Infinity;
-  for (const body of state.entities.values()) {
+  for (const body of queryTypes(state, bodyLaunchTypes, bodyLaunchScratch, 'map')) {
     const intercept = launchCandidate(body, enemy, player);
     if (intercept && (intercept.eta < bestEta
       || (intercept.eta === bestEta && String(body.id) < String(best.id)))) {

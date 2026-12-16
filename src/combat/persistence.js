@@ -1,4 +1,5 @@
 import { hasOrchardWorkDamage, isCanonicalOrchardDamageActor } from './orchardWorkDamage.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { COMBAT_SCHEMA_VERSION } from '../data/combatDefs.js';
 import { ensureCombatState, ensureCombatant, entityKey, createCombatCatalog, resolveCombatProfile, noteAttachmentRosterChanged } from './runtime.js';
 import { CERES_WORKFLEET_CONTRACT as CERES } from '../data/ceresWorkfleet.js';
@@ -14,6 +15,35 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 // A combat replacement invalidates this batch without retaining any prior run's objects.
 const pendingCeresAttachments = new WeakMap();
 const incomingConstraintLives = new WeakMap();
+const orchardRestoreScratch = [];
+const attachmentRefScratch = [];
+const ATTACHMENT_REF_QUERY_TYPES = Object.freeze(['ship', 'wreck']);
+
+// The keyed world-record index answers uniqueness without walking the world, but only while
+// it provably covers every live Map row (an unindexed facade or corpse drops it below size).
+function worldRecordIndexCovers(state) {
+  const index = state && state.entityIndex;
+  const entities = state && state.entities;
+  return !!(entities instanceof Map && entityIndexFresh(state)
+    && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
+    && index._indexedIds instanceof Set && entities.size === index._indexedIds.size);
+}
+
+function liveWorldRecordEntities(state, recordId) {
+  const out = [];
+  for (const entity of state?.entities?.values?.() || []) {
+    if (entity?.alive !== false && entity?.data?.worldRecordId === recordId) out.push(entity);
+  }
+  return out;
+}
+
+function allWorldRecordEntities(state, recordId) {
+  const out = [];
+  for (const entity of state?.entities?.values?.() || []) {
+    if (entity?.data?.worldRecordId === recordId) out.push(entity);
+  }
+  return out;
+}
 import { occupantGenerationOf } from '../core/entity.js';
 
 export const COMBAT_SAVE_SCHEMA_VERSION = 1;
@@ -123,7 +153,7 @@ export function* restoreCombatStateSteps(state, payload, resolveEntityRef, { def
   // spawn-time runtime, so rehydrate only already-materialized originals here.
   // This does not enroll any actor into action/attachment reference persistence.
   const orchardCatalog = createCombatCatalog();
-  for (const entity of state.entities?.values?.() || []) {
+  for (const entity of queryTypes(state, 'ship', orchardRestoreScratch, 'map')) {
     if (!combat.entities[entity.id] && isCanonicalOrchardDamageActor(state, entity) && hasOrchardWorkDamage(state, entity))
       ensureCombatant(state, entity, orchardCatalog);
   }
@@ -163,8 +193,20 @@ export function resolveWorldJobCombatRef(state, ref, jobs = state?.npcJobs) {
     || record.jobId !== ref.jobId || record.type !== 'ship'
     || !entry || entry.worldRecordId !== ref.recordId || entry.sectorId !== ref.sectorId
     || entry.job?.id !== ref.jobId || entry.job.corrupt) return null;
-  const matches = [...(state.entities?.values?.() || [])].filter(entity => entity?.alive !== false
-    && entity?.data?.worldRecordId === ref.recordId);
+  let matches;
+  if (worldRecordIndexCovers(state)) {
+    const index = state.entityIndex;
+    const count = index.byWorldRecordIdCount.get(ref.recordId) || 0;
+    if (count === 0) return null;
+    if (count === 1) {
+      const only = index.byWorldRecordId.get(ref.recordId);
+      matches = only && only.alive !== false && only.data?.worldRecordId === ref.recordId ? [only] : [];
+    } else {
+      matches = liveWorldRecordEntities(state, ref.recordId);
+    }
+  } else {
+    matches = liveWorldRecordEntities(state, ref.recordId);
+  }
   if (matches.length !== 1) return null;
   const entity = matches[0];
   if (state.entities.get(entity.id) !== entity || entity.type !== 'ship' || !(entity.hull > 0) || entity.data.jobId !== ref.jobId
@@ -206,14 +248,30 @@ function buildEntityRefs(state, savedCarriers) {
 }
 
 // Do not enroll finite site/hardware bodies into generic combatant or entity persistence.
+// Ceres workfleet role identities only sit on ships (breaker) and wrecks (cradle/cutter/payload);
+// the shared type query returns those in Map order, with the walk fallback for unindexed states.
 function buildAttachmentRefs(state, refs) {
   const result = new Map(refs);
-  for (const entity of state?.entities?.values?.() || []) {
+  for (const entity of queryTypes(state, ATTACHMENT_REF_QUERY_TYPES, attachmentRefScratch, 'map')) {
     if (!entity?.alive || entity.id == null) continue;
     const ref = ceresAttachmentRef(entity);
     if (ref) result.set(entityKey(entity.id), ref);
   }
   return result;
+}
+
+function ceresWinchIdentityCount(state, identity) {
+  const index = state && state.entityIndex;
+  const entities = state && state.entities;
+  if (entities instanceof Map && entityIndexFresh(state) && Array.isArray(index.payloads)
+      && index._indexedIds instanceof Set && entities.size === index._indexedIds.size) {
+    let count = 0;
+    for (const e of index.payloads) if (e?.data?.ceresWinchIdentity === identity) count++;
+    return count;
+  }
+  let count = 0;
+  for (const e of entities?.values?.() || []) if (e?.data?.ceresWinchIdentity === identity) count++;
+  return count;
 }
 
 function ceresAttachmentRef(entity) {
@@ -279,7 +337,7 @@ function ceresAnchorOwnerEligible(state, owner, id, allowCreating = false) {
       && Object.values(state.combat?.attachments?.byId || {}).filter(a => a.state === 'active'
         && a.controlMode === 'ceres_anchor_winch' && a.ownerId === owner.id).length === 1)
     && job.anchorIndex === owner.data.ceresWinchAnchor
-    && [...state.entities.values()].filter(e => e?.data?.ceresWinchIdentity === owner.data.ceresWinchIdentity).length === 1;
+    && ceresWinchIdentityCount(state, owner.data.ceresWinchIdentity) === 1;
 }
 function ceresAnchorConflict(state, owner, target, id) {
   return Object.values(state.combat?.attachments?.byId || {}).some(a => a.state === 'active' && a.id !== id
@@ -489,7 +547,17 @@ function resolveCeresAttachmentEntity(state, ref, leases, custody = true) {
   const lease = leases.get(key);
   if (lease && (state.entities?.get(lease.entity.id) !== lease.entity || lease.entity.alive === false
       || lease.entity.occupantGeneration !== lease.life)) return false;
-  const matches = [...(state.entities?.values?.() || [])].filter(e => e?.data?.worldRecordId === recordId);
+  let matches;
+  if (worldRecordIndexCovers(state)) {
+    const index = state.entityIndex;
+    const count = index.byWorldRecordIdCount.get(recordId) || 0;
+    if (count === 0) return lease ? false : null;
+    const only = count === 1 ? index.byWorldRecordId.get(recordId) : null;
+    matches = only && only.data?.worldRecordId === recordId
+      ? [only] : allWorldRecordEntities(state, recordId);
+  } else {
+    matches = allWorldRecordEntities(state, recordId);
+  }
   if (!matches.length) return lease ? false : null;
   if (matches.length !== 1) return false;
   const entity = matches[0];

@@ -25,6 +25,7 @@ import { bindSelection, concealedFromPlayer } from './targetIdentity.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
 import { targetAssistScale } from './autoTargetMode.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 /** A Tab pressed within this many sim seconds of the last one walks the same frozen list. */
 export const SELECT_CYCLE_WINDOW_S = 2;
@@ -36,6 +37,8 @@ export const HANDOFF_PLAYER_RANGE_WU = 900;
 export const HANDOFF_POINTER_RANGE_WU = 450;
 
 const OBJECT_TYPES = new Set(['asteroid', 'wreck', 'pickup', 'payload']);
+const OBJECT_QUERY_TYPES = Object.freeze([...OBJECT_TYPES]);
+const selectableScratch = [];
 
 function playerOf(state) {
   return state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
@@ -93,10 +96,14 @@ function bodyDistance(player, e) {
 }
 
 // The entity map is the authority; entityList is a convenience view that can lag it (a frame or site body
-// admitted through the index is in the map first).
-function entityRows(state) {
-  if (state.entities && typeof state.entities.values === 'function') return state.entities.values();
-  return Array.isArray(state.entityList) ? state.entityList : [];
+// admitted through the index is in the map first). Hostiles are ship-like hulls; objects are
+// the four selectable object types (world-site targetables are payload/wreck bodies). Map
+// order preserves the prior entities.values() traversal; minimal list-only states keep list order.
+function entityRows(state, kind) {
+  const order = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+  return kind === 'object'
+    ? queryTypes(state, OBJECT_QUERY_TYPES, selectableScratch, order)
+    : queryLane(state, 'shipLike', selectableScratch, order);
 }
 
 /** Legal bodies of one kind, ordered by distance from the ship then id. */
@@ -104,7 +111,7 @@ export function collectSelectable(state, kind) {
   const player = playerOf(state);
   const rows = [];
   if (!player || !player.pos) return rows;
-  for (const e of entityRows(state)) {
+  for (const e of entityRows(state, kind)) {
     if (legal(state, kind, player, e)) rows.push({ e, d: bodyDistance(player, e) });
   }
   rows.sort(compareRows);

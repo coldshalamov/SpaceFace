@@ -2,6 +2,7 @@
 // mutations remain with their canonical owners.
 import { SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane } from '../core/entityQuery.js';
 
 function phase(view, name, started, ends = null) {
   if (view.phase !== name) { view.phase = name; view.phaseStartedAt = started; }
@@ -56,6 +57,8 @@ function validWard(ward, guard, state) {
         && ward.data.swarmChoirSinger !== true));
 }
 
+const wardRosterScratch = [];
+
 /** One deterministic, same-wave ward choice shared by the production AI sensor and verb. */
 export function swarmWardCandidateId(state, entity) {
   const view = entity.data?.swarmSpecialist;
@@ -67,7 +70,7 @@ export function swarmWardCandidateId(state, entity) {
   const bound = boundId != null ? state.entities?.get(boundId) : null;
   if (inRange(bound) && (!active || swarmWardOccupantMatches(view, bound))) return bound.id;
   if (active && view.targetId != null) return null;
-  const roster = state.entityIndex?.shipLike || state.entityList || state.entities?.values() || [];
+  const roster = queryLane(state, 'shipLike', wardRosterScratch);
   let selected = null, best = Infinity;
   for (const candidate of roster) {
     if (!inRange(candidate)) continue;

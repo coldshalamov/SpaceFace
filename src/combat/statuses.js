@@ -3,13 +3,13 @@ import { cloneData, ensureCombatant, markCombatEnvironment } from './runtime.js'
 import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { isFixedRoomSolid } from '../core/entityQuery.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { isFixedRoomSolid, queryTypes } from '../core/entityQuery.js';
 import { SWARM_RANK_FLAME_ID, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
 import { INDUCTION_CRUCIBLE } from '../data/hazardTotems.js';
 
 const BURNING_ID = 'status_burning';
 const THROWN_FIRE_TICKS = 120;
+const LOOSE_BURN_QUERY_TYPES = Object.freeze(['pickup', 'payload', 'wreck', 'prop', 'crate']);
 
 // A relay spends the source's remaining burn. The status owner applies next
 // tick, so never hand out the extra tick (or a new full burn) on each bounce.
@@ -58,6 +58,7 @@ export function createStatusService(context) {
   const spreadBurningRocks = [];
   const spreadCandidates = [];
   const spreadQuery = [];
+  const spreadLaneScratch = [];
   const spreadSeen = new Set();
   const trails = new Map();
   const trailSeen = new Set();
@@ -309,19 +310,11 @@ export function createStatusService(context) {
     // hash indexes the latter; supplement only this small active-burn set, never the belt.
     for (const entity of spreadBurningRocks) add(entity);
     if (hasActiveSpatialHash(state.spatialHash)) {
-      const index = state.entityIndex;
-      // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Reuse
-      // their existing lanes, with the same bounded-domain fallback as physical effects.
-      if (entityIndexMarked(index) && index.ready !== false) {
-        for (const lane of ['pickups', 'payloads', 'wrecks', 'props']) {
-          for (const entity of index[lane] || []) add(entity);
-        }
-      } else {
-        for (const entity of state.entityList || state.entities.values()) {
-          if (entity?.type === 'pickup' || entity?.type === 'payload'
-            || entity?.type === 'wreck' || entity?.type === 'prop' || entity?.type === 'crate') add(entity);
-        }
-      }
+      // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Ask the
+      // shared type query for every eligible loose type; its shared fallback covers stale
+      // or unindexed states without a separate full-list pass.
+      const loose = queryTypes(state, LOOSE_BURN_QUERY_TYPES, spreadLaneScratch);
+      for (const entity of loose) add(entity);
     }
     spreadCandidates.sort(compareEntityIds);
   }

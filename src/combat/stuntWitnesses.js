@@ -1,10 +1,11 @@
 // Independent PQ-146 observation. Reads physical actors and the authoritative journal only.
 import { journalFor, bodyLife } from './stuntEvidence.js';
-import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { beginWitnessPass, endWitnessPass, witnessLineOfSight } from './lineOfSight.js';
 import { activeHullIdentity } from '../data/hullIdentity.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 
 export { witnessLineOfSight } from './lineOfSight.js';
@@ -44,26 +45,14 @@ export function witnessState(state) {
 export function observerIdentity(entity) {
   return entity?.data?.worldRecordId ?? entity?.data?.identityKey ?? entity?.data?.transponderId ?? (entity?.id != null ? `entity:${entity.id}` : null);
 }
-// Witness-eligible types are spawn-fixed — the subset is latched on the entity-index
-// version instead of paying observerProfile over every entity every tick while stunt
-// roots are open. Volatile gates (alive/sensors/owner/hostility) still run per call.
-const _witnessCandidates = { version: null, source: null, list: [] };
-// Members are ship|station|sensor|camera — sensor/camera never spawn as entity types,
-// so shipLike+stations lanes cover the real subset and projectile churn can't wake it.
-const WITNESS_CANDIDATE_LANES = ['shipLike', 'stations'];
+// Witness-eligible types are spawn-fixed — the shared type query answers the subset in Map
+// order while observerProfile's volatile gates (alive/sensors/owner/hostility) stay per call.
+const WITNESS_CANDIDATE_TYPES = Object.freeze(['ship', 'station', 'sensor', 'camera']);
+const witnessCandidateScratch = [];
+const witnessReceiverScratch = [];
 function witnessCandidatesFor(state) {
-  const laneVersion = entityIndexLaneVersion(state, WITNESS_CANDIDATE_LANES);
-  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-  const cache = _witnessCandidates;
-  if (version == null || cache.version !== version || cache.source !== state.entities) {
-    cache.version = version;
-    cache.source = state.entities;
-    cache.list.length = 0;
-    for (const e of state.entities.values()) {
-      if (e && ['ship','station','sensor','camera'].includes(e.type)) cache.list.push(e);
-    }
-  }
-  return cache.list;
+  const order = state && state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+  return queryTypes(state, WITNESS_CANDIDATE_TYPES, witnessCandidateScratch, order);
 }
 // The root×observer target walk is spawn-stable eligibility — `alive`/`point(pos)` are
 // rechecked per target below, and Map order is load-bearing (the tracked<8 cap picks by
@@ -516,7 +505,8 @@ export function sendWitnessReports(state,incident,bus) {
     const coverageKey=JSON.stringify([witness.identity,witness.sourceTicks,witness.transferCoverage,witness.payoffTicks,witness.terminalLives]);
     if(Array.isArray(incident.reportSources)&&incident.reportSources.includes(coverageKey))continue;
     let receiver=null,range=Infinity;
-    const _swReceivers=entityIndexLane(state,'stations')||state.entities.values();
+    const receiverOrder = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+    const _swReceivers = queryLane(state, 'stations', witnessReceiverScratch, receiverOrder);
     for(const entity of _swReceivers) {
       if(entity.id===sender.id||entity.type!=='station')continue;
       const target=observerProfile(state,entity);
