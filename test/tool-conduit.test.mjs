@@ -94,3 +94,34 @@ test('every supported reduced-flash setting reaches both tool attack and release
     assert.equal(beam.shaderShared.stop.value, 0.1, 'accessibility does not replace material cutoff with reverse onset');
   }
 });
+
+test('service matter converges, cutting ejects sideways and extraction alone sheds stone', () => {
+  for (const verb of ['repair', 'transfer', 'cut', 'extract']) {
+    const { system, target } = fixture();
+    target.vel = { x: 15, z: 7 };
+    system._onMiningStart({ targetId: 2, verb });
+    system._updateMiningBeam(1 / 60);
+    if (verb !== 'extract') {
+      assert.equal(system._powerFx?.sparks.emitted ?? 0, 0, 'the outbound front has not arrived');
+      system._updateMiningBeam(0.12);
+    }
+    const sparks = system._powerFx.sparks;
+    const [point, velocity] = sparks.attrs;
+    const service = verb === 'repair' || verb === 'transfer';
+    assert.equal(sparks.emitted, service ? 2 : verb === 'cut' ? 4 : 5);
+    if (service) {
+      for (let i = 0; i < 2; i++) {
+        assert.ok(Math.abs(point.getX(i) + (velocity.getX(i) - 15) * 0.12 - 90) < 0.001);
+        assert.ok(Math.abs(point.getZ(i) + (velocity.getZ(i) - 7) * 0.12) < 0.001);
+      }
+    } else if (verb === 'cut') {
+      assert.ok((velocity.getZ(0) - 7) * (velocity.getZ(1) - 7) < 0);
+    } else assert.ok(velocity.getX(4) < 15);
+    const before = sparks.emitted;
+    system._updateMiningBeam(0);
+    system._onMiningStop();
+    system._updateMiningBeam(0.1);
+    assert.equal(sparks.emitted, before);
+    system._powerFx.dispose();
+  }
+});
