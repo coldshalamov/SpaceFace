@@ -39,6 +39,7 @@
 20. [The HUD italic looks slightly wrong](#20-the-hud-italic-looks-slightly-wrong)
 21. [A browser capture dies only on reload](#21-a-browser-capture-dies-only-on-reload)
 22. [Windows commit charge grows with no matching working set](#22-windows-commit-charge-grows-with-no-matching-working-set)
+23. [Phone web build loops back to the menu on a return visit](#23-phone-web-build-loops-back-to-the-menu-on-a-return-visit)
 
 ---
 
@@ -866,5 +867,21 @@ commit, and system commit limit/pagefile size. Treat pagefile growth caused by c
 as capacity management, not as a leak signature. For game-lock runs, the kernel job's peak commit is
 the relevant bounded measurement; host paging behavior belongs to `scripts/fleet/game-lock-win.cs`, not to the
 renderer.
+
+## 23. Phone web build loops back to the menu on a return visit
+
+**Symptom:** on iPhone the Vercel build reaches the menu, then going into the game reloads back to it.
+The first visit can work; the second fails; the third can work again.
+
+**Root cause (reproduced 2026-12-15):** a cached worker script is revalidated, Vercel answers `304`
+without `Cross-Origin-Embedder-Policy`, and Safari refuses to start the worker. The simulation and
+asset workers never start, so the game recovers by reloading to the menu. Android Chrome and a
+local server do not show it.
+
+**Fix in place:** every spawn uses `freshWorkerUrl()` (`src/core/runtimeWorkerUrls.js`), worker
+scripts are `no-store` in `vercel.json`, `test/worker-spawn-address.test.mjs` fails on an unwrapped
+spawn, and `scripts/check-deployed-workers.mjs <url>` checks a live deployment for returning visitors.
+
+---
 
 *Found a bug that took multiple prompts to diagnose? Add a section here so the next agent doesn't repeat the hunt. Verify claims against the working tree (`git diff`) before writing them — HEAD drifts behind.*

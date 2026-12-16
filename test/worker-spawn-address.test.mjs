@@ -44,7 +44,7 @@ test('a web address is never repeated; local and in-memory addresses are untouch
   assert.equal(first.pathname, '/demo/workers/a.js');
   assert.notEqual(first.href, second.href);
   assert.equal(new URL(freshWorkerUrl(`${page}workers/a.js?v=1`)).searchParams.get('v'), '1');
-  for (const url of ['file:///app/workers/a.js', 'blob:https://game.test/1234']) {
+  for (const url of ['file:///app/workers/a.js', 'blob:https://game.test/1234', 'http://127.0.0.1:41788/workers/a.js']) {
     assert.equal(freshWorkerUrl(url, page), url);
   }
   assert.equal(freshWorkerUrl('workers/a.js', undefined), 'workers/a.js');

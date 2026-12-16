@@ -27,7 +27,9 @@ let spawnSerial = 0;
 export function freshWorkerUrl(url, base = globalThis.document?.baseURI ?? globalThis.location?.href) {
   let fresh;
   try { fresh = new URL(String(url), base); } catch { return url; }
-  if (fresh.protocol !== 'https:' && fresh.protocol !== 'http:') return url;
+  // The desktop app serves itself from loopback with its own headers; keep its cached code there.
+  if ((fresh.protocol !== 'https:' && fresh.protocol !== 'http:')
+    || fresh.hostname === '127.0.0.1' || fresh.hostname === 'localhost') return url;
   fresh.searchParams.set('w', `${pageStamp}-${(spawnSerial++).toString(36)}`);
   return fresh.href;
 }

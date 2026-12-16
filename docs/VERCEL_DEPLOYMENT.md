@@ -117,9 +117,13 @@ reproduces the cheap half locally in seconds.
   asset pinning in `scripts/lib/vercelReleaseBase.mjs` — it works today; if a future Vercel CLI
   rejects it, that mechanism needs rework, not deletion.
 - **Caching:** hashed bundle chunks (`*-<8charhash>.js`) are `immutable`; `/assets/**` and
-  `/styles/**` are `max-age=3600, stale-while-revalidate=86400`; `index.html`, `main.js`,
-  `spaceface-release-build.json`, and `/workers/**` are `must-revalidate`. Do not mark stable-name
-  files immutable — only content-hashed names.
+  `/styles/**` are `max-age=3600, stale-while-revalidate=86400`; `index.html`, `main.js` and
+  `spaceface-release-build.json` are `must-revalidate`; worker scripts are `no-store`. Do not mark
+  stable-name files immutable — only content-hashed names.
+- **Phones and 304s:** Vercel's `304 Not Modified` carries no COOP/COEP headers and iPhone Safari
+  then refuses a revalidated worker script. Every worker spawn goes through `freshWorkerUrl()`
+  and `--prod` runs `scripts/check-deployed-workers.mjs` against the preview first. See
+  `docs/COMMON_BUGS.md` §23.
 - **Install:** `installCommand` sets `ELECTRON_SKIP_BINARY_DOWNLOAD=1` and
   `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`. Do not drop them — the build container has no use for
   either binary and they dominate install time/egress.

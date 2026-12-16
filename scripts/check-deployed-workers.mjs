@@ -56,15 +56,19 @@ async function browserCheck(origin, name, browserType, contextOptions) {
         const plain = new URL(worker.path, origin).href;
         return [{ ...worker, url: plain }, { ...worker, url: freshWorkerUrl(plain) }];
       });
-      const results = await page.evaluate(async ({ spawns: list, settleMs }) => Promise.all(list.map((spawn) =>
-        new Promise((done) => {
+      const results = await page.evaluate(async ({ spawns: list, settleMs }) => {
+        // Without isolation the browser stops enforcing COEP on workers, so blocked ones would
+        // start here (and the game itself refuses to boot).
+        if (!globalThis.crossOriginIsolated) return ['the probe page is not cross-origin isolated'];
+        return Promise.all(list.map((spawn) => new Promise((done) => {
           const finish = (failure) => done(failure ? `${spawn.url}: ${failure}` : null);
           let worker;
           try { worker = new Worker(spawn.url, { type: spawn.type }); }
           catch (error) { finish(String(error)); return; }
           worker.onerror = (event) => { event.preventDefault(); worker.terminate(); finish(event.message || 'blocked'); };
           setTimeout(() => { worker.terminate(); finish(null); }, settleMs);
-        }))), { spawns, settleMs: SETTLE_MS });
+        })));
+      }, { spawns, settleMs: SETTLE_MS });
       const failed = results.filter(Boolean);
       console.log(`[workers] ${name} visit ${visit}: ${spawns.length - failed.length}/${spawns.length} started`);
       failures.push(...failed.map((failure) => `${name} visit ${visit} ${failure}`));
