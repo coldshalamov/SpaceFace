@@ -32680,19 +32680,9 @@
     "TIME-11",
     "LIFE-7",
     "TIME-14",
-    "TIME-17",
-    "TIME-18",
-    "TIME-21",
     "LOAD-7",
-    "TIME-27",
     "LOAD-9",
-    "LOAD-11",
-    "LOAD-16",
     "DRAW-8",
-    "DRAW-27",
-    "DRAW-9",
-    "TIME-28",
-    "DRAW-10",
     "RENDER-ORPHANS-1"
   ],
   "parallelSafe": true,
@@ -32705,6 +32695,7 @@
   "wave": 19,
   "plannedWave": 19,
   "leadNotes": [
+    "2026-12-16: links that existed only because two rows edit the same file were removed; the picker file lock serialises them.",
     "DRAW-7 deletes feedFromPoseTable.js, the last tool importer of the PSE1 pose table, first. The TIME-21 link was only the shared poseAgeRecorder.js, now serialised by file.",
     "Lands after the STRUCT-20 renderer.js carve (shadow policy and Foundry set move first)."
   ],
@@ -33326,9 +33317,7 @@
   "check": "Exercise boss orders, rewards and station UI with a fixture where the initialized instance differs from its prototype. No direct call reaches an uninitialized prototype.",
   "dependsOn": [
     "STRUCT-12",
-    "LIFE-13",
-    "LOAD-8",
-    "FX-3"
+    "LIFE-13"
   ],
   "parallelSafe": true,
   "movesReplays": false,
@@ -33340,6 +33329,7 @@
   "wave": 15,
   "plannedWave": 15,
   "leadNotes": [
+    "2026-12-16: links that existed only because two rows edit the same file were removed; the picker file lock serialises them.",
     "STRUCT-12 deletes src/testing/lab/titleVerbScenario.js first."
   ],
   "verify": {
