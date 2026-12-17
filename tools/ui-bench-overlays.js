@@ -146,15 +146,22 @@ KINDS.set('swarm-line-technique', async (B) => {
     : 'line technique card and stamp did not show';
 });
 
+// A visible row of uiRoot's one Swarm run plate (swarmHudLayer.js), or null when it is not up.
+function runPlatePart(selector) {
+  const node = document.querySelector(`#sf-swhud:not([hidden]) ${selector}`);
+  return node && !node.hidden && !node.closest('[hidden]') ? node : null;
+}
+
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
   B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'chain hero up' : 'announcer column missing';
+  // FX-20: the chain meter is a row of the one Swarm run plate, not the announcer column.
+  const chain = runPlatePart('.sf-swhud__chain');
+  if (chain) B.el(chain);
+  return chain ? `run plate chain up (${chain.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate chain row did not show';
 });
 
 const slamKind = (wave, zone = null) => async (B) => {
@@ -198,9 +205,10 @@ KINDS.set('swarm-boss', async (B) => {
   B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
   advance(B, 0.1);
   hud.update(0.1, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'boss card up' : 'announcer column missing';
+  // FX-20: the boss bar is the run plate's boss row.
+  const boss = runPlatePart('.sf-swhud__boss');
+  if (boss) B.el(boss);
+  return boss ? `run plate boss bar up (${boss.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate boss bar did not show';
 });
 
 KINDS.set('swarm-champion', async (B) => {
