@@ -298,6 +298,8 @@ ${W} :is(.sx-sw-preset, .sx-sw-chip) { ${PLAIN} ${LABEL} min-height:0 !important
 ${W} :is(.sx-sw-preset, .sx-sw-chip)::after { display:none !important; }
 ${W} :is(.sx-sw-preset, .sx-sw-chip)::before { all:unset !important; content:"›  " !important; color:rgb(${BONE} / .55) !important; }
 ${W} :is(.sx-sw-preset, .sx-sw-chip):is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
+/* the save key's count ("0 of 6") rides its label's line: kit.css gives every word-sub a stacked 6px top margin */
+${W} .sx-sw-preset--save > .sx-sw-preset__sub { margin-top:0 !important; }
 /* the screen's verbs: words with their notch; the one that commits rests in bone and lights amber */
 ${W} ~ .sx-sw-verbs, ${W} .sx-sw-verbs { ${PLAIN} gap:0 26px !important; }
 ${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size: 12px !important; letter-spacing:.18em !important;
@@ -1510,7 +1512,8 @@ html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-s
    separate seats, and make the pinned Save Fit band cover readings passing behind it. */
 @media (min-width:1101px) and (max-width:1366px) and (max-height:800px) {
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row { display:grid !important; grid-template-columns:30px minmax(0,1fr) !important; column-gap:8px; position:relative !important; }
-  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:0 !important; top:6px !important; grid-column:auto; grid-row:auto; }
+  /* the flag (Active, a price) keeps the card's own 10px inset; at right:0 it sat on the amber edge */
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:10px !important; top:6px !important; grid-column:auto; grid-row:auto; }
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row .sx-sw-row__name { padding-right:60px !important; }
   /* Preserve the independently scrolling readings while reserving a larger gap below the hero. */
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats { top:112px !important; bottom:6px !important; min-height:0 !important; max-height:none !important; }
