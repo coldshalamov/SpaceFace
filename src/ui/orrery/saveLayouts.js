@@ -443,6 +443,28 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
   html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot:not(.empty) > div { overflow-wrap:normal; margin:0 -6px; }
   html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__name.sf-slot-name { letter-spacing:0 !important; }
 }
+/* 941–1199 × 561–640 (1024×640, 1024×600): the reading ran 24–60px into the foot (its face cut through Export,
+   Import and Back), and the chosen station's long name ("Campaign 1 · Black Flag public recovery") ran four
+   lines past its focus box's sides and down beside ESC. As in the short band, the way back moves under the
+   filmstrip (the right column) so the reading has the left column's full height (below 620 tall its display
+   type and gaps also close up); a filed station's name keeps inside its frame (no borrowed margin) and stops at three lines,
+   with the full title in the reading's Name field. */
+@media (min-width:941px) and (max-width:1199px) and (min-height:561px) and (max-height:640px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} { grid-template-rows:auto minmax(0, 1fr) auto auto !important;
+    grid-template-areas:"title stage" "page stage" "page hang" "page foot" !important; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} > .k-foot { align-self:end; gap:26px; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot:not(.empty) > div { margin:0; padding:0 2px; box-sizing:border-box; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__name.sf-slot-name {
+    display:-webkit-box !important; -webkit-box-orient:vertical !important; -webkit-line-clamp:3 !important; line-clamp:3 !important;
+    overflow:hidden !important; text-overflow:ellipsis !important; font-size:12px !important; line-height:1.25 !important; }
+}
+@media (min-width:941px) and (max-width:1199px) and (min-height:561px) and (max-height:620px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} > .k-stage__foot.sf-save-ledger { gap:5px; padding-top:calc(12px * var(--sv)) !important; padding-bottom:calc(12px * var(--sv)) !important; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-ledger .sf-slot-card-title { font-size:calc(34px * var(--sv)); min-height:0 !important; padding-block:2px !important; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-fact-n { font-size:calc(40px * var(--sv)); }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-facts { row-gap:4px; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-ledger .sf-save-portrait { row-gap:3px; }
+}
 /* ui-polish-183/186: a narrow desktop window (≤640 wide, up to the 641 band) gives each strip station ~68-90px,
    so a long filed name broke mid-word ("RECOV / ERY") or ran four lines with CURRENT and its credits into
    EXPORT / IMPORT (561-599 still overlapped). A filed station breaks its name between words, not inside them,
