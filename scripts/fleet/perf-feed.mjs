@@ -12,6 +12,14 @@ const stamp = () => new Date().toTimeString().slice(0, 8);
 const oneLine = (v) => String(Array.isArray(v) ? v.join('; ') : v && typeof v === 'object' ? JSON.stringify(v) : v ?? '')
   .replace(/\s+/g, ' ').trim().slice(0, 300);
 let n = 0;
+function whyBlocked(r) {
+  const by = {};
+  for (const x of [...(r.blocked || []), ...(r.decisions || [])].filter((y) => PERF.test(y.id))) {
+    const k = x.reason === 'dirty' ? `dirty ${x.detail}` : x.reason;
+    by[k] = (by[k] || 0) + 1;
+  }
+  return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, c]) => `${k} x${c}`).join('; ') || 'no blocked rows reported';
+}
 export const backendFor = (id) => (/^(SIM|TIME|LOAD)/.test(id) ? (n++ % 2 ? 'deepseek2' : 'deepseek') : 'astra');
 
 // The runner refuses a brief without Changes, Number and Budget lines; the first overnight run lost six hours to that.
@@ -28,7 +36,8 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
       const waiting = [Q, ADD].flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : []))
         .filter((l) => l.startsWith('FND-')).length;
       if (waiting < WANTED) {
-        const want = pickLive({ width: HELD_CAP }).picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
+        const r = pickLive({ width: HELD_CAP });
+        const want = r.picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
         if (want.length) {
           const { head, picks } = pickLive({ only: want, claim: true, width: HELD_CAP });
           const byId = new Map(readFoundationJobs().map((j) => [j.id, j]));
@@ -37,7 +46,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
             fs.appendFileSync(ADD, `FND-${p.id} ${backendFor(p.id)} 75\n`);
           }
           console.log(stamp(), 'queued', picks.map((p) => p.id).join(' '));
-        } else console.log(stamp(), 'nothing new can start yet');
+        } else console.log(stamp(), 'nothing can start:', whyBlocked(r));
       }
     } catch (e) { console.log(stamp(), String(e.message).slice(0, 200)); }
     await new Promise((r) => setTimeout(r, 20 * 60 * 1000));

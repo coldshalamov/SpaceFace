@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Restart the build queue and the reviewer after a crash or reboot. Safe to run twice.
+# Restart the build queue, the feeder, the reviewer trigger and the watcher after a crash or reboot. Safe to run twice.
 cd "$(dirname "$0")/../.." || exit 1
-n=$(powershell.exe -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { (\$_.Name -match 'bash' -and \$_.CommandLine -match '(director-queue|land-loop)\.sh.?\s*\$') -or (\$_.Name -eq 'node.exe' -and \$_.CommandLine -match 'fleet.(run|perf-feed)\.mjs') }).Count" | tr -dc '0-9')
+n=$(powershell.exe -NoProfile -Command "@(Get-CimInstance Win32_Process | Where-Object { (\$_.Name -match 'bash' -and \$_.CommandLine -match 'director-queue\.sh.?\s*\$') -or (\$_.Name -eq 'node.exe' -and \$_.CommandLine -match 'fleet.(run|perf-feed|watch)\.mjs') }).Count" | tr -dc '0-9')
 [ "$n" != "0" ] && { echo "jobs are already running"; exit 0; }
 for d in .devshots/fleet/runs/*/; do [ -f "$d/EXIT.json" ] || echo '{"code":137,"note":"cut off by a crash or reboot"}' > "$d/EXIT.json"; done
 Q=.devshots/fleet/director-queue.txt
@@ -15,6 +15,6 @@ rm -f .devshots/fleet/land-loop.stop
 echo 2 > .devshots/fleet/director-max.txt
 export SPACEFACE_HEAVY_SLOTS=1
 (nohup bash scripts/fleet/director-queue.sh >> .devshots/fleet/director-queue.out 2>&1 &)
-(nohup bash scripts/fleet/land-loop.sh >> .devshots/fleet/land-loop.out 2>&1 &)
 (nohup node scripts/fleet/perf-feed.mjs >> .devshots/fleet/perf-feed.out 2>&1 &)
-echo "restarted: 2 builders and 1 reviewer; queued jobs: $(grep -c . $Q)"
+(nohup node scripts/fleet/watch.mjs >> .devshots/fleet/watch.out 2>&1 &)
+echo "restarted: queue runner, feeder and watcher (the watcher starts the reviewer when a job finishes); queued jobs: $(grep -c . $Q)"
