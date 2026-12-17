@@ -19,9 +19,10 @@ const MAX_RELOCATED_ROWS = 8;
 // sweeps only, never in entity queries (including field and mine membership).
 const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8;
 const ENTITIES = CRAFT | MASS | OTHER;
-const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128;
+const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128, COLLISION_RADIUS = 256;
 export const STEP_MASK = Object.freeze({
   ENTITIES, CRAFT, MASS, FOOTPRINT,
+  COLLISION_FOOTPRINT: FOOTPRINT | COLLISION_RADIUS,
   COLLIDERS: ENTITIES | DRESSING | SOLID,
 });
 
@@ -47,13 +48,21 @@ function isSweepCollider(body) {
   return body.collides && body.type !== 'projectile';
 }
 
+// A physical effect can reach a larger skin than the displayed body. Track
+// that bound during binning/refit, without broadening ordinary hit tests.
+function outerRadius(body, radius) {
+  const physical = body.physicsBody?.radius;
+  return Number.isFinite(physical) && physical > radius ? physical : radius;
+}
+
 // The grid holds one centre per row. Pad the cell window by the motion since
 // binning and the appropriate radius. A teleport or a giant station must not
 // turn every local gather into a sector walk, so visit those rows separately.
 function boundRow(layer, row, body, displacement) {
   const radius = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 0;
+  const outer = outerRadius(body, radius);
   const size = layer.grid.cellSize;
-  if (displacement > size || radius > size ||
+  if (displacement > size || outer > size ||
       Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT) {
     layer.exceptional[row] = 1;
     layer.exceptions.push(row);
@@ -61,7 +70,7 @@ function boundRow(layer, row, body, displacement) {
   }
   layer.exceptional[row] = 0;
   if (displacement > layer.displacement) layer.displacement = displacement;
-  if (radius > layer.maxBodyRadius) layer.maxBodyRadius = radius;
+  if (outer > layer.maxBodyRadius) layer.maxBodyRadius = outer;
   if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
 }
 
@@ -234,6 +243,10 @@ function currentGrid(state) {
   return query && query.tick === state.tick && query.source === (state.entityList || NO_BODIES) ? query : null;
 }
 
+export function hasStepSpatialQuery(state) {
+  return currentGrid(state)?.published === true;
+}
+
 function stepSpatialQuery(state) {
   const query = currentGrid(state);
   // A standalone sweep or preview can need a grid without running core's prelude.
@@ -314,7 +327,8 @@ function appendCandidate(body, dressing, request, out) {
   const group = dressing ? DRESSING : type === 'ship' || type === 'drone' ? CRAFT
     : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
   if (!(mask & group)) return;
-  const reach = radius + ((mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
+  const reach = radius + (mask & COLLISION_RADIUS ? outerRadius(body, body.radius || 0)
+    : (mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
   if (request.box) {
     const travelX = stepS && body.vel ? Math.abs(body.vel.x || 0) * stepS : 0;
     const travelZ = stepS && body.vel ? Math.abs(body.vel.z || 0) * stepS : 0;
@@ -385,7 +399,7 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) 
 // Ordinary gun bolts fly outside the physical roster. They must not block
 // doorways or tractor beams. Fields and explicit projectile queries see them.
 export function queryNearbyEntities(state, pos, radius, out, fallback) {
-  if (pos && currentGrid(state)?.published) {
+  if (pos && hasStepSpatialQuery(state)) {
     return queryStepCandidates(state, pos, radius, out, ENTITIES | FOOTPRINT | EXCLUDE_BOLTS);
   }
   out.length = 0;
@@ -399,7 +413,7 @@ export function queryNearbyEntities(state, pos, radius, out, fallback) {
 // Core's radius helper is a centre test, including colliding projectiles but
 // excluding dressing. It also serves setup code before the first flight step.
 export function queryCollidableCenters(state, pos, radius, out = []) {
-  if (currentGrid(state)?.published) {
+  if (hasStepSpatialQuery(state)) {
     return queryStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE);
   }
   out.length = 0;

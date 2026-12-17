@@ -19,7 +19,9 @@ import {
   createSg02DynamicBodyOwner,
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
-import { hasActiveSpatialHash, queryStepColliders, syncStepSpatialQuery } from './spatialQuery.js';
+import {
+  hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, queryStepColliders, STEP_MASK, syncStepSpatialQuery,
+} from './spatialQuery.js';
 import {
   clearPickupAcceptanceRetry,
   finiteWholePickupAmount,
@@ -96,7 +98,6 @@ const COLLISION_MATERIALS = Object.freeze({
   asteroid: { push: 1, restitution: 0.24, tangentDamping: 0.08, impactScale: 1.1 },
   station: { push: 0.48, restitution: 0.05, tangentDamping: 0.35, impactScale: 0.35 },
 });
-const PICKUP_SPATIAL_PAIR_THRESHOLD = 128;
 const PLAYER_PROJECTILE_NEAR_MISS_MARGIN = 22;
 const ZERO_FRAME_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const EMPTY_SWEEP_LIST = Object.freeze([]);
@@ -905,50 +906,43 @@ export const physics = {
     const pickups = (state.entityIndex && state.entityIndex.pickups) || state.entityList;
     const collectors = (state.entityIndex && state.entityIndex.shipLike) || state.entityList;
     if (!pickups || !collectors || !pickups.length || !collectors.length) return;
-    if (shouldUsePickupSpatialQuery(state, pickups, collectors)) {
-      this._collectPickupsSpatial(state, pickups, collectors);
-      return;
-    }
-    for (const pk of pickups) {
-      if (!isLivePickup(pk)) continue;
-      for (const col of collectors) {
-        if (!pk.alive) break;
-        this._diag.pickupPairChecks++;
-        this._tryCollectPickup(pk, col);
-      }
-    }
-  },
-
-  _collectPickupsSpatial(state, pickups, collectors) {
-    const out = this._scratch;
-    const queryCollectors = collectors.length <= pickups.length;
-    if (queryCollectors) {
-      const maxPickupRadius = maxLivePickupRadius(pickups);
-      for (const col of collectors) {
-        if (!isPickupCollector(col)) continue;
-        out.length = 0;
-        state.spatialHash.queryRadius(col.pos.x, col.pos.z, (col.radius || 0) + maxPickupRadius, out);
-        this._diag.pickupSpatialQueries++;
-        for (const pk of out) {
-          if (!isLivePickup(pk)) continue;
-          this._diag.pickupPairChecks++;
-          this._tryCollectPickup(pk, col);
+    // Sweep the smaller lane. A footprint includes the other body's radius
+    // across cell boundaries. Before the prelude use the matching typed lane.
+    const byCollector = collectors.length <= pickups.length;
+    const sources = byCollector ? collectors : pickups;
+    const targets = byCollector ? pickups : collectors;
+    const sourceLive = byCollector ? isPickupCollector : isLivePickup;
+    const targetLive = byCollector ? isLivePickup : isPickupCollector;
+    const craftOnly = !byCollector && hasStepSpatialQuery(state);
+    const out = this._scratch ||= [];
+    let compareOrder;
+    for (const source of sources) {
+      if (!sourceLive(source)) continue;
+      const nearby = craftOnly
+        ? queryStepCandidates(state, source.pos, source.radius || 0, out, STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT)
+        : queryNearbyEntities(state, source.pos, source.radius || 0, out, targets);
+      this._diag.pickupSpatialQueries++;
+      if (nearby === out) {
+        let count = 0;
+        for (const body of out) if (targetLive(body)) out[count++] = body;
+        out.length = count;
+        // A contested pod or the last cargo slot must follow the same lane
+        // order whichever side we queried. Rank only on a potential tie.
+        if (count > 1) {
+          if (!compareOrder) {
+            const rank = new Map();
+            for (let i = 0; i < targets.length; i++) rank.set(targets[i], i);
+            compareOrder = (a, b) => rank.get(a) - rank.get(b);
+          }
+          out.sort(compareOrder);
         }
       }
-      return;
-    }
-
-    const maxCollectorRadius = maxLiveCollectorRadius(collectors);
-    for (const pk of pickups) {
-      if (!isLivePickup(pk)) continue;
-      out.length = 0;
-      state.spatialHash.queryRadius(pk.pos.x, pk.pos.z, (pk.radius || 0) + maxCollectorRadius, out);
-      this._diag.pickupSpatialQueries++;
-      for (const col of out) {
-        if (!pk.alive) break;
-        if (!isPickupCollector(col)) continue;
+      for (const body of nearby) {
+        if (!source.alive) break;
+        if (!targetLive(body)) continue;
         this._diag.pickupPairChecks++;
-        this._tryCollectPickup(pk, col);
+        if (byCollector) this._tryCollectPickup(body, source);
+        else this._tryCollectPickup(source, body);
       }
     }
   },
@@ -2196,11 +2190,6 @@ export function spatialHashLayersFromState(state) {
   return null;
 }
 
-function shouldUsePickupSpatialQuery(state, pickups, collectors) {
-  return hasActiveSpatialHash(state && state.spatialHash) &&
-    pickups.length * collectors.length >= PICKUP_SPATIAL_PAIR_THRESHOLD;
-}
-
 function isLivePickup(e) {
   return !!(e && e.alive && e.collides && e.type === 'pickup' && e.pos);
 }
@@ -2209,22 +2198,6 @@ function isPickupCollector(e) {
   // noPickup bodies stay fully colliding/shootable (bullets, ramming, line of sight all
   // still see them) but never vacuum loose pickups — the site shuttle flies the ore lane.
   return !!(e && e.alive && e.collides && !e.noPickup && (e.type === 'ship' || e.type === 'drone') && e.pos);
-}
-
-function maxLivePickupRadius(pickups) {
-  let radius = 0;
-  for (const pk of pickups) {
-    if (isLivePickup(pk) && (pk.radius || 0) > radius) radius = pk.radius || 0;
-  }
-  return radius;
-}
-
-function maxLiveCollectorRadius(collectors) {
-  let radius = 0;
-  for (const col of collectors) {
-    if (isPickupCollector(col) && (col.radius || 0) > radius) radius = col.radius || 0;
-  }
-  return radius;
 }
 
 // Runtimes whose `sg02Snapshot` is the lazy accessor. A WeakSet probe is the only per-tick

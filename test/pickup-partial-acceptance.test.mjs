@@ -10,6 +10,7 @@ import {
   successfulPickupAmount,
 } from '../src/core/pickupAcceptance.js';
 import { physics } from '../src/core/physics.js';
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { addCargo, cargo, removeCargo, unitsPerSlotFor } from '../src/systems/cargo.js';
 import { CARGO_SLOTS } from '../src/data/cargoSlots.js';
 import { mining } from '../src/systems/mining.js';
@@ -78,18 +79,11 @@ function bootPhysics({ openUnits, amount, spatial = false }) {
   const fullEvents = [];
   bus.on('pickup:collected', (payload) => events.push(structuredClone(payload)));
   bus.on('cargo:full', (payload) => fullEvents.push(structuredClone(payload)));
-  if (spatial) {
-    // Exercise the production spatial branch (length product >= threshold) while returning the
-    // same authoritative live pickup from the query.
-    state.entityIndex.pickups = [pickup, ...Array.from({ length: 127 }, (_, index) => ({
-      id: 1000 + index, type: 'pickup', alive: false,
-    }))];
-    state.spatialHash = {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(_x, _z, _r, out) { out.push(pickup); return out; },
-    };
+  function collect() {
+    if (spatial) buildStepSpatialQuery(state);
+    physics.collectPickups(state);
   }
-  return { state, player, pickup, startingStock, events, fullEvents, bus, collect: () => physics.collectPickups(state) };
+  return { state, player, pickup, startingStock, events, fullEvents, bus, collect };
 }
 
 function assertAcceptance(event, { amount, accepted, rejected }) {
@@ -149,6 +143,33 @@ for (const spatial of [false, true]) {
   });
 }
 
+test('both grid sweep directions pay the same overlapping collectors once, including the remainder', () => {
+  for (const manyPickups of [false, true]) {
+    const h = bootPhysics({ openUnits: 2, amount: 5, spatial: true });
+    const { state, pickup, player } = h;
+    // Straddle a cell boundary. The drone can only take the three units the player rejected.
+    player.pos.x = 154;
+    pickup.pos.x = 164;
+    const drone = entity({ type: 'drone', team: 1, pos: { x: 170, z: 0 }, radius: 4 }, 10);
+    state.entities.set(drone.id, drone);
+    state.entityList.unshift(drone);
+    state.entityIndex.shipLike.push(drone);
+    if (manyPickups) {
+      // In the player's square search window, outside the actual collection circle.
+      const corner = entity({ type: 'pickup', pos: { x: 145, z: 9 }, radius: 2,
+        data: { kind: 'cargo', commodityId: COMMODITY_ID, amount: 1 } }, 3);
+      state.entities.set(corner.id, corner);
+      state.entityList.push(corner);
+      state.entityIndex.pickups.push(corner);
+    }
+    h.collect();
+    assert.deepEqual(h.events.map(e => [e.collectorId, e.amount]), [[player.id, 5], [drone.id, 3]]);
+    assert.equal(pickup.alive, false);
+    assert.equal(state.player.cargo.items[COMMODITY_ID], h.startingStock + 2);
+    assert.equal(physics._diag.pickupSpatialQueries, manyPickups ? 2 : 1);
+  }
+});
+
 test('physics pickup collection honors the same partial contract and retry backoff', () => {
   const h = bootPhysics({ openUnits: 2, amount: 5 });
   physics.collectPickups(h.state);
@@ -192,7 +213,7 @@ test('physics retry belongs only to the rejecting collector, preserving player-f
   assert.equal('pickupAcceptanceRetryAt' in playerFirst.pickup.data, false);
   assert.equal('pickupAcceptanceRetryCollectorId' in playerFirst.pickup.data, false);
 
-  const npcFirst = bootPhysics({ openUnits: 5, amount: 5 });
+  const npcFirst = bootPhysics({ openUnits: 5, amount: 5, spatial: true });
   const drone = entity({
     type: 'drone', team: 1, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 4,
   }, 10);

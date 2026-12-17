@@ -12,7 +12,7 @@
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
-import { entityIndexLane, entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexLane, entityIndexReady } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import {
   aimAffinity,
@@ -33,7 +33,7 @@ import { hullClassForMass, seamAtContact } from '../data/hullFractureSeams.js';
 import { carryFractureSocket, contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
 import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import {
   collectMasslineObstructionRocks,
   isMasslineObstructed as isAsteroidMasslineObstructed,
@@ -122,9 +122,6 @@ const SNAG_TARGET_SPEED_MAX_WU_S = 6;      // a load slower than this is not pro
 const SNAG_SPAN_RATE_EPS_WU_S = 1;         // |span rate| below this = the pull is gaining nothing
 const SNAG_CONTACT_MARGIN_WU = 3;          // contact grace between hull skins
 const SNAG_QUERY_PAD_WU = 60;              // local obstacle search padding around the line
-// Large statics foul by their edge while their center sits far past the midpoint-radius — the
-// spatial hash buckets bodies by radius-overlap so they surface on the line's cell range, and
-// the exact reach filter downstream keeps the same universe the collidables walk had.
 const NPC_BRIDLE_CUT_RANGE_WU = 180;
 const NPC_ACE_BRIDLE_CUT_RANGE_WU = 220;
 const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
@@ -185,9 +182,6 @@ const LOAD_BASE_BY_PHASE = Object.freeze({ slack: 0, capture: 0.35, loaded: 0.55
 // inputs and tether.strain are never smoothed or rescaled for presentation.
 const ESTIMATE_ATTACK_TAU_S = 0.09;
 const ESTIMATE_RELEASE_TAU_S = 0.35;
-// Authored payloads and loose pickups are sensor bodies: they intentionally do not collide, so the
-// collidable-only spatial hash cannot be their sole acquisition source.
-const NON_COLLIDING_ACQUISITION_TYPES = new Set(['payload', 'pickup']);
 // Acquisition/snag domains: everything the Line can foul or grab except transient
 // dressing and shots, which isAttachable/_snagObstacleEligible refuse anyway unless
 // explicitly tetherable (a stamped fx/projectile keeps the exact-candidate route).
@@ -198,8 +192,6 @@ const ACQUIRE_TYPES = Object.freeze([
 ]);
 const SNAG_TYPES = Object.freeze([...ACQUIRE_TYPES, 'projectile']);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
-const _attachableScratch = [];
-const _nonCollidingSourceScratch = [];
 const TRANSIENT_NON_TETHERABLE_TYPES = new Set(['projectile', 'fx']);
 const LARGE_BRIDLE_ENDPOINT_TYPES = new Set(['station', 'asteroid', 'massSeed', 'fieldEmitter', 'planet']);
 const LINE_CONTROL_DENIAL_COPY = Object.freeze({
@@ -265,11 +257,9 @@ export const tetherGameplay = {
     this.helpers = ctx.helpers;
     this.registry = ctx.registry;
     this._targetScratch = [];
-    this._nonCollidingTargetScratch = [];
     this._fieldTargetScratch = [];
     this._obstructionScratch = [];
     this._obstructionBounds = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
-    this._candidateSeen = new Set();
     this._eligibleScratch = [];
     this._deniedScratch = [];
     this._denialById = new Map();
@@ -1333,15 +1323,9 @@ export const tetherGameplay = {
   // from the pointer, without the hover hit radius.
   _acquireCommandTarget(player, def, state, fallback = null) {
     const maxLength = effectiveTetherMaxLength(def, player, state);
-    const entities = commandAcquireCandidates(
-      state,
-      player,
-      maxLength,
-      this._targetScratch || (this._targetScratch = []),
-    );
+    const entities = acquireCandidates(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
+      this._targetScratch ||= []);
     if (fallback) {
-      appendNonCollidingAttachableCandidates(entities, state, player, maxLength,
-        this._nonCollidingTargetScratch ||= [], this._candidateSeen ||= new Set());
       for (const rock of queryAsteroidField(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
         this._fieldTargetScratch ||= [])) appendExactCandidate(entities, rock);
     }
@@ -1397,7 +1381,6 @@ export const tetherGameplay = {
   _acquireTarget(player, def, state) {
     const now = Number.isFinite(state && state.simTime) ? state.simTime : finite(state && state.tick) / 60;
     this._targetScratch = this._targetScratch || [];
-    this._nonCollidingTargetScratch = this._nonCollidingTargetScratch || [];
     this._recentIntent = this._recentIntent || { turn: 0, moveX: 0, moveZ: 0, at: -Infinity };
     this._lastStrongTurn = this._lastStrongTurn || { sign: 0, at: -Infinity };
     const intent = rememberAcquisitionIntent(this, state, player, now);
@@ -2123,15 +2106,11 @@ export const tetherGameplay = {
     center.x = finite(player.pos.x) + dx * 0.5;
     center.z = finite(player.pos.z) + dz * 0.5;
     const queryRadius = Math.hypot(dx, dz) * 0.5 + MONOFILAMENT_STAGGER_TRAVEL_PAD;
-    const fallback = entityIndexLane(state, 'shipLike')
-      || queryLane(state, 'shipLike', this._monofilamentShipScratch || (this._monofilamentShipScratch = []), 'list');
-    const candidates = queryNearbyEntities(
-      state,
-      center,
-      queryRadius,
-      this._monofilamentVictimScratch || (this._monofilamentVictimScratch = []),
-      fallback,
-    );
+    const candidates = hasStepSpatialQuery(state)
+      ? queryStepCandidates(state, center, queryRadius, this._monofilamentVictimScratch ||= [],
+        STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT)
+      : entityIndexLane(state, 'shipLike') || queryLane(state, 'shipLike',
+        this._monofilamentVictimScratch ||= [], Array.isArray(state.entityList) ? 'list' : 'map');
     const playerTeam = player.team;
     const step = Number.isFinite(dt) ? dt : 1 / 60;
     for (const victim of candidates) {
@@ -2778,63 +2757,30 @@ export const tetherGameplay = {
     const pz = finite(player.pos.z);
     const tx = finite(target.pos.x);
     const tz = finite(target.pos.z);
-    const scratch = this._snagScratch || (this._snagScratch = []);
-    scratch.length = 0;
+    const scratch = this._snagScratch ||= [];
     const center = this._snagQueryCenter || (this._snagQueryCenter = { x: 0, z: 0 });
     center.x = (px + tx) * 0.5;
     center.z = (pz + tz) * 0.5;
     const radius = span * 0.5 + SNAG_QUERY_PAD_WU;
-    let candidates;
-    const index = state.entityIndex;
-    if (hasActiveSpatialHash(state.spatialHash)) {
-      // The hash buckets every collidable across the cells its body overlaps, so a foul
-      // candidate's cells always reach the rope's own cell range — the query returns exactly
-      // the collidables universe near the line without a full-bucket walk. (Radius-aware
-      // insert covers large statics; the old midpoint reach pad was compensating for a
-      // center-distance walk.)
-      queryNearbyEntities(state, center, radius, scratch);
-      // Re-apply the walk's exact reach test so downstream passes see an identical universe
-      // to the collidables scan this replaced.
-      let write = 0;
-      for (let i = 0; i < scratch.length; i++) {
-        const e = scratch[i];
-        if (!e || !e.pos) continue;
-        const ddx = finite(e.pos.x) - center.x;
-        const ddz = finite(e.pos.z) - center.z;
-        const reach = radius + positive(e.radius, 0);
-        if (ddx * ddx + ddz * ddz <= reach * reach) scratch[write++] = e;
-      }
-      scratch.length = write;
-      candidates = scratch;
-    } else if (entityIndexLane(state, 'collidables')) {
-      // The collidables bucket is the honest obstacle universe — everything that can foul a rope,
-      // typed or not, sensors excluded. Distance-filtered into scratch.
-      for (const e of index.collidables) {
-        if (!e || !e.pos) continue;
-        const ddx = finite(e.pos.x) - center.x;
-        const ddz = finite(e.pos.z) - center.z;
-        const reach = radius + positive(e.radius, 0);
-        if (ddx * ddx + ddz * ddz <= reach * reach) scratch.push(e);
-      }
-      candidates = scratch;
-    } else {
-      const list = queryTypes(state, SNAG_TYPES, this._snagSourceScratch || (this._snagSourceScratch = []),
+    const nearby = hasStepSpatialQuery(state)
+      ? queryNearbyEntities(state, center, radius, scratch)
+      : entityIndexLane(state, 'collidables') || queryTypes(state, SNAG_TYPES, scratch,
         Array.isArray(state.entityList) ? 'list' : 'map');
-      for (const e of list) {
-        if (!e || !e.pos) continue;
-        const ddx = finite(e.pos.x) - center.x;
-        const ddz = finite(e.pos.z) - center.z;
-        const reach = radius + positive(e.radius, 0);
-        if (ddx * ddx + ddz * ddz <= reach * reach) scratch.push(e);
-      }
-      candidates = scratch;
+    // Footprints can cross the line's search window from another cell. Keep
+    // only those whose skin actually intersects the midpoint disc.
+    let write = 0;
+    for (const e of nearby) {
+      if (!this._snagObstacleEligible(e, player, target)) continue;
+      const dx = finite(e.pos.x) - center.x, dz = finite(e.pos.z) - center.z;
+      const reach = radius + positive(e.radius, 0);
+      if (dx * dx + dz * dz <= reach * reach) scratch[write++] = e;
     }
+    scratch.length = write;
     const targetR = positive(target.radius, 4);
     let best = null;
     let bestD2 = Infinity;
     // Pass 1 — the load is touching the body.
-    for (const e of candidates) {
-      if (!this._snagObstacleEligible(e, player, target)) continue;
+    for (const e of scratch) {
       const ddx = finite(e.pos.x) - tx;
       const ddz = finite(e.pos.z) - tz;
       const reach = positive(e.radius, 0) + targetR + SNAG_CONTACT_MARGIN_WU;
@@ -2847,8 +2793,7 @@ export const tetherGameplay = {
     }
     if (best) return best;
     // Pass 2 — a body is clipping the rope span; nearest to the load wins.
-    for (const e of candidates) {
-      if (!this._snagObstacleEligible(e, player, target)) continue;
+    for (const e of scratch) {
       const reach = positive(e.radius, 0) + SNAG_CONTACT_MARGIN_WU;
       const point = closestPointOnSegment(e.pos.x, e.pos.z, px, pz, tx, tz);
       if (!point) continue;
@@ -3345,15 +3290,7 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
         return { ...emptyAcquisitionSnapshot('target-lost', intent), aim: pointer };
       }
     } else {
-      const candidates = host._targetScratch ||= [];
-      candidates.length = 0;
-      if (hasActiveSpatialHash(state.spatialHash)) {
-        queryNearbyEntities(state, pointer, maxLength, candidates);
-      } else {
-        visitIndexedAttachableBuckets(state, entity => candidates.push(entity));
-      }
-      appendNonCollidingAttachableCandidates(candidates, state, player, maxLength,
-        host._nonCollidingTargetScratch ||= [], host._candidateSeen ||= new Set());
+      const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
       const field = queryAsteroidField(state, pointer, maxLength, host._fieldTargetScratch ||= []);
       for (const rock of field) appendExactCandidate(candidates, rock);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
@@ -3374,7 +3311,6 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     heading: intent.dir,
   }, host._aimFieldScratch || (host._aimFieldScratch = {}));
   const hostileOf = (entity) => isHostileToPlayer(entity, player.team, state);
-  const spatial = hasActiveSpatialHash(state.spatialHash);
 
   const reach = maxLength + latchReachAllowance(null, maxLength);
   const focus = state.player && state.player.flybyFocus;
@@ -3383,36 +3319,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     : null;
   const selectedPayloadId = masslineSelectedPayloadTargetId(state);
   const routeId = masslineRouteTargetId(state);
-  const scratch = host._targetScratch || (host._targetScratch = []);
-  let candidates;
-  if (spatial) {
-    candidates = queryNearbyEntities(
-      state,
-      player.pos,
-      Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX),
-      scratch,
-    );
-  } else {
-    scratch.length = 0;
-    visitIndexedAttachableBuckets(state, (entity) => {
-      if (isAttachable(entity, player.id, state)) scratch.push(entity);
-    });
-    candidates = scratch;
-  }
-  appendNonCollidingAttachableCandidates(
-    candidates,
-    state,
-    player,
-    maxLength,
-    host._nonCollidingTargetScratch || (host._nonCollidingTargetScratch = []),
-    host._candidateSeen || (host._candidateSeen = new Set()),
-  );
-  const fieldHits = queryAsteroidField(
-    state,
-    player.pos,
-    Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX),
-    host._fieldTargetScratch || (host._fieldTargetScratch = []),
-  );
+  const queryRadius = Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX);
+  const candidates = acquireCandidates(state, player.pos, queryRadius, host._targetScratch ||= []);
+  const fieldHits = queryAsteroidField(state, player.pos, queryRadius, host._fieldTargetScratch ||= []);
   for (let i = 0; i < fieldHits.length; i++) appendExactCandidate(candidates, fieldHits[i]);
   appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
     ? state.entities.get(selectedPayloadId) : null);
@@ -4388,65 +4297,19 @@ const ATTACHABLE_INDEX_BUCKETS = Object.freeze([
   'damageables',
 ]);
 
-function visitIndexedAttachableBuckets(state, fn) {
-  const index = state && state.entityIndex;
+// The flight grid includes sensor payloads and pickups. Before publication
+// gather into our own scratch as named picks and dormant rocks are appended.
+function acquireCandidates(state, center, radius, scratch) {
+  if (hasStepSpatialQuery(state)) return queryNearbyEntities(state, center, radius, scratch);
   if (!entityIndexReady(state)) {
-    // Unready fallback: query the attachable domain (list order when the list is the
-    // source, map order otherwise) instead of walking every entity including FX/shots.
-    const rows = queryTypes(state, ACQUIRE_TYPES, _attachableScratch,
-      state && Array.isArray(state.entityList) ? 'list' : 'map');
-    for (let i = 0; i < rows.length; i++) fn(rows[i]);
-    return;
-  }
-  for (let b = 0; b < ATTACHABLE_INDEX_BUCKETS.length; b++) {
-    const list = index[ATTACHABLE_INDEX_BUCKETS[b]];
-    if (!list) continue;
-    for (let i = 0; i < list.length; i++) fn(list[i]);
-  }
-}
-
-function commandAcquireCandidates(state, player, maxLength, scratch) {
-  const radius = maxLength + COMMAND_ACQUIRE_PAD;
-  if (hasActiveSpatialHash(state && state.spatialHash)) {
-    return queryNearbyEntities(state, player && player.pos, radius, scratch);
+    return queryTypes(state, ACQUIRE_TYPES, scratch, Array.isArray(state.entityList) ? 'list' : 'map');
   }
   scratch.length = 0;
-  visitIndexedAttachableBuckets(state, (entity) => {
-    if (entity) scratch.push(entity);
-  });
+  for (const lane of ATTACHABLE_INDEX_BUCKETS) {
+    const list = state.entityIndex[lane];
+    if (list) for (const entity of list) scratch.push(entity);
+  }
   return scratch;
-}
-
-function appendNonCollidingAttachableCandidates(candidates, state, player, maxLength, scratch, seen) {
-  scratch.length = 0;
-  const index = state && state.entityIndex;
-  const lists = entityIndexMarked(index) && index.ready === true
-    ? [index.payloads, index.pickups]
-    : [queryTypes(state, ['payload', 'pickup'], _nonCollidingSourceScratch, 'list')];
-  for (let l = 0; l < lists.length; l++) {
-    const entities = lists[l];
-    if (!entities) continue;
-    for (let i = 0; i < entities.length; i++) {
-      const entity = entities[i];
-      if (!isAttachable(entity, player.id, state)) continue;
-      if (entity.collides !== false || !NON_COLLIDING_ACQUISITION_TYPES.has(entity.type)) continue;
-      if (!withinLatchReach(player.pos, ledgerAwarePos(entity, state), entity, maxLength)) continue;
-      scratch.push(entity);
-    }
-  }
-  scratch.sort(compareEntityIds);
-  seen.clear();
-  for (let i = 0; i < candidates.length; i++) {
-    const entity = candidates[i];
-    if (entity && entity.id != null) seen.add(entity.id);
-  }
-  for (let i = 0; i < scratch.length; i++) {
-    const entity = scratch[i];
-    if (seen.has(entity.id)) continue;
-    candidates.push(entity);
-    seen.add(entity.id);
-  }
-  return candidates;
 }
 
 function compareEntityIds(a, b) {
