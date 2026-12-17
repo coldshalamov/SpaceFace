@@ -1,7 +1,18 @@
-// Build the shader variant collection from the two live openings. Group by
-// shader interface, never by material name, object ID or traversal order.
+// Build the shader variant collection from the cooked places, fitted variants and registered
+// procedural effects. Group by shader interface, never by material name, object ID or traversal order.
+import { readFile, readdir } from 'node:fs/promises';
+import { readFileSync, openSync, readSync, closeSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { register } from 'node:module';
 import { CAS_FRAG } from '../../src/render/cas.js';
 import { spacefaceProgramSourceKey } from '../../vendor/three.module.js';
+try {
+  // Bare 'three' must resolve to the vendored patched build the game ships when a plain Node
+  // command (world-stills / generated refresh) invokes the baker without the test resolver.
+  register(new URL('../test-kit/resolveThree.mjs', import.meta.url).href, import.meta.url);
+} catch { /* already resolved or not Node */ }
 
 function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // A uniform block stays active across all branches of a linked program.
@@ -27,7 +38,7 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uWeights') || has('uPaintedSky') || has('uRidge') || (has('uL1') && has('uLensing'))) return 'sky';
   if (has('uCellSize')) return 'dust';
   if (has('uHaze') || has('uLightDir') || has('uAtmColor')) return 'sky';
-  if (has('uClock') || has('uQuiet') || has('uCol')) return 'radiance';
+  if (has('uClock') || has('uQuiet') || has('uCol') || (v.includes('vAlong') && v.includes('vAng') && has('uOpacity'))) return 'radiance';
   // Unlit engine glow uses one additional tube attribute.
   if (has('uCoreColor') || has('uColorA')) return 'radiance';
   // Projected light footprints share the radiance pass layout. Its combined
@@ -181,7 +192,8 @@ function surfaceFamily(p) {
   if (v.includes('uParallaxWorldFocus')) return 'parallax';
   if (v.includes('sfHullPosition')) return f.includes('sfTpAlbedo') ? 'triplanar' : 'illustrated';
   if (v.includes('sfPlowRim')) return 'prism';
-  if (v.includes('uGpTime') || f.includes('uShoulderPlate')) return null;
+  if (v.includes('uGpTime') || f.includes('uShoulderPlate')
+      || v.includes('bfOrigin') || v.includes('matterArrival') || v.includes('aSurface') || v.includes('iAlpha')) return null;
   return 'body';
 }
 
@@ -249,7 +261,7 @@ function weave(modes, stage) {
     });
 }
 
-function buildSurfaces(recipes) {
+export function buildSurfaces(recipes) {
   const groups = new Map();
   for (const p of recipes) {
     const family = surfaceFamily(p);
@@ -285,11 +297,1548 @@ function buildSurfaces(recipes) {
   return result;
 }
 
-export function flightCollectionSource(recipes, programs = []) {
+
+// ---------------------------------------------------------------------------------------------
+// Recipe inputs: cooked places, fitted variants, registered procedural effects.
+// The inventory is derived from these recipes, never from one pair of opening captures.
+// ---------------------------------------------------------------------------------------------
+
+export const FLIGHT_PROGRAM_ABI = 'spaceface.flightProgramTable.v2';
+// Keep in sync with src/render/programTable.js (the shared table cap).
+export const FLIGHT_PROGRAM_BUDGET = 64;
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const GENERATOR_SOURCE_SHA = sha256(
+  readFileSync(fileURLToPath(import.meta.url), 'utf8').replace(/\r\n/g, '\n') + '\n'
+  + readFileSync(resolve(REPO_ROOT, 'src/render/programTable.js'), 'utf8').replace(/\r\n/g, '\n'));
+
+function sha256(text) {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+function canonicalRecipeInput(recipe = {}) {
+  const defines = Object.entries(recipe.defines || {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const uniforms = Array.isArray(recipe.uniforms) ? [...recipe.uniforms].sort() : [];
+  return [
+    recipe.source ?? recipe.origin ?? '',
+    recipe.shaderID ?? null,
+    recipe.shaderType ?? null,
+    uniforms,
+    recipe.vertexShader ?? '',
+    recipe.fragmentShader ?? '',
+    defines,
+  ];
+}
+
+/** A changed recipe, ABI, capability profile or generator invalidates this fingerprint; generated output does not feed it. */
+export function recipesFingerprint(recipes = [], options = {}) {
+  const rows = recipes.map(canonicalRecipeInput).map(row => JSON.stringify(row)).sort();
+  return sha256(JSON.stringify({
+    abi: options.abi || FLIGHT_PROGRAM_ABI,
+    generator: options.generator || GENERATOR_SOURCE_SHA,
+    profiles: options.profiles || null,
+    recipes: rows,
+  }));
+}
+export const flightCollectionFingerprint = recipesFingerprint;
+
+function expandPluginChunks(THREE, code) {
+  return String(code || '').replace(/^[ \t]*#include +<((?:tile|soft)_\w+)>/gm,
+    (_, chunk) => THREE.ShaderChunk[chunk]);
+}
+
+function withHeadlessCanvasDocument(run) {
+  const previousDocument = globalThis.document;
+  const previousImage = globalThis.Image;
+  const previousSelf = globalThis.self;
+  const make2dCanvas = () => {
+    const canvas = { width: 256, height: 256, style: {}, addEventListener() {}, removeEventListener() {}, setAttribute() {} };
+    const ctx = new Proxy({
+      canvas,
+      fillStyle: '', strokeStyle: '', font: '', lineWidth: 1, globalAlpha: 1, globalCompositeOperation: 'source-over',
+      shadowColor: '', shadowBlur: 0, textAlign: 'left', textBaseline: 'alphabetic',
+      getImageData: (_x, _y, w = 1, h = 1) => ({ data: new Uint8ClampedArray(Math.max(1, (w | 0) * (h | 0) * 4)), width: Math.max(1, w | 0), height: Math.max(1, h | 0) }),
+      createImageData: (w = 1, h = 1) => ({ data: new Uint8ClampedArray(Math.max(1, (w | 0) * (h | 0) * 4)), width: Math.max(1, w | 0), height: Math.max(1, h | 0) }),
+      measureText: () => ({ width: 10 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createPattern: () => ({}),
+    }, { get(target, key) { return key in target ? target[key] : () => {}; } });
+    canvas.getContext = () => ctx;
+    return canvas;
+  };
+  if (!previousDocument) {
+    globalThis.document = {
+      createElement(tag) {
+        if (tag === 'canvas') return make2dCanvas();
+        return { style: {}, appendChild() {}, addEventListener() {}, removeEventListener() {}, setAttribute() {} };
+      },
+      createElementNS(_ns, tag) { return this.createElement(tag); },
+    };
+  }
+  const restore = () => {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+    if (previousImage === undefined) delete globalThis.Image;
+    else globalThis.Image = previousImage;
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  };
+  try {
+    const out = run(make2dCanvas);
+    if (out && typeof out.then === 'function') return out.finally(restore);
+    restore();
+    return out;
+  } catch (error) {
+    restore();
+    throw error;
+  }
+}
+
+export function createHeadlessContext(profile) {
+  const listeners = new Map();
+  const canvas = {
+    width: 16, height: 16, style: {},
+    addEventListener(type, cb) { listeners.set(type, cb); },
+    removeEventListener(type) { listeners.delete(type); },
+    setAttribute() {},
+  };
+  const constants = new Map();
+  const names = new Map();
+  const constant = name => {
+    if (!constants.has(name)) {
+      const value = 0x1000 + constants.size;
+      constants.set(name, value);
+      names.set(value, name);
+    }
+    return constants.get(name);
+  };
+  let nextProgram = 1;
+  const mediumpOnly = profile.precision === 'mediump';
+  return {
+    canvas,
+    gl: new Proxy({
+      canvas, drawingBufferWidth: 16, drawingBufferHeight: 16,
+      getContextAttributes: () => ({ alpha: true, depth: true }),
+      getExtension(name) {
+        if (name === 'KHR_parallel_shader_compile') return profile.parallelShaderCompile ? { COMPLETION_STATUS_KHR: 0x91b1 } : null;
+        if (name === 'WEBGL_multi_draw') {
+          return profile.multiDraw ? {
+            multiDrawArraysWEBGL() {},
+            multiDrawElementsWEBGL() {},
+            multiDrawArraysInstancedWEBGL() {},
+            multiDrawElementsInstancedWEBGL() {},
+          } : null;
+        }
+        // Float colour targets are universal on WebGL2 desktop and phone GPUs (HDR scene, PMREM).
+        if (name === 'EXT_color_buffer_float' || name === 'EXT_color_buffer_half_float') return {};
+        if (name === 'EXT_clip_control') return null;
+        return null;
+      },
+      getParameter(value) {
+        switch (names.get(value)) {
+          case 'VERSION': return 'WebGL 2.0 stub';
+          case 'ALIASED_LINE_WIDTH_RANGE': return [1, 1];
+          case 'MAX_VERTEX_ATTRIBS': return profile.maxAttributes ?? 16;
+          case 'MAX_TEXTURE_SIZE': return profile.maxTextureSize ?? 16384;
+          case 'MAX_CUBE_MAP_TEXTURE_SIZE': return profile.maxCubemapSize ?? 16384;
+          case 'MAX_TEXTURE_IMAGE_UNITS': return profile.maxTextures ?? 16;
+          case 'MAX_VERTEX_TEXTURE_IMAGE_UNITS': return profile.maxVertexTextures ?? 16;
+          case 'MAX_VERTEX_UNIFORM_VECTORS': return 4096;
+          case 'MAX_VARYING_VECTORS': return 30;
+          case 'MAX_FRAGMENT_UNIFORM_VECTORS': return 4096;
+          case 'MAX_SAMPLES': return profile.maxSamples ?? 4;
+          case 'SAMPLES': return 0;
+          default: return 16;
+        }
+      },
+      getShaderPrecisionFormat(_shaderType, precisionType) {
+        if (mediumpOnly && names.get(precisionType) === 'HIGH_FLOAT') {
+          return { precision: 0, rangeMin: 0, rangeMax: 0 };
+        }
+        return { precision: 23, rangeMin: 127, rangeMax: 127 };
+      },
+      getProgramParameter(_p, value) {
+        const n = names.get(value);
+        if (n === 'ACTIVE_UNIFORMS') return 2;
+        if (n === 'ACTIVE_ATTRIBUTES') return 1;
+        return true;
+      },
+      getShaderParameter: () => true,
+      getActiveUniform: (_p, i) => ([
+        { name: 'sfEffectMode', type: 0x1404, size: 1 },
+        { name: 'map', type: 0x8b5e, size: 1 },
+      ][i] || { name: 'u', type: 0x1406, size: 1 }),
+      getActiveAttrib: () => ({ name: 'position', type: 0x8b51, size: 1 }),
+      getAttribLocation: () => 0,
+      getUniformLocation: (_p, name) => name,
+      getUniformBlockIndex: () => 0xffffffff,
+      getProgramInfoLog: () => '',
+      getShaderInfoLog: () => '',
+      checkFramebufferStatus: () => constant('FRAMEBUFFER_COMPLETE'),
+      isContextLost: () => false,
+      createProgram: () => ({ id: nextProgram++ }),
+      createShader: type => ({ type }),
+    }, {
+      get(target, key) {
+        if (key in target) return target[key];
+        if (/^[A-Z0-9_]+$/.test(key)) return constant(key);
+        if (key.startsWith('create')) return () => ({});
+        return () => {};
+      },
+    }),
+  };
+}
+
+let captureCurrentMaterial = null;
+
+function createCaptureRenderer(THREE, profile, factory, options = {}) {
+  const { canvas, gl } = createHeadlessContext(profile);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  renderer.shadowMap.enabled = profile.shadowMapEnabled !== false;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const state = {
+    recipes: [], recipeKeys: new Set(), sources: new Map(),
+    pendingRecipe: null, pass: 'screen',
+    materialFamily: new Map(),
+    links: 0,
+  };
+  const shaderSrc = new WeakMap();
+  const attached = new WeakMap();
+  const VERTEX = gl.VERTEX_SHADER;
+  const FRAGMENT = gl.FRAGMENT_SHADER;
+  gl.createShader = type => ({ type });
+  gl.shaderSource = (shader, source) => { shaderSrc.set(shader, source); };
+  gl.attachShader = (program, shader) => {
+    const pair = attached.get(program) || {};
+    pair[shader.type] = shaderSrc.get(shader);
+    attached.set(program, pair);
+  };
+  gl.linkProgram = program => {
+    state.links++;
+    const pair = attached.get(program) || {};
+    const vertex = pair[VERTEX], fragment = pair[FRAGMENT];
+    if (vertex && fragment) {
+      const key = createHash('sha256').update(JSON.stringify([vertex, fragment])).digest('hex');
+      const prev = state.sources.get(key);
+      if (!prev) {
+        state.sources.set(key, { key, vertex, fragment, recipe: state.pendingRecipe, pass: state.pass });
+      } else if (!prev.recipe && state.pendingRecipe) {
+        prev.recipe = state.pendingRecipe;
+        prev.pass = state.pass;
+      }
+    }
+    state.pendingRecipe = null;
+    return true;
+  };
+  const wrapped = {
+    ...factory,
+    onBinding() {},
+    bind(p, existing, sourceKey) {
+      if (options.recipes && !existing) {
+        const { vertexShader, fragmentShader, defines, shaderID, shaderType } = p;
+        const k = JSON.stringify([vertexShader, fragmentShader, defines]);
+        if (!state.recipeKeys.has(k)) {
+          state.recipeKeys.add(k);
+          state.recipes.push({
+            vertexShader, fragmentShader, defines: defines || {}, shaderID, shaderType,
+            uniforms: Object.keys(p.uniforms || {}),
+          });
+        }
+      }
+      const result = factory.bind(p, existing, sourceKey);
+      if (options.descriptors && !existing && captureCurrentMaterial) {
+        if (p.flightEffect) state.materialFamily.set(captureCurrentMaterial, { kind: 'effect', family: p.flightEffect.name });
+        else if (p.flightSurface) state.materialFamily.set(captureCurrentMaterial, { kind: 'surface', family: p.flightSurface });
+      }
+      return result;
+    },
+    sourceParameters(p) {
+      const recipe = factory.sourceParameters(p);
+      if (options.descriptors && !p.flightDeclared) {
+        const descriptor = {};
+        for (const [key, value] of Object.entries(recipe)) {
+          if (key === 'defines' || key === 'flatShading'
+              || (value !== false && value != null && typeof value !== 'object'
+                && !/^(custom|shaderName|vertexShader|fragmentShader|rendererExtension)/.test(key))) {
+            descriptor[key] = value;
+          }
+        }
+        if (p.flightEffect) descriptor.effect = p.flightEffect.name;
+        else if (p.flightSurface) descriptor.surface = p.flightSurface;
+        else {
+          descriptor.vertexShader = expandPluginChunks(THREE, recipe.vertexShader);
+          descriptor.fragmentShader = expandPluginChunks(THREE, recipe.fragmentShader);
+        }
+        state.pendingRecipe = descriptor;
+      }
+      return recipe;
+    },
+  };
+  renderer.spacefaceProgramFactory = wrapped;
+  return { renderer, gl, state };
+}
+
+function lightingScene(THREE, profile = {}) {
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x000000, 0.0001);
+  const env = new THREE.Texture();
+  env.mapping = THREE.CubeUVReflectionMapping;
+  env.image = { height: Math.min(2048, profile.maxTextureSize || 2048) };
+  scene.environment = env;
+  const dirCount = profile.numDirLights ?? 2;
+  const pointCount = profile.numPointLights ?? 2;
+  const spotCount = profile.numSpotLights ?? 2;
+  const spotShadowCount = profile.shadowMapEnabled === false ? 0 : Math.min(spotCount, profile.numSpotLightShadows ?? 1);
+  const hemiCount = profile.numHemiLights ?? 1;
+  for (let i = 0; i < dirCount; i++) scene.add(new THREE.DirectionalLight(0xffffff, 1));
+  for (let i = 0; i < pointCount; i++) scene.add(new THREE.PointLight(0xffffff, 1));
+  for (let i = 0; i < spotCount; i++) {
+    const spot = new THREE.SpotLight(0xffffff, 1);
+    spot.castShadow = i < spotShadowCount;
+    scene.add(spot);
+  }
+  for (let i = 0; i < hemiCount; i++) scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1));
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  camera.position.set(0, 10, 20);
+  camera.lookAt(0, 0, -5);
+  camera.updateMatrixWorld();
+  return { scene, camera, env };
+}
+
+function geometryForScenario(THREE, scenario, extra = {}) {
+  if (scenario.geometry) return scenario.geometry;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+  if (extra.normal !== false) g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  if (extra.uv !== false) g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+  if (extra.tangent) g.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
+  if (extra.color) {
+    const n = 3 * (extra.colorSize || 3);
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n).fill(1), extra.colorSize || 3));
+  }
+  return g;
+}
+
+function objectForScenario(THREE, scenario, layout = 'native', batchedGeometry = null) {
+  const material = scenario.material;
+  const geo = geometryForScenario(THREE, scenario, scenario.geometryFlags || {});
+  if (material.isSpriteMaterial || scenario.kind === 'sprite') return new THREE.Sprite(material);
+  if (material.isPointsMaterial || scenario.kind === 'points') {
+    const g = scenario.geometry || geometryForScenario(THREE, scenario, { normal: false, uv: true });
+    return new THREE.Points(g, material);
+  }
+  if (scenario.kind === 'line') {
+    const g = scenario.geometry || geometryForScenario(THREE, scenario, { normal: false, uv: false });
+    return new THREE.Line(g, material);
+  }
+  if (layout === 'instanced') {
+    const mesh = new THREE.InstancedMesh(geo, material, 1);
+    mesh.count = 1;
+    mesh.setMatrixAt(0, new THREE.Matrix4());
+    if (scenario.instancingColor) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
+    return mesh;
+  }
+  if (layout === 'batched') {
+    const batchGeo = batchedGeometry || (() => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      g.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
+      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 4));
+      g.setIndex([0, 1, 2]);
+      return g;
+    })();
+    const mesh = new THREE.BatchedMesh(1, 4, 6, material);
+    try {
+      const gid = mesh.addGeometry(batchGeo);
+      const iid = mesh.addInstance(gid);
+      mesh.setMatrixAt(iid, new THREE.Matrix4());
+      mesh.setColorAt(iid, new THREE.Color(1, 1, 1));
+    } catch { /* keep a bare batch object; the program key is still exercised */ }
+    if (mesh.geometry === null || mesh.geometry === undefined) mesh.geometry = batchGeo;
+    if (mesh._colorsTexture === null) {
+      mesh._colorsTexture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    }
+    return mesh;
+  }
+  return new THREE.Mesh(geo, material);
+}
+
+function wrapOnBeforeCompile(scenario) {
+  const material = scenario.material;
+  if (!material || material.__sfBakeHookWrapped) return;
+  const original = material.onBeforeCompile;
+  material.onBeforeCompile = function wrappedOnBeforeCompile(shader, renderer) {
+    captureCurrentMaterial = this;
+    const result = typeof original === 'function' ? original.call(this, shader, renderer) : undefined;
+    captureCurrentMaterial = this;
+    return result;
+  };
+  material.__sfBakeHookWrapped = true;
+}
+
+function layoutsForScenario(scenario) {
+  if (scenario.layout === 'instance') return ['instanced', 'batched'];
+  if (scenario.layout === 'instanced' || scenario.layoutHint === 'instanced') return ['instanced'];
+  if (scenario.layout === 'batched' || scenario.layoutHint === 'batched') return ['batched'];
+  return ['native'];
+}
+
+function runCapturePass(THREE, profile, factory, scenarios, options = {}) {
+  const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
+    recipes: options.recipes === true, descriptors: options.descriptors !== false,
+  });
+  const { scene, camera } = options.noLights
+    ? { scene: new THREE.Scene(), camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) }
+    : lightingScene(THREE, profile);
+  let batchedGeometry = null;
+  const target = options.offscreen ? new THREE.WebGLRenderTarget(4, 4) : null;
+  const restoredVisibility = [];
+  const addScenario = (scenario, layout) => {
+    if (layout === 'batched' && !batchedGeometry) {
+      batchedGeometry = new THREE.BufferGeometry();
+      batchedGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+      batchedGeometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      batchedGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      batchedGeometry.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
+      batchedGeometry.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 4));
+      batchedGeometry.setIndex([0, 1, 2]);
+    }
+    if (scenario.material && scenario.material.visible === false) {
+      restoredVisibility.push(scenario.material);
+      scenario.material.visible = true;
+    }
+    const obj = objectForScenario(THREE, scenario, layout, batchedGeometry);
+    obj.position.set(0, 0, -5);
+    obj.frustumCulled = false;
+    if (obj.name === '') obj.name = scenario.label || scenario.source || '';
+    scene.add(obj);
+  };
+  if (options.descriptors !== false) for (const scenario of scenarios) wrapOnBeforeCompile(scenario);
+  for (const scenario of scenarios) {
+    const layouts = options.layoutsFor ? options.layoutsFor(scenario) : layoutsForScenario(scenario);
+    for (const layout of layouts) addScenario(scenario, layout);
+  }
+  if (target) renderer.setRenderTarget(target);
+  state.pass = options.pass || (options.offscreen ? 'offscreen' : 'screen');
+  try {
+    renderer.compile(scene, camera);
+  } catch (error) {
+    state.compileError = error;
+  } finally {
+    for (const material of restoredVisibility) material.visible = false;
+  }
+  if (target) renderer.setRenderTarget(null);
+  captureCurrentMaterial = null;
+  return { renderer, state, sources: [...state.sources.values()] };
+}
+
+// Exercise Three's real WebGLShadowMap.getDepthMaterial path on representative casters so
+// the shadow depth recipes match live play (mapped, unmapped, double-sided, alpha-cutout, batched).
+// Casters without a cutout share one depth material whose side and map change per draw without
+// always changing its program, so whichever caster draws first in a context picks the variant.
+// Draw each caster as the first in its own context to cover every first-use program.
+function shadowCasters(THREE) {
+  const tex = new THREE.Texture();
+  const baseGeo = geometryForScenario(THREE, {}, { normal: true, uv: true, tangent: true });
+  const batchGeo = geometryForScenario(THREE, {}, { normal: true, uv: true, tangent: true, color: true, colorSize: 4 });
+  batchGeo.setIndex([0, 1, 2]);
+  const casters = [
+    new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.FrontSide })),
+    new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.FrontSide, map: tex })),
+    new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })),
+    new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.FrontSide, map: tex, alphaTest: 0.5 })),
+    new THREE.Mesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, map: tex, alphaTest: 0.5 })),
+  ];
+  // Rigid batches carry a colour texture only for vertex-coloured groups (rigidOpaqueBatch setColorAt).
+  for (const mapped of [false, true]) for (const coloured of [false, true]) {
+    const batch = new THREE.BatchedMesh(1, 4, 6, new THREE.MeshStandardMaterial({
+      side: THREE.FrontSide, map: mapped ? tex : null,
+    }));
+    const gid = batch.addGeometry(batchGeo);
+    const iid = batch.addInstance(gid);
+    batch.setMatrixAt(iid, new THREE.Matrix4());
+    if (coloured) batch.setColorAt(iid, new THREE.Color(1, 1, 1));
+    casters.push(batch);
+  }
+  const instanced = new THREE.InstancedMesh(baseGeo, new THREE.MeshStandardMaterial({ side: THREE.FrontSide, map: tex }), 1);
+  instanced.count = 1;
+  instanced.setMatrixAt(0, new THREE.Matrix4());
+  casters.push(instanced);
+  return casters;
+}
+
+function runShadowDepthPass(THREE, profile, factory) {
+  const sources = new Map();
+  let compileError = null;
+  for (const caster of shadowCasters(THREE)) {
+    const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
+      recipes: false, descriptors: true,
+    });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    const { scene, camera } = lightingScene(THREE, profile);
+    const shadowLight = scene.children.find(child => child.isSpotLight && child.castShadow)
+      || (() => { const s = new THREE.SpotLight(0xffffff, 1); s.castShadow = true; scene.add(s); return s; })();
+    shadowLight.position.set(0, 20, 10);
+    shadowLight.shadow.needsUpdate = true;
+    caster.position.set(0, 0, -5);
+    caster.castShadow = true;
+    caster.frustumCulled = false;
+    scene.add(caster);
+    state.pass = 'shadow';
+    try {
+      renderer.render(scene, camera);
+    } catch (error) {
+      compileError ??= error;
+    }
+    for (const source of state.sources.values()) {
+      if (source.recipe?.shaderID === 'depth' && !sources.has(source.key)) sources.set(source.key, source);
+    }
+  }
+  return { state: { compileError }, sources: [...sources.values()] };
+}
+
+// The environment owner (renderer._bakeEnv) links its PMREM chain during every load: the foundry
+// HDRI equirect through a fixed-size scene capture (equirect to cube, background cube, blur and
+// GGX filters), or the emissive reflection cards. Run both bakes through Three's real generator.
+async function runEnvironmentPass(THREE, profile, factory) {
+  const {
+    createSpaceReflectionEnvironment, SPACE_REFLECTION_PMREM_CUBE_SIZE, SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
+  } = await import('../../src/render/spaceReflectionEnvironment.js');
+  const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
+    recipes: false, descriptors: true,
+  });
+  state.pass = 'environment';
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const equirect = new THREE.DataTexture(new Uint16Array(16 * 8 * 4), 16, 8, THREE.RGBAFormat, THREE.HalfFloatType);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  equirect.magFilter = THREE.LinearFilter;
+  equirect.minFilter = THREE.LinearFilter;
+  equirect.generateMipmaps = false;
+  equirect.flipY = false;
+  equirect.needsUpdate = true;
+  const bakeScene = new THREE.Scene();
+  bakeScene.background = equirect;
+  const reflection = createSpaceReflectionEnvironment(THREE);
+  const targets = [];
+  try {
+    targets.push(pmrem.fromScene(bakeScene, 0, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE, depthBuffer: false }));
+    targets.push(pmrem.fromScene(reflection.scene, SPACE_REFLECTION_PMREM_SIGMA_RADIANS, 0.1, 1000,
+      { size: SPACE_REFLECTION_PMREM_CUBE_SIZE }));
+  } catch (error) {
+    state.compileError = error;
+  } finally {
+    for (const target of targets) target.dispose();
+    reflection.dispose?.();
+    pmrem.dispose();
+    equirect.dispose();
+  }
+  return { renderer, state, sources: [...state.sources.values()] };
+}
+
+async function readGlbJsonSync(THREE, path) {
+  let fd;
+  try {
+    fd = openSync(path, 'r');
+    const head = Buffer.alloc(20);
+    if (readSync(fd, head, 0, 20, 0) < 20) return null;
+    if (head.toString('ascii', 0, 4) !== 'glTF') return null;
+    const len = head.readUInt32LE(12);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, 20);
+    return JSON.parse(buf.toString('utf8').trim());
+  } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+}
+
+function tokenForAsset(assetId, key, rockFamily) {
+  if (rockFamily) return 'rock:' + rockFamily;
+  const text = `${assetId || ''} ${key || ''}`;
+  if (/wasp/i.test(text)) return 'wasp';
+  if (/massline.*liner/i.test(text)) return 'liner';
+  if (/place_asteroid_rock_a/i.test(text)) return 'rock_a';
+  if (/(?:station|helios|kestrel|maw|kraken)/i.test(text)) return 'named';
+  return 'generic';
+}
+
+function gltfMaterialRecipeKey(record, flags, token) {
+  const extras = record.extras || {};
+  const ext = record.extensions || {};
+  const pbr = record.pbrMetallicRoughness || {};
+  const extFlags = Object.keys(ext).sort().map(name => {
+    const value = ext[name] || {};
+    if (name === 'KHR_materials_clearcoat') return name + (Number(value.clearcoatFactor) > 0 ? '1' : '0');
+    if (name === 'KHR_materials_transmission') return name + (Number(value.transmissionFactor) > 0 ? '1' : '0');
+    return name;
+  }).join('+');
+  const mapFlags = [
+    pbr.baseColorTexture != null, pbr.metallicRoughnessTexture != null,
+    record.normalTexture != null, record.occlusionTexture != null, record.emissiveTexture != null,
+  ].map(v => v ? '1' : '0').join('');
+  return [
+    record.name || '', extras.spacefaceMaterialRole || '', extras.spacefaceFinish || '',
+    extras.spacefaceRemasterGeometry === true ? '1' : '0',
+    extraFlagValue(extras, 'spacefaceUseScalarPbr'), extFlags,
+    Array.isArray(record.emissiveFactor) && record.emissiveFactor.some(v => v > 0) ? '1' : '0',
+    record.doubleSided ? '1' : '0', mapFlags,
+    flags.color ? '1' : '0', flags.colorSize || 3, flags.tangent ? '1' : '0', flags.uv ? '1' : '0', token,
+  ].join('|');
+}
+
+function extraFlagValue(extras, key) {
+  return extras[key] == null ? '' : String(extras[key]);
+}
+
+function createGltfMaterial(THREE, record, flags) {
+  const extras = record.extras || {};
+  const ext = record.extensions || {};
+  const pbr = record.pbrMetallicRoughness || {};
+  const physicalExts = ['KHR_materials_clearcoat', 'KHR_materials_transmission', 'KHR_materials_ior',
+    'KHR_materials_specular', 'KHR_materials_iridescence', 'KHR_materials_sheen', 'KHR_materials_volume',
+    'KHR_materials_dispersion', 'KHR_materials_anisotropy'];
+  const physical = physicalExts.some(name => ext[name] && (
+    name !== 'KHR_materials_clearcoat' || Number(ext[name].clearcoatFactor) > 0) && (
+    name !== 'KHR_materials_transmission' || Number(ext[name].transmissionFactor) > 0));
+  const base = Array.isArray(pbr.baseColorFactor) ? pbr.baseColorFactor : [1, 1, 1, 1];
+  const params = {
+    name: record.name || '',
+    color: new THREE.Color(base[0], base[1], base[2]),
+    opacity: base[3],
+    roughness: pbr.roughnessFactor ?? 1,
+    metalness: pbr.metallicFactor ?? 1,
+    transparent: record.alphaMode === 'BLEND',
+    alphaTest: record.alphaMode === 'MASK' ? (record.alphaCutoff ?? 0.5) : 0,
+    side: record.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+    vertexColors: false,
+    fog: true,
+  };
+  const material = physical ? new THREE.MeshPhysicalMaterial(params) : new THREE.MeshStandardMaterial(params);
+  if (Array.isArray(record.emissiveFactor)) {
+    material.emissive = new THREE.Color(record.emissiveFactor[0], record.emissiveFactor[1], record.emissiveFactor[2]);
+    const strength = ext.KHR_materials_emissive_strength?.emissiveStrength;
+    if (Number.isFinite(strength)) material.emissiveIntensity = strength;
+  }
+  if (ext.KHR_materials_clearcoat) {
+    material.clearcoat = Number(ext.KHR_materials_clearcoat.clearcoatFactor) || 0;
+    material.clearcoatRoughness = Number(ext.KHR_materials_clearcoat.clearcoatRoughnessFactor) || 0;
+  }
+  if (ext.KHR_materials_transmission) material.transmission = Number(ext.KHR_materials_transmission.transmissionFactor) || 0;
+  if (ext.KHR_materials_ior) material.ior = Number(ext.KHR_materials_ior.ior) || 1.5;
+  if (ext.KHR_materials_specular) {
+    if (Number.isFinite(ext.KHR_materials_specular.specularIntensityFactor)) {
+      material.specularIntensity = ext.KHR_materials_specular.specularIntensityFactor;
+    }
+    if (Array.isArray(ext.KHR_materials_specular.specularColorFactor)) {
+      material.specularColor = new THREE.Color(...ext.KHR_materials_specular.specularColorFactor.slice(0, 3));
+    }
+  }
+  material.userData = { ...extras };
+  const dummy = () => new THREE.Texture();
+  if (pbr.baseColorTexture != null) material.map = dummy();
+  if (pbr.metallicRoughnessTexture != null) {
+    const t = dummy();
+    material.roughnessMap = t;
+    material.metalnessMap = t;
+  }
+  if (record.normalTexture != null) {
+    material.normalMap = dummy();
+    material.normalMapType = THREE.TangentSpaceNormalMap;
+    if (Number.isFinite(record.normalTexture.scale)) {
+      material.normalScale = new THREE.Vector2(record.normalTexture.scale, record.normalTexture.scale);
+    }
+  }
+  if (record.occlusionTexture != null) material.aoMap = material.roughnessMap || dummy();
+  if (record.emissiveTexture != null) material.emissiveMap = dummy();
+  return material;
+}
+
+function createFoundryLightingStub(THREE) {
+  const uniforms = {
+    foundryLayers: { value: new THREE.Texture() },
+    foundryBounds: { value: new THREE.Vector4(0, 0, 1, 1) },
+    foundryWorldToHall: { value: new THREE.Matrix4() },
+    foundryDials: { value: new THREE.Vector3(0, 1, 0) },
+    foundryHousePulse: { value: 1 },
+    foundryRim: { value: new THREE.Color(0) },
+    foundryEvent: { value: new THREE.Texture() },
+    foundryEventRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    foundryOccupancy: { value: new THREE.Texture() },
+  };
+  return {
+    worldToHall: uniforms.foundryWorldToHall.value,
+    dials: uniforms.foundryDials.value,
+    housePulse: uniforms.foundryHousePulse,
+    uniforms,
+    eventLight: { texture: uniforms.foundryEvent.value },
+    occupancy: { texture: uniforms.foundryOccupancy.value },
+  };
+}
+
+function materialHookKey(material) {
+  if (!material) return '';
+  let custom = '';
+  try { custom = typeof material.customProgramCacheKey === 'function' ? String(material.customProgramCacheKey() || '') : ''; }
+  catch { custom = ''; }
+  const d = material.userData || {};
+  return [
+    material.type || '',
+    custom,
+    Number(material.transmission) > 0 ? 'T' : '',
+    material.transparent ? 'A' : '',
+    d.spacefaceMaterialRole || '',
+    d.spacefacePackedOrmSingleSample ? 'O' : '',
+    d.spacefacePbrAttribute || '',
+    d.spacefaceLampChannel || '',
+    d.spacefaceTriplanarRock ? 'R' : '',
+  ].join('|');
+}
+
+async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundryLighting, log = null } = {}) {
+  const scenarios = [];
+  const assetIndex = JSON.parse(await readFile(resolve(repoRoot, 'src/render/assetIndex.json'), 'utf8'));
+  const placePackages = new Set();
+  if (Array.isArray(places)) {
+    for (const place of places) {
+      for (const key of Object.keys(place?.packages || {})) placePackages.add(key);
+    }
+  } else {
+    const placeDir = resolve(repoRoot, 'assets/cooked/places');
+    let placeFiles = [];
+    try { placeFiles = (await readdir(placeDir)).filter(name => name.endsWith('.json')).sort(); } catch { /* optional */ }
+    for (const file of placeFiles) {
+      try {
+        const place = JSON.parse(await readFile(resolve(placeDir, file), 'utf8'));
+        for (const key of Object.keys(place.packages || {})) placePackages.add(key);
+      } catch { /* ignore malformed */ }
+    }
+  }
+  const fittedSlots = new Set(['hull', 'weapon', 'pod', 'greeble', 'fin', 'engine', 'cockpit', 'gear']);
+  const entries = Object.entries(assetIndex.assets || {})
+    .filter(([key, row]) => row?.releaseGlb && (placePackages.has(key) || fittedSlots.has(row.slot)))
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+  const {
+    configureAuthoredMaterialProfiles, applyAuthoredMaterialProfile, installWreckBurntPlate,
+  } = await import('../../src/render/authoredMaterialProfiles.js');
+  const { installAuthoredPackedOrmOnPrimitives } = await import('../../src/render/packedOrmShader.js');
+  const { enforceCanonicalMaterialContract } = await import('../../src/render/canonicalMaterials.js');
+  const { canonicalizeObjectSurfaceProgramKeys } = await import('../../src/render/illustratedSurface.js');
+  const { calibrateWaspTrimEmission } = await import('../../src/render/waspTrimEmission.js');
+  const { rockTriplanarFamilyForAsset } = await import('../../src/render/rockTriplanar.js');
+  const { makeFoundryBodyLightMaterial } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const {
+    FINISH_RECIPES, createLocalFinish, createSurfaceMaterial, prepareGlassCopy, resolveSharedFinish, supportsSurface,
+  } = await import('../../src/render/materials/registry.js');
+  const { installLampBus } = await import('../../src/render/lampBus.js');
+  const { preloadRockSurfaceLibrary } = await import('../../src/render/rockSurfaceLibrary.js');
+  const { createVisualFactory } = await import('../../src/render/visualFactory.js');
+  const { opticCellBodyMaterial, opticCellGeometry } = await import('../../src/render/opticCellPresentation.js');
+  const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../../src/systems/ships.js');
+  const { NEW_GAME } = await import('../../src/data/newGameDefaults.js');
+  const { makeEnemySpawnSpec } = await import('../../src/systems/enemySpawnSpec.js');
+
+  const seen = new Set();
+  for (const [key, row] of entries) {
+    const glbPath = resolve(repoRoot, row.releaseGlb);
+    if (!existsSync(glbPath)) continue;
+    const gltf = await readGlbJsonSync(THREE, glbPath);
+    if (!gltf) continue;
+    const assetMeta = gltf.asset?.extras?.spacefaceAsset || {};
+    if (assetMeta.lod && /^lod[1-9]/i.test(String(assetMeta.lod)) && /-lod\d+$/i.test(key)) continue;
+    const assetId = assetMeta.assetId || row.assetId || row.runtimeAssetId || key;
+    const slot = assetMeta.slot || row.slot || null;
+    const boundsArray = Array.isArray(row.bounds) && row.bounds.length === 6 ? row.bounds : null;
+    const bounds = boundsArray ? {
+      center: [(boundsArray[0] + boundsArray[3]) / 2, (boundsArray[1] + boundsArray[4]) / 2, (boundsArray[2] + boundsArray[5]) / 2],
+      size: [boundsArray[3] - boundsArray[0], boundsArray[4] - boundsArray[1], boundsArray[5] - boundsArray[2]],
+    } : { center: [0, 0, 0], size: [1, 1, 1] };
+    const rockFamily = rockTriplanarFamilyForAsset(assetId);
+    const token = tokenForAsset(assetId, key, rockFamily);
+    const materials = gltf.materials || [];
+    if (!materials.length) continue;
+    const flagsByMaterial = new Map();
+    for (const mesh of gltf.meshes || []) {
+      for (const primitive of mesh.primitives || []) {
+        const index = primitive.material;
+        if (index == null || index < 0) continue;
+        const flags = flagsByMaterial.get(index) || { color: false, colorSize: 3, tangent: false, uv: false };
+        const attrs = primitive.attributes || {};
+        if (attrs.COLOR_0 != null) {
+          flags.color = true;
+          const accessor = (gltf.accessors || [])[attrs.COLOR_0];
+          flags.colorSize = accessor?.type === 'VEC4' ? 4 : 3;
+        }
+        if (attrs.TANGENT != null) flags.tangent = true;
+        if (attrs.TEXCOORD_0 != null) flags.uv = true;
+        flagsByMaterial.set(index, flags);
+      }
+    }
+    for (const [index, record] of materials.entries()) {
+      if (!record) continue;
+      const flags = flagsByMaterial.get(index) || { color: false, colorSize: 3, tangent: false, uv: false };
+      const signature = gltfMaterialRecipeKey(record, flags, token);
+      if (seen.has(signature)) continue;
+      seen.add(signature);
+      const material = createGltfMaterial(THREE, record, flags);
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      if (flags.uv || Object.keys(record.pbrMetallicRoughness?.baseColorTexture || {}).length) {
+        geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+      }
+      if (flags.tangent) geometry.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
+      if (flags.color) {
+        geometry.setAttribute('color', new THREE.Float32BufferAttribute(
+          new Array(3 * flags.colorSize).fill(1), flags.colorSize));
+      }
+      const mesh = new THREE.Mesh(geometry, material);
+      const root = new THREE.Group();
+      root.add(mesh);
+      try {
+        configureAuthoredMaterialProfiles(root, { assetId, bounds, slot });
+      } catch { /* keep the authored recipe even if a profile hook fails */ }
+      try { calibrateWaspTrimEmission(material, assetId); } catch { /* optional */ }
+      try { installAuthoredPackedOrmOnPrimitives([mesh]); } catch { /* optional */ }
+      try { enforceCanonicalMaterialContract(root); } catch { /* optional */ }
+      try { canonicalizeObjectSurfaceProgramKeys(root); } catch { /* optional */ }
+      scenarios.push({
+        material, geometry, label: `authored:${key}:${record.name || index}`,
+        sourceKind: placePackages.has(key) ? 'place' : 'fitted', kind: 'mesh', pass: 'world',
+      });
+    }
+  }
+
+  // Live fitted entity variants (Wasp refit, bosses, salvage, common rock, optic cells, triplanar rocks, lamp bus).
+  await preloadRockSurfaceLibrary({ initTexture() {} }, { loadTexture: async () => new THREE.Texture() });
+  const addRoot = (root, label) => {
+    if (!root) return;
+    const seenMat = new Set();
+    root.traverse?.(node => {
+      if (!(node.isMesh || node.isPoints || node.isLine || node.isLineSegments || node.isSprite)) return;
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!material || seenMat.has(material)) continue;
+        seenMat.add(material);
+        scenarios.push({
+          material, geometry: node.geometry || null, label: `${label}:${node.name || material.name || material.type}`,
+          sourceKind: 'fitted', kind: node.isPoints ? 'points' : node.isSprite ? 'sprite' : 'mesh',
+          layout: node.isInstancedMesh ? 'instanced' : undefined,
+          instancingColor: node.isInstancedMesh && node.instanceColor != null,
+          pass: 'world',
+        });
+      }
+    });
+  };
+  try {
+    const vf = createVisualFactory();
+    addRoot(vf.build(makeShipEntitySpec('ship_wasp', {
+      isPlayer: true, team: 0, pos: { x: 0, z: 0 },
+      fittings: fittingsFromDefaultModules('ship_wasp', NEW_GAME.fittedModules),
+    })), 'fitted:wasp-refit');
+    addRoot(vf.build(makeEnemySpawnSpec('dreadnought_boss', 5, { x: 0, z: 0 })), 'fitted:boss-dreadnought');
+    addRoot(vf.build({ id: 'salvage-wreck', type: 'wreck', alive: true, radius: 12, team: 0, data: {} }), 'fitted:salvage-wreck');
+    const rock = vf.build({ id: 7, type: 'asteroid', radius: 12, data: { typeId: 'ast_common_rock' } });
+    addRoot(rock, 'fitted:common-rock');
+    if (rock?.userData?.asteroidInstanceBody?.material) {
+      scenarios.push({
+        material: rock.userData.asteroidInstanceBody.material,
+        geometry: rock.userData.asteroidInstanceBody.geometry || null,
+        label: 'fitted:common-rock-instance', sourceKind: 'fitted', kind: 'mesh',
+        layout: 'instanced', instancingColor: true, pass: 'world',
+      });
+    }
+  } catch (error) { if (log) log('skip fitted visualFactory: ' + String(error?.message || error).slice(0, 140)); }
+
+  // Registered procedural finishes (Iron Kraken / articulated boss surfaces & ordered glass).
+  for (const name of Object.keys(FINISH_RECIPES)) {
+    try {
+      const material = FINISH_RECIPES[name].localOnly ? createLocalFinish(name) : resolveSharedFinish(name);
+      if (material) scenarios.push({ material, geometry: null, label: `fitted:finish:${name}`, sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    } catch { /* ignore */ }
+  }
+  // Transmissive glass / canopy copy through the real canopy policy.
+  try {
+    const glass = prepareGlassCopy(new THREE.MeshPhysicalMaterial({
+      name: 'SF_CanopyGlass', transmission: 0.65, roughness: 0.12, ior: 1.45, transparent: true, opacity: 0.45,
+    }), { canopy: true });
+    scenarios.push({ material: glass, geometry: null, label: 'fitted:canopy-glass', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+  } catch { /* ignore */ }
+
+  // All four optic lattice cell materials (stone, metal, diamond prism with transmission, spent).
+  for (const kind of ['stone', 'metal', 'diamond', 'spent']) {
+    try {
+      const material = opticCellBodyMaterial(kind, 2);
+      const geometry = opticCellGeometry(kind);
+      scenarios.push({
+        material, geometry, label: `fitted:optic:${kind}`, sourceKind: 'fitted', kind: 'mesh',
+        layout: 'instanced', instancingColor: true, pass: 'world',
+      });
+    } catch (error) { if (log) log('skip optic ' + kind + ': ' + String(error?.message || error).slice(0, 120)); }
+  }
+
+  // Triplanar rock surfacing (authored stones without UVs, including Helios rescue rock).
+  for (const [familyAsset, name] of [
+    ['SF_PLACE_HELIOS_ROCK_A', 'Material_Stone'],
+    ['place_rock_ice_boulder', 'Material_Stone'],
+    ['place_rock_cooked_boulder', 'Material_Stone'],
+    ['place_asteroid_rock_a', 'Material_Stone'],
+  ]) {
+    try {
+      const material = new THREE.MeshStandardMaterial({ name });
+      material.userData = { spacefaceMaterialRole: 'geology', spacefaceFinish: 'forge-v1' };
+      applyAuthoredMaterialProfile(material, 'geology', {
+        assetId: familyAsset, bounds: { center: [0, 0, 0], size: [12, 8, 12] }, slot: 'place',
+      });
+      scenarios.push({
+        material, geometry: null, label: `fitted:triplanar:${familyAsset}`, sourceKind: 'fitted',
+        kind: 'mesh', layout: 'instanced', instancingColor: true, pass: 'world',
+      });
+    } catch { /* optional */ }
+  }
+
+  // Lamp-bus channel hooks on signal-role materials (authoredMaterialProfiles skips illustratedSurface for role === 'signal').
+  try {
+    const plainLamp = new THREE.MeshStandardMaterial({ name: 'SF_LampPlain' });
+    installLampBus(plainLamp, 'beacon_hazard');
+    scenarios.push({ material: plainLamp, geometry: null, label: 'fitted:lamp-plain', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+  } catch { /* optional */ }
+
+  // Wreck burnt-plate hooks (sfWreckSeam / sfWreckGain) on plain, signal-lamp and illustrated hulls.
+  try {
+    const plainWreck = new THREE.MeshStandardMaterial({ name: 'SF_WreckPlain' });
+    installWreckBurntPlate(plainWreck);
+    scenarios.push({ material: plainWreck, geometry: null, label: 'fitted:wreck-plain', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    const lampWreck = new THREE.MeshStandardMaterial({ name: 'SF_WreckLamp' });
+    installWreckBurntPlate(lampWreck);
+    installLampBus(lampWreck, 'beacon_hazard');
+    scenarios.push({ material: lampWreck, geometry: null, label: 'fitted:wreck-lamp', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    const illWreck = new THREE.MeshStandardMaterial({ name: 'SF_WreckIllustrated' });
+    applyAuthoredMaterialProfile(illWreck, 'hull', { assetId: 'ship_wasp', bounds: { center: [0, 0, 0], size: [8, 4, 12] }, slot: 'hull' });
+    installWreckBurntPlate(illWreck);
+    scenarios.push({ material: illWreck, geometry: null, label: 'fitted:wreck-illustrated', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    const breakBase = scenarios.find(s => typeof s.material?.customProgramCacheKey === 'function'
+      && s.material.customProgramCacheKey().includes('break'));
+    if (breakBase) {
+      const illBreakWreck = breakBase.material.clone();
+      illBreakWreck.onBeforeCompile = breakBase.material.onBeforeCompile;
+      illBreakWreck.customProgramCacheKey = breakBase.material.customProgramCacheKey;
+      installWreckBurntPlate(illBreakWreck);
+      scenarios.push({ material: illBreakWreck, geometry: breakBase.geometry, label: 'fitted:wreck-illustrated-break', sourceKind: 'fitted', kind: 'mesh', pass: 'world' });
+    }
+  } catch { /* optional */ }
+
+  // Instance-layer surface carriers (body-instance / illustrated-instance / illustrated-instance-env)
+  // built through the actual runtime material factory BEFORE Foundry wrapping (matches foundrySet.js:1296).
+  try {
+    const bySurfaceKey = new Map();
+    for (const scenario of scenarios) {
+      const m = scenario.material;
+      if (!m || !supportsSurface(m)) continue;
+      const key = materialHookKey(m);
+      if (!bySurfaceKey.has(key)) bySurfaceKey.set(key, scenario);
+    }
+    const pmremEnv = new THREE.Texture();
+    pmremEnv.mapping = THREE.CubeUVReflectionMapping;
+    pmremEnv.image = { height: 2048 };
+    for (const [surfaceKey, base] of bySurfaceKey) {
+      const role = base.material.userData?.spacefaceMaterialRole || 'hull';
+      for (const withEnv of [false, true]) {
+        try {
+          const previousEnv = base.material.envMap;
+          if (withEnv) base.material.envMap = pmremEnv;
+          let material;
+          try { material = createSurfaceMaterial(base.material, role); }
+          finally { base.material.envMap = previousEnv; }
+          const geometry = geometryForScenario(THREE, { geometry: base.geometry }, {
+            normal: true, uv: true, tangent: true, color: false,
+          });
+          scenarios.push({
+            material, geometry, label: `instance-surface:${role}${withEnv ? ':env' : ''}:${surfaceKey}`,
+            sourceKind: 'fitted', kind: 'mesh', layout: 'instance', pass: 'world',
+          });
+        } catch { /* role not supported by registry */ }
+      }
+    }
+  } catch { /* optional */ }
+
+  // Foundry body-light variants: wrap each distinct pre-foundry surface hook (including instance-surface
+  // carriers, optic prisms, lamp-bus parts, wrecks and triplanar stones) in the exact runtime order.
+  if (foundryLighting) {
+    const byHook = new Map();
+    for (const scenario of scenarios) {
+      const m = scenario.material;
+      if (!m || !(m.isMeshStandardMaterial || m.isMeshPhysicalMaterial)) continue;
+      const hk = materialHookKey(m);
+      if (!byHook.has(hk)) byHook.set(hk, scenario);
+    }
+    for (const [hk, base] of byHook) {
+      try {
+        const lit = makeFoundryBodyLightMaterial(base.material, foundryLighting);
+        scenarios.push({
+          material: lit, geometry: base.geometry, label: `foundry-lit:${base.label}`,
+          sourceKind: 'fitted', kind: 'mesh', layout: base.layout, instancingColor: base.instancingColor,
+          pass: 'world',
+        });
+      } catch (error) { if (log) log('skip foundry-lit ' + hk + ': ' + String(error?.message || error).slice(0, 120)); }
+    }
+  }
+  return scenarios;
+}
+
+async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer = null, foundryLighting, make2dCanvas, disposables = [], log = null } = {}) {
+  const scenarios = [];
+  const addMaterial = (material, source, options = {}) => {
+    if (!material) return;
+    if (Array.isArray(material)) { for (const item of material) addMaterial(item, source, options); return; }
+    scenarios.push({
+      material, geometry: options.geometry || null, label: options.label || source,
+      kind: options.kind || 'mesh',
+      layout: options.layout || options.layoutHint,
+      instancingColor: options.instancingColor === true,
+      pass: options.pass || 'world',
+      sourceKind: 'procedural',
+    });
+  };
+  const addObject = (object, source, pass = 'world') => {
+    if (!object) return;
+    object.traverse?.(node => {
+      if (!(node.isMesh || node.isPoints || node.isLine || node.isLineSegments || node.isSprite)) return;
+      const list = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of list) {
+        addMaterial(material, source, {
+          geometry: node.geometry,
+          kind: node.isPoints ? 'points' : node.isSprite ? 'sprite'
+            : (node.isLine || node.isLineSegments ? 'line' : 'mesh'),
+          label: `${source}:${node.name || material?.name || material?.type || ''}`,
+          layout: node.isBatchedMesh ? 'batched' : node.isInstancedMesh ? 'instanced' : undefined,
+          instancingColor: node.isInstancedMesh && node.instanceColor != null,
+          pass,
+        });
+      }
+    });
+  };
+  const addResult = (value, source, pass = 'world') => {
+    if (!value) return;
+    if (value.isMaterial) { addMaterial(value, source, { pass }); return; }
+    if (value.isObject3D) { addObject(value, source, pass); return; }
+    if (Array.isArray(value)) { for (const item of value) addResult(item, source, pass); return; }
+    if (typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) {
+        if (v?.isMaterial) addMaterial(v, source + ':' + k, { pass });
+        else if (v?.isObject3D) addObject(v, source + ':' + k, pass);
+      }
+    }
+  };
+  const use = async (source, fn, pass = 'world') => {
+    try { addResult(await fn(), source, pass); }
+    catch (error) { if (log) log('skip procedural ' + source + ': ' + String(error?.message || error).slice(0, 140)); }
+  };
+  const R = async path => import('../../src/render/' + path);
+
+  // Production VFX precompile salvo: pooled GPU particle birth (shard, streak, puff, spark, ember +
+  // physical FragmentBursts), instanced gas volume (stripped normal/uv), ExplosionRupture, flipbook
+  // sprite buckets, tether cables & persistent beams, weapon discharge/ribbon/distortion/HullScorchPool
+  // contact marks, ContinuousPlumeSystem & VolumetricPlumeSystem, seam markers, target reticle.
+  // Late power-specific custom-attribute pools (emergent-primitive-pools, emergent-payload) stay on
+  // the existing late-variant fallback so the shared collection stays within the LOAD-20 budget.
+  await use('vfxSalvo', async () => {
+    const group = (await R('vfx.js')).createVfxPrecompileSalvo();
+    const keep = [];
+    group.traverse?.(node => {
+      if (!(node.isMesh || node.isPoints || node.isLine || node.isLineSegments || node.isSprite)) return;
+      if (node.parent?.name === 'emergent-primitive-pools') return;
+      if (node.geometry?.getAttribute?.('iAlpha') || node.geometry?.getAttribute?.('aSurface')) return;
+      keep.push(node);
+    });
+    return keep;
+  });
+
+  await use('spaceArenaPrecompile', async () => (await R('arenaSets/spaceArenaKit.js')).createSpaceArenaPrecompileGroup());
+  await use('arenaStagePrecompile', async () => (await R('arenaSets/arenaStageSet.js')).createArenaStagePrecompileGroup());
+  await use('deckShadow', async () => (await R('arenaSets/stageDeckUtils.js')).applyDeckShadowFilter(
+    new THREE.MeshPhongMaterial({ normalMap: new THREE.Texture() })));
+  await use('foundrySet', async () => {
+    const scene = new THREE.Scene();
+    (await R('arenaSets/foundrySet.js')).createFoundrySet(scene, { gpu: { tier: 'integrated' } });
+    return scene;
+  });
+  await use('powerFxPrecompile', async () => (await R('vfx/kit/powerFx.js')).createPowerFxPrecompileGroup());
+  await use('energyBolt', async () => (await R('weapons/energyBoltPool.js')).createEnergyBoltPrecompileMesh());
+  await use('actionPrimitives', async () => (await R('vfx/actionPrimitives.js')).createActionPrimitivePrecompileMesh());
+  await use('forceSurface', async () => (await R('forceLanguage/sweptSurfaceBatch.js')).createForceSurfacePrecompileMesh());
+  await use('plowRim', async () => (await R('forceLanguage/plowRim.js')).createPlowRimPrecompileMesh());
+  await use('targetReticle', async () => (await R('targetReticle.js')).createTargetReticlePrecompile());
+  await use('selectionSigil', async () => {
+    const scene = new THREE.Scene();
+    const { SelectionSigil } = await R('selectionSigil.js');
+    new SelectionSigil(scene);
+    return scene;
+  });
+  await use('beaconLamp', async () => (await R('beaconLampLife.js')).createBeaconLampPrecompileMesh());
+  await use('bombPresentation', async () => (await R('bombPresentation.js')).createBombPresentationPrecompileMesh());
+  await use('phaseBlink', async () => (await R('phaseBlinkPresentation.js')).createPhaseBlinkWarmSubject());
+  await use('openingStandIn', async () => (await R('visualOverrides.js')).createOpeningStandInWarmSubject());
+  await use('shipAuxShield', async () => {
+    const scene = new THREE.Scene();
+    try { (await R('renderer.js')).createShipAuxPool(scene); } catch { /* renderer import optional */ }
+    return scene;
+  });
+  await use('shieldBubble', async () => {
+    const bubble = (await R('ships/shipKit.js')).createShieldBubble();
+    bubble.visible = true;
+    return bubble;
+  });
+  await use('contrail', async () => (await R('thruster/ribbon/contrailTrail.js')).createContrailMaterial(THREE));
+  await use('driveForge', async () => {
+    const { DriveForge } = await R('thruster/ribbon/driveForge.js');
+    const forge = new DriveForge(THREE, { count: 1 });
+    return forge.mesh || forge.material;
+  });
+  await use('plasmaRibbon', async () => {
+    const m = await R('thruster/ribbon/plasmaRibbons.js');
+    const { OVERFLOW_JET_STATIONS } = await R('thruster/systems/overflowRibbonJets.js');
+    return [
+      m.createPlasmaRibbonMaterial(THREE, { stations: OVERFLOW_JET_STATIONS }),
+      m.createPlasmaRibbonMaterial(THREE, { stations: 40 }),
+      m.createPlasmaRibbonMaterial(THREE, { stations: m.STATION_COUNT }),
+    ];
+  });
+  await use('flowFlipbook', async () => {
+    const m = await R('thruster/materials/flowFlipbookMaterial.js');
+    return [
+      m.createFlowFlipbookMaterial(THREE, { role: 'core' }),
+      m.createFlowFlipbookMaterial(THREE, { role: 'distortion' }),
+    ];
+  });
+  await use('volumetricPlume', async () => (await R('thruster/materials/volumetricPlumeMaterial.js')).createVolumetricPlumeMaterial(THREE));
+  await use('energyMaterials', async () => {
+    const m = await R('energy/energyMaterials.js');
+    return [m.createPlumeMaterial(), m.createEnergyMaterial(), m.createMasslineRibbonMaterial()];
+  });
+  await use('weaponRibbon', async () => {
+    const { WeaponRibbonPool } = await R('weapons/ribbonPool.js');
+    return new WeaponRibbonPool(new THREE.Scene());
+  });
+  await use('gpuParticlePool', async () => {
+    const scene = new THREE.Scene();
+    const pool = (await R('vfx/gpuParticlePool.js')).createGpuParticlePool(scene, {
+      smokeSheet: new THREE.Texture(), fragments: true, fragmentCapacity: 1,
+    });
+    pool.fragments?.stageSamples?.();
+    return scene;
+  });
+  await use('forceParticleFlow', async () => {
+    const { ForceParticleFlow } = await R('vfx/forceParticleFlow.js');
+    const flow = new ForceParticleFlow(null, 32);
+    return flow.batch || flow.renderer;
+  });
+  await use('hullScorch', async () => {
+    const scene = new THREE.Scene();
+    const { HullScorchPool } = await R('weapons/contactMarks.js');
+    new HullScorchPool(scene, { capacity: 1 });
+    return scene;
+  });
+  await use('distortionField', async () => new (await R('weapons/distortionField.js')).DistortionField().scene, 'distortion');
+  await use('forceSheets', async () => {
+    const scene = new THREE.Scene();
+    const m = await R('vfx/kit/forceSheets.js');
+    new m.ForceSheetField(scene);
+    return scene;
+  });
+  await use('shockShell', async () => {
+    const scene = new THREE.Scene();
+    const m = await R('vfx/kit/shockShell.js');
+    new m.ShockShell(scene);
+    return scene;
+  });
+  await use('sparkField', async () => (await R('vfx/kit/sparkField.js')).createSparkMaterial());
+  await use('shipMarkers', async () => (await R('vfx/kit/shipMarkers.js')).createMarkerMaterial());
+  await use('fireHazard', async () => (await R('vfx/hazardFireVfx.js')).createFireHazardPrewarmGroup());
+  await use('heatHazard', async () => (await R('vfx/hazardHeatVfx.js')).createHeatHazardPrewarmGroup());
+  await use('gravityHazard', async () => (await R('vfx/hazardGravityVfx.js')).createGravityHazardPrewarmGroup());
+  await use('statusMatter', async () => (await R('vfx/statusMatterVfx.js')).createStatusMatterPrewarmGroup());
+  await use('foundryEventLight', async () => {
+    const captured = [];
+    const stubRenderer = {
+      autoClear: true,
+      getRenderTarget: () => null,
+      setRenderTarget() {},
+      render(quad) { captured.push(quad); },
+    };
+    const ev = (await R('arenaSets/foundryEventLight.js')).createFoundryEventLight(stubRenderer);
+    ev.warm();
+    return captured;
+  });
+  await use('trailSurfaces', async () => {
+    const m = await R('engineTrailSurfaces.js');
+    return [
+      m.createRibbonTrailMaterial(0xffffff), m.createBatchedRibbonTrailMaterial(),
+      m.createTrailStreakMaterial(0xffffff), m.createInstancedTrailStreakMaterial(),
+    ];
+  });
+  await use('floorMarks', async () => {
+    const scene = new THREE.Scene();
+    (await R('floorMarks.js')).createFloorMarksSystem(scene, { renderer: null });
+    return scene;
+  });
+  await use('wormhole', async () => (await R('spaceBackground.js')).createWormholePipelineMesh({ l1Texture: new THREE.Texture() }));
+  await use('planetBake', async () => {
+    await R('parallaxLayers.js');
+    const { SpaceBackground } = await R('spaceBackground.js');
+    return SpaceBackground.prototype._createPlanetBakeMaterial.call({});
+  });
+  await use('transientVfx', async () => {
+    const m = await R('combat/transientVfxMaterials.js');
+    return [m.createTransientVfxMaterial('additive'), m.createTransientVfxMaterial('smoke'),
+      m.createStructuralSurfaceMaterial('SF_StructuralPlateMaterial')];
+  });
+  await use('persistentBeams', async () => (await R('combat/persistentBeams.js')).createPersistentBeamPrecompileMeshes(THREE));
+  await use('harbourUnderlay', async () => {
+    const handle = (await R('harbourUnderlay.js')).buildHarbourUnderlay('sector_helios_prime');
+    return handle?.group || handle;
+  });
+  await use('ironKrakenVfx', async () => {
+    const res = (await R('ironKrakenAttackVfx.js')).getIronKrakenAttackVfxResources();
+    return res;
+  });
+
+  // Post-processing render graph passes with exact play passes & output formats.
+  try {
+    const { SpaceRenderGraph } = await R('post/spaceRenderGraph.js');
+    const graph = new SpaceRenderGraph({ isWebGLRenderer: true, capabilities: { isWebGL2: true } }, {
+      ao: true, bloom: true, bloomStrength: 1,
+    });
+    addMaterial(graph.bloomDownsampleMaterial, 'postGraph:bloomDownsampleMaterial', { pass: 'post-offscreen' });
+    addMaterial(graph.bloomUpsampleMaterial, 'postGraph:bloomUpsampleMaterial', { pass: 'post-offscreen' });
+    addMaterial(graph.aoMaterial, 'postGraph:aoMaterial', { pass: 'post-offscreen' });
+    addMaterial(graph.blurMaterial, 'postGraph:blurMaterial', { pass: 'post-offscreen' });
+    addMaterial(graph.compositeMaterial, 'postGraph:compositeMaterial', { pass: 'post-both' });
+    addMaterial(graph.casMaterial, 'postGraph:casMaterial', { pass: 'post-screen' });
+  } catch (error) { if (log) log('skip procedural postGraph: ' + String(error?.message || error).slice(0, 140)); }
+
+  // Character boss / NPC models (including all three Solstice parts).
+  for (const [label, path, fn, arg] of [
+    ['morrow', 'characters/morrowModel.js', 'buildMorrowVisual', undefined],
+    ['ravel', 'characters/ravelModel.js', 'buildRavelVisual', undefined],
+    ['vesper', 'characters/vesperModel.js', 'buildVesperVisual', undefined],
+    ['solstice:core', 'characters/solsticeModel.js', 'buildSolsticeVisual', { id: 1, type: 'enemy', data: { solsticePart: 'core' } }],
+    ['solstice:prism', 'characters/solsticeModel.js', 'buildSolsticeVisual', { id: 2, type: 'enemy', data: { solsticePart: 'prism', solsticeIndex: 0 } }],
+    ['solstice:wisp', 'characters/solsticeModel.js', 'buildSolsticeVisual', { id: 3, type: 'enemy', data: { solsticePart: 'wisp' } }],
+    ['rubric', 'characters/rubricModel.js', 'buildRubricVisual', undefined],
+    ['ruud', 'characters/ruudModel.js', 'buildRuudVisual', undefined],
+    ['bracket', 'characters/bracketModel.js', 'buildBracketVisual', { type: 'enemy', data: { bracketPart: 'keeper' } }],
+  ]) {
+    await use('character:' + label, async () => {
+      const mod = await R(path);
+      return arg === undefined ? mod[fn]() : mod[fn](arg);
+    });
+  }
+
+  // Foundry stored-light materials (steel deck + structure + inline lambert floor).
+  if (foundryLighting) {
+    await use('foundryStoredLight', async () => {
+      const m = await R('arenaSets/foundryStoredLightMaterial.js');
+      const steelTexture = new THREE.Texture();
+      const lambert = (vertexColors = false) => new THREE.MeshLambertMaterial({ map: new THREE.Texture(), vertexColors });
+      return [
+        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { floor: true, floorLightResponse: 1, lambert: true }),
+        m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true }),
+        m.makeFoundryStoredLightMaterial(lambert(true), foundryLighting, { wornSteel: steelTexture, lambert: true, instanceTint: true }),
+        m.makeFoundryStoredLightMaterial(lambert(), foundryLighting, { lambert: true }),
+      ];
+    });
+  }
+
+  // Tool conduit beam material (both 'core' and 'sheath' roles).
+  await use('toolConduit', async () => {
+    const { installToolConduitShader } = await R('toolConduit.js');
+    const shared = {
+      time: { value: 0 }, flow: { value: 1 }, power: { value: 0 }, motion: { value: 1 },
+      verb: { value: 0 }, stop: { value: -1 }, seed: { value: 0 },
+      contactRadius: { value: 5 }, targetRadius: { value: 6 }, embed: { value: 0 },
+      coreRadius: { value: 0.8 }, sheathRadius: { value: 1.2 },
+      start: { value: new THREE.Vector3() }, end: { value: new THREE.Vector3() },
+    };
+    return ['core', 'sheath'].map(role => {
+      const material = new THREE.MeshBasicMaterial({
+        color: new THREE.Color('#60d0ff'), transparent: true, opacity: 0.7,
+        depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true,
+      });
+      installToolConduitShader(material, shared, role);
+      return material;
+    });
+  });
+
+  // Parallax debris bands (parallaxLayers.js onBeforeCompile hook).
+  await use('parallaxLayers', async () => {
+    const parallax = await R('parallaxLayers.js');
+    const { SECTOR_PALETTE_CLASSES } = await import('../../src/data/sectors.js');
+    const state = {
+      settings: { video: { particleQuality: 'medium', motionReduce: false } },
+      render: { sectorPalette: SECTOR_PALETTE_CLASSES.core, gpu: { tier: 'integrated' } },
+      world: { frameOrigin: { x: 0, z: 0 } },
+      camera: { focus: new THREE.Vector3(0, 0, 0), zoom: 144 },
+    };
+    const scene = new THREE.Scene();
+    parallax.init(scene, state, null, state.render.sectorPalette);
+    return scene;
+  });
+
+  // Space background / deep-field / L0/L1/L2 nebula bakes / backdrop ridges / starfields.
+  if (backgroundRenderer) {
+    await use('spaceBackground', async () => {
+      const { createSpaceBackground } = await R('spaceBackground.js');
+      const { rebuildDeepFieldStars } = await R('deepFieldStars.js');
+      const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+      camera.position.set(0, 10, 0);
+      camera.updateMatrixWorld();
+      camera.updateProjectionMatrix();
+      const scene = new THREE.Scene();
+      const state = { meta: { seed: 1 }, render: { gpu: { tier: 'integrated' } }, settings: { video: { particleQuality: 'medium' } } };
+      const bakedMaterials = [];
+      const origRender = backgroundRenderer.render.bind(backgroundRenderer);
+      backgroundRenderer.render = (s, c) => {
+        s?.traverse?.(node => {
+          if (node.isMesh && node.material) bakedMaterials.push(node.material);
+        });
+        return origRender(s, c);
+      };
+      let bg;
+      try {
+        bg = createSpaceBackground(scene, state, { renderer: backgroundRenderer, camera, createCanvas: make2dCanvas });
+        if (bg) {
+          bg.nebulaOpacity = 1;
+          bg.bakeAll?.('EMBER');
+          bg.bakeAll?.('ION');
+          if (typeof bg._makeRibbonMaterial === 'function') {
+            bakedMaterials.push(bg._makeRibbonMaterial(new THREE.Color(0x334466), new THREE.Color(0x88aacc), 0.5, 1, 0));
+          }
+          try { rebuildDeepFieldStars(bg); } catch { /* optional */ }
+        }
+      } finally {
+        backgroundRenderer.render = origRender;
+        if (bg) disposables.push(() => { try { bg.dispose?.(); } catch { /* ignore */ } });
+      }
+      return [scene, ...bakedMaterials];
+    });
+  }
+  return scenarios;
+}
+
+const SURFACE_LAYOUTS = Object.freeze({
+  body: ['native', 'batched'],
+  'body-instance': ['instanced', 'batched'],
+  illustrated: ['native', 'batched'],
+  'illustrated-instance': ['instanced', 'batched'],
+  'illustrated-instance-env': ['instanced', 'batched'],
+  triplanar: ['instanced'],
+  prism: ['instanced'],
+  parallax: ['instanced'],
+  diffuse: ['instanced'],
+  steel: ['native'],
+  basic: ['native'],
+  tool: ['native'],
+  sprite: ['native'],
+});
+const INSTANCING_COLOR_SURFACES = new Set(['triplanar', 'prism', 'parallax', 'diffuse']);
+
+function descriptorLayout(descriptor = {}) {
+  if (descriptor.batching) return 'batched';
+  if (descriptor.instancing) return 'instanced';
+  return 'native';
+}
+
+function verifyCapabilityProfile(THREE, profile, factory) {
+  const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
+    recipes: false, descriptors: false,
+  });
+  const recipes = factory.declaredPrograms(profile);
+  const compiled = renderer.compileFlightPrograms(recipes);
+  if (compiled.length !== recipes.length) {
+    throw new Error(`Capability profile ${profile.id}: compiled ${compiled.length} of ${recipes.length} programs`);
+  }
+  return { profile: profile.id, declared: recipes.length, linked: state.links };
+}
+
+export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, log = null, budget = FLIGHT_PROGRAM_BUDGET } = {}) {
+  return withHeadlessCanvasDocument(async make2dCanvas => {
+    const THREE = await import('three');
+    const programTable = await import('../../src/render/programTable.js');
+    const { createFlightProgramFactory } = programTable;
+    const profiles = programTable.FLIGHT_CAPABILITY_PROFILES;
+    const desktop = programTable.resolveFlightCapabilityProfile('desktop');
+    const phone = programTable.resolveFlightCapabilityProfile('phone');
+    const foundryLighting = createFoundryLightingStub(THREE);
+
+    const disposables = [];
+    try {
+    const authored = await collectAuthoredScenarios(THREE, repoRoot, { places, foundryLighting, log });
+    const preRenderer = createCaptureRenderer(THREE, desktop, programTable.flightProgramFactory).renderer;
+    const procedural = await collectProceduralScenarios(THREE, repoRoot, {
+      backgroundRenderer: preRenderer, foundryLighting, make2dCanvas, disposables, log,
+    });
+    const scenarios = [...authored, ...procedural];
+    if (log) {
+      const counts = {};
+      for (const sc of scenarios) { const pfx = String(sc.label || '').split(':')[0]; counts[pfx] = (counts[pfx] || 0) + 1; }
+      log(`scenario materials ${scenarios.length} (${authored.length} authored, ${procedural.length} procedural) ` + JSON.stringify(counts));
+    }
+    if (!scenarios.length) throw new Error('No flight program recipes were collected');
+
+    // Pass 1: deduplicated raw recipes (post-hook) through the live factory.
+    const pass1 = runCapturePass(THREE, desktop, programTable.flightProgramFactory, scenarios, {
+      recipes: true, descriptors: false, layoutsFor: () => ['native'],
+    });
+    if (pass1.state.compileError) throw pass1.state.compileError;
+    const recipes = pass1.state.recipes;
+    const effects = buildEffects(recipes);
+    const surfaces = buildSurfaces(recipes);
+    const fingerprint = recipesFingerprint(recipes, {
+      abi: programTable.FLIGHT_PROGRAM_TABLE_ABI,
+      profiles,
+    });
+    if (log) {
+      const bySid = {};
+      for (const r of recipes) bySid[r.shaderID || 'custom'] = (bySid[r.shaderID || 'custom'] || 0) + 1;
+      log(`recipes ${recipes.length} ` + JSON.stringify(bySid) + `; effects ${effects.map(e => e.name + ':' + e.keys.length).join(' ')}; surfaces ${surfaces.map(s => s.name + ':' + s.keys.length).join(' ')}`);
+    }
+
+    // Pass 2: descriptors and final program links through the actual runtime factory,
+    // keeping each pass in its real play target format (world & distortion & AO/bloom/blur -> linear offscreen;
+    // CAS -> screen sRGB; composite -> both linear offscreen and screen sRGB; shadows -> real WebGLShadowMap).
+    const candidate = createFlightProgramFactory({ collection: [], effects, surfaces, fingerprint });
+    const worldScenarios = scenarios.filter(s => s.pass === 'world');
+    const distortionScenarios = scenarios.filter(s => s.pass === 'distortion');
+    const postOffscreenScenarios = scenarios.filter(s => s.pass === 'post-offscreen' || s.pass === 'post-both');
+    const postScreenScenarios = scenarios.filter(s => s.pass === 'post-screen' || s.pass === 'post-both');
+
+    const worldPass = runCapturePass(THREE, desktop, candidate, worldScenarios, {
+      descriptors: true, pass: 'offscreen', offscreen: true,
+    });
+    if (worldPass.state.compileError) throw worldPass.state.compileError;
+    const familyByMaterial = worldPass.state.materialFamily;
+
+    // Reachable layout combinations for each surface family (no Cartesian product).
+    // For prism, prefer the transmissive representative (opticCellBodyMaterial('diamond')).
+    const representatives = new Map();
+    for (const scenario of worldScenarios) {
+      const hit = familyByMaterial.get(scenario.material);
+      if (!hit || hit.kind !== 'surface') continue;
+      const existing = representatives.get(hit.family);
+      if (!existing || (hit.family === 'prism' && Number(scenario.material.transmission) > 0 && !(Number(existing.material.transmission) > 0))) {
+        representatives.set(hit.family, scenario);
+      }
+    }
+    const layoutScenarios = [];
+    for (const [family, scenario] of representatives) {
+      const layouts = SURFACE_LAYOUTS[family];
+      if (!layouts) continue;
+      for (const layout of layouts) {
+        layoutScenarios.push({
+          ...scenario, layoutTarget: layout,
+          instancingColor: layout === 'instanced' && INSTANCING_COLOR_SURFACES.has(family),
+          label: `${scenario.label}#${layout}`,
+        });
+      }
+    }
+    const layoutPass = runCapturePass(THREE, desktop, candidate, layoutScenarios, {
+      descriptors: true, pass: 'offscreen', offscreen: true,
+      layoutsFor: scenario => [scenario.layoutTarget],
+    });
+
+    const distortionPass = runCapturePass(THREE, desktop, candidate, distortionScenarios, {
+      descriptors: true, pass: 'offscreen', offscreen: true, noLights: true,
+    });
+    const postOffscreen = runCapturePass(THREE, desktop, candidate, postOffscreenScenarios, {
+      descriptors: true, pass: 'offscreen', offscreen: true, noLights: true,
+      layoutsFor: () => ['native'],
+    });
+    const postScreen = runCapturePass(THREE, desktop, candidate, postScreenScenarios, {
+      descriptors: true, pass: 'screen', offscreen: false, noLights: true,
+      layoutsFor: () => ['native'],
+    });
+    const shadowPass = runShadowDepthPass(THREE, desktop, candidate);
+    if (shadowPass.state.compileError) throw shadowPass.state.compileError;
+    const environmentPass = await runEnvironmentPass(THREE, desktop, candidate);
+    if (environmentPass.state.compileError) throw environmentPass.state.compileError;
+
+    // Assemble one collection entry per distinct final shader source pair, filtered to
+    // reachable layout/pass/capability combinations.
+    const allSources = [
+      ...layoutPass.sources, ...worldPass.sources, ...distortionPass.sources,
+      ...postOffscreen.sources, ...postScreen.sources, ...shadowPass.sources, ...environmentPass.sources,
+    ];
+    const bySourcePair = new Map();
+    for (const source of allSources) {
+      if (!source.recipe) continue;
+      const descriptor = source.recipe;
+      const family = descriptor.surface || null;
+      const effect = descriptor.effect || null;
+      const layout = descriptorLayout(descriptor);
+      if (family) {
+        const allowed = SURFACE_LAYOUTS[family] || ['native'];
+        if (!allowed.includes(layout)) continue;
+        // Prism always uses transmission glass in play.
+        if (family === 'prism' && !descriptor.transmission) continue;
+      } else if (effect) {
+        if (layout === 'batched') continue;
+      } else {
+        const isDepth = descriptor.shaderID === 'depth' || descriptor.shaderID === 'distance'
+          || String(descriptor.vertexShader || '').includes('vHighPrecisionZW');
+        if (isDepth && source.pass !== 'shadow') continue;
+      }
+      if (!bySourcePair.has(source.key)) bySourcePair.set(source.key, source);
+    }
+
+    const descriptors = [];
+    const seenDescriptors = new Set();
+    for (const source of [...bySourcePair.values()].sort((a, b) => a.key.localeCompare(b.key))) {
+      const d = source.recipe;
+      const descriptorKey = JSON.stringify(d);
+      if (seenDescriptors.has(descriptorKey)) continue;
+      seenDescriptors.add(descriptorKey);
+      descriptors.push(d);
+    }
+
+    if (descriptors.length > budget) {
+      throw new Error(`Flight program collection exceeds budget: ${descriptors.length} > ${budget}`);
+    }
+
+    // Verify both shipped capability profiles (desktop and phone) compile cleanly against the baked table.
+    const finalFactory = createFlightProgramFactory({ collection: descriptors, effects, surfaces, fingerprint });
+    const verifiedProfiles = {
+      desktop: verifyCapabilityProfile(THREE, desktop, finalFactory),
+      phone: verifyCapabilityProfile(THREE, phone, finalFactory),
+    };
+
+    if (log) {
+      const breakdown = {};
+      for (const p of descriptors) {
+        const k = p.effect ? 'effect:' + p.effect : p.surface ? 'surface:' + p.surface
+          : 'inline:' + (p.shaderID || p.shaderType || 'shader') + (p.depthPacking ? ':' + p.depthPacking : '');
+        breakdown[k] = (breakdown[k] || 0) + 1;
+      }
+      log('collection ' + descriptors.length + ' programs ' + JSON.stringify(breakdown)
+        + '; profiles ' + JSON.stringify(verifiedProfiles) + '; fingerprint ' + fingerprint);
+    }
+    return { recipes, effects, surfaces, fingerprint, programs: descriptors, profiles, verifiedProfiles };
+    } finally {
+      for (const dispose of disposables) dispose();
+    }
+  });
+}
+
+export function flightCollectionSource(recipes, programs = [], options = {}) {
   const effects = buildEffects(recipes);
   const surfaces = buildSurfaces(recipes);
-  console.log(effects.map(r => r.name + '=' + r.keys.length).join(' '));
-  if (programs.length > 48) throw new Error('Opening variant budget exceeded: ' + programs.length);
+  if (options.log) options.log(effects.map(r => r.name + '=' + r.keys.length).join(' '));
+  const budget = options.budget ?? FLIGHT_PROGRAM_BUDGET;
+  if (programs.length > budget) throw new Error('Flight program budget exceeded: ' + programs.length);
+  const fingerprint = options.fingerprint || recipesFingerprint(recipes, options);
   const entries = programs.map(p => {
     if (!p) throw new Error('A driver program did not originate in the live factory');
     // Reference the existing generated FidelityFX headers instead of embedding them twice.
@@ -302,6 +1851,7 @@ export function flightCollectionSource(recipes, programs = []) {
   });
   return '// Generated from live shaders by scripts/engine/world-stills.mjs programs --bake\n'
     + "import { CAS_FRAG } from './cas.js';\n"
+    + `export const fingerprint = ${JSON.stringify(fingerprint)};\n`
     + 'export const collection = [\n' + entries.map(e => '  ' + e).join(',\n') + '\n];\n'
     + 'export const effects = [\n' + effects.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n];\n'
     + 'export const surfaces = [\n' + surfaces.map(e => '  ' + JSON.stringify(e)).join(',\n') + '\n];\n';

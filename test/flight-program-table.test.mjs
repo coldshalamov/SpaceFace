@@ -32,7 +32,11 @@ test('plasma trails share a declared array sized for the longest authored spine'
   for (const material of materials) material.dispose();
 });
 
-const { flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE } = await import('../src/render/programTable.js');
+const {
+  flightProgramFactory, flightBindings, FLIGHT_PROGRAM_BUDGET, STOCK_PROGRAM_DEFINE,
+  FLIGHT_CAPABILITY_PROFILES, FLIGHT_PROGRAM_TABLE_ABI, FLIGHT_PROGRAM_FINGERPRINT,
+  flightProgramLookup, resolveFlightCapabilityProfile, createFlightProgramFactory,
+} = await import('../src/render/programTable.js');
 const { fallBackFromFailedProgram, precompileFlightTable, prepareFlightPrograms } = await import('../src/render/pipelineReadiness.js');
 const { preloadRockSurfaceLibrary } = await import('../src/render/rockSurfaceLibrary.js');
 const { createVisualFactory } = await import('../src/render/visualFactory.js');
@@ -64,6 +68,7 @@ test('both native composites bypass the pyramid family and its filter inputs', a
       const p = { vertexShader, fragmentShader, defines, uniforms, outputColorSpace, toneMapping: THREE.NoToneMapping };
       flightProgramFactory.select(p);
       flightProgramFactory.bind(p, undefined, spacefaceProgramSourceKey);
+      assert.equal(p.flightProgramMiss, undefined, 'declared inline program is not a missing recipe');
       const recipe = flightProgramFactory.sourceParameters(p);
       if (final) {
         assert.equal(recipe.outputColorSpace, outputColorSpace);
@@ -383,10 +388,14 @@ test('the declared flight table issues once per context before decode and gates 
   assert.equal(calls.length, recipes.length + batches.length);
   assert.equal(getLoadSession(render).veil.hardGates.size, 0);
   renderer.info = { programs: [] };
+  const beforeRestore = calls.length;
   const restored = precompileFlightTable(renderer, render);
   assert.notEqual(restored, pending);
   await restored;
-  assert.equal(calls.length, 2 * (recipes.length + batches.length));
+  const restoredBatches = calls.slice(beforeRestore).filter(Array.isArray);
+  assert.equal(restoredBatches.flat().length, expected.length, 'every declared recipe issues again');
+  assert.equal(calls.slice(beforeRestore).filter(call => call === 'reflect').length, expected.length,
+    'every restored program reflects once');
 });
 
 test('a lost driver cannot release the flight program gate as a success', async () => {
@@ -732,4 +741,303 @@ test('writeMaterialBlock refreshes neutral placeholder map flags on the same bin
   const snapshot = Array.from(data);
   assert.equal(flightProgramFactory.writeMaterialBlock(block, material, p.uniforms), false);
   assert.deepEqual(Array.from(data), snapshot);
+});
+
+test('changed recipes and capability inputs invalidate the generation fingerprint, and phone keeps its own key inputs', async () => {
+  const { recipesFingerprint, FLIGHT_PROGRAM_BUDGET: scriptBudget } = await import('../scripts/engine/flight-programs.mjs');
+  const { collection, effects, surfaces, fingerprint } = await import('../src/render/flightPrograms.generated.js');
+  assert.equal(FLIGHT_PROGRAM_FINGERPRINT, fingerprint);
+  assert.match(fingerprint, /^[a-f0-9]{64}$/);
+  assert.equal(scriptBudget, FLIGHT_PROGRAM_BUDGET);
+  assert.ok(collection.length <= FLIGHT_PROGRAM_BUDGET);
+  const recipe = { vertexShader: 'void main(){gl_Position=vec4(position,1.0);}', fragmentShader: 'void main(){gl_FragColor=vec4(1.0);}', defines: { A: '1' }, uniforms: [] };
+  const options = { abi: FLIGHT_PROGRAM_TABLE_ABI, profiles: FLIGHT_CAPABILITY_PROFILES };
+  const base = recipesFingerprint([recipe], options);
+  assert.notEqual(recipesFingerprint([{ ...recipe, fragmentShader: recipe.fragmentShader.replace('1.0', '0.5') }], options), base, 'a changed recipe invalidates the fingerprint');
+  assert.notEqual(recipesFingerprint([{ ...recipe, defines: { A: '2' } }], options), base);
+  assert.notEqual(recipesFingerprint([recipe], { ...options, abi: 'spaceface.flightProgramTable.v3' }), base);
+  assert.notEqual(recipesFingerprint([recipe], { ...options, generator: 'changed-generator' }), base);
+  const desktop = FLIGHT_CAPABILITY_PROFILES.desktop, phone = FLIGHT_CAPABILITY_PROFILES.phone;
+  assert.equal(desktop.precision, 'highp');
+  assert.equal(phone.maxTextureSize, 4096); assert.equal(desktop.maxTextureSize, 16384);
+  assert.equal(phone.maxCubemapSize, 4096); assert.equal(desktop.maxCubemapSize, 16384);
+  assert.equal(phone.maxSamples, 2); assert.equal(desktop.maxSamples, 4);
+  assert.equal(phone.parallelShaderCompile, false); assert.equal(desktop.parallelShaderCompile, true);
+  assert.equal(phone.multiDraw, false); assert.equal(desktop.multiDraw, true);
+  assert.strictEqual(resolveFlightCapabilityProfile('phone'), phone);
+  assert.notStrictEqual(resolveFlightCapabilityProfile('desktop'), phone);
+  const movedPhone = recipesFingerprint([recipe], { ...options, profiles: { ...FLIGHT_CAPABILITY_PROFILES, phone: { ...phone, maxTextureSize: 2048 } } });
+  assert.notEqual(movedPhone, base, 'actual mobile capability limits participate in the fingerprint');
+  const scoped = createFlightProgramFactory({ collection, effects, surfaces, fingerprint });
+  assert.strictEqual(scoped.capabilityProfiles, FLIGHT_CAPABILITY_PROFILES);
+  assert.equal(scoped.capabilityProfiles.phone.maxTextureSize, 4096);
+  assert.equal(scoped.capabilityProfiles.phone.multiDraw, false);
+  assert.ok(collection.some(entry => entry.batching && entry.extensionMultiDraw === true), 'batched recipe preserves its extension key for capable devices');
+});
+
+function withCanvasDocument(run) {
+  const previous = globalThis.document;
+  if (!previous) globalThis.document = { createElement(tag) {
+    if (tag !== 'canvas') return { style: {}, appendChild() {}, addEventListener() {} };
+    const context = { canvas: { width: 256, height: 256 },
+      fillRect() {}, strokeRect() {}, clearRect() {}, fillText() {}, strokeText() {},
+      save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, setTransform() {},
+      beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, arc() {}, rect() {},
+      bezierCurveTo() {}, quadraticCurveTo() {}, fill() {}, stroke() {}, drawImage() {},
+      createLinearGradient() { return { addColorStop() {} }; },
+      createRadialGradient() { return { addColorStop() {} }; },
+      createImageData(width, height) { return { data: new Uint8ClampedArray(width * height * 4), width, height }; },
+      getImageData(_x, _y, width, height) { return { data: new Uint8ClampedArray(width * height * 4), width, height }; },
+      putImageData() {}, measureText() { return { width: 10 }; },
+      fillStyle: '', strokeStyle: '', font: '', lineWidth: 1, globalAlpha: 1 };
+    return { width: 256, height: 256, style: {}, addEventListener() {}, getContext: () => context };
+  } };
+  try { return run(); } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
+
+function liveShaderParameters(material) {
+  if (material.isShaderMaterial) {
+    return { vertexShader: material.vertexShader, fragmentShader: material.fragmentShader,
+      defines: { ...(material.defines || {}) }, uniforms: material.uniforms, shaderType: material.type,
+      outputColorSpace: THREE.SRGBColorSpace, toneMapping: THREE.NeutralToneMapping };
+  }
+  const id = material.isMeshPhysicalMaterial || material.isMeshStandardMaterial ? 'physical'
+    : material.isMeshLambertMaterial ? 'lambert' : material.isMeshPhongMaterial ? 'phong'
+      : material.isMeshBasicMaterial ? 'basic' : material.isSpriteMaterial ? 'sprite' : null;
+  assert.ok(id, 'unexpected live material ' + material.type);
+  const shader = THREE.ShaderLib[id];
+  return { ...shader, uniforms: THREE.UniformsUtils.clone(shader.uniforms), shaderID: id,
+    defines: { ...(material.defines || {}) },
+    map: !!material.map, mapUv: material.map ? 'uv' : null,
+    emissiveMap: !!material.emissiveMap, roughnessMap: !!material.roughnessMap,
+    metalnessMap: !!material.metalnessMap, aoMap: !!material.aoMap, normalMap: !!material.normalMap,
+    normalMapTangentSpace: !!material.normalMap,
+    transparent: material.transparent, opaque: !material.transparent, dithering: material.dithering,
+    fog: true, useFog: material.fog, vertexColors: material.vertexColors, vertexTangents: false,
+    alphaTest: material.alphaTest, premultipliedAlpha: material.premultipliedAlpha,
+    side: material.side, envMap: null, outputColorSpace: THREE.SRGBColorSpace,
+    toneMapping: THREE.NeutralToneMapping, customProgramCacheKey: material.customProgramCacheKey() };
+}
+
+function assertLiveRuntimeSelection(label, material, declared) {
+  const p = liveShaderParameters(material);
+  flightProgramFactory.select(p);
+  material.onBeforeCompile?.(p);
+  const lookup = flightProgramLookup(p, spacefaceProgramSourceKey);
+  assert.ok(lookup && !lookup.missing, `${label} resolves through the generated family map (${JSON.stringify(lookup)})`);
+  flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+  assert.equal(p.flightProgramMiss, undefined, `${label} must not be attributed a missing recipe`);
+  assert.ok(p.flightSurface || p.flightEffect, `${label} folded into a shared family`);
+  const recipe = flightProgramFactory.sourceParameters(p);
+  const entry = declared.find(item => (p.flightSurface ? item.surface === p.flightSurface
+    : item.effect === p.flightEffect.name)
+    && item.vertexShader === recipe.vertexShader && item.fragmentShader === recipe.fragmentShader);
+  assert.ok(entry, `${label} matches a declared program key`);
+  return p.flightSurface || p.flightEffect.name;
+}
+
+test('live Wasp refit, boss and salvage materials match declared programs; shadow depth and both output formats are in the table', async () => {
+  const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../src/systems/ships.js');
+  const { NEW_GAME } = await import('../src/data/newGameDefaults.js');
+  const { makeEnemySpawnSpec } = await import('../src/systems/enemySpawnSpec.js');
+  const declared = flightProgramFactory.declaredPrograms();
+  const roots = withCanvasDocument(() => {
+    const factory = createVisualFactory();
+    return {
+      'Wasp refit': factory.build(makeShipEntitySpec('ship_wasp', {
+        isPlayer: true, team: 0, pos: { x: 0, z: 0 },
+        fittings: fittingsFromDefaultModules('ship_wasp', NEW_GAME.fittedModules),
+      })),
+      boss: factory.build(makeEnemySpawnSpec('dreadnought_boss', 5, { x: 0, z: 0 })),
+      salvage: factory.build({ id: 'salvage-wreck', type: 'wreck', alive: true, radius: 12, team: 0, data: {} }),
+    };
+  });
+  const families = { 'Wasp refit': new Set(), boss: new Set(), salvage: new Set() };
+  for (const [label, root] of Object.entries(roots)) {
+    assert.ok(root, label + ' built a live root');
+    const seen = new Set();
+    root.traverse(node => {
+      if (!node.isMesh) return;
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        if (!material || seen.has(material)) continue;
+        seen.add(material);
+        families[label].add(assertLiveRuntimeSelection(`${label}:${material.name || material.type}`, material, declared));
+      }
+    });
+    assert.ok(seen.size > 0, label + ' has live materials');
+    assert.ok(families[label].size > 0, label + ' folded at least one family');
+  }
+  assert.ok(families['Wasp refit'].has('illustrated') && families['Wasp refit'].has('body'));
+  assert.ok(families.boss.has('illustrated'));
+  assert.ok(families.salvage.has('illustrated'));
+
+  const depth = declared.filter(p => p.shaderID === 'depth');
+  assert.ok(depth.length >= 2);
+  assert.ok(depth.some(p => p.depthPacking === THREE.BasicDepthPacking && p.doubleSided === true
+    && p.outputColorSpace === THREE.LinearSRGBColorSpace && p.toneMapping === THREE.NoToneMapping), 'double-sided shadow depth is declared');
+  assert.ok(depth.some(p => p.map && p.alphaTest && p.depthPacking === THREE.BasicDepthPacking
+    && p.outputColorSpace === THREE.LinearSRGBColorSpace), 'alpha-cutout shadow depth is declared');
+  for (const [label, extra] of [
+    ['double-sided', { doubleSided: true }],
+    ['alpha-cutout', { map: true, mapUv: 'uv', alphaTest: true }],
+  ]) {
+    const shadowP = { ...THREE.ShaderLib.depth, uniforms: THREE.UniformsUtils.clone(THREE.ShaderLib.depth.uniforms),
+      shaderID: 'depth', depthPacking: THREE.BasicDepthPacking,
+      outputColorSpace: THREE.LinearSRGBColorSpace, toneMapping: THREE.NoToneMapping, ...extra };
+    flightProgramFactory.select(shadowP);
+    assert.equal(flightProgramLookup(shadowP, spacefaceProgramSourceKey)?.kind, 'inline', label);
+    flightProgramFactory.bind(shadowP, null, spacefaceProgramSourceKey);
+    assert.equal(shadowP.flightProgramMiss, undefined, `${label} shadow depth is a known inline program`);
+    const shadowRecipe = flightProgramFactory.sourceParameters(shadowP);
+    assert.ok(depth.some(entry => entry.shaderID === 'depth'
+      && entry.depthPacking === shadowRecipe.depthPacking && !!entry.doubleSided === !!shadowRecipe.doubleSided
+      && !!entry.map === !!shadowRecipe.map && !!entry.alphaTest === !!shadowRecipe.alphaTest),
+      `runtime ${label} shadow depth selection finds the declared key`);
+  }
+
+  const composite = declared.filter(p => typeof p.fragmentShader === 'string' && p.fragmentShader.includes('tBloom0'));
+  assert.deepEqual(new Set(composite.map(p => p.outputColorSpace)),
+    new Set([THREE.SRGBColorSpace, THREE.LinearSRGBColorSpace]), 'screen and offscreen composite output formats are both declared');
+});
+
+test('a missing recipe is attributed to its exact source and the loading owner prepares its link and upload before reveal', async () => {
+  const vertexShader = 'void main(){ gl_Position = vec4(position, 1.0); }';
+  const fragmentShader = 'void main(){ gl_FragColor = vec4(0.25, 0.5, 0.75, 1.0); }';
+  const material = new THREE.ShaderMaterial({ vertexShader, fragmentShader, defines: { SF_MISSING_RECIPE: '1' } });
+  const p = liveShaderParameters(material);
+  const key = spacefaceProgramSourceKey(vertexShader, fragmentShader, false) + JSON.stringify(Object.entries(p.defines).sort());
+  assert.deepEqual(flightProgramLookup(p, spacefaceProgramSourceKey), { kind: 'effect', missing: true, key });
+  flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+  assert.ok(p.flightProgramMiss);
+  assert.equal(p.flightProgramMiss.kind, 'effect');
+  assert.equal(p.flightProgramMiss.key, key);
+  assert.equal(p.flightProgramMiss.shaderType, 'ShaderMaterial');
+  assert.deepEqual(p.flightProgramMiss.defines, { SF_MISSING_RECIPE: '1' });
+  assert.equal(p.flightProgramMiss.vertexShader, vertexShader);
+  assert.equal(p.flightProgramMiss.fragmentShader, fragmentShader);
+
+  const fixture = loadFixture();
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), material));
+  const receipt = await prepareFlightPrograms(fixture.renderer, 'flight', {}, scene, [scene], {
+    upload() {
+      assert.equal(fixture.renderer.getRenderTarget(), 'screen');
+      fixture.calls.push(['upload']);
+      fixture.release();
+      return { textures: 4 };
+    },
+  });
+  assert.deepEqual(fixture.calls.map(row => row[0]), ['issue', 'upload', 'reflect']);
+  assert.equal(fixture.calls[0][1], 'flight');
+  assert.equal(fixture.calls[0][2], scene);
+  assert.equal(receipt.table, 1);
+  assert.equal(receipt.bindings, 1);
+  assert.equal(receipt.buffers.textures, 4);
+});
+
+test('the declared flight table reissues after a context generation change before the next first use', async () => {
+  const gl = { isContextLost: () => false };
+  const domElement = new EventTarget();
+  const issued = [];
+  const renderer = {
+    domElement, info: { programs: [] }, getContext: () => gl,
+    spacefaceProgramFactory: flightProgramFactory,
+    compileFlightPrograms(recipes, firstIndex) {
+      issued.push(recipes.length);
+      const rows = recipes.map(() => ({ program: {}, isReady: () => true, getUniforms() {} }));
+      this.info.programs.push(...rows);
+      return rows;
+    },
+  };
+  const render = {};
+  const first = precompileFlightTable(renderer, render);
+  await first;
+  assert.equal(issued.reduce((a, b) => a + b, 0), flightProgramFactory.declaredPrograms().length);
+  const firstCount = issued.length;
+  domElement.dispatchEvent(new Event('webglcontextlost'));
+  renderer.info.programs.length = 0;
+  const second = precompileFlightTable(renderer, render);
+  assert.notEqual(second, first, 'a new device generation does not reuse the old table promise');
+  await second;
+  assert.equal(issued.reduce((a, b) => a + b, 0), 2 * flightProgramFactory.declaredPrograms().length,
+    'every declared key is issued again for the new generation');
+  assert.ok(issued.length > firstCount);
+  assert.equal(getLoadSession(render).veil.hardGates.size, 0);
+});
+
+test('a known inline recipe (composite) binds without being attributed as missing', async () => {
+  const { SpaceRenderGraph } = await import('../src/render/post/spaceRenderGraph.js');
+  const graph = new SpaceRenderGraph({ isWebGLRenderer: true, capabilities: { isWebGL2: true } },
+    { ao: false, packedHdr: 'off', bloom: true, bloomStrength: 1 });
+  try {
+    const material = graph.compositeMaterial;
+    const p = liveShaderParameters(material);
+    assert.equal(flightProgramLookup(p, spacefaceProgramSourceKey)?.kind, 'inline');
+    flightProgramFactory.select(p);
+    flightProgramFactory.bind(p, null, spacefaceProgramSourceKey);
+    assert.equal(p.flightProgramMiss, undefined);
+    assert.equal(p.flightEffect, undefined);
+  } finally { graph.dispose(); }
+});
+
+test('the environment owner\'s PMREM bakes link only declared programs', async () => {
+  const { createHeadlessContext } = await import('../scripts/engine/flight-programs.mjs');
+  const {
+    createSpaceReflectionEnvironment, SPACE_REFLECTION_PMREM_CUBE_SIZE, SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
+  } = await import('../src/render/spaceReflectionEnvironment.js');
+  const { canvas, gl } = createHeadlessContext(FLIGHT_CAPABILITY_PROFILES.desktop);
+  const renderer = new THREE.WebGLRenderer({ canvas, context: gl });
+  const bound = [];
+  renderer.spacefaceProgramFactory = {
+    ...flightProgramFactory,
+    bind(p, existing, sourceKey) {
+      const result = flightProgramFactory.bind(p, existing, sourceKey);
+      if (!existing) bound.push(p);
+      return result;
+    },
+  };
+  const equirect = new THREE.DataTexture(new Uint16Array(16 * 8 * 4), 16, 8, THREE.RGBAFormat, THREE.HalfFloatType);
+  equirect.mapping = THREE.EquirectangularReflectionMapping;
+  equirect.needsUpdate = true;
+  const scene = new THREE.Scene();
+  scene.background = equirect;
+  const reflection = createSpaceReflectionEnvironment(THREE);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const targets = [
+    pmrem.fromScene(scene, 0, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE, depthBuffer: false }),
+    pmrem.fromScene(reflection.scene, SPACE_REFLECTION_PMREM_SIGMA_RADIANS, 0.1, 1000, { size: SPACE_REFLECTION_PMREM_CUBE_SIZE }),
+  ];
+  const sources = bound.map(p => p.fragmentShader);
+  assert.ok(sources.some(f => f.includes('tEquirect')), 'equirect to cube conversion ran');
+  assert.ok(sources.some(f => f.includes('backgroundBlurriness')), 'background cube ran');
+  assert.ok(sources.some(f => f.includes('weights')), 'PMREM blur ran');
+  for (const p of bound) {
+    assert.equal(p.flightProgramMiss, undefined,
+      'PMREM program is declared: ' + String(p.fragmentShader).replace(/\s+/g, ' ').slice(0, 80));
+  }
+  for (const target of targets) target.dispose();
+  reflection.dispose?.();
+  pmrem.dispose();
+  renderer.dispose();
+});
+
+test('batched recipes keep the multi-draw key a batching device compiles, and coloured batch shadows are declared', () => {
+  for (const profile of ['desktop', 'phone']) {
+    const batched = flightProgramFactory.declaredPrograms(profile).filter(p => p.batching);
+    assert.ok(batched.length > 0, profile + ' declares batched programs');
+    assert.ok(batched.every(p => p.extensionMultiDraw === true), profile + ' batched keys carry WEBGL_multi_draw like live BatchedMesh');
+  }
+  const liveWithout = {
+    getContext() {}, capabilities: { precision: 'highp' }, shadowMap: { enabled: true },
+    extensions: { has: name => name !== 'WEBGL_multi_draw' },
+  };
+  const declared = flightProgramFactory.declaredPrograms(liveWithout);
+  assert.ok(declared.length > 0);
+  assert.equal(declared.filter(p => p.batching).length, 0, 'a context without multi-draw never draws batches, so none are issued');
+  const depth = flightProgramFactory.declaredPrograms('desktop').filter(p => p.shaderID === 'depth' && p.batching);
+  assert.ok(depth.some(p => p.batchingColor === true), 'vertex-coloured rigid batch shadow depth is declared');
+  assert.ok(depth.some(p => !p.batchingColor), 'uncoloured batch shadow depth is declared');
 });
