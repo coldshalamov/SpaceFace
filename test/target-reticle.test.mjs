@@ -55,17 +55,8 @@ test('free: the blue neon-clockwork pointer at the mouse, platform cursor handed
   const { geometry } = d.points;
   assert.ok(geometry.isInstancedBufferGeometry);
   assert.equal(geometry.attributes.aMark.count, RETICLE_PARTICLES);
-  assert.equal(geometry.instanceCount, 13, 'the clock shares its draw with four three-tooth trains');
-  assert.equal(geometry.attributes.aMark.getW(12), 3, 'the clock is above the motes');
-  const { aMark, aColor } = geometry.attributes;
-  for (let i = 0; i < 8; i++) {
-    assert.ok(aColor.getW(i) < 0, 'the handoff uses filaments');
-    assert.equal(aMark.getZ(i), aMark.getX(i + 4), 'successive arcs share the same endpoint');
-    assert.equal(aMark.getW(i), aMark.getY(i + 4));
-  }
-  const before = geometry.attributes.aMark.getX(0);
-  run(0.1);
-  assert.notEqual(geometry.attributes.aMark.getX(0), before, 'teeth travel even at rest');
+  assert.equal(geometry.instanceCount, 1, 'one analytic instrument; no second decoration orbits it');
+  assert.equal(geometry.attributes.aMark.getW(0), 3);
   run(STEP, { reduced: true });
   assert.equal(geometry.instanceCount, 1, 'reduced motion keeps the still clock');
   assert.equal(d.pointerVisible, true, 'the free pointer draws while the platform cursor is handed over');
@@ -73,37 +64,86 @@ test('free: the blue neon-clockwork pointer at the mouse, platform cursor handed
   reticle.dispose();
 });
 
-test('hidden outside flight: no cursor claimed, so the platform cursor stays', () => {
-  flight = false;
-  const { reticle, state, move, run } = rig();
-  move(800, 400);
-  run(0.1);
-  assert.equal(reticle._debug.points.visible, false);
-  assert.ok(!state.render.worldPointerLive);
+test('the stroke runs through the actual recent samples, sheds dust, and cools at rest', () => {
   flight = true;
+  const { reticle, move, run } = rig();
+  move(500, 400); run(0.1);
+  for (let i = 0; i < 6; i++) { move(500 + (i + 1) * 12, 400); run(STEP); }
+  const stroke = reticle._debug.stroke;
+  const live = stroke.filter(v => v.z < 1 && Math.hypot(v.x, v.y) > 1);
+  assert.ok(live.length >= 4, 'several actual samples behind the pointer are in the stroke');
+  for (const v of live) {
+    assert.ok(v.x < 0 && Math.abs(v.y) < 1e-6, 'every sample lies on the real path, behind the pointer');
+    assert.ok(Math.abs(v.x % 12) < 1e-6, 'samples are positions the pointer really had, not interpolated');
+  }
+  const ages = live.map(v => v.z);
+  for (let i = 1; i < ages.length; i++) assert.ok(ages[i] >= ages[i - 1], 'newest first, ageing toward the tail');
+  assert.equal(new Set(live.map(v => v.w)).size, live.length, 'each sample keeps its own fleck seed');
+  assert.equal(reticle._debug.points.material.uniforms.uStreak.value, 1);
+  run(0.3);
+  assert.equal(reticle._debug.points.material.uniforms.uStreak.value, 0, 'at rest the stroke cools away');
   reticle.dispose();
 });
 
-test('a lock sweeps the core to the target in about 150 ms, then the circle assembles', () => {
+test('a lock carries a tapered stroke to the rim in about 120 ms; the aim instrument never moves', () => {
   flight = true;
   const { reticle, move, run, lock } = rig();
   move(800, 400);
   run(0.1);
   lock(hostile(7, -30, 20));
   run(STEP);
-  assert.equal(reticle._debug.mode, 'sweep');
-  const { geometry } = reticle._debug.points;
-  assert.ok(geometry.instanceCount > 1);
-  assert.equal(geometry.attributes.aMark.getW(0), -1, 'under-strokes first');
-  assert.equal(geometry.attributes.aMark.getW(geometry.instanceCount - 1), 3, 'pointer over the sweep');
-  assert.ok(geometry.instanceCount <= RETICLE_PARTICLES);
-  assert.ok(!reticle.sigil.mesh.visible, 'the circle waits for the core');
-  run(RETICLE.sweepS + 2 * STEP);
   const d = reticle._debug;
-  assert.equal(d.mode, 'locked');
-  assert.ok(Math.hypot(d.core.x + 30, d.core.z - 20) < 0.5, 'the core is on the target');
+  assert.equal(d.mode, 'sweep');
+  const { geometry } = d.points;
+  const { aMark, aColor } = geometry.attributes;
+  assert.ok(geometry.instanceCount > 1);
+  assert.equal(aMark.getW(0), -1, 'the head spark\'s under-stroke first');
+  const last = geometry.instanceCount - 1;
+  assert.equal(aMark.getW(last), 3, 'the instrument over the carry');
+  assert.ok(Math.abs(aMark.getX(last) - 60) < 1e-4 && Math.abs(aMark.getY(last)) < 1e-4, 'drawn on the true pointer');
+  assert.ok(geometry.instanceCount <= RETICLE_PARTICLES);
+  assert.ok(!reticle.sigil.mesh.visible, 'the circle waits for the stroke');
+  assert.ok(Math.abs(d.entry - Math.atan2(0 - 20, 60 + 30)) < 1e-6, 'it lands on the rim facing the pointer');
+  run(STEP * 3);
+  // The stroke narrows from head to tail: the taper rides in each span's packed record.
+  const tapers = [];
+  for (let i = 0; i < geometry.instanceCount; i++) if (aColor.getW(i) < 0) tapers.push(Math.floor(-aColor.getW(i)));
+  assert.ok(tapers.length >= 8, 'stroke spans and flecks are filaments');
+  assert.ok(tapers[0] < tapers[7], 'the head is wider than the tail');
+  for (let i = 0; i < 4; i++) {
+    run(STEP);
+    assert.ok(Math.abs(d.aim.x - 60) < 1e-6 && Math.abs(d.aim.z) < 1e-6, 'true aim never interpolates toward the lock');
+  }
+  run(RETICLE.sweepS);
+  assert.equal(d.mode, 'locked', 'landed within the clamp');
+  assert.ok(Math.hypot(d.core.x + 30, d.core.z - 20) < 0.5, 'the lock point is the target');
   assert.ok(reticle.sigil.mesh.visible);
   assert.equal(reticle.sigil.inspect().klass, SIGIL_CLASS.HOSTILE);
+  assert.ok(Math.abs(reticle.sigil._u.uEntry.value - d.entry) < 1e-6, 'the teeth assemble from where the stroke landed');
+  assert.equal(d.pointerVisible, true, 'the aim instrument stays on the pointer while locked');
+  reticle.dispose();
+});
+
+test('a switch drops the old circle at once and a rapid change restarts from the present head', () => {
+  flight = true;
+  const { reticle, move, run, lock } = rig();
+  move(800, 400); run(0.05);
+  lock(hostile(7, -30, 20));
+  run(0.3);
+  assert.ok(reticle.sigil.mesh.visible);
+  lock(hostile(8, 40, 60));
+  run(STEP);
+  assert.ok(!reticle.sigil.mesh.visible, 'one selected life: the old circle is gone the frame the switch lands');
+  run(STEP * 3);
+  const head = { ...reticle._debug.core };
+  assert.equal(reticle._debug.mode, 'sweep');
+  lock(hostile(9, -60, -40));
+  run(STEP);
+  const want = Math.atan2(head.z + 40, head.x + 60);
+  assert.ok(Math.abs(reticle._debug.entry - want) < 1e-6, 'the new carry leaves from where the last one was, not from the pointer');
+  run(RETICLE.sweepS + STEP);
+  assert.equal(reticle._debug.lockId, 9);
+  assert.equal(reticle._debug.mode, 'locked');
   reticle.dispose();
 });
 
@@ -148,11 +188,11 @@ test('the leash leans the core off the centre, clamped, and the tail appears; co
   assert.ok(reticle._debug.core.x <= cap + 1e-6, 'the lean is clamped to the sigil');
   const { alphas, I_TAIL, I_BURST } = reticle._debug;
   assert.ok(alphas.slice(I_TAIL, I_BURST).some(a => a > 0), 'the stretched tail is drawn');
-  assert.equal(reticle._debug.colorMix, 1, 'the colour does not change while the leash holds');
+  assert.ok(Math.hypot(reticle._debug.aim.x, reticle._debug.aim.z) < 1e-6, 'the aim instrument stays on the pointer');
   reticle.dispose();
 });
 
-test('a dropped lock folds the circle and the core returns to the pointer, turning neutral', () => {
+test('a released lock folds in about 120 ms; nothing flies back, the pointer was never moved', () => {
   flight = true;
   const { reticle, state, move, run, lock } = rig();
   move(900, 400); run(0.05);
@@ -162,24 +202,55 @@ test('a dropped lock folds the circle and the core returns to the pointer, turni
   run(0.2);
   lock(null);
   run(STEP);
-  assert.equal(reticle._debug.mode, 'free');
-  assert.ok(reticle._debug.core.x < 80, 'it leaves from the lean, not from the pointer');
-  assert.ok(reticle._debug.colorMix > 0.5, 'still the lock colour as it leaves');
-  run(0.8);
   const d = reticle._debug;
-  assert.ok(Math.abs(d.core.x - 80) < 0.5, 'back on the pointer');
-  assert.equal(d.colorMix, 0, 'neutral again');
-  assert.ok(!reticle.sigil.mesh.visible, 'the circle folded away');
+  assert.equal(d.mode, 'free');
+  assert.ok(Math.abs(d.core.x - 80) < 0.5, 'the aim mark is on the pointer the same frame');
+  assert.equal(d.alphas[d.I_CORE], 0, 'no spark flies back');
+  run(0.12);
+  assert.ok(!reticle.sigil.mesh.visible, 'the circle folded away within the clamp');
   reticle.dispose();
 });
 
-test('reduced motion: the lock is instant', () => {
-  flight = true;
+test('a lock made behind a menu shows its circle on return with no carry across the hidden frames', () => {
+  flight = false;
   const { reticle, move, run, lock } = rig();
+  move(800, 400); run(0.1);
+  lock(hostile(7, -30, 20));
+  run(0.2);
+  flight = true;
+  run(STEP);
+  const d = reticle._debug;
+  assert.equal(d.mode, 'locked', 'no trajectory drawn through the menu');
+  assert.ok(reticle.sigil.mesh.visible);
+  assert.equal(d.headOn, false);
+  for (const v of d.stroke) assert.ok(v.z >= 1 || Math.hypot(v.x, v.y) < 1e-6, 'no stroke history from before the menu');
+  reticle.dispose();
+});
+
+test('a fading screen (death, the hand of cards) cuts a carry short instead of drawing it on', () => {
+  flight = true;
+  const { reticle, state, move, run, lock } = rig();
+  move(800, 400); run(0.05);
+  lock(hostile(7, -30, 20));
+  run(STEP);
+  assert.equal(reticle._debug.mode, 'sweep');
+  state.player.alive = false;
+  run(STEP);
+  assert.equal(reticle._debug.mode, 'locked');
+  assert.equal(reticle._debug.headOn, false);
+  reticle.dispose();
+});
+
+test('reduced motion: the lock is instant, on the closed mechanism', () => {
+  flight = true;
+  const { reticle, state, move, run, lock } = rig();
+  state.settings = { video: { motionReduce: true }, accessibility: {} };
   move(800, 400); run(0.05, { reduced: true });
   lock(hostile(7, -30, 20));
   run(STEP, { reduced: true });
   assert.equal(reticle._debug.mode, 'locked');
+  assert.ok(reticle.sigil.mesh.visible, 'selected on the first frame');
+  assert.equal(reticle.sigil._u.uInstant.value, 1, 'the mechanism is shown closed');
   reticle.dispose();
 });
 
@@ -200,8 +271,8 @@ test('a steady frame allocates nothing: the update is built on preallocated buff
   run(0.2);
   assert.equal(geometry.attributes.aMark.data, before);
   assert.equal(geometry.attributes.aColor.data, before);
-  assert.equal(geometry.instanceCount, 1, 'a settled lock only submits its lead glyph');
-  assert.equal(before.updateRanges[0].count, 8);
+  assert.equal(geometry.instanceCount, 2, 'a settled lock submits its lead glyph and the aim instrument');
+  assert.equal(before.updateRanges[0].count, 16);
   reticle.dispose();
 });
 
