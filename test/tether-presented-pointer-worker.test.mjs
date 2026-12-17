@@ -185,7 +185,7 @@ async function pointerScene(t, populate, zoom = 1) {
   const hint = () => hudRoot.querySelector('.sf-woi__hint').textContent;
   const meta = () => hudRoot.querySelector('.sf-woi__meta').textContent;
   const card = hudRoot.querySelector('.sf-woi');
-  return { state, main, ui, player, targets, bus: worker.host.bus,
+  return { state, main, ui, player, targets, bus: worker.host.bus, spawn, helpers,
     remove: id => runtime.getSystem('tetherGameplay').helpers.removeEntity(id, { immediate: true }), doc, hudRoot, card, hint, meta, latched, denied,
     move, draw, press, release, turn, flush, dispatch, events, canvas, camera, receipts, get mark() { return mark; } };
 }
@@ -572,7 +572,7 @@ test('F on a scaled display ropes through the drawn mark and flashes it', async 
   assert.deepEqual(receipts, [drawn.id], 'the worker latched from the drawn mark, not from a fresh pick');
 });
 
-test('F keeps the drawn rock while the camera slides another one under the still cursor', async t => {
+test('F keeps the drawn rock and the presented aim while the camera slides before the next picture', async t => {
   const scene = await pointerScene(t, spawn => ({
     marked: spawn('asteroid', 150, -60, 18),
     other: spawn('asteroid', 150, 60, 18),
@@ -582,11 +582,130 @@ test('F keeps the drawn rock while the camera slides another one under the still
   draw();
   const drawn = scene.mark;
   assert.equal(drawn?.selected.targetId, targets.marked.id);
-  // Camera follow before the next picture: the same pixel now lies on the other rock.
+  // Camera follow before the next picture: the same pixel now lies on the other rock, but the
+  // glass still shows the marked one. Aim and F both belong to the displayed frame.
   camera.position.z += targets.other.pos.z - targets.marked.pos.z;
   camera.updateMatrixWorld();
   await press();
-  assert.ok(Math.abs(state.input.aimWorld.z - targets.other.pos.z) < 1e-6, 'the worker aim is on the other rock');
+  assert.ok(Math.abs(state.input.aimWorld.z - targets.marked.pos.z) < 1e-6,
+    'the worker aim is the presented ray, not the next camera');
   assert.equal(state.player.tether.targetId, drawn.selected.targetId);
   assert.deepEqual(receipts, [drawn.id]);
+});
+
+test('aim and F move to the next body once the next picture is drawn', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    marked: spawn('asteroid', 150, -60, 18),
+    other: spawn('asteroid', 150, 60, 18),
+  }));
+  const { targets, camera, state, move, draw, press, receipts } = scene;
+  move(targets.marked.pos.x, targets.marked.pos.z);
+  draw();
+  camera.position.z += targets.other.pos.z - targets.marked.pos.z;
+  camera.updateMatrixWorld();
+  draw();
+  assert.equal(scene.mark?.selected.targetId, targets.other.id);
+  await press();
+  assert.ok(Math.abs(state.input.aimWorld.z - targets.other.pos.z) < 1e-6);
+  assert.equal(state.player.tether.targetId, targets.other.id);
+  assert.deepEqual(receipts, [scene.mark.id]);
+});
+
+test('fire and F pass through a passive radar plate, stop at a real control and never fire into a modal', async t => {
+  const scene = await pointerScene(t, spawn => {
+    const ship = (name, x, z) => spawn('ship', x, z, 9,
+      { team: 1, data: { name, defId: 'ship_kestrel', fittings: [], ai: {}, intent: {} } });
+    return {
+      plate: ship('Plate', 120, -60),
+      control: ship('Control', -150, 80),
+    };
+  });
+  const { state, targets: { plate, control }, doc, hudRoot, events, canvas, move, draw, flush, turn, press, release, denied } = scene;
+  const plateEl = hudRoot.appendChild(doc.createElement('div'));
+  const controlEl = hudRoot.appendChild(doc.createElement('button'));
+  controlEl.closest = selector => String(selector).includes('button') ? controlEl : null;
+  const at = body => scene.helpers.worldToScreen({ x: body.pos.x, z: body.pos.z });
+  function mouseEdge(type, target, body, button = 0) {
+    const { x: clientX, y: clientY } = at(body);
+    const event = { type, pointerType: 'mouse', target, clientX, clientY, button,
+      buttons: type === 'mousedown' ? 1 : 0, movementX: 0, movementY: 0 };
+    scene.dispatch(events, event);
+    scene.dispatch(target, event);
+  }
+  draw();
+  // Passive radar plate: the press is transparent to world aim and fire.
+  move(plate.pos.x, plate.pos.z, plateEl);
+  draw();
+  mouseEdge('mousedown', plateEl, plate);
+  const nextAim = { ...control.pos };
+  move(nextAim.x, nextAim.z, plateEl);
+  await flush();
+  assert.equal(state.input.fire, true, 'a passive HUD plate does not swallow fire');
+  assert.ok(Math.abs(state.input.aimWorld.x - plate.pos.x) < 1e-6
+    && Math.abs(state.input.aimWorld.z - plate.pos.z) < 1e-6, 'fire aims at the presented world point under the plate');
+  await turn(1);
+  assert.ok(Math.abs(state.input.aimWorld.x - nextAim.x) < 1e-6,
+    `held fire follows the next mouse sample (${state.input.aimWorld.x} vs ${nextAim.x})`);
+  move(plate.pos.x, plate.pos.z, plateEl);
+  mouseEdge('mouseup', plateEl, plate);
+  await flush();
+  await turn(1);
+  assert.equal(state.input.fire, false);
+  await press();
+  assert.equal(state.player.tether.targetId, plate.id, JSON.stringify(denied));
+  await release();
+
+  // An actual control owns its press: fire stays off, F still sees the ship underneath.
+  move(control.pos.x, control.pos.z, controlEl);
+  draw();
+  mouseEdge('mousedown', controlEl, control);
+  await flush();
+  await turn(1);
+  assert.equal(state.input.fire, false, 'clicking an interactive control does not fire');
+  mouseEdge('mouseup', controlEl, control);
+  await flush();
+  await press();
+  assert.equal(state.player.tether.targetId, control.id, JSON.stringify(denied));
+  await release();
+
+  // A modal blocks both fire and F, even over a passive plate.
+  scene.main.ui.screenStack.push('pause');
+  move(plate.pos.x, plate.pos.z, plateEl);
+  draw();
+  mouseEdge('mousedown', plateEl, plate);
+  await flush();
+  await turn(1);
+  assert.equal(state.input.fire, false, 'no shot into a modal');
+  mouseEdge('mouseup', plateEl, plate);
+  await flush();
+  const latchedBefore = scene.latched.length;
+  await press();
+  assert.equal(scene.latched.length, latchedBefore, 'F does not latch into a modal');
+  scene.main.ui.screenStack.length = 0;
+});
+
+test('a press on a picked life retired before the worker consumes it never latches the recycled life', async t => {
+  const scene = await pointerScene(t, spawn => ({
+    marked: spawn('asteroid', 100, -60, 15),
+  }));
+  const { state, targets: { marked }, spawn, move, draw, events, dispatch, flush, turn, denied, latched } = scene;
+  draw();
+  move(marked.pos.x, marked.pos.z);
+  draw();
+  assert.equal(scene.mark?.selected.targetId, marked.id);
+  const key = { target: scene.doc.body, key: 'KeyF', code: 'KeyF', repeat: false };
+  dispatch(events, { ...key, type: 'keydown' });
+  // Replace the picked life with a new occupant of the same id before the worker sees the press.
+  scene.remove(marked.id);
+  const heir = spawn('asteroid', marked.pos.x, marked.pos.z, 15);
+  assert.equal(heir.id, marked.id);
+  assert.notEqual(heir.occupantGeneration, marked.occupantGeneration);
+  await flush();
+  dispatch(events, { ...key, type: 'keyup' });
+  await flush();
+  await turn(2);
+  assert.deepEqual(latched, [], 'the recycled id is never silently latched');
+  assert.equal(denied.at(-1)?.reason, 'target-lost');
+  assert.equal(denied.at(-1)?.targetId, marked.id);
+  assert.equal(state.player.tether.active, false);
 });

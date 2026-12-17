@@ -5,7 +5,7 @@ import { startBenchServer } from '../scripts/lib/benchServer.mjs';
 import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 import { input } from '../src/systems/input.js';
 import { createGameState } from '../src/core/gameState.js';
-import { flightPointerDescriptor } from '../src/core/inputCapture.js';
+import { flightMouseDownDescriptor, flightPointerDescriptor } from '../src/core/inputCapture.js';
 
 test('HUD motion uses the canvas rectangle, including offsets, and respects the screen stack', () => {
   const canvas = { getBoundingClientRect: () => ({ left: 50, top: 20, width: 1280, height: 720 }) };
@@ -22,6 +22,34 @@ test('HUD motion uses the canvas rectangle, including offsets, and respects the 
   }
   state.ui.screenStack.push('chart');
   assert.equal(move(640, 710).overFlightCanvas, false);
+});
+
+test('input edges capture the presented ray and picked life, and a passive HUD plate is not off-canvas', () => {
+  const canvas = { getBoundingClientRect: () => ({ left: 50, top: 20, width: 1280, height: 720 }) };
+  const state = { mode: 'flight', ui: { screenStack: [] } };
+  const plate = { closest: () => null };
+  const control = { closest: selector => String(selector).includes('button') ? control : null };
+  const captureWorld = () => ({ x: 10, z: -20, active: true, pickId: 7, pickGeneration: 3 });
+  const pointer = (target, x = 640, y = 710) => flightPointerDescriptor({
+    type: 'mousedown', pointerType: 'mouse', target, clientX: x, clientY: y,
+  }, canvas, state, captureWorld);
+  const down = (target, x, y) => flightMouseDownDescriptor(
+    { target, clientX: x, clientY: y, button: 0, timeStamp: 1 }, canvas, pointer(target, x, y), state);
+
+  flightPointerDescriptor({ type: 'mousemove', target: plate, clientX: 640, clientY: 710 },
+    canvas, state, () => assert.fail('raw motion must not walk the scene'));
+  const plateDown = down(plate, 640, 710);
+  assert.equal(plateDown.offCanvas, false, 'a passive plate inside the canvas is transparent to world aim');
+  assert.equal(plateDown.uiCommand, false);
+  assert.deepEqual(plateDown.cursorWorld, { x: 10, z: -20, active: true, pickId: 7, pickGeneration: 3 });
+
+  const controlDown = down(control, 640, 710);
+  assert.equal(controlDown.uiCommand, true, 'an interactive control keeps its click');
+  assert.equal(controlDown.offCanvas, false);
+
+  const outside = down(plate, 49, 710);
+  assert.equal(outside.offCanvas, true);
+  assert.equal(outside.cursorWorld, undefined, 'outside the canvas has no presented world point');
 });
 
 test('HUD motion before a quick F tap keeps its press point even if the mouse moves before the tick', () => {
@@ -85,7 +113,7 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
       return rect && rect.width > 0 && rect.height > 0;
     });
   }, null, { polling: 'raf', timeout: 10_000 });
-  const points = await page.evaluate(async () => {
+  const { points, passive } = await page.evaluate(async () => {
     const THREE = await import('three');
     const { createGameState } = await import('/src/core/gameState.js');
     const { input } = await import('/src/systems/input.js');
@@ -105,10 +133,7 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
     Object.assign(state.render, { canvas, camera, scene, meshes, worldSubmittedFrames: 1 });
     state.playerId = 1;
     state.entities.set(1, { id: 1, type: 'ship', alive: true, team: 1, pos: { x: 0, z: 0 }, radius: 7 });
-    const points = ['.orr-visor__more', '.sf-mt-details-button'].map((selector, i) => {
-      const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
-      const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
-      const id = i + 2, name = ['Dory', 'Kite'][i];
+    const spawnAt = (id, name, x, y) => {
       const pos = { x: (x - 640) / 2, z: (y - 360) / 2 };
       state.entities.set(id, { id, type: 'ship', alive: true, team: 1, pos, radius: 9, mass: 200,
         hull: 500, hullMax: 500, data: { name, defId: 'ship_kestrel' }, presentationAdmission: 'ready' });
@@ -116,8 +141,33 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
       mesh.position.set(pos.x, 0, pos.z);
       scene.add(mesh);
       meshes.set(id, mesh);
+      return pos;
+    };
+    const points = ['.orr-visor__more', '.sf-mt-details-button'].map((selector, i) => {
+      const { left, top, width, height } = document.querySelector(selector).getBoundingClientRect();
+      const x = Math.round(left + width / 2), y = Math.round(top + height / 2);
+      const id = i + 2, name = ['Dory', 'Kite'][i];
+      spawnAt(id, name, x, y);
       return { selector, x, y, id, name };
     });
+    // A passive plate on the radar dock: inside the HUD, but not an interactive control.
+    const passive = (() => {
+      const dock = document.querySelector('#hud .sf-rightdock');
+      if (!dock) return null;
+      const rect = dock.getBoundingClientRect();
+      const interactive = 'button, [role="button"], a[href], input, textarea, select, [contenteditable="true"], [contenteditable=""], .sf-overview-row, #screens';
+      for (let i = 0; i < 160; i++) {
+        const x = Math.round(rect.left + (i * 29) % Math.max(1, Math.floor(rect.width)));
+        const y = Math.round(rect.top + (i * 47) % Math.max(1, Math.floor(rect.height)));
+        if (x < 0 || y < 0 || x >= 1280 || y >= 720) continue;
+        const el = document.elementFromPoint(x, y);
+        if (el && el.closest('#hud') && dock.contains(el) && !el.closest(interactive)) {
+          spawnAt(4, 'Radar', x, y);
+          return { x, y };
+        }
+      }
+      return null;
+    })();
     scene.updateMatrixWorld(true);
     const host = Object.create(input);
     const ctx = { state, registry: new Map(), helpers: { raycastToPlane: ndc => ({ x: ndc.x * 320, z: -ndc.y * 180 }) } };
@@ -134,7 +184,11 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
       return { hit: !!target?.closest(selector), name: card.hidden ? null : card.querySelector('.sf-woi__name').textContent,
         pick: aim?.active ? aim.pickId : null, latch: state.input.actions.tetherFire };
     };
-    return points;
+    window.readFire = () => {
+      host.update(1 / 60, state);
+      return { fire: state.input.fire, aim: { x: state.input.aimWorld.x, z: state.input.aimWorld.z } };
+    };
+    return { points, passive };
   });
   for (const { selector, x, y, name, id } of points) {
     await page.mouse.move(x, y);
@@ -144,6 +198,26 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
     await page.keyboard.up('f');
     await page.evaluate(selector => window.readAim(selector), selector);
   }
+  // Passive radar plate: fire and F both read the world point under the plate.
+  assert.ok(passive, 'the flight HUD has a passive radar plate');
+  const passiveWorld = { x: (passive.x - 640) / 2, z: (passive.y - 360) / 2 };
+  await page.mouse.move(passive.x, passive.y);
+  await page.mouse.down();
+  const plateShot = await page.evaluate(() => window.readFire());
+  assert.equal(plateShot.fire, true, 'fire passes through a passive HUD plate');
+  assert.ok(Math.abs(plateShot.aim.x - passiveWorld.x) < 1e-6
+    && Math.abs(plateShot.aim.z - passiveWorld.z) < 1e-6, 'fire aims at the presented world point');
+  await page.mouse.up();
+  assert.equal((await page.evaluate(() => window.readFire())).fire, false);
+  // The game's HUD input guard prevents mouse focus on the dock; mirror it in this minimal bench.
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.down('f');
+  const onPlate = await page.evaluate(() => window.readAim('#hud'));
+  assert.equal(onPlate.name, 'Radar');
+  assert.equal(onPlate.pick, 4);
+  assert.equal(onPlate.latch, true);
+  await page.keyboard.up('f');
+  await page.evaluate(() => window.readAim('#hud'));
   // Exit over the mission control without visiting bare canvas again.
   await page.mouse.move(-5, -5);
   await page.keyboard.down('f');
@@ -158,4 +232,12 @@ test('the flight HUD keeps mouse hits while its hover card and F see the ship un
   const modal = await page.evaluate(selector => window.readAim(selector), points[0].selector);
   assert.equal(modal.latch, false);
   assert.equal(modal.name, null);
+  await page.keyboard.up('f');
+  await page.evaluate(() => document.body.classList.remove('ui-modal-open'));
+  // An actual control keeps its click: no shot fires through it.
+  await page.mouse.move(points[0].x, points[0].y);
+  await page.mouse.down();
+  assert.equal((await page.evaluate(() => window.readFire())).fire, false,
+    'an interactive control owns its click; no shot');
+  await page.mouse.up();
 });

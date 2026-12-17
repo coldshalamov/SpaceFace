@@ -9,6 +9,7 @@ import { collectPresentedBodyLeaves, createWorldObjectPicker, isSelectableWorldO
 import { readAsteroidDraw } from '../render/instanceLayer/instanceLayer.js';
 import { entityVisualCullRadius } from '../render/visualCullRadius.js';
 import { createWorldObjectHoverPresentation, readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
+import { presentedCamera } from '../render/frameView.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { isMasslineObstructed } from '../world/asteroidField.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -42,7 +43,13 @@ import { displayedPlayerLine } from '../core/inputCapture.js';
 function createPointerPicker(state, viewport) {
   const nearby = new Map();
   const poses = new WeakMap();
-  const ray = createWorldObjectPicker({ state, getViewport: () => viewport, getMeshes: () => nearby });
+  const ray = createWorldObjectPicker({
+    state,
+    getViewport: () => viewport,
+    getMeshes: () => nearby,
+    // Pick against the picture on the glass, not a camera prepared for a newer frame.
+    getCamera: () => presentedCamera(state) || state.render?.camera,
+  });
   const leaves = [];
   const corners = Array.from({ length: 8 }, () => ({ x: 0, y: 0 }));
   let view, draw, point;
@@ -104,7 +111,8 @@ function createPointerPicker(state, viewport) {
   }
 
   function pick(x, y) {
-    const { camera, meshes, scene } = state.render;
+    const { camera: liveCamera, meshes, scene } = state.render;
+    const camera = presentedCamera(state) || liveCamera;
     const { width, height } = viewport;
     if (!camera || !meshes || x < 0 || y < 0 || x >= width || y >= height) return null;
     view ||= camera.projectionMatrix.clone();
@@ -492,7 +500,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
   // hit. The range and receipt still describe the current submission.
   let pickCount = 0;
   function pointerPick(x, y) {
-    const { worldSubmittedFrames: frame, camera, meshes } = state.render;
+    const { worldSubmittedFrames: frame, meshes } = state.render;
+    const camera = presentedCamera(state) || state.render.camera;
     // PointerEvent carries subpixels. The compatibility mousemove consumed
     // by the sim lane floors the same coordinates. Share that CSS pixel so
     // the two callers cannot keep evicting each other's stationary ray.

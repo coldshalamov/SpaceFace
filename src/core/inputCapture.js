@@ -17,7 +17,7 @@
 // there keeps reading the live DOM.
 
 import { binding, DEFAULT_BINDINGS } from '../data/inputBindingLabels.js';
-import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
+import { isPointerControlTarget, isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
 import { topScreenId } from '../data/inputContexts.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { frameInsetNdcRect } from './frameInsets.js';
@@ -266,8 +266,8 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
   const action = !d.blocked && !d.repeat ? actionForCode(state, d.code) : null;
   // A later pointer projection can arrive before this press gets its fixed tick.
   // Carry only the cast point. Release-to-fire grips still aim until release.
-  if ((action === 'pull' || action === 'pin' || action === 'bomb')
-    && state?.settings?.gameplay?.powerFire !== 'aim') {
+  if (action === 'fire' || ((action === 'pull' || action === 'pin' || action === 'bomb')
+    && state?.settings?.gameplay?.powerFire !== 'aim')) {
     stampCursorWorld(d, aimSample);
   }
   if (action === 'tether') {
@@ -283,6 +283,9 @@ export function flightKeyDownDescriptor(state, e, aimSample) {
           active: (input.aimIntentActive ?? input.pointerScreen?.active === true)
             && !(input.autoFire && input.autoAim?.targetId != null),
         });
+      // The edge carries the displayed ray and its picked life; the worker consumes this
+      // capture instead of re-picking against a later view.
+      if (activeWorldPoint(aim)) stampCursorWorld(d, aim);
       // Use the pictured life while the pointer is still in the same place. A move followed by
       // F before the next draw carries the press point for the sim's next pick instead.
       const mark = state?.render?.getSubmittedLineMark?.();
@@ -598,8 +601,14 @@ const mouseDownAt = [null, null, null, null, null];
 // The world point under the cursor AT the event, when the lane can raycast. A mouse edge carries it so
 // the sim reads the edge where the pointer was, not where a later cursorProjection says it went.
 function stampCursorWorld(d, aimSample) {
-  const aim = typeof aimSample === 'function' ? aimSample() : null;
-  if (aim && Number.isFinite(aim.x) && Number.isFinite(aim.z)) d.cursorWorld = { x: aim.x, z: aim.z };
+  const aim = typeof aimSample === 'function' ? aimSample() : aimSample;
+  if (!aim || !Number.isFinite(aim.x) || !Number.isFinite(aim.z)) return;
+  const world = { x: aim.x, z: aim.z };
+  if (aim.active === true) world.active = true;
+  if ('pickId' in aim) world.pickId = aim.pickId ?? null;
+  if ('pickGeneration' in aim) world.pickGeneration = aim.pickGeneration ?? null;
+  if (Number.isFinite(aim.pickDistance)) world.pickDistance = aim.pickDistance;
+  d.cursorWorld = world;
 }
 
 export function flightMouseUpDescriptor(event, aimSample) {
@@ -617,15 +626,19 @@ export function flightMouseDownDescriptor(event, canvas, pointer, state = null, 
       && Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
     mouseDownAt[event.button] = { x: event.clientX, y: event.clientY };
   }
+  // A passive HUD plate inside the flight canvas is transparent to world aim and fire; an
+  // interactive control is flagged `uiCommand` and still owns its click, and a modal or
+  // off-canvas press is neutralized. Only a press outside the displayed canvas is off-canvas.
+  const offCanvas = pointer?.overFlightCanvas !== true && !!canvas && event.target !== canvas;
   const d = {
     ...pointer,
     type: 'mousedown',
-    offCanvas: !!(canvas && event.target !== canvas),
+    offCanvas,
     button: event.button,
     timeStamp: event.timeStamp,
     capturedAt: eventCaptureWallMs(event),
   };
-  stampCursorWorld(d, aimSample);
+  if (!d.cursorWorld) stampCursorWorld(d, aimSample);
   return d;
 }
 
@@ -635,8 +648,9 @@ export function isTouchPointer(event) {
   return event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents === true;
 }
 
-export function flightPointerDescriptor(e, canvas, state) {
-  const neutralize = shouldNeutralizeFlightInput(state, modalInputActive());
+export function flightPointerDescriptor(e, canvas, state, captureWorld) {
+  const modal = modalInputActive();
+  const neutralize = shouldNeutralizeFlightInput(state, modal);
   const overFlightCanvas = flightPointerOnCanvas(e, canvas, neutralize);
   if (!neutralize && canvas && e.target !== canvas && (e.type === 'pointermove' || e.type === 'mousemove')) {
     // The hover card listens on the canvas itself. Send only its over/leave
@@ -648,16 +662,27 @@ export function flightPointerDescriptor(e, canvas, state) {
       canvas.dispatchEvent?.(new Event('mouseleave'));
     }
   }
-  return {
+  const modalBlocked = modal || !!(state?.ui?.screenStack?.length)
+    || state?.input?.blocked === true || state?.render?.contextRecovery?.simPaused === true;
+  const d = {
     type: e.type,
     clientX: e.clientX,
     clientY: e.clientY,
     movementX: e.movementX,
     movementY: e.movementY,
     overFlightCanvas,
-    uiCommand: isUiCommandTarget(e.target),
+    uiCommand: isPointerControlTarget(e.target),
     neutralize,
+    modalBlocked,
   };
+  // Capture the presented ray and picked life on the input edge. Every later consumer reads
+  // this payload instead of re-projecting or re-picking against a newer view.
+  // Motion is coalesced by the frame host. A mesh walk on every raw mouse sample stalls flight.
+  if ((e.type === 'mousedown' || e.type === 'mouseup') && overFlightCanvas && typeof captureWorld === 'function') {
+    const world = captureWorld(e.clientX, e.clientY, true);
+    if (world) d.cursorWorld = world;
+  }
+  return d;
 }
 
 export function flightPointerOnCanvas(event, canvas, neutralize = modalInputActive()) {
@@ -703,12 +728,22 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     onMouseDown(event, canvas);
     if (event.button === 1 && typeof event.preventDefault === 'function') event.preventDefault();
   };
+  // A passive HUD plate (radar dock, visor plate) sits over the canvas but is not an
+  // interactive control: its press belongs to the world aim underneath. Interactive controls
+  // keep their own click, and modal/off-canvas presses are left to the UI.
+  const hudMouseDown = (event) => {
+    if (isTouchPointer(event) || !canvas || event.target === canvas) return;
+    if (isPointerControlTarget(event.target)) return;
+    if (!flightPointerOnCanvas(event, canvas)) return;
+    mouseDown(event);
+  };
   const contextMenu = (event) => event.preventDefault();
   const attach = () => {
     const surface = canvas || windowTarget;
     surface.addEventListener?.('mousedown', mouseDown);
     surface.addEventListener?.('pointerdown', pointerDown);
     surface.addEventListener?.('pointerleave', leave);
+    windowTarget?.addEventListener?.('mousedown', hudMouseDown, true);
     windowTarget?.addEventListener?.('pointerout', leaveWindow, true);
     windowTarget?.addEventListener?.('pointerleave', leaveWindow);
     surface.addEventListener?.('lostpointercapture', lost);
@@ -720,6 +755,7 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
     surface.removeEventListener?.('mousedown', mouseDown);
     surface.removeEventListener?.('pointerdown', pointerDown);
     surface.removeEventListener?.('pointerleave', leave);
+    windowTarget?.removeEventListener?.('mousedown', hudMouseDown, true);
     windowTarget?.removeEventListener?.('pointerout', leaveWindow, true);
     windowTarget?.removeEventListener?.('pointerleave', leaveWindow);
     surface.removeEventListener?.('lostpointercapture', lost);
@@ -745,13 +781,13 @@ export function bindFlightPointerSurface({ bus, canvas, windowTarget, onMouseDow
 
 // Both realms consume the same descriptors. Only the worker transport needs
 // cursor reseating before the projection is sampled and coalesced repeat traffic.
-export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, beforeMouseEdge,
+export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, captureWorld, beforeMouseEdge,
   finishMouseUp, onResize, onCancelMouse, acceptRepeat, workerLane = false, windowTarget = globalThis.window }) {
   if (!windowTarget?.addEventListener) return null;
   captures.get(windowTarget)?.flight?.dispose();
   const capture = inputCapture(windowTarget);
   let canvas = globalThis.document?.getElementById?.('gl-canvas') || null;
-  const pointer = e => flightPointerDescriptor(e, canvas, state);
+  const pointer = e => flightPointerDescriptor(e, canvas, state, captureWorld);
   const leave = () => emit({ type: 'tetherPointerLeave' });
   const detach = bindFlightPointerSurface({
     bus, canvas, windowTarget, suppressContextMenu: true,
@@ -784,8 +820,9 @@ export function bindFlightInput({ state, bus, emit, sampleAim, cursorAim, before
       emit(pointer(e));
     },
     mouseUp(e) {
-      if (beforeMouseEdge) beforeMouseEdge(pointer(e), e);
-      const up = flightMouseUpDescriptor(e, cursorAim);
+      const position = pointer(e);
+      if (beforeMouseEdge) beforeMouseEdge(position, e);
+      const up = flightMouseUpDescriptor(e, position.cursorWorld || cursorAim);
       up.capturedAt = eventCaptureWallMs(e);
       finishMouseUp?.(up);
       emit(up);

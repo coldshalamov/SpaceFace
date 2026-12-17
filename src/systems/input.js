@@ -619,7 +619,8 @@ export function applyFlightKeyEvent(host, event = {}) {
   if (!pressed && action !== 'tether' && action !== 'fire') return true;
   if (action === 'fire' && (host._m0 || host._heldExcept?.(host.state, action, code))) return true;
   const edge = { code, pressed, action, capturedAt: event.capturedAt };
-  if (event.cursorWorld && (action === 'pull' || action === 'pin' || action === 'bomb')) {
+  if (event.cursorWorld && (action === 'pull' || action === 'pin' || action === 'bomb'
+    || action === 'tether' || action === 'fire')) {
     edge.cursorWorld = event.cursorWorld;
   }
   if (action === 'tether') {
@@ -634,6 +635,14 @@ export function applyFlightKeyEvent(host, event = {}) {
       if (preview) {
         edge.tetherPreview = event.tetherPressPoint
           ? { ...preview, aim: { ...preview.aim, ...event.tetherPressPoint } } : preview;
+      } else if (event.cursorWorld && Number.isFinite(event.cursorWorld.x) && Number.isFinite(event.cursorWorld.z)) {
+        // An edge that carried only the presented ray + pick still reaches the solver with its
+        // picked life; the solver validates that life's generation and range at admission.
+        const c = event.cursorWorld;
+        const aim = { x: c.x, z: c.z, active: true };
+        if ('pickId' in c) { aim.pickId = c.pickId ?? null; aim.pickGeneration = c.pickGeneration ?? null; }
+        if (Number.isFinite(c.pickDistance)) aim.pickDistance = c.pickDistance;
+        edge.tetherPreview = { aim, selected: null };
       }
     } else {
       edge.attachment = downTimes[code]?.attachment;
@@ -888,6 +897,7 @@ export function domKeyEvent(host, d = {}) {
 }
 
 function projectMouseAim(host) {
+  // The worker reads the host projection. A local host still follows a moving camera between presses.
   return host.helpers?.raycastToPlane
     ? host.helpers.raycastToPlane(host._ndc, host._rayHit || (host._rayHit = { x: 0, z: 0 }))
     : host._laneCursorProjection;
@@ -895,18 +905,71 @@ function projectMouseAim(host) {
 
 function sampleMouseTetherPointer(host, state) {
   if (!host._screen.active || state.input?.autoFire) return null;
-  if (!host.helpers?.raycastToPlane) return host._laneTetherPointer;
-  if (!host._tetherPointerOnCanvas || shouldNeutralizeFlightInput(state, modalInputActive())) return null;
+  if (shouldNeutralizeFlightInput(state, modalInputActive())) return null;
+  // The pointer descriptor / cursor projection captured the presented ray and picked life on
+  // the input edge. Consume that capture instead of re-picking against a newer view.
+  const captured = host._laneTetherPointer;
+  if (!host.helpers?.raycastToPlane && captured && captured.active === true
+      && Number.isFinite(captured.x) && Number.isFinite(captured.z)) return captured;
+  if (!host._tetherPointerOnCanvas || !host.helpers?.raycastToPlane) return null;
   const hit = host.helpers.raycastToPlane(host._ndc, host._tetherRayHit ||= { x: 0, z: 0 });
   if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return null;
   const { x: screenX, y: screenY } = host._screen;
-  const pick = host._inputContext?.registry?.get?.('ui')?.worldObject?.pointerPick?.(screenX, screenY);
-  return { x: hit.x, z: hit.z, active: true, screenX, screenY, ...pick };
+  return { x: hit.x, z: hit.z, active: true, screenX, screenY };
+}
+
+function capturePointerWorldForHost(host, clientX, clientY, over = host._tetherPointerOnCanvas) {
+  if (!over || host.state?.mode !== 'flight' || host.state.input?.autoFire
+      || shouldNeutralizeFlightInput(host.state, modalInputActive())) return null;
+  if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
+  const { width, height } = viewportSize();
+  let x, z;
+  if (typeof host.helpers?.raycastToPlane === 'function') {
+    const ndc = host._captureNdc || (host._captureNdc = { x: 0, y: 0 });
+    ndc.x = width > 0 ? clientX / width * 2 - 1 : 0;
+    ndc.y = height > 0 ? 1 - clientY / height * 2 : 0;
+    const hit = host.helpers.raycastToPlane(ndc, host._captureHit || (host._captureHit = { x: 0, z: 0 }));
+    if (Number.isFinite(hit?.x) && Number.isFinite(hit?.z)) { x = hit.x; z = hit.z; }
+  } else if (host._laneCursorProjection) {
+    x = host._laneCursorProjection.x; z = host._laneCursorProjection.z;
+  }
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  const world = { x, z, active: true };
+  const pick = host._inputContext?.registry?.get?.('ui')?.worldObject?.pointerPick?.(clientX, clientY);
+  if (pick) {
+    world.pickId = pick.pickId ?? null;
+    world.pickGeneration = pick.pickGeneration ?? null;
+    if (Number.isFinite(pick.pickDistance)) world.pickDistance = pick.pickDistance;
+  }
+  return world;
+}
+
+function seatPointerWorld(host, d, world) {
+  if (!world || !Number.isFinite(world.x) || !Number.isFinite(world.z)) return false;
+  const hit = host._laneCursorProjection || (host._laneCursorProjection = { x: 0, z: 0 });
+  hit.x = world.x; hit.z = world.z;
+  if (d.overFlightCanvas === false || d.neutralize === true || d.modalBlocked === true
+      || host.state?.input?.autoFire) {
+    host._laneTetherPointer = null;
+    return true;
+  }
+  const pointer = { x: world.x, z: world.z, active: true,
+    screenX: d.clientX, screenY: d.clientY };
+  if ('pickId' in world) {
+    pointer.pickId = world.pickId ?? null;
+    pointer.pickGeneration = world.pickGeneration ?? null;
+  }
+  if (Number.isFinite(world.pickDistance)) pointer.pickDistance = world.pickDistance;
+  host._laneTetherPointer = pointer;
+  return true;
 }
 
 export function domPointerMoveEvent(host, d = {}) {
   if (!host || !Number.isFinite(d.clientX) || !Number.isFinite(d.clientY)) return;
-  if (typeof d.overFlightCanvas === 'boolean') host._tetherPointerOnCanvas = d.overFlightCanvas;
+  if (typeof d.overFlightCanvas === 'boolean') {
+    host._tetherPointerOnCanvas = d.overFlightCanvas;
+    if (!d.overFlightCanvas && !d.cursorWorld) host._laneTetherPointer = null;
+  }
   const geometry = centeredPointer();
   if (host.state && host.state.input && host.state.input.autoFire) {
     if (d.neutralize === true || d.uiCommand === true) return;
@@ -1109,15 +1172,14 @@ function abandonTelekinesisGesture(host) {
 function seatCursorWorld(host, d) {
   const c = d && d.cursorWorld;
   if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) return;
-  const hit = host._laneCursorProjection || (host._laneCursorProjection = { x: 0, z: 0 });
-  hit.x = c.x; hit.z = c.z;
+  seatPointerWorld(host, d, c);
 }
 
 export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
   seatCursorWorld(host, d);
   domPointerMoveEvent(host, d);
-  if (d.offCanvas === true || d.uiCommand === true) {
+  if (d.offCanvas === true || d.uiCommand === true || d.modalBlocked === true) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
     host._tkRightHeld = false; host._tkLeftDown = false;
     if (d.button === 0) host._launchMouseHold = true;
@@ -1147,7 +1209,8 @@ export function domMouseDownEvent(host, d = {}) {
         return;
       }
       if (!host._held?.(host.state, 'fire')
-        && !appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt })) return;
+        && !appendFlightEdge(host, { action: 'fire', pressed: true, source: 'mouse', capturedAt: d.capturedAt,
+          cursorWorld: d.cursorWorld })) return;
     }
     host._m0 = true;
   }
@@ -1269,7 +1332,8 @@ export const input = {
     this._disposeCapture = bindFlightInput({
       state: this.state, bus: this.bus,
       emit: descriptor => this.ingestLaneDomEvent(descriptor),
-      sampleAim: () => sampleMouseTetherPointer(this, this.state) || { active: false },
+      sampleAim: () => capturePointerWorldForHost(this, this._screen.x, this._screen.y) || { active: false },
+      captureWorld: (clientX, clientY, over) => capturePointerWorldForHost(this, clientX, clientY, over),
       onResize: () => this.touch.autoDetect(),
     });
     this._domAdapterAttached = !!this._disposeCapture;
@@ -2603,7 +2667,10 @@ export const input = {
       // Mouse aim is INDEPENDENT of the nose: weapons gimbal toward the cursor (Phase 2).
       // Free aim follows the drawn cursor. Only relative combat-stick motion has speed and inversion.
       const keepBearing = !pointerAim && this._aimSource && Number.isFinite(inp.aimAngle);
-      const hit = keepBearing ? aimWorld : projectMouseAim(this);
+      // A newer cursor projection can arrive in the same worker batch as a press.
+      // Only that first shot uses the press point. Held fire follows subsequent pictures.
+      const pressedAt = fireEdge?.pressed && !inp.autoFire ? fireEdge.cursorWorld : null;
+      const hit = pressedAt || (keepBearing ? aimWorld : projectMouseAim(this));
       const aimNdc = keepBearing ? inp.mouseNdc : this._ndc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;

@@ -80,6 +80,7 @@ import { massSeedLatchPreview } from '../systems/massSeed.js';
 import { formatDistance, formatSpeed } from './units.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
+import { capturePresentedCamera } from '../render/frameView.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { verbChip } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
@@ -1221,6 +1222,9 @@ export const masslineHud = {
   // The frame owner calls this only after an uncovered flight draw succeeded.
   paintSubmittedLineMark(state, previousMark = null, acquisition = lineAcquisition(state)) {
     const ui = this.registry?.get?.('ui');
+    // Freeze the camera that drew this submitted picture for pointer aim and picking; an input
+    // edge before the next picture must read the frame the player is looking at.
+    capturePresentedCamera(state);
     // A held cue returns no acquisition mark. It still follows each picture.
     // Lay out other hover cards first so the cue can sit clear of them.
     const visibleLine = displayedPlayerLine(state);

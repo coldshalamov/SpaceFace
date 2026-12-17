@@ -1,5 +1,7 @@
+import * as THREE from 'three';
 import { representativeActorForId } from './representativeCombatActors.js';
 import { worldRasterPlan } from '../core/videoSettingsDefaults.js';
+import { createFlightPlaneProjection } from './flightPlaneProjection.js';
 
 // CSS coordinates belong to the camera, HUD and pointer. The display buffer and
 // scene target are integer rasters, so dividing them back by DPR loses pixels.
@@ -35,6 +37,94 @@ export function frameExtent(view, state, previous = null) {
 export function frameViewOf(state) {
   const rec = state && state.render && state.render.frameRecord;
   return rec && rec.frame > 0 ? rec : null;
+}
+
+// ---- presented camera snapshot ------------------------------------------------------------
+// Input edges between draws must read the camera and origin of the frame the player is actually
+// looking at, not a camera prepared for a picture that has not been submitted yet. The snapshot
+// is copied when a picture is submitted (one reusable record per state, no per-frame garbage),
+// and the picker / pointer ray read it through this module so aim, hover and F agree on the
+// displayed frame even if the renderer has already moved the live camera.
+const presentedCameras = new WeakMap();
+const projectPresentedPlane = createFlightPlaneProjection();
+
+function presentedFrameNumber(state) {
+  const rec = state?.render?.frameRecord;
+  if (rec && rec.frame > 0) return rec.frame;
+  const submitted = state?.render?.worldSubmittedFrames;
+  return Number.isFinite(submitted) && submitted >= 0 ? submitted : 0;
+}
+
+function presentedSnapshot(state) {
+  let snap = presentedCameras.get(state);
+  if (snap) return snap;
+  const matrixWorld = new THREE.Matrix4();
+  const matrixWorldInverse = new THREE.Matrix4();
+  const projectionMatrix = new THREE.Matrix4();
+  const projectionMatrixInverse = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const view = {
+    isCamera: true, type: 'PresentedCamera',
+    isPerspectiveCamera: false, isOrthographicCamera: false,
+    matrixWorld, matrixWorldInverse, projectionMatrix, projectionMatrixInverse, position,
+    near: 1, far: 14000, fov: 50, aspect: 1, zoom: 1, top: 0, bottom: 0, left: 0, right: 0,
+  };
+  snap = { valid: false, frame: 0, origin: { x: 0, z: 0 }, view };
+  presentedCameras.set(state, snap);
+  return snap;
+}
+
+/**
+ * Copy the camera that just drew the submitted picture into the per-state presented snapshot.
+ * Called after a successful flight submit, before any HUD pick or input edge for that picture.
+ */
+export function capturePresentedCamera(state) {
+  const camera = state?.render?.camera;
+  if (!camera || !camera.matrixWorld || !camera.projectionMatrix) return null;
+  const snap = presentedSnapshot(state);
+  const rec = frameViewOf(state);
+  snap.valid = true;
+  snap.frame = presentedFrameNumber(state);
+  snap.origin.x = Number.isFinite(rec?.origin?.x) ? rec.origin.x : 0;
+  snap.origin.z = Number.isFinite(rec?.origin?.z) ? rec.origin.z : 0;
+  const view = snap.view;
+  view.matrixWorld.copy(camera.matrixWorld);
+  view.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  view.projectionMatrix.copy(camera.projectionMatrix);
+  view.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+  view.position.setFromMatrixPosition(camera.matrixWorld);
+  view.isPerspectiveCamera = camera.isPerspectiveCamera === true;
+  view.isOrthographicCamera = camera.isOrthographicCamera === true;
+  view.near = Number.isFinite(camera.near) ? camera.near : 1;
+  view.far = Number.isFinite(camera.far) ? camera.far : 14000;
+  view.fov = Number.isFinite(camera.fov) ? camera.fov : 50;
+  view.aspect = Number.isFinite(camera.aspect) ? camera.aspect : 1;
+  view.zoom = Number.isFinite(camera.zoom) ? camera.zoom : 1;
+  view.top = Number.isFinite(camera.top) ? camera.top : 0;
+  view.bottom = Number.isFinite(camera.bottom) ? camera.bottom : 0;
+  view.left = Number.isFinite(camera.left) ? camera.left : 0;
+  view.right = Number.isFinite(camera.right) ? camera.right : 0;
+  return view;
+}
+
+/** The camera-like view of the presented picture, or null before the first captured submit. */
+export function presentedCamera(state) {
+  const snap = presentedCameras.get(state);
+  return snap && snap.valid ? snap.view : null;
+}
+
+/** The presented picture id the snapshot belongs to, or undefined when none was captured. */
+export function presentedFrameId(state) {
+  const snap = presentedCameras.get(state);
+  return snap && snap.valid ? snap.frame : undefined;
+}
+
+/** Project an NDC point onto the flight plane from the presented picture's camera and origin. */
+export function presentedRaycast(state, ndc, out) {
+  const snap = presentedCameras.get(state);
+  if (!snap || !snap.valid) return null;
+  const hit = projectPresentedPlane(snap.view, ndc, snap.origin, out || { x: 0, z: 0 });
+  return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : null;
 }
 
 /**

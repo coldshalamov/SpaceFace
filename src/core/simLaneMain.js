@@ -40,6 +40,7 @@ import { createSimLaneJournal } from './simLaneJournal.js';
 import { shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
 import { getWorldFrame } from '../render/worldFrame.js';
+import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
 import {
   createPoseTableReader,
   setActivePoseFeed,
@@ -1683,9 +1684,17 @@ function buildLane({
     });
   }
   let tetherPointerOnCanvas = false;
-  const cursorRay = createPointerRay((ndc, out) => helpers.raycastToPlane(ndc, out));
+  // Input edges read the camera of the picture on the glass (presented snapshot), falling back
+  // to the renderer helper before the first captured submit or in headless hosts.
+  const cursorRay = createPointerRay((ndc, out) => {
+    const presented = presentedRaycast(state, ndc, out);
+    if (presented) return presented;
+    return helpers && typeof helpers.raycastToPlane === 'function'
+      ? helpers.raycastToPlane(ndc, out) : null;
+  });
   const cursorViewport = { w: 0, h: 0 };
   let cursorProjectionPending = false;
+  let lastEdgeWorld = null;
   let blurReleasePending = false;
   let lastGamepadFrame = null, lastGamepadPrompt = null, lastGamepadGeneration = -1;
   let lastCursorX = null, lastCursorZ = null, lastCursorGeneration = -1;
@@ -1746,7 +1755,10 @@ function buildLane({
     if (laneClosed || !sample) return null;
     const type = sample.type;
     if (state.render?.contextRecovery?.simPaused === true && type !== 'blur') return null;
-    if (type === 'blur' || type === 'tetherPointerLeave') tetherPointerOnCanvas = false;
+    if (type === 'blur' || type === 'tetherPointerLeave') {
+      tetherPointerOnCanvas = false;
+      lastEdgeWorld = null;
+    }
     if (type === 'blur') {
       cursorScreen.has = false;
       rightPress.x = rightPress.y = null;
@@ -1759,6 +1771,11 @@ function buildLane({
     cursorProjectionPending = true;
     const motion = type === 'mousemove' || type === 'pointermove';
     if (motion || type === 'mousedown') rememberPointerPosition(sample);
+    if (sample.cursorWorld && Number.isFinite(sample.cursorWorld.x) && Number.isFinite(sample.cursorWorld.z)
+        && Number.isFinite(sample.clientX) && Number.isFinite(sample.clientY)) {
+      lastEdgeWorld = { ...sample.cursorWorld, screenX: sample.clientX, screenY: sample.clientY,
+        frame: presentedFrameId(state) };
+    }
     const queued = envelopeRing.pushControl(sample);
     if (motion) coalescedPointerEvents++;
     if (motion || sample.repeat
@@ -2576,9 +2593,9 @@ function buildLane({
     // Camera/galactic-origin geometry belongs to presentation. The worker has
     // no renderer raycast helper: recompute at every presentation/input boundary,
     // even when the cursor has not moved, and ship changed world coordinates.
-    if (!helpers || typeof helpers.raycastToPlane !== 'function') return;
+    // Within one presented picture the ray is shared/cached by its frame id.
     const size = viewportSize(cursorViewport);
-    return cursorRay.screenToGround(sx, sy, size.w, size.h, state, physical);
+    return cursorRay.screenToGround(sx, sy, size.w, size.h, state, physical, presentedFrameId(state));
   }
 
   // The right button's press point, as a screen point. A telekinesis box is the rectangle the player
@@ -2599,32 +2616,64 @@ function buildLane({
     cursorScreen.has = true;
   }
 
-  function captureCursorAim() {
+  function capturePointerWorld(sx = cursorScreen.x, sy = cursorScreen.y, over = tetherPointerOnCanvas) {
     if (state.mode !== 'flight' || state.render?.contextRecovery?.simPaused === true) return null;
-    const hit = raycastCursor();
-    return hit && Number.isFinite(hit.x) && Number.isFinite(hit.z)
-      ? { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y }
-      : null;
+    const hit = raycastCursor(sx, sy);
+    if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return null;
+    const world = { x: hit.x, z: hit.z, active: true, screenX: sx, screenY: sy };
+    if (over && !state.input?.autoFire && !state.input?.blocked
+        && !state.ui?.screenStack?.length && !modalInputActive()) {
+      const pick = registry?.get?.('ui')?.worldObject?.pointerPick?.(sx, sy);
+      if (pick) Object.assign(world, pick);
+    }
+    return world;
   }
 
-  function captureTetherPointer(projected) {
-    // A screen can open after the last move, before this projection or press.
+  function captureTetherPointer() {
+    if (!tetherPointerOnCanvas || state.input?.autoFire || state.input?.blocked
+        || state.ui?.screenStack?.length || modalInputActive()) return { active: false };
+    return capturePointerWorld() || { active: false };
+  }
+
+  function displayedPointerPick() {
+    // The displayed mark painted for this picture owns the pick; a pointer move after the
+    // last picture carries its captured pick on the descriptor. Never run a fresh mesh pick
+    // here: a newer view may already be in flight and must not compete with the press.
+    const x = cursorScreen.x, y = cursorScreen.y;
+    const markAim = state.render?.linePointerAcquisition?.aim;
+    if (markAim && markAim.active === true && 'pickId' in markAim
+        && Number.isFinite(markAim.screenX) && Math.floor(markAim.screenX) === Math.floor(x)
+        && Math.floor(markAim.screenY) === Math.floor(y)) {
+      const out = { pickId: markAim.pickId ?? null, pickGeneration: markAim.pickGeneration ?? null };
+      if (Number.isFinite(markAim.pickDistance)) out.pickDistance = markAim.pickDistance;
+      return out;
+    }
+    const edge = lastEdgeWorld;
+    if (edge && edge.frame === presentedFrameId(state)
+        && Math.floor(edge.screenX) === Math.floor(x) && Math.floor(edge.screenY) === Math.floor(y)
+        && 'pickId' in edge) {
+      const out = { pickId: edge.pickId ?? null, pickGeneration: edge.pickGeneration ?? null };
+      if (Number.isFinite(edge.pickDistance)) out.pickDistance = edge.pickDistance;
+      return out;
+    }
+    return null;
+  }
+
+  function projectionTetherPointer(projected) {
     if (!tetherPointerOnCanvas || state.mode !== 'flight' || state.input?.autoFire || state.input?.blocked
       || state.render?.contextRecovery?.simPaused || state.ui?.screenStack?.length || modalInputActive()) return { active: false };
     const hit = projected === undefined ? raycastCursor(undefined, undefined, true) : projected;
     if (!Number.isFinite(hit?.x) || !Number.isFinite(hit?.z)) return { active: false };
-    // Carry the visible life (including an explicit miss) on both the continuous
-    // projection and the key edge, even when the mouse moved since submission.
-    const pick = registry?.get?.('ui')?.worldObject?.pointerPick?.(cursorScreen.x, cursorScreen.y);
+    const pick = displayedPointerPick();
     return { x: hit.x, z: hit.z, active: true, screenX: cursorScreen.x, screenY: cursorScreen.y,
-      ...pick };
+      ...(pick || {}) };
   }
 
   function appendCursorProjection(force) {
     const hit = raycastCursor();
     const x = Number.isFinite(hit?.x) ? hit.x : null;
     const z = Number.isFinite(hit?.z) ? hit.z : null;
-    const tetherPointer = captureTetherPointer(hit ?? null);
+    const tetherPointer = projectionTetherPointer(hit ?? null);
     const tetherX = tetherPointer.x ?? null;
     const tetherZ = tetherPointer.z ?? null;
     if (x == null && z == null && tetherX == null && tetherZ == null && lastTetherX == null && lastTetherZ == null) return;
@@ -2843,7 +2892,8 @@ function buildLane({
   function installLaneDomSurface(st) {
     let lastKeyRepeatShipAtMs = -Infinity;
     const disposeCapture = bindFlightInput({
-      state: st, bus, workerLane: true, emit: queueControl, sampleAim: captureTetherPointer, cursorAim: captureCursorAim,
+      state: st, bus, workerLane: true, emit: queueControl, sampleAim: captureTetherPointer, cursorAim: capturePointerWorld,
+      captureWorld: capturePointerWorld,
       onResize() {
         const size = viewportSize();
         laneViewport(size.w, size.h);
@@ -3122,6 +3172,7 @@ function buildLane({
           blurReleasePending = false;
           rightPress.x = rightPress.y = null;
           cursorProjectionPending = false;
+          lastEdgeWorld = null;
           cursorScreen.x = cursorScreen.y = null;
           cursorScreen.has = false;
           tetherPointerOnCanvas = false;
