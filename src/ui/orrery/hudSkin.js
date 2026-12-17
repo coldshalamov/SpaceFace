@@ -6,7 +6,7 @@
 // border and a 3 px bar, a metal plate. This sheet strips that chrome and re-sets the type in the
 // ORRERY language: free type over the world, each block on its own edge-less pool of shadow, a thin
 // ring of light where a card had a bar. Every rule is scoped to body[data-hud-skin="orrery"], which
-// the Cluster mount sets, so the old look returns untouched if ORRERY is ever unmounted.
+// the Cluster mount (hud.js, every flight HUD) sets and clears with the HUD.
 //
 // Instruments stay light over the world. Interactive sheets and receipts carry their own contrast.
 
