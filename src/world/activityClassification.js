@@ -44,6 +44,12 @@ export const PHYSICS_SAFETY_PAD_WU = 24;
 export const NEAR_ENTER_PAD_WU = 80;
 export const NEAR_EXIT_PAD_WU = 140;
 export const DEFAULT_GRACE_S = 2;
+// A player jump larger than this between two checks of a retained stamp is a
+// rebase (teleport / sector fold), never smooth flight: the stamp is re-evaluated.
+export const BAND_REBASE_WU = 512;
+// A gap longer than this many sim-seconds between two checks of a retained stamp
+// spans skipped epochs (catch-up bursts, pauses, irregular mirror gaps): re-evaluate.
+export const SETTLED_EPOCH_GAP_S = 0.5;
 
 function finite(n, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
