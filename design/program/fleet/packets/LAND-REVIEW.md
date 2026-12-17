@@ -5,9 +5,12 @@ in the working tree until it is fixed and landed, or thrown away. You are the re
 
 Review every job whose newest run folder under .devshots/fleet/runs has a RECEIPT.md, whose edits are still uncommitted,
 and which is not listed in .devshots/fleet/director-queue.txt and not still running (no EXIT.json). A crashed or red job
-that is still claimed and not queued counts too. Uncommitted files that no receipt or claim accounts for belong to someone
-else: leave them. src/render/renderer.js and src/ui/uiRoot.js are uncommitted and block many jobs: land or discard them if a
-fleet receipt claims them.
+that is still claimed and not queued counts too. Uncommitted files that no receipt or claim accounts for are the tree's mess, and cleaning it is part of this job (owner
+12-17: "we have a crazy bloated working tree"). An unowned change is one that no live run's Changes line and no unlanded
+receipt claims, and that is more than an hour old. Do not leave one behind: run its owning tests through own-tree and
+look at the screen with ui-bench if it is visual; commit it by exact path if it is good and wired in, fix it if it is
+nearly right, or save its patch to .devshots/fleet/backup/ and discard it by reverting only those files. Anything that is
+only generated output goes into .gitignore. Never touch a file a live run claims.
 
 For each: first ask whether the idea and architecture are right; replace or throw out a bad one, never polish it. Then
 hunt for what a player would meet, stability and frame rate first. Fix, test, then land by exact path:
