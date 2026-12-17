@@ -277,8 +277,11 @@ test('rope readouts write nothing on steady frames through the live update (read
 
     // Phase 1: ready acquisition caption.
     settle();
-    assert.equal(preview().style.display, 'block', 'ready acquisition caption shows');
-    assert.match(preview().textContent, /· x26 HUGE$/, `caption carries the mass tag (5200/200 = x26 HUGE, fh2-feel-verbs-line-aim-mass-tag): ${JSON.stringify(preview().textContent)}`);
+    // FX-19: ordinary flight is the quiet glass, so the ready caption is the visor pill (no skin
+    // switch decides it): it shows as inline-flex with the typographic × in the mass tag.
+    assert.equal(preview().style.display, 'inline-flex', 'ready acquisition caption shows (visor pill)');
+    assert.equal(preview().classList.contains('ml2-visor-latch'), true, 'the ready caption wears the visor form');
+    assert.match(preview().textContent, /· ×26 HUGE$/, `caption carries the mass tag (5200/200 = ×26 HUGE, fh2-feel-verbs-line-aim-mass-tag): ${JSON.stringify(preview().textContent)}`);
     steady120('ready acquisition');
 
     // Phase 2: passive invalid aim (caption hidden, no words) — the bracket-writes-then-clears trap.
@@ -313,7 +316,7 @@ test('rope readouts write nothing on steady frames through the live update (read
       },
     };
     settle();
-    assert.match(preview().textContent, /· x26 HUGE$/, `post-release caption carries the mass tag: ${JSON.stringify(preview().textContent)}`);
+    assert.match(preview().textContent, /· ×26 HUGE$/, `post-release caption carries the mass tag: ${JSON.stringify(preview().textContent)}`);
     steady120('released');
   } finally {
     hud.destroy();
