@@ -9,6 +9,7 @@
 // Normalisation has one home as well. Out-of-domain values are fixed by sanitizeRestoredSettings()
 // (saveSystem.js), which runs on every restore and on the first line of the snapshot, so these
 // pickers only copy in-domain values and drop what has no meaning.
+import { wallNowIso } from '../core/wallNow.js';
 import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { SETTINGS_VERSION } from './settingsMigrations.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
@@ -144,7 +145,7 @@ export function profileSettingsSnapshot(settings) {
 export function serializeProfileSettings(settings, { updatedAt } = {}) {
   return {
     version: 1,
-    updatedAt: typeof updatedAt === 'string' && updatedAt ? updatedAt : new Date().toISOString(),
+    updatedAt: typeof updatedAt === 'string' && updatedAt ? updatedAt : wallNowIso(),
     settings: profileSettingsSnapshot(settings),
   };
 }

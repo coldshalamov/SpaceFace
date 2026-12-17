@@ -1,3 +1,4 @@
+import { wallNowIso } from '../../core/wallNow.js';
 import { decodeSfs, encodeSfs, readSfsHeader, saveFolder, validSaveName } from './sfsCodec.js';
 import STORAGE_KEYS from '../storageKeys.json' with { type: 'json' };
 
@@ -428,7 +429,7 @@ export function openPageProfile(profileHandle, {
           campaignId: null,
           schema: 1,
           gameVersion: version,
-          savedAt: new Date().toISOString(),
+          savedAt: wallNowIso(),
           generation: nextGeneration,
           playtime: 0,
           card: { name: PAGE_PROFILE_SLOT },
