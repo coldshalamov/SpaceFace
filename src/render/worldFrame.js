@@ -11,6 +11,7 @@ const NO_PAIR = Object.freeze({ a: null, b: null, alpha: 1 });
 const EMPTY = Object.freeze({
   frame: 0, wallNowMs: 0, wallDt: 0, uiDt: 0, steerDt: 0, wallT: 0, rate: 1, arrival: 1,
   gameT: 0, gameDt: 0, bracket: NO_PAIR, cut: null, worldState: 'held',
+  worldReason: null, pictureStale: false, pace: 1,
   lifecycleGeneration: 0, originEpoch: 0, enterSerial: 0, admissionGeneration: 0,
   epoch: null, newestTick: null, newestTime: null,
   t: 0, dt: 0, leadT: 0, leadDt: 0, phase: 0, jumped: false, free: true,
@@ -40,7 +41,7 @@ function bracketAt(ticks, count, time) {
 export function beginWorldFrame({
   frame, wallNowMs, wallDt = 0, carry = false, history, deliberateHold = false,
   lifecycleGeneration = 0, originEpoch = 0, enterSerial = 0, admissionGeneration = 0,
-  free = false, worldState = free ? 'held' : 'running', presentedS, jumped = false,
+  free = false, worldState, worldRun = null, presentedS, jumped = false,
 } = {}) {
   const managed = frame !== undefined;
   if (current.managed && (!managed || (current.frame === frame
@@ -58,12 +59,17 @@ export function beginWorldFrame({
   const step = wall - before;
   const uiDt = Math.min(wall, 0.1);
   const wallT = prev.wallT + uiDt - (carried ? prev.uiDt : 0);
-  const running = worldState === 'running';
+  const stateName = worldRun?.state ?? worldState ?? (free ? 'held' : 'running');
+  const stalePicture = worldRun?.pictureStale === true;
+  const running = stateName === 'running' && !stalePicture;
+  const prevRunning = prev.worldState === 'running' && prev.pictureStale !== true;
   const count = history?.count ?? 0;
   const ticks = history?.ticks;
   const newest = count ? ticks[0] : null;
   const oldest = count ? ticks[count - 1] : null;
   const rate = Number.isFinite(newest?.rate) ? Math.max(0, newest.rate) : prev.rate;
+  // Intentional simulation pace is its own field; wall time stays in wallDt/step.
+  const intendedPace = Number.isFinite(worldRun?.pace) ? worldRun.pace : rate;
   // Ordinary battle pacing changes travel, never steering response. For a
   // timed hit, scale only this slice so a carried frame cannot rescale earlier input.
   const steerDt = running ? (carried ? prev.steerDt : 0) + step * (deliberateHold ? rate : 1) : 0;
@@ -78,7 +84,7 @@ export function beginWorldFrame({
     || (newest && prev.newestTick !== null && (newest.tick < prev.newestTick
       || newest.simTime < prev.newestTime || newest.simTime - prev.newestTime > WORLD_DT_MAX_S))) cut = 'jump';
   else if (newest && prev.newestTick === null) cut = 'start';
-  else if (running && prev.worldState !== 'running' && oldest && oldest.simTime > prev.gameT) cut = 'resume';
+  else if (running && !prevRunning && oldest && oldest.simTime > prev.gameT) cut = 'resume';
 
   let gameT = prev.gameT;
   let arrival = prev.arrival;
@@ -92,7 +98,7 @@ export function beginWorldFrame({
     // intervals between publications. A slow-time tick can span many display callbacks.
     const owed = step * rate / SIM_DT;
     const received = newest.tick - prev.newestTick;
-    if (prev.worldState === 'running') {
+    if (prevRunning) {
       // A batch can repay debt, but cannot make the worker faster than its stamp.
       arrival = Math.min(1, (ARRIVAL_WINDOW_TICKS * arrival + received) / (ARRIVAL_WINDOW_TICKS + owed));
     }
@@ -114,7 +120,8 @@ export function beginWorldFrame({
   if (carried) cut ||= prev.cut;
   current = Object.freeze({
     frame: frame ?? prev.frame + 1, managed, wallNowMs: wallNowMs ?? prev.wallNowMs + step * 1000,
-    wallDt: wall, uiDt, steerDt, wallT, rate, arrival, gameT, gameDt, bracket, cut, worldState,
+    wallDt: wall, uiDt, steerDt, wallT, rate, pace: intendedPace, arrival, gameT, gameDt, bracket, cut,
+    worldState: stateName, worldReason: worldRun?.reason ?? null, pictureStale: stalePicture,
     lifecycleGeneration, originEpoch, enterSerial, admissionGeneration, epoch,
     newestTick: newest?.tick ?? (cut ? null : prev.newestTick),
     newestTime: newest?.simTime ?? (cut ? null : prev.newestTime),

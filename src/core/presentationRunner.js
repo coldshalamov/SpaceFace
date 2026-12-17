@@ -13,7 +13,7 @@ import { LOOP_FIXED_DT } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
 import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
 import { normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
-import { shouldFreezeFlightSubmit, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
+import { readWorldRunState, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
 import { syncFocusLossHold } from './focusLossHold.js';
@@ -691,11 +691,24 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     return true;
   }
 
+  function worldVisibilityHidden() {
+    return lifecycleState === LOOP_LIFECYCLE_STATES.HIDDEN_OR_MINIMIZED
+      || lifecycleState === LOOP_LIFECYCLE_STATES.SYSTEM_SUSPENDED;
+  }
+
+  function publishWorldOwners() {
+    simulationRunner.setWorldRunOwners?.({
+      hidden: worldVisibilityHidden(),
+      restoring: lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING,
+    });
+  }
+
   function recordState(next, reason) {
     if (next !== lifecycleState) diagnostics.lifecycleTransitionCount++;
     lifecycleState = next;
     diagnostics.lifecycleState = next;
     diagnostics.lastLifecycleReason = reason;
+    publishWorldOwners();
   }
 
   function releaseHeldControls(reason) {
@@ -1230,7 +1243,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     return !destroyed && !suspended && lineMarkRender === state.render
       && submittedLineMarkLifecycle === lifecycleGeneration
       && submittedLineMarkAdmission === (state.render?.admissionRunGeneration ?? 0)
-      && flightPictureEligible() && !worldHoldPlateVisible() ? submittedLineMark : null;
+      && currentWorldRun().pictureEligible && !worldHoldPlateVisible() ? submittedLineMark : null;
   }
 
   function clearSubmittedLineMark() {
@@ -1254,7 +1267,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // onPictureSubmitted can synchronously deliver positional combat sounds.
     try { audio?.captureListener?.(); }
     catch (error) { console.error('[loop] listener capture failed:', error); }
-    if (!flightPictureEligible() || worldHoldPlateVisible()) {
+    if (!currentWorldRun().pictureEligible || worldHoldPlateVisible()) {
       clearSubmittedLineMark();
       return;
     }
@@ -1309,21 +1322,24 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   }
 
   function canSelectCommittedPicture() {
-    return typeof simulationRunner.readPictureForPresentation === 'function' && flightPictureEligible();
+    return typeof simulationRunner.readPictureForPresentation === 'function'
+      && currentWorldRun().pictureEligible;
   }
 
-  function flightPictureEligible() {
-    // The boarding blackout hides the submit while its simulation keeps moving.
-    return flightWorldRunning() && !shouldSkipFlightDraw(state);
+  const worldRunScratch = {};
+  function currentWorldRun(operation = false) {
+    // The live lane owns the clock, operations and accepted-picture sample.
+    // Local runners have no worker, so only the presentation owners apply.
+    return simulationRunner.readWorldRun?.() ?? readWorldRunState(state, {
+      clockActive: !destroyed && workerClockWanted && !veilClockHeld && !graphicsClockHeld,
+      hidden: worldVisibilityHidden(),
+      restoring: lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING,
+      operation,
+      pictureStale: worldHoldPlateVisible(),
+    }, worldRunScratch);
   }
 
-  function flightWorldRunning() {
-    return state.mode === 'flight' && state.timeScale > 0 && state.render?.loadSession?.veil?.holdsSim !== true
-      && !shouldFreezeFlightSubmit(state)
-      && state.render?.contextRecovery?.pending !== true && state.render?.contextRecovery?.simPaused !== true;
-  }
-
-  function beginCallback(now, frameDt, restoring) {
+  function beginCallback(now, frameDt) {
     // Expire the page's timed holds once per callback, even through cap skips,
     // loading or a refused draw. Deadlines are page-relative, unlike wallNowMs.
     // The simulation keeps ownership of rate easing. An ordinary slow-time
@@ -1331,10 +1347,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameInput.deliberateHold = advancePresentationHolds(state, nowMs);
     const history = simulationRunner.readFrameTicks?.(frameHistory) ?? frameHistory;
     const render = state.render;
-    const restore = render?.continueAdmission;
-    const held = restoring || history.held || loadOwnsFrame(state) || worldHoldPlateVisible()
-      || (restore && restore.admission === render.admissionRunGeneration && !restore.started)
-      || !flightWorldRunning();
+    const worldRun = currentWorldRun(history.held === true);
     frameInput.frame = diagnostics.executedFrames;
     frameInput.wallNowMs = (globalThis.performance?.timeOrigin ?? 0) + now;
     frameInput.wallDt = frameDt;
@@ -1343,7 +1356,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameInput.enterSerial = state.world?.enterSerial ?? 0;
     frameInput.lifecycleGeneration = lifecycleGeneration;
     frameInput.admissionGeneration = render?.admissionRunGeneration ?? 0;
-    frameInput.worldState = state.mode === 'paused' ? 'paused' : held ? 'held' : 'running';
+    frameInput.worldRun = worldRun;
     setWorldClockPublishTarget(render);
     const record = beginWorldFrame(frameInput);
     simulationRunner.retainFramePair?.(record.bracket);
@@ -1390,7 +1403,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.maxPresentedGapMs = presentedGapMs;
     }
     if (presentedGapMs >= 100) diagnostics.presentedGapsOver100++;
-    const sameMoment = !record.cut && record.worldState === 'running' && record.wallDt > 0 && record.rate > 0
+    const sameMoment = !record.cut && record.worldState === 'running' && record.pictureStale !== true
+      && record.wallDt > 0 && record.rate > 0
       && presentedMoment === lastPresentedMoment;
     if (sameMoment) {
       diagnostics.duplicateMomentPresents++;
@@ -1463,7 +1477,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       && latestCompletedTick.inputCommandSeq > lastPhotonInputSeq
       && latestCompletedTick.inputWallMs > 0
       && latestCompletedTick.lifecycleGeneration === lifecycleGeneration
-      && flightPictureEligible() && !worldHoldPlateVisible()) {
+      && currentWorldRun().pictureEligible && !worldHoldPlateVisible()) {
       const packetLane = typeof simulationRunner.readPictureForPresentation === 'function';
       const receipt = presentationFrame.pictureReceipt;
       if (!packetLane || (receipt && receipt.coverageTick >= latestCompletedTick.tick)) {
@@ -1574,7 +1588,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     let presentationMs = 0;
 
     try {
-      const worldFrame = beginCallback(now, frameDt, restoring);
+      const worldFrame = beginCallback(now, frameDt);
       try { simulationRunner.noteAnimationFrame?.(now); } catch (_) { /* optional */ }
       perf = ensurePerfRuntime(state);
       // Tier-1 counter frame boundary. Presentation-side by construction: this is the rAF callback,
@@ -1841,8 +1855,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         // same sample inside the recorder. Every probe read here already exists and fills
         // caller-owned scratch; a missing one records as 0 and never aborts the loop. Nothing
         // here waits on, flushes or polls another thread or the GPU for recording.
-        const paceActive = !restoring && state.mode === 'flight' && state.timeScale > 0
-          && !state.ui?.docked && !flightVeilHeld() && !worldHoldPlateVisible();
+        const paceActive = !currentWorldRun().frameHeld;
         if (!paceActive) hitchRecorder.interruptFlightTiming();
         if (renderedSnapshot || diagnostics.stepsThisFrame > 0) {
           const sampledAt = measureNow();
@@ -2041,6 +2054,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof globalThis.window !== 'undefined') {
     witness.startClock(captureWitness, globalThis.window);
   }
+  publishWorldOwners();
   setWorkerClockActive(!suspended && lifecycleState !== LOOP_LIFECYCLE_STATES.RESTORING, 'startup');
   if (suspended) deps.frameHost?.stop();
   else schedule();

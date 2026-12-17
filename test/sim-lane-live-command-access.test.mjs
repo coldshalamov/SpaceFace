@@ -387,3 +387,93 @@ test('clock commands send the time-effects snapshot only when it changes, across
   assert.equal(batches[3].commands.some(command => command.t === 'timeEffects'), true);
   assert.equal(batches[4].timeEffectsSnapshot, undefined);
 });
+
+test('pause, modal, docking, loading, visibility and recovery holds disarm the supervisor until resume', t => {
+  const f = timedFixture(t);
+  const phase = () => f.lane.getDiagnostics().supervisor.phase;
+  const worldRun = () => f.lane.getDiagnostics().worldRun;
+  assert.equal(phase(), 'running');
+  assert.equal(worldRun().state, 'running');
+
+  f.state.mode = 'paused';
+  f.state.timeScale = 0;
+  f.lane.runner.heartbeat();
+  assert.equal(phase(), 'held');
+  assert.equal(worldRun().state, 'paused');
+  f.dispatch(15000);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false, 'pause never pings the worker');
+  assert.equal(f.lane.runner.isClosed(), false, 'pause is never a worker failure');
+  f.state.mode = 'flight';
+  f.state.timeScale = 1;
+  f.lane.runner.heartbeat();
+  assert.equal(phase(), 'running');
+  assert.equal(worldRun().state, 'running');
+
+  const holds = [
+    ['modal screen', () => f.state.ui.screenStack.push('map'),
+      () => f.state.ui.screenStack.pop(), 'held', 'modal'],
+    ['docking', () => { f.state.ui.docked = true; },
+      () => { f.state.ui.docked = false; }, 'held', 'docking'],
+    ['agent feedback', () => { f.state.ui.agentFeedbackActive = true; },
+      () => { f.state.ui.agentFeedbackActive = false; }, 'held', 'agent-feedback'],
+    ['loading veil', () => { f.state.render.loadSession = { veil: { holdsSim: true } }; },
+      () => { delete f.state.render.loadSession; }, 'held', 'loading-veil'],
+    ['sector shell', () => {
+      const session = createLoadSession();
+      session.armSectorAdmission(f.state, 1);
+      f.state.render.loadSession = session;
+    }, () => { f.state.render.loadSession.abort(); delete f.state.render.loadSession; }, 'held', 'sector-shell'],
+    ['recovery', () => { f.state.render.contextRecovery = { simPaused: true }; },
+      () => { delete f.state.render.contextRecovery; }, 'held', 'recovery'],
+    ['visibility', () => f.lane.runner.setWorldRunOwners({ hidden: true, restoring: false }),
+      () => f.lane.runner.setWorldRunOwners({ hidden: false, restoring: false }), 'held', 'visibility'],
+  ];
+  for (const [name, hold, release, expectedState, expectedReason] of holds) {
+    f.dispatch(5000);
+    hold();
+    f.lane.runner.heartbeat();
+    assert.equal(phase(), 'held', `${name} holds the supervisor`);
+    assert.equal(worldRun().state, expectedState, `${name} world-run state`);
+    assert.equal(worldRun().reason, expectedReason, `${name} world-run reason`);
+    f.dispatch(20000);
+    assert.equal(f.posts.some(p => p.kind === 'lanePing'), false, `${name} never pings`);
+    assert.equal(f.lane.runner.isClosed(), false, `${name} never fails a live worker`);
+    release();
+    f.lane.runner.heartbeat();
+    assert.equal(phase(), 'running', `${name} resumes the supervisor`);
+  }
+
+  f.dispatch(9000);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.receive({ kind: 'laneProgress', progress: 1 });
+  f.dispatch(9000);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  assert.equal(f.lane.runner.isClosed(), false);
+});
+
+test('stale progress replies do not renew the supervisor; a fresh reply clears the ping', t => {
+  const f = timedFixture(t);
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'running');
+  f.dispatch(9999);
+  assert.equal(f.posts.some(p => p.kind === 'lanePing'), false);
+  f.receive({ kind: 'laneProgress', progress: 0 });
+  f.dispatch(1);
+  assert.equal(f.posts.at(-1).kind, 'lanePing', 'a duplicate progress message does not extend the deadline');
+  const ping = f.posts.at(-1);
+  f.dispatch(999);
+  assert.equal(f.lane.runner.isClosed(), false);
+  f.receive({ kind: 'laneProgress', progress: 1 });
+  assert.equal(f.lane.getDiagnostics().supervisor.progress, 1);
+  assert.equal(f.lane.getDiagnostics().supervisor.ping, null);
+  f.dispatch(9999);
+  assert.equal(f.posts.filter(p => p.kind === 'lanePing').length, 1, 'fresh progress re-armed one deadline');
+  f.dispatch(1);
+  const next = f.posts.at(-1);
+  assert.equal(next.kind, 'lanePing');
+  assert.notEqual(next.id, ping.id);
+  f.receive({ kind: 'lanePong', id: next.id, progress: 2 });
+  assert.equal(f.lane.runner.isClosed(), false, 'a fresh pong confirms progress without recovery');
+  assert.equal(f.lane.getDiagnostics().supervisor.progress, 2);
+  f.dispatch(9999);
+  assert.equal(f.lane.runner.isClosed(), false);
+});
