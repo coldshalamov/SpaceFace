@@ -37,7 +37,7 @@
 
 import { spawn, execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, readFileSync, createWriteStream, readdirSync, unlinkSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
+import { join, resolve, dirname, delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readClaim, stale } from '../lib/gameLockOwnership.mjs';
 import { cardApplied, classifyAgyExit, classifyQuotaOut, nextWaitSliceMs, decideAfterExit, receiptIsDone, isZcodeBackend, zcodeConfigFor, isQuotaExhaustedText, zcodeTimeoutSec, ZCODE_RESUME_PROMPT } from './zcode-policy.mjs';
@@ -268,6 +268,12 @@ const env = {
   APPDATA: join(REAL_HOME, 'AppData', 'Roaming'),
   LOCALAPPDATA: join(REAL_HOME, 'AppData', 'Local'),
 };
+// Owner 12-17: agents get the git guard first on PATH. It refuses `git log --all` and unbounded `-S`/`-G` pickaxe
+// searches (they swapped this laptop) and hands every other git call straight to the real git.
+{
+  const key = Object.keys(env).find((k) => k.toLowerCase() === 'path') || 'PATH';
+  env[key] = `${join(REPO, 'scripts', 'fleet', 'shims')}${delimiter}${env[key] || ''}`;
+}
 if (OPENCODE_PROFILE[backend]) {
   const prof = join(REAL_HOME, 'opencode-profiles', OPENCODE_PROFILE[backend]);
   env.XDG_DATA_HOME = join(prof, 'data');
