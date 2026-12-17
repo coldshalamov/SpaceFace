@@ -44,7 +44,12 @@ test('first job on a real New Game: ticket, cutter, hail, marked iron, then the 
     const mission = state.missions.active.find(m => m.params?.starterJobId === 'starter_hitch');
     assert.ok(mission, 'the Hitch job is on the pilot job list');
     assert.equal(state.onboarding.deferredMissionId, mission.id, 'the job waits behind the tutorial rail');
-    assert.equal(state.nav.waypoint?.onboarding, true, 'the rail keeps the arrow while the job waits');
+    // The accepted Helios ticket owns navigation immediately (one arrow writer: missions); the
+    // rail stays active for lessons without painting a second, competing onboarding arrow.
+    assert.equal(state.nav.waypoint?.onboarding, undefined, 'the rail paints no duplicate onboarding arrow');
+    assert.equal(state.nav.waypoint?.kind, 'mission', 'the accepted ticket owns the navigation arrow');
+    assert.equal(state.nav.waypoint?.missionId, mission.id);
+    assert.equal(state.nav.waypoint?.sectorId, 'sector_helios_prime');
 
     // 2. the world-owned seam cutter exists with its job
     const cutterOf = () => [...state.entities.values()].find(e => e.alive && e.data?.activityActorSlotId === 'helios_seam_miner');

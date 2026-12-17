@@ -4756,6 +4756,20 @@ export const missions = {
       // the player nothing but a second approach.
       if (this._refuseTurnInIfBlocked(m)) continue;
 
+      // Ordinary mining quotas settle at the cut (missionObjectiveOps._onMiningYield). An older
+      // save may hold one that already met its target before that settlement path ran; the dock
+      // is the single recovery point, guarded by the same status check so it can never pay twice.
+      if (t === 'mining_quota') {
+        const target = Number(m.objectiveTarget), done = Number(m.objectiveProgress);
+        if (Number.isFinite(target) && target > 0 && Number.isFinite(done) && done >= target) {
+          this._completeMission(m, i);
+          // The dock refreshed the board while this old active ticket still blocked its
+          // successor; refresh again now that the settled step has advanced the starter chain.
+          this.ensureBoard(stationId);
+        }
+        continue;
+      }
+
       if (t === 'escort') {
         if (isSpineBreakOperation(m)) {
           const outcome = this._refreshSpineBreakProgress(m) || spineBreakOutcome(this.state, m);
