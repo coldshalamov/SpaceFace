@@ -80,7 +80,7 @@ function castVerdictSlack(nearest, options) {
 // Between chunk matrix writes the verdict can only flip when the player's world-unit
 // displacement since the last evaluation exceeds the recorded slack, so clean chunks
 // skip the visibleIndices walk until that margin is spent.
-function boundsCastShadow(bounds, playerX, playerZ, options) {
+function boundsCastShadow(bounds, playerX, playerZ, options, memo = null) {
   if (!bounds || !Number.isFinite(playerX) || !Number.isFinite(playerZ)
       || !Number.isFinite(bounds.minX) || !Number.isFinite(bounds.maxX)
       || !Number.isFinite(bounds.minZ) || !Number.isFinite(bounds.maxZ)) return null;
@@ -90,11 +90,32 @@ function boundsCastShadow(bounds, playerX, playerZ, options) {
   const radiusSq = Number(options.castRadiusSq);
   const useAxis = Number.isFinite(axisRadius) && axisRadius > 0;
   const limit = Number.isFinite(radiusSq) && radiusSq > 0 ? radiusSq : SHADOW_CAST_RADIUS_SQ;
-  if (useAxis ? Math.max(nearX, nearZ) > axisRadius : nearX * nearX + nearZ * nearZ > limit) return false;
   const farX = Math.max(Math.abs(bounds.minX - playerX), Math.abs(bounds.maxX - playerX));
   const farZ = Math.max(Math.abs(bounds.minZ - playerZ), Math.abs(bounds.maxZ - playerZ));
-  const contained = useAxis ? Math.max(farX, farZ) <= axisRadius : farX * farX + farZ * farZ <= limit;
-  return contained ? true : null;
+  let cast;
+  let slack;
+  if (useAxis) {
+    const near = Math.max(nearX, nearZ);
+    const far = Math.max(farX, farZ);
+    if (near > axisRadius) { cast = false; slack = axisRadius - near; }
+    else if (far <= axisRadius) { cast = true; slack = axisRadius - far; }
+    else return null;
+  } else {
+    const nearSq = nearX * nearX + nearZ * nearZ;
+    const farSq = farX * farX + farZ * farZ;
+    const radius = Math.sqrt(limit);
+    if (nearSq > limit) { cast = false; slack = radius - Math.sqrt(nearSq); }
+    else if (farSq <= limit) { cast = true; slack = radius - Math.sqrt(farSq); }
+    else return null;
+  }
+  // The proved bound carries its own motion margin, so the next candidate check can
+  // consume the slack instead of rescanning a contained/disjoint chunk every frame.
+  if (memo) {
+    memo.playerX = playerX;
+    memo.playerZ = playerZ;
+    memo.slack = slack;
+  }
+  return cast;
 }
 
 function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
@@ -110,7 +131,8 @@ function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
       && memo.submitted === submitted
       && memo.opaque === opaque
       && memo.castRadius === (options && options.castRadius)
-      && memo.castRadiusSq === (options && options.castRadiusSq));
+      && memo.castRadiusSq === (options && options.castRadiusSq)
+      && memo.light === (options && options.light));
   if (keysMatch) {
     const dx = playerX - memo.playerX;
     const dz = playerZ - memo.playerZ;
@@ -119,6 +141,9 @@ function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
       memo.slack -= Math.sign(memo.slack) * moved;
       memo.playerX = playerX;
       memo.playerZ = playerZ;
+      // A bounds proof carries its own motion margin; its cached nearest metrics may
+      // predate the last player position and must not be re-evaluated against it.
+      if (memo.boundsVerdict !== undefined) return memo.boundsVerdict;
       return castChunkMetrics(memo.nearest, opaque, submitted, options);
     }
   }
@@ -126,8 +151,11 @@ function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
   // An intersecting box says nothing about where its individual centers lie.
   const boundsMatch = retained && versioned && memo?.boundsSerial === serial && memo.boundsCount === submitted;
   if (boundsMatch) {
-    const cast = boundsCastShadow(memo.bounds, playerX, playerZ, options);
-    if (cast !== null) return cast;
+    const cast = boundsCastShadow(memo.bounds, playerX, playerZ, options, memo);
+    if (cast !== null) {
+      memo.boundsVerdict = cast;
+      return cast;
+    }
   } else if (!retained && keysMatch) {
     const budget = options.recomputeBudget;
     if (budget && typeof budget.remaining === 'number') {
@@ -149,9 +177,11 @@ function submittedChunkCastShadow(chunk, options, submitted, opaque, retained) {
   nextMemo.opaque = opaque;
   nextMemo.castRadius = options && options.castRadius;
   nextMemo.castRadiusSq = options && options.castRadiusSq;
+  nextMemo.light = options && options.light;
   nextMemo.playerX = playerX;
   nextMemo.playerZ = playerZ;
   nextMemo.slack = castVerdictSlack(nearest, options);
+  nextMemo.boundsVerdict = undefined;
   chunk.submitPolicyMemo = nextMemo;
   return castChunkMetrics(nearest, opaque, submitted, options);
 }
@@ -192,6 +222,42 @@ export function shouldInstanceChunkCastShadow(options = {}) {
 }
 
 /**
+ * True while the retained submit-policy memo still proves the chunk's current cast
+ * verdict for `options` without reading the material or walking submitted instances.
+ * Player motion consumes the stored cast slack exactly as submittedChunkCastShadow
+ * does; a spent slack, changed player/light/cast radius, changed submitted set or a
+ * matrix write invalidates the candidate and forces applyInstanceChunkSubmitPolicy.
+ */
+export function instanceChunkSubmitPolicyCurrent(chunk, options = {}) {
+  if (!chunk || !chunk.mesh) return false;
+  if (globalThis.__sfRfx?.retainedChunkShadow === false) return false;
+  const memo = chunk.submitPolicyMemo;
+  if (!memo || memo.retained !== true || !Number.isSafeInteger(chunk.matrixSerial)) return false;
+  const submitted = chunk.visibleIndices ? chunk.visibleIndices.size : 0;
+  if (submitted <= 0 || memo.submitted !== submitted) return false;
+  if (memo.serial !== (chunk.matrixSerial || 0)) return false;
+  if (memo.castRadius !== (options && options.castRadius)
+      || memo.castRadiusSq !== (options && options.castRadiusSq)
+      || memo.light !== (options && options.light)) return false;
+  const material = (chunk.pool && chunk.pool.material) || chunk.mesh.material;
+  if (memo.material !== undefined
+      && (memo.material !== material || memo.materialVersion !== material.version)) return false;
+  const playerX = Number(options && options.playerX) || 0;
+  const playerZ = Number(options && options.playerZ) || 0;
+  const dx = playerX - memo.playerX;
+  const dz = playerZ - memo.playerZ;
+  const moved = Math.sqrt(dx * dx + dz * dz);
+  if (moved === 0) return true;
+  if (moved < Math.abs(memo.slack)) {
+    memo.slack -= Math.sign(memo.slack) * moved;
+    memo.playerX = playerX;
+    memo.playerZ = playerZ;
+    return true;
+  }
+  return false;
+}
+
+/**
  * Apply submit-side shadow + frustum policy to one authored instance chunk.
  * Returns true when mesh flags or bounds changed.
  */
@@ -215,6 +281,10 @@ export function applyInstanceChunkSubmitPolicy(chunk, options = {}) {
   const retained = globalThis.__sfRfx?.retainedChunkShadow !== false;
   const nextCast = retained && (!opaque || submitted === 0)
     ? false : submittedChunkCastShadow(chunk, options, submitted, opaque, retained);
+  if (chunk.submitPolicyMemo) {
+    chunk.submitPolicyMemo.material = material;
+    chunk.submitPolicyMemo.materialVersion = material.version;
+  }
   if (mesh.castShadow !== nextCast) {
     mesh.castShadow = nextCast;
     changed = true;

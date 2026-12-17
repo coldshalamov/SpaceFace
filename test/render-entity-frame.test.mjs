@@ -337,7 +337,7 @@ test('an authored chunk with no live instances stays dormant until its first vis
   assert.equal(result.hiddenAgainStats.submittedInstanceSlots, 0);
 });
 
-test('the ordered authored pool policy counts exact submitted instances in one stable resident sweep', () => {
+test('the ordered authored pool policy counts exact submitted instances and walks no pool on an unchanged frame', () => {
   const result = partsLibrary.runAuthoredInstancePoolCensusProbe();
   const census = ({ stats }) => [
     stats.pools, stats.chunks, stats.pooledInstanceSlots, stats.activeInstanceSlots, stats.tinyPools,
@@ -350,7 +350,7 @@ test('the ordered authored pool policy counts exact submitted instances in one s
   assert.deepEqual(census(result.parked), [2, 2, 3, 3, 2, 2, 1, 1, 1]);
   assert.deepEqual(census(result.stable), census({ stats: result.reference }));
   assert.equal(result.stable.stats.avgPoolOccupancy, 1.5);
-  assert.equal(result.stable.poolSweeps, 1, 'the ordered policy is the only stable resident pass');
+  assert.equal(result.stable.poolSweeps, 0, 'an unchanged frame walks no pool');
   assert.equal(result.standaloneCensusSweeps, 2, 'separate topology and final census each traverse the pools');
   assert.equal(result.stable.emptyMaterialReads, 0, 'the settled empty chunk needs no retained policy call');
   assert.equal(result.unretained.emptyMaterialReads, 1, 'the unretained path still applies policy to it');

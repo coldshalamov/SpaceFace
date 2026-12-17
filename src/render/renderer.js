@@ -313,6 +313,7 @@ import {
   createRenderEntityFrame,
   detachRenderEntity,
   endRenderEntityFrame,
+  noteRenderEntityOwnerSignal,
   rebaseRenderEntityFrame,
   reconcileRenderEntityFrame,
 } from './renderEntityFrame.js';
@@ -23983,6 +23984,7 @@ export const render = {
             // by the row-fault machinery must still read stale (pre-commit
             // latches would claim the transition applied and skip it forever).
             userData.updateDamageState(entity, simNow);
+            noteRenderEntityOwnerSignal(this._entityFrame, entity.id, mesh);
             userData._dmgHull = entity.hull;
             userData._dmgShield = entity.shield;
             userData._dmgAlive = entity.alive;
@@ -24420,9 +24422,18 @@ export const render = {
 
   _syncAuthoredInstanceSubmission(shadowRadius) {
     const options = this._authoredInstanceSyncOptions;
+    const frame = this._entityFrame;
     options.camera = this.cam.obj;
-    options.entityFrame = this._entityFrame;
-    options.authoredRecords = this._entityFrame.authored;
+    options.entityFrame = frame;
+    options.authoredRecords = frame.authored;
+    // The frame retains only the authored-owner work actually produced by this frame's
+    // classification; syncSceneState consumes those changes instead of rebuilding the
+    // full active owner set. Options carry the same retained sets for synthetic callers.
+    options.authoredChanges = frame.authoredChanges;
+    options.authoredRemovals = frame.authoredRemovals;
+    options.authoredAnimated = frame.authoredAnimated;
+    // A light-mode flip invalidates each candidate's cached cast verdict immediately.
+    options.light = this._shadowSettingOn === true ? 'shadow-on' : 'shadow-off';
     // Owner roots ducked below the sightline this frame — syncSceneState marks those owners
     // dirty so their pooled proxies re-submit the dipped matrixWorld (the sink itself rides
     // the owner root's transform; this map only breaks the clean-frame early-out).
@@ -26197,7 +26208,7 @@ export const render = {
     const owners = this._entityFrame?.authored;
     if (live && (!pose || pose.dirty || this._cameraOccluderState?.sinksDirty
         || pose.ownerCount !== owners?.length || pose.shadowRadius !== shadowRadius
-        || authoredInstanceWorkDue(this.scene, owners))) {
+        || authoredInstanceWorkDue(this.scene, this._entityFrame))) {
       tryPresentedCall(this, 'authored-instances', tailAuthoredInstances, undefined, shadowRadius);
       if (pose) {
         pose.ownerCount = owners?.length;

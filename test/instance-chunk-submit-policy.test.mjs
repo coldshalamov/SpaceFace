@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { readFile } from 'node:fs/promises';
 import {
   applyInstanceChunkSubmitPolicy,
+  instanceChunkSubmitPolicyCurrent,
   isOpaqueInstancePoolMaterial,
   nearestSubmittedInstanceDistanceSq,
   shouldInstanceChunkCastShadow,
@@ -124,6 +125,40 @@ test('retained bounds resolve a camera jump exactly after the old scan budget is
   assert.equal(metrics.nearestAxis, 200, 'the near decision did not need to rescan');
   assert.equal(chunk.mesh.castShadow, true);
   chunk.mesh.geometry.dispose(); chunk.mesh.material.dispose();
+});
+
+test('retained shadow candidate slack invalidates on spent motion and context changes', () => {
+  const chunk = chunkAt(50, 0);
+  chunk.matrixSerial = 1;
+  const options = {
+    count: 1, playerX: 0, playerZ: 0, castRadius: 100, castRadiusSq: 10_000, light: 'key',
+  };
+  applyInstanceChunkSubmitPolicy(chunk, options);
+  assert.equal(chunk.mesh.castShadow, true);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 20 }), true);
+  assert.equal(chunk.mesh.castShadow, true, 'motion inside the cast slack keeps the verdict');
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 35 }), true);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 45 }), true);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 50 }), false,
+    'spending the remaining slack invalidates the candidate');
+  applyInstanceChunkSubmitPolicy(chunk, { ...options, playerX: 50 });
+  assert.equal(chunk.mesh.castShadow, true);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 140 }), true);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, playerX: 160 }), false);
+  applyInstanceChunkSubmitPolicy(chunk, { ...options, playerX: 160 });
+  assert.equal(chunk.mesh.castShadow, false, 'crossing the radius drops the cast');
+
+  applyInstanceChunkSubmitPolicy(chunk, options);
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, light: 'none' }), false,
+    'a light change invalidates the cached verdict');
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, { ...options, castRadius: 40 }), false,
+    'a cast-radius change invalidates the cached verdict');
+  chunk.mesh.setMatrixAt(0, new THREE.Matrix4().setPosition(200, 0, 0));
+  chunk.matrixSerial += 1;
+  assert.equal(instanceChunkSubmitPolicyCurrent(chunk, options), false,
+    'a matrix write invalidates the cached verdict');
+  chunk.mesh.geometry.dispose();
+  chunk.mesh.material.dispose();
 });
 
 test('retained chunk casts match exact submitted centers through jumps, threshold crossings and rebase', () => {

@@ -57,6 +57,13 @@ export function createRenderEntityFrame() {
     authored: [],
     asteroids: [],
     occluderCandidates: [],
+    // Retained authored-owner feed for the scene instance pools. Visibility transitions
+    // enter/leave authoredChanges/authoredRemovals; damaged owners stay in authoredAnimated
+    // until their signal settles or they leave the authored set. The sync consumes the two
+    // pending sets, so a frame that skips the sync does not lose its transitions.
+    authoredChanges: new Set(),
+    authoredRemovals: new Set(),
+    authoredAnimated: new Set(),
   };
 }
 
@@ -78,6 +85,23 @@ function setMembership(frame, record, flag, next) {
   }
   if (next) list.splice(lo, 0, record);
   else list.splice(lo, 1);
+  if (flag === 'authored') {
+    if (next) {
+      frame.authoredChanges.add(record);
+    } else {
+      if (record.mesh) frame.authoredRemovals.add(record.mesh);
+      frame.authoredChanges.delete(record);
+      frame.authoredAnimated.delete(record);
+    }
+  }
+}
+
+function updateAuthoredAnimated(frame, record) {
+  const damage = record.observedDamageState;
+  const animated = record.authored === true && record._signalObserved === true
+    && (damage === 'damaged' || damage === 'critical');
+  if (animated) frame.authoredAnimated.add(record);
+  else frame.authoredAnimated.delete(record);
 }
 
 function clearMemberships(frame, record) {
@@ -136,6 +160,10 @@ export function rebaseRenderEntityFrame(frame, dx, dz) {
     if (!record.initialized) continue;
     record.x += dx;
     record.z += dz;
+    // Pooled chunks hold frame-local instance matrices. A rebase moves every live owner
+    // mesh and cached record pose together, so the record is not transform-dirty; the
+    // retained feed carries the relayout explicitly.
+    if (record.authored) frame.authoredChanges.add(record);
   }
   return frame;
 }
@@ -147,6 +175,11 @@ export function rebaseRenderEntityFrame(frame, dx, dz) {
  */
 export function rebuildRenderEntityFrame(frame) {
   if (!frame) return frame;
+  for (const record of frame.byId.values()) {
+    if (record.authored && record.mesh) frame.authoredRemovals.add(record.mesh);
+  }
+  frame.authoredChanges.clear();
+  frame.authoredAnimated.clear();
   for (const name of CATEGORY_FLAGS) frame[CATEGORY_ARRAYS[name]].length = 0;
   frame._dirtyRecords.length = 0;
   frame.entitiesVisited = 0;
@@ -212,6 +245,8 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   record.entity = entity;
   if (entity.alive === false) {
     clearMemberships(frame, record);
+    frame.authoredChanges.delete(record);
+    frame.authoredAnimated.delete(record);
     record.visible = false;
     record.viewCulled = true;
     record.initialized = false;
@@ -224,6 +259,16 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   const visible = mesh.visible !== false;
   const userData = mesh.userData || EMPTY_OBJECT;
   const lodLevel = userData.lod && userData.lod.level || null;
+  const damageState = userData.damageState;
+  const plowRim = userData.powerPlowRim;
+  const signalObserved = record._signalObserved === true;
+  const signalChanged = signalObserved
+    && (record.observedDamageState !== damageState || record.observedPlowRim !== plowRim);
+  if (!signalObserved || signalChanged) {
+    record._signalObserved = true;
+    record.observedDamageState = damageState;
+    record.observedPlowRim = plowRim;
+  }
   const transformDirty = !record.initialized
     || record.x !== position.x || record.y !== position.y || record.z !== position.z
     || record.rx !== rotation.x || record.ry !== rotation.y || record.rz !== rotation.z
@@ -258,9 +303,40 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
   setMembership(frame, record, 'asteroidInstance', asteroidEligible(entity, mesh));
   setMembership(frame, record, 'occluderCandidate',
     visible && !viewCulled && occluderDuckCandidate(entity));
+  if (record.authored && (renderDirty || signalChanged)) frame.authoredChanges.add(record);
+  updateAuthoredAnimated(frame, record);
 
   frame.entitiesVisited++;
   return record;
+}
+
+/**
+ * Capture an authored owner's damage/rim signal after the renderer's per-frame damage
+ * closure ran. The closure writes userData after classify, so without this observation
+ * the owned pooled instances would lag a damage transition by one frame.
+ */
+export function noteRenderEntityOwnerSignal(frame, entityId, mesh) {
+  if (!frame || entityId == null || !mesh) return false;
+  const record = frame.byId.get(entityId);
+  if (!record || record.mesh !== mesh) return false;
+  const userData = mesh.userData || EMPTY_OBJECT;
+  const damageState = userData.damageState;
+  const plowRim = userData.powerPlowRim;
+  const hadSignal = record._signalObserved === true;
+  let changed = false;
+  if (record.observedDamageState !== damageState || record.observedPlowRim !== plowRim) {
+    changed = hadSignal;
+    record._signalObserved = true;
+    record.observedDamageState = damageState;
+    record.observedPlowRim = plowRim;
+  }
+  if (record.authored) {
+    if (changed) frame.authoredChanges.add(record);
+    updateAuthoredAnimated(frame, record);
+  } else {
+    frame.authoredAnimated.delete(record);
+  }
+  return changed;
 }
 
 /**
@@ -338,6 +414,9 @@ function createRecord(id) {
     authored: false,
     asteroidInstance: false,
     occluderCandidate: false,
+    observedDamageState: null,
+    observedPlowRim: null,
+    _signalObserved: false,
     x: 0, y: 0, z: 0,
     rx: 0, ry: 0, rz: 0,
     sx: 1, sy: 1, sz: 1,
