@@ -38,10 +38,11 @@ export function beginPacedFrame(frameMs = 1000 / 60) {
 export function idlePacedFrames() {
   presenting = false;
   expectingFrame = false;
-  cancelWake();
-  armWake();
   idleStartedAt = -Infinity;
   paceFrameSpentMs = 0;
+  through = nextTicket;
+  cancelWake();
+  armWake();
 }
 
 function framesArriving() {
@@ -123,6 +124,16 @@ function removeTask(index) {
   return task;
 }
 
+function pruneRetiredTasks() {
+  for (let i = pending.length - 1; i >= 0; i--) {
+    const task = pending[i];
+    if (!task.isCurrent) continue;
+    let current = true;
+    try { current = Boolean(task.isCurrent()); } catch { continue; }
+    if (!current) removeTask(i).resolve(null);
+  }
+}
+
 /**
  * Queue a single start, or just yield. A detached owner receives null. A run
  * gets an absolute performance.now() deadline and must split longer work.
@@ -132,7 +143,9 @@ export function afterPresent({ run, signal, isCurrent, required = false, priorit
   estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, continuation = false } = {}) {
   if (signal?.aborted) return Promise.resolve(null);
   // Leave room for the opening, restore and boot owners even at peak decode.
-  if (pending.length >= (required ? MAX_PENDING : MAX_PENDING - MAX_STARTS)) {
+  const cap = required ? MAX_PENDING : MAX_PENDING - MAX_STARTS;
+  if (pending.length >= cap) pruneRetiredTasks();
+  if (pending.length >= cap) {
     return Promise.reject(new RangeError('After-present queue full'));
   }
   return new Promise((resolve, reject) => {
@@ -163,11 +176,15 @@ export function createAfterPresentDispatcher(run, options = {}) {
   return () => {
     if (armed || options.signal?.aborted) return false;
     armed = true;
+    let entered = false;
     afterPresent({ ...options, run(deadline) {
+      entered = true;
       armed = false;
       return run(deadline);
-    } }).catch(error => {
-      armed = false;
+    } }).then(() => {
+      if (!entered) armed = false;
+    }, error => {
+      if (!entered) armed = false;
       console.error('[loop] deferred service failed:', error);
     });
     return true;
@@ -208,9 +225,7 @@ function pickTask(now, remaining, allowOverrun) {
   if (background < 0 && required < 0) return best;
   // Alternate overdue classes, then take the oldest ticket in that class.
   // Promotion changes priority, never the age of a queued request.
-  const index = background < 0 || (preferRequired && required >= 0) ? required : background;
-  preferRequired = !pending[index].required;
-  return index;
+  return background < 0 || (preferRequired && required >= 0) ? required : background;
 }
 
 async function runAfterPresent() {
@@ -219,7 +234,7 @@ async function runAfterPresent() {
   let started = 0;
   try {
     // A fresh wait for a picture cannot requeue itself into this batch.
-    for (let i = 0; i < MAX_STARTS && pending.length; i++) {
+    while (started < MAX_STARTS && pending.length) {
       const now = paceNow();
       const spent = pacedFrameSpend();
       const remaining = Math.min(stop - now, PACED_FRAME_BUDGET_MS - spent);
@@ -227,12 +242,15 @@ async function runAfterPresent() {
       if (index < 0) break;
       const task = removeTask(index);
       const forced = task.estimateMs > remaining;
+      let ran = false;
       try {
         if (task.isCurrent && !task.isCurrent()) {
           task.resolve(null);
           continue;
         }
         started++;
+        ran = true;
+        if (task.due <= now) preferRequired = !task.required;
         const deadline = now + (forced ? task.estimateMs : remaining);
         task.resolve(task.run ? task.run(deadline) : deadline);
       } catch (error) {
@@ -243,7 +261,7 @@ async function runAfterPresent() {
       await Promise.resolve();
       const debited = Math.max(0, pacedFrameSpend() - spent);
       notePacedFrameSpend(Math.max(0, paceNow() - now - debited));
-      if (forced) break;
+      if (ran && forced) break;
     }
   } finally {
     posted = false;

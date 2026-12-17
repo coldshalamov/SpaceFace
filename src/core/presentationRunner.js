@@ -612,6 +612,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   function stop() {
     if (destroyed) return false;
     destroyed = true;
+    pendingPresentationTail = null;
     diagnostics.destroyed = true;
     diagnostics.stopCount++;
     idlePacedFrames();
@@ -718,6 +719,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   function enterNonPresenting(next, reason) {
     const wasSuspended = suspended;
     suspended = true;
+    pendingPresentationTail = null;
     idlePacedFrames();
     setWorkerClockActive(false, reason);
     syncEmitSliceSuspension();
@@ -1296,7 +1298,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       catch (error) { console.error('[loop] presentation listener error:', error); }
     };
     if (deps.scheduleCompatibility) deps.scheduleCompatibility(drain);
-    else afterPresent({ run: drain, maxWaitMs: 48 }).catch(error => {
+    else afterPresent({
+      run: drain,
+      isCurrent: () => pendingPresentationTail === task && !destroyed && !suspended && lifecycleGeneration === generation,
+      maxWaitMs: 48,
+    }).catch(error => {
       if (pendingPresentationTail === task) pendingPresentationTail = null;
       console.error('[loop] presentation tail scheduling failed:', error);
     });

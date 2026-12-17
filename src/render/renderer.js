@@ -19619,12 +19619,14 @@ export const render = {
   _publishAssetResidencyDiagnosticsDeferred() {
     if (this._assetResidencyDiagnosticsPublishArmed) return;
     this._assetResidencyDiagnosticsPublishArmed = true;
-    afterBrowserPaint(() => {
-      this._assetResidencyDiagnosticsPublishArmed = false;
-      try {
-        this._publishAssetResidencyDiagnostics();
-      } catch (_) { /* diagnostics only */ }
-    });
+    yieldAfterPresent({
+      run: () => {
+        this._assetResidencyDiagnosticsPublishArmed = false;
+        try {
+          this._publishAssetResidencyDiagnostics();
+        } catch (_) { /* diagnostics only */ }
+      },
+    }).catch(() => { this._assetResidencyDiagnosticsPublishArmed = false; });
   },
 
   // Burst-safe variant: a bus flush carrying N corpse events rebuilds the canonical sort once

@@ -1250,8 +1250,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       const bootResult = await runNewGameSimBoot({
         state, helpers, bus, registry, opts: opts || {}, newGamePlus,
         isCurrent,
-        nextPaint: yieldForPresentation,
-        nextFrameTick: yieldForPresentation,
+        yieldForPresentation,
         onPhysicsPrep: (prep) => { physicsPrep = prep; },
       });
       if (!bootResult || bootResult.aborted) return;

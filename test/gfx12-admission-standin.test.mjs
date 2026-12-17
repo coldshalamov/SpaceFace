@@ -125,7 +125,7 @@ test('Continue waits for a re-armed player hull and draws its resident Kestrel w
   const start = main.indexOf('async function waitForAuthoredPartLibrary(');
   const end = main.indexOf('// Boot-timeline frame witnesses', start);
   const [library, stage] = new Function('authoredCriticalVisualReadiness', 'isAuthoredPartLibraryUsable',
-    'raceDeadline', 'nowMs', 'nextFrame',
+    'raceDeadline', 'nowMs', 'afterPresent',
     main.slice(start, end) + '\nreturn [waitForAuthoredPartLibrary, waitForInitialAuthoredVisualsWithRetry];')(
     authoredCriticalVisualReadiness, isAuthoredPartLibraryUsable, raceDeadline, () => 0,
     () => assert.fail('only the picture gate can restart the queued job'));
