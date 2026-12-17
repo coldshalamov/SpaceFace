@@ -5,14 +5,26 @@ import { createIronKrakenDebris, IRON_KRAKEN_DEBRIS_CAPACITY,
   IRON_KRAKEN_DEBRIS_PER_DEATH, IRON_KRAKEN_DEBRIS_MAX_LIFE } from '../src/render/ironKrakenDebris.js';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { allocateEntityId, stampOccupantGeneration } from '../src/core/entity.js';
-import { createIronKrakenVisual } from '../src/render/ironKrakenVisuals.js';
+import { createIronKrakenVisual, getIronKrakenVisualResources } from '../src/render/ironKrakenVisuals.js';
+import { resolveSharedFinish } from '../src/render/materials/registry.js';
+import { canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
 import { IRON_KRAKEN_PROFILES } from '../src/data/ironKraken.js';
 import { vfx } from '../src/render/vfx.js';
 
 const receipt=(id=17,extra={})=>({id,type:'ship',lootTableId:'enemy_iron_kraken',
   pos:{x:40,z:80},presentation:{targetVelocity:{x:12,z:-6}},...extra});
 const matrices=fx=>fx.group.children.map(mesh=>Array.from(mesh.instanceMatrix.array.slice(0,mesh.count*16)));
-const count=fx=>fx.group.children.reduce((n,mesh)=>n+mesh.count,0);
+const count=fx=>fx.diagnostics().active;
+const familyFragmentCounts=fx=>{
+  const counts=[0,0,0,0,0], seen=new Map();
+  for(const mesh of fx.group.children){
+    const family=mesh.userData.debrisFamily;
+    if(!seen.has(family)){seen.set(family,mesh.count);counts[family]=mesh.count;}
+    else assert.equal(mesh.count,seen.get(family),'one torn family writes the same rows to all its finishes');
+  }
+  return counts;
+};
+const familyMeshes=(fx,family)=>fx.group.children.filter(mesh=>mesh.userData.debrisFamily===family);
 
 test('only real Kraken identities admit death-only, opaque manufactured fragments',()=>{
   const scene=new THREE.Scene(),fx=createIronKrakenDebris(scene);
@@ -26,22 +38,69 @@ test('only real Kraken identities admit death-only, opaque manufactured fragment
     data:Object.freeze({lootTableId:'enemy_iron_kraken'})});
   assert.equal(fx.spawn(receipt(),entity,null,0),IRON_KRAKEN_DEBRIS_PER_DEATH);
   assert.equal(count(fx),24);
-  assert.equal(fx.diagnostics().drawCalls,5);
-  assert.deepEqual(fx.group.children.map(mesh=>mesh.count),[8,4,4,4,4],
+  assert.equal(fx.group.children.length,15,'every torn family splits across its registered finishes');
+  assert.equal(fx.diagnostics().drawCalls,15);
+  assert.equal(new Set(fx.group.children.map(m=>m.instanceMatrix)).size,5,
+    'the five moving families upload one pose buffer each, shared by all their finishes');
+  assert.deepEqual(familyFragmentCounts(fx),[8,4,4,4,4],
     'four mantle shards replace the four oversized sleeves without adding fragments');
+  const shared={
+    ivory:resolveSharedFinish('ivory_enamel'),dark:resolveSharedFinish('carbon_machinery'),
+    red:resolveSharedFinish('safety_vermilion'),metal:resolveSharedFinish('machined_titanium'),
+  };
+  const registered=new Set(Object.values(shared));
   for(const mesh of fx.group.children){
     assert.equal(mesh.isInstancedMesh,true);
-    assert.equal(mesh.material.type,'MeshStandardMaterial');
+    assert.ok(registered.has(mesh.material),'debris reuses a registered shared finish instead of a death-only variant');
+    assert.ok(mesh.material===getIronKrakenVisualResources().materials[
+      mesh.material.userData.spacefaceFinishName==='ivory_enamel'?'shell'
+        :mesh.material.userData.spacefaceFinishName==='carbon_machinery'?'dark'
+          :mesh.material.userData.spacefaceFinishName==='safety_vermilion'?'red':'metal']);
+    assert.equal(mesh.material.userData.spacefaceSharedAsset,true);
+    assert.equal(mesh.material.type,mesh.userData.debrisFinish==='ivory_enamel'?'MeshPhysicalMaterial':'MeshStandardMaterial');
+    assert.equal(mesh.userData.debrisFinish,mesh.material.userData.spacefaceFinishName,
+      'the torn part names its registered finish consistently');
     assert.equal(mesh.material.transparent,false);
     assert.equal(mesh.material.depthWrite,true);
-    assert.equal(mesh.material.emissiveIntensity,0);
+    assert.equal(mesh.material.emissive.getHex(),0,'torn matter carries no live light response');
     assert.ok(mesh.geometry.boundingBox.max.y>mesh.geometry.boundingBox.min.y);
     assert.ok(mesh.geometry.attributes.position.array.every(Number.isFinite));
+    assert.equal(mesh.geometry.attributes.color,undefined,'finish tint comes from the shared material, not baked vertices');
     assert.equal(mesh.castShadow,false);
   }
+  const mantle=familyMeshes(fx,4);
+  assert.deepEqual(mantle.map(mesh=>mesh.userData.debrisFinish).sort(),
+    ['carbon_machinery','ivory_enamel','machined_titanium','safety_vermilion'],
+    'exposed underside (carbon), lining edges (titanium), warning mark (vermilion) and outer enamel (ivory) stay distinct');
   let lights=0;scene.traverse(node=>{if(node.isLight)lights++;});
   assert.equal(lights,0);
   fx.dispose();
+});
+
+test('no material variant is minted at first breakup',()=>{
+  const p=IRON_KRAKEN_PROFILES.heavy;
+  const entity={id:31,type:'ship',pos:{x:17,z:-29},rot:.65,data:{lootTableId:p.enemyId}};
+  const live=createIronKrakenVisual(entity);
+  const resources=getIronKrakenVisualResources();
+  const livePrograms=new Set();
+  live.traverse(node=>{
+    if(!node.material||Array.isArray(node.material))return;
+    livePrograms.add(canonicalProgramSpecimenSignature(node.material,{}));
+  });
+  const fx=createIronKrakenDebris(new THREE.Scene());
+  try{
+    fx.spawn(receipt(entity.id,{lootTableId:p.enemyId}),entity,live,0);
+    assert.equal(fx.group.children.length,15);
+    const registered=new Set([
+      resources.materials.shell,resources.materials.dark,
+      resources.materials.red,resources.materials.metal,
+    ]);
+    for(const mesh of fx.group.children){
+      assert.ok(registered.has(mesh.material),'first breakup only draws living finishes');
+      assert.ok(livePrograms.has(canonicalProgramSpecimenSignature(mesh.material,{})),
+        'debris uses an already-known living material program');
+    }
+  }finally{fx.dispose();live.userData.disposeIronKraken();}
 });
 
 test('receipt identity and cosmetic seed remain deterministic without the source entity',()=>{
@@ -158,8 +217,12 @@ test('visible pieces capture nested instance world transforms, never parent-only
     rig.shell.matrixWorld.clone().multiply(new THREE.Matrix4().makeTranslation(0,1,-.5)));
   const fx=createIronKrakenDebris(scene);fx.spawn(receipt(),null,root,0);
   const actual=new THREE.Vector3(),matrix=new THREE.Matrix4();
-  fx.group.getObjectByName('sf-iron-kraken-debris-mantle').getMatrixAt(0,matrix);actual.setFromMatrixPosition(matrix);
-  assert.ok(actual.distanceTo(expected)<.0001);
+  const mantle=familyMeshes(fx,4);
+  assert.equal(mantle.length,4,'mantle carries its four registered finishes');
+  for(const mesh of mantle){
+    mesh.getMatrixAt(0,matrix);actual.setFromMatrixPosition(matrix);
+    assert.ok(actual.distanceTo(expected)<.0001);
+  }
   assert.equal(fx.diagnostics().snapshots,20);
   root.position.set(999,999,999);root.updateMatrixWorld(true);
   const frozen=matrices(fx);fx.update(0);assert.deepEqual(matrices(fx),frozen,'debris copies pose, not source references');
@@ -172,19 +235,27 @@ test('mantle fragments are thin curved closed panels that retain the real nested
     const root=createIronKrakenVisual(entity),scene=new THREE.Scene(),fx=createIronKrakenDebris(scene);
     root.position.set(17,4,-29);root.rotation.set(.13,.65,-.17);scene.add(root);root.updateMatrixWorld(true);
     fx.spawn(receipt(entity.id,{lootTableId:p.enemyId}),entity,root,0);
-    const mantle=fx.group.getObjectByName('sf-iron-kraken-debris-mantle'),source=root.userData.ironKrakenRig.shell;
+    const mantle=familyMeshes(fx,4),source=root.userData.ironKrakenRig.shell;
     try {
-      assert.equal(mantle.count,4);assert.equal(fx.diagnostics().snapshots,20);
-      assert.notEqual(mantle.geometry,fx.group.getObjectByName('sf-iron-kraken-debris-armor').geometry);
-      const positions=mantle.geometry.attributes.position,normals=mantle.geometry.attributes.normal;
+      assert.deepEqual(mantle.map(mesh=>mesh.userData.debrisFinish).sort(),
+        ['carbon_machinery','ivory_enamel','machined_titanium','safety_vermilion']);
+      for(const mesh of mantle)assert.equal(mesh.count,4);
+      assert.equal(fx.diagnostics().snapshots,20);
+      const armorGeometries=new Set(familyMeshes(fx,0).map(mesh=>mesh.geometry));
+      const bounds=new THREE.Box3();
       const a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),cross=new THREE.Vector3();
       let signedVolume=0;const directions=new Set();
-      for(let i=0;i<positions.count;i+=3){
-        a.fromBufferAttribute(positions,i);b.fromBufferAttribute(positions,i+1);c.fromBufferAttribute(positions,i+2);
-        signedVolume+=a.dot(cross.crossVectors(b,c))/6;
-        directions.add([normals.getX(i),normals.getY(i),normals.getZ(i)].map(x=>Math.round(x*20)).join(','));
+      for(const mesh of mantle){
+        assert.ok(!armorGeometries.has(mesh.geometry));
+        const positions=mesh.geometry.attributes.position,normals=mesh.geometry.attributes.normal;
+        for(let i=0;i<positions.count;i+=3){
+          a.fromBufferAttribute(positions,i);b.fromBufferAttribute(positions,i+1);c.fromBufferAttribute(positions,i+2);
+          signedVolume+=a.dot(cross.crossVectors(b,c))/6;
+          directions.add([normals.getX(i),normals.getY(i),normals.getZ(i)].map(x=>Math.round(x*20)).join(','));
+        }
+        bounds.union(mesh.geometry.boundingBox);
       }
-      const size=mantle.geometry.boundingBox.getSize(new THREE.Vector3());
+      const size=bounds.getSize(new THREE.Vector3());
       const fill=Math.abs(signedVolume)/(size.x*size.y*size.z);
       assert.ok(fill>0 && fill<.10,`thin panel wall volume must stay below10% of its curved envelope: ${fill}`);
       assert.ok(directions.size>20,'the shard must retain dome curvature rather than becoming a flat card');
@@ -192,8 +263,11 @@ test('mantle fragments are thin curved closed panels that retain the real nested
       for(let i=0;i<4;i++){
         source.getMatrixAt(i*2,instance);world.multiplyMatrices(source.matrixWorld,instance);
         const expected=source.geometry.boundingBox.clone().applyMatrix4(world);
-        mantle.getMatrixAt(i,fragment);
-        const actual=mantle.geometry.boundingBox.clone().applyMatrix4(fragment);
+        const actual=new THREE.Box3();
+        for(const mesh of mantle){
+          mesh.getMatrixAt(i,fragment);
+          actual.union(mesh.geometry.boundingBox.clone().applyMatrix4(fragment));
+        }
         assert.ok(expected.min.distanceTo(actual.min)<.0001 && expected.max.distanceTo(actual.max)<.0001,
           `${p.variant} mantle shard must preserve sampled center, bank and body scale`);
       }
@@ -201,18 +275,25 @@ test('mantle fragments are thin curved closed panels that retain the real nested
   }
 });
 
-test('clear permits a new world to reuse ids; dispose releases only its owned geometry and material',()=>{
+test('clear permits a new world to reuse ids; dispose releases only its owned geometry',()=>{
   const scene=new THREE.Scene(),fx=createIronKrakenDebris(scene);
   fx.spawn(receipt(),null,null,0);
-  let geometries=0,materials=0;
+  let geometries=0,sharedDisposed=0;
   for(const mesh of fx.group.children)mesh.geometry.addEventListener('dispose',()=>geometries++);
-  fx.group.children[0].material.addEventListener('dispose',()=>materials++);
+  const shared=[resolveSharedFinish('ivory_enamel'),resolveSharedFinish('carbon_machinery'),
+    resolveSharedFinish('safety_vermilion'),resolveSharedFinish('machined_titanium')];
+  for(const material of shared)material.addEventListener('dispose',()=>sharedDisposed++);
   fx.clear();assert.equal(fx.diagnostics().active,0);
   assert.equal(fx.spawn(receipt(),null,null,0),24);
   fx.dispose();fx.dispose();
-  assert.equal(geometries,5);assert.equal(materials,1);assert.equal(scene.children.length,0);
+  assert.equal(geometries,15);assert.equal(sharedDisposed,0,
+    'retiring broken pieces never disposes the shared registered hull finishes');
+  assert.equal(scene.children.length,0);
   assert.equal(fx.spawn(receipt(99),null,null,2),0);
 });
+
+// VFX receives the owner fact first and the committed impact on the presentation lane.
+const presentsKill = entry => entry.options?.committedPresentation || entry.options?.presentation;
 
 function makeAdapter() {
   const system=Object.create(vfx),handlers=new Map(),state={simTime:2,entities:new Map(),
@@ -261,9 +342,9 @@ test('production entity:killed route admits removed victims once and clears ever
 test('a sliced kill from the previous world cannot resurrect debris after boundary cleanup',()=>{
   const {system,handlers,emit}=makeAdapter();
   const p=receipt(91),killHandlers=handlers.get('entity:killed');
-  for(const entry of killHandlers)if(!entry.options?.presentation)entry.fn(p);
+  for(const entry of killHandlers)if(!presentsKill(entry))entry.fn(p);
   emit('save:restoring',{});
-  for(const entry of killHandlers)if(entry.options?.presentation)entry.fn(p);
+  for(const entry of killHandlers)if(presentsKill(entry))entry.fn(p);
   assert.equal(system._ironKrakenDebris,undefined);
   assert.equal(system.scheduled,0);
   emit('entity:killed',p);
@@ -280,7 +361,7 @@ test('the real killed subscription captures generation before removal and never 
   Object.assign(system.state,{nextEntityId:17,freeIds:[]});
   const first=spawnStampedKraken(system.state),firstReceipt=receipt(first.id);
   const killHandlers=handlers.get('entity:killed');
-  for(const entry of killHandlers)if(!entry.options?.presentation)entry.fn(firstReceipt);
+  for(const entry of killHandlers)if(!presentsKill(entry))entry.fn(firstReceipt);
   system.state.entities.delete(first.id);system.state.freeIds.push(first.id);
   const root=new THREE.Group(),geo=new THREE.BoxGeometry(1,1,1),mat=new THREE.MeshStandardMaterial();
   const source=new THREE.InstancedMesh(geo,mat,176);root.add(source);
@@ -288,7 +369,7 @@ test('the real killed subscription captures generation before removal and never 
   root.userData.ironKrakenRig={shell:source,armor:source,joints:source,suckers:source};
   const second=spawnStampedKraken(system.state,{alive:true,mesh:root});
   assert.equal(second.id,first.id);
-  for(const entry of killHandlers)if(entry.options?.presentation)entry.fn(firstReceipt);
+  for(const entry of killHandlers)if(presentsKill(entry))entry.fn(firstReceipt);
   assert.equal(system._ironKrakenDebris.diagnostics().snapshots,0,
     'the delayed old death cannot harvest the new live occupant\'s arm transforms');
   assert.equal(system.scheduled,1);

@@ -4,7 +4,7 @@ import { ironKrakenPresentationFight } from '../data/ironKrakenPresentation.js';
 import * as THREE from 'three';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { IRON_KRAKEN_HEAVY, IRON_KRAKEN_COLOSSUS } from '../data/encounters/capital-boss/iron-kraken.js';
-import { installIllustratedSurface } from './illustratedSurface.js';
+import { createLocalFinish, releaseLocalFinish, resolveSharedFinish } from './materials/registry.js';
 import { buildIronKrakenHullGeometry, buildIronKrakenPumpGeometry, IRON_KRAKEN_MANTLE_HINGE, IRON_KRAKEN_OPTIC_RECESS, IRON_KRAKEN_OPTIC_SCALE } from './ironKrakenHullGeometry.js';
 import { buildIronKrakenArmGeometry } from './ironKrakenArmGeometry.js';
 import { sampleIronKrakenArm, ironKrakenArmRadius, ironKrakenBodyPose } from './ironKrakenMotion.js';
@@ -30,26 +30,16 @@ function shared(value, name) {
   }
   return value;
 }
-function material(name, options, physical = false) {
-  const m = physical ? new THREE.MeshPhysicalMaterial(options) : new THREE.MeshStandardMaterial(options);
-  m.userData.spacefaceFinish = 'forge-v1';
-  installIllustratedSurface(m);
-  return shared(m, name);
-}
-
 /** Shared across both variants. Fine hardware is merged into its finish, never individual nodes. */
 export function getIronKrakenVisualResources() {
   if (resources) return resources;
   const materials = {
-    shell: material('ivory_enamel', { color: 0xd6d4ca, metalness: .08, roughness: .31,
-      clearcoat: .32, clearcoatRoughness: .22 }, true),
-    dark: material('carbon_machinery', { color: 0x171b1e, metalness: .22, roughness: .40 }),
-    red: material('safety_vermilion', { color: 0xf25022, metalness: .08, roughness: .36 }),
-    metal: material('machined_titanium', { color: 0xaab2b3, metalness: .58, roughness: .28 }),
-    lens: material('coated_optical_glass', { color: 0x071015, metalness: .16, roughness: .085,
-      clearcoat: 1, clearcoatRoughness: .07 }, true),
-    window: material('inspection_glass', { color: 0x384549, metalness: .25, roughness: .17,
-      transparent: true, opacity: .34, depthWrite: false, clearcoat: .65, clearcoatRoughness: .16 }, true),
+    shell: resolveSharedFinish('ivory_enamel'),
+    dark: resolveSharedFinish('carbon_machinery'),
+    red: resolveSharedFinish('safety_vermilion'),
+    metal: resolveSharedFinish('machined_titanium'),
+    lens: resolveSharedFinish('coated_optical_glass'),
+    window: resolveSharedFinish('inspection_glass'),
   };
   const geometries = { ...buildIronKrakenHullGeometry({shared}), ...buildIronKrakenArmGeometry({shared}) };
   resources = { geometries, materials };
@@ -131,9 +121,7 @@ export function createIronKrakenVisual(entity) {
   mesh(body,g.hullMetal,m.metal,'root_actuator_clamps');
   mesh(body,g.hullRed,m.red,'warning_livery');
   // Per-body emission is not shared: one charging creature cannot blink every other one.
-  const glow=material('live_optical_response',{color:0xff6b24,emissive:0xff4b13,emissiveIntensity:.25,
-    roughness:.42,metalness:.2});
-  delete glow.userData.spacefaceSharedAsset;
+  const glow=createLocalFinish('live_optical_response');
   const eyeDark=instances(body,g.eyeDark,m.dark,2,'telescoping_optical_barrels');
   const eyeMetal=instances(body,g.eyeMetal,m.dark,2,'camera_iris_mechanisms');
   const eyeOrange=instances(body,g.eyeOrange,m.red,2,'optical_pressure_seals');
@@ -374,11 +362,12 @@ export function createIronKrakenVisual(entity) {
   root.userData.detachAuthoredMotion=()=>{
     if(disposed)return;disposed=true;attackVfx.dispose();
     for(const part of [...armMeshes,...shellMeshes,...eyeMeshes,hingePins,shellBlank])part.dispose();
+    releaseLocalFinish(glow);
     delete root.userData.updateAuthoredMotion;
   };
   // Explicit tooling teardown; live teardown uses detachAuthoredMotion then the normal disposer.
   root.userData.disposeIronKraken=()=>{
-    root.userData.detachAuthoredMotion();glow.dispose();
+    root.userData.detachAuthoredMotion();
     root.traverse(part=>{if(part.castShadow)part.castShadow=false;});root.removeFromParent();
   };
   update(entity,0,{});

@@ -5,11 +5,10 @@ import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { getIronKrakenVisualResources, getIronKrakenDistantArmResources } from './ironKrakenVisuals.js';
 import { IRON_KRAKEN_MANTLE_HINGE } from './ironKrakenHullGeometry.js';
 import { IRON_KRAKEN_ARM_MOTION, ironKrakenArmRadius, sampleIronKrakenArm } from './ironKrakenMotion.js';
-import { installIllustratedSurface } from './illustratedSurface.js';
+import { createLocalFinish, finishRecipeFor, releaseLocalFinish } from './materials/registry.js';
 
 export const IRON_KRAKEN_WRECK_LINKS = 88; // four 18-link curled arms, four four-link broken roots
 const TAU = Math.PI * 2;
-let wreckMaterials = null;
 
 export function ironKrakenWreckProfileFor(entity) {
   if (!entity || entity.type !== 'wreck') return null;
@@ -19,27 +18,37 @@ export function ironKrakenWreckProfileFor(entity) {
   return ironKrakenProfileFor(data.hulkVisual.lootTableId || data.hulkVisual.enemyTypeId);
 }
 
-function palette(live) {
-  if (wreckMaterials) return wreckMaterials;
-  wreckMaterials = {};
-  for (const [name, multiplier] of [['shell', .58], ['dark', .82], ['red', .45], ['metal', .67]]) {
-    const m = new THREE.MeshStandardMaterial({ color:live[name].color.clone().multiplyScalar(multiplier),
-      roughness:name==='metal'?.73:.88, metalness:name==='metal'?.58:.24,
-      emissive:0x000000, emissiveIntensity:0 });
-    m.name = `IronKrakenWreck_${name}`;
-    m.userData.spacefaceSharedAsset = true;
-    m.userData.spacefaceFinish = 'forge-v1';
-    installIllustratedSurface(m);
-    wreckMaterials[name] = m;
+// Damage-specific tints and roughness stay local to one wreck and release on
+// retirement. Each variant keeps its living recipe's class, clearcoat and
+// shader identity, so ivory/machinery/safety/titanium share the intact body's
+// surface descriptors and carrier programs instead of minting wreck variants.
+const WRECK_DAMAGE = Object.freeze({
+  shell: Object.freeze({ recipe: 'ivory_enamel', tint: .58, roughness: .88, metalness: .24, clearcoatRoughness: .90 }),
+  dark: Object.freeze({ recipe: 'carbon_machinery', tint: .82, roughness: .88, metalness: .24 }),
+  red: Object.freeze({ recipe: 'safety_vermilion', tint: .45, roughness: .88, metalness: .24 }),
+  metal: Object.freeze({ recipe: 'machined_titanium', tint: .67, roughness: .73, metalness: .58 }),
+});
+
+function palette() {
+  const materials = {};
+  for (const [name, damage] of Object.entries(WRECK_DAMAGE)) {
+    const recipe = finishRecipeFor(damage.recipe);
+    const overrides = {
+      color: new THREE.Color(recipe.properties.color).multiplyScalar(damage.tint),
+      roughness: damage.roughness, metalness: damage.metalness,
+      emissive: 0x000000, emissiveIntensity: 0,
+    };
+    if (damage.clearcoatRoughness != null) overrides.clearcoatRoughness = damage.clearcoatRoughness;
+    materials[name] = createLocalFinish(damage.recipe, overrides);
   }
-  return wreckMaterials;
+  return materials;
 }
 
 /** Static recognizable corpse; world position, bank and inherited tumble stay renderer-owned. */
 export function createIronKrakenWreckVisual(entity) {
   const profile = ironKrakenWreckProfileFor(entity);
   if (!profile) throw new Error('Iron Kraken wreck requires an intact hulkVisual identity');
-  const { geometries:g, materials:live } = getIronKrakenVisualResources(), m = palette(live);
+  const { geometries:g } = getIronKrakenVisualResources(), m = palette();
   // Persistent corpses share the living asset's reduced-detail arm buffers. Every structural
   // link, cup and hydraulic rod remains; subpixel stripes/fasteners need no instance allocation.
   const armGeometry = getIronKrakenDistantArmResources();
@@ -177,6 +186,7 @@ export function createIronKrakenWreckVisual(entity) {
   root.userData.detachAuthoredMotion = () => {
     if (disposed) return; disposed = true;
     for (const part of batches) part.dispose();
+    for (const material of Object.values(m)) releaseLocalFinish(material);
   };
   root.userData.disposeIronKrakenWreck = () => {
     root.userData.detachAuthoredMotion();

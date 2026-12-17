@@ -9,6 +9,7 @@ import { prepareCanopyMaterial } from '../canopyMaterialPolicy.js';
 import { shouldUseTransparentSinglePass } from '../transparentSinglePassPolicy.js';
 import {
   canonicalizeSurfaceProgramFamilyKey, hasAttestedIllustratedPlowRimHook, ILLUSTRATED_SURFACE_KEY,
+  installIllustratedSurface,
 } from '../illustratedSurface.js';
 import { FOUNDRY_BODY_LIGHT_PROGRAM, retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
@@ -16,6 +17,122 @@ import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } f
 
 const native = THREE.Material.prototype;
 const packedOrm = 'spaceface-packed-orm-single-sample-v1';
+
+// Registered procedural finish recipes. One resolver owns material-class
+// selection (Standard, Physical clearcoat, ordered glass) and installs
+// illustrated shading once, after the class and identity flags. A shared
+// recipe resolves to one immutable material per name so the Iron Kraken's
+// articulated body, torn pieces and wreck reuse the same surface descriptor;
+// local variants (a creature's own optical response, a wreck's damage tint)
+// derive from the same recipe but keep their uniforms to themselves and are
+// released explicitly on retirement.
+export const FINISH_RECIPES = Object.freeze({
+  ivory_enamel: Object.freeze({
+    physical: true,
+    properties: Object.freeze({ color: 0xd6d4ca, metalness: .08, roughness: .31,
+      clearcoat: .32, clearcoatRoughness: .22 }),
+  }),
+  carbon_machinery: Object.freeze({
+    properties: Object.freeze({ color: 0x171b1e, metalness: .22, roughness: .40 }),
+  }),
+  safety_vermilion: Object.freeze({
+    properties: Object.freeze({ color: 0xf25022, metalness: .08, roughness: .36 }),
+  }),
+  machined_titanium: Object.freeze({
+    properties: Object.freeze({ color: 0xaab2b3, metalness: .58, roughness: .28 }),
+  }),
+  coated_optical_glass: Object.freeze({
+    physical: true,
+    properties: Object.freeze({ color: 0x071015, metalness: .16, roughness: .085,
+      clearcoat: 1, clearcoatRoughness: .07 }),
+  }),
+  inspection_glass: Object.freeze({
+    physical: true, orderedGlass: true,
+    properties: Object.freeze({ color: 0x384549, metalness: .25, roughness: .17,
+      transparent: true, opacity: .34, depthWrite: false, clearcoat: .65, clearcoatRoughness: .16 }),
+  }),
+  live_optical_response: Object.freeze({
+    localOnly: true,
+    properties: Object.freeze({ color: 0xff6b24, emissive: 0xff4b13, emissiveIntensity: .25,
+      roughness: .42, metalness: .2 }),
+  }),
+});
+
+const sharedFinishMaterials = new Map();
+const releasedFinishMaterials = new WeakSet();
+
+function buildFinishMaterial(name, recipe, overrides, sharedAsset) {
+  // Three copies color values into the material's own uniforms.
+  const properties = { ...recipe.properties, ...overrides };
+  const material = recipe.physical
+    ? new THREE.MeshPhysicalMaterial(properties)
+    : new THREE.MeshStandardMaterial(properties);
+  material.name = `IronKraken_${name}`;
+  material.userData = {
+    ...(material.userData || {}),
+    spacefaceFinish: 'forge-v1',
+    spacefaceFinishName: name,
+  };
+  if (sharedAsset) material.userData.spacefaceSharedAsset = true;
+  if (recipe.orderedGlass) {
+    // Ordered glass stays a distinct direct draw; the shared canopy policy is
+    // idempotent and leaves non-transmissive inspection glass as authored.
+    prepareCanopyMaterial(material);
+  } else {
+    // Illustrated shading installs once, after the class and flags are final.
+    installIllustratedSurface(material);
+  }
+  if (!sharedAsset) {
+    // Local variants release exactly once, whether the owner's teardown calls
+    // releaseLocalFinish or the generic detached-object disposer walks them.
+    const dispose = material.dispose.bind(material);
+    material.dispose = () => {
+      if (releasedFinishMaterials.has(material)) return;
+      releasedFinishMaterials.add(material);
+      dispose();
+    };
+  }
+  return material;
+}
+
+/** The frozen registered recipe for a finish name, or null. */
+export function finishRecipeFor(name) {
+  return Object.hasOwn(FINISH_RECIPES, name) ? FINISH_RECIPES[name] : null;
+}
+
+/**
+ * Resolve a shared registered finish. One immutable material per recipe is
+ * owned by this registry (spacefaceSharedAsset), so live hull, debris and
+ * wreck draw the same descriptor and program without minting variants.
+ */
+export function resolveSharedFinish(name) {
+  const recipe = finishRecipeFor(name);
+  if (!recipe || recipe.localOnly) return null;
+  let material = sharedFinishMaterials.get(name);
+  if (!material) {
+    material = buildFinishMaterial(name, recipe, null, true);
+    sharedFinishMaterials.set(name, material);
+  }
+  return material;
+}
+
+/**
+ * Create a local finish from the same registered recipe. Uniform overrides
+ * (damage tint, a creature's own light response) stay on this private
+ * material; the owner releases it through releaseLocalFinish on retirement.
+ */
+export function createLocalFinish(name, overrides = null) {
+  const recipe = finishRecipeFor(name);
+  if (!recipe) return null;
+  return buildFinishMaterial(name, recipe, overrides, false);
+}
+
+/** Release a local finish once. Shared registry finishes are never released here. */
+export function releaseLocalFinish(material) {
+  if (!material || material.userData?.spacefaceSharedAsset || releasedFinishMaterials.has(material)) return false;
+  material.dispose();
+  return releasedFinishMaterials.has(material);
+}
 
 // Every texture slot whose sampling state can change the picture. A direct
 // (transparent/glass) material carries these on the material itself, so its

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ironKrakenProfileFor } from '../data/ironKraken.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { resolveSharedFinish } from './materials/registry.js';
 
 export const IRON_KRAKEN_DEBRIS_CAPACITY = 96;
 export const IRON_KRAKEN_DEBRIS_PER_DEATH = 24;
@@ -9,6 +10,13 @@ const HISTORY_CAPACITY = 512;
 const TAU = Math.PI * 2;
 const NON_DEATH_REASONS = new Set(['save_restore', 'reset', 'game_reset', 'new_game', 'sector_exit', 'sector_unload', 'unload', 'despawn']);
 const FAMILY_NAMES = ['armor', 'joint', 'sucker', 'reactor', 'mantle'];
+const FAMILY_FINISHES = Object.freeze({
+  ivory: 'ivory_enamel',
+  dark: 'carbon_machinery',
+  red: 'safety_vermilion',
+  metal: 'machined_titanium',
+});
+const FINISH_ORDER = Object.freeze(['ivory', 'dark', 'red', 'metal']);
 const EMPTY_OPTIONS = Object.freeze({});
 
 /** The kill's lootTableId survives the entity's removal and the sliced presentation drain. */
@@ -34,49 +42,54 @@ function noise(seed, index) {
 
 // These small, opaque constructions exist only in the death presenter. No internal rig, lights,
 // gameplay bodies, textures, or hidden per-creature meshes are carried by the living Kraken.
+// Every part is binned into one of the four registered hull finishes, so torn pieces draw the
+// same shared surface descriptors as the living body with no late material variant.
 function buildGeometry(family) {
-  const positions = [], normals = [], colors = [];
-  const color = new THREE.Color();
-  const add = (geometry, tint, x = 0, y = 0, z = 0, rotationX = 0) => {
+  const buckets = new Map();
+  const bucketFor = finish => {
+    let bucket = buckets.get(finish);
+    if (!bucket) { bucket = { positions: [], normals: [] }; buckets.set(finish, bucket); }
+    return bucket;
+  };
+  const add = (geometry, finish, x = 0, y = 0, z = 0, rotationX = 0) => {
     geometry.rotateX(rotationX); geometry.translate(x, y, z);
     const flat = geometry.index ? geometry.toNonIndexed() : geometry;
-    color.setHex(tint);
+    const target = bucketFor(finish);
     const p = flat.getAttribute('position'), n = flat.getAttribute('normal');
     for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i));
-      normals.push(n.getX(i), n.getY(i), n.getZ(i));
-      colors.push(color.r, color.g, color.b);
+      target.positions.push(p.getX(i), p.getY(i), p.getZ(i));
+      target.normals.push(n.getX(i), n.getY(i), n.getZ(i));
     }
     if (flat !== geometry) flat.dispose();
     geometry.dispose();
   };
-  const cylinder = (top, bottom, height, tint, y = 0) => add(new THREE.CylinderGeometry(top, bottom, height, 10), tint, 0, y);
+  const cylinder = (top, bottom, height, finish, y = 0) => add(new THREE.CylinderGeometry(top, bottom, height, 10), finish, 0, y);
   if (family === 0) {
     // An open armored sleeve with beveled lips and its own dark lining, not a white cube.
     const profile = [[.75,-.6],[.9,-.51],[1,.36],[.91,.6],[.74,.6],[.81,.34],[.7,-.45],[.62,-.6],[.75,-.6]];
-    add(new THREE.LatheGeometry(profile.map(([x,y]) => new THREE.Vector2(x,y)), 10), 0xdedbd1);
-    add(new THREE.TorusGeometry(.89,.045,4,10), 0x272a2e,0,-.5,0,Math.PI/2);
-    add(new THREE.BoxGeometry(.2,.37,.055), 0xcc452d,0,.14,.95);
+    add(new THREE.LatheGeometry(profile.map(([x,y]) => new THREE.Vector2(x,y)), 10), 'ivory');
+    add(new THREE.TorusGeometry(.89,.045,4,10), 'dark',0,-.5,0,Math.PI/2);
+    add(new THREE.BoxGeometry(.2,.37,.055), 'red',0,.14,.95);
   } else if (family === 1) {
-    cylinder(.62,.62,1.05,0x262b30);
-    cylinder(.83,.83,.17,0x62696a,-.42);
-    cylinder(.83,.83,.17,0x62696a,.42);
-    add(new THREE.BoxGeometry(.42,.3,1.65),0x30353a);
+    cylinder(.62,.62,1.05,'dark');
+    cylinder(.83,.83,.17,'metal',-.42);
+    cylinder(.83,.83,.17,'metal',.42);
+    add(new THREE.BoxGeometry(.42,.3,1.65),'dark',0,0,0);
   } else if (family === 2) {
-    cylinder(.74,.6,.27,0x20252a);
-    add(new THREE.TorusGeometry(.71,.12,5,12),0xb63b29,0,.18,0,Math.PI/2);
-    cylinder(.24,.27,.12,0x454d50,.17);
+    cylinder(.74,.6,.27,'dark');
+    add(new THREE.TorusGeometry(.71,.12,5,12),'red',0,.18,0,Math.PI/2);
+    cylinder(.24,.27,.12,'metal',.17);
   } else if (family === 3) {
     // Death-only pump section: ribbed core, red seals and two offset silver pistons.
-    cylinder(.45,.52,1.35,0x252b30);
-    for (let i=0;i<4;i++) cylinder(.64,.64,.09,0x596266,-.5+i*.33);
-    cylinder(.57,.57,.12,0xbb422d,-.64);
-    cylinder(.52,.52,.12,0xbb422d,.64);
-    add(new THREE.CylinderGeometry(.12,.12,1.05,6),0x9b9e99,.72,0,.2);
-    add(new THREE.CylinderGeometry(.12,.12,.76,6),0x9b9e99,-.63,-.15,-.1);
+    cylinder(.45,.52,1.35,'dark');
+    for (let i=0;i<4;i++) cylinder(.64,.64,.09,'metal',-.5+i*.33);
+    cylinder(.57,.57,.12,'red',-.64);
+    cylinder(.52,.52,.12,'red',.64);
+    add(new THREE.CylinderGeometry(.12,.12,1.05,6),'metal',.72,0,.2);
+    add(new THREE.CylinderGeometry(.12,.12,.76,6),'metal',-.63,-.15,-.1);
   } else {
     // A narrow section of pressure dome, not an enlarged arm sleeve. Outer enamel, dark inner
-    // skin and closed thin edges share one geometry; no full creature or interior is built here.
+    // skin and closed thin edges share one cut assembly; no full creature or interior is built here.
     const profile = [[.94,-.62],[.92,-.39],[.83,-.12],[.65,.14],[.43,.36],[.20,.53],[.06,.60]];
     const steps = 6, last = profile.length-1, thickness = .035;
     const outer = [], inner = [], edges = [], inspection = [], warning = [];
@@ -85,10 +98,10 @@ function buildGeometry(family) {
       return [(radius-inset)*Math.cos(angle),y,(radius-inset)*Math.sin(angle)];
     };
     const quad = (list,a,b,c,d) => list.push(...a,...b,...c,...a,...c,...d);
-    const surface = (positions,tint) => {
+    const surface = (positions,finish) => {
       const shape = new THREE.BufferGeometry();
       shape.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-      shape.computeVertexNormals(); add(shape,tint);
+      shape.computeVertexNormals(); add(shape,finish);
     };
     for (let row=0;row<last;row++) for (let column=0;column<steps;column++) {
       quad(outer,point(row,column),point(row+1,column),point(row+1,column+1),point(row,column+1));
@@ -106,18 +119,30 @@ function buildGeometry(family) {
         point(row+1,3.3,-.003),point(row,3.3,-.003));
     }
     quad(warning,point(1,1.4,-.004),point(2,1.4,-.004),point(2,2.2,-.004),point(1,2.2,-.004));
-    surface(outer,0xdedbd1); surface(inner,0x272a2e); surface(edges,0x62696a);
-    surface(inspection,0x272a2e); surface(warning,0xcc452d);
+    surface(outer,'ivory'); surface(inner,'dark'); surface(edges,'metal');
+    surface(inspection,'dark'); surface(warning,'red');
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  const parts = [];
+  for (const finish of FINISH_ORDER) {
+    const bucket = buckets.get(finish);
+    if (!bucket?.positions.length) continue;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(bucket.positions,3));
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(bucket.normals,3));
+    parts.push({ finish, geometry });
+  }
   // snapshot() places its origin at the live petal's bounding-box center. Keep the shard's
   // matching local center at zero so the sampled world pose is preserved without an offset.
-  if (family===4) geometry.center();
-  geometry.computeBoundingBox(); geometry.computeBoundingSphere();
-  return geometry;
+  if (family === 4) {
+    const bounds = new THREE.Box3();
+    for (const { geometry } of parts) { geometry.computeBoundingBox(); bounds.union(geometry.boundingBox); }
+    const center = bounds.getCenter(new THREE.Vector3());
+    for (const { geometry } of parts) geometry.translate(-center.x, -center.y, -center.z);
+  }
+  for (const { geometry } of parts) {
+    geometry.computeBoundingBox(); geometry.computeBoundingSphere();
+  }
+  return parts;
 }
 
 /**
@@ -137,8 +162,8 @@ export function createIronKrakenDebris(scene) {
     active:false, family:0, born:0, motionAt:0, life:0, x:0,y:0,z:0,vx:0,vy:0,vz:0,
     qx:0,qy:0,qz:0,qw:1,sx:1,sy:1,sz:1,ax:0,ay:1,az:0,spin:0,
   }));
-  const meshes = [], geometries = [], dimensions = [];
-  let material = null, cursor = 0, active = 0, clock = null, disposed = false;
+  const meshes = [], geometries = [], dimensions = [], familyMeshes = [];
+  let initialized = false, cursor = 0, active = 0, clock = null, disposed = false;
   let dirty = false, reducedMotion = false, reducedFlash = false;
   let deaths = 0, duplicateDeaths = 0, evicted = 0, snapshots = 0;
   const seen = new Set(), seenIds = new Map(), history = new Array(HISTORY_CAPACITY);
@@ -150,19 +175,31 @@ export function createIronKrakenDebris(scene) {
   const sourceCenter = new THREE.Vector3();
 
   function ensureMeshes() {
-    if (material) return;
-    material = new THREE.MeshStandardMaterial({ vertexColors:true, color:0xffffff,
-      metalness:.36,roughness:.72,emissive:0x000000,emissiveIntensity:0 });
+    if (initialized) return;
+    initialized = true;
+    const finishes = {
+      ivory: resolveSharedFinish(FAMILY_FINISHES.ivory),
+      dark: resolveSharedFinish(FAMILY_FINISHES.dark),
+      red: resolveSharedFinish(FAMILY_FINISHES.red),
+      metal: resolveSharedFinish(FAMILY_FINISHES.metal),
+    };
     for (let i=0;i<FAMILY_NAMES.length;i++) {
-      const geometry = buildGeometry(i);
-      geometries.push(geometry);
-      dimensions.push(geometry.boundingBox.getSize(new THREE.Vector3()));
-      const mesh = new THREE.InstancedMesh(geometry,material,IRON_KRAKEN_DEBRIS_CAPACITY);
-      mesh.name = `sf-iron-kraken-debris-${FAMILY_NAMES[i]}`;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
-      mesh.castShadow = false; mesh.receiveShadow = false;
-      group.add(mesh); meshes.push(mesh);
+      const bounds = new THREE.Box3(), family = [];
+      for (const { finish, geometry } of buildGeometry(i)) {
+        geometries.push(geometry);
+        bounds.union(geometry.boundingBox);
+        const mesh = new THREE.InstancedMesh(geometry,finishes[finish],IRON_KRAKEN_DEBRIS_CAPACITY);
+        mesh.name = `sf-iron-kraken-debris-${FAMILY_NAMES[i]}_${finish}`;
+        mesh.userData.debrisFamily = i; mesh.userData.debrisFinish = FAMILY_FINISHES[finish];
+        // All surfaces of a fragment move as one. Publish and upload its pose once.
+        if (family.length) mesh.instanceMatrix = family[0].instanceMatrix;
+        else mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.count = 0; mesh.visible = false; mesh.frustumCulled = false;
+        mesh.castShadow = false; mesh.receiveShadow = false;
+        group.add(mesh); meshes.push(mesh); family.push(mesh);
+      }
+      familyMeshes.push(family);
+      dimensions.push(bounds.getSize(new THREE.Vector3()));
     }
   }
 
@@ -193,11 +230,15 @@ export function createIronKrakenDebris(scene) {
       const retirement=Math.min(1,Math.max(0,(s.life-age)/.7));
       scale.set(s.sx*retirement,s.sy*retirement,s.sz*retirement);
       matrix.compose(position,quaternion,scale);
-      const mesh=meshes[s.family];
-      mesh.setMatrixAt(mesh.count++,matrix);
+      const carrier = familyMeshes[s.family][0];
+      carrier.setMatrixAt(carrier.count++, matrix);
     }
-    for (let i=0;i<meshes.length;i++) {
-      const mesh=meshes[i]; mesh.visible=mesh.count>0;
+    for (const family of familyMeshes) {
+      const mesh = family[0];
+      for (const surface of family) {
+        surface.count = mesh.count;
+        surface.visible = mesh.count > 0;
+      }
       if (mesh.count>0) {
         mesh.instanceMatrix.clearUpdateRanges();
         mesh.instanceMatrix.addUpdateRange(0,mesh.count*16);
@@ -332,14 +373,14 @@ export function createIronKrakenDebris(scene) {
     clear(); disposed=true; group.removeFromParent();
     for (let i=0;i<meshes.length;i++) meshes[i].dispose();
     for (let i=0;i<geometries.length;i++) geometries[i].dispose();
-    material?.dispose(); group.clear();
+    group.clear();
   }
 
   function diagnostics() {
     return {schema:'spaceface.iron-kraken-debris.v1',active,capacity:IRON_KRAKEN_DEBRIS_CAPACITY,
       perDeath:IRON_KRAKEN_DEBRIS_PER_DEATH,maxLife:IRON_KRAKEN_DEBRIS_MAX_LIFE,
       deaths,duplicateDeaths,evicted,snapshots,historySize:seen.size,historyCapacity:HISTORY_CAPACITY,
-      drawCalls:meshes.reduce((n,m)=>n+(m.visible?1:0),0),initialized:!!material,
+      drawCalls:meshes.reduce((n,m)=>n+(m.visible?1:0),0),initialized,
       reducedMotion,reducedFlash,disposed,clock};
   }
   return {group,spawn,update,reproject,clear,dispose,diagnostics};

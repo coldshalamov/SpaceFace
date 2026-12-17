@@ -4,7 +4,12 @@ import * as THREE from 'three';
 import { IRON_KRAKEN_PROFILES } from '../src/data/ironKraken.js';
 import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
 import { createCapitalBossFight, stepCapitalBossFight } from '../src/combat/capitalBossScore.js';
-import { createIronKrakenVisual, ironKrakenAnimationPose } from '../src/render/ironKrakenVisuals.js';
+import { createIronKrakenVisual, ironKrakenAnimationPose, getIronKrakenVisualResources } from '../src/render/ironKrakenVisuals.js';
+import { createIronKrakenDebris } from '../src/render/ironKrakenDebris.js';
+import { createIronKrakenWreckVisual } from '../src/render/ironKrakenWreckVisuals.js';
+import { disposeDetachedObject } from '../src/render/partsLibrary.js';
+import { installIllustratedSurface, ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
+import { canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
 import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
 
 let serial = 0;
@@ -286,4 +291,140 @@ test('hydraulic bridges remain attached to both adjacent sleeve ends across bent
       if(rig.capSpindle.visible)assert.ok(Math.abs(rig.capSpindle.position.y+rig.capSpindle.scale.y*.5-rig.crown.position.y)<1e-8);
     }
   } finally {root.userData.disposeIronKraken();}
+});
+
+test('wreck carrier programs are already prepared by the living registered finishes', async () => {
+  const { crowdProgramLayouts } = await import('../src/render/instanceLayer/bodyArchetypes.js');
+  const run = runFor('colossus');
+  const live = createIronKrakenVisual(run.entity);
+  const wreck = createIronKrakenWreckVisual({ id: 902, type: 'wreck', data: { hulkVisual: { lootTableId: run.p.enemyId } } });
+  const warmLive = crowdProgramLayouts([live]), warmWreck = crowdProgramLayouts([wreck]);
+  try {
+    const program = draw => `${draw.material.customProgramCacheKey()}|${draw.isBatchedMesh ? 'batch' : 'instance'}`;
+    const livePrograms = new Set(warmLive.draws.map(program));
+    assert.ok(livePrograms.size > 0, 'the living rig prepares the structural carrier programs');
+    for (const draw of warmWreck.draws) {
+      assert.ok(livePrograms.has(program(draw)), 'the wreck reuses a prepared living carrier program');
+    }
+  } finally {
+    warmLive.dispose(); warmWreck.dispose();
+    live.userData.disposeIronKraken(); wreck.userData.disposeIronKrakenWreck();
+  }
+});
+
+test('registered finishes survive handoff from the live hull to torn pieces and wreck', () => {
+  const run = reach(runFor('heavy'), 'siphon_jet', 'active', 0.4);
+  const scene = new THREE.Scene(), root = createIronKrakenVisual(run.entity);
+  scene.add(root);
+  const other = createIronKrakenVisual(runFor('heavy').entity);
+  const resources = getIronKrakenVisualResources(), rig = root.userData.ironKrakenRig;
+  const glow = rig.eyeMeshes[5].material, otherGlow = other.userData.ironKrakenRig.eyeMeshes[5].material;
+  const finishMaterials = [resources.materials.shell, resources.materials.dark, resources.materials.red,
+    resources.materials.metal, resources.materials.lens, resources.materials.window];
+  let spawned = null, wreck = null;
+  try {
+    assert.ok(finishMaterials.every(material => material.userData.spacefaceSharedAsset));
+    assert.equal(other.userData.ironKrakenRig.eyeMeshes[0].material, resources.materials.dark,
+      'separate creatures share the registered finish materials');
+    assert.ok(resources.materials.shell.isMeshPhysicalMaterial && resources.materials.shell.clearcoat > 0,
+      'ivory clearcoat stays a distinct physical finish');
+    assert.equal(resources.materials.dark.isMeshStandardMaterial, true);
+    assert.equal(resources.materials.shell.userData.spacefaceFinishName, 'ivory_enamel');
+    assert.equal(resources.materials.dark.userData.spacefaceFinishName, 'carbon_machinery');
+    assert.equal(resources.materials.red.userData.spacefaceFinishName, 'safety_vermilion');
+    assert.equal(resources.materials.metal.userData.spacefaceFinishName, 'machined_titanium');
+    const window = resources.materials.window;
+    assert.equal(window.isMeshPhysicalMaterial, true);
+    assert.equal(window.transparent, true);
+    assert.equal(window.depthWrite, false);
+    assert.equal(window.opacity, .34);
+    for (const material of [resources.materials.shell, resources.materials.dark, resources.materials.red,
+      resources.materials.metal, resources.materials.lens]) {
+      assert.equal(material.userData.spacefaceIllustratedSurface, ILLUSTRATED_SURFACE_KEY);
+      const hook = material.onBeforeCompile, key = material.customProgramCacheKey;
+      assert.equal(installIllustratedSurface(material), true);
+      assert.equal(material.onBeforeCompile, hook, 'illustrated shading stays installed once');
+      assert.equal(material.customProgramCacheKey, key);
+    }
+    assert.equal(window.userData.spacefaceIllustratedSurface, undefined,
+      'ordered inspection glass keeps its direct surface');
+    assert.notEqual(glow, otherGlow);
+    assert.equal(glow.userData.spacefaceSharedAsset, undefined);
+    assert.equal(glow.userData.spacefaceFinishName, 'live_optical_response');
+    assert.equal(canonicalProgramSpecimenSignature(glow, {}), canonicalProgramSpecimenSignature(otherGlow, {}),
+      'each creature keeps its own lens response on the same program');
+    const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+    run.state.render = { camera, renderer: { domElement: { clientHeight: 800 } } };
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
+    camera.position.set(0, 0, 3000); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+    update(root, run);
+    assert.equal(rig.detailLevel, 'distant');
+    const distantGeometry = rig.armor.geometry;
+    assert.equal(rig.armor.material, resources.materials.shell);
+    camera.position.set(0, 0, 120); camera.updateMatrixWorld(true);
+    update(root, run);
+    assert.equal(rig.detailLevel, 'close');
+    assert.notEqual(rig.armor.geometry, distantGeometry);
+    assert.equal(rig.armor.material, resources.materials.shell,
+      'detail switches swap geometry only, never the registered finish');
+    spawned = createIronKrakenDebris(scene);
+    assert.equal(spawned.group.children.length, 0);
+    assert.equal(spawned.spawn({ id: run.entity.id, type: 'ship', lootTableId: 'enemy_iron_kraken',
+      pos: { x: 0, z: 0 } }, run.entity, root, 0), 24);
+    const tornMaterials = new Set();
+    for (const mesh of spawned.group.children) {
+      assert.ok(finishMaterials.includes(mesh.material), 'a torn piece draws a registered living finish');
+      tornMaterials.add(mesh.material);
+    }
+    assert.ok(tornMaterials.has(resources.materials.shell) && tornMaterials.has(resources.materials.dark)
+      && tornMaterials.has(resources.materials.red) && tornMaterials.has(resources.materials.metal));
+    const mantle = spawned.group.children.filter(mesh => mesh.userData.debrisFamily === 4);
+    const underside = mantle.find(mesh => mesh.userData.debrisFinish === 'carbon_machinery');
+    const detached = mantle.find(mesh => mesh.userData.debrisFinish === 'ivory_enamel');
+    assert.equal(underside.material, resources.materials.dark);
+    assert.equal(detached.material, resources.materials.shell);
+    assert.notEqual(underside.material, detached.material,
+      'the exposed underside and the detached enamel face remain distinct finishes');
+    assert.equal(rig.armor.material, detached.material,
+      'a moving armored part keeps its finish before and after breakup');
+    wreck = createIronKrakenWreckVisual({ id: 902, type: 'wreck', data: { hulkVisual: { lootTableId: 'enemy_iron_kraken' } } });
+    const wreckMaterials = new Set();
+    wreck.traverse(node => { if (node.material) wreckMaterials.add(node.material); });
+    assert.equal(wreckMaterials.size, 4);
+    for (const material of wreckMaterials) {
+      assert.equal(material.userData.spacefaceSharedAsset, undefined);
+      const live = finishMaterials.find(item => item.userData.spacefaceFinishName === material.userData.spacefaceFinishName);
+      assert.ok(live);
+      assert.equal(canonicalProgramSpecimenSignature(material, {}), canonicalProgramSpecimenSignature(live, {}),
+        'wreck damage keeps the living finish program');
+    }
+    let sharedDisposed = 0, glowDisposed = 0, otherGlowDisposed = 0, wreckDisposed = 0;
+    for (const material of finishMaterials) material.addEventListener('dispose', () => sharedDisposed++);
+    glow.addEventListener('dispose', () => glowDisposed++);
+    otherGlow.addEventListener('dispose', () => otherGlowDisposed++);
+    for (const material of wreckMaterials) material.addEventListener('dispose', () => wreckDisposed++);
+    disposeDetachedObject(root);
+    assert.equal(sharedDisposed, 0, 'registered finishes survive the original hull\'s retirement');
+    assert.equal(glowDisposed, 1, 'the retired creature releases its own live optical response once');
+    assert.equal(otherGlowDisposed, 0, 'a sibling creature\'s lens response stays valid and independent');
+    assert.equal(window.transparent, true);
+    assert.equal(window.opacity, .34);
+    assert.equal(window.depthWrite, false);
+    assert.equal(other.userData.ironKrakenRig.eyeMeshes[5].material, otherGlow);
+    spawned.update(0.8);
+    assert.equal(spawned.diagnostics().drawCalls, 15);
+    assert.equal(spawned.diagnostics().active, 24);
+    for (const mesh of spawned.group.children) assert.ok(mesh.instanceMatrix.array.every(Number.isFinite));
+    disposeDetachedObject(other);
+    assert.equal(otherGlowDisposed, 1);
+    assert.equal(sharedDisposed, 0);
+    wreck.userData.disposeIronKrakenWreck();
+    assert.equal(wreckDisposed, 4, 'the wreck releases its local damage palette on retirement');
+    assert.equal(sharedDisposed, 0);
+  } finally {
+    spawned?.dispose();
+    wreck?.userData.disposeIronKrakenWreck();
+    root.userData.disposeIronKraken?.();
+    other.userData.disposeIronKraken?.();
+  }
 });

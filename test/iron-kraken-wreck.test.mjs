@@ -15,6 +15,8 @@ import { createIronKrakenVisual, getIronKrakenVisualResources,
 import { IRON_KRAKEN_ARM_MOTION, ironKrakenArmRadius, sampleIronKrakenArm } from '../src/render/ironKrakenMotion.js';
 import { createIronKrakenWreckVisual, ironKrakenWreckProfileFor,
   IRON_KRAKEN_WRECK_LINKS } from '../src/render/ironKrakenWreckVisuals.js';
+import { createSurfaceResolver } from '../src/render/materials/registry.js';
+import { canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
 
 const SECTOR = 'sector_helios_prime';
 function deathWreck(variant='heavy') {
@@ -162,31 +164,66 @@ test('a restored hulk retains its static broken pose despite a newly allocated e
     assert.deepEqual(instanceSnapshot(a),before,'ordinary wreck movement cannot restart a live arm animation');
     const live=getIronKrakenVisualResources();
     const liveColors=Object.fromEntries(Object.entries(live.materials).map(([key,m])=>[key,m.color.getHex()]));
+    const liveByRecipe=new Map(Object.values(live.materials).map(material=>[material.userData.spacefaceFinishName,material]));
+    const liveMaterials=new Set(Object.values(live.materials)),local=new Set();
     a.traverse(node=>{if(node.material){
-      assert.ok(node.material.userData.spacefaceSharedAsset);
-      assert.ok(!Object.values(live.materials).includes(node.material),'deadening never mutates a living unit\'s palette');
+      assert.equal(node.material.userData.spacefaceSharedAsset,undefined,'damage changes live on this wreck alone');
+      assert.ok(!liveMaterials.has(node.material),'deadening never mutates a living unit\'s palette');
+      const recipe=liveByRecipe.get(node.material.userData.spacefaceFinishName);
+      assert.ok(recipe,`wreck material names a registered finish: ${node.material.userData.spacefaceFinishName}`);
+      assert.equal(canonicalProgramSpecimenSignature(node.material,{}),canonicalProgramSpecimenSignature(recipe,{}),
+        'wreck variant keeps its living finish program');
+      local.add(node.material);
     }});
+    assert.equal(local.size,4,'one local variant per structural finish');
+    const geometry=new THREE.BoxGeometry();
+    for(const material of local){
+      const recipe=liveByRecipe.get(material.userData.spacefaceFinishName);
+      if(recipe.isMeshPhysicalMaterial){
+        assert.equal(material.isMeshPhysicalMaterial,true,'the clearcoat finish stays a distinct physical descriptor');
+        continue;
+      }
+      const wreckSurface=createSurfaceResolver()(material,geometry);
+      const liveSurface=createSurfaceResolver()(recipe,geometry);
+      assert.ok(wreckSurface&&liveSurface);
+      assert.equal(wreckSurface.key,liveSurface.key,'the shared surface descriptor matches the living finish');
+    }
+    geometry.dispose();
     assert.deepEqual(Object.fromEntries(Object.entries(live.materials).map(([key,m])=>[key,m.color.getHex()])),liveColors);
   } finally { a.userData.disposeIronKrakenWreck();b.userData.disposeIronKrakenWreck(); }
 });
 
-test('the colossus wreck preserves scale and shared shapes; teardown frees only instance storage',()=>{
+test('the colossus wreck preserves scale and shared shapes; teardown frees only its own storage',()=>{
   const a=createIronKrakenWreckVisual(deathWreck()),b=createIronKrakenWreckVisual(deathWreck('colossus'));
-  let sharedDisposed=0,instanceDisposed=0,instanceCount=0;
-  const resources=new Set(),listeners=[];
+  let sharedDisposed=0,instanceDisposed=0,instanceCount=0,localDisposed=0,localCount=0;
+  const sharedResources=new Set(),aLocal=new Set(),bLocal=new Set(),listeners=[];
+  const live=getIronKrakenVisualResources();
+  for(const material of Object.values(live.materials))sharedResources.add(material);
   a.traverse(node=>{
-    if(node.geometry)resources.add(node.geometry);
-    if(node.material)resources.add(node.material);
+    if(node.geometry)sharedResources.add(node.geometry);
+    if(node.material)aLocal.add(node.material);
     if(node.isInstancedMesh){instanceCount++;node.addEventListener('dispose',()=>instanceDisposed++);}
   });
-  for(const resource of resources){const listener=()=>sharedDisposed++;resource.addEventListener('dispose',listener);listeners.push([resource,listener]);}
+  b.traverse(node=>{
+    if(node.geometry)assert.ok(sharedResources.has(node.geometry));
+    if(node.material)assert.ok(!aLocal.has(node.material),'each wreck keeps its damage palette local');
+  });
+  b.traverse(node=>{if(node.material)bLocal.add(node.material);});
+  for(const resource of sharedResources){const listener=()=>sharedDisposed++;resource.addEventListener('dispose',listener);listeners.push([resource,listener]);}
+  for(const material of aLocal){localCount++;material.addEventListener('dispose',()=>localDisposed++);}
   try {
     const boxA=new THREE.Box3().setFromObject(a).getSize(new THREE.Vector3());
     const boxB=new THREE.Box3().setFromObject(b).getSize(new THREE.Vector3());
     for(const axis of ['x','y','z'])assert.ok(Math.abs(boxB[axis]/boxA[axis]-1.85)<1e-6);
-    b.traverse(node=>{if(node.geometry)assert.ok(resources.has(node.geometry));if(node.material)assert.ok(resources.has(node.material));});
+    const aByRecipe=new Map([...aLocal].map(material=>[material.userData.spacefaceFinishName,material]));
+    for(const material of bLocal){
+      assert.equal(canonicalProgramSpecimenSignature(material,{}),
+        canonicalProgramSpecimenSignature(aByRecipe.get(material.userData.spacefaceFinishName),{}));
+    }
     disposeDetachedObject(a);disposeDetachedObject(a);
-    assert.equal(sharedDisposed,0);assert.equal(instanceDisposed,instanceCount);
+    assert.equal(sharedDisposed,0,'shared hull shapes and living finishes survive wreck teardown');
+    assert.equal(instanceDisposed,instanceCount);
+    assert.equal(localDisposed,localCount,'each wreck releases its own damage palette once');
     let steppedInstances=0;
     b.traverse(node=>{if(node.isInstancedMesh)node.addEventListener('dispose',()=>steppedInstances++);});
     for(const _ of disposeDetachedObjectSteps(b)) { /* canonical paced teardown */ }
