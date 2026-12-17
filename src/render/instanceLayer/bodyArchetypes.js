@@ -9,9 +9,8 @@ import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow } from './instanceAppearance.js';
+import { bindSurfaceRow, surfacePhase } from './instanceAppearance.js';
 import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
-import { instanceLampPhase } from '../lampBus.js';
 import {
   composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES, releaseChipGhostSpares, syncChipGhostSpares,
 } from '../creditChipBatch.js';
@@ -118,7 +117,17 @@ export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new 
           const row = { actor, leaf };
           classify(row);
           const surface = fittingSurface(row, resolveSurface);
-          if (surface) mint(surface, row.geometry, packages);
+          if (surface?.direct) {
+            // Glass keeps its sorted direct draw. Package warmup compiles the
+            // prepared glass copy so its program identity is the live one.
+            if (packages) {
+              const key = 'direct:' + surface.program;
+              if (!seen.has(key)) {
+                seen.add(key);
+                draws.push(new THREE.Mesh(row.geometry, surface.material.source));
+              }
+            }
+          } else if (surface) mint(surface, row.geometry, packages);
         }
         const children = leaf.children;
         for (let i = (children?.length || 0) - 1; i >= 0; --i) stack.push(children[i]);
@@ -198,6 +207,7 @@ function classify(row) {
   row.after = leaf.onAfterRender;
   row.pulse = null;
   row.source = null;
+  row.direct = false;
   if (actor.root.userData.previewMaterialsPrepared || !leaf.isMesh || !geometry?.isBufferGeometry || !material
       || leaf.isInstancedMesh || leaf.isBatchedMesh
       || leaf.isSkinnedMesh || leaf.morphTargetInfluences || leaf.customDepthMaterial || leaf.customDistanceMaterial
@@ -209,7 +219,11 @@ function classify(row) {
   const grouped = Array.isArray(material);
   const direct = grouped ? material[actor.hardware ? 2 : 1] : material;
   if (!direct || direct.isShaderMaterial || direct.isRawShaderMaterial) return 'unique';
-  if (direct.transparent || direct.transmission > 0) return 'glass';
+  if (direct.transparent || direct.transmission > 0) {
+    row.source = direct;
+    row.direct = true;
+    return 'glass';
+  }
   if (actor.hardware) {
     if (leaf.parent !== actor.root || leaf.children.length || data.spacefaceTags?.damageRole
         || !direct.userData?.spacefaceSharedMaterialRole
@@ -343,7 +357,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   let frame = 0;
 
   function resolve(row, fitting = null, demand = null) {
-    if (!row.source) return;
+    if (!row.source || row.direct) return;
     const { leaf, source, geometry, material, actor, cast, receive, order, pulse } = row;
     const grouped = Array.isArray(material);
     const finish = grouped ? material.map(m => (m.pickupPulseSource || m).id).join(',') : source.id;
@@ -372,10 +386,9 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     row.range = range;
     if (fitting) {
       row.surface = true;
-      const layout = source.userData.spacefaceHullLayout;
-      // Lamp phase and deck layout belong to disjoint material families.
-      row.phase = instanceLampPhase(source) ?? layout?.strength ?? 0;
-      row.accent = layout ? new THREE.Color(layout.accent || '#ffffff') : null;
+      row.phase = surfacePhase(source, actor.id);
+      row.accent = source.userData.spacefaceHullLayout
+        ? new THREE.Color(source.userData.spacefaceHullLayout.accent || '#ffffff') : null;
       bindSurfaceRow(leaf, row);
     }
     range.refs++;
@@ -437,7 +450,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           if (seat?.submitted) row.mask = seat.mask;
         }
         const surface = fittingSurface(row, resolveSurface);
-        if (surface === null) resolve(row, null, demand);
+        if (surface?.direct) row.direct = true;
+        if (surface === null || surface.direct) resolve(row, null, demand);
         else {
           const key = fittingKey(row, surface);
           let fitting = fittings.get(key);

@@ -7,6 +7,8 @@ import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } f
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
   from '../src/render/hullHitFlash.js';
+import { installLampBus, instanceLampPhase } from '../src/render/lampBus.js';
+import { sharedMaterialForProbe } from '../src/render/partsLibrary.js';
 
 function hull(base) {
   const root = new THREE.Group(), geo = new THREE.BoxGeometry();
@@ -95,6 +97,79 @@ test('cutouts, glass and private shader or draw hooks never borrow another fitti
     assert.equal(leaf.material, exact[i]);
     assert.equal(leaf.layers.mask, 1);
   });
+});
+
+test('shared opaque trim carries its own phase per row while tinted glass stays a sorted direct draw', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const geometry = new THREE.BoxGeometry();
+  const trim = new THREE.MeshStandardMaterial({
+    color: 0x201008, emissive: new THREE.Color(0xffb02e), emissiveIntensity: 2,
+  });
+  trim.name = 'Material_Emissive_Amber_beacon';
+  trim.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'signal', forgeFinish: 'glow_amber' };
+  installLampBus(trim, 'beacon');
+  const basePalette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
+  const shared = sharedMaterialForProbe(trim, {},
+    { ...basePalette, finish: 'polished', wear: 0.2, wearClass: 'civil_trader', decalId: 'concord' });
+  const same = sharedMaterialForProbe(trim, {},
+    { ...basePalette, finish: 'worn', wear: 0.8, wearClass: 'civil_trader', decalId: 'none' });
+  assert.equal(shared, same, 'compatible opaque trim shares one material across palettes');
+  const trimB = new THREE.MeshStandardMaterial({
+    color: 0x201008, emissive: new THREE.Color(0xffb02e), emissiveIntensity: 1.5,
+  });
+  trimB.name = 'Material_Emissive_Amber_beacon';
+  trimB.userData = { spacefaceFinish: 'forge-v1', spacefaceMaterialRole: 'signal', forgeFinish: 'glow_amber' };
+  installLampBus(trimB, 'beacon');
+  const sharedB = sharedMaterialForProbe(trimB, {}, basePalette);
+  assert.notEqual(sharedB, shared, 'different trim values stay separate materials');
+  const trimMaterials = [shared, sharedB];
+  const ships = trimMaterials.map((material) => {
+    const root = new THREE.Group();
+    root.userData.kind = 'ship';
+    root.add(new THREE.Mesh(geometry, material));
+    scene.add(root);
+    return root;
+  });
+  crowd.bind(ships[0], null, 41, 1, 'ship');
+  crowd.bind(ships[1], null, 42, 1, 'ship');
+  assert.equal(crowd.sync(ships).instances, 2);
+  const carrier = scene.children.find(mesh => mesh.isInstancedMesh);
+  assert.ok(carrier);
+  const phases = [0, 1].map(slot => carrier.geometry.attributes.sfBodyFinish.getW(slot));
+  const expected = trimMaterials.map((material, i) => instanceLampPhase(material, 41 + i));
+  assert.notEqual(phases[0], phases[1], 'two trim phases on one shared carrier stay independent');
+  assert.deepEqual(phases, expected.map(Math.fround));
+
+  const glassA = new THREE.MeshPhysicalMaterial({ name: 'Material_Canopy', color: 0x163040, transmission: 0.6, opacity: 1 });
+  const glassB = new THREE.MeshPhysicalMaterial({ name: 'Material_Canopy', color: 0x402030, transmission: 0.6, opacity: 1 });
+  const warmGlass = sharedMaterialForProbe(glassA, { canopy: true }, basePalette);
+  const coolGlass = sharedMaterialForProbe(glassB, { canopy: true }, basePalette);
+  assert.notEqual(warmGlass, coolGlass, 'differently tinted canopies keep separate mutable glass');
+  const glassShips = [warmGlass, coolGlass].map((material, index) => {
+    const root = new THREE.Group();
+    root.userData.kind = 'ship';
+    const leaf = new THREE.Mesh(geometry, material);
+    leaf.renderOrder = 2 - index;
+    root.add(leaf);
+    scene.add(root);
+    return root;
+  });
+  crowd.bind(glassShips[0], null, 43, 1, 'ship');
+  crowd.bind(glassShips[1], null, 44, 1, 'ship');
+  assert.equal(crowd.sync([...ships, ...glassShips]).instances, 2, 'glass never enters the instanced carrier');
+  assert.equal(scene.children.filter(mesh => mesh.isInstancedMesh).length, 1);
+  assert.deepEqual(glassShips.map(root => root.children[0].renderOrder), [2, 1],
+    'transparent glass keeps its sorted direct order');
+  assert.equal(glassShips[0].children[0].material, warmGlass);
+  assert.equal(glassShips[1].children[0].material, coolGlass);
+  assert.equal(warmGlass.transparent, true);
+  assert.equal(warmGlass.depthWrite, false);
+  assert.equal(warmGlass.opacity, 0.772);
+  assert.equal(coolGlass.opacity, 0.772);
+  assert.equal(warmGlass.color.getHex(), 0x163040);
+  assert.equal(coolGlass.color.getHex(), 0x402030);
+  geometry.dispose();
 });
 
 test('late admission in a lost context cannot retire the new surface material', async t => {

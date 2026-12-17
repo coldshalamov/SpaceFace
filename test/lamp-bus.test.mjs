@@ -23,12 +23,14 @@ import {
   LAMP_GAIN_GLSL,
   LAMP_UNIFORMS,
   installLampBus,
+  instanceLampPhase,
   tickLampBus,
 } from '../src/render/lampBus.js';
 import { applyAuthoredMaterialProfile } from '../src/render/authoredMaterialProfiles.js';
 import { ILLUSTRATED_SURFACE_KEY } from '../src/render/illustratedSurface.js';
 import { cloneMaterialPreservingShaderHooks } from '../src/render/materialClone.js';
 import { dedicatedMaterialForProbe, sharedMaterialForProbe } from '../src/render/partsLibrary.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 
 const NAV_CHANNELS = ['nav_port', 'nav_starboard'];
 
@@ -415,6 +417,67 @@ test('the real instancing paths keep the hook: ship-local nav clones and the sha
     // Two hulls' identical beacons still dedupe to ONE shared material (no per-hull clone).
     assert.equal(sharedMaterialForProbe(beaconTwin, {}, fresh), sharedBeacon);
   }
+});
+
+test('two lamp phases on one shared opaque trim keep independent pulse and reduced flash', () => {
+  const trim = forgeLamp('Material_Emissive_Amber_beacon', 'glow_amber');
+  assert.equal(applyAuthoredMaterialProfile(trim, 'signal', { assetId: 'SF_TEST', slot: 'place' }), true);
+  assert.equal(trim.userData.spacefaceLampChannel, 'beacon');
+  const basePalette = { hull: '#C8D8F0', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' };
+  const palA = { ...basePalette, finish: 'polished', wear: 0.2, wearClass: 'civil_trader', decalId: 'concord' };
+  const palB = { ...basePalette, finish: 'worn', wear: 0.7, wearClass: 'civil_trader', decalId: 'none' };
+  const sharedA = sharedMaterialForProbe(trim, {}, palA);
+  const sharedB = sharedMaterialForProbe(trim, {}, palB);
+  assert.equal(sharedA, sharedB, 'compatible opaque trim is not cloned per palette');
+  assert.equal(sharedA.userData.spacefaceLampChannel, 'beacon', 'shared trim keeps its lamp channel');
+  assert.equal(sharedA.customProgramCacheKey().includes(LAMP_BUS_VERSION), true, 'shared trim keeps its lamp shader state');
+
+  // Submit two ships using the exact same material object.
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const geometry = new THREE.BoxGeometry();
+  const materials = [sharedA, sharedB];
+  const roots = materials.map((material) => {
+    const root = new THREE.Group();
+    root.userData.kind = 'ship';
+    root.add(new THREE.Mesh(geometry, material));
+    scene.add(root);
+    return root;
+  });
+  crowd.bind(roots[0], null, 71, 1, 'ship');
+  crowd.bind(roots[1], null, 72, 1, 'ship');
+  assert.equal(crowd.sync(roots).instances, 2, 'opaque trim draws through the shared surface carrier');
+  const carrier = scene.children.find(mesh => mesh.isInstancedMesh);
+  assert.ok(carrier);
+  const phases = [0, 1].map(slot => carrier.geometry.attributes.sfBodyFinish.getW(slot));
+  const expected = materials.map((material, i) => instanceLampPhase(material, 71 + i));
+  assert.notEqual(expected[0], expected[1], 'two hulls sharing trim keep different lamp phases');
+  assert.deepEqual(phases, expected.map(Math.fround), 'the phase rides the instance finish row');
+
+  const shader = compileHook(carrier.material);
+  assert.equal(shader.uniforms.sfLampTime, LAMP_UNIFORMS.sfLampTime, 'the carrier keeps the shared lamp clock');
+  assert.equal(shader.uniforms.sfLampMotion, LAMP_UNIFORMS.sfLampMotion, 'the carrier keeps the reduced-flash control');
+  assert.match(shader.fragmentShader, /float phase = vBodyFinish\.w;/,
+    'the carrier takes the phase from the finish row, not the shared material uuid');
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \*= sfLampGain\(\);/);
+
+  const channel = LAMP_CHANNELS.beacon;
+  let maxDelta = 0;
+  for (let t = 0; t <= channel.period; t += 0.01) {
+    maxDelta = Math.max(maxDelta, Math.abs(
+      lampGain('beacon', t, expected[0], false) - lampGain('beacon', t, expected[1], false),
+    ));
+  }
+  assert.ok(maxDelta > 0.05, `two phases pulse independently (max delta ${maxDelta})`);
+  for (const phase of expected) {
+    assert.equal(lampGain('beacon', 0.31, phase, true), channel.steady, 'reduced flash flattens each phase to steady');
+  }
+  tickLampBus(0.31, true);
+  assert.equal(LAMP_UNIFORMS.sfLampMotion.value, 0);
+  tickLampBus(0.31, false);
+  assert.equal(LAMP_UNIFORMS.sfLampMotion.value, 1);
+  tickLampBus(0, false);
+  crowd.dispose();
+  geometry.dispose();
 });
 
 test('lamps are signal-role only: no illustrated-surface hook, no ILLUSTRATED_SURFACE_KEY bump', () => {

@@ -42,7 +42,7 @@ export function configureRealtimeCanopyMaterials(root) {
     for (const material of materials) {
       if (!isCanopyMaterial(material, tags) || changed.has(material)) continue;
       changed.add(material);
-      applyRealtimeCanopyPolicy(material);
+      prepareCanopyMaterial(material);
     }
   });
   return changed.size;
@@ -81,6 +81,17 @@ export function applyRealtimeCanopyPolicy(material) {
   }
   material.needsUpdate = true;
   return true;
+}
+
+/**
+ * One derivation of a glass material's live state: seat the authored flight-glass glint first,
+ * then apply the environment-alpha canopy policy. Idempotent; returns true when the policy
+ * converted a transmissive canopy.
+ */
+export function prepareCanopyMaterial(material) {
+  if (!material) return false;
+  seatFlightGlass(material);
+  return applyRealtimeCanopyPolicy(material);
 }
 
 function textureSamplingMetadata(texture) {

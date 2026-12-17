@@ -17,6 +17,7 @@
 
 import * as THREE from 'three';
 import { installIllustratedSurface } from './illustratedSurface.js';
+import { prepareCanopyMaterial } from './canopyMaterialPolicy.js';
 import { normalizeMaterialAbi } from './materialAbi.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from './sharedMaterialRoles.js';
 import { dedupWarn } from '../core/warnDedup.js';
@@ -139,15 +140,21 @@ function reward(pal) {
 }
 
 // glass — cockpit canopy, shield bubble, lens. MeshPhysicalMaterial: transmission + clearcoat.
+// Resolved through the one canopy policy so the library glass carries the same live
+// pipeline state (and program family) as every authored canopy.
 function glass(pal) {
   const key = `role:glass:${pal.accent}`;
-  return _matGet(key, () => new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(shade(pal.accent, 1.2)),
-    roughness: 0.05, metalness: 0.0,
-    transmission: 0.6, thickness: 0.5, ior: 1.4, clearcoat: 1.0, clearcoatRoughness: 0.05,
-    transparent: true, opacity: 0.7,
-    emissive: new THREE.Color(pal.accent), emissiveIntensity: 0.3,
-  }));
+  return _matGet(key, () => {
+    const material = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(shade(pal.accent, 1.2)),
+      roughness: 0.05, metalness: 0.0,
+      transmission: 0.6, thickness: 0.5, ior: 1.4, clearcoat: 1.0, clearcoatRoughness: 0.05,
+      transparent: true, opacity: 0.7,
+      emissive: new THREE.Color(pal.accent), emissiveIntensity: 0.3,
+    });
+    prepareCanopyMaterial(material);
+    return material;
+  });
 }
 
 // emissiveSignal — authored glow strips, status lights, engine cores, beacon cores.

@@ -135,9 +135,12 @@ export function lampShareToken(material) {
   return channel ? `|lamp:${channel}` : '';
 }
 
-export function instanceLampPhase(material) {
+// The lamp bus phase of one material (or one instance when a per-instance
+// phaseKey is given). A shared trim material keeps the channel and shader
+// state while each row carries its own phase in the instance finish row.
+export function instanceLampPhase(material, phaseKey = null) {
   const channel = LAMP_CHANNELS[material?.userData?.spacefaceLampChannel];
-  return channel ? (channel.offset + lampPhaseForKey(material.uuid)) % 1 : null;
+  return channel ? (channel.offset + lampPhaseForKey(phaseKey ?? material.uuid)) % 1 : null;
 }
 
 /**

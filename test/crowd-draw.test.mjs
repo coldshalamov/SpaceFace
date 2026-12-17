@@ -98,6 +98,14 @@ function partShape(geometry, span) {
   return hash.digest('hex');
 }
 
+// Compare direct submissions with the phase each shared trim gets on this hull.
+function fittedLampPhase(node, material) {
+  if (!material.userData.spacefaceSharedAsset) return instanceLampPhase(material);
+  let root = node;
+  while (root && root.userData.presentationEntityId == null) root = root.parent;
+  return instanceLampPhase(material, root?.userData.presentationEntityId);
+}
+
 function submissions(scene, camera) {
   let calls = 0;
   const parts = [];
@@ -126,7 +134,7 @@ function submissions(scene, camera) {
         const finish = values ? values.slice(i * SURFACE_STRIDE, (i + 1) * SURFACE_STRIDE) : [
           ...material.color.toArray(), material.roughness,
           ...material.emissive.toArray().map(x => x * material.emissiveIntensity), material.metalness,
-          node.userData.powerPlowRim || 0, 0, material.envMapIntensity, instanceLampPhase(material) ?? layout?.strength ?? 0,
+          node.userData.powerPlowRim || 0, 0, material.envMapIntensity, fittedLampPhase(node, material) ?? layout?.strength ?? 0,
           ...new THREE.Color(layout?.accent || '#ffffff').toArray(), layout?.kind || 0,
         ];
         ids.push(material.map?.id, material.aoMap?.id, material.normalMap?.id, material.emissiveMap?.id, ...finish.map(Math.fround));

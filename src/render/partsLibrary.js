@@ -195,7 +195,7 @@ import {
   createFlightRenderPackageCache,
 } from './flightRenderPackage.js';
 import { MATERIAL_ABI_VERSION } from './materialAbi.js';
-import { authoredBindingKey, cloneSurfaceSource, supportsSurface, vertexLayoutKey } from './materials/registry.js';
+import { authoredBindingKey, cloneSurfaceSource, isGlassMaterial, prepareGlassCopy, supportsSurface, vertexLayoutKey } from './materials/registry.js';
 import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
 import { cookFlightProduct, cookFlightProductSteps } from './flightProductCooker.js';
 import {
@@ -20353,18 +20353,32 @@ export function sharedMaterialFor(base, tags, palette) {
   const role = authoredSurfaceTintRole(tags, base);
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
-  const finish = palette.finish || 'authored';
-  const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
-  const decalToken = hullStencilToken(palette);
+  const glass = isGlassMaterial(base);
+  // An opaque lamp-bus trim only depends on its channel, shader state, wear
+  // class and warm-trim family. Palette finish, wear amount and decal never
+  // reach it, so they must not mint redundant trim clones.
+  const lampTrim = !glass && base?.userData?.spacefaceLampChannel
+    && base.transparent !== true && !(Number(base.transmission) > 0) && role === 'none';
+  // Glass resolves after the flight glint and the realtime canopy policy, so
+  // its share key is the effective state the direct draw compiles: opacity,
+  // depth, side, every tint and every texture sampling input.
+  const glassBase = glass ? prepareGlassCopy(base, tags) : null;
+  const signature = glass ? authoredBindingKey(glassBase, base) : materialShareSignature(base, tags);
+  const neutralPalette = (glass && role === 'none') || lampTrim;
+  const finish = neutralPalette ? '-' : palette.finish || 'authored';
+  const wear = neutralPalette
+    ? `wearClass:${palette.wearClass || ''}`
+    : Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
+  const decalToken = neutralPalette ? '' : hullStencilToken(palette);
   // Forge keeps native accent and mechanical colors unless the player explicitly paints them.
   // Avoid splitting identical shared materials and their instance pools by an unused faction tint.
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : rescueRockSurface ? 'rescue-rock' : ''}|${warmTrimShareToken(base, palette)}`;
+  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : rescueRockSurface ? 'rescue-rock' : ''}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
-    const clonedBase = cloneSurfaceSource(base);
+    const clonedBase = glassBase || cloneSurfaceSource(base);
     const geology = base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''));
     if (swarmPebbleHotSlag && geology) installSwarmPebbleHotSlag(clonedBase);
     else if (rescueRockSurface && geology) installRescueRockSurface(clonedBase);

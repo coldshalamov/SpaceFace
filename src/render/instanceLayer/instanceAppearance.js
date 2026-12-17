@@ -32,6 +32,7 @@
 // diffuse alpha instead. Only chunk-based materials (Standard / Physical / Phong / Lambert) are
 // patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
 import * as THREE from 'three';
+import { instanceLampPhase } from '../lampBus.js';
 export { createSurfaceMaterial } from '../materials/registry.js';
 
 export const INSTANCE_PARAMS_ATTRIBUTE = 'aInstParams';
@@ -213,4 +214,13 @@ export function setSurfaceFlash(leaf, flash) {
   if (flash) surfaceFlashes.set(leaf, flash);
   else surfaceFlashes.delete(leaf);
   if (row) row.flash = flash;
+}
+
+// Lamp phase and deck layout belong to disjoint material families. The phase
+// rides the instance finish row (vBodyFinish.w) so rows whose source trim
+// materials share one carrier still keep their own phase and lamp channel.
+export function surfacePhase(source, actorId) {
+  const layout = source?.userData?.spacefaceHullLayout;
+  const phaseKey = source?.userData?.spacefaceSharedAsset ? actorId : null;
+  return instanceLampPhase(source, phaseKey) ?? layout?.strength ?? 0;
 }
