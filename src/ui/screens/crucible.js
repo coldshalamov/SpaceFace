@@ -4097,11 +4097,26 @@ function dismissRunOverPlate(screenDef, rootEl, ctx, doc) {
     if (style && typeof style.setProperty === 'function') style.setProperty('display', 'none', 'important');
     else if (style) style.display = 'none';
   }
-  const manager = ctx && (ctx.screenManager || ctx.screens);
-  if (manager && typeof manager.closeAll === 'function') {
-    try { manager.closeAll(); } catch { /* the bus path is the same owner */ }
-  }
-  if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:closeAll', {});
+  ctx.bus.emit('ui:closeAll', {});
+}
+
+// A queued click on a detached button (or another exit during game:new)
+// belongs to the old plate. Take ownership before calling into the launch bus.
+function claimRunOver(screen, root, ctx, button) {
+  if (screen._runOverDismissed || !runOverPlateIsTop(ctx, screen) || button?.disabled
+    || (button && root.contains && !root.contains(button))) return false;
+  screen._runOverDismissed = true;
+  screen._againQueued = false;
+  endRunOverFilm(root, ctx);
+  try { clearKillcamTape(); } catch { /* the replay is optional */ }
+  return true;
+}
+
+function exitRunOver(screen, root, ctx, button, hangar = false) {
+  if (!claimRunOver(screen, root, ctx, button)) return;
+  cue('close');
+  removeRunOverKeys(screen, root.ownerDocument || globalThis.document);
+  leaveCrucibleResults(ctx, hangar);
 }
 
 // One handoff to the next setup screen on this game's bus. A return to a
@@ -4120,13 +4135,11 @@ function unavailableSwarmPick(setup) {
 
 /** One Again press: end the film, start the next run, and take the plate off the screen. */
 function startRunOverAgain(screenDef, rootEl, ctx, doc, retry, button, result = null) {
-  if (button && button.disabled) return;
-  endRunOverFilm(rootEl, ctx);
-  try { clearKillcamTape(); } catch { /* the replay is optional */ }
+  if (!claimRunOver(screenDef, rootEl, ctx, button)) return;
   const repair = retry?.ruleset === SWARM_RULESET && unavailableSwarmPick(retry.setup);
   if (!retry || repair) {
     if (repair) repairPick.set(ctx.bus, repair);
-    dismissRunOverPlate(screenDef, rootEl, ctx, doc);
+    removeRunOverKeys(screenDef, doc);
     leaveCrucibleResults(ctx, true);
     if (repair) ctx.bus.emit('toast', { kind: 'error', text: 'Last ' + repair + ' unavailable. Choose another.', ttl: 4 });
     return;
@@ -4553,11 +4566,11 @@ export const crucibleResultsScreen = {
     const hangar = el('button', 'sf-runover__quiet sf-runover__hangar', 'Change setup');
     hangar.type = 'button';
     hangar.dataset.action = 'hangar';
-    hangar.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
+    hangar.addEventListener('click', () => exitRunOver(this, rootEl, ctx, hangar, true));
     const menu = el('button', 'sf-runover__quiet sf-runover__menu', 'Menu');
     menu.type = 'button';
     menu.dataset.action = 'menu';
-    menu.addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
+    menu.addEventListener('click', () => exitRunOver(this, rootEl, ctx, menu));
     foot.appendChild(hangar);
     foot.appendChild(menu);
     plate.appendChild(foot);
@@ -4610,6 +4623,13 @@ export const crucibleResultsScreen = {
     // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
     const chain = Number(result && result.bestChain) || 0;
     if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
+    // Read the settled purse and extras. The run's spendable Scrap includes
+    // opening credit and is not the amount that actually reached the hangar.
+    if (result.bankedBounty != null && result.recordRules?.mode !== 'practice') {
+      const paid = result.bankedBounty + (result.threatBountyBonus || 0)
+        + (result.challengeRewards || []).reduce((sum, row) => sum + row.bounty, 0);
+      lead.appendChild(el('span', 'sf-runover__best', `Hangar +${paid.toLocaleString()} cr`));
+    }
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
     if (offer) lead.appendChild(el('span', 'sf-runover__best sf-runover__wager',
@@ -4745,10 +4765,8 @@ export const crucibleResultsScreen = {
       keep.appendChild(keepKey);
       keep.setAttribute('aria-label', 'Keep going: round 31 and on, the win already counted');
       keep.addEventListener('click', () => {
+        if (!claimRunOver(this, rootEl, ctx, keep)) return;
         cue('confirm');
-        // The film behind the plate ends with the press — one press both ends the replay and
-        // hands the run back, whatever surface the press came from.
-        endRunOverFilm(rootEl, ctx);
         // Pop the plate first so whatever the resume lands on is never covered.
         ctx.bus.emit('ui:popScreen', {});
         ctx.bus.emit('run:swarmDeepRequested', {});
@@ -4757,11 +4775,7 @@ export const crucibleResultsScreen = {
       const takeWin = el('button', 'sf-runover__quiet sf-runover__take-win', 'Take the win');
       takeWin.type = 'button';
       takeWin.dataset.action = 'take-win';
-      takeWin.addEventListener('click', () => {
-        cue('close');
-        try { clearKillcamTape(); } catch { /* the replay is optional */ }
-        leaveCrucibleResults(ctx, true);
-      });
+      takeWin.addEventListener('click', () => exitRunOver(this, rootEl, ctx, takeWin, true));
       foot.appendChild(takeWin);
       // The same quiet Skip the run-over plates carry: the win's staged film plays behind the
       // plate too, and the player may not want to sit through it to reach Keep going.
@@ -4807,7 +4821,8 @@ export const crucibleResultsScreen = {
       foot.appendChild(b);
       return b;
     };
-    quiet('Change setup', 'sf-runover__hangar').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx, true); });
+    const hangar = quiet('Change setup', 'sf-runover__hangar');
+    hangar.addEventListener('click', () => exitRunOver(this, rootEl, ctx, hangar, true));
     // Again keeps the ordinary launch rules. A course rematch is a deliberate practice choice in Share.
     if (result.highlight && !ctx.state.settings?.video?.motionReduce) {
       const replay = quiet('Replay', 'sf-runover__replay');
@@ -4826,7 +4841,8 @@ export const crucibleResultsScreen = {
         manager?.syncVisibility?.();
       });
     }
-    quiet('Menu', 'sf-runover__menu').addEventListener('click', () => { cue('close'); leaveCrucibleResults(ctx); });
+    const menu = quiet('Menu', 'sf-runover__menu');
+    menu.addEventListener('click', () => exitRunOver(this, rootEl, ctx, menu));
     // DEMO-SWARM-UX-2: the share/debug register (run code, ghost file, copy links) is behind one
     // Share word on the plate, never on the ordinary route. Opening it hides the run's short rows so
     // the panel reads alone and the plate never grows past the frame.

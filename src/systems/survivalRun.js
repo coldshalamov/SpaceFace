@@ -30,7 +30,6 @@ import {
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
 import { KILN_WAGERS } from '../data/swarmCourseCast.js';
-import { SWARM_BREATH_TICKS } from '../data/swarmMode.js';
 import {
   SWARM_DEEP_WAVE_MAX,
   SWARM_REFIT_EVERY,
@@ -495,7 +494,8 @@ export const survivalRun = {
       const offerUntil = offer ? this.state.simTime + 12 : null;
       this._kiln = offer || bet?.status === 'open'
         ? { wave: run.wave, earned: 0, offerUntil, watchLock: bet?.id === 'sigil' && run.wave === 5 } : null;
-      this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick,
+      this._emit('run:waveStarted', { wave: run.wave, tick: this._runTick, runToken: run.retireToken,
+        ...(run.pilot?.nodes?.length ? { firstUpgradeId: run.pilot.nodes[0] } : {}),
         ...(offer ? { kilnOffer: { runToken: run.retireToken, deadlineAt: offerUntil } } : {}) });
       if (this._controlMark == null) {
         this._controlMark = {
@@ -558,7 +558,8 @@ export const survivalRun = {
 
   _onWaveCleared(payload) {
     const run = liveSurvivalRun(this.state);
-    if (!run || run.phase !== 'active') return;
+    if (!run || run.phase !== 'active' || this._waveCleared) return;
+    if (payload?.runToken != null && payload.runToken !== run.retireToken) return;
     if (payload && Number.isInteger(payload.wave) && payload.wave !== run.wave) return;
     this._waveCleared = true;
     this._advanceCircuitOnClear(run);
@@ -1032,9 +1033,6 @@ export const survivalRun = {
   _breathHolds(run) {
     if (!isSwarmRuleset(run.ruleset)) return false;
     const firstBreak = run.wave === 1;
-    // The modal pauses sim time. Its completed confirmation releases the first break directly;
-    // the tick floor covers headless callers that choose a card without opening the modal.
-    if (firstBreak && !this._breathEnded && this._phaseTicks + this._cleanupTicks < SWARM_BREATH_TICKS) return true;
     // RunSession deals the next banked hand synchronously after a choice. Once the offer is
     // empty, every hand for this break is resolved and surplus picks carry to the next one.
     return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
@@ -1117,7 +1115,7 @@ export const survivalRun = {
       ? rules.cleanupTicks
       : SURVIVAL_CLEANUP_TICKS;
     this._cleanupTicks = cleanupTicks < 0 ? 0 : cleanupTicks;
-    this._emit('run:wavePlanned', { wave: run.wave, plan, tick: this._runTick });
+    this._emit('run:wavePlanned', { wave: run.wave, plan, tick: this._runTick, runToken: run.retireToken });
     if (plan.systemEvent && !this._systemEventIds.has(plan.systemEvent.id)) {
       this._systemEventIds.add(plan.systemEvent.id);
       this._emit('run:systemEvent', {
@@ -1305,6 +1303,7 @@ export const survivalRun = {
       expectedPhase,
       nextPhase,
       reason,
+      runToken: this.state.run.retireToken,
       tick: this._runTick,
     });
   },

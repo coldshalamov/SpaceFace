@@ -5,7 +5,7 @@ import { admitStuntThreat, threatReward } from '../combat/stuntScoring.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { bodyLife } from '../combat/stuntEvidence.js';
-import { ROUND1_CLEAR_FLOOR_XP, validateRunStateForTick } from '../core/runState.js';
+import { ROUND1_CLEAR_FLOOR_XP, liveSurvivalRun } from '../core/runState.js';
 import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
@@ -150,8 +150,8 @@ export function swarmKillClass(payload, victim, state) {
 }
 
 function liveRun(state) {
-  const run = state?.run;
-  return run?.kind === 'survival' && run.phase !== 'inactive' && validateRunStateForTick(run, state?.tick).ok ? run : null;
+  const run = liveSurvivalRun(state);
+  return run?.phase === 'ended' || run?.phase === 'victory' ? null : run;
 }
 function freshRewards() {
   return { version: 2, wave: 0, deaths: {}, entitlements: {}, chips: {}, lastBankId: 0,
@@ -173,7 +173,7 @@ export const survivalRewards = {
       'run:waveCleared': p => this._onWaveCleared(p), 'entity:spawned': p => this._onEntitySpawned(p),
       'entity:destroyed': p => this._onEntityDestroyed(p), 'pickup:collected': p => this._onPickupCollected(p),
       'run:transitioned': p => this._onTransitioned(p), 'run:started': () => this._reset(),
-      'player:death': () => this._onDeath(), 'run:ended': () => { this._onDeath(); this._discardChips(); },
+      'player:death': () => this._onDeath(), 'run:ended': () => this._closeRound(),
       // A course twist pays a bonus chip and a magnetic elite may steal one.
       'swarm:bonusChip': p => this._onBonusChip(p),
       'swarm:chipStolen': p => this._onChipStolen(p),
@@ -213,6 +213,7 @@ export const survivalRewards = {
   },
   _onWavePlanned(payload) {
     if (!payload?.plan || payload.plan.ok === false) return;
+    if (payload.runToken != null && payload.runToken !== liveRun(this.state)?.retireToken) return;
     this._plan = payload.plan; this._planWave = payload.wave || 0;
     const r = this._ensure();
     if (r.wave !== this._planWave) {
@@ -355,7 +356,7 @@ export const survivalRewards = {
     const r = this._ensure();
     const row = r.entitlements[entitlementId];
     const run = liveRun(this.state);
-    if (!row || row.settled || !run || run.phase === 'ended') return 0;
+    if (!row || row.settled || !run) return 0;
     row.settled = true;
     this._emit('run:awardRequested', { credits: row.credits, reason, wave: row.wave });
     return row.credits;
@@ -433,7 +434,7 @@ export const survivalRewards = {
       const row = r.entitlements[entity.data.entitlementId];
       if (paidForCue?.has(String(entity.data.entitlementId)) && entity.alive !== false
           && entity.data.kind === CREDIT_CHIP_KIND && Number.isFinite(entity.pos?.x) && Number.isFinite(entity.pos.z)) {
-        chips.push({ entityId: entity.id, occupantGeneration: entity.occupantGeneration ?? null,
+        chips.push({ entityId: entity.id, occupantGeneration: entity.occupantGeneration ?? null, credits: row.credits,
           x: entity.pos.x, z: entity.pos.z, radius: entity.radius ?? 2.2 });
       }
       if (row?.settled) { entity.data.creditGranted = true; entity.alive = false; }
@@ -445,10 +446,13 @@ export const survivalRewards = {
       chips.sort((a, b) => distanceSq(a) - distanceSq(b));
       chips.length = SWARM_SWEEP_CUE_LIMIT;
     }
-    if (chips.length) this._emit('swarm:scrapSwept', { wave: run.wave, runToken: run.retireToken, reason, chips });
+    if (chips.length) this._emit('swarm:scrapSwept', { wave: run.wave, runToken: run.retireToken, reason, credits: paid, chips });
     return paid;
   },
-  _discardChips() {
+  _closeRound() {
+    this._plan = null;
+    this._planWave = 0;
+    this._recentChips.length = 0;
     const r = this._ensure();
     for (const row of Object.values(r.entitlements)) row.settled = true;
     for (const entity of this.state?.entities?.values?.() || []) if (entity.type === 'pickup' && entity.data?.wallet === RUN_WALLET) {
@@ -476,13 +480,14 @@ export const survivalRewards = {
   },
   _payStipend() {
     const r = this._ensure(); const run = liveRun(this.state);
-    if (!run || run.phase === 'ended') return;
+    if (!run) return;
     const entitled = Math.min(Math.floor(.02 * r.roundStyle), Math.floor(.20 * r.baseCash));
     const delta = Math.max(0, entitled - r.stipendPaid);
     if (delta) { r.stipendPaid += delta; this._emit('run:awardRequested', { credits: delta, reason: 'style_stipend', wave: run.wave }); }
   },
   _onWaveCleared(payload) {
     const run = liveRun(this.state); if (!run) return;
+    if (payload?.runToken != null && payload.runToken !== run.retireToken) return;
     const r = this._ensure(); const wave = payload?.wave ?? run.wave;
     const planned = wave === this._planWave;
     const swarmClearPays = isSwarmRuleset(run.ruleset) && run.telemetry?.circuit == null;
@@ -518,11 +523,13 @@ export const survivalRewards = {
     this._emit('run:awardRequested', { xp, reason: 'wave_cleared', wave, ...(credits > 0 ? { credits } : {}) });
   },
   _onDeath() {
+    if (!liveRun(this.state)) return;
     if (this.state.stunts?.combo) settleCrash(this.state.stunts.combo, { tick: this.state.tick, playerDeath: true });
-    this._syncBanks(); this._discardChips();
+    this._syncBanks();
   },
   _onTransitioned(payload) {
     const phase = payload?.phase ?? payload?.nextPhase;
+    if (phase === 'victory') return this._closeRound();
     if (phase === 'active' && this.state.stunts?.combo) resetRound(this.state.stunts.combo, this.state.tick, { begin: true });
     if (phase === 'draft' || phase === 'refit') {
       if (this.state.stunts?.combo) bankActive(this.state.stunts.combo, { tick: this.state.tick, reason: 'shop' });

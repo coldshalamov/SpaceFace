@@ -8,10 +8,24 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { swarmArena, SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { mines } from '../src/systems/mines.js';
+import { mining } from '../src/systems/mining.js';
 import { ENEMY_BY_ID } from '../src/data/enemies.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { swarmRunRank, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
+import { swarmRunRank, swarmRankAttackStacks, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
 import { combat } from '../src/systems/combat.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { actions } from '../src/systems/actions.js';
+import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../src/systems/tacticalAI.js';
+import { capitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
+import { runSession } from '../src/systems/runSession.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { survivalResults } from '../src/systems/survivalResults.js';
+import { resetCrucibleMetaForTests, loadCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { swarmBossTricks } from '../src/systems/swarmBossTricks.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { describeVolley } from '../src/combat/attackPropagation.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -36,6 +50,122 @@ const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['telekinesis', 'lock', 'rope', 'throw'];
 const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper'], 3: ['detonator_dart'], 4: ['bruiser_brawler'], 5: [] };
+
+test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
+  const seed = 99;
+  resetCrucibleMetaForTests();
+  const sim = createSimulation({ seed, systems: [
+    runSession, spawnBudget, combat, survivalWave, survivalRewards, survivalResults, mines, mining,
+    survivalArena, swarmArena, survivalRun, capitalBossEncounters, swarmBossTricks,
+    aiPorts, createTacticalAISystem({ seed, config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } }), actions, swarmJuice,
+  ] });
+  t.after(() => { sim.dispose(); resetCrucibleMetaForTests(); });
+  const { state, bus } = sim;
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, hull: 300, hullMax: 300,
+    pos: { x: 825, z: -350 }, vel: { x: 0, z: 0 } });
+  state.playerId = pilot.id;
+  const watch = event => {
+    const rows = [];
+    bus.on(event, p => rows.push(p));
+    return rows;
+  };
+  const starts = watch('run:waveStarted'), clears = watch('run:waveCleared');
+  const awards = watch('run:awarded'), choices = watch('run:pilotCardChosen');
+  const sweeps = watch('swarm:scrapSwept');
+  const changes = watch('capitalBoss:actChanged'), downs = watch('swarm:bossDown');
+  const warnings = watch('capitalBoss:telegraph'), cancels = watch('capitalBoss:telegraphEnd');
+  const phases = watch('ai:doctrinePhase'), results = watch('run:resultsReady');
+  const gun = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+  state.mode = 'loading';
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
+    openArmoryBeforeRound1: false });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', {});
+  state.mode = 'flight';
+  state.input.fire = true;
+  const enemies = () => state.entityList.filter(e => e.type === 'ship' && e.alive && e.data?.runCohort === 'survival');
+  const volley = () => describeVolley(compileAttackSpec({ weapon: gun, modifiers: swarmRankAttackStacks(state.run) }).spec).rootCount;
+  let bolts = volley();
+  assert.equal(bolts, 1);
+  const fought = new Set();
+  let struckRock = false;
+  for (let step = 0; step < 9000 && state.run.wave <= 6; step++) {
+    sim.step();
+    const { wave, phase, pilot: build } = state.run;
+    if (phase === 'ended') break;
+    if (phase === 'draft' && build.offer) {
+      const shot = build.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
+      if (!choices.length) assert.ok(shot >= 0);
+      bus.emit('run:pilotCardRequested', { index: shot >= 0 ? shot : 0 });
+      bolts = volley();
+      continue;
+    }
+    if (phase !== 'active') continue;
+    const pack = enemies();
+    if (!pack.length) continue;
+    fought.add(wave);
+    if (wave === 6) break;
+    if (wave === 1 && !struckRock) {
+      const attacking = new Set(phases.filter(p => p.fireWindow).map(p => p.entityId));
+      if (attacking.size < 2 && step < 600) continue;
+      assert.ok(attacking.size >= 2, 'two Wasps have committed in the opening pack');
+      const rock = state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]);
+      assert.ok(rock);
+      const victim = pack[0], before = victim.hull + victim.shield;
+      bus.emit('tether:whipImpact', { targetId: rock.id, victimId: victim.id,
+        rating: 'crushing', momentum: 12000, pos: victim.pos });
+      assert.ok(victim.hull + victim.shield < before, 'the Foundry rock damages a live attacker');
+      struckRock = true;
+      continue;
+    }
+    if (wave === 2) assert.ok(bolts > 1);
+    const victim = pack.find(e => e.data.boss) || pack[0];
+    if (wave === 5 && victim.data.boss && !warnings.length) continue;
+    for (let i = 0; i < bolts && victim.alive; i++) {
+      const hit = sim.registry.get('combat').onHit({ targetId: victim.id, ownerId: pilot.id, pos: victim.pos,
+        weaponId: gun.id, damagePacket: scalarHitToDamagePacket({ damage: gun.dmg, damageType: gun.damageType,
+          // The round-four lesson is a flank shot, outside the plated bow.
+          approach: wave === 4 ? { x: Math.cos(victim.rot), z: Math.sin(victim.rot) } : undefined }) });
+      assert.ok(hit.ok && hit.totalApplied > 0, `round ${wave} hit on ${victim.data.lootTableId}`);
+    }
+  }
+  assert.deepEqual([...fought], [1, 2, 3, 4, 5, 6]);
+  assert.ok(struckRock);
+  assert.deepEqual(starts.map(p => p.wave), [...fought]);
+  assert.deepEqual(clears.map(p => p.wave), ROUNDS);
+  assert.equal(choices[0].nodeId, SWARM_RANK_SHOT_ID);
+  assert.equal(starts[1].firstUpgradeId, choices[0].nodeId);
+  assert.ok(sweeps.length > 0);
+  for (const sweep of sweeps) {
+    assert.equal(sweep.runToken, state.run.retireToken);
+    const paid = awards.filter(p => p.wave === sweep.wave && p.reason === 'sweep:' + sweep.reason);
+    assert.equal(sweep.credits, paid.reduce((sum, p) => sum + p.credits, 0));
+    assert.ok(sweep.chips.every(chip => chip.credits > 0));
+  }
+  assert.equal(awards.filter(p => p.reason === 'wave_cleared').length, 5);
+  assert.ok(changes.length >= 2, 'ordinary hits change the Maw act');
+  assert.ok(cancels.some(p => p.castId === warnings[0].castId), 'act change closes its warning');
+  assert.deepEqual(downs.map(p => p.wave), [5]);
+  assert.equal(state.run.telemetry.firstBossDown.wave, 5);
+  const purse = state.run.credits;
+  assert.ok(purse > 0);
+  const attacker = enemies()[0];
+  for (let i = 0; i < 100 && pilot.alive && pilot.hull > 0; i++) {
+    const hit = sim.helpers.routeCombatDamage({ attackerId: attacker.id, targetId: pilot.id, origin: { kind: 'weapon' },
+      packet: scalarHitToDamagePacket({ damage: gun.dmg, damageType: 'kinetic' }) });
+    assert.ok(hit.totalApplied > 0);
+  }
+  sim.runTicks(40);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].bankedBounty, Math.floor(purse / 2));
+  const settled = loadCrucibleMeta();
+  assert.equal(settled.hangar.bounty, results[0].bankedBounty);
+  const repeat = settleCrucibleRun({ result: results[0], run: state.run });
+  assert.equal(repeat.result.bankedBounty, 0);
+  assert.deepEqual(loadCrucibleMeta(), settled, 'no second filing of the same result');
+  bus.emit('run:awardRequested', { credits: 50 });
+  assert.equal(state.run.credits, purse, 'the settled wallet is closed');
+});
 
 test('the planner gives every arena a file, a clear flank, a lone Dart, a plated bow and its own champion', () => {
   for (const { id: arenaId } of COMBAT_LAB_ARENAS) {

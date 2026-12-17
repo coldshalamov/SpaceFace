@@ -24,6 +24,9 @@ function fight(t, arenaId) {
   owner.init({ state, bus, helpers, registry: sim.registry });
   t.after(() => { owner.destroy(); sim.dispose(); });
   const warnings = [], attacks = [];
+  const acts = [], callouts = [];
+  bus.on('capitalBoss:actChanged', c => acts.push(c));
+  bus.on('swarm:announce', c => { if (c.kind === 'bossact') callouts.push(c); });
   bus.on('capitalBoss:telegraph', c => warnings.push(c));
   bus.on('capitalBoss:attack', c => attacks.push(c));
   const plan = planWave({ seed: 42, mode: 'swarm', wave: 5, arenaId });
@@ -51,8 +54,29 @@ function fight(t, arenaId) {
   until(() => attacks.length === 1);
   const record = state.capitalBossEncounters.fights['swarm:w5'];
   until(() => record.phase === 'recovery');
-  return { warnings, attacks, player, plain, shot, until, record };
+  return { warnings, attacks, player, plain, shot, until, record, bus, acts, callouts };
 }
+
+test('the live Maw announces a changed act once and ignores other fights at the same index', t => {
+  const { bus, acts, callouts, record, shot, until } = fight(t, 'helios_core');
+  assert.equal(callouts.length, 1);
+  bus.emit('capitalBoss:actChanged', acts[0]);
+  assert.equal(callouts.length, 1);
+  const first = record.actIndex;
+  for (let i = 0; i < 64 && record.actIndex === first; i++) {
+    shot();
+    const tick = record.lastTick;
+    until(() => record.lastTick > tick);
+  }
+  assert.ok(record.actIndex > first);
+  assert.equal(callouts.length, 2);
+  assert.equal(callouts[1].fightId, record.fightId);
+  assert.equal(callouts[1].actIndex, record.actIndex);
+  const transition = acts.at(-1);
+  bus.emit('capitalBoss:actChanged', { ...transition, fightId: 'mission:other' });
+  bus.emit('capitalBoss:actChanged', { ...transition });
+  assert.equal(callouts.length, 2);
+});
 
 test('the Foundry firing seam jams one side only and exposes the hot battery during recovery', t => {
   const { warnings, attacks, player, plain, shot, until, record } = fight(t, 'helios_core');

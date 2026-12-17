@@ -2172,6 +2172,15 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   // earns no unlocks. evaluateUnlocks also refuses a practice-shaped result on its own; this
   // gate is the one that can see the run-side flag.
   const bank = applyBank(loaded.hangar, bankInput);
+  // A delivered purse also spent its progression. Replaying the same terminal
+  // receipt must not file a second record, consume the next tape or grant unlocks.
+  if (bank.duplicate && bankInput?.runId != null) {
+    return {
+      profile: loaded,
+      result: { bankedBounty: 0, hangarBounty: bank.hangarBounty, cashOut: bank.cashOut },
+      unlocksEarned: [],
+    };
+  }
   const evaluated = isPractice
     ? { unlocks: { ...(asObject(loaded.unlocks) || {}) }, newly: [] }
     : evaluateUnlocks(loaded, {
@@ -2337,7 +2346,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     hangar: bank.hangar,
     lineMeta: lineMetaEval.lineMeta,
   };
-  saveCrucibleMeta(next, storage);
+  if (!saveCrucibleMeta(next, storage)) return null;
   consumeQueuedDailyDateKey();
   // INF-040: the streak rides home on the result so the review surface can answer repeated
   // destructive overconfidence with advice — assisted flight, never a wager. There is no

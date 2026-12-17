@@ -783,9 +783,7 @@ export const survivalHud = {
     if (typeof document === 'undefined') return;
     const st = state || this.state;
     if (!st) return;
-    if (!this._pilot && this.bus) this._pilot = createPilotBreathController({
-      state: st, bus: this.bus, clearActive: () => swarmChainBridge.clearActive,
-    });
+    if (!this._pilot && this.bus) this._pilot = createPilotBreathController({ state: st, bus: this.bus });
     if (this._pilot) this._pilot.tick(st);
     const run = st.run;
     const live = !!(run && run.kind === 'survival' && run.phase !== 'inactive');
