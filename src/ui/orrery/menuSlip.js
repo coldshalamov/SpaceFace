@@ -12,6 +12,9 @@ const STYLE_ID = 'sf-menu-slip';
 // tokens only: its one sheet is ui.css.
 const ROOTS = '#sf-confirm-root, .sf-find, .sf-drawerlayer, #sf-why-tip, #sf-focus-pause, #sf-world-hold, #sf-commsfan, .sf-drawer--haildeck, .sf-endgame--c, .sf-speaker';
 const C = '#sf-confirm-root .sf-confirm';
+// The two questions the game asks by name: the confirmation and the story decision (comms.js). They open
+// with the same plate — seal, flag word, the rule that prints — so one is never the other's poor relation.
+const PLATE = `:is(${C}, #ui-root .sf-endgame--c)`;
 // The dialog's own verbs. The run card's toggles borrow .sf-confirm__key and keep the reading voice.
 const VERB = C + ' :is(.sf-confirm__ok, .sf-confirm__cancel, .sf-confirm__keys--choices .sf-confirm__key)';
 const MAGNIFIER = 'url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 24 24\' fill=\'none\' stroke=\'%23000\' stroke-width=\'2\' stroke-linecap=\'round\'%3E%3Ccircle cx=\'11\' cy=\'11\' r=\'6.5\'/%3E%3Cpath d=\'M16 16l4.5 4.5\'/%3E%3C/svg%3E")';
@@ -39,19 +42,19 @@ body ${C} {
   border:1px solid var(--slip-hair); border-top:2px solid var(--menu-yellow); border-radius:3px;
   background:var(--slip-ink); box-shadow:var(--slip-drop); color:var(--menu-bone); font-family:var(--menu-type); }
 body ${C}.sf-confirm--danger { border-top-color:var(--slip-red); }
-body ${C} .sf-confirm__head {
+body ${PLATE} .sf-confirm__head {
   display:flex; align-items:center; gap:12px; padding:10px 28px 9px; margin:0;
   border-bottom:1px solid var(--slip-hair); color:var(--menu-yellow); }
 body ${C}.sf-confirm--danger .sf-confirm__head { color:var(--slip-red); }
 /* the produced clearance mark (assets/ui/orrery/clearance-marks.svg) keeps its own colours */
-body ${C} .sf-confirm__head::before { content:""; flex:none; width:28px; height:28px; margin:0;
+body ${PLATE} .sf-confirm__head::before { content:""; flex:none; width:28px; height:28px; margin:0;
   background:var(--sf-pop-seal) center / contain no-repeat; }
 body ${C}.sf-confirm--danger .sf-confirm__head::before { background-image:var(--sf-pop-interlock); }
 /* the rule prints from the flag word outward as the dialog rises: once per open, never on focus */
-body ${C} .sf-confirm__head::after { content:""; flex:1; height:8px; background:${menuHatch('currentColor')}; transform-origin:left center; }
-html:not(.sf-reduce-motion) body ${C} .sf-confirm__head::after { animation:sf-slip-rule 280ms var(--dp-ease-settle, ease-out) 60ms both; }
+body ${PLATE} .sf-confirm__head::after { content:""; flex:1; height:8px; background:${menuHatch('currentColor')}; transform-origin:left center; }
+html:not(.sf-reduce-motion) body ${PLATE} .sf-confirm__head::after { animation:sf-slip-rule 280ms var(--dp-ease-settle, ease-out) 60ms both; }
 @keyframes sf-slip-rule { from { transform:scaleX(0); } to { transform:scaleX(1); } }
-body ${C} .sf-confirm__flag {
+body ${PLATE} .sf-confirm__flag {
   margin:0; padding:0; font:500 14px/1.3 var(--menu-code); letter-spacing:.08em; text-transform:uppercase;
   color:inherit; }
 body ${C} .sf-confirm__title {
@@ -155,16 +158,16 @@ body ${C} :is(.sf-confirm__key--lamp, .sf-confirm__key--hazard):focus-visible,
 body ${C} .sf-confirm__keys--choices .sf-confirm__key:focus-visible { outline-color:var(--menu-bone) !important; }
 
 /* ── The story decision (comms.js) ─────────────────────────────────────────────────────────────
-   The dialog's sibling outside #screens: the same field, crown and drop, the question in the stamp,
-   the reading under it, an escapement of ticks, and the verbs right-aligned with the way forward
-   painted. There is no flag word here, so the crown alone says which door is the way on. */
+   The dialog's sibling outside #screens: the same plate (masthead, field, crown and drop), the question
+   in the stamp, the reading under it, an escapement of ticks, and the verbs right-aligned with the way
+   forward painted. */
 #ui-root .sf-endgame--c { background:rgb(5 6 9 / .88); }
 #ui-root .sf-endgame--c .sf-endgame__panel--c {
   display:flex; flex-direction:column; gap:0; box-sizing:border-box; width:min(calc(100% - 24px), 560px); padding:0; overflow-y:auto;
   border:1px solid var(--slip-hair); border-top:2px solid var(--menu-yellow); border-radius:3px;
   background:var(--slip-ink); box-shadow:var(--slip-drop); color:var(--menu-bone); text-align:left; font-family:var(--menu-type); }
 #ui-root .sf-endgame--c .sf-endgame__c-prompt {
-  margin:26px 28px 0; font:800 clamp(26px, 3.4vh, 36px)/1.12 var(--menu-stamp); letter-spacing:0; color:var(--menu-bone); text-wrap:balance; }
+  margin:24px 28px 0; font:800 clamp(26px, 3.4vh, 36px)/1.12 var(--menu-stamp); letter-spacing:0; color:var(--menu-bone); text-wrap:balance; }
 #ui-root .sf-endgame--c .sf-endgame__c-hint { margin:10px 28px 0; font:450 17px/1.5 var(--menu-type); color:var(--slip-copy); }
 #ui-root .sf-endgame--c .sf-endgame__c-actions { position:relative; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px;
   margin:24px 0 0; padding:18px 28px 20px; border:0; }

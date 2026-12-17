@@ -861,13 +861,12 @@ html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-sw
    one lift, 8px corners on cards and 5px on the keys inside them. Accent edges keep their meaning: amber is
    an action or a voice, ice is information, red is danger. A choice is a quiet key on the glass; the one under
    the pointer carries the 1px gold edge on the gold tint. */
-${S} #sf-prompt-deck .sf-prompt { border:1px solid var(--visor-flight-glass-rim); border-radius:8px; background:var(--visor-glass);
+/* A decision is read and chosen over whatever the world is doing behind it, so it takes the popup weight of
+   the same smoke. At the card weight the world printed through its choices (bench popup-rig-bench: a lit yard
+   under the last row) and on a phone so did the radar's contact names (bench 844x390, the convoy clearance). */
+${S} #sf-prompt-deck .sf-prompt { border:1px solid var(--visor-flight-glass-rim); border-radius:8px; background:var(--sf-pop-glass);
   box-shadow:var(--visor-glass-lift); color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
 ${S} #sf-prompt-deck .sf-prompt::before, ${S} #sf-prompt-deck .sf-prompt::after { content:none; display:none; }
-/* on a phone the deck shares its corner with the radar and the hull readings, so a card stands over them and
-   takes the popup weight of the same smoke: at the card weight the radar's contact names and percentages
-   printed through its choices (bench 844x390, the convoy clearance) */
-:root[data-sf-mobile="1"] ${S} #sf-prompt-deck .sf-prompt { background:var(--sf-pop-glass); }
 ${S} #sf-prompt-deck .sf-prompt--warn { border-color:#f2b950; }
 ${S} #sf-prompt-deck .sf-prompt--danger { border-color:#ff7b6e; }
 ${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-flight-muted); border-bottom-color:var(--visor-flight-glass-rim); }

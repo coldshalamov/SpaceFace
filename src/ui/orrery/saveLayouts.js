@@ -275,7 +275,10 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
 /* 960×540-class frames: the credits numeral steps down and the hull
    record reads in two columns, so LOAD stands clear above EXPORT / IMPORT / BACK */
 /* ui-polish-95: any width (was ≤1100). Above 1100 at 461–640 tall the name field and LOAD ran into EXPORT / IMPORT. */
-@media (max-height:640px) {
+/* To 760 tall (was 640): at 641–760 the one-column record is taller than the page on a save with a two-line
+   rap sheet, and the card ran under EXPORT / IMPORT / BACK (bench save-load 1280x720: 13px). The two-up record
+   clears them by 11px there; from 761 the one-column record fits again. */
+@media (max-height:760px) {
   html:root:not([data-sf-mobile="1"]) ${SLD} .sf-fact-n { font-size:calc(48px * var(--sv)); }
   html:root:not([data-sf-mobile="1"]) ${SLD} .sf-save-ledger .sf-save-portrait { display:grid; grid-template-columns:max-content minmax(0, 1fr) max-content minmax(0, 1fr);
     column-gap:6px; row-gap:5px; align-items:baseline; margin-bottom:4px; }
