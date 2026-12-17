@@ -28,8 +28,8 @@ const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|pu
 // OpenCode Go account 1 ("deepseek") hit its weekly limit on 12-17 and the free Ember route answers "Model unavailable", so
 // work goes to DeepSeek on account 2, Neon on its two accounts, and Ember through the muse CLI (muse11).
 // Neon runs on two agy accounts with a five-hour Gemini allowance each. A job can die half-way when the window runs dry, so
-// the feeder reads `agy usage` every cycle and gives an account a job only while it has room for it (about a quarter of a
-// window per hour-long job, and a 15% reserve), never assuming a job can finish on what is left.
+// the feeder reads `agy usage` every cycle and gives an account a job only while it has room for it (measured 12-17: a job costs
+// about 40-45% of a window, two at once emptied one in 42 minutes, so one job per 65%+ of window and a 20% reserve), never assuming a job can finish on what is left.
 const NEON = { neon1: ['agy1', 'devteamrob.helix@gmail.com'], neon2: ['agy2', '93robingattis@gmail.com'] };
 const room = { neon1: 0, neon2: 0 };
 let opusQueued = 0; // opus55 jobs handed out in this cycle (reset by refreshRoom)
@@ -38,7 +38,7 @@ export function parseUsage(text) {
   const w = /Gemini Models\s+Weekly Limit Remaining\s+(\d+)%/.exec(text) || [];
   return { fiveHour: m[1] === undefined ? 0 : Number(m[1]), weekly: w[1] === undefined ? 0 : Number(w[1]) };
 }
-export function jobsThatFit({ fiveHour, weekly }) { return weekly < 10 ? 0 : Math.max(0, Math.floor((fiveHour - 15) / 25)); }
+export function jobsThatFit({ fiveHour, weekly }) { return weekly < 10 ? 0 : Math.max(0, Math.floor((fiveHour - 20) / 45)); }
 function refreshRoom() {
   opusQueued = 0;
   for (const [name, [profile, email]] of Object.entries(NEON)) {
