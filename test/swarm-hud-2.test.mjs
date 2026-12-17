@@ -388,7 +388,7 @@ test('Item 3: Chain under round plate shows multiplier + Kiln voice line only wh
     assert.equal(d.chain.hidden, false);
     assert.equal(d.chainMult.textContent, '×3');
     assert.equal(d.chainPay.hidden, false, 'a paying chain says it pays Scrap');
-    assert.equal(d.chainPay.textContent, '· Scrap');
+    assert.equal(d.chainPay.textContent, 'Scrap', 'the pay cell is the bare word; a CSS hairline parts it from ×3, not a typed middot');
     assert.match(d.chain.getAttribute('aria-label'), /×3 · Scrap/);
     assert.equal(d.chainLine.textContent, 'Off the wall!');
     assert.match(d.chainFill.style.transform, /^scaleX\(/);

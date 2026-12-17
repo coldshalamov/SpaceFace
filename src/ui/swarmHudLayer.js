@@ -526,7 +526,7 @@ export function createSwarmHudLayer() {
     const chainMult = mk('span', 'sf-swhud__chain-mult', chainRow);
     const chainPay = mk('span', 'sf-swhud__chain-pay', chainRow);
     chainPay.hidden = true;
-    chainPay.textContent = '· Scrap';
+    chainPay.textContent = 'Scrap';
     const chainCount = mk('span', 'sf-swhud__chain-count', chainRow);
     const chainLine = mk('span', 'sf-swhud__chain-line', chainRow);
     chainLine.hidden = true;
@@ -788,8 +788,8 @@ export function createSwarmHudLayer() {
       setText(d.chainMult, view.chainMult);
       const pays = !!view.chainMult && view.chainMult !== '×1';
       setHidden(d.chainPay, !pays);
-      if (pays) setText(d.chainPay, '· Scrap');
-      setText(d.chainCount, view.chainCount > 1 ? `· ${view.chainCount}` : '');
+      if (pays) setText(d.chainPay, 'Scrap');
+      setText(d.chainCount, view.chainCount > 1 ? String(view.chainCount) : '');
       setHidden(d.chainCount, view.chainCount <= 1);
       const hasLine = !!view.chainLine;
       setHidden(d.chainLine, !hasLine);
@@ -1371,8 +1371,8 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain[hidden] { display: none; }
 .sf-swhud__chain-row {
   display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
+  align-items: center;
+  gap: 0;
   white-space: nowrap;
 }
 .sf-swhud__chain-mult {
@@ -1393,22 +1393,34 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain-mult[data-bump="b"] { animation: sf-swhud-bump-b .20s cubic-bezier(.2, .9, .3, 1) 1 both; }
 @keyframes sf-swhud-bump-a { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes sf-swhud-bump-b { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
+/* The readout is three cells on one plate: the multiplier, SCRAP when it pays, the chain's length.
+   A riveted hairline parts each cell (no typed middots crowding the words), with even air either side. */
+.sf-swhud__chain-pay,
+.sf-swhud__chain-count {
+  margin-left: 9px;
+  padding-left: 9px;
+  border-left: 1px solid rgb(232 226 212 / .22);
+  line-height: 16px;
+}
 .sf-swhud__chain-pay {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  letter-spacing: 0.01em;
-  color: var(--dp-ink-dim, #b7b4a6);
+  font-family: var(--dp-face-label, "Archivo", system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 11px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--dp-lamp-hot, #ffd98c);
 }
 .sf-swhud__chain-pay[hidden] { display: none; }
 .sf-swhud__chain-count {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--dp-ink-dim, #b7b4a6);
+  font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-ink, #e8e2d4);
 }
 .sf-swhud__chain-count[hidden] { display: none; }
 .sf-swhud__chain-line {
+  margin-left: 10px;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
   font-size: 13px;
