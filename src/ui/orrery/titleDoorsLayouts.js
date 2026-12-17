@@ -364,6 +364,8 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${DOOR} > .of-door__name::before { inset:-4px -8px -6px -2px; }
   ${T} { overflow-y:auto !important; overscroll-behavior:contain; }
   ${T} > .dp-frame__body { overflow:visible !important; max-height:none !important; }
+  /* the body row grows to its doors and row (the frame's 1fr would clip them), so the foot follows Settings/Help instead of sitting on them */
+  ${T} { grid-template-rows:auto minmax(min-content, 1fr) auto !important; }
   ${DOOR} > .of-door__line { min-height:0; }
   ${T} > .dp-frame__foot { position:relative !important; left:auto !important; right:auto !important; bottom:auto !important; margin:24px 0 0 !important; }
   /* the stage line sits under the shrunk tag in the top-right corner (brand-mark.css: 84px at top 46px) */
