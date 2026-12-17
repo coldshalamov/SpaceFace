@@ -71,7 +71,7 @@ while (!fs.existsSync(STOP)) {
     }
 
     const lastRev = Math.max(0, ...all.filter((r) => r.packet === 'LAND-REVIEW').map((r) => r.start));
-    const pending = all.filter((r) => r.packet !== 'LAND-REVIEW' && r.end > lastRev);
+    const pending = all.filter((r) => r.packet !== 'LAND-REVIEW' && !/^DOC-TRIAGE/.test(r.packet) && r.end > lastRev);
     if (!m.running.includes('LAND-REVIEW') && pending.length && Date.now() - lastLaunch > 600000) {
       lastLaunch = Date.now();
       detached('node', ['scripts/fleet/run.mjs', 'LAND-REVIEW', 'astra', '--timeout-min=100']);
