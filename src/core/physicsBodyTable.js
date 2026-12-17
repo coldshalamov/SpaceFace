@@ -38,6 +38,7 @@
 // its view and hands them to the row it is adopted into.
 
 import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBodyIO.js';
+import { watchSleepingCommands, unwatchSleepingCommands } from './physicsAuthority.js';
 
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
 export const ROW_FLAG_PROXY_CACHED = 2;     // proxyId + proxy key hold a selector answer
@@ -282,7 +283,7 @@ export class PhysicsBodyTable {
 
   _release(row) {
     const rec = this.records[row];
-    if (this.resting(row)) this._restingHandles.delete(this.handle[row]);
+    this.activate(row);
     const view = rec && rec.kinematics;
     if (view instanceof RowKinematics && view.rec === rec) view._keep(this, row);
     this._live[row] = 0;
@@ -359,7 +360,18 @@ export class PhysicsBodyTable {
 
   resting(row) { return (this.flags[row] & ROW_FLAG_RESTING) !== 0; }
 
-  rest(row) {
+  get hasRestingRows() { return this._restingHandles.size !== 0; }
+  restingRows() { return this._restingHandles.values(); }
+
+  bindSleepingCommands(inbox) {
+    this._commandWakes = inbox;
+    for (const row of this.restingRows()) watchSleepingCommands(this.entities[row], inbox);
+  }
+
+  rest(row, inbox) {
+    if (this.resting(row)) return;
+    this._commandWakes = inbox;
+    if (inbox) watchSleepingCommands(this.entities[row], inbox);
     this.flags[row] |= ROW_FLAG_RESTING;
     this._restingHandles.set(this.handle[row], row);
     const i = this._ordinal[row];
@@ -369,6 +381,7 @@ export class PhysicsBodyTable {
 
   activate(row) {
     if (!this.resting(row)) return;
+    if (this._commandWakes) unwatchSleepingCommands(this.entities[row], this._commandWakes);
     this.flags[row] &= ~ROW_FLAG_RESTING;
     this._restingHandles.delete(this.handle[row]);
     const i = this._ordinal[row];

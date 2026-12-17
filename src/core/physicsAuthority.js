@@ -152,6 +152,16 @@ function queuedForLife(entries, entity) {
 const SLEEPING_COMMANDS = new WeakMap();
 export function watchSleepingCommands(entity, inbox) {
   SLEEPING_COMMANDS.set(entity, inbox);
+  // A command can precede registration, notably during a paced native rebuild.
+  const command = queuedForLife(COMMANDS, entity);
+  const continuation = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
+  if ((command && !CONSUMED_COMMANDS.has(command))
+    || (continuation && !CONSUMED_CONTINUATIONS.has(continuation))) signalCommand(entity);
+}
+
+export function unwatchSleepingCommands(entity, inbox) {
+  if (SLEEPING_COMMANDS.get(entity) === inbox) SLEEPING_COMMANDS.delete(entity);
+  inbox.delete(entity);
 }
 
 function signalCommand(entity) {
@@ -170,6 +180,7 @@ export function queueSaucerVelocity(entity, velocity, { tick = null, haltYaw = t
     || !Number.isFinite(velocity?.x) || !Number.isFinite(velocity?.z)) return false;
   const speed = Math.hypot(velocity.x, velocity.z);
   const scale = speed > SAUCER_DRIVE.boostSpeed ? SAUCER_DRIVE.boostSpeed / speed : 1;
+  signalCommand(entity);
   SAUCER_COMMANDS.set(entity, {
     x: velocity.x * scale, z: velocity.z * scale, haltYaw: haltYaw === true,
     tick: Number.isInteger(tick) ? tick : null, generation: entity.occupantGeneration,

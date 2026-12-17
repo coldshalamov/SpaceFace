@@ -12,7 +12,6 @@ import {
   createSg02DynamicBodyOwner,
 } from '../src/core/sg02DynamicBodyOwner.js';
 import { POST_V_DIRTY } from '../src/core/physicsBodyTable.js';
-import { refreshSleepPolicy } from '../src/core/physics/sleepPolicy.js';
 
 const DT = 1 / 60;
 const VISION = 'The owner\'s own ship is never knocked around';
@@ -360,7 +359,6 @@ test('ordinary knock budget does not rewrite a live rope contact response', asyn
     };
     assert.equal(response(), 20, 'the rope keeps the solver response below the numerical safety bound');
     owner.cutAttachment({ attachmentId: 'live-rope' });
-    refreshSleepPolicy(owner);
     rec._playerContactCumulativeDeltaV = 0;
     assert.equal(response(), 5, 'uncoupled ordinary flight still receives the min(5, 10% cruise) budget');
   } finally {

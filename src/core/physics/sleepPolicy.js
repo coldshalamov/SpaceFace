@@ -1,9 +1,9 @@
 // Per-step policy reads and updates the same native records and sparse rows as the body owner.
 import { SIM_TIER } from '../../world/activityClassification.js';
-import { wakeBody } from '../rapierBodyIO.js';
-import { watchSleepingCommands } from '../physicsAuthority.js';
-import { ROSTER_FLOOR } from '../physicsBodyTable.js';
-import { STEP_FLOOR, STEP_HELM_LOCKED, SNAPSHOT_SCALARS, finite, resetBodyForces } from './bodyRecord.js';
+import { bodyLinvel, wakeBody } from '../rapierBodyIO.js';
+import { articulatedColliderRadius } from '../articulatedColliderBounds.js';
+import { SpatialHash } from '../spatialHash.js';
+import { STEP_FLOOR, STEP_HELM_LOCKED, SNAPSHOT_SCALARS, resetBodyForces } from './bodyRecord.js';
 
 // A loose body that is exactly resting sleeps in Rapier: asteroids, wrecks, payloads, debris and
 // pickups below the abstract/dormant/aggregate tiers. The wake paths keep authored spin (a minted
@@ -24,9 +24,8 @@ export function mayRapierIslandSleep(entity, spec) {
     if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
   }
   const data = entity.data;
-  // A fresh fracture can be born on a no-interpolation frame. That is a temporary
-  // wake condition, not a reason to mint a native body which can never sleep.
-  if (entity.flags && entity.flags.noInterp && !data?.physicalBreakup) return false;
+  // noInterp is a one-frame wake condition (including Continue). It must
+  // never disable the native descriptor's ability to sleep for this life.
   if (data && (data.jobId || data.activityActorSlotId || data.ceresActivityCast)) return false;
   return true;
 }
@@ -42,11 +41,11 @@ export function shouldSkipSleepingKinematics(entity, spec, opts = {}) {
 // invalidated the first verdict, and corrections and replay writes can wake this body too. An
 // awake post-step body cannot fall back asleep mid-step, so Rapier is only asked when sleep
 // was not ruled out. Returns 1 when the body is published asleep.
-export function stampPublishedSleep(rec) {
+export function stampPublishedSleep(owner, rec) {
   if (rec.entity && rec.body && typeof rec.body.isSleeping === 'function') {
     const sleeping = rec._sleepAllowed !== false && rec._postStepAwakeConfirmed !== true
       && rec.body.isSleeping() === true;
-    stampIslandSleep(rec, sleeping);
+    stampIslandSleep(owner, rec, sleeping);
     return sleeping ? 1 : 0;
   }
   return rec.entity?.physicsSleeping === true ? 1 : 0;
@@ -54,40 +53,20 @@ export function stampPublishedSleep(rec) {
 
 export function wakeSleepingBody(owner, rec) {
   if (!rec || !rec.body) return;
-  owner._bodyTable.activate(rec._row);
-  // Explicit wakes between the post-step passes invalidate the cached skip verdict.
-  rec._postStepSleepSkip = false;
   if (typeof rec.body.wakeUp === 'function') wakeBody(rec.body);
   if (typeof rec.body.setCanSleep === 'function') {
     rec.body.setCanSleep(false);
     rec._sleepAllowed = false;
   }
-  if (rec.entity) rec.entity.physicsSleeping = false;
-}
-
-export function refreshSleepPolicy(owner) {
-  const held = owner._sleepHeld;
-  // This set owns legacy replay canonicalization; a modern reel revision alone cannot enable it.
-  const reeled = owner._sleepReeled;
-  held.clear();
-  reeled.clear();
-  for (const attachment of owner.attachments.values()) {
-    if (attachment.owner) held.add(attachment.owner);
-    if (attachment.target) held.add(attachment.target);
-    const isReeled = Math.max(0, Math.trunc(finite(attachment.reelRevision))) > 0;
-    if (isReeled && attachment.spring?.canonicalizeReplay === true) {
-      if (attachment.owner) reeled.add(attachment.owner);
-      if (attachment.target) reeled.add(attachment.target);
-    }
-  }
+  stampIslandSleep(owner, rec, false);
 }
 
 // Non-command edits are already visible in the ordinary binding/pose pass.
 // A changed tier, job or clamp must reach policy before the very next solve.
 export function checkRestingInputs(table, row, entity) {
-  const floor = (table.rosterFlags[row] & ROSTER_FLOOR) !== 0;
-  if (entity.physicsSleeping !== true || entity.carry || entity.flags?.noInterp
-    || (floor ? entity.data?.craneHeld : !mayRapierIslandSleep(entity, table.rosterSpec[row]))) {
+  const rec = table.records[row];
+  if (entity.physicsSleeping !== true || entity.carry || entity.flags?.noInterp || entity.data?.orbitHeld
+    || (rec.floorBody ? entity.data?.craneHeld : !mayRapierIslandSleep(entity, rec.spec))) {
     table.activate(row);
   }
 }
@@ -121,7 +100,7 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry) {
     }
   }
   const allow = (rec.floorBody === true || mayRapierIslandSleep(rec.entity, rec.spec))
-    && !held && !activeCarry && !rec._craneHeld && !rec._floorThrow && !movingFragment
+    && !held && !activeCarry && !rec.entity.data?.orbitHeld && !rec._craneHeld && !rec._floorThrow && !movingFragment
     && !(rec.entity && rec.entity.flags && rec.entity.flags.noInterp);
   if (rec._sleepAllowed !== allow) {
     rec._sleepAllowed = allow;
@@ -160,12 +139,142 @@ export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
   });
 }
 
-export function publishRest(owner, rec, row) {
+// Adopt the validated native verdict, after body remapping and line restore.
+// Staging used scratch entities. Never register a watch on one of those.
+export function restoreSleepingRows(owner, mirrors) {
+  const table = owner._bodyTable;
+  table.orderDynamicRows(owner.dynamicRecords);
+  for (const rec of owner.dynamicRecords) {
+    const entity = rec.entity;
+    if (!rec.body.isSleeping()) continue;
+    owner._captureRosterBinding(rec, entity, entity.physicsBody);
+    if (entity.carry || entity.data?.orbitHeld || entity.data?.craneHeld
+      || owner._sleepHeld.has(rec) || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
+    // Restore already aligned the saved pose and previous pose. Consume only
+    // that teleport with the transaction, so later teleports still wake.
+    if (entity.flags?.noInterp) mirrors.push({ entity: entity.flags, key: 'noInterp', value: false });
+    if (entity.physicsIslandId !== rec.body.handle) mirrors.push({ entity, key: 'physicsIslandId', value: rec.body.handle });
+    rec._sleepAllowed = true;
+    rec._skippedSleepKinematics = rec._postStepSleepSkip = true;
+    if (rec.floorBody) table.stepFlags[rec._row] |= STEP_FLOOR;
+    publishRest(owner, rec, rec._row, true);
+  }
+  // A rebuilt world has no broad phase or contact graph until its first step.
+  if (table.hasRestingRows) owner._restoredSleep = new SpatialHash();
+}
+
+// The deck itself never moves within a floor law. A higher sleeper, though,
+// may have lost its support between the save and the reconstructed world.
+function supported(owner, rec) {
+  const floor = owner._floorStatic?.collider;
+  if (floor && rec.collider.contactCollider(floor, 0.02)) return true;
+  const table = owner._bodyTable, row = rec._row;
+  const radius = articulatedColliderRadius(rec);
+  for (const other of owner.records.values()) {
+    if (rec === other) continue;
+    const reach = radius + articulatedColliderRadius(other);
+    if (Math.abs(table.poseX[row] - table.poseX[other._row]) > reach
+      || Math.abs(table.poseZ[row] - table.poseZ[other._row]) > reach) continue;
+    for (const collider of other.colliders) {
+      if (!canTouch(rec.collider, collider)) continue;
+      const contact = rec.collider.contactCollider(collider, 0.02);
+      if (contact && contact.normal1.y < 0) return true;
+    }
+  }
+  return false;
+}
+
+export function prepareRestoredSleep(owner) {
+  const table = owner._bodyTable;
+  if (owner._floorLaw) owner.world.propagateModifiedBodyPositionsToColliders();
+  // Index the surviving rows once, after the first sync. Until Rapier builds
+  // its tree, every moving hull would otherwise scan every restored sleeper.
+  for (const row of table.restingRows()) {
+    const rec = table.records[row];
+    if (rec.floorBody && !supported(owner, rec)) {
+      wakeSleepingBody(owner, rec);
+      continue;
+    }
+    const radius = articulatedColliderRadius(rec);
+    owner._restoredSleep.insert({ id: row, pos: { x: table.poseX[row], z: table.poseZ[row] },
+      radius: Number.isFinite(radius) ? radius : rec.spec.radius });
+  }
+}
+
+// Before a supporting collider disappears or is teleported, its old
+// manifolds still identify the loads that need gravity in the next solve.
+export function wakeLoads(owner, rec) {
+  const table = owner._bodyTable;
+  if (!owner._floorLaw || !table.hasRestingRows || owner._restoredSleep) return;
+  for (const collider of rec.colliders) {
+    owner.world.contactPairsWith(collider, other => {
+      const load = owner._colliderOwners.get(other.handle)?.rec;
+      if (!load?.floorBody || !table.resting(load._row)) return;
+      const contact = other.contactCollider(collider, 0.02);
+      if (contact && contact.normal1.y < 0) wakeSleepingBody(owner, load);
+    });
+  }
+}
+
+function canTouch(a, b) {
+  const ga = a.collisionGroups(), gb = b.collisionGroups();
+  return (ga >>> 16 & gb) !== 0 && (gb >>> 16 & ga) !== 0 && !a.isSensor() && !b.isSensor();
+}
+
+const still = { x: 0, y: 0, z: 0 };
+const delta = { ...still }, center = { ...still }, half = { ...still };
+
+// Use the motion after impulses, springs and drive overrides. Only Rapier's
+// actual shapes can wake a sleeper. A bounding-box near miss must stay at rest.
+export function wakeSweptContacts(owner, rec, dx, dz) {
+  const table = owner._bodyTable;
+  if (!table.hasRestingRows) return;
+  const dt = owner.fixedDt;
+  const dy = rec.floorBody
+    ? (bodyLinvel(rec.body).y - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
+  if (!dx && !dz && !dy) return;
+  const radius = articulatedColliderRadius(rec);
+  const row = rec._row;
+  center.x = table.poseX[row] + dx * 0.5;
+  center.z = table.poseZ[row] + dz * 0.5;
+  center.y = (rec.floorBody ? rec.entity.pos.y || 0 : 0) + dy * 0.5;
+  half.x = radius + Math.abs(dx) * 0.5;
+  half.y = radius + Math.abs(dy) * 0.5;
+  half.z = radius + Math.abs(dz) * 0.5;
+  delta.x = dx; delta.y = dy; delta.z = dz;
+  const candidates = owner._sweepCandidates ??= [];
+  candidates.length = 0;
+  if (owner._restoredSleep) {
+    const near = owner._restoredSleep.queryRadiusView(center.x, center.z, Math.max(half.x, half.z));
+    for (const other of near) {
+      if (table.resting(other.id)) candidates.push(table.records[other.id]);
+    }
+  } else {
+    owner.world.collidersWithAabbIntersectingAabb(center, half, collider => {
+      const target = owner._colliderOwners.get(collider.handle)?.rec;
+      if (target && table.resting(target._row)) candidates.push(target);
+      return true;
+    });
+  }
+  if (!candidates.length) return;
+  owner.world.propagateModifiedBodyPositionsToColliders();
+  for (const target of candidates) {
+    if (!table.resting(target._row)) continue;
+    outer: for (const a of rec.colliders) for (const b of target.colliders) {
+      if (canTouch(a, b) && a.castCollider(delta, b, still, 0, 1, false)) {
+        wakeSleepingBody(owner, target);
+        break outer;
+      }
+    }
+  }
+  candidates.length = 0;
+}
+
+function publishRest(owner, rec, row, staging = false) {
   // Sleep is a transition even for a chip whose telemetry turn is later.
   // A solver wake has no prediction of its own. Contacts must see a
   // stationary partner, never the velocity or give flags of its last flight.
   const table = owner._bodyTable;
-  stampIslandSleep(rec, true);
   table.kinVx[row] = table.kinVz[row] = table.kinWy[row] = 0;
   table.setPrediction(row, table.kinX[row], table.kinZ[row], 0, 0, table.kinYaw[row], 0);
   table.stepFlags[row] &= STEP_FLOOR | STEP_HELM_LOCKED;
@@ -179,11 +288,10 @@ export function publishRest(owner, rec, row) {
   }
   if (rec._tumbling || rec._pendingPierceScale != null
     || owner._bodyPlugins.keepsAwake(rec)) return;
-  table.rest(row);
-  watchSleepingCommands(rec.entity, owner._commandWakes);
+  table.rest(row, staging ? null : owner._commandWakes);
 }
 
-export function stampIslandSleep(rec, sleeping) {
+export function stampIslandSleep(owner, rec, sleeping) {
   if (!rec || !rec.entity || !rec.body) return;
   const entity = rec.entity;
   const wantSleep = sleeping === true;
@@ -199,6 +307,11 @@ export function stampIslandSleep(rec, sleeping) {
       if (rec.floorBody) entity.vel.y = 0;
     }
     entity.angVel = 0;
+    publishRest(owner, rec, rec._row);
+  } else {
+    // A contact or an explicit impulse can invalidate the cached skip between passes.
+    rec._postStepSleepSkip = false;
+    if (owner._bodyTable.resting(rec._row)) owner._bodyTable.activate(rec._row);
   }
   const handle = rec.body.handle;
   const islandId = typeof handle === 'number' ? handle
