@@ -3,6 +3,7 @@
 // draw. Compile the list on admission and grafts, never by running drivers on
 // an exemplar. One world matrix pass supplies rigid parts, pivots and fractures.
 import * as THREE from 'three';
+import { nowMs } from '../../core/clock.js';
 import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
 import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
@@ -576,7 +577,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       }
     }
     ticket.ready = new Promise(resolve => {
-      const end = performance.now() + Math.max(0, budgetMs);
+      const end = nowMs() + Math.max(0, budgetMs);
       let timer = null;
       settle = (reserved) => {
         settle = null;
@@ -585,7 +586,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       };
       // Poll in short slices so a cancel ends the wait without a callback.
       const watch = () => {
-        const left = end - performance.now();
+        const left = end - nowMs();
         if (left <= 0 || !current()) release();
         else timer = setTimeout(watch, Math.min(250, left));
       };
