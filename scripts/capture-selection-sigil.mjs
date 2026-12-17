@@ -136,14 +136,23 @@ try {
           program: p.diagnostics.programLog,
         } : null,
       }));
+      // targetReticle's _debug getters (FX-50): the pointer mode, the core and leash in the local
+      // frame, where the carry stroke landed on the rim, and the core spark's alpha.
       const rd = window.__reticle && window.__reticle._debug;
-      return { reticle: rd ? { mode: rd.mode, core: rd.core, lean: rd.lean, visible: rd.points.visible, a0: rd.alphas[0], s0: rd.sizes[0], pos: Array.from(rd.positions.slice(0, 3)) } : null, glError: gl.getError(), programs, inspect: sigil.inspect(), u: {
+      const round2 = (v) => (Number.isFinite(v) ? Number(v.toFixed(2)) : v);
+      return { reticle: rd ? {
+        mode: rd.mode, lockId: rd.lockId, core: { x: round2(rd.core.x), z: round2(rd.core.z) },
+        lean: { x: round2(rd.lean.x), z: round2(rd.lean.z) }, entry: round2(rd.entry),
+        visible: rd.points.visible, pointerVisible: rd.pointerVisible, sigilOn: rd.sigilOn,
+        coreAlpha: round2(rd.alphas[rd.I_CORE]),
+      } : null, glError: gl.getError(), programs, inspect: sigil.inspect(), u: {
         primary: sigil.mesh.material.uniforms.uPrimary.value.getHexString(),
         secondary: sigil.mesh.material.uniforms.uSecondary.value.getHexString(),
         klass: sigil.mesh.material.uniforms.uKlass.value,
         hull: Number(sigil.mesh.material.uniforms.uHull.value.toFixed(4)),
         instant: sigil.mesh.material.uniforms.uInstant.value,
         age: Number(sigil.mesh.material.uniforms.uAge.value.toFixed(2)),
+        entry: Number(sigil.mesh.material.uniforms.uEntry.value.toFixed(3)),
         visible: sigil.mesh.visible,
       } };
     });
