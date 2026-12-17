@@ -5,6 +5,15 @@ import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+// The lists whose chosen row is the Hand's card: the job board, the yard's processes and the bar's tables.
+// A selection rebuilds the rows, so the card cannot slide in place: a ghost of its frame travels from the
+// row that had the Hand to the row that takes it. Factions is not among them: its Hand is the crest ring
+// in the reading pane, which swings on its own, and its list only follows.
+const HAND_LISTS = ['.sx-ct__rows .sx-ct-row', '.sx-ind-process__items .sx-ind-row', '.sx-bar__rows .sx-bar-row'];
+const HAND_LIST = HAND_LISTS.map(sel => sel.slice(0, sel.indexOf(' '))).join(', ');
+const CHOSEN = '.is-active, .is-selected, [aria-selected="true"], [aria-current="true"]';
+const FLIGHT = 260; // the Hand's own beat: the frame travels, seats, and is gone
+const HAND_WINDOW = 500; // ms a press's change may take to land; a held key re-arms on its repeats
 
 export function stationMotionAllowed(state = {}, mediaReduce = false) {
   const settings = state.settings || {};
@@ -19,7 +28,8 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   const perElement = new WeakMap();
   const chartData = new WeakMap();
   let visible = true, disposed = false, frame = 0, pointer = null, light = null;
-  let creditValue = null;
+  let creditValue = null, flight = null, armedAt = 0;
+  const hands = new Map();
   const observer = typeof MutationObserver === 'function' ? new MutationObserver(enhance) : { observe() {}, disconnect() {} };
   const rail = dock.querySelector('[role=tablist]');
   const indicator = document.createElement('span');
@@ -41,6 +51,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     for (const animation of animations) animation.cancel();
     animations.clear();
     if (light) light.removeAttribute('data-so-lit'); light = null;
+    flight = null;
   }
   function animate(element, frames, options) {
     if (!element || !allowed() || !element.animate) return;
@@ -50,6 +61,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     const cleanup = () => { animations.delete(animation); if (perElement.get(element) === animation) perElement.delete(element); };
     animation.addEventListener('finish', cleanup, { once: true });
     animation.addEventListener('cancel', cleanup, { once: true });
+    return animation;
   }
   // A tab or the berth does not blink in as one slab: its regions rise in reading order, the
   // way an instrument powers on. Capped, interruptible (animate() cancels per element), and
@@ -79,6 +91,87 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
     indicator.style.height = `${a.height}px`;
     indicator.style.transform = `translate(${x}px,${y}px)`;
   }
+  // Each screen names its own id attribute (data-mid, data-contact, data-blueprint…); a row without one is read by its text.
+  function rowKey(row) {
+    const data = row.dataset, key = Object.keys(data).sort().map(name => `${name}=${data[name]}`).join('&');
+    return key || row.textContent;
+  }
+  // On these tabs the chosen row's card is the Hand: an amber frame on a tinted plate. A seat is kept from
+  // the list's own box, so a scrolled or rebuilt list still hands off from the right place.
+  function seats() {
+    const now = new Map();
+    for (const sel of HAND_LISTS) {
+      const row = body.querySelector(`${sel}:is(${CHOSEN})`), r = row && row.getBoundingClientRect();
+      if (!r || !(r.height > 0)) continue;
+      const list = row.closest(sel.slice(0, sel.indexOf(' '))), box = list.getBoundingClientRect();
+      now.set(sel, { row, list, key: rowKey(row), x: r.left - box.left + list.scrollLeft, y: r.top - box.top + list.scrollTop, w: r.width, h: r.height });
+    }
+    return now;
+  }
+  // A seat is measured only where a choice can move the Hand and only while the frame can be shown. A
+  // press inside one of these lists arms the next change; nothing else reads layout, not a press elsewhere,
+  // not a change with no press behind it, and nothing at all with motion off.
+  function keepHands(e) {
+    hands.clear();
+    if (!allowed() || !e.target.closest?.(HAND_LIST)) return;
+    for (const [sel, seat] of seats()) hands.set(sel, seat);
+    armedAt = performance.now();
+  }
+  function trackHands() {
+    if (!hands.size) return;
+    if (!allowed() || performance.now() - armedAt > HAND_WINDOW) { hands.clear(); return; }
+    let moved = false;
+    for (const [sel, seat] of seats()) {
+      const was = hands.get(sel);
+      // the rows are rebuilt (the old list is gone) or redone in place; a different list still on the page
+      // is another tab's, and nothing travels from it
+      if (!was || (was.list.isConnected && was.list !== seat.list)) continue;
+      if (was.key !== seat.key && (Math.abs(was.y - seat.y) > 2 || Math.abs(was.x - seat.x) > 2)) {
+        glideHand(sel, seat.list, was, seat, seat.row); moved = true;
+      }
+    }
+    // one change per press: the seats stay armed until the Hand moves or the window closes
+    if (moved) hands.clear();
+  }
+  // `sel` names the list across rebuilds: the list a second choice rebuilds is a new element.
+  function glideHand(sel, list, from, to, row) {
+    const box = list.getBoundingClientRect();
+    const seat = s => ({ x: s.x + box.left - list.scrollLeft, y: s.y + box.top - list.scrollTop, w: s.w, h: s.h });
+    const end = seat(to);
+    // A second choice while the last frame is still travelling continues from where that one is.
+    let start = seat(from);
+    if (flight && flight.sel === sel) {
+      const t = Math.min(1, (performance.now() - flight.at) / FLIGHT), mix = k => flight.from[k] + (flight.to[k] - flight.from[k]) * t;
+      start = { x: mix('x'), y: mix('y'), w: mix('w'), h: mix('h') };
+      flight.animation.cancel();
+    }
+    const cs = getComputedStyle(row);
+    const ink = cs.getPropertyValue('--dp-hand').trim() || '#f2b950';
+    // The ghost sits with the rows, so it scrolls and clips with the list and paints over them. Rows are
+    // li > button and the sheets rule the last row through `li:last-child`: it goes inside that last li,
+    // where it is no row's sibling, and never makes the last row stop being the last.
+    const ghost = document.createElement('span');
+    ghost.className = 'so-rail-ghost'; ghost.setAttribute('aria-hidden', 'true');
+    ghost.style.cssText = `width:${start.w}px;height:${start.h}px;border:1px solid ${ink};border-radius:${cs.borderTopLeftRadius}`;
+    const last = list.lastElementChild;
+    (last?.tagName === 'LI' && getComputedStyle(last).overflow === 'visible' ? last : list).append(ghost);
+    const host = ghost.offsetParent || list, hb = host.getBoundingClientRect();
+    const ox = hb.left + host.clientLeft - host.scrollLeft, oy = hb.top + host.clientTop - host.scrollTop;
+    const pose = p => `translate(${p.x - ox}px, ${p.y - oy}px)`;
+    const size = p => ({ width: `${p.w}px`, height: `${p.h}px` });
+    // it settles on the new card, and the card's outline breathes out 3px as the frame lets go
+    const breath = { ...end, x: end.x - 3, y: end.y - 3, w: end.w + 6, h: end.h + 6 };
+    const animation = animate(ghost, [
+      { transform: pose(start), ...size(start), opacity: 1 },
+      { transform: pose(end), ...size(end), opacity: 1, offset: .72, easing: 'ease-out' },
+      { transform: pose(breath), ...size(breath), opacity: 0 },
+    ], { duration: FLIGHT });
+    if (!animation) { ghost.remove(); return; }
+    flight = { el: ghost, sel, animation, from: start, to: end, at: performance.now() };
+    const drop = () => { ghost.remove(); if (flight && flight.el === ghost) flight = null; };
+    animation.addEventListener('finish', drop, { once: true });
+    animation.addEventListener('cancel', drop, { once: true });
+  }
   function enhance() {
     if (!visible || disposed) return;
     for (const chart of body.querySelectorAll('svg[data-history-mids]:not([data-so-chart])')) {
@@ -107,6 +200,7 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
       const aboutCargo = /HOLD|CARGO/.test(code); // HOLD_EMPTY on the market's Sell side
       if (aboutCargo && !state.querySelector('img,canvas')) state.classList.add('so-empty-illustrated');
     }
+    trackHands();
   }
   function probeAt(chart, index, keyboard = false) {
     const data = chartData.get(chart); if (!data) return;
@@ -161,6 +255,8 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   });
   on(body, 'focusin', e => { if (chartData.has(e.target)) probeAt(e.target, chartData.get(e.target).index); });
   on(body, 'focusout', e => { if (chartData.has(e.target)) e.target.classList.remove('is-probed'); });
+  on(body, 'pointerdown', keepHands, { capture: true, passive: true });
+  on(body, 'keydown', keepHands, { capture: true });
   on(body, 'keydown', e => {
     const data = chartData.get(e.target); if (!data) return;
     const moves = { ArrowLeft: data.index - 1, ArrowRight: data.index + 1, Home: 0, End: data.coords.length - 1 };
@@ -175,14 +271,14 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
   return {
     allowed, syncPolicy,
     navigate() {
-      syncPolicy(); updateIndicator(); enhance();
+      hands.clear(); syncPolicy(); updateIndicator(); enhance();
       animate(body.firstElementChild, [{ opacity: .25, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 260 });
       stagedRise(body.firstElementChild);
       const beam = body.querySelector('.sx-mkt-line');
       if (beam && allowed() && typeof beam.getTotalLength === 'function') { const n = beam.getTotalLength(); animate(beam, [{ strokeDasharray: `${n}`, strokeDashoffset: n }, { strokeDasharray: `${n}`, strokeDashoffset: 0 }], { duration: 650 }); }
     },
     arrive() {
-      syncPolicy(); updateIndicator();
+      hands.clear(); syncPolicy(); updateIndicator();
       animate(app, [{ opacity: .3, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 360 });
       stagedRise(body.firstElementChild);
     },
@@ -200,8 +296,8 @@ export function createStationEffects({ root, app, body, dock, credits, getState 
       }
     },
     receipt() { animate(app.querySelector('.so-transfer path'), [{ strokeDasharray: '1', strokeDashoffset: 1 }, { strokeDasharray: '1', strokeDashoffset: 0 }], { duration: 550 }); },
-    show() { visible = true; syncPolicy(); observer.observe(body, { childList: true, subtree: true }); resize.observe(dock); if (rail) resize.observe(rail); enhance(); updateIndicator(); },
-    hide() { visible = false; syncPolicy(); observer.disconnect(); resize.disconnect(); cancelWork(); },
+    show() { visible = true; syncPolicy(); observer.observe(body, { childList: true, subtree: true }); resize.observe(dock); if (rail) resize.observe(rail); hands.clear(); enhance(); updateIndicator(); },
+    hide() { visible = false; hands.clear(); syncPolicy(); observer.disconnect(); resize.disconnect(); cancelWork(); },
     dispose() { disposed = true; visible = false; observer.disconnect(); resize.disconnect(); cancelWork(); stop.abort(); indicator.remove(); },
   };
 }

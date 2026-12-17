@@ -44,10 +44,13 @@ export function createRigShelf({ host, fitted, preview, paint }) {
   let controller = null;
   let disposed = false;
 
+  // A separator never starts a line: a word joiner after the space before each dot closes that break, and
+  // leaves both spaces ordinary (a no-break space falls back to a wider glyph in this face). At 14px the
+  // strip broke before a dot and a line opened with "· Handling".
   const paintLine = (pose, stats, trying) => {
     if (disposed) return;
     const text = paint(pose, trying);
-    el.textContent = [text, stats].filter(Boolean).join(' · ');
+    el.textContent = [text, stats].filter(Boolean).join(' · ').replace(/ · /g, ' \u2060· ');
     el.dataset.rigState = trying && pose !== baseline ? 'preview' : 'fitted';
   };
 
