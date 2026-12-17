@@ -1,6 +1,7 @@
 // M-02 Boomerang Bomb Run. The system owns only the temporary flight-control lease and
 // choreography clock. V3/Rapier move the hull; bombs creates ordnance; phaseBlink adopts return.
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { BOOMERANG_BOMB_RUN as T, PINBALL_RUSH as P } from '../data/heroManeuvers.js';
 import { BOMB_DEFS, BOMB_DRIFT } from '../data/bombs.js';
 import { PHASE_BLINK, phaseBlinkCommitCost } from '../data/phaseBlink.js';
@@ -16,6 +17,10 @@ import { counted } from '../core/numberFormat.js';
 
 
 const FLIGHT_PHASES = new Set(['active']);
+const _bombScratch = [];
+const _approachScratch = [];
+const APPROACH_TYPES = Object.freeze(['asteroid', 'station', 'wreck', 'planet']);
+const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const START_CUE = 'sfx_massline_release';
 
 function finite(value, fallback = 0) {
@@ -56,9 +61,10 @@ function bombReleaseUnavailable(state, player, payloadId) {
   if (now < finite(bay?.cooldownUntil)) return 'bomb_bay_cycling';
   if (now < finite(bay?.cooldowns?.[payloadId])) return 'bomb_payload_cycling';
   let owned = 0, total = 0;
-  const source = entityIndexLane(state, 'bombs') || (Array.isArray(state?.entityList) ? state.entityList : []);
+  const source = entityIndexLane(state, 'bombs')
+    || queryLane(state, 'bombs', _bombScratch, 'list');
   for (const entity of source) {
-    if (!entity?.alive || entity.type !== 'bomb') continue;
+    if (!entity?.alive || entity.type !== 'bomb' || !_sameOccupant(state, entity)) continue;
     total += 1;
     if (entity.data?.ownerId === player.id) owned += 1;
   }
@@ -83,11 +89,11 @@ function lineOfApproachClear(state, player, target) {
   const dx = finite(target.pos?.x) - px, dz = finite(target.pos?.z) - pz;
   const length2 = dx * dx + dz * dz;
   if (!(length2 > 1)) return false;
-  const bodies = Array.isArray(state.entityList)
-    ? state.entityList
-    : (state.entities && typeof state.entities.values === 'function' ? state.entities.values() : []);
+  const bodies = queryTypes(state, APPROACH_TYPES, _approachScratch,
+    Array.isArray(state.entityList) ? 'list' : 'map');
   for (const body of bodies) {
-    if (!body || body === player || body === target || body.alive === false || body.collides === false) continue;
+    if (!body || body === player || body === target || body.alive === false || body.collides === false
+      || !_sameOccupant(state, body)) continue;
     if (body.type !== 'asteroid' && body.type !== 'station' && body.type !== 'wreck' && body.type !== 'planet') continue;
     const ox = finite(body.pos?.x) - px, oz = finite(body.pos?.z) - pz;
     const t = (ox * dx + oz * dz) / length2;

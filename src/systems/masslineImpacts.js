@@ -31,6 +31,7 @@ import { isHostileToPlayer } from './scanner.js';
 import { stampAssistChain } from '../combat/impulseKernel.js';
 import { liveSwarmIronMaw } from '../combat/capitalBossGeometry.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const WHIP_IMPACT_MIN_SPEED = 25;   // wu/s — mirrors SNAP_CATCH_MIN_SPEED ("genuinely moving")
 export const WHIP_IMPACT_SOLID = 55; // wu/s relSpeed — rating floor for a 'solid' hit
@@ -49,6 +50,10 @@ const SWEEP_LOG_CAP = 12;
 
 // Solid bodies a whipped mass can meaningfully hit — same set as masslineThreats' collidables.
 const COLLIDABLE_TYPES = new Set(['asteroid', 'ship', 'station', 'drone', 'wreck']);
+const COLLIDABLE_TYPE_LIST = Object.freeze([...COLLIDABLE_TYPES]);
+const _sweepShipScratch = [];
+const _impactTypeScratch = [];
+const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const SWEEP_DAMAGEABLE_TYPES = new Set(['ship', 'drone']);
 
 const FALLBACK = Object.freeze({
@@ -309,7 +314,7 @@ export const masslineImpacts = {
     }
 
     for (const e of candidates) {
-      if (!e || !e.alive || !e.pos || !e.vel || !Number.isFinite(e.radius)) continue;
+      if (!e || !e.alive || !e.pos || !e.vel || !Number.isFinite(e.radius) || !_sameOccupant(state, e)) continue;
       if (e.id === player.id || e.id === mass.id || warned.has(e.id)) continue;
       if (!SWEEP_DAMAGEABLE_TYPES.has(e.type)) continue;
       if (!isHostileToPlayer(e, playerTeam, state)) continue;
@@ -352,7 +357,7 @@ export const masslineImpacts = {
     }
 
     for (const e of candidates) {
-      if (!e || !e.alive || !e.pos) continue;
+      if (!e || !e.alive || !e.pos || !_sameOccupant(state, e)) continue;
       if (e.id === mass.id) continue;
       // Reeling the mass home always ends in player contact — that is the reel, not a whip; and
       // whipping yourself is threats' collision-course read. The player is never a victim here.
@@ -571,17 +576,15 @@ function bodySpeed(entity) {
 function sweepCandidateSource(state) {
   const lane = entityIndexLane(state, 'shipLike');
   if (lane) return lane;
-  if (state && Array.isArray(state.entityList)) return state.entityList;
-  if (state && state.entities && typeof state.entities.values === 'function') return state.entities.values();
-  return [];
+  return queryLane(state, 'shipLike', _sweepShipScratch,
+    state && Array.isArray(state.entityList) ? 'list' : 'map');
 }
 
 function impactCandidateSource(state) {
   const lane = entityIndexLane(state, 'collidables');
   if (lane) return lane;
-  if (state && Array.isArray(state.entityList) && state.entityList.length > 0) return state.entityList;
-  if (state && state.entities && typeof state.entities.values === 'function') return state.entities.values();
-  return [];
+  return queryTypes(state, COLLIDABLE_TYPE_LIST, _impactTypeScratch,
+    state && Array.isArray(state.entityList) && state.entityList.length > 0 ? 'list' : 'map');
 }
 
 function impactExceptionalSource(state, fallback) {

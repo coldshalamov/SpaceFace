@@ -13,6 +13,7 @@ import { stampPlayerThrow } from './collisionConsequences.js';
 import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import { entityIndexLane, entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import {
   aimAffinity,
   copyMasslineReasons,
@@ -187,6 +188,18 @@ const ESTIMATE_RELEASE_TAU_S = 0.35;
 // Authored payloads and loose pickups are sensor bodies: they intentionally do not collide, so the
 // collidable-only spatial hash cannot be their sole acquisition source.
 const NON_COLLIDING_ACQUISITION_TYPES = new Set(['payload', 'pickup']);
+// Acquisition/snag domains: everything the Line can foul or grab except transient
+// dressing and shots, which isAttachable/_snagObstacleEligible refuse anyway unless
+// explicitly tetherable (a stamped fx/projectile keeps the exact-candidate route).
+const ACQUIRE_TYPES = Object.freeze([
+  'ship', 'drone', 'station', 'asteroid', 'wreck', 'debris', 'payload', 'pickup', 'prop',
+  'planet', 'gate', 'container', 'fauna', 'mine', 'vectormine', 'charge', 'bomb', 'massSeed',
+  'fieldEmitter', 'masslineSnareAnchor', 'beacon', 'derelict', 'rock',
+]);
+const SNAG_TYPES = Object.freeze([...ACQUIRE_TYPES, 'projectile']);
+const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
+const _attachableScratch = [];
+const _nonCollidingSourceScratch = [];
 const TRANSIENT_NON_TETHERABLE_TYPES = new Set(['projectile', 'fx']);
 const LARGE_BRIDLE_ENDPOINT_TYPES = new Set(['station', 'asteroid', 'massSeed', 'fieldEmitter', 'planet']);
 const LINE_CONTROL_DENIAL_COPY = Object.freeze({
@@ -2110,9 +2123,8 @@ export const tetherGameplay = {
     center.x = finite(player.pos.x) + dx * 0.5;
     center.z = finite(player.pos.z) + dz * 0.5;
     const queryRadius = Math.hypot(dx, dz) * 0.5 + MONOFILAMENT_STAGGER_TRAVEL_PAD;
-    const fallback = state.entityIndex && state.entityIndex.ready && Array.isArray(state.entityIndex.shipLike)
-      ? state.entityIndex.shipLike
-      : (state.entityList || []);
+    const fallback = entityIndexLane(state, 'shipLike')
+      || queryLane(state, 'shipLike', this._monofilamentShipScratch || (this._monofilamentShipScratch = []), 'list');
     const candidates = queryNearbyEntities(
       state,
       center,
@@ -2123,7 +2135,7 @@ export const tetherGameplay = {
     const playerTeam = player.team;
     const step = Number.isFinite(dt) ? dt : 1 / 60;
     for (const victim of candidates) {
-      if (!victim || !victim.alive || !victim.pos || !victim.vel) continue;
+      if (!victim || !victim.alive || !victim.pos || !victim.vel || !_sameOccupant(state, victim)) continue;
       if (victim.type !== 'ship' && victim.type !== 'drone') continue;
       if (victim.id === player.id || victim.id === mass.id) continue;
       if (this._monofilamentKickIds.has(victim.id)) continue;
@@ -2806,8 +2818,8 @@ export const tetherGameplay = {
       }
       candidates = scratch;
     } else {
-      const list = state.entityList
-        || (state.entities && typeof state.entities.values === 'function' ? state.entities.values() : []);
+      const list = queryTypes(state, SNAG_TYPES, this._snagSourceScratch || (this._snagSourceScratch = []),
+        Array.isArray(state.entityList) ? 'list' : 'map');
       for (const e of list) {
         if (!e || !e.pos) continue;
         const ddx = finite(e.pos.x) - center.x;
@@ -4379,12 +4391,11 @@ const ATTACHABLE_INDEX_BUCKETS = Object.freeze([
 function visitIndexedAttachableBuckets(state, fn) {
   const index = state && state.entityIndex;
   if (!entityIndexReady(state)) {
-    const list = state && state.entityList;
-    if (list) {
-      for (let i = 0; i < list.length; i++) fn(list[i]);
-    } else if (state && state.entities && typeof state.entities.values === 'function') {
-      for (const entity of state.entities.values()) fn(entity);
-    }
+    // Unready fallback: query the attachable domain (list order when the list is the
+    // source, map order otherwise) instead of walking every entity including FX/shots.
+    const rows = queryTypes(state, ACQUIRE_TYPES, _attachableScratch,
+      state && Array.isArray(state.entityList) ? 'list' : 'map');
+    for (let i = 0; i < rows.length; i++) fn(rows[i]);
     return;
   }
   for (let b = 0; b < ATTACHABLE_INDEX_BUCKETS.length; b++) {
@@ -4411,7 +4422,7 @@ function appendNonCollidingAttachableCandidates(candidates, state, player, maxLe
   const index = state && state.entityIndex;
   const lists = entityIndexMarked(index) && index.ready === true
     ? [index.payloads, index.pickups]
-    : [state && state.entityList];
+    : [queryTypes(state, ['payload', 'pickup'], _nonCollidingSourceScratch, 'list')];
   for (let l = 0; l < lists.length; l++) {
     const entities = lists[l];
     if (!entities) continue;

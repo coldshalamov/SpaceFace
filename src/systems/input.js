@@ -89,6 +89,7 @@ import {
 import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 import { isSelectableHostile } from '../combat/targetSelect.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane } from '../core/entityQuery.js';
 
 // Deterministic pure-flight gate shared with autoTargetAssist. Reads state and the lane's
 // modal latch only; page visibility and window focus are page facts and stay on the page
@@ -1159,7 +1160,9 @@ function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
   const gens = [];
   const fringe = [];
   const fringeGens = [];
-  for (const e of state.entities.values()) {
+  const seenRows = queryLane(state, 'shipLike', host._seenShipScratch || (host._seenShipScratch = []), 'map');
+  for (const e of seenRows) {
+    if (state.entities?.get?.(e?.id) && state.entities.get(e.id) !== e) continue;
     if (!isSelectableHostile(state, player, e)) continue;
     at.x = e.pos.x; at.y = 0; at.z = e.pos.z;
     const s = project(at, shot);

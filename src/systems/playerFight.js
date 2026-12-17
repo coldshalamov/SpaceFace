@@ -2,9 +2,10 @@
 // It deliberately excludes hull-hit recency and Swarm round state; callers own those rules.
 
 import { isHostileToPlayer } from './scannerReadModel.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
 
 export const PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE = 950;
+const _hostileShipScratch = [];
 const COMBAT_AI_STATES = new Set(['attack', 'attacking', 'chase', 'chasing', 'pursue', 'pursuing', 'engage', 'engaged', 'combat', 'strafe', 'strafing', 'flank', 'intercept']);
 
 export function playerWeaponsRangeWu(player) {
@@ -32,17 +33,16 @@ export function hostilePlayerEngagedOrInRange(state, player, rangeWu) {
       return true;
     }
   }
-  const index = state.entityIndex;
-  const ships = (entityIndexMarked(index) && Array.isArray(index.ships))
-    ? index.ships
-    : (Array.isArray(state.entityList) ? state.entityList
-      : (entities && typeof entities.values === 'function' ? entities.values() : []));
+  const ships = queryLane(state, 'ships', _hostileShipScratch,
+    Array.isArray(state.entityList) ? 'list' : 'map');
   const rangeSq = rangeWu * rangeWu;
   const px = Number(player.pos?.x);
   const pz = Number(player.pos?.z);
   const hasPos = Number.isFinite(px) && Number.isFinite(pz);
   for (const e of ships) {
     if (!e || e === player || e.alive === false || e.type !== 'ship') continue;
+    const occupant = entities && typeof entities.get === 'function' ? entities.get(e.id) : null;
+    if (occupant && occupant !== e) continue;
     if (!isHostileToPlayer(e, player.team, state)) continue;
     const ai = e.data && e.data.ai;
     if (ai) {

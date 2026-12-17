@@ -37,6 +37,7 @@ import {
   heatSeekerProfileFor,
 } from '../data/massSignature.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { counted } from '../core/numberFormat.js';
 
 
@@ -100,11 +101,20 @@ function ensureSignatureState(state) {
   return s;
 }
 
-function entityListOf(state) {
-  if (Array.isArray(state.entityList)) return state.entityList;
-  if (state.entities && typeof state.entities.values === 'function') return [...state.entities.values()];
-  return [];
+// The signature domain: every body that can cast a shadow, carry a scanner/seeker stamp or
+// be read. Pure transient dressing (fx) and shots (projectile) never carry a signature row.
+const SIGNATURE_TYPES = Object.freeze([
+  'ship', 'drone', 'station', 'asteroid', 'wreck', 'debris', 'payload', 'pickup', 'fauna',
+  'prop', 'planet', 'gate', 'container', 'beacon', 'derelict', 'mine', 'vectormine', 'charge',
+  'bomb', 'massSeed', 'fieldEmitter', 'masslineSnareAnchor', 'rock',
+]);
+
+function signatureEntitiesOf(state, out) {
+  return queryTypes(state, SIGNATURE_TYPES, out,
+    Array.isArray(state?.entityList) ? 'list' : 'map');
 }
+
+const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 
 function entityById(state, id) {
   if (id == null) return null;
@@ -217,14 +227,14 @@ export const massSignature = {
     const sig = ensureSignatureState(state);
     const now = Number(state.simTime) || 0;
     const step = Number(dt) > 0 ? Number(dt) : 1 / 60;
-    const entities = entityListOf(state);
+    const entities = signatureEntitiesOf(state, this._signatureScratch || (this._signatureScratch = []));
     const playerId = state.playerId;
 
     const casters = [];
     const scanners = [];
     const seekers = [];
     for (const e of entities) {
-      if (!e || e.alive === false || !e.pos) continue;
+      if (!e || e.alive === false || !e.pos || !_sameOccupant(state, e)) continue;
       if (castsMassShadow(e)) casters.push(e);
       if (heatSeekerProfileFor(e)) { seekers.push(e); continue; }
       if (scannerProfileFor(e)) scanners.push(e);
@@ -258,7 +268,7 @@ export const massSignature = {
       const seenTargets = new Set();
 
       for (const target of entities) {
-        if (!target || target === scanner || target.alive === false || !target.pos) continue;
+        if (!target || target === scanner || target.alive === false || !target.pos || !_sameOccupant(state, target)) continue;
         // Only bodies a sensor could possibly resolve: mass-carrying or signature-stamped.
         const tdata = target.data || {};
         const readable = (Number(target.mass) || 0) > 0
@@ -543,15 +553,15 @@ export const massSignature = {
     const radius = Math.max(80, Math.min(6000, Number(payload.radius) || 1200));
     const pid = state.playerId;
     const profile = { ...PLAYER_PULSE_PROFILE, ringRadius: radius };
-    const entities = entityListOf(state);
+    const entities = signatureEntitiesOf(state, this._pulseScratch || (this._pulseScratch = []));
     const casters = [];
-    for (const e of entities) { if (castsMassShadow(e)) casters.push(e); }
+    for (const e of entities) { if (castsMassShadow(e) && _sameOccupant(state, e)) casters.push(e); }
     const deepR = radius * PLAYER_PULSE_DEEP_MULT;
     const contacts = [];
     const shadowed = [];
     let clutter = 0;
     for (const e of entities) {
-      if (!e || e.alive === false || !e.pos || e.id === pid) continue;
+      if (!e || e.alive === false || !e.pos || e.id === pid || !_sameOccupant(state, e)) continue;
       const data = e.data || {};
       // Deception phantoms keep the ghost system's reveal law — a phantom's fake mass is
       // not an honest signature read.

@@ -26,7 +26,8 @@
 import { isHostileToPlayer } from './scanner.js';
 import { readTautHostileSweepCrossing, readHostileSweepCommit } from './tetherGameplay.js';
 import { hasActiveSpatialHash } from '../core/spatialQuery.js';
-import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 export const HOSTILE_SWEEP_THREAT_KIND = 'hostile-sweep';
 export const HOSTILE_SWEEP_COMMIT_KIND = 'hostile-sweep-commit';
@@ -47,6 +48,7 @@ export const TETHER_CONTROL_OUTMASS_RATIO = 1.25;
 
 // Solid bodies the player can actually hit. Pickups/pings/etc. are not collision threats.
 const COLLIDABLE_TYPES = new Set(['asteroid', 'ship', 'station', 'drone']);
+const COLLIDABLE_TYPE_LIST = Object.freeze([...COLLIDABLE_TYPES]);
 
 const FALLBACK = Object.freeze({
   active: false,
@@ -136,9 +138,15 @@ export const masslineThreats = {
     const playerTeam = player.team;
     const hashOn = hasActiveSpatialHash(state.spatialHash);
 
+    const shipRows = (swinging || hashOn)
+      ? (entityIndexLane(state, 'shipLike')
+        || queryLane(state, 'shipLike', this._shipRowsScratch || (this._shipRowsScratch = []), 'map'))
+      : null;
     if (swinging) {
-      for (const e of indexedShipLikeOrEntitiesScan(state)) {
+      for (const e of shipRows) {
         if (!e || !e.alive || e.id === player.id || !e.pos) continue;
+        const occupant = entities.get?.(e.id);
+        if (occupant && occupant !== e) continue;
         if (this._warnedHostiles.has(e.id)) continue;
         if (e.type !== 'ship' && e.type !== 'drone') continue;
         if (!isHostileToPlayer(e, playerTeam, state)) continue;
@@ -162,11 +170,13 @@ export const masslineThreats = {
       // full sweep, so the shipLike bucket supplements them here. A colliding entity spawned
       // mid-tick after the hash sync is warned on the next tick instead — same latency class
       // as any other index consumer.
-      for (const e of indexedShipLikeOrEntitiesScan(state)) {
+      for (const e of shipRows) {
         if (e && e.collides === false) this._checkCollisionCourse(e, player, runtime, state);
       }
     } else {
-      for (const e of entities.values()) {
+      const bodies = queryTypes(state, COLLIDABLE_TYPE_LIST,
+        this._threatScanScratch || (this._threatScanScratch = []), 'map');
+      for (const e of bodies) {
         this._checkCollisionCourse(e, player, runtime, state);
       }
     }
@@ -218,6 +228,8 @@ export const masslineThreats = {
 
   _checkCollisionCourse(e, player, runtime, state) {
     if (!e || !e.alive || e.id === player.id || !e.pos) return;
+    const occupant = state?.entities?.get?.(e.id);
+    if (occupant && occupant !== e) return;
     if (this._warnedCollisions.has(e.id)) return;
     if (!COLLIDABLE_TYPES.has(e.type) || !Number.isFinite(e.radius)) return;
     const t = timeToImpact(player, e);

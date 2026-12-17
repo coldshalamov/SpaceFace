@@ -58,9 +58,12 @@ import { activeFrontForFaction } from '../data/conflictZones.js';
 import { hash32 } from '../core/rng.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { makeEnemySpawnSpec } from './combat.js';
+import { queryLane } from '../core/entityQuery.js';
 import { firstHaulProtectionActive } from './firstHaulProtection.js';
 
 export const ACE_MEMORY_VERSION = 2;
+const _aceShipScratch = [];
+const _liveOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 
 const WEAPON_NAME_BY_ID = new Map(WEAPONS.map((row) => [row.id, row.name]));
 
@@ -399,8 +402,8 @@ export const aceMemory = {
   _bossHullOf(ace) {
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.values !== 'function') return null;
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || e.type !== 'ship') continue;
+    for (const e of queryLane(this.state, 'ships', _aceShipScratch, 'map')) {
+      if (!e || e.alive === false || e.type !== 'ship' || !_liveOccupant(this.state, e)) continue;
       const d = e.data || {};
       const tag = d.aceMemory;
       const ai = d.ai || {};
@@ -536,8 +539,8 @@ export const aceMemory = {
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.values !== 'function') return null;
     let best = null;
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1) continue;
+    for (const e of queryLane(this.state, 'ships', _aceShipScratch, 'map')) {
+      if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1 || !_liveOccupant(this.state, e)) continue;
       if (e.data && e.data.promotedPilot) continue;
       const actor = this._fightActorOf(e);
       if (!actor || actor.ace.id !== ace.id || actor.role === 'boss') continue;
@@ -1410,9 +1413,9 @@ export const aceMemory = {
     // Identity stamps survive save/load; a recycled numeric entity id is never sufficient.
     if (rec.promoted === true) {
       const entities = this.state.entities;
-      const live = entities && typeof entities.values === 'function' ? entities.values() : this.state.entityList || [];
-      for (const entity of live) {
-        if (entity && entity.alive !== false && promotedPilotRefOf(entity) === rec.id) {
+      const order = entities && typeof entities.values === 'function' ? 'map' : 'list';
+      for (const entity of queryLane(this.state, 'ships', _aceShipScratch, order)) {
+        if (entity && entity.alive !== false && _liveOccupant(this.state, entity) && promotedPilotRefOf(entity) === rec.id) {
           rec.nextReturnAttemptAt = now + 10;
           return;
         }
