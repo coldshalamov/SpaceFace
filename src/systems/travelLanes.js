@@ -66,6 +66,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { sectorLocalToGlobalForSector, sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { LANE_HELIOS_TETHYS, LANE_HELIOS_CERES, buildLaneGeometry, laneDisruptionHeadline } from '../data/travelLaneRoutes.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { FREIGHT_SPINE } from '../data/travelChoices.js';
 
 export const TRAVEL_LANE_SCHEMA = 'travel_lane_v1';
@@ -598,17 +599,25 @@ export const travelLanes = {
     if (!entities?.values) return;
     const candidates = new Map();
     let hauler = null, haulerCount = 0;
-    for (const entity of entities.values()) {
+    const freighters = queryTypes(state, 'freighter', this._rebindFreighterScratch || (this._rebindFreighterScratch = []), 'map');
+    for (let i = 0; i < freighters.length; i++) {
+      const entity = freighters[i];
       const index = entity?.data?.laneTrafficIndex;
       if (Number.isInteger(index) && index >= 0 && index < TRAFFIC_COUNT
         && isLaneTraffic(entity, this.lane.id, index)) {
         candidates.set(index, candidates.has(index) ? null : entity);
       }
+    }
+    this._rebindFreighterScratch.length = 0;
+    const ships = queryLane(state, 'ships', this._rebindShipScratch || (this._rebindShipScratch = []), 'map');
+    for (let i = 0; i < ships.length; i++) {
+      const entity = ships[i];
       if (entity?.alive !== false && entity?.type === 'ship'
         && entity.data?.parentType === 'sling_ring_traffic' && entity.data.slingRingId === CERES_SLING_RING.id) {
         hauler = entity; haulerCount++;
       }
     }
+    this._rebindShipScratch.length = 0;
     for (const [index, entity] of candidates) {
       if (!entity) { this._trafficAmbiguous.add(index); continue; }
       if (currentLaneEntity(this._trafficBindings[index], entities.get(this._trafficIds[index]))) continue;

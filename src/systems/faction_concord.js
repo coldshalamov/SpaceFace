@@ -23,6 +23,7 @@
 // Registration hunks (manifest id 'faction_concord') live with this file's row.
 
 import { faction as SCN } from '../data/factions/scn.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const CFG = (SCN.custom && SCN.custom.commander) || {};
 const TENDER = (SCN.custom && SCN.custom.clampTender) || {};
@@ -31,6 +32,11 @@ const GRAB_RADIUS_WU = Math.max(1, Number(TENDER.grabRadiusWu) || 200);
 const BREAK_RADIUS_WU = Math.max(GRAB_RADIUS_WU, Number(TENDER.breakRadiusWu) || 320);
 const MAX_CLAMP_MASS_T = Math.max(1, Number(TENDER.maxClampMassT) || 400);
 const HOLD_OFFSET_WU = 34;      // where the arms pin a clamped body
+
+const concordTenderScratch = [];
+const concordClampScratch = [];
+// Loose-mass types a clamp tender can grab (isClampableBody still decides per body).
+const CLAMPABLE_TYPES = Object.freeze(['pickup', 'payload', 'container', 'wreck', 'debris', 'cargo', 'drone', 'freighter']);
 
 function entityListOf(state) {
   if (Array.isArray(state.entityList)) return state.entityList;
@@ -228,7 +234,15 @@ export const factionConcord = {
     }
 
     // ── 2. clamp tenders — grab loose cargo, never ships ────────────────────────────────
-    const tenders = entities.filter((e) => e && e.alive !== false && e.pos && e.factionId === 'faction_scn' && isTender(e));
+    // The squad census above keeps the fat-list walk: dead commanders still join its roster
+    // (the lock event names the mast the wing just lost). Tenders are live ship/drone hulls.
+    const tenderRows = queryLane(state, 'shipLike', concordTenderScratch, 'list');
+    const tenders = [];
+    for (let i = 0; i < tenderRows.length; i++) {
+      const e = tenderRows[i];
+      if (e && e.alive !== false && e.pos && e.factionId === 'faction_scn' && isTender(e)) tenders.push(e);
+    }
+    concordTenderScratch.length = 0;
     const liveTenderIds = new Set(tenders.map((t) => t.id));
 
     for (const tender of tenders) {
@@ -254,12 +268,15 @@ export const factionConcord = {
       if (!held) {
         // Take the nearest loose mass in reach — cargo only, by faction law.
         let best = null; let bestD2 = GRAB_RADIUS_WU * GRAB_RADIUS_WU;
-        for (const body of entities) {
+        const clampRows = queryTypes(state, CLAMPABLE_TYPES, concordClampScratch, 'list');
+        for (let i = 0; i < clampRows.length; i++) {
+          const body = clampRows[i];
           if (body === tender || !isClampableBody(body)) continue;
           if (body.data && body.data.clampedBy && body.data.clampedBy !== tender.id) continue;
           const d2 = dist2(body.pos, tender.pos);
           if (d2 < bestD2) { bestD2 = d2; best = body; }
         }
+        concordClampScratch.length = 0;
         if (best) {
           const bd = best.data || (best.data = {});
           bd.clampedBy = tender.id;

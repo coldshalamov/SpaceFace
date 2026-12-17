@@ -2,6 +2,7 @@ import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
 import { releaseGlassRaider } from '../missions/starterWorkday.js';
 import { releaseBlindPass } from '../missions/starterWaspRoute.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
 import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath, mawHandlingRead } from '../missions/mawWorksite.js';
@@ -2325,12 +2326,15 @@ export const missionStoryOps = {
     }
     let best = null;
     let bestD = Infinity;
-    for (const entity of state.entities.values()) {
+    const stations = queryLane(state, 'stations', this._nearestStationScratch || (this._nearestStationScratch = []), 'map');
+    for (let i = 0; i < stations.length; i++) {
+      const entity = stations[i];
       if (!entity || entity.alive === false || entity.type !== 'station' || !entity.pos) continue;
       if (dockedId && !(entity.data && entity.data.stationId === dockedId)) continue;
       const d = Math.hypot(entity.pos.x - pos.x, entity.pos.z - pos.z);
       if (d < bestD) { bestD = d; best = entity; }
     }
+    stations.length = 0;
     return best;
   },
 
@@ -2389,14 +2393,20 @@ export const missionStoryOps = {
     const ringCentre = dockStation ? dockStation.pos : player.pos;
     const hasLiveWreck = (row) => {
       const label = `${row.name} — WRECK`;
-      for (const entity of entities.values()) {
+      const wrecks = queryLane(state, 'wrecks', this._skimWreckScratch || (this._skimWreckScratch = []), 'map');
+      for (let i = 0; i < wrecks.length; i++) {
+        const entity = wrecks[i];
         if (!entity || entity.alive === false || entity.type !== 'wreck'
           || entities.get(entity.id) !== entity || !Array.isArray(state.entityList)
           || !state.entityList.includes(entity)) continue;
         const data = entity.data;
         if (data && data.contract47aSkim === true && data.scanLabel === label
-          && data.salvagePool && Number(data.salvagePool.cmdty_alloys) === 1) return true;
+          && data.salvagePool && Number(data.salvagePool.cmdty_alloys) === 1) {
+          wrecks.length = 0;
+          return true;
+        }
       }
+      wrecks.length = 0;
       return false;
     };
     rows.forEach((row, idx) => {

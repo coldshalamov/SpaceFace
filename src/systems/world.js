@@ -198,9 +198,13 @@ import {
   stableRecordId,
   upsertRecord,
 } from '../world/worldRecords.js';
-import { bumpCollidesFlipEpoch, entityIndexLaneVersion, indexedShipLikeScan, indexedTypeScan, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { bumpCollidesFlipEpoch, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
-import { setEntityType } from '../core/entityQuery.js';
+import { queryLane, setEntityType } from '../core/entityQuery.js';
+
+const worldAsteroidScratch = [];
+const worldShipLikeScratch = [];
+const worldCacheLotScratch = [];
 import { presentationEntityIdForCourseTarget, resolveContract47aRecoveryTarget } from '../ui/navigationWaypoint.js';
 import { captureEntitySelection, liveEntityById, resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import {
@@ -6614,12 +6618,13 @@ export const world = {
     }
     // Live asteroids only: the mineables bucket repeats wrecks and the fat list adds nothing
     // the asteroids bucket does not already hold.
-    const list = indexedTypeScan(state, 'asteroids');
+    const list = queryLane(state, 'asteroids', worldAsteroidScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       if (!entity || entity.alive === false || entity.type !== 'asteroid') continue;
-      if (within(entity.pos, entity.data)) return true;
+      if (within(entity.pos, entity.data)) { worldAsteroidScratch.length = 0; return true; }
     }
+    worldAsteroidScratch.length = 0;
     return false;
   },
 
@@ -6630,10 +6635,13 @@ export const world = {
     // A seam rock that survived sector demotion (mission-pinned, persistent) still owns its
     // slot — re-spawning it would duplicate the asteroidSlotId.
     const liveSlots = new Set();
-    for (const e of indexedTypeScan(state, 'asteroids')) {
+    const liveRocks = queryLane(state, 'asteroids', worldAsteroidScratch, 'list');
+    for (let i = 0; i < liveRocks.length; i++) {
+      const e = liveRocks[i];
       if (e && e.alive !== false && e.data && e.data.fieldId === plan.fieldId
         && e.data.asteroidSlotId != null) liveSlots.add(e.data.asteroidSlotId);
     }
+    worldAsteroidScratch.length = 0;
     let grown = 0;
     let placed = 0;
     for (let i = 0; i < plan.rocks.length; i++) {
@@ -6727,12 +6735,13 @@ export const world = {
         if (rec.data && rec.data.fieldId === fieldId) live++;
       }
     }
-    const list = indexedTypeScan(state, 'asteroids');
+    const list = queryLane(state, 'asteroids', worldAsteroidScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || e.type !== 'asteroid') continue;
       if (e.data && e.data.fieldId === fieldId) live++;
     }
+    worldAsteroidScratch.length = 0;
     return live;
   },
 
@@ -6803,13 +6812,14 @@ export const world = {
 
   /** Unmined published rocks standing in the sector right now (the world's own inventory cap). */
   _resourceWorkPublishedCount(state, sectorId) {
-    const list = indexedTypeScan(state, 'asteroids');
+    const list = queryLane(state, 'asteroids', worldAsteroidScratch, 'list');
     let count = 0;
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || e.type !== 'asteroid') continue;
       if (e.data && e.data.resourceWork && (e.homeSectorId === sectorId || (e.data && e.data.homeSectorId) === sectorId)) count++;
     }
+    worldAsteroidScratch.length = 0;
     return count;
   },
 
@@ -6853,7 +6863,7 @@ export const world = {
   /** True when a spawned disc at (x,z) would not intersect a live hull. Radius should be the
    * real collider radius — that is the circle physics resolves, not the visual reference. */
   _seamCandidateClearOfHulls(state, x, z, radius) {
-    const list = indexedShipLikeScan(state);
+    const list = queryLane(state, 'shipLike', worldShipLikeScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || (e.type !== 'ship' && e.type !== 'drone')) continue;
@@ -6861,8 +6871,9 @@ export const world = {
       const keep = (e.radius || 8) + radius + RESOURCE_WORK_SHIP_CLEARANCE_WU;
       const sdx = x - e.pos.x;
       const sdz = z - e.pos.z;
-      if (sdx * sdx + sdz * sdz < keep * keep) return false;
+      if (sdx * sdx + sdz * sdz < keep * keep) { worldShipLikeScratch.length = 0; return false; }
     }
+    worldShipLikeScratch.length = 0;
     return true;
   },
 
@@ -6918,7 +6929,9 @@ export const world = {
     if (state.run?.kind !== 'survival' || state.run.phase === 'inactive') return;
     const remove = this.helpers?.removeEntity;
     if (typeof remove !== 'function') return;
-    for (const entity of indexedShipLikeScan(state)) {
+    const combatants = queryLane(state, 'shipLike', worldShipLikeScratch, 'list');
+    for (let i = 0; i < combatants.length; i++) {
+      const entity = combatants[i];
       if (!entity.alive || entity.id === state.playerId
         || !['ship', 'drone'].includes(entity.type)
         || entity.data?.runCohort === 'survival'
@@ -6928,6 +6941,7 @@ export const world = {
       remove(entity.id);
       this.helpers.spawnBudget?.releaseEntity?.(entity.id);
     }
+    worldShipLikeScratch.length = 0;
   },
 
   _tickDeferredCriticalSpawns(state) {
@@ -9587,16 +9601,16 @@ function tagAiSpawnContext(spec, sector, effectiveSector, context) {
 
 function findCacheLotEntity(state, lotKey, lotId) {
   if (!state || !lotKey || lotId == null) return null;
-  const lists = [indexedTypeScan(state, 'pickups'), indexedTypeScan(state, 'payloads')];
-  for (let l = 0; l < lists.length; l++) {
-    const list = lists[l];
-    if (!list) continue;
+  for (const lane of ['pickups', 'payloads']) {
+    const list = queryLane(state, lane, worldCacheLotScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       if (entity && entity.alive !== false && entity.data && entity.data[lotKey] === lotId) {
+        worldCacheLotScratch.length = 0;
         return entity;
       }
     }
+    worldCacheLotScratch.length = 0;
   }
   return null;
 }

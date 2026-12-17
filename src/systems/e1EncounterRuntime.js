@@ -7,6 +7,7 @@ import {
   ORRIN_WITNESS_SOURCE_SHAPE_ID,
   orrinWitnessSourceIdForRecord,
 } from '../data/orrinWitnessCase.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { ensureMoralMemory, nextMoralDebt, revealMoralDebt } from './moralMemory.js';
 import { makeShipEntitySpec } from './ships.js';
 
@@ -204,10 +205,14 @@ function h4ServiceNear(d, live, state, buoy) {
     && Math.hypot(player.pos.x - buoy.pos.x, player.pos.z - buoy.pos.z) <= H4_SERVICE_RANGE_WU;
 }
 
+const h4BuoyScratch = [];
+
 function reusableH4Buoy(live, state) {
   let selected = null;
   const active = state.encounterDirector && state.encounterDirector.live || {};
-  for (const entity of state.entities.values()) {
+  const beacons = queryTypes(state, 'beacon', h4BuoyScratch, 'map');
+  for (let i = 0; i < beacons.length; i++) {
+    const entity = beacons[i];
     const data = entity && entity.data || {};
     const flags = entity && entity.flags || {};
     if (!entity || entity.type !== 'beacon' || !Number.isSafeInteger(entity.id)
@@ -226,6 +231,7 @@ function reusableH4Buoy(live, state) {
       || data.trafficRole || data.convoyId != null || data.itinerary) continue;
     if (!selected || entity.id < selected.id) selected = entity;
   }
+  h4BuoyScratch.length = 0;
   return selected;
 }
 

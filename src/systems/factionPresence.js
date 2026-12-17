@@ -8,6 +8,7 @@ import { dockIntentStatus } from '../core/dockIntent.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { queryLane } from '../core/entityQuery.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
@@ -829,7 +830,9 @@ export const factionPresence = {
     const playerId = this.state.playerId;
     const tick = this.state.tick | 0;
     let styled = 0;
-    for (const entity of indexedShipLikeScan(this.state)) {
+    const conductRows = queryLane(this.state, 'shipLike', this._conductShipScratch || (this._conductShipScratch = []), 'list');
+    for (let i = 0; i < conductRows.length; i++) {
+      const entity = conductRows[i];
       const marker = entity && entity.data && entity.data.factionPresence;
       const ai = entity && entity.data && entity.data.ai;
       if (!marker || marker.factionId !== factionId || !ai || entity.alive === false) continue;
@@ -886,6 +889,7 @@ export const factionPresence = {
       marker.stance = stance;
       styled++;
     }
+    conductRows.length = 0;
     return styled;
   },
 
@@ -966,10 +970,13 @@ export const factionPresence = {
       const home = factionBerthHulkHome(berth);
       if (!home) continue;
       let hulk = null;
-      for (const entity of entities.values()) {
+      const wrecks = queryLane(this.state, 'wrecks', this._berthWreckScratch || (this._berthWreckScratch = []), 'map');
+      for (let i = 0; i < wrecks.length; i++) {
+        const entity = wrecks[i];
         const tag = entity && entity.alive !== false && entity.data && entity.data.berthConsign;
         if (tag && tag.berthId === berth.id) { hulk = entity; break; }
       }
+      wrecks.length = 0;
       if (!hulk || !hulk.pos) continue;
       const watch = own.berthWatch[berth.id] || (own.berthWatch[berth.id] = sanitizeBerthWatch({ row: {} }).row);
       const watchedByBerth = this._watchedHulkByBerth || (this._watchedHulkByBerth = {});
@@ -1179,7 +1186,9 @@ export const factionPresence = {
   },
 
   _boundPitbornConcordIsGone() {
-    for (const entity of indexedShipLikeScan(this.state)) {
+    const rows = queryLane(this.state, 'shipLike', this._pitbornGoneScratch || (this._pitbornGoneScratch = []), 'list');
+    for (let i = 0; i < rows.length; i++) {
+      const entity = rows[i];
       if (!entity || entity.alive === false) continue;
       const marker = entity.data && entity.data.factionPresence;
       const ai = entity.data && entity.data.ai;
@@ -1188,8 +1197,9 @@ export const factionPresence = {
       const target = this.state.entities && this.state.entities.get
         ? this.state.entities.get(ai.retaliationTargetId)
         : null;
-      if (!target || target.alive === false) return true;
+      if (!target || target.alive === false) { rows.length = 0; return true; }
     }
+    rows.length = 0;
     return false;
   },
 

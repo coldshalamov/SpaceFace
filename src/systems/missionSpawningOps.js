@@ -1,6 +1,6 @@
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { syncEntityTags } from '../core/entityQuery.js';
+import { queryLane, queryTypes, syncEntityTags } from '../core/entityQuery.js';
 import { buildCargoManifest } from '../economy/freightCausality.js';
 import { isBlindPass, stageBlindPass, steerBlindPass } from '../missions/starterWaspRoute.js';
 import { syncSlateCore } from '../missions/slateCoreWorksite.js';
@@ -581,9 +581,10 @@ export const missionSpawningOps = {
   _retireSpineBreakContainers(m) {
     if (!isSpineBreakOperation(m)) return 0;
     const missionId = String(m.id);
-    const rows = Array.isArray(this.state.entityList) ? this.state.entityList.slice() : [];
+    const rows = queryLane(this.state, 'payloads', this._spineBreakRetireScratch || (this._spineBreakRetireScratch = []), 'list');
     let retired = 0;
-    for (const entity of rows) {
+    for (let i = 0; i < rows.length; i++) {
+      const entity = rows[i];
       if (!entity || entity.alive === false || entity.type !== 'payload') continue;
       const data = entity.data || {};
       if (data.spineBreakContainer !== true || String(data.spineBreakMissionId) !== missionId) continue;
@@ -592,6 +593,7 @@ export const missionSpawningOps = {
       else entity.alive = false;
       retired++;
     }
+    rows.length = 0;
     return retired;
   },
 
@@ -662,7 +664,7 @@ export const missionSpawningOps = {
     const validSlot = (slot) => Number.isInteger(slot) && slot >= 0 && slot < gates.length
       && slot !== closedFinal;
     const state = this.state;
-    const list = Array.isArray(state && state.entityList) ? state.entityList.slice() : [];
+    const list = queryTypes(state, 'beacon', this._raceGateScratch || (this._raceGateScratch = []), 'list');
     const targetOrder = new Map((Array.isArray(m.targetEntityIds) ? m.targetEntityIds : [])
       .map((id, index) => [id, index]));
     const bySlot = new Map();
@@ -673,7 +675,8 @@ export const missionSpawningOps = {
       return !!(data && data.physicalRole === PHYSICAL_ROLE.GATE
         && data.missionTag != null && String(data.missionTag) === String(m.id));
     };
-    for (const entity of list) {
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
       if (!ownedGate(entity)) continue;
       const slot = Number(entity.data && entity.data.raceGateIndex);
       if (!validSlot(slot)) {
@@ -686,6 +689,7 @@ export const missionSpawningOps = {
       rows.push({ entity, existing: existing.has(entity.id) });
       bySlot.set(slot, rows);
     }
+    list.length = 0;
     const canonical = new Map();
     const stableCandidateOrder = (a, b) => {
       if (a.existing !== b.existing) return a.existing ? -1 : 1;
@@ -1615,13 +1619,16 @@ export const missionSpawningOps = {
     if (transport?.data?.quietPassageOf !== String(m.id)) transport = null;
     if (!transport || transport.alive === false) {
       if (state.entities) {
-        for (const e of state.entities.values()) {
+        const ships = queryLane(state, 'ships', this._quietPassageShipScratch || (this._quietPassageShipScratch = []), 'map');
+        for (let i = 0; i < ships.length; i++) {
+          const e = ships[i];
           if (e && e.alive !== false && e.data?.quietPassageOf === String(m.id)) {
             transport = e;
             m._transportId = e.id;
             break;
           }
         }
+        ships.length = 0;
       }
     }
 
@@ -1778,11 +1785,13 @@ export const missionSpawningOps = {
       const byStationId = state.entityIndex && state.entityIndex.byStationId;
       dest = byStationId && m.destStationId ? byStationId.get(m.destStationId) : null;
       if (!dest || !dest.alive || dest.type !== 'station') {
-        const stations = (state.entityIndex && state.entityIndex.stations) || state.entityList;
+        const stations = queryLane(state, 'stations', this._convoyStationScratch || (this._convoyStationScratch = []), 'list');
         dest = null;
-        for (const cand of stations) {
+        for (let i = 0; i < stations.length; i++) {
+          const cand = stations[i];
           if (cand.alive && cand.type === 'station' && cand.data && cand.data.stationId === m.destStationId) { dest = cand; break; }
         }
+        stations.length = 0;
       }
     }
     if (!dest) {

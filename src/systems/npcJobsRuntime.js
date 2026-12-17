@@ -5363,10 +5363,15 @@ export const npcJobsRuntime = {
       const index = this.state && this.state.entityIndex;
       const indexed = entityIndexReady(this.state)
         && index.byStationId instanceof Map ? index.byStationId.get(stationId) : null;
-      const station = (indexed && indexed.alive !== false && indexed.type === 'station')
-        ? indexed
-        : this.state.entityList.find((candidate) => candidate.alive
-          && candidate.type === 'station' && candidate.data?.stationId === stationId);
+      let station = (indexed && indexed.alive !== false && indexed.type === 'station') ? indexed : null;
+      if (!station) {
+        const stations = queryLane(this.state, 'stations', this._waypointStationScratch || (this._waypointStationScratch = []), 'list');
+        for (let i = 0; i < stations.length; i++) {
+          const candidate = stations[i];
+          if (candidate.alive && candidate.type === 'station' && candidate.data?.stationId === stationId) { station = candidate; break; }
+        }
+        stations.length = 0;
+      }
       if (station) {
         const reach = Math.max((station.radius || 0) + (entity.radius || 0) + 20,
           station.data?.dockRadius || 0);
@@ -6619,15 +6624,17 @@ export const npcJobsRuntime = {
    *  query uses (eligibleActiveHostile) decides what counts as danger. */
   _hotAt(pos) {
     if (!pos) return false;
-    const list = entityIndexLane(this.state, 'ships') || this.state.entityList || [];
-    for (const e of list) {
+    const list = queryLane(this.state, 'ships', this._hotShipScratch || (this._hotShipScratch = []), 'list');
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
       if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1) continue;
       if (!eligibleActiveHostile(e)) continue;
       if (!e.pos) continue;
       const dx = e.pos.x - pos.x;
       const dz = e.pos.z - pos.z;
-      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU) return true;
+      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU) { list.length = 0; return true; }
     }
+    list.length = 0;
     return false;
   },
 
@@ -7105,11 +7112,11 @@ export const npcJobsRuntime = {
     if (cache && cache.tick === tick && cache.indexVersion === indexVersion) return cache.list;
     const indexed = entityIndexReady(state)
       && (Array.isArray(index.ships) || Array.isArray(index.shipLike));
-    const source = indexed
-      ? (Array.isArray(index.ships) ? index.ships : index.shipLike)
-      : (entities && typeof entities.values === 'function' ? entities.values() : []);
+    const order = Array.isArray(state.entityList) ? 'list' : 'map';
+    const source = queryLane(state, 'ships', this._threatShipScratch || (this._threatShipScratch = []), order);
     const list = [];
-    for (const entity of source) {
+    for (let i = 0; i < source.length; i++) {
+      const entity = source[i];
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
       // The index lanes track entityList, which a raw `entities.delete()` does not prune:
       // the removed ship can linger here with `alive` still true where the old map scan
@@ -7117,6 +7124,7 @@ export const npcJobsRuntime = {
       if (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity) continue;
       list.push(entity);
     }
+    source.length = 0;
     // Without an index version there is no cheap membership signal — keep the
     // legacy fresh-scan semantics rather than hide a mid-tick spawn or map delete.
     if (indexed && indexVersion != null) this._threatCandidateCache = { tick, indexVersion, list };

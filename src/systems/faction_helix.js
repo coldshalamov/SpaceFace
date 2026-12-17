@@ -46,7 +46,7 @@ import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { counted } from '../core/numberFormat.js';
-import { queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
 
 const FLAG = (HELIX.custom && HELIX.custom.falseFlag) || {};
@@ -96,6 +96,14 @@ const deskRows = [];
  *  fallback (entityListOf's copy) keeps its own rows. */
 function helixTagged(state, entities, out) {
   return entities === state.entityList ? queryTagged(state, HELIX_TAG, out) : entities;
+}
+
+const helixPackScratch = [];
+
+/** Pack hulls are ships/drones stamped after spawn (703 / weighing worksite), so the
+ *  shipLike lane serves the live list; Map-only fixtures keep their own rows. */
+function helixPackRows(state, entities, out) {
+  return entities === state.entityList ? queryLane(state, 'shipLike', out, 'list') : entities;
 }
 
 function survivalRunActive(state) {
@@ -754,7 +762,9 @@ export const factionHelix = {
   // ── 1. too-perfect packs: break the pattern, drop the flag ─────────────────────
   _tickPacks(state, hx, entities, now) {
     const packs = new Map();
-    for (const e of entities) {
+    const packRows = helixPackRows(state, entities, helixPackScratch);
+    for (let i = 0; i < packRows.length; i++) {
+      const e = packRows[i];
       if (!e || e.alive === false || !e.pos) continue;
       const d = e.data || {};
       if (d.helixFalseFlag !== true || typeof d.helixPack !== 'string') continue;
@@ -762,6 +772,7 @@ export const factionHelix = {
       if (!pack) packs.set(d.helixPack, pack = []);
       pack.push(e);
     }
+    if (packRows === helixPackScratch) helixPackScratch.length = 0;
 
     for (const [packId, members] of packs) {
       if (hx.droppedPacks[packId] || members.length < 2) continue;
@@ -1161,7 +1172,9 @@ export const factionHelix = {
   /** The desk's next filing: a masked pack, an untitled hulk, a collectible hull,
    *  or the standing manifest discrepancy. Deterministic per post. */
   _noticeKindFor(state, hx, entities, desk) {
-    for (const e of entities) {
+    const packRows = helixPackRows(state, entities, helixPackScratch);
+    for (let i = 0; i < packRows.length; i++) {
+      const e = packRows[i];
       const d = e && e.data;
       if (!e || e.alive === false || !d || d.helixFalseFlag !== true) continue;
       if (typeof d.helixPack !== 'string' || hx.droppedPacks[d.helixPack]) continue;
@@ -1170,13 +1183,15 @@ export const factionHelix = {
       // A masked pack needs at least two live members to still be a pattern —
       // a lone hull is no formation, and the filing could never be answered.
       let maskedLive = 0;
-      for (const m of entities) {
+      for (let j = 0; j < packRows.length; j++) {
+        const m = packRows[j];
         const md = m && m.data;
         if (m && m.alive !== false && md && md.helixFalseFlag === true && md.helixPack === d.helixPack) {
-          if (++maskedLive >= 2) return { kind: 'pack', packId: d.helixPack };
+          if (++maskedLive >= 2) { helixPackScratch.length = 0; return { kind: 'pack', packId: d.helixPack }; }
         }
       }
     }
+    helixPackScratch.length = 0;
     if (desk) {
       for (const e of entities) {
         const d = e && e.data;
@@ -1368,12 +1383,15 @@ export const factionHelix = {
         // no longer be unmasked as a formation — the filing dissolves without
         // blame, like a hulk that slipped the register.
         let maskedLive = 0;
-        for (const m of entities) {
+        const packRows = helixPackRows(state, entities, helixPackScratch);
+        for (let i = 0; i < packRows.length; i++) {
+          const m = packRows[i];
           const md = m && m.data;
           if (m && m.alive !== false && md && md.helixFalseFlag === true && md.helixPack === n.packId) {
             if (++maskedLive >= 2) break;
           }
         }
+        helixPackScratch.length = 0;
         if (maskedLive < 2) {
           n.state = 'lapsed'; n.closedAt = now;
           this.bus && this.bus.emit('helix:noticeLapsed', {

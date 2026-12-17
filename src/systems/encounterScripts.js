@@ -37,6 +37,7 @@ import { buildEncounterCausality } from '../world/encounterCausality.js';
 import { bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 
 // ── shared tuning ─────────────────────────────────────────────────────────────────────────────────
@@ -2780,18 +2781,22 @@ function closeFreightCargoCustody(d, live, state, reason) {
   return finishFreightCustody(d, live, record, reason);
 }
 
+const restoreCustodyShipScratch = [];
+
 function restoreFreightCargoCustody(d, state, envelope) {
   if (!d || !state || !state.entities || !envelope || !envelope.live || !envelope.record) return null;
   const savedLive = envelope.live;
   const savedRecord = envelope.record;
   const shape = ENCOUNTERS[savedLive.shapeId];
   if (!shape || (savedLive.script !== 'convoy' && savedLive.script !== 'traderRun')) return null;
-  // One entity pass builds all three match sets + the pod candidate index — the restore used
-  // to pay an alive-filter allocation plus one full walk per match kind and one per live pod.
+  // Ship/pickup lane passes (Map order, as the old single entity pass walked) build all three
+  // match sets + the pod candidate index — the restore used to pay full walks per match kind.
   let carrier = null, carrierCount = 0;
   let raider = null, raiderCount = 0;
   const podCandidates = new Map();
-  for (const entity of state.entities.values()) {
+  const ships = queryTypes(state, 'ship', restoreCustodyShipScratch, 'map');
+  for (let i = 0; i < ships.length; i++) {
+    const entity = ships[i];
     if (!entity || entity.alive === false) continue;
     if (entity.type === 'ship') {
       const data = entity.data || {};
@@ -2807,16 +2812,22 @@ function restoreFreightCargoCustody(d, state, envelope) {
         if (!raider) raider = entity;
         raiderCount++;
       }
-    } else if (entity.type === 'pickup') {
-      const annotation = entity.data && entity.data.freightCustodyPod;
-      if (annotation && annotation.custodyId === savedRecord.custodyId) {
-        const key = `${annotation.podIdentity}|${Math.floor(Number(annotation.qty) || 0)}|${Math.floor(Number(entity.data.amount) || 0)}`;
-        const list = podCandidates.get(key);
-        if (list) list.push(entity);
-        else podCandidates.set(key, [entity]);
-      }
     }
   }
+  restoreCustodyShipScratch.length = 0;
+  const pickups = queryTypes(state, 'pickup', restoreCustodyShipScratch, 'map');
+  for (let i = 0; i < pickups.length; i++) {
+    const entity = pickups[i];
+    if (!entity || entity.alive === false) continue;
+    const annotation = entity.data && entity.data.freightCustodyPod;
+    if (annotation && annotation.custodyId === savedRecord.custodyId) {
+      const key = `${annotation.podIdentity}|${Math.floor(Number(annotation.qty) || 0)}|${Math.floor(Number(entity.data.amount) || 0)}`;
+      const list = podCandidates.get(key);
+      if (list) list.push(entity);
+      else podCandidates.set(key, [entity]);
+    }
+  }
+  restoreCustodyShipScratch.length = 0;
   const carrierRequired = savedRecord.carrierQty > 0 && !savedRecord.carrierDead
     && !savedRecord.carrierRecovered && !savedRecord.carrierArrived && !savedRecord.carrierAbandoned;
   if (carrierCount > 1 || (carrierRequired && carrierCount !== 1)) return null;
