@@ -1,7 +1,7 @@
 import KEYS from '../storageKeys.json' with { type: 'json' };
 import { firstHourRowsFor } from '../../data/firstHourProfileKeys.js';
 import { wallNowIso } from '../../core/wallNow.js';
-import { applyRacingOp } from './racingStorage.js';
+import { applyRacingOp, isRacingStorageKey } from './racingStorage.js';
 
 // Only these records cross the player port. There are no paths, campaign
 // slots, arbitrary keys or synchronous browser storage in the simulation.
@@ -11,10 +11,12 @@ const fields = new Map([
   [KEYS.crucibleMetaKey, 'crucible'],
   [KEYS.crucibleResumeKey, 'resume'],
 ]);
+const fieldNames = new Set(fields.values());
 const swarmFields = ['hangar', 'ladder', 'challenges', 'championsBroken',
   ...firstHourRowsFor('crucible_meta').map(row => row.key)];
 const decoder = new TextDecoder('utf-8', { fatal: true });
 const encoder = new TextEncoder();
+export const MAX_ATTEMPT_EFFECTS = 32;
 let active;
 let titleSettings;
 
@@ -80,11 +82,11 @@ export function installPlayerProfile({ port, rows }) {
       drains.set(++serial, resolve);
       port.postMessage({ type: 'drain', id: serial });
     }));
-  active.publishRace = (key, value) => port.postMessage({ type: 'race', key, value });
+  active.publishRace = (key, value, base) => port.postMessage({ type: 'race', key, value, base });
   return active;
 }
 
-export function publishRace(key, value) { active?.publishRace?.(key, value); }
+export function publishRace(key, value, base) { active?.publishRace?.(key, value, base); }
 
 export function splitCrucible(raw) {
   // One atomic wallet and purchase ledger. Imports and gameplay see a single bag.
@@ -120,7 +122,8 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
   const rows = {}, stored = {}, generations = {};
   const dirty = new Map();
   const failures = new Map();
-  let peer, pending, conflict;
+  const attempts = new Set();
+  let peer, pending, conflict, revision = 0, loaded = false, nextAttemptId = 0;
   const reported = new Set();
   const title = titleSettings;
   titleSettings = null;
@@ -145,7 +148,203 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     Object.assign(rows, stored);
     delete rows.meta;
     rows.crucible = joinCrucible(stored.crucible, stored.meta);
+    loaded = true;
   });
+
+  function mergeRaw(field, incoming, latest) {
+    if (typeof incoming !== 'string' || typeof latest !== 'string' || incoming === latest) return incoming;
+    const fn = merge[field];
+    if (typeof fn !== 'function') return incoming;
+    try {
+      const a = JSON.parse(incoming), b = JSON.parse(latest);
+      if (!a || typeof a !== 'object' || !b || typeof b !== 'object') return incoming;
+      if (a.data && b.data && typeof a.data === 'object' && typeof b.data === 'object') {
+        return JSON.stringify({ ...a, data: fn(a.data, b.data) });
+      }
+      return JSON.stringify(fn(a, b));
+    } catch {
+      return incoming;
+    }
+  }
+
+  function postTo(port, message) {
+    try { port?.postMessage(message); } catch { /* a detached port owns nothing */ }
+  }
+
+  function broadcastRecord(field, raw, except = null) {
+    if (peer && peer !== except) postTo(peer, { type: 'record', field, raw });
+    for (const attempt of attempts) {
+      if (attempt === except || attempt.port1 === except || attempt.state === 'cancelled') continue;
+      postTo(attempt.port1, { type: 'record', field, raw });
+    }
+  }
+
+  function applyLiveRecord(field, raw, fromPort = null) {
+    const latest = rows[field] ?? null;
+    if (field === 'resume' && raw === null) {
+      if (latest === null) {
+        if (fromPort && raw !== latest) postTo(fromPort, { type: 'record', field, raw: null });
+        return;
+      }
+      rows[field] = null;
+      revision++;
+      queue(field, null);
+      broadcastRecord(field, null, fromPort);
+      return;
+    }
+    let next = raw;
+    if ((field === 'achievements' || field === 'crucible') && typeof latest === 'string' && latest !== raw) {
+      next = mergeRaw(field, raw, latest);
+    }
+    if (next === latest) {
+      if (next !== raw) postTo(fromPort, { type: 'record', field, raw: next });
+      return;
+    }
+    rows[field] = next;
+    revision++;
+    queue(field, next);
+    if (next !== raw) postTo(fromPort, { type: 'record', field, raw: next });
+    if (fromPort !== peer) postTo(peer, { type: 'record', field, raw: next });
+    for (const attempt of attempts) {
+      if (attempt.state === 'cancelled' || attempt.port1 === fromPort) continue;
+      postTo(attempt.port1, { type: 'record', field, raw: next });
+    }
+  }
+
+  function enqueueEffect(attempt, key, effect) {
+    const effects = attempt.effects;
+    if (effects.has(key)) effects.delete(key);
+    effects.set(key, effect);
+    while (effects.size > MAX_ATTEMPT_EFFECTS) {
+      effects.delete(effects.keys().next().value);
+      attempt.dropped++;
+    }
+  }
+
+  function finishCommit(attempt) {
+    const effects = [...attempt.effects.values()];
+    attempt.effects.clear();
+    for (const effect of effects) {
+      if (effect.type === 'record') {
+        const { field, raw } = effect;
+        const latest = rows[field] ?? null;
+        const base = attempt.snapshot[field] ?? null;
+        let next = raw;
+        if (field === 'settings') {
+          // Settings changed on the page while the attempt prepared win over
+          // stale worker state; only the latest page record is kept.
+          next = latest !== base ? latest : raw;
+        } else if (raw === base) {
+          next = latest;
+        } else if (latest !== base) {
+          next = mergeRaw(field, raw, latest);
+        }
+        if (next !== latest) {
+          rows[field] = next;
+          revision++;
+          queue(field, next);
+          if (next !== raw) postTo(attempt.port1, { type: 'record', field, raw: next });
+          if (attempt.port1 !== peer) postTo(peer, { type: 'record', field, raw: next });
+          for (const other of attempts) {
+            if (other === attempt || other.state === 'cancelled') continue;
+            postTo(other.port1, { type: 'record', field, raw: next });
+          }
+        } else if (next !== raw) {
+          postTo(attempt.port1, { type: 'record', field, raw: next });
+        }
+      } else if (effect.type === 'race') {
+        // Racing and ghost records stay in the racing profile's own scope.
+        applyRacingOp({ op: 'set', key: effect.key, value: effect.value, base: effect.base });
+      }
+    }
+    attempt.state = 'committed';
+    return true;
+  }
+
+  function commitAttempt(attempt) {
+    if (attempt.state === 'committed') return true;
+    if (attempt.state !== 'pending') return false;
+    if (!loaded) {
+      ready.then(() => { if (attempt.state === 'pending') commitAttempt(attempt); });
+      return true;
+    }
+    attempt.state = 'committing';
+    return finishCommit(attempt);
+  }
+
+  function cancelAttempt(attempt, reason = 'cancelled') {
+    if (attempt.state === 'cancelled') return false;
+    const wasCommitted = attempt.state === 'committed' || attempt.state === 'committing';
+    attempt.state = 'cancelled';
+    attempt.cancelReason = reason;
+    attempt.effects.clear();
+    attempts.delete(attempt);
+    try { attempt.port1.close(); } catch { /* already closed */ }
+    return !wasCommitted;
+  }
+
+  function connectAttempt() {
+    const { port1, port2 } = new MessageChannel();
+    const snapshot = { ...rows };
+    const attempt = {
+      id: ++nextAttemptId,
+      port1,
+      state: 'pending',
+      snapshot,
+      effects: new Map(),
+      dropped: 0,
+      cancelReason: null,
+    };
+    attempts.add(attempt);
+    port1.addEventListener('close', () => {
+      if (attempt.state === 'pending') cancelAttempt(attempt, 'port_closed');
+    });
+    port1.onmessage = ({ data }) => {
+      if (!data || typeof data !== 'object' || attempt.state === 'cancelled') return;
+      const { type } = data;
+      if (type === 'drain') {
+        Promise.resolve(flush()).then(result => {
+          if (attempt.state === 'cancelled') return;
+          postTo(port1, { type: 'drained', id: data.id, result });
+        });
+        return;
+      }
+      if (type === 'record') {
+        const { field, raw } = data;
+        if (!fieldNames.has(field)
+            || !(typeof raw === 'string' || (field === 'resume' && raw === null))) return;
+        if (attempt.state === 'pending') {
+          // Legitimate startup awards wait in a bounded queue until commit.
+          enqueueEffect(attempt, `field:${field}`, { type: 'record', field, raw });
+          return;
+        }
+        applyLiveRecord(field, raw, port1);
+        return;
+      }
+      if (type === 'race') {
+        const { key, value } = data;
+        if (!isRacingStorageKey(key) || typeof value !== 'string') return;
+        const base = data.base === null || typeof data.base === 'string' ? data.base : undefined;
+        if (attempt.state === 'pending') {
+          enqueueEffect(attempt, `race:${key}`, { type: 'race', key, value, base });
+          return;
+        }
+        applyRacingOp({ op: 'set', key, value, base });
+      }
+    };
+    return {
+      port: port2,
+      rows: { ...snapshot },
+      attemptId: attempt.id,
+      snapshotRevision: revision,
+      commit: () => commitAttempt(attempt),
+      cancel: () => cancelAttempt(attempt),
+      get committed() { return attempt.state === 'committed'; },
+      get cancelled() { return attempt.state === 'cancelled'; },
+      get pendingEffects() { return attempt.effects.size; },
+      get droppedEffects() { return attempt.dropped; },
+    };
+  }
 
   async function reconcile(slot, error) {
     const latest = await slots[slot].read(slot);
@@ -174,7 +373,12 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
     rows[field] = field === 'crucible'
       ? joinCrucible(dirty.get('crucible') ?? stored.crucible, dirty.get('meta') ?? stored.meta)
       : dirty.get(slot) ?? raw;
-    peer?.postMessage({ type: 'record', field, raw: rows[field] });
+    revision++;
+    const record = { type: 'record', field, raw: rows[field] };
+    postTo(peer, record);
+    for (const attempt of attempts) {
+      if (attempt.state !== 'cancelled') postTo(attempt.port1, record);
+    }
   }
 
   async function commit() {
@@ -256,20 +460,25 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
       if (type === 'drain') {
         port1.postMessage({ type: 'drained', id: data.id, result: await flush() });
       } else if (type === 'race') {
-        applyRacingOp({ op: 'set', key: data.key, value: data.value });
-      } else if (type === 'record' && ['settings', 'achievements', 'crucible', 'resume'].includes(field)
+        applyRacingOp({ op: 'set', key: data.key, value: data.value,
+          base: data.base === null || typeof data.base === 'string' ? data.base : undefined });
+      } else if (type === 'record' && fieldNames.has(field)
         && (typeof raw === 'string' || (field === 'resume' && raw === null))) {
-        rows[field] = raw;
-        queue(field, raw);
+        applyLiveRecord(field, raw, port1);
       }
     };
     return { port: port2, rows: { ...rows } };
   }
 
   const storage = view(rows, (field, raw) => {
-    peer?.postMessage({ type: 'record', field, raw });
+    revision++;
+    postTo(peer, { type: 'record', field, raw });
+    for (const attempt of attempts) {
+      if (attempt.state === 'cancelled') continue;
+      postTo(attempt.port1, { type: 'record', field, raw });
+    }
     queue(field, raw);
   }, flush);
-  active = Object.assign(storage, { ready, connectPlayer, failures });
+  active = Object.assign(storage, { ready, connectPlayer, connectAttempt, failures });
   return active;
 }

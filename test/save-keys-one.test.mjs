@@ -33,6 +33,7 @@ test('the table equals every key string a shipped build has written', () => {
       physicsVenues: 'sf.physicsVenues.v1',
       rangeLicence: 'spaceface.rangeLicence.v1',
       lineTechniques: 'spaceface.lineTechniques.v1',
+      telemetry: 'sf_telemetry_v1',
     },
     ephemeralTabKeys: {
       startupRetry: 'spaceface.startup-retry-at',
@@ -40,6 +41,7 @@ test('the table equals every key string a shipped build has written', () => {
       workerLastStop: 'spaceface.worker-last-stop',
       workerRestart: 'spaceface.worker-restart',
       domainProfile: 'sf.domainProfile',
+      cinematicSeen: 'sf.cinematicSeen',
     },
   });
   assert.equal(PROFILE_SETTINGS_KEY, 'sf.settings.profile.v1');

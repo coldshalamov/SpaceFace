@@ -19,13 +19,15 @@
     "missionLogTraced": "spaceface.missionLog.traced",
     "physicsVenues": "sf.physicsVenues.v1",
     "rangeLicence": "spaceface.rangeLicence.v1",
-    "lineTechniques": "spaceface.lineTechniques.v1"
+    "lineTechniques": "spaceface.lineTechniques.v1",
+    "telemetry": "sf_telemetry_v1"
   },
   "ephemeralTabKeys": {
     "startupRetry": "spaceface.startup-retry-at",
     "startupJournal": "sf:startup-journal:v1",
     "workerLastStop": "spaceface.worker-last-stop",
     "workerRestart": "spaceface.worker-restart",
-    "domainProfile": "sf.domainProfile"
+    "domainProfile": "sf.domainProfile",
+    "cinematicSeen": "sf.cinematicSeen"
   }
 }

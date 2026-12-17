@@ -1640,6 +1640,16 @@ export function mergeCrucibleProfiles(primary, secondary) {
     daily: { ...chB.daily, ...chA.daily },
     weekly: { ...chB.weekly, ...chA.weekly },
   };
+  // First-hour additive counters are monotonic proof of use: preserve the higher side
+  // instead of letting the empty-profile default reset a counter another shell advanced.
+  out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
+  const verbsA = asObject(a.verbsDone) || {};
+  const verbsB = asObject(b.verbsDone) || {};
+  const verbsDone = {};
+  for (const key of new Set([...Object.keys(verbsA), ...Object.keys(verbsB)])) {
+    verbsDone[key] = mergeInt(verbsA[key], verbsB[key]);
+  }
+  out.verbsDone = verbsDone;
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {

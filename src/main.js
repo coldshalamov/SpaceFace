@@ -2012,6 +2012,7 @@ const player = pageSaveHost && openPlayerProfile(pageSaveHost, CREDITS.version, 
 if (player) {
   pageSaveHost.playerReady = player.ready;
   pageSaveHost.connectPlayer = player.connectPlayer;
+  pageSaveHost.connectAttempt = player.connectAttempt;
 }
 const racingProfile = (() => {
   if (typeof window === 'undefined') return null;

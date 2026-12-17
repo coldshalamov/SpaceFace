@@ -3,6 +3,8 @@
 // that sector's normal arrival point, in flight. `?shot=1` sets window.__sfShotReady = true after
 // the sector finishes loading and 3 s of simulation have passed. An unknown sector name must
 // leave the ordinary boot alone: no launch, no overrides, one plain log line.
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+
 export async function applyDevSectorJump({
   searchParams,
   state,
@@ -25,7 +27,7 @@ export async function applyDevSectorJump({
     return { launched: false, targetSectorId: null };
   }
 
-  try { if (sessionStorage) sessionStorage.setItem('sf.cinematicSeen', '1'); } catch (_) {}
+  try { if (sessionStorage) sessionStorage.setItem(STORAGE_KEYS.ephemeralTabKeys.cinematicSeen, '1'); } catch (_) {}
 
   const devSeed = devSectorQuery.has('seed') ? Number.parseInt(devSectorQuery.get('seed'), 10) : undefined;
   const seedOpt = Number.isFinite(devSeed) && devSeed > 0 ? { seed: devSeed } : {};

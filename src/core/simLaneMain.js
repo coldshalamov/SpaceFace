@@ -1468,6 +1468,7 @@ function buildLane({
           return;
         }
         startLeanTransport(msg);
+        channel.commitPlayerAttempt?.();
         ready = true;
         supervisor.sync();
         tracked.resolve?.(msg);
