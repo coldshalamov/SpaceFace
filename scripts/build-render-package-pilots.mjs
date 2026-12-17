@@ -679,11 +679,34 @@ function flightStaticLaneForNode(nodeName) {
   return { key: `flight-static:${transparency}:lod${lod}` };
 }
 
+// A flight-static lane mesh is one carrier node with one tag record. Driven parts and moving
+// pivots keep their own primitives and tags, as do canopy, decal, tinted and direct-only
+// surfaces whose runtime route is selected per node; static fixed geometry joins the lane.
+function flightStaticStaysIndependent(node) {
+  if (!node) return false;
+  for (let current = node; current; current = current.getParentNode ? current.getParentNode() : null) {
+    const name = String(current.getName() || '').toUpperCase().replace(/[\s-]+/g, '_');
+    const data = current.getExtras() || {};
+    const sf = data.spaceface && typeof data.spaceface === 'object' ? data.spaceface : {};
+    if (/(?:^|_)HOOK_DRIVE_(?:FAN|CORE|PLUME)/.test(name)
+      || /(?:^|_)MOTION_/.test(name)
+      || name.includes('CANOPY') || name.includes('COCKPIT_GLASS')
+      || name.includes('WINDSCREEN') || name.includes('DECAL')) return true;
+    if (sf.drive || sf.hook || data.spacefaceHook || sf.motionGroup
+      || sf.socket === true || data.spacefaceSocket === true
+      || sf.mount || data.spacefaceMount || sf.canopy === true || sf.decal === true
+      || sf.tint || data.spacefaceTint || sf.instance === false
+      || data.spacefaceInstance === false) return true;
+  }
+  return false;
+}
+
 function deriveFlightStaticMergeGroups(pilot, semanticNodes, meshNodes) {
-  const meshNames = new Set(meshNodes.map((node) => node.getName()));
+  const meshByName = new Map(meshNodes.map((node) => [node.getName(), node]));
   const buckets = new Map();
   for (const node of semanticNodes) {
-    if (!meshNames.has(node.node) || node.role !== 'immutable' || node.pipelineKey === 'non-render') continue;
+    if (!meshByName.has(node.node) || node.role !== 'immutable' || node.pipelineKey === 'non-render') continue;
+    if (flightStaticStaysIndependent(meshByName.get(node.node))) continue;
     const key = `${node.parentId || '<scene>'}|${node.mergeBoundary}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(node.id);
@@ -719,6 +742,7 @@ function deriveStaticOpaqueMergeGroups(pilot, entries, mergeGroups, { crossParen
     // bank. Preserve their names and geometry without generating a dynamic-surface wrapper.
     if ((pilot.preserveNameIncludes || []).some((token) => record.node.includes(token))) continue;
     if (/^LOD\d+_/i.test(record.node)) continue;
+    if (pilot.flightStaticV3 === true && flightStaticStaysIndependent(node)) continue;
     const mesh = node.getMesh();
     if (!mesh || mesh.getWeights().length > 0) continue;
     if (Object.keys(mesh.getExtras()).length > 0 || mesh.listExtensions().length > 0) continue;

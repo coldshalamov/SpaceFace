@@ -2229,6 +2229,7 @@ export function bindAuthoredRuntimeTable(url, gltf, expectedSlot, table, plan) {
     return Object.freeze({
       key: `${url}#${node.uuid}`,
       name: entry.name,
+      planIndex: entry.planIndex,
       geometry: node.geometry,
       material,
       matrix,
@@ -2242,6 +2243,7 @@ export function bindAuthoredRuntimeTable(url, gltf, expectedSlot, table, plan) {
     node.userData = { ...(node.userData || {}), ...entry.userData, spacefacePartUrl: url, spacefaceTags: tags };
     return Object.freeze({
       name: entry.name,
+      planIndex: entry.planIndex,
       matrix: new THREE.Matrix4().fromArray(entry.matrix),
       tags,
       userData: Object.freeze({ ...node.userData }),

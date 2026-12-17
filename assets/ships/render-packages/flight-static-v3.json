@@ -9,6 +9,13 @@
     "aftermath-aft-cargo-module",
     "aftermath-wreck-corvette-turret",
     "aftermath-aft-weapon-spar",
-    "aftermath-aft-pressure-tank"
+    "aftermath-aft-pressure-tank",
+    "aftermath-aft-armor-slab",
+    "aftermath-aft-radiator-panel",
+    "aftermath-wreck-corvette-forward",
+    "aftermath-wreck-liner-drum--derelict",
+    "aftermath-wreck-ore-freighter-bow--derelict",
+    "wasp-frag-aft",
+    "wasp-frag-bow"
   ]
 }

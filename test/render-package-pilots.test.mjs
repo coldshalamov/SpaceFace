@@ -1062,6 +1062,102 @@ test('flight-static bindings follow the configured eligible packages and retain 
   }
 });
 
+test('selected places cook fixed place structures flat and leave dynamic places on their own route', async () => {
+  const placeIds = ['title', 'asteroid_mill', 'cinder_sluice', 'cryo_drift', 'helios_core',
+    'lagrange_crucible', 'storm_lattice', 'the_hive'];
+  const selectedPackages = new Set();
+  for (const id of placeIds) {
+    const place = JSON.parse(await readFile(`assets/cooked/places/${id}.json`, 'utf8'));
+    for (const [key, pkg] of Object.entries(place.packages)) {
+      selectedPackages.add(key);
+      const binding = lookupAsset(key);
+      if (binding?.flightStaticV3) {
+        assert.equal(pkg.hash, binding.hash, id + ' must use the current flat package for ' + key);
+      }
+    }
+  }
+  const pilots = JSON.parse(await readFile('assets/ships/render-packages/pilots.json', 'utf8')).pilots;
+  const pilotByKey = new Map(pilots.map((pilot) => [pilot.key, pilot]));
+  const config = JSON.parse(await readFile('assets/ships/render-packages/flight-static-v3.json', 'utf8'));
+  const configured = new Set(config.packages);
+
+  for (const key of [
+    'aftermath-aft-armor-slab',
+    'aftermath-aft-radiator-panel',
+    'aftermath-wreck-corvette-forward',
+    'aftermath-wreck-liner-drum--derelict',
+    'aftermath-wreck-ore-freighter-bow--derelict',
+    'wasp-frag-aft',
+    'wasp-frag-bow',
+  ]) {
+    assert.ok(selectedPackages.has(key), `${key} is a package of the selected places`);
+    assert.ok(configured.has(key), `${key} joins the flight-static set`);
+    const pilot = pilotByKey.get(key);
+    assert.equal(pilot.kind, 'place', key);
+    assert.equal(pilot.sceneRoot, true, `${key}: equivalent single-root place uses the scene-root route`);
+    assert.equal(pilot.rootNode, undefined, key);
+    assert.deepEqual(pilot.dynamicNameIncludes, [], key);
+    const semantic = await derivePilotSemanticManifest({ ...pilot, flightStaticV3: true }, pilot.sourceUrl);
+    assert.deepEqual(semantic.dynamicGroups, [], `${key}: no dynamic owners are admitted`);
+    for (const node of semantic.semanticNodes) {
+      if (node.role !== 'immutable' || node.pipelineKey === 'root' || node.pipelineKey === 'non-render') continue;
+      assert.match(node.pipelineKey, /^flight-static:(?:opaque|blend):lod/, `${key}: ${node.node} uses a flight lane`);
+    }
+    const binding = lookupAsset(key);
+    assert.equal(binding.flightStaticV3, true, `${key} index row carries the static route`);
+    assert.match(binding.runtimeHash, /^[a-f0-9]{64}$/, `${key} pins its runtime table hash`);
+    const metadata = JSON.parse(await readFile(binding.metadataUrl, 'utf8'));
+    assert.equal(metadata.runtime.nodeCount > 0, true, `${key} sealed runtime plan exists`);
+    for (const anchor of semantic.anchors) {
+      assert.ok(metadata.anchors.some((row) => row.id === anchor.id), `${key}: anchor ${anchor.id} survives`);
+      assert.ok(metadata.runtime.markers.some((row) => row.name === anchor.node), `${key}: socket ${anchor.node} is a flat marker`);
+    }
+  }
+
+  for (const key of ['wasp-frag-aft', 'wasp-frag-bow']) {
+    const pilot = pilotByKey.get(key);
+    const semantic = await derivePilotSemanticManifest({ ...pilot, flightStaticV3: true }, pilot.sourceUrl);
+    const merged = new Set(semantic.mergeGroups.flatMap((group) => group.nodeIds));
+    const motionNodes = semantic.semanticNodes.filter((node) => /(?:^|_)MOTION_/.test(node.node));
+    assert.ok(motionNodes.length > 0, `${key}: carries driven motion pivots`);
+    for (const node of motionNodes) {
+      assert.equal(merged.has(node.id), false, `${key}: ${node.node} stays independent of static lanes`);
+    }
+    const metadata = JSON.parse(await readFile(lookupAsset(key).metadataUrl, 'utf8'));
+    assert.ok(metadata.runtime.motionBank, `${key}: keeps its authored motion bank reference`);
+    assert.ok(metadata.runtime.markers.some((marker) => marker.tags?.motionGroup === true),
+      `${key}: the flat plan exposes the motion pivots as markers`);
+  }
+  const aftSemantic = await derivePilotSemanticManifest(
+    { ...pilotByKey.get('wasp-frag-aft'), flightStaticV3: true },
+    pilotByKey.get('wasp-frag-aft').sourceUrl,
+  );
+  const aftMerged = new Set(aftSemantic.mergeGroups.flatMap((group) => group.nodeIds));
+  for (const node of aftSemantic.semanticNodes.filter((entry) => entry.node.includes('HOOK_DRIVE_CORE'))) {
+    assert.equal(aftMerged.has(node.id), false, 'the driven core keeps its own tagged primitive');
+  }
+  const aftMetadata = JSON.parse(await readFile(lookupAsset('wasp-frag-aft').metadataUrl, 'utf8'));
+  assert.ok(aftMetadata.runtime.primitives.some((primitive) => primitive.tags?.drive === 'core'),
+    'the driven core primitive survives with its authored drive tag');
+
+  for (const key of ['dead-hulk', 'ceres-grave-shard', 'graffiti', 'helios-rock-a',
+    'helios-rock-b', 'helios-rock-c', 'seamed-asteroid']) {
+    assert.ok(selectedPackages.has(key), `${key} belongs to a selected place`);
+    assert.equal(configured.has(key), false, `${key} stays on the ordinary package route`);
+    const pilot = pilotByKey.get(key);
+    assert.ok(pilot && (pilot.dynamicNameIncludes || []).length > 0, `${key} declares dynamic-name groups`);
+    const binding = lookupAsset(key);
+    assert.equal(binding.flightStaticV3, undefined, `${key} has no flat flight route`);
+    const metadata = JSON.parse(await readFile(binding.metadataUrl, 'utf8'));
+    const semantic = await derivePilotSemanticManifest(pilot, pilot.sourceUrl);
+    assert.equal(metadata.dynamicGroups.length, semantic.dynamicGroups.length, `${key}: dynamic groups survive`);
+    if (semantic.dynamicGroups.length > 0) {
+      assert.ok(metadata.dynamicGroups.length > 0, `${key}: dynamic owners remain package-owned`);
+      assert.ok(metadata.runtime && metadata.runtimeHash, `${key}: ordinary package retains its runtime table`);
+    }
+  }
+});
+
 test('production render-package instances bypass runtime geometry preparation on the place route', async () => {
   const entity = {
     id: 'pilot_debris',

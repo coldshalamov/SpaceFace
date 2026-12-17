@@ -48,11 +48,16 @@ test('assetIndex.json carries the closed schema, sorted keys and per-row fields'
     assert.match(row.sourceUrl, /\.glb$/, 'sourceUrl is the packaged GLB');
     assert.ok(ASSET_INDEX.assets[key].metadataUrl.endsWith('render-package.json'));
   }
+});
+
+test('only the configured flight-static packages pin a runtime hash', () => {
+  const config = new URL('../assets/ships/render-packages/flight-static-v3.json', import.meta.url);
+  const expected = JSON.parse(readFileSync(config, 'utf8')).packages.sort();
+  const entries = Object.entries(ASSET_INDEX.assets);
   const flightStaticRows = entries.filter(([, row]) => row.flightStaticV3 === true);
-  assert.equal(flightStaticRows.length, 9);
+  assert.deepEqual(flightStaticRows.map(([key]) => key), expected);
   for (const [, row] of flightStaticRows) assert.match(row.runtimeHash, HASH_RE);
-  assert.equal(entries.filter(([, row]) => row.runtimeHash !== undefined).length, 9,
-    'only the flight-static rows pin a runtime hash');
+  assert.deepEqual(entries.filter(([, row]) => row.runtimeHash !== undefined).map(([key]) => key), expected);
 });
 
 test('the committed assetIndex.json is byte-fresh against the packaged inputs', async () => {

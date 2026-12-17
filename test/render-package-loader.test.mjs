@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createGlbPrepasser, glbDecodePeakBytes } from '../src/render/glbPrepass.js';
 import { replyToGlbPrepass } from '../src/render/glbPrepassWorker.js';
 import { createDecodeTaskBudget } from '../src/render/decodeTasks.js';
 import { createResourceGovernor } from '../src/render/resourceGovernor.js';
 
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Object3D as VendoredObject3D, spacefaceShadowCastersIn } from '../vendor/three.module.js';
 
 import {
@@ -18,13 +21,15 @@ import {
   stableJsonStringify,
 } from '../src/contracts/renderPackage.js';
 import { createAssetResidencyRegistry, getAssetResidency, disposeAssetResidency } from '../src/render/residencyManager.js';
-import { loadAuthoredRenderPackagePilot } from '../src/render/assetLoader.js';
+import { loadAuthoredRenderPackagePilot, prepareRenderPackageBlueprint } from '../src/render/assetLoader.js';
 import {
   assertRenderResourceBindings,
   createRenderPackageLoader,
   createVerifiedRenderResourceCache,
   fetchVerifiedRenderResources,
 } from '../src/render/renderPackageLoader.js';
+import { bindAuthoredMotion } from '../src/contracts/motionBank.js';
+import { lookupAsset } from '../src/render/assetIndex.js';
 import { installVisualOverrides } from '../src/render/visualOverrides.js';
 import {
   detachPackageGeometry, isPackageGeometryDetached, noteOrientationDetachedHold, retainPackageGeometryCpu,
@@ -891,6 +896,204 @@ test('flight-static instance creation rejects missing preparation and dynamic-gr
     /dynamic groups/i,
   );
   dynamicLoader.dispose();
+});
+
+async function loadShippedPackage(key) {
+  const binding = lookupAsset(key);
+  assert.ok(binding, `shipping asset index has a row for ${key}`);
+  const metadata = JSON.parse(await readFile(binding.metadataUrl, 'utf8'));
+  const bytes = await readFile(binding.releaseGlb);
+  await MeshoptDecoder.ready;
+  const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  parser.register(({ json }) => ({
+    name: 'flat-plan-test-materials',
+    loadMaterial(index) {
+      const surface = (json.materials || [])[index] || {};
+      const material = new THREE.MeshStandardMaterial({
+        transparent: surface.alphaMode === 'BLEND',
+        alphaTest: surface.alphaMode === 'MASK' ? surface.alphaCutoff ?? 0.5 : 0,
+        side: surface.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
+      });
+      material.name = surface.name || '';
+      return Promise.resolve(material);
+    },
+  }));
+  const loader = createRenderPackageLoader({
+    residency: createAssetResidencyRegistry(),
+    loadGlb: () => parser.parseAsync(
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '',
+    ),
+    prepareDecoded: (decoded, pkg, _url, plan) => prepareRenderPackageBlueprint(binding, decoded, pkg, { plan }),
+  });
+  const loaded = await loader.load(metadata, {
+    baseUrl: 'file:///packages/',
+    expectedContentHash: binding.hash,
+    expectedRuntimeHash: binding.runtimeHash || metadata.runtimeHash || null,
+  });
+  return { loader, loaded, binding, metadata };
+}
+
+function assertBoundsMatch(runtimeBounds, box, tolerance, label) {
+  for (const [index, actual] of box.min.toArray().entries()) {
+    assert.ok(Math.abs(actual - runtimeBounds.min[index]) <= tolerance,
+      `${label} min[${index}] ${actual} != ${runtimeBounds.min[index]}`);
+  }
+  for (const [index, actual] of box.max.toArray().entries()) {
+    assert.ok(Math.abs(actual - runtimeBounds.max[index]) <= tolerance,
+      `${label} max[${index}] ${actual} != ${runtimeBounds.max[index]}`);
+  }
+}
+
+test('flight-static flat plan keeps driven pivots, moving parts, sockets, tags and bounds for a compatible place', async () => {
+  const { loader, loaded, metadata } = await loadShippedPackage('wasp-frag-bow');
+  const generic = loaded.createInstance();
+  const flight = loaded.createFlightInstance();
+  try {
+    assert.equal(flight.route, 'flight-static-v3');
+    assert.equal(flight.anchors.size, metadata.anchors.length);
+    assert.equal(flight.planNodes.length, 1 + loaded.prepared.primitives.length + loaded.prepared.markers.length);
+    const meshes = flight.planNodes.filter((node) => node.isMesh === true);
+    assert.equal(meshes.length, loaded.prepared.primitives.length,
+      'the flat plan materialises every prepared primitive and omits none');
+    flight.root.updateMatrixWorld(true);
+    generic.root.updateMatrixWorld(true);
+    for (const [index, mesh] of meshes.entries()) {
+      const primitive = loaded.prepared.primitives[index];
+      assert.equal(mesh.geometry, primitive.geometry);
+      assert.equal(mesh.material, primitive.material);
+      assert.strictEqual(mesh.userData.spacefaceTags, primitive.tags);
+      const original = generic.planNodes[primitive.planIndex].matrixWorld.elements;
+      assert.ok(mesh.matrixWorld.elements.every((value, i) => Math.abs(value - original[i]) < 1e-5),
+        mesh.name + ' keeps its authored transform under the flat parent');
+    }
+    const tags = meshes.map((mesh) => mesh.userData.spacefaceTags);
+    assert.ok(tags.some((entry) => entry?.motionGroup === true && entry.lod === 'lod0'), 'moving parts keep their authored tag');
+    assert.ok(tags.some((entry) => entry?.canopy === true), 'the canopy keeps its authored tag');
+    assert.deepEqual(new Set(tags.map((entry) => entry?.lod).filter(Boolean)),
+      new Set(['lod0', 'lod1', 'lod2']), 'all selectable LOD levels survive the flat plan');
+
+    const bank = JSON.parse(await readFile('assets/ships/motions/wasp-frag-bow.motion.json', 'utf8'));
+    const pivot = flight.root.getObjectByName('MOTION_FRAG_FLAP_A');
+    const panel = flight.root.getObjectByName('LOD0_MOTION_FRAG_FLAP_A_Armor_torn');
+    assert.ok(pivot && panel?.isMesh, 'the pivot and welded moving mesh both exist');
+    assert.equal(panel.parent, pivot, 'moving geometry stays parented to its driven pivot');
+    assert.equal(flight.root.getObjectByName('MOTION_FRAG_FLAP_B')?.children.length, 3);
+    const controller = bindAuthoredMotion(flight.root, bank);
+    try {
+      const beforePose = pivot.quaternion.clone();
+      flight.root.updateMatrixWorld(true);
+      const beforePanel = panel.matrixWorld.clone();
+      controller.handleEvent('wreck:rupture', { pieceId: 'flat-plan-test' }, 100);
+      controller.update(100.14);
+      flight.root.updateMatrixWorld(true);
+      assert.ok(!pivot.quaternion.equals(beforePose), 'the authored rupture clip moves the flat pivot');
+      assert.ok(!panel.matrixWorld.equals(beforePanel), 'the welded flat mesh follows its pivot');
+    } finally {
+      controller.dispose();
+    }
+
+    for (const anchor of metadata.anchors) {
+      const flatAnchor = flight.anchors.get(anchor.id);
+      const genericAnchor = generic.anchors.get(anchor.id);
+      assert.ok(flatAnchor && genericAnchor, `${anchor.nodeName} resolves on both routes`);
+      assert.equal(flatAnchor.name, anchor.nodeName);
+      assert.equal(flatAnchor.userData.spacefaceTags.socket, true);
+      assert.equal(flatAnchor.userData.spacefaceTags.socketRole,
+        genericAnchor.userData.spacefaceTags.socketRole);
+      assert.deepEqual(flatAnchor.matrixWorld.toArray(), genericAnchor.matrixWorld.toArray(),
+        `${anchor.nodeName} keeps its neutral transform`);
+    }
+
+    flight.root.updateMatrixWorld(true);
+    const flatBox = new THREE.Box3().setFromObject(flight.root);
+    generic.root.updateMatrixWorld(true);
+    const genericBox = new THREE.Box3().setFromObject(generic.root);
+    assertBoundsMatch(metadata.runtime.bounds, flatBox, 0.02, 'flat bounds');
+    assertBoundsMatch(metadata.runtime.bounds, genericBox, 0.02, 'generic bounds');
+  } finally {
+    generic.dispose();
+    flight.dispose();
+    loader.dispose();
+  }
+});
+
+test('flight-static flat plan keeps driven cores and reclassified wreck sockets intact', async () => {
+  const aft = await loadShippedPackage('wasp-frag-aft');
+  const aftFlight = aft.loaded.createFlightInstance();
+  try {
+    const driveCores = aftFlight.planNodes.filter((node) => node.isMesh === true
+      && node.userData.spacefaceTags?.drive === 'core');
+    assert.equal(driveCores.length, 3, 'one independent driven core per LOD remains on the tagged route');
+    for (const core of driveCores) assert.equal(core.parent, aftFlight.root);
+    assert.ok(aft.metadata.runtime.primitives.some((primitive) => primitive.tags?.drive === 'core'));
+    aftFlight.root.updateMatrixWorld(true);
+    assertBoundsMatch(aft.metadata.runtime.bounds,
+      new THREE.Box3().setFromObject(aftFlight.root), 0.02, 'aft bounds');
+  } finally {
+    aftFlight.dispose();
+    aft.loader.dispose();
+  }
+
+  const wreck = await loadShippedPackage('aftermath-wreck-corvette-forward');
+  const wreckGeneric = wreck.loaded.createInstance();
+  const wreckFlight = wreck.loaded.createFlightInstance();
+  try {
+    assert.equal(wreck.binding.flightStaticV3, true);
+    assert.equal(wreck.metadata.anchors.length, 4);
+    assert.equal(wreckFlight.planNodes.filter((node) => node.isMesh === true).length,
+      wreck.loaded.prepared.primitives.length);
+    for (const anchor of wreck.metadata.anchors) {
+      const flat = wreckFlight.anchors.get(anchor.id);
+      const generic = wreckGeneric.anchors.get(anchor.id);
+      assert.ok(flat && generic, `${anchor.nodeName} survives the reclassified scene-root package`);
+      assert.equal(flat.userData.spacefaceTags.socket, true);
+      wreckFlight.root.updateMatrixWorld(true);
+      wreckGeneric.root.updateMatrixWorld(true);
+      assert.deepEqual(flat.matrixWorld.toArray(), generic.matrixWorld.toArray());
+    }
+    wreckFlight.root.updateMatrixWorld(true);
+    assertBoundsMatch(wreck.metadata.runtime.bounds,
+      new THREE.Box3().setFromObject(wreckFlight.root), 0.02, 'reclassified wreck bounds');
+  } finally {
+    wreckGeneric.dispose();
+    wreckFlight.dispose();
+    wreck.loader.dispose();
+  }
+});
+
+test('ineligible dynamic place stays on the generic route with every selectable and moving part', async () => {
+  const { loader, loaded, metadata } = await loadShippedPackage('dead-hulk');
+  const first = loaded.createInstance();
+  const second = loaded.createInstance();
+  try {
+    assert.ok(metadata.dynamicGroups.length > 0, 'the selected place carries moving dynamic groups');
+    assert.throws(() => loaded.createFlightInstance(), /dynamic groups/i,
+      'the flat flight route refuses a package with dynamic owners');
+    assert.equal(first.planNodes.length, loaded.planNodeCount);
+    for (const node of metadata.nodes) assert.ok(first.nodes.get(node.id), `${node.nodeName} resolves`);
+    for (const anchor of metadata.anchors) assert.ok(first.anchors.get(anchor.id), `${anchor.id} resolves`);
+    for (const group of metadata.dynamicGroups) {
+      const moving = first.dynamicGroups.get(group.id);
+      assert.ok(moving && moving.isObject3D, `${group.id} resolves to its moving owner`);
+      assert.notStrictEqual(moving, second.dynamicGroups.get(group.id));
+      second.dynamicGroups.get(group.id).rotation.y = 0.75;
+      assert.equal(moving.rotation.y, 0, 'independent instances keep their own moving-part pose');
+    }
+    for (const geometry of metadata.geometry) {
+      const owner = first.nodes.get(geometry.nodeId);
+      assert.ok(owner, `geometry owner ${geometry.nodeId} resolves`);
+      let drawn = false;
+      owner.traverse((object) => { if (object.isMesh === true) drawn = true; });
+      assert.equal(drawn, true, `geometry for ${geometry.nodeId} is instantiated on the ordinary route`);
+    }
+    first.root.updateMatrixWorld(true);
+    assertBoundsMatch(metadata.runtime.bounds,
+      new THREE.Box3().setFromObject(first.root), 0.05, 'dynamic place bounds');
+  } finally {
+    first.dispose();
+    second.dispose();
+    loader.dispose();
+  }
 });
 
 test('declared runtime hash binding fails closed while legacy packages remain valid', async () => {

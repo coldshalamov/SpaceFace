@@ -22,7 +22,7 @@
     "policy": {
       "schema": "spaceface.flightRenderPackagePilots.v1"
     },
-    "selected": false
+    "selected": true
   },
   "pilot": {
     "assetId": "sf.render.aftermath-aft-armor-slab",
@@ -34,8 +34,8 @@
     "releaseAssetId": "place_aftermath_aft_armor_slab",
     "releaseBytes": 385124,
     "releaseSha256": "23c4cb04701809fe842b8288dab59769ae7205b54b844e107be5fa858de07955",
-    "rootNode": "aft_armor_slab",
     "runtimeAssetId": "place_aftermath_aft_armor_slab",
+    "sceneRoot": true,
     "sharedKtx2Hashes": [
       "1f399eb85acd5548c35aef3c0525443cf838c59954c327fe95b7f105f391347d",
       "56ec2f38df0a78756ca9f379026eb1c9f367d908df537147096bdf4e7d02277a",
@@ -82,13 +82,13 @@
     "lods": [],
     "mergeGroups": [
       {
-        "id": "sf.render.aftermath-aft-armor-slab.static-opaque-lane.1",
+        "id": "sf.render.aftermath-aft-armor-slab.flight-static-lane.1",
         "nodeIds": [
-          "sf.render.aftermath-aft-armor-slab.mesh.belt1",
-          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear0",
-          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear1",
-          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear2",
-          "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear3"
+          "sf.render.aftermath-aft-armor-slab.node.belt1",
+          "sf.render.aftermath-aft-armor-slab.node.slabedge-tear0",
+          "sf.render.aftermath-aft-armor-slab.node.slabedge-tear1",
+          "sf.render.aftermath-aft-armor-slab.node.slabedge-tear2",
+          "sf.render.aftermath-aft-armor-slab.node.slabedge-tear3"
         ]
       }
     ],
@@ -96,72 +96,72 @@
     "semanticNodes": [
       {
         "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.mesh.belt1",
+        "id": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
         "independentlyCulled": false,
-        "mergeBoundary": "static:opaque",
-        "node": "Belt1",
-        "parentId": "sf.render.aftermath-aft-armor-slab.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear0",
-        "independentlyCulled": false,
-        "mergeBoundary": "static:opaque",
-        "node": "slabEdge_tear0",
-        "parentId": "sf.render.aftermath-aft-armor-slab.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear1",
-        "independentlyCulled": false,
-        "mergeBoundary": "static:opaque",
-        "node": "slabEdge_tear1",
-        "parentId": "sf.render.aftermath-aft-armor-slab.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear2",
-        "independentlyCulled": false,
-        "mergeBoundary": "static:opaque",
-        "node": "slabEdge_tear2",
-        "parentId": "sf.render.aftermath-aft-armor-slab.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.mesh.slabedge-tear3",
-        "independentlyCulled": false,
-        "mergeBoundary": "static:opaque",
-        "node": "slabEdge_tear3",
-        "parentId": "sf.render.aftermath-aft-armor-slab.root",
-        "pipelineKey": "opaque",
-        "role": "immutable",
-        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
-        "transparency": "opaque"
-      },
-      {
-        "cullingGroup": "asset",
-        "id": "sf.render.aftermath-aft-armor-slab.root",
-        "independentlyCulled": false,
-        "mergeBoundary": "asset-root",
+        "mergeBoundary": "aft_armor_slab",
         "node": "aft_armor_slab",
         "parentId": null,
         "pipelineKey": "root",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.node.belt1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "Belt1",
+        "parentId": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.node.slabedge-tear0",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "slabEdge_tear0",
+        "parentId": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.node.slabedge-tear1",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "slabEdge_tear1",
+        "parentId": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.node.slabedge-tear2",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "slabEdge_tear2",
+        "parentId": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
+        "pipelineKey": "flight-static:opaque:lodalways",
+        "role": "immutable",
+        "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
+        "transparency": "opaque"
+      },
+      {
+        "cullingGroup": "asset",
+        "id": "sf.render.aftermath-aft-armor-slab.node.slabedge-tear3",
+        "independentlyCulled": false,
+        "mergeBoundary": "flight-static:opaque:lodalways",
+        "node": "slabEdge_tear3",
+        "parentId": "sf.render.aftermath-aft-armor-slab.node.aft-armor-slab",
+        "pipelineKey": "flight-static:opaque:lodalways",
         "role": "immutable",
         "spatialClusterId": "sf.render.aftermath-aft-armor-slab.body",
         "transparency": "opaque"

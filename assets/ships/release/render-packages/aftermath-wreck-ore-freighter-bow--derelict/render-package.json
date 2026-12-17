@@ -26,7 +26,7 @@
         0,
         71
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "worldTransform": [
         1,
         0,
@@ -72,7 +72,7 @@
         0,
         72
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "worldTransform": [
         1,
         0,
@@ -118,7 +118,7 @@
         0,
         73
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "worldTransform": [
         1,
         0,
@@ -164,7 +164,7 @@
         0,
         74
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "worldTransform": [
         1,
         0,
@@ -191,7 +191,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "4a14b53574a115b19d28b89e898928b23fbe940fe46d259984eec56fab02e05a",
+  "contentHash": "71b1a59a2e7d3a3b398d711e8f7c3f6c041a61ade7bf27d710c3ce3206834741",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -209,13 +209,13 @@
       },
       "drawMode": 4,
       "geometryHash": "b3be31396871cb1a201c7432894b150c33fcbbd00b6e3d37d7835513b795e0f1",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.0",
       "indexCount": 3726,
       "indexed": true,
       "materialHash": "ab478919309bc1abc495a6319f644082e00453f4837c7acf53df5ca500cf37ef",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 0,
       "vertexCount": 1256
     },
@@ -234,13 +234,13 @@
       },
       "drawMode": 4,
       "geometryHash": "bc740503ffcc68b777984507204bf6b42eaee872acc4615ee26b14c880d437a0",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.1",
       "indexCount": 3822,
       "indexed": true,
       "materialHash": "2e1e70eeccb6aad156d8fc2edcc296f55becd8a4a33d765ba44c9643c71cd862",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 1,
       "vertexCount": 1222
     },
@@ -259,13 +259,13 @@
       },
       "drawMode": 4,
       "geometryHash": "c3f6ecec8d9d8e5b7a140503f02b11a035f2986ad8bc080fd5caf3e39c6c8a4b",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.10",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.10",
       "indexCount": 132,
       "indexed": true,
       "materialHash": "5ed4053308466a2d8d55be7aab46cedafdcb3a3194ba4f03c7efc42c8ead2409",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 10,
       "vertexCount": 70
     },
@@ -284,13 +284,13 @@
       },
       "drawMode": 4,
       "geometryHash": "1204ce5bb64e9e2a2405ab5f9f6bcc4d884ef2518779df8dc179562dcd4e5dec",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.11",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.11",
       "indexCount": 24,
       "indexed": true,
       "materialHash": "00a685fe8c1d397b4da3650a30835ed7ffba1e643c6d700a6a00322114cd5905",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 11,
       "vertexCount": 20
     },
@@ -309,13 +309,13 @@
       },
       "drawMode": 4,
       "geometryHash": "3b0dc4107a18030b6178e9a96d14705e304c97fda158e8f11f9d457ad4a73612",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.12",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.12",
       "indexCount": 879,
       "indexed": true,
       "materialHash": "d7d4ec9e5756cd29ff9c8b0a4a80d3571e1b44fcecbf610c5d1e009675385b7a",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 12,
       "vertexCount": 239
     },
@@ -334,13 +334,13 @@
       },
       "drawMode": 4,
       "geometryHash": "4ad5f488a8347aed6f841d8b6b9a75debe0b37b052b68ef7bc5711ec25a30b45",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.13",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.13",
       "indexCount": 732,
       "indexed": true,
       "materialHash": "67f43cb315b89a0208f39b6944a8445321dce1b037c975a3cc1364ca8cabf6ef",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 13,
       "vertexCount": 264
     },
@@ -359,13 +359,13 @@
       },
       "drawMode": 4,
       "geometryHash": "5e973c26cf8cac743cd9b68afe93bdb6ee6778d697787e3a8604957cc2b8aa46",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.2",
       "indexCount": 72,
       "indexed": true,
       "materialHash": "0f9875c1ce66186a724ad8f98a5f301554b3c42c9936a9d8f70b1085ec76a631",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 2,
       "vertexCount": 48
     },
@@ -384,13 +384,13 @@
       },
       "drawMode": 4,
       "geometryHash": "8bd4ce570a0e4cff837b93f3bf63fcdf21f607c2c6f8694214cb8a970b953c2f",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.3",
       "indexCount": 3264,
       "indexed": true,
       "materialHash": "0a31079a0b042d9ccde182dac942dbedafbb885d498b764d9715956a0aa0a2ed",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 3,
       "vertexCount": 1075
     },
@@ -409,13 +409,13 @@
       },
       "drawMode": 4,
       "geometryHash": "ba6ed3ffe6b99d4d9204ea7093eed704a30df3d0f24d4d8aeb034ba6f006f695",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.4",
       "indexCount": 2640,
       "indexed": true,
       "materialHash": "fdc53fab1f3a311e1b7f098a2fbad09178c773a1df9efac5dcd1c805d4eca17b",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 4,
       "vertexCount": 791
     },
@@ -434,13 +434,13 @@
       },
       "drawMode": 4,
       "geometryHash": "32295721ee128705a06891076cd8cf38ebd808c60eccdccb2cd1b12e53c1bb96",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.5",
       "indexCount": 2787,
       "indexed": true,
       "materialHash": "9b559be26f1aa40664c37793f1bd685a2ef8bbe3e1c6fdce9ed0f3ecaa29a197",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 5,
       "vertexCount": 1013
     },
@@ -459,13 +459,13 @@
       },
       "drawMode": 4,
       "geometryHash": "5ca87151aa2f3ac4ea5b1b7e0ac2029d02888dbf535574ad7055b0ff0a80fd86",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.6",
       "indexCount": 1197,
       "indexed": true,
       "materialHash": "55cf3807fb7e4c7e740b041358959163f61a1c7437271d7eb722bd19c89c0381",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 6,
       "vertexCount": 479
     },
@@ -484,13 +484,13 @@
       },
       "drawMode": 4,
       "geometryHash": "4e0e734c0218e4687dd4291ce6a8994a77fc6d455168326918d24788aee8fdbd",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.7",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.7",
       "indexCount": 21534,
       "indexed": true,
       "materialHash": "964a34d04718a086a00ad9d6c3297dfee44e6bac000a85b6094bb8b9c7ee55fe",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 7,
       "vertexCount": 8855
     },
@@ -509,13 +509,13 @@
       },
       "drawMode": 4,
       "geometryHash": "4832e12fb4ac52bdb385f1d231ffc3a22d18ff4b5c677f8d558dbfcf5ee86bb3",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.8",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.8",
       "indexCount": 6324,
       "indexed": true,
       "materialHash": "596e78a82c1a871d551d1ad7a2a9695981b43205bf5649f6d5cb8e8caf611402",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 8,
       "vertexCount": 3366
     },
@@ -534,13 +534,13 @@
       },
       "drawMode": 4,
       "geometryHash": "3cf03ce33b897c0c16d0fed214db48155f5a44256b4b3a117515cede517bae15",
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender.primitive.9",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender.primitive.9",
       "indexCount": 102,
       "indexed": true,
       "materialHash": "08649dbb4c6da8a7956ff4e0138a30a511de1d74043b79d5a9b7c9c05e9ccce3",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-ore-freighter-bow--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "primitiveIndex": 9,
       "vertexCount": 84
     }
@@ -975,7 +975,7 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
       "localTransform": [
         89.51664352416992,
         0,
@@ -994,14 +994,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BowFender",
       "nodePath": [
         0,
         0
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1024,7 +1024,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowlamp",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowlamp",
       "localTransform": [
         1,
         0,
@@ -1043,14 +1043,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BowLamp",
       "nodePath": [
         0,
         1
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1073,7 +1073,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowlamp-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowlamp-m",
       "localTransform": [
         1,
         0,
@@ -1092,14 +1092,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BowLamp_M",
       "nodePath": [
         0,
         2
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1122,7 +1122,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.forecastle",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.forecastle",
       "localTransform": [
         1,
         0,
@@ -1141,14 +1141,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Forecastle",
       "nodePath": [
         0,
         3
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1171,7 +1171,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord0",
       "localTransform": [
         1,
         0,
@@ -1190,14 +1190,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapChord0",
       "nodePath": [
         0,
         4
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1220,7 +1220,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord1",
       "localTransform": [
         1,
         0,
@@ -1239,14 +1239,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapChord1",
       "nodePath": [
         0,
         5
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1269,7 +1269,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord2",
       "localTransform": [
         1,
         0,
@@ -1288,14 +1288,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapChord2",
       "nodePath": [
         0,
         6
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1318,7 +1318,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord3",
       "localTransform": [
         1,
         0,
@@ -1337,14 +1337,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapChord3",
       "nodePath": [
         0,
         7
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1367,7 +1367,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapring0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapring0",
       "localTransform": [
         1,
         0,
@@ -1386,14 +1386,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapRing0",
       "nodePath": [
         0,
         8
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1416,7 +1416,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapring1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapring1",
       "localTransform": [
         1,
         0,
@@ -1435,14 +1435,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "GapRing1",
       "nodePath": [
         0,
         9
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1465,7 +1465,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0heap-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0heap-001",
       "localTransform": [
         1,
         0,
@@ -1484,14 +1484,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Heap.001",
       "nodePath": [
         0,
         10
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1514,7 +1514,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore0-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore0-001",
       "localTransform": [
         1,
         0,
@@ -1533,14 +1533,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore0.001",
       "nodePath": [
         0,
         11
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1563,7 +1563,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore10",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore10",
       "localTransform": [
         1,
         0,
@@ -1582,14 +1582,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore10",
       "nodePath": [
         0,
         12
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1612,7 +1612,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore11",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore11",
       "localTransform": [
         1,
         0,
@@ -1631,14 +1631,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore11",
       "nodePath": [
         0,
         13
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1661,7 +1661,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore12",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore12",
       "localTransform": [
         1,
         0,
@@ -1680,14 +1680,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore12",
       "nodePath": [
         0,
         14
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1710,7 +1710,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore13",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore13",
       "localTransform": [
         1,
         0,
@@ -1729,14 +1729,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore13",
       "nodePath": [
         0,
         15
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1759,7 +1759,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore14",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore14",
       "localTransform": [
         1,
         0,
@@ -1778,14 +1778,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore14",
       "nodePath": [
         0,
         16
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1808,7 +1808,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore15",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore15",
       "localTransform": [
         1,
         0,
@@ -1827,14 +1827,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore15",
       "nodePath": [
         0,
         17
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1857,7 +1857,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore16",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore16",
       "localTransform": [
         1,
         0,
@@ -1876,14 +1876,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore16",
       "nodePath": [
         0,
         18
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1906,7 +1906,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore17",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore17",
       "localTransform": [
         1,
         0,
@@ -1925,14 +1925,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore17",
       "nodePath": [
         0,
         19
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -1955,7 +1955,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore18",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore18",
       "localTransform": [
         1,
         0,
@@ -1974,14 +1974,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore18",
       "nodePath": [
         0,
         20
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2004,7 +2004,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore19",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore19",
       "localTransform": [
         1,
         0,
@@ -2023,14 +2023,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore19",
       "nodePath": [
         0,
         21
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2053,7 +2053,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore3-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore3-001",
       "localTransform": [
         1,
         0,
@@ -2072,14 +2072,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore3.001",
       "nodePath": [
         0,
         22
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2102,7 +2102,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore4-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore4-001",
       "localTransform": [
         1,
         0,
@@ -2121,14 +2121,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore4.001",
       "nodePath": [
         0,
         23
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2151,7 +2151,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore5-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore5-001",
       "localTransform": [
         1,
         0,
@@ -2170,14 +2170,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore5.001",
       "nodePath": [
         0,
         24
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2200,7 +2200,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore6-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore6-001",
       "localTransform": [
         1,
         0,
@@ -2219,14 +2219,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore6.001",
       "nodePath": [
         0,
         25
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2249,7 +2249,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore7-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore7-001",
       "localTransform": [
         1,
         0,
@@ -2268,14 +2268,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore7.001",
       "nodePath": [
         0,
         26
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2298,7 +2298,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore8",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore8",
       "localTransform": [
         1,
         0,
@@ -2317,14 +2317,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore8",
       "nodePath": [
         0,
         27
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2347,7 +2347,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore9",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore9",
       "localTransform": [
         1,
         0,
@@ -2366,14 +2366,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H0Ore9",
       "nodePath": [
         0,
         28
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2396,7 +2396,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2heap",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2heap",
       "localTransform": [
         1,
         0,
@@ -2415,14 +2415,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Heap",
       "nodePath": [
         0,
         29
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2445,7 +2445,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore0",
       "localTransform": [
         1,
         0,
@@ -2464,14 +2464,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore0",
       "nodePath": [
         0,
         30
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2494,7 +2494,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore1",
       "localTransform": [
         1,
         0,
@@ -2513,14 +2513,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore1",
       "nodePath": [
         0,
         31
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2543,7 +2543,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore10",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore10",
       "localTransform": [
         1,
         0,
@@ -2562,14 +2562,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore10",
       "nodePath": [
         0,
         32
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2592,7 +2592,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore11",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore11",
       "localTransform": [
         1,
         0,
@@ -2611,14 +2611,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore11",
       "nodePath": [
         0,
         33
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2641,7 +2641,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore12",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore12",
       "localTransform": [
         1,
         0,
@@ -2660,14 +2660,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore12",
       "nodePath": [
         0,
         34
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2690,7 +2690,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore13",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore13",
       "localTransform": [
         1,
         0,
@@ -2709,14 +2709,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore13",
       "nodePath": [
         0,
         35
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2739,7 +2739,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore14",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore14",
       "localTransform": [
         1,
         0,
@@ -2758,14 +2758,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore14",
       "nodePath": [
         0,
         36
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2788,7 +2788,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore15",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore15",
       "localTransform": [
         1,
         0,
@@ -2807,14 +2807,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore15",
       "nodePath": [
         0,
         37
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2837,7 +2837,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore16",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore16",
       "localTransform": [
         1,
         0,
@@ -2856,14 +2856,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore16",
       "nodePath": [
         0,
         38
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2886,7 +2886,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore17",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore17",
       "localTransform": [
         1,
         0,
@@ -2905,14 +2905,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore17",
       "nodePath": [
         0,
         39
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2935,7 +2935,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore18",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore18",
       "localTransform": [
         1,
         0,
@@ -2954,14 +2954,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore18",
       "nodePath": [
         0,
         40
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -2984,7 +2984,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore19",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore19",
       "localTransform": [
         1,
         0,
@@ -3003,14 +3003,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore19",
       "nodePath": [
         0,
         41
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3033,7 +3033,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore2",
       "localTransform": [
         1,
         0,
@@ -3052,14 +3052,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore2",
       "nodePath": [
         0,
         42
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3082,7 +3082,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore3",
       "localTransform": [
         1,
         0,
@@ -3101,14 +3101,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore3",
       "nodePath": [
         0,
         43
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3131,7 +3131,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore4",
       "localTransform": [
         1,
         0,
@@ -3150,14 +3150,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore4",
       "nodePath": [
         0,
         44
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3180,7 +3180,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore5",
       "localTransform": [
         1,
         0,
@@ -3199,14 +3199,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore5",
       "nodePath": [
         0,
         45
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3229,7 +3229,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore6",
       "localTransform": [
         1,
         0,
@@ -3248,14 +3248,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore6",
       "nodePath": [
         0,
         46
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3278,7 +3278,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore7",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore7",
       "localTransform": [
         1,
         0,
@@ -3297,14 +3297,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore7",
       "nodePath": [
         0,
         47
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3327,7 +3327,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore8",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore8",
       "localTransform": [
         1,
         0,
@@ -3346,14 +3346,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore8",
       "nodePath": [
         0,
         48
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3376,7 +3376,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore9",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore9",
       "localTransform": [
         1,
         0,
@@ -3395,14 +3395,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "H2Ore9",
       "nodePath": [
         0,
         49
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3425,7 +3425,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.hull",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.hull",
       "localTransform": [
         1,
         0,
@@ -3444,14 +3444,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Hull",
       "nodePath": [
         0,
         50
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3474,7 +3474,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.hull-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.hull-001",
       "localTransform": [
         1,
         0,
@@ -3493,14 +3493,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Hull.001",
       "nodePath": [
         0,
         51
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3523,7 +3523,56 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp-20",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.interaction-ribcagegap",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -19.133094787597656,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "INTERACTION_RibcageGap",
+      "nodeName": "INTERACTION_RibcageGap",
+      "nodePath": [
+        0,
+        52
+      ],
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -19.133094787597656,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp-20",
       "localTransform": [
         1,
         0,
@@ -3542,14 +3591,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeClamp-20",
       "nodePath": [
         0,
         53
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3572,7 +3621,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp-20-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp-20-m",
       "localTransform": [
         1,
         0,
@@ -3591,14 +3640,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeClamp-20_M",
       "nodePath": [
         0,
         54
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3621,7 +3670,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp120",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp120",
       "localTransform": [
         1,
         0,
@@ -3640,14 +3689,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeClamp120",
       "nodePath": [
         0,
         55
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3670,7 +3719,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp120-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp120-m",
       "localTransform": [
         1,
         0,
@@ -3689,14 +3738,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeClamp120_M",
       "nodePath": [
         0,
         56
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3719,7 +3768,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun",
       "localTransform": [
         1,
         0,
@@ -3738,14 +3787,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeRun",
       "nodePath": [
         0,
         57
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3768,7 +3817,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-001",
       "localTransform": [
         1,
         0,
@@ -3787,14 +3836,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeRun.001",
       "nodePath": [
         0,
         58
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3817,7 +3866,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-m",
       "localTransform": [
         1,
         0,
@@ -3836,14 +3885,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeRun_M",
       "nodePath": [
         0,
         59
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3866,7 +3915,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-m-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-m-001",
       "localTransform": [
         1,
         0,
@@ -3885,14 +3934,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "PipeRun_M.001",
       "nodePath": [
         0,
         60
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3915,7 +3964,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow",
       "localTransform": [
         1,
         0,
@@ -3934,14 +3983,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow",
       "nodePath": [
         0,
         61
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -3964,7 +4013,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-m",
       "localTransform": [
         1,
         0,
@@ -3983,14 +4032,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_M",
       "nodePath": [
         0,
         62
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4013,7 +4062,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-07-0-05",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-07-0-05",
       "localTransform": [
         1,
         0,
@@ -4032,14 +4081,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N-0.07-0.05",
       "nodePath": [
         0,
         63
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4062,7 +4111,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-07-0-05-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-07-0-05-m",
       "localTransform": [
         1,
         0,
@@ -4081,14 +4130,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N-0.07-0.05_M",
       "nodePath": [
         0,
         64
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4111,7 +4160,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-070-05",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-070-05",
       "localTransform": [
         1,
         0,
@@ -4130,14 +4179,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N-0.070.05",
       "nodePath": [
         0,
         65
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4160,7 +4209,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-070-05-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-070-05-m",
       "localTransform": [
         1,
         0,
@@ -4179,14 +4228,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N-0.070.05_M",
       "nodePath": [
         0,
         66
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4209,7 +4258,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-07-0-05",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-07-0-05",
       "localTransform": [
         1,
         0,
@@ -4228,14 +4277,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N0.07-0.05",
       "nodePath": [
         0,
         67
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4258,7 +4307,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-07-0-05-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-07-0-05-m",
       "localTransform": [
         1,
         0,
@@ -4277,14 +4326,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N0.07-0.05_M",
       "nodePath": [
         0,
         68
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4307,7 +4356,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-070-05",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-070-05",
       "localTransform": [
         1,
         0,
@@ -4326,14 +4375,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N0.070.05",
       "nodePath": [
         0,
         69
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4356,7 +4405,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-070-05-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-070-05-m",
       "localTransform": [
         1,
         0,
@@ -4375,14 +4424,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSBow_N0.070.05_M",
       "nodePath": [
         0,
         70
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4405,7 +4454,203 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-blackbox",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        63.27533721923828,
+        13.73473834991455,
+        -11.566096305847168,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_BlackBox",
+      "nodeName": "SOCKET_BlackBox",
+      "nodePath": [
+        0,
+        71
+      ],
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        63.27533721923828,
+        13.73473834991455,
+        -11.566096305847168,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-hazard-break",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        13.396553039550781,
+        8.674571990966797,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Hazard_Break",
+      "nodeName": "SOCKET_Hazard_Break",
+      "nodePath": [
+        0,
+        72
+      ],
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        13.396553039550781,
+        8.674571990966797,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-bridge",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        68.33551025390625,
+        17.349143981933594,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Salvage_Bridge",
+      "nodeName": "SOCKET_Salvage_Bridge",
+      "nodePath": [
+        0,
+        73
+      ],
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        68.33551025390625,
+        17.349143981933594,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-hopper",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        27.854171752929688,
+        12.288976669311523,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Salvage_Hopper",
+      "nodeName": "SOCKET_Salvage_Hopper",
+      "nodePath": [
+        0,
+        74
+      ],
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        27.854171752929688,
+        12.288976669311523,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake",
       "localTransform": [
         1,
         0,
@@ -4424,14 +4669,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Strake",
       "nodePath": [
         0,
         75
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4454,7 +4699,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-001",
       "localTransform": [
         1,
         0,
@@ -4473,14 +4718,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Strake.001",
       "nodePath": [
         0,
         76
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4503,7 +4748,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-m",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-m",
       "localTransform": [
         1,
         0,
@@ -4522,14 +4767,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Strake_M",
       "nodePath": [
         0,
         77
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4552,7 +4797,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-m-001",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-m-001",
       "localTransform": [
         1,
         0,
@@ -4571,14 +4816,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Strake_M.001",
       "nodePath": [
         0,
         78
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4601,7 +4846,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.windlass",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.windlass",
       "localTransform": [
         1,
         0,
@@ -4620,14 +4865,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Windlass",
       "nodePath": [
         0,
         79
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4650,7 +4895,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.windlassfoot",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.windlassfoot",
       "localTransform": [
         1,
         0,
@@ -4669,14 +4914,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "WindlassFoot",
       "nodePath": [
         0,
         80
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4699,7 +4944,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib0",
       "localTransform": [
         1,
         0,
@@ -4718,14 +4963,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib0",
       "nodePath": [
         0,
         81
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4748,7 +4993,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib1",
       "localTransform": [
         1,
         0,
@@ -4767,14 +5012,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib1",
       "nodePath": [
         0,
         82
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4797,7 +5042,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib2",
       "localTransform": [
         1,
         0,
@@ -4816,14 +5061,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib2",
       "nodePath": [
         0,
         83
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4846,7 +5091,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib3",
       "localTransform": [
         1,
         0,
@@ -4865,14 +5110,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib3",
       "nodePath": [
         0,
         84
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4895,7 +5140,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib4",
       "localTransform": [
         1,
         0,
@@ -4914,14 +5159,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib4",
       "nodePath": [
         0,
         85
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4944,7 +5189,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib5",
       "localTransform": [
         1,
         0,
@@ -4963,14 +5208,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib5",
       "nodePath": [
         0,
         86
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -4993,7 +5238,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib6",
       "localTransform": [
         1,
         0,
@@ -5012,14 +5257,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib6",
       "nodePath": [
         0,
         87
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5042,7 +5287,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib7",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib7",
       "localTransform": [
         1,
         0,
@@ -5061,14 +5306,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib7",
       "nodePath": [
         0,
         88
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5091,7 +5336,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib8",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib8",
       "localTransform": [
         1,
         0,
@@ -5110,14 +5355,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_f_rib8",
       "nodePath": [
         0,
         89
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5140,7 +5385,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear0",
       "localTransform": [
         1,
         0,
@@ -5159,14 +5404,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear0",
       "nodePath": [
         0,
         90
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5189,7 +5434,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear1",
       "localTransform": [
         1,
         0,
@@ -5208,14 +5453,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear1",
       "nodePath": [
         0,
         91
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5238,7 +5483,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear2",
       "localTransform": [
         1,
         0,
@@ -5257,14 +5502,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear2",
       "nodePath": [
         0,
         92
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5287,7 +5532,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear3",
       "localTransform": [
         1,
         0,
@@ -5306,14 +5551,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear3",
       "nodePath": [
         0,
         93
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5336,7 +5581,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear4",
       "localTransform": [
         1,
         0,
@@ -5355,14 +5600,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear4",
       "nodePath": [
         0,
         94
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5385,7 +5630,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear5",
       "localTransform": [
         1,
         0,
@@ -5404,14 +5649,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear5",
       "nodePath": [
         0,
         95
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5434,7 +5679,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear6",
       "localTransform": [
         1,
         0,
@@ -5453,14 +5698,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundAft_t_tear6",
       "nodePath": [
         0,
         96
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5483,7 +5728,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib0",
       "localTransform": [
         1,
         0,
@@ -5502,14 +5747,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib0",
       "nodePath": [
         0,
         97
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5532,7 +5777,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib1",
       "localTransform": [
         1,
         0,
@@ -5551,14 +5796,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib1",
       "nodePath": [
         0,
         98
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5581,7 +5826,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib2",
       "localTransform": [
         1,
         0,
@@ -5600,14 +5845,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib2",
       "nodePath": [
         0,
         99
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5630,7 +5875,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib3",
       "localTransform": [
         1,
         0,
@@ -5649,14 +5894,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib3",
       "nodePath": [
         0,
         100
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5679,7 +5924,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib4",
       "localTransform": [
         1,
         0,
@@ -5698,14 +5943,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib4",
       "nodePath": [
         0,
         101
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5728,7 +5973,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib5",
       "localTransform": [
         1,
         0,
@@ -5747,14 +5992,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib5",
       "nodePath": [
         0,
         102
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5777,7 +6022,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib6",
       "localTransform": [
         1,
         0,
@@ -5796,14 +6041,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib6",
       "nodePath": [
         0,
         103
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5826,7 +6071,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib7",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib7",
       "localTransform": [
         1,
         0,
@@ -5845,14 +6090,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib7",
       "nodePath": [
         0,
         104
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5875,7 +6120,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib8",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib8",
       "localTransform": [
         1,
         0,
@@ -5894,14 +6139,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_f_rib8",
       "nodePath": [
         0,
         105
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5924,7 +6169,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear0",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear0",
       "localTransform": [
         1,
         0,
@@ -5943,14 +6188,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear0",
       "nodePath": [
         0,
         106
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -5973,7 +6218,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear1",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear1",
       "localTransform": [
         1,
         0,
@@ -5992,14 +6237,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear1",
       "nodePath": [
         0,
         107
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6022,7 +6267,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear2",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear2",
       "localTransform": [
         1,
         0,
@@ -6041,14 +6286,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear2",
       "nodePath": [
         0,
         108
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6071,7 +6316,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear3",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear3",
       "localTransform": [
         1,
         0,
@@ -6090,14 +6335,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear3",
       "nodePath": [
         0,
         109
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6120,7 +6365,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear4",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear4",
       "localTransform": [
         1,
         0,
@@ -6139,14 +6384,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear4",
       "nodePath": [
         0,
         110
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6169,7 +6414,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear5",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear5",
       "localTransform": [
         1,
         0,
@@ -6188,14 +6433,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear5",
       "nodePath": [
         0,
         111
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6218,7 +6463,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear6",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear6",
       "localTransform": [
         1,
         0,
@@ -6237,14 +6482,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundFore_t_tear6",
       "nodePath": [
         0,
         112
       ],
-      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "worldTransform": [
@@ -6267,7 +6512,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root",
+      "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow",
       "localTransform": [
         1,
         0,
@@ -6287,7 +6532,7 @@
         1
       ],
       "materialPipelineKey": "root",
-      "mergeBoundary": "asset-root",
+      "mergeBoundary": "wreck_ore_freighter_bow",
       "nodeName": "wreck_ore_freighter_bow",
       "nodePath": [
         0
@@ -6317,7 +6562,7 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "580cf82e71c8eff942edd6a8b522af11aaa1b2ae756c596121c1a04f28db243f"
+      "sha256": "a8a944da9eb295ab71a3b1945e389a4a357d77050f54b04a2dbbceb70df9805c"
     },
     "sourceGlb": {
       "bytes": 613084,
@@ -6325,13 +6570,13 @@
       "uri": "place_aftermath_wreck_ore_freighter_bow__derelict.glb"
     },
     "sourceManifest": {
-      "bytes": 70702,
-      "sha256": "c34dbba9dccb4018e215f1e304bb097c65354a53b1012a69e3dc1f5a223f91a4",
+      "bytes": 80643,
+      "sha256": "7b284a3ae5c82287357ac930c44d1d6ea5b2edc8114d46272f3c1c33e25e42dc",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-ore-freighter-bow--derelict.json"
     }
   },
   "render": {
-    "bytes": 310984,
+    "bytes": 311560,
     "resources": [
       {
         "bytes": 29332,
@@ -6370,7 +6615,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "b63e26ad4061101f63aaa311f11ccf346f670d3677f8aa87faf6285301bf43bd",
+    "sha256": "40df3e6d1eb0529a8b1514c85ac47de0ee3144021114b32a7fa4fcd5d102258e",
     "uri": "render.glb"
   },
   "runtime": {
@@ -6430,7 +6675,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_BlackBox",
             "recordIds": [
-              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-blackbox"
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-blackbox",
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-blackbox"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -6467,7 +6713,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Hazard_Break",
             "recordIds": [
-              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-hazard-break"
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-hazard-break",
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-hazard-break"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -6504,7 +6751,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Salvage_Bridge",
             "recordIds": [
-              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-salvage-bridge"
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-salvage-bridge",
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-bridge"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -6541,7 +6789,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Salvage_Hopper",
             "recordIds": [
-              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-salvage-hopper"
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.anchor.socket-salvage-hopper",
+              "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-hopper"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -6650,7 +6899,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1",
         "planIndex": 3,
         "tags": {
           "canopy": false,
@@ -6677,7 +6926,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_1",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_1",
         "planIndex": 4,
         "tags": {
           "canopy": false,
@@ -6704,7 +6953,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_2",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_2",
         "planIndex": 5,
         "tags": {
           "canopy": false,
@@ -6731,7 +6980,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_3",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_3",
         "planIndex": 6,
         "tags": {
           "canopy": false,
@@ -6758,7 +7007,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_4",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_4",
         "planIndex": 7,
         "tags": {
           "canopy": false,
@@ -6785,7 +7034,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_5",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_5",
         "planIndex": 8,
         "tags": {
           "canopy": false,
@@ -6812,7 +7061,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_6",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_6",
         "planIndex": 9,
         "tags": {
           "canopy": false,
@@ -6839,7 +7088,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_7",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_7",
         "planIndex": 10,
         "tags": {
           "canopy": false,
@@ -6866,7 +7115,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_8",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_8",
         "planIndex": 11,
         "tags": {
           "canopy": false,
@@ -6893,7 +7142,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_9",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_9",
         "planIndex": 12,
         "tags": {
           "canopy": false,
@@ -6920,7 +7169,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_10",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_10",
         "planIndex": 13,
         "tags": {
           "canopy": false,
@@ -6947,7 +7196,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_11",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_11",
         "planIndex": 14,
         "tags": {
           "canopy": false,
@@ -6974,7 +7223,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_12",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_12",
         "planIndex": 15,
         "tags": {
           "canopy": false,
@@ -7001,7 +7250,7 @@
           0,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictstatic-opaque-lane1_13",
+        "name": "rendersfrenderaftermath-wreck-ore-freighter-bow--derelictflight-static-lane1_13",
         "planIndex": 16,
         "tags": {
           "canopy": false,
@@ -7013,7 +7262,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_ore_freighter_bow__derelict.glb"
   },
-  "runtimeHash": "73ebedc99e1a1efb5218632d45be01fc41a5a4b2eb12b250b67f020dd199ae21",
+  "runtimeHash": "d6694a2599ea94ead3705954d077250158bcc3b7c187b97192f440ae2a0001b6",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -7031,115 +7280,120 @@
       },
       "id": "sf.render.aftermath-wreck-ore-freighter-bow--derelict.body",
       "nodeIds": [
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowfender",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowlamp",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.bowlamp-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.forecastle",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapchord3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapring0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.gapring1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0heap-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore0-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore10",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore11",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore12",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore13",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore14",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore15",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore16",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore17",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore18",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore19",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore3-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore4-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore5-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore6-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore7-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore8",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h0ore9",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2heap",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore10",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore11",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore12",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore13",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore14",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore15",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore16",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore17",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore18",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore19",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore4",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore5",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore6",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore7",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore8",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.h2ore9",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.hull",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.hull-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp-20",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp-20-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp120",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.pipeclamp120-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.piperun-m-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-07-0-05",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-07-0-05-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-070-05",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n-0-070-05-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-07-0-05",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-07-0-05-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-070-05",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.rcsbow-n0-070-05-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-m",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.strake-m-001",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.windlass",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.windlassfoot",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib4",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib5",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib6",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib7",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-f-rib8",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear4",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear5",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundaft-t-tear6",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib4",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib5",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib6",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib7",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-f-rib8",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear0",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear1",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear2",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear3",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear4",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear5",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.mesh.woundfore-t-tear6",
-        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.root"
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowfender",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowlamp",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.bowlamp-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.forecastle",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapchord3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapring0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.gapring1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0heap-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore0-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore10",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore11",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore12",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore13",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore14",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore15",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore16",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore17",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore18",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore19",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore3-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore4-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore5-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore6-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore7-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore8",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h0ore9",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2heap",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore10",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore11",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore12",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore13",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore14",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore15",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore16",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore17",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore18",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore19",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore4",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore5",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore6",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore7",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore8",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.h2ore9",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.hull",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.hull-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.interaction-ribcagegap",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp-20",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp-20-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp120",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.pipeclamp120-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.piperun-m-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-07-0-05",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-07-0-05-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-070-05",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n-0-070-05-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-07-0-05",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-07-0-05-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-070-05",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.rcsbow-n0-070-05-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-blackbox",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-hazard-break",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-bridge",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.socket-salvage-hopper",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-m",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.strake-m-001",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.windlass",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.windlassfoot",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib4",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib5",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib6",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib7",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-f-rib8",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear4",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear5",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundaft-t-tear6",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib4",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib5",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib6",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib7",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-f-rib8",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear0",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear1",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear2",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear3",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear4",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear5",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.woundfore-t-tear6",
+        "sf.render.aftermath-wreck-ore-freighter-bow--derelict.node.wreck-ore-freighter-bow"
       ]
     }
   ]

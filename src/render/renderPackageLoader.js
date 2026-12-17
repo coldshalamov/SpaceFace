@@ -875,7 +875,27 @@ function readSemanticRecordIds(object, records, indexByRecordId, planIndex) {
   return [...localIds];
 }
 
+// The bound table stores root-relative transforms in flat draw order. Resolve the
+// retained parents once per package, even when a marker follows its children in
+// that order. Never overwrite a parent's root-relative matrix with its local one.
+function compileFlightLayout(plan, prepared) {
+  const records = [...prepared.primitives, ...prepared.markers];
+  const retained = new Map();
+  for (const [index, record] of records.entries()) {
+    if (Number.isInteger(record.planIndex)) retained.set(record.planIndex, index);
+  }
+  return records.map(record => {
+    let ancestor = plan.entries[record.planIndex]?.parentIndex;
+    while (ancestor > 0 && !retained.has(ancestor)) ancestor = plan.entries[ancestor].parentIndex;
+    const parent = ancestor > 0 ? retained.get(ancestor) : -1;
+    const matrix = parent < 0 ? record.matrix
+      : records[parent].matrix.clone().invert().multiply(record.matrix);
+    return { parent, matrix };
+  });
+}
+
 class LoadedRenderPackage {
+  #flightLayout;
   #template;
   #lifecycle;
   #counters;
@@ -1198,27 +1218,16 @@ class LoadedRenderPackage {
           planNodes.push(lens);
         }
       }
-      let previous = null;
+
+      const firstRecord = planNodes.length;
       for (const primitive of prepared.primitives) {
         const object = new THREE.Mesh(primitive.geometry, primitive.material);
         object.name = primitive.name || `FlightPrimitive_${planNodes.length}`;
-        // Material splits of one quantized mesh share its baked transform. Keep the exact
-        // matrix for consumers and decompose it once per contiguous transform range.
-        object.matrix.copy(primitive.matrix);
-        if (previous && previous.matrix.equals(object.matrix)) {
-          object.position.copy(previous.position);
-          object.quaternion.copy(previous.quaternion);
-          object.scale.copy(previous.scale);
-        } else {
-          object.matrix.decompose(object.position, object.quaternion, object.scale);
-        }
-        previous = object;
         object.userData = {
           spacefacePartUrl: prepared.url,
           spacefaceTags: primitive.tags || {},
           spacefaceFlightStaticLane: true,
         };
-        root.add(object);
         planNodes.push(object);
       }
 
@@ -1226,15 +1235,31 @@ class LoadedRenderPackage {
       for (const marker of prepared.markers) {
         const object = new THREE.Object3D();
         object.name = marker.name || `FlightMarker_${planNodes.length}`;
-        marker.matrix.decompose(object.position, object.quaternion, object.scale);
         object.userData = {
           ...(marker.userData || {}),
           spacefacePartUrl: prepared.url,
           spacefaceTags: marker.tags || {},
         };
-        root.add(object);
         planNodes.push(object);
         markerNodes.set(object.name, object);
+      }
+
+      const layout = this.#flightLayout ??= compileFlightLayout(this.#plan, prepared);
+      let previous = null;
+      for (let i = 0; i < layout.length; i++) {
+        const { parent, matrix } = layout[i];
+        const object = planNodes[firstRecord + i];
+        object.matrix.copy(matrix);
+        // Material splits of one quantized mesh share the same transform.
+        if (previous && previous.matrix.equals(matrix)) {
+          object.position.copy(previous.position);
+          object.quaternion.copy(previous.quaternion);
+          object.scale.copy(previous.scale);
+        } else {
+          matrix.decompose(object.position, object.quaternion, object.scale);
+        }
+        previous = object;
+        (parent < 0 ? root : planNodes[firstRecord + parent]).add(object);
       }
 
       const nodes = new Map();

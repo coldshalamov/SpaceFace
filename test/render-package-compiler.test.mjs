@@ -14,6 +14,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 import {
   RENDER_PACKAGE_SCHEMA,
+  RENDER_PACKAGE_SEMANTIC_EXTRAS_KEY,
   RENDER_PACKAGE_SOURCE_SCHEMA,
   renderPackageContentIdentity,
   renderPackageRuntimeIdentity,
@@ -524,6 +525,196 @@ async function withFixture(run, fixtureOptions = {}) {
     await rm(root, { recursive: true, force: true });
   }
 }
+
+async function createFlightStaticPlaceFixture(path, { dynamic = false } = {}) {
+  const document = new Document();
+  const buffer = document.createBuffer('place-buffer');
+  const primitive = (prefix, material) => createTrianglePrimitive(document, buffer, { prefix, materialName: `${prefix}-material` })
+    .setMaterial(material);
+  const hull = document.createMaterial('Material_Hull').setBaseColorFactor([0.35, 0.38, 0.42, 1]);
+  const glass = document.createMaterial('Material_Glass').setBaseColorFactor([0.2, 0.5, 0.6, 0.6]).setAlphaMode('BLEND');
+  const metal = document.createMaterial('Material_Metal').setBaseColorFactor([0.5, 0.48, 0.44, 1]);
+  const meshNode = (name, material, translation) => document.createNode(name)
+    .setMesh(document.createMesh(`${name}-mesh`).addPrimitive(primitive(name, material)))
+    .setTranslation(translation);
+
+  const root = document.createNode('place_root').setTranslation([1, 0, 0]);
+  const armor = meshNode('LOD0_Armor', hull, [2, 0, 0]);
+  const hullSkin = meshNode('LOD0_Hull', hull, [4, 0, 0]);
+  const canopy = meshNode('LOD0_CANOPY', glass, [0, 0, 1]);
+  const pivot = document.createNode('MOTION_FLAP').setTranslation([3, 1, 0]);
+  const panel = meshNode('LOD0_MOTION_FLAP_Panel', metal, [0.5, 0, 0]);
+  const socket = document.createNode('SOCKET_Dock')
+    .setTranslation([1, 2, 3])
+    .setExtras({ socket: true, spaceface: { socket: true, role: 'dock', forward: [0, 0, 1] } });
+  pivot.addChild(panel);
+  root.addChild(armor).addChild(hullSkin).addChild(canopy).addChild(pivot).addChild(socket);
+  let navPort = null;
+  if (dynamic) {
+    navPort = meshNode('LOD0_HOOK_NAV_PORT', metal, [7, 0, 0]);
+    root.addChild(navPort);
+  }
+  document.createScene('FixtureScene').addChild(root);
+  await new NodeIO().write(path, document);
+}
+
+function flightStaticPlaceManifest({ dynamic = false } = {}) {
+  const clusterId = 'fixture.place.body';
+  const node = (id, name, options = {}) => ({
+    id,
+    node: name,
+    role: options.role || 'immutable',
+    parentId: options.parentId ?? null,
+    mergeBoundary: options.mergeBoundary || name,
+    pipelineKey: options.pipelineKey || 'root',
+    transparency: options.transparency || 'opaque',
+    cullingGroup: 'asset',
+    independentlyCulled: false,
+    spatialClusterId: clusterId,
+  });
+  const lane = 'flight-static:opaque:lod0';
+  const semanticNodes = [
+    node('fixture.place.root', 'place_root'),
+    node('fixture.place.armor', 'LOD0_Armor', {
+      parentId: 'fixture.place.root', mergeBoundary: lane, pipelineKey: lane,
+    }),
+    node('fixture.place.hull', 'LOD0_Hull', {
+      parentId: 'fixture.place.root', mergeBoundary: lane, pipelineKey: lane,
+    }),
+    node('fixture.place.canopy', 'LOD0_CANOPY', {
+      parentId: 'fixture.place.root',
+      mergeBoundary: 'flight-static:blend:lod0',
+      pipelineKey: 'flight-static:blend:lod0',
+      transparency: 'blend',
+    }),
+    node('fixture.place.pivot', 'MOTION_FLAP', { parentId: 'fixture.place.root' }),
+    node('fixture.place.panel', 'LOD0_MOTION_FLAP_Panel', {
+      parentId: 'fixture.place.pivot', mergeBoundary: lane, pipelineKey: lane,
+    }),
+    node('fixture.place.socket', 'SOCKET_Dock', { parentId: 'fixture.place.root' }),
+  ];
+  const dynamicGroups = [];
+  if (dynamic) {
+    semanticNodes.push(node('fixture.place.nav', 'LOD0_HOOK_NAV_PORT', {
+      role: 'dynamic', parentId: 'fixture.place.root', mergeBoundary: 'nav', pipelineKey: 'opaque',
+    }));
+    dynamicGroups.push({ id: 'fixture.place.nav.dynamic', nodeId: 'fixture.place.nav', kind: 'dynamic-surface' });
+  }
+  return {
+    schema: RENDER_PACKAGE_SOURCE_SCHEMA,
+    assetId: 'fixture.place',
+    kind: 'place',
+    semanticNodes,
+    anchors: [{
+      id: 'fixture.place.anchor.dock',
+      node: 'SOCKET_Dock',
+      kind: 'socket',
+      parentNodeId: 'fixture.place.root',
+    }],
+    dynamicGroups,
+    mergeGroups: [{ id: 'fixture.place.lane.1', nodeIds: ['fixture.place.armor', 'fixture.place.hull'] }],
+    lods: [],
+    hlods: [],
+    collisions: [],
+  };
+}
+
+test('compiler bakes a flat flight-static place lane and keeps driven pivots, sockets and canopy separate', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-render-package-flight-static-'));
+  try {
+    const sourcePath = join(root, 'place.glb');
+    const outputDir = join(root, 'output');
+    await createFlightStaticPlaceFixture(sourcePath);
+    const build = await compileRenderPackage({
+      assetId: 'fixture.place',
+      sourceGlbPath: sourcePath,
+      semanticManifest: flightStaticPlaceManifest(),
+      outputDir,
+    });
+    const { package: metadata } = build;
+    assert.equal(metadata.kind, 'place');
+    assert.deepEqual(metadata.dynamicGroups, []);
+    assert.equal(metadata.anchors[0].id, 'fixture.place.anchor.dock');
+    assert.deepEqual(metadata.anchors[0].localTransform.slice(12, 15), [1, 2, 3]);
+    assert.deepEqual(metadata.anchors[0].worldTransform.slice(12, 15), [2, 2, 3]);
+
+    const armorGeometry = metadata.geometry.filter((entry) => entry.nodeId === 'fixture.place.armor');
+    assert.equal(armorGeometry.length, 1);
+    assert.equal(armorGeometry[0].vertexCount, 6, 'the shared-material static lane joins both triangles');
+    assert.ok(Math.abs(armorGeometry[0].bounds.min[0] - 3) < 0.01
+      && Math.abs(armorGeometry[0].bounds.max[0] - 6) < 0.01,
+      'transformed static lane bounds retain the authored offsets and root transform');
+    assert.equal(metadata.geometry.some((entry) => entry.nodeId === 'fixture.place.hull'), false,
+      'the merged sibling geometry lives on the carrier node only');
+
+    const panelGeometry = metadata.geometry.find((entry) => entry.nodeId === 'fixture.place.panel');
+    assert.ok(panelGeometry, 'the moving part keeps its own geometry record');
+    const panelMin = panelGeometry.bounds.min;
+    const panelMax = panelGeometry.bounds.max;
+    assert.ok(Math.abs(panelMin[0] - 4.5) < 0.02 && Math.abs(panelMin[1] - 1) < 0.02
+      && Math.abs(panelMin[2]) < 0.02, `moving part min bounds ${panelMin}`);
+    assert.ok(Math.abs(panelMax[0] - 5.5) < 0.02 && Math.abs(panelMax[1] - 2) < 0.02
+      && Math.abs(panelMax[2]) < 0.02, `moving part max bounds ${panelMax}`);
+    const pivotRecord = metadata.nodes.find((entry) => entry.id === 'fixture.place.pivot');
+    assert.deepEqual(pivotRecord.localTransform.slice(12, 15), [3, 1, 0]);
+    assert.deepEqual(pivotRecord.worldTransform.slice(12, 15), [4, 1, 0]);
+
+    const parsed = await parseGlb(join(outputDir, 'render.glb'));
+    const armor = findRawNode(parsed.scene, 'LOD0_Armor');
+    const hull = findRawNode(parsed.scene, 'LOD0_Hull');
+    const canopy = findRawNode(parsed.scene, 'LOD0_CANOPY');
+    const pivot = findRawNode(parsed.scene, 'MOTION_FLAP');
+    const panel = findRawNode(parsed.scene, 'LOD0_MOTION_FLAP_Panel');
+    const socket = findRawNode(parsed.scene, 'SOCKET_Dock');
+    assert.ok(armor?.isMesh && canopy?.isMesh && pivot && panel?.isMesh && socket);
+    assert.ok(hull && hull.isMesh !== true,
+      'merged sibling keeps its empty contract carrier, not the shared mesh');
+    assert.equal(panel.parent, pivot, 'the moving child remains parented to its MOTION_* pivot');
+    assert.deepEqual(
+      socket.userData[RENDER_PACKAGE_SEMANTIC_EXTRAS_KEY].recordIds,
+      ['fixture.place.anchor.dock', 'fixture.place.socket'],
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('compiler keeps an ineligible dynamic place geometry and dynamic group off the static merge', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-render-package-dynamic-place-'));
+  try {
+    const sourcePath = join(root, 'place.glb');
+    const outputDir = join(root, 'output');
+    await createFlightStaticPlaceFixture(sourcePath, { dynamic: true });
+    const build = await compileRenderPackage({
+      assetId: 'fixture.place',
+      sourceGlbPath: sourcePath,
+      semanticManifest: flightStaticPlaceManifest({ dynamic: true }),
+      outputDir,
+    });
+    const { package: metadata } = build;
+    assert.deepEqual(metadata.dynamicGroups, [{
+      id: 'fixture.place.nav.dynamic', nodeId: 'fixture.place.nav', kind: 'dynamic-surface',
+    }]);
+    const nav = metadata.nodes.find((entry) => entry.id === 'fixture.place.nav');
+    assert.equal(nav.role, 'dynamic');
+    const navGeometry = metadata.geometry.find((entry) => entry.nodeId === 'fixture.place.nav');
+    assert.ok(navGeometry, 'the dynamic owner keeps its own geometry record');
+    assert.equal(navGeometry.vertexCount, 3);
+    assert.ok(Math.abs(navGeometry.bounds.min[0] - 8) < 0.01
+      && Math.abs(navGeometry.bounds.max[0] - 9) < 0.01);
+    const armor = metadata.geometry.find((entry) => entry.nodeId === 'fixture.place.armor');
+    assert.equal(armor.vertexCount, 6, 'the static lane still joins independently of the dynamic node');
+
+    const parsed = await parseGlb(join(outputDir, 'render.glb'));
+    const navNode = findRawNode(parsed.scene, 'LOD0_HOOK_NAV_PORT');
+    let navMesh = navNode?.isMesh === true ? navNode : null;
+    if (!navMesh) navNode?.traverse((object) => { if (object.isMesh === true) navMesh = object; });
+    assert.ok(navNode && navMesh, 'the dynamic geometry survives compilation as its own mesh');
+    assert.equal(findRawNode(parsed.scene, 'LOD0_Armor')?.isMesh, true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('render-package schema rejects unknown fields, duplicate IDs, and broken semantic references', () => {
   const valid = minimalPackage();

@@ -26,7 +26,7 @@
         0,
         43
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "worldTransform": [
         1,
         0,
@@ -72,7 +72,7 @@
         0,
         44
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "worldTransform": [
         1,
         0,
@@ -118,7 +118,7 @@
         0,
         45
       ],
-      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentNodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "worldTransform": [
         1,
         0,
@@ -145,7 +145,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "2507c128e732d8edf6fd74ea9cee0b0631cf22e314469a94e8e154124f1e8968",
+  "contentHash": "38a4aff99937c95b9030f62bc9fc35e1b7ea0baa2ea21dea551a7cbad0a2e43c",
   "dynamicGroups": [],
   "geometry": [
     {
@@ -163,13 +163,13 @@
       },
       "drawMode": 4,
       "geometryHash": "dfa65ac62a6f93606abd381a234aa301fbf5885cfe685bacbf6a709bcefe1552",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.0",
       "indexCount": 1056,
       "indexed": true,
       "materialHash": "ea51ec2ef58262858406d01d2f60aced402e390f075e237b8584385a77c0282b",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 0,
       "vertexCount": 704
     },
@@ -188,13 +188,13 @@
       },
       "drawMode": 4,
       "geometryHash": "86a6c7f784497878986bda2d557f000e00ce3270a19d390770771d35029994a2",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.1",
       "indexCount": 1056,
       "indexed": true,
       "materialHash": "493b666725c99e1410b46985d40e139266129bdfc79317dc042e026a93a503aa",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 1,
       "vertexCount": 660
     },
@@ -213,13 +213,13 @@
       },
       "drawMode": 4,
       "geometryHash": "ad89aca5c580fea5450a1e8bb018d0035dcba33bb6aa35308aae08b30b07b9f2",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.2",
       "indexCount": 2901,
       "indexed": true,
       "materialHash": "585f98e881b2da2642d05af0f9ed70a14540922f9a4d83a69770fd6877fc75f5",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 2,
       "vertexCount": 1432
     },
@@ -238,13 +238,13 @@
       },
       "drawMode": 4,
       "geometryHash": "896c4686cd6dbccd8a60bfb0692d719e5920b74115067aabe56c25e802e1ec85",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.3",
       "indexCount": 6363,
       "indexed": true,
       "materialHash": "abdafa9a3562195c30af8a2110302d9df76377f0de80a5d5177e6e150b5fae7b",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 3,
       "vertexCount": 2278
     },
@@ -263,13 +263,13 @@
       },
       "drawMode": 4,
       "geometryHash": "2d536475cd33e60e9f9f4307d3c18444d23e94e8a9cba97a6e8f3e195f520ce6",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.4",
       "indexCount": 10977,
       "indexed": true,
       "materialHash": "e0b1798dca5a9551b4088d53e07b133c2ce56e41ecf5d127302c89182a672d70",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 4,
       "vertexCount": 3731
     },
@@ -288,13 +288,13 @@
       },
       "drawMode": 4,
       "geometryHash": "e1a89542ba593cad7649672c1976ee84e3e8449a6381cfd41f4c261efd75b754",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.5",
       "indexCount": 948,
       "indexed": true,
       "materialHash": "8ae036dd411f7e5445fda0a3843c7efdfec1aad89973c7dba55d76524fb7e1a5",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 5,
       "vertexCount": 314
     },
@@ -313,13 +313,13 @@
       },
       "drawMode": 4,
       "geometryHash": "2481672016f627a57e8155d4985e52af82348f823d8113e2d71a3d02a260e369",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.6",
       "indexCount": 432,
       "indexed": true,
       "materialHash": "76e6a8e22b2ad417572c79a3ca83f025e8eeae39b3e88f6c9749613560260f42",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 6,
       "vertexCount": 192
     },
@@ -338,13 +338,13 @@
       },
       "drawMode": 4,
       "geometryHash": "606e363c00e3ae07e9a8a04358bfea5d22119f8e24ecc2e56580eb71b9b1b4a3",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.7",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.7",
       "indexCount": 498,
       "indexed": true,
       "materialHash": "8e7bb086a9b3b9e3e1d2f26a733913fc2d12b6bb1d978cc6a8ea9cb5d13391c8",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 7,
       "vertexCount": 332
     },
@@ -363,13 +363,13 @@
       },
       "drawMode": 4,
       "geometryHash": "c14cc64c8074433793b884646f0eda49df4ff4af2cf65639a1910e54bb77cc5e",
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1.primitive.8",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1.primitive.8",
       "indexCount": 6,
       "indexed": true,
       "materialHash": "110f47105ff8e65e2a5e43e9f4a7326158ab457dfee805afa33829b71e580657",
-      "materialPipelineKey": "opaque",
-      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.static-opaque-lane.1",
-      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "meshName": "render:sf.render.aftermath-wreck-liner-drum--derelict.flight-static-lane.1",
+      "nodeId": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "primitiveIndex": 8,
       "vertexCount": 4
     }
@@ -644,7 +644,7 @@
   ],
   "nodes": [
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
       "localTransform": [
         43.5,
         0,
@@ -663,14 +663,14 @@
         -0.0000247955322265625,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_1",
       "nodePath": [
         0,
         0
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -693,7 +693,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1-m",
       "localTransform": [
         1,
         0,
@@ -712,14 +712,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_1_M",
       "nodePath": [
         0,
         1
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -742,7 +742,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-2",
       "localTransform": [
         1,
         0,
@@ -761,14 +761,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_2",
       "nodePath": [
         0,
         2
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -791,7 +791,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-2-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-2-m",
       "localTransform": [
         1,
         0,
@@ -810,14 +810,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_2_M",
       "nodePath": [
         0,
         3
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -840,7 +840,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-3",
       "localTransform": [
         1,
         0,
@@ -859,14 +859,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_3",
       "nodePath": [
         0,
         4
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -889,7 +889,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-3-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-3-m",
       "localTransform": [
         1,
         0,
@@ -908,14 +908,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_3_M",
       "nodePath": [
         0,
         5
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -938,7 +938,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-4",
       "localTransform": [
         1,
         0,
@@ -957,14 +957,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_4",
       "nodePath": [
         0,
         6
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -987,7 +987,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-4-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-4-m",
       "localTransform": [
         1,
         0,
@@ -1006,14 +1006,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_4_M",
       "nodePath": [
         0,
         7
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1036,7 +1036,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-5",
       "localTransform": [
         1,
         0,
@@ -1055,14 +1055,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_5",
       "nodePath": [
         0,
         8
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1085,7 +1085,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-5-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-5-m",
       "localTransform": [
         1,
         0,
@@ -1104,14 +1104,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_5_M",
       "nodePath": [
         0,
         9
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1134,7 +1134,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-6",
       "localTransform": [
         1,
         0,
@@ -1153,14 +1153,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_6",
       "nodePath": [
         0,
         10
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1183,7 +1183,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-6-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-6-m",
       "localTransform": [
         1,
         0,
@@ -1202,14 +1202,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_6_M",
       "nodePath": [
         0,
         11
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1232,7 +1232,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-7",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-7",
       "localTransform": [
         1,
         0,
@@ -1251,14 +1251,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_7",
       "nodePath": [
         0,
         12
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1281,7 +1281,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-7-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-7-m",
       "localTransform": [
         1,
         0,
@@ -1300,14 +1300,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_7_M",
       "nodePath": [
         0,
         13
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1330,7 +1330,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-8",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-8",
       "localTransform": [
         1,
         0,
@@ -1349,14 +1349,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_8",
       "nodePath": [
         0,
         14
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1379,7 +1379,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-8-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-8-m",
       "localTransform": [
         1,
         0,
@@ -1398,14 +1398,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_8_M",
       "nodePath": [
         0,
         15
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1428,7 +1428,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-9",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-9",
       "localTransform": [
         1,
         0,
@@ -1447,14 +1447,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_9",
       "nodePath": [
         0,
         16
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1477,7 +1477,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-9-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-9-m",
       "localTransform": [
         1,
         0,
@@ -1496,14 +1496,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "AftDeck_9_M",
       "nodePath": [
         0,
         17
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1526,7 +1526,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib00",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib00",
       "localTransform": [
         1,
         0,
@@ -1545,14 +1545,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BhRib00",
       "nodePath": [
         0,
         18
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1575,7 +1575,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib01",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib01",
       "localTransform": [
         1,
         0,
@@ -1594,14 +1594,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BhRib01",
       "nodePath": [
         0,
         19
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1624,7 +1624,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib10",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib10",
       "localTransform": [
         1,
         0,
@@ -1643,14 +1643,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BhRib10",
       "nodePath": [
         0,
         20
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1673,7 +1673,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib11",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib11",
       "localTransform": [
         1,
         0,
@@ -1692,14 +1692,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "BhRib11",
       "nodePath": [
         0,
         21
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1722,7 +1722,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-0",
       "localTransform": [
         1,
         0,
@@ -1741,14 +1741,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_0",
       "nodePath": [
         0,
         22
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1771,7 +1771,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-0-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-0-m",
       "localTransform": [
         1,
         0,
@@ -1790,14 +1790,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_0_M",
       "nodePath": [
         0,
         23
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1820,7 +1820,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-1",
       "localTransform": [
         1,
         0,
@@ -1839,14 +1839,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_1",
       "nodePath": [
         0,
         24
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1869,7 +1869,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-1-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-1-m",
       "localTransform": [
         1,
         0,
@@ -1888,14 +1888,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_1_M",
       "nodePath": [
         0,
         25
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1918,7 +1918,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-2",
       "localTransform": [
         1,
         0,
@@ -1937,14 +1937,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_2",
       "nodePath": [
         0,
         26
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -1967,7 +1967,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-2-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-2-m",
       "localTransform": [
         1,
         0,
@@ -1986,14 +1986,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck-0.55_2_M",
       "nodePath": [
         0,
         27
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2016,7 +2016,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-0",
       "localTransform": [
         1,
         0,
@@ -2035,14 +2035,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_0",
       "nodePath": [
         0,
         28
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2065,7 +2065,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-0-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-0-m",
       "localTransform": [
         1,
         0,
@@ -2084,14 +2084,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_0_M",
       "nodePath": [
         0,
         29
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2114,7 +2114,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-1",
       "localTransform": [
         1,
         0,
@@ -2133,14 +2133,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_1",
       "nodePath": [
         0,
         30
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2163,7 +2163,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-1-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-1-m",
       "localTransform": [
         1,
         0,
@@ -2182,14 +2182,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_1_M",
       "nodePath": [
         0,
         31
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2212,7 +2212,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-2",
       "localTransform": [
         1,
         0,
@@ -2231,14 +2231,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_2",
       "nodePath": [
         0,
         32
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2261,7 +2261,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-2-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-2-m",
       "localTransform": [
         1,
         0,
@@ -2280,14 +2280,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Deck1.35_2_M",
       "nodePath": [
         0,
         33
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2310,7 +2310,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.drum",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.drum",
       "localTransform": [
         1,
         0,
@@ -2329,14 +2329,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Drum",
       "nodePath": [
         0,
         34
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2359,7 +2359,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.drum-001",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.drum-001",
       "localTransform": [
         1,
         0,
@@ -2378,14 +2378,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "Drum.001",
       "nodePath": [
         0,
         35
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2408,7 +2408,56 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.interaction-drumbore",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        -0.6025466918945312,
+        -0.043788909912109375,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "INTERACTION_DrumBore",
+      "nodeName": "INTERACTION_DrumBore",
+      "nodePath": [
+        0,
+        36
+      ],
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        -0.6025466918945312,
+        -0.043788909912109375,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft",
       "localTransform": [
         1,
         0,
@@ -2427,14 +2476,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft",
       "nodePath": [
         0,
         37
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2457,7 +2506,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-m",
       "localTransform": [
         1,
         0,
@@ -2476,14 +2525,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft_M",
       "nodePath": [
         0,
         38
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2506,7 +2555,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-12-0-09",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-12-0-09",
       "localTransform": [
         1,
         0,
@@ -2525,14 +2574,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft_N0.12-0.09",
       "nodePath": [
         0,
         39
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2555,7 +2604,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-12-0-09-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-12-0-09-m",
       "localTransform": [
         1,
         0,
@@ -2574,14 +2623,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft_N0.12-0.09_M",
       "nodePath": [
         0,
         40
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2604,7 +2653,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-120-09",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-120-09",
       "localTransform": [
         1,
         0,
@@ -2623,14 +2672,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft_N0.120.09",
       "nodePath": [
         0,
         41
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2653,7 +2702,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-120-09-m",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-120-09-m",
       "localTransform": [
         1,
         0,
@@ -2672,14 +2721,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "RCSAft_N0.120.09_M",
       "nodePath": [
         0,
         42
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2702,7 +2751,154 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-blackbox",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        17.355560302734375,
+        16.125045776367188,
+        -29.7817325592041,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_BlackBox",
+      "nodeName": "SOCKET_BlackBox",
+      "nodePath": [
+        0,
+        43
+      ],
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        17.355560302734375,
+        16.125045776367188,
+        -29.7817325592041,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-hazard-wound",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        -14.542207717895508,
+        -20.953279495239258,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Hazard_Wound",
+      "nodeName": "SOCKET_Hazard_Wound",
+      "nodePath": [
+        0,
+        44
+      ],
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        -14.542207717895508,
+        -20.953279495239258,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-salvage-hab",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        4.044006824493408,
+        -31.64035415649414,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Salvage_Hab",
+      "nodeName": "SOCKET_Salvage_Hab",
+      "nodePath": [
+        0,
+        45
+      ],
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.3013420104980469,
+        4.044006824493408,
+        -31.64035415649414,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib0",
       "localTransform": [
         1,
         0,
@@ -2721,14 +2917,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib0",
       "nodePath": [
         0,
         46
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2751,7 +2947,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib1",
       "localTransform": [
         1,
         0,
@@ -2770,14 +2966,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib1",
       "nodePath": [
         0,
         47
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2800,7 +2996,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib2",
       "localTransform": [
         1,
         0,
@@ -2819,14 +3015,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib2",
       "nodePath": [
         0,
         48
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2849,7 +3045,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib3",
       "localTransform": [
         1,
         0,
@@ -2868,14 +3064,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib3",
       "nodePath": [
         0,
         49
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2898,7 +3094,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib4",
       "localTransform": [
         1,
         0,
@@ -2917,14 +3113,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib4",
       "nodePath": [
         0,
         50
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2947,7 +3143,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib5",
       "localTransform": [
         1,
         0,
@@ -2966,14 +3162,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib5",
       "nodePath": [
         0,
         51
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -2996,7 +3192,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib6",
       "localTransform": [
         1,
         0,
@@ -3015,14 +3211,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib6",
       "nodePath": [
         0,
         52
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3045,7 +3241,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib7",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib7",
       "localTransform": [
         1,
         0,
@@ -3064,14 +3260,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib7",
       "nodePath": [
         0,
         53
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3094,7 +3290,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib8",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib8",
       "localTransform": [
         1,
         0,
@@ -3113,14 +3309,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_f_rib8",
       "nodePath": [
         0,
         54
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3143,7 +3339,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear0",
       "localTransform": [
         1,
         0,
@@ -3162,14 +3358,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear0",
       "nodePath": [
         0,
         55
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3192,7 +3388,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear1",
       "localTransform": [
         1,
         0,
@@ -3211,14 +3407,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear1",
       "nodePath": [
         0,
         56
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3241,7 +3437,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear2",
       "localTransform": [
         1,
         0,
@@ -3260,14 +3456,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear2",
       "nodePath": [
         0,
         57
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3290,7 +3486,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear3",
       "localTransform": [
         1,
         0,
@@ -3309,14 +3505,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear3",
       "nodePath": [
         0,
         58
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3339,7 +3535,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear4",
       "localTransform": [
         1,
         0,
@@ -3358,14 +3554,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear4",
       "nodePath": [
         0,
         59
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3388,7 +3584,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear5",
       "localTransform": [
         1,
         0,
@@ -3407,14 +3603,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear5",
       "nodePath": [
         0,
         60
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3437,7 +3633,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear6",
       "localTransform": [
         1,
         0,
@@ -3456,14 +3652,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundA_t_tear6",
       "nodePath": [
         0,
         61
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3486,7 +3682,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib0",
       "localTransform": [
         1,
         0,
@@ -3505,14 +3701,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib0",
       "nodePath": [
         0,
         62
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3535,7 +3731,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib1",
       "localTransform": [
         1,
         0,
@@ -3554,14 +3750,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib1",
       "nodePath": [
         0,
         63
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3584,7 +3780,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib2",
       "localTransform": [
         1,
         0,
@@ -3603,14 +3799,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib2",
       "nodePath": [
         0,
         64
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3633,7 +3829,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib3",
       "localTransform": [
         1,
         0,
@@ -3652,14 +3848,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib3",
       "nodePath": [
         0,
         65
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3682,7 +3878,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib4",
       "localTransform": [
         1,
         0,
@@ -3701,14 +3897,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib4",
       "nodePath": [
         0,
         66
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3731,7 +3927,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib5",
       "localTransform": [
         1,
         0,
@@ -3750,14 +3946,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib5",
       "nodePath": [
         0,
         67
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3780,7 +3976,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib6",
       "localTransform": [
         1,
         0,
@@ -3799,14 +3995,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib6",
       "nodePath": [
         0,
         68
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3829,7 +4025,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib7",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib7",
       "localTransform": [
         1,
         0,
@@ -3848,14 +4044,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib7",
       "nodePath": [
         0,
         69
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3878,7 +4074,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib8",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib8",
       "localTransform": [
         1,
         0,
@@ -3897,14 +4093,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_f_rib8",
       "nodePath": [
         0,
         70
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3927,7 +4123,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear0",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear0",
       "localTransform": [
         1,
         0,
@@ -3946,14 +4142,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear0",
       "nodePath": [
         0,
         71
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -3976,7 +4172,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear1",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear1",
       "localTransform": [
         1,
         0,
@@ -3995,14 +4191,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear1",
       "nodePath": [
         0,
         72
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4025,7 +4221,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear2",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear2",
       "localTransform": [
         1,
         0,
@@ -4044,14 +4240,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear2",
       "nodePath": [
         0,
         73
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4074,7 +4270,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear3",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear3",
       "localTransform": [
         1,
         0,
@@ -4093,14 +4289,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear3",
       "nodePath": [
         0,
         74
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4123,7 +4319,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear4",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear4",
       "localTransform": [
         1,
         0,
@@ -4142,14 +4338,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear4",
       "nodePath": [
         0,
         75
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4172,7 +4368,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear5",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear5",
       "localTransform": [
         1,
         0,
@@ -4191,14 +4387,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear5",
       "nodePath": [
         0,
         76
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4221,7 +4417,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear6",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear6",
       "localTransform": [
         1,
         0,
@@ -4240,14 +4436,14 @@
         0,
         1
       ],
-      "materialPipelineKey": "opaque",
-      "mergeBoundary": "static:opaque",
+      "materialPipelineKey": "flight-static:opaque:lodalways",
+      "mergeBoundary": "flight-static:opaque:lodalways",
       "nodeName": "woundB_t_tear6",
       "nodePath": [
         0,
         77
       ],
-      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "parentId": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "role": "immutable",
       "spatialClusterId": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "worldTransform": [
@@ -4270,7 +4466,7 @@
       ]
     },
     {
-      "id": "sf.render.aftermath-wreck-liner-drum--derelict.root",
+      "id": "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum",
       "localTransform": [
         1,
         0,
@@ -4290,7 +4486,7 @@
         1
       ],
       "materialPipelineKey": "root",
-      "mergeBoundary": "asset-root",
+      "mergeBoundary": "wreck_liner_drum",
       "nodeName": "wreck_liner_drum",
       "nodePath": [
         0
@@ -4320,7 +4516,7 @@
   ],
   "provenance": {
     "semantics": {
-      "sha256": "a68b2203a0b2c79fa63d76bf168e4f8760a5ea6b05f593e8322fd412e26676e2"
+      "sha256": "e97a100672aa5c4848a32bd176063b3a8909d4165dc9eec668bb9226a38e1414"
     },
     "sourceGlb": {
       "bytes": 350152,
@@ -4328,13 +4524,13 @@
       "uri": "place_aftermath_wreck_liner_drum__derelict.glb"
     },
     "sourceManifest": {
-      "bytes": 47901,
-      "sha256": "b8771ac11a75a6c3574de4b45bb018b6b84c77f90725ac159b790b29cf5dcdd6",
+      "bytes": 54369,
+      "sha256": "2b93af54cb498fcf85d03d5e21fa5700c1bdd816c345d6513f157d0dd31aab0b",
       "uri": "assets/ships/render-packages/inputs/aftermath-wreck-liner-drum--derelict.json"
     }
   },
   "render": {
-    "bytes": 169228,
+    "bytes": 169680,
     "resources": [
       {
         "bytes": 29332,
@@ -4373,7 +4569,7 @@
         "uri": "../_shared/images/6920431fb8ec4fe7b0acc3ad2e96b869f9d5a7aa0b72b00c85e1f5ee18d4f444.ktx2"
       }
     ],
-    "sha256": "11ca3bd927a0a5221693b2c615ab88c8dafeee365dda871985afdb6e9ecc6e3e",
+    "sha256": "2c93cd133d6cd7177af00a330211b3411cff7c591b8fab02da28291c15d6ae56",
     "uri": "render.glb"
   },
   "runtime": {
@@ -4433,7 +4629,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_BlackBox",
             "recordIds": [
-              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-blackbox"
+              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-blackbox",
+              "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-blackbox"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -4470,7 +4667,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Hazard_Wound",
             "recordIds": [
-              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-hazard-wound"
+              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-hazard-wound",
+              "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-hazard-wound"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -4507,7 +4705,8 @@
           "spacefaceRenderPackageSemantic": {
             "rawNodeName": "SOCKET_Salvage_Hab",
             "recordIds": [
-              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-salvage-hab"
+              "sf.render.aftermath-wreck-liner-drum--derelict.anchor.socket-salvage-hab",
+              "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-salvage-hab"
             ],
             "schema": "spaceface.renderPackageSemantic.v1"
           }
@@ -4589,7 +4788,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1",
         "planIndex": 3,
         "tags": {
           "canopy": false,
@@ -4616,7 +4815,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_1",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_1",
         "planIndex": 4,
         "tags": {
           "canopy": false,
@@ -4643,7 +4842,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_2",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_2",
         "planIndex": 5,
         "tags": {
           "canopy": false,
@@ -4670,7 +4869,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_3",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_3",
         "planIndex": 6,
         "tags": {
           "canopy": false,
@@ -4697,7 +4896,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_4",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_4",
         "planIndex": 7,
         "tags": {
           "canopy": false,
@@ -4724,7 +4923,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_5",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_5",
         "planIndex": 8,
         "tags": {
           "canopy": false,
@@ -4751,7 +4950,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_6",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_6",
         "planIndex": 9,
         "tags": {
           "canopy": false,
@@ -4778,7 +4977,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_7",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_7",
         "planIndex": 10,
         "tags": {
           "canopy": false,
@@ -4805,7 +5004,7 @@
           -0.0000247955322265625,
           1
         ],
-        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictstatic-opaque-lane1_8",
+        "name": "rendersfrenderaftermath-wreck-liner-drum--derelictflight-static-lane1_8",
         "planIndex": 11,
         "tags": {
           "canopy": false,
@@ -4817,7 +5016,7 @@
     "slot": "place",
     "url": "assets/ships/release/parts/places/place_aftermath_wreck_liner_drum__derelict.glb"
   },
-  "runtimeHash": "7fd4259fece7f085d0d5fd4f2763f01ffb0c267a708694afd53f3a7a62cf9237",
+  "runtimeHash": "5786da679c886eab186f98e6fec62e781b8a9bb32efe8e83122e7db87b2c7efe",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {
@@ -4835,81 +5034,85 @@
       },
       "id": "sf.render.aftermath-wreck-liner-drum--derelict.body",
       "nodeIds": [
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-1-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-2-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-3",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-3-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-4",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-4-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-5",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-5-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-6",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-6-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-7",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-7-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-8",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-8-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-9",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.aftdeck-9-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib00",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib01",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib10",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.bhrib11",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-0-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-1-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck-0-55-2-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-0-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-1-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.deck1-35-2-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.drum",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.drum-001",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-12-0-09",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-12-0-09-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-120-09",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.rcsaft-n0-120-09-m",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib3",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib4",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib5",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib6",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib7",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-f-rib8",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear3",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear4",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear5",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.wounda-t-tear6",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib3",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib4",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib5",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib6",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib7",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-f-rib8",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear0",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear1",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear2",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear3",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear4",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear5",
-        "sf.render.aftermath-wreck-liner-drum--derelict.mesh.woundb-t-tear6",
-        "sf.render.aftermath-wreck-liner-drum--derelict.root"
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-1-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-2-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-3",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-3-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-4",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-4-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-5",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-5-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-6",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-6-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-7",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-7-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-8",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-8-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-9",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.aftdeck-9-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib00",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib01",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib10",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.bhrib11",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-0-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-1-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck-0-55-2-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-0-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-1-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.deck1-35-2-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.drum",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.drum-001",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.interaction-drumbore",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-12-0-09",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-12-0-09-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-120-09",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.rcsaft-n0-120-09-m",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-blackbox",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-hazard-wound",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.socket-salvage-hab",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib3",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib4",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib5",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib6",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib7",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-f-rib8",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear3",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear4",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear5",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wounda-t-tear6",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib3",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib4",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib5",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib6",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib7",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-f-rib8",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear0",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear1",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear2",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear3",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear4",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear5",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.woundb-t-tear6",
+        "sf.render.aftermath-wreck-liner-drum--derelict.node.wreck-liner-drum"
       ]
     }
   ]
