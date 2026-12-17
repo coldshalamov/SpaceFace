@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2252 events · 8071 routing sites.
+> 2252 events · 8070 routing sites.
 
 ## By event (alphabetical)
 
@@ -1378,7 +1378,7 @@
 | `presentation:vfxCue` | `combat/kernel.js`, `data/encounters/1322-the-shadow-ring.js`, `features/towjaw/presentation.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `systems/bombs.js`, `systems/fields.js` ×4, `systems/hullBurst.js` ×5, `systems/massSeed.js` ×4, `systems/masslineThrow.js`, `systems/missions.js` ×2, `systems/planetRuntime.js`, `systems/presentationAdapters.js`, `systems/special500DockLedger.js`, `systems/special500Spectacle.js` ×2, `systems/tumbleStates.js` ×2, `systems/volatileExposure.js` ×2, `systems/weapons.js` ×4 | `render/vfx.js` |
 | `projectile:bank` | — | `render/vfx.js` |
 | `projectile:bounced` | `systems/weapons.js` | `render/vfx.js`, `systems/runSession.js`, `systems/survivalResults.js` |
-| `projectile:hit` | `core/physics.js` ×3, `data/encounters/705-the-nest.js`, `systems/sectorSim.js` | `audio/audioSystem.js`, `combat/tetherWebs.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/bombs.js`, `systems/combat.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/runSession.js` |
+| `projectile:hit` | `core/physics.js` ×2, `data/encounters/705-the-nest.js`, `systems/sectorSim.js` | `audio/audioSystem.js`, `combat/tetherWebs.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `systems/bombs.js`, `systems/combat.js`, `systems/gamepad.js`, `systems/missions.js`, `systems/runSession.js` |
 | `projectile:nearMiss` | `core/physics.js` | `audio/audioSystem.js`, `systems/presentationOrchestrator.js` |
 | `projectile:pierced` | `systems/weapons.js` | `systems/runSession.js`, `systems/survivalResults.js` |
 | `projectile:ricochet` | — | `render/vfx.js` |

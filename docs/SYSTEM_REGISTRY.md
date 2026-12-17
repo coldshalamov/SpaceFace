@@ -96,7 +96,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `towjaw` | `features/towjaw/runtime.js` | 0 | 5 | — |
 | `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 1 | `lane:facadeMiss`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 0 | 0 | — |
-| `physics` | `core/physics.js` | 14 | 5 | `dock:range`×3, `projectile:hit`×3, `gate:range`×2 |
+| `physics` | `core/physics.js` | 13 | 5 | `dock:range`×3, `gate:range`×2, `physics:impact`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |
 | `latchNine` | `systems/latchNine.js` | 0 | 0 | — |
 | `combat` | `systems/combat.js` | 20 | 10 | `economy:grantCredits`×3, `game:over`×2, `player:death`×2 |
