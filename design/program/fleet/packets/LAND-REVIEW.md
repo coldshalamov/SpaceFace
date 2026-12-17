@@ -40,3 +40,8 @@ Every builder brief now requires a DeepSeek adversarial review (`node scripts/fl
 Before you land a job, read that line. If it is missing, or the findings it lists were neither fixed nor rebutted with evidence, run the review
 yourself on that diff, fix what is real, and only then land. If the helper reports a usage limit, use `--ember` or review the diff yourself
 asking the one question "what does the player see if this is wrong?". Jobs from before 12-17 09:45 have no such line; give those one fresh review.
+### Never wait on slow reviews (owner 12-17: the reviewer sat 25 minutes on a hung review and starved every builder)
+- Land only jobs whose run has finished (EXIT.json exists). Never review, or wait for a review of, a job that is still running; its diff will change under you.
+- Give each DeepSeek review at most 10 minutes. If its output file is still empty then, kill that review by PID, say "review timed out" in the receipt, and judge the diff yourself. Never sleep-loop on one.
+- Landing is what unblocks the builders, so land what is ready first, then spend leftover time on the rest.
+
