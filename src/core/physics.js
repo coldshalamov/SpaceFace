@@ -1574,6 +1574,7 @@ export const physics = {
     })();
     // Keep spawn order even when an earlier slot is recycled during hit publication.
     // Split children join the live list with their own birth segment.
+    const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
@@ -1670,10 +1671,8 @@ export const physics = {
             // no entity writer, so weapons/combat cannot apply a second hull hit; Brood already
             // committed its typed-array life through the canonical owner above.
             const receiptStart = profile ? nowNs() : 0;
-            const payload = projectileHitPayload(proj,
-              `brood:${broodReceipt.targetId}`, { x: broodReceipt.pos.x, z: broodReceipt.pos.z }, broodReceipt);
-            if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, receiptStart);
-            else this.bus.emit('projectile:hit', payload);
+            publishProjectileHit(this.bus, weapons, proj, `brood:${broodReceipt.targetId}`,
+              broodReceipt.pos, broodReceipt, start, dispatchProfile, receiptStart);
             if (profile) publicationNs += nowNs() - publishStart;
             break;
           }
@@ -1706,27 +1705,28 @@ export const physics = {
           normal: { x: bestHit.nx, z: bestHit.nz },
           velocity: proj.vel,
         }, state && Number.isInteger(state.tick) ? state.tick : 0);
-        const payload = projectileHitPayload(proj, bestTarget, hitPos, receipt);
-        if (dispatchProfile) emitProfiledProjectileHit(this.bus, payload, dispatchProfile, publishStart);
-        else this.bus.emit('projectile:hit', payload);
+        const continuation = publishProjectileHit(this.bus, weapons, proj, bestTarget,
+          hitPos, receipt, start, dispatchProfile, publishStart);
         this._diag.sweptProjectileHits++;
         if (profile) publicationNs += nowNs() - publishStart;
-        // Listeners can despawn the bolt, reuse its slot, or authorize a pierce or bank.
-        // Only the same live generation can spend any part of this segment again.
-        if (slot >= 0 && store.generation[slot] !== generation) {
+        // A hit callback may tear down the world or recycle the slot. Do not
+        // retire a newly bound occupant or spend the old segment on its row.
+        if (slot >= 0 && (this.state !== state || projectileStoreOf(proj) !== store
+          || proj._slot !== slot || store.entities[slot] !== proj || store.generation[slot] !== generation)) {
           if (proj._slot === undefined) proj.alive = false;
           break;
         }
-        retireContinuingProjectile(proj);
+        if (!continuation) retireContinuingProjectile(proj);
+        else if (!continuation.keepAlive) proj.alive = false;
         if (slot < 0 || !proj.alive || !proj.collides) break;
-        if (payload.pierceThrough) {
+        if (continuation?.pierce) {
           const crossed = store.crossings[slot] ??= [];
           crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
         }
         visited.push(bestTarget);
         start.x = proj.pos.x; start.z = proj.pos.z;
         if (proj.vel.x !== vx || proj.vel.z !== vz) {
-          // A bank's listener already offset the bolt from the surface. Use the time left
+          // A bank already offset the bolt from the surface. Use the time left
           // before clipping, since the bank can also reset the travel limit.
           const speed = Math.hypot(vx, vz);
           if (!(speed > 0)) break;
@@ -2392,6 +2392,20 @@ function canCollide(a, b, honorAuthoredMask) {
   return !!(a.collisionMask & maskOf(b, honorAuthoredMask));
 }
 
+// Resolve once before the worker snapshots the contact or any listener can
+// recycle its flight row. Physics-only worlds have no weapons owner.
+function publishProjectileHit(bus, weapons, proj, target, pos, receipt, start, profile, receiptStart) {
+  const payload = projectileHitPayload(proj, target, pos, receipt);
+  payload.segment = Object.freeze({
+    from: Object.freeze({ x: start.x, z: start.z }),
+    to: Object.freeze({ x: pos.x, z: pos.z }),
+  });
+  const continuation = weapons?.resolveProjectileHit?.(payload);
+  if (profile) emitProfiledProjectileHit(bus, payload, profile, receiptStart);
+  else bus.emit('projectile:hit', payload);
+  return continuation;
+}
+
 export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   const pd = proj.data || {};
   const target = targetOrId && typeof targetOrId === 'object' ? targetOrId : null;
@@ -2443,6 +2457,7 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
     damageType: pd.damageType || 'kinetic',
     pos: { x: pos.x, z: pos.z },
     approach, normal,
+    impulse: null,
   };
   if (receipt) payload.receipt = receipt;
   if (pd.weaponId != null) payload.weaponId = pd.weaponId;

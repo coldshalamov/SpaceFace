@@ -76,6 +76,18 @@ test('repeated distinct bounces pay one pad each and the queue consumes once', (
   assert.ok(Math.abs(proj.pos.z - (z0 - pad + second.z * DT)) < 1e-2, `second bounce pad: z=${proj.pos.z.toFixed(4)}`);
 });
 
+test('a replacement body receives no queued continuation offset from the old body', () => {
+  const old = makeProjectile(1, { x: 5, z: 0, vx: 10, radius: 0.7 });
+  stepOnce([old]);
+  const before = old.pos.x;
+  assert.equal(queueProjectileContinuation(old, { velocity: { x: -30, z: 0 }, yaw: Math.PI, tick: 0 }), true);
+  const replacement = makeProjectile(1, { x: 200, z: 0, vx: 0, radius: 0.7 });
+  stepOnce([replacement]);
+  assert.ok(Math.abs(replacement.pos.x - 200) < 1e-6, 'the replacement stays at its own pose');
+  assert.equal(replacement.vel.x, 0, 'the replacement receives no outgoing velocity');
+  assert.ok(Math.abs(old.pos.x - (before - padFor(0.7))) < 1e-6, 'the old body still paid its own pad');
+});
+
 test('a tiny radius pad still applies exactly once', () => {
   const radius = 0.05, pad = padFor(radius), impactX = 2;
   const proj = makeProjectile(1, { x: impactX, z: 0, vx: -10, radius });

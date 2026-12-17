@@ -233,6 +233,90 @@ test('a penetrating round crossing a large escort over several ticks hits once, 
   } finally { sim.dispose(); }
 });
 
+test('the first projectile:hit listener sees the resolved bank, and a replaced slot receives no continuation', () => {
+  let shot = null, replacement = null;
+  const seen = [];
+  const early = { name: 'early', init({ bus, state }) {
+    bus.on('projectile:hit', (p) => {
+      seen.push({
+        damage: p.damage, ownerId: p.ownerId, boltSlot: p.bolt?.slot,
+        attackContinued: p.attackContinued, segmentTo: p.segment?.to,
+        channels: p.damagePacket?.channels,
+      });
+      if (!shot || p.projectileId !== shot.id) return;
+      freeProjectileSlot(shot, projectileStoreFor(state));
+      replacement = { id: shot.id, type: 'projectile', alive: true, ownerId: 999, team: 2,
+        pos: { x: 500, z: 500 }, vel: { x: 0, z: 0 }, radius: 1, ttl: 2, data: { kind: 'bullet', damage: 1 } };
+      bindBoltColumns(replacement, state.tick, projectileStoreFor(state));
+    });
+  } };
+  const sim = createSimulation({ seed: 4242, systems: [physics, early, weapons, combat] });
+  try {
+    const { state } = sim;
+    const target = ship(sim, 0, 0, 1);
+    shot = fireAndIntegrate(sim, target, [['mod_bank_shot', 1]], true);
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].ownerId, state.playerId);
+    assert.equal(seen[0].attackContinued, true, 'the listener sees the resolved continuation');
+    assert.ok(seen[0].damage > 0);
+    assert.ok(seen[0].channels && Object.values(seen[0].channels).some(value => value > 0));
+    assert.ok(seen[0].boltSlot >= 0);
+    assert.ok(seen[0].segmentTo && Number.isFinite(seen[0].segmentTo.x), 'the impact segment is captured');
+    assert.ok(target.hull < 800);
+    assert.equal(shot.alive, false);
+    assert.ok(replacement && replacement._slot === seen[0].boltSlot);
+    assert.equal(replacement.alive, true);
+    assert.deepEqual(replacement.pos, { x: 500, z: 500 });
+    assert.deepEqual(replacement.vel, { x: 0, z: 0 });
+    assert.equal(replacement.data.damage, 1);
+    assert.equal(projectileStoreFor(state).owner[replacement._slot], 999);
+  } finally { if (replacement) freeProjectileSlot(replacement); sim.dispose(); }
+});
+
+test('an optic absorb resolves before the first projectile:hit listener and deals no damage', () => {
+  const seen = [];
+  const early = { name: 'early', init({ bus }) {
+    bus.on('projectile:hit', (p) => seen.push({
+      damage: p.damage, channels: p.damagePacket?.channels, statuses: p.statuses,
+    }));
+  } };
+  const sim = createSimulation({ seed: 4242, systems: [physics, early, weapons, combat] });
+  try {
+    const { state } = sim;
+    const rock = sim.spawn({ type: 'asteroid', pos: { x: 12, z: 0 }, radius: 10, collides: true,
+      hull: 80, hullMax: 80, data: { opticMaterial: 'stone', material: 'rock' } });
+    fireAndIntegrate(sim, rock, []);
+    sim.registry.get('physics').sweepProjectiles(DT, state);
+    assert.equal(seen.length, 1);
+    assert.equal(seen[0].damage, 0);
+    assert.equal(seen[0].channels?.thermal, 0);
+    assert.equal(seen[0].channels?.ion, 0);
+    assert.deepEqual(seen[0].statuses, []);
+    assert.equal(rock.hull, 80);
+  } finally { sim.dispose(); }
+});
+
+test('a lethal pierce kills each crossed hull once and stops on the third', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  try {
+    const far = ship(sim, 30, 0, 1);
+    const middle = ship(sim, 15, 0, 1);
+    const near = ship(sim, 0, 0, 1);
+    near.hull = 1; near.hullMax = 1;
+    middle.hull = 1; middle.hullMax = 1;
+    const killed = [];
+    sim.bus.on('entity:killed', p => killed.push(p.id));
+    const shot = fireAndIntegrate(sim, near, [['mod_piercing_core', 2]]);
+    sim.registry.get('physics').sweepProjectiles(DT, sim.state);
+    assert.deepEqual(killed, [near.id, middle.id]);
+    assert.equal(near.alive, false);
+    assert.equal(middle.alive, false);
+    assert.ok(far.hull < 800);
+    assert.equal(shot.alive, false);
+  } finally { sim.dispose(); }
+});
+
 test('the same escort can cross the flight line again after the point of entry has cleared', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {

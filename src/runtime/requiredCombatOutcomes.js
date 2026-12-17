@@ -39,6 +39,21 @@ function copyVector(value) {
   return value && typeof value === 'object' ? { ...value } : value;
 }
 
+// The swept segment, bolt and target are immutable at their producer. Only
+// the effective packet, hit point and delivered impulse can still be edited.
+function copyDamagePacket(packet) {
+  const copy = { ...packet, channels: { ...packet.channels } };
+  if (packet.statuses) copy.statuses = packet.statuses.map(status => ({ ...status }));
+  if (packet.flags) copy.flags = { ...packet.flags };
+  if (packet.source) copy.source = { ...packet.source };
+  if (packet.impulse) copy.impulse = copyVector(packet.impulse);
+  const hit = packet.hit;
+  if (hit) copy.hit = {
+    ...hit, pos: copyVector(hit.pos), approach: copyVector(hit.approach), normal: copyVector(hit.normal),
+  };
+  return copy;
+}
+
 /**
  * Freeze the volatile parts of a combat contact receipt and remember where the
  * contact sat relative to the victim at the sim tick. Damage uses one pooled
@@ -56,6 +71,11 @@ export function snapshotCombatImpactCue(state, kind, payload) {
     projectileVelocity: copyVector(payload.projectileVelocity),
     targetVelocity: copyVector(payload.targetVelocity),
   };
+  if (kind === 'projectile:hit') {
+    if (payload.impulse) snapshot.impulse = copyVector(payload.impulse);
+    if (payload.damagePacket) snapshot.damagePacket = copyDamagePacket(payload.damagePacket);
+    if (payload.packet) snapshot.packet = copyDamagePacket(payload.packet);
+  }
   const targetId = payload.targetId ?? payload.id ?? payload.entityId ?? payload.victimId ?? null;
   const target = typeof targetId === 'number' ? state?.entities?.get?.(targetId) : null;
   const generation = payload.targetGeneration ?? payload.occupantGeneration ?? target?.occupantGeneration ?? null;
@@ -285,6 +305,14 @@ function mergeImpactPayload(base, extra) {
       target.cueOffsetX = weightedPair(target.cueOffsetX, addition.cueOffsetX, baseCount, additionCount);
       target.cueOffsetZ = weightedPair(target.cueOffsetZ, addition.cueOffsetZ, baseCount, additionCount);
     }
+  }
+  if (target.damagePacket && addition.damagePacket
+    && target.damagePacket.channels && addition.damagePacket.channels) {
+    const channels = { ...target.damagePacket.channels };
+    for (const key of Object.keys(addition.damagePacket.channels)) {
+      channels[key] = (Number(channels[key]) || 0) + (Number(addition.damagePacket.channels[key]) || 0);
+    }
+    target.damagePacket = { ...target.damagePacket, channels };
   }
   target.shieldHit = target.shieldHit === true || addition.shieldHit === true;
   target.armorHit = target.armorHit === true || addition.armorHit === true;

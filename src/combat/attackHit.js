@@ -2,11 +2,16 @@
 // Bounce consumes a physics-owned surface receipt and continues the same body.
 // Chain hops use the spatial query the caller supplies. Untraited shots never enter here.
 
+import { queueProjectileContinuation } from '../core/physicsAuthority.js';
+import { projectileAtContact } from '../core/projectileFlight.js';
+import { pilotHas } from '../data/pilotTree.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   SURFACE_RESPONSE,
   isSurfaceContactReceipt,
+  quantizeSurface,
+  reflectVelocity,
   surfaceResponseFor,
 } from '../core/surfaceContact.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -51,16 +56,28 @@ export function requestAttackContinue(body) {
 }
 
 /**
+ * Consume the continuation requested during an impact (bounce, pierce, optic
+ * reflection, gunner ricochet). The hit owner returns this decision to physics
+ * separately from the published hit payload, so the projectile continues once
+ * without any reader of the event deciding flight.
+ */
+export function takeAttackContinuation(body) {
+  if (!body) return false;
+  if (CONTINUE_ARMED.has(body) && CONTINUE_NEXT.has(body)) {
+    CONTINUE_NEXT.delete(body);
+    return true;
+  }
+  return false;
+}
+
+/**
  * Physics' death write for a projectile. A continuation requested during the hit
- * (bounce, pierce, gunner ricochet) swallows exactly one write and the same body
- * stays alive. `alive` itself stays a plain data field.
+ * swallows exactly one write and the same body stays alive. `alive` itself stays
+ * a plain data field.
  */
 export function retireContinuingProjectile(body) {
   if (!body) return;
-  if (CONTINUE_ARMED.has(body) && CONTINUE_NEXT.has(body)) {
-    CONTINUE_NEXT.delete(body);
-    return;
-  }
+  if (takeAttackContinuation(body)) return;
   body.alive = false;
 }
 
@@ -72,6 +89,57 @@ function statusIdsOf(state, entity) {
   const bag = runtime && runtime.statuses;
   if (!bag || typeof bag !== 'object') return [];
   return Object.keys(bag);
+}
+
+// A gunner can save one otherwise consumed round at 80% of its incoming
+// speed relative to the surface. A compiled bounce always takes priority.
+export function tryGunnerRicochet(state, payload) {
+  if (!state || !pilotHas(state, 'gunner_ricochet')) return false;
+  if (!payload || payload.attackContinued === true) return false;
+  if (payload.ownerId !== state.playerId) return false;
+  const entities = state.entities;
+  const projectile = projectileAtContact(state, payload);
+  if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
+  const data = projectile.data || (projectile.data = {});
+  if (data.kind !== 'bullet' || data.gunnerRicochetSpent === true) return false;
+  const target = entities.get(payload.targetId);
+  if (!isSurfaceTarget(target)) return false;
+  const receipt = payload.receipt;
+  if (!isSurfaceContactReceipt(receipt)) return false;
+  const tick = Number.isInteger(state.tick) ? state.tick : 0;
+  // A receipt from another tick, or for another round or surface, cannot authorize this contact.
+  if (receipt.tick !== tick) return false;
+  if (receipt.projectileId != null && receipt.projectileId !== projectile.id) return false;
+  if (receipt.surfaceId != null && receipt.surfaceId !== target.id) return false;
+  const surfaceVelocity = receipt.surfaceVelocity && Number.isFinite(receipt.surfaceVelocity.x)
+    ? receipt.surfaceVelocity
+    : { x: 0, z: 0 };
+  const relative = receipt.relativeVelocity && Number.isFinite(receipt.relativeVelocity.x)
+    && Number.isFinite(receipt.relativeVelocity.z)
+    ? receipt.relativeVelocity
+    : {
+      x: (receipt.velocity ? receipt.velocity.x : 0) - surfaceVelocity.x,
+      z: (receipt.velocity ? receipt.velocity.z : 0) - surfaceVelocity.z,
+    };
+  if (!(Math.hypot(relative.x, relative.z) > 0)) return false;
+  const reflected = reflectVelocity(relative, receipt.normal);
+  // 80 % of the incoming speed in the surface's frame, then ride the surface —
+  // a fixed wall's surface velocity is zero, so the round leaves at 0.8|v|.
+  const outgoing = {
+    x: quantizeSurface(reflected.x * 0.8 + surfaceVelocity.x),
+    z: quantizeSurface(reflected.z * 0.8 + surfaceVelocity.z),
+  };
+  data.gunnerRicochetSpent = true;
+  armAttackContinue(projectile);
+  requestAttackContinue(projectile);
+  queueProjectileContinuation(projectile, {
+    velocity: outgoing,
+    yaw: Math.atan2(outgoing.z, outgoing.x),
+    tick,
+  });
+  const owner = projectile.ownerId != null ? entities.get(projectile.ownerId) : null;
+  refreshFlightAfterBounce(projectile, owner && owner.pos);
+  return true;
 }
 
 export function isSurfaceTarget(target) {

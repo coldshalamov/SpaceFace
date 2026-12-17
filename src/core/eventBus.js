@@ -236,8 +236,8 @@ export function createBus() {
   // in-flight snapshot, unlike the ordinary gameplay listener contract.
   let observers = [];
   let observationSequence = 0;
-  function observe(fn, { source = 'local', incarnation = 0, getTick, afterEmit } = {}) {
-    const entry = { fn, source, incarnation, getTick, afterEmit };
+  function observe(fn, { source = 'local', incarnation = 0, getTick, afterEmit, onlyType } = {}) {
+    const entry = { fn, source, incarnation, getTick, afterEmit, onlyType };
     observers = [...observers, entry];
     return () => {
       if (!entry.fn) return;
@@ -252,7 +252,8 @@ export function createBus() {
     let pending = null;
     for (let i = 0; i < snapshot.length; i++) {
       const entry = snapshot[i];
-      if (!entry.fn) continue;
+      // Skip unrelated requests before sampling a tick or allocating a record.
+      if (!entry.fn || (entry.onlyType != null && entry.onlyType !== type)) continue;
       const record = { kind, type, payload, source: entry.source, sequence,
         tick: entry.getTick?.() ?? 0, incarnation: entry.incarnation };
       // A commit receipt can require settled local state. Preserve its request

@@ -9,8 +9,6 @@ import { CRYO_QUENCH, environmentMaterialOf, stampEnvironmentMaterial } from '..
 import { steerAfterBounce } from '../combat/surfaceReflection.js';
 import {
   applyReflectedVelocity,
-  isSurfaceContactReceipt,
-  quantizeSurface,
   reflectVelocity,
 } from '../core/surfaceContact.js';
 // Weapons system (ARCHITECTURE §2.3 step 4 — runs after ai/flight, before physics.integrate).
@@ -107,9 +105,10 @@ import { getCombatKernel } from '../combat/kernel.js';
 import {
   armAttackContinue,
   collectAttackCandidates,
-  isSurfaceTarget,
+  tryGunnerRicochet,
   requestAttackContinue,
   resolveLiveAttackHit,
+  takeAttackContinuation,
 } from '../combat/attackHit.js';
 import {
   collectOpticSpentIds,
@@ -788,29 +787,17 @@ export const weapons = {
     // §24: combat's beam sweep found an optic surface as the first body on a weapon ray —
     // the optic owner settles the contact here and marks req.handled so the beam stops.
     on('optic:beamContact', (req) => handleOpticBeamContact(this, req));
-    on('projectile:hit', (payload) => {
-      // Damage already has its packet. Only the live generation may spend
-      // a continuation, plant a mine or redirect the projectile.
-      if (payload?.bolt && !projectileAtContact(this.state, payload)) return;
-      applyProjectilePhysicalContact(this, payload);
-      if (handleOpticProjectileHit(this, payload)) {
-        prepareProjectileContact(this.state, payload);
-        return;
-      }
-      prepareProjectileContact(this.state,payload);
-      const planted = tryPlantMomentumSinkFromHit(this.state, payload, this._entityGetter);
-      if (planted && this.bus) {
-        this.bus.emit('weapons:momentumSinkPlanted', {
-          ownerId: payload && payload.ownerId,
-          targetId: payload && payload.targetId,
-          weaponId: MOMENTUM_SINK_WEAPON_ID,
-        });
-      }
-      this._onAttackHit(payload);
-      // OVH-01c3 gunner_ricochet — a player round the spec layer did not keep
-      // flying gets one skip off rock and walls at 80 % speed.
-      tryGunnerRicochet(this, payload);
-    });
+    // Standalone emitters can supply an unswept shot. Settle it before dispatch
+    // without observing other traffic or resolving a physics contact twice.
+    this._resolvedHits = new WeakSet();
+    const directHit = payload => {
+      if (payload && !this._resolvedHits.has(payload)) this.resolveProjectileHit(payload);
+    };
+    if (ctx.bus.observe) {
+      this._weaponsUnsubs.push(ctx.bus.observe(({ kind, payload }) => {
+        if (kind === 'emit') directHit(payload);
+      }, { onlyType: 'projectile:hit' }));
+    } else on('projectile:hit', directHit);
     // Linked shield pylons (packet 06): physics stopped a hostile round at a wall. An explosive round
     // detonates at the accepted intercept point, on the attacker's side; the blast is then occluded
     // by the same wall for anything behind it.
@@ -2580,6 +2567,43 @@ export const weapons = {
     }
   },
 
+  // Resolve the hit while the swept body still owns its slot. Only the
+  // continuation goes back to physics. Listeners receive the settled packet.
+  resolveProjectileHit(payload) {
+    this._resolvedHits.add(payload);
+    const projectile = projectileAtContact(this.state, payload);
+    if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
+    applyProjectilePhysicalContact(this, payload);
+    const intercepted = handleOpticProjectileHit(this, payload);
+    prepareProjectileContact(this.state, payload);
+    let attack;
+    if (!intercepted) {
+      if (tryPlantMomentumSinkFromHit(this.state, payload, this._entityGetter)) {
+        this.bus.emit('weapons:momentumSinkPlanted', {
+          ownerId: payload.ownerId, targetId: payload.targetId, weaponId: MOMENTUM_SINK_WEAPON_ID,
+        });
+      }
+      attack = this._onAttackHit(payload);
+      tryGunnerRicochet(this.state, payload);
+    }
+    if (intercepted || attack?.pierce?.applyPayload === false) {
+      payload.damage = payload.heat = 0;
+      payload.damagePacket = scalarHitToDamagePacket({ pos: payload.pos });
+      payload.packet = null;
+      payload.statuses = [];
+    } else {
+      const scale = attack?.payload?.scale;
+      if (Number.isFinite(scale) && scale > 0 && scale !== 1) {
+        payload.damage = (Number(payload.damage) || 0) * scale;
+        if (payload.damagePacket) payload.damagePacket = scalePacketChannels(payload.damagePacket, scale);
+        if (payload.packet) payload.packet = scalePacketChannels(payload.packet, scale);
+      }
+    }
+    const keepAlive = takeAttackContinuation(projectile);
+    if (keepAlive) payload.attackContinued = true;
+    return { keepAlive, pierce: attack?.pierce?.reason === 'pierce' };
+  },
+
   _onAttackHit(payload) {
     // Some scripted damage shares this event without firing a projectile. A proc belongs
     // only to the exact body that hit, even among several rounds from the same shooter.
@@ -2625,11 +2649,6 @@ export const weapons = {
     if (result.children && result.children.length) {
       spawnSplitChildren(this, projectile, live.spec, result.children, payload);
     }
-    if (result.pierce && result.pierce.applyPayload === false) {
-      suppressHitPayload(payload);
-    } else if (result.payload && Number.isFinite(result.payload.scale) && result.payload.scale !== 1) {
-      scaleHitPayload(payload, result.payload.scale);
-    }
     // W1 pierce visibility: the bolt punched through a live hull and flies on (tryPierce spent a
     // pierce rank with continue:true). Tag the contact so the hit presentation draws the same
     // entry-to-exit blow-through a mortal kill gets — a non-lethal skewer is still a skewer.
@@ -2640,8 +2659,7 @@ export const weapons = {
         const mag = Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1;
         payload.pierceDir = { x: (Number(pv.x) || 0) / mag, z: (Number(pv.z) || 0) / mag };
       }
-      // The worker snapshots the raw contact before weapon listeners settle it.
-      // Publish the confirmed pass-through at its owner, like the bounce below.
+      // Combo and rank owners count confirmed pass-throughs.
       const at = payload.pos || projectile.pos;
       this.bus?.emit('projectile:pierced', {
         ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
@@ -2702,6 +2720,7 @@ export const weapons = {
     // does not stack a second bounce onto the authored one.
     payload.attackContinued = result.consume === false;
     stampHitCausal(payload, live, result);
+    return result;
   },
 
   destroy() {
@@ -3612,6 +3631,7 @@ export function applyProjectilePhysicalContact(host, payload) {
     return;
   }
   PHYSICAL_CONTACTS.set(projectile, stamp);
+  let appliedImpulse = null;
   const data = projectile.data || {};
   const packet = payload.damagePacket || payload.packet || data.damagePacket;
   const impulse = packet?.impulse || payload.impulse;
@@ -3669,6 +3689,7 @@ export function applyProjectilePhysicalContact(host, payload) {
       target.data.energisedHop = 0;
     }
     if (delivery.accepted) {
+      appliedImpulse = { x: delivery.impulse.x, z: delivery.impulse.z };
       // OVH-01c1 kick stamp — "a body you kicked" is the player-authored slice of this same
       // provenance record: { by, at, impulse } written once, here, the player-projectile impulse
       // site. Fresh for KICK_STAMP_WINDOW_S of sim time (readKickStamp).
@@ -3708,7 +3729,7 @@ export function applyProjectilePhysicalContact(host, payload) {
     }
   }
   payload.physicalDelivered = true;
-  payload.impulse = null;
+  payload.impulse = appliedImpulse;
   for (const key of ['damagePacket', 'packet']) {
     if (payload[key]) payload[key] = { ...payload[key], impulse: null };
   }
@@ -3834,8 +3855,6 @@ function handleOpticProjectileHit(host, payload) {
     }
   }
   addEnvironmentHeat(state, target, Number(payload.damagePacket?.channels?.thermal) || Number(payload.packet?.channels?.thermal) || 0, { actorId: projectile.ownerId });
-  // Zero the hit before combat's projectile:hit listener (registered after weapons) routes damage.
-  suppressHitPayload(payload);
   // Prism/absorb consume the bolt: drop traited live state so splinters never inherit a parent
   // AttackSpec resolve. Reflect keeps the same body — leave _attackLive for a later non-optic hit.
   if (plan.kind !== 'reflect' && live && host._attackLive.get(projectile.id) === live) host._attackLive.delete(projectile.id);
@@ -3951,77 +3970,6 @@ function serviceOpticRekindle(host, state) {
   for (const record of rekindled) if (record.targetId != null) watch.delete(record.targetId);
 }
 
-/**
- * OVH-01c3 gunner_ricochet — "Your bullets bounce once off rock and walls."
- * A player round meeting a surface the spec layer did not continue reflects
- * about the contact normal at 80 % of its incoming speed — once — and keeps its
- * packet for whatever it reaches next. Layered under the authored spec: a
- * traited bounce (bank_stream, the disc) keeps its own continuation
- * (`payload.attackContinued`), so the pilot's skip only saves a round that
- * would otherwise die on the wall. The same body flies on: arm+request swallow
- * the kill write physics issues after this emit, and the queued continuation —
- * the same membrane a spec ricochet uses — turns the real Rapier body next step.
- */
-function tryGunnerRicochet(host, payload) {
-  const state = host && host.state;
-  if (!state || !pilotHas(state, 'gunner_ricochet')) return false;
-  if (!payload || payload.attackContinued === true) return false;
-  if (payload.ownerId !== state.playerId) return false;
-  const entities = state.entities;
-  const projectile = projectileAtContact(state, payload);
-  if (!projectile || projectile.type !== 'projectile' || projectile.alive === false) return false;
-  const data = projectile.data || (projectile.data = {});
-  if (data.kind !== 'bullet' || data.gunnerRicochetSpent === true) return false;
-  const target = entities.get(payload.targetId);
-  if (!isSurfaceTarget(target)) return false;
-  const receipt = payload.receipt;
-  if (!isSurfaceContactReceipt(receipt)) return false;
-  const tick = Number.isInteger(state.tick) ? state.tick : 0;
-  // A receipt from another tick, or for another round or surface, cannot authorize this contact.
-  if (receipt.tick !== tick) return false;
-  if (receipt.projectileId != null && receipt.projectileId !== projectile.id) return false;
-  if (receipt.surfaceId != null && receipt.surfaceId !== target.id) return false;
-  const surfaceVelocity = receipt.surfaceVelocity && Number.isFinite(receipt.surfaceVelocity.x)
-    ? receipt.surfaceVelocity
-    : { x: 0, z: 0 };
-  const relative = receipt.relativeVelocity && Number.isFinite(receipt.relativeVelocity.x)
-    && Number.isFinite(receipt.relativeVelocity.z)
-    ? receipt.relativeVelocity
-    : {
-      x: (receipt.velocity ? receipt.velocity.x : 0) - surfaceVelocity.x,
-      z: (receipt.velocity ? receipt.velocity.z : 0) - surfaceVelocity.z,
-    };
-  if (!(Math.hypot(relative.x, relative.z) > 0)) return false;
-  const reflected = reflectVelocity(relative, receipt.normal);
-  // 80 % of the incoming speed in the surface's frame, then ride the surface —
-  // a fixed wall's surface velocity is zero, so the round leaves at 0.8|v|.
-  const outgoing = {
-    x: quantizeSurface(reflected.x * 0.8 + surfaceVelocity.x),
-    z: quantizeSurface(reflected.z * 0.8 + surfaceVelocity.z),
-  };
-  data.gunnerRicochetSpent = true;
-  armAttackContinue(projectile);
-  requestAttackContinue(projectile);
-  queueProjectileContinuation(projectile, {
-    velocity: outgoing,
-    yaw: Math.atan2(outgoing.z, outgoing.x),
-    tick,
-  });
-  const owner = projectile.ownerId != null ? entities.get(projectile.ownerId) : null;
-  refreshFlightAfterBounce(projectile, owner && owner.pos);
-  return true;
-}
-
-function suppressHitPayload(payload) {
-  if (!payload) return;
-  payload.damage = 0;
-  payload.damagePacket = scalarHitToDamagePacket({ pos: payload.pos });
-  payload.packet = null;
-  payload.statuses = [];
-  payload.heat = 0;
-  payload.impulse = null;
-}
-
 function scalePacketChannels(packet, scale) {
   if (!packet || !(scale > 0) || scale === 1) return packet;
   const next = { ...packet, channels: packet.channels ? { ...packet.channels } : {} };
@@ -4031,13 +3979,6 @@ function scalePacketChannels(packet, scale) {
     next.channels[key] = (Number(next.channels[key]) || 0) * scale;
   }
   return next;
-}
-
-function scaleHitPayload(payload, scale) {
-  if (!payload || !(scale > 0) || scale === 1) return;
-  payload.damage = (Number(payload.damage) || 0) * scale;
-  if (payload.damagePacket) payload.damagePacket = scalePacketChannels(payload.damagePacket, scale);
-  if (payload.packet) payload.packet = scalePacketChannels(payload.packet, scale);
 }
 
 function cloneProjectileDataScaled(data, scale) {
