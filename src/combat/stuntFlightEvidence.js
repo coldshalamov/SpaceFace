@@ -1,6 +1,6 @@
 // Observes completed evasions from fixed-tick body trajectories. Never writes physics or input.
 import { isHostileForAI } from '../ai/engagementAuthority.js';
-import { projectileStoreFor } from '../core/projectileFlight.js';
+import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 import { bodyLife, journalFor, observeAppliedImpulse, angleBetween } from './stuntEvidence.js';
 import { collidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
@@ -36,11 +36,8 @@ function isThreatCandidateType(type) {
   return type === 'ship' || type === 'projectile' || type === 'drone';
 }
 
-// Threat candidates come from the shared ship-like and projectile lanes in Map order so
-// track creation order stays the entities-Map order, with the query API's freshness fallback
-// covering minimal states. Threat scan order matters: it determines which tracks open first.
+// Map order for ships and admission order for projectiles determine which tracks open first.
 const threatShipScratch = [];
-const threatProjectileScratch = [];
 // The 32-body cap needs Map order. A collides flip can precede index membership
 // sync, so use the lane as a change clock, never as a complete set of bodies.
 const NEAR_BODY_LANES = ['collidables'];
@@ -78,11 +75,10 @@ export class StuntFlightObserver {
     let incoming=false;const results=[];
     const previous=this.history.at(-1);
     // No open tracks + no live projectiles → history is only needle-gap input, which needs
-    // open tracks. Both threat domains come from the shared index query in Map order.
+    // open tracks. Ships keep the shared index query; projectiles use the store's ordered span.
     const ships = queryLane(state, 'shipLike', threatShipScratch, 'map');
-    const projectiles = queryLane(state, 'projectiles', threatProjectileScratch, 'map');
-    const quietNoAmmo=this.tracks.size===0&&projectiles.length===0;
-    const store=projectileStoreFor(state);
+    const tracksEmpty = this.tracks.size === 0;
+    const store = orderedProjectileStoreFor(state);
     const px = player.pos.x, pz = player.pos.z, pvx = player.vel.x, pvz = player.vel.z, playerId = player.id;
     const scanThreat = (e, slot = -1) => {
       if(!e?.pos||!e.vel||e.alive===false||e.id===playerId||!isThreatCandidateType(e.type))return;
@@ -117,7 +113,8 @@ export class StuntFlightObserver {
       track.maxSeparation=Math.max(track.maxSeparation,Math.hypot(dx,dz));
     };
     for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
-    store.visitActive(projectiles, scanThreat);
+    const shots = store.visitOrdered(scanThreat);
+    const quietNoAmmo = tracksEmpty && shots === 0;
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;

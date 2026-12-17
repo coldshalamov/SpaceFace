@@ -39,6 +39,15 @@ export class ProjectileStore {
     this.crossings = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
     this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
+    // Ordered active projectiles: admission order, including body-driven
+    // interactive missiles, independent of the recyclable row numbers. Retired
+    // entries are tombstoned so a visit callback can retire or replace a slot
+    // without shifting the scan; compaction keeps the span dense.
+    this.active = []; this.activeLife = []; this.activeBound = [];
+    this.activePos = new WeakMap(); this.activeDead = 0; this.activeVisiting = 0;
+    // A core-stepped world adopts its span at init/reconcile. Standalone
+    // fixture states restore from their own live list before a reader scans.
+    this.adopted = false;
     // Sibling attack budgets belong to the world that owns these rows.
     this.attackGroups = new WeakMap();
     this.boltAttackGroups = new WeakMap();
@@ -119,18 +128,123 @@ export class ProjectileStore {
     return Number.isInteger(slot) && slot >= 0 && this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
   }
 
-  // The world's projectile lane already holds the spawn order. A store slot
-  // can be reused before a later projectile leaves that lane, so walking slot
-  // numbers directly would scramble ties or include another simulation.
-  visitActive(lane, visit, other = null) {
-    if (!lane) return;
-    for (let i = 0, n = lane.length; i < n; ++i) {
-      const e = lane[i];
-      if (!e || e.alive === false) continue;
-      if (e.type === 'projectile') {
-        if (visit(e, this.boundSlot(e)) === false) break;
-      } else if (other && other(e, -1) === false) break;
+  // Record a projectile in spawn order. A core spawn admits every projectile
+  // (bullets and interactive missiles); direct column binding uses the same seam.
+  admit(entity) {
+    if (!entity || entity.type !== 'projectile' || entity.alive === false) return false;
+    if (this.activePos.has(entity)) return false;
+    this.adopted = true;
+    this._pushActive(entity);
+    return true;
+  }
+
+  _pushActive(entity) {
+    const index = this.active.length;
+    this.active.push(entity);
+    this.activeLife.push(entity.occupantGeneration);
+    this.activeBound.push(this.boundSlot(entity) >= 0);
+    this.activePos.set(entity, index);
+  }
+
+  // Retire on expiry or removal. Safe to call twice and safe inside a visit:
+  // the entry becomes a tombstone and compaction waits for the visit to finish.
+  retire(entity) {
+    if (!entity) return false;
+    const index = this.activePos.get(entity);
+    if (index === undefined) return false;
+    if (this.active[index] !== entity) { this.activePos.delete(entity); return false; }
+    return this._dropActiveAt(index, entity);
+  }
+
+  _dropActiveAt(index, entity) {
+    if (this.active[index] !== entity) return false;
+    this.active[index] = null;
+    this.activeLife[index] = null;
+    this.activeBound[index] = null;
+    if (this.activePos.get(entity) === index) this.activePos.delete(entity);
+    this.activeDead++;
+    this._compactIfNeeded();
+    return true;
+  }
+
+  // A single expiry in a full volley should not rewrite every surviving
+  // position in the WeakMap. Compact only when there is a useful gap.
+  _compactIfNeeded() {
+    if (!this.activeVisiting && this.activeDead && (this.activeDead === this.active.length
+        || this.activeDead >= 1024 || (this.activeDead >= 64 && this.activeDead * 2 >= this.active.length))) {
+      this._compactActive();
     }
+  }
+
+  _compactActive() {
+    if (!this.activeDead) return;
+    const { active, activeLife, activeBound } = this;
+    let write = 0;
+    for (let read = 0; read < active.length; read++) {
+      const entity = active[read];
+      if (!entity) continue;
+      if (read === write) { write++; continue; }
+      active[write] = entity;
+      activeLife[write] = activeLife[read];
+      activeBound[write] = activeBound[read];
+      this.activePos.set(entity, write);
+      write++;
+    }
+    active.length = write;
+    activeLife.length = write;
+    activeBound.length = write;
+    this.activeDead = 0;
+  }
+
+  // Rebuild the ordered span from an already ordered live list (core hydrate,
+  // index reconcile, or a standalone fixture's own live list).
+  restore(list, adopt = false) {
+    this.active.length = 0;
+    this.activeLife.length = 0;
+    this.activeBound.length = 0;
+    this.activePos = new WeakMap();
+    this.activeDead = 0;
+    if (adopt) this.adopted = true;
+    if (!list) return 0;
+    let count = 0;
+    for (const entity of list) {
+      if (!entity || entity.type !== 'projectile' || entity.alive === false) continue;
+      if (this.activePos.has(entity)) continue;
+      this._pushActive(entity);
+      count++;
+    }
+    return count;
+  }
+
+  // Visit the ordered active span. Each entry validates its occupant life and
+  // bound row before the callback; a callback may retire or replace a slot, and
+  // the next entry is still visited once. New admissions wait for the next scan.
+  visitOrdered(visit) {
+    const end = this.active.length;
+    let visited = 0;
+    this.activeVisiting++;
+    try {
+      for (let i = 0; i < end; i++) {
+        const entity = this.active[i];
+        if (!entity) continue;
+        if (entity.alive === false || entity.type !== 'projectile'
+            || entity.occupantGeneration !== this.activeLife[i]) {
+          this._dropActiveAt(i, entity);
+          continue;
+        }
+        let slot = -1;
+        if (this.activeBound[i]) {
+          slot = this.boundSlot(entity);
+          if (slot < 0) { this._dropActiveAt(i, entity); continue; }
+        }
+        visited++;
+        if (visit(entity, slot) === false) break;
+      }
+    } finally {
+      this.activeVisiting--;
+      this._compactIfNeeded();
+    }
+    return visited;
   }
 
   free(slot) {

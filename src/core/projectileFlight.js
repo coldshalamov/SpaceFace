@@ -74,6 +74,18 @@ export function projectileStoreFor(state) {
   return store;
 }
 
+// Standalone readers can run without a core to publish admissions. Only
+// those worlds import the available live order at a read boundary.
+export function orderedProjectileStoreFor(state) {
+  const store = projectileStoreFor(state);
+  if (!store.adopted) {
+    const index = state.entityIndex;
+    const projectiles = index?.ready === true ? index.projectiles : null;
+    store.restore(projectiles ?? state.entities?.values?.() ?? state.entityList);
+  }
+  return store;
+}
+
 // Bound runtimes destroy core before disposing the simulation. Standalone
 // hosts dispose directly. Both paths must give up the same native lane once.
 export function releaseProjectileStore(state) {
@@ -83,8 +95,17 @@ export function releaseProjectileStore(state) {
     const entity = store.entities[i];
     if (entity) freeProjectileSlot(entity, store);
   }
+  store.restore([], true);
   store.release();
   worldStores.delete(state);
+}
+
+// Rebuild the store's ordered span from the world's live order at hydrate,
+// index reconcile or save restore. Core worlds adopt the span here.
+export function restoreProjectileStore(state, ordered) {
+  const store = projectileStoreFor(state);
+  store.restore(ordered, true);
+  return store;
 }
 
 // Bound bolts and their data objects remember the owning store in WeakMaps, so
@@ -167,9 +188,14 @@ export function makeGunBoltView(spec, id) {
 }
 
 export function bindBoltColumns(entity, tick = 0, store = null) {
-  if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
+  if (entity.type !== 'projectile') return;
+  const bullet = entity.data?.kind === 'bullet';
   store ||= boltStores.get(entity) || null;
-  if (!store) throw new Error('bindBoltColumns requires an owning ProjectileStore');
+  if (!store) {
+    if (!bullet) return;
+    throw new Error('bindBoltColumns requires an owning ProjectileStore');
+  }
+  if (!bullet) { store.admit(entity); return; }
   const life = entity.ttl, radius = entity.radius;
   const slot = store.alloc(entity);
   store.columnBound[slot] = true; store.boundCount++;
@@ -187,6 +213,7 @@ export function bindBoltColumns(entity, tick = 0, store = null) {
       if (key === 'ttl' || key === 'radius' || Object.hasOwn(entity, key)) Object.defineProperty(entity, key, boltFields[key]);
     }
   }
+  store.admit(entity);
 }
 
 // Volley siblings share a lineage budget. Keep each sibling's slot in sync so retiring
@@ -229,7 +256,14 @@ export function projectileDamage(entity) {
 
 export function freeProjectileSlot(entity, store = null) {
   const owner = boltStores.get(entity);
-  if (!owner || (store && owner !== store)) return;
+  if (owner && store && owner !== store) return;
+  if (!owner) {
+    // Interactive missiles have no column-bound slot but still leave the
+    // ordered active span when the world retires them.
+    if (store && entity?.type === 'projectile') store.retire(entity);
+    return;
+  }
+  owner.retire(entity);
   const group = owner.boltAttackGroups.get(entity);
   if (group) { group.members.delete(entity); owner.boltAttackGroups.delete(entity); }
   const slot = entity?._slot;
@@ -274,6 +308,8 @@ export function flyProjectiles(list, ctx) {
       if (store.entities[i] && store.seen[i] !== seen && !store.columnBound[i]) {
         const gone = store.entities[i];
         store.free(i);
+        // A live body with physics disabled still owns a visible streak.
+        if (gone.alive === false || (gone.physicsBody !== false && gone.vel)) store.retire(gone);
         if (boltStores.get(gone) === store) boltStores.delete(gone);
       }
     }

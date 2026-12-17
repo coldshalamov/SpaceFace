@@ -11,6 +11,15 @@ import {
 import {
   COMBAT_DRAW_BEAM, COMBAT_DRAW_ATTACHMENT, COMBAT_DRAW_ROW,
 } from '../src/runtime/combatDrawPacket.js';
+import { createSimulation } from '../src/core/sim.js';
+import { physics } from '../src/core/physics.js';
+import { projectileStoreFor } from '../src/core/projectileFlight.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { createLineage } from '../src/combat/attackLineage.js';
+import { createProjectileDrawWriter } from '../src/runtime/projectileDrawFrames.js';
 
 // Fixture fillers stamp every cell with the tick, so a torn or mixed-tick group is visible.
 const stamp = (cells, tick) => { cells.fill(tick); };
@@ -112,6 +121,60 @@ test('a throwing group filler becomes a counted drop, never a lost pose', () => 
   assert.equal(reader.readBeams(slot).overflowed, true);
   assert.equal(reader.readProjectiles(slot).count, 5);
   assert.equal(writer.getStats().groupErrors, 1);
+});
+
+test('the projectile group carries the ordered span and bank segment into a render table slot', t => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const store = projectileStoreFor(state);
+  const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -60, z: 0 } });
+  state.playerId = shooter.id;
+  const plate = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
+  const gun = sim.registry.get('weapons');
+  const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+  const fire = () => {
+    gun._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, null, false, state, {});
+    return state.entityIndex.projectiles.at(-1);
+  };
+  const first = fire();
+  const bankDef = { ...def, hullRicochet: true };
+  const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_bank_shot', 1]] });
+  assert.equal(compiled.ok, true);
+  const liveRuntime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+  gun._spawnProjectile(shooter, { ...bankDef, defId: def.id }, bankDef, 0, plate, false, state, { spec: compiled.spec, liveRuntime });
+  const banked = state.entityIndex.projectiles.at(-1);
+  const missileDef = WEAPONS.find(row => row.id === 'wpn_missile_rack_m');
+  gun._spawnProjectile(shooter, { ...missileDef, defId: missileDef.id }, missileDef, 0, plate, true, state, {});
+  const missile = state.entityIndex.projectiles.at(-1);
+  banked.prevPos.set(-20, 0, 0);
+  banked.pos.set(-20, 0, 0);
+  banked.vel.set(3600, 0, 0);
+  state.tick = 1;
+  const host = sim.registry.get('physics');
+  host._integrateProjectiles(state, {
+    world: { integrationParameters: { numSolverIterations: 4 } },
+    fixedDt: 1 / 60, _frameOrigin: { x: 245, z: -300 },
+  }, 1);
+  host.sweepProjectiles(1 / 60, state);
+  const bankSlot = banked._slot;
+  const bankShare = store.segmentFraction[bankSlot];
+  assert.ok(bankShare > 0 && bankShare < 1);
+  state.tick = 2;
+  sim.helpers.removeEntity(first.id, { immediate: true });
+  const replacement = fire();
+  const table = createRenderTable({ capacity: 16, shared: false });
+  const writer = createRenderTableWriter(table, { groups: { projectiles: createProjectileDrawWriter() } });
+  const reader = createRenderTableReader(table);
+  writer.writeTick(state, state.tick, state.simTime, 0);
+  const slot = reader.latest({}).slot;
+  const group = reader.readProjectiles(slot);
+  assert.equal(group.count, 3);
+  const at = (index, column) => group.data[index * RENDER_PROJECTILE_STRIDE + column];
+  assert.deepEqual([0, 1, 2].map(index => at(index, COMBAT_DRAW_ROW.ID)), [banked.id, missile.id, replacement.id]);
+  assert.ok(Math.abs(at(0, COMBAT_DRAW_ROW.SHIELD_MAX) - bankShare) < 1e-6);
+  assert.ok(Math.abs(at(0, COMBAT_DRAW_ROW.HULL_MAX) - store.startX[bankSlot]) < 1e-6);
 });
 
 if (!isMainThread) {

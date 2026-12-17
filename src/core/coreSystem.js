@@ -1,7 +1,7 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
-import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, releaseProjectileStore } from './projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -505,7 +505,7 @@ export const core = {
     const announceSpawn = e => bus.emit('entity:spawned', { id: e.id, type: e.type, entity: e });
     const spawnIndexed = (spec, plainGun) => {
       const index = ensureEntityIndex(state);
-      reconcileEntityIndexSource(index, state.entityList);
+      reconcileEntityIndexSource(index, state.entityList, state);
       const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state)) : constructEntity(spec);
       if (plainGun) {
         stampOccupantGeneration(state, e);
@@ -519,7 +519,7 @@ export const core = {
     // the entire group and settle its reservation before the first spawn listener.
     const spawnEntityBatch = (specs, settle) => {
       const index = ensureEntityIndex(state);
-      reconcileEntityIndexSource(index, state.entityList);
+      reconcileEntityIndexSource(index, state.entityList, state);
       const bodies = [];
       try {
         for (const spec of specs) {
@@ -543,7 +543,7 @@ export const core = {
     const spawnGunBolt = (spec) => spawnIndexed(spec, true);
     // The normal allocator/constructor is shared; only publication is staged.
     const stageEntitySpawn = (spec) => {
-      const index=ensureEntityIndex(state);reconcileEntityIndexSource(index,state.entityList);
+      const index=ensureEntityIndex(state);reconcileEntityIndexSource(index,state.entityList,state);
       const entities=state.entities,list=state.entityList,epoch=privateSpawnEpoch,laneEpoch=index.laneEpoch;
       const context=()=>stagedOwnValue(this,'state')===state && privateSpawnEpoch===epoch && stagedOwnValue(state,'entities')===entities
         && stagedOwnValue(state,'entityList')===list && stagedOwnValue(state,'entityIndex')===index && stagedOwnValue(index,'laneEpoch')===laneEpoch;
@@ -597,6 +597,7 @@ export const core = {
         deferredRemovalReasons.set(e, opts.reason);
       }
       e.alive = false;
+      if (e.type === 'projectile') projectileStoreFor(state).retire(e);
       noteActivityEntityRetired(state, e);
       if (opts && opts.immediate === true) {
         const hintedIndex = Number.isInteger(opts.index) ? opts.index : -1;
@@ -633,7 +634,8 @@ export const core = {
       return out;
     };
     const player = () => state.entities.get(state.playerId) || null;
-    ensureEntityIndex(state);
+    const initialIndex = ensureEntityIndex(state);
+    if (!projectileStoreFor(state).adopted) restoreProjectileStore(state, initialIndex.projectiles);
 
     // INTERIM pacing policy for the nemesis packet (Counterexample), pending the tension-director
     // deliverable. Deterministic, read-only over state: it approves or refuses a reserved
@@ -789,7 +791,11 @@ export const core = {
       // Force-kill command (missions/console).
       bus.on('entity:kill', ({ id, killerId }) => {
         const e = state.entities.get(id);
-        if (e && e.alive) { e.alive = false; e._killerId = killerId; noteActivityEntityRetired(state, e); }
+        if (e && e.alive) {
+          e.alive = false; e._killerId = killerId;
+          if (e.type === 'projectile') projectileStoreFor(state).retire(e);
+          noteActivityEntityRetired(state, e);
+        }
       }),
       bus.on('entity:spawnRequest', ({ spec }) => spawnEntity(spec)),
       bus.on('ship:appearanceChanged', ({ id }) => markEntityVisualChanged(id)),
@@ -845,7 +851,7 @@ export const core = {
     state.simTime += dt;
     state.meta.playtimeS += dt;
     const index = ensureEntityIndex(state);
-    reconcileEntityIndexSource(index, state.entityList);
+    reconcileEntityIndexSource(index, state.entityList, state);
     refreshVolatileEntityIndex(index, state);
     beginDirtyTick(state, state.tick);
     if (state.mode === 'flight') buildStepSpatialQuery(state, snapshotMovers);
@@ -1036,7 +1042,7 @@ export const core = {
     this._drainDeferredSpawnJobs();
     const index = state.entityIndex?.unbound ? state.entityIndex : ensureEntityIndex(state);
     // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
-    if (!index.ready) reconcileEntityIndexSource(index, list);
+    if (!index.ready) reconcileEntityIndexSource(index, list, state);
     const clocks = index.movables;
     const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
     const store = runClocks ? projectileStoreFor(state) : null;
@@ -1053,6 +1059,7 @@ export const core = {
           else e.ttl = remaining;
           if (remaining <= 0) {
             e.alive = false;
+            if (e.type === 'projectile') store.retire(e);
             markDirty(state, e.id, DIRTY.MEMBERSHIP);
           }
         }
@@ -1062,6 +1069,7 @@ export const core = {
             deferredRemovalReasons.set(e, release.reason);
           }
           e.alive = false;
+          if (e.type === 'projectile') store.retire(e);
           markDirty(state, e.id, DIRTY.MEMBERSHIP);
         }
       }
@@ -1121,7 +1129,7 @@ function ensureEntityIndex(state) {
     // Creation/hydrate or a lost freshness stamp: build the lanes once from the live list
     // instead of leaving a marked index claiming to describe entities it never tracked.
     if (Array.isArray(state.entityList) && !entityIndexFullySynced(existing, state.entityList)) {
-      reconcileEntityIndexSource(existing, state.entityList);
+      reconcileEntityIndexSource(existing, state.entityList, state);
     }
     return existing;
   }
@@ -1214,7 +1222,7 @@ function ensureEntityIndex(state) {
   if (Array.isArray(state.entityList) && state.entityList.length > 0) {
     // Hydrated state (save restore / fixture): the first full stepping state is immediately
     // reconciled and ready rather than waiting for a step or spawn.
-    reconcileEntityIndexSource(index, state.entityList);
+    reconcileEntityIndexSource(index, state.entityList, state);
   } else if (Array.isArray(state.entityList)) {
     // Fresh empty stepping state: empty lanes already describe its empty list.
     markEntityIndexSourceSynced(index, state.entityList);
@@ -2362,7 +2370,7 @@ function entityIndexFullySynced(index, list) {
     && index._indexedIds instanceof Set && index.unbound instanceof Set);
 }
 
-function reconcileEntityIndexSource(index, list) {
+function reconcileEntityIndexSource(index, list, state) {
   repairEntityIndex(index);
   if (entityIndexFullySynced(index, list)) return;
   clearEntityIndex(index);
@@ -2370,6 +2378,7 @@ function reconcileEntityIndexSource(index, list) {
   syncEntityListPositions(list);
   markEntityIndexSourceSynced(index, list);
   index.ready = true;
+  restoreProjectileStore(state, index.projectiles);
 }
 
 // Core list writes keep the source stamp only when it was already true: after a foreign push or

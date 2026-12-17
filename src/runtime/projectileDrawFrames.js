@@ -1,7 +1,7 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, isWeaponDrawKey } from '../data/vfxProfiles.js';
-import { projectileStoreFor } from '../core/projectileFlight.js';
+import { orderedProjectileStoreFor } from '../core/projectileFlight.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
@@ -80,13 +80,12 @@ export function createProjectileDrawWriter() {
     rows[at + SEGMENT_TICKS] = flown ? store.segmentFraction[slot] : 0;
   }
   return function fill(state, destination) {
-    store = projectileStoreFor(state);
+    store = orderedProjectileStoreFor(state);
     rows = destination.rows;
     capacity = destination.capacity;
     tick = state.tick;
     rowCount = 0;
-    const index = state.entityIndex;
-    store.visitActive(index?.ready === true ? index.projectiles : state.entityList, write);
+    store.visitOrdered(write);
     rows = null; store = null;
     return { rowCount };
   };

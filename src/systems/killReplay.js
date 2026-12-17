@@ -218,7 +218,7 @@ function recordTape(state) {
 function recordEntityPoses(state, player, recording) {
   // 10 Hz, 30 seconds, at most twelve nearby actors. Never retain live entities.
   const candidates = [];
-  const consider = (entity, slot = -1) => {
+  const consider = (entity) => {
     if (!entity || entity.alive === false || !entity.pos || entity.id == null) return;
     const actualDistance = (entity.pos.x - player.pos.x) ** 2 + (entity.pos.z - player.pos.z) ** 2;
     if (entity !== player && actualDistance > 1400 ** 2) return;
@@ -228,28 +228,32 @@ function recordEntityPoses(state, player, recording) {
     // A field of small rocks must not evict the visited landmark or the pilot.
     const distance = actualDistance - (entity === player ? 2e12 : authored ? 1e12 : 0);
     const at = candidates.findIndex((row) => row.distance > distance);
-    if (at < 0) { if (candidates.length < ADVENTURE_POSE_ACTORS) candidates.push({ entity, distance, slot }); }
-    else { candidates.splice(at, 0, { entity, distance, slot }); candidates.length = Math.min(candidates.length, ADVENTURE_POSE_ACTORS); }
+    if (at < 0) { if (candidates.length < ADVENTURE_POSE_ACTORS) candidates.push({ entity, distance }); }
+    else { candidates.splice(at, 0, { entity, distance }); candidates.length = Math.min(candidates.length, ADVENTURE_POSE_ACTORS); }
   };
-  // Projectiles share the step grid with pilots. Visit that one local slice
-  // in stable order and copy scalars now, before any slot can be recycled.
-  const store = projectileStoreFor(state);
+  // Projectiles share the step grid with pilots. Read only that spatial slice
+  // (never the full volley) and resolve each projectile's row by its live
+  // occupant before copying scalars into the tape.
   if (state.entityList) {
     const nearby = queryStepRadius(state, player.pos, 1400, []);
-    store.visitActive(nearby, consider, consider);
-  } else state.entities?.forEach(entity => consider(entity));
+    for (let i = 0; i < nearby.length; i++) consider(nearby[i]);
+  } else state.entities?.forEach(consider);
   for (const row of state.world?.dressing?.rows || []) consider(row);
-  const poses = candidates.map(({ entity, slot }) => ({
-    tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
-    x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
-    heading: Number(entity.rot) || 0, type: String(entity.type || ''),
-    player: entity === player, team: (slot >= 0 ? store.team[slot] : entity.team) || 0,
-    radius: entity.data?.visualRadius || (slot >= 0 ? store.radius[slot] : entity.radius) || entity.collisionRadius || 0,
-    visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
-    weaponId: entity.data?.weaponId || null,
-    silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,
-    visualData: replayVisualData(entity.data),
-  }));
+  const store = projectileStoreFor(state);
+  const poses = candidates.map(({ entity }) => {
+    const slot = entity.type === 'projectile' ? store.boundSlot(entity) : -1;
+    return {
+      tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
+      x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
+      heading: Number(entity.rot) || 0, type: String(entity.type || ''),
+      player: entity === player, team: (slot >= 0 ? store.team[slot] : entity.team) || 0,
+      radius: entity.data?.visualRadius || (slot >= 0 ? store.radius[slot] : entity.radius) || entity.collisionRadius || 0,
+      visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
+      weaponId: entity.data?.weaponId || null,
+      silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,
+      visualData: replayVisualData(entity.data),
+    };
+  });
   const forces = forceTape.read(tape.total - 1);
   const scene = { sectorId: state.world?.currentSectorId, simTime: state.simTime };
   if (scene.sectorId === 'sector_the_bolus') {
