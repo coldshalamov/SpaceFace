@@ -168,7 +168,6 @@ const BEAM_REFUSAL_TEXT = Object.freeze({
 
 const MINING_MINEABLE_TYPES = Object.freeze(['asteroid', 'wreck']);
 const _miningOrchardPodScratch = [];
-const _miningPickupLaneScratch = [];
 const _miningPayloadLaneScratch = [];
 const _miningStationScratch = [];
 const _miningClaimantScratch = [];
@@ -650,15 +649,14 @@ export const mining = {
     }
 
     let pod = null;
-    let duplicatePod = false;
     for (const candidate of worldRecordCandidates(state, slot.lotId, _miningOrchardPodScratch)) {
       if (candidate && candidate.data && candidate.data.worldRecordId === slot.lotId) {
-        if (pod) { duplicatePod = true; break; }
+        if (pod) { pod = null; break; }
         pod = candidate;
       }
     }
     _miningOrchardPodScratch.length = 0;
-    if (duplicatePod || !pod || !isOrchardPod(pod) || pod.data.amount !== lot.units
+    if (!pod || !isOrchardPod(pod) || pod.data.amount !== lot.units
       || pod.data.commodityId !== ANVIL_ORCHARD.commodityId) return deny('orchard-pod-missing');
 
     const owner = physics && physics._sg02;
@@ -3288,21 +3286,15 @@ function appendPickupCandidates(rows, out, center, range, scoop, beam) {
   }
 }
 
-function appendIndexedPickupDomain(state, out, center, range, scoop, beam) {
-  // The index preserves pickup admission order across swap-removal from
-  // entityList. Copy the eligible rows straight into the caller's snapshot
-  // before the first collection can despawn anything or spend hold space.
-  if (entityIndexFresh(state)) {
-    appendPickupCandidates(state.entityIndex.pickups, out, center, range, scoop, beam);
-    appendPickupCandidates(state.entityIndex.payloads, out, center, range, scoop, beam);
-    return out;
-  }
-  const pickups = queryLane(state, 'pickups', _miningPickupLaneScratch, 'list');
+function appendIndexedPickupDomain(state, out, center, range, scoop, beam, freshIndex) {
+  // Preserve admission order across list swap-removals. Snapshot both lanes before
+  // the first collection can despawn a pickup or spend hold space.
+  const scratch = _miningPayloadLaneScratch;
+  const pickups = freshIndex ? freshIndex.pickups : queryLane(state, 'pickups', scratch, 'list');
   appendPickupCandidates(pickups, out, center, range, scoop, beam);
-  const payloads = queryLane(state, 'payloads', _miningPayloadLaneScratch, 'list');
+  const payloads = freshIndex ? freshIndex.payloads : queryLane(state, 'payloads', scratch, 'list');
   appendPickupCandidates(payloads, out, center, range, scoop, beam);
-  _miningPickupLaneScratch.length = 0;
-  _miningPayloadLaneScratch.length = 0;
+  scratch.length = 0;
   return out;
 }
 
@@ -3314,7 +3306,7 @@ function pickupsNearPlayer(state, player, radius, out, scoop, beam) {
   if (entityIndexFresh(state)
       && (Array.isArray(index.pickups) || Array.isArray(index.payloads))) {
     out.length = 0;
-    return appendIndexedPickupDomain(state, out, player.pos, radius, scoop, beam);
+    return appendIndexedPickupDomain(state, out, player.pos, radius, scoop, beam, index);
   }
   if (hasActiveSpatialHash(state && state.spatialHash)) {
     return queryNearbyEntities(state, player && player.pos, radius, out);

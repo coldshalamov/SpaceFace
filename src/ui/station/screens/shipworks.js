@@ -1291,7 +1291,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   let stageShown = false;
   let chooserEpoch = 0;
   let activeRig = null;
-  let unfitPending = false;
   let fitPending = null;
   let sableDemo = null, sableSelection = null, sableStamp = null;
   const clearSableDemo = () => { sableDemo?.dispose(); sableDemo = null; sableStamp = null; };
@@ -5043,9 +5042,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     const purchase = eventName === 'ui:buyModule';
     const worker = !!laneCommandSink();
-    if (purchase || (eventName === 'ui:fitModule' && worker)) {
+    const remove = eventName === 'ui:unfitModule';
+    if (purchase || worker) {
       if (!ctx.bus || typeof ctx.bus.on !== 'function') return null;
-      const operationId = nextLaneToken(purchase ? 'buy' : 'fit');
+      const operationId = nextLaneToken(purchase ? 'buy' : remove ? 'unfit' : 'fit');
       let immediate = null;
       const pending = new Promise((resolve) => {
         let done = false;
@@ -5061,12 +5061,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         };
         fitPending = { operationId, cancel: () => finish(null) };
         // Buy & Fit emits equipped before it charges. Only purchased settles the spend.
-        offAccepted = ctx.bus.on(purchase ? 'module:purchased' : 'module:equipped', (event) => {
+        const receipt = purchase ? 'module:purchased' : remove ? 'module:unequipped' : 'module:equipped';
+        offAccepted = ctx.bus.on(receipt, (event) => {
           if (event?.operationId !== operationId) return;
           if (purchase) {
             if (event.defId === payload.defId && event.fitSlotIndex === payload.fitSlotIndex
                 && (event.fitSlotIndex == null || event.shipIndex === payload.shipIndex)) finish(true);
-          } else if (event.instanceId === payload.instanceId && event.slotIndex === payload.slotIndex) finish(true);
+          } else if (event.slotIndex === payload.slotIndex && (remove || event.instanceId === payload.instanceId)) finish(true);
         });
         offRefused = ctx.bus.on('module:fitRefused', (event) => {
           if (event?.operationId === operationId) finish({ reason: event.reason });
@@ -5076,29 +5077,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         if (!worker && !done) finish(null);
       });
       return worker ? pending : immediate;
-    }
-    if (eventName === 'ui:unfitModule' && worker) {
-      if (!ctx.bus || typeof ctx.bus.on !== 'function') return Promise.resolve(null);
-      const operationId = nextLaneToken('unfit');
-      return new Promise((resolve) => {
-        let done = false;
-        let offAccepted = () => {}, offRefused = () => {}, timer = null;
-        const finish = (result) => {
-          if (done) return;
-          done = true;
-          offAccepted(); offRefused();
-          if (timer != null) clearTimeout(timer);
-          resolve(result);
-        };
-        offAccepted = ctx.bus.on('module:unequipped', (event) => {
-          if (event?.operationId === operationId) finish(true);
-        });
-        offRefused = ctx.bus.on('module:fitRefused', (event) => {
-          if (event?.operationId === operationId) finish(false);
-        });
-        timer = setTimeout(() => finish(null), 5000);
-        try { ctx.bus.emit(eventName, { ...payload, operationId }); } catch (_) { finish(null); }
-      });
     }
     let refused = false;
     const mark = () => { refused = true; };
@@ -6188,7 +6166,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const bf = ev.target.closest('[data-buyfit]');
     if (bf && !bf.disabled && shipworksActionAvailability(ctx.state).outfitEnabled) {
       if (buyConfirmBusy || isConfirmOpen()) return;
-      if (!ctx.bus || fitPending || unfitPending) return;
+      if (!ctx.bus || fitPending) return;
       const epoch = chooserEpoch;
       const defId = bf.getAttribute('data-buyfit');
       const fitSlotValue = bf.getAttribute('data-fit-slot');
@@ -6327,17 +6305,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // listener as its fit twin: a refusal (e.g. cargo capacity changed between render and
       // intent) names its reason through the owner's outcome, keeps the chooser open on the
       // attempted slot, and plays no success detent; only an accepted unfit closes, once.
-      if (fitPending || unfitPending) return;
+      if (fitPending) return;
       if (ctx.bus) {
         const epoch = chooserEpoch;
         const accepted = emitFitIntent('ui:unfitModule', { shipIndex: viewIdx, slotIndex: Number(uf.getAttribute('data-unfit')) });
-        unfitPending = true;
         uf.disabled = true;
         const confirmed = accepted && typeof accepted.then === 'function' ? await accepted : accepted;
-        unfitPending = false;
+        uf.disabled = false;
         if (!stageShown || epoch !== chooserEpoch) return;
         if (confirmed !== true) {
-          uf.disabled = false;
           if (confirmed == null) ctx.bus.emit('toast', { text: 'Removal could not be confirmed. Check the fitting before retrying.', kind: 'warn', ttl: 4 });
           ctx.bus.emit('audio:cue', { id: 'ui_deny' });
           if (typeof uf.focus === 'function') uf.focus({ preventScroll: true });
@@ -6412,7 +6388,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     // The shell owns its 18-frame status cadence. Shipworks is event-driven; repainting its full
     // body on that cadence destroys live pointer targets and wastes the authored preview frame.
-    if (activeRig && !chooserEl.hidden && !buyConfirmBusy && !fitPending && !unfitPending && activeRig.prices.stale()) {
+    if (activeRig && !chooserEl.hidden && !buyConfirmBusy && !fitPending && activeRig.prices.stale()) {
       const rows = Array.from(chooserEl.querySelectorAll('[data-rig-word]'));
       const active = document.activeElement;
       const focus = rows.indexOf(active?.closest?.('[data-rig-word]'));
