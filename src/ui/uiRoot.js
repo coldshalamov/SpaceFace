@@ -67,6 +67,7 @@ import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { installStationExitGate } from './station/stationHubModel.js';
+import { createFlightProjectionCache } from './flightViewProjection.js';
 
 export { saveErrorText };
 
@@ -245,7 +246,9 @@ export function padAimReticlePosition(host, state, width, height) {
   const inV = host._padAimProjIn || (host._padAimProjIn = { x: 0, y: 0, z: 0 });
   const outV = host._padAimProjOut || (host._padAimProjOut = { x: 0, y: 0, onScreen: false });
   inV.x = aim.x; inV.y = 0; inV.z = aim.z;
-  const projected = host.helpers.worldToScreen(inV, outV);
+  // FX-18: the sight shares the frame's projection cache with every HUD marker.
+  const project = host.flightProjection ? host.flightProjection.helpers : host.helpers;
+  const projected = project.worldToScreen(inV, outV);
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
   return {
     x: Math.min(Math.max(0, projected.x), Math.max(0, width)),
@@ -1325,6 +1328,20 @@ export const ui = {
     this.markerCanvas = createMarkerCanvas(markerHost, { before: markerBefore });
     if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
     else delete ctx.markerCanvas;
+    // FX-18: one per-presented-frame projection cache for the whole UI frame — the pad sight and
+    // every HUD marker family (lock, bars, threat bearings, floating words, damage directions,
+    // markerCanvas) read each displayed point once. A resize or a save restore drops it at once;
+    // a frame-origin rebase is caught by the cache itself.
+    if (!this.flightProjection) {
+      this.flightProjection = createFlightProjectionCache({ helpers: () => this.helpers, state: () => this.state });
+    }
+    this.flightProjection.invalidate();
+    ctx.flightProjection = this.flightProjection;
+    if (!this._flightProjectionResizeOff && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const onResize = () => this.flightProjection?.invalidate();
+      window.addEventListener('resize', onResize);
+      this._flightProjectionResizeOff = () => window.removeEventListener('resize', onResize);
+    }
     this.hud = createHud(ctx, this.alerts);
     this.bandHud = createBandHud(ctx);
     this.fieldBuild = createFieldBuildMode(ctx);
@@ -1889,7 +1906,10 @@ export const ui = {
     // feed, so the next run (Swarm or not) inherits no boss, chain, award or plate.
     this._wireSwarmRunDisplayEdges(this.bus);
     this.bus.on('game:started', () => { this._gameOverShown = false; });
-    this.bus.on('save:restoring', () => { invalidateDockedStationPresentation(this); });
+    this.bus.on('save:restoring', () => {
+      invalidateDockedStationPresentation(this);
+      this.flightProjection?.invalidate();
+    });
     this.bus.on('save:loaded', () => {
       invalidateDockedStationPresentation(this);
       this._cancelPendingScreenRetry();
@@ -2337,6 +2357,8 @@ export const ui = {
   // Per-render-frame cheap HUD path (§5.5). The expensive HUD paint/update path only runs when
   // the flight HUD is visible; hidden modal/docked states keep toasts and safety alerts alive.
   frame(dt, state) {
+    // FX-18: the whole UI frame runs after the world draw on one camera; open its projection frame.
+    const openedProjectionFrame = this.flightProjection ? this.flightProjection.beginFrame() : false;
     try {
       // Reads before writes: run the post-layout read batch while layout is still clean, so no
       // placement pass below forces a synchronous layout mid-frame. Avoid-plate rects refresh in
@@ -2477,6 +2499,8 @@ export const ui = {
     } catch (err) {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);
+    } finally {
+      if (openedProjectionFrame) this.flightProjection.endFrame();
     }
   },
 
@@ -2498,6 +2522,8 @@ export const ui = {
     invalidateDockedStationPresentation(this);
     this._cancelPendingScreenRetry();
     if (this._destroyFlightCursor) this._destroyFlightCursor();
+    this._flightProjectionResizeOff?.();
+    this._flightProjectionResizeOff = null;
     this.windowTitle?.stop();
     this.windowTitle = null;
     // FIRST-PICTURE-1: the splash is gone, so re-init/destroy only needs
