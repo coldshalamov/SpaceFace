@@ -169,3 +169,68 @@ test('mountTitle wires the plate stage label after the menu is pushed, from the 
   );
   assert.match(read('src/ui/orrery/titleDoorsLayouts.js'), /mountTitlePlate\(doc\)/, 'the layouts inject stands the plate up');
 });
+
+// ---- FX-52: the plate rig and the door rigs, registered to the paintings ---------------------------
+import {
+  PLATE_PARTS, ADVENTURE_ROUTE, BAY_W, BAY_H, TITLE_RIG_CSS, routeLegs, mountTitlePlateRig, createDoorRig,
+} from '../src/ui/title/titleRig.js';
+
+test('FX-52: the plate rig rides the plate element and places each lamp in the painting\'s own pixels', () => {
+  const doc = makeDoc();
+  const root = titleRoot(doc);
+  const plate = doc.createElement('div');
+  plate.className = 'k-world k-world--plate';
+  root.appendChild(plate);
+  const rig = mountTitlePlateRig(plate, doc);
+  assert.ok(rig && rig.parentNode === plate, 'the rig is a child of the plate, so the idle drift carries it');
+  assert.equal(rig.getAttribute('aria-hidden'), 'true');
+  assert.equal(rig.children.length, PLATE_PARTS.length, 'one mask per measured part');
+  assert.equal(mountTitlePlateRig(plate, doc), rig, 'mounting twice never stacks a second rig');
+  const nav = rig.children.find((n) => /sf-trig__nav/.test(n.className));
+  // plate (1045, 810): 875 plate px in from the right edge, 270 below the middle, cover-scaled
+  assert.match(nav.attrs.style, /left:calc\(100cqw - 875 \* var\(--pp\)\); top:calc\(50cqh \+ 270 \* var\(--pp\)\)/);
+  assert.match(TITLE_RIG_CSS, /--pp:max\(100cqw \/ 1920, 100cqh \/ 1080\)/, 'cover scale, resolved by CSS on every viewport change');
+  assert.equal(mountTitlePlateRig(null, doc), null, 'no plate, no rig, no throw');
+});
+
+test('FX-52: the Adventure route runs over the station\'s lit points and ends at the quay gate', () => {
+  const legs = routeLegs();
+  assert.equal(legs.length, ADVENTURE_ROUTE.length - 1);
+  const [a, b] = ADVENTURE_ROUTE;
+  assert.ok(Math.abs(legs[0].angle - (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI) < 1e-9, 'the painted angle');
+  assert.ok(Math.abs(legs[0].length - (Math.hypot(b.x - a.x, b.y - a.y) / BAY_W) * 100) < 1e-9, 'length in map widths');
+  const doc = makeDoc();
+  const adventure = createDoorRig(doc, 'adventure');
+  const map = adventure.querySelector('.of-door__map');
+  assert.equal(map.querySelectorAll('.of-door__leg').length, legs.length);
+  assert.equal(map.querySelectorAll('.of-door__way').length, ADVENTURE_ROUTE.length - 1);
+  const gate = map.querySelector('.of-door__gate');
+  const end = ADVENTURE_ROUTE[ADVENTURE_ROUTE.length - 1];
+  assert.match(gate.attrs.style, new RegExp(`left:${Number(((end.x / BAY_W) * 100).toFixed(3))}%; top:${Number(((end.y / BAY_H) * 100).toFixed(3))}%`));
+  const swarm = createDoorRig(doc, 'swarm');
+  for (const part of ['.of-door__tooth', '.of-door__lamp', '.of-door__sill', '.of-door__bloom']) {
+    assert.ok(swarm.querySelector(part), `Swarm carries ${part}`);
+  }
+  assert.equal(swarm.querySelectorAll('.of-door__rail').length, 2, 'the current runs down both jambs');
+});
+
+test('FX-52: the map keeps the picture\'s aspect, zoom and lean, so the route stays on the paint', () => {
+  assert.match(TITLE_RIG_CSS, new RegExp(`width:max\\(100cqw, 100cqh \\* ${BAY_W} / ${BAY_H}\\); aspect-ratio:${BAY_W} / ${BAY_H}`));
+  assert.match(TITLE_RIG_CSS, /translate\(calc\(var\(--px, 0\) \* -7px\), calc\(var\(--py, 0\) \* -5px\)\) scale\(1\.1\)/, 'the awake zoom and lean match the picture');
+  assert.match(TITLE_DOORS_LAYOUT_CSS, /translate\(calc\(var\(--px, 0\) \* -7px\), calc\(var\(--py, 0\) \* -5px\)\) scale\(1\.1\)/, 'the picture itself');
+});
+
+test('FX-52: one focus state drives the doors; reduced motion and reduced flash selectors really match', () => {
+  const css = TITLE_DOORS_LAYOUT_CSS;
+  assert.ok(css.includes(TITLE_RIG_CSS), 'the rig sheet rides the doors sheet');
+  assert.doesNotMatch(css, /html\.sf-reduce-(motion|flash)[^{,]*\shtml\b/, 'never "html.x html …", which matches nothing');
+  assert.match(css, /html:not\(\.sf-reduce-motion\) #screens [^{]*button\.of-door:is\(:focus, \[data-awake\]\)\[data-door="swarm"\] > \.of-door__art \{ animation:sf-door-load/);
+  assert.match(css, /html:not\(\.sf-reduce-motion\) #screens [^{]*:is\(:focus, \[data-awake\]\)\[data-door="adventure"\] \.of-door__gate \{ animation:sf-door-gate/);
+  assert.match(css, /html\.sf-reduce-flash:not\(\.sf-reduce-motion\) #screens [^{]*\[data-title-ignite\] \.sf-trig__tube \{ animation:sf-trig-rise/, 'no ignition flicker under reduced flash');
+  assert.match(css, /html\.sf-reduce-flash #screens [^{]*:is\(\.of-door__lamp, \.of-door__sill, \.of-door__bloom\) \{ animation:none/, 'no flare under reduced flash');
+  assert.match(css, /html\.sf-reduce-motion body #screens [^{]*\.of-door__air, html\.sf-reduce-flash body #screens [^{]*\.of-door__air \{ display:none/);
+  // the air moves only on the awake door, and only for a few bounded turns
+  assert.doesNotMatch(css, /button\.of-door\[data-door="(swarm|adventure)"\] \.of-door__air::(before|after) \{[^}]*animation:/, 'a door at rest holds its air still');
+  // the title's frame body stays a plain box, so no screen-entrance transform throws the doors off the wall
+  assert.match(css, /> \.dp-frame__body \{ position:static !important; transform:none !important; contain:none !important; animation:none !important; \}/);
+});

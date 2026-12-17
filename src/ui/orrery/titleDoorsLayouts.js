@@ -20,6 +20,7 @@
 import { ensureStyle } from '../kit/style.js';
 import { injectOrrery } from './tokens.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
+import { TITLE_RIG_CSS } from '../title/titleRig.js';
 
 /* The two bays behind the doors (Codex Astra, 12-13; masters art/masters/title/{swarm,adventure}.png):
    Swarm is the furnace launch deck, hulls nosing out of the Foundry glare; Adventure is the sunlit
@@ -62,6 +63,9 @@ const WALL_Y = 748;
 const WALL_FOOT = `calc(50vh + ${WALL_Y - 540} * ${PLATE_PX})`;
 const HULL_X = 1012, HULL_RISE = 2, DRIFT_SCALE = 1.1, DRIFT_SHIFT = 0.014, HULL_CLEAR = 24;
 const fix = (n) => Number(n.toFixed(2));
+/** The same selector under the game's reduced-motion / reduced-flash class on its root html. */
+const RM = (sel) => sel.replace(/^html\b/, 'html.sf-reduce-motion');
+const RF = (sel) => sel.replace(/^html\b/, 'html.sf-reduce-flash');
 /** The window x a word must stay left of, `above` px over the wall's foot: the hull's edge at the drift's far
     end (x' = 1.1x - 6.54vw about the centre; the drift lowers the plate, so the row under the word only rises
     and its edge only moves right of this), less HULL_CLEAR. */
@@ -106,7 +110,9 @@ body .sf-confirm__keys--choices .sf-confirm__key:focus { outline:2px solid ${GOL
 /* the stage: one column on the left — the doors in the wall, then the row on the deck. The frame (fixed,
    inset 0) is its containing block, so the body box must not claim it. */
 ${T} { font-synthesis:none; font-variant-numeric:tabular-nums; }
-${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; }
+${T} > .dp-frame__body { position:static !important; transform:none !important; contain:none !important; animation:none !important; }
+/* (the body must stay a plain box: a transform animation on it, even one that fills at none, makes it the
+   doors' containing block and throws the whole column off the wall. The title has its own entrance.) */
 ${T} .of-title-actions {
   position:absolute !important; left:${GUTTER} !important; right:auto !important; top:auto !important;
   bottom:${STAGE_FOOT} !important; transform:none !important;
@@ -367,7 +373,9 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${ROW_BTN} { width:100% !important; min-height:44px !important; height:44px; margin:0 !important; }
 }
 /* The painted bays own their atmosphere. The sill and lintel stay in front.
-   Restrict work to the two clipped picture areas. The card and text never move. */
+   Restrict work to the two clipped picture areas. The card and text never move.
+   The air moves only on the awake door, for a few bounded turns after it wakes (FX-52: idle stays quiet,
+   nothing on the title loops forever); a door at rest holds its air still. */
 ${DOOR} .of-door__air {
   position:absolute; inset:14px 14px 10px; overflow:hidden; pointer-events:none;
   opacity:.52; transition:opacity .18s ease-out;
@@ -381,27 +389,31 @@ ${DOOR}[data-door="swarm"] .of-door__air::before {
   background:radial-gradient(ellipse 41% 15% at 50% 24%, #ffdb75a8, transparent),
     radial-gradient(ellipse 15% 9% at 30% 89%, #ff652ea1, transparent),
     radial-gradient(ellipse 15% 9% at 70% 89%, #ff652ea1, transparent);
-  animation:sf-forge-draft 3.8s ease-in-out infinite alternate;
+  opacity:.56;
 }
+${DOOR}[data-door="swarm"][data-awake] .of-door__air::before { animation:sf-forge-draft 1.9s ease-in-out .5s 4 alternate both; }
 ${DOOR}[data-door="swarm"] .of-door__air::after {
   width:2px; height:2px; top:76%; left:12%; background:#ffe499;
   box-shadow:14px -37px #ffad44,31px 12px #ffcb65,48px -12px #fff3bc,74px -56px #ffae42,
     103px 9px #ffbc74,137px -21px #ffe797,168px -45px #ffad44,210px 6px #ffe192,
     243px -14px #ff9837,270px -35px #ffe2a6,328px 7px #ffe897;
-  animation:sf-forge-lift 4.6s linear infinite;
+  opacity:0;
 }
+${DOOR}[data-door="swarm"][data-awake] .of-door__air::after { animation:sf-forge-lift 2.3s linear .55s 3 both; }
 ${DOOR}[data-door="adventure"] .of-door__air::before {
   inset:0; background:radial-gradient(ellipse 29% 6% at 50% 51%, #76dcff60, transparent),
     radial-gradient(circle at 50% 24%, #fff6d8 0 1px, #ffa24490 2px, transparent 7px),
     radial-gradient(circle at 67% 47%, #acebff 0 1px, #60d6ff70 2px, transparent 5px);
-  animation:sf-forge-draft 2.8s ease-in-out infinite alternate-reverse;
+  opacity:.56;
 }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::before { animation:sf-forge-draft 1.4s ease-in-out .7s 4 alternate-reverse both; }
 ${DOOR}[data-door="adventure"] .of-door__air::after {
   left:0; top:69%; width:14px; height:2px;
   background:linear-gradient(90deg, transparent, #67c9ed 78%, #fff 85%);
   box-shadow:-2px 5px 0 -0.5px #7bcedf;
-  animation:sf-quay-approach 9s linear infinite;
+  opacity:0;
 }
+${DOOR}[data-door="adventure"][data-awake] .of-door__air::after { animation:sf-quay-approach 6s linear .9s 1 both; }
 @keyframes sf-forge-draft { from { opacity:.24; } to { opacity:.88; } }
 @keyframes sf-forge-lift {
   0% { transform:translate(0,12px); opacity:0; }
@@ -412,9 +424,7 @@ ${DOOR}[data-door="adventure"] .of-door__air::after {
   18%,64% { opacity:1; }
   90%,100% { transform:translate(45cqi,-24px) rotate(-12deg) scale(.42); opacity:0; }
 }
-html.sf-reduce-motion ${DOOR} .of-door__air,
-html.sf-reduce-flash ${DOOR} .of-door__air { display:none; }
-@media (prefers-reduced-motion:reduce) { ${DOOR} .of-door__air { display:none; } }
+${RM(DOOR)} .of-door__air, ${RF(DOOR)} .of-door__air { display:none; }
 /* the phone deck's row doors (mobileScreenLayouts) are a name and a verb: no status */
 ${T}.orr-title--phone .of-door__status { display:none !important; }
 ${T}.orr-title--phone > .dp-frame__body { z-index:2; }
@@ -423,11 +433,12 @@ ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-do
   display:block !important; order:3; flex-basis:100%; margin:0 !important;
 }
 ${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
-/* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
-html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN}, html.sf-reduce-motion ${T} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
-html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
-html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:none; }
-html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
+/* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone. RM() puts the class
+   on the sheet's own html (a bare prefix would ask for an html inside html, and match nothing). */
+${RM(DOOR)}, ${RM(DOOR)} > *, ${RM(ROW_BTN)}, ${RM(T)} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
+${RM(DOOR)} > :is(.of-door__art, .of-door__name)::before, ${RM(DOOR)} > .of-door__art::after { transition:none !important; }
+${RM(DOOR)} > .of-door__art::before { transform:scale(1.06); }
+${RM(DOOR)}:active, ${RM(ROW_BTN)}:active { transform:none !important; }
 /* forced colours: restore system contrast and clear focus borders when spray masks and shadows are stripped */
 @media (forced-colors:active) {
   ${DOOR} { border:1px solid ButtonBorder !important; forced-color-adjust:auto; }
@@ -439,7 +450,7 @@ html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { 
   ${ROW_BTN}, ${T} > .dp-frame__foot .dp-menu__item--fine { color:ButtonText !important; text-shadow:none !important; }
   ${DOOR} > .of-door__status, ${DOOR} > .of-door__go { color:Highlight !important; }
 }
-`;
+${TITLE_RIG_CSS}`;
 
 /**
  * Mount the plate layer (the empty stage line under the title's spray tag) into the title root, once.
