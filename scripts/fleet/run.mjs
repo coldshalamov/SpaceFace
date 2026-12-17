@@ -199,8 +199,8 @@ const OPENCODE_MODELS = {
   deepseek2: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
-  // Claude Opus 5.5 through OpenCode's Anthropic provider (owner 12-17), run at --variant medium for review and hard jobs.
-  opus55: 'anthropic/claude-opus-5-5',
+  // Claude Opus 5.5 through OpenCode's Anthropic provider (owner 12-17), run at medium effort for review and hard jobs.
+  opus55: 'anthropic/claude-opus-5-5#medium', // the 2.x CLI takes effort as a #suffix on the model, like the #max DeepSeek routes
   savant: 'opencode-go/subq-savant-1.4-free',
   // Muse Ember 1.1 on the owner's OpenCode Go account (owner 2026-12-09; probe answered 08:30). Fast and free; good for
   // tier 1-2 jobs with exact files, reviews and sweeps. Not for 3D look work (Sonnet only).
@@ -301,7 +301,7 @@ if (devin) {
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
 } else if (backend in OPENCODE_MODELS) {
   cmd = OPENCODE;
-  cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], ...(backend === 'opus55' ? ['--variant', 'medium'] : []), '--auto', '-s', OPENCODE_SESSION, prompt];
+  cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
 } else if (backend === 'glm') {
   // OpenCode Go, GLM 5.3 at max reasoning (owner 2026-11-20): the default outside coder. No vision.
   cmd = OPENCODE;
