@@ -1262,7 +1262,7 @@ test('sliced crowd prewarming keeps distinct UV layouts and releases only tempor
   const interrupted = crowdProgramLayoutSteps([roots[0].children[0].children[0], alt], { nodesPerSlice: 1 });
   assert.equal(interrupted.next().done, false);
   interrupted.return();
-  assert.equal(releases, 1, 'a superseded pass releases the material shared by its first pair');
+  assert.equal(releases, 2, 'a superseded pass releases the instanced and batched carrier materials of its first pair');
   assert.deepEqual(disposed, [], 'a superseded pass never disposes a borrowed source');
   material.dispose();
   geometry.dispose();

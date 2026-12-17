@@ -33,7 +33,7 @@
 // patched; a hand-written ShaderMaterial keeps its own program and ignores the attributes.
 import * as THREE from 'three';
 import { instanceLampPhase } from '../lampBus.js';
-export { createSurfaceMaterial } from '../materials/registry.js';
+export { createSurfaceMaterial, createSurfaceMaterialLease } from '../materials/registry.js';
 
 export const INSTANCE_PARAMS_ATTRIBUTE = 'aInstParams';
 export const INSTANCE_PARAMS2_ATTRIBUTE = 'aInstParams2';

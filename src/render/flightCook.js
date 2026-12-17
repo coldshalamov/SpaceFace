@@ -84,7 +84,9 @@ export function createFlightCook(owner, {
     let crowd, restore;
     try {
       if (bodies?.length) {
-        crowd = await collectSteps(crowdProgramLayoutSteps(bodies, { foundry: owner._foundrySet }), yieldToMain, isActive);
+        crowd = await collectSteps(crowdProgramLayoutSteps(bodies, {
+          foundry: owner._foundrySet, lease: owner._crowdDraw?.surfaceLease,
+        }), yieldToMain, isActive);
         if (!isActive()) return { skipped: true, reason: 'superseded' };
       }
       restore = armAdmissionShadows({

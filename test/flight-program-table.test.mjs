@@ -1041,3 +1041,32 @@ test('batched recipes keep the multi-draw key a batching device compiles, and co
   assert.ok(depth.some(p => p.batchingColor === true), 'vertex-coloured rigid batch shadow depth is declared');
   assert.ok(depth.some(p => !p.batchingColor), 'uncoloured batch shadow depth is declared');
 });
+
+test('the scene carrier lease hands one material to warm and live owners and never reuses it past device replacement', async () => {
+  const { createSurfaceMaterialLease, createSurfaceResolver, surfaceCarrier } = await import('../src/render/materials/registry.js');
+  const source = new THREE.MeshStandardMaterial({ color: 0x224466 });
+  const surface = createSurfaceResolver()(source, new THREE.BoxGeometry());
+  const carrier = surfaceCarrier(surface, false);
+  const lease = createSurfaceMaterialLease();
+  const warm = lease.acquire(carrier, { warm: true });
+  const liveA = lease.acquire(carrier);
+  const liveB = lease.acquire(carrier);
+  assert.equal(liveA.material, warm.material, 'warm and live share the exact instance');
+  assert.equal(liveB.material, warm.material);
+  let disposed = 0;
+  warm.material.addEventListener('dispose', () => disposed++);
+  liveA.release();
+  assert.equal(disposed, 0);
+  lease.invalidate();
+  assert.equal(disposed, 0, 'a live owner still holds the entry past invalidation');
+  warm.releaseWarm();
+  assert.equal(disposed, 0, 'dropping the warm specimen hold cannot release a live owner entry');
+  liveB.release();
+  assert.equal(disposed, 1, 'the last live release after device replacement disposes it once');
+  const replacement = lease.acquire(carrier);
+  assert.notEqual(replacement.material, warm.material, 'the replaced device binding is never reused');
+  replacement.release();
+  lease.dispose();
+  assert.equal(disposed, 1, 'flushing an idle replacement does not release the old material again');
+  source.dispose();
+});

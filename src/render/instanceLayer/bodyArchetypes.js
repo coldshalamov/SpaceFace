@@ -10,7 +10,10 @@ import {
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
 import { bindSurfaceRow, surfacePhase } from './instanceAppearance.js';
-import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
+import {
+  createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
+  sceneAncestor, surfaceCarrier, surfaceMaterialLeaseForScene, unregisterSurfaceMaterialLease,
+} from '../materials/registry.js';
 import {
   composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES, releaseChipGhostSpares, syncChipGhostSpares,
 } from '../creditChipBatch.js';
@@ -72,29 +75,53 @@ export function crowdProgramLayouts(roots, options) {
   return step.value;
 }
 
-export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new Set(), nodesPerSlice = 64 } = {}) {
+export function* crowdProgramLayoutSteps(roots, {
+  foundry, packages, seen = new Set(), nodesPerSlice = 64, lease = null,
+} = {}) {
   const draws = [];
   const untinted = [];
   const owned = new Set();
   const packageCopies = packages ? owned : null;
+  // Warm specimens draw with the scene's actual carrier materials when the
+  // roots already live in a scene with a crowd draw; detached roots (package
+  // holders, stand-ins) fall back to a local lease flushed on dispose.
+  let activeLease = lease;
+  if (!activeLease) {
+    for (const root of roots) {
+      const scene = sceneAncestor(root);
+      if (!scene) continue;
+      activeLease = surfaceMaterialLeaseForScene(scene);
+      if (activeLease) break;
+    }
+  }
+  const localLease = !activeLease;
+  if (localLease) activeLease = createSurfaceMaterialLease();
+  const warmEntries = [];
   let resolveSurface = createSurfaceResolver(packageCopies);
   let delivered = false;
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     for (const draw of draws) draw.dispose?.();
+    for (const entry of warmEntries) entry.releaseWarm();
+    warmEntries.length = 0;
     for (const material of owned) material.dispose();
     owned.clear();
+    if (localLease) activeLease.dispose();
   }
   function mint(surface, geometry, rawPackage = false) {
     const single = surfaceCarrier(surface, false);
     const batch = surfaceCarrier(surface, true);
     if (seen.has(single.program) && seen.has(batch.program)) return;
-    const { source, role, hall } = surface.material;
+    const { source, hall } = surface.material;
     if (rawPackage) draws.push(new THREE.Mesh(geometry, source));
-    const material = createSurfaceMaterial(source, role);
-    owned.add(material);
     for (const layout of [single, batch]) {
       if (seen.has(layout.program)) continue;
       seen.add(layout.program);
+      const entry = activeLease.acquire(layout, { warm: true });
+      warmEntries.push(entry);
+      const material = entry.material;
       if (layout.batched) {
         // compile() needs only the vertex layout, never a station's vertex bytes.
         const draw = new THREE.BatchedMesh(1, 0, 0, material);
@@ -347,7 +374,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   const byLeaf = new WeakMap();
   const byId = new Map();
   const ranges = new Map();
-  const surfaceMaterials = new Map();
+  const surfaceLease = createSurfaceMaterialLease();
+  registerSurfaceMaterialLease(scene, surfaceLease);
   const active = [];
   const visibleActors = new Set();
   const directHits = [];
@@ -372,7 +400,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range = createCrowdRange(scene, geometry, grouped ? material.map(m => m.pickupPulseSource || m) : source, label, {
         cast, receive, order, pulse, chip, mask: row.mask, pickup: actor.pickup, onMeshCreated,
         budget: actor.category === 'hull' ? budget : null,
-        surfaces: fitting?.geometries, carrier: fitting?.carrier, surfaceMaterials, category: actor.category,
+        surfaces: fitting?.geometries, carrier: fitting?.carrier, lease: surfaceLease, category: actor.category,
         localMatrix: chip ? leaf.matrix.clone() : null,
       });
       range.key = key;
@@ -857,8 +885,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range.warmDrop = false;
       range.dispose();
     }
-    // An in-flight admission may still hold its old material until it settles.
-    surfaceMaterials.clear();
+    // Device replacement: forget every cached entry (warm holds included)
+    // without dropping live or pending owners. In-use entries are disposed
+    // when their last owner releases, after its pending admission settles.
+    surfaceLease.invalidate();
   }
 
   function reset() {
@@ -871,7 +901,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     buckets.fill(null);
   }
 
-  return { bind, release, sync, finish, end, warm, prepareHulls, buckets, stats,
+  return { bind, release, sync, finish, end, warm, prepareHulls, buckets, stats, surfaceLease,
+    programLayouts(roots, options = {}) {
+      return crowdProgramLayoutSteps(roots, { ...options, lease: surfaceLease });
+    },
     hasAdmittedChip(root) {
       const actor = actors.get(root);
       if (!actor?.chip || actor.dirty || actor.rows.length !== partCount) return false;
@@ -897,6 +930,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       end();
       disposeCarriers();
     },
-    dispose() { scenes.delete(scene); reset(); disposed = true; },
+    dispose() {
+      scenes.delete(scene); unregisterSurfaceMaterialLease(scene); reset(); surfaceLease.dispose(); disposed = true;
+    },
   };
 }

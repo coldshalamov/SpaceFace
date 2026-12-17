@@ -442,3 +442,79 @@ export function createSurfaceMaterial(source, role) {
   material.needsUpdate = true;
   return material;
 }
+
+// One lease per scene owns each carrier material. Warm layout construction
+// and live range allocation acquire the same entry for an exact carrier key,
+// so a warmed specimen and its first live draw submit the same material
+// instance. Warm holds are specimens only: invalidate() (device replacement)
+// drops them without touching live or pending owners, forgets every cached
+// entry so nothing invalid is reused on the new device, and disposes an
+// entry only once its last live owner releases it. Entries whose owners have
+// all retired stay idle in the lease for the next wave's matching layout;
+// invalidate/dispose is what finally releases them, exactly once.
+const sceneLeases = new WeakMap();
+
+export function createSurfaceMaterialLease() {
+  const entries = new Map();
+  function releaseEntry(entry, warm) {
+    if (entry.disposed) return;
+    if (warm) {
+      if (!entry.warmRefs) return;
+      entry.warmRefs--;
+    }
+    if (entry.refs > 0) entry.refs--;
+    if (entry.refs > 0 || !entry.invalid) return;
+    entry.disposed = true;
+    if (entries.get(entry.key) === entry) entries.delete(entry.key);
+    entry.material.dispose();
+  }
+  function flush() {
+    for (const entry of entries.values()) {
+      entry.invalid = true;
+      entry.refs = Math.max(0, entry.refs - entry.warmRefs);
+      entry.warmRefs = 0;
+      if (entry.refs > 0 || entry.disposed) continue;
+      entry.disposed = true;
+      entry.material.dispose();
+    }
+    entries.clear();
+  }
+  return {
+    acquire(carrier, { warm = false } = {}) {
+      let entry = entries.get(carrier.key);
+      if (!entry) {
+        entry = {
+          key: carrier.key,
+          material: createSurfaceMaterial(carrier.material.source, carrier.material.role),
+          refs: 0, warmRefs: 0, invalid: false, disposed: false,
+          release() { releaseEntry(entry, false); },
+          releaseWarm() { releaseEntry(entry, true); },
+        };
+        entries.set(carrier.key, entry);
+      }
+      entry.refs++;
+      if (warm) entry.warmRefs++;
+      return entry;
+    },
+    invalidate: flush,
+    dispose: flush,
+  };
+}
+
+export function registerSurfaceMaterialLease(scene, lease) {
+  if (scene) sceneLeases.set(scene, lease);
+}
+
+export function unregisterSurfaceMaterialLease(scene) {
+  if (scene) sceneLeases.delete(scene);
+}
+
+export function surfaceMaterialLeaseForScene(scene) {
+  return scene ? sceneLeases.get(scene) || null : null;
+}
+
+export function sceneAncestor(node) {
+  let current = node;
+  while (current && !current.isScene) current = current.parent;
+  return current || null;
+}

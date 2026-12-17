@@ -200,10 +200,66 @@ test('late admission in a lost context cannot retire the new surface material', 
   crowd.release(a, 10);
   crowd.release(b, 11);
   for (let i = 0; i < 128; i++) crowd.sync([]);
-  assert.equal(retired, 1, 'the last retired range frees the shared material once');
+  assert.equal(retired, 0, 'retired carriers leave the shared material idle in the scene lease');
   crowd.bind(b, null, 11, 1, 'ship');
   assert.equal(crowd.sync([b]).instances, 2);
-  assert.notEqual(carriers[3].material, restored.material);
+  assert.equal(carriers[3].material, restored.material, 'a matching later fitting reuses the idle leased material');
+  crowd.contextLost();
+  assert.equal(retired, 1, 'device replacement releases the idle shared material once');
+  crowd.bind(b, null, 11, 1, 'ship');
+  assert.equal(crowd.sync([b]).instances, 2);
+  assert.notEqual(carriers[4].material, restored.material, 'no invalid device binding is reused after replacement');
+});
+
+test('warm layouts and live carriers share one leased material, retired in either order', () => {
+  for (const order of [[0, 1], [1, 0]]) {
+    const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+    const paint = new THREE.MeshStandardMaterial({ color: 0x336699 });
+    const ships = [0, 1].map(i => {
+      const root = new THREE.Group();
+      root.userData.kind = 'ship';
+      const geo = new THREE.BoxGeometry(2 + i, 1, 1);
+      root.add(new THREE.Mesh(geo, paint), new THREE.Mesh(geo, paint));
+      scene.add(root);
+      return root;
+    });
+    const warm = crowdProgramLayouts(ships);
+    const specimen = warm.draws.find(draw => draw.isInstancedMesh);
+    assert.ok(specimen, 'the fitted hull warms an instanced layout');
+    ships.forEach((root, i) => crowd.bind(root, null, 60 + i, 1, 'ship'));
+    assert.equal(crowd.sync(ships).instances, 4);
+    const live = scene.children.filter(node => node.isInstancedMesh);
+    assert.equal(live.length, 2, 'two matching carriers, one per fitting');
+    assert.equal(live[0].material, live[1].material);
+    assert.equal(specimen.material, live[0].material,
+      'the warm specimen and both live carriers submit the same leased material instance');
+    let disposed = 0;
+    live[0].material.addEventListener('dispose', () => disposed++);
+    const retire = i => {
+      crowd.release(ships[i], 60 + i);
+      scene.remove(ships[i]);
+      for (let n = 0; n < 128; n++) crowd.sync([]);
+    };
+    retire(order[0]);
+    const survivor = live[order[0] === 0 ? 1 : 0];
+    assert.equal(survivor.parent, scene, 'the surviving carrier keeps drawing');
+    assert.equal(disposed, 0, 'one retire never releases the shared material');
+    assert.equal(crowd.sync([ships[order[1]]]).instances, 2);
+    retire(order[1]);
+    warm.dispose();
+    assert.equal(disposed, 0, 'both carriers and the warm hold retire before the lease releases');
+    crowd.contextLost();
+    assert.equal(disposed, 1, 'device replacement releases the shared material exactly once');
+    const back = ships[order[1]];
+    scene.add(back);
+    crowd.bind(back, null, 60 + order[1], 1, 'ship');
+    assert.equal(crowd.sync([back]).instances, 2);
+    const replacement = scene.children.find(node => node.isInstancedMesh);
+    assert.ok(replacement);
+    assert.notEqual(replacement.material, live[0].material,
+      'the invalid pre-replacement material cannot be reused');
+    crowd.dispose();
+  }
 });
 
 test('rigid copies share resource checks but still follow individual paint, LOD and socket edits', t => {
