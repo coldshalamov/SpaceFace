@@ -33,7 +33,7 @@ export function bootEntryHarness({ fonts, gameReady = Promise.resolve(true) } = 
     getSharedLoadingDriver: () => ({
       report() {}, start() { events.push('ring-start'); }, stop() {}, ready: Promise.resolve(),
     }),
-    yieldForBootPaint: async () => { events.push('yield'); },
+    afterPresent: async () => { events.push('yield'); },
     getBootVisualizer: () => ({ start() {}, stop() {}, playbackReady: Promise.resolve({ status: 'playing' }) }),
     annotateStartupFailure() {},
     clearStartupRetry: () => events.push('game-graph-loaded'),

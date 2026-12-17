@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { afterPresent } from '../src/core/pacedSlice.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { GameStartReadinessError, describeGameStartFailure } from '../src/core/newGameStartTransition.js';
 
@@ -35,8 +36,7 @@ function harness({ awaitCook = true, cook = async () => true } = {}) {
       calls.pulses++;
       return () => { calls.pulses--; };
     },
-    nextPaintSliced: async () => {},
-    nextFrame: async () => {},
+    afterPresent,
     nowMs: () => 0,
     INITIAL_AUTHORED_VISUAL_TIMEOUT_MS: 180000,
     waitForAuthoredPartLibrary: async () => true,

@@ -6,6 +6,7 @@ import { bootMark } from '../../src/core/bootTimeline.js';
 import { resetCombatInputMode } from '../../src/core/newGameBoot.js';
 import { laneCommandSink, laneSetMode } from '../../src/core/simLaneCommands.js';
 import { GameStartReadinessError, describeGameStartFailure } from '../../src/core/newGameStartTransition.js';
+import { afterPresent } from '../../src/core/pacedSlice.js';
 import { holdOpeningPresentationUntilPaint } from '../../src/render/pipelineReadiness.js';
 import { createAuthoritativeRuntime } from '../../src/runtime/createAuthoritativeRuntime.js';
 import { makeShipEntitySpec } from '../../src/systems/ships.js';
@@ -61,8 +62,8 @@ export async function productionContinueFixture({
     // are outside this fixture's contract, so provide deterministic ports instead of omitting the bindings.
     ensureLocaleReady: async () => true, startupLocale: 'en-US', applyAccessibility() {},
     // Presentation ports, deliberately outside the Node manifest.
-    releaseUiStage() {}, _loadingClearColor: {}, nextFrame: nextHostTurn,
-    nextPaintSliced: nextHostTurn, nowMs: () => performance.now(),
+    releaseUiStage() {}, _loadingClearColor: {}, afterPresent,
+    nowMs: () => performance.now(),
     startLoadingGatePulse: () => () => {}, INITIAL_AUTHORED_VISUAL_TIMEOUT_MS: 20000,
     waitForAuthoredPartLibrary: async () => true,
     authoredCriticalVisualReadiness: () => ({ openingPending: [] }),
@@ -84,8 +85,8 @@ export async function productionContinueFixture({
     runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 424214, helpers });
     const { state, bus } = runtime;
     const registry = { get: name => runtime.getSystem(name) };
-    new Function('helpers', 'bus', 'state', 'runTransitionGuard', 'nextFrame', 'warmRuckusModel', 'console', routingSource)(
-      helpers, bus, state, guard, nextHostTurn, ruckusWarm, testConsole,
+    new Function('helpers', 'bus', 'state', 'runTransitionGuard', 'afterPresent', 'warmRuckusModel', 'console', routingSource)(
+      helpers, bus, state, guard, afterPresent, ruckusWarm, testConsole,
     );
     let finalizerPromise = null, finalizerCalls = 0;
     helpers.finalizeLoadedGame = payload => {

@@ -2,7 +2,7 @@
 import { bootMark } from '../core/bootTimeline.js';
 import { startBrowserFrameHost } from './uiFrameClock.js';
 import { getSharedLoadingDriver } from './loadingProgressDriver.js';
-import { yieldForBootPaint } from '../core/bootScheduler.js';
+import { afterPresent } from '../core/pacedSlice.js';
 import { getBootVisualizer } from './bootVisualizer.js';
 import { createWorkerRestartSession } from '../core/gameStartRecovery.js';
 import {
@@ -167,7 +167,7 @@ async function start() {
       bootMark('boot-media-proof', proofs?.[1]?.reason || proofs?.[1]?.status || 'settled');
     })
     .catch(() => {});
-  await yieldForBootPaint();
+  await afterPresent({ required: true });
   try {
     const { mountTitle } = await titleModule;
     bootMark('title-module-evaluated');

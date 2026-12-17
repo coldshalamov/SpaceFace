@@ -1,3 +1,5 @@
+import { postTaskAtBackgroundPriorityBounded } from './backgroundPost.js';
+
 // One presented-frame budget for deferred work. This pure core module also schedules recurring tasks.
 export const PACED_FRAME_BUDGET_MS = 8;
 
@@ -23,15 +25,21 @@ let frameOpenedAt = -Infinity;
 let idleStartedAt = -Infinity;
 let paceFrameSpentMs = 0;
 
-export function beginPacedFrame() {
+export function beginPacedFrame(frameMs = 1000 / 60) {
   presenting = true;
   frameOpenedAt = paceNow();
   paceFrameEpoch++;
   paceFrameSpentMs = 0;
+  frameDeadline = frameOpenedAt + frameMs;
+  expectingFrame = true;
+  endPacedFrame();
 }
 
 export function idlePacedFrames() {
   presenting = false;
+  expectingFrame = false;
+  cancelWake();
+  armWake();
   idleStartedAt = -Infinity;
   paceFrameSpentMs = 0;
 }
@@ -63,6 +71,185 @@ export function pacedFrameSpend() {
 export const FORCED_FRAME_BUDGET_MS = 14;
 export const noteForcedFrameSpend = notePacedFrameSpend;
 export const forcedFrameSpend = pacedFrameSpend;
+
+// The title host and the runner both open a frame. Posting from the callback
+// (never resolving in it) gives the browser its paint before any continuation.
+// The runner also closes the frame to include work discovered during the draw.
+const MAX_PENDING = 512;
+const MAX_STARTS = 4;
+const STALLED_FRAME_MS = 48;
+const pending = [];
+let nextTicket = 0;
+let through = 0;
+let posted = false;
+let wake = null;
+let frameDeadline = 0;
+let preferRequired = true;
+let expectingFrame = typeof globalThis.requestAnimationFrame === 'function';
+
+function cancelWake() {
+  if (wake !== null) clearTimeout(wake);
+  wake = null;
+}
+
+function armWake() {
+  if (!pending.length || posted || wake !== null) return;
+  // One wake for the queue, including before the first title callback. Once
+  // callbacks stop, keep making progress in separate tasks until they resume.
+  wake = setTimeout(() => {
+    wake = null;
+    expectingFrame = false;
+    through = nextTicket;
+    runAfterPresent();
+  }, expectingFrame ? STALLED_FRAME_MS : (pacedFrameSpend() >= PACED_FRAME_BUDGET_MS ? PACED_FRAME_BUDGET_MS : 0));
+}
+
+export function endPacedFrame() {
+  if (!pending.length) return;
+  through = nextTicket;
+  if (posted) return;
+  cancelWake();
+  posted = true;
+  postTaskAtBackgroundPriorityBounded(runAfterPresent);
+}
+
+function removeTask(index) {
+  const [task] = pending.splice(index, 1);
+  task.signal?.removeEventListener('abort', task.cancel);
+  if (!pending.length) {
+    cancelWake();
+    preferRequired = true;
+  }
+  return task;
+}
+
+/**
+ * Queue a single start, or just yield. A detached owner receives null. A run
+ * gets an absolute performance.now() deadline and must split longer work.
+ * Never await a returned promise in the drain: it may need another queued job.
+ */
+export function afterPresent({ run, signal, isCurrent, required = false, priority = 0,
+  estimateMs = 0.5, maxWaitMs = required ? STALLED_FRAME_MS : 160, key = null, continuation = false } = {}) {
+  if (signal?.aborted) return Promise.resolve(null);
+  // Leave room for the opening, restore and boot owners even at peak decode.
+  if (pending.length >= (required ? MAX_PENDING : MAX_PENDING - MAX_STARTS)) {
+    return Promise.reject(new RangeError('After-present queue full'));
+  }
+  return new Promise((resolve, reject) => {
+    const task = { ticket: ++nextTicket, run, resolve, reject, signal, isCurrent, key,
+      required, priority, estimateMs, continuation, due: paceNow() + maxWaitMs };
+    if (signal) {
+      task.cancel = () => {
+        const index = pending.indexOf(task);
+        if (index >= 0) removeTask(index).resolve(null);
+      };
+      signal.addEventListener('abort', task.cancel, { once: true });
+    }
+    pending.push(task);
+    armWake();
+  });
+}
+
+// A cooperative cook can use the balance of this turn. Its next chunk
+// competes with every other waiter and still pays both the time and start caps.
+export function yieldForLoadWork() {
+  return afterPresent({ required: true, estimateMs: 2, continuation: true });
+}
+
+// Coalesce repeated requests for the same service. Clear before entering
+// it so a partially completed pass can request its next slice.
+export function createAfterPresentDispatcher(run, options = {}) {
+  let armed = false;
+  return () => {
+    if (armed || options.signal?.aborted) return false;
+    armed = true;
+    afterPresent({ ...options, run(deadline) {
+      armed = false;
+      return run(deadline);
+    } }).catch(error => {
+      armed = false;
+      console.error('[loop] deferred service failed:', error);
+    });
+    return true;
+  };
+}
+
+// A joining visible consumer can move a queued decode to the front of
+// its new class. Equal or lower priority joins preserve the creator's place.
+export function promoteAfterPresent(key, priority) {
+  if (!key) return false;
+  const index = pending.findIndex(task => task.key === key);
+  if (index < 0) return false;
+  const task = pending[index];
+  if (priority > task.priority) {
+    task.priority = priority;
+    task.due = Math.min(task.due, paceNow() + STALLED_FRAME_MS);
+    pending.splice(index, 1);
+    pending.unshift(task);
+  }
+  return true;
+}
+
+function pickTask(now, remaining, allowOverrun) {
+  let best = -1, background = -1, required = -1;
+  for (let i = 0; i < pending.length; i++) {
+    const task = pending[i];
+    if (task.ticket > through && !task.continuation) continue;
+    const fits = task.estimateMs <= remaining;
+    if (task.due <= now && (fits || allowOverrun)) {
+      if (task.required) {
+        if (required < 0 || task.ticket < pending[required].ticket) required = i;
+      } else if (background < 0 || task.ticket < pending[background].ticket) background = i;
+    }
+    if (!fits) continue;
+    if (best < 0 || (task.required !== pending[best].required
+      ? task.required : task.priority > pending[best].priority)) best = i;
+  }
+  if (background < 0 && required < 0) return best;
+  // Alternate overdue classes, then take the oldest ticket in that class.
+  // Promotion changes priority, never the age of a queued request.
+  const index = background < 0 || (preferRequired && required >= 0) ? required : background;
+  preferRequired = !pending[index].required;
+  return index;
+}
+
+async function runAfterPresent() {
+  posted = true;
+  const stop = expectingFrame ? frameDeadline : paceNow() + PACED_FRAME_BUDGET_MS;
+  let started = 0;
+  try {
+    // A fresh wait for a picture cannot requeue itself into this batch.
+    for (let i = 0; i < MAX_STARTS && pending.length; i++) {
+      const now = paceNow();
+      const spent = pacedFrameSpend();
+      const remaining = Math.min(stop - now, PACED_FRAME_BUDGET_MS - spent);
+      const index = pickTask(now, remaining, !started);
+      if (index < 0) break;
+      const task = removeTask(index);
+      const forced = task.estimateMs > remaining;
+      try {
+        if (task.isCurrent && !task.isCurrent()) {
+          task.resolve(null);
+          continue;
+        }
+        started++;
+        const deadline = now + (forced ? task.estimateMs : remaining);
+        task.resolve(task.run ? task.run(deadline) : deadline);
+      } catch (error) {
+        task.reject(error);
+      }
+      // Include the resumed awaiter's synchronous work. Inner slicers may
+      // already have charged the ledger. Network and worker waits cost nothing.
+      await Promise.resolve();
+      const debited = Math.max(0, pacedFrameSpend() - spent);
+      notePacedFrameSpend(Math.max(0, paceNow() - now - debited));
+      if (forced) break;
+    }
+  } finally {
+    posted = false;
+    armWake();
+  }
+}
 
 // Budgeted frame tasks.
 //

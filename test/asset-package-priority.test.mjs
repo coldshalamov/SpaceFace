@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 test('a retried package can promote its own queued parse after a previous visible generation', () => {
   const assetLoaderUrl = new URL('../src/render/assetLoader.js', import.meta.url).href;
   const decodeBudgetUrl = new URL('../src/render/decodeTasks.js', import.meta.url).href;
+  const paceUrl = new URL('../src/core/pacedSlice.js', import.meta.url).href;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
     import assert from 'node:assert/strict';
     import { readFileSync } from 'node:fs';
@@ -13,11 +14,14 @@ test('a retried package can promote its own queued parse after a previous visibl
     import { sep } from 'node:path';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     const nativeTimeout = globalThis.setTimeout;
-    const frames = [];
-    globalThis.requestAnimationFrame = (callback) => { frames.push(callback); return frames.length; };
-    globalThis.setTimeout = (callback, ms, ...args) => ms === 48
-      ? { fixtureFrameFallback: true }
-      : nativeTimeout(callback, ms, ...args);
+    // Freeze the stalled-host wake so both consumers join before the
+    // shared frame host grants the first parse. No decoder owns a rAF.
+    let wakeArmed = false;
+    globalThis.setTimeout = (callback, ms, ...args) => {
+      if (ms !== 48) return nativeTimeout(callback, ms, ...args);
+      wakeArmed = true;
+      return { fixtureFrameFallback: true };
+    };
     globalThis.scheduler = { postTask: (callback) => Promise.resolve().then(callback) };
     const root = pathToFileURL(process.cwd() + sep);
     globalThis.fetch = async (url) => {
@@ -34,6 +38,7 @@ test('a retried package can promote its own queued parse after a previous visibl
     };
     const { loadAuthoredPart, disposeAuthoredAssetRuntime } = await import(${JSON.stringify(assetLoaderUrl)});
     const { scheduleGltfParse, withVisibleDecodeClass } = await import(${JSON.stringify(decodeBudgetUrl)});
+    const { beginPacedFrame } = await import(${JSON.stringify(paceUrl)});
     const renderer = { extensions: { has: () => false } };
     const url = 'assets/ships/release/parts/places/place_47a_rescue_capsule.glb';
     const load = (options = {}) => loadAuthoredPart(url, { renderer, slot: 'place', optional: true, ...options });
@@ -46,16 +51,16 @@ test('a retried package can promote its own queued parse after a previous visibl
       let done = false;
       promise.then(() => { done = true; }, () => { done = true; });
       for (let count = 0; count < 500 && !done; count++) {
-        const frame = frames.shift();
-        if (frame) frame(performance.now());
+        beginPacedFrame();
         await tick();
       }
       assert.equal(done, true, 'queued package work must settle');
       return promise;
     }
     try {
+      beginPacedFrame();
       const creator = load({ admissionVisible: true });
-      await waitFor(() => frames.length > 0, 'first package parse');
+      await waitFor(() => wakeArmed, 'first package parse');
       const firstPeer = withVisibleDecodeClass(() => scheduleGltfParse(() => events.push('peer'), {}));
       const deadlineJoin = load({ admissionDeadline: true });
       const visibleJoin = load({ admissionVisible: true });
@@ -63,10 +68,9 @@ test('a retried package can promote its own queued parse after a previous visibl
       await drainUntil(Promise.all([creator, deadlineJoin, visibleJoin, firstPeer]));
       assert.deepEqual(events.splice(0), ['asset', 'peer'], 'deadline join keeps the visible creator ahead');
       await tick();
-      assert.equal(frames.length, 0, 'the first generation left no pending parse drain');
-
+      wakeArmed = false;
       const retry = load();
-      await waitFor(() => frames.length > 0, 'retry package parse');
+      await waitFor(() => wakeArmed, 'retry package parse');
       const retryPeer = withVisibleDecodeClass(() => scheduleGltfParse(() => events.push('peer'), {}));
       const retryJoin = load({ admissionVisible: true });
       await tick();

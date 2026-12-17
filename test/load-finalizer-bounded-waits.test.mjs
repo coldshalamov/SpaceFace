@@ -24,6 +24,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { afterPresent, beginPacedFrame, idlePacedFrames } from '../src/core/pacedSlice.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
@@ -182,11 +183,10 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
   const body = main.slice(start, end).replace(/\/\/[^\n]*/g, '');
   const awaited = [...body.matchAll(/await\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]);
   assert(awaited.length > 0, 'the finalizer must await its readiness stages');
-  // Frame waits pair rAF with a timer. Library/visual and exact-opening owners carry
-  // deadlines. The explicit physics Promise.race is finite even during fresh WASM bring-up.
+  // The host queue has a shared no-frame wake. Library, visual and
+  // exact-opening checks keep their existing readiness owners.
   const allowed = new Set([
-    'nextPaintSliced',
-    'nextFrame',
+    'afterPresent',
     'waitForAuthoredPartLibrary',
     'waitForInitialAuthoredVisualsWithRetry',
     'waitForRequiredOpeningPicture',
@@ -205,30 +205,23 @@ test('every await in finalizeLoadedGame is a bounded wait', () => {
     'physics readiness carries no wall-clock ceiling any more');
 });
 
-test('frame waits carry a timer fallback so starved rAF cannot hang the load chain', async (t) => {
+test('a stopped frame host cannot strand the loading queue', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const main = readFileSync(MAIN_PATH, 'utf8');
-  const start = main.indexOf('function nextFrame()');
-  const end = main.indexOf('// A gate that resolves', start);
-  assert(start > 0 && end > start, 'the production frame-wait owners exist');
-  const frameWaits = new Function('requestUiFrame', 'cancelUiFrame', 'postTaskAtBackgroundPriorityBounded',
-    'setTimeout', 'nowMs', 'delay',
-    `let frameWaitStarved = 0; const armFrameWaitProbe = () => {};
-${main.slice(start, end)}
-return { nextFrame, nextPaint };`)(
-    () => 1, () => {}, (callback) => callback(), setTimeout, () => 0, () => Promise.resolve());
-  let frame = false;
-  frameWaits.nextFrame().then(() => { frame = true; });
-  t.mock.timers.tick(47); await settlePromises(); assert.equal(frame, false);
-  t.mock.timers.tick(1); await settlePromises(); assert.equal(frame, true);
-  let paint = false;
-  frameWaits.nextPaint().then(() => { paint = true; });
-  t.mock.timers.tick(249); await settlePromises(); assert.equal(paint, false);
-  t.mock.timers.tick(1); await settlePromises(); assert.equal(paint, true);
-  frame = false;
-  frameWaits.nextFrame().then(() => { frame = true; });
-  t.mock.timers.tick(0); await settlePromises();
-  assert.equal(frame, true, 'repeated compositor starvation takes the bounded task fallback');
+  beginPacedFrame();
+  t.after(idlePacedFrames);
+  let resumed = 0;
+  const wait = () => afterPresent({ required: true }).then(() => resumed++);
+  const first = wait();
+  t.mock.timers.tick(47);
+  await settlePromises();
+  assert.equal(resumed, 0, 'the host gets its normal opportunity to present');
+  t.mock.timers.tick(1);
+  await first;
+  const second = wait();
+  assert.equal(resumed, 1, 'a hidden load still yields to the task queue');
+  t.mock.timers.tick(0);
+  await second;
+  assert.equal(resumed, 2);
 });
 
 test('a failed restore retains one visible failure panel with Retry and Back to menu', (t) => {

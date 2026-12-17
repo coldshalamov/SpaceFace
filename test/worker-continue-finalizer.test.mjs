@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { afterPresent, beginPacedFrame, idlePacedFrames, notePacedFrameSpend } from '../src/core/pacedSlice.js';
+import { createLoadSession } from '../src/core/loadSession.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
@@ -58,6 +60,7 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
   const summary = { textContent: 'Quick saved today',
     setAttribute: (key, value) => attributes.set(key, value), removeAttribute: key => attributes.delete(key) };
   const enterFlightMode = realFlight ? createEnterFlightMode() : null;
+  const pictureStarted = deferred();
   const deps = {
     resetCombatInputMode() {},
     enterLoadingMode: state => { state.mode = 'loading'; },
@@ -65,11 +68,11 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
       ? (nextState, nextBus, options) => enterFlightMode(nextState, nextBus, { ...(options || {}), holdOptions })
       : state => { state.mode = 'flight'; },
     startLoadingGatePulse: () => () => {},
-    nextPaintSliced: async () => {}, nextFrame: async () => {}, nowMs: () => 0,
+    afterPresent, nowMs: () => 0,
     ensureLocaleReady: async () => true, startupLocale: 'en', applyAccessibility() {},
     waitForAuthoredPartLibrary: async () => library,
     waitForInitialAuthoredVisualsWithRetry: async () => visuals,
-    waitForRequiredOpeningPicture: picture,
+    waitForRequiredOpeningPicture(...args) { pictureStarted.resolve(); return picture(...args); },
     INITIAL_AUTHORED_VISUAL_TIMEOUT_MS: 20000,
     GameStartReadinessError, describeGameStartFailure, createTimeEffects,
     laneSetMode: (state, bus, mode) => { state.mode = mode; },
@@ -102,13 +105,14 @@ function fixture(t, { worker = true, library = true, visuals = true, picture = a
     state.render.admissionRunGeneration = token.generation;
     track(token);
     const receipt = { slot: 'quick', continueAdmission: token.generation };
+    const before = finalizerCalls;
     bus.emit('save:loaded', receipt);
-    assert.equal(finalizerCalls, 0, 'early save load leaves the native restore pending');
+    assert.equal(finalizerCalls, before, 'early save load leaves the native restore pending');
     bus.emit('save:restoreCommitted', receipt);
   };
   return { state, bus, guard, errors, startsFailed, logs, summary, attributes, toasts, ...failureUi,
     finalize: payload => finalize(state, bus, { get: () => null }, guard, payload),
-    pending: () => pending, finalizerCalls: () => finalizerCalls, commitWorkerRestore };
+    pictureStarted: pictureStarted.promise, pending: () => pending, finalizerCalls: () => finalizerCalls, commitWorkerRestore };
 }
 
 test('worker Continue observes an async graphics rejection and retains its classified title failure', async (t) => {
@@ -117,7 +121,7 @@ test('worker Continue observes an async graphics rejection and retains its class
   const rejected = new GameStartReadinessError('GPU_RESIDENCY_UNAVAILABLE', 'gpu-resources',
     'WebGL context was lost while preparing the first picture');
   h.commitWorkerRestore();
-  await new Promise(resolve => setImmediate(resolve));
+  await h.pictureStarted;
   gate.reject(rejected);
   // Leave the original Promise to its actual fire-and-forget owner. node:test also
   // fails on any unhandled rejection after this event-loop turn.
@@ -154,11 +158,41 @@ test('successful worker Continue keeps its normal flight handoff without failure
   assert.deepEqual(h.logs, []);
 });
 
+test('a busy Continue can be cancelled and restarted with the canvas hidden', async t => {
+  const h = fixture(t);
+  const stages = [], closed = [];
+  h.bus.on('game:loadingProgress', stage => stages.push(stage.id));
+  h.bus.on('ui:closeAll', () => closed.push(h.state.render.admissionRunGeneration));
+  beginPacedFrame();
+  t.after(idlePacedFrames);
+  notePacedFrameSpend(14);
+  const first = h.state.render.loadSession = createLoadSession({ generation: 1 });
+  h.commitWorkerRestore();
+  const retired = h.pending();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(stages, ['authored-library']);
+  first.abort('exit-to-menu');
+  h.bus.emit('game:exitToMenu', {});
+  h.guard.begin('exit-to-menu');
+  h.state.mode = 'menu';
+  h.state.render.loadSession = createLoadSession({ generation: 3 });
+  h.commitWorkerRestore();
+  idlePacedFrames();
+  assert.deepEqual(await retired, { stale: true });
+  assert.deepEqual(await h.pending(), { stale: false });
+  assert.deepEqual(closed, [3]);
+  assert.deepEqual(stages, ['authored-library', 'authored-library', 'authored-visuals',
+    'render-pipelines', 'gpu-resources', 'entering-flight']);
+  assert.equal(h.state.mode, 'flight');
+  assert.deepEqual(h.errors, []);
+  assert.deepEqual(h.startsFailed, []);
+});
+
 test('a superseded worker Continue cannot publish late failure or erase the newer route', async (t) => {
   const gate = deferred();
   const h = fixture(t, { picture: () => gate.promise });
   h.commitWorkerRestore();
-  await new Promise(resolve => setImmediate(resolve));
+  await h.pictureStarted;
   h.guard.begin('new-game');
   h.state.mode = 'flight';
   gate.reject(new Error('retired context failed'));
@@ -186,7 +220,7 @@ for (const [kind, options, code, stage] of [
   test(`worker Continue classifies a rejected ${kind} gate before returning to the title`, async (t) => {
     const h = fixture(t, options);
     h.commitWorkerRestore();
-    await new Promise(resolve => setImmediate(resolve));
+    await assert.rejects(h.pending(), { code });
     assert.equal(h.errors.length, 1);
     assert.equal(h.errors[0].code, code);
     assert.equal(h.errors[0].stage, stage);

@@ -1,42 +1,19 @@
 /** Presentation-only cooperative startup scheduling. Does not change fixed-tick simulation. */
-import { pacedBootShellYield } from './bootShellPacing.js';
+import { afterPresent, PACED_FRAME_BUDGET_MS } from './pacedSlice.js';
 
 const clock = () => globalThis.performance?.now?.() ?? Date.now();
 
-/** Resume in a task AFTER a paint opportunity; a bounded fallback also works in hidden tabs. */
-export function yieldForBootPaint({ host = globalThis, boundMs = 50 } = {}) {
-  return new Promise((resolve) => {
-    let frame = null, task = null, bound = null, settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      if (frame !== null) host.cancelAnimationFrame?.(frame);
-      if (task !== null) host.clearTimeout(task);
-      if (bound !== null) host.clearTimeout(bound);
-      resolve();
-    };
-    bound = host.setTimeout(finish, Math.max(1, boundMs));
-    if (typeof host.requestAnimationFrame === 'function' && host.document?.hidden !== true) {
-      frame = host.requestAnimationFrame(() => {
-        frame = null;
-        // Resolving inside rAF would run the await continuation BEFORE presentation.
-        task = host.setTimeout(finish, 0);
-      });
-    } else task = host.setTimeout(finish, 0);
-  });
-}
-
-// Between systems the boot shell's movie needs compositor frames: bare rAF+task hops let the
-// init chain run the main thread (and the GPU uploads each system kicks) at ~100% duty, which
-// froze the intro for the whole systems phase. Wrapped in boot-shell pacing the same hops hand
-// a presented frame back between slices; off-shell the yield is exactly what it was.
-const pacedYieldForBootPaint = (options) => pacedBootShellYield(() => yieldForBootPaint(options));
-
-export function createBootScheduler({ budgetMs = 4, now = clock, yieldToMain = pacedYieldForBootPaint,
+export function createBootScheduler({ budgetMs = 4, now = clock,
+  yieldToMain = null,
   isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
-  const budget = Math.max(1, Math.min(12, Number(budgetMs) || 4));
+  const budget = Math.max(1, Math.min(PACED_FRAME_BUDGET_MS, Number(budgetMs) || 4));
+  let deadline = Infinity;
   let began = now(), tasks = 0, yields = 0, longestTaskMs = 0;
   const timings = [];
+  function resume(until) {
+    began = now();
+    deadline = Number.isFinite(until) ? until : Infinity;
+  }
   return {
     measure(name, work) {
       const start = now();
@@ -52,9 +29,13 @@ export function createBootScheduler({ budgetMs = 4, now = clock, yieldToMain = p
     checkpoint(force = false) {
       let pending = false;
       try { pending = isInputPending(); } catch { /* optional browser hint */ }
-      if (!force && !pending && now() - began < budget) return null;
+      const t = now();
+      if (!force && !pending && t < deadline && t - began < budget) return null;
       yields++;
-      return Promise.resolve(yieldToMain()).then(() => { began = now(); });
+      // Resolve the caller's checkpoint directly from the grant so the
+      // drain measures the hooks resumed by this await.
+      return yieldToMain ? Promise.resolve(yieldToMain()).then(resume)
+        : afterPresent({ required: true, run: resume });
     },
     snapshot() { return { budgetMs: budget, tasks, yields, longestTaskMs, timings: timings.slice() }; },
   };
@@ -67,7 +48,7 @@ let bootInputListenersHost = null;
 let bootLastInputAt = -Infinity;
 function noteBootInput() { bootLastInputAt = clock(); }
 export function waitForBootInputIdle({ host = globalThis, idleMs = 250, maxWaitMs = 1500, isActive = null,
-  yieldToMain = yieldForBootPaint, isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
+  yieldToMain = () => afterPresent({ isCurrent: isActive }), isInputPending = () => globalThis.navigator?.scheduling?.isInputPending?.() === true } = {}) {
   if (host !== bootInputListenersHost && typeof host.addEventListener === 'function') {
     bootInputListenersHost = host;
     for (const type of ['pointerdown', 'pointermove', 'mousemove', 'mousedown', 'wheel', 'keydown', 'touchstart']) {

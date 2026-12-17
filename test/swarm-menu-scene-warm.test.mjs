@@ -233,7 +233,7 @@ test('the Swarm embark marker warms the picked hull without borrowing the Advent
 test('Swarm setup decodes the common geology after the starter and stops when the stage retires', async () => {
   const wakes = [], loads = [], work = [], starters = [];
   const prefetch = new Function('FOUNDRY_ARENA_ID', 'survivalArenaById',
-    'PART_LIBRARY_CONTRACT', 'planFoundryGeologyReserve', 'nextPresentedFrame', 'loadAuthoredPart',
+    'PART_LIBRARY_CONTRACT', 'planFoundryGeologyReserve', 'afterPresent', 'loadAuthoredPart',
     'observePipelineAdmission', `return ({${renderSystem._prefetchEmbarkVisuals}})._prefetchEmbarkVisuals`)(
     FOUNDRY_ARENA_ID, survivalArenaById,
     PART_LIBRARY_CONTRACT, planFoundryGeologyReserve, () => new Promise(resolve => wakes.push(resolve)),

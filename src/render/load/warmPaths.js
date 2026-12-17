@@ -49,8 +49,9 @@ import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, observePipelineAdmission } from '../pipelineReadiness.js';
 import { HULL_RESERVE_BUDGET_MS } from '../instanceLayer/bodyArchetypes.js';
 import { getLoadSession } from '../../core/loadSession.js';
-import { notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTasks.js';
-import { yieldToBrowser } from '../residencyManager.js';
+import {
+  afterPresent, notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, yieldForLoadWork as yieldToBrowser,
+} from '../../core/pacedSlice.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { UNMEASURED_SHADOW_NOTE_NODE_MAX, stormWarn, laneWarn } from '../rendererShared.js';
 import {
@@ -63,16 +64,6 @@ import {
   warmHullFilesForSpecs,
   warmSaveEnvelopeEntityDecode,
 } from './warmShared.js';
-
-/** Wait for the title's next presented frame (or 100 ms if the tab never paints). */
-function nextPresentedFrame() {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => { if (done) return; done = true; resolve(); };
-    if (typeof globalThis.requestAnimationFrame === 'function') globalThis.requestAnimationFrame(finish);
-    setTimeout(finish, 100);
-  });
-}
 
 /**
  * Lane C Choice B — on run:wavePlanned, decode the wave's real hull keys before
@@ -299,7 +290,7 @@ export const warmPaths = {
   // A cartridge has one grouped shell and a different shared lens for each
   // drop. Reserve the real carriers through the same queue as live repeats,
   // outside the launch hold. The detached root owns only its private pulse.
-  async _warmCombatDropCarriers(afterPresent) {
+  async _warmCombatDropCarriers(yieldAfterPresent = afterPresent) {
     const { state, vf, _crowdDraw: crowd } = this;
     if (state?.run?.ruleset !== SWARM_RULESET || !crowd || !vf) return;
     const { run, world, contextRestoreSeq } = state;
@@ -307,7 +298,7 @@ export const warmPaths = {
     const generation = state.render?.admissionRunGeneration;
     try {
       for (const { id } of SWARM_DROP_DEFS) {
-        await afterPresent();
+        if (await yieldAfterPresent({ signal: state.render?.loadSession?.signal }) === null) return;
         if (this.state !== state || this._crowdDraw !== crowd || this.vf !== vf
             || this._contextLost || state.contextRestoreSeq !== contextRestoreSeq
             || state.mode !== 'flight' || state.run !== run || state.world !== world
@@ -431,7 +422,7 @@ export const warmPaths = {
         // The reserve always asks for these recipe families. Give the selected starter the
         // first turn, then let one optional decode at a time share the setup's visible frames.
         for (const { exemplar } of planFoundryGeologyReserve()) {
-          await nextPresentedFrame();
+          if (await afterPresent({ isCurrent: active, signal: state.render?.loadSession?.signal }) === null) return;
           if (!active()) return;
           await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
             renderer, slot: 'place', optional: true, decodeOnly: true,
@@ -1776,14 +1767,14 @@ export const warmPaths = {
       if (roots >= 1 && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
         if (this._warmRootParkContinuation !== true) {
           this._warmRootParkContinuation = true;
-          setTimeout(() => {
+          afterPresent().then(() => {
             this._warmRootParkContinuation = false;
             // Same gate every synchronous call site carries: a mode flip inside
             // the macrotask gap (death -> reload, warp) must not detach roots a
             // live cook's coverage sweeps expect mounted.
             if (this.state && this.state.mode === 'loading') return;
             try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
-          }, 0);
+          }).catch(() => { this._warmRootParkContinuation = false; });
         }
         break;
       }

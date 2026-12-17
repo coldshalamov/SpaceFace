@@ -21,7 +21,7 @@ import { noteFrameRatePresent } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { advancePresentationHolds, createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
-import { beginPacedFrame, idlePacedFrames } from './pacedSlice.js';
+import { afterPresent, beginPacedFrame, endPacedFrame, idlePacedFrames } from './pacedSlice.js';
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
 import { observeInputLifecycle } from './inputCapture.js';
@@ -220,7 +220,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     ? deps.onPresentationFailure
     : null;
   const measureNow = deps.perfNow || perfNow;
-  const scheduleCompatibility = deps.scheduleCompatibility || (callback => setTimeout(callback, 0));
   const presentationJournal = deps.presentationJournal
     || registry?.ctx?.presentationJournal
     || null;
@@ -1288,12 +1287,18 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     }
     const task = { generation, tailMs };
     pendingPresentationTail = task;
-    scheduleCompatibility(() => {
+    const drain = (deadline = Infinity) => {
       if (pendingPresentationTail !== task) return;
       pendingPresentationTail = null;
       if (destroyed || suspended || lifecycleGeneration !== generation) return;
-      try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, task.tailMs); }
+      const remaining = Math.max(0.1, deadline - measureNow());
+      try { bus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, Math.min(remaining, task.tailMs)); }
       catch (error) { console.error('[loop] presentation listener error:', error); }
+    };
+    if (deps.scheduleCompatibility) deps.scheduleCompatibility(drain);
+    else afterPresent({ run: drain, maxWaitMs: 48 }).catch(error => {
+      if (pendingPresentationTail === task) pendingPresentationTail = null;
+      console.error('[loop] presentation tail scheduling failed:', error);
     });
   }
 
@@ -1536,7 +1541,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     frameHandle = null;
     if (destroyed || suspended || !isPresentingState(lifecycleState)) return;
 
-    beginPacedFrame();
+    beginPacedFrame(1000 / (Number(state.render?.displayHz) || 60));
     diagnostics.executedFrames++;
     const restoring = lifecycleState === LOOP_LIFECYCLE_STATES.RESTORING;
     const callbackStart = measureNow();
@@ -1736,8 +1741,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           ? sliceBus.pendingPresentationCount() : 0;
         const tailFloorMs = Math.min(2, 0.5 + Math.max(0, tailPending - 32) / 64);
         const tailBudgetMs = Math.min(4, Math.max(tailFloorMs, tailMs));
-        if (submittedPacket && tailPending > 0) queuePresentationTail(tailBudgetMs);
-        else if (!submittedPacket && pendingPresentationTail?.generation !== lifecycleGeneration) {
+        // Only an explicitly refused submission needs the compatibility
+        // drain before retry. Cap skips and covered frames still have a host.
+        if (tailPending && (submittedPacket || presentationFrame.worldSubmitted !== false || capSkip || covered)) {
+          queuePresentationTail(tailBudgetMs);
+        } else if (tailPending && pendingPresentationTail?.generation !== lifecycleGeneration) {
           sliceBus.drainPresentationTail(PRESENTATION_LISTENER_DRAIN_BUDGET, tailBudgetMs);
         }
       }
@@ -2004,6 +2012,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       if (frame._tailErrs <= 20) console.error('[loop] frame tail error:', tailErr);
       else if (frame._tailErrs === 21) console.error('[loop] further frame tail errors suppressed');
     }
+    if (!destroyed && !suspended) endPacedFrame();
     schedule();
   }
 

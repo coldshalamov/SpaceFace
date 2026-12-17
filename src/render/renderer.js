@@ -20,6 +20,8 @@ import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPl
 import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInputIdle } from '../core/bootScheduler.js';
+import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
+  yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
 import { isCeresShipbreakSection, CERES_SHIPBREAK_FILES } from './ceresShipbreakVisuals.js';
 import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
@@ -528,12 +530,9 @@ import {
 import { createRetainedRigidOpaqueBatchController, buildRigidOpaqueBatchSpecimens, settleRigidOpaqueBatchSpecimenTwins, retireDisposedRigidOpaqueBatchBeforeSceneDraw, isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { scheduleRealtimeShadowRefresh } from './shadowPresentCadence.js';
 import {
-  armCallbackAfterPresent,
-  createBackgroundDrainDispatcher,
   postTaskAtBackgroundPriorityBounded,
   revealSubjectForCompile,
   revealSubjectWithAncestors,
-  yieldAfterPresent,
 } from './compilePresentSlice.js';
 import { canonicalizeObjectSurfaceProgramKeys, installIllustratedSurface, updateCryoFrost } from './illustratedSurface.js';
 import {
@@ -660,8 +659,6 @@ import {
   retryPendingExactTouch,
   prepareStartupGpuResidency,
   textureGpuResident,
-  yieldToBrowser,
-  yieldToNextPresent,
 } from './residencyManager.js';
 import {
   createResidencyManager,
@@ -1327,13 +1324,6 @@ const CACHE_LEASE_MAX_BYTES = 128 * 1024 * 1024;
 // The first-playable release runs on the browser task after a complete world draw. Re-arm if
 // that task is lost or delayed this long, as during a lifecycle transition.
 const FIRST_PLAYABLE_PAINT_REARM_MS = 2000;
-// Live-flight admission slices pace one slot per present through yieldToNextPresent. On a
-// healthy cadence that is exactly right — each bounded slice lands just after its present
-// and the next beat is only ~16 ms away. Once presents run slower than ~40 fps the same
-// pacing strands multi-subject chains (a convoy's serial compile tail) for dozens of
-// presents while the compositor's idle window sits unspent. Racing the resume against a
-// tighter bound keeps ≥40 fps behavior identical — rAF always wins — and drains below it.
-const FLIGHT_ADMISSION_PRESENT_BOUND_MS = 24;
 
 // A live (non-dispose) unbind must restore a flagged subtree definitively
 // before the mesh's next owner, so it can't just ride the lazy drain — but a
@@ -4726,7 +4716,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
     : entityIsOnReadableGlass(entity, state);
   if (liveFlyDefersOnGlassAuthoredUpgrade(state) && onReadableGlass) {
     const subject = mesh;
-    void yieldAfterPresent().then(() => {
+    afterBrowserPaint(() => {
       if (!subject || !subject.parent) return;
       if (!subject.userData || typeof subject.userData.requestAuthoredUpgrade !== 'function') return;
       // The entity itself may have gone irrelevant during the yield (killed mid-frame, or
@@ -4742,7 +4732,7 @@ function queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, scan = null) 
       // camera terms rather than grading on the scan minted at pass head.
       requestAuthoredUpgrade(subject, owner.renderer, owner.scene,
         entityIsOnReadableGlass(currentEntity, state) ? { admissionVisible: true } : undefined);
-    });
+    }, { signal: state.render?.loadSession?.signal, priority: 2, maxWaitMs: 48 });
     return;
   }
   // A hull that crossed onto glass after the pass-head scan minted still earns the
@@ -8744,11 +8734,11 @@ function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
     scene,
     // Re-select live roots in the task. A launch, handback or camera move can
     // replace the cast between the presented frame and this background turn.
-    schedulePlan: defaultCohort ? createBackgroundDrainDispatcher(() => {
+    schedulePlan: defaultCohort ? createAfterPresentDispatcher(() => {
       if (owner._rigidOpaqueBatchController === controller) {
         tryPresentedCall(owner, 'rigid-opaque-batch', owner._syncRigidOpaqueBatchProbe);
       }
-    }, { label: 'rigid-opaque-plan' }) : null,
+    }) : null,
     capturePreparationGuard: defaultCohort ? () => {
       const renderState = state.render, world = state.world;
       const serial = world?.enterSerial, sector = world?.currentSectorId;
@@ -8918,6 +8908,7 @@ export const render = {
     this._rendererLifecycle = lifecycle;
     const onBus = (event, callback, opts) => lifecycle.onBus(event, callback, opts);
     const scheduleTimeout = (callback, delay) => lifecycle.setTimeout(callback, delay);
+    const yieldToNextPresent = () => yieldAfterPresent({ signal: ctx.state.render?.loadSession?.signal });
     this.state = ctx.state;
     ensureLoadSession(this, ctx.state);
     this.bus = ctx.bus;
@@ -9686,11 +9677,7 @@ export const render = {
               }));
             };
             if (!lifecycle.isActive()) return;
-            if (typeof requestAnimationFrame === 'function') {
-              requestAnimationFrame(() => {
-                if (lifecycle.isActive()) retry();
-              });
-            } else scheduleTimeout(retry, 16);
+            afterBrowserPaint(retry, { required: true, isCurrent: lifecycle.isActive });
           };
           this._rebuildRestoredGpuResources = async () => {
             if (!lifecycle.isActive()) {
@@ -9715,7 +9702,7 @@ export const render = {
               if (!ownsRestore()) throw new Error('Graphics rebuild no longer owns this context and world');
             };
             const yieldRestore = async () => {
-              await yieldToBrowser();
+              await yieldAfterPresent({ required: true, isCurrent: ownsRestore });
               assertRestoreOwner();
             };
             assertRestoreOwner();
@@ -10960,7 +10947,9 @@ export const render = {
       }
       return result;
     };
-    const admissionPaceYield = () => yieldToNextPresent({ boundMs: FLIGHT_ADMISSION_PRESENT_BOUND_MS });
+    const admissionPaceYield = () => yieldAfterPresent({
+      signal: state.render?.loadSession?.signal, priority: 1, maxWaitMs: 24,
+    });
     // The session mint is an O(scene) drawable enumeration — pace its Steps twin
     // under the admission yield contract so a mid-cook mint slices across
     // presents instead of landing atomic inside the touch leg.
@@ -17199,7 +17188,7 @@ export const render = {
     let hold = null;
     let compileSettled = false;
     let geometryReleased = false;
-    let scheduledFirstUse = null;
+    const firstUseOwner = new AbortController();
     const candidate = { renderer, context, material: null, textures, retired: false, retire: null };
     candidate.retire = (force = false, { contextLost = false } = {}) => {
       if (candidate.retired || (!force && this._openingHulkKeyWarmResource === candidate)) return;
@@ -17217,9 +17206,7 @@ export const render = {
     const release = ({ contextLost = false } = {}) => {
       if (!hold) return;
       hold.releaseRequested = true;
-      const scheduled = scheduledFirstUse;
-      scheduledFirstUse = null;
-      try { scheduled?.cancel?.(scheduled.id); } catch (_) { /* late callbacks still check their owner */ }
+      firstUseOwner.abort();
       if (this._openingHulkKeyWarmHold === hold) this._openingHulkKeyWarmHold = null;
       try {
         const abandonGpu = contextLost || this._contextLost === true || state.contextRestoreSeq !== context
@@ -17247,29 +17234,13 @@ export const render = {
       && this._openingHulkKeyWarmHold === hold && state.mode === 'loading'
       && !Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt);
     const idle = (fn) => {
-      const ric = typeof requestIdleCallback === 'function' ? requestIdleCallback : null;
-      const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : null;
-      const run = () => {
-        scheduledFirstUse = null;
+      yieldAfterPresent({ signal: firstUseOwner.signal, estimateMs: 2, run() {
         if (!owns()) { release(); return; }
         fn();
-      };
-      if (raf && ric) {
-        const id = raf(() => {
-          scheduledFirstUse = null;
-          if (!owns()) { release(); return; }
-          scheduledFirstUse = {
-            id: ric(run, { timeout: 250 }),
-            cancel: typeof cancelIdleCallback === 'function' ? cancelIdleCallback : null,
-          };
-        });
-        scheduledFirstUse = {
-          id,
-          cancel: typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame : null,
-        };
-      } else {
-        scheduledFirstUse = { id: setTimeout(run, 0), cancel: clearTimeout };
-      }
+      } }).catch(error => {
+        receipt.error = String(error?.message || error);
+        release();
+      });
     };
     try {
       // Forge hull surface: map, ao, normal, emissive, metalness, roughness; illustrated
@@ -19648,7 +19619,7 @@ export const render = {
   _publishAssetResidencyDiagnosticsDeferred() {
     if (this._assetResidencyDiagnosticsPublishArmed) return;
     this._assetResidencyDiagnosticsPublishArmed = true;
-    armCallbackAfterPresent(() => {
+    afterBrowserPaint(() => {
       this._assetResidencyDiagnosticsPublishArmed = false;
       try {
         this._publishAssetResidencyDiagnostics();
@@ -20949,21 +20920,19 @@ export const render = {
 
   // One veiled drain shortly after loading begins: after the veil's next paint, in its own task.
   _scheduleVeiledFoundryEnvDrain() {
-    if (this._foundryEnvDrainScheduled === true) return;
-    this._foundryEnvDrainScheduled = true;
-    let fallback = null;
-    const run = () => {
-      if (this._foundryEnvDrainScheduled !== true) return;
-      this._foundryEnvDrainScheduled = false;
-      if (fallback !== null) { clearTimeout(fallback); fallback = null; }
-      if (!this._rendererLifecycle || (this.state && this.state.mode) !== 'loading') return;
+    const load = getLoadSession(this);
+    if (this._foundryEnvDrainScheduled === load) return;
+    this._foundryEnvDrainScheduled = load;
+    yieldAfterPresent({ signal: load.signal, estimateMs: 4 }).then(() => {
+      if (this._foundryEnvDrainScheduled !== load) return;
+      this._foundryEnvDrainScheduled = null;
+      if (load.aborted || getLoadSession(this) !== load
+          || !this._rendererLifecycle || this.state?.mode !== 'loading') return;
       this._drainFoundryEnvPending();
-    };
-    // A tab that never paints (hidden, throttled rAF) must not strand the flag: a plain timer
-    // runs the same one-shot drain if the paint has not come within 500 ms.
-    fallback = setTimeout(run, 500);
-    const raf = globalThis.requestAnimationFrame;
-    if (typeof raf === 'function') raf(() => setTimeout(run, 0));
+    }).catch(error => {
+      if (this._foundryEnvDrainScheduled === load) this._foundryEnvDrainScheduled = null;
+      console.warn('[render] veiled environment bake failed', error);
+    });
   },
 
   _bakeEnv(options = {}) {
@@ -20979,7 +20948,7 @@ export const render = {
         this._envBakeAfterShell = true;
         const lifecycle = this._rendererLifecycle;
         const speculativeTitleBake = mode === 'menu';
-        whenStartupPictureRetired(pacing).then(() => yieldToNextPresent()).then(() => {
+        whenStartupPictureRetired(pacing).then(() => yieldAfterPresent({ estimateMs: 4 })).then(() => {
           if (this._rendererLifecycle !== lifecycle || (lifecycle && !lifecycle.isActive())) return;
           this._envBakeAfterShell = false;
           // A queued title warm must yield to an explicit Launch/Continue that already owns
@@ -22362,8 +22331,10 @@ export const render = {
             && e.alive !== false && e.mesh === subject && !!subject.parent;
           // The post-present continuation adopts compileFn's promise into a new child. Observing
           // the base admission alone cannot handle this ignored child's cancellation or failure.
-          observePipelineAdmission(yieldAfterPresent().then(() => {
-            if (!isActive()) return;
+          observePipelineAdmission(yieldAfterPresent({
+            signal: capturedRender.loadSession?.signal, isCurrent: isActive, priority: linkOnGlass ? 2 : 0,
+          }).then(deadline => {
+            if (deadline === null || !isActive()) return;
             // A freshly built on-camera body has the same deadline as an authored
             // upgrade. Ambient FIFO priority here left its root hidden for seconds.
             return compileFn(subject, {
@@ -25751,7 +25722,7 @@ export const render = {
         || task.world !== world || task.sector !== sector || task.entry !== entry || task.state !== state || task.load !== load) {
       task = this._flightMaintenance = { admission, scene, world, sector, entry, state, load,
         checkedAt: -Infinity, servicedAt: performance.now() - frameDt * 1000 };
-      task.request = createBackgroundDrainDispatcher(() => {
+      task.request = createAfterPresentDispatcher(() => {
         if (this._flightMaintenance !== task || this.state !== state || state.mode !== 'flight'
             || this.scene !== scene || this._presentationWorld !== world || this._contextLost
             || state.render?.admissionRunGeneration !== admission || state.world?.currentSectorId !== sector
@@ -25783,7 +25754,7 @@ export const render = {
         if (this._leanPassesOn()) manifestProofLedger().consumeMisses();
         tryPresentedCall(this, 'residency-service', tailResidencyService, undefined,
           Math.min(1, Math.max(0, elapsed / 1000)));
-      }, { boundMs: 8, label: 'flight-residency' });
+      }, { signal: load.signal, maxWaitMs: 48 });
     }
     const now = performance.now();
     enqueueInboundMeshes(this, world);
@@ -25906,7 +25877,7 @@ export const render = {
         request();
       }, Math.max(0, delayMs));
     };
-    const request = createBackgroundDrainDispatcher(() => {
+    const request = createAfterPresentDispatcher(() => {
       if (load.opening.requestMeshes !== request || !active() || this.scene !== scene
           || this._contextLost || this.state.render.contextLost || load.holds.graphPublicationFrozen) return;
       const arena = survivalRunHoldsArena(this.state) && this.state.render.liveSectorGpuAdmission;
@@ -25932,7 +25903,7 @@ export const render = {
         if (this._reconcileFaultEpoch !== serviceFaultEpoch(this.state)) request();
         else if (this._reconcileFaultRetries < 3) again(this._reconcileRetryAt - performance.now());
       }
-    }, { boundMs: 8, label: 'opening-meshes' });
+    }, { required: true, signal: load.signal });
     load.opening.requestMeshes = request;
     load.onAbort(reason => {
       if (retry !== null) clearTimeout(retry);
@@ -26655,15 +26626,14 @@ export const render = {
           // after paint so unrelated draws cannot change the verdict for this one.
           const diagnostics = this._finishOpeningFirstDrawDiagnosticsSteps(identityBefore, armedOpeningPlan, observation);
           const lifecycle = this._rendererLifecycle;
-          const schedule = lifecycle ? (callback) => lifecycle.setTimeout(callback, 0) : null;
-          const scheduleGap = schedule || ((next) => setTimeout(next, 0));
+          const load = getLoadSession(this);
           const driveDiagnostics = () => {
             let step;
             try { step = diagnostics.next(); } catch (_) { return; }
-            if (!step.done) scheduleGap(guardedDrive);
+            if (!step.done) afterBrowserPaint(guardedDrive, { signal: load.signal });
           };
           const guardedDrive = lifecycle ? lifecycle.guard(driveDiagnostics) : driveDiagnostics;
-          afterBrowserPaint(() => scheduleGap(guardedDrive), schedule);
+          afterBrowserPaint(guardedDrive, { signal: load.signal });
         }
         if (this._shadowRefreshScheduled === true) {
           this._shadowMapDirty = false;
@@ -28005,19 +27975,9 @@ export function releaseOpeningGraphPublication(owner) {
   return true;
 }
 
-function afterBrowserPaint(callback, schedule = null) {
-  const scheduleLater = typeof schedule === 'function'
-    ? schedule
-    : (next) => setTimeout(next, 0);
-  if (typeof requestAnimationFrame !== 'function') {
-    scheduleLater(callback);
-    return;
-  }
-  requestAnimationFrame(() => {
-    // Second hop rides the same post-present contract as every other resume
-    // seam — a nested rAF would land the callback pre-present inside the
-    // next frame's rAF task (the surface shape closed everywhere else).
-    scheduleLater(() => postTaskAtBackgroundPriorityBounded(callback));
+function afterBrowserPaint(run, options) {
+  yieldAfterPresent({ ...options, run }).catch(error => {
+    console.error('[render] after-present task failed', error);
   });
 }
 

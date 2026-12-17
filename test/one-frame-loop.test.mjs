@@ -31,7 +31,14 @@ test('the loop facade composes the presentation loop and the ORRERY scheduler ha
     'the loop facade composes the one presentation loop');
   const motion = stripComments(readFileSync(join(SRC, 'ui', 'orrery', 'motion.js'), 'utf8'));
   assert.doesNotMatch(motion, /requestAnimationFrame\s*\(/, 'ORRERY springs ride the UI frame clock');
-  assert.match(motion, /onUiFrame/);
+  const { onFrame } = await import('../src/ui/orrery/motion.js');
+  const clock = await import('../src/ui/uiFrameClock.js');
+  const ticks = [];
+  const off = onFrame(now => ticks.push(now));
+  try {
+    clock.pumpUiFrame(10);
+    assert.deepEqual(ticks, [10], 'ORRERY animation advances from the same host callback');
+  } finally { off(); clock.resetUiFrameClockForTests(); }
 });
 
 test('the UI frame clock runs listeners until they return false and one-shots once', async () => {
@@ -118,6 +125,48 @@ test('input is sampled on every browser callback before the frame cap decides to
       if (events[i] === 'present') assert.equal(events[i - 1], 'sample', 'a present follows the pre-cap sample');
     }
   } finally { runner.close(); }
+});
+
+test('the runner posts work found during draw after the host returns, even with no world on the next turn', async t => {
+  const { createPresentationRunner } = await import('../src/core/loop.js');
+  const { afterPresent } = await import('../src/core/pacedSlice.js');
+  t.mock.method(performance, 'now', () => 0);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const frames = [], events = [];
+  const state = {
+    mode: 'flight', timeScale: 1, accumulator: 0, tick: 0, simTime: 0, input: { actions: {} },
+    settings: { video: { vsync: false, frameCap: 30 } }, render: { displayHz: 60 }, ui: { screenStack: [] },
+  };
+  let work;
+  const runner = createPresentationRunner(state, {
+    renderUpdate() {
+      events.push('draw');
+      work = afterPresent({ run: () => events.push('after') });
+    },
+    get() { return null; },
+  }, {
+    clockOwner: 'worker-local', fixedDt: 1 / 60,
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; }, interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {}, setClockActive() {}, close() {}, getDiagnostics() { return {}; },
+  }, {
+    requestFrame(fn) { frames.push(fn); return frames.length; }, cancelFrame() { frames.length = 0; },
+    nowMs: () => 0, visibilityTarget: null, focusTarget: null, lifecyclePort: null,
+  });
+  t.after(() => runner.close());
+  frames.shift()(16);
+  await Promise.resolve();
+  assert.deepEqual(events, ['draw']);
+  assert.equal(frames.length, 1);
+  t.mock.timers.tick(0);
+  await work;
+  const skip = afterPresent({ required: true, run: () => events.push('load') });
+  frames.shift()(32);
+  assert.deepEqual(events, ['draw', 'after']);
+  t.mock.timers.tick(0);
+  await skip;
+  assert.deepEqual(events, ['draw', 'after', 'load']);
+  assert.equal(frames.length, 1);
 });
 
 test('presentation focus loss and input resume ride the central input router', async () => {

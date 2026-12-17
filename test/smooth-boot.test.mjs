@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLoadingProgressModel } from '../src/ui/loadingProgressModel.js';
-import { createBootScheduler, waitForBootInputIdle, yieldForBootPaint } from '../src/core/bootScheduler.js';
+import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
+import { createBootScheduler, waitForBootInputIdle } from '../src/core/bootScheduler.js';
 import { runBootInitializers } from '../src/core/bootSystemInit.js';
 import { beginBootWork, observeBootWork, reportBootWork, createBootWorkAccumulator } from '../src/core/bootWork.js';
 import vm from 'node:vm';
@@ -116,19 +117,34 @@ test('init hook returned promises are not repurposed as dependency barriers', as
   await runBootInitializers([{init(){return never;}},{init(){second=true;}}],{}, {yieldToMain:()=>{}});
   assert.equal(second,true);
 });
-test('yield occurs after rAF callback, not in its promise microtask, and cancels losers',async()=>{
-  const tasks=new Map(),frames=new Map();let serial=0,done=false;
-  const host={document:{hidden:false},setTimeout(fn){tasks.set(++serial,fn);return serial;},
-    clearTimeout(id){tasks.delete(id);},requestAnimationFrame(fn){frames.set(++serial,fn);return serial;},
-    cancelAnimationFrame(id){frames.delete(id);}};
-  const wait=yieldForBootPaint({host}).then(()=>done=true);
-  const [frameId,frame]=[...frames][0];frames.delete(frameId);frame();await Promise.resolve();assert.equal(done,false);
-  const task=[...tasks.values()].at(-1);task();await wait;assert.equal(done,true);assert.equal(tasks.size,0);
+test('boot checkpoints resume in a task after the title host, without requesting another frame', async t => {
+  t.mock.method(performance, 'now', () => 0);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const frames = [];
+  const host = startBrowserFrameHost({
+    requestAnimationFrame(fn) { frames.push(fn); return frames.length; },
+    cancelAnimationFrame() { frames.length = 0; },
+  });
+  t.after(host.stop);
+  let done = false;
+  const wait = createBootScheduler().checkpoint(true).then(() => { done = true; });
+  assert.equal(frames.length, 1);
+  frames.shift()(16);
+  await Promise.resolve();
+  assert.equal(done, false);
+  t.mock.timers.tick(0);
+  await wait;
+  assert.equal(frames.length, 1, 'only the title host renewed its slot');
 });
-test('hidden-tab yield uses a bounded task without waiting on rAF',async()=>{
-  let raf=0;
-  await yieldForBootPaint({host:{document:{hidden:true},setTimeout,clearTimeout,requestAnimationFrame(){raf++;}}});
-  assert.equal(raf,0);
+test('hidden boot advances without delivery of the reserved browser callback', async t => {
+  let requests = 0;
+  const host = startBrowserFrameHost({
+    document: { visibilityState: 'hidden' },
+    requestAnimationFrame() { return ++requests; }, cancelAnimationFrame() {},
+  });
+  t.after(host.stop);
+  await createBootScheduler().checkpoint(true);
+  assert.equal(requests, 1);
 });
 test('real work receipts advance only successful units and observer teardown is clean',()=>{
   const receipts=[],owner={};const off=observeBootWork(r=>receipts.push(r));

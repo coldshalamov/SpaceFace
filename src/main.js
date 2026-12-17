@@ -32,7 +32,7 @@ import { installAchievements, mergeAchievementBags } from './systems/achievement
 import { mergeCrucibleProfiles } from './systems/survivalRecords.js';
 import { applyDevSectorJump } from './systems/devSectorJump.js';
 import { createDeterministicEventTrace } from './core/eventTrace.js';
-import { postTaskAtBackgroundPriorityBounded } from './core/backgroundPost.js';
+import { afterPresent, PACED_FRAME_BUDGET_MS } from './core/pacedSlice.js';
 import { createTimeEffects } from './core/timeEffects.js';
 import { readBootCapability, probeBootEnvironment } from './core/bootCapability.js';
 import { wallNowMs as nowMs } from './core/wallNow.js';
@@ -60,7 +60,7 @@ import {
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
-import { cancelUiFrame, onUiFrame, requestUiFrame, startBrowserFrameHost } from './ui/uiFrameClock.js';
+import { onUiFrame, startBrowserFrameHost } from './ui/uiFrameClock.js';
 import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
@@ -379,9 +379,7 @@ async function bootBody(handoff = null) {
     ctx.presentationJournal = simLaneRuntime.journal;
     ctx.storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
     const bootInitMetrics = await registry.initAsync({
-      // Each yield costs a rAF+task hop (~a frame); the loading shell owns the picture, so
-      // larger slices convert that scheduling overhead back into time-to-title.
-      budgetMs: 10,
+      budgetMs: PACED_FRAME_BUDGET_MS,
       onProgress({ completed, total }) {
         emitBootProgress({
           id: 'boot-systems', progress: .20 + .72 * (total ? completed / total : 1), ceiling: .94,
@@ -455,6 +453,8 @@ async function bootBody(handoff = null) {
     };
     bus.on('save:envelopePrepared', kickEarlyContinuePhysicsPrep);
     helpers.deferLoadedGameRestore = (restore) => {
+      const generation = runTransitionGuard.generation;
+      const isCurrent = () => runTransitionGuard.generation === generation;
       bus.emit('game:loadingProgress', {
         id: 'restoring-save',
         progress: 0.05,
@@ -462,11 +462,15 @@ async function bootBody(handoff = null) {
         detail: 'Opening your save',
         transition: 'continue',
       });
-      // One rAF boundary: the 0.05 emit rides the presenter's own paint loop, so the
-      // restore only needs to leave this task — the double-rAF paint commit added ~16-33 ms
-      // of dead time before the slot scans and worker dispatch could even start. Continue
-      // still warms RU-7 before restored entities can materialize its synchronous visual.
-      Promise.all([nextFrame(), warmRuckusModel()]).then(restore).catch((error) => {
+      // Keep the warm parallel, but a later launch can retire this request
+      // before either the paint or the model arrives.
+      let started = false;
+      Promise.all([afterPresent({ required: true, isCurrent }), warmRuckusModel()]).then(() => {
+        if (!isCurrent()) return;
+        started = true;
+        return restore();
+      }).catch((error) => {
+        if (!started && !isCurrent()) return;
         console.error('[SpaceFace] deferred save restore failed', error);
         // SFQ-B228: name the cause so the recovery toast can state it — the saveSystem's own
         // failure receipts already carry `error`; this outer catch was the bare one.
@@ -740,7 +744,7 @@ async function bootBody(handoff = null) {
         await new Promise((resolve) => setTimeout(resolve, 40));
       }
     }
-    await nextPaint();
+    await afterPresent({ required: true });
     bootMark('title-paint');
     if (handoff) {
       // The title chunk already lifted the veil, marked the title visible and interactive and started
@@ -799,11 +803,7 @@ async function bootBody(handoff = null) {
       frameHost,
       presentationJournal: simLaneRuntime.journal,
       simulationRunner: simLaneRuntime.runner,
-      // Gates that pay a paint boundary only need one when nothing has drawn
-      // recently — the runner's accepted presents are exactly that evidence,
-      // while its suspended/restoring window correctly stops stamping.
       onPresented() {
-        lastPaintAt = nowMs();
         slowFrameOffer?.onPresented();
         noteFlightFrameMarks(state);
         finishPresentedRecovery();
@@ -1168,6 +1168,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
   const isCurrent = () => runTransitionGuard.isCurrent(transitionToken);
+  const yieldForPresentation = () => afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal });
   const liveOpeningRoom = () => {
     const room = acceptedOpeningRoom;
     const player = state.entities.get(state.playerId);
@@ -1248,9 +1249,9 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       }
       const bootResult = await runNewGameSimBoot({
         state, helpers, bus, registry, opts: opts || {}, newGamePlus,
-        isCurrent: () => runTransitionGuard.isCurrent(transitionToken),
-        nextPaint: () => nextPaintSliced(),
-        nextFrameTick: () => nextFrame(),
+        isCurrent,
+        nextPaint: yieldForPresentation,
+        nextFrameTick: yieldForPresentation,
         onPhysicsPrep: (prep) => { physicsPrep = prep; },
       });
       if (!bootResult || bootResult.aborted) return;
@@ -1337,7 +1338,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         ...(preparedOpeningRoom ? { destination: 'Crucible' } : {}),
       });
     },
-    yieldForPresentation: nextPaintSliced,
+    yieldForPresentation,
     enterFlight() {
       roomAdmitted = true;
       enterFlightMode(state, bus, { runTransitionGuard, transitionToken });
@@ -1456,6 +1457,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
   enterLoadingMode(state, bus);
   if (!isCurrent()) return { stale: true };
   Promise.resolve(render?.beginOpeningLoadingAdmission?.()).catch(() => {});
+  const paintWait = { required: true, isCurrent, signal: render?.loadSession?.signal };
   const startGatePulse = (id, progress, label, detailOf) => startLoadingGatePulse(
     bus, runTransitionGuard, transitionToken, 'continue', id, progress, label, detailOf,
   );
@@ -1530,8 +1532,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     });
     // Paint the stage boundary before the wait's synchronous prefix — the loader's easing
     // loop only moves when the compositor gets a frame.
-    await nextPaintSliced();
-    if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+    if (await afterPresent(paintWait) === null || !isCurrent()) return { stale: true };
     const stopLibraryPulse = startGatePulse('authored-library', 0.25, 'Loading the ships', () => {
       const elapsed = nowMs() - gateStartedMs;
       return elapsed > 8000 ? 'Still loading the saved sector' : 'Bringing the saved sector back with its ships intact';
@@ -1555,8 +1556,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Placing ships and stations before you arrive',
       transition: 'continue',
     });
-    await nextPaintSliced();
-    if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+    if (await afterPresent(paintWait) === null || !isCurrent()) return { stale: true };
     const stopVisualsPulse = startGatePulse('authored-visuals', 0.5, 'Building the opening scene', () => {
       const readiness = authoredCriticalVisualReadiness(state);
       const pending = readiness && Array.isArray(readiness.openingPending)
@@ -1588,10 +1588,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Warming the renderer so the first minute runs smooth',
       transition: 'continue',
     });
-    // Single-frame breath: the gpu-resources boundary below still pays the full
-    // paint before the cook — this one only needs to yield.
-    await nextFrame();
-    if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+    if (await afterPresent(paintWait) === null || !isCurrent()) return { stale: true };
     bus.emit('game:loadingProgress', {
       id: 'gpu-resources',
       progress: 0.9,
@@ -1599,8 +1596,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
       detail: 'Loading the first stretch of space',
       transition: 'continue',
     });
-    await nextPaintSliced();
-    if (!runTransitionGuard.isCurrent(transitionToken)) return { stale: true };
+    if (await afterPresent(paintWait) === null || !isCurrent()) return { stale: true };
     {
       const stopCookPulse = startGatePulse('gpu-resources', 0.9, 'Preparing the opening route', () => {
         const ledger = state.render && getLoadSession(state.render).census.cookLedger;
@@ -1787,7 +1783,7 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
     if (isCurrent && !isCurrent()) return false;
     if (readiness.playerStatus === 'awaiting-authored-admission'
         && typeof state.render?.prepareRequiredOpeningShipMeshes === 'function') return true;
-    await nextFrame();
+    if (await afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal }) === null) return false;
     if (isCurrent && !isCurrent()) return false;
     readiness = authoredVisualReadiness(state);
     if (!readiness.pipelineReady && nowMs() - started > HANDOFF_MS) {
@@ -1896,85 +1892,6 @@ function loadingDetailForStage(stageOrId) {
   if (stageId === 'physics-authority') return 'Initializing flight physics';
   if (stageId === 'entering-flight') return 'Final system checks';
   return 'Preparing flight systems';
-}
-
-// D35/D36: rAF can starve entirely on an occluded or compositor-blocked host while timers keep
-// running. A startup wait that only listens to rAF then never settles, and load finalization
-// holds the session at mode:'loading' with time frozen. Every frame-wait below therefore pairs
-// its rAF with a timer fallback — when frames present normally the timer is a no-op, and under
-// starvation the waits resolve at the fallback cadence so their callers' own wall-clock bounds
-// still apply instead of the load hanging open.
-// Starvation latch shared by the frame waits: when the timer wins twice running the compositor
-// is demonstrably starved, so remaining boundaries downgrade to setTimeout(0) — they still
-// flush the task queue (worker posts, bus emits) instead of burning the full 48/250ms floor a
-// frame wait cannot deliver anyway. A pending probe rAF re-arms the race on real delivery.
-let frameWaitStarved = 0;
-let frameWaitProbePending = false;
-
-function armFrameWaitProbe() {
-  if (frameWaitProbePending) return;
-  frameWaitProbePending = true;
-  requestUiFrame(() => {
-    frameWaitProbePending = false;
-    frameWaitStarved = 0;
-  });
-}
-
-function nextFrame() {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (viaTimer) => {
-      if (done) return;
-      done = true;
-      frameWaitStarved = viaTimer ? frameWaitStarved + 1 : 0;
-      // The rAF path resolves in a fresh background task — an inline resolve
-      // runs the awaited boot/restore leg inside this frame's task, pre-present.
-      if (viaTimer) resolve();
-      else postTaskAtBackgroundPriorityBounded(resolve);
-    };
-    if (frameWaitStarved >= 2) {
-      armFrameWaitProbe();
-      setTimeout(() => finish(true), 0);
-      return;
-    }
-    const queued = requestUiFrame(() => finish(false));
-    setTimeout(() => { cancelUiFrame(queued); finish(true); }, 48);
-  });
-}
-
-let lastPaintAt = -Infinity;
-
-function nextPaint() {
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (viaTimer) => {
-      if (done) return;
-      done = true;
-      frameWaitStarved = viaTimer ? frameWaitStarved + 1 : 0;
-      lastPaintAt = nowMs();
-      if (viaTimer) resolve();
-      else postTaskAtBackgroundPriorityBounded(resolve);
-    };
-    if (frameWaitStarved >= 2) {
-      armFrameWaitProbe();
-      setTimeout(() => finish(true), 0);
-      return;
-    }
-    let queued = requestUiFrame(() => {
-      queued = requestUiFrame(() => finish(false));
-    });
-    // 250 ms ≈ 4 fps: a merely slow compositor still wins the race and gets its real paint;
-    // only a starved one gives the boundary up to the timer.
-    setTimeout(() => { cancelUiFrame(queued); finish(true); }, 250);
-  });
-}
-
-// A gate that resolves within a frame slice of the last real paint does not need its own
-// double-rAF — the compositor is demonstrably alive, so the progress emit runs synchronously
-// and only a genuinely un-painted stretch pays the boundary. ~2 frames each otherwise.
-function nextPaintSliced() {
-  if (lastPaintAt !== -Infinity && nowMs() - lastPaintAt < 16) return Promise.resolve();
-  return nextPaint();
 }
 
 // SFQ-B228: a boot-stage failure (missing scenario asset, failed fetch, init throw) used to
