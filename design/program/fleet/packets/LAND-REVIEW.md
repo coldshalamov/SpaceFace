@@ -34,3 +34,9 @@ idea to docs/IDEAS-KEPT.md yourself and keep the document. Check that every path
 HEAD, and git grep -F -f <paths> over code, tests and scripts for readers of them (keep any document something reads).
 Then git rm the listed EMPTY documents and the HARVEST ones whose ideas are in the ledger, and commit them with both ledger
 files in one commit whose message names the HEAD hash the ledger states.
+
+## Adversarial review before landing (owner 12-17)
+Every builder brief now requires a DeepSeek adversarial review (`node scripts/fleet/oc.mjs --review`) with an "Adversarial review:" line in the receipt.
+Before you land a job, read that line. If it is missing, or the findings it lists were neither fixed nor rebutted with evidence, run the review
+yourself on that diff, fix what is real, and only then land. If the helper reports a usage limit, use `--ember` or review the diff yourself
+asking the one question "what does the player see if this is wrong?". Jobs from before 12-17 09:45 have no such line; give those one fresh review.

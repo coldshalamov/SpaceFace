@@ -23,17 +23,27 @@ function whyBlocked(r) {
 // Owner 12-17: cheap workers first, a stronger reviewer fixes the rest. Screens, styles, art and shaders (judgement
 // about how it looks) go to Neon on its two accounts; astra is the reviewer. Small jobs go to Ember on its two free routes; the rest to DeepSeek on two accounts.
 const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i;
+// OpenCode Go account 1 ("deepseek") hit its weekly limit on 12-17 and the free Ember route answers "Model unavailable", so
+// work goes to DeepSeek on account 2, Neon on its two accounts, and Ember through the muse CLI (muse11).
+const SPREAD = ['deepseek2', 'neon1', 'neon2'];
 export const backendFor = (id, pick = {}) => {
   if ((pick.files || []).some((p) => LOOKS.test(p))) return n++ % 2 ? 'neon2' : 'neon1';
-  if ((pick.job?.budgetMin || 75) <= 60) return n++ % 2 ? 'ember11b' : 'ember11';
-  return n++ % 2 ? 'deepseek2' : 'deepseek';
+  if ((pick.job?.budgetMin || 75) <= 60) return 'muse11';
+  return SPREAD[n++ % SPREAD.length];
 };
 
 // The runner refuses a brief without Changes, Number and Budget lines; the first overnight run lost six hours to that.
+export const REVIEW_DUTY = `
+## Adversarial review (owner 12-17: required before you finish, to keep master merge-worthy)
+When your change is done and your focused tests pass, run \`node scripts/fleet/oc.mjs --review "<the claim: what your change does, the files, what the player sees, and what could break it>"\` (DeepSeek, read-only; it takes 10-15 minutes, so
+run it in the background while you write the receipt). Fix every real finding or rebut it with evidence. The receipt needs a line "Adversarial review: <what it
+found, what you fixed, what you rebutted>". If the helper says a usage limit was hit, use \`--ember\` or say so in the receipt; never skip it silently.
+`;
 export function completeBrief(text, job = {}) {
   const out = [String(text).trimEnd()];
   if (!/^Number:/m.test(text)) out.push(`Number: ${oneLine(job.check || job.verify) || 'the focused tests for this job pass through the live route and the code it replaces is deleted'}`);
   if (!/^Budget:/m.test(text)) out.push(`Budget: ${job.budgetMin || 75} minutes`);
+  if (!/^## Adversarial review/m.test(text)) out.push(REVIEW_DUTY);
   return `${out.join('\n')}\n`;
 }
 
