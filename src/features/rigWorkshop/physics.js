@@ -4,7 +4,12 @@ import { physicsBodyNativeReady, queuePhysicsImpulse, readPhysicsTelemetry, requ
 import { markDirty, DIRTY } from '../../core/dirtyJournal.js';
 import { worldLedgerHoldsId } from '../../core/entity.js';
 import { PARTS, MOUNTS, RIG_TEMPLATES, RIG_LIMITS, RIG_COMBAT_PROFILE, RIG_ATTACHMENT_DEF, RIG_CAPTURE_DEF, partBodySpec } from './parts.js';
+import { entityIndexFresh } from '../../core/entityQuery.js';
+import { registerEntityWorldRecordId } from '../../world/livingWorldViews.js';
+import { ownedWorkshopBodies } from './persistence.js';
 
+const indexedCoversMap = (state, index) => !!index && entityIndexFresh(state)
+  && index._indexedIds.size === state.entities.size;
 const distance = (a, b) => Math.hypot((a?.x || 0) - (b?.x || 0), (a?.z || 0) - (b?.z || 0));
 const speed = e => Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
 const fail = reason => ({ ok: false, reason });
@@ -36,8 +41,18 @@ export function createRigPhysicsAdapter(ctx) {
   const templateOrigin = (w, rig) => ({ x: w.bench.pos.x + (rig.template === 'sled' ? -48 : 48), z: w.bench.pos.z + 40 });
   const availableStock = w => w.stock - (w.rigs || []).reduce((sum, rig) =>
     sum + (rig.pendingEdit?.stockCost || 0) + (rig.pendingRepair?.cost || 0), 0);
-  const ownedBodyCount = ownerId => [...state.entities.values()].filter(e => e.data?.rigWorkshopOwner === ownerId
-    || e.data?.rigWorkshop?.ownerId === ownerId || e.data?.rigWorkshopCargo?.ownerId === ownerId).length;
+  const ownedScratch = [];
+  const ownedBodies = ownerId => ownedWorkshopBodies(state, ownerId, ownedScratch);
+  const ownedBodyCount = ownerId => ownedBodies(ownerId).length;
+  const worldRecordIdTaken = worldRecordId => {
+    const index = state.entityIndex;
+    if (indexedCoversMap(state, index) && index.byWorldRecordId instanceof Map) {
+      if (index.byWorldRecordId.has(worldRecordId)) return true;
+      return index.byWorldRecordIdCount instanceof Map && (index.byWorldRecordIdCount.get(worldRecordId) || 0) > 0;
+    }
+    for (const entity of state.entities.values()) if (entity?.data?.worldRecordId === worldRecordId) return true;
+    return false;
+  };
 
   function spawnBody(spec) {
     if (disposed || typeof helpers.spawnEntity !== 'function') return null;
@@ -48,8 +63,7 @@ export function createRigPhysicsAdapter(ctx) {
     if (!recordId) {
       const w = state.rigWorkshop;
       let serial = Math.max(1, Number(w?.nextBodyToken) || 1);
-      const tokens = new Set([...state.entities.values()].map(e => e.data?.worldRecordId));
-      do { recordId = `${ownerId || 'rigWorkshop'}:body:${serial++}`; } while (tokens.has(recordId));
+      do { recordId = `${ownerId || 'rigWorkshop'}:body:${serial++}`; } while (worldRecordIdTaken(recordId));
       if (w) w.nextBodyToken = serial;
     }
     const result = helpers.spawnEntity({ ...spec, flags: { ...spec.flags, persistent: true },
@@ -240,8 +254,11 @@ export function createRigPhysicsAdapter(ctx) {
     const local = { x: (mount?.x || 0) * gap, z: (mount?.z || 0) * gap };
     const pos = parent ? entityLocalPointToWorld(parent, local) : seed ? templateOrigin(w, rig) : { x: 0, z: 0 };
     if (!reason) {
-      for (const e of state.entities.values()) {
-        if (!alive(e) || e === parent || e.collides === false || e.id === w.bench.entityId || e.id === player()?.id) continue;
+      const index = state.entityIndex;
+      const candidates = indexedCoversMap(state, index) && Array.isArray(index.collidables)
+        ? index.collidables : state.entities.values();
+      for (const e of candidates) {
+        if (state.entities.get(e.id) !== e || !alive(e) || e === parent || e.collides === false || e.id === w.bench.entityId || e.id === player()?.id) continue;
         if (distance(pos, e.pos) < ((p?.radius || 0) + (e.radius || 0)) * .72) { reason = 'clearance_blocked'; break; }
       }
     }
@@ -369,6 +386,7 @@ export function createRigPhysicsAdapter(ctx) {
     if (!cargo.data.worldRecordId && !cargo.data.rigWorkshopCargo?.token) {
       const serial = Math.max(1, Number(w.nextOwnedCargo) || 1);
       cargo.data.worldRecordId = `${w.ownerId}:owned-cargo:${serial}`; w.nextOwnedCargo = serial + 1;
+      registerEntityWorldRecordId(state.entityIndex, cargo);
     }
     cargo.flags = { ...cargo.flags, persistent: true };
     cargo.data.persistent = true; cargo.data.transientSector = false;
@@ -597,10 +615,7 @@ export function createRigPhysicsAdapter(ctx) {
       }
       // The bench, receiving gantries and original cargo share the same finite
       // ownership lease. Reset removes those too, without touching another lane.
-      for (const e of [...state.entities.values()]) {
-        if (e.data?.rigWorkshopOwner === workshop.ownerId || e.data?.rigWorkshop?.ownerId === workshop.ownerId
-          || e.data?.rigWorkshopCargo?.ownerId === workshop.ownerId) removeBody(e);
-      }
+      for (const e of ownedBodies(workshop.ownerId)) removeBody(e);
     }
     disposed = true;
   }

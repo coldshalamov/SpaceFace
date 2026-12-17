@@ -944,3 +944,43 @@ test('render adapter consumes read model without simulation writes and bounds ge
     renderer.dispose(); renderer.dispose(); assert.equal(scene.children.length, 0);
   } finally { renderer.dispose(); h.close(); }
 });
+
+test('returning to an occupied yard after numeric id recycling binds only the original owned modules', async () => {
+  const first = await fixture(); let second;
+  try {
+    okay(first.accept('lark'));
+    const saved = copy(first.owner.serialize());
+    const originals = new Map();
+    for (const layout of SHIPBREAKING_LAYOUTS) for (const module of layout.modules) {
+      const entity = first.body(module.id, layout.id);
+      assert.ok(entity, `${layout.id}/${module.id} original admitted`);
+      originals.set(`${layout.id}:${module.id}`, { id: entity.id, identity: entity.data.worldRecordId });
+    }
+    assert.equal(originals.size, 16);
+    second = await fixture({ discover: false });
+    for (const [key, row] of originals) {
+      const foreign = second.sim.spawn({ id: row.id, type: 'payload', pos: { x: 2000, z: 2000 },
+        radius: 3, mass: 5, hull: 10, hullMax: 10,
+        physicsBody: { schemaVersion: 1, shape: 'ball', dynamic: true, mass: 5, radius: 3, revision: 0 },
+        data: { worldRecordId: `foreign:${key}`, identityKey: `foreign:${key}`, name: 'Foreign occupant' } });
+      assert.equal(foreign.id, row.id);
+    }
+    second.owner.deserialize(saved); second.owner.afterContinue(); await second.admit();
+    const job = second.job('lark');
+    for (const [key, row] of originals) {
+      const [layoutId, moduleId] = key.split(':');
+      const body = second.body(moduleId, layoutId);
+      assert.ok(body, `${key} original is retrieved`);
+      assert.equal(body.data.worldRecordId, row.identity);
+      assert.equal(body.data.shipbreakingJobId, key.startsWith('lark:') ? job.id : second.job(layoutId).id);
+      assert.notEqual(body.id, row.id, 'the original takes a fresh numeric handle while the foreign one is recycled');
+      const foreign = second.s.entities.get(row.id);
+      assert.equal(foreign?.data?.worldRecordId, `foreign:${key}`);
+      assert.equal(foreign.alive, true, 'the foreign occupant is untouched');
+    }
+    assert.equal(second.owner.physics.lineStatus(job, 'engine-clamp').admitted, true);
+    for (let index = 0; index < 20; index++) second.owner._materialize();
+    assert.equal(second.s.entityList.filter(entity => entity.alive && entity.data?.shipbreakingModuleId).length, 16,
+      'repeated materialization adopts the bound originals without duplicates');
+  } finally { second?.close(); first.close(); }
+});

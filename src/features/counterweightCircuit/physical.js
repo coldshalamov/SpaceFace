@@ -18,6 +18,7 @@ import { physicsBodyNativeReady, writePhysicsControl } from '../../core/physicsA
 import { modelTruthRow, modelTruthProxyManifest, modelTruthSkinHull } from '../../data/modelTruth.js';
 import { DEFAULT_MASK, Masks } from '../../core/entity.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { entityIndexFresh } from '../../core/entityQuery.js';
 import { VENUE_SECTOR_ID, VENUE_LOCAL, VENUE_STRUCTURES, OFFER_RANGE_WU, COMMIT_RADIUS_WU } from './definition.js';
 
 export const CIRCUIT_OWNER = 'counterweightCircuit';
@@ -195,9 +196,24 @@ export function createCircuitPhysical(ctx) {
       return null; // a recycled id copying public markers is not the original
     }
     bindings.delete(identity);
-    const matches = (state.entityList || []).filter((e) => e?.alive !== false && e.data?.worldRecordId === identity);
-    if (matches.length !== 1 || !isOwnedBody(matches[0], identity)) return null;
-    const entity = matches[0];
+    const index = state.entityIndex;
+    let entity = null;
+    if (entityIndexFresh(state) && index.byWorldRecordId instanceof Map
+      && index.byWorldRecordIdCount instanceof Map) {
+      const count = index.byWorldRecordIdCount.get(identity) || 0;
+      if (count === 0) return null;
+      if (count === 1) {
+        const hit = index.byWorldRecordId.get(identity);
+        if (isOwnedBody(hit, identity) && state.entities.get(hit.id) === hit) entity = hit;
+        if (!entity) return null;
+      }
+    }
+    if (!entity) {
+      const matches = (state.entityList || []).filter((e) => e?.alive !== false && e.data?.worldRecordId === identity);
+      if (matches.length !== 1 || !isOwnedBody(matches[0], identity)
+        || state.entities.get(matches[0].id) !== matches[0]) return null;
+      entity = matches[0];
+    }
     bindings.set(identity, { entity, generation: entity.occupantGeneration });
     return entity;
   }

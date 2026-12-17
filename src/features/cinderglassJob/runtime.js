@@ -18,6 +18,10 @@ import { restoreCinderglassJob, installCinderglassJobSave, uninstallCinderglassJ
 import { publishCinderglassJobReadModel } from './readModel.js';
 import { nextCinderglassLife, currentRole, bindRole, exactRoleEvent } from './identity.js';
 import { emitCommissionCue } from '../../audio/commissionCues.js';
+import { entityIndexFresh } from '../../core/entityQuery.js';
+
+const jobRoles = Object.entries(CINDERGLASS_JOB_ROLES);
+const roleByRecord = new Map(jobRoles.map(([key, def]) => [def.worldRecordId, key]));
 
 export const cinderglassJobSystem = {
   name: 'cinderglassJob',
@@ -150,17 +154,36 @@ export const cinderglassJobSystem = {
   },
   _rebind(state) {
     this._needsRebind = false;
-    const st = this._cg, matches = new Map(Object.keys(CINDERGLASS_JOB_ROLES).map(k => [k, []]));
+    const st = this._cg;
     if (!st.operationId) return;
-    const byRecord = new Map(Object.entries(CINDERGLASS_JOB_ROLES).map(([key, d]) => [d.worldRecordId, [key, d.role]]));
-    for (const e of state.entities?.values() || []) {
-      const m = e.data && byRecord.get(e.data.worldRecordId);
-      if (m && e.data.cinderglassRole === m[1] && e.data.cinderglassOperationId === st.operationId
-        && e.alive !== false) matches.get(m[0]).push(e);
+    const index = state.entityIndex;
+    // A duplicate record can still have a single valid owner for this operation.
+    // Only those ambiguous records or a stale index need the full adoption pass.
+    const direct = entityIndexFresh(state) && index._indexedIds.size === state.entities?.size
+      && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
+      && jobRoles.every(([, def]) => {
+        const count = index.byWorldRecordIdCount.get(def.worldRecordId) || 0;
+        if (!count) return true;
+        const hit = index.byWorldRecordId.get(def.worldRecordId);
+        return count === 1 && hit?.data?.worldRecordId === def.worldRecordId && state.entities.get(hit.id) === hit;
+      });
+    const matches = direct ? null : new Map();
+    if (!direct) {
+      for (const entity of state.entities?.values() || []) {
+        const key = roleByRecord.get(entity.data?.worldRecordId);
+        if (key && cinderglassJobBodyMatches(entity, CINDERGLASS_JOB_ROLES[key], st.operationId)) {
+          matches.set(key, matches.has(key) ? null : entity);
+        }
+      }
     }
-    for (const [key, list] of matches) {
-      if (list.length === 1) bindRole(this, key, list[0]);
-      else { this._bindings.delete(key); st.entities[key] = null; if (list.length > 1) st.bindingConflict = key; }
+    for (const [key, def] of jobRoles) {
+      const entity = direct ? index.byWorldRecordId.get(def.worldRecordId) : matches.get(key);
+      if (cinderglassJobBodyMatches(entity, def, st.operationId)) bindRole(this, key, entity);
+      else {
+        this._bindings.delete(key);
+        st.entities[key] = null;
+        if (entity === null) st.bindingConflict = key;
+      }
     }
     this._rebindJobs(state);
     const svc = attachments(this), pod = podEntity(this, state);

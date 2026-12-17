@@ -11,9 +11,11 @@ import { TOWJAW, TOWJAW_MECHANISMS } from './catalog.js';
 import { armorIntercept, encounterLayout, finite, limitVector, mechanismPosition, pointInAttack, validPoint } from './geometry.js';
 import { interceptTowjawDamage, registerTowjawDamageRoute } from './damageBridge.js';
 import { createTowjawPresentation } from './presentation.js';
+import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
 
 const SCHEMA = 1;
 const MAX_BODIES = 16;
+const TOWJAW_ENTITY_TYPES = Object.freeze(['ship', 'wreck', 'pickup']);
 const MAX_SHOT_S = 3.4;
 const ACTIVE = new WeakMap();
 const CLOCKS = new WeakSet();
@@ -493,6 +495,7 @@ export function createTowjawRuntime(ctx = {}) {
       launched: [...launched.entries()].slice(0, 6).map(([id, row]) => ({ id, until: row.until, hit: row.hit, lane: row.lane })) };
   }
 
+  const restoreScanScratch = [];
   function restore(saved) {
     if (stopped) return { ok: false, reason: 'disposed' };
     if (record || ACTIVE.has(state)) return { ok: false, reason: 'already_active' };
@@ -516,12 +519,25 @@ export function createTowjawRuntime(ctx = {}) {
       || savedBoss.id != null && saved.controller.bossId !== savedBoss.id) return { ok: false, reason: 'invalid_controller_snapshot' };
     record = clone({ ...saved, controller: undefined, launched: undefined });
     const matchesByKey = new Map();
-    for (const entity of state.entities.values()) {
+    // The normal type query omits dead bodies. A second carrier of a pending
+    // tombstone is still a duplicate slot, so include it in the repair pass.
+    const pending = e => e.alive === false && e.data?.towjaw?.encounterId === record.encounterId;
+    const index = state.entityIndex;
+    const repair = !entityIndexFresh(state) || index.ships.some(pending)
+      || index.wrecks.some(pending) || index.pickups.some(pending);
+    const scanned = repair ? state.entities.values()
+      : queryTypes(state, TOWJAW_ENTITY_TYPES, restoreScanScratch, 'map');
+    for (const entity of scanned) {
       if (entity.data?.towjaw?.encounterId !== record.encounterId) continue;
       const key = entity.data.towjaw.key;
-      if (matchesByKey.has(key)) { record.outcome = 'invalid_restore'; stopped = true; presentation?.destroy?.(); return { ok: false, reason: 'duplicate_slot' }; }
+      if (matchesByKey.has(key)) {
+        restoreScanScratch.length = 0;
+        record.outcome = 'invalid_restore'; stopped = true; presentation?.destroy?.();
+        return { ok: false, reason: 'duplicate_slot' };
+      }
       matchesByKey.set(key, entity);
     }
+    restoreScanScratch.length = 0;
     record.bindings = record.bindings.map(row => {
       const entity = matchesByKey.get(row.key);
       // A dead/missing slot is a tombstone. We never call spawnEntity in restore.

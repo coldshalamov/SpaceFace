@@ -4,6 +4,8 @@ import { hullEnvelopeWu, proxyOuterRadiusWu } from '../../data/collisionProxyMan
 import { modelTruthProxyManifest, modelTruthRow, modelTruthSkinHull } from '../../data/modelTruth.js';
 import { createYardLayout, SHIPBREAKING_YARD_SITE } from './layouts.js';
 import { DEFAULT_MASK, Masks } from '../../core/entity.js';
+import { entityIndexFresh, entityListPosition } from '../../core/entityQuery.js';
+import { queryStepRadius } from '../../core/spatialQuery.js';
 
 const OWNER = 'shipbreakingYard';
 const CLAMP = 'attachment_salvage_clamp';
@@ -26,6 +28,7 @@ export function createYardPhysics(ctx) {
   const state = ctx.state;
   const bindings = new Map();
   const lines = new Map();
+  const burstScratch = [];
   const pendingResecures = new Map();
   const resecuring = new WeakSet();
   const jobs = new Map();
@@ -58,6 +61,22 @@ export function createYardPhysics(ctx) {
     if (!old || !matches(old.entity, job, moduleId)
       || old.entity.occupantGeneration !== old.generation) return null;
     return old;
+  }
+
+  function matchesFor(job, moduleId) {
+    const index = state.entityIndex;
+    if (entityIndexFresh(state) && index.byWorldRecordId instanceof Map
+      && index.byWorldRecordIdCount instanceof Map) {
+      const identity = yardBodyIdentity(job.id, moduleId);
+      const count = index.byWorldRecordIdCount.get(identity) || 0;
+      if (count === 0) return [];
+      if (count === 1) {
+        const hit = index.byWorldRecordId.get(identity);
+        return hit && matches(hit, job, moduleId) ? [hit] : [];
+      }
+    }
+    return (state.entityList || [...state.entities.values()])
+      .filter(entity => matches(entity, job, moduleId));
   }
 
   function body(job, moduleId) {
@@ -212,8 +231,7 @@ export function createYardPhysics(ctx) {
         // A save can be taken by a credit/removal callback after the terminal receipt is
         // reserved but before the original disappears. Generic persistence may restore
         // that body. Retire only the exact durable provenance; never reopen its receipt.
-        const remnants = (state.entityList || [...state.entities.values()])
-          .filter(entity => matches(entity, job, module.id));
+        const remnants = matchesFor(job, module.id);
         for (const entity of remnants) {
           bindings.set(key, { entity, generation: entity.occupantGeneration, hull: entity.hull });
           if (!retire(job, module.id, 'shipbreaking_terminal_restore').ok) pending++;
@@ -223,8 +241,7 @@ export function createYardPhysics(ctx) {
       if (binding(job, module.id)) continue;
       // A previously admitted original disappearing is loss, never a fresh spawn request.
       if (bindings.has(key)) return { ok: false, reason: 'original_missing', moduleId: module.id };
-      const matchesList = (state.entityList || [...state.entities.values()])
-        .filter(entity => matches(entity, job, module.id));
+      const matchesList = matchesFor(job, module.id);
       if (matchesList.length > 1) return { ok: false, reason: 'duplicate_original', moduleId: module.id };
       const entity = matchesList[0] || ctx.helpers.spawnEntity(makeSpec(job, module, row));
       if (!entity) { pending += 1; continue; }
@@ -466,9 +483,21 @@ export function createYardPhysics(ctx) {
     const amount = Math.max(0, finite(options.damage, layout.hazard?.damage || 22));
     const speed = Math.max(0, Math.min(25, finite(options.impulse, layout.hazard?.impulse || 20)));
     const reaction = nativeReady(source) ? source : body(job, 'frame');
-    const targets = (state.entityList || [...state.entities.values()]).filter(entity =>
-      entity !== source && nativeReady(entity) && entity.physicsBody?.dynamic !== false
-      && distance(entity.pos, source.pos) <= radius);
+    // Snapshot the blast before damage handlers can remove a target. The broad
+    // phase orders by id, but impulse accumulation must retain entityList order.
+    const indexed = entityIndexFresh(state);
+    const candidates = indexed ? queryStepRadius(state, source.pos, radius, burstScratch)
+      : state.entityList || state.entities.values();
+    const targets = [];
+    for (const entity of candidates) {
+      if (entity !== source && nativeReady(entity) && entity.physicsBody?.dynamic !== false
+        && distance(entity.pos, source.pos) <= radius) targets.push(entity);
+    }
+    burstScratch.length = 0;
+    if (indexed && targets.length > 1) {
+      const list = state.entityList;
+      targets.sort((a, b) => entityListPosition(list, a) - entityListPosition(list, b));
+    }
     let recoilX = 0, recoilZ = 0;
     for (const target of targets) {
       const dx = target.pos.x - source.pos.x, dz = target.pos.z - source.pos.z;

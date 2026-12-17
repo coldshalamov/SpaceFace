@@ -3,11 +3,28 @@ import { RIG_JOB_DEFS } from './jobs.js';
 import { worldLedgerHoldsId } from '../../core/entity.js';
 import { ensureCombatState, noteAttachmentRosterChanged } from '../../combat/runtime.js';
 import { RIG_LIMITS, PARTS, RIG_ATTACHMENT_DEF, RIG_CAPTURE_DEF } from './parts.js';
+import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
 
 export const RIG_WORKSHOP_SAVE_VERSION = 1;
 const MAX_SAVE_BYTES = 750000;
 const clone = value => JSON.parse(JSON.stringify(value));
 const owns = (e, ownerId) => !!e && (e.data?.rigWorkshopOwner === ownerId || e.data?.rigWorkshop?.ownerId === ownerId || e.data?.rigWorkshopCargo?.ownerId === ownerId);
+// Save, remap, body limits and reset all own the same payloads. A pending
+// destruction still occupies its lease until the corpse sweep removes it.
+export function ownedWorkshopBodies(state, ownerId, scratch = []) {
+  const lane = entityIndexFresh(state) && state.entityIndex.payloads;
+  const out = [];
+  if (!lane || lane.some(e => e.alive === false && owns(e, ownerId))) {
+    for (const e of state.entities.values()) if (owns(e, ownerId)) out.push(e);
+    return out;
+  }
+  for (const e of queryLane(state, 'payloads', scratch, 'map')) {
+    if (owns(e, ownerId)) out.push(e);
+  }
+  scratch.length = 0;
+  return out;
+}
+
 const stableToken = e => e?.data?.rigWorkshop?.token || e?.data?.rigWorkshopCargo?.token || e?.data?.worldRecordId || null;
 const finitePoint = p => p && Number.isFinite(p.x) && Number.isFinite(p.z);
 const validId = n => Number.isSafeInteger(n) && n > 0;
@@ -33,7 +50,7 @@ export function captureRigWorkshop(state, workshop = state.rigWorkshop) {
   // Ghost previews and an open card are input presentation, not an unpaid edit.
   delete copy.preview; delete copy.ui; delete copy.prompt; delete copy.pendingPrompt;
   const bodies = [];
-  for (const entity of state.entities.values()) if (owns(entity, workshop.ownerId)) bodies.push(serializeBody(entity));
+  for (const entity of ownedWorkshopBodies(state, workshop.ownerId)) bodies.push(serializeBody(entity));
   bodies.sort((a, b) => a.id - b.id);
   if (bodies.length > RIG_LIMITS.bodyRecords) throw new RangeError('Workshop save body bound exceeded');
   const ownedAttachmentIds = new Set();
@@ -195,8 +212,8 @@ function remapSnapshot(state, snapshot, provided) {
   const ownerId = snapshot.workshop.ownerId, ids = new Map(), liveTokens = new Map();
   const savedPlayerId = snapshot.playerId;
   if (savedPlayerId != null && !validId(state.playerId)) return 'workshop_player_unavailable';
-  for (const e of state.entities.values()) {
-    if (!owns(e, ownerId) || !stableToken(e)) continue;
+  for (const e of ownedWorkshopBodies(state, ownerId)) {
+    if (!stableToken(e)) continue;
     const token = stableToken(e);
     if (liveTokens.has(token)) return 'workshop_body_token_conflict';
     liveTokens.set(token, e.id);

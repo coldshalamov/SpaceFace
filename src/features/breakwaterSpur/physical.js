@@ -21,10 +21,12 @@ import { makeEnemySpawnSpec } from '../../systems/enemySpawnSpec.js';
 import { makeShipEntitySpec } from '../../systems/ships.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityRuntime.js';
 import { refreshEntityPhysicsIndex } from '../../core/coreSystem.js';
+import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
 import { fittedManifest } from '../counterweightCircuit/physical.js';
 import { cradleFit, receiverBackZ, receiverFootprint, crossedReceiverMouth } from '../counterweightCircuit/course.js';
 
 const TAU = Math.PI * 2;
+const OWNED_QUERY_TYPES = Object.freeze(['payload', 'ship']);
 
 function finite(n, fallback = 0) { return Number.isFinite(n) ? n : fallback; }
 function dist2XZ(a, b) {
@@ -55,35 +57,55 @@ export function createBreakwaterSpurPhysical(ctx) {
 
   // --- identity ------------------------------------------------------------
 
+  const ownedScratch = [];
+  const ownsEntity = entity => entity?.data?.persistenceOwner === BREAKWATER_OWNER
+    || (entity?.data?.persistenceOwner === 'worldRecords' && entity.data.siteId === BREAKWATER_SITE_ID
+      && ['hauler', 'raider'].includes(entity.data.siteRole));
+
   function matches(entity, worldRecordId) {
-    if (!entity || entity.alive === false) return false;
-    const data = entity.data;
-    return !!data && (data.persistenceOwner === BREAKWATER_OWNER || (data.persistenceOwner === 'worldRecords' && data.siteId === BREAKWATER_SITE_ID && ['hauler','raider'].includes(data.siteRole)))
-      && data.worldRecordId === worldRecordId && data.identityKey === worldRecordId;
+    return entity && entity.alive !== false && state.entities.get(entity.id) === entity
+      && ownsEntity(entity) && entity.data.worldRecordId === worldRecordId && entity.data.identityKey === worldRecordId;
   }
 
   function findByRecordId(worldRecordId) {
     const bound = bindings.get(worldRecordId);
     if (bound && bound.entity && bound.entity.alive !== false
       && matches(bound.entity, worldRecordId)
-      && bound.entity.occupantGeneration === bound.generation
-      && state.entities && state.entities.get(bound.entity.id) === bound.entity) {
+      && bound.entity.occupantGeneration === bound.generation) {
       return bound.entity;
     }
     if (bound) return null; // a disappeared/recycled occupant cannot rebind in this visit
     bindings.delete(worldRecordId);
-    const matchesFound = (state.entityList || [...state.entities.values()]).filter(entity => matches(entity, worldRecordId));
-    if (matchesFound.length !== 1) return null;
-    const entity = matchesFound[0];
+    const index = state.entityIndex;
+    let entity = null;
+    if (entityIndexFresh(state) && index.byWorldRecordId instanceof Map
+      && index.byWorldRecordIdCount instanceof Map) {
+      const count = index.byWorldRecordIdCount.get(worldRecordId) || 0;
+      if (count === 0) return null;
+      if (count === 1) {
+        const hit = index.byWorldRecordId.get(worldRecordId);
+        if (hit && matches(hit, worldRecordId)) entity = hit;
+        if (!entity) return null;
+      }
+    }
+    if (!entity) {
+      const matchesFound = (state.entityList || [...state.entities.values()]).filter(candidate => matches(candidate, worldRecordId));
+      if (matchesFound.length !== 1) return null;
+      entity = matchesFound[0];
+    }
     bindings.set(worldRecordId, { entity, generation: entity.occupantGeneration || 0 });
     return entity;
   }
 
   function ownEntities() {
-    const out = [];
-    for (const entity of state.entityList || state.entities.values()) {
-      if (entity?.data?.persistenceOwner === BREAKWATER_OWNER || (entity?.data?.persistenceOwner === 'worldRecords' && entity.data.siteId === BREAKWATER_SITE_ID && ['hauler','raider'].includes(entity.data.siteRole))) out.push(entity);
+    const index = state.entityIndex;
+    const pending = e => e.alive === false && ownsEntity(e);
+    // A reset includes pending deaths, in the same order as the original list.
+    if (!entityIndexFresh(state) || index.payloads.some(pending) || index.ships.some(pending)) {
+      return (state.entityList || Array.from(state.entities.values())).filter(ownsEntity);
     }
+    const out = queryTypes(state, OWNED_QUERY_TYPES, ownedScratch, 'list').filter(ownsEntity);
+    ownedScratch.length = 0;
     return out;
   }
 
@@ -683,6 +705,7 @@ export function createBreakwaterSpurPhysical(ctx) {
 
   function retireOwned() {
     for (const entity of ownEntities()) {
+      if (state.entities.get(entity.id) !== entity) continue;
       for (const line of attachmentsService()?.listForEntity?.(entity.id) || []) {
         if (line.state === 'active' && attachmentBindsOccupant(line,entity.id,entity.occupantGeneration))
           attachmentsService()?.cut?.(line.id,null,'breakwater_reset');

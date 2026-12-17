@@ -14,7 +14,7 @@ import {tetherGameplay} from '../src/systems/tetherGameplay.js';
 import {world} from '../src/systems/world.js';
 import {save} from '../src/save/saveSystem.js';
 import {createBreakwaterSpurSystem} from '../src/features/breakwaterSpur/runtime.js';
-import {BREAKWATER_SUPPLY_LOAD,BREAKWATER_SECTOR_ID,breakwaterRecordId} from '../src/features/breakwaterSpur/definition.js';
+import {BREAKWATER_SUPPLY_LOAD,BREAKWATER_SITE_LOCAL,BREAKWATER_SECTOR_ID,breakwaterRecordId} from '../src/features/breakwaterSpur/definition.js';
 import {sectorLocalToGlobalForSector} from '../src/data/sectorCoordinates.js';
 
 // Starting charter and player placement are fixture admission, not earned campaign progress.
@@ -65,5 +65,37 @@ test('the original reserve load travels from its authored pocket to real shelf c
   assert.equal(sim.registry.get('save').loadEnvelope(paid,'supply-paid'),true);
   row=s.world.breakwaterSpur;assert.equal(row.coop.jobs.supply.status,'done');assert.equal(row.coop.stock.repair,newStock);
   assert.equal(s.player.credits,before+160);assert.equal(owner.freight.tryDeliverSupply(row).ok,false);
+ } finally {sim.dispose();}
+});
+
+test('returning to the spur after numeric id recycling retrieves only the original owned record', {timeout:30000}, async()=>{
+ const sim=createSimulation({seed:42,systems:[ships,combat,physics,createBreakwaterSpurSystem()]});
+ try {
+  const s=sim.state;s.mode='flight';s.world.currentSectorId=BREAKWATER_SECTOR_ID;s.ui.docked=false;s.settings.gameplay.physicsBackend='rapier-dynamic';
+  sim.registry.get('ships').newGame();
+  const site=sectorLocalToGlobalForSector(BREAKWATER_SITE_LOCAL,BREAKWATER_SECTOR_ID);
+  const player=sim.spawn(makeShipEntitySpec('ship_kestrel',{isPlayer:true,player:s.player,pos:site,fittings:[]}));s.playerId=player.id;
+  const native=sim.registry.get('physics'),owner=sim.registry.get('breakwaterSpur'),row=s.world.breakwaterSpur;
+  await native.prepareBackend(s);
+  row.phase='restoring';row.surveyed={socket_drive:true,socket_drum:true,console:true};
+  for(let i=0;i<4;i++)sim.step(1/60);
+  const recordId=breakwaterRecordId('structure_shelf_drive');
+  const shelf=owner.physical.findByRecordId(recordId);assert.ok(shelf);
+  const oldId=shelf.id;
+  sim.helpers.removeEntity(oldId,{immediate:true});
+  const foreign=sim.spawn({id:oldId,type:'payload',pos:{x:site.x,z:site.z},radius:5,mass:18,hull:100,hullMax:100,
+   physicsBody:{schemaVersion:1,dynamic:true,shape:'ball',radius:5,mass:18,revision:0},
+   data:{worldRecordId:recordId,identityKey:recordId,persistenceOwner:'foreignOwner',siteRole:'shelf_drive'}});
+  assert.equal(foreign.id,oldId,'the retired handle is recycled');
+  owner.physical.teardown();
+  assert.equal(owner.physical.findByRecordId(recordId),null,'a foreign recycled occupant is not the original');
+  assert.ok(owner.physical.ensureStructure()>=1);
+  const restored=owner.physical.findByRecordId(recordId);
+  assert.ok(restored&&restored!==foreign&&restored.id!==oldId);
+  assert.equal(restored.data.persistenceOwner,'breakwaterSpur');
+  assert.equal(s.entities.get(oldId),foreign);
+  assert.equal(foreign.alive,true,'the foreign occupant is untouched');
+  owner.physical.teardown();
+  assert.equal(owner.physical.findByRecordId(recordId),restored,'the duplicate index carrier falls back to the owned original');
  } finally {sim.dispose();}
 });

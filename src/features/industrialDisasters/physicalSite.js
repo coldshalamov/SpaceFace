@@ -3,6 +3,7 @@ import { entityLocalPointToWorld } from '../../combat/geometry.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, physicsBodyNativeReady } from '../../core/physicsAuthority.js';
 import { presentationAllowsPlayerFacingAction } from '../../core/presentationAdmission.js';
 import { refreshEntityPhysicsIndex } from '../../core/coreSystem.js';
+import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityRuntime.js';
 import { SITE, getScenario, sitePoint } from './scenarios.js';
 
@@ -102,8 +103,15 @@ export function createIndustrialPhysicalSite(ctx) {
     return entity?.data?.persistenceOwner === OWNER
       && entity.data.industrialDisasterSiteId === SITE.id;
   }
+  const ownedScratch = [];
   function ownedRows() {
-    return [...state.entities.values()].filter(owns);
+    // Site adoption and cleanup must also see owned tombstones, in Map order.
+    if (!entityIndexFresh(state) || state.entityIndex.payloads.some(e => e.alive === false && owns(e))) {
+      return Array.from(state.entities.values()).filter(owns);
+    }
+    const rows = queryLane(state, 'payloads', ownedScratch, 'map').filter(owns);
+    ownedScratch.length = 0;
+    return rows;
   }
   function bodies() {
     const out = Object.create(null);

@@ -762,7 +762,7 @@ test('the field deck secures ordinary owned salvage, can recapture a failed rest
     const cargo = h.sim.spawn({ type: 'payload', ownerId: h.player.id, pos: { x: holder.pos.x + 6, z: holder.pos.z },
       radius: 3, mass: 20, hull: 80, hullMax: 80,
       physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 3, mass: 20, inertiaY: 90, revision: 0 },
-      data: { worldRecordId: 'ordinary-salvage:deck', payloadType: 'jettisoned_cargo', amount: 2 } });
+      data: { payloadType: 'jettisoned_cargo', amount: 2 } });
     h.step(2); system.update(DT);
     const field = clone(h.w.prompt);
     assert.equal(field.options.find((o) => o.id === 'capture').disabled, undefined,
@@ -773,6 +773,10 @@ test('the field deck secures ordinary owned salvage, can recapture a failed rest
     assert.equal(system.choose({ promptId: selection.id, revision: selection.revision,
       choiceId: `capture:${cargo.id}:${cargo.occupantGeneration}` }), true);
     assert.equal(h.physics.isCargoSecured(h.w, rig.id, cargo.id), true);
+    const recordId = cargo.data.worldRecordId;
+    assert.ok(recordId && h.state.entityIndex.byWorldRecordId.get(recordId) === cargo,
+      'claiming unmarked cargo publishes its new identity to the live index');
+    assert.equal(h.state.entityIndex.byWorldRecordIdCount.get(recordId), 1);
     const edge = rig.connections.find((e) => e.kind === 'cargo' && e.childId === cargo.id);
     h.physics.kernel.attachments.cut(edge.attachmentIds[0], null, 'test_failed_restraint');
     h.step(2);
@@ -1497,4 +1501,31 @@ test('the live Ratchet bench card pages all 8 choices; keys alone and the pad al
     globalThis.document = previousDocument;
     h.close();
   }
+});
+
+test('a recycled part id owned by foreign wreckage is not adopted, serialized, or removed by the workshop', async () => {
+  const h = await nativeFixture();
+  try {
+    h.physics.ensureTemplates(h.w); h.step(3);
+    const rig = h.w.rigs[0];
+    const victim = h.state.entities.get(rig.partIds[1]);
+    const victimId = victim.id, victimToken = victim.data.rigWorkshop.token;
+    assert.equal(h.physics.removeBody(victim), true);
+    const foreign = h.sim.spawn({ id: victimId, type: 'payload', pos: { x: 120, z: 120 },
+      radius: 4, mass: 9, hull: 40, hullMax: 40,
+      physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 4, mass: 9, revision: 0 },
+      data: { worldRecordId: 'foreign:recycled-workshop-id', name: 'Unrelated wreckage' } });
+    assert.equal(foreign.id, victimId, 'the destroyed part numeric handle is recycled by the foreign body');
+    h.step(2);
+    assert.equal(rig.retiredParts.some((row) => row.id === victimId && row.token === victimToken), true);
+    assert.equal(h.state.entities.get(foreign.id), foreign);
+    const snapshot = captureRigWorkshop(h.state);
+    assert.equal(snapshot.bodies.some((body) => body.id === foreign.id), false,
+      'capture keeps only original workshop-owned bodies');
+    assert.equal(snapshot.bodies.every((body) => body.data?.rigWorkshopOwner === h.w.ownerId
+      || body.data?.rigWorkshop?.ownerId === h.w.ownerId || body.data?.rigWorkshopCargo?.ownerId === h.w.ownerId), true);
+    h.physics.dispose({ removeBodies: true });
+    assert.equal(h.state.entities.get(foreign.id), foreign);
+    assert.equal(foreign.alive, true, 'reset removes only bodies leased by this workshop owner');
+  } finally { h.close(); }
 });
