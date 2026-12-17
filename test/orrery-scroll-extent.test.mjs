@@ -34,7 +34,7 @@ function cue(element) {
   };
 }
 
-test('same-frame syncs share one post-layout paint per scroller and keep immediate scroll and resize cues', (t) => {
+test('sync paints at once, one watch per scroller re-seats the cue each frame until it holds, scroll and resize paint at once', (t) => {
   const callbacks = [];
   const resize = new Map();
   const globals = {
@@ -55,27 +55,40 @@ test('same-frame syncs share one post-layout paint per scroller and keep immedia
   const flush = () => { for (const callback of callbacks.splice(0)) callback(); };
   const doc = fakeDom();
   const { element, layout, reads } = mountScroller(doc);
+  element.isConnected = true;
+  const drain = () => {
+    let frames = 0;
+    while (callbacks.length && frames < 400) { flush(); frames++; }
+    return frames;
+  };
 
   for (let sync = 0; sync < 24; sync++) syncScrollExtent(element);
   assert.deepEqual(reads, { scroll: 24, client: 24, bounds: 24 }, 'sync still measures and paints immediately');
+  assert.equal(callbacks.length, 1, 'repeated syncs share one watch per scroller');
   assert.deepEqual(cue(element), {
     overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '80px', left: '328px', top: '314px',
   });
 
+  // a sheet still sliding in: the next frame's geometry re-seats the cue with no new sync
   layout.height = 300;
   layout.rect = { top: 100, bottom: 400, left: 20, right: 430 };
   flush();
-  assert.deepEqual(reads, { scroll: 25, client: 25, bounds: 25 }, 'only one deferred paint reads the updated layout');
+  assert.deepEqual(reads, { scroll: 25, client: 25, bounds: 25 }, 'the watch reads the frame\'s layout once');
   assert.deepEqual(cue(element), {
     overflow: '1', end: '0', thumbTop: '0px', thumbHeight: '125px', left: '338px', top: '374px',
   });
+  const held = drain();
+  assert.equal(callbacks.length, 0, 'the watch ends once the seat has held');
+  assert.ok(held > 1 && held < 300, `the watch ends after the seat holds, not at its frame cap (${held} frames)`);
+  const settledBounds = reads.bounds;
 
   const second = mountScroller(doc);
+  second.element.isConnected = true;
   syncScrollExtent(element);
   syncScrollExtent(second.element);
   assert.equal(callbacks.length, 2, 'the next frame schedules one callback for each scroller');
   flush();
-  assert.equal(reads.bounds, 27);
+  assert.equal(reads.bounds, settledBounds + 2);
   assert.equal(second.reads.bounds, 2);
 
   element.scrollTop = 420;
@@ -88,7 +101,12 @@ test('same-frame syncs share one post-layout paint per scroller and keep immedia
   resize.get(element)();
   assert.equal(cue(element).overflow, '0', 'resize removes the cue immediately when content fits');
   assert.equal(cue(element).thumbHeight, '0px');
-  assert.equal(callbacks.length, 0, 'scroll and resize paint without scheduling a second pass');
+  drain();
+  assert.equal(callbacks.length, 0, 'every watch ends once nothing moves');
+
+  element.isConnected = false;
+  syncScrollExtent(element);
+  assert.equal(drain(), 1, 'a scroller that left the page stops its watch on the next frame');
 });
 
 test('mobile cue stays right unless it would occupy the primary footer control', (t) => {

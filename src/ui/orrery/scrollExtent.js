@@ -6,8 +6,13 @@
 //
 // `syncScrollExtent(el)` is idempotent: call it after every render of the scroll container. It puts a
 // zero-height sticky marker first in the container and sizes the marker's segment from the scroll.
+// The MORE cue at the scroller's foot is seated in viewport pixels, then seated again every frame until
+// the seat holds (see watch). Returns whether the cue's seat changed.
 
 const MARK = 'orr-extent';
+// the watch: at most this many frames after a seat, and it ends once the seat has held this many frames
+const WATCH_FRAMES = 300;
+const CALM_FRAMES = 60;
 const bound = new WeakMap();
 
 // The rendered bottom band of the frame the scroller lives in: a Deckplate frame foot or the
@@ -27,7 +32,7 @@ function frameFoot(el) {
 
 function paint(el) {
   const mark = el.querySelector(`:scope > .${MARK}`);
-  if (!mark) return;
+  if (!mark) return false;
   const sh = el.scrollHeight || 0;
   const ch = el.clientHeight || 0;
     // a fold and a thumb only over a real overflow: a few pixels of padding are not a list to scroll
@@ -37,7 +42,7 @@ function paint(el) {
     mark.style.setProperty('--orr-ext-top', '0px');
     mark.style.setProperty('--orr-ext-h', '0px');
     el.dataset.extEnd = '0';
-    return;
+    return false;
   }
   const frac = Math.max(0.06, Math.min(1, ch / sh));
   const pos = sh - ch > 0 ? Math.max(0, Math.min(1, el.scrollTop / (sh - ch))) : 0;
@@ -125,8 +130,14 @@ function paint(el) {
       }
     }
     const seatLeft = leftSeat ? r.left + 14 : Math.max(r.left + 8, r.right - 92);
-    const nextTop = Math.max(0, Math.round((seatTop - offY) / zoom));
-    const nextLeft = Math.max(0, Math.round((seatLeft - offX) / zoom));
+    // A sheet that has taken the cue (static under its list, absolute in a corner) leaves it where it put
+    // it, so the offset read back is not an origin and the written seat runs off with every seat. A seat
+    // is written no further than the document, so that run stops.
+    const page = el.ownerDocument?.documentElement;
+    const within = (v, near, far) => (v <= near ? v : Math.min(far, v));
+    const nextTop = Math.max(0, Math.round(within((seatTop - offY) / zoom, vh, page?.scrollHeight || vh)));
+    const nextLeft = Math.max(0, Math.round(within((seatLeft - offX) / zoom, vw, page?.scrollWidth || vw)));
+    const changed = !binding || nextTop !== binding.footTop || nextLeft !== binding.footLeft;
     foot.style.top = `${nextTop}px`;
     foot.style.left = `${nextLeft}px`;
     if (binding) {
@@ -134,7 +145,45 @@ function paint(el) {
       binding.footLeft = nextLeft;
       binding.footZoom = zoom;
     }
+    return changed;
   }
+  return false;
+}
+
+// A write is not the end of a seat. The seat depends on the scroller's box, the bands below it, and on
+// which ancestor is the cue's containing block (the cue is viewport-fixed, but any transformed ancestor
+// between it and the viewport takes that role, and those come and go). None of it is still while a sheet
+// slides in or a panel opens: the shipyard's parts panel carries a translateY while it opens, the cue was
+// seated against it and from a half-open list, and when the transition ended nothing was left to repaint
+// it. It sat 117px above its list, over the first card's Buy (bench rig-adventure 1280x720), until the
+// player scrolled.
+//
+// So after every seat the cue is seated again on each following frame, from the geometry of that frame,
+// until the seat has held for CALM_FRAMES. Nothing is compared or remembered between frames: a seat is
+// exact for the frame it is computed in, so re-seating is always right, and a write that changes nothing
+// costs no style work. The watch ends when the seat has held, at WATCH_FRAMES, or when the scroller leaves.
+function watch(el) {
+  const binding = bound.get(el);
+  if (!binding) return;
+  binding.watchLeft = WATCH_FRAMES;
+  binding.calm = 0;
+  if (binding.watchFrame || typeof globalThis.requestAnimationFrame !== 'function') return;
+  const raf = globalThis.requestAnimationFrame;
+  const tick = () => {
+    binding.watchFrame = 0;
+    const foot = el.nextElementSibling;
+    if (!el.isConnected || binding.watchLeft <= 0 || binding.calm >= CALM_FRAMES || !foot || !foot.classList.contains(`${MARK}--foot`)) return;
+    binding.watchLeft -= 1;
+    binding.calm = paint(el) ? 0 : binding.calm + 1;
+    binding.watchFrame = raf(tick);
+  };
+  binding.watchFrame = raf(tick);
+}
+
+/** Seat the cue now and start (or refill) its watch. Every path that can move the seat comes through here. */
+function seat(el) {
+  paint(el);
+  watch(el);
 }
 
 /** @param {HTMLElement} el the scroll container (overflow auto), whose rail runs down its left edge */
@@ -164,31 +213,16 @@ export function syncScrollExtent(el) {
   if (host && getComputedStyle(host).position === 'static') host.style.position = 'relative';
   let binding = bound.get(el);
   if (!binding) {
-    const onScroll = () => paint(el);
+    const onScroll = () => seat(el);
     el.addEventListener('scroll', onScroll, { passive: true });
     let ro = null;
-    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => paint(el)); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement); }
-    binding = { onScroll, ro, paintQueued: false };
+    if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => seat(el)); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement); }
+    binding = { onScroll, ro };
     bound.set(el, binding);
   }
-  paint(el);
-  const raf = globalThis.requestAnimationFrame;
-  if (typeof raf === 'function' && !binding.paintQueued) {
-    binding.paintQueued = true;
-    raf(() => {
-      binding.paintQueued = false;
-      paint(el);
-    });
-  }
-  // A screen arrives with a transform (the station sheet slides into place). A transform moves the
-  // scroller's viewport rect without resizing it, so neither ResizeObserver nor the rAF above sees
-  // the final seat: the Market's MORE pill stayed at the height the sheet had mid-slide. Seat the
-  // cue once more after the sheet has landed. One timer per scroller; a re-render resets it.
-  const later = globalThis.setTimeout;
-  if (typeof later === 'function') {
-    if (binding.settleTimer) globalThis.clearTimeout(binding.settleTimer);
-    binding.settleTimer = later(() => { binding.settleTimer = 0; paint(el); }, 700);
-  }
+  // Seat now; the watch then follows the cue through whatever is still moving (a sheet mid-slide, a panel
+  // still opening, a late face that rewraps the header above the list) until the seat holds.
+  seat(el);
 }
 
 export const SCROLL_EXTENT_CSS = `
