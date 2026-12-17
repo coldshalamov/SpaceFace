@@ -1,7 +1,7 @@
 import { createSectorEnterMaterializer } from './residencyManager.js';
 import { leanFlightAdmission } from './residencyManager.js';
 
-import { sourceSampleSeconds } from '../core/clock.js';
+import { nowMs, sourceSampleSeconds } from '../core/clock.js';
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
 import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
@@ -17718,18 +17718,16 @@ export const render = {
     };
     // Menu-dwell pacing: the same 4 ms slice / paced-ledger shape the exemplar build loop
     // uses, so pre-match frames stay under the ~33 ms budget while the cohort works.
-    const now = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const startedAt = now();
-    let sliceStartedAt = now();
+    const startedAt = nowMs();
+    let sliceStartedAt = nowMs();
     let lastDebitAt = sliceStartedAt;
     const paceIfDue = async () => {
       if (this._dwellYieldActive?.()) { await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser()); return; }
-      const tick = now();
+      const tick = nowMs();
       if (tick - sliceStartedAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
       notePacedFrameSpend(tick - lastDebitAt);
       await yieldToBrowser();
-      sliceStartedAt = now();
+      sliceStartedAt = nowMs();
       lastDebitAt = sliceStartedAt;
     };
     try {
@@ -17848,7 +17846,7 @@ export const render = {
         state.render.menuSceneWarm = {
           sectorId: warm.sectorId, arenaOnly: true,
           decoded: warm.decoded || 0, compiled: warm.compiled || 0,
-          startedAt: Math.round(startedAt), finishedAt: Math.round(now()),
+          startedAt: Math.round(startedAt), finishedAt: Math.round(nowMs()),
         };
       }
       // Same settle contract as the part catalog: once the admissions drain, the hidden
@@ -18237,17 +18235,15 @@ export const render = {
     // of fat hulls stacks into one task — the per-6-instantiated cadence let six
     // fat rows land tens of ms inside the cook. Debit the paced ledger per slice
     // so sibling slicers see the spend.
-    const censusNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const censusStartedAt = censusNow();
+    const censusStartedAt = nowMs();
     let censusSliceAt = censusStartedAt;
     let censusLastDebitAt = censusStartedAt;
     const paceCensusSlice = async () => {
-      const censusTick = censusNow();
+      const censusTick = nowMs();
       if (censusTick - censusSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
       notePacedFrameSpend(censusTick - censusLastDebitAt);
       if (yieldStep) await yieldStep();
-      censusSliceAt = censusNow();
+      censusSliceAt = nowMs();
       censusLastDebitAt = censusSliceAt;
     };
     for (const { cacheKey, record: decoded } of records) {
@@ -18330,7 +18326,7 @@ export const render = {
       // spending the rest of the cook here is what pushed the compile batch into flight.
       if (budgetLeft() <= 4000) break;
     }
-    notePacedFrameSpend(censusNow() - censusLastDebitAt);
+    notePacedFrameSpend(nowMs() - censusLastDebitAt);
     // The lifecycle wrapper installed the residency hook before this census started. Keep it
     // installed even for an empty result: a late retain cannot be allowed to outlive the warm,
     // and the idempotent hook is the same boundary teardown uses for populated package rows.
@@ -18474,7 +18470,6 @@ export const render = {
    */
   _offerTitleWarmLanes() {
     const runner = getTitleDwellRunner();
-    const nowMs = () => performance.now();
     // One yield gate per family: every internal wait of a warm parks in its gate lane and is
     // resumed by the runner's tick, in door order, never on a timer or a bare presented frame.
     this._dwellGates = {
