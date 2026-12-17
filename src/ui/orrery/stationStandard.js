@@ -978,6 +978,20 @@ ${P} .sx-mkt .sx-decision__opt .k-row__sub { display:block !important; margin:2p
   /* the caption line ends at Max, so the input row starts on a fresh line */
   ${P} .sx-mkt .sx-qty::after { content:""; order:1; flex:0 0 100%; height:0; }
 }
+/* 651–1100 × ≤430 desktop (844×390): the stepper kept its fixed 276px row in a ~170px console, so More, Max and the
+   total's unit ran off the glass. It takes the ui-polish-498 seat at this size too: Max on the Quantity
+   caption's line, Fewer / count / More under it, all inside the console. */
+@media (min-width:651px) and (max-width:1100px) and (max-height:430px) {
+  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0, 1fr) !important; column-gap:0 !important; }
+  ${P} .sx-mkt .sx-qty { width:auto !important; max-width:100% !important; min-width:0 !important; row-gap:4px !important; }
+  ${P} .sx-mkt .sx-qty > .sx-qty__k { flex:1 1 auto !important; order:0; margin:0 !important; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(3) > .sx-qty__max { order:0; flex:none !important; height:24px !important; min-height:24px !important; padding:0 10px !important; font-size:12px !important; }
+  ${P} .sx-mkt .sx-qty__words > li:not(:nth-child(3)) > .sx-qty__b { flex:1 1 0 !important; min-width:0 !important; padding:0 6px !important; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(1) > .sx-qty__b { order:2; }
+  ${P} .sx-mkt .sx-qty > .sx-qty__in { flex:0 0 56px !important; width:56px !important; order:3; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(2) > .sx-qty__b { order:4; }
+  ${P} .sx-mkt .sx-qty::after { content:""; order:1; flex:0 0 100%; height:0; }
+}
 
 /* Narrow portrait berths keep the register and selected trade side-by-side. Keep the stage as its
    single scroll surface, and size the dial/action strip to the shallow body above the fixed tabs. */

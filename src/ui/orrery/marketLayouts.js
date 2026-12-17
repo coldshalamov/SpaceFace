@@ -797,7 +797,8 @@ const CSS_TAIL = `
   ${MD} .sx-mkt__quote { grid-template-columns:minmax(0, 1fr) max-content !important; column-gap:8px !important; align-items:start !important; }
   ${MD} .sx-mkt__quote > :is(.sx-mkt-cat-inline, .sx-mkt-title, .sx-mkt-cause) { grid-column:1 / -1 !important; }
   ${MD} .sx-mkt__quote > .sx-mkt-cat-inline { grid-row:1 !important; margin:0 !important; font-size:12px !important; letter-spacing:.16em !important; white-space:nowrap; }
-  ${MD} .sx-mkt__quote > .sx-mkt-title { grid-row:2 !important; font-size:19px !important; line-height:1.1 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* line-height 1.25: at 1.1 the clipped line box (21px) shaved the 23px glyph run of "Iron Ore" */
+  ${MD} .sx-mkt__quote > .sx-mkt-title { grid-row:2 !important; font-size:19px !important; line-height:1.25 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   ${MD} .sx-mkt__quote > .sx-mkt-cause { grid-row:3 !important; margin-top:1px !important; font-size:12px !important; line-height:14px !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   ${MD} .sx-mkt__quote > .sx-mkt__hero { grid-column:1 / -1 !important; grid-row:4 !important; display:flex !important; flex-direction:row !important; align-items:center !important; gap:10px !important;
     justify-self:start !important; text-align:left !important; margin:4px 0 0 !important; padding:0 !important; }
@@ -878,6 +879,28 @@ const CSS_TAIL = `
   ${MD} .sx-qty .sx-qty__in { top:18px; }
   ${MD} .sx-qty .sx-qty__k { top:43px; }
   ${MD} .sx-qty .sx-qty__words { top:78px; }
+}
+/* ---- 651–1100 × ≤430 desktop (844×390): the register's rail was left ~28px under the "Station exchange"
+   legend and two rows of family keys, so its one visible row ("Iron Ore") was cut through by the find
+   field, and the order console was a fixed 146px beside a wide analysis column. The legend yields (the tab
+   says Market), the families run in one row that scrolls sideways (two ids: the workbench sheet wraps them
+   with #screens#screens), and the stage splits evenly so the console has room for its stepper
+   (stationStandard seats the stepper itself). */
+@media (min-width:651px) and (max-width:1100px) and (max-height:430px) {
+  ${MD} .sx-mkt-browser > .sx-mkt-browser__mode { display:none !important; }
+  html:root:not([data-sf-mobile="1"]) body #screens#screens > .sx-berth.orr-station .sx-mkt.orr-market ul.sx-mkt-browser__filters {
+    flex-wrap:nowrap !important; overflow-x:auto !important; overflow-y:hidden !important; scrollbar-width:none; row-gap:0 !important;
+    -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  ${MD} .sx-mkt-browser__filters::-webkit-scrollbar { display:none; }
+  ${MD} .sx-mkt-browser__filters > * { flex:0 0 auto !important; }
+  ${MD} .sx-mkt__stage { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) !important; }
+  ${MD} .sx-mkt__console { width:auto !important; min-width:0 !important; }
+  /* the register's heads drop their unit words ("Stock units" ran into "vs avg") */
+  ${MD} .sx-mkt-table thead .sx-mkt-unit { display:none !important; }
+}
+/* …and to 800 wide the vs-avg column steps aside (as under 700), so a name reads on one line beside its prices */
+@media (min-width:651px) and (max-width:800px) and (max-height:430px) {
+  html:root:not([data-sf-mobile="1"]) body #screens#screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-mkt-table :is(th, td):nth-child(6) { display:none !important; }
 }
 /* ---- 1101+ wide × 461–719 tall (ui-polish-125): the console ran 375px tall (dial 204, total 71,
    BUY 46, breakdown 33) into a body of only H − 355px, so at 1152×648 BUY/SELL sat under UNDOCK and
