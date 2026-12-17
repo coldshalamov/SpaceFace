@@ -3,14 +3,15 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { queryStepRadius } from '../src/core/spatialQuery.js';
+import { queryNearbyEntities, queryStepRadius } from '../src/core/spatialQuery.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 import { loadScenarioContract } from '../src/sim/runtime/simScenarioDriver.js';
 
-test('the step grid returns the old radius membership in body id order', () => {
+test('the step grid and core radius helper match a direct centre-distance scan in body id order', t => {
   const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
   const { state } = sim;
   const rng = mulberry32(47);
   const range = (span) => (rng() - 0.5) * span;
@@ -22,15 +23,14 @@ test('the step grid returns the old radius membership in body id order', () => {
   state.spatialHash.rebuild(state.entityList);
   sim.step();
 
-  const expected = [];
   const actual = [];
   for (let i = 0; i < 1000; i++) {
     const pos = i % 10 === 0 ? state.entityList[i % state.entityList.length].pos : { x: range(2600), z: range(2600) };
     const radius = i % 10 === 0 ? 0 : rng() * 360;
-    sim.helpers.queryRadius(pos, radius, expected);
-    queryStepRadius(state, pos, radius, actual);
-    assert.deepEqual(actual.map(body => body.id), expected.map(body => body.id).sort((a, b) => a - b),
-      `radius query ${i}`);
+    const expected = state.entityList.filter(e => (e.pos.x - pos.x) ** 2 + (e.pos.z - pos.z) ** 2 <= radius ** 2)
+      .map(e => e.id).sort((a, b) => a - b);
+    assert.deepEqual(sim.helpers.queryRadius(pos, radius, actual).map(e => e.id), expected, `core radius ${i}`);
+    assert.deepEqual(queryStepRadius(state, pos, radius, actual).map(e => e.id), expected, `step radius ${i}`);
   }
 });
 
@@ -88,6 +88,8 @@ test('same-tick ordinary and staged spawns reach fields, mine fuzes and projecti
     const ship = publish({ type: 'ship', pos: { x: 100, z: 0 }, radius: 8, collides: true, team: 2 });
     const payload = publish({ type: 'payload', pos: { x: 20, z: 0 }, radius: 5, collides: true,
       physicsBody: { dynamic: true, mass: 40, radius: 5, inertiaY: 90 }, data: {} });
+    assert.deepEqual(queryNearbyEntities(state, payload.pos, 1, [], []), [payload]);
+    assert.deepEqual(sim.helpers.queryRadius(payload.pos, 1), [payload]);
     const fields = sim.registry.get('fields');
     fields.registerExternal({ id: 'late-well', kind: 'well', center: { x: 0, z: 0 }, radius: 60, strength: 90 });
     fields.update(1 / 60, state);

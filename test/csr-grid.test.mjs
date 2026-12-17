@@ -5,7 +5,8 @@ import { createCsrGrid } from '../src/core/csrGrid.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { buildStepSpatialQuery, queryStepColliders, queryStepRadius, queryStepCandidates,
+import { buildStepSpatialQuery, createNearestEntityQueryService, queryNearbyEntities,
+  queryStepColliders, queryStepRadius, queryStepCandidates,
   STEP_MASK, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { queryProxySweepCandidates } from '../src/core/collisionProxySweep.js';
 import { setEntityType } from '../src/core/entityQuery.js';
@@ -15,6 +16,10 @@ import { flyProjectiles } from '../src/core/projectileFlight.js';
 import { dropDressingRow, insertDressingRow } from '../src/world/dressingTable.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
+import { rookPadPosition } from '../src/characters/rookRules.js';
+import { rookReceivingBeamClear } from '../src/systems/rookReceivingBrake.js';
+import { APERTURE_PLUG } from '../src/data/environmentalMachinery.js';
+import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 
 test('CSR radius queries match a seeded brute-force scan', () => {
   const rng = mulberry32(1365);
@@ -94,12 +99,88 @@ test('a breached Foundry repair disappears from the step collider query in the s
 
   buildStepSpatialQuery(state);
   const hits = () => queryStepColliders(state, panel.pos, 30, []);
+  const nearby = () => queryNearbyEntities(state, panel.pos, 30, []);
   assert.equal(hits().filter(body => body === panel).length, 1);
+  assert.ok(nearby().includes(panel));
+  assert.ok(ctx.helpers.queryRadius(panel.pos, 1).includes(panel));
   assert.ok(hits().includes(cover));
   assert.equal(arena.breakCover(panel, actor.id, null), true);
   const after = hits();
   assert.equal(after.includes(panel), false);
   assert.ok(after.includes(cover));
+  assert.ok(!nearby().includes(panel));
+  assert.ok(!ctx.helpers.queryRadius(panel.pos, 1).includes(panel));
+});
+
+test('nearby keeps authored bounds and explicit fallback while core tests colliding centres', t => {
+  const sim = createSimulation({ seed: 113, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const center = { x: 0, z: 0 };
+  const wall = sim.spawn({ type: 'station', pos: { x: 512, z: 0 }, radius: 500, collides: true });
+  const shot = sim.spawn({ type: 'projectile', pos: { x: 12, z: 0 }, radius: 1, collides: true, ttl: 1 });
+  const loose = sim.spawn({ type: 'payload', pos: { x: 1, z: 0 }, radius: 3, collides: false });
+  const fallback = [loose];
+  const out = [shot];
+  state.spatialHash.rebuild(state.entityList);
+  state.spatialHash.queryRadius = () => assert.fail('nearby and core cannot read the legacy hash');
+  queryStepRadius(state, center, 12, []); // A preview is not a published simulation step.
+  assert.equal(queryNearbyEntities(state, center, 12, out, fallback), fallback);
+  assert.equal(out.length, 0);
+  assert.deepEqual(sim.helpers.queryRadius(center, 12), [shot]);
+  sim.step();
+  assert.equal(queryNearbyEntities(state, center, 12, out, fallback), out);
+  assert.deepEqual(out, [wall, shot, loose]);
+  assert.deepEqual(sim.helpers.queryRadius(center, 12, out), [shot]);
+  assert.deepEqual(fallback, [loose]);
+});
+
+test('a quiet physics step refits moved hulls before nearby, radius and nearest reads', async t => {
+  const sim = createSimulation({ seed: 114, systems: [physics] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 159, z: 0 }, vel: { x: 900, z: 0 },
+    team: 0, radius: 3, mass: 20, hull: 100, hullMax: 100, collides: true });
+  state.playerId = pilot.id;
+  assert.equal(await sim.registry.get('physics').prepareBackend(state), true);
+  sim.step();
+  assert.ok(pilot.pos.x > 164, 'native physics moved the hull into a different cell');
+  assert.equal(state.entityIndex.projectiles.length, 0);
+  const probe = { x: pilot.pos.x, z: pilot.pos.z };
+  assert.deepEqual(queryNearbyEntities(state, probe, 1, []), [pilot]);
+  assert.deepEqual(sim.helpers.queryRadius(probe, 1), [pilot]);
+  const service = createNearestEntityQueryService(state, { entityType: 'ship', shadow: true });
+  const request = service.begin().request('moved', null, probe.x, probe.z, 1);
+  service.execute();
+  assert.equal(request.resultId, pilot.id);
+  assert.equal(service.getDiagnostics().spatialBatches, 1);
+});
+
+test('ordinary gunfire crosses the Rook beam and Ceres aperture without becoming an obstacle', t => {
+  const sim = createSimulation({ seed: 116, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pad = rookPadPosition();
+  const beacon = sim.spawn({ type: 'fx', pos: pad, collides: false, physicsBody: false });
+  const hull = sim.spawn({ type: 'wreck', pos: { x: pad.x + 120, z: pad.z }, radius: 8, collides: true });
+  const shoot = pos => sim.helpers.spawnGunBolt({
+    pos: { x: pos.x, y: 0, z: pos.z }, vel: { x: 800, y: 0, z: 0 },
+    ttl: 2, radius: 1, data: { kind: 'bullet' },
+  });
+  const acrossBeam = { x: pad.x + 60, z: pad.z };
+  shoot(acrossBeam);
+  sim.step();
+  const late = shoot(APERTURE_PLUG.pos);
+  assert.equal(rookReceivingBeamClear(state, beacon, hull), true);
+  assert.equal(environmentalMachinery._aperturePlugThroatClear(state), true);
+  assert.ok(queryStepRadius(state, late.pos, 1, []).includes(late), 'fields still see the round');
+  sim.spawn({ type: 'ship', pos: acrossBeam, radius: 8, collides: true });
+  sim.spawn({ type: 'ship', pos: APERTURE_PLUG.pos, radius: 8, collides: true });
+  assert.equal(rookReceivingBeamClear(state, beacon, hull), false);
+  assert.equal(environmentalMachinery._aperturePlugThroatClear(state), false);
 });
 
 test('the two query layers keep ordered live hits across motion, birth and a dressing revision', t => {

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { createSimulation } from '../src/core/sim.js';
 import { registerEntityWorldRecordId } from '../src/world/livingWorldViews.js';
 import { NEAR_WORK_TOKEN_BUDGET } from '../src/core/activityScheduler.js';
 import {
+  buildStepSpatialQuery,
   createNearestEntityQueryService,
   findNearestEntityIdFullScan,
 } from '../src/core/spatialQuery.js';
@@ -32,15 +32,10 @@ function entity(id, x, z, {
   };
 }
 
-function stateFor(entities, hashEntities = entities) {
-  const spatialHash = new SpatialHash(64);
-  spatialHash.rebuildLayers(
-    [],
-    hashEntities.filter((value) => value && value.alive && value.collides),
-    1,
-  );
-  return {
+function stateFor(entities) {
+  const state = {
     mode: 'flight',
+    tick: 0,
     simTime: 0,
     world: { currentSectorId: 'test-sector' },
     entityList: entities,
@@ -49,9 +44,10 @@ function stateFor(entities, hashEntities = entities) {
       __spacefaceEntityIndexV1: true,
       ships: entities.filter((value) => value.type === 'ship'),
     },
-    spatialHash,
     npcJobs: { byId: {} },
   };
+  buildStepSpatialQuery(state);
+  return state;
 }
 
 function createHostileService(state, options = {}) {
@@ -82,6 +78,52 @@ function activeHostile(entity) {
   return !(ai && (ai.passive === true || ai.roe === 'hold_fire'));
 }
 
+test('a courier finds the nearest eligible dock through core publication, removal and ID reuse', t => {
+  const sim = createSimulation({ seed: 133, systems: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const courier = sim.spawn(entity(100, 0, 0));
+  const dock = (id, x, team, collides = true) => sim.spawn(entity(id, x, 0, { type: 'station', team, collides }));
+  dock(1, 3, 1);
+  const open = dock(2, 90, 2);
+  sim.step();
+  state.spatialHash.rebuild(state.entityList);
+  state.spatialHash.queryRadiusBatch = () => assert.fail('nearest selection cannot read the legacy hash');
+  const service = createNearestEntityQueryService(state, {
+    entityType: 'station', fallbackIndex: 'stations', shadow: true,
+    eligibleForRequest: (candidate, request, live) => candidate.team === live.entities.get(request.sourceEntityId).team,
+  });
+  const nextDock = () => {
+    const entry = service.begin().request('courier', courier.id, courier.pos.x, courier.pos.z, 120);
+    service.execute();
+    return entry.resultId;
+  };
+  assert.equal(nextDock(), open.id);
+  const late = dock(3, 30, 2, false);
+  assert.equal(nextDock(), late.id, 'a non-colliding late dock is already in the shared grid');
+  sim.helpers.removeEntity(late.id, { immediate: true });
+  const replacement = dock(3, 1600, 2);
+  assert.equal(replacement.id, late.id);
+  assert.equal(nextDock(), open.id, 'the former occupant cannot nominate a distant replacement');
+  sim.helpers.removeEntity(open.id, { immediate: true });
+  assert.equal(nextDock(), null);
+  assert.equal(service.getDiagnostics().spatialBatches, 4);
+});
+
+test('mixed numeric and string dock IDs tie in list order even when cell order is reversed', () => {
+  const owner = entity(100, 0, 0);
+  const a = entity('7', 80, 0, { type: 'station', collides: false });
+  const b = entity(7, -80, 0, { type: 'station' });
+  for (const [first, second] of [[a, b], [b, a]]) {
+    const state = stateFor([owner, first, second]);
+    const service = createNearestEntityQueryService(state, { entityType: 'station', shadow: true });
+    const request = service.begin().request('courier', owner.id, 0, 0, 81);
+    service.execute();
+    assert.equal(request.resultId, first.id);
+  }
+});
+
 test('eligibility is identical across spatial, fallback, spawn, shadow, and stable ties', () => {
   const owner = entity(100, 0, 0);
   const passiveNear = entity(1, 2, 0, { team: 1 });
@@ -104,13 +146,14 @@ test('eligibility is identical across spatial, fallback, spawn, shadow, and stab
     entityType: 'ship', team: 1, eligible: activeHostile,
   }), lowTie.id, 'the shadow oracle applies the same eligibility predicate');
 
-  state.spatialHash.deactivate();
+  state.tick++;
   service.begin();
   const fallback = service.request('fallback', owner.id, 0, 0, 20);
   service.execute();
-  assert.equal(fallback.resultId, lowTie.id, 'inactive-hash fallback applies eligibility identically');
+  assert.equal(fallback.resultId, lowTie.id, 'before the next prelude the indexed fallback applies eligibility');
+  assert.equal(service.getDiagnostics().fallbackBatches, 1);
 
-  state.spatialHash.rebuildLayers([], [owner], 2);
+  buildStepSpatialQuery(state);
   const spawnedPassive = entity(4, 1, 0, { team: 1 });
   spawnedPassive.data.ai = { passive: true, roe: 'hold_fire' };
   const spawnedActive = entity(5, 4, 0, { team: 1 });
@@ -127,7 +170,6 @@ test('eligibility is identical across spatial, fallback, spawn, shadow, and stab
     'same-tick spawn supplements reject passive hulls and retain the active one');
   assert.equal(service.getDiagnostics().shadowMismatches, 0);
 
-  state.spatialHash.rebuildLayers([], state.entityList.filter((value) => value.collides), 3);
   const unfiltered = createHostileService(state);
   unfiltered.begin();
   const legacy = unfiltered.request('legacy-default', owner.id, 0, 0, 20);
@@ -201,7 +243,7 @@ test('nearest hostile batch preserves strict radius, live identity, and stable-i
   assert.equal(service.getDiagnostics().queryRequests, 2);
 });
 
-test('nearest hostile service covers unindexed hulls, same-tick spawns, and inactive-hash fallback', () => {
+test('nearest hostile service covers non-colliding hulls, same-tick spawns, and prelude fallback', () => {
   const owner = entity(100, 0, 0);
   const unindexed = entity(7, 4, 0, { team: 1, collides: false });
   const state = stateFor([owner, unindexed]);
@@ -210,7 +252,7 @@ test('nearest hostile service covers unindexed hulls, same-tick spawns, and inac
   service.begin();
   const exceptional = service.request('exceptional', owner.id, 0, 0, 20);
   service.execute();
-  assert.equal(exceptional.resultId, unindexed.id, 'non-colliding hostiles supplement the collider hash');
+  assert.equal(exceptional.resultId, unindexed.id, 'the craft layer includes non-colliding hostiles');
 
   state.entities.delete(unindexed.id);
   unindexed.alive = false;
@@ -224,13 +266,13 @@ test('nearest hostile service covers unindexed hulls, same-tick spawns, and inac
   service.begin();
   const sameTick = service.request('same-tick', owner.id, 0, 0, 20);
   service.execute();
-  assert.equal(sameTick.resultId, spawned.id, 'spawn ids bridge the pre-NPC-jobs hash publication gap');
+  assert.equal(sameTick.resultId, spawned.id, 'the grid sees a birth after the prelude');
 
-  state.spatialHash.deactivate();
+  state.tick++;
   service.begin();
   const fallback = service.request('fallback', owner.id, 0, 0, 20);
   service.execute();
-  assert.equal(fallback.resultId, spawned.id, 'inactive hashes use the indexed ship domain');
+  assert.equal(fallback.resultId, spawned.id, 'outside a step the service uses the indexed ship domain');
   assert.equal(service.getDiagnostics().fallbackBatches, 1);
 });
 
@@ -341,7 +383,7 @@ test('hostile-query candidate curve is flat when total population grows from 1x 
   assert.equal(current.shadowMismatches + fiveTimes.shadowMismatches, 0);
 });
 
-test('nearest hostile requests and SpatialHash batch scratch reuse their high-water storage', () => {
+test('nearest hostile requests reuse their high-water storage and release candidate references', () => {
   const owner = entity(100, 0, 0);
   const near = entity(1, 10, 0, { team: 1 });
   const remote = [];
@@ -356,8 +398,8 @@ test('nearest hostile requests and SpatialHash batch scratch reuse their high-wa
   service.execute();
   const firstOut = first.out;
   const firstSeen = first.seenIds;
-  const firstFootprint = state.spatialHash._batchFootprints[0];
-  const firstMeta = state.spatialHash._batchMetas[0];
+  assert.equal(firstOut.length, 0);
+  assert.equal(firstSeen.size, 0);
 
   service.begin();
   const second = service.request('density', owner.id, 0, 0, 32);
@@ -366,8 +408,6 @@ test('nearest hostile requests and SpatialHash batch scratch reuse their high-wa
   assert.equal(second, first, 'request records reuse the service high-water pool');
   assert.equal(second.out, firstOut, 'candidate arrays are retained');
   assert.equal(second.seenIds, firstSeen, 'dedupe storage is retained');
-  assert.equal(state.spatialHash._batchFootprints[0], firstFootprint, 'footprint scratch is retained');
-  assert.equal(state.spatialHash._batchMetas[0], firstMeta, 'batch metadata scratch is retained');
   assert.equal(second.resultId, near.id);
   assert.ok(
     service.getDiagnostics().lastBatchCandidates <= 4,
@@ -381,11 +421,9 @@ test('npcJobsRuntime batches eligible hostile queries and excludes controlled hu
   const secondOwner = entity(101, 20, 0);
   const controlledOwner = entity(102, 40, 0);
   const hostile = entity(1, 10, 0, { team: 1 });
-  // The hash represents the earlier physics publication; the hostile is a later same-tick spawn.
-  const state = stateFor(
-    [firstOwner, secondOwner, controlledOwner, hostile],
-    [firstOwner, secondOwner, controlledOwner],
-  );
+  const state = stateFor([firstOwner, secondOwner, controlledOwner]);
+  state.entityList.push(hostile);
+  state.entities.set(hostile.id, hostile);
   // Runtime authority requires the retained hull marker to agree with the job bag. Without these
   // production-shaped markers, the first entry correctly aborts the obsolete batch before it can
   // touch later entries, so this fixture would not be testing batched threat reconciliation.
@@ -414,15 +452,6 @@ test('npcJobsRuntime batches eligible hostile queries and excludes controlled hu
     },
   };
 
-  let batchCalls = 0;
-  let batchRequests = 0;
-  const queryRadiusBatch = state.spatialHash.queryRadiusBatch.bind(state.spatialHash);
-  state.spatialHash.queryRadiusBatch = (requests, options) => {
-    batchCalls++;
-    batchRequests = requests.length;
-    return queryRadiusBatch(requests, options);
-  };
-
   const runtime = Object.create(npcJobsRuntime);
   runtime.init({ state, bus: { on() {}, emit() {} }, helpers: {}, registry: {} });
   runtime._sink = () => {};
@@ -432,8 +461,7 @@ test('npcJobsRuntime batches eligible hostile queries and excludes controlled hu
 
   runtime.update(0, state);
 
-  assert.equal(batchCalls, 1);
-  assert.equal(batchRequests, 2);
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 1);
   assert.equal(state.npcJobs.byId['job:first'].job.phase, NPC_JOB_PHASE.FLEE);
   assert.equal(state.npcJobs.byId['job:second'].job.phase, NPC_JOB_PHASE.FLEE);
   assert.equal(state.npcJobs.byId['job:first'].threatId, hostile.id);
@@ -598,11 +626,13 @@ test('rotating threat slices reach every selected civilian across wrap without r
   const runtime = Object.create(npcJobsRuntime);
   runtime.init({ state, bus: { on() {}, emit() {} }, helpers: {}, registry: {} });
   state.tick = 100;
+  buildStepSpatialQuery(state);
   runtime.update(1 / 60, state);
   const fleeing = () => civilians.filter(ship => state.npcJobs.byId[ship.data.jobId].threatId === hostile.id);
   assert.deepEqual(fleeing().map(ship => ship.id), civilians.slice(0, budget).map(ship => ship.id));
   assert.equal(runtime.threatQueryDiagnostics().lastBatchRequests, budget);
   state.tick += 4;
+  buildStepSpatialQuery(state);
   state.simTime += 4 / 60;
   runtime.update(1 / 60, state);
   assert.equal(fleeing().length, civilians.length);
@@ -640,6 +670,7 @@ test('npcJobsRuntime senses threats at deterministic 15 Hz while advancing and d
   owner.data.jobId = 'job:owner';
   const state = stateFor([owner, hostile]);
   state.tick = 100;
+  buildStepSpatialQuery(state);
   const job = transitJob('job:owner');
   state.npcJobs.byId = {
     'job:owner': {
@@ -650,12 +681,6 @@ test('npcJobsRuntime senses threats at deterministic 15 Hz while advancing and d
     },
   };
 
-  let batchCalls = 0;
-  const queryRadiusBatch = state.spatialHash.queryRadiusBatch.bind(state.spatialHash);
-  state.spatialHash.queryRadiusBatch = (requests, options) => {
-    batchCalls++;
-    return queryRadiusBatch(requests, options);
-  };
   let driveCalls = 0;
   const runtime = Object.create(npcJobsRuntime);
   runtime.init({ state, bus: { on() {}, emit() {} }, helpers: {}, registry: {} });
@@ -664,25 +689,26 @@ test('npcJobsRuntime senses threats at deterministic 15 Hz while advancing and d
   runtime._threatQueries = createHostileService(state);
 
   runtime.update(1 / 60, state);
-  assert.equal(batchCalls, 1, 'the first fixed tick senses immediately');
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 1, 'the first fixed tick senses immediately');
   const afterFirstAdvance = job.simTime;
 
   hostile.pos.x = 10;
   for (const tick of [101, 102, 103]) {
     state.tick = tick;
+    buildStepSpatialQuery(state);
     state.simTime += 1 / 60;
     runtime.update(1 / 60, state);
   }
-  assert.equal(batchCalls, 1, 'three intervening fixed ticks reuse the last threat decision');
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 1, 'three intervening fixed ticks reuse the last threat decision');
   assert.equal(job.phase, NPC_JOB_PHASE.TRANSIT, 'threat reconciliation waits for the next sensor tick');
   assert.equal(driveCalls, 4, 'civilian drive still runs on every fixed tick');
   assert.ok(job.simTime > afterFirstAdvance, 'the durable job clock still advances on skipped sensor ticks');
 
-  state.spatialHash.rebuildLayers([], [owner, hostile], 2);
   state.tick = 104;
+  buildStepSpatialQuery(state);
   state.simTime += 1 / 60;
   runtime.update(1 / 60, state);
-  assert.equal(batchCalls, 2, 'the fourth fixed tick performs the next deterministic sensor batch');
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 2, 'the fourth fixed tick performs the next deterministic sensor batch');
   assert.equal(job.phase, NPC_JOB_PHASE.FLEE);
   assert.equal(state.npcJobs.byId['job:owner'].threatId, hostile.id);
   assert.equal(driveCalls, 5);
@@ -693,6 +719,7 @@ test('npcJobsRuntime entity spawn and destroy events force immediate threat refr
   owner.data.jobId = 'job:owner';
   const state = stateFor([owner]);
   state.tick = 200;
+  buildStepSpatialQuery(state);
   state.npcJobs.byId = {
     'job:owner': {
       job: transitJob('job:owner'),
@@ -713,37 +740,33 @@ test('npcJobsRuntime entity spawn and destroy events force immediate threat refr
       for (const listener of listeners.get(name) || []) listener(payload);
     },
   };
-  let batchCalls = 0;
-  const queryRadiusBatch = state.spatialHash.queryRadiusBatch.bind(state.spatialHash);
-  state.spatialHash.queryRadiusBatch = (requests, options) => {
-    batchCalls++;
-    return queryRadiusBatch(requests, options);
-  };
   const runtime = Object.create(npcJobsRuntime);
   runtime.init({ state, bus, helpers: {}, registry: {} });
   runtime._sink = () => {};
   runtime._drive = () => {};
 
   runtime.update(0, state);
-  assert.equal(batchCalls, 1);
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 1);
 
+  state.tick = 201;
+  buildStepSpatialQuery(state);
   const hostile = entity(1, 10, 0, { team: 1, collides: false });
   state.entityList.push(hostile);
   state.entities.set(hostile.id, hostile);
   state.entityIndex.ships.push(hostile);
-  state.tick = 201;
   bus.emit('entity:spawned', { id: hostile.id, entity: hostile });
   runtime.update(0, state);
-  assert.equal(batchCalls, 2, 'a same-tick spawn bypasses the ordinary four-tick cadence');
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 2, 'a same-tick spawn bypasses the ordinary four-tick cadence');
   assert.equal(state.npcJobs.byId['job:owner'].job.phase, NPC_JOB_PHASE.FLEE);
   assert.equal(state.npcJobs.byId['job:owner'].threatId, hostile.id);
 
+  state.tick = 202;
+  buildStepSpatialQuery(state);
   hostile.alive = false;
   state.entities.delete(hostile.id);
-  state.tick = 202;
   bus.emit('entity:destroyed', { id: hostile.id, entityId: hostile.id });
   runtime.update(0, state);
-  assert.equal(batchCalls, 3, 'a same-tick destroy also bypasses the ordinary cadence');
+  assert.equal(runtime.threatQueryDiagnostics().spatialBatches, 3, 'a same-tick destroy also bypasses the ordinary cadence');
   assert.equal(state.npcJobs.byId['job:owner'].job.phase, NPC_JOB_PHASE.TRANSIT);
   assert.equal(state.npcJobs.byId['job:owner'].threatId, null);
 });

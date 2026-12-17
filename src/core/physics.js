@@ -383,7 +383,7 @@ export const physics = {
         ph.record('physics.post.collectPickups', end - postPhaseStart);
         postPhaseStart = nowNs();
       }
-      this.sweepProjectiles(dt, state, phOn ? ph : null);
+      this.sweepProjectiles(dt, state, phOn ? ph : null, !!tail);
       if (phOn) {
         const end = nowNs();
         ph.record('physics.post.sweepProjectiles', end - postPhaseStart);
@@ -1131,6 +1131,9 @@ export const physics = {
     const tail = owner.completedOrchardTail();
     if (this._sg02 !== owner || owner.world !== world || this._sg02Token !== epoch || this.state !== state
       || state.tick !== tick || this._nativeRestorePending || this._nativeRestoreDeferred) return;
+    // Publish native and projectile motion before contact listeners and later systems query it,
+    // including quiet ticks without a projectile sweep.
+    if (dt > 0) syncStepSpatialQuery(state);
     const impactProfile = phPreOn ? { busNs: 0, fresh: 0, carried: 0, emitted: 0, listeners: null } : null;
     const sg02ImpactCount = owner.publishCompletedOrchardContacts(tail,()=>this._emitSg02ContactImpacts(state, impactProfile));
     const landings = typeof owner.drainFloorLandings === 'function' ? owner.drainFloorLandings() : null;
@@ -1495,7 +1498,7 @@ export const physics = {
     flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
   },
 
-  sweepProjectiles(dt, state, profile = null) {
+  sweepProjectiles(dt, state, profile = null, posesSynced = false) {
     const setupStart = profile ? nowNs() : 0;
     const store = projectileStoreFor(state);
     const dispatchProfile = profile ? { now: nowNs, rows: new Map(), current: null, omittedCalls: 0,
@@ -1561,7 +1564,7 @@ export const physics = {
     // Promotion budget for this sweep call: mints beyond the cap stay dormant and retry
     // next covering sweep. Reset here, not per projectile.
     this._sweepPromoteBudget = PROJECTILE_FIELD_PROMOTION_LIMIT;
-    // Only refresh the settled poses if a projectile survived the sweep limit.
+    // Resolve hull padding only if a projectile survived the sweep limit.
     let broadphaseReady = false;
     const searchStart = profile ? nowNs() : 0;
     let publicationNs = 0;
@@ -1608,7 +1611,7 @@ export const physics = {
           break;
         }
         if (!broadphaseReady) {
-          this._syncProjectileBroadphase(state);
+          this._syncProjectileBroadphase(state, posesSynced);
           broadphaseReady = true;
         }
         const ownerId = slot >= 0 ? store.owner[slot] : proj.ownerId;
@@ -1800,7 +1803,7 @@ export const physics = {
     roots.length = n;
   },
 
-  _syncProjectileBroadphase(state) {
+  _syncProjectileBroadphase(state, posesSynced = false) {
     const index = state && state.entityIndex;
     const colliders = index?.collidables || state.entityList || [];
     const version = entityIndexMarked(index) ? (index.classifiableVersion | 0) : -1;
@@ -1849,7 +1852,7 @@ export const physics = {
       if (full) this._diag.projectilePadFullScans = (this._diag.projectilePadFullScans | 0) + 1;
       else this._diag.projectilePadAdditions = (this._diag.projectilePadAdditions | 0) + additions;
     }
-    syncStepSpatialQuery(state);
+    if (!posesSynced) syncStepSpatialQuery(state);
   },
 
   _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null,

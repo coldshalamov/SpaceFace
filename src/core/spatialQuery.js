@@ -1,21 +1,13 @@
-import { entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
-import { projectileStoreFor } from './projectileFlight.js';
+import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
+import { entityListPosition } from './entityQuery.js';
+import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
+import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
+import { dressingStaticLayerFor } from '../world/solidDressing.js';
+
 export function hasActiveSpatialHash(hash) {
   return !!(hash && typeof hash.queryRadius === 'function' &&
     hash.diagnostics && hash.diagnostics.activeBuckets > 0);
 }
-
-export function queryNearbyEntities(state, pos, radius, out, fallback) {
-  out.length = 0;
-  if (pos && hasActiveSpatialHash(state && state.spatialHash)) {
-    state.spatialHash.queryRadius(pos.x, pos.z, radius, out);
-    return out;
-  }
-  return fallback || (state && state.entityList) || out;
-}
-
-import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
-import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
 const STEP_QUERIES = new WeakMap();
 const NO_BODIES = Object.freeze([]);
@@ -27,7 +19,7 @@ const MAX_RELOCATED_ROWS = 8;
 // sweeps only, never in entity queries (including field and mine membership).
 const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8;
 const ENTITIES = CRAFT | MASS | OTHER;
-const SOLID = 16, FOOTPRINT = 32;
+const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128;
 export const STEP_MASK = Object.freeze({
   ENTITIES, CRAFT, MASS, FOOTPRINT,
   COLLIDERS: ENTITIES | DRESSING | SOLID,
@@ -183,6 +175,12 @@ function refreshCover(query, state, midStep) {
 }
 
 export function buildStepSpatialQuery(state, snapshotMovers = null) {
+  const query = buildGrid(state, snapshotMovers);
+  query.published = true;
+  return query;
+}
+
+function buildGrid(state, snapshotMovers) {
   let query = STEP_QUERIES.get(state);
   if (!query) {
     query = createLayer();
@@ -193,6 +191,7 @@ export function buildStepSpatialQuery(state, snapshotMovers = null) {
     query.spawned = new Set();
     query.byOffset = [];
     query.request = {};
+    query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
     query.admitPose = (body, x, z) => {
       if (Number.isFinite(x) && Number.isFinite(z)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
@@ -200,6 +199,7 @@ export function buildStepSpatialQuery(state, snapshotMovers = null) {
     };
     STEP_QUERIES.set(state, query);
   }
+  query.published = false;
   query.tick = state.tick;
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
@@ -229,22 +229,27 @@ export function buildStepSpatialQuery(state, snapshotMovers = null) {
   return query;
 }
 
-function stepSpatialQuery(state) {
+function currentGrid(state) {
   const query = STEP_QUERIES.get(state);
-  if (!query || query.tick !== state.tick || query.source !== (state.entityList || NO_BODIES)) {
-    return buildStepSpatialQuery(state);
-  }
+  return query && query.tick === state.tick && query.source === (state.entityList || NO_BODIES) ? query : null;
+}
+
+function stepSpatialQuery(state) {
+  const query = currentGrid(state);
+  // A standalone sweep or preview can need a grid without running core's prelude.
+  // It must not switch unrelated callers away from their explicit fallback.
+  if (!query) return buildGrid(state, null);
   refreshCover(query, state, true);
   return query;
 }
 
 export function recordStepSpatialSpawn(state, body) {
-  const query = STEP_QUERIES.get(state);
-  if (query && query.tick === state.tick) addSupplement(query, body);
+  const query = currentGrid(state);
+  if (query) addSupplement(query, body);
 }
 
-// The prelude bins once. At the fields, mine and projectile phase boundaries
-// refresh only moving bounds. Mines also test the previous velocity segment.
+// The prelude bins once. Fields, mines and native motion refit the bounds at
+// their phase boundaries. Mines also test the previous velocity segment.
 export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
   refitBounds(query, stepS);
@@ -303,7 +308,9 @@ function orderBodies(out, slots) {
 function appendCandidate(body, dressing, request, out) {
   const { mask, x, z, radius, stepS } = request;
   if (body.alive === false || !body.pos || ((mask & SOLID) && !isSweepCollider(body))) return;
+  if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return;
   const type = body.type;
+  if ((mask & EXCLUDE_BOLTS) && type === 'projectile' && isPlainBoundBullet(body)) return;
   const group = dressing ? DRESSING : type === 'ship' || type === 'drone' ? CRAFT
     : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
   if (!(mask & group)) return;
@@ -345,6 +352,11 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   out.length = 0;
   if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return out;
   const query = stepSpatialQuery(state);
+  gatherCandidates(query, pos, radius, out, mask, end, stepS);
+  return out.length > 1 ? orderBodies(out, query.byOffset) : out;
+}
+
+function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
   const request = query.request;
   request.mask = mask;
   request.radius = radius;
@@ -366,7 +378,37 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
   if (includeShots) for (const body of query.shots.spawned) {
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
-  return out.length > 1 ? orderBodies(out, query.byOffset) : out;
+}
+
+// Nearby is a broad phase. Keep a body's authored footprint even when its
+// centre lies outside the caller's window (e.g. a blink beside a station).
+// Ordinary gun bolts fly outside the physical roster. They must not block
+// doorways or tractor beams. Fields and explicit projectile queries see them.
+export function queryNearbyEntities(state, pos, radius, out, fallback) {
+  if (pos && currentGrid(state)?.published) {
+    return queryStepCandidates(state, pos, radius, out, ENTITIES | FOOTPRINT | EXCLUDE_BOLTS);
+  }
+  out.length = 0;
+  if (fallback) return fallback;
+  // Tether callers append to scratch and some consume it without reading the
+  // return value. Never give them a mutable alias of the entity roster.
+  for (const body of state?.entityList || NO_BODIES) out.push(body);
+  return out;
+}
+
+// Core's radius helper is a centre test, including colliding projectiles but
+// excluding dressing. It also serves setup code before the first flight step.
+export function queryCollidableCenters(state, pos, radius, out = []) {
+  if (currentGrid(state)?.published) {
+    return queryStepCandidates(state, pos, radius, out, ENTITIES | COLLIDABLE);
+  }
+  out.length = 0;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
+  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
+  for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
+    if (body) appendCandidate(body, false, request, out);
+  }
+  return out;
 }
 
 export function queryStepRadius(state, pos, radius, out) {
@@ -390,6 +432,10 @@ function compareStableIds(left, right) {
   const a = String(left);
   const b = String(right);
   return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function hasNonNumericId(body) {
+  return !Number.isFinite(body.id);
 }
 
 function positive(value) {
@@ -425,6 +471,7 @@ function considerNearest(state, request, id, entityType, team, eligible, eligibl
   if (diagnostics) diagnostics.queryCandidates++;
 
   const entity = liveEntityForId(state, id);
+  if (entity && !entity.collides && diagnostics) diagnostics.exceptionalCandidates++;
   if (!candidateMatches(entity, entityType, team, eligible, eligibleForRequest, request, state)) return;
   const dx = entity.pos.x - request.x;
   const dz = entity.pos.z - request.z;
@@ -475,7 +522,7 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
 }
 
 /**
- * Create one bounded nearest-entity batch owner around the existing SpatialHash. Request objects,
+ * Resolve a batch of nearest-entity requests against the current step grid. Request objects,
  * candidate arrays, and dedupe sets grow to a high-water mark and are then reused. Candidate object
  * references are cleared before execute() returns; callers retain only scalar request/result IDs.
  * `eligible` is a shared candidate gate; optional `eligibleForRequest(candidate, request, state)`
@@ -492,11 +539,9 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   const rejectShadowMismatch = options.rejectShadowMismatch !== false;
   const requests = [];
   const requestPool = [];
-  const spawnedEntityIds = [];
-  const spawnedEntitySet = new Set();
-  const exceptionalEntityIds = [];
-  const exceptionalEntityPositions = new Map();
-  let exceptionalSeeded = false;
+  const mask = entityType === 'ship' || entityType === 'drone' ? CRAFT : ENTITIES;
+  // An external, non-stepping owner can publish a birth before updating its fallback lane.
+  const fallbackSpawns = new Set();
   const diagnostics = {
     queryBatches: 0,
     spatialBatches: 0,
@@ -507,7 +552,6 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     queryScratchGrowth: 0,
     spawnSupplements: 0,
     exceptionalCandidates: 0,
-    exceptionalEntities: 0,
     shadowChecks: 0,
     shadowMismatches: 0,
     lastBatchRequests: 0,
@@ -518,12 +562,7 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   function setState(nextState) {
     if (state !== nextState) {
       state = nextState;
-      spawnedEntityIds.length = 0;
-      spawnedEntitySet.clear();
-      exceptionalEntityIds.length = 0;
-      exceptionalEntityPositions.clear();
-      exceptionalSeeded = false;
-      diagnostics.exceptionalEntities = 0;
+      fallbackSpawns.clear();
     }
     return service;
   }
@@ -582,46 +621,24 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     return entry;
   }
 
-  function addExceptionalEntityId(id) {
-    if (id == null || exceptionalEntityPositions.has(id)) return;
-    exceptionalEntityPositions.set(id, exceptionalEntityIds.length);
-    exceptionalEntityIds.push(id);
-    diagnostics.exceptionalEntities = exceptionalEntityIds.length;
-  }
-
-  function removeExceptionalEntityId(id) {
-    const index = exceptionalEntityPositions.get(id);
-    if (index == null) return;
-    const lastIndex = exceptionalEntityIds.length - 1;
-    const lastId = exceptionalEntityIds[lastIndex];
-    exceptionalEntityIds.pop();
-    exceptionalEntityPositions.delete(id);
-    if (index !== lastIndex) {
-      exceptionalEntityIds[index] = lastId;
-      exceptionalEntityPositions.set(lastId, index);
-    }
-    diagnostics.exceptionalEntities = exceptionalEntityIds.length;
-  }
-
   function recordSpawn(payload) {
     const entity = payload && typeof payload === 'object' && payload.entity || null;
     const id = payload && typeof payload === 'object'
       ? (payload.id != null ? payload.id : entity && entity.id)
       : payload;
     if (id == null) return;
-    if (!spawnedEntitySet.has(id)) {
-      spawnedEntitySet.add(id);
-      spawnedEntityIds.push(id);
-    }
-    const live = entity || liveEntityForId(state, id);
-    if (live && !live.collides) addExceptionalEntityId(id);
+    const live = liveEntityForId(state, id);
+    if (entity && live !== entity) return;
+    const grid = currentGrid(state);
+    if (grid?.published && live) addSupplement(grid, live);
+    else fallbackSpawns.add(id);
   }
 
   function recordDestroy(payload) {
     const id = payload && typeof payload === 'object'
       ? (payload.id != null ? payload.id : payload.entityId)
       : payload;
-    if (id != null) removeExceptionalEntityId(id);
+    if (id != null && !liveEntityForId(state, id)) fallbackSpawns.delete(id);
   }
 
   function fallbackSource() {
@@ -631,52 +648,32 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     return state && Array.isArray(state.entityList) ? state.entityList : [];
   }
 
-  function seedExceptionalEntities() {
-    if (exceptionalSeeded) return;
-    exceptionalSeeded = true;
-    const source = fallbackSource();
-    for (let index = 0; index < source.length; index++) {
-      const sourceEntity = source[index];
-      const entity = liveEntityForId(state, sourceEntity && sourceEntity.id);
-      if (entity && !entity.collides) addExceptionalEntityId(entity.id);
-    }
-    diagnostics.exceptionalEntities = exceptionalEntityIds.length;
-  }
-
   function execute() {
     const requestCount = requests.length;
     diagnostics.lastBatchRequests = requestCount;
     diagnostics.lastBatchCandidates = 0;
     if (requestCount === 0) {
-      spawnedEntityIds.length = 0;
-      spawnedEntitySet.clear();
+      fallbackSpawns.clear();
       return requests;
     }
 
     diagnostics.queryBatches++;
     diagnostics.queryRequests += requestCount;
     const candidatesBefore = diagnostics.queryCandidates;
-    const hash = state && state.spatialHash;
-
-    if (hasActiveSpatialHash(hash) && typeof hash.queryRadiusBatch === 'function') {
-      seedExceptionalEntities();
-      hash.queryRadiusBatch(requests);
+    const grid = currentGrid(state);
+    if (grid?.published) {
       diagnostics.spatialBatches++;
-      for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
-        const entry = requests[requestIndex];
-        for (let candidateIndex = 0; candidateIndex < entry.out.length; candidateIndex++) {
-          const candidate = entry.out[candidateIndex];
+      refreshCover(grid, state, true);
+      for (const entry of requests) {
+        if (!entry.r) continue;
+        const candidates = entry.out;
+        gatherCandidates(grid, entry, entry.r, candidates, mask);
+        // Numeric ties have a total order. With mixed keys, 7 and '7' compare
+        // equal, so replay the oracle's list order across cells and layers.
+        if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);
+        for (const candidate of candidates) {
           considerNearest(
-            state, entry, candidate && candidate.id, entityType, team, eligible, eligibleForRequest, diagnostics,
-          );
-        }
-      }
-      for (let candidateIndex = 0; candidateIndex < exceptionalEntityIds.length; candidateIndex++) {
-        const id = exceptionalEntityIds[candidateIndex];
-        for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
-          diagnostics.exceptionalCandidates++;
-          considerNearest(
-            state, requests[requestIndex], id, entityType, team, eligible, eligibleForRequest, diagnostics,
+            state, entry, candidate.id, entityType, team, eligible, eligibleForRequest, diagnostics,
           );
         }
       }
@@ -692,19 +689,14 @@ export function createNearestEntityQueryService(initialState, options = {}) {
           );
         }
       }
-    }
-
-    for (let candidateIndex = 0; candidateIndex < spawnedEntityIds.length; candidateIndex++) {
-      const id = spawnedEntityIds[candidateIndex];
-      for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
-        considerNearest(
-          state, requests[requestIndex], id, entityType, team, eligible, eligibleForRequest, diagnostics,
-        );
+      for (const id of fallbackSpawns) {
+        for (const entry of requests) {
+          considerNearest(state, entry, id, entityType, team, eligible, eligibleForRequest, diagnostics);
+        }
       }
+      diagnostics.spawnSupplements += fallbackSpawns.size;
     }
-    diagnostics.spawnSupplements += spawnedEntityIds.length;
-    spawnedEntityIds.length = 0;
-    spawnedEntitySet.clear();
+    fallbackSpawns.clear();
 
     let mismatch = null;
     for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
@@ -731,12 +723,7 @@ export function createNearestEntityQueryService(initialState, options = {}) {
 
   function reset() {
     begin();
-    spawnedEntityIds.length = 0;
-    spawnedEntitySet.clear();
-    exceptionalEntityIds.length = 0;
-    exceptionalEntityPositions.clear();
-    exceptionalSeeded = false;
-    diagnostics.exceptionalEntities = 0;
+    fallbackSpawns.clear();
     diagnostics.lastBatchRequests = 0;
     diagnostics.lastBatchCandidates = 0;
     return service;

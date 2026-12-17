@@ -5,7 +5,7 @@ import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltVie
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
-import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
+import { buildStepSpatialQuery, queryCollidableCenters, recordStepSpatialSpawn } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
@@ -652,28 +652,7 @@ export const core = {
     // Multi-corpse removal for sweep/despawn bursts; indices are list positions, applied
     // highest-first exactly like the callers' reverse walks.
     const removeEntitiesAtIndices = (indices, opts) => this._removeEntitiesAtIndices(indices, state, opts);
-    const queryRadius = (pos, r, out = []) => {
-      out.length = 0;
-      const hash = state.spatialHash;
-      if (hasActiveSpatialHash(hash)) {
-        hash.queryRadius(pos.x, pos.z, r, out);
-      } else {
-        const source = (state.entityIndex && state.entityIndex.collidables) || state.entityList;
-        for (const e of source) {
-          if (e && e.alive && e.collides) out.push(e);
-        }
-      }
-      const r2 = r * r;
-      let write = 0;
-      for (let i = 0; i < out.length; i++) {
-        const e = out[i];
-        if (!e || !e.alive || !e.collides || !e.pos) continue;
-        const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
-        if (dx * dx + dz * dz <= r2) out[write++] = e;
-      }
-      out.length = write;
-      return out;
-    };
+    const queryRadius = (pos, r, out) => queryCollidableCenters(state, pos, r, out);
     const player = () => state.entities.get(state.playerId) || null;
     const initialIndex = ensureEntityIndex(state);
     if (!projectileStoreFor(state).adopted) restoreProjectileStore(state, initialIndex.projectiles);
