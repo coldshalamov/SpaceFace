@@ -157,6 +157,7 @@ test('moving and flashing one rock retains the rest of a stationary field throug
       camera: view,
       shadowCamera: shadow,
       records: classifyVisible(visibleIds),
+      recordById: frame.byId,
       recordsDirty,
       origin,
       presented,
@@ -195,6 +196,20 @@ test('moving and flashing one rock retains the rest of a stationary field throug
     assert.equal(pick0(movedSlot), 1);
     assert.equal(pick0(1), 4, 'the offscreen caster stayed submitted');
     assert.ok(moved.shadowMatrixUploads > 0, 'the in-ortho moved rock still marks the shadow map dirty');
+
+    const settled = syncFrame(visible, true);
+    assert.equal(settled.matrixEvaluations, 0, 'the pool’s own pose write does not move the rock a second time');
+
+    // The renderer falls back to the mesh transform for a rock that has no display row.
+    poses.delete(1);
+    members.get(1).root.position.x = -21;
+    const fallback = syncFrame(visible, true);
+    assert.equal(fallback.matrixEvaluations, 1, 'a missing row still follows its mesh in a table-driven field');
+    assert.equal(mesh0.instanceMatrix.array[movedSlot * 16 + 12], -21);
+    assert.equal(pick0(movedSlot), 1);
+    poses.set(1, { x: -25, z: 0 });
+    syncFrame(visible, true);
+    assert.equal(mesh0.instanceMatrix.array[movedSlot * 16 + 12], -25, 'the returning row owns the pose again');
 
     // Release a different slot before the moved rock; compaction carries pose, identity and flash together.
     assert.equal(releaseAsteroidInstancesForEntity(fieldPool, 2), true);

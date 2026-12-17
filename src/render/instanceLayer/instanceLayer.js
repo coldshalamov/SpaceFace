@@ -1314,7 +1314,12 @@ export function readAsteroidTablePosition(pool, presented, origin, entityId, y, 
   const record = pool.byEntity.get(entityId)?.record;
   if (!record && !pool.byDetailOwner.has(entityId)) return null;
   const pose = presented(entityId, _rockPose);
-  if (!pose) return null;
+  if (!pose) {
+    // The mesh can move independently until this row returns, even at the same table pose.
+    const sampled = primaryTableRecord(pool, entityId, record);
+    if (sampled) sampled.poseFrame = -1;
+    return null;
+  }
   // Store the raw sample on the existing member for this one frame. Classification
   // already resolved the displayed pose. Submission applies the current origin.
   if (frame > 0) {
@@ -1354,6 +1359,14 @@ function poseRootFromTable(feed, record) {
     root.position.z = z;
     root.rotation.y = yaw;
     if (root.matrixAutoUpdate === false) root.updateMatrix();
+    // Classification ran before submission. Remember only the axes we just wrote
+    // so the next frame still detects an external move, scale or visibility change.
+    const classified = feed.recordById?.get(entityId);
+    if (classified?.mesh === root) {
+      classified.x = x;
+      classified.z = z;
+      classified.ry = yaw;
+    }
     return true;
   }
   return false;

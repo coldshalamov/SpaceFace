@@ -25100,6 +25100,7 @@ export const render = {
     options.camera = this.cam.obj;
     options.shadowCamera = shadowCamera || null;
     options.records = this._entityFrame.asteroids;
+    options.recordById = this._entityFrame.byId;
     options.recordsDirty = this._presentationWorld.consumeAsteroidDirty()
       || this._cameraOccluderState?.sinksDirty === true;
     // Rock poses come from the render table through presented(); a new presented moment moves them.
