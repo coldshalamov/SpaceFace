@@ -10,7 +10,7 @@
 
 //
 // ORRERY (design/frontend/ORRERY.md §6 Meta, "Game over"): light rays cooled to red stand behind the
-// report; the cause is the headline line and decrypts on arrival; the career record is a ring (the
+// report; the cause is the headline line, printed final on arrival; the career record is a ring (the
 // career's time round it, the lost hull's life the red arc that ends it at the top, the figures on
 // stations round the rim); restore is the one Lamp Key (the recovery berth, else Load save, else New
 // Game in Ironman). Red is only the loss. Composition: src/ui/orrery/saveLayouts.js.
@@ -26,7 +26,6 @@ import { injectSaveLayouts } from '../orrery/saveLayouts.js';
 import { injectGameOverLayouts } from '../orrery/gameOverLayouts.js';
 import { injectEndCardLayouts } from '../orrery/game-overLayouts.js';
 import { svg, arcD, polar, ticksD } from '../orrery/svg.js';
-import { decrypt, rollTo } from '../orrery/text.js';
 import { createSortieTape, fmtSortieTime } from '../orrery/saveSortieTape.js';
 import { entitySpanHtml, decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { hullPosterUrl } from '../hullPosters.js';
@@ -626,8 +625,9 @@ export const gameOverScreen = {
     this._saveListeners = ['save:completed', 'save:deleted'].map(event => ctx.bus.on(event, refresh));
     refresh();
     this._armDeathSlide(ctx);
-    // The cause resolves out of telemetry noise once the report is on the glass (ORRERY §4 #4).
-    if (this._titleEl) this._stopTitleDecrypt = decrypt(this._titleEl, this._titleEl.textContent, { duration: 560, delay: 420 });
+    // FX-53: the cause is printed final on arrival — the loss report never scrambles or withholds
+    // the thing that killed you. (The decrypt used to hold it back for 420 + 560 ms.)
+    if (this._stopTitleDecrypt) { this._stopTitleDecrypt(); this._stopTitleDecrypt = null; }
     // The kit's settle needs a real frame clock; the after-action unit test runs under a fake document.
     if (typeof requestAnimationFrame === 'function' && this._titleRegion) {
       settle(this._titleRegion, { from: 'left', state: 'gameover-title' });
@@ -666,16 +666,11 @@ export const gameOverScreen = {
     const access = settings.accessibility || {};
     if (video.motionReduce || video.flashReduce || access.flashReduce) return;
     if (this._slideTimer) clearTimeout(this._slideTimer);
+    // FX-53: the slide is the frame's temperature only. The report — cause, recovery cost, cargo
+    // and the career figures — is on the glass from the first frame; nothing is faded out and
+    // brought back, so the final values read immediately and focus never lands on a blank control.
     root.classList.remove('k-screen--cold');
-    const hidden = [];
-    for (const child of root.children) {
-      if (!child || !child.style) continue;
-      hidden.push(child);
-      // opacity, not visibility: a hidden control cannot take focus, and a d-pad pressed during the
-      // slide moved nothing (the pad walk failed the screen); faded it stays reachable
-      child.style.opacity = '0';
-    }
-    this._slideHidden = hidden;
+    this._slideHidden = null;
     this._slideTimer = setTimeout(() => this._endDeathSlide(), 400);
   },
 
@@ -736,11 +731,11 @@ export const gameOverScreen = {
         const n = el('span', 'sf-go-n', '');
         dd.appendChild(n);
         dd.appendChild(el('span', 'sf-go-u', 'cr'));
-        rollTo(n, Number(money[1].replace(/,/g, '')));
+        n.textContent = Number(money[1].replace(/,/g, '')).toLocaleString('en-US');
       } else if (rolls && /^[\d,]+$/.test(value)) {
         const n = el('span', 'sf-go-n', '');
         dd.appendChild(n);
-        rollTo(n, Number(value.replace(/,/g, '')));
+        n.textContent = Number(value.replace(/,/g, '')).toLocaleString('en-US');
       } else dd.textContent = value;
       station.appendChild(dd);
       rows.appendChild(station);

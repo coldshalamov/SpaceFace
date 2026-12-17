@@ -693,6 +693,22 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
 }
 
+/* FX-53: the figures, the cause and the build are final the moment the plate lands. What the run
+   EARNED — a figure that beat your best (the ▲ mark) and the feats line — then takes one short
+   stencil spray stroke wiping in under it (260 ms, after a 120 ms beat), and the stroke holds as
+   the mark. The text never moves. A new plate (Play Again, dismiss, title) is new nodes, so no
+   accent outlives its plate. Reduced motion lands the stroke at rest; reduced flash keeps it a
+   steady dim bar with no opacity ramp. */
+@keyframes sf-ro-spray { 0% { transform:scaleX(0); opacity:0; } 70% { transform:scaleX(1.04); opacity:1; } 100% { transform:scaleX(1); opacity:.9; } }
+${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats) { position:relative; }
+${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { content:""; position:absolute; left:-2px; right:-2px; bottom:-5px; height:3px;
+  pointer-events:none; transform-origin:0 50%; opacity:.9;
+  background:repeating-linear-gradient(100deg, currentColor 0 6px, transparent 6px 9px);
+  -webkit-mask:linear-gradient(90deg, #000 70%, rgb(0 0 0 / .35)); mask:linear-gradient(90deg, #000 70%, rgb(0 0 0 / .35));
+  animation:sf-ro-spray 260ms cubic-bezier(.2,.8,.2,1) 120ms both; }
+${RO} .sf-runover__feats::after { right:auto; width:min(100%, 220px); }
+html.sf-reduce-motion ${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { animation:none; }
+html.sf-reduce-flash ${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { animation:none; opacity:.55; background:currentColor; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 /* Only clear the scorecard once the recorded scene is visible. Leave Retry and

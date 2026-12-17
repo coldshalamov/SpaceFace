@@ -30,6 +30,7 @@ import {
 } from '../dockArrival.js';
 import { createFactionsScreen } from './screens/factions.js';
 import { createMarketScreen } from './screens/market.js';
+import { receiptStroke, stopStrokes } from '../deckplate/transition.js';
 import { createContractsScreen } from './screens/contracts.js';
 import { createShipworksScreen } from './screens/shipworks.js';
 import { createIndustryScreen } from './screens/industry.js';
@@ -1323,6 +1324,17 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     clearTradeExpectation(state(), p);
     app.dataset.acceptedOutcome = 'refused';
   });
+  // FX-53: one receipt stroke from the row that traded to the hold figure it changed. The
+  // figures are already final (refresh above); the line is the only thing that moves, and it
+  // runs once per settled receipt — a refused or pending trade draws nothing.
+  function strokeTradeReceipt(p) {
+    if (!shown || !p || typeof p.commodityId !== 'string') return;
+    const esc = globalThis.CSS && typeof globalThis.CSS.escape === 'function'
+      ? globalThis.CSS.escape(p.commodityId) : p.commodityId.replace(/["\\]/g, '');
+    const from = app.querySelector('[data-cmdty="' + esc + '"]');
+    const to = app.querySelector('.sx-dh__vital--hold b') || app.querySelector('.sx-dh__credits-v');
+    if (from && to) receiptStroke(app, from, to);
+  }
   subscribe('economy:tradeCompleted', (p = {}) => {
     const receipt = consumeStationTradeReceipt(state(), p, {
       retiredIntentIds: retiredMarketTradeIntentIds,
@@ -1336,6 +1348,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // The cargo handoff is a live task shortcut, not static onboarding copy. A completed trade
     // changes hold contents, credits, and whether the shortcut must open owned-only Sell mode.
     refresh();
+    strokeTradeReceipt(p);
   });
   subscribe('station:marketTradeReceiptRecovered', (p = {}) => {
     const receipt = consumeStationTradeReceipt(state(), p, {
@@ -2348,7 +2361,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       lifePresenter.hide();
       arrivalPresenter.hide();
       finishReturnSummary(state());
-      shown = false; commands.setEnabled(false); effects.hide();
+      shown = false; commands.setEnabled(false); effects.hide(); stopStrokes(app);
       clearReceiptBanner();
       setCommsOpen(false);
       const bulletin = app.querySelector('.so-bulletin');
@@ -2373,7 +2386,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       kiteScreen?.dispose();
       lifePresenter.dispose();
       arrivalPresenter.dispose();
-      shown = false; commands.dispose(); effects.dispose();
+      shown = false; commands.dispose(); effects.dispose(); stopStrokes(app);
       rootEl.classList.remove('sx-observatory');
       rootEl.removeAttribute('data-fh-temp');
       rootEl.removeAttribute('data-fh-register');
