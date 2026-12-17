@@ -3,56 +3,186 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import {EmbeddedKtx2TexturePlugin} from '../src/render/embeddedKtx2Textures.js';
-import {resetImageSourceDedupeForTests,sharedImageSourceUserCount} from '../src/render/imageSourceDedupe.js';
+import {fetchVerifiedRenderResources} from '../src/render/renderPackageLoader.js';
+import {
+  imageSourceDedupeStats,
+  resetImageSourceDedupeForTests,
+  sharedImageSourceUserCount,
+} from '../src/render/imageSourceDedupe.js';
+import {bankTextureRefCount, textureBankStats} from '../src/render/textureBank.js';
 
-function firstImage(file) {
-  const b=readFileSync(file), n=b.readUInt32LE(12), json=JSON.parse(b.subarray(20,20+n));
-  const image=json.images.find(i=>i.mimeType==='image/ktx2'), view=json.bufferViews[image.bufferView];
-  const start=20+n+8+(view.byteOffset||0);
-  return b.subarray(start,start+view.byteLength);
+// The released ship packages now reference one shared external KTX2 map by content hash.
+// Both packages declare the same uri/sha256, so concurrent loads must resolve to one identity.
+const SHARED_URI = '../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2';
+
+async function verifiedFor(packageName) {
+  const metadata = JSON.parse(readFileSync(
+    new URL(`../assets/ships/release/render-packages/${packageName}/render-package.json`, import.meta.url), 'utf8'));
+  const fetchImpl = async (url) => {
+    const bytes = readFileSync(new URL(`../${url}`, import.meta.url));
+    return { ok: true, arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) };
+  };
+  return fetchVerifiedRenderResources(
+    fetchImpl, `assets/ships/release/render-packages/${packageName}/render.glb`, metadata);
 }
-function parser(bytes,loader,sampler) {
-  return {json:{images:[{bufferView:0,mimeType:'image/ktx2'}],textures:[{sampler:0,extensions:{KHR_texture_basisu:{source:0}}}],samplers:[sampler]},
-    options:{ktx2Loader:loader},sourceCache:{},textureCache:{},associations:new Map(),
-    getDependency:()=>Promise.resolve(Uint8Array.from(bytes).buffer)};
+
+function parser(verified, loader, sampler, extra = {}) {
+  return {
+    json: {
+      images: [{ uri: SHARED_URI, mimeType: 'image/ktx2' }],
+      textures: [{ sampler: 0, extensions: { KHR_texture_basisu: { source: 0 } } }],
+      samplers: [sampler],
+      ...extra,
+    },
+    options: { ktx2Loader: loader },
+    sourceCache: {},
+    textureCache: {},
+    associations: new Map(),
+    verifiedExternalKtx2Resources: verified,
+    verifiedExternalKtx2SourceKeys: verified.sourceKeys,
+    getDependency: () => Promise.resolve(new ArrayBuffer(0)),
+  };
 }
-test('simultaneous released ship textures share a single in-flight transcode and retain independent samplers and lifetimes', async()=>{
+
+function decodedTexture() {
+  return new THREE.CompressedTexture([{ data: new Uint8Array(16), width: 4, height: 4 }], 4, 4);
+}
+
+test('simultaneous released ship textures share a single in-flight transcode and retain independent samplers and lifetimes', async () => {
   resetImageSourceDedupeForTests();
-  const a=firstImage('assets/ships/release/render-packages/drifter-production-v1/render.glb');
-  const b=firstImage('assets/ships/release/render-packages/wasp/render.glb');
-  assert.deepEqual(a,b,'the two released ships actually embed the same image');
-  const callbacks=[],loader={parse(_bytes,onLoad){callbacks.push(onLoad)}};
-  const p1=new EmbeddedKtx2TexturePlugin(parser(a,loader,{wrapS:33071})).loadTexture(0);
-  const p2=new EmbeddedKtx2TexturePlugin(parser(b,loader,{wrapS:10497})).loadTexture(0);
-  for(let i=0;i<100 && callbacks.length===0;i++) await new Promise(resolve=>setTimeout(resolve,50));
-  assert.ok(callbacks.length,'a transcode started');
-  await new Promise(resolve=>setTimeout(resolve,100));
-  const count=callbacks.length;
-  for(const cb of callbacks)cb(new THREE.CompressedTexture([{data:new Uint8Array(16),width:4,height:4}],4,4));
-  const [x,y]=await Promise.all([p1,p2]);
-  assert.equal(count,1,'identical simultaneous images require only one transcode');
-  assert.notEqual(x,y);assert.equal(x.source,y.source);assert.equal(x.wrapS,THREE.ClampToEdgeWrapping);assert.equal(y.wrapS,THREE.RepeatWrapping);
-  assert.equal(sharedImageSourceUserCount(x),2);x.dispose();assert.equal(sharedImageSourceUserCount(y),1);y.dispose();
+  const verifiedA = await verifiedFor('drifter-production-v1');
+  const verifiedB = await verifiedFor('wasp');
+  assert.equal(verifiedA.sourceKeys.get(SHARED_URI), verifiedB.sourceKeys.get(SHARED_URI),
+    'the two released ships declare the same verified shared map');
+  assert.deepEqual(verifiedA.get(SHARED_URI), verifiedB.get(SHARED_URI),
+    'the two released ships fetch the same shared map bytes');
+
+  const callbacks = [];
+  const loader = { parse(_bytes, onLoad) { callbacks.push(onLoad); } };
+  const p1 = new EmbeddedKtx2TexturePlugin(parser(verifiedA, loader, { wrapS: 33071 })).loadTexture(0);
+  const p2 = new EmbeddedKtx2TexturePlugin(parser(verifiedB, loader, { wrapS: 10497 })).loadTexture(0);
+  for (let i = 0; i < 100 && callbacks.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.ok(callbacks.length, 'a transcode started');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  const count = callbacks.length;
+  for (const cb of callbacks) cb(decodedTexture());
+  const [x, y] = await Promise.all([p1, p2]);
+  assert.equal(count, 1, 'identical simultaneous images require only one transcode');
+  assert.equal(imageSourceDedupeStats().digests, 0, 'verified identity is carried in, never rehashed');
+  assert.notEqual(x, y);
+  assert.equal(x.source, y.source);
+  assert.equal(x.wrapS, THREE.ClampToEdgeWrapping);
+  assert.equal(y.wrapS, THREE.RepeatWrapping);
+  assert.equal(sharedImageSourceUserCount(x), 2);
+  x.dispose();
+  assert.equal(sharedImageSourceUserCount(y), 1);
+  y.dispose();
 });
 
-test('a failed shared transcode lets a waiting document decode independently', async()=>{
+test('concurrent compatible acquisitions through two loaders join one canonical bank decode', async () => {
   resetImageSourceDedupeForTests();
-  const bytes=firstImage('assets/ships/release/render-packages/wasp/render.glb');
-  let calls=0, rejectFirst;
-  const loader={parse(_bytes,onLoad,onError){calls++;if(calls===1)rejectFirst=onError;else onLoad(new THREE.CompressedTexture([{data:new Uint8Array(16),width:4,height:4}],4,4))}};
-  const first=new EmbeddedKtx2TexturePlugin(parser(bytes,loader,{}));
-  const second=new EmbeddedKtx2TexturePlugin(parser(bytes,loader,{}));
-  const a=first.loadTexture(0),b=second.loadTexture(0);
-  for(let i=0;i<100 && !rejectFirst;i++) await new Promise(resolve=>setTimeout(resolve,50));
-  assert.ok(rejectFirst,'a transcode started');
-  await new Promise(resolve=>setTimeout(resolve,100));
-  assert.equal(calls,1,'both requests wait on the same transcode');
+  const verifiedA = await verifiedFor('drifter-production-v1');
+  const verifiedB = await verifiedFor('wasp');
+  const callbacksA = [];
+  let callsA = 0;
+  let callsB = 0;
+  const loaderA = { parse(_bytes, onLoad) { callsA++; callbacksA.push(onLoad); } };
+  const loaderB = {
+    parse(_bytes, onLoad) {
+      callsB++;
+      onLoad(decodedTexture());
+    },
+  };
+  const p1 = new EmbeddedKtx2TexturePlugin(parser(verifiedA, loaderA, { wrapS: 33071 })).loadTexture(0);
+  const p2 = new EmbeddedKtx2TexturePlugin(parser(verifiedB, loaderB, { wrapS: 33071 })).loadTexture(0);
+  for (let i = 0; i < 100 && callbacksA.length === 0; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.ok(callbacksA.length, 'the leader transcode started');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(callsA, 1);
+  assert.equal(callsB, 0, 'the compatible follower joins the bank acquisition instead of decoding');
+  callbacksA[0](decodedTexture());
+  const [x, y] = await Promise.all([p1, p2]);
+  assert.equal(x, y, 'both packages bind the one canonical bank texture');
+  assert.equal(textureBankStats().joins, 1);
+  assert.equal(bankTextureRefCount(x), 2);
+  let nativeDisposed = 0;
+  x.addEventListener('dispose', () => { nativeDisposed += 1; });
+  x.dispose();
+  assert.equal(nativeDisposed, 0, 'native dispose waits for the joined owner');
+  y.dispose();
+  assert.equal(nativeDisposed, 1);
+});
+
+test('a failed shared transcode lets a waiting document decode independently', async () => {
+  resetImageSourceDedupeForTests();
+  const verified = await verifiedFor('wasp');
+  let calls = 0;
+  let rejectFirst;
+  const loader = {
+    parse(_bytes, onLoad, onError) {
+      calls++;
+      if (calls === 1) rejectFirst = onError;
+      else onLoad(decodedTexture());
+    },
+  };
+  const first = new EmbeddedKtx2TexturePlugin(parser(verified, loader, {}));
+  const second = new EmbeddedKtx2TexturePlugin(parser(verified, loader, {}));
+  const a = first.loadTexture(0);
+  const b = second.loadTexture(0);
+  for (let i = 0; i < 100 && !rejectFirst; i++) await new Promise(resolve => setTimeout(resolve, 50));
+  assert.ok(rejectFirst, 'a transcode started');
+  await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(calls, 1, 'both requests wait on the same transcode');
   rejectFirst(new Error('fixture transcode failure'));
-  const [failed,result]=await Promise.all([a,b]);
-  assert.equal(failed,null);assert.ok(result);
-  assert.match(first.textureFailures[0].message,/fixture transcode failure/);
-  assert.equal(second.textureFailures.length,0);
-  assert.equal(calls,2,'the waiting document gets its own bounded retry');
-  const later=await new EmbeddedKtx2TexturePlugin(parser(bytes,loader,{})).loadTexture(0);
-  assert.ok(later);assert.equal(calls,2);result.dispose();later.dispose();
+  const [failed, result] = await Promise.all([a, b]);
+  assert.equal(failed, null);
+  assert.ok(result);
+  assert.match(first.textureFailures[0].message, /fixture transcode failure/);
+  assert.equal(second.textureFailures.length, 0);
+  assert.equal(calls, 2, 'the waiting document gets its own bounded retry');
+  const later = await new EmbeddedKtx2TexturePlugin(parser(verified, loader, {})).loadTexture(0);
+  assert.ok(later);
+  assert.equal(calls, 2);
+  result.dispose();
+  later.dispose();
+});
+
+test('one parser: same source and sampler with different colour or transform use are different views', async () => {
+  resetImageSourceDedupeForTests();
+  const textureDef = () => ({ sampler: 0, extensions: { KHR_texture_basisu: { source: 0 } } });
+  const verified = await verifiedFor('wasp');
+  let calls = 0;
+  const loader = {
+    parse(_bytes, onLoad) {
+      calls++;
+      onLoad(decodedTexture());
+    },
+  };
+  const p = parser(verified, loader, { wrapS: 33071 }, {
+    textures: [textureDef(), textureDef(), textureDef()],
+    materials: [{
+      pbrMetallicRoughness: { baseColorTexture: { index: 0 } },
+      normalTexture: { index: 1 },
+    }, {
+      pbrMetallicRoughness: { baseColorTexture: { index: 2, texCoord: 1 } },
+    }],
+  });
+  const plugin = new EmbeddedKtx2TexturePlugin(p);
+  const [srgb, linear, transformed] = await Promise.all([
+    plugin.loadTexture(0),
+    plugin.loadTexture(1),
+    plugin.loadTexture(2),
+  ]);
+  assert.equal(calls, 1, 'one shared transcode supplies every view of the source');
+  assert.notEqual(srgb, linear, 'the colour view is never shared through the parser cache');
+  assert.equal(srgb.colorSpace, THREE.SRGBColorSpace);
+  assert.equal(linear.colorSpace, THREE.NoColorSpace);
+  assert.notEqual(transformed, srgb, 'a clone-transform view never receives the shared handle');
+  assert.equal(transformed.mipmaps.length, 1, 'the transformed view carries its own intact mips');
+  assert.equal(transformed.source, srgb.source, 'views still share immutable uploaded storage');
+  // A repeat request for the same texture index is a true cache hit.
+  assert.equal(plugin.loadTexture(0), plugin.loadTexture(0));
+  srgb.dispose();
+  linear.dispose();
+  transformed.dispose();
 });

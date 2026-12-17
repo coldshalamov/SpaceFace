@@ -19,7 +19,7 @@ import {
   dropPackageDetachManifest,
   packageDetachDiagnostics,
 } from './packageCpuDetach.js';
-import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey } from './imageSourceDedupe.js';
+import { dedupeGltfTextureSources, rememberVerifiedImageSourceKey, verifiedImageSourceKey } from './imageSourceDedupe.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cloneObjectPreservingUserData } from './userDataClone.js';
 import {
@@ -1672,14 +1672,26 @@ async function fetchVerifiedRenderResource(fetchImpl, url, assetId, resource, on
 
 export async function fetchVerifiedRenderResources(fetchImpl, renderUrl, metadata, onProgress = null, cache = null) {
   const resources = Array.isArray(metadata?.render?.resources) ? metadata.render.resources : [];
-  if (resources.length === 0) return new Map();
-  return new Map(await Promise.all(resources.map(async resource => {
+  const verified = new Map();
+  // The verified content identity travels with the bytes (uri -> source key) so the texture
+  // plugin keys dedupe/the canonical bank by the loader-verified SHA-256 instead of rehashing
+  // every shared map on every package parse. Legacy readers keep the plain uri -> bytes shape.
+  const sourceKeys = new Map();
+  verified.sourceKeys = sourceKeys;
+  if (resources.length === 0) return verified;
+  const fetched = await Promise.all(resources.map(async resource => {
     const url = resolveRenderUrl(resource.uri, renderUrl);
     const fetchBytes = progress => fetchVerifiedRenderResource(fetchImpl, url, metadata.assetId, resource, progress);
     const key = `${url}\n${resource.bytes}:${resource.sha256}`;
     const bytes = await (cache ? cache.read(key, fetchBytes, onProgress) : fetchBytes(onProgress));
-    return [resource.uri, bytes];
-  })));
+    return [resource, bytes];
+  }));
+  for (const [resource, bytes] of fetched) {
+    verified.set(resource.uri, bytes);
+    const sourceKey = verifiedImageSourceKey(resource.sha256, bytes.byteLength, resource.mimeType);
+    if (sourceKey) sourceKeys.set(resource.uri, sourceKey);
+  }
+  return verified;
 }
 
 export function assertRenderResourceBindings(renderBytes, metadata) {
@@ -1823,6 +1835,8 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   const predecodedBufferViews = options.predecodedBufferViews || null;
   const preslicedSourceBytes = options.preslicedSourceBytes || null;
   const verifiedResources = options.verifiedExternalKtx2Resources || null;
+  const verifiedSourceKeys = options.verifiedExternalKtx2SourceKeys
+    || (verifiedResources && verifiedResources.sourceKeys) || null;
   const trace = typeof options.trace === 'function' ? options.trace : null;
   const attributes = options.attributes;
   const keptPositions = attributes?.length ? new WeakMap() : null;
@@ -1839,6 +1853,7 @@ export async function decodeGlbBuffer(bytes, options = {}) {
   if (verifiedResources && verifiedResources.size) {
     loader.register((parser) => {
       parser.verifiedExternalKtx2Resources = verifiedResources;
+      if (verifiedSourceKeys) parser.verifiedExternalKtx2SourceKeys = verifiedSourceKeys;
       return { name: 'SpaceFaceVerifiedExternalKtx2Resources' };
     });
   }
@@ -1905,6 +1920,7 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
         predecodedBufferViews: prepared?.bufferViews,
         preslicedSourceBytes: prepared?.sourceBytes,
         verifiedExternalKtx2Resources: verifiedResources,
+        verifiedExternalKtx2SourceKeys: verifiedResources.sourceKeys || null,
         trace,
         configureGltfLoader: typeof configureGltfLoader === 'function'
           ? (loader) => {

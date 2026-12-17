@@ -176,16 +176,28 @@ function keyMemoForBuffer(buffer) {
   return memo;
 }
 
+/**
+ * The content key for bytes whose SHA-256 the package loader already verified (build-time pin
+ * plus declared byte length). Formatted exactly like `imageSourceKeyAsync`'s SHA-256 keys so a
+ * verified external map and an embedded copy of the same bytes share one dedupe/bank identity
+ * with no second hashing pass. Returns null for unverified digests or lengths.
+ */
+export function verifiedImageSourceKey(sha256, byteLength, mimeType) {
+  const digest = String(sha256 || '').toLowerCase();
+  const length = Number(byteLength);
+  if (!/^[a-f0-9]{64}$/.test(digest) || !Number.isInteger(length) || length < 0) return null;
+  return `sha256:${digest}:${length}:${String(mimeType || '')}`;
+}
+
 /** Seed the same range key an embedded image of these verified bytes would compute. */
 export function rememberVerifiedImageSourceKey(bytes, sha256, mimeType) {
-  // Keep the source key compatible with embedded peers when this runtime uses the FNV fallback.
-  if (typeof globalThis.crypto?.subtle?.digest !== 'function') return;
   const view = asByteView(bytes);
   if (!view) return;
-  const length = view.byteLength;
+  const key = verifiedImageSourceKey(sha256, view.byteLength, mimeType);
+  if (!key) return;
   const mime = String(mimeType || '');
-  keyMemoForBuffer(view.buffer).set(`${view.byteOffset}:${length}:${mime}`,
-    Promise.resolve(`sha256:${sha256}:${length}:${mime}`));
+  keyMemoForBuffer(view.buffer).set(`${view.byteOffset}:${view.byteLength}:${mime}`,
+    Promise.resolve(key));
 }
 
 /**

@@ -1,9 +1,15 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import { EmbeddedKtx2TexturePlugin } from '../src/render/embeddedKtx2Textures.js';
-import { resetImageSourceDedupeForTests, releaseSharedImageSource } from '../src/render/imageSourceDedupe.js';
+import {
+  imageSourceDedupeStats,
+  resetImageSourceDedupeForTests,
+  releaseSharedImageSource,
+  verifiedImageSourceKey,
+} from '../src/render/imageSourceDedupe.js';
 import {
   createPackageDetachManifest,
   detachPackageTexture,
@@ -48,6 +54,18 @@ function makeParser(bytes, loader, { sampler = {}, srgb = true, texCoord = 0 } =
     associations: new Map(),
     getDependency: () => Promise.resolve(Uint8Array.from(bytes).buffer),
   };
+}
+
+function makeVerifiedParser(bytes, loader, options = {}) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  const uri = `../_shared/images/${sha256}.ktx2`;
+  const verified = new Map([[uri, bytes]]);
+  verified.sourceKeys = new Map([[uri, verifiedImageSourceKey(sha256, bytes.byteLength, 'image/ktx2')]]);
+  const parser = makeParser(bytes, loader, options);
+  parser.json.images = [{ uri, mimeType: 'image/ktx2', name: 'shared_atlas' }];
+  parser.verifiedExternalKtx2Resources = verified;
+  parser.verifiedExternalKtx2SourceKeys = verified.sourceKeys;
+  return parser;
 }
 
 function fakeKtx2Loader() {
@@ -235,4 +253,37 @@ test('alternate sampler and colour views stay distinct bank entries and refill o
   assert.equal(bankTextureEntryFor(linearRepeat), entryB);
   srgbClamp.dispose();
   linearRepeat.dispose();
+});
+
+test('verified shared map refills from retained source bytes after CPU release and device loss', async () => {
+  const bytes = fixtureBytes(19);
+  const loader = fakeKtx2Loader();
+
+  const texA = await new EmbeddedKtx2TexturePlugin(makeVerifiedParser(bytes, loader)).loadTexture(0);
+  assert.equal(loader.calls, 1);
+  assert.equal(imageSourceDedupeStats().digests, 0, 'verified identity is carried in, never rehashed');
+  assert.deepEqual(bytes, fixtureBytes(19), 'the retained verified bytes survive the transcoder handoff');
+
+  createPackageDetachManifest({
+    contentHash: 'pkg-verified',
+    assetId: 'verified',
+    resources: [texA],
+  }, {
+    redecode: async () => { throw new Error('manifest redecode must not run'); },
+    collectResources: () => [texA],
+  });
+  assert.equal(detachPackageTexture(texA), true, 'Package A frees CPU mips after upload');
+  assert.equal(texA.mipmaps.length, 0);
+  assert.equal(isBankTextureDetached(texA), true);
+
+  // Device loss makes the detached GPU payload unusable; recovery must come from the
+  // retained verified source bytes, not from reparsing the package manifest.
+  invalidateResidencyContextGeneration();
+  const receipt = await refillBankTextures([texA]);
+  assert.equal(loader.calls, 2, 'retained verified bytes re-decode exactly once');
+  assert.equal(receipt.textures, 1);
+  assert.equal(texA.mipmaps.length, 1);
+  assert.equal(isBankTextureDetached(texA), false);
+  assert.equal(texA.colorSpace, THREE.SRGBColorSpace, 'colour view preserved across refill');
+  texA.dispose();
 });

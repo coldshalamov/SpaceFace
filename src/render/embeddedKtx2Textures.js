@@ -32,11 +32,51 @@ import {
 } from './imageSourceDedupe.js';
 import {
   acquireCanonicalBankTexture,
+  bankTextureEntryFor,
+  pendingCanonicalBankAcquisition,
   registerCanonicalBankTexture,
+  trackCanonicalBankAcquisition,
 } from './textureBank.js';
 import { dedupWarn, dedupError } from '../core/warnDedup.js';
 
 const EXTENSION = 'KHR_texture_basisu';
+
+/** Loader-verified external bytes for this image, when the package loader supplied them. */
+function verifiedBytesFor(parser, sourceDef) {
+  return sourceDef && sourceDef.uri
+    ? parser.verifiedExternalKtx2Resources?.get(sourceDef.uri)
+    : null;
+}
+
+/**
+ * The loader-verified content identity for this image, when carried alongside the bytes.
+ * Embedded images return null and hash their bytes; verified shared maps never rehash.
+ */
+function verifiedSourceKeyFor(parser, sourceDef) {
+  if (!sourceDef || !sourceDef.uri) return null;
+  return parser.verifiedExternalKtx2SourceKeys?.get(sourceDef.uri)
+    || parser.verifiedExternalKtx2Resources?.sourceKeys?.get(sourceDef.uri)
+    || null;
+}
+
+/**
+ * Bank restore provider retaining the loader-verified source bytes for one canonical view.
+ * The retained view is the verified-resource cache's own copy (never handed to the transcoder,
+ * which detaches its input); each refill slices a fresh copy and re-decodes from it, so CPU
+ * release plus device loss still recovers without refetching or reparsing the package.
+ */
+function verifiedRestoreProvider(key, retainedBytes, loader, label) {
+  return {
+    key: `verified:${key}`,
+    assetId: label || 'verified-ktx2',
+    isActive: () => true,
+    async run() {
+      const copy = retainedBytes.slice();
+      const donor = await new Promise((resolve, reject) => loader.parse(copy.buffer, resolve, reject));
+      return { donors: new Map([[key, donor]]), cleanup: null };
+    },
+  };
+}
 // Records which userData keys a document's image extras applied, so a dedupe-shared clone can drop
 // the first document's extras before stamping its own.
 const APPLIED_EXTRAS_KEY = 'spacefaceAppliedImageExtras';
@@ -191,18 +231,10 @@ export class EmbeddedKtx2TexturePlugin {
     }
 
     const sourceDef = json.images[extension.source];
-    const verifiedExternalBytes = sourceDef?.uri
-      ? parser.verifiedExternalKtx2Resources?.get(sourceDef.uri)
-      : null;
+    const verifiedExternalBytes = verifiedBytesFor(parser, sourceDef);
     if (!sourceDef || (sourceDef.bufferView === undefined && !verifiedExternalBytes)
         || typeof loader.parse !== 'function') {
       return parser.loadTextureImage(textureIndex, extension.source, loader);
-    }
-
-    const cacheKey = `${sourceDef.uri || sourceDef.bufferView}:${textureDef.sampler}`;
-    if (parser.textureCache[cacheKey]) {
-      // See https://github.com/mrdoob/three.js/issues/21559.
-      return parser.textureCache[cacheKey];
     }
 
     const samplerDesc = samplerDescriptorFor(json, textureDef);
@@ -216,8 +248,23 @@ export class EmbeddedKtx2TexturePlugin {
       sourceDef,
     };
 
+    // A parser-cache hit is only the same view when source, resolved sampler (filters, wraps
+    // and the mip policy they imply), colour usage and clone-transform requirement all match.
+    // The old source+sampler-index key could return an sRGB view for a linear normal slot.
+    const cacheKey = [
+      sourceDef.uri ? `uri:${sourceDef.uri}` : `bufferView:${sourceDef.bufferView}`,
+      `source:${extension.source}`,
+      samplerDesc.samplerKey,
+      usage.colorSpace || '',
+      usage.usesCloneTransform ? 'clone-transform' : 'direct',
+    ].join('|');
+    if (parser.textureCache[cacheKey]) {
+      // See https://github.com/mrdoob/three.js/issues/21559.
+      return parser.textureCache[cacheKey];
+    }
+
     const promise = loadEmbeddedSource(parser, extension.source, sourceDef, loader, bankMeta).then((texture) => {
-      if (!texture.__sfFromCanonicalBank) {
+      if (!texture.__sfFromCanonicalBank && bankTextureEntryFor(texture)?.canonical !== true) {
         applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef, usage.colorSpace);
       } else {
         delete texture.__sfFromCanonicalBank;
@@ -258,59 +305,88 @@ function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader, bankMeta = n
 }
 
 function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
-  const verifiedExternalBytes = sourceDef.uri
-    ? parser.verifiedExternalKtx2Resources?.get(sourceDef.uri)
-    : null;
+  const verifiedExternalBytes = verifiedBytesFor(parser, sourceDef);
   const sourceBytes = verifiedExternalBytes
     ? Promise.resolve(verifiedExternalBytes)
     : transferableSourceBytes(parser, sourceDef.bufferView);
   return sourceBytes
     .then(async (bytes) => {
-      // GFX-10 cross-GLB dedupe + Canonical GPU Texture Bank:
-      // Key on the image bytes' SHA-256 content digest. When a canonical GPU-resident texture
-      // already exists in textureBank for the exact (contentKey, samplerKey, colorSpace) and this
-      // slot won't clone-transform it, return that canonical THREE.CompressedTexture handle
-      // directly — skipping Basis WASM transcoding AND duplicate VRAM upload even after
-      // packageCpuDetach released CPU mipmaps[].
+      // Cross-GLB dedupe + Canonical GPU Texture Bank, keyed by content identity:
+      // loader-verified shared maps carry their SHA-256 identity in, so they are never
+      // rehashed; embedded bytes hash once per distinct buffer. A canonical texture for the
+      // exact (contentKey, samplerKey, colorSpace) — intact or proven GPU-resident on the
+      // current device — is reused directly, skipping transcoding and duplicate upload.
+      // Clone-transform slots never receive the shared handle: they decode/share storage
+      // through the dedupe clone path below, keeping a private view shell with real mips.
       const view = bytes instanceof ArrayBuffer
         ? new Uint8Array(bytes)
         : new Uint8Array(bytes.buffer, bytes.byteOffset || 0, bytes.byteLength);
-      const key = await imageSourceKeyAsync(view, bytes.byteLength, sourceDef.mimeType || 'image/ktx2');
+      const key = verifiedSourceKeyFor(parser, sourceDef)
+        || await imageSourceKeyAsync(view, bytes.byteLength, sourceDef.mimeType || 'image/ktx2');
+      // The transcoder detaches its input. Verified bytes stay retained for recovery, so hand
+      // it a copy (sharedOrDecodedTexture copies typed views); embedded slices are owned
+      // outright and transfer without the extra copy.
+      const decodeBytes = verifiedExternalBytes && bytes instanceof ArrayBuffer ? view : bytes;
+      const restore = verifiedExternalBytes
+        ? verifiedRestoreProvider(key, view, loader, sourceDef.name)
+        : null;
       if (bankMeta && bankMeta.usesCloneTransform !== true) {
         const canonical = acquireCanonicalBankTexture(
           key,
           bankMeta.samplerKey,
           bankMeta.colorSpace,
-          { allowDetachedGpuReuse: true },
+          { allowDetachedGpuReuse: true, restore },
         );
         if (canonical) {
           canonical.__sfFromCanonicalBank = true;
           return canonical;
         }
+        // Join a concurrent compatible acquisition (same bank key, any loader) instead of a
+        // second transcode. A failed leader leaves this caller its own bounded decode.
+        const pending = pendingCanonicalBankAcquisition(key, bankMeta.samplerKey, bankMeta.colorSpace);
+        if (pending) {
+          try { await pending; } catch (_) { /* fall through to an independent decode */ }
+          const joined = acquireCanonicalBankTexture(
+            key,
+            bankMeta.samplerKey,
+            bankMeta.colorSpace,
+            { allowDetachedGpuReuse: true, restore },
+          );
+          if (joined) {
+            joined.__sfFromCanonicalBank = true;
+            return joined;
+          }
+        }
+        const acquisition = (async () => {
+          const decoded = await sharedOrDecodedTexture(key, decodeBytes, loader);
+          if (decoded && decoded.isCompressedTexture === true) {
+            applyTextureSamplerSettings(
+              decoded,
+              bankMeta.samplerDesc,
+              bankMeta.textureDef,
+              bankMeta.sourceDef,
+              bankMeta.colorSpace,
+            );
+            const registered = registerCanonicalBankTexture(
+              key,
+              bankMeta.samplerKey,
+              bankMeta.colorSpace,
+              decoded,
+              { allowDetachedGpuReuse: true, restore },
+            );
+            registered.__sfFromCanonicalBank = true;
+            return registered;
+          }
+          return decoded;
+        })();
+        trackCanonicalBankAcquisition(key, bankMeta.samplerKey, bankMeta.colorSpace, acquisition);
+        return acquisition;
       }
-      const decoded = await sharedOrDecodedTexture(key, bytes, loader);
-      if (bankMeta && bankMeta.usesCloneTransform !== true && decoded && decoded.isCompressedTexture === true) {
-        applyTextureSamplerSettings(
-          decoded,
-          bankMeta.samplerDesc,
-          bankMeta.textureDef,
-          bankMeta.sourceDef,
-          bankMeta.colorSpace,
-        );
-        const canonical = registerCanonicalBankTexture(
-          key,
-          bankMeta.samplerKey,
-          bankMeta.colorSpace,
-          decoded,
-          { allowDetachedGpuReuse: true },
-        );
-        canonical.__sfFromCanonicalBank = true;
-        return canonical;
-      }
-      return decoded;
+      return sharedOrDecodedTexture(key, decodeBytes, loader);
     })
     .then((texture) => {
-      if (texture && texture.__sfFromCanonicalBank === true) {
+      if (texture && (texture.__sfFromCanonicalBank === true
+          || bankTextureEntryFor(texture)?.canonical === true)) {
         // Canonical bank textures preserve their shared metadata; still ensure mimeType/extras exist.
         if (!texture.userData.mimeType) texture.userData.mimeType = sourceDef.mimeType || 'image/ktx2';
         if (sourceDef.extras !== undefined && typeof sourceDef.extras === 'object') {

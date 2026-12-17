@@ -117,6 +117,7 @@ const manifestTextures = new Map(); // manifestId -> { restores, restoredTexture
 
 const stats = {
   hits: 0,
+  joins: 0,
   detachedGpuHits: 0,
   misses: 0,
   registrations: 0,
@@ -476,7 +477,37 @@ export function acquireCanonicalBankTexture(
   entry.refCount += 1;
   stats.hits += 1;
   if (!texturePayloadIntact(entry.texture)) stats.detachedGpuHits += 1;
+  if (options.restore) attachProvider(entry.source, options.restore);
   return entry.texture;
+}
+
+// In-flight canonical acquisitions, keyed by the same bank key as settled entries. Two packages
+// that reach the bank for one compatible (content, sampler, colour) view while the leader is
+// still transcoding join the leader instead of paying a second decode; incompatible views use
+// different keys and never join. The first tracker owns the slot until its promise settles.
+const pendingAcquisitions = new Map();
+
+/** The in-flight leader promise for one bank key, or null. Joining counts one bank join. */
+export function pendingCanonicalBankAcquisition(contentKey, samplerKey = 'default', colorSpace = '') {
+  const bankKey = makeTextureBankKey(contentKey, samplerKey, colorSpace);
+  if (!bankKey) return null;
+  const pending = pendingAcquisitions.get(bankKey);
+  if (pending) stats.joins += 1;
+  return pending || null;
+}
+
+/** Publish one acquisition as the joinable leader for its bank key until it settles. */
+export function trackCanonicalBankAcquisition(contentKey, samplerKey, colorSpace, promise) {
+  const bankKey = makeTextureBankKey(contentKey, samplerKey, colorSpace);
+  if (!bankKey || !promise) return promise;
+  const existing = pendingAcquisitions.get(bankKey);
+  if (existing && existing !== promise) return existing;
+  pendingAcquisitions.set(bankKey, promise);
+  const cleanup = () => {
+    if (pendingAcquisitions.get(bankKey) === promise) pendingAcquisitions.delete(bankKey);
+  };
+  promise.then(cleanup, cleanup);
+  return promise;
 }
 
 /**
@@ -501,6 +532,7 @@ export function registerCanonicalBankTexture(
     existing.refCount += 1;
     stats.hits += 1;
     if (!texturePayloadIntact(existing.texture)) stats.detachedGpuHits += 1;
+    if (options.restore) attachProvider(existing.source, options.restore);
     if (options.keepCandidateOnHit !== true) {
       try { if (typeof texture.dispose === 'function') texture.dispose(); } catch (_) {}
     }
@@ -1632,6 +1664,7 @@ export function resetTextureBankForTests() {
     for (const entry of set) entry.sectorPinCount = 0;
   }
   sectorPinnedEntries.clear();
+  pendingAcquisitions.clear();
   bankByKey.clear();
   entriesByLogicalKey.clear();
   sourceByKey.clear();
@@ -1639,6 +1672,7 @@ export function resetTextureBankForTests() {
   manifestTextures.clear();
   entryByTexture = new WeakMap();
   stats.hits = 0;
+  stats.joins = 0;
   stats.detachedGpuHits = 0;
   stats.misses = 0;
   stats.registrations = 0;
