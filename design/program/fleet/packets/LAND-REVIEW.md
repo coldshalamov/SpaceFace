@@ -22,3 +22,12 @@ Budget: 90 minutes
 
 Test only through node scripts/test-kit/own-tree.mjs --own=<files> -- <cmd>, one set at a time. No game boots, no parallel
 subagents (the laptop is fragile). Some files are CRLF: keep line endings. Write your receipt to the path the runner gives.
+
+## When DOC-TRIAGE has a receipt (owner 2026-12-17: valuable documents must not be lost)
+It sorted old documents into CURRENT, HARVEST (ideas kept in docs/IDEAS-KEPT.md) and EMPTY, and deleted nothing. Review it
+as a skeptic before anything goes. Read 40 documents it marked EMPTY, spread across folders, and 15 it marked HARVEST. If
+more than two EMPTY calls hide a real idea, a number, a trap or an owner ruling, do not delete that folder: add the lost
+idea to docs/IDEAS-KEPT.md yourself and keep the document. Check that every path in docs/RETIRED-DOCS.md still exists at
+HEAD, and git grep -F -f <paths> over code, tests and scripts for readers of them (keep any document something reads).
+Then git rm the listed EMPTY documents and the HARVEST ones whose ideas are in the ledger, and commit them with both ledger
+files in one commit whose message names the HEAD hash the ledger states.

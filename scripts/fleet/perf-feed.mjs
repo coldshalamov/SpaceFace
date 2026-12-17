@@ -3,29 +3,43 @@
 import fs from 'node:fs';
 import { pickLive } from './fnd-next.mjs';
 import { formatBrief } from './fnd-packet.mjs';
+import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
 const WANTED = 6, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
 const STOP = '.devshots/fleet/land-loop.stop';
 const Q = '.devshots/fleet/director-queue.txt', ADD = '.devshots/fleet/director-queue.add';
 const stamp = () => new Date().toTimeString().slice(0, 8);
+const oneLine = (v) => String(Array.isArray(v) ? v.join('; ') : v && typeof v === 'object' ? JSON.stringify(v) : v ?? '')
+  .replace(/\s+/g, ' ').trim().slice(0, 300);
 let n = 0;
-const who = (id) => (/^(SIM|TIME)/.test(id) ? (n++ % 2 ? 'deepseek2' : 'deepseek') : 'astra');
+export const backendFor = (id) => (/^(SIM|TIME|LOAD)/.test(id) ? (n++ % 2 ? 'deepseek2' : 'deepseek') : 'astra');
 
-while (!fs.existsSync(STOP)) {
-  try {
-    const waiting = [Q, ADD].flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : []))
-      .filter((l) => l.startsWith('FND-')).length;
-    if (waiting < WANTED) {
-      const want = pickLive({ width: HELD_CAP }).picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
-      if (want.length) {
-        const { head, picks } = pickLive({ only: want, claim: true, width: HELD_CAP });
-        for (const p of picks) {
-          fs.writeFileSync(`design/program/fleet/packets/FND-${p.id}.md`, `${formatBrief(p, head)}\n`);
-          fs.appendFileSync(ADD, `FND-${p.id} ${who(p.id)} 75\n`);
-        }
-        console.log(stamp(), 'queued', picks.map((p) => p.id).join(' '));
-      } else console.log(stamp(), 'nothing new can start yet');
-    }
-  } catch (e) { console.log(stamp(), String(e.message).slice(0, 200)); }
-  await new Promise((r) => setTimeout(r, 20 * 60 * 1000));
+// The runner refuses a brief without Changes, Number and Budget lines; the first overnight run lost six hours to that.
+export function completeBrief(text, job = {}) {
+  const out = [String(text).trimEnd()];
+  if (!/^Number:/m.test(text)) out.push(`Number: ${oneLine(job.check || job.verify) || 'the focused tests for this job pass through the live route and the code it replaces is deleted'}`);
+  if (!/^Budget:/m.test(text)) out.push(`Budget: ${job.budgetMin || 75} minutes`);
+  return `${out.join('\n')}\n`;
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop())) {
+  while (!fs.existsSync(STOP)) {
+    try {
+      const waiting = [Q, ADD].flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : []))
+        .filter((l) => l.startsWith('FND-')).length;
+      if (waiting < WANTED) {
+        const want = pickLive({ width: HELD_CAP }).picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
+        if (want.length) {
+          const { head, picks } = pickLive({ only: want, claim: true, width: HELD_CAP });
+          const byId = new Map(readFoundationJobs().map((j) => [j.id, j]));
+          for (const p of picks) {
+            fs.writeFileSync(`design/program/fleet/packets/FND-${p.id}.md`, completeBrief(formatBrief(p, head), byId.get(p.id)));
+            fs.appendFileSync(ADD, `FND-${p.id} ${backendFor(p.id)} 75\n`);
+          }
+          console.log(stamp(), 'queued', picks.map((p) => p.id).join(' '));
+        } else console.log(stamp(), 'nothing new can start yet');
+      }
+    } catch (e) { console.log(stamp(), String(e.message).slice(0, 200)); }
+    await new Promise((r) => setTimeout(r, 20 * 60 * 1000));
+  }
 }
