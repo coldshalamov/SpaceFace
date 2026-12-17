@@ -759,8 +759,45 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const chartModel = new ChartWorldModel();
   const chartView = new ChartView();
   const chartMinimap = createChartGroundViewport({ model: chartModel, view: chartView });
+  const groundStationsScratch = [];
+  const groundSnapshotScratch = {
+    simTime: 0,
+    playerId: null,
+    currentSectorId: null,
+    world: null,
+    content: null,
+    entityList: groundStationsScratch,
+  };
+  // Keep the chart ground cache separate from live moving rocks: bake static sector terrain,
+  // stations/gates and dormant field rocks only, while live asteroids paint in drawLiveRocks.
+  function minimapGroundSnapshot(state) {
+    groundStationsScratch.length = 0;
+    const index = state.entityIndex;
+    if (entityIndexMarked(index) && index.ready !== false && Array.isArray(index.stations)) {
+      for (let i = 0; i < index.stations.length; i += 1) {
+        const e = index.stations[i];
+        if (e && e.alive !== false) groundStationsScratch.push(e);
+      }
+    } else if (Array.isArray(state.entityList)) {
+      for (let i = 0; i < state.entityList.length; i += 1) {
+        const e = state.entityList[i];
+        if (e && e.alive !== false && e.type === 'station') groundStationsScratch.push(e);
+      }
+    } else if (state.entities && typeof state.entities.values === 'function') {
+      for (const e of state.entities.values()) {
+        if (e && e.alive !== false && e.type === 'station') groundStationsScratch.push(e);
+      }
+    }
+    groundSnapshotScratch.simTime = state.simTime;
+    groundSnapshotScratch.playerId = state.playerId;
+    groundSnapshotScratch.currentSectorId = state.currentSectorId;
+    groundSnapshotScratch.world = state.world;
+    groundSnapshotScratch.content = state.content;
+    return groundSnapshotScratch;
+  }
   let chartRefreshAt = -Infinity;
   let chartSector = null;
+  let chartAsteroidVersion = null;
   const occupiedRects = [];
   // The cluster-count boxes drawn this frame: label placement treats them as obstacles so a name
   // never prints over a count (pooled objects, no per-frame allocation).
@@ -776,8 +813,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   let roomAnchorX = NaN;
   let roomAnchorZ = NaN;
   let roomScale = NaN;
-  let roomFieldVersion = NaN;
-  let roomFieldAtMs = -Infinity;
   let staticRebuilds = 0;
   let roomRebuilds = 0;
   let drawCalls = 0;
@@ -1060,6 +1095,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     staticKey = '';
     roomBaseKey = '';
     chartSector = null;
+    chartAsteroidVersion = null;
     chartRefreshAt = -Infinity;
     roomAnchorX = NaN;
     roomAnchorZ = NaN;
@@ -1236,7 +1272,6 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   const captionWordCache = new WeakMap();
   const contactCaptionRows = [];
   const contactCaptionRowPool = [];
-  const roomRockRefs = [];
   const jobMemo = new WeakMap();
   // Contact fade + scale entrance: contacts present on the initial frame seed immediately (full
   // size/alpha, so bench stills and arrival paints never catch them mid-fade); newly appearing
@@ -1338,7 +1373,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
   }
 
   function paintRoomLayer({
-    project, scale, rotation, rocks, roomWalls,
+    project, scale, rotation, roomWalls,
   }) {
     const g = roomCtx;
     if (!g) return;
@@ -1347,16 +1382,8 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     g.clearRect(0, 0, rw, rh);
     g.save();
 
-    // Keep a nearby set of moving rocks for their live position and velocity tails.
-    roomRockRefs.length = 0;
-    for (const rock of rocks) {
-      if (!isRockRecord(rock)) continue;
-      const at = project(rock.pos.x, rock.pos.z);
-      const m = ROOM_SCROLL_PAD;
-      if (at.x >= -m && at.y >= -m && at.x <= rw + m && at.y <= rh + m) roomRockRefs.push(rock);
-    }
-
-    // 4. Solid arena walls / reflective bank plates / gates (crisp architectural lines)
+    // Solid arena walls / reflective bank plates / gates (crisp architectural lines).
+    // Moving rocks draw live in drawLiveRocks so the cached room layer stays static.
     if (Array.isArray(roomWalls)) {
       for (let i = 0; i < roomWalls.length; i += 1) {
         const wall = roomWalls[i];
@@ -1407,12 +1434,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     staticKey = '';
     roomBaseKey = '';
     chartSector = null;
+    chartAsteroidVersion = null;
     chartRefreshAt = -Infinity;
     roomAnchorX = NaN;
     roomAnchorZ = NaN;
     roomScale = NaN;
-    roomFieldVersion = NaN;
-    roomFieldAtMs = -Infinity;
   }
 
   function paint({
@@ -1486,19 +1512,26 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       staticRebuilds += 1;
     }
 
-    // 2. Oversized world-anchored scrolling & softly-scalable Room Layer.
-    // Rebuilt only on sector/geometry change, >10% zoom shift, or flying past the ±42px scroll pad.
-    // Refresh the nearby moving-rock references as the asteroid field changes.
-    const wallSig = roomWalls.length ? `${roomWalls.length}:${Math.round(roomWalls[0]?.pos?.x || 0)}:${Math.round(roomWalls[0]?.pos?.z || 0)}` : '0';
+    // 2. Oversized world-anchored scrolling & softly-scalable Room Layer (arena walls and shutters).
+    // Rebuilt on sector/wall/shutter motion, >10% zoom shift, or flying past the ±42px scroll pad.
+    // Moving and retiring rocks never invalidate this cached wall layer.
+    let wallSig = '0';
+    if (roomWalls.length) {
+      wallSig = `${roomWalls.length}`;
+      for (let i = 0; i < roomWalls.length; i += 1) {
+        const w = roomWalls[i];
+        if (!w || !w.pos || w.alive === false) continue;
+        const kind = w.data?.roomKind;
+        if (kind === 'furnace' || kind === 'crusher') continue;
+        wallSig += `|${w.id ?? i}:${Math.round(w.pos.x)}:${Math.round(w.pos.z)}:${Math.round((Number(w.rot) || 0) * 20)}`;
+      }
+    }
     const nextRoomBaseKey = `${width}|${height}|${dpr}|${sectorId}|${wallSig}|${staticHazards.length}`;
-    const fieldStale = asteroidVersion !== roomFieldVersion && !(nowMs - roomFieldAtMs < ROOM_FIELD_REFRESH_MS && nowMs >= roomFieldAtMs);
     const zoomRatio = Number.isFinite(roomScale) && roomScale > 0 ? scale / roomScale : Infinity;
     const driftPx = Number.isFinite(roomAnchorX) ? Math.abs((originX - roomAnchorX) * scale) : Infinity;
     const driftPy = Number.isFinite(roomAnchorZ) ? Math.abs((originZ - roomAnchorZ) * scale) : Infinity;
     const zoomDirty = !(zoomRatio > 0.90 && zoomRatio < 1.11);
-    if (nextRoomBaseKey !== roomBaseKey || fieldStale || zoomDirty || driftPx > ROOM_SCROLL_PAD - 6 || driftPy > ROOM_SCROLL_PAD - 6) {
-      roomFieldVersion = asteroidVersion;
-      roomFieldAtMs = nowMs;
+    if (nextRoomBaseKey !== roomBaseKey || zoomDirty || driftPx > ROOM_SCROLL_PAD - 6 || driftPy > ROOM_SCROLL_PAD - 6) {
       roomAnchorX = originX;
       roomAnchorZ = originZ;
       roomScale = scale;
@@ -1508,16 +1541,19 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
         x: roomCx - (x - roomAnchorX) * roomScale,
         y: roomCy - (z - roomAnchorZ) * roomScale,
       });
-      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, rocks, roomWalls });
+      paintRoomLayer({ project: roomProject, scale: roomScale, rotation, roomWalls });
       roomBaseKey = nextRoomBaseKey;
       roomRebuilds += 1;
     }
 
-    // Refresh the chart's world projection periodically; live contacts remain on the tactical layer,
-    // so the minimap's model holds the ground only (no traffic, wreck or pickup features).
-    if (state && (sectorId !== chartSector || nowMs < chartRefreshAt || nowMs - chartRefreshAt >= ROOM_FIELD_REFRESH_MS)) {
-      chartModel.refresh(state, MINIMAP_CHART_REFRESH);
+    // Refresh the chart's ground projection periodically or when dormant field membership changes;
+    // live contacts and movable asteroids draw on the tactical layer so moving marks never leave
+    // stale baked ghosts in the ground cache.
+    const fieldMembershipChanged = chartAsteroidVersion !== null && asteroidVersion !== chartAsteroidVersion;
+    if (state && (sectorId !== chartSector || fieldMembershipChanged || nowMs < chartRefreshAt || nowMs - chartRefreshAt >= ROOM_FIELD_REFRESH_MS)) {
+      chartModel.refresh(minimapGroundSnapshot(state), MINIMAP_CHART_REFRESH);
       chartSector = sectorId;
+      chartAsteroidVersion = asteroidVersion;
       chartRefreshAt = nowMs;
     }
     ctx.clearRect(0, 0, width, height);
@@ -1546,7 +1582,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       const blitY = cy + (originZ - roomAnchorZ) * scale - (cy + ROOM_SCROLL_PAD) * k;
       ctx.drawImage(roomCanvas, blitX, blitY, drawW, drawH);
     }
-    drawLiveRocks(roomRockRefs, project, scale, cut, cx, cy);
+    drawLiveRocks(rocks, project, scale, cut, cx, cy);
 
     // 3. Dynamic hazards (soft gradient discs with one crisp thin edge): heat zones, furnaces/crushers, active force fields, mines
     if (heatZone && heatZone.active && heatZone.radius > 0 && heatZone.center) {
@@ -2470,10 +2506,8 @@ const CENSUS_RANGE_FACTOR = 2.15;
 // Who is on the scope is decided at most every 200 ms of game time. Positions are read live on every
 // paint, so a reused census never draws a contact where it was.
 const CENSUS_REUSE_S = 0.2;
-// Asteroids: a spatial-hash query when the field is big and the query is cheap, else the full list.
+// Asteroids: filter the page's retained indexed rock view to the scope's range without a second grid.
 const ASTEROID_QUERY_RADIUS_PAD = 32;
-const ASTEROID_SPATIAL_MIN = 96;
-const ASTEROID_QUERY_VISIT_RATIO_LIMIT = 0.4;
 const DEFAULT_GUN_RANGE_WU = 650;
 const PING_ARRIVAL_RADIUS = 44;
 
@@ -2951,10 +2985,13 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   let cachedEntityList = null;
   let cachedLength = -1;
   let cachedPlayerId = null;
+  let contactRefreshGen = 0;
   let mergedAsteroids = null;
   let cachedFieldVersion = -1;
   let cachedLiveAsteroids = null;
   let cachedLiveLen = -1;
+  let cachedLiveVersion = NaN;
+  let lastDormantRockCount = 0;
   const asteroidQueryScratch = [];
   const census = createMinimapCensus();
   const staticHazardScratch = [];
@@ -3060,7 +3097,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   // the entity list once per membership change.
   function indexedContacts() {
     const index = state.entityIndex;
-    if (!entityIndexMarked(index)) return null;
+    if (!entityIndexMarked(index) || index.ready === false) return null;
     if (!Array.isArray(index.radarContacts) || !Array.isArray(index.radarAsteroids)) return null;
     return index;
   }
@@ -3082,6 +3119,7 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     cachedLength = list.length;
     cachedPlayerId = state.playerId;
     contactsDirty = false;
+    contactRefreshGen += 1;
   }
 
   function contactsFor(player) {
@@ -3097,8 +3135,14 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     const field = state.world && state.world.asteroidField;
     const rocks = field && Array.isArray(field.rocks) ? field.rocks : null;
     if (!rocks || rocks.length === 0) return live;
+    const liveVersion = index
+      ? ((index.laneEpoch || 0) * 1e9 + (index.laneVersions
+        ? (Number(index.laneVersions.asteroids) || 0)
+        : (Number.isFinite(index.version) ? index.version : -1)))
+      : contactRefreshGen;
     if (mergedAsteroids && cachedFieldVersion === field.version
-      && cachedLiveAsteroids === live && cachedLiveLen === live.length) return mergedAsteroids;
+      && cachedLiveAsteroids === live && cachedLiveLen === live.length
+      && cachedLiveVersion === liveVersion) return mergedAsteroids;
     mergedAsteroids = live.slice();
     for (let i = 0; i < rocks.length; i++) {
       const rec = rocks[i];
@@ -3108,28 +3152,35 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     cachedFieldVersion = field.version;
     cachedLiveAsteroids = live;
     cachedLiveLen = live.length;
+    cachedLiveVersion = liveVersion;
     return mergedAsteroids;
   }
 
-  function nearbyAsteroidCandidates(playerX, playerZ, range, asteroidCount) {
-    const hash = state.spatialHash;
-    if (!hash || typeof hash.queryRadius !== 'function') return null;
-    if (!hash.diagnostics || !(hash.diagnostics.activeBuckets > 0)) return null;
-    if (asteroidCount < ASTEROID_SPATIAL_MIN) return null;
-    const queryRadius = range + ASTEROID_QUERY_RADIUS_PAD;
-    const cell = Math.max(1, hash.cell || 64);
-    const x0 = Math.floor((playerX - queryRadius) / cell);
-    const x1 = Math.floor((playerX + queryRadius) / cell);
-    const z0 = Math.floor((playerZ - queryRadius) / cell);
-    const z1 = Math.floor((playerZ + queryRadius) / cell);
-    const rectangularVisits = (x1 - x0 + 1) * (z1 - z0 + 1);
-    const activeBuckets = hash.diagnostics.activeBuckets
-      || (hash._activeBuckets && hash._activeBuckets.length)
-      || 0;
-    const estimatedVisits = rectangularVisits > activeBuckets * 3 ? activeBuckets : rectangularVisits;
-    if (estimatedVisits > asteroidCount * ASTEROID_QUERY_VISIT_RATIO_LIMIT) return null;
+  function isLiveAsteroidCandidate(rock) {
+    if (!isRockRecord(rock)) return false;
+    if (rock.fieldResident === true) return rock.liveEntityId == null;
+    if (state.entities && typeof state.entities.get === 'function' && rock.id != null) {
+      return state.entities.get(rock.id) === rock;
+    }
+    return true;
+  }
+
+  function nearbyAsteroidCandidates(playerX, playerZ, range, asteroids) {
     asteroidQueryScratch.length = 0;
-    hash.queryRadius(playerX, playerZ, queryRadius, asteroidQueryScratch, { countDiagnostics: false });
+    lastDormantRockCount = 0;
+    if (!Array.isArray(asteroids) || asteroids.length === 0) return asteroidQueryScratch;
+    const queryRadius = range + ASTEROID_QUERY_RADIUS_PAD;
+    for (let i = 0; i < asteroids.length; i += 1) {
+      const rock = asteroids[i];
+      if (!isLiveAsteroidCandidate(rock)) continue;
+      if (rock.fieldResident === true) lastDormantRockCount += 1;
+      const bound = queryRadius + (Number(rock.radius) || 0);
+      const dx = rock.pos.x - playerX;
+      if (dx < -bound || dx > bound) continue;
+      const dz = rock.pos.z - playerZ;
+      if (dz < -bound || dz > bound) continue;
+      asteroidQueryScratch.push(rock);
+    }
     return asteroidQueryScratch;
   }
 
@@ -3217,12 +3268,12 @@ export function createFlightMinimap(ctx, readGuidance = null) {
     const isSwarm = isSwarmGlass(state);
     const sectorId = String((state.world && state.world.currentSectorId) || '');
 
-    // Rocks (cover monoliths and throwable boulders).
+    // Rocks (cover monoliths and throwable boulders) from the page's retained indexed view.
     const asteroidFallback = asteroidsFor(player);
-    const rocks = nearbyAsteroidCandidates(playerX, playerZ, censusRange, asteroidFallback.length) || asteroidFallback;
+    const rocks = nearbyAsteroidCandidates(playerX, playerZ, censusRange, asteroidFallback);
     const field = state.world && state.world.asteroidField;
-    const asteroidVersion = (field && Number.isFinite(field.version) ? field.version : 0)
-      ^ ((state.entityIndex && state.entityIndex.version) || 0);
+    const fieldVer = field && Number.isFinite(field.version) ? field.version : 0;
+    const asteroidVersion = `${fieldVer}|${lastDormantRockCount}`;
 
     // Static sector hazards and the Ceres furnace intake.
     staticHazardScratch.length = 0;

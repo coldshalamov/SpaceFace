@@ -10,8 +10,13 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { core } from '../src/core/coreSystem.js';
 import { world as worldSystem } from '../src/systems/world.js';
-import { createFlightMinimap } from '../src/ui/chart/chartMinimap.js';
+import {
+  COLOR_ROCK_AMMO_FILL,
+  COLOR_ROCK_MONOLITH_FILL,
+  createFlightMinimap,
+} from '../src/ui/chart/chartMinimap.js';
 import { ChartView } from '../src/ui/chart/chartView.js';
+import { CHART_STYLE, rgbaStr } from '../src/ui/chart/chartStyle.js';
 import { formatDistance } from '../src/ui/units.js';
 
 const TEXT_WORK = new Set(['fillText', 'strokeText', 'measureText', 'set:font', 'set:letterSpacing', 'set:fontStretch']);
@@ -212,6 +217,43 @@ function groundCacheBlit(screen) {
   return null;
 }
 
+// Collect the live rock polygons drawn on the scope canvas (their fillStyle + vertex centroid).
+function drawnRockPolygons(screen) {
+  const out = [];
+  let fillStyle = null;
+  let pts = [];
+  for (const call of screen._log) {
+    const op = call[0];
+    if (op === 'set:fillStyle') {
+      fillStyle = call[1];
+    } else if (op === 'beginPath') {
+      pts = [];
+    } else if ((op === 'moveTo' || op === 'lineTo') && (fillStyle === COLOR_ROCK_AMMO_FILL || fillStyle === COLOR_ROCK_MONOLITH_FILL)) {
+      pts.push({ x: call[1], y: call[2] });
+    } else if (op === 'fill' && (fillStyle === COLOR_ROCK_AMMO_FILL || fillStyle === COLOR_ROCK_MONOLITH_FILL) && pts.length > 0) {
+      let sx = 0;
+      let sy = 0;
+      for (const p of pts) { sx += p.x; sy += p.y; }
+      out.push({ fillStyle, cx: sx / pts.length, cy: sy / pts.length, vertices: pts.length });
+    }
+  }
+  return out;
+}
+
+// Count individual rock polygons baked into chart ground tile canvases (ChartView local band).
+const BAKED_ROCK_ORE_FILL = rgbaStr(CHART_STYLE.ore, 0.3);
+function bakedGroundRockFills(canvases) {
+  let count = 0;
+  for (const canvas of canvases) {
+    let fillStyle = null;
+    for (const call of canvas._log) {
+      if (call[0] === 'set:fillStyle') fillStyle = call[1];
+      else if (call[0] === 'fill' && fillStyle === BAKED_ROCK_ORE_FILL) count += 1;
+    }
+  }
+  return count;
+}
+
 test('a steady minimap tick reuses cached name sprites and composed chart bands; distance stays live', () => {
   const dom = installDom();
   const baked = ChartView.prototype._drawBandBaked;
@@ -316,16 +358,161 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     dial.dispatch('click', { clientX: 4, clientY: 4 });
     assert.ok(minimap.getStats().chartBandRefreshes > bandBeforeZoom, 'a zoom change refreshes the chart bands');
 
-    // Ground change: a moved rock bumps the model revision and refreshes the bands.
-    const bandBeforeGround = minimap.getStats().chartBandRefreshes;
+    // New rule: moving a live rock stays on the tactical layer without rebaking chart ground,
+    // while a genuine ground change (such as a station addition) bumps the model revision and
+    // refreshes the chart bands.
+    const bandBeforeRockMove = minimap.getStats().chartBandRefreshes;
     rock.pos.x += 300;
     run.state.simTime += 1.6;
     minimap.draw(true);
-    assert.ok(minimap.getStats().chartBandRefreshes > bandBeforeGround, 'changed ground contents refresh the chart bands');
+    assert.equal(minimap.getStats().chartBandRefreshes, bandBeforeRockMove,
+      'moving a live rock stays separate from the cached chart ground even across refresh ticks');
+
+    const bandBeforeGround = minimap.getStats().chartBandRefreshes;
+    run.helpers.spawnEntity({
+      type: 'station', pos: { x: run.player.pos.x + 260, z: run.player.pos.z - 180 }, radius: 42,
+      data: { name: 'Relay Buoy', stationId: 'relay_tick_test' },
+    });
+    run.state.simTime += 1.6;
+    minimap.draw(true);
+    assert.ok(minimap.getStats().chartBandRefreshes > bandBeforeGround, 'changed static ground contents refresh the chart bands');
 
     minimap.destroy();
   } finally {
     ChartView.prototype._drawBandBaked = baked;
+    dom.restore();
+  }
+});
+
+test('moving and retiring a rock updates its mark from the retained indexed view and keeps the ground cache separate from moving marks', () => {
+  const dom = installDom();
+  try {
+    const run = bootFlight();
+    // Prove the flight minimap never touches a legacy spatial hash on the page.
+    run.state.spatialHash = {
+      cell: 64,
+      diagnostics: { activeBuckets: 1 },
+      queryRadius() { throw new Error('chartMinimap must not read state.spatialHash'); },
+    };
+    const rock = run.helpers.spawnEntity({
+      type: 'asteroid', pos: { x: run.player.pos.x + 180, z: run.player.pos.z + 60 }, radius: 14, mass: 24,
+    });
+    const hostile = run.helpers.spawnEntity({
+      type: 'ship', team: 3, pos: { x: run.player.pos.x - 240, z: run.player.pos.z }, radius: 6, mass: 10, hull: 50, hullMax: 50,
+      data: { name: 'Raider', ai: { forcePlayerTarget: true } },
+    });
+    assert.ok(rock.alive && hostile.alive);
+
+    const minimap = createFlightMinimap({ state: run.state, bus: run.bus });
+    const screen = minimap.el.querySelector('.sf-flight-chart');
+    assert.ok(screen);
+
+    minimap.draw(true);
+    const initialRocks = drawnRockPolygons(screen);
+    assert.equal(initialRocks.length, 1, 'the live rock draws from the retained indexed view');
+    assert.equal(bakedGroundRockFills(dom.canvases), 0,
+      'a live movable rock is never baked into the chart ground cache');
+    const firstX = initialRocks[0].cx;
+    const statsAfterInitial = minimap.getStats();
+
+    // Moving the rock and a hostile ship updates the live rock mark immediately with zero baked
+    // ghost in the chart ground and zero rebuilds of the room or chart ground caches.
+    dom.clearLogs();
+    rock.pos.x += 220;
+    rock.vel = { x: 90, z: 0 };
+    hostile.pos.x -= 120;
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    const movedRocks = drawnRockPolygons(screen);
+    assert.equal(movedRocks.length, 1, 'the moved rock stays drawn on the live tactical layer');
+    assert.ok(Math.abs(movedRocks[0].cx - firstX) > 4, 'the live rock mark follows its moved position immediately');
+    assert.equal(bakedGroundRockFills(dom.canvases), 0,
+      'moving a live rock never leaves a stale baked rock polygon in the chart ground');
+    assert.equal(minimap.getStats().roomRebuilds, statsAfterInitial.roomRebuilds,
+      'moving a rock does not rebuild the cached room wall layer');
+    assert.equal(minimap.getStats().chartBandRefreshes, statsAfterInitial.chartBandRefreshes,
+      'moving marks stay separate from the cached chart ground');
+
+    // Retiring the rock during a chart update removes its mark immediately without touching the
+    // static room wall or ground caches.
+    dom.clearLogs();
+    const bandsBeforeRetire = minimap.getStats().chartBandRefreshes;
+    const roomsBeforeRetire = minimap.getStats().roomRebuilds;
+    run.helpers.removeEntity(rock.id);
+    run.bus.flush();
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.equal(drawnRockPolygons(screen).length, 0, 'retiring the rock removes its live mark immediately');
+    assert.equal(bakedGroundRockFills(dom.canvases), 0, 'no stale baked rock remains after retirement');
+    assert.equal(minimap.getStats().chartBandRefreshes, bandsBeforeRetire,
+      'retiring a live rock needs no ground rebake because it was never baked into the ground');
+    assert.equal(minimap.getStats().roomRebuilds, roomsBeforeRetire,
+      'retiring a rock leaves the static room wall cache untouched');
+
+    // An in-place retired rock (alive flipped false before removal) also disappears immediately.
+    const rockB = run.helpers.spawnEntity({
+      type: 'asteroid', pos: { x: run.player.pos.x + 140, z: run.player.pos.z - 40 }, radius: 14, mass: 20,
+    });
+    run.bus.flush();
+    dom.clearLogs();
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.equal(drawnRockPolygons(screen).length, 1, 'a newly spawned rock appears from the indexed view');
+    dom.clearLogs();
+    rockB.alive = false;
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.equal(drawnRockPolygons(screen).length, 0, 'an in-place retired rock disappears immediately');
+
+    // A dormant field rock lives in static ground until retired/woken; retiring it refreshes ground immediately.
+    const dormantRock = {
+      id: 'field-rock-1',
+      type: 'asteroid',
+      fieldResident: true,
+      alive: true,
+      liveEntityId: null,
+      pos: { x: run.player.pos.x - 160, z: run.player.pos.z + 90 },
+      radius: 16,
+      homeSectorId: run.state.world.currentSectorId,
+    };
+    run.state.world.asteroidField = { version: 1, rocks: [dormantRock] };
+    dom.clearLogs();
+    const bandsBeforeDormant = minimap.getStats().chartBandRefreshes;
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.ok(minimap.getStats().chartBandRefreshes > bandsBeforeDormant,
+      'adding a dormant field rock updates the chart ground');
+    dom.clearLogs();
+    const bandsBeforeDormantRetire = minimap.getStats().chartBandRefreshes;
+    dormantRock.alive = false;
+    run.state.world.asteroidField.version = 2;
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    assert.ok(minimap.getStats().chartBandRefreshes > bandsBeforeDormantRetire,
+      'retiring a dormant field rock refreshes the chart ground immediately');
+
+    // Moving arena shutters beyond index 0 still invalidate the cached room wall layer immediately.
+    const staticWall = run.helpers.spawnEntity({
+      type: 'station', pos: { x: run.player.pos.x + 90, z: run.player.pos.z + 90 }, radius: 18,
+      data: { roomOwner: 'foundry', roomKind: 'wall' },
+    });
+    const movingShutter = run.helpers.spawnEntity({
+      type: 'station', pos: { x: run.player.pos.x + 150, z: run.player.pos.z - 60 }, radius: 22, rot: 0,
+      data: { roomOwner: 'foundry', roomKind: 'shutter', foundryPlate: { halfWidth: 24, halfDepth: 6 } },
+    });
+    assert.ok(staticWall.alive && movingShutter.alive);
+    run.bus.flush();
+    run.state.simTime += 0.1;
+    minimap.draw(true);
+    const roomsBeforeShutterMove = minimap.getStats().roomRebuilds;
+    movingShutter.pos.x += 45;
+    run.state.simTime += 0.05;
+    minimap.draw(true);
+    assert.equal(minimap.getStats().roomRebuilds, roomsBeforeShutterMove + 1,
+      'moving a secondary arena shutter invalidates the room wall cache immediately without waiting 1.5 s');
+
+    minimap.destroy();
+  } finally {
     dom.restore();
   }
 });

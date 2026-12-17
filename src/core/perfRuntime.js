@@ -282,6 +282,14 @@ export function ensurePerfRuntime(state) {
     backlogCauseCounts,
   };
   const counters = {
+    spatialQuery: {
+      builds: 0,
+      rebuilds: 0,
+      coverRebuilds: 0,
+      refits: 0,
+      queries: 0,
+      candidates: 0,
+    },
     spatialHash: {
       rebuilds: 0,
       dynamicRebuilds: 0,
@@ -1035,7 +1043,44 @@ export function ensurePerfRuntime(state) {
       out.admissionMs = loop.admissionMs;
       out.inputToPhotonMs = inputToPhotonStats.count > 0 ? inputToPhotonStats.last : null;
       out.inputStampMs = lastInputStampWallMs > 0 ? lastInputStampWallMs : null;
+      out.spatialQueries = counters.spatialQuery.queries + counters.spatialHash.queries;
+      out.spatialCandidates = counters.spatialQuery.candidates + counters.spatialHash.candidates;
       return out;
+    },
+    readSpatialCounters(out = {}) {
+      out.builds = counters.spatialQuery.builds;
+      out.rebuilds = counters.spatialQuery.rebuilds;
+      out.coverRebuilds = counters.spatialQuery.coverRebuilds;
+      out.refits = counters.spatialQuery.refits;
+      out.queries = counters.spatialQuery.queries + counters.spatialHash.queries;
+      out.candidates = counters.spatialQuery.candidates + counters.spatialHash.candidates;
+      out.stepQueries = counters.spatialQuery.queries;
+      out.stepCandidates = counters.spatialQuery.candidates;
+      return out;
+    },
+    recordSpatialQuery({
+      builds = 0,
+      rebuilds = 0,
+      coverRebuilds = 0,
+      refits = 0,
+      queries = 0,
+      candidates = 0,
+    } = {}) {
+      const b = Number.isFinite(builds) && builds > 0 ? Math.trunc(builds) : 0;
+      const r = Number.isFinite(rebuilds) && rebuilds > 0 ? Math.trunc(rebuilds) : 0;
+      const cr = Number.isFinite(coverRebuilds) && coverRebuilds > 0 ? Math.trunc(coverRebuilds) : 0;
+      const rf = Number.isFinite(refits) && refits > 0 ? Math.trunc(refits) : 0;
+      const q = Number.isFinite(queries) && queries > 0 ? Math.trunc(queries) : 0;
+      const c = Number.isFinite(candidates) && candidates > 0 ? Math.trunc(candidates) : 0;
+      counters.spatialQuery.builds += b;
+      counters.spatialQuery.rebuilds += r;
+      counters.spatialQuery.coverRebuilds += cr;
+      counters.spatialQuery.refits += rf;
+      counters.spatialQuery.queries += q;
+      counters.spatialQuery.candidates += c;
+      // Tier-1 causal mirror: query candidates are the broad-phase work unit. Disabled = one
+      // boolean read inside the counter; no allocation crosses the boundary either way.
+      if (c > 0 && tier1Counters.isEnabled()) tier1Counters.countQueryCandidates(c);
     },
     recordSpatialHash({
       rebuilds = 0,
@@ -1232,6 +1277,12 @@ export function ensurePerfRuntime(state) {
       loop.admissionMs = 0;
       loop.backlogCause = 'none';
       for (const key of Object.keys(backlogCauseCounts)) backlogCauseCounts[key] = 0;
+      counters.spatialQuery.builds = 0;
+      counters.spatialQuery.rebuilds = 0;
+      counters.spatialQuery.coverRebuilds = 0;
+      counters.spatialQuery.refits = 0;
+      counters.spatialQuery.queries = 0;
+      counters.spatialQuery.candidates = 0;
       counters.spatialHash.rebuilds = 0;
       counters.spatialHash.dynamicRebuilds = 0;
       counters.spatialHash.dynamicFullRebuilds = 0;
@@ -1356,7 +1407,14 @@ export function ensurePerfRuntime(state) {
           autosaveLast: saveStats.autosaveLast,
         },
         counters: {
-          spatialHash: { ...counters.spatialHash },
+          spatialQuery: { ...counters.spatialQuery },
+          spatialHash: {
+            ...counters.spatialHash,
+            rebuilds: counters.spatialHash.rebuilds + counters.spatialQuery.coverRebuilds,
+            dynamicRebuilds: counters.spatialHash.dynamicRebuilds + counters.spatialQuery.rebuilds,
+            queries: counters.spatialHash.queries + counters.spatialQuery.queries,
+            candidates: counters.spatialHash.candidates + counters.spatialQuery.candidates,
+          },
           vfxTrails: { ...counters.vfxTrails },
           vfxSubsystems: { ...counters.vfxSubsystems },
         },

@@ -1434,3 +1434,81 @@ test('the presentation loop publishes opaque sort counters from the live sort in
     resetOpaqueSortStats();
   }
 });
+
+test('perfRuntime publishes step-query counters to perf reports, frame samples, lab reads and Tier-1', () => {
+  const originalWindow = globalThis.window;
+  try {
+    delete globalThis.window;
+    const state = { entityList: [], settings: {} };
+    const perf = ensurePerfRuntime(state);
+
+    // Tier-1 off: step-query counters accumulate on perfRuntime while Tier-1 stays inert.
+    perf.recordSpatialQuery({
+      builds: 2,
+      rebuilds: 1,
+      coverRebuilds: 1,
+      refits: 3,
+      queries: 7,
+      candidates: 42,
+    });
+    assert.equal(perf.tier1.snapshot().totals.queryCandidates, 0,
+      'Tier-1 stays zero while disabled');
+
+    const report = perf.getReport();
+    assert.deepEqual(report.counters.spatialQuery, {
+      builds: 2,
+      rebuilds: 1,
+      coverRebuilds: 1,
+      refits: 3,
+      queries: 7,
+      candidates: 42,
+    });
+    assert.equal(report.counters.spatialHash.rebuilds, 1);
+    assert.equal(report.counters.spatialHash.dynamicRebuilds, 1);
+    assert.equal(report.counters.spatialHash.queries, 7);
+    assert.equal(report.counters.spatialHash.candidates, 42);
+
+    const spatial = perf.readSpatialCounters({});
+    assert.deepEqual(spatial, {
+      builds: 2,
+      rebuilds: 1,
+      coverRebuilds: 1,
+      refits: 3,
+      queries: 7,
+      candidates: 42,
+      stepQueries: 7,
+      stepCandidates: 42,
+    });
+
+    const frame = perf.readFrameSample({});
+    assert.equal(frame.spatialQueries, 7);
+    assert.equal(frame.spatialCandidates, 42);
+
+    // Tier-1 on: candidate counts mirror into queryCandidates.
+    perf.tier1.setEnabled(true);
+    perf.recordSpatialQuery({ queries: 3, candidates: 15 });
+    perf.recordSpatialQuery({ builds: -4, queries: Number.NaN, candidates: -9 });
+    assert.equal(perf.tier1.snapshot().totals.queryCandidates, 15,
+      'enabled Tier-1 records step-query candidates and ignores non-positive/non-finite inputs');
+    assert.equal(perf.readSpatialCounters({}).queries, 10);
+    assert.equal(perf.readSpatialCounters({}).candidates, 57);
+    assert.equal(perf.getReport().counters.spatialQuery.queries, 10);
+    assert.equal(perf.getReport().counters.spatialHash.queries, 10);
+
+    // Reset clears both step-query and compatibility counter views.
+    perf.reset();
+    assert.deepEqual(perf.getReport().counters.spatialQuery, {
+      builds: 0,
+      rebuilds: 0,
+      coverRebuilds: 0,
+      refits: 0,
+      queries: 0,
+      candidates: 0,
+    });
+    assert.equal(perf.readSpatialCounters({}).queries, 0);
+    assert.equal(perf.readFrameSample({}).spatialQueries, 0);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});

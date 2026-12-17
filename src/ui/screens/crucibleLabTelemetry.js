@@ -6,7 +6,7 @@
 // Deferred (verified: no honest live owner, or a disabled counter whose 0 would be a vacuous zero):
 // - queryCandidates / collisionPairs / vfxEmissions: src/core/perfCounters.js totals gated by
 //   perfCountersRequested(); this overlay does not enable them.
-// Spatial-hash queries ship as the always-on cumulative SpatialHash.diagnostics.queries total.
+// Spatial queries ship from state.perfRuntime's always-on cumulative step-query counter total.
 //
 // The DOM layer is kit rows (styles/kit.css, src/ui/kit/) — Frontend Task D §1.4: static rows at
 // data size, 62 %, no plate. The block's own presentation (air, the live tick's weight) lives in
@@ -96,6 +96,22 @@ function readFrameSample(state) {
   }
 }
 
+function readSpatialQueries(state, sample) {
+  const perf = state && state.perfRuntime;
+  if (perf && typeof perf.readSpatialCounters === 'function') {
+    try {
+      const counters = perf.readSpatialCounters({});
+      return numericOrNull(counters && counters.queries);
+    } catch {
+      return null;
+    }
+  }
+  if (sample && Object.prototype.hasOwnProperty.call(sample, 'spatialQueries')) {
+    return numericOrNull(sample.spatialQueries);
+  }
+  return null;
+}
+
 function readLiveHostiles(state) {
   const list = state.entityList;
   if (!Array.isArray(list)) return null;
@@ -168,11 +184,8 @@ export function readCrucibleLabTelemetry(ctx) {
       && state.physicsRuntime.diagnostics.rapierContacts;
     snapshot.contacts = numericOrNull(contacts);
 
-    // spatialQueries: src/core/spatialHash.js SpatialHash.diagnostics.queries (cumulative)
-    const spatialQueries = state.spatialHash
-      && state.spatialHash.diagnostics
-      && state.spatialHash.diagnostics.queries;
-    snapshot.spatialQueries = numericOrNull(spatialQueries);
+    // spatialQueries: src/core/perfRuntime.js published step-query counters (cumulative)
+    snapshot.spatialQueries = readSpatialQueries(state, sample);
 
     // orbitNodes: src/systems/orbitNodeRuntime.js publishOrbitRuntime → state.fields.telemetry.orbitNodes
     const orbitNodes = state.fields

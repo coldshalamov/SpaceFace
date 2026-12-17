@@ -1,5 +1,4 @@
 import { entityIndexReady } from '../../core/entityIndexRead.js';
-import { hasActiveSpatialHash } from '../../core/spatialQuery.js';
 import { readFrameOrigin } from '../frameCoordinates.js';
 import { presentedAnchorFrameEpoch, presentedAnchorXZ } from '../presentedAnchor.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -7,7 +6,6 @@ import { worldNowFor } from '../worldFrame.js';
 export const FLOW_ENVIRONMENT_CAPACITY = 3;
 export const FLOW_ENVIRONMENT_MATERIAL = Object.freeze({ armor: 0, rock: 1, ice: 2, structure: 3 });
 const BUCKETS = Object.freeze(['ships', 'asteroids', 'stations', 'wrecks']);
-const QUERY_OPTIONS = Object.freeze({ countDiagnostics: false });
 const MAX_SCAN = 1024;
 const CADENCE = 0.08;
 const finite = (n, fallback = 0) => Number.isFinite(n) ? n : fallback;
@@ -94,7 +92,6 @@ export class FlowEnvironment {
     this._bodies = new Array(FLOW_ENVIRONMENT_CAPACITY).fill(null);
     this._retained = new Array(FLOW_ENVIRONMENT_CAPACITY).fill(null);
     this._distances = new Float64Array(FLOW_ENVIRONMENT_CAPACITY);
-    this._candidates = [];
     this._origin = { x: 0, z: 0 };
     this._anchor = { x: 0, z: 0 };
     this._lastOriginX = this._lastOriginZ = NaN;
@@ -141,28 +138,20 @@ export class FlowEnvironment {
       this._retained[i] = this._bodies[i]; this._bodies[i] = null; this._distances[i] = Infinity;
     }
     this.count = 0;
-    // Keep good prior candidates while a very large fallback type list is examined in bounded
-    // rotating windows. Spatial queries normally cover only a small neighborhood.
+    // Keep good prior candidates while a very large type bucket or fallback list is examined in
+    // bounded rotating windows from the page's retained indexed view.
     for (let i = 0; i < FLOW_ENVIRONMENT_CAPACITY; i++) this._consider(this._retained[i]);
     let scanStride = MAX_SCAN;
-    if (hasActiveSpatialHash(state.spatialHash)) {
-      this._candidates.length = 0;
-      state.spatialHash.queryRadius(this._x + this._origin.x, this._z + this._origin.z,
-        this._radius, this._candidates, QUERY_OPTIONS);
-      this._scan(this._candidates, MAX_SCAN);
-      this._candidates.length = 0;
-    } else {
-      const index = state.entityIndex;
-      if (entityIndexReady(state)) {
-        scanStride = MAX_SCAN / BUCKETS.length;
-        for (let i = 0; i < BUCKETS.length; i++) this._scan(index[BUCKETS[i]], MAX_SCAN / BUCKETS.length);
-      } else if (Array.isArray(state.entityList)) {
-        this._scan(state.entityList, MAX_SCAN);
-      } else if (state.entities?.forEach && state.entities.size <= MAX_SCAN) {
-        // Small laboratory/fixture states sometimes have only a Map. A bound callback avoids
-        // allocating an iterator; large production states must supply their normal index/list.
-        state.entities.forEach(this._visitMap);
-      }
+    const index = state.entityIndex;
+    if (entityIndexReady(state)) {
+      scanStride = MAX_SCAN / BUCKETS.length;
+      for (let i = 0; i < BUCKETS.length; i++) this._scan(index[BUCKETS[i]], MAX_SCAN / BUCKETS.length);
+    } else if (Array.isArray(state.entityList)) {
+      this._scan(state.entityList, MAX_SCAN);
+    } else if (state.entities?.forEach && state.entities.size <= MAX_SCAN) {
+      // Small laboratory/fixture states sometimes have only a Map. A bound callback avoids
+      // allocating an iterator; large production states must supply their normal index/list.
+      state.entities.forEach(this._visitMap);
     }
     this._cursor += scanStride;
     for (let i = 0; i < FLOW_ENVIRONMENT_CAPACITY; i++) this._retained[i] = null;
@@ -241,7 +230,7 @@ export class FlowEnvironment {
   }
 
   clear() {
-    this.count = 0; this._state = null; this._lastTime = -Infinity; this._candidates.length = 0;
+    this.count = 0; this._state = null; this._lastTime = -Infinity;
     for (let i = 0; i < FLOW_ENVIRONMENT_CAPACITY; i++) {
       this._bodies[i] = this._retained[i] = null;
       this.records[i].id = null; this.records[i].radius = 0; this.records[i].strength = 0;
