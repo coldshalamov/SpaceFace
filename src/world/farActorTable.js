@@ -16,14 +16,19 @@ import { clearEntityRuntime } from '../core/entity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { authoredPrefetchRadius, farLedgerScanRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
 import { SIM_TIER, NEAR_ENTER_PAD_WU, NEAR_EXIT_PAD_WU } from './activityClassification.js';
-import { ensureActivityClassified, physicsReachWuFromState } from './activityRuntime.js';
-import { entityIndexLaneVersion } from './livingWorldViews.js';
+import {
+  ensureActivityClassified,
+  getActivityFarBoundaryEntities,
+  getActivityInitialInactiveEntities,
+  getActivityTransitionEntities,
+  physicsReachWuFromState,
+} from './activityRuntime.js';
 import { getAsteroidFieldRock } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
 import { advanceWorldRecordInto, itineraryPositionInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
-import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { markAuxRowDirty, markAuxRowRemoved } from './auxRowJournal.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 
@@ -87,30 +92,90 @@ export function isStrippedHullEchoTwin(candidate) {
   return data.persistenceOwner === 'alienEcology' && data.hullEchoLossId == null;
 }
 
-/** Quiet latch: while the far table is empty, the shelve-candidate walk is skipped. */
-/** Membership rescan while latched (0.5 s @ 60 Hz). */
-const FAR_EMPTY_QUIET_RESCAN_TICKS = 30;
-
 const _sweepPos = { x: 0, z: 0 };
 
-/** Membership lanes for the empty-quiet latch — far-row candidates virtualize from
- * ships and wrecks only, so projectile/pickup/asteroid churn can't wake it. */
-const FAR_EMPTY_QUIET_LANES = ['shipLike', 'wrecks'];
+// Per-world far-actor candidates, maintained across ticks instead of rebuilt from the
+// ship/wreck lanes every tick. Keyed by the state object (a WeakMap, the activity
+// runtime's own pattern), so a second world can never inherit this world's candidates.
+// Entries are live ship/drone/wreck entities in an inactive tier (S2/S3/S4) that may
+// shelf when the pilot leaves their exit radius. They enter at classification
+// boundaries — the initial seed (reverse lane order), activity transitions and far
+// boundaries — carry forward while still eligible (a tick that reaches the shelving
+// cap keeps the rest for the next tick), and leave on shelve, retirement, a type
+// change out of ship/drone/wreck, or a return to an exact tier.
+const FAR_CANDIDATES = new WeakMap();
 
-function farQuietMembershipVersion(state) {
-  const lane = entityIndexLaneVersion(state, FAR_EMPTY_QUIET_LANES);
-  return lane === -1 ? entityIndexVersion(state) : lane;
+function isFarCandidateType(type) {
+  return type === 'ship' || type === 'drone' || type === 'wreck';
 }
 
-function farRowCount(state) {
-  const table = state && state.world && state.world.farActors;
-  return table && Array.isArray(table.rows) ? table.rows.length : 0;
+function isInactiveSimTier(tier) {
+  return tier === SIM_TIER.S2_ABSTRACT || tier === SIM_TIER.S3_DORMANT
+    || tier === SIM_TIER.S4_AGGREGATE;
 }
 
-function publishFarQuiet(state, latched) {
-  const world = state.world || (state.world = {});
-  const rt = world.farActorsRuntime || (world.farActorsRuntime = {});
-  rt.quietLatched = !!latched;
+function farCandidateStore(state) {
+  let store = FAR_CANDIDATES.get(state);
+  if (!store) {
+    store = {
+      candidates: new Set(),
+      pending: [],
+      seeded: false,
+      sectorId: undefined,
+      generation: -1,
+      tick: -1,
+    };
+    FAR_CANDIDATES.set(state, store);
+  }
+  return store;
+}
+
+/** Drop every maintained candidate; the next tickFarActors reseeds from the lanes. */
+export function resetFarActorCandidates(state) {
+  if (state && typeof state === 'object') FAR_CANDIDATES.delete(state);
+}
+
+/** Maintained candidate count (diagnostics; shelved rows are farActorCensus's). */
+export function farActorCandidateCount(state) {
+  const store = state && typeof state === 'object' ? FAR_CANDIDATES.get(state) : null;
+  return store && store.seeded ? store.candidates.size : 0;
+}
+
+function seedFarActorCandidates(state, store) {
+  store.candidates.clear();
+  const add = (entity) => {
+    if (!entity || entity.alive === false || entity.id == null) return;
+    if (!isFarCandidateType(entity.type) || !isInactiveSimTier(entity.activity?.simTier)) return;
+    store.candidates.add(entity);
+  };
+  const index = state && state.entityIndex;
+  if (entityIndexMarked(index)) {
+    // Established reverse lane order: wrecks lane newest-first, then shipLike newest-first.
+    const wrecks = index.wrecks || [];
+    for (let i = wrecks.length - 1; i >= 0; i--) add(wrecks[i]);
+    const ships = index.shipLike || [];
+    for (let i = ships.length - 1; i >= 0; i--) add(ships[i]);
+  } else {
+    const list = (state && state.entityList) || [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const entity = list[i];
+      if (entity && isFarCandidateType(entity.type)) add(entity);
+    }
+  }
+  store.seeded = true;
+  store.sectorId = state.world ? state.world.currentSectorId : undefined;
+  store.tick = state.tick | 0;
+}
+
+function absorbFarBoundaryEntities(state, store) {
+  const add = (entity) => {
+    if (!entity || entity.alive === false || entity.id == null) return;
+    if (!isFarCandidateType(entity.type) || !isInactiveSimTier(entity.activity?.simTier)) return;
+    store.candidates.add(entity);
+  };
+  for (const entity of getActivityTransitionEntities(state)) add(entity);
+  for (const entity of getActivityInitialInactiveEntities(state)) add(entity);
+  for (const entity of getActivityFarBoundaryEntities(state)) add(entity);
 }
 
 
@@ -145,6 +210,8 @@ export function resetFarActors(state) {
     for (let i = 0; i < table.rows.length; i++) clearEntityRuntime(table.rows[i]);
   }
   if (state && state.world) state.world.farActors = null;
+  // A reset world reseeds its candidates from the lanes on the next tick.
+  resetFarActorCandidates(state);
 }
 
 function cloneTree(value) {
@@ -1229,86 +1296,63 @@ function dist2(a, b) {
   return dx * dx + dz * dz;
 }
 
-function pushAliveIds(list, out) {
-  if (!list) return;
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false || entity.id == null) continue;
-    out.push(entity.id);
-  }
-}
-
-/**
- * Leftover S2/S3/S4 keep their stamp but drop off this-tick abstract/dormant
- * buckets under production incremental classify. Shelving must still see them.
- */
-function collectFarActorCandidateIds(state, out) {
-  out.length = 0;
-  const index = state && state.entityIndex;
-  if (entityIndexMarked(index)) {
-    pushAliveIds(index.shipLike, out);
-    pushAliveIds(index.wrecks, out);
-    return out;
-  }
-  const list = (state && state.entityList) || [];
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false || entity.id == null) continue;
-    const type = entity.type;
-    if (type === 'ship' || type === 'drone' || type === 'wreck') out.push(entity.id);
-  }
-  return out;
-}
-
 export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   if (!state || state.mode !== 'flight' || survivalHold(state)) return { shelved: 0, restored: 0 };
   const player = state.entities && state.entities.get && state.entities.get(state.playerId);
   if (!player || !player.pos) return { shelved: 0, restored: 0 };
 
-  // Quiet settled flight: empty far table still paid ensureActivityClassified + shipLike/wreck
-  // shelve-candidate walk every tick when no S2/S3/S4 virt candidates existed. Latch when far
-  // rows are empty AND a probe found no virt candidates; wake on entity-index membership or a
-  // 0.5 s rescan. ALWAYS run the restore path when far rows exist (never skip promote-on-approach).
-  const farCount = farRowCount(state);
-  if (farCount > 0) {
-    // Rows present → full path (restore must stay live). Clear any empty latch.
-    tickFarActors._quiet = null;
-    publishFarQuiet(state, false);
-  } else {
-    const membership = farQuietMembershipVersion(state);
-    if (membership != null) {
-      const tick = state.tick | 0;
-      const quiet = tickFarActors._quiet;
-      if (quiet
-        && quiet.membership === membership
-        && ((tick - (quiet.armedTick | 0)) < FAR_EMPTY_QUIET_RESCAN_TICKS)) {
-        publishFarQuiet(state, true);
-        return { shelved: 0, restored: 0 };
-      }
-    } else if (tickFarActors._quiet) {
-      tickFarActors._quiet = null;
-    }
-  }
-
-  ensureActivityClassified(state);
+  const runtime = ensureActivityClassified(state);
   const radii = tableRadii(state, player);
   const exit2 = radii.exit * radii.exit;
   const enter2 = radii.enter * radii.enter;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
   let shelved = 0;
   let restored = 0;
-  let virtSeen = 0;
 
-  const farIds = tickFarActors._idScratch || (tickFarActors._idScratch = []);
-  collectFarActorCandidateIds(state, farIds);
+  // Maintain this world's candidates at the classification boundary. Seed on first
+  // sight, after a sector replacement, a backwards clock, or a missed epoch (the
+  // activity output generation advanced by more than the one pass this tick consumed,
+  // so boundary rows were cleared before they could be absorbed); otherwise absorb
+  // this pass's transitions. Still-eligible actors carry forward across ticks —
+  // including ticks that reach the shelving cap — and proximity plus shouldRetain are
+  // re-evaluated on them every tick, so player-only motion shelves them with no
+  // classify transition of their own. Ballistic catch-up and promotion below always
+  // run while far rows exist.
+  const store = farCandidateStore(state);
+  const generation = runtime && Number.isFinite(runtime.outputGeneration)
+    ? runtime.outputGeneration : -1;
+  const sectorId = state.world ? state.world.currentSectorId : undefined;
+  const missedEpoch = store.seeded && (
+    sectorId !== store.sectorId
+    || (state.tick | 0) < store.tick
+    || (generation >= 0 && generation !== store.generation && generation !== store.generation + 1));
+  if (!store.seeded || missedEpoch) seedFarActorCandidates(state, store);
+  else absorbFarBoundaryEntities(state, store);
+  store.generation = generation;
+  store.tick = state.tick | 0;
+
   const entities = state.entities;
-  for (let i = farIds.length - 1; i >= 0; i--) {
-    const entity = entities && typeof entities.get === 'function'
-      ? entities.get(farIds[i])
-      : null;
-    if (entity && typeof shouldRetain === 'function' && shouldRetain(entity, state)) continue;
+  // Snapshot: shelving removes the live entity mid-walk. Retirements and type changes
+  // surface here as dead entries, a changed occupant, or a non-candidate type.
+  const pending = store.pending;
+  pending.length = 0;
+  for (const entity of store.candidates) pending.push(entity);
+  for (let i = 0; i < pending.length; i++) {
+    const entity = pending[i];
+    if (!entity || entity.alive === false || entity.id == null
+      || !isFarCandidateType(entity.type)
+      || (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity)) {
+      store.candidates.delete(entity);
+      continue;
+    }
+    if (!isInactiveSimTier(entity.activity?.simTier)) {
+      // Back in an exact tier (the pilot approached): drop it. The next
+      // exact-to-inactive crossing re-enters it at that classification boundary.
+      store.candidates.delete(entity);
+      continue;
+    }
+    if (typeof shouldRetain === 'function' && shouldRetain(entity, state)) continue;
     if (shelved >= MAX_FAR_SHELVE_PER_TICK || !shouldVirtualizeFarActor(entity, state)) continue;
-    virtSeen++;
     if (dist2(entity.pos, player.pos) <= exit2) continue;
     const rec = insertFarActor(state, entity, simTime, helpers);
     const remove = helpers && typeof helpers.removeEntity === 'function' ? helpers.removeEntity : null;
@@ -1323,8 +1367,10 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
         homeSectorId: rec.homeSectorId,
       });
     }
+    store.candidates.delete(entity);
     shelved++;
   }
+  pending.length = 0;
 
   // Freshness sweep BEFORE the promote query: shelved rows keep moving, so a row whose
   // frozen shelf pos sits outside `enter` can have drifted inside it — and every row the
@@ -1357,7 +1403,7 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     }
   }
 
-  // Restore ALWAYS when rows may exist — query is cheap when empty; never gate this behind latch.
+  // Restore ALWAYS when rows may exist — query is cheap when empty.
   const hits = queryFarActors(state, player.pos, radii.enter, tickFarActors._scratch || (tickFarActors._scratch = []));
   for (let i = 0; i < hits.length; i++) {
     if (restored >= MAX_FAR_PROMOTE_PER_TICK) break;
@@ -1382,18 +1428,6 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   resolveFarEncounters(state, simTime);
   enforceFarRowBudget(state);
 
-  // Arm empty+no-virt latch only when far stayed empty and probe saw no virt candidates.
-  const farAfter = farRowCount(state);
-  if (farAfter === 0 && virtSeen === 0) {
-    const membership = farQuietMembershipVersion(state);
-    if (membership != null) {
-      tickFarActors._quiet = { membership, armedTick: state.tick | 0 };
-      publishFarQuiet(state, true);
-      return { shelved, restored };
-    }
-  }
-  tickFarActors._quiet = null;
-  publishFarQuiet(state, false);
   return { shelved, restored };
 }
 

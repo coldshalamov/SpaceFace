@@ -288,6 +288,7 @@ import {
   farActorHoldsWorldRecord,
   findFarActorForTargetIdentity,
   promoteFarActorForTargetIdentity,
+  resetFarActorCandidates,
   resetFarActors,
   restoreFarActorTable,
   serializeFarActorTable,
@@ -2954,6 +2955,10 @@ export const world = {
       indices.push(i);
     }
     this._destroyEntitiesAtIndices(indices);
+    // Sector replacement: drop the far table's maintained candidates so the next
+    // tick reseeds from the post-despawn lanes instead of carrying this sector's
+    // retired actors (restore/new-game reset them through resetFarActors).
+    resetFarActorCandidates(this.state);
   },
 
   _despawnEntityIds(idSet, sectorId) {

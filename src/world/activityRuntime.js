@@ -219,6 +219,7 @@ function ensureRuntime(state) {
       activeTrafficEntities: [],
       activityTransitionAiEntities: [],
       initialInactiveAiEntities: [],
+      farBoundaryEntities: [],
       wakeCandidates: [],
       wakeTokensById: new Map(),
       wakeEventsById: new Map(),
@@ -414,6 +415,7 @@ function beginActivityOutputs(runtime) {
   runtime.activeTrafficEntities.length = 0;
   runtime.activityTransitionAiEntities.length = 0;
   runtime.initialInactiveAiEntities.length = 0;
+  runtime.farBoundaryEntities.length = 0;
   runtime.wakeCandidates.length = 0;
   runtime.wakeTokensById.clear();
   runtime.wakeEventsById.clear();
@@ -1197,7 +1199,8 @@ function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, 
   const firstActivityObservation = activityRecord?.entity !== entity;
   if (firstActivityObservation) {
     activityRecord = { entity, pins: [], simTier: null, presentationTier: null,
-      nextEventAtT: null, pinnedExact: null, changedAt: -1, wokeAt: -1, transitionedAt: -1 };
+      nextEventAtT: null, pinnedExact: null, changedAt: -1, wokeAt: -1, transitionedAt: -1,
+      farBoundaryAt: -1 };
     runtime.activityRecordsById.set(eid, activityRecord);
   }
   if (scheduledWakeDue && activityRecord.wokeAt !== runtime.outputGeneration) {
@@ -1218,6 +1221,16 @@ function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, 
       runtime.activityTransitionAiEntities.push(entity);
       activityRecord.transitionedAt = runtime.outputGeneration;
     }
+  }
+  // Far-actor boundary: the transition list above is AI-only, so wrecks and AI-less
+  // craft crossing into an inactive tier (or first observed there) are named here for
+  // the far table's maintained candidate set. One push per output generation.
+  if ((entityType === 'ship' || entityType === 'drone' || entityType === 'wreck')
+    && !isExactTier(stamp.simTier)
+    && (firstActivityObservation || (isExactTier(priorTier) && !isExactTier(stamp.simTier)))
+    && activityRecord.farBoundaryAt !== runtime.outputGeneration) {
+    runtime.farBoundaryEntities.push(entity);
+    activityRecord.farBoundaryAt = runtime.outputGeneration;
   }
   if (firstActivityObservation && ai && !isExactTier(stamp.simTier)) {
     const intent = (entity.data && entity.data.intent) || entity.intent;
@@ -2730,6 +2743,16 @@ export function getActivityTransitionEntities(state) {
 export function getActivityInitialInactiveEntities(state) {
   const runtime = ensureActivityClassified(state);
   return runtime ? runtime.initialInactiveAiEntities : [];
+}
+
+/**
+ * Ship/drone/wreck actors that entered an inactive tier on this pass — an exact→inactive
+ * crossing or a first observation already inactive, with or without an AI record. The far
+ * table consumes these at the classification boundary instead of rescanning the lanes.
+ */
+export function getActivityFarBoundaryEntities(state) {
+  const runtime = ensureActivityClassified(state);
+  return runtime ? runtime.farBoundaryEntities : [];
 }
 
 export function entityNeedsPhysics(entity) {
