@@ -294,6 +294,9 @@ ${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
    second row. Six across where the plate holds them, three by two below that */
 ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)) !important; column-gap:24px !important; }
 @media (min-width:1600px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; } }
+/* 1200–1599 at 720p: at 1280×720 the second row (Handling, Endurance, Ram power) stood in the scroller's foot fade, its
+   names washed to 4.4:1 and half gone. The six readings stand in one row of closer cells, all above the fade. */
+@media (min-width:1200px) and (max-width:1599px) and (max-height:760px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; column-gap:16px !important; } }
 ${D} .sx-sw--flight .sfs__stat { grid-template-columns:minmax(0, 1fr) auto !important; }
 /* a chosen fleet row is marked once, by its gold edge (the lamp square it also drew at its left edge doubled it) */
 ${S} .sx-sw-row::before { content:none !important; display:none !important; }
