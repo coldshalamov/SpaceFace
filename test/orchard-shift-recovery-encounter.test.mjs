@@ -226,12 +226,17 @@ test('reset retracts active/queued speech and destroy removes the repair listene
 
 test('full decisions are bounded to two per second and far cached workers do not scan the population', () => {
   const t = setup(); try {
-    t.update(); let scans = 0;
+    t.update(); let scans = 0, lookups = 0;
+    const records = t.state.entityIndex.byWorldRecordId;
+    const get = records.get.bind(records);
+    records.get = id => { lookups++; return get(id); };
     const values = t.state.entities.values.bind(t.state.entities);
     t.state.entities.values = () => { scans++; return values(); };
     for (let i = 1; i < 30; i++) { t.state.tick = i; t.state.simTime = i / 60; t.update(); }
-    assert.equal(scans, 0, 'no full decisions between cadence ticks');
-    t.state.tick = 30; t.update(); assert.ok(scans > 0 && scans < 15);
+    assert.equal(lookups, 0, 'no full decisions between cadence ticks');
+    t.state.tick = 30; t.update();
+    assert.ok(lookups > 0, 'the next decision validates the live receiver by record id');
+    assert.equal(scans, 0, 'a unique indexed receiver never needs a population scan');
     t.player.pos.x += 10000; scans = 0;
     for (let i = 31; i <= 180; i++) { t.state.tick = i; t.state.simTime = i / 60; t.update(); }
     assert.equal(scans, 0, 'far cached identity avoids damage/canonical population walks');

@@ -4,10 +4,12 @@ import { anvilWorkerRecordId, anvilReceiverWorkStatus, ANVIL_WORK } from '../sys
 import { isCanonicalOrchardDamageActor, orchardDamageUnavailable, orchardSavedDriveOffline } from '../combat/orchardWorkDamage.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { LATCH_REPAIR_TAUT_RATIO } from '../combat/latchRepair.js';
+import { worldRecordCandidates } from './livingWorldViews.js';
 
 const KEY = 'anvilOrchardShift';
 const RANGE = 560;
 const live = (s, e) => e && e.alive === true && e.hull > 0 && s.entities?.get(e.id) === e;
+const _shiftReceiverScratch = [];
 export function orchardShiftReceiver(state) {
   if (state?.mode !== 'flight' || state.world?.currentSectorId !== PLANET_SITE.sectorId) return null;
   const id = anvilWorkerRecordId(state, 'receiver');
@@ -15,7 +17,7 @@ export function orchardShiftReceiver(state) {
   // traffic owner has never admitted its original receiving tender.
   if (!state.world?.records?.byId?.[id]) return null;
   let found = null;
-  for (const e of state.entities?.values() || []) {
+  for (const e of worldRecordCandidates(state, id, _shiftReceiverScratch)) {
     if (e.data?.worldRecordId !== id || !live(state, e)) continue;
     if (found) return null;
     found = e;

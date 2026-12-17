@@ -5,6 +5,9 @@ import { isOrchardPod, isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { stableRecordId, RECORD_KIND } from './worldRecords.js';
+import { queryTypes } from '../core/entityQuery.js';
+
+const _towPodScratch = [];
 
 const leases = new WeakMap(), quotes = new WeakMap();
 export const ORCHARD_TOW_HOLDER = 'orchardTowAssist';
@@ -41,7 +44,7 @@ export function orchardTowQuote(state, worker) {
   if (!(r > PLANET_SITE.bands.skim)) return null;
   const dest = { x: center.x+dx/r*(PLANET_SITE.field.radius+400), z: center.z+dz/r*(PLANET_SITE.field.radius+400) };
   let best = null, distance = Infinity;
-  for (const pod of state.entities.values()) {
+  for (const pod of queryTypes(state, 'payload', _towPodScratch, 'map')) {
     const lot = orchardTowPod(state,pod);
     if (!lot || hasBodyAttachment(state,pod) || orchardTowLease(state,pod)) continue;
     const d = Math.hypot(worker.pos.x-pod.pos.x,worker.pos.z-pod.pos.z);

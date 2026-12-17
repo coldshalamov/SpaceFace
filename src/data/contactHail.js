@@ -1,4 +1,5 @@
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { worldRecordCandidates } from '../world/livingWorldViews.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 import { playerBearingHyphen } from '../core/playerCompass.js';
 import { CONTACT_HAIL_RANGE, CONTACT_HAIL_REQUEST_TTL_S, CONTACT_HAIL_RECEIPT_TTL_S } from './contactHailConstants.js';
 export { CONTACT_HAIL_RANGE, CONTACT_HAIL_REQUEST_TTL_S, CONTACT_HAIL_RECEIPT_TTL_S } from './contactHailConstants.js';
@@ -40,7 +41,6 @@ import { DEED_KINDS, notorietyIn, pickDeedToTell } from '../systems/deedRecord.j
 import { deedLine } from './deedPhrases.js';
 import { LAWFUL_STATION_FACTIONS } from './factions/index.js';
 import { buildSlotList, fits } from '../systems/ships.js';
-import { entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
 import { SECTORS } from './sectors.js';
 import {
   VARIANCE_ADJUSTMENT_BERTH,
@@ -54,28 +54,24 @@ import { furnaceObserver, furnaceObserverReply } from './furnaceShiftContact.js'
 import { firstIronContactIdentity, firstIronContactReply } from './heliosFirstIronContact.js';
 
 
-// Asteroid subset latched on {entityIndexVersion, state.entities}: hail/status lookups used
-// to walk the whole entity map per call. The subset preserves entities.values() order and
-// every volatile gate (slot stamps, opportunity state) still re-runs per candidate.
-const _hailAsteroids = { version: null, source: null, list: [] };
-// Members are asteroids only — latch the asteroids lane so ship/payload/projectile churn
-// can't rebuild the subset. -1 (index unready) falls back to the whole-version contract.
-const HAIL_ASTEROID_LANES = ['asteroids'];
-function hailAsteroidsOf(state) {
-  const laneVersion = entityIndexLaneVersion(state, HAIL_ASTEROID_LANES);
-  const version = laneVersion === -1 ? entityIndexVersion(state) : laneVersion;
-  const cache = _hailAsteroids;
-  if (version == null || cache.version !== version || cache.source !== state.entities) {
-    cache.version = version;
-    cache.source = state.entities;
-    cache.list.length = 0;
-    const entities = state.entities && typeof state.entities.values === 'function'
-      ? state.entities.values()
-      : Array.isArray(state.entityList) ? state.entityList : [];
-    for (const e of entities) if (e && e.type === 'asteroid') cache.list.push(e);
+const HAIL_TOW_QUERY_TYPES = Object.freeze(['payload', 'wreck']);
+const _hailTowBodiesScratch = [];
+const _hailWorldRecordScratch = [];
+
+// The slot is stamped at spawn or by the activity owner. A lone indexed
+// member needs no ordering. Keep Map order and unswept rows on ambiguous
+// slots, incomplete coverage and restore.
+function seamCandidates(state) {
+  const index = state.entityIndex;
+  if (entityIndexFresh(state) && state.entities?.size === index._indexedIds.size
+      && index.byActivityObjectSlotId instanceof Map) {
+    const slot = index.byActivityObjectSlotId.get(CERES_RICH_SEAM_OBJECT_SLOT_ID);
+    if (!slot) return EMPTY_SEAM;
+    if (slot.size === 1) return slot;
   }
-  return cache.list;
+  return state.entities?.values?.() ?? state.entityList ?? EMPTY_SEAM;
 }
+const EMPTY_SEAM = Object.freeze([]);
 
 export const CONTACT_HAIL_ACTION_HEAVE_TO = 'heave_to';
 export const CONTACT_HAIL_ACTION_HELP = 'help';
@@ -290,25 +286,24 @@ function contactHeaveToAvailable(state, entity, kind) {
   return !!rec && rec.heaveTo !== false;
 }
 
-function richSeamHelpAvailable(state, entity, kind) {
-  if (!state || kind !== 'worker' || !entity) return false;
+function openRichSeam(state, entity, kind) {
+  if (!state || kind !== 'worker' || !entity) return null;
   const data = entity.data || {};
   const role = String(data.trafficRole || data.role || '').toLowerCase();
   if (role !== 'ore_carrier' || data.activityActorSlotId !== CERES_SEAM_MINER_SLOT_ID
     || data.sectorId !== CERES_ACTIVITY_SECTOR_ID || data.homeSectorId !== CERES_ACTIVITY_SECTOR_ID
-    || (state.world && state.world.currentSectorId) !== CERES_ACTIVITY_SECTOR_ID
+    || state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID
     || typeof data.worldRecordId !== 'string' || !data.worldRecordId
-    || data.jobId !== `job:${data.worldRecordId}`) return false;
-  for (const candidate of hailAsteroidsOf(state)) {
+    || data.jobId !== `job:${data.worldRecordId}`) return null;
+  for (const candidate of seamCandidates(state)) {
+    const slot = candidate?.data;
+    if (candidate?.type !== 'asteroid' || slot?.activityObjectSlotId !== CERES_RICH_SEAM_OBJECT_SLOT_ID
+      || slot.sectorId !== CERES_ACTIVITY_SECTOR_ID || slot.homeSectorId !== CERES_ACTIVITY_SECTOR_ID) continue;
     const opportunity = richSeamOpportunityForEntity(state, candidate);
-    const candidateData = candidate && candidate.data || {};
-    if (candidateData.activityObjectSlotId !== CERES_RICH_SEAM_OBJECT_SLOT_ID
-      || candidateData.sectorId !== CERES_ACTIVITY_SECTOR_ID
-      || candidateData.homeSectorId !== CERES_ACTIVITY_SECTOR_ID
-      || opportunity && opportunity.sectorId !== CERES_ACTIVITY_SECTOR_ID) continue;
-    if (opportunity && opportunity.state === 'open' && !opportunity.reservationId) return true;
+    if (opportunity?.sectorId === CERES_ACTIVITY_SECTOR_ID
+      && opportunity.state === 'open' && !opportunity.reservationId) return opportunity;
   }
-  return false;
+  return null;
 }
 
 function canonicalDisabledHaulerManifest(manifest) {
@@ -447,8 +442,8 @@ export function towAssistWorkerEntry(state, entity) {
 /** Nearest towable body inside the worker's reach — deterministic pick (id tiebreak). */
 export function towAssistBodyFor(state, worker) {
   if (!towAssistWorkerEntry(state, worker)) return null;
-  const entities = state && state.entities && typeof state.entities.values === 'function'
-    ? state.entities.values() : [];
+  if (!state || !state.entities || typeof state.entities.values !== 'function') return null;
+  const entities = queryTypes(state, HAIL_TOW_QUERY_TYPES, _hailTowBodiesScratch, 'map');
   let best = null;
   let bestD2 = Infinity;
   let bestId = '';
@@ -730,7 +725,7 @@ export function contactHailAvailability(state) {
     entity: target,
     parley: classification.parley,
     heaveToAvailable: contactHeaveToAvailable(state, target, classification.kind),
-    richSeamHelpAvailable: richSeamHelpAvailable(state, target, classification.kind),
+    richSeamHelpAvailable: !!openRichSeam(state, target, classification.kind),
     priorityCourierItinerary: priorityCourierItinerary(state, target),
     priorityCourierEscortAvailable: priorityCourierEscortAvailable(state, target),
     passengerLinerItinerary: passengerLinerItinerary(state, target),
@@ -1408,19 +1403,7 @@ function manifestText(state, target, manifestOverride = undefined) {
 
 function liveEntityForWorldRecord(state, worldRecordId) {
   if (!state || typeof worldRecordId !== 'string' || !worldRecordId) return null;
-  const index = state.entityIndex;
-  // A proven-unique live carrier resolves O(1) — the count gate reproduces the fail-closed
-  // ambiguity rule below: any second carrier keeps the walk (which then returns null).
-  if (entityIndexMarked(index) && index.ready === true
-    && index.byWorldRecordId instanceof Map && index.byWorldRecordIdCount instanceof Map
-    && index.byWorldRecordIdCount.get(worldRecordId) === 1) {
-    const holder = index.byWorldRecordId.get(worldRecordId);
-    if (holder && holder.alive !== false && holder.data
-      && holder.data.worldRecordId === worldRecordId) return holder;
-  }
-  const entities = state.entities && typeof state.entities.values === 'function'
-    ? state.entities.values()
-    : state.entityList || [];
+  const entities = worldRecordCandidates(state, worldRecordId, _hailWorldRecordScratch);
   let found = null;
   for (const entity of entities) {
     if (!entity || entity.alive === false || !entity.data || entity.data.worldRecordId !== worldRecordId) continue;
@@ -1879,20 +1862,9 @@ function workerStatusText(target, state = null) {
   }
   const handoffStatus = typeof data.ceresHandoffStatus === 'string' && data.ceresHandoffStatus.trim();
   if (handoffStatus) return `STATUS · ${handoffStatus}`;
-  if (state && richSeamHelpAvailable(state, target, 'worker')) {
-    let richOpportunity = null;
-    for (const entity of hailAsteroidsOf(state)) {
-      const data = entity && entity.data || {};
-      if (data.activityObjectSlotId !== CERES_RICH_SEAM_OBJECT_SLOT_ID
-        || data.sectorId !== CERES_ACTIVITY_SECTOR_ID || data.homeSectorId !== CERES_ACTIVITY_SECTOR_ID) continue;
-      const opportunity = richSeamOpportunityForEntity(state, entity);
-      if (opportunity && opportunity.sectorId === CERES_ACTIVITY_SECTOR_ID
-        && opportunity.state === 'open' && !opportunity.reservationId) {
-        richOpportunity = opportunity;
-        break;
-      }
-    }
-    return `STATUS · RICH SEAM · +${richOpportunity ? richOpportunity.bonusU : 8} units · HOT CUT · HOLD OFF`;
+  const richOpportunity = openRichSeam(state, target, 'worker');
+  if (richOpportunity) {
+    return `STATUS · RICH SEAM · +${richOpportunity.bonusU} units · HOT CUT · HOLD OFF`;
   }
   const phase = data.ceresCausalPhase || null;
   const cue = data.ceresCausalCue || null;
@@ -2083,19 +2055,7 @@ export function createContactHailResponse(state, offer, choice, authority = {}) 
   } else if (offer.kind === 'worker' && id === 'identify') {
     line = workerIdentifyText(target, saveSeedOf(state));
   } else if (offer.kind === 'worker' && id === CONTACT_HAIL_ACTION_HELP) {
-    const available = richSeamHelpAvailable(state, target, 'worker');
-    const entities = state.entities && typeof state.entities.values === 'function'
-      ? state.entities.values() : [];
-    const opportunity = available
-      ? [...entities].map((entity) => {
-        const data = entity && entity.data || {};
-        if (!entity || entity.type !== 'asteroid' || data.activityObjectSlotId !== CERES_RICH_SEAM_OBJECT_SLOT_ID
-          || data.sectorId !== CERES_ACTIVITY_SECTOR_ID || data.homeSectorId !== CERES_ACTIVITY_SECTOR_ID) return null;
-        return richSeamOpportunityForEntity(state, entity);
-      })
-        .find((candidate) => candidate && candidate.sectorId === CERES_ACTIVITY_SECTOR_ID
-          && candidate.state === 'open' && !candidate.reservationId)
-      : null;
+    const opportunity = openRichSeam(state, target, 'worker');
     line = opportunity ? `HELP · RICH SEAM · +${opportunity.bonusU} units BONUS ON OFFER` : 'HELP · NO OPEN SEAM';
   } else if (offer.kind === 'worker' && id === ANVIL_RENDEZVOUS) {
     const r=authority.anvilRendezvous;line=r?.ok ? `RENDEZVOUS · BRAKING FOR UP TO ${Math.ceil(r.remainingS)}s. Tow the original gas to the service side, match speed, then Hail RETURN GAS.` : 'RENDEZVOUS UNAVAILABLE · Hail again with the original unclaimed pod on your line.';

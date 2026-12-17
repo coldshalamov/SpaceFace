@@ -28,6 +28,8 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import { CAL_DAY_S, CAL_WEEK_DAYS } from '../worldCalendar.js';
 import { priorOutcome, settleSituation } from '../../systems/crSituationKit.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../../core/physicsAuthority.js';
+import { stableRecordId, RECORD_KIND } from '../../world/worldRecords.js';
+import { entityIndexFresh } from '../../core/entityQuery.js';
 
 export const encounterOrder = 1311;
 export const trigger = deepFreeze({
@@ -103,7 +105,16 @@ function barSilent(state) {
 
 /** The choir's last pod: the world one-off's physical body, live in this sector. */
 function choirPod(state) {
-  for (const e of (state.entities && state.entities.values()) || []) {
+  if (entityIndexFresh(state)) {
+    const id = stableRecordId(state.meta?.seed || 1, LAST_POD.sectorId, RECORD_KIND.WRECK,
+      `worldOneOff:${LAST_POD.choirOneOffId}`);
+    const index = state.entityIndex;
+    const pod = index.byWorldRecordId?.get(id);
+    if (index.byWorldRecordIdCount?.get(id) === 1 && pod?.alive !== false
+      && pod?.data?.oneOffId === LAST_POD.choirOneOffId && state.entities.get(pod.id) === pod) return pod;
+  }
+  // Older materializations may only carry the one-off marker.
+  for (const e of state.entities?.values() || []) {
     if (e && e.alive !== false && e.data && e.data.oneOffId === LAST_POD.choirOneOffId) return e;
   }
   return null;

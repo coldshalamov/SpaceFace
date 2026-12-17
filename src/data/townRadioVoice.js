@@ -30,6 +30,7 @@
 // trimmed so the aired text never exceeds ninety characters.
 
 import { hash32 } from '../core/rng.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { BARK_LINE_REPEAT_S } from './barkPolicy.js';
 
 export const TOWN_RADIO_EVENT_KINDS = Object.freeze(['hauler', 'courier', 'miner', 'patrol']);
@@ -390,23 +391,28 @@ export function resolveTownRadioTown({
   return sectorTown ? { town: sectorTown, stationId: sectorTown.stationId, entityId: null, distanceWu: null } : null;
 }
 
+const isTownStation = row => row.type === 'station' || typeof row.data?.stationId === 'string';
+const TOWN_STATION_TAG = registerEntityTag('townStation', isTownStation);
+const _townStationScratch = [];
+
 /**
  * The one live-entity resolver both radio producers share: collect the live
- * station-like rows from an entity collection (a Map or an array) and resolve
- * the town voice for `pos` against them. No live station in range (or no
- * collection) means no town voice — the generic pool keeps those places.
+ * station-like rows (the indexed world when the caller passes state, or an
+ * explicit entity collection / station row array) and resolve the town voice
+ * for `pos` against them. No live station in range (or no collection) means
+ * no town voice — the generic pool keeps those places.
  */
 export function resolveTownRadioTownNearEntities({
-  entities = null, pos = null, sectorId = null, rangeWu = TOWN_RADIO_RANGE_WU,
+  state = null, entities = null, pos = null, sectorId = null, rangeWu = TOWN_RADIO_RANGE_WU,
 } = {}) {
-  const rows = !entities ? [] : typeof entities.values === 'function'
-    ? [...entities.values()] : Array.isArray(entities) ? entities : [];
-  const stations = [];
-  for (const row of rows) {
-    if (!row || row.alive === false) continue;
-    const isStation = row.type === 'station'
-      || (row.data && typeof row.data.stationId === 'string');
-    if (isStation) stations.push(row);
+  const stations = _townStationScratch;
+  if (state && (!entities || entities === state.entities)) {
+    queryTagged(state, TOWN_STATION_TAG, stations, state.entities ? 'map' : 'list');
+  } else {
+    stations.length = 0;
+    for (const row of entities?.values?.() ?? []) {
+      if (row && row.alive !== false && isTownStation(row)) stations.push(row);
+    }
   }
   if (!stations.length) return null;
   return resolveTownRadioTown({ sectorId, pos, stations, rangeWu });

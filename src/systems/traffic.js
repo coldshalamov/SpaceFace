@@ -4392,7 +4392,7 @@ export const traffic = {
       const townKind = townRadioKindForRole(role);
       if (townKind) {
         const townCtx = resolveTownRadioTownNearEntities({
-          entities: state.entities,
+          state,
           pos: e.pos,
           sectorId: state.world && state.world.currentSectorId,
           rangeWu: TOWN_RADIO_RANGE_WU,

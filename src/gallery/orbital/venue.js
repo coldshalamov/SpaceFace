@@ -2,6 +2,8 @@
 // Local views are scoring observations, never another integrator or a second simulation clock.
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { getCombatKernel } from '../../combat/kernel.js';
+import { entityIndexFresh } from '../../core/entityQuery.js';
+import { queryStepCandidates, STEP_MASK } from '../../core/spatialQuery.js';
 import { FIELD_DEFS } from '../../data/fields.js';
 import { assetForKind } from './assets.js';
 
@@ -171,6 +173,8 @@ export function createPhysicalVenue(ctx, { id, bodies, solids = [], fields = [],
   return venue;
 }
 
+const _pointClearScratch = [];
+
 function pointClear(state, player, center, radius) {
   const clear = entity => {
     if (!entity || entity === player || entity.alive === false || entity.collides === false
@@ -178,8 +182,12 @@ function pointClear(state, player, center, radius) {
     const reach = radius + (entity.radius || 0);
     return (entity.pos.x - center.x) ** 2 + (entity.pos.z - center.z) ** 2 > reach * reach;
   };
-  return (state.entityList || [...state.entities.values()]).every(clear)
-    && (state.world?.asteroidField?.rocks || []).every(clear)
+  // A large body can overlap the court with its center outside the search disc.
+  const nearby = entityIndexFresh(state)
+    ? queryStepCandidates(state, center, radius, _pointClearScratch, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT)
+    : state.entityList || state.entities.values();
+  for (const entity of nearby) if (!clear(entity)) return false;
+  return (state.world?.asteroidField?.rocks || []).every(clear)
     && (state.world?.dressing?.rows || []).every(clear);
 }
 

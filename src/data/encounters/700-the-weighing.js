@@ -15,6 +15,8 @@ import { deepFreeze, defineEncounter } from './catalog.js';
 import {
   SWEEP_SCANNER_PROFILES, weighingRead, weighingVerdict, castsMassShadow,
 } from '../massSignature.js';
+import { entityIndexFresh, entityListPosition } from '../../core/entityQuery.js';
+import { queryStepRadius } from '../../core/spatialQuery.js';
 
 export const encounterOrder = 700;
 export const trigger = deepFreeze({
@@ -39,6 +41,7 @@ const CARGO_NEAR_WU = 260;         // a loose pod this close to your hull reads 
 const VERDICT_CHOICE_S = 22;       // seconds to answer an over-mass before it logs as evasion
 const WEIGH_DEADLINE_S = 200;
 const BLUFF_ODDS = 0.35;
+const _weighNearScratch = [];
 
 function releaseCast(live) {
   if (!live) return;
@@ -50,13 +53,18 @@ function releaseCast(live) {
 
 function entitiesNear(state, pos, radius, filter) {
   const out = [];
-  const list = state.entityList || (state.entities ? [...state.entities.values()] : []);
+  const indexed = entityIndexFresh(state);
+  const list = indexed ? queryStepRadius(state, pos, radius, _weighNearScratch)
+    : state.entityList || state.entities?.values() || [];
   for (const e of list) {
     if (!e || e.alive === false || !e.pos) continue;
     if (filter && !filter(e)) continue;
     const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
     if (dx * dx + dz * dz <= radius * radius) out.push(e);
   }
+  // The grid returns id order. Preserve cargo sums and first shadow in list order.
+  if (indexed && out.length > 1) out.sort((a, b) =>
+    entityListPosition(state.entityList, a) - entityListPosition(state.entityList, b));
   return out;
 }
 
@@ -166,7 +174,6 @@ export const runtime = Object.freeze({
     const dt = weigh.lastNow == null ? 0 : Math.max(0, Math.min(0.5, now - weigh.lastNow));
     weigh.lastNow = now;
 
-    const casters = entitiesNear(state, barge.pos, BARGE_PROFILE.ringRadius + 220, castsMassShadow);
     const dx = player.pos.x - barge.pos.x, dz = player.pos.z - barge.pos.z;
     const inRing = dx * dx + dz * dz <= BARGE_PROFILE.ringRadius * BARGE_PROFILE.ringRadius;
 
@@ -190,6 +197,7 @@ export const runtime = Object.freeze({
     weigh.entered = true;
 
     // The live read: hull mass + every loose mass body near you that resolves against it.
+    const casters = entitiesNear(state, barge.pos, BARGE_PROFILE.ringRadius + 220, castsMassShadow);
     const bodies = entitiesNear(state, player.pos, CARGO_NEAR_WU, (e) => e !== player && isCargoBody(e));
     const read = weighingRead(BARGE_PROFILE, barge.pos, player, bodies, casters);
     weigh.lastReadT = read.readMassT;

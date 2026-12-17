@@ -7,6 +7,9 @@ import { resolveOrchardForecast } from './anvilOrchardForecast.js';
 import { normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { ANVIL_ORCHARD_GUST_PROFILE } from '../data/environmentalMachinery.js';
+import { worldRecordCandidates } from './livingWorldViews.js';
+
+const _orchardPodScratch = [];
 
 export const ALIN_LINES = Object.freeze({
   intro: 'The orchard is ready. The weather has not agreed to help.',
@@ -78,7 +81,7 @@ export function createOrchardEncounter(ctx) {
       && (e === player ? state.planet?.player?.heat === 0
         : podCold(state, e));
     if (!clear(player)) return false;
-    for (const pod of state.entities.values()) {
+    for (const pod of worldRecordCandidates(state, lotId, _orchardPodScratch)) {
       if (pod.data?.worldRecordId === lotId && clear(pod) && physics?.readOrchardPodReady?.(pod)) {
         safeWitness = { pod, generation: pod.occupantGeneration, data: pod.data, body: pod.physicsBody };
         return true;

@@ -3,6 +3,9 @@
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { ANVIL_ORCHARD_GUST_PROFILE as GUST, anvilOrchardGustGeometry } from '../data/environmentalMachinery.js';
+import { queryTypes } from '../core/entityQuery.js';
+
+const _orchardWeatherFrameScratch = [];
 
 // Clip a segment against the cone's two side planes and radial disk. Expanding
 // both by the hull radius is conservative at corners, never a narrower field.
@@ -40,7 +43,7 @@ export function orchardWorkerWeather(state, worker, target) {
   let frame = state.entities.get(state.planet?.orchardFrameId);
   if (!isOrchardFrame(frame)) {
     frame = null;
-    for (const candidate of state.entities.values()) {
+    for (const candidate of queryTypes(state, 'wreck', _orchardWeatherFrameScratch, 'map')) {
       if (isOrchardFrame(candidate)) {
         frame = candidate;
         break;

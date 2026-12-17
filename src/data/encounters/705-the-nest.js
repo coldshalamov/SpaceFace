@@ -209,15 +209,28 @@ export function nestSnapshotSpawnSites(raw) {
     .map(a => ({ pos: { ...a.pos }, radius: a.slot === 'carrier' ? 80 : a.slot.startsWith('door:') ? 16 : 24, slot: a.slot }));
 }
 
+// Restore must also see dead, unswept duplicates. Group the full snapshot once.
+function nestAdoptionMatchesBySlot(state, encounterId) {
+  const bySlot = new Map();
+  for (const e of state.entities.values()) {
+    if (!e || e.data?.nestEncounterId !== encounterId) continue;
+    const slot = e.data.nestSlot;
+    let list = bySlot.get(slot);
+    if (!list) { list = []; bySlot.set(slot, list); }
+    list.push(e);
+  }
+  return bySlot;
+}
+
 /** Generic save owners may already have restored a launched physics actor. Adopt exactly one
  * same-visit semantic occupant, never a recycled numeric ID or an ambiguous duplicate. */
 export function nestSnapshotAdoptions(state, raw, encounterId) {
   const saved = normalizeNestSnapshot(raw);
   if (!saved || typeof encounterId !== 'string' || (saved.broodVariant === COMPACT_BROOD && encounterId !== AUTHORED_ID)) return { ok: false, actors: new Map() };
   const actors = new Map();
+  const matchesBySlot = nestAdoptionMatchesBySlot(state, encounterId);
   for (const row of [saved.carrier, ...saved.doors, ...saved.wasps]) {
-    const matches = [...state.entities.values()].filter(e => e?.data?.nestEncounterId === encounterId
-      && e.data.nestSlot === row.slot);
+    const matches = matchesBySlot.get(row.slot) || [];
     if (matches.length > 1) return { ok: false, actors: new Map() };
     const e = matches[0];
     if (!e) continue;

@@ -174,6 +174,24 @@ export function registerEntityWorldRecordId(index, entity) {
     if (index.laneVersions) index.laneVersions.worldRecordIds = (index.laneVersions.worldRecordIds || 0) + 1;
   }
 }
+// A unique carrier can be checked directly. During restore or replacement the
+// count can include dead rows, so ambiguous callers must still apply their own
+// liveness and identity checks in original Map order.
+export function worldRecordCandidates(state, id, scratch) {
+  scratch.length = 0;
+  const index = state.entityIndex;
+  if (entityIndexReady(state) && index.byWorldRecordIdCount?.get(id) === 1
+      && index._sourceList === state.entityList && index._sourceLength === state.entityList?.length
+      && index._indexedIds?.size === state.entities?.size) {
+    const hit = index.byWorldRecordId?.get(id);
+    if (hit?.alive !== false && hit?.data?.worldRecordId === id && state.entities?.get(hit.id) === hit) {
+      scratch.push(hit);
+      return scratch;
+    }
+  }
+  return state.entities?.values?.() ?? state.entityList ?? scratch;
+}
+
 export function indexedWorldRecordEntity(state, worldRecordId) {
   if (!state || worldRecordId == null || worldRecordId === '') return null;
   const index = state.entityIndex;

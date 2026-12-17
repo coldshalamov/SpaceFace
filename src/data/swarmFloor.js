@@ -29,6 +29,7 @@ import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { SWARM_FORTIFY_DEVICES } from './swarmFortify.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
 export const SWARM_FLOOR_PAD_KIND = 'swarm_floor_pad';
 export const SWARM_FLOOR_INTERACT_REACH = 112;
@@ -52,6 +53,8 @@ export function swarmFloorPadCanBuy(run, offer) {
   return run?.phase === 'active' || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
 }
 
+const FLOOR_PAD_TAG = registerEntityTag('swarmFloorPad', e => e.data?.kind === SWARM_FLOOR_PAD_KIND);
+const _swarmFloorPadScratch = [];
 export function nearestSwarmFloorPad(state) {
   const run = state?.run;
   if (run?.kind !== 'survival' || run.ruleset !== 'swarm' || !swarmFloorPlanFor(run.arenaId)
@@ -60,8 +63,8 @@ export function nearestSwarmFloorPad(state) {
   if (!pilot?.pos || pilot.alive === false) return null;
   let nearest = null;
   let best = SWARM_FLOOR_INTERACT_REACH ** 2;
-  for (const entity of state.entities.values()) {
-    if (!entity?.pos || entity.alive === false || entity.data?.kind !== SWARM_FLOOR_PAD_KIND) continue;
+  for (const entity of queryTagged(state, FLOOR_PAD_TAG, _swarmFloorPadScratch, 'map')) {
+    if (!entity.pos) continue;
     if (!swarmFloorPadCanBuy(run, entity.data.swarmFloorPad)) continue;
     const distance = (entity.pos.x - pilot.pos.x) ** 2 + (entity.pos.z - pilot.pos.z) ** 2;
     if (distance > best || (distance === best && nearest && entity.id >= nearest.id)) continue;

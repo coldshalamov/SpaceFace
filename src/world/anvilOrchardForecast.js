@@ -6,6 +6,9 @@ import { normalizeField, sampleFieldAcceleration } from '../core/fields/fieldKer
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardHistoryFitsTick, orchardPhase } from '../data/anvilOrchard.js';
 import { ORCHARD_GEOMETRY } from '../data/anvilOrchardBody.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
+import { queryTypes } from '../core/entityQuery.js';
+
+const _orchardFrameScratch = [];
 
 export function resolveOrchardForecast(state, scratch = {}) {
   if (!state || state.mode !== 'flight'
@@ -16,13 +19,11 @@ export function resolveOrchardForecast(state, scratch = {}) {
   let frame = state.entities?.get?.(state.planet?.orchardFrameId);
   if (!frame || frame.alive === false || !isOrchardFrame(frame)) {
     frame = null;
-    if (state.entities && typeof state.entities.values === 'function') {
-      for (const candidate of state.entities.values()) {
-        if (candidate?.alive !== false && isOrchardFrame(candidate)
-          && candidate.data?.worldRecordId === ORCHARD_GEOMETRY.worldRecordId) {
-          frame = candidate;
-          break;
-        }
+    for (const candidate of queryTypes(state, 'wreck', _orchardFrameScratch, 'map')) {
+      if (candidate?.alive !== false && isOrchardFrame(candidate)
+        && candidate.data?.worldRecordId === ORCHARD_GEOMETRY.worldRecordId) {
+        frame = candidate;
+        break;
       }
     }
   }

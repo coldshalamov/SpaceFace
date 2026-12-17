@@ -1,8 +1,7 @@
-import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 // One original Stormshift spill, not a new inventory or salvage manager. Quotes are
 // transient exact-life capabilities; both durable receipts are plain existing save data.
-import { indexedTypeScan } from './livingWorldViews.js';
+import { indexedTypeScan, worldRecordCandidates } from './livingWorldViews.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { stableRecordId, RECORD_KIND } from './worldRecords.js';
 import { isOrchardReceiver } from './anvilOrchardTowAssist.js';
@@ -12,6 +11,7 @@ export const ANVIL_RENDEZVOUS = 'spill_rendezvous', ANVIL_CANCEL_RENDEZVOUS = 'c
 const rendezvousQuotes = new WeakMap(), rendezvous = new WeakMap();
 const RENDEZVOUS_BUDGET_S = 30;
 const quotes = new WeakMap();
+const _spillRecordScratch = [];
 const whole = n => Number.isSafeInteger(n) && n >= 0;
 const live = (s, e) => e?.alive === true && e.hull > 0 && s.entities?.get(e.id) === e;
 const pose = e => [e?.pos?.x,e?.pos?.z,e?.vel?.x,e?.vel?.z].every(Number.isFinite);
@@ -20,11 +20,9 @@ export function anvilSpillReceipt(state, receiver) {
   const id = stableRecordId(state.meta?.seed || 1, PLANET_SITE.sectorId, RECORD_KIND.CONVOY, 'anvil:shift:receiver');
   const record = state.world?.records?.byId?.[id];
   if (!record || record.alive === false || ['destroyed','defeated'].includes(record.outcome)) return null;
-  const index = state.entityIndex;
-  const count = entityIndexMarked(index) && index.ready === true && index.byWorldRecordIdCount instanceof Map
-    ? index.byWorldRecordIdCount.get(id) || 0 : null;
-  if (count !== 1 || index?.byWorldRecordId?.get(id) !== receiver) for (const other of state.entities.values())
+  for (const other of worldRecordCandidates(state, id, _spillRecordScratch)) {
     if (other !== receiver && other.alive !== false && other.data?.worldRecordId === id) return null;
+  }
   const r = receiver.data.itinerary.anvilSpillReturn;
   return r?.version === 1 && r.ownerRecordId === id && typeof r.manifestId === 'string' && r.manifestId
     && r.id === `anvil-spill:${id}:${r.manifestId}` && whole(r.initialQty) && r.initialQty > 0 && r.initialQty <= 12

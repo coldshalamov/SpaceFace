@@ -15,6 +15,7 @@ import {
 import { coldBesideEntities, GHOST_LISTEN_RANGE_WU, isPlayerColdDark } from './cloak.js';
 import { localizeText } from '../localization/sourceText.js';
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { queryLane } from '../core/entityQuery.js';
 import { conflictPressureForSector } from '../data/conflictZones.js';
 import { isCivilianEntity } from '../combat/stuntContracts.js';
 import {
@@ -52,6 +53,7 @@ export const NUMBERS_DROP_DENOMINATOR = 29;
 // The range constant lives with the shared resolver in the data module; this
 // re-export keeps existing importers working.
 export const TOWN_RADIO_RANGE_WU = TOWN_RADIO_RANGE_WU_DATA;
+const _ghostEntitiesScratch = [];
 // fh2-u-ghost-eavesdrop: running cold beside a pack overhears its destination order after a
 // short dwell; one canned spoof per pack then reroutes it to a chosen sector hazard.
 export const GHOST_SCAN_INTERVAL_S = 0.25;
@@ -1173,7 +1175,7 @@ export const bandRadio = {
     // The shared data-module resolver (traffic radio uses the same one,
     // keyed on the speaking freighter instead of the player).
     const resolved = resolveTownRadioTownNearEntities({
-      entities,
+      state,
       sectorId: state.world && state.world.currentSectorId,
       pos: player.pos,
       rangeWu: TOWN_RADIO_RANGE_WU,
@@ -1336,10 +1338,8 @@ export const bandRadio = {
 
   _ghostEntities() {
     const state = this.state;
-    if (state && state.entities && typeof state.entities.values === 'function') {
-      return [...state.entities.values()];
-    }
-    return Array.isArray(state && state.entityList) ? state.entityList : [];
+    const order = state && state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
+    return queryLane(state, 'shipLike', _ghostEntitiesScratch, order);
   },
 
   _clearGhostListening() {
