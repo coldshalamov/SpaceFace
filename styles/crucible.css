@@ -1526,23 +1526,31 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   z-index: 1;
   filter: drop-shadow(0 12px 26px rgb(0 0 0 / .75));
 }
+/* the vitals read as a gauge stack, one line each: WORD, its bar, its figure. Three side-by-side
+   columns ran SHIELDARMORHULL together in a narrow lift and wrapped the figures unevenly in a wide one. */
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vitals {
   grid-area: vitals;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: max-content minmax(0, 1fr) 4ch;
+  grid-auto-flow: row dense;
+  align-items: center;
+  gap: 7px 10px;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: contents;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-top {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 2px 4px;
+  display: contents;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-word {
+  grid-column: 1;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-track {
+  grid-column: 2;
+}
+html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-pct {
+  grid-column: 3;
+  text-align: right;
 }
 html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__vital-word {
   font: 700 12px/1 var(--ro-read);
