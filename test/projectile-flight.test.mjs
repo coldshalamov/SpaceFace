@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEntity } from '../src/core/entity.js';
 import { physics } from '../src/core/physics.js';
+import { createSimulation } from '../src/core/sim.js';
+import { weapons } from '../src/systems/weapons.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { projectileStoreFor } from '../src/core/projectileFlight.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import {
   PROJECTILE_FLIGHT_SECONDS,
@@ -266,4 +271,31 @@ test('a sweep caps dormant-rock promotion and defers the overflow to later sweep
   // The survivors re-sweep next tick: the deferred four promote then.
   host.sweepProjectiles(1 / 60, state);
   assert.equal(rocks.filter((_, i) => promoted(i)).length, 12, 'deferred rocks promote on the next sweep');
+});
+
+test('a field impulse lands on a bound shot in the ordered active span', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 2 });
+    state.playerId = shooter.id;
+    const def = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, null, false, state, {});
+    const shot = state.entityIndex.projectiles.at(-1);
+    const store = projectileStoreFor(state);
+    const slot = shot._slot;
+    const before = shot.vel.x;
+    const seen = [];
+    store.visitOrdered(entity => seen.push(entity));
+    assert.deepEqual(seen, [shot]);
+    queuePhysicsImpulse(shot, { x: 40, z: 0 }, { provenance: 'field', tick: state.tick, kind: 'field' });
+    sim.registry.get('physics')._integrateProjectiles(state, {
+      world: { integrationParameters: { numSolverIterations: 4 } },
+      fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 },
+    }, 1);
+    assert.ok(shot.vel.x > before, 'the field impulse added to the bound shot row');
+    assert.equal(store.vx[slot], Math.fround(shot.vel.x));
+    assert.equal(shot.vel.x, store.vx[slot]);
+  } finally { sim.dispose(); }
 });

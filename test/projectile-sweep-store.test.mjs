@@ -16,6 +16,7 @@ import { StuntFlightObserver } from '../src/combat/stuntFlightEvidence.js';
 import { mines } from '../src/systems/mines.js';
 import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { getFarActor, insertFarActor } from '../src/world/farActorTable.js';
+import { queryFieldBodies } from '../src/core/fields/fieldStepAccelerator.js';
 
 const DT = 1 / 60;
 const fr = Math.fround;
@@ -573,5 +574,40 @@ test('a bank across a cell edge promotes and hits the first moving far actor onc
     assert.deepEqual(hits, [front.id, actorId], 'the banked shot wakes and hits the far actor in the new cell once');
     assert.equal(getFarActor(state, actorId), null);
     assert.ok(state.entities.get(actorId)?.alive);
+  } finally { sim.dispose(); }
+});
+
+test('fields see pre-step bound shots and mid-tick supplements through the ordered store span', () => {
+  const sim = createSimulation({ seed: 4244, systems: [] });
+  try {
+    const { state, helpers } = sim;
+    state.mode = 'flight';
+    const host = sim.registry.get('core');
+    const store = projectileStoreFor(state);
+    const shot = (x, z, id) => helpers.spawnEntity({
+      id, type: 'projectile', team: 0, ownerId: null, pos: { x, z }, vel: { x: 120, z: 0 },
+      radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 3 },
+    });
+    const first = shot(40, 0);
+    assert.equal(state.entityIndex.movables.includes(first), false);
+    host.preStep(DT, state);
+    assert.ok(store.boundCount >= 1);
+    const ids = () => queryFieldBodies(state, { x: 0, z: 0 }, 120, [])
+      .filter(entity => entity.type === 'projectile').map(entity => entity.id).sort((a, b) => a - b);
+    assert.deepEqual(ids(), [first.id], 'pre-step shot layer is filled from the store span');
+    const second = shot(70, 4);
+    assert.deepEqual(ids(), [first.id, second.id],
+      'a mid-tick spawn supplements the same pre-step shot layer');
+    host.preStep(DT, state);
+    assert.deepEqual(ids(), [first.id, second.id],
+      'the next rebuild folds the supplement into the ordered span without duplicates');
+    helpers.removeEntity(second.id, { immediate: true });
+    const replacement = shot(70, -4, second.id);
+    assert.notEqual(replacement.occupantGeneration, second.occupantGeneration);
+    assert.deepEqual(ids(), [first.id, replacement.id],
+      'a recycled slot replaces the dead row once mid-tick');
+    host.preStep(DT, state);
+    assert.deepEqual(ids(), [first.id, replacement.id],
+      'the next pre-step keeps one live row per shot');
   } finally { sim.dispose(); }
 });

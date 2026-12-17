@@ -1,3 +1,4 @@
+import { makeEntity } from '../src/core/entity.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -5,6 +6,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { beginDirtyTick, markDirty, DIRTY } from '../src/core/dirtyJournal.js';
+import { createSimulation } from '../src/core/sim.js';
+import { projectileStoreFor } from '../src/core/projectileFlight.js';
 
 function bootQuiet() {
   const state = createGameState(901);
@@ -377,4 +380,94 @@ test('untimed and cancelled-deadline beacons preserve quiet skip, not merely sur
       assert.equal(ttlReads, 0, 'deadline-free buoy keeps the quiet clock skip');
     });
   }
+});
+
+test('a bound shot expires once on its slot tick and hands the entity to ordinary removal', () => {
+  const sim = createSimulation({ seed: 4242, systems: [] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const store = projectileStoreFor(state);
+    const destroyed = [];
+    bus.on('entity:destroyed', event => destroyed.push(event.id));
+    const dt = 1 / 60;
+    const shot = sim.spawn({
+      type: 'projectile', team: 1, ownerId: null, pos: { x: 100, z: 0 }, vel: { x: 60, z: 0 },
+      radius: 1, ttl: 0.1, collides: true, data: { kind: 'bullet', damage: 7 },
+    });
+    const slot = shot._slot;
+    assert.ok(store.columnBound[slot]);
+    assert.equal(store.boundCount, 1);
+    assert.equal(state.entityIndex.movables.includes(shot), false,
+      'bound shots ride live slots, not the mixed mover lane');
+    let remaining = 0.1, dueTick = 0;
+    for (let i = 1; i <= 60; i++) {
+      remaining -= dt;
+      if (remaining <= 0) { dueTick = i; break; }
+    }
+    let expiredAt = -1;
+    const host = sim.registry.get('core');
+    assert.ok(host);
+    for (let i = 1; i <= 30; i++) {
+      host.preStep(dt, state);
+      host.lifetimeSweep(dt, state);
+      if (!state.entities.has(shot.id) && expiredAt < 0) { expiredAt = i; break; }
+      assert.equal(shot.alive, true, `still alive on tick ${i}`);
+    }
+    assert.equal(expiredAt, dueTick, 'expiry lands on the same boundary tick');
+    assert.deepEqual(destroyed, [shot.id], 'one ordinary removal event');
+    assert.equal(store.entities[slot], undefined);
+    assert.equal(store.boundCount, 0);
+    assert.equal(store.generation[slot], 1);
+    const next = sim.spawn({
+      type: 'projectile', team: 1, ownerId: null, pos: { x: 0, z: 0 }, vel: { x: 1, z: 0 },
+      radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 2 },
+    });
+    assert.equal(next._slot, slot, 'the freed row is the next lowest free slot');
+  } finally { sim.dispose(); }
+});
+
+test('simultaneous bound expiry keeps ordinary removal order and lowest-slot reuse', () => {
+  const sim = createSimulation({ seed: 4243, systems: [] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const store = projectileStoreFor(state);
+    const host = sim.registry.get('core');
+    const shots = [0, 1, 2].map(i => sim.spawn({
+      type: 'projectile', team: 1, ownerId: null, pos: { x: 10 * i, z: 0 }, vel: { x: 60, z: 0 },
+      radius: 1, ttl: 0.01, collides: true, data: { kind: 'bullet', damage: 3 },
+    }));
+    assert.deepEqual(shots.map(shot => shot._slot), [0, 1, 2]);
+    assert.ok(state.entityIndex.movables.length === 0, 'no bound shot joins movables');
+    const destroyed = [];
+    bus.on('entity:destroyed', event => destroyed.push(event.id));
+    host.preStep(1 / 60, state);
+    host.lifetimeSweep(1 / 60, state);
+    assert.equal(shots.every(shot => !shot.alive), true);
+    assert.deepEqual(destroyed, [shots[2].id, shots[1].id, shots[0].id],
+      'ordinary descending-list removal order');
+    assert.equal(store.boundCount, 0);
+    assert.equal(store.high, 0);
+    const replacements = [0, 1, 2].map(i => sim.spawn({
+      type: 'projectile', team: 1, ownerId: null, pos: { x: i, z: 0 }, vel: { x: 1, z: 0 },
+      radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 1 },
+    }));
+    assert.deepEqual(replacements.map(shot => shot._slot), [0, 1, 2]);
+  } finally { sim.dispose(); }
+});
+
+test('a bullet restored without a column binding keeps its snapshot and lifetime', () => {
+  const { state } = bootQuiet();
+  const shot = makeEntity({
+    id: 501, type: 'projectile', pos: { x: 45, z: 0 }, vel: { x: 20, z: 0 },
+    radius: 1, ttl: 0.01, data: { kind: 'bullet', damage: 4 },
+  });
+  state.entities.set(shot.id, shot);
+  state.entityList.push(shot);
+  shot.pos.x = 55;
+  core.preStep(1 / 60, state);
+  assert.equal(shot.prevPos.x, 55);
+  core.lifetimeSweep(1 / 60, state);
+  assert.equal(state.entities.has(shot.id), false);
 });

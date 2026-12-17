@@ -1491,6 +1491,7 @@ export const physics = {
     ctx.h = Math.fround(Math.fround(owner.fixedDt) / substeps);
     ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
     ctx.store = projectileStoreFor(state);
+    ctx.state = state;
     flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
   },
 
@@ -1502,7 +1503,8 @@ export const physics = {
     const out = this._scratch;
     const wake = this._projectileWake || (this._projectileWake = []);
     wake.length = 0;
-    const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
+    const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+    const useOrdered = store.adopted && !(store.active.length === 0 && projectiles.length > 0);
     const extra = this._sweepExtraCandidates || (this._sweepExtraCandidates = []);
     // Dormant-body admit pre-pass: group every live projectile's corridor query by the
     // occupied asteroid/far-actor grid cells it overlaps. Each occupied cell is read once
@@ -1529,12 +1531,12 @@ export const physics = {
     if (hasDormant) {
       const statePool = this._sweepStatePool || (this._sweepStatePool = []);
       let stateCount = 0;
-      for (const proj of projectiles) {
-        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
+      const prepareCorridor = (proj) => {
+        if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
         projectileSegmentInto(start, flightEnd, proj, dt, store);
-        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) continue;
+        if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) return;
         const reach = Math.hypot(limit.x - start.x, limit.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
-        if (!(reach > 0)) continue;
+        if (!(reach > 0)) return;
         let sweepState = statePool[stateCount];
         if (!sweepState) sweepState = statePool[stateCount] = { x: 0, z: 0, r: 0, rocks: [], actors: [], used: false };
         stateCount++;
@@ -1548,7 +1550,9 @@ export const physics = {
         sweepRockLists.push(sweepState.rocks);
         sweepActorLists.push(sweepState.actors);
         sweepStateByProj.set(proj, sweepState);
-      }
+      };
+      if (useOrdered) store.visitOrdered(prepareCorridor);
+      else for (const proj of projectiles) prepareCorridor(proj);
       if (sweepStates.length > 0) {
         queryAsteroidFieldCorridors(state, sweepStates, sweepRockLists, rockCellCache);
         queryFarActorCorridors(state, sweepStates, sweepActorLists, actorCellCache);
@@ -1576,8 +1580,8 @@ export const physics = {
     // Split children join the live list with their own birth segment.
     const weapons = this.registry?.get?.('weapons');
     const visited = this._projectileVisited;
-    for (const proj of projectiles) {
-      if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
+    const sweepOne = (proj) => {
+      if (!proj.alive || proj.type !== 'projectile' || !proj.collides) return;
       const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
       const generation = slot >= 0 ? store.generation[slot] : 0;
       const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
@@ -1746,7 +1750,9 @@ export const physics = {
         proj.pos.x = flightEnd.x; proj.pos.z = flightEnd.z;
         if (start.x === flightEnd.x && start.z === flightEnd.z) break;
       }
-    }
+    };
+    if (useOrdered) store.visitOrderedLive(sweepOne);
+    else for (const proj of projectiles) sweepOne(proj);
     visited.length = 0;
     if (profile) {
       const loopNs = nowNs() - searchStart;

@@ -1,4 +1,5 @@
 import { entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
+import { projectileStoreFor } from './projectileFlight.js';
 export function hasActiveSpatialHash(hash) {
   return !!(hash && typeof hash.queryRadius === 'function' &&
     hash.diagnostics && hash.diagnostics.activeBuckets > 0);
@@ -206,12 +207,13 @@ export function buildStepSpatialQuery(state, snapshotMovers = null) {
   refreshCover(query, state, false);
   const index = state.entityIndex;
   const origin = state.world?.frameOrigin;
-  // Core's three lanes partition a reconciled list. Queries sort by unique numeric id,
+  // Core's mover, bound shot, passive and cover lanes partition a reconciled list. Queries sort by unique numeric id,
   // so their result is independent of lane order. Mixed keys can tie by String(id);
   // keep the original list order for those, foreign rows and standalone callers.
   if (snapshotMovers && index?.ready && index._numericSpatialIds === true
       && index._sourceList === query.source && index._sourceLength === query.source.length
-      && index.movables.length + index.spatialPassive.length + query.cover.members.size === query.source.length) {
+      && index.movables.length + index.spatialPassive.length + query.cover.members.size
+        + projectileStoreFor(state).boundCount === query.source.length) {
     beginBins(query, origin, true);
     beginBins(query.shots, origin, true);
     snapshotMovers(state, query.admitPose);
