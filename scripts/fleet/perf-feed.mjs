@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { pickLive } from './fnd-next.mjs';
+import { opusJobsRunning, opusReady } from './opus.mjs';
 import { formatBrief } from './fnd-packet.mjs';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
@@ -31,6 +32,7 @@ const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|pu
 // window per hour-long job, and a 15% reserve), never assuming a job can finish on what is left.
 const NEON = { neon1: ['agy1', 'devteamrob.helix@gmail.com'], neon2: ['agy2', '93robingattis@gmail.com'] };
 const room = { neon1: 0, neon2: 0 };
+let opusQueued = 0; // opus55 jobs handed out in this cycle (reset by refreshRoom)
 export function parseUsage(text) {
   const m = /Gemini Models\s+Five Hour Limit Remaining\s+(\d+)%/.exec(text) || [];
   const w = /Gemini Models\s+Weekly Limit Remaining\s+(\d+)%/.exec(text) || [];
@@ -38,6 +40,7 @@ export function parseUsage(text) {
 }
 export function jobsThatFit({ fiveHour, weekly }) { return weekly < 10 ? 0 : Math.max(0, Math.floor((fiveHour - 15) / 25)); }
 function refreshRoom() {
+  opusQueued = 0;
   for (const [name, [profile, email]] of Object.entries(NEON)) {
     try {
       const out = execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${process.env.USERPROFILE}\\bin\\agy-acct.cmd`, profile, '--acct', email, 'usage'], { encoding: 'utf8', timeout: 60000 });
@@ -51,6 +54,9 @@ function refreshRoom() {
 const SPREAD = ['deepseek2', 'muse11'];
 const takeNeon = () => { const k = ['neon2', 'neon1'].find((a) => room[a] > 0); if (k) room[k]--; return k; };
 export const backendFor = (id, pick = {}) => {
+  // Hard jobs (long budget, or ones that move replays) go to Opus 5.5 once OpenCode has an Anthropic login; one at a time.
+  const hard = (pick.job?.budgetMin || 75) >= 100 || pick.job?.movesReplays;
+  if (hard) return opusReady() && opusJobsRunning() + opusQueued++ < 1 ? 'opus55' : 'astra'; // the strongest seat that is free; never Ember for a hard job
   const neon = takeNeon();
   if ((pick.files || []).some((p) => LOOKS.test(p))) return neon || 'deepseek2'; // looks work waits for room on Neon; deepseek2 is the stand-in
   if ((pick.job?.budgetMin || 75) <= 60) return n++ % 2 ? 'ember11c' : 'muse11';

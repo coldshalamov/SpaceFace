@@ -2,6 +2,7 @@
 // .devshots/fleet/land-loop.stop. It fixes routine faults itself and writes only what needs judgment to watch.log
 // (scripts/fleet/watch-wait.sh turns those lines into a notification). Everything else goes to watch.info.
 import fs from 'node:fs';
+import { reviewBackend } from './opus.mjs';
 import { execFileSync, spawn } from 'node:child_process';
 
 const FLEET = '.devshots/fleet', RUNS = `${FLEET}/runs`;
@@ -77,7 +78,7 @@ while (!fs.existsSync(STOP)) {
     const pending = all.filter((r) => r.packet !== 'LAND-REVIEW' && !/^DOC-TRIAGE/.test(r.packet) && r.end > lastRev);
     if (!m.running.includes('LAND-REVIEW') && pending.length && Date.now() - lastLaunch > 600000) {
       lastLaunch = Date.now();
-      detached('node', ['scripts/fleet/run.mjs', 'LAND-REVIEW', 'astra', '--timeout-min=100']);
+      detached('node', ['scripts/fleet/run.mjs', 'LAND-REVIEW', reviewBackend(), '--timeout-min=100']);
       info(`reviewer started for ${[...new Set(pending.map((p) => p.packet))].join(' ')}`);
     }
 

@@ -106,7 +106,7 @@ const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || 
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), isZcodeBackend(backend) ? 600 : 0);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -199,6 +199,8 @@ const OPENCODE_MODELS = {
   deepseek2: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
+  // Claude Opus 5.5 through OpenCode's Anthropic provider (owner 12-17), run at --variant medium for review and hard jobs.
+  opus55: 'anthropic/claude-opus-5-5',
   savant: 'opencode-go/subq-savant-1.4-free',
   // Muse Ember 1.1 on the owner's OpenCode Go account (owner 2026-12-09; probe answered 08:30). Fast and free; good for
   // tier 1-2 jobs with exact files, reviews and sweeps. Not for 3D look work (Sonnet only).
@@ -299,7 +301,7 @@ if (devin) {
   env.FLEET_EXPORT = join(runDir, 'transcript.md');
 } else if (backend in OPENCODE_MODELS) {
   cmd = OPENCODE;
-  cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], '--auto', '-s', OPENCODE_SESSION, prompt];
+  cmdArgs = ['run', ...opencodeProfileArgs(), '-m', OPENCODE_MODELS[backend], ...(backend === 'opus55' ? ['--variant', 'medium'] : []), '--auto', '-s', OPENCODE_SESSION, prompt];
 } else if (backend === 'glm') {
   // OpenCode Go, GLM 5.3 at max reasoning (owner 2026-11-20): the default outside coder. No vision.
   cmd = OPENCODE;
