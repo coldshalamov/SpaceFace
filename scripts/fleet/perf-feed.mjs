@@ -1,6 +1,7 @@
 // Keeps the build queue supplied with speed and stability jobs. Claiming before queuing keeps queued jobs off each
 // other's files. Stops with .devshots/fleet/land-loop.stop. Start it through scripts/fleet/resume.sh.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { pickLive } from './fnd-next.mjs';
 import { formatBrief } from './fnd-packet.mjs';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
@@ -25,11 +26,35 @@ function whyBlocked(r) {
 const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i;
 // OpenCode Go account 1 ("deepseek") hit its weekly limit on 12-17 and the free Ember route answers "Model unavailable", so
 // work goes to DeepSeek on account 2, Neon on its two accounts, and Ember through the muse CLI (muse11).
-const SPREAD = ['deepseek2', 'neon1', 'neon2'];
+// Neon runs on two agy accounts with a five-hour Gemini allowance each. A job can die half-way when the window runs dry, so
+// the feeder reads `agy usage` every cycle and gives an account a job only while it has room for it (about a quarter of a
+// window per hour-long job, and a 15% reserve), never assuming a job can finish on what is left.
+const NEON = { neon1: ['agy1', 'devteamrob.helix@gmail.com'], neon2: ['agy2', '93robingattis@gmail.com'] };
+const room = { neon1: 0, neon2: 0 };
+export function parseUsage(text) {
+  const m = /Gemini Models\s+Five Hour Limit Remaining\s+(\d+)%/.exec(text) || [];
+  const w = /Gemini Models\s+Weekly Limit Remaining\s+(\d+)%/.exec(text) || [];
+  return { fiveHour: m[1] === undefined ? 0 : Number(m[1]), weekly: w[1] === undefined ? 0 : Number(w[1]) };
+}
+export function jobsThatFit({ fiveHour, weekly }) { return weekly < 10 ? 0 : Math.max(0, Math.floor((fiveHour - 15) / 25)); }
+function refreshRoom() {
+  for (const [name, [profile, email]] of Object.entries(NEON)) {
+    try {
+      const out = execFileSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${process.env.USERPROFILE}\\bin\\agy-acct.cmd`, profile, '--acct', email, 'usage'], { encoding: 'utf8', timeout: 60000 });
+      // jobs already running or queued on this account will spend the same window, so they come off the room first
+      const live = fs.readdirSync('.devshots/fleet/runs').filter((d) => d.startsWith('FND-') && d.includes(`.${name}.`) && !fs.existsSync(`.devshots/fleet/runs/${d}/EXIT.json`)).length;
+      const queued = ['director-queue.txt', 'director-queue.add'].flatMap((q) => (fs.existsSync(`.devshots/fleet/${q}`) ? fs.readFileSync(`.devshots/fleet/${q}`, 'utf8').split('\n') : [])).filter((l) => new RegExp(`^FND-\\S+ ${name} `).test(l)).length;
+      room[name] = Math.max(0, jobsThatFit(parseUsage(out)) - live - queued);
+    } catch { room[name] = 0; }
+  }
+}
+const SPREAD = ['deepseek2', 'muse11'];
+const takeNeon = () => { const k = ['neon2', 'neon1'].find((a) => room[a] > 0); if (k) room[k]--; return k; };
 export const backendFor = (id, pick = {}) => {
-  if ((pick.files || []).some((p) => LOOKS.test(p))) return n++ % 2 ? 'neon2' : 'neon1';
+  const neon = takeNeon();
+  if ((pick.files || []).some((p) => LOOKS.test(p))) return neon || 'deepseek2'; // looks work waits for room on Neon; deepseek2 is the stand-in
   if ((pick.job?.budgetMin || 75) <= 60) return 'muse11';
-  return SPREAD[n++ % SPREAD.length];
+  return (n++ % 3 === 0 && neon) || SPREAD[n % SPREAD.length];
 };
 
 // The runner refuses a brief without Changes, Number and Budget lines; the first overnight run lost six hours to that.
@@ -53,6 +78,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
       const waiting = [Q, ADD].flatMap((f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : []))
         .filter((l) => l.startsWith('FND-')).length;
       if (waiting < WANTED) {
+        refreshRoom();
         const r = pickLive({ width: HELD_CAP });
         const want = r.picks.map((p) => p.id).filter((id) => PERF.test(id)).slice(0, WANTED - waiting);
         if (want.length) {
