@@ -1233,7 +1233,11 @@ export const SWARM_HUD_LAYER_CSS = `
 
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
-  width: 18vw;
+  /* wide enough for ROUND N · BOSS, a full boss name and its percent at 1280; never a share of
+     the screen so small the name is cut */
+  box-sizing: border-box;
+  width: clamp(320px, 24vw, 460px);
+  max-width: 100%;
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
@@ -1254,10 +1258,10 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__boss-id {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 0;
-  overflow: hidden;
 }
 .sf-swhud__boss-kicker {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -1276,9 +1280,8 @@ export const SWARM_HUD_LAYER_CSS = `
   line-height: 1.1;
   letter-spacing: -.01em;
   color: var(--dp-ink, #e8e2d4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* a name is never cut with an ellipsis: a long one drops under the kicker */
+  overflow-wrap: anywhere;
 }
 .sf-swhud__boss-pct {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
