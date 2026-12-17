@@ -519,7 +519,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const li = make('li', 'boot-flt__row');
       li.appendChild(make('span', 'boot-flt__verb', row.verb));
       li.appendChild(make('span', 'boot-flt__dash', '—'));
-      li.appendChild(make('span', 'boot-flt__keys', row.note ? `${row.keys} · ${row.note}` : row.keys));
+      // The keys are the mono key face; a note under them is a sentence, so it reads in the read face.
+      const keys = make('span', 'boot-flt__keys', row.keys);
+      if (row.note) keys.appendChild(make('span', 'boot-flt__note', ` · ${row.note}`));
+      li.appendChild(keys);
       flightCardList.appendChild(li);
     }
   }
