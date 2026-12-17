@@ -1190,8 +1190,8 @@
 | `mission:venueFailure` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
 | `mission:venueProof` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
 | `mode:changed` | `core/simLaneCommands.js`, `main.js` ×4, `save/saveSystem.js` ×4 | `main.js` ×2, `render/feel.js`, `systems/autoTargetAssist.js`, `systems/input.js`, `systems/presentationAdapters.js`, `systems/scanner.js`, `systems/telekinesis.js`, `ui/contextWheel.js`, `ui/loadingPresenter.js`, `ui/masslineHud.js`, `ui/screenManager.js`, `ui/screens/mainMenu.js`, `ui/uiRoot.js` ×2, `ui/wingmanRadial.js` |
-| `module:equipped` | `systems/ships.js` | `runtime/laneSimulationService.js`, `systems/onboarding.js` ×3, `systems/ships.js`, `systems/survivalDraft.js`, `systems/world.js`, `ui/station/screens/shipworks.js` |
-| `module:fitRefused` | `systems/ships.js` ×5 | `ui/station/screens/shipworks.js` ×3 |
+| `module:equipped` | `systems/ships.js` | `runtime/laneSimulationService.js`, `systems/onboarding.js` ×3, `systems/ships.js`, `systems/survivalDraft.js`, `systems/world.js` |
+| `module:fitRefused` | `systems/ships.js` ×6 | `ui/station/screens/shipworks.js` ×3 |
 | `module:granted` | `systems/ships.js` ×3 | — |
 | `module:purchased` | `systems/ships.js` | `save/saveSystem.js`, `systems/onboarding.js`, `systems/survivalResults.js` |
 | `module:sold` | `systems/ships.js` | `runtime/laneSimulationService.js` |

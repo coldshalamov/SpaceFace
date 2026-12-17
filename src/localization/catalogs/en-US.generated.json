@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "5cd4805d461b38c19774f878977e93387897ffa0cdde7837caaba15816b46bcf",
+  "inventoryDigest": "d09deebbaae326e3468e9a69811a221c69693d76b9f349ae2ec94c9f5088a8ef",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.07e081731f44": "Powers",
@@ -16854,7 +16854,6 @@
     "loc.src.ui.screens.pause.field.hint.065a06d6c16a": "F9",
     "loc.src.ui.screens.pause.field.hint.428c85b87d14": "F5",
     "loc.src.ui.screens.pause.field.hint.6f01a2dbb08c": "P",
-    "loc.src.ui.screens.pause.field.hint.bcb679ec0255": "T",
     "loc.src.ui.screens.pause.field.hint.d388186adfdd": "Esc",
     "loc.src.ui.screens.pause.field.label.7326b25348e4": "Departing…",
     "loc.src.ui.screens.pause.field.label.782ec6e991ec": "Loading…",
@@ -17752,6 +17751,7 @@
     "loc.src.ui.station.screens.shipworks.field.text.50091f02a879": "Buy {rig} · {fmt_quote_price} cr",
     "loc.src.ui.station.screens.shipworks.field.text.56fb2cf31426": "The quote went stale — review the rack and prepare again.",
     "loc.src.ui.station.screens.shipworks.field.text.66db5fc3edf9": "The lot desk has not answered yet. Check the book before trying again.",
+    "loc.src.ui.station.screens.shipworks.field.text.7f52c44b6199": "Purchase could not be confirmed. Check your inventory before retrying.",
     "loc.src.ui.station.screens.shipworks.field.text.e98302e9897d": "Fit unavailable. Check the module and try again.",
     "loc.src.ui.station.screens.shipworks.field.title.4a0ffae57673": "Prepare bomb rack?",
     "loc.src.ui.station.screens.shipworks.field.title.ac99cde589fa": "This slot already gives you that rank or better.",
