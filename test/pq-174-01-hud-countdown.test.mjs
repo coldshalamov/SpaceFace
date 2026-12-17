@@ -28,6 +28,11 @@ import {
   survivalHud,
   waveCountdownClock,
 } from '../src/ui/survivalHud.js';
+import { ui } from '../src/ui/uiRoot.js';
+
+// FX-20: the real main-lane route — the run's owner ticks, then uiRoot frames the one Swarm
+// run display (paused, docked and ended included).
+function frameRun(state, dt = 1 / 60) { survivalHud.update(dt, state); ui._frameSwarmRunDisplay(state); }
 import {
   survivalAnnounce,
   waveOpeningLine,
@@ -172,7 +177,7 @@ function tick(h, n = 1) {
     h.state.simTime += DT;
     survivalWave.update(DT);
     survivalRun.update(DT);
-    survivalHud.update(DT, h.state);
+    frameRun(h.state);
   }
 }
 
@@ -214,7 +219,7 @@ function killOne(h) {
 // Swarm arcade HUD, owner 2026-11-23: Swarm renders its hostiles-left count on the top-centre
 // Round Plate (`swarmHudLayer`) instead of the retired top-left .sf-crun card.
 function hud() {
-  const sw = survivalHud._swarmLayer && survivalHud._swarmLayer.dom;
+  const sw = ui.swarmRunDisplay && ui.swarmRunDisplay.dom;
   assert.ok(sw && sw.roundNum, 'HUD mounted a Swarm Round Plate figure');
   return {
     word: sw.roundUnit.textContent,
@@ -227,7 +232,7 @@ function hud() {
 }
 
 function paint(h) {
-  survivalHud.update(DT, h.state);
+  frameRun(h.state);
   return hud();
 }
 
@@ -292,6 +297,7 @@ test('seed 4242: the round readout counts the live cohort and the wave closes on
     console.log(`[pq-174.01-hud] seed=${SEED} t0=${t0.fig} t1=${t1.fig} tEnd=${tEnd.kicker} ${tEnd.fig}`);
   } finally {
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();
@@ -325,6 +331,7 @@ test('seed 4242: the readout IS the cohort — kills move it because kills are t
     assert.equal(afterKills.word, 'left');
   } finally {
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();
@@ -341,7 +348,7 @@ test('seed 4242: HUD does not advance the count itself — no resolution, no mov
 
     for (let i = 0; i < 180; i++) {
       h.state.simTime += DT;
-      survivalHud.update(DT, h.state);
+      frameRun(h.state);
     }
     const still = hud();
     assert.equal(still.fig, frozen.fig, 'no resolution → the cohort count does not change');
@@ -353,6 +360,7 @@ test('seed 4242: HUD does not advance the count itself — no resolution, no mov
     );
   } finally {
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     survivalWave.destroy();
     survivalRun.destroy();
     dom.restore();

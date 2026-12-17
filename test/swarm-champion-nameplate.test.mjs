@@ -219,8 +219,8 @@ test('the live Swarm boss bar names the trick and keeps the wing census on the b
   // swarmJuiceHud's swarm:bossHp census names the wing by its bare boss name.
   swarmChainBridge.bossHp = { name: 'Iron Maw', frac: 1, alive: 2, total: 2 };
   h.state.simTime = 10;
-  survivalHud.update(DT, h.state);
-  const v = survivalHud._swarmView;
+  // FX-20: the run's owner composes the one run display's view (uiRoot draws it).
+  const v = survivalHud.swarmRunView(h.state);
   assert.equal(v.bossVisible, true);
   assert.equal(v.bossName, `Iron Maw · ${trick}`, 'the boss bar wears the same words as the hull plate');
   assert.match(v.bossPctText, /^2\/2 · /, 'the affixed wing still matches the census and keeps its alive/total tally');

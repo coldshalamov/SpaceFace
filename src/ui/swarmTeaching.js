@@ -38,6 +38,12 @@
 // still inside their read window live at module scope: `installSwarmTeaching` re-binds the lane
 // to the new document and re-seats whatever is still live. One lane exists at a time.
 //
+//   • ONE TEACHING VOICE ON THE GLASS (#1361). The round banner's question (swarmJuiceHud's slam,
+//     read from the same course entry) is the round's lesson while it is up: the lane yields its
+//     seat to it (holdSwarmTeachingLane) and re-seats the held card, read clock intact, when the
+//     banner goes. Inside the Swarm ladder the round card is the only verb card: generic first-use
+//     captions stay out, and a round boundary retires every card but this round's own.
+//
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
@@ -245,6 +251,9 @@ const usedMechanics = new Set();   // mechanics the player has actually performe
 //   'queued'  waiting behind the card on the glass (or behind the loading veil)
 //   'visible' on the glass now, read clock running
 const cards = new Map();
+// #1361: true while the centre banner is teaching; the mounted lane yields its seat meanwhile.
+let laneHeld = false;
+let onLaneHoldChanged = null;
 /**
  * The one line the retry card reads for a confirmed killer. A counter that closes on a Foundry-only
  * machine (the Bruiser's "crushers") keeps its words in the Foundry; in any other room it closes on
@@ -284,6 +293,7 @@ function stopAllVeilWatches() {
 /** Test seam: forget the whole session. Never called by the game — that is the point. */
 export function resetSwarmTeachingSession() {
   retryCounter = null;
+  laneHeld = false;
   seen.clear();
   usedMechanics.clear();
   for (const rec of cards.values()) {
@@ -621,6 +631,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
   function seatNext() {
     if (visibleRecord()) return;
     if (!cards.size) return;
+    if (laneHeld) return;
     if (veilIsUp()) { armVeilRecheck(); return; }
     for (const rec of cards.values()) {
       if (rec.status === 'visible') return;
@@ -630,6 +641,28 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       return;
     }
   }
+
+  /**
+   * #1361: the centre banner took the teaching voice. Take the card on the glass back to the head
+   * of the wait list, and seat nothing until the banner leaves; then the held card comes straight
+   * back with a fresh read clock (it was interrupted, not read).
+   */
+  function applyLaneHold() {
+    if (!laneHeld) { seatNext(); return; }
+    const rec = visibleRecord();
+    if (!rec) return;
+    detachRecord(rec);
+    rec.status = 'queued';
+    rec.until = null;
+    // Keep it first in offer order so it, not a later card, takes the seat back.
+    cards.delete(rec.card.id);
+    const rest = [...cards.entries()];
+    cards.clear();
+    cards.set(rec.card.id, rec);
+    for (const [id, other] of rest) cards.set(id, other);
+    clearTeachLaneRect();
+  }
+  onLaneHoldChanged = applyLaneHold;
 
   /** Release one card: its seat, its clock and its element. The lesson's memory is untouched. */
   function retireCard(id, silent = false) {
@@ -820,10 +853,13 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (wave == null) return;
       const keepBrief = `swarm:brief:${wave}`;
       const keepRound = `swarm:round:${wave}`;
+      // #1361: a round boundary leaves only this round's own lesson: an old round's card, a lesson
+      // or a first-use caption from the last round would otherwise teach a second verb beside it.
       for (const id of [...cards.keys()]) {
         if ((id.startsWith('swarm:brief:') && id !== keepBrief && !id.startsWith(`${keepBrief}:`))
           || (id.startsWith('swarm:round:') && id !== keepRound)
-          || id.startsWith('swarm:lesson:')) {
+          || id.startsWith('swarm:lesson:')
+          || (isSwarmRun(state) && id.startsWith('firstuse:'))) {
           retireCard(id);
         }
       }
@@ -849,6 +885,11 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
       if (!p || typeof p !== 'object') return;
       const verbId = clean(p.verbId);
       if (!verbId || !p.text) return;
+      // #1361: inside the Swarm ladder the round card is the one verb card. A generic first-use
+      // caption ("Hold F to rope…") would teach a second verb in the same column; the ladder
+      // teaches each verb in its own round, so the caption stays out (and stays unspent).
+      if (isSwarmRun(state) && Number.isInteger(state.run.wave) && state.run.wave >= 1
+        && state.run.wave <= SWARM_TEACHING_LADDER_ROUNDS) return;
       if (verbId === 'firstHostileLocked') {
         retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
         return;
@@ -902,6 +943,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     liveIds: liveTeachingCardIds,
     laneEl,
     destroy() {
+      if (onLaneHoldChanged === applyLaneHold) onLaneHoldChanged = null;
       for (const off of unsubs) if (typeof off === 'function') off();
       // The SEAT goes; the cards and the memory stay, so a re-mount can re-seat them. Elements are
       // dropped without the exit beat — the document they were seated in is going away itself.
@@ -921,6 +963,23 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
 }
 
 let mounted = null;
+
+/**
+ * #1361: the centre round banner is (true) or is no longer (false) asking the round's question.
+ * While it is, the lane yields: one teaching voice on the glass at a time. Edge-triggered; a
+ * repeated value is free.
+ */
+export function holdSwarmTeachingLane(on) {
+  const next = !!on;
+  if (next === laneHeld) return;
+  laneHeld = next;
+  if (onLaneHoldChanged) onLaneHoldChanged();
+}
+
+/** Test/introspection seam: true while the lane yields to the centre banner. */
+export function swarmTeachingLaneHeld() {
+  return laneHeld;
+}
 
 /** The live teaching lane, or null before uiRoot mounts it (headless, tests, a dead document). */
 export function getSwarmTeaching() {

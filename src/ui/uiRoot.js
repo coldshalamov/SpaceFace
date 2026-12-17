@@ -267,6 +267,9 @@ import { createPromptDeck } from './promptDeck.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
+import { survivalHud, resetSwarmChainBridge } from './survivalHud.js';
+import { swarmJuiceHud } from './swarmJuiceHud.js';
+import { createSwarmHudLayer, isSwarmRunDisplayed } from './swarmHudLayer.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
@@ -282,6 +285,26 @@ import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
+
+// FX-20: edges that drop the one Swarm run display and empty its feed.
+const SWARM_RUN_DISPLAY_EDGES = Object.freeze(['run:started', 'game:new', 'game:exitToMenu', 'save:restoring']);
+
+// Module functions, not methods, so every owner shape the UI root is framed with (tests and
+// adapters call uiRoot.frame on a bare object) gets the same one display route.
+function frameSwarmRunDisplay(owner, st, runHud = survivalHud) {
+  if (!isSwarmRunDisplayed(st)) { dropSwarmRunDisplay(owner); return; }
+  swarmJuiceHud.publishRunState();
+  const view = runHud.swarmRunView(st);
+  if (!view) { dropSwarmRunDisplay(owner); return; }
+  if (!owner.swarmRunDisplay) owner.swarmRunDisplay = createSwarmHudLayer();
+  owner.swarmRunDisplay.update(st, view);
+}
+
+function dropSwarmRunDisplay(owner) {
+  if (!owner.swarmRunDisplay) return;
+  owner.swarmRunDisplay.destroy();
+  owner.swarmRunDisplay = null;
+}
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -1001,6 +1024,8 @@ export const ui = {
     // below replaces the lane in place: old handlers off the bus, old seat released, and whatever
     // card is still inside its read window re-seated in the new document.
     this.swarmTeaching = null;
+    // FX-20: the run display belongs to this mount's document; a re-init seats a fresh one.
+    dropSwarmRunDisplay(this);
     this.toasts?.destroy?.();
     this.toasts = null;
     this.stage?.destroy?.();
@@ -1860,6 +1885,9 @@ export const ui = {
     });
     wireMenuExit(this);
     this.bus.on('game:new', () => { invalidateDockedStationPresentation(this); });
+    // FX-20: exit, restart and a change of game kind drop the one Swarm run display and empty its
+    // feed, so the next run (Swarm or not) inherits no boss, chain, award or plate.
+    this._wireSwarmRunDisplayEdges(this.bus);
     this.bus.on('game:started', () => { this._gameOverShown = false; });
     this.bus.on('save:restoring', () => { invalidateDockedStationPresentation(this); });
     this.bus.on('save:loaded', () => {
@@ -1893,6 +1921,23 @@ export const ui = {
     this.registerScreens();
     this.screenManager.syncVisibility();
   },
+
+  /**
+   * FX-20: the ONE Swarm run display. Mounted here, on the frame route, for every phase of a live
+   * Swarm run — flight, pause, dock, victory, ended — so the plate never blinks out under a menu
+   * and back. The transient lane publishes its boss model first, the run's owner composes the
+   * view, then the plate draws: one bar, one chain, one score, never last frame's.
+   */
+  // `runHud` is the survival HUD that owns the run's model; only fixtures pass their own instance.
+  _frameSwarmRunDisplay(st, runHud = survivalHud) { frameSwarmRunDisplay(this, st, runHud); },
+
+  _wireSwarmRunDisplayEdges(bus) {
+    for (const edge of SWARM_RUN_DISPLAY_EDGES) {
+      bus.on(edge, () => { dropSwarmRunDisplay(this); resetSwarmChainBridge(); });
+    }
+  },
+
+  _dropSwarmRunDisplay() { dropSwarmRunDisplay(this); },
 
   /** True while a Survival run is live — used to route death to the Crucible results surface. */
   _survivalRunLive() {
@@ -2340,6 +2385,7 @@ export const ui = {
         }
         this._hudVisibleLast = hudVisible;
       }
+      frameSwarmRunDisplay(this, st);
       if (hudVisible && this.bandHud && typeof this.bandHud.update === 'function') this.bandHud.update();
       if (this.fieldBuild && typeof this.fieldBuild.frame === 'function') this.fieldBuild.frame(dt, { hudVisible });
       if (this.racingHud && typeof this.racingHud.frame === 'function') this.racingHud.frame(st);
@@ -2435,6 +2481,7 @@ export const ui = {
   },
 
   destroy() {
+    dropSwarmRunDisplay(this);
     this.proExperiences?.destroy();
     this.proExperiences = null;
     this.blackFlagPrompt?.dispose();

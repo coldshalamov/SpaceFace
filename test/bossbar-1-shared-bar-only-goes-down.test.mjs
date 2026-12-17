@@ -15,6 +15,7 @@ import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import { runSession } from '../src/systems/runSession.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
+import { ui } from '../src/ui/uiRoot.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
 
@@ -244,7 +245,7 @@ function withFakeDoc(fn) {
     swarmJuiceHud.destroy();
     swarmChainBridge.bossHp = null;
     swarmChainBridge.bossDownUntil = 0;
-    swarmChainBridge.owner = null;
+    ui._dropSwarmRunDisplay();
     if (prev === undefined) delete globalThis.document;
     else globalThis.document = prev;
   }
@@ -288,10 +289,12 @@ function liveHarness() {
 }
 
 function frame(h) {
-  // Real main-lane order: survivalHud updates before swarmJuiceHud.
+  // Real main-lane order: the sim step, then ui.frame draws the one run display (FX-20), then the
+  // HUD owners tick (survivalHud before swarmJuiceHud).
   h.state.simTime += DT;
   h.state.tick = (h.state.tick || 0) + 1;
   swarmJuice.update(DT, h.state);
+  ui._frameSwarmRunDisplay(h.state);
   survivalHud.update(DT, h.state);
   swarmJuiceHud.update(DT, h.state);
 }
@@ -309,7 +312,7 @@ test('the live Swarm boss plate reads the fixed-maximum census and never ticks u
       spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10), spawnAce(h, 10),
     ];
     for (let i = 0; i < 20; i++) frame(h);
-    const dom = survivalHud._swarmLayer.dom;
+    const dom = ui.swarmRunDisplay.dom;
     assert.equal(survivalHud._swarmView.bossVisible, true, 'the boss plate is up');
     assert.equal(dom.bossPct.textContent, '5/5 · 100%');
 

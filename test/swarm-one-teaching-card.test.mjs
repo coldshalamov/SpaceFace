@@ -852,3 +852,52 @@ test('survivalAnnounce emits swarm:targetLocked once for a Swarm hostile lock th
   announcer.update();
   assert.equal(locks.length, 1, 'non-Swarm locks stay silent');
 });
+
+// ── GitHub #1361 — one teaching voice at a time ────────────────────────────────────────────
+// Early Swarm rounds stacked three teachers: the lane card, the centre round banner's question
+// and the top-left cast note. While the banner asks the round's question the lane holds its card
+// (deferred at the head of the queue, never dropped), and nothing seats a second card beside it.
+
+test('#1361: while the centre banner teaches, the lane holds its card and returns the same one after', async () => {
+  const { holdSwarmTeachingLane, swarmTeachingLaneHeld } = await import('../src/ui/swarmTeaching.js');
+  withLane(({ lane }) => {
+    try {
+      assert.equal(lane.offer(BRIEF), 'shown');
+      assert.equal(lane.visibleId(), BRIEF.id);
+      holdSwarmTeachingLane(true);
+      assert.equal(swarmTeachingLaneHeld(), true);
+      assert.equal(lane.visibleId(), null, 'the banner speaks alone: no lane card beside it');
+      lane.offer(CODEX);
+      assert.equal(lane.visibleId(), null, 'a new lesson waits too');
+      assert.equal(lane.queuedIds()[0], BRIEF.id, 'the deferred card keeps the head of the queue');
+      holdSwarmTeachingLane(false);
+      assert.equal(lane.visibleId(), BRIEF.id, 'the banner leaves and the same card returns');
+      assert.deepEqual(lane.queuedIds(), [CODEX.id], 'still one card on the glass');
+    } finally {
+      holdSwarmTeachingLane(false);
+    }
+  });
+});
+
+test('#1361: the Swarm slam that asks a question holds the lane through the bridge, and releases it', async () => {
+  const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
+  const { swarmChainBridge } = await import('../src/ui/survivalHud.js');
+  const { swarmTeachingLaneHeld, holdSwarmTeachingLane } = await import('../src/ui/swarmTeaching.js');
+  try {
+    swarmJuiceHud._syncTeachingVoice(true);
+    assert.equal(swarmChainBridge.teachingBanner, true, 'the cast note reads the banner as a teaching voice');
+    assert.equal(swarmTeachingLaneHeld(), true);
+    swarmJuiceHud._syncTeachingVoice(false);
+    assert.equal(swarmChainBridge.teachingBanner, false);
+    assert.equal(swarmTeachingLaneHeld(), false);
+  } finally {
+    holdSwarmTeachingLane(false);
+    swarmChainBridge.teachingBanner = false;
+  }
+});
+
+test('#1361: the cast note stands down while a teaching voice is on the glass', () => {
+  const src = readFileSync(new URL('../src/ui/survivalHud.js', import.meta.url), 'utf8');
+  assert.match(src, /const teachingVoice = !!visibleTeachingCardId\(\) \|\| !!swarmChainBridge\.teachingBanner;/);
+  assert.match(src, /const castLive = !teachingVoice && /);
+});

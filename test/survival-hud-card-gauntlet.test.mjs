@@ -8,6 +8,11 @@ import { test } from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
+import { ui } from '../src/ui/uiRoot.js';
+
+// FX-20: the real main-lane route — the run's owner ticks, then uiRoot frames the one Swarm
+// run display (paused, docked and ended included).
+function frameRun(state, dt = 1 / 60) { survivalHud.update(dt, state); ui._frameSwarmRunDisplay(state); }
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -44,6 +49,7 @@ function withHudDocument(fn) {
   try { return fn(); }
   finally {
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
@@ -75,7 +81,7 @@ test('the Gauntlet card shows wave of total, a threat census and the score', () 
     for (const phase of ['wave_intro', 'active', 'cleanup']) {
       const state = gauntletState(phase);
       survivalHud.init({ state, bus: createBus() });
-      survivalHud.update(DT, state);
+      frameRun(state);
       const dom = survivalHud._dom;
       assert.ok(dom, `${phase}: the card mounts`);
       assert.equal(dom.waveN.textContent, 'WAVE 3 / 30');
@@ -89,6 +95,7 @@ test('the Gauntlet card shows wave of total, a threat census and the score', () 
       assert.equal(dom.score.textContent, '1,250');
       assert.match(dom.level.textContent, /LV 2/);
       survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     }
   });
 });
@@ -101,7 +108,7 @@ test('the Gauntlet card never creates chain, cast, boss or twist rows', () => {
     survivalHud._chain = 99;
     survivalHud._cast = { jobs: ['rush'], line: 'Rush incoming', answer: '', wave: 3 };
     survivalHud._castUntil = 999;
-    survivalHud.update(DT, state);
+    frameRun(state);
     const dom = survivalHud._dom;
     assert.ok(dom);
     for (const gone of ['chainRow', 'chainFig', 'chainCause', 'chainBest', 'chainDeplete', 'cast', 'castGlyphs', 'castLine', 'castAnswer', 'boss', 'bossWord', 'bossFill', 'bossFig', 'twist']) {
@@ -113,6 +120,7 @@ test('the Gauntlet card never creates chain, cast, boss or twist rows', () => {
     assert.ok(!classes.includes('sf-crun__boss'), 'no boss row in the DOM');
     assert.ok(!classes.includes('sf-crun__twist'), 'no twist row in the DOM');
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
   });
 });
 
@@ -126,10 +134,11 @@ test('a Swarm run keeps the card hidden and drives the layer', () => {
       arenaId: ARENA, score: 0, credits: 0, level: 1, xp: 0,
       threatBudget: 26, spawnedThreat: 26, resolvedThreat: 0 };
     survivalHud.init({ state, bus: createBus() });
-    survivalHud.update(DT, state);
+    frameRun(state);
     assert.equal(survivalHud._dom, null, 'the card DOM is never built for Swarm');
-    assert.ok(survivalHud._swarmLayer, 'the layer mounts');
+    assert.ok(ui.swarmRunDisplay, 'the layer mounts');
     assert.equal(survivalHud._swarmView.visible, true);
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
   });
 });

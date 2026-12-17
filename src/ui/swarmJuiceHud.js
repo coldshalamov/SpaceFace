@@ -20,23 +20,19 @@ import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords, verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
 import {
-  chainCauseBadge,
-  chainWindowRemaining,
   swarmChainBridge,
-  swarmChainReadout,
   swarmStyleReadout,
 } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
 import { KILN_ZONE_BARKS } from '../data/barks.js';
-import { visibleTeachingCardId } from './swarmTeaching.js';
+import { holdSwarmTeachingLane, visibleTeachingCardId } from './swarmTeaching.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -291,10 +287,6 @@ function makeNode(doc, tag, cls, parent, text) {
   return node;
 }
 
-// Quantised, cached `scaleX` — the shared one lives in hud.js's own closure, but this module keeps
-// its own last-written value so a settled bar (a static boss meter between hits, the chain window
-// decaying to 0) skips both the `toFixed` string and the CSS re-parse. Same rounding (thousandths,
-// clamped to 0..1) as hud.js's setScaleX, so the picture is unchanged.
 // `hidden` is a presentation attribute: assigning it marks the element for a style recalculation
 // even when the value is the one it already has. The update below runs every frame and used to
 // assign about ten of them unchanged; write only on a change.
@@ -321,16 +313,6 @@ function seatAdventureInstruction(dom, active) {
   if (dom.col.parentNode === lane) return;
   lane.appendChild(dom.col);
   invalidateAvoidRects(dom.root.ownerDocument);
-}
-
-function setScaleX(el, value) {
-  if (!el) return;
-  const raw = Number.isFinite(value) ? value : 0;
-  const bounded = raw < 0 ? 0 : raw > 1 ? 1 : raw;
-  const next = Math.round(bounded * 1000) / 1000;
-  if (el._sfScaleX === next) return;
-  el._sfScaleX = next;
-  el.style.transform = `scaleX(${next})`;
 }
 
 export const swarmJuiceHud = {
@@ -370,6 +352,7 @@ export const swarmJuiceHud = {
       this._bossInstruction = typeof p?.instruction === 'string' ? p.instruction : '';
       this._bossMoveUntil = Number.isFinite(p?.ttl) && Number.isFinite(this.state?.simTime)
         ? this.state.simTime + p.ttl : 0;
+      this.publishRunState();
     }));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     this._unsubs.push(this.bus.on('swarm:chainBroken', (p) => this._onChainBroken(p)));
@@ -389,7 +372,7 @@ export const swarmJuiceHud = {
     seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();
     this._releaseStageBanner();
-    if (swarmChainBridge.owner === 'juice') swarmChainBridge.owner = null;
+    this._syncTeachingVoice(false);
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
     if (this._dom && this._dom.root && this._dom.root.parentNode) {
@@ -413,17 +396,12 @@ export const swarmJuiceHud = {
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;
     swarmChainBridge.clearActive = false;
+    this._syncTeachingVoice(false);
     this._chain = 0;
     this._chainBest = 0;
     this._chainCause = null;
     this._chainStep = 0;
     this._chainAt = null;
-    this._lastHeroChain = 0;
-    this._heroBumpPhase = '';
-    this._heroTier = '';
-    this._heroUrgency = '';
-    this._heroOverdrive = '';
-    this._heroPipsLit = -1;
     this._overdriveRate = 0;
     this._tierName = '';
     this._tierUntil = 0;
@@ -440,7 +418,6 @@ export const swarmJuiceHud = {
     this._bossDownUntil = 0;
     this._bossDownWord = null;
     this._lastKillCause = null;
-    this._isBossClass = null;
     this._championPlateText = '';
     this._mawAperture = {};
     this._shatter = null;
@@ -457,6 +434,27 @@ export const swarmJuiceHud = {
     this._boardOn = false;
     this._level = 'full';
     this._stageBannerBeat = '';
+    // A retry or a new run must not inherit the last fight's boss: the run display reads the bridge.
+    this.publishRunState();
+  },
+
+  /**
+   * FX-20: publish this layer's boss model to the shared bridge. The run display (swarmHudLayer,
+   * framed by uiRoot) calls this right before it draws, and every boss event publishes at receipt,
+   * so the one Boss Machine-Plate never reads a stale frame or the previous run's champion.
+   */
+  /** #1361: publish whether the centre banner is teaching, and make the left lane yield to it. */
+  _syncTeachingVoice(on) {
+    swarmChainBridge.teachingBanner = !!on;
+    holdSwarmTeachingLane(!!on);
+  },
+
+  publishRunState() {
+    swarmChainBridge.bossHp = this._bossHp || null;
+    swarmChainBridge.bossMove = this._bossMove || '';
+    swarmChainBridge.bossInstruction = this._bossInstruction || '';
+    swarmChainBridge.bossMoveUntil = this._bossMoveUntil || 0;
+    swarmChainBridge.bossDownUntil = this._bossDownUntil || 0;
   },
 
   _syncStageBanner(beat) {
@@ -528,7 +526,7 @@ export const swarmJuiceHud = {
       this._show(dom);
       seatChapter(dom, false);
       seatAdventureInstruction(dom, run.kind === 'adventure' && (showTech || showStamp));
-      for (const item of [dom.hero, dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.boss, dom.bossDown]) {
+      for (const item of [dom.calls, dom.shatter, dom.slam, dom.tally, dom.card, dom.bossDown]) {
         setHidden(item, true);
       }
       if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
@@ -539,6 +537,7 @@ export const swarmJuiceHud = {
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
       swarmChainBridge.clearActive = false;
+      this._syncTeachingVoice(false);
       const reduced = !!(st.settings?.video?.motionReduce || st.settings?.accessibility?.flashReduce);
       setHidden(dom.championPlate, true);
       this._paintImpactPopups(worldNowFor(st), reduced);
@@ -548,15 +547,8 @@ export const swarmJuiceHud = {
     if (!dom) return;
     this._show(dom);
     seatAdventureInstruction(dom, false);
-    if (swarmChainBridge.owner !== 'layer' && swarmChainBridge.owner !== 'juice') {
-      swarmChainBridge.owner = 'juice';
-    }
-    const layerOwnsHud = swarmChainBridge.owner === 'layer';
     const reduced = this._level === 'reduced';
     if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
-    if (dom.root.dataset.layerOwned !== (layerOwnsHud ? '1' : '0')) {
-      dom.root.dataset.layerOwned = layerOwnsHud ? '1' : '0';
-    }
 
     const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
     const step = Math.max(0, Number(dt) || 0);
@@ -623,17 +615,15 @@ export const swarmJuiceHud = {
       || beat === 'clear' || beat === 'board';
     const subCallActive = beat === 'call' || beat === 'shatter';
 
-    // Publish live lane + boss state for swarmHudLayer (single-owner top-centre coordination).
+    // Publish the live lane for the run display (single-owner top-centre coordination). The boss
+    // model is published at each boss event and again right before the display draws.
     swarmChainBridge.bannerActive = bannerOwnsTop;
     swarmChainBridge.subCallActive = subCallActive;
     // The clear summary owns the one beat under the header; a level-up card waits for it
     // (DEMO-SWARM-UX-2: summary first, card second, never both at once).
     swarmChainBridge.clearActive = beat === 'clear';
-    swarmChainBridge.bossHp = this._bossHp;
-    swarmChainBridge.bossMove = this._bossMove;
-    swarmChainBridge.bossInstruction = this._bossInstruction;
-    swarmChainBridge.bossMoveUntil = this._bossMoveUntil;
-    swarmChainBridge.bossDownUntil = this._bossDownUntil;
+    // #1361: the slam asking the round's question is the one teaching voice while it is up.
+    this._syncTeachingVoice(beat === 'slam' && !!this._slam?.answer);
     if (dom.col.dataset.beat !== beat) dom.col.dataset.beat = beat;
     if (dom.col.dataset.subcall !== (subCallActive ? '1' : '0')) {
       dom.col.dataset.subcall = subCallActive ? '1' : '0';
@@ -642,7 +632,7 @@ export const swarmJuiceHud = {
     setHidden(dom.calls, beat !== 'call');
 
     const slam = this._slam;
-    seatChapter(dom, beat === 'slam' && !!slam?.chapter && layerOwnsHud);
+    seatChapter(dom, beat === 'slam' && !!slam?.chapter);
     setHidden(dom.slam, beat !== 'slam');
     if (beat === 'slam') {
       const tone = slam?.threat ? 'threat' : 'normal';
@@ -727,7 +717,7 @@ export const swarmJuiceHud = {
       // The title already names the round; a repeated row was a second 'Round N', and a chain is
       // a count, not a multiplier (DEMO-SWARM-UX-2).
       const rows = [];
-      const bestBoard = Math.max(this._chainBest, swarmChainBridge.best || 0);
+      const bestBoard = this._chainBest;
       if (bestBoard > 0) rows.push(`Best chain  ${bestBoard}`);
       dom.tallyRows.forEach((node, i) => {
         setHidden(node, i >= rows.length);
@@ -753,83 +743,8 @@ export const swarmJuiceHud = {
       setHidden(dom.card, true);
       if (this._card && this._card.shownAt != null && simNow >= this._card.until) this._card = null;
     }
-    // When swarmHudLayer is active it renders the ONE Boss Machine-Plate in the Round Plate seat;
-    // standalone swarmJuiceHud keeps its own boss plate for headless/unit tests.
-    const showBossBar = !layerOwnsHud && !!(this._bossHp && simNow >= this._bossDownUntil && !bannerOwnsTop);
-    if (showBossBar) {
-      setHidden(dom.boss, false);
-      if (this._isBossClass !== true) {
-        this._isBossClass = true;
-        dom.col.classList?.add?.('is-boss');
-      }
-      const move = this._bossMove && (!this._bossMoveUntil || simNow < this._bossMoveUntil) ? this._bossMove : '';
-      // fh2-feel-swarm-curve-17: the trick rides the boss name on the bar too, the
-      // same words the hull plate wears. One scan serves both paints this frame.
-      const champion = liveChampionNameplate(st);
-      this._championNow = champion;
-      const trick = champion && champion.isBoss ? champion.tricks.join(' + ') : '';
-      const bossTitle = `${this._bossHp.name}${trick ? ` · ${trick}` : ''}${move ? ` · ${move}` : ''}`;
-      this._text(dom.bossName, bossTitle);
-      const instruction = move ? this._bossInstruction : '';
-      this._text(dom.bossInstruction, instruction);
-      setHidden(dom.bossInstruction, !instruction);
-      const frac = Math.max(0, Math.min(1, this._bossHp.frac));
-      setScaleX(dom.bossFill, frac);
-      setScaleX(dom.bossBurn, frac);
-      const pctText = `${Math.round(frac * 100)}%`;
-      const countText = this._bossHp.total > 1
-        ? `${this._bossHp.alive}/${this._bossHp.total} · ${pctText}` : pctText;
-      this._text(dom.bossCount, countText);
-    } else {
-      setHidden(dom.boss, true);
-      if (this._isBossClass !== false) {
-        this._isBossClass = false;
-        dom.col.classList?.remove?.('is-boss');
-      }
-    }
-
-    // --- standalone style / chain meter (hidden when swarmHudLayer owns the chain) ---
-    const chain = this._chain > 0 ? this._chain : (swarmChainBridge.chain || 0);
-    const chainCause = this._chain > 0 ? this._chainCause : swarmChainBridge.cause;
-    const chainStep = this._chain > 0 ? this._chainStep : swarmChainBridge.step;
-    const chainAt = this._chain > 0 ? this._chainAt : swarmChainBridge.at;
-    const overdriveRate = this._overdriveRate > 0 ? this._overdriveRate : (swarmChainBridge.overdriveRate || 0);
-    const style = !layerOwnsHud && !bannerOwnsTop
-      ? swarmChainReadout(chain, { cause: chainCause, step: chainStep, overdriveRate, arenaId: this.state && this.state.run ? this.state.run.arenaId : null })
-      : null;
-    setHidden(dom.hero, !style);
-    if (style) {
-      this._text(dom.heroFig, style.mult);
-      this._text(dom.heroBest, `${style.chain} chain`);
-      this._text(dom.heroMix, style.line);
-      setHidden(dom.heroMix, !style.line);
-      const tierStr = String(style.tier);
-      if (this._heroTier !== tierStr) {
-        this._heroTier = tierStr;
-        dom.hero.dataset.tier = tierStr;
-      }
-      const odStr = style.overdrive ? '1' : '0';
-      if (this._heroOverdrive !== odStr) {
-        this._heroOverdrive = odStr;
-        dom.hero.dataset.overdrive = odStr;
-      }
-      if (style.chain > this._lastHeroChain && this._lastHeroChain > 0) {
-        this._heroBumpPhase = this._heroBumpPhase === 'a' ? 'b' : 'a';
-        dom.hero.dataset.bump = this._heroBumpPhase;
-      }
-      this._lastHeroChain = style.chain;
-      const remaining = chainWindowRemaining(chainAt, simNow);
-      const deplete = Math.max(0, Math.min(1, remaining / SWARM_CHAIN_WINDOW_S));
-      setScaleX(dom.heroDeplete, deplete);
-      const urgency = remaining <= SWARM_CHAIN_WARN_S ? 'final' : '';
-      if (this._heroUrgency !== urgency) {
-        this._heroUrgency = urgency;
-        if (urgency) dom.hero.dataset.urgency = urgency;
-        else delete dom.hero.dataset.urgency;
-      }
-    } else if (chain === 0) {
-      this._lastHeroChain = 0;
-    }
+    // The boss bar and the chain are retained plates on the run display (swarmHudLayer). This layer
+    // keeps only the transient lane: banners, slams, the tally, the boss card and boss-down word.
 
     // --- the shatter ------------------------------------------------------------------
     if (beat === 'shatter' && this._shatter && simNow < this._shatter.until) {
@@ -877,9 +792,8 @@ export const swarmJuiceHud = {
     if (!live || st.mode !== 'flight' || (st.ui && st.ui.docked)
       || arcadeEffectsLevel(st.settings) === 'off') { hide(); return; }
     const project = this.helpers?.worldToScreen;
-    const champion = this._championNow || liveChampionNameplate(st);
+    const champion = liveChampionNameplate(st);
     const entity = champion && champion.entity;
-    this._championNow = null;
     if (!entity || !project || !entity.pos
       || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) { hide(); return; }
     _world.x = entity.pos.x; _world.y = 0; _world.z = entity.pos.z;
@@ -1188,6 +1102,8 @@ export const swarmJuiceHud = {
       at: now,
       until: now + (banner.chapter ? SWARM_ZONE_PLATE_S : banner.answer ? SLAM_ANSWER_S : SLAM_MAX_S),
     };
+    // Take the teaching voice at receipt, before the round's own lane card can seat beside it.
+    if (banner.answer) this._syncTeachingVoice(true);
     this._fightWord = 'FIGHT';
     this._fightUntil = 0;
     // Retire a tally the player already saw. One still waiting behind BOSS DOWN gets its turn.
@@ -1266,8 +1182,8 @@ export const swarmJuiceHud = {
       };
     }
     this._bossHp = { name: p.name, frac: 1, alive: 1, total: 1 };
-    swarmChainBridge.bossHp = this._bossHp;
     this._bossDownUntil = 0;
+    this.publishRunState();
   },
 
   _onBossHp(p) {
@@ -1278,9 +1194,8 @@ export const swarmJuiceHud = {
       alive: Number.isInteger(p.alive) ? p.alive : 1,
       total: Number.isInteger(p.total) ? p.total : 1,
     };
-    // Publish the fresh census to the layered HUD now: survivalHud updates before
-    // swarmJuiceHud in the UI order and must not read last frame's bar.
-    swarmChainBridge.bossHp = this._bossHp;
+    // Publish the fresh census at receipt: the run display must never draw last frame's bar.
+    this.publishRunState();
   },
 
   _paintBossDownWord(dom) {
@@ -1306,7 +1221,7 @@ export const swarmJuiceHud = {
     this._bossDownUntil = now + BOSSDOWN_TTL_S;
     if (this._dom) this._paintBossDownWord(this._dom);
     this._bossHp = null;
-    swarmChainBridge.bossHp = null;
+    this.publishRunState();
   },
 
   // --- DOM ----------------------------------------------------------------------------
@@ -1319,6 +1234,7 @@ export const swarmJuiceHud = {
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;
     swarmChainBridge.clearActive = this._clear?.wave === 1;
+    this._syncTeachingVoice(false);
   },
 
   _show(dom) {
@@ -1369,18 +1285,7 @@ export const swarmJuiceHud = {
     // by a private vh offset and two pieces can never draw on top of each other.
     const col = makeNode(doc, 'div', 'sf-sj__col', root);
 
-    // The chain is the hero — top of the column, biggest figure in the arena.
-    const hero = makeNode(doc, 'div', 'sf-sj__hero', col);
-    const heroTier = makeNode(doc, 'div', 'sf-sj__herotier', hero);
-    const heroRow = makeNode(doc, 'div', 'sf-sj__herorow', hero);
-    const heroFig = makeNode(doc, 'span', 'sf-sj__herofig', heroRow);
-    const heroMix = makeNode(doc, 'span', 'sf-sj__heromix', heroRow);
-    const heroBest = makeNode(doc, 'span', 'sf-sj__herobest', heroRow);
-    const heroTrack = makeNode(doc, 'div', 'sf-sj__herotrack', hero);
-    const heroDeplete = makeNode(doc, 'div', 'sf-sj__herodeplete', heroTrack);
-    hero.hidden = true;
-
-    // The announcer, just under the hero.
+    // The announcer, under the run display's retained plate.
     const calls = makeNode(doc, 'div', 'sf-sj__calls', col);
     calls.hidden = true;
     const shatter = makeNode(doc, 'div', 'sf-sj__shatter', col);
@@ -1437,17 +1342,6 @@ export const swarmJuiceHud = {
     const cardLine = makeNode(doc, 'div', 'sf-sj__cardline', card);
     const cardKiln = makeKiln(card);
     card.hidden = true;
-    const boss = makeNode(doc, 'div', 'sf-sj__boss', col);
-    const bossHead = makeNode(doc, 'div', 'sf-sj__bosshead', boss);
-    const bossName = makeNode(doc, 'div', 'sf-sj__bossname', bossHead);
-    const bossCount = makeNode(doc, 'div', 'sf-sj__bosscount', bossHead);
-    const bossTrack = makeNode(doc, 'div', 'sf-sj__bosstrack', boss);
-    const bossBurn = makeNode(doc, 'div', 'sf-sj__bossburn', bossTrack);
-    const bossFill = makeNode(doc, 'div', 'sf-sj__bossfill', bossTrack);
-    makeNode(doc, 'div', 'sf-sj__bosssegs', bossTrack);
-    const bossInstruction = makeNode(doc, 'div', 'sf-sj__bossinstruction', boss);
-    bossInstruction.hidden = true;
-    boss.hidden = true;
     const bossDown = makeNode(doc, 'div', 'sf-sj__bossdown', col);
     const bossDownTitle = makeNode(doc, 'div', 'sf-sj__bossdowntitle', bossDown);
     const bossDownCause = makeNode(doc, 'div', 'sf-sj__bossdowncause', bossDown);
@@ -1471,12 +1365,12 @@ export const swarmJuiceHud = {
 
     host.appendChild(root);
     this._dom = {
-      root, hero, heroTier, heroFig, heroMix, heroBest, heroDeplete,
+      root,
       roundPlates: doc.getElementsByClassName?.('sf-swhud__round'),
       wideChapter: doc.defaultView?.matchMedia?.('(min-width: 1100px) and (min-height: 580px) and (pointer: fine)'),
       calls, shatter, stamp, techCard, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
-      col, card, cardTitle, cardLine, cardKiln, boss, bossName, bossBurn, bossFill, bossCount, bossInstruction, bossDown, bossDownTitle, bossDownCause,
+      col, card, cardTitle, cardLine, cardKiln, bossDown, bossDownTitle, bossDownCause,
       championPlate,
     };
     return this._dom;
@@ -1534,24 +1428,6 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   body.sf-swarm-hud .sf-sj__col[data-beat="call"],
   body.sf-swarm-hud .sf-sj__col[data-beat="shatter"] { top:max(calc(118px + var(--sf-safe-inset-top, 0px)), calc(var(--sf-swhud-centre-foot, 0px) + 8px)); }
 }
-.sf-sj__hero { display:flex; flex-direction:column; align-items:center; gap:3px; padding:2px 16px 3px;
-  background:linear-gradient(90deg, transparent, rgb(8 10 14 / .74) 16%, rgb(8 10 14 / .74) 84%, transparent); }
-.sf-sj__hero[hidden] { display:none; }
-body.sf-swarm-hud .sf-sj__hero,
-body.sf-swarm-hud .sf-sj__boss,
-.sf-sj[data-layer-owned="1"] .sf-sj__hero,
-.sf-sj[data-layer-owned="1"] .sf-sj__boss { display:none; }
-.sf-sj__col.is-boss .sf-sj__boss { order:0; }
-.sf-sj__col.is-boss .sf-sj__calls, .sf-sj__col.is-boss .sf-sj__slam { margin-top:4px; }
-.sf-sj__herotier { font-weight:700; font-size:12px; letter-spacing:.24em; text-transform:uppercase;
-  color:var(--dp-ink-mute, var(--sf-calm)); }
-.sf-sj__herorow { display:flex; align-items:baseline; gap:10px; }
-.sf-sj__herofig { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif); font-weight:800; font-size:24px; line-height:1; font-variant-numeric:tabular-nums;
-  color:var(--dp-lamp, #f2b950); }
-.sf-sj__heromix { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); font-weight:600; font-size:13px; letter-spacing:.02em; color:var(--dp-ink, #e8e2d4); }
-.sf-sj__herobest { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif); font-weight:500; font-size:12px; font-variant-numeric:tabular-nums; color:var(--dp-ink-dim, #b7b4a6); }
-.sf-sj__herotrack { width:112px; height:3px; background:var(--dp-rule-hi, rgb(232 226 212 / .20)); overflow:hidden; }
-.sf-sj__herodeplete { width:100%; height:100%; transform-origin:left center; background:var(--dp-lamp, #f2b950); }
 /* — the announcer — */
 .sf-sj__calls { order:2; display:flex; flex-direction:column; align-items:center; gap:2px; }
 .sf-sj__calls[hidden] { display:none; }
@@ -1690,7 +1566,7 @@ body.sf-swarm-hud .sf-sj__boss,
   animation:sf-sj-rise .24s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
 .sf-sj__tallyrow[hidden] { display:none; }
 /* The boss's red edge and armor mark danger on the shared flight glass. */
-.sf-sj__card, .sf-sj__boss {
+.sf-sj__card {
   background:var(--visor-glass, linear-gradient(145deg, rgb(23 51 73 / .94), rgb(13 32 50 / .94)));
   border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
   border-top:2px solid var(--dp-danger, #ff5038);
@@ -1705,29 +1581,6 @@ body.sf-swarm-hud .sf-sj__boss,
   font-weight:800; font-size:20px; letter-spacing:-.01em; color:var(--visor-copy, var(--dp-ink, var(--sf-paper))); }
 .sf-sj__cardline { font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight:500; font-size:13px; color:var(--visor-flight-muted, var(--dp-ink-dim, #b7b4a6)); }
-.sf-sj__boss { order:0; width:min(420px, 56vw); padding:7px 14px 9px;
-  display:flex; flex-direction:column; gap:5px; }
-.sf-sj__boss[hidden] { display:none; }
-.sf-sj__bosshead { display:flex; align-items:baseline; justify-content:space-between; gap:10px; width:100%; }
-.sf-sj__bossname { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:16px; color:var(--dp-ink, #e8e2d4); }
-.sf-sj__bosstrack { position:relative; width:100%; height:12px; padding:1px; border-radius:2px;
-  background:var(--dp-fin-well-bg, rgb(255 255 255 / .08)); border:1px solid rgb(232 226 212 / .18);
-  box-shadow:var(--dp-fin-well, inset 0 1px 2px rgb(0 0 0 / .5), 0 1px 0 rgb(255 255 255 / .07)); overflow:hidden; }
-.sf-sj__bossburn, .sf-sj__bossfill { position:absolute; inset:1px; transform-origin:left center; }
-.sf-sj__bossburn { background:#ffd98c; opacity:.55; transition:transform .40s var(--dp-ease-out, ease-out); }
-.sf-sj__bossfill { background:var(--dp-fin-lit), linear-gradient(180deg, #ff7a58 0%, var(--dp-danger, #ff5038) 38%, #a61e16 100%);
-  transition:transform 180ms var(--dp-ease-out, ease-out); }
-.sf-sj__bosssegs { position:absolute; inset:0;
-  background:
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 2px), rgb(8 9 12 / .94) calc(10% - 2px), rgb(8 9 12 / .94) 10%),
-    repeating-linear-gradient(90deg, transparent 0, transparent calc(25% - 3px), rgb(8 9 12 / .98) calc(25% - 3px), rgb(8 9 12 / .98) 25%); }
-.sf-sj__bosscount { font-family:var(--dp-face-display, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:16px; font-variant-numeric:tabular-nums; color:var(--dp-ink, #e8e2d4); }
-.sf-sj__bossinstruction { width:100%; font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight:600; font-size:13px; line-height:1.3; text-align:center; color:var(--dp-lamp-hot, #ffd98c);
-  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
-.sf-sj__bossinstruction[hidden] { display:none; }
 .sf-sj__bossdown { order:2; max-width:94vw; padding:10px 26px 12px; text-align:center;
   display:flex; flex-direction:column; align-items:center; gap:4px;
   border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
@@ -1786,7 +1639,6 @@ body.sf-swarm-hud .sf-sj__boss,
   .sf-sj__call { font-size:clamp(18px, 6vw, 30px); letter-spacing:.12em; text-align:center; }
   .sf-sj__bossdowntitle { font-size:clamp(24px, 8vw, 44px); letter-spacing:.1em; }
   .sf-sj__tallytitle { font-size:clamp(22px, 7vw, 34px); letter-spacing:.14em; }
-  .sf-sj__herofig { font-size:44px; }
 }
 /* Reduced keeps every word and drops the motion; accessibility flags read as reduced
    through arcadeEffectsLevel, so the class alone governs. */
@@ -1794,19 +1646,15 @@ body.sf-swarm-hud .sf-sj__boss,
 .sf-sj[data-level="reduced"] .sf-sj__tallyrow, .sf-sj[data-level="reduced"] .sf-sj__card,
 .sf-sj[data-level="reduced"] .sf-sj__shatter, .sf-sj[data-level="reduced"] .sf-sj__bossdown,
 .sf-sj[data-level="reduced"] .sf-sj__stamp, .sf-sj__techcard { animation:none; }
-.sf-sj[data-level="reduced"] .sf-sj__bossburn, .sf-sj[data-level="reduced"] .sf-sj__bossfill { transition:none; }
 html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam,
 html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card,
 html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown,
 html.sf-reduce-motion .sf-sj__stamp, .sf-sj__techcard { animation:none; }
-html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
   html.sf-reduce-motion .sf-sj__call, html.sf-reduce-motion .sf-sj__slam, html.sf-reduce-motion .sf-sj__tallyrow, html.sf-reduce-motion .sf-sj__card, html.sf-reduce-motion .sf-sj__shatter, html.sf-reduce-motion .sf-sj__bossdown, html.sf-reduce-motion .sf-sj__pop { animation:none; }
-  html.sf-reduce-motion .sf-sj__bossburn, html.sf-reduce-motion .sf-sj__bossfill { transition:none; }
 
 @media (forced-colors: active) {
-  .sf-sj__herofig, .sf-sj__call, .sf-sj__slamtitle, .sf-sj__slamstars, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp, .sf-sj__techcard { color:CanvasText; text-shadow:none; }
-  .sf-sj__bossfill, .sf-sj__herodeplete { background:Highlight; forced-color-adjust:none; }
+  .sf-sj__call, .sf-sj__slamtitle, .sf-sj__slamstars, .sf-sj__bossdowntitle, .sf-sj__bossdowncause, .sf-sj__kilnline, .sf-sj__kilnname, .sf-sj__stamp, .sf-sj__techcard { color:CanvasText; text-shadow:none; }
 }
 `;
 
