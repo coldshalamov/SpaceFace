@@ -425,7 +425,7 @@ test('an admitted Line press briefly marks the exact ready glyph without paintin
     'reduced settings use a steady outline without compression');
   assert.equal(state.player.tether, undefined, 'input feedback creates no attachment');
   assert.equal(glyph.attributes['aria-label'], label, 'the ready glyph keeps its existing meaning');
-  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'none');
+  assertNoPilotCable(doc.getElementById('sf-ml2'), 'a press acknowledgement paints no cable');
   now += 151;
   t.mock.timers.tick(151);
   assert.equal(pressed(), false, 'the press expires while the world picture is being held');
@@ -592,13 +592,18 @@ test('the acquisition preview marks the candidate itself and never draws a cable
       'the mark must still speak an honest label to assistive tech (F is the Line, right mouse is telekinesis, owner 12-07)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
-    assert.equal(preview.style.display, 'block',
-      'a latchable body with mass prints the swing verdict on the caption line');
-    assert.match(preview.textContent, /^\S+ · x26 HUGE$/,
+    // FX-19: ordinary flight is the quiet glass, so the ready caption is the visor pill (no skin
+    // switch): the live binding in a <kbd>, a separator, and the verb with a typographic ×.
+    assert.equal(preview.style.display, 'inline-flex',
+      'a latchable body with mass prints the swing verdict on the visor pill');
+    assert.equal(preview.classList.contains('ml2-visor-latch'), true, 'the ready caption wears the visor form');
+    assert.match(preview.querySelector('kbd').textContent, /^\S+$/, 'the binding sits in its own key cap');
+    assert.equal(findByClass(preview, 'ml2-visor-verb').textContent, '×26 HUGE',
       'the caption is the same swing verdict the mark speaks');
+    assert.match(preview.textContent, /^\S+ · ×26 HUGE$/, 'kbd · verb reads as one caption');
 
-    assert.equal(line.parentNode.style.display, 'none',
-      'only the real rendered Massline cable may connect the player to an object');
+    assert.equal(line.parentNode, findByClass(root, 'ml2-preview-link'));
+    assertNoPilotCable(root, 'only the real rendered Massline cable may connect the player to an object');
 
     const writes = trackDomWriteCalls([preview, mark, line.parentNode]);
     hud.update(1 / 60, state);
@@ -1248,7 +1253,6 @@ function fakeDocument() {
       children: [],
       parentNode: null,
       isConnected: true,
-      textContent: '',
       attributes: {},
       style: {
         display: '',
@@ -1258,12 +1262,46 @@ function fakeDocument() {
       appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
       append(...kids) { for (const kid of kids) this.appendChild(kid); },
       removeChild(child) { this.children = this.children.filter((entry) => entry !== child); child.parentNode = null; },
+      // The visor latch caption builds <kbd>binding</kbd> · <span>verb</span> children, so the fake
+      // node keeps the real DOM contract: replaceChildren swaps the children and drops own text.
+      replaceChildren(...kids) {
+        ownText = '';
+        for (const child of this.children) child.parentNode = null;
+        this.children = [];
+        for (const kid of kids) this.appendChild(kid);
+      },
+      // Enough of querySelector for the HUD: a tag name ('kbd') or one class ('.ml2-visor-verb').
+      querySelector(selector) {
+        const matches = (el) => (selector.startsWith('.')
+          ? el.classList?.contains(selector.slice(1))
+          : String(el.tagName).toLowerCase() === selector.toLowerCase());
+        const visit = (el) => {
+          for (const child of el.children || []) {
+            if (matches(child)) return child;
+            const found = visit(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        return visit(this);
+      },
       setAttribute(name, value) {
         this.attributes[name] = String(value);
         if (name === 'class') this.className = String(value);
         if (name === 'id') this.id = String(value);
       },
     };
+    // Like the real DOM: textContent reads through the children and a write replaces them.
+    let ownText = '';
+    Object.defineProperty(node, 'textContent', {
+      enumerable: true,
+      get() { return node.children.length ? node.children.map((child) => child.textContent).join('') : ownText; },
+      set(value) {
+        for (const child of node.children) child.parentNode = null;
+        node.children = [];
+        ownText = value == null ? '' : String(value);
+      },
+    });
     node.classList = {
       contains(name) { return node.className.split(/\s+/).includes(name); },
       add(name) { if (!this.contains(name)) node.className = `${node.className} ${name}`.trim(); },
@@ -1304,6 +1342,25 @@ function fakeDocument() {
     createElementNS: (_namespace, tagName) => makeNode(tagName),
     getElementById: byId,
   };
+}
+
+// FX-19: on the quiet flight glass a ready latch caption is the visor pill, joined to its body by
+// a short leader stem. That stem is the only line the preview may show: it starts ON the target
+// mark and ends at the pill, the dashed player-to-target preview line is hidden under
+// .ml2-latch-leader, and outside the visor the whole link svg stays hidden. Nothing pre-latch may
+// read as a cable from the pilot.
+function assertNoPilotCable(root, message) {
+  const svg = findByClass(root, 'ml2-preview-link');
+  const css = globalThis.document.getElementById('sf-ml2-css')?.textContent || '';
+  if (svg.style.display === 'none') return;
+  assert.equal(svg.classList.contains('ml2-latch-leader'), true, `${message}: only the visor leader may show`);
+  assert.match(css, /\.ml2-latch-leader \.ml2-preview-line \{\s*display:none;/,
+    `${message}: the leader mode hides the dashed player-to-target line`);
+  const mark = findByClass(root, 'ml2-preview-mark');
+  const [mx, my] = [...mark.style.transform.matchAll(/(-?\d+)px/g)].map(match => Number(match[1]));
+  const stem = findByClass(root, 'ml2-latch-stem');
+  assert.match(stem.attributes.d || '', new RegExp(`^M${mx} ${my}L`),
+    `${message}: the leader starts on the target mark, never at the pilot`);
 }
 
 function findByClass(root, className) {
@@ -1358,7 +1415,11 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     floorRects.push({ x: x + 20, y, w: 160, h: 24 });
     submit();
     assert.equal(mark.style.transform, onBody);
-    assert.equal(words.style.display, 'block');
+    // FX-19: Swarm flight is the quiet glass, so the Detonator caption is the visor pill: the
+    // key in its own cap, the verb beside it (no hudSkin switch decides this any more).
+    assert.equal(words.style.display, 'inline-flex', 'the visor keeps space between the binding and the verb');
+    assert.equal(words.querySelector('kbd').textContent, 'F');
+    assert.equal(findByClass(words, 'ml2-visor-verb').textContent, 'Rope the Detonator');
     assert.notEqual(words.style.transform, above, 'the words yield to the cached price label');
     // The body footprint reserves y 256–304 here; below it with the solver's 8 px air gap is y 312.
     assert.match(words.style.transform, /,\s*312px,/);
@@ -1372,12 +1433,8 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
 
     state.masslineAcquisition.selected = { targetId: crate.id, occupantGeneration: crate.occupantGeneration, status: 'ready' };
     submit();
-    assert.equal(words.textContent, 'Y · x2.5 HEAVY', 'the mass tag (500/200) replaces the old TUG relation word on the pill');
+    assert.equal(words.textContent, 'Y · ×2.5 HEAVY', 'the mass tag (500/200) replaces the old TUG relation word on the pill');
     assert.equal(words.attributes['data-target-id'], '21');
-    document.body.dataset = { hudSkin: 'orrery' };
-    words.querySelector = tag => words.children.find(child => child.tagName === tag);
-    words.replaceChildren = (...children) => { words.children = children; };
-    submit();
     assert.equal(words.style.display, 'inline-flex', 'the visor keeps space between the binding and the weight');
     assert.equal(words.querySelector('kbd').textContent, 'Y');
     assert.equal(findByClass(words, 'ml2-visor-verb').textContent, '×2.5 HEAVY');
@@ -1479,7 +1536,10 @@ test('the floating latch caption leaves the body it names visible', t => {
     submit();
     const root = document.getElementById('sf-ml2');
     const words = findByClass(root, 'ml2-preview');
-    assert.equal(words.style.display, 'block', 'a ready latch still paints its caption');
+    // FX-19: ordinary flight is the quiet glass, so a ready latch paints the visor pill.
+    assert.equal(words.style.display, 'inline-flex', 'a ready latch still paints its caption');
+    assert.equal(words.classList.contains('ml2-visor-latch'), true, 'as the visor pill');
+    assertNoPilotCable(root, 'the pill hangs off the body by its leader');
     const match = words.style.transform.match(/translate3d\((-?\d+)px, (-?\d+)px/);
     assert.ok(match, 'the caption carries a screen transform');
     const x = Number(match[1]), y = Number(match[2]);

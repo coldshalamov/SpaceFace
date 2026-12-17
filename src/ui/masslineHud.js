@@ -1454,7 +1454,7 @@ export const masslineHud = {
     const paint = seedText || massText || '';
     // HUD-2 Item 7: unify world-prompt styling across BOTH Adventure and Swarm under the visor skin.
     const visorLatch = ready && !offscreen && !seedText && massText
-      && typeof document !== 'undefined' && document.body?.dataset?.hudSkin === 'orrery'
+      && quietTelemetry && typeof document !== 'undefined'
       && document.documentElement?.dataset?.sfMobileFlight !== '1' && viewportWidth >= 840;
     resetPreviewStyles(dom, !!dartCaption, visorLatch);
     let obstacles = liveObstacles;
