@@ -1373,7 +1373,11 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   /* 12px between Play Again and the plain words: a lit word's lamp ring never runs into the gold key */
   gap: 12px 28px;
   margin-top: 24px;
-  padding: 14px 0 22px;
+  /* the foot is the plate's full width, not its text column: the 32px gutters stay covered while the
+     report scrolls under it, and the last word ("Take the win", "Change setup") keeps the plate's
+     margin instead of sitting 2px from the foot's own edge */
+  margin-inline: -32px;
+  padding: 14px 32px 22px;
   background: rgb(11 12 14);
   border-top: 0;
 }
@@ -1627,6 +1631,8 @@ html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runo
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__foot {
     margin-top: 14px;
+    margin-inline: -16px;
+    padding-inline: 16px;
     gap: 12px 20px;
   }
   html body #screens > .k-screen.sf-crucible-results.sf-runover.sf-runover.sf-runover.sf-runover.sf-runover .sf-runover__again {

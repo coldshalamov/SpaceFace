@@ -683,7 +683,9 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-runover__row--build { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
   ${SHORT_PLATE} .sf-runover__row--build .sf-runover__body { text-align:left; }
   ${SHORT_PLATE} .sf-runover__key { display:none; }
-  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
+  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px;
+    margin-inline:calc(-1 * max(14px, env(safe-area-inset-left, 0px))) calc(-1 * max(14px, env(safe-area-inset-right, 0px)));
+    padding:6px max(14px, env(safe-area-inset-right, 0px)) 6px max(14px, env(safe-area-inset-left, 0px)); }
   /* the left 24px is the key's painted hazard stripe (styles/crucible.css): the words start past it */
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:4 1 200px; min-width:0; height:46px; padding:0 10px 0 30px; font-size:16px; }
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; font-size:13px; }
