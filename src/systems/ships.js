@@ -6,7 +6,7 @@
 //
 // getDerivedStats() and makeShipEntitySpec() are exported as pure-ish builders so other systems
 // (save/newGame, render previews, UI stat readouts) can call them without going through the bus.
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID, shipDefinitionFor } from '../data/ships.js';
 import { adventureRigQuote, isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
@@ -92,7 +92,7 @@ function finiteAmount(value) {
 
 // ---- catalog lookup tables (built once at module load) ------------------------------------
 const SHIP_DECAL_SET = new Set(SHIP_DECALS);
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
+// SHIP_BY_ID and shipDefinitionFor come from the one ship definition (src/data/ships.js).
 // A shared drive profile is authored as the lightest hull that carries it. Heavier or less
 // agile hulls on the same drive derive their own feel from that reference instead of cloning it.
 const DRIVE_REFERENCE_BY_ID = new Map();
@@ -1474,7 +1474,7 @@ export function resetDerivedStatsCache() {
 function derivedStatsKey(defId, fittings, player) {
   const eff = (player && player.efficiencyMods) || {};
   return JSON.stringify([
-    defId || 'ship_kestrel',
+    defId ?? null,
     isModelTruthCensusLoaded(),
     Array.isArray(fittings) ? fittings : [],
     player ? {
@@ -1487,7 +1487,7 @@ function derivedStatsKey(defId, fittings, player) {
 }
 
 function computeDerivedStats(defId, fittings = [], player = null) {
-  const shipDef = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
+  const shipDef = shipDefinitionFor(defId);
   const eff = (player && player.efficiencyMods) || {};
   const miningYieldMult = 1; // not applied to ship stats; mining system reads efficiencyMods itself
   const shieldRegenMult = eff.shieldRegenMult || 1;
@@ -1920,7 +1920,7 @@ function makeWeaponRuntime(def, slot, slotIndex, isPlayer = false, derivedStats 
 
 /** Place each default-fitted module/weapon defId into its first compatible empty slot. */
 export function fittingsFromDefaultModules(defId, moduleIds) {
-  const shipDef = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
+  const shipDef = shipDefinitionFor(defId);
   const slots = buildSlotList(shipDef);
   const fittings = new Array(slots.length).fill(null);
   for (const mid of moduleIds || []) {
@@ -1969,7 +1969,7 @@ function buildMiningBeam(shipDef, fittings, isPlayer) {
  * copied onto the top level AND a full data block per the shared shape (§3.4.1).
  */
 export function makeShipEntitySpec(defId, { team = 0, factionId = null, fittings = [], appearance = null, livingHull = null, isPlayer = false, player = null, pos = null, rot = 0, ai = null, legacyWeaponFallback = true } = {}) {
-  const shipDef = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
+  const shipDef = shipDefinitionFor(defId);
   const derived = getDerivedStats(shipDef.id, fittings, player);
   const weapons = buildWeaponList(shipDef, fittings, isPlayer, derived || null, legacyWeaponFallback);
   const miningBeam = buildMiningBeam(shipDef, fittings, isPlayer);
@@ -2608,7 +2608,7 @@ export const ships = {
 
     // snapshot the appearance signature BEFORE we overwrite weapons/fittings so we can detect a
     // visible change (hull def or loadout) and ask the render track to rebuild the mesh.
-    const shipDef = SHIP_BY_ID.get(defId) || SHIP_BY_ID.get('ship_kestrel');
+    const shipDef = shipDefinitionFor(defId);
     const prevAppearance = e.data._appearance || '';
     const legacyWeaponFallback = !swarm && ownedForQuirk?.legacyWeaponFallback !== false;
     const newWeapons = buildWeaponList(shipDef, fit, isPlayer, derived || null, legacyWeaponFallback);

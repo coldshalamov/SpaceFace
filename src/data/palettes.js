@@ -2,7 +2,9 @@
 // FACTION_PALETTES: 14 faction color palettes keyed by faction_ IDs.
 // SECTOR_PALETTES: 10 sector environmental palettes keyed by sector_ IDs.
 // SHIP_RECIPES: ship class mesh-build parameters keyed by ship_ IDs.
-// Pure data, no imports, no three/DOM deps.
+// Pure data, no three/DOM deps. Ship mesh recipes are read from each hull record in ships.js.
+
+import { SHIPS } from './ships.js';
 
 export const FACTION_PALETTES = {
   faction_scn: {
@@ -437,78 +439,10 @@ export const SECTOR_PALETTES = {
 };
 
 // Ship class mesh-build parameters (geometry hints for the procedural mesh factory).
-export const SHIP_RECIPES = {
-  ship_kestrel: {
-    hullProfile: 'wedge_s', lengthM: 28, widthM: 14, heightM: 6,
-    wingSpan: 0.8, engineCount: 1, engineSize: 'M',
-    detailLevel: 1, panelCount: 8, antennaCount: 1,
-  },
-  ship_pelican: {
-    hullProfile: 'wide_body_s', lengthM: 32, widthM: 18, heightM: 8,
-    wingSpan: 0.6, engineCount: 2, engineSize: 'M',
-    detailLevel: 1, panelCount: 10, antennaCount: 1,
-  },
-  ship_wasp: {
-    hullProfile: 'dart_s', lengthM: 24, widthM: 16, heightM: 5,
-    wingSpan: 1.2, engineCount: 1, engineSize: 'M',
-    detailLevel: 2, panelCount: 6, antennaCount: 2,
-  },
-  ship_mule: {
-    hullProfile: 'box_m', lengthM: 40, widthM: 20, heightM: 14,
-    wingSpan: 0.4, engineCount: 2, engineSize: 'M',
-    detailLevel: 1, panelCount: 14, antennaCount: 1,
-  },
-  ship_drifter: {
-    hullProfile: 'wedge_m', lengthM: 44, widthM: 22, heightM: 10,
-    wingSpan: 0.9, engineCount: 2, engineSize: 'M',
-    detailLevel: 2, panelCount: 12, antennaCount: 2,
-  },
-  ship_hornet: {
-    hullProfile: 'dart_m', lengthM: 36, widthM: 24, heightM: 8,
-    wingSpan: 1.4, engineCount: 1, engineSize: 'L',
-    detailLevel: 3, panelCount: 8, antennaCount: 3,
-  },
-  ship_ironback: {
-    hullProfile: 'barge_m', lengthM: 56, widthM: 32, heightM: 18,
-    wingSpan: 0.3, engineCount: 2, engineSize: 'M',
-    detailLevel: 1, panelCount: 20, antennaCount: 1,
-  },
-  ship_hawser: {
-    hullProfile: 'box_m', lengthM: 38, widthM: 26, heightM: 15,
-    wingSpan: 0.2, engineCount: 2, engineSize: 'L',
-    detailLevel: 1, panelCount: 16, antennaCount: 2,
-  },
-  ship_bastion: {
-    hullProfile: 'wedge_l', lengthM: 60, widthM: 28, heightM: 14,
-    wingSpan: 0.8, engineCount: 2, engineSize: 'L',
-    detailLevel: 3, panelCount: 16, antennaCount: 3,
-  },
-  ship_atlas: {
-    hullProfile: 'barge_l', lengthM: 80, widthM: 40, heightM: 22,
-    wingSpan: 0.3, engineCount: 4, engineSize: 'L',
-    detailLevel: 2, panelCount: 28, antennaCount: 2,
-  },
-  ship_ranger: {
-    hullProfile: 'elongated_m', lengthM: 52, widthM: 20, heightM: 10,
-    wingSpan: 1.1, engineCount: 2, engineSize: 'L',
-    detailLevel: 3, panelCount: 14, antennaCount: 4,
-  },
-  ship_warden: {
-    hullProfile: 'wedge_xl', lengthM: 90, widthM: 40, heightM: 20,
-    wingSpan: 0.7, engineCount: 3, engineSize: 'L',
-    detailLevel: 4, panelCount: 24, antennaCount: 4,
-  },
-  ship_colossus: {
-    hullProfile: 'capital_m', lengthM: 120, widthM: 55, heightM: 28,
-    wingSpan: 0.5, engineCount: 4, engineSize: 'L',
-    detailLevel: 4, panelCount: 36, antennaCount: 5,
-  },
-  ship_leviathan: {
-    hullProfile: 'capital_xl', lengthM: 200, widthM: 90, heightM: 45,
-    wingSpan: 0.4, engineCount: 6, engineSize: 'L',
-    detailLevel: 5, panelCount: 60, antennaCount: 8,
-  },
-};
+// Derived from the one ship definition in src/data/ships.js (visualRecipe on each hull record).
+export const SHIP_RECIPES = Object.freeze(Object.fromEntries(
+  SHIPS.map((ship) => [ship.id, Object.freeze({ ...ship.visualRecipe })]),
+));
 
 // PQ-161.02 — force palette. Five channels that must stay distinct for every colour-vision type.
 // Identity is the hue + authored brightness order, not a HUD label. World VFX still lives in dirty

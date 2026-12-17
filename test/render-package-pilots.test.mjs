@@ -19,6 +19,8 @@ import {
   validateSharedKtx2Hashes,
 } from '../scripts/build-render-package-pilots.mjs';
 import { sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
+import { validateShipPackageAgainstDefinition } from '../scripts/lib/renderPackageCompiler.mjs';
+import { SHIPS, shipDefinitionFor, shipDefinitionForPackageFile } from '../src/data/ships.js';
 import {
   deriveAuthoredRuntimeTable,
   prepareRenderPackageBlueprint,
@@ -3607,4 +3609,60 @@ test('define-driven particle color fallback declares the stock vec4 color attrib
   } finally {
     material.dispose(); geometry.dispose(); renderer.dispose();
   }
+});
+
+test('every player hull package validates its definition, sockets and referenced ids before cooking', async () => {
+  const pilots = JSON.parse(await readFile('assets/ships/render-packages/pilots.json', 'utf8')).pilots;
+  for (const ship of SHIPS) {
+    const definition = shipDefinitionFor(ship.id);
+    assert.equal(definition, ship);
+    const { file: base, lod1, lod2 } = ship.package;
+    for (const file of [base, lod1, lod2].filter(Boolean)) {
+      const resolved = shipDefinitionForPackageFile(`assets/ships/release/parts/${file}`);
+      assert.equal(resolved && resolved.id, ship.id, `${ship.id} owns ${file}`);
+      const pilot = pilots.find((entry) => entry.sourceUrl.endsWith(`/${file.split('/').pop()}`));
+      assert.ok(pilot, `${ship.id} package pilot exists for ${file}`);
+      assert.equal(pilot.runtimeAssetId, definition.package.runtimeAssetId, `${ship.id} runtime identity for ${file}`);
+      const metadata = JSON.parse(await readFile(pilot.metadataUrl, 'utf8'));
+      assert.equal(validateShipPackageAgainstDefinition(metadata, definition), true);
+    }
+    assert.equal(shipDefinitionForPackageFile('assets/ships/release/parts/wholeships/unknown_hull.glb'), null);
+  }
+
+  const kestrel = shipDefinitionFor('ship_kestrel');
+  const pilot = pilots.find((entry) => entry.key === kestrel.package.key);
+  const metadata = JSON.parse(await readFile(pilot.metadataUrl, 'utf8'));
+  assert.throws(() => validateShipPackageAgainstDefinition(metadata, null), /Missing ship definition/);
+
+  const missingSocket = structuredClone(metadata);
+  missingSocket.anchors = missingSocket.anchors.filter((anchor) => !String(anchor.nodeName).startsWith('SOCKET_Weapon_'));
+  assert.throws(
+    () => validateShipPackageAgainstDefinition(missingSocket, kestrel),
+    /has weapon slots but package is missing a SOCKET_Weapon_\* socket/,
+  );
+
+  const missingEngineSocket = structuredClone(metadata);
+  missingEngineSocket.anchors = missingEngineSocket.anchors.filter((anchor) => !String(anchor.nodeName).startsWith('SOCKET_Engine_'));
+  assert.throws(
+    () => validateShipPackageAgainstDefinition(missingEngineSocket, kestrel),
+    /missing a SOCKET_Engine_\* socket/,
+  );
+
+  const danglingAnchor = structuredClone(metadata);
+  danglingAnchor.anchors[0].parentNodeId = 'node_that_does_not_exist';
+  assert.throws(
+    () => validateShipPackageAgainstDefinition(danglingAnchor, kestrel),
+    /references missing node node_that_does_not_exist/,
+  );
+
+  const danglingGroup = structuredClone(metadata);
+  if (danglingGroup.dynamicGroups.length) {
+    danglingGroup.dynamicGroups[0].nodeId = 'node_that_does_not_exist';
+  } else {
+    danglingGroup.dynamicGroups.push({ id: 'fixture.dynamic', nodeId: 'node_that_does_not_exist', kind: 'dynamic-surface' });
+  }
+  assert.throws(
+    () => validateShipPackageAgainstDefinition(danglingGroup, kestrel),
+    /dynamicGroup .* references missing node node_that_does_not_exist/,
+  );
 });

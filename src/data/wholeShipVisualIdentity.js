@@ -2,43 +2,14 @@
 // Pure data/selection only; special actors remain ahead of this in partsLibrary.
 import releases from './wholeShipReleases.json' with { type: 'json' };
 import { ironKrakenProfileFor } from './ironKraken.js';
+import { SHIPS } from './ships.js';
 
-const WHOLE_SHIP_FILE_BY_DEF_ID = Object.freeze({
-  'ship_kestrel': 'wholeships/kestrel.glb',
-  'ship_wasp': 'wholeships/wasp_production_v1.glb',
-  'ship_pelican': 'wholeships/pelican_production_v1.glb',
-  'ship_mule': 'wholeships/mule_production_v1.glb',
-  'ship_drifter': 'wholeships/drifter_production_v1.glb',
-  'ship_hornet': 'wholeships/hornet_production_v1.glb',
-  'ship_ironback': 'wholeships/ironback_production_v1.glb',
-  'ship_bastion': 'wholeships/bastion_production_v1.glb',
-  'ship_atlas': 'wholeships/atlas_production_v1.glb',
-  'ship_ranger': 'wholeships/ranger_production_v1.glb',
-  'ship_warden': 'wholeships/warden_production_v1.glb',
-  'ship_colossus': 'wholeships/colossus_production_v1.glb',
-  'ship_leviathan': 'wholeships/leviathan_production_v1.glb',
-  // The Hawser player hull wears the accepted yard-tug body — the same packaged work
-  // hull ambient tug traffic already flies. The fiction is the purchase, not a repaint.
-  'ship_hawser': 'wholeships/yard_tug.glb',
-  'ship_saucer': 'wholeships/saucer_production_v1.glb',
-});
-const WHOLE_SHIP_ASSET_ID_BY_DEF_ID = Object.freeze({
-  'ship_kestrel': 'SF_K0_KESTREL_BORROWED_TIME_V4',
-  'ship_wasp': 'SF_WASP_PRODUCTION_V1',
-  'ship_pelican': 'SF_PELICAN_PRODUCTION_V1',
-  'ship_mule': 'SF_MULE_PRODUCTION_V1',
-  'ship_drifter': 'SF_DRIFTER_PRODUCTION_V1',
-  'ship_hornet': 'SF_HORNET_PRODUCTION_V1',
-  'ship_ironback': 'SF_IRONBACK_PRODUCTION_V1',
-  'ship_bastion': 'SF_BASTION_PRODUCTION_V1',
-  'ship_atlas': 'SF_ATLAS_PRODUCTION_V1',
-  'ship_ranger': 'SF_RANGER_PRODUCTION_V1',
-  'ship_warden': 'SF_WARDEN_PRODUCTION_V1',
-  'ship_colossus': 'SF_COLOSSUS_PRODUCTION_V1',
-  'ship_leviathan': 'SF_LEVIATHAN_PRODUCTION_V1',
-  'ship_hawser': 'SF_WHOLESHIP_YARD_TUG',
-  'ship_saucer': 'SF_SAUCER_PRODUCTION_V1',
-});
+const WHOLE_SHIP_FILE_BY_DEF_ID = Object.freeze(Object.fromEntries(
+  SHIPS.map(ship => [ship.id, ship.package.file]),
+));
+const WHOLE_SHIP_ASSET_ID_BY_DEF_ID = Object.freeze(Object.fromEntries(
+  SHIPS.map(ship => [ship.id, ship.package.runtimeAssetId]),
+));
 // Packages whose compiled render.glb carries the complete LOD0/LOD1/LOD2 tier contract in-file
 // (derived by deriveShipTierContract from the shipped render-package metadata). One resident
 // package covers every tier for these hulls; external LOD family references below remain only
@@ -106,78 +77,12 @@ export function wholeShipCarriesInFileTiers(file) {
 
 // Independent GLBs let the distance selector load detail on demand. Keep player presentation at
 // LOD0 and associate traffic families with the selected visual body, never its gameplay chassis.
-const WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID = Object.freeze({
-  ship_kestrel: Object.freeze({
-    lod0: 'wholeships/kestrel.glb',
-    lod1: 'wholeships/kestrel_lod1.glb',
-    lod2: 'wholeships/kestrel_lod2.glb',
+const WHOLE_SHIP_LOD_FAMILY_BY_DEF_ID = Object.freeze(Object.fromEntries(
+  SHIPS.filter(ship => ship.package.lod1 && ship.package.lod2).map(ship => {
+    const { file: lod0, lod1, lod2 } = ship.package;
+    return [ship.id, Object.freeze({ lod0, lod1, lod2 })];
   }),
-  ship_wasp: Object.freeze({
-    lod0: 'wholeships/wasp_production_v1.glb',
-    lod1: 'wholeships/wasp_production_v1_lod1.glb',
-    lod2: 'wholeships/wasp_production_v1_lod2.glb',
-  }),
-  ship_pelican: Object.freeze({
-    lod0: 'wholeships/pelican_production_v1.glb',
-    lod1: 'wholeships/pelican_production_v1_lod1.glb',
-    lod2: 'wholeships/pelican_production_v1_lod2.glb',
-  }),
-  ship_mule: Object.freeze({
-    lod0: 'wholeships/mule_production_v1.glb',
-    lod1: 'wholeships/mule_production_v1_lod1.glb',
-    lod2: 'wholeships/mule_production_v1_lod2.glb',
-  }),
-  ship_drifter: Object.freeze({
-    lod0: 'wholeships/drifter_production_v1.glb',
-    lod1: 'wholeships/drifter_production_v1_lod1.glb',
-    lod2: 'wholeships/drifter_production_v1_lod2.glb',
-  }),
-  ship_hornet: Object.freeze({
-    lod0: 'wholeships/hornet_production_v1.glb',
-    lod1: 'wholeships/hornet_production_v1_lod1.glb',
-    lod2: 'wholeships/hornet_production_v1_lod2.glb',
-  }),
-  ship_ironback: Object.freeze({
-    lod0: 'wholeships/ironback_production_v1.glb',
-    lod1: 'wholeships/ironback_production_v1_lod1.glb',
-    lod2: 'wholeships/ironback_production_v1_lod2.glb',
-  }),
-  ship_bastion: Object.freeze({
-    lod0: 'wholeships/bastion_production_v1.glb',
-    lod1: 'wholeships/bastion_production_v1_lod1.glb',
-    lod2: 'wholeships/bastion_production_v1_lod2.glb',
-  }),
-  ship_atlas: Object.freeze({
-    lod0: 'wholeships/atlas_production_v1.glb',
-    lod1: 'wholeships/atlas_production_v1_lod1.glb',
-    lod2: 'wholeships/atlas_production_v1_lod2.glb',
-  }),
-  ship_ranger: Object.freeze({
-    lod0: 'wholeships/ranger_production_v1.glb',
-    lod1: 'wholeships/ranger_production_v1_lod1.glb',
-    lod2: 'wholeships/ranger_production_v1_lod2.glb',
-  }),
-  ship_warden: Object.freeze({
-    lod0: 'wholeships/warden_production_v1.glb',
-    lod1: 'wholeships/warden_production_v1_lod1.glb',
-    lod2: 'wholeships/warden_production_v1_lod2.glb',
-  }),
-  ship_colossus: Object.freeze({
-    lod0: 'wholeships/colossus_production_v1.glb',
-    lod1: 'wholeships/colossus_production_v1_lod1.glb',
-    lod2: 'wholeships/colossus_production_v1_lod2.glb',
-  }),
-  ship_leviathan: Object.freeze({
-    lod0: 'wholeships/leviathan_production_v1.glb',
-    lod1: 'wholeships/leviathan_production_v1_lod1.glb',
-    lod2: 'wholeships/leviathan_production_v1_lod2.glb',
-  }),
-  ship_saucer: Object.freeze({
-    lod0: 'wholeships/saucer_production_v1.glb',
-    lod1: 'wholeships/saucer_production_v1_lod1.glb',
-    lod2: 'wholeships/saucer_production_v1_lod2.glb',
-  }),
-});
+));
 const WHOLE_SHIP_LOD_FAMILY_BY_FILE = Object.freeze(Object.fromEntries([
   ['wholeships/ashline_dart.glb', Object.freeze({lod0:'wholeships/ashline_dart.glb',lod1:'wholeships/ashline_dart_lod1.glb',lod2:'wholeships/ashline_dart_lod2.glb'})],
   ['wholeships/ashline_rig.glb', Object.freeze({lod0:'wholeships/ashline_rig.glb',lod1:'wholeships/ashline_rig_lod1.glb',lod2:'wholeships/ashline_rig_lod2.glb'})],

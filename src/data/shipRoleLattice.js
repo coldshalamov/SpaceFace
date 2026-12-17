@@ -11,7 +11,7 @@
 // - Dimension scores used for same-tier dominance checks are computed from live hull
 //   catalog numbers (slots/mass/handling/tank/cargo) so declared identity cannot lie.
 
-import { SHIPS } from './ships.js';
+import { SHIPS, SHIP_BY_ID, validateShipDefinitions } from './ships.js';
 import { MODULES } from './modules.js';
 import { WEAPONS } from './weapons.js';
 import { TECH_NODES } from './tech.js';
@@ -27,86 +27,19 @@ export const LATTICE_DIMENSIONS = Object.freeze([
 export const CAREER_IDS = Object.freeze(['hauler', 'hunter', 'prospector']);
 
 // A role path is the smallest authored, costed fit that makes the hull's promise concrete.
+// Authored on the hull record's roleSpec.path and derived here, never a second table.
 // These are recommendations, never free grants: purchase price remains the bare hull price and
 // planHullRolePath() reports the exact additional module + research cost. Quantities matter.
-export const SHIP_ROLE_PATHS = Object.freeze({
-  ship_kestrel: Object.freeze({
-    id: 'path_field_skiff', signatureVerb: 'Mine, tow, or fight without changing hulls.',
-    counterplay: 'Cut the tether and boost away before a specialist can pin the light frame.',
-    kit: Object.freeze([{ defId: 'wpn_pulse_laser_s', count: 1 }, { defId: 'mod_mining_laser_s', count: 1 }, { defId: 'mod_winch_hd', count: 1 }]),
-  }),
-  ship_pelican: Object.freeze({
-    id: 'path_belt_prospector', signatureVerb: 'Run twin extraction heads and stay in the belt longer.',
-    counterplay: 'Use the winch to manage mass, then retreat instead of accepting a dogfight.',
-    kit: Object.freeze([{ defId: 'mod_mining_laser_s', count: 2 }, { defId: 'mod_cargo_pod_m', count: 1 }, { defId: 'mod_drill_amp', count: 1 }]),
-  }),
-  ship_wasp: Object.freeze({
-    id: 'path_light_interdictor', signatureVerb: 'Commit twin light guns and an impulse charge on one fast pass.',
-    counterplay: 'Disengage before heavier arcs settle; the hull wins initiative, not attrition.',
-    kit: Object.freeze([{ defId: 'wpn_pulse_laser_s', count: 1 }, { defId: 'wpn_autocannon_s', count: 1 }, { defId: 'mod_charge_rack', count: 1 }]),
-  }),
-  ship_mule: Object.freeze({
-    id: 'path_low_profile_runner', signatureVerb: 'Move valuable cargo behind a rear deterrent and market read.',
-    counterplay: 'Point the rear mount at pursuit and leave; never turn a freight run into a duel.',
-    kit: Object.freeze([{ defId: 'wpn_flak_turret_s', count: 1 }, { defId: 'mod_smuggler_hold', count: 1 }, { defId: 'mod_market_data_s', count: 1 }]),
-  }),
-  ship_drifter: Object.freeze({
-    id: 'path_control_multirole', signatureVerb: 'Survey, extract, haul, and reposition targets in one field fit.',
-    counterplay: 'Scout the contact first, then use the mixed fit to choose engagement or escape.',
-    kit: Object.freeze([{ defId: 'mod_mining_beam_m', count: 1 }, { defId: 'mod_cargo_pod_m', count: 1 }, { defId: 'mod_survey_suite', count: 1 }, { defId: 'mod_winch_hd', count: 1 }]),
-  }),
-  ship_hornet: Object.freeze({
-    id: 'path_pursuit_striker', signatureVerb: 'Stack three attack arcs with charge-and-ram tools for decisive flybys.',
-    counterplay: 'Break contact after the pass; planted capitals punish a second orbit.',
-    kit: Object.freeze([{ defId: 'wpn_pulse_laser_m', count: 2 }, { defId: 'wpn_autocannon_m', count: 1 }, { defId: 'mod_charge_rack', count: 1 }, { defId: 'mod_ram_plate', count: 1 }]),
-  }),
-  ship_ironback: Object.freeze({
-    id: 'path_industrial_stripmine', signatureVerb: 'Work four seams at capital scale while the winch controls fragments.',
-    counterplay: 'Anchor the worksite and reel mass inward; do not chase raiders in a barge.',
-    kit: Object.freeze([{ defId: 'mod_mining_beam_m', count: 4 }, { defId: 'mod_drill_amp', count: 1 }, { defId: 'mod_winch_hd', count: 1 }]),
-  }),
-  ship_hawser: Object.freeze({
-    id: 'path_yard_recovery', signatureVerb: 'Couple, reel, and put a derelict under way that outweighs the hull.',
-    counterplay: 'Never solo a chase — the ring gun only covers the work; cut the line and burn axial.',
-    // One massline head per fit — the coupler is the yard hitch; the beam is the alternate swap-in.
-    kit: Object.freeze([{ defId: 'mod_frame_coupler_m', count: 1 }, { defId: 'mod_tether_capacitor', count: 1 }, { defId: 'mod_winch_hd', count: 1 }, { defId: 'wpn_flak_turret_s', count: 1 }]),
-  }),
-  ship_bastion: Object.freeze({
-    id: 'path_broadside_anchor', signatureVerb: 'Plant a four-gun broadside and hold the contract lane.',
-    counterplay: 'Chaff the opening salvo and deny pursuit instead of chasing agile targets.',
-    kit: Object.freeze([{ defId: 'wpn_heavy_beam_l', count: 2 }, { defId: 'wpn_torpedo_l', count: 2 }, { defId: 'mod_targeting_computer_m', count: 1 }, { defId: 'mod_chaff_dispenser_m', count: 1 }]),
-  }),
-  ship_atlas: Object.freeze({
-    id: 'path_bulk_logistics', signatureVerb: 'Move six capital cargo loads and recover freight with a massline.',
-    counterplay: 'Trade turn rate for route planning, tether control, and an early escape decision.',
-    kit: Object.freeze([{ defId: 'mod_cargo_expander_l', count: 6 }, { defId: 'mod_massline_spool_m', count: 1 }, { defId: 'mod_market_data_s', count: 1 }]),
-  }),
-  ship_ranger: Object.freeze({
-    id: 'path_deep_recon', signatureVerb: 'Detect first, jump around danger, and jam the contact that closes.',
-    counterplay: 'Win with information and range; a pinned explorer loses its main advantage.',
-    kit: Object.freeze([{ defId: 'mod_sensor_array_l', count: 1 }, { defId: 'mod_jump_drive_m', count: 1 }, { defId: 'mod_survey_suite', count: 1 }, { defId: 'mod_ecm_jammer_l', count: 1 }]),
-  }),
-  ship_warden: Object.freeze({
-    id: 'path_lane_gunship', signatureVerb: 'Alternate heavy beams and torpedoes while fire control owns the lane.',
-    counterplay: 'Jam priority threats and keep the firing face forward; flanks defeat the gun wall.',
-    kit: Object.freeze([{ defId: 'wpn_heavy_beam_l', count: 2 }, { defId: 'wpn_torpedo_l', count: 2 }, { defId: 'mod_targeting_computer_m', count: 1 }, { defId: 'mod_ecm_jammer_l', count: 1 }]),
-  }),
-  ship_colossus: Object.freeze({
-    id: 'path_capital_center', signatureVerb: 'Plant five capital mounts and absorb the fight around a protected center.',
-    counterplay: 'Use chaff before the focus volley; mass makes late disengagement expensive.',
-    kit: Object.freeze([{ defId: 'wpn_heavy_beam_l', count: 3 }, { defId: 'wpn_torpedo_l', count: 2 }, { defId: 'mod_targeting_computer_m', count: 1 }, { defId: 'mod_chaff_dispenser_m', count: 1 }]),
-  }),
-  ship_leviathan: Object.freeze({
-    id: 'path_command_flagship', signatureVerb: 'Coordinate seven capital arcs and use the massline to shape the battlefield.',
-    counterplay: 'Protect the slow core with escorts, ECM, and deliberate target order.',
-    kit: Object.freeze([{ defId: 'wpn_siege_lance_l', count: 1 }, { defId: 'wpn_heavy_beam_l', count: 4 }, { defId: 'wpn_torpedo_l', count: 2 }, { defId: 'mod_massline_spool_l', count: 1 }, { defId: 'mod_targeting_computer_m', count: 1 }, { defId: 'mod_ecm_jammer_l', count: 1 }]),
-  }),
-  ship_saucer: Object.freeze({
-    id: 'path_inertialess_disc', signatureVerb: 'Stop on a dime, turn on the spot, and tow what outweighs the escorts.',
-    counterplay: 'Sustained fire bleeds the 360 boost pool; a saucer that cannot dash is heavy prey.',
-    kit: Object.freeze([{ defId: 'wpn_gravity_well_m', count: 1 }, { defId: 'wpn_momentum_sink_s', count: 1 }, { defId: 'mod_massline_spool_m', count: 1 }, { defId: 'mod_frame_coupler_m', count: 1 }]),
-  }),
-});
+export const SHIP_ROLE_PATHS = Object.freeze(Object.fromEntries(SHIPS.map((ship) => {
+  const path = ship.roleSpec && ship.roleSpec.path;
+  if (!path) return [ship.id, null];
+  return [ship.id, Object.freeze({
+    id: path.id,
+    signatureVerb: path.signatureVerb,
+    counterplay: path.counterplay,
+    kit: Object.freeze(path.kit.map((entry) => Object.freeze({ ...entry }))),
+  })];
+})));
 
 const SIZE_RANK = Object.freeze({ S: 1, M: 2, L: 3 });
 
@@ -156,282 +89,19 @@ export function computeHullDimensions(shipDef) {
 }
 
 /**
- * Authored lattice rows. Biases are small multipliers applied only inside ships.js
- * getDerivedStats (single writer). Starter stays forgiving (slight thrust/handling ease).
- * Do not touch visuals — hull visuals stay on ships.js `visuals` blocks.
+ * Role lattice derived from each hull record's authored roleSpec (src/data/ships.js) — the hull
+ * row and its role never have two separate definitions. Biases are small multipliers applied only
+ * inside ships.js getDerivedStats (single writer). Hull visuals stay on the ship record.
  */
-const LATTICE_ROWS = Object.freeze([
-  Object.freeze({
-    shipId: 'ship_kestrel',
-    role: 'starter',
-    roleLabel: 'Starter Scout',
-    flightClass: 'scout',
-    shortWhy: 'Forgiving first hull — enough hold, drill, and a gun to try every loop.',
-    careerFit: Object.freeze({ hauler: 0.55, hunter: 0.55, prospector: 0.70 }),
-    primaryCareers: Object.freeze(['prospector', 'hauler', 'hunter']),
-    opMassBias: 0.98,
-    handlingBias: 1.04,
-    thrustBias: 1.06,
-    turnBias: 1.04,
-    strengths: Object.freeze(['forgiving start', 'mixed slots', 'low mass']),
-    weaknesses: Object.freeze(['low peak power', 'thin shields']),
-    upgradeAdjacency: Object.freeze(['ship_pelican', 'ship_wasp', 'ship_mule']),
-    counterRoles: Object.freeze(['interceptor', 'gunship']),
-    identityLine: 'Light scout that teaches every verb without punishing mistakes.',
-  }),
-  Object.freeze({
-    shipId: 'ship_pelican',
-    role: 'mining',
-    roleLabel: 'Prospect Miner',
-    flightClass: 'miner',
-    shortWhy: 'Doubles mining hardpoints and grows the hold for sustained belt work.',
-    careerFit: Object.freeze({ hauler: 0.35, hunter: 0.15, prospector: 0.95 }),
-    primaryCareers: Object.freeze(['prospector']),
-    opMassBias: 1.04,
-    handlingBias: 0.96,
-    thrustBias: 0.97,
-    turnBias: 0.95,
-    strengths: Object.freeze(['mining slots', 'ore hold', 'steady drill work']),
-    weaknesses: Object.freeze(['thin combat loadout', 'modest dash']),
-    upgradeAdjacency: Object.freeze(['ship_ironback', 'ship_drifter']),
-    counterRoles: Object.freeze(['interceptor', 'fighter']),
-    identityLine: 'Belt workhorse — two mining mounts and room for the haul home.',
-  }),
-  Object.freeze({
-    shipId: 'ship_wasp',
-    role: 'fighter',
-    roleLabel: 'Light Fighter',
-    flightClass: 'fighter',
-    shortWhy: 'Trades cargo for twin guns, shield room, and chase speed.',
-    careerFit: Object.freeze({ hauler: 0.10, hunter: 0.95, prospector: 0.15 }),
-    primaryCareers: Object.freeze(['hunter']),
-    opMassBias: 0.96,
-    handlingBias: 1.06,
-    thrustBias: 1.05,
-    turnBias: 1.08,
-    strengths: Object.freeze(['twin hardpoints', 'agility', 'shield focus']),
-    weaknesses: Object.freeze(['tiny hold', 'no mining']),
-    upgradeAdjacency: Object.freeze(['ship_hornet', 'ship_drifter']),
-    counterRoles: Object.freeze(['corvette', 'gunship', 'mining_barge']),
-    identityLine: 'Knife-range hunter — wins the first pass or dies trying.',
-  }),
-  Object.freeze({
-    shipId: 'ship_mule',
-    role: 'juggernaut',
-    roleLabel: 'Juggernaut',
-    flightClass: 'capital',
-    shortWhy: 'Starter-heavy armor and mass: the hull that wins by arriving through the hit.',
-    careerFit: Object.freeze({ hauler: 0.55, hunter: 0.75, prospector: 0.20 }),
-    primaryCareers: Object.freeze(['hunter', 'hauler']),
-    opMassBias: 1.08,
-    handlingBias: 0.90,
-    thrustBias: 1.02,
-    turnBias: 0.88,
-    strengths: Object.freeze(['armor mass', 'ram dash', 'tow authority']),
-    weaknesses: Object.freeze(['slow turns', 'one light gun', 'long dash cooldown']),
-    upgradeAdjacency: Object.freeze(['ship_bastion', 'ship_atlas']),
-    counterRoles: Object.freeze(['interceptor', 'fighter']),
-    identityLine: 'The wall that moves — ram first, tow what is left.',
-  }),
-  Object.freeze({
-    shipId: 'ship_drifter',
-    role: 'multirole',
-    roleLabel: 'Multirole Cruiser',
-    flightClass: 'scout',
-    shortWhy: 'Front and rear mounts plus mixed utility — pivot careers without a full rebuy.',
-    careerFit: Object.freeze({ hauler: 0.65, hunter: 0.60, prospector: 0.70 }),
-    primaryCareers: Object.freeze(['prospector', 'hauler', 'hunter']),
-    opMassBias: 1.0,
-    handlingBias: 1.0,
-    thrustBias: 1.0,
-    turnBias: 1.0,
-    strengths: Object.freeze(['flexible slots', 'front+rear guns', 'career pivot']),
-    weaknesses: Object.freeze(['master of none', 'mid-tier price wall']),
-    upgradeAdjacency: Object.freeze(['ship_bastion', 'ship_ranger', 'ship_atlas']),
-    counterRoles: Object.freeze(['interceptor', 'specialist barges']),
-    identityLine: 'The career hinge — outfitting decides the fantasy this week.',
-  }),
-  Object.freeze({
-    shipId: 'ship_hornet',
-    role: 'interceptor',
-    roleLabel: 'Interceptor',
-    flightClass: 'fighter',
-    shortWhy: 'Three-aspect fire and best-in-class dash for closing bounties fast.',
-    careerFit: Object.freeze({ hauler: 0.05, hunter: 1.0, prospector: 0.10 }),
-    primaryCareers: Object.freeze(['hunter']),
-    opMassBias: 0.94,
-    handlingBias: 1.10,
-    thrustBias: 1.08,
-    turnBias: 1.12,
-    strengths: Object.freeze(['burst speed', 'turret coverage', 'duel burst']),
-    weaknesses: Object.freeze(['no cargo', 'no mining', 'thin margins if pinned']),
-    upgradeAdjacency: Object.freeze(['ship_bastion', 'ship_warden']),
-    counterRoles: Object.freeze(['corvette', 'battlecruiser', 'flagship']),
-    identityLine: 'Pursuit specialist — spend boost, land the pass, leave.',
-  }),
-  Object.freeze({
-    shipId: 'ship_ironback',
-    role: 'mining_barge',
-    roleLabel: 'Mining Barge',
-    flightClass: 'miner',
-    shortWhy: 'Quad mining arrays and a brick hold — industrial extraction platform.',
-    careerFit: Object.freeze({ hauler: 0.40, hunter: 0.05, prospector: 1.0 }),
-    primaryCareers: Object.freeze(['prospector']),
-    opMassBias: 1.12,
-    handlingBias: 0.90,
-    thrustBias: 0.92,
-    turnBias: 0.88,
-    strengths: Object.freeze(['mining throughput', 'hull mass', 'ore capacity']),
-    weaknesses: Object.freeze(['brick handling', 'weak dash', 'one turret']),
-    upgradeAdjacency: Object.freeze(['ship_atlas', 'ship_ranger']),
-    counterRoles: Object.freeze(['interceptor', 'fighter', 'gunship']),
-    identityLine: 'Industrial slab — the field empties before the barge does.',
-  }),
-  Object.freeze({
-    shipId: 'ship_hawser',
-    role: 'tug',
-    roleLabel: 'Working Tug',
-    flightClass: 'hauler',
-    shortWhy: 'A torch drive bolted to a pusher frame — the hull whose job is moving mass that outweighs it.',
-    careerFit: Object.freeze({ hauler: 0.85, hunter: 0.35, prospector: 0.55 }),
-    primaryCareers: Object.freeze(['hauler']),
-    opMassBias: 1.06,
-    handlingBias: 0.90,
-    thrustBias: 1.02,
-    turnBias: 0.82,
-    strengths: Object.freeze(['tow authority', 'massline bay depth', 'planted frame']),
-    weaknesses: Object.freeze(['dead in a turn fight', 'token hold', 'no mining']),
-    upgradeAdjacency: Object.freeze(['ship_atlas', 'ship_ironback']),
-    counterRoles: Object.freeze(['interceptor', 'fighter']),
-    identityLine: 'Everything else is what it pulls.',
-  }),
-  Object.freeze({
-    shipId: 'ship_bastion',
-    role: 'corvette',
-    roleLabel: 'Corvette',
-    flightClass: 'capital',
-    shortWhy: 'Broadside warship for harder combat contracts and faction pressure.',
-    careerFit: Object.freeze({ hauler: 0.15, hunter: 0.90, prospector: 0.15 }),
-    primaryCareers: Object.freeze(['hunter']),
-    opMassBias: 1.02,
-    handlingBias: 0.98,
-    thrustBias: 0.98,
-    turnBias: 0.96,
-    strengths: Object.freeze(['broadside battery', 'shield depth', 'warship slots']),
-    weaknesses: Object.freeze(['low cargo', 'no mining', 'capital inertia']),
-    upgradeAdjacency: Object.freeze(['ship_warden', 'ship_colossus']),
-    counterRoles: Object.freeze(['interceptor', 'explorer']),
-    identityLine: 'Patrol-grade brawler — owns mid-range trades, not chases.',
-  }),
-  Object.freeze({
-    shipId: 'ship_atlas',
-    role: 'heavy_hauler',
-    roleLabel: 'Heavy Hauler',
-    flightClass: 'hauler',
-    shortWhy: 'Six large cargo slots for bulk logistics that fund the mid-late game.',
-    careerFit: Object.freeze({ hauler: 1.0, hunter: 0.05, prospector: 0.25 }),
-    primaryCareers: Object.freeze(['hauler']),
-    opMassBias: 1.15,
-    handlingBias: 0.88,
-    thrustBias: 0.90,
-    turnBias: 0.85,
-    strengths: Object.freeze(['bulk hold', 'escape dash pool', 'route tank']),
-    weaknesses: Object.freeze(['ponderous turns', 'light guns', 'huge target mass']),
-    upgradeAdjacency: Object.freeze(['ship_colossus', 'ship_leviathan']),
-    counterRoles: Object.freeze(['interceptor', 'gunship', 'fighter']),
-    identityLine: 'The credit pump — loaded it wallows; empty it still escapes.',
-  }),
-  Object.freeze({
-    shipId: 'ship_ranger',
-    role: 'explorer',
-    roleLabel: 'Deep Explorer',
-    flightClass: 'scout',
-    shortWhy: 'Utility-heavy scout for recon, salvage, and long-range survey work.',
-    careerFit: Object.freeze({ hauler: 0.45, hunter: 0.40, prospector: 0.75 }),
-    primaryCareers: Object.freeze(['prospector', 'hunter']),
-    opMassBias: 0.97,
-    handlingBias: 1.06,
-    thrustBias: 1.04,
-    turnBias: 1.05,
-    strengths: Object.freeze(['utility density', 'endurance energy', 'self-defense turrets']),
-    weaknesses: Object.freeze(['not a pure gun platform', 'mid cargo']),
-    upgradeAdjacency: Object.freeze(['ship_warden', 'ship_colossus']),
-    counterRoles: Object.freeze(['interceptor', 'corvette']),
-    identityLine: 'Sensor nose first — read the lane, then decide to fight or leave.',
-  }),
-  Object.freeze({
-    shipId: 'ship_warden',
-    role: 'gunship',
-    roleLabel: 'Gunship',
-    flightClass: 'capital',
-    shortWhy: 'Weapons platform that holds a lane — more agile than a battlecruiser.',
-    careerFit: Object.freeze({ hauler: 0.10, hunter: 0.95, prospector: 0.10 }),
-    primaryCareers: Object.freeze(['hunter']),
-    opMassBias: 1.03,
-    handlingBias: 1.0,
-    thrustBias: 0.97,
-    turnBias: 0.98,
-    strengths: Object.freeze(['weapon focus', 'shield banks', 'lane control']),
-    weaknesses: Object.freeze(['low cargo', 'no mining', 'commits to the face']),
-    upgradeAdjacency: Object.freeze(['ship_colossus', 'ship_leviathan']),
-    counterRoles: Object.freeze(['interceptor', 'explorer']),
-    identityLine: 'Wall of guns that advances — not a freighter, not a scout.',
-  }),
-  Object.freeze({
-    shipId: 'ship_colossus',
-    role: 'battlecruiser',
-    roleLabel: 'Battlecruiser',
-    flightClass: 'capital',
-    shortWhy: 'Capital wedge with deeper tank and broadside mass for late combat.',
-    careerFit: Object.freeze({ hauler: 0.25, hunter: 0.90, prospector: 0.15 }),
-    primaryCareers: Object.freeze(['hunter']),
-    opMassBias: 1.08,
-    handlingBias: 0.92,
-    thrustBias: 0.93,
-    turnBias: 0.80,
-    strengths: Object.freeze(['EHP depth', 'five-mount battery', 'capital cargo']),
-    weaknesses: Object.freeze(['slow recovery', 'price wall', 'hard to disengage']),
-    upgradeAdjacency: Object.freeze(['ship_leviathan']),
-    counterRoles: Object.freeze(['interceptor', 'swarm fighters']),
-    identityLine: 'Center-mass capital — owns the fight if it gets to plant its feet.',
-  }),
-  Object.freeze({
-    shipId: 'ship_leviathan',
-    role: 'flagship',
-    roleLabel: 'Flagship',
-    flightClass: 'capital',
-    shortWhy: 'End-game command hull — unmatched slot depth and combat presence.',
-    careerFit: Object.freeze({ hauler: 0.35, hunter: 0.95, prospector: 0.20 }),
-    primaryCareers: Object.freeze(['hunter', 'hauler']),
-    opMassBias: 1.10,
-    handlingBias: 0.88,
-    thrustBias: 0.90,
-    turnBias: 0.86,
-    strengths: Object.freeze(['seven mounts', 'command tank', 'utility depth']),
-    weaknesses: Object.freeze(['highest mass', 'slowest recovery', 'flagship price']),
-    upgradeAdjacency: Object.freeze([]),
-    counterRoles: Object.freeze(['massed interceptors', 'kite explorers']),
-    identityLine: 'The fight bends around it — escorts first, then the core.',
-  }),
-  Object.freeze({
-    shipId: 'ship_saucer',
-    role: 'exotic',
-    roleLabel: 'Inertialess Disc',
-    flightClass: 'exotic',
-    shortWhy: 'The inertialess field drive — right-angle turns, dime stops, and 520 mass that drags whatever it touches.',
-    careerFit: Object.freeze({ hauler: 0.60, hunter: 0.75, prospector: 0.35 }),
-    primaryCareers: Object.freeze(['hunter', 'hauler']),
-    opMassBias: 1.20,
-    handlingBias: 1.15,
-    thrustBias: 0.85,
-    turnBias: 1.20,
-    strengths: Object.freeze(['best-in-class authority per tonne', 'turret-mounted S arc', 'tow mass far above its class']),
-    weaknesses: Object.freeze(['boost pool drains under sustained pressure', 'exotic tech gate and price', 'capacitor-bound drive']),
-    upgradeAdjacency: Object.freeze([]),
-    counterRoles: Object.freeze(['sustained focus fire', 'capacitor pressure']),
-    identityLine: 'It does not obey your momentum. It obeys you.',
-  }),
-]);
+function latticeRowFor(ship) {
+  const { path, ...spec } = ship.roleSpec;
+  for (const value of Object.values(spec)) {
+    if (value && typeof value === 'object') Object.freeze(value);
+  }
+  return Object.freeze({ shipId: ship.id, role: ship.role, ...spec });
+}
+
+const LATTICE_ROWS = Object.freeze(SHIPS.map(latticeRowFor));
 
 export const SHIP_ROLE_LATTICE = Object.freeze(Object.fromEntries(
   LATTICE_ROWS.map((row) => [row.shipId, row]),
@@ -439,7 +109,6 @@ export const SHIP_ROLE_LATTICE = Object.freeze(Object.fromEntries(
 
 export const LATTICE_SHIP_IDS = Object.freeze(LATTICE_ROWS.map((row) => row.shipId));
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const FITTABLE_BY_ID = new Map([...MODULES, ...WEAPONS].map((entry) => [entry.id, entry]));
 const TECH_BY_ID = new Map(TECH_NODES.map((entry) => [entry.id, entry]));
 
@@ -714,7 +383,7 @@ export function findDominatedSameTierHulls(ships = SHIPS) {
 
 /** Validate lattice covers SHIPS 1:1 and adjacency/role consistency. */
 export function validateRoleLattice(ships = SHIPS) {
-  const errors = [];
+  const errors = [...validateShipDefinitions(ships).errors];
   const shipIds = ships.map((s) => s.id);
   if (shipIds.length !== 15) errors.push('expected exactly 15 ships, got ' + shipIds.length);
   if (LATTICE_SHIP_IDS.length !== 15) errors.push('lattice rows must be exactly 15');
@@ -754,6 +423,12 @@ export function validateRoleLattice(ships = SHIPS) {
       if (!(v >= 0.8 && v <= 1.2)) errors.push(def.id + ' ' + biasKey + ' outside safe band');
     }
 
+    if (!FITTABLE_BY_ID.has(def.thrusterId)) {
+      errors.push(def.id + ' references unknown thruster ' + def.thrusterId);
+    }
+    if (typeof def.driveId !== 'string' || !def.driveId) {
+      errors.push(def.id + ' missing driveId');
+    }
     const path = planHullRolePath(def.id);
     if (!path || !path.signatureVerb || !path.counterplay || path.items.length < 2) {
       errors.push(def.id + ' role path must name a verb, counterplay, and at least two fittings');
