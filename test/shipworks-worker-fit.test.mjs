@@ -190,6 +190,48 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
     assert.ok(stage.el.classList.contains('is-choosing')); assert.equal(timeoutButton.disabled, false);
     assert.equal(cues.includes('sfx_ui_switch_detent'), false); assert.equal(cues.includes('ui_deny'), false);
     assert.ok(toasts.some(text => /confirm/i.test(text)));
+    // Quote with ample credit, then lose funding on the owner before the command arrives.
+    state.player.credits = 20000;
+    await tick();
+    const purchases = [];
+    bus.on('ui:buyModule', payload => {
+      purchases.push(payload);
+      if (MAIN_TO_SIM_BUS_EVENTS.has('ui:buyModule')) ring.pushBus({ emit: 'ui:buyModule', payload });
+    });
+    const buy = { disabled: false, getAttribute: k => k === 'data-buyfit' ? item.defId : k === 'data-fit-slot' ? String(slot) : null };
+    buy.closest = sel => sel === '[data-buyfit]' ? buy : null;
+    const denied = chooser.fire(buy);
+    assert.equal(buy.disabled, true);
+    assert.ok(purchases[0]?.operationId);
+    await chooser.fire(buy);
+    assert.equal(purchases.length, 1);
+    state.player.credits = 0;
+    const poor = await tick(ring.drain());
+    assert.ok(poor.events.some(e => e.t === 'module:fitRefused' && e.p.reason === 'insufficient_credits'
+      && e.p.operationId === purchases[0].operationId));
+    dispatch(poor); await denied;
+    assert.equal(state.player.ownedShips[0].fittings[slot], null);
+    assert.equal(buy.disabled, false);
+    assert.ok(stage.el.classList.contains('is-choosing'));
+    assert.equal(cues.includes('sfx_ui_switch_detent'), false);
+    assert.ok(cues.includes('ui_deny'));
+
+    state.player.credits = 20000;
+    await tick(); cues.length = 0;
+    const retry = chooser.fire(buy);
+    const paid = await tick(ring.drain());
+    assert.ok(paid.events.some(e => e.t === 'module:purchased' && e.p.operationId === purchases[1].operationId));
+    assert.equal(main.player.credits, 20000 - purchases[1].expectedPrice);
+    assert.equal(main.player.ownedShips[0].fittings[slot], item.defId);
+    dispatch({ events: paid.events.filter(e => e.t !== 'module:purchased') });
+    await Promise.resolve();
+    assert.ok(stage.el.classList.contains('is-choosing'), 'equipped alone cannot settle a purchase');
+    assert.equal(cues.includes('sfx_ui_switch_detent'), false);
+    dispatch({ events: paid.events.filter(e => e.t === 'module:purchased') }); await retry;
+    assert.equal(stage.el.classList.contains('is-choosing'), false);
+    assert.ok(cues.includes('sfx_ui_switch_detent'));
+    registry.get('ships').unfitModule({ shipIndex: 0, slotIndex: slot }); await tick();
+    await open();
     const hiddenButton = button(), duringHide = chooser.fire(hiddenButton); ring.drain(); stage.onHide(); await duringHide;
     assert.equal(hiddenButton.disabled, false, 'a hidden and later reopened chooser is not stranded');
     assert.equal([...timers.values()].filter(t => t.ms === 5000).length, 0);

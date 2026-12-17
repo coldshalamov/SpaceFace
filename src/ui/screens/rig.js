@@ -2,36 +2,103 @@ import { buildSlotList } from '../../data/rigShelves.js';
 import { SHIPS } from '../../data/ships.js';
 import { SWARM_PILOT_LOOKS } from '../../data/swarmPilotLooks.js';
 import { rememberedSwarmPilot } from '../../data/swarmDoorRound.js';
+import { createCarriedConfirmFence, installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { createRigPreview } from '../../render/rigPreview.js';
+import { isConfirmOpen } from '../confirm.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
 import { createSlotJig } from '../orrery/slotJig.js';
+
+function isNodeConnected(node) {
+  if (!node) return false;
+  return typeof node.isConnected === 'boolean' ? node.isConnected : !!node.parentNode;
+}
+
+function canRestoreFocus(node) {
+  if (!isNodeConnected(node) || typeof node.focus !== 'function' || node.disabled || node.hidden) return false;
+  for (let p = node; p; p = p.parentNode) {
+    if (p.inert || p.hidden || (typeof p.getAttribute === 'function' && p.getAttribute('aria-hidden') === 'true')) return false;
+  }
+  return true;
+}
+
+function isRefusedOutcome(result) {
+  return result === false || (!!result && typeof result === 'object' && (result.ok === false || result.refused === true));
+}
 
 // The same focus strip sits by the dock's projected hardpoints and the door's free socket.
 // No prices are inferred here. Only the station's live quote or a physical refusal speaks.
 export function createRigShelf({ host, fitted, preview, paint }) {
   const doc = host.ownerDocument;
   injectRigLayouts(doc);
-  const el = doc.createElement('div');
+  const existing = typeof host.querySelector === 'function' ? host.querySelector('.sf-rig__strip') : null;
+  const el = existing || doc.createElement('div');
   el.className = 'sf-rig__strip';
   el.setAttribute('role', 'status');
-  host.appendChild(el);
-  return createRigPreview({
-    fitted, preview,
-    paint(pose, stats, trying) {
-      const text = paint(pose, trying);
-      el.textContent = [text, stats].filter(Boolean).join(' · ');
+  el.setAttribute('aria-live', 'polite');
+  el.setAttribute('aria-atomic', 'true');
+  el.dataset.rigState = 'fitted';
+  if (!existing) host.appendChild(el);
+
+  let baseline = fitted;
+  let controller = null;
+  let disposed = false;
+
+  const paintLine = (pose, stats, trying) => {
+    if (disposed) return;
+    const text = paint(pose, trying);
+    el.textContent = [text, stats].filter(Boolean).join(' · ');
+    el.dataset.rigState = trying && pose !== baseline ? 'preview' : 'fitted';
+  };
+
+  const bind = (nextFitted) => {
+    baseline = nextFitted;
+    controller = createRigPreview({ fitted: baseline, preview, paint: paintLine });
+  };
+  bind(fitted);
+
+  return {
+    el,
+    focus(part) {
+      if (disposed) return;
+      controller.focus(part);
     },
-  });
+    clear() {
+      if (disposed) return;
+      controller.clear();
+    },
+    commit(nextFitted, note = '') {
+      if (disposed) return;
+      bind(nextFitted || baseline);
+      controller.clear();
+      if (note) el.textContent = note;
+      el.dataset.rigState = 'accepted';
+    },
+    refuse(reason = 'Could not fit part') {
+      if (disposed) return;
+      // Refusal never mutates the committed baseline or plays a fitted state.
+      controller.clear();
+      el.dataset.rigState = 'refused';
+      el.textContent = reason;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      el.textContent = '';
+      delete el.dataset.rigState;
+      if (el.parentNode) el.remove();
+    },
+  };
 }
 
 /** The door grants one editable socket. All other sockets appear empty until the first draft. */
 export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   const doc = host.ownerDocument;
-  const fit = guns.find(g => g.defId === value) || guns[0];
+  let fit = guns.find(g => g.defId === value) || guns[0];
   const { hullId, sheetFor, setPilot } = rig;
   const hull = SHIPS.find(s => s.id === hullId);
   if (!fit || !hull) return null;
+  const opener = doc.activeElement;
   const el = (tag, parent, cls, label) => {
     const node = doc.createElement(tag);
     if (cls) node.className = cls;
@@ -44,10 +111,22 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Swarm Rig');
   panel.setAttribute('aria-modal', 'true');
+  panel.dataset.activeSurface = 'rig';
+
+  let closed = false;
+  let disposed = false;
+  const finishClose = (outcome = 'dismissed') => {
+    if (closed || disposed) return;
+    closed = true;
+    panel.dataset.acceptedOutcome = outcome;
+    panel.inert = true;
+    close();
+  };
+
   const header = el('header', panel);
   el('h2', header, '', 'Rig  /  ' + hull.name);
   const done = el('button', header, '', 'Back to setup');
-  done.addEventListener('click', close);
+  done.addEventListener('click', () => finishClose('back'));
 
   const ship = el('div', panel, 'sf-rig__ship');
   const jig = createSlotJig({ host: ship });
@@ -72,32 +151,55 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
       const trial = trying && gun !== fit;
       title.textContent = 'Hardpoint ' + (gun.slotIndex + 1) + '  /  Free starting gun';
       mount.replaceChildren(thumb(gun));
-      mount.setAttribute('aria-label', gun.name + ' · Choose starting gun');
+      mount.setAttribute('aria-label', gun.name + ' · Free · Choose starting gun');
       mount.dataset.preview = trial ? '1' : '0';
       jig.show({ hullId, slots, target: gun.slotIndex, filled: [], onSocket });
-      return trial ? 'Preview' : 'Fitted';
+      return trial ? 'Preview · Free' : 'Fitted · Free';
     },
   });
+  const syncGunButtons = () => {
+    for (let i = 0; i < guns.length; i++) {
+      const g = guns[i];
+      const b = buttons[i];
+      if (!b) continue;
+      const fittedNow = g === fit;
+      b.setAttribute('aria-pressed', String(fittedNow));
+      b.setAttribute('aria-label', (fittedNow ? 'Fitted · ' : 'Fit ') + g.name + ' · Free. ' + g.line);
+    }
+  };
   for (const gun of guns) {
     const button = el('button', shelf);
     button.dataset.rigPart = gun.defId;
-    button.setAttribute('aria-pressed', String(gun === fit));
-    button.setAttribute('aria-label', (gun === fit ? 'Fitted · ' : 'Fit ') + gun.name + '. ' + gun.line);
+    button.setAttribute('data-rig-part', gun.defId);
     button.appendChild(thumb(gun));
     const label = el('span', button, '', gun.name);
     el('small', label, '', gun.line);
-    button.addEventListener('pointerenter', () => preview.focus(gun));
-    button.addEventListener('focus', () => preview.focus(gun));
+    button.addEventListener('pointerenter', () => { if (!closed) preview.focus(gun); });
+    button.addEventListener('focus', () => { if (!closed) preview.focus(gun); });
     button.addEventListener('click', () => {
-      if (gun !== fit) choose(gun.defId);
-      close();
+      if (closed || disposed) return;
+      if (gun !== fit) {
+        const res = choose(gun.defId);
+        if (isRefusedOutcome(res)) {
+          const reason = (res && typeof res === 'object' && res.reason) || 'Could not fit ' + gun.name;
+          panel.dataset.acceptedOutcome = 'refused';
+          preview.refuse(reason);
+          syncGunButtons();
+          return;
+        }
+        fit = gun;
+        syncGunButtons();
+        preview.commit(pose(fit));
+      }
+      finishClose('fitted');
     });
     buttons.push(button);
   }
-  const current = buttons[guns.indexOf(fit)];
-  mount.addEventListener('click', () => current.focus());
-  shelf.addEventListener('pointerleave', preview.clear);
-  shelf.addEventListener('focusout', e => { if (!shelf.contains(e.relatedTarget)) preview.clear(); });
+  syncGunButtons();
+  const committedButton = () => buttons[Math.max(0, guns.indexOf(fit))] || buttons[0] || done;
+  mount.addEventListener('click', () => { if (!closed) committedButton().focus(); });
+  shelf.addEventListener('pointerleave', () => { if (!closed) preview.clear(); });
+  shelf.addEventListener('focusout', e => { if (!closed && !shelf.contains(e.relatedTarget)) preview.clear(); });
 
   const pilots = el('div', panel, 'sf-rig__pilots');
   const radio = el('div', pilots, 'sf-rig__radio');
@@ -123,28 +225,102 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     face.decoding = 'async';
     face.src = look.portrait;
     el('span', button, '', look.name);
-    button.addEventListener('focus', () => hail(look));
-    button.addEventListener('pointerenter', () => hail(look));
-    button.addEventListener('click', () => { setPilot(look.id); select(look); });
+    button.addEventListener('focus', () => { if (!closed) hail(look); });
+    button.addEventListener('pointerenter', () => { if (!closed) hail(look); });
+    button.addEventListener('click', () => {
+      if (closed || disposed) return;
+      const res = setPilot(look.id);
+      if (isRefusedOutcome(res)) {
+        panel.dataset.acceptedOutcome = 'refused';
+        quote.textContent = (res && typeof res === 'object' && res.reason) || 'Could not change pilot';
+        return;
+      }
+      panel.dataset.acceptedOutcome = 'pilot';
+      select(look);
+    });
     portraits.push(button);
   }
-  faces.addEventListener('pointerleave', () => hail(selected));
-  faces.addEventListener('focusout', e => { if (!faces.contains(e.relatedTarget)) hail(selected); });
+  faces.addEventListener('pointerleave', () => { if (!closed) hail(selected); });
+  faces.addEventListener('focusout', e => { if (!closed && !faces.contains(e.relatedTarget)) hail(selected); });
   select(rememberedSwarmPilot());
+
   const stops = [done, mount, ...buttons, ...portraits];
-  panel.addEventListener('keydown', event => {
-    const index = stops.indexOf(doc.activeElement);
+  const liveStops = () => stops.filter(node => node && !node.disabled && !node.hidden);
+
+  // Fence carried keys across the opening boundary so holding Space/Enter/Escape on the
+  // trigger button cannot immediately accept a gun or dismiss Rig without a fresh press.
+  const fence = createCarriedConfirmFence(['Enter', 'NumpadEnter', 'Space', 'Escape']);
+  const winTarget = doc.defaultView || (typeof window !== 'undefined' ? window : null);
+  const offWinFence = winTarget && typeof winTarget.addEventListener === 'function'
+    ? installCarriedConfirmFence(winTarget, ['Enter', 'NumpadEnter', 'Space', 'Escape'])
+    : null;
+
+  const isDiscreteKey = key => key === 'Enter' || key === ' ' || key === 'Spacebar' || key === 'Escape';
+  const onKeyDown = event => {
+    if (closed || disposed || isConfirmOpen()) return;
+    if (fence.swallowKeydown(event) || (event.repeat && isDiscreteKey(event.key))) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (event.key === 'Escape') {
-      event.preventDefault(); event.stopPropagation(); close(); return;
+      event.preventDefault();
+      event.stopPropagation();
+      finishClose('escape');
+      return;
+    }
+    const list = liveStops();
+    if (!list.length) return;
+    if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      event.stopPropagation();
+      (event.key === 'Home' ? list[0] : list[list.length - 1]).focus();
+      return;
     }
     const step = event.key === 'Tab' ? (event.shiftKey ? -1 : 1)
       : event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1
       : event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
-    event.preventDefault(); event.stopPropagation();
-    stops[(index + step + stops.length) % stops.length].focus();
-  });
+    event.preventDefault();
+    event.stopPropagation();
+    const index = list.indexOf(doc.activeElement);
+    const nextIndex = index < 0
+      ? (step < 0 ? list.length - 1 : 0)
+      : (index + step + list.length) % list.length;
+    list[nextIndex].focus();
+  };
+  const onKeyUp = event => {
+    if (closed || disposed) return;
+    if (fence.swallowKeyup(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
+  const onDocFocusIn = event => {
+    if (closed || disposed || isConfirmOpen()) return;
+    if (!panel.contains(event.target)) committedButton().focus({ preventScroll: true });
+  };
+  panel.addEventListener('keydown', onKeyDown);
+  panel.addEventListener('keyup', onKeyUp);
+  if (typeof doc.addEventListener === 'function') doc.addEventListener('focusin', onDocFocusIn);
+
   preview.focus(fit);
-  current.focus({ preventScroll: true });
-  return { dispose() { jig.dispose(); panel.remove(); } };
+  committedButton().focus({ preventScroll: true });
+  return {
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      closed = true;
+      panel.removeEventListener('keydown', onKeyDown);
+      panel.removeEventListener('keyup', onKeyUp);
+      if (typeof doc.removeEventListener === 'function') doc.removeEventListener('focusin', onDocFocusIn);
+      if (offWinFence) offWinFence();
+      preview.dispose();
+      jig.dispose();
+      panel.remove();
+      if (canRestoreFocus(opener)) {
+        try { opener.focus({ preventScroll: true }); } catch (_) { try { opener.focus(); } catch (__) {} }
+      }
+    },
+  };
 }

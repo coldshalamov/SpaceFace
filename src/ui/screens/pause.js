@@ -2,7 +2,8 @@ import { createPauseFrame } from '../views/menuFrames.js';
 // The frozen world, the pilot's choices and the current flight brief. The screen
 // manager owns aggregate pause/resume and the time-effects request.
 import { injectDeckplate } from '../deckplate/index.js';
-import { confirm } from '../confirm.js';
+import { confirm, isConfirmOpen } from '../confirm.js';
+import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { BINDINGS } from '../bindings.js';
 import { openGalaxyMap } from '../mapAuthority.js';
 import { coreText } from '../localizedCoreCopy.js';
@@ -701,9 +702,20 @@ export async function runPhotoCapture(ctx, host = globalThis) {
   }
 }
 
+function isInteractivePhotoTarget(target) {
+  const tag = target && String(target.tagName || '').toUpperCase();
+  return tag === 'BUTTON' || tag === 'INPUT' || tag === 'A' || tag === 'SELECT' || tag === 'TEXTAREA';
+}
+
+function pauseIsCurrent(ctx) {
+  const mgr = getManager(ctx);
+  if (!mgr || typeof mgr.top !== 'function') return true;
+  return mgr.top() === 'pause';
+}
+
 function bindPhotoKeys(photoState) {
   return (ev) => {
-    if (!photo || !photoState) return;
+    if (!photo || !photoState || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const key = ev.key;
     if (key === 'Escape' || isPhotoBindingKey(ev)) return; // owned by onKey
     // A focused range slider owns its arrow keys (native step); the free camera keeps WASD.
@@ -718,7 +730,8 @@ function bindPhotoKeys(photoState) {
     else if (key === 'd' || key === 'D' || key === 'ArrowRight') photoState.inputX = down ? pressed : (photoState.inputX > 0 ? 0 : photoState.inputX);
     else if (down && (key === '+' || key === '=')) photoState.zoomInput = -1;
     else if (down && (key === '-' || key === '_')) photoState.zoomInput = 1;
-    else if (down && (key === 'c' || key === 'C' || key === 'Enter')) {
+    else if (down && !ev.repeat && (key === 'c' || key === 'C' || (key === 'Enter' && !isInteractivePhotoTarget(target)))) {
+      if (isTextEntryTarget(target)) return;
       ev.preventDefault();
       runPhotoCapture(photo.ctx);
     }
@@ -806,12 +819,13 @@ function enterPhoto(rootEl, ctx) {
     if (captureBtn.disabled) return;
     captureBtn.disabled = true;
     const result = await runPhotoCapture(ctx);
+    if (!photo || photo.captureBtn !== captureBtn) return;
     captureBtn.disabled = false;
     if (photoCaptureAckTimer) clearTimeout(photoCaptureAckTimer);
     captureBtn.textContent = result && result.ok ? 'Captured' : 'No frame';
     photoCaptureAckTimer = setTimeout(() => {
       photoCaptureAckTimer = 0;
-      captureBtn.textContent = PHOTO_CAPTURE_LABEL;
+      if (photo && photo.captureBtn === captureBtn) captureBtn.textContent = PHOTO_CAPTURE_LABEL;
     }, PHOTO_ACK_MS);
   });
   const exposureControl = el('label', 'sf-photo-control');
@@ -838,13 +852,24 @@ function enterPhoto(rootEl, ctx) {
   bar.style.width = 'fit-content';
   bar.style.marginInline = 'auto';
   bar.style.bottom = 'calc(var(--k-margin, 24px) + var(--sf-safe-bottom, 0px))';
+  bar.dataset.activeSurface = 'photo';
   bar.appendChild(hint);
   if (host && typeof host.appendChild === 'function') host.appendChild(bar);
-  settle(hint, { from: 'bottom', state: 'photo-hint' });
-  settle(bar, { from: 'bottom', delay: 60, state: 'photo-bar' });
+  const handles = [
+    settle(hint, { from: 'bottom', state: 'photo-hint' }),
+    settle(bar, { from: 'bottom', delay: 60, state: 'photo-bar' }),
+  ].filter(Boolean);
+  const offFence = win && typeof win.addEventListener === 'function'
+    ? installCarriedConfirmFence(win, ['Enter', 'NumpadEnter', 'Space', 'KeyP', 'Escape'])
+    : null;
   const onKey = (ev) => {
     if (trapOverlayTab(bar, ev)) { ev.stopImmediatePropagation(); return; }
     if (ev.key !== 'Escape' && !isPhotoBindingKey(ev)) return;
+    if (ev.repeat) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      return;
+    }
     ev.preventDefault();
     ev.stopImmediatePropagation();
     exitPhoto(rootEl, ctx);
@@ -867,9 +892,11 @@ function enterPhoto(rootEl, ctx) {
   if (rootEl) {
     rootEl.style.visibility = 'hidden';
     rootEl.setAttribute('aria-hidden', 'true');
+    rootEl.inert = true;
+    rootEl.dataset.activeSurface = 'photo';
   }
   focusFirstControl(bar, captureBtn);
-  photo = { hint, bar, onKey, onMove, onWheel, fade, rootEl, ctx, exposure };
+  photo = { hint, bar, onKey, onMove, onWheel, fade, rootEl, ctx, exposure, captureBtn, handles, offFence };
   cue('open');
 }
 
@@ -877,6 +904,8 @@ function exitPhoto(rootEl, ctx) {
   if (!photo) return;
   clearTimeout(photo.fade);
   if (photoCaptureAckTimer) { clearTimeout(photoCaptureAckTimer); photoCaptureAckTimer = 0; }
+  for (const h of photo.handles || []) { try { h.cancel?.(); } catch (_) {} }
+  if (photo.offFence) { try { photo.offFence(); } catch (_) {} }
   const win = globalThis.window;
   if (win && typeof win.removeEventListener === 'function') {
     win.removeEventListener('keydown', photo.onKey, true);
@@ -886,6 +915,7 @@ function exitPhoto(rootEl, ctx) {
     }
     if (photo.onWheel) win.removeEventListener('wheel', photo.onWheel);
   }
+  if (photo.hint) photo.hint.textContent = '';
   if (photo.hint && photo.hint.parentNode) photo.hint.parentNode.removeChild(photo.hint);
   if (photo.bar && photo.bar.parentNode) photo.bar.parentNode.removeChild(photo.bar);
   const doc = globalThis.document;
@@ -895,14 +925,17 @@ function exitPhoto(rootEl, ctx) {
     if (root.style && typeof root.style.removeProperty === 'function') root.style.removeProperty('visibility');
     else if (root.style) root.style.visibility = '';
     root.removeAttribute('aria-hidden');
+    root.inert = false;
+    root.dataset.activeSurface = 'pause';
   }
   exitPhotoMode(ctx && ctx.state);
   photo = null;
   cue('close');
   // Focus returns to the control that opened Photo when it still lives, else the resume key.
-  const restoreTo = (photoOpener && photoOpener.isConnected) ? photoOpener : (els && els.bResume);
+  const canFocus = (node) => !!(node && (typeof node.isConnected === 'boolean' ? node.isConnected : !!node.parentNode) && !node.disabled && !node.hidden && node.getAttribute?.('aria-disabled') !== 'true');
+  const restoreTo = canFocus(photoOpener) ? photoOpener : (canFocus(els && els.bResume) ? els.bResume : pauseVerbButtons(root).find(canFocus));
   photoOpener = null;
-  if (restoreTo) try { restoreTo.focus(); } catch (e) {}
+  if (restoreTo && !isConfirmOpen()) try { restoreTo.focus({ preventScroll: true }); } catch (e) { try { restoreTo.focus(); } catch (_) {} }
   renderFlightBrief(ctx);
 }
 
@@ -957,7 +990,8 @@ function renderFlightBrief(ctx) {
   // the objective and the next step are the journal strip, the same words the concourse and the chart show
   if (!briefStrip) {
     briefStrip = createJournalStrip({ tag: 'span', surface: 'pause' });
-    els.briefObjective.replaceChildren(briefStrip.el);
+    if (typeof els.briefObjective.replaceChildren === 'function') els.briefObjective.replaceChildren(briefStrip.el);
+    else { els.briefObjective.textContent = ''; els.briefObjective.appendChild(briefStrip.el); }
     if (els.briefNext) els.briefNext.hidden = true;
   }
   briefStrip.update(ctx && ctx.state, lines);
@@ -982,6 +1016,15 @@ function renderFlightBrief(ctx) {
 }
 
 let pauseRootEl = null;
+let pauseShowToken = 0;
+let pauseSettleHandles = [];
+let pauseConfirmFence = null;
+function cancelPauseSettle() {
+  for (const h of pauseSettleHandles) { try { h.cancel?.(); } catch (_) {} }
+  pauseSettleHandles = [];
+  if (els?.title?.classList) els.title.classList.remove('k-in', 'k-in--left');
+  if (els?.stage?.classList) els.stage.classList.remove('k-in', 'k-in--left');
+}
 export const pauseScreen = {
   id: 'pause',
 
@@ -991,6 +1034,7 @@ export const pauseScreen = {
     rootEl.classList.remove('panel', 'sf-menu', 'sf-menu-narrow');
     rootEl.classList.add('screen');
     rootEl.dataset.screen = 'pause';
+    rootEl.dataset.activeSurface = 'pause';
     delete rootEl.dataset.stamp;
     pauseRootEl = rootEl;
     bindPauseRunWarm(ctx);
@@ -1035,13 +1079,17 @@ export const pauseScreen = {
     if (!inRun) mk(coreText('save'), () => nav(ctx, 'pushScreen', 'saveLoad'), { icon: 'install', hint: 'F5', keys: 'F5' });
     // Load discards unsaved current progress after a slot is chosen — confirm with the live run context first.
     if (!inRun) mk(coreText('load'), async () => {
+      const showToken = pauseShowToken;
       const ok = await confirm({
         title: 'Open load screen?',
         body: pauseExitConfirmBody(ctx && ctx.state, 'load'),
         note: pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: 'Open Load', danger: true,
       });
-      if (ok) nav(ctx, 'pushScreen', 'saveLoad');
+      if (ok && showToken === pauseShowToken) {
+        if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'load';
+        nav(ctx, 'pushScreen', 'saveLoad');
+      }
     }, { icon: 'remove', hint: 'F9', keys: 'F9' });
     if (!inRun) mk(coreText('missionLog', { key: BINDINGS.missionLog.label }), () => nav(ctx, 'pushScreen', 'missionLog'), { icon: 'missions', keycap: true });
     // THE SHIP (F2 in flight; SCREENS_B §1.2 route wiring). Shipworks is not a startup preload, so
@@ -1057,7 +1105,7 @@ export const pauseScreen = {
       nav(ctx, 'pushScreen', 'ship');
     }, { icon: 'shipworks' });
     // The Pilot Tree (T): in Adventure where points are spent; in a Swarm run, this run so far (read-only).
-    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: 'T' });
+    mk('Pilot Tree', () => nav(ctx, 'pushScreen', 'pilotTree'), { icon: 'spark', hint: BINDINGS.techTree.label, keys: BINDINGS.techTree.key || BINDINGS.techTree.label });
     // Automation (Operations) is retired. The pause sheet does not link to it.
     const mapAction = pauseMapAction(ctx && ctx.state);
     if (mapAction && !inRun) mk(mapAction.label, () => openPauseMapReview(ctx, mapAction), { icon: 'route', keycap: true });
@@ -1109,6 +1157,7 @@ export const pauseScreen = {
     // Main Menu discards the current session entirely — confirm with the live run context first.
     this._retireAtMount = pauseSurvivalRunActive(ctx && ctx.state);
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
+      const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
       if (pauseSurvivalRunActive(ctx && ctx.state)) {
         if (token == null) { ctx.bus?.emit?.('ui:toast', { text: 'Run is still preparing. Try again shortly.', kind: 'info' }); return; }
@@ -1119,8 +1168,9 @@ export const pauseScreen = {
           note: 'Retired runs are unranked. Unbanked salvage does not carry back to the hangar.',
           confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
         });
-        if (ok && pauseRetireToken(ctx && ctx.state) === token
+        if (ok && showToken === pauseShowToken && pauseRetireToken(ctx && ctx.state) === token
           && ctx.helpers?.workerReadGeneration?.() === generation) {
+          if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'retire';
           ctx.bus?.emit?.('run:retireRequested', { token });
         }
         return;
@@ -1131,18 +1181,25 @@ export const pauseScreen = {
         note: pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: 'Main Menu', danger: true,
       });
-      if (ok && !pauseSurvivalRunActive(ctx && ctx.state)) this._toMenu(ctx);
+      if (ok && showToken === pauseShowToken && !pauseSurvivalRunActive(ctx && ctx.state)) {
+        if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'mainMenu';
+        this._toMenu(ctx);
+      }
     }, { danger: true });
 
     // Web build: Main Menu above is the way out; Quit Game is offered only where the shell can quit.
     if (canQuit() && !inRun) mk(coreText('quitGame'), async () => {
+      const showToken = pauseShowToken;
       const ok = await confirm({
         title: 'Quit game?',
         body: 'Quitting closes the game.\n' + pauseExitSaveFact(ctx && ctx.state),
         note: pauseExitConfirmNote(ctx && ctx.state),
         confirmLabel: coreText('quitGame'), danger: true,
       });
-      if (ok) requestQuit(ctx);
+      if (ok && showToken === pauseShowToken) {
+        if (pauseRootEl) pauseRootEl.dataset.acceptedOutcome = 'quit';
+        requestQuit(ctx);
+      }
     }, { danger: true });
 
     // A single list keeps pointer, keyboard and pad in the same order at any width.
@@ -1214,7 +1271,10 @@ export const pauseScreen = {
       for (const b of pauseVerbButtons(rootEl)) b.tabIndex = 0;
     });
     if (pauseTabLadder) pauseTabLadder.dispose();
-    pauseTabLadder = bindFocusLadder(rootEl, { stops: pauseTabStops, enabled: () => !photo && !ctx.globalFind?.isOpen() && !ctx.entityLinks?.isOpen() });
+    pauseTabLadder = bindFocusLadder(rootEl, {
+      stops: pauseTabStops,
+      enabled: () => !photo && !isConfirmOpen() && !rootEl.inert && !ctx.globalFind?.isOpen() && !ctx.entityLinks?.isOpen(),
+    });
     els = { bResume, bHail, title, stage, briefObjective, briefNext, briefSave, briefHeld: null, versionText, seedText, escResumeVerb, berthLine };
     briefStrip = null;
     briefHeldStrip = null;
@@ -1237,6 +1297,12 @@ export const pauseScreen = {
   },
 
   onEscape(_ev, ctx) {
+    // Photo Mode is an inner overlay over Pause: Pad B / Esc exits Photo back to Pause
+    // without popping Pause or unpausing flight.
+    if (photo) {
+      exitPhoto(photo.rootEl || pauseRootEl, ctx);
+      return true;
+    }
     // Esc pops this sheet through uiInput (screenManager.popScreen), bypassing the verb
     // itself: while a load or departure is pending the sheet stays up until it lands.
     // Returning false keeps the ordinary pop back to flight — or to the station under us.
@@ -1260,6 +1326,7 @@ export const pauseScreen = {
   },
 
   onShow(ctx) {
+    pauseShowToken += 1;
     if (ctx.state.mode === 'flight') laneSetMode(ctx.state, ctx.bus, 'paused');
     if (pauseRootEl && this._retireAtMount !== pauseSurvivalRunActive(ctx.state)) this.mount(pauseRootEl, ctx);
     // The Ending Archive row was gated at mount; a finale filed in a later session of this
@@ -1272,6 +1339,10 @@ export const pauseScreen = {
         this.mount(pauseRootEl, ctx);
       }
     }
+    if (pauseRootEl) {
+      pauseRootEl.dataset.activeSurface = 'pause';
+      delete pauseRootEl.dataset.acceptedOutcome;
+    }
     renderFlightBrief(ctx);
     syncPauseRunSeed(ctx);
     const dest = paintPauseResumeVerb(ctx);
@@ -1279,12 +1350,14 @@ export const pauseScreen = {
       const radial = ctx.registry?.get?.('ui')?.comms?.commsRadial;
       els.bHail.hidden = els.bHail.disabled = dest.id !== 'flight' || !radial?.canHailOnResume?.();
     }
+    cancelPauseSettle();
     if (els) {
-      if (els.title) settle(els.title, { from: 'left', state: 'pause-title' });
-      if (els.stage) settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
+      const hTitle = els.title && settle(els.title, { from: 'left', state: 'pause-title' });
+      const hStage = els.stage && settle(els.stage, { from: 'left', delay: 60, state: 'pause-words' });
+      pauseSettleHandles = [hTitle, hStage].filter(Boolean);
       // The manager focuses the first enabled action on entry and the opener on return.
       // A second delayed focus on Resume here could steal the selection on the way back.
-      if (getManager(ctx)?.getActiveScreenDef?.() !== this) {
+      if (!isConfirmOpen() && !pauseRootEl?.inert && getManager(ctx)?.getActiveScreenDef?.() !== this) {
         const first = pauseVerbButtons(pauseRootEl).find((b) => !b.disabled && b.getAttribute('aria-disabled') !== 'true');
         first?.focus?.({ preventScroll: true });
       }
@@ -1292,13 +1365,18 @@ export const pauseScreen = {
     // The world behind the pause is the live flight picture, not a mount of its own: the frame is
     // ready as soon as the words are (KIT_SPEC §11.7 capture contract).
     if (els && els.title && els.title.parentElement) els.title.parentElement.dataset.kReady = '1';
+    const win = globalThis.window;
+    if (pauseConfirmFence) { pauseConfirmFence(); pauseConfirmFence = null; }
+    if (win && typeof win.addEventListener === 'function') {
+      pauseConfirmFence = installCarriedConfirmFence(win);
+    }
     // P (BINDINGS.photo) opens photo mode over this screen — capture phase, ahead of the
     // uiInput route that would read the same press as "open pause" again. It only works while
     // paused and this screen is top; the photo overlay's own Esc/P route returns here.
-    const win = globalThis.window;
     if (!pausePhotoKeyHandler && win && typeof win.addEventListener === 'function') {
       pausePhotoKeyHandler = (ev) => {
-        if (photo || ev.repeat || !isPhotoBindingKey(ev) || ctx.globalFind?.isOpen() || ctx.entityLinks?.isOpen()) return;
+        if (photo || ev.repeat || ev.ctrlKey || ev.metaKey || ev.altKey || !isPhotoBindingKey(ev)) return;
+        if (isConfirmOpen() || pauseRootEl?.inert || !pauseIsCurrent(ctx) || ctx.globalFind?.isOpen() || ctx.entityLinks?.isOpen()) return;
         if (!ctx.state || ctx.state.mode !== 'paused') return;
         if (isTextEntryTarget(ev.target)) return;
         ev.preventDefault();
@@ -1319,6 +1397,9 @@ export const pauseScreen = {
   },
 
   onHide(ctx) {
+    pauseShowToken += 1;
+    cancelPauseSettle();
+    if (pauseConfirmFence) { pauseConfirmFence(); pauseConfirmFence = null; }
     // Leaving the stack while in photo mode (a bus-driven exit) must not strand body.k-photo.
     if (photo) exitPhoto(photo.rootEl, ctx);
     // The P route is live only while this screen is top.
@@ -1329,12 +1410,29 @@ export const pauseScreen = {
     }
     cue('close');
   },
+
+  dispose() {
+    pauseShowToken += 1;
+    cancelPauseSettle();
+    if (pauseConfirmFence) { pauseConfirmFence(); pauseConfirmFence = null; }
+    if (photo) exitPhoto(photo.rootEl, photo.ctx);
+    if (pausePhotoKeyHandler) {
+      const win = globalThis.window;
+      if (win && typeof win.removeEventListener === 'function') win.removeEventListener('keydown', pausePhotoKeyHandler, true);
+      pausePhotoKeyHandler = null;
+    }
+    if (pauseTabLadder) { pauseTabLadder.dispose(); pauseTabLadder = null; }
+    briefStrip = null;
+    briefHeldStrip = null;
+    els = null;
+    pauseRootEl = null;
+  },
   refresh(ctx) { renderFlightBrief(ctx); syncPauseRunSeed(ctx); paintPauseResumeVerb(ctx); },
   // The map row carries a keycap (and aria-keyshortcuts) for M/N; the modal input router asks this
   // handler first, so the sheet answers the key it advertises. The chart is a pushScreen over this
   // modal, and a live Swarm run has no chart row to promise.
   onKey(ev, ctx) {
-    if (photo || ev.repeat || isTextEntryTarget(ev.target)) return false;
+    if (photo || ev.repeat || isConfirmOpen() || pauseRootEl?.inert || isTextEntryTarget(ev.target)) return false;
     // Pilot Tree (T): the row's printed keycap; opens the screen the row pushes. The row is on the
     // sheet in a Swarm run too (read-only), so this is not gated to Adventure.
     if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && mapKeyMatches(ev, BINDINGS.techTree)) {

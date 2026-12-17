@@ -5,9 +5,18 @@ import { createGameState } from '../src/core/gameState.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
 import { attachHoldVerb } from '../src/ui/kit/holdVerb.js';
+import { confirm, dismissConfirm } from '../src/ui/confirm.js';
 import { crucibleRefitScreen } from '../src/ui/screens/crucibleDraft.js';
+import { mainMenuScreen } from '../src/ui/screens/mainMenu.js';
+import { pauseScreen } from '../src/ui/screens/pause.js';
 import { settingsScreen } from '../src/ui/screens/settings.js';
+import { TITLE_DOORS_LAYOUT_CSS } from '../src/ui/orrery/titleDoorsLayouts.js';
+import { CRUCIBLE_RESULTS_LAYOUT_CSS, RUN_OVER_CSS } from '../src/ui/orrery/crucibleResultsLayouts.js';
+import { createStationApp } from '../src/ui/station/stationApp.js';
+import { createScreenMemory } from '../src/ui/screenMemory.js';
+import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { createTitleInput } from '../src/ui/titleEntry.js';
+import { isPhotoModeActive } from '../src/render/camera.js';
 import { installDom } from './helpers/mini-dom.mjs';
 
 function padMenu(t, simLane) {
@@ -44,6 +53,80 @@ function padMenu(t, simLane) {
     for (let i = 0; i < ticks; i++) { state.tick++; ui.tick(dt); }
   };
   return { document, state, manager, press };
+}
+
+function wireMiniDomDataset(doc) {
+  const create = doc.createElement;
+  doc.createElement = (tag) => {
+    const node = create(tag);
+    node.dataset = new Proxy({}, {
+      set(target, prop, value) {
+        target[prop] = value;
+        node.attributes['data-' + String(prop).replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())] = String(value);
+        return true;
+      },
+      deleteProperty(target, prop) {
+        delete target[prop];
+        delete node.attributes['data-' + String(prop).replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())];
+        return true;
+      },
+    });
+    node.style.removeProperty = (name) => { delete node.style[name]; };
+    node.getClientRects = () => {
+      for (let n = node; n && n.nodeType === 1; n = n.parentNode) if (n.hasAttribute('hidden')) return [];
+      return [{}];
+    };
+    return node;
+  };
+}
+
+function makeFakeWindow() {
+  const listeners = new Map();
+  return {
+    innerWidth: 1600,
+    innerHeight: 900,
+    matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+    addEventListener(type, fn, capture = false) {
+      const key = `${type}:${capture ? 'c' : 'b'}`;
+      const list = listeners.get(key) || [];
+      if (!list.includes(fn)) list.push(fn);
+      listeners.set(key, list);
+    },
+    removeEventListener(type, fn, capture = false) {
+      const key = `${type}:${capture ? 'c' : 'b'}`;
+      const list = listeners.get(key);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    emitKey(type, init = {}) {
+      const ev = {
+        type,
+        key: init.key || '',
+        code: init.code || '',
+        repeat: !!init.repeat,
+        shiftKey: !!init.shiftKey,
+        ctrlKey: !!init.ctrlKey,
+        altKey: !!init.altKey,
+        metaKey: !!init.metaKey,
+        target: init.target || null,
+        defaultPrevented: false,
+        cancelBubble: false,
+        stoppedImmediate: false,
+        preventDefault() { this.defaultPrevented = true; },
+        stopPropagation() { this.cancelBubble = true; },
+        stopImmediatePropagation() { this.cancelBubble = true; this.stoppedImmediate = true; },
+      };
+      for (const phase of ['c', 'b']) {
+        for (const fn of [...(listeners.get(`${type}:${phase}`) || [])]) {
+          fn(ev);
+          if (ev.stoppedImmediate) return ev;
+        }
+        if (ev.cancelBubble) return ev;
+      }
+      return ev;
+    },
+  };
 }
 
 test('X must start a fresh refit hold after flight, focus loss or a menu change', t => {
@@ -117,4 +200,327 @@ test('title B routes one Escape to the focused surface and never double-accepts'
   pad.buttons.forEach(b => { b.pressed = true; });
   title.poll(16); title.poll(32);
   assert.deepEqual(log, ['Escape']);
+});
+
+test('title shows Adventure save state, opens Swarm synchronously, cancels stale transitions, and clears lifted veils', async (t) => {
+  const dom = installDom();
+  wireMiniDomDataset(dom.document);
+  const win = makeFakeWindow();
+  const prevWin = globalThis.window;
+  globalThis.window = win;
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+
+  const bus = createBus();
+  const pushed = [];
+  let top = 'mainMenu';
+  let resolveSlots;
+  const saveSys = {
+    listSlots: () => new Promise((r) => { resolveSlots = r; }),
+  };
+  const ctx = {
+    state: { mode: 'menu', settings: {} },
+    bus,
+    registry: { get: (id) => (id === 'save' ? saveSys : null) },
+    screenManager: {
+      top: () => top,
+      mode: () => 'menu',
+      hasScreen: () => true,
+      pushScreen: (id) => { pushed.push(id); top = id; },
+      syncVisibility() {},
+    },
+  };
+  let resolveConfirm;
+  const prevConfirm = mainMenuScreen._confirm;
+  mainMenuScreen._confirm = () => new Promise((r) => { resolveConfirm = r; });
+
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  t.after(() => {
+    mainMenuScreen.onHide();
+    mainMenuScreen.dispose();
+    mainMenuScreen._confirm = prevConfirm;
+    dom.restore();
+    globalThis.window = prevWin;
+  });
+
+  mainMenuScreen.mount(root, ctx);
+  mainMenuScreen.onShow(ctx);
+
+  // While save scan is pending, picking Adventure then immediately reversing to Swarm opens Swarm
+  // synchronously and cancels the stale Adventure chooser when slots resolve.
+  root.querySelector('[data-action="newGame"]').click();
+  root.querySelector('[data-action="swarm"]').click();
+  assert.deepEqual(pushed, ['crucible'], 'Swarm navigation is synchronous');
+
+  top = 'mainMenu';
+  await Promise.resolve();
+  assert.equal(typeof resolveSlots, 'function', 'listSlots scan started');
+  resolveSlots({
+    quick: { savedAt: Date.now(), sectorName: 'Helios Belt', shipName: 'ship_hornet', credits: 4200, playtimeS: 120 },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(resolveConfirm, undefined, 'cancelled pending Adventure pick does not replay after Swarm');
+
+  const advDoor = root.querySelector('[data-action="newGame"]');
+  assert.match(advDoor.querySelector('.of-door__status').textContent, /Helios Belt/);
+  assert.equal(advDoor.querySelector('.of-door__go').textContent, 'Continue');
+
+  // Opening Adventure chooser then hiding before it resolves cancels the stale chooser callback.
+  advDoor.click();
+  assert.equal(typeof resolveConfirm, 'function');
+  mainMenuScreen.onHide();
+  resolveConfirm('load');
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(pushed, ['crucible'], 'resolved confirm after leaving title cannot push Load');
+
+  // Held Enter across onShow is blocked, and a failed Continue lifts its veil without pointer interception.
+  mainMenuScreen.onShow(ctx);
+  const held = {
+    key: 'Enter', code: 'Enter', repeat: true, altKey: false, ctrlKey: false, metaKey: false,
+    defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {},
+  };
+  for (const fn of root.listeners.keydown || []) fn(held);
+  assert.equal(held.defaultPrevented, true, 'held Enter repeat is blocked on title ladder');
+
+  mainMenuScreen._showContinueFade(ctx, 'Helios Belt');
+  const fade = dom.document.querySelector('.sf-continue-fade');
+  assert.ok(fade && fade.classList.contains('open'));
+  bus.emit('save:error', { slot: 'quick', reason: 'checksum' });
+  assert.equal(fade.classList.contains('open'), false, 'failed load lifts continue fade');
+  assert.equal(fade.style.pointerEvents, 'none', 'lifted continue fade cannot intercept clicks');
+  assert.equal(fade.getAttribute('aria-hidden'), 'true');
+  assert.equal(root.querySelector('[role="alert"]')?.textContent?.length > 0, true);
+  mainMenuScreen.onHide();
+  assert.equal(root.querySelector('[role="alert"]'), null, 'leaving title clears stale failure alert');
+
+  // The first press still opens the chooser if the in-flight scan fails.
+  resolveConfirm = undefined;
+  saveSys.listSlots = () => Promise.reject(new Error('save storage unavailable'));
+  mainMenuScreen.onShow(ctx);
+  advDoor.click();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(typeof resolveConfirm, 'function', 'a failed read cannot swallow the first Adventure press');
+  resolveConfirm(null);
+  mainMenuScreen.onHide();
+
+  // High-contrast, reduced-motion, and controller focus alignment exist on title and run-over styles.
+  assert.match(TITLE_DOORS_LAYOUT_CSS, /html\.sf-gamepad-focus/);
+  assert.match(TITLE_DOORS_LAYOUT_CSS, /@media \(forced-colors:active\)/);
+  assert.equal((TITLE_DOORS_LAYOUT_CSS.match(/\.of-title-build \{/g) || []).length, 1);
+  assert.match(RUN_OVER_CSS, /html\.sf-gamepad-focus/);
+  assert.match(RUN_OVER_CSS, /@media \(forced-colors:active\)/);
+  assert.match(CRUCIBLE_RESULTS_LAYOUT_CSS, /html\.sf-gamepad-focus/);
+  assert.match(CRUCIBLE_RESULTS_LAYOUT_CSS, /@media \(forced-colors:active\)/);
+  assert.equal((RUN_OVER_CSS.match(/html\.sf-reduce-motion [^\n]+sf-runover__build/g) || []).length, 1);
+});
+
+test('pause Pad B exits Photo without unpausing, confirm blocks P, and Enter on Close exits Photo', async (t) => {
+  const dom = installDom();
+  wireMiniDomDataset(dom.document);
+  const win = makeFakeWindow();
+  const prevWin = globalThis.window;
+  globalThis.window = win;
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+
+  const state = createGameState(9);
+  state.mode = 'flight';
+  const bus = createBus();
+  let top = 'pause';
+  const ctx = {
+    state,
+    bus,
+    registry: { get: () => null },
+    screenManager: { top: () => top, popScreen() { top = null; }, pushScreen(id) { top = id; }, closeAll() {}, replaceScreen() {} },
+  };
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  t.after(() => {
+    dismissConfirm();
+    pauseScreen.onHide(ctx);
+    pauseScreen.dispose();
+    dom.restore();
+    globalThis.window = prevWin;
+  });
+
+  pauseScreen.mount(root, ctx);
+  pauseScreen.onShow(ctx);
+  assert.equal(state.mode, 'paused');
+
+  // While a confirm dialog is open over Pause, P cannot launch Photo Mode and strand the dialog.
+  const pendingConfirm = confirm({ title: 'Test confirm', body: 'Hold still' });
+  win.emitKey('keydown', { key: 'p', code: 'KeyP', repeat: false });
+  assert.equal(isPhotoModeActive(state), false, 'P is ignored while a confirmation dialog is open');
+  dismissConfirm();
+  await pendingConfirm;
+
+  // Fresh P enters Photo Mode and marks pause root inert.
+  win.emitKey('keydown', { key: 'p', code: 'KeyP', repeat: false });
+  assert.equal(isPhotoModeActive(state), true);
+  assert.equal(root.inert, true);
+
+  // Held P repeat cannot immediately exit Photo Mode.
+  win.emitKey('keydown', { key: 'p', code: 'KeyP', repeat: true });
+  assert.equal(isPhotoModeActive(state), true, 'held P repeat cannot bounce out of Photo Mode');
+
+  // Pressing Enter while focused on Close is NOT hijacked into a capture.
+  const closeBtn = dom.document.body.querySelectorAll('button').find((b) => b.textContent === 'Close');
+  assert.ok(closeBtn);
+  const enterOnClose = win.emitKey('keydown', { key: 'Enter', code: 'Enter', target: closeBtn });
+  assert.equal(enterOnClose.defaultPrevented, false, 'Enter on Close button is left to button activation');
+
+  // Pad B (onEscape) exits Photo Mode back to Pause without popping Pause or unpausing flight.
+  assert.equal(pauseScreen.onEscape({}, ctx), true);
+  assert.equal(isPhotoModeActive(state), false);
+  assert.equal(state.mode, 'paused');
+  assert.equal(root.inert, false);
+  assert.equal(top, 'pause');
+});
+
+test('settings key/pad capture ignores repeat, clears conflicts and captureMode, and marks destructive resets', (t) => {
+  const dom = installDom();
+  wireMiniDomDataset(dom.document);
+  const win = makeFakeWindow();
+  const prevWin = globalThis.window;
+  globalThis.window = win;
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+
+  const state = createGameState(17);
+  const bus = createBus();
+  const gamepad = { captureMode: false };
+  const ctx = {
+    state,
+    bus,
+    gamepad,
+    registry: { get: () => null },
+    screenManager: { top: () => 'settings', popScreen() {} },
+  };
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  t.after(() => {
+    settingsScreen.onHide();
+    settingsScreen.dispose();
+    dom.restore();
+    globalThis.window = prevWin;
+  });
+
+  settingsScreen.mount(root, ctx);
+  settingsScreen.onShow(ctx);
+
+  // Destructive reset on Audio carries danger emphasis.
+  const resetPageBtn = root.querySelectorAll('button').find((b) => b.textContent === 'Reset this page');
+  assert.ok(resetPageBtn?.classList.contains('k-word--danger'), 'Reset this page carries danger emphasis');
+
+  // Switch to Controls and exercise keyboard capture repeat + conflict cleanup + onEscape.
+  settingsScreen._select(ctx, 'Controls', { silent: true });
+  const keyBtns = root.querySelectorAll('button.sf-bind-btn');
+  assert.ok(keyBtns.length > 0);
+  const targetBtn = keyBtns[0];
+  const beforeText = targetBtn.textContent;
+  targetBtn.click();
+  assert.equal(settingsScreen._capturing, true);
+
+  // Held Enter repeat must not bind or exit capture.
+  win.emitKey('keydown', { key: 'Enter', code: 'Enter', repeat: true });
+  assert.equal(settingsScreen._capturing, true, 'repeat keydown cannot bind during key capture');
+
+  // Conflicting interface key (KeyP) announces conflict; onEscape cancels capture and clears stale status.
+  win.emitKey('keydown', { key: 'p', code: 'KeyP', repeat: false });
+  assert.ok(root.querySelector('[data-bind-conflict]'), 'conflict announcement renders');
+  assert.equal(settingsScreen.onEscape(), true, 'onEscape consumes capture cancel');
+  assert.equal(settingsScreen._capturing, false);
+  assert.equal(targetBtn.textContent, beforeText);
+  assert.equal(root.querySelector('[data-bind-conflict]'), null, 'cancelling capture clears stale conflict status');
+
+  // Gamepad capture sets and restores gamepad.captureMode on cancel.
+  settingsScreen._capturePad(ctx, targetBtn, 'fire', {});
+  assert.equal(gamepad.captureMode, true);
+  assert.equal(settingsScreen.onEscape(), true);
+  assert.equal(gamepad.captureMode, false, 'cancelling pad capture restores gamepad.captureMode');
+  assert.equal(settingsScreen._capturing, false);
+});
+
+test('station neutralizes fading popovers immediately, closes comms on back, and blocks failed purchase receipts', (t) => {
+  const dom = installDom();
+  wireMiniDomDataset(dom.document);
+  const win = makeFakeWindow();
+  const prevWin = globalThis.window;
+  globalThis.window = win;
+  dom.document.addEventListener = () => {};
+  dom.document.removeEventListener = () => {};
+
+  const state = createGameState(55);
+  state.mode = 'flight';
+  state.ui.docked = true;
+  state.ui.stationId = 'station_helios';
+  state.player.credits = 5000;
+  state.entities.set(1, { id: 1, type: 'ship', hull: 40, hullMax: 100, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, defId: 'ship_hornet' });
+  state.playerId = 1;
+  const bus = createBus();
+  const undocks = [];
+  bus.on('dock:undocked', (p) => undocks.push(p));
+
+  const root = dom.document.createElement('div');
+  dom.document.body.appendChild(root);
+  const ctx = {
+    state,
+    bus,
+    registry: { get: () => null },
+    screenMemory: createScreenMemory(),
+    screenManager: { top: () => 'station' },
+  };
+  const app = createStationApp(root, ctx, { serviceQuote });
+  t.after(() => {
+    app.onHide();
+    app.dispose();
+    dom.restore();
+    globalThis.window = prevWin;
+  });
+  app.onShow();
+
+  // Open Departure Check, dismiss it, and immediately verify a fading click cannot replay undock
+  // and digit 2 navigates to Market immediately without waiting 150 ms.
+  bus.emit('station:exitRequest', { intent: 'implicit', source: 'backdrop' });
+  const pop = root.querySelector('.sx-pop');
+  const launchBtn = pop.querySelector('[data-pop-launch]');
+  assert.ok(launchBtn);
+  assert.ok(dom.document.activeElement === launchBtn, 'Departure Check focuses Launch synchronously');
+
+  assert.equal(app.back(), true, 'back closes open Departure Check');
+  assert.equal(pop.inert, true, 'fading popover is immediately inert');
+  assert.equal(pop.style.pointerEvents, 'none', 'fading popover immediately drops pointer events');
+  launchBtn.click();
+  assert.equal(undocks.length, 0, 'click on fading popover cannot replay commitUndock');
+
+  const handledDigit = app.handleKey({ key: '2', code: 'Digit2', repeat: false, altKey: false, ctrlKey: false, metaKey: false, target: root });
+  assert.equal(handledDigit, true, 'digit 2 works immediately after popover dismiss');
+  assert.equal(root.dataset.operation, 'market');
+
+  // Pad B / back() closes open comms history cleanly before leaving the current door.
+  const commsToggle = root.querySelector('.sx-comms__toggle');
+  commsToggle.click();
+  assert.equal(commsToggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(app.back(), true);
+  assert.equal(commsToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(root.dataset.operation, 'market', 'closing comms stays on Market');
+
+  // Failed purchase/fit/service receipts never display or trigger accepted outcome; valid ones do.
+  const receipt = root.querySelector('.sx-receipt');
+  bus.emit('module:purchased', { ok: false, price: 800, reason: 'insufficient_credits' });
+  bus.emit('module:equipped', { refused: true, reason: 'slot_mismatch' });
+  bus.emit('credits:changed', { reason: 'service:repair', delta: 0 });
+  assert.equal(receipt.hidden, true, 'failed transactions never show paid/fitted receipt');
+  assert.equal(app.el.dataset.acceptedOutcome, 'refused');
+
+  bus.emit('module:purchased', { ok: true, price: 450 });
+  assert.equal(receipt.hidden, false, 'accepted purchase shows receipt');
+  assert.equal(app.el.dataset.acceptedOutcome, 'accepted');
+  assert.match(receipt.textContent, /Part bought/);
+
+  // Starting a new game clears stale receipt banner and history.
+  bus.emit('game:new', {});
+  assert.equal(receipt.hidden, true, 'new game clears stale receipt banner');
+  assert.equal(receipt.querySelector('.sx-receipt__title').textContent, '');
 });

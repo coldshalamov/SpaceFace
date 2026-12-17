@@ -74,7 +74,8 @@ import { consumeFitCapabilityMilestone } from '../ship/capabilityMilestone.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 import { isChoiceDock, stationArrivalDestination } from '../../presentation/stationBerthStage.js';
-import { installCarriedConfirmFence } from '../../core/inputCapture.js';
+import { createCarriedConfirmFence, installCarriedConfirmFence } from '../../core/inputCapture.js';
+import { trapOverlayTab } from '../overlayFocusTrap.js';
 
 
 // The dock's view name for an operation id: identity except the Bar, which reads as Contacts.
@@ -471,6 +472,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   let activeId = null;
   let stopPopPositioning = null;
   let popCloseTimer = 0;
+  let popOpen = false;
+  let popFocusFrame = 0;
+  let popConfirmFence = null;
+  let guideReturnFrame = 0;
+  let phoneScrollFrame = 0;
+  const refreshTimers = new Set();
   /** Whatever opened the live popover. Exempt from close-on-outside-click by construction. */
   let popAnchor = null;
   let popKind = '';
@@ -493,6 +500,43 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   const retiredMarketTradeIntentIds = new Set();
   const shownTradeIntentIds = new Set();
 
+  function scheduleRefresh(delayMs = 60) {
+    const id = setTimeout(() => {
+      refreshTimers.delete(id);
+      if (shown) refresh();
+    }, delayMs);
+    refreshTimers.add(id);
+    return id;
+  }
+
+  function clearRefreshTimers() {
+    for (const id of refreshTimers) clearTimeout(id);
+    refreshTimers.clear();
+  }
+
+  function isFocusableControl(node) {
+    const connected = node ? (typeof node.isConnected === 'boolean' ? node.isConnected : !!node.parentNode) : false;
+    return !!(connected && typeof node.focus === 'function'
+      && !node.disabled && !node.hidden && !node.inert
+      && node.getAttribute?.('aria-disabled') !== 'true');
+  }
+
+  function focusFallbackControl() {
+    const candidates = [
+      activeId === 'concourse'
+        ? (concourseScreen.el.querySelector('.sx-cc-door') || concourseScreen.el.querySelector('.sx-cc-svc__primary'))
+        : (dock.el && dock.el.querySelector('.sx-tile.is-active')),
+      launchEl,
+      app.querySelector('button:not(:disabled)'),
+    ];
+    for (const node of candidates) {
+      if (isFocusableControl(node)) {
+        try { node.focus({ preventScroll: true }); } catch (_) { try { node.focus(); } catch (__) {} }
+        return;
+      }
+    }
+  }
+
   // ---------- popover ----------
   function stopFloating() {
     if (stopPopPositioning) { try { stopPopPositioning(); } catch (_) {} }
@@ -500,7 +544,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   }
 
   function positionPop(anchorEl) {
-    if (!anchorEl || !anchorEl.isConnected || popEl.hidden) return;
+    if (!anchorEl || !anchorEl.isConnected || !popOpen || popEl.hidden) return;
     computePosition(anchorEl, popEl, {
       strategy: 'fixed',
       placement: 'bottom',
@@ -517,49 +561,97 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         }),
       ],
     }).then(({ x, y }) => {
-      if (popEl.hidden) return;
+      if (!popOpen || popEl.hidden) return;
       Object.assign(popEl.style, { left: `${x}px`, top: `${y}px` });
     }).catch(() => {});
   }
 
   function openPop(html, anchorEl, cls) {
-    if (popCloseTimer) clearTimeout(popCloseTimer);
+    if (popCloseTimer) { clearTimeout(popCloseTimer); popCloseTimer = 0; }
+    if (popFocusFrame) { cancelUiFrame(popFocusFrame); popFocusFrame = 0; }
     stopFloating();
+    popOpen = true;
     popAnchor = anchorEl || null;
     popKind = cls || '';
+    popConfirmFence = createCarriedConfirmFence(['Enter', 'NumpadEnter', 'Space', 'Escape']);
+    popEl.inert = false;
+    if (popEl.style) popEl.style.pointerEvents = '';
+    popEl.removeAttribute?.('aria-hidden');
     popEl.className = 'sx-pop fh-plate fh-plate--raised' + (cls ? ' ' + cls : '');
     popEl.innerHTML = html;
     popEl.hidden = false;
     popEl.setAttribute('role', 'dialog');
+    popEl.setAttribute('aria-modal', 'true');
     popEl.setAttribute('aria-label', cls === 'sx-pop--dep' ? 'Departure check' : cls === 'sx-pop--hold' ? 'Cargo manifest' : 'Station details');
     popEl.tabIndex = -1;
+    const popSurface = cls === 'sx-pop--dep' ? 'departure-check' : cls === 'sx-pop--hold' ? 'hold-manifest' : 'station-pop';
+    app.dataset.activeSurface = popSurface;
+    if (rootEl && rootEl.dataset) rootEl.dataset.activeSurface = popSurface;
     positionPop(anchorEl);
-    stopPopPositioning = autoUpdate(anchorEl, popEl, () => positionPop(anchorEl), {
-      ancestorResize: true,
-      ancestorScroll: true,
-      elementResize: true,
-      animationFrame: false,
+    try {
+      stopPopPositioning = autoUpdate(anchorEl, popEl, () => positionPop(anchorEl), {
+        ancestorResize: true,
+        ancestorScroll: true,
+        elementResize: true,
+        animationFrame: false,
+      });
+    } catch (_) {
+      stopPopPositioning = null;
+    }
+    // The departure check opens on its primary word synchronously, so Enter / pad A launches and
+    // a fix row is one step away without waiting a frame; other popovers focus their first control.
+    const focusTarget = () => popEl.querySelector('[data-pop-launch]') || popEl.querySelector('button') || popEl;
+    try { focusTarget().focus({ preventScroll: true }); } catch (_) { try { focusTarget().focus(); } catch (__) {} }
+    popFocusFrame = requestUiFrame(() => {
+      popFocusFrame = 0;
+      if (!popOpen || popEl.hidden || !shown) return;
+      popEl.classList.add('is-open');
+      if (!popEl.contains(document.activeElement)) {
+        try { focusTarget().focus({ preventScroll: true }); } catch (_) {}
+      }
     });
-    // The departure check opens on its primary word, so Enter / pad A launches and a fix row is one
-    // step away; other popovers focus their first control.
-    requestUiFrame(() => { if (popEl.hidden || !shown) return; popEl.classList.add('is-open'); (popEl.querySelector('[data-pop-launch]') || popEl.querySelector('button') || popEl).focus({ preventScroll: true }); });
   }
-  function closePop() {
-    if (popEl.hidden) return;
+  function closePop({ immediate = false } = {}) {
+    if (!popOpen && (!immediate || popEl.hidden)) return;
+    const wasOpen = popOpen;
+    popOpen = false;
+    popConfirmFence = null;
+    if (popFocusFrame) { cancelUiFrame(popFocusFrame); popFocusFrame = 0; }
+    if (popCloseTimer) { clearTimeout(popCloseTimer); popCloseTimer = 0; }
     stopFloating();
-    const returnFocus = popEl.contains(document.activeElement) ? popAnchor : null;
+    const hadFocus = popEl.contains(document.activeElement);
+    const returnFocus = hadFocus ? popAnchor : null;
     popAnchor = null;
     popKind = '';
-    returnFocus?.focus?.({ preventScroll: true });
+    // Neutralize the outgoing layer immediately so clicks, Escape, or door shortcuts cannot
+    // hit or replay transactions inside the fading popover during the 150 ms visual fade.
+    popEl.inert = true;
+    if (popEl.style) popEl.style.pointerEvents = 'none';
+    popEl.setAttribute('aria-hidden', 'true');
     if (helpEl) helpEl.setAttribute('aria-expanded', 'false');
     popEl.classList.remove('is-open');
-    // reset the variant class too, or the popover stays "findable" (and styled) while hidden
-    popCloseTimer = setTimeout(() => {
+    const nextSurface = kiteOpen ? 'kite' : (activeId || 'concourse');
+    app.dataset.activeSurface = nextSurface;
+    if (rootEl && rootEl.dataset) rootEl.dataset.activeSurface = nextSurface;
+    if (wasOpen && hadFocus && !isConfirmOpen()) {
+      if (isFocusableControl(returnFocus)) {
+        try { returnFocus.focus({ preventScroll: true }); } catch (_) { try { returnFocus.focus(); } catch (__) {} }
+      } else {
+        focusFallbackControl();
+      }
+    }
+    const finalize = () => {
       popEl.hidden = true;
       popEl.innerHTML = '';
       popEl.className = 'sx-pop fh-plate fh-plate--raised';
       popCloseTimer = 0;
-    }, 150);
+    };
+    if (immediate) {
+      finalize();
+      return;
+    }
+    // reset the variant class too, or the popover stays "findable" (and styled) while hidden
+    popCloseTimer = setTimeout(finalize, 150);
   }
   // Close-on-outside-click, defined as a contract rather than a list.
   //
@@ -572,17 +664,41 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   //
   // The element that opened the popover is now exempt by construction, whatever it is.
   app.addEventListener('click', (ev) => {
-    if (popEl.hidden) return;
+    if (!popOpen) return;
     if (popEl.contains(ev.target)) return;
     if (popAnchor && popAnchor.contains(ev.target)) return;
     closePop();
+  });
+  popEl.addEventListener('keydown', (ev) => {
+    if (!popOpen || isConfirmOpen()) return;
+    const isDiscrete = ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar' || ev.key === 'Escape';
+    if ((popConfirmFence && popConfirmFence.swallowKeydown(ev)) || (ev.repeat && isDiscrete)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      return;
+    }
+    if (trapOverlayTab(popEl, ev)) ev.stopPropagation();
+  });
+  popEl.addEventListener('keyup', (ev) => {
+    if (!popOpen) return;
+    if (popConfirmFence && popConfirmFence.swallowKeyup(ev)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
   });
   // Esc closes an open popover and must NOT fall through to the game's exit handler (which would
   // immediately re-open it). Capture-phase on window so we win regardless of where focus sits.
   // With no popover open, Esc falls through normally → exit request → Departure Check.
   const onEscCapture = (ev) => {
-    if (!shown || commands.isOpen || ev.key !== 'Escape') return;
-    if (!popEl.hidden) {
+    if (!shown || commands.isOpen || isConfirmOpen() || ev.key !== 'Escape') return;
+    if (ev.repeat) {
+      if (popOpen || commsOpen) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+      return;
+    }
+    if (popOpen) {
       ev.stopPropagation();
       ev.preventDefault();
       closePop();
@@ -598,7 +714,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
 
   /** The door keys: 1 Jobs, 2 Market, 3 Shipyard, 4 People. True when the key was taken. */
   const handleDigitKey = (ev) => {
-    if (!shown || commands.isOpen || !popEl.hidden || kiteOpen) return false;
+    if (!shown || commands.isOpen || isConfirmOpen() || popOpen || kiteOpen) return false;
     if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.repeat) return false;
     const t = ev.target;
     if (isTextEntryTarget(t)) return false;
@@ -714,6 +830,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   }
 
   popEl.addEventListener('click', (ev) => {
+    if (!popOpen) return;
     const chip = ev.target.closest('[data-departure-check]');
     if (chip) {
       const row = departureNow().chips.find(c => c.label === chip.getAttribute('data-departure-check'));
@@ -754,8 +871,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   }
 
   function returnToGuide(origin) {
-    requestUiFrame(() => {
-      if (!shown) return;
+    if (guideReturnFrame) cancelUiFrame(guideReturnFrame);
+    guideReturnFrame = requestUiFrame(() => {
+      guideReturnFrame = 0;
+      if (!shown || isConfirmOpen()) return;
       if (origin === 'check') { openDeparturePop(); return; }
       const key = concourseScreen.el.querySelector('[data-cc-handoff]');
       (key || launchEl).focus({ preventScroll: true });
@@ -876,6 +995,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     kiteButton.setAttribute('aria-expanded', 'false');
     const previous = screenCache.get(activeId);
     bodyEl.setAttribute('aria-labelledby', 'sx-tab-' + activeId);
+    app.dataset.activeSurface = activeId || 'concourse';
+    if (rootEl && rootEl.dataset) rootEl.dataset.activeSurface = activeId || 'concourse';
     if (previous) bodyEl.replaceChildren(previous.el);
     if (resume && shown && previous) {
       previous.onShow?.(ctx);
@@ -888,6 +1009,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     screenCache.get(activeId)?.onHide?.();
     if (!kiteScreen) kiteScreen = createKiteCornerScreen(ctx, { onReturn: () => closeKite() });
     kiteOpen = true; kiteButton.setAttribute('aria-expanded', 'true');
+    app.dataset.activeSurface = 'kite';
+    if (rootEl && rootEl.dataset) rootEl.dataset.activeSurface = 'kite';
     bodyEl.removeAttribute('aria-labelledby');
     bodyEl.replaceChildren(kiteScreen.el); kiteScreen.onShow();
     kiteScreen.el.querySelector('button:not(:disabled)')?.focus({ preventScroll: true });
@@ -895,8 +1018,22 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   kiteButton.addEventListener('click', openKite);
   syncKiteEntry();
 
+  function ensureDestinationFocus(screenEl) {
+    if (!shown || popOpen || isConfirmOpen()) return;
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    if (active && active !== document.body && active !== document.documentElement && app.contains(active) && isFocusableControl(active)) return;
+    const target = (screenEl && screenEl.querySelector && screenEl.querySelector('button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), [tabindex="0"]'))
+      || (dock.el && dock.el.querySelector('.sx-tile.is-active'))
+      || launchEl;
+    if (isFocusableControl(target)) {
+      try { target.focus({ preventScroll: true }); } catch (_) { try { target.focus(); } catch (__) {} }
+    }
+  }
+
   function navigate(id, options = {}) {
     if (id === 'people') id = 'bar';
+    if (guideReturnFrame) { cancelUiFrame(guideReturnFrame); guideReturnFrame = 0; }
+    if (phoneScrollFrame) { cancelUiFrame(phoneScrollFrame); phoneScrollFrame = 0; }
     if (remedyReturn?.destination && id !== remedyReturn.destination) {
       const origin = remedyReturn.origin;
       remedyReturn = null;
@@ -916,9 +1053,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       activeId = 'concourse';
       app.dataset.operation = 'concourse';
       app.dataset.view = 'concourse';
+      app.dataset.activeSurface = 'concourse';
       if (rootEl && rootEl.dataset) {
         rootEl.dataset.operation = 'concourse';
         rootEl.dataset.view = 'concourse';
+        rootEl.dataset.activeSurface = 'concourse';
       }
       dock.setActive(null);
       bodyEl.removeAttribute('aria-labelledby');
@@ -929,6 +1068,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       effects.navigate();
       if (ctx && ctx.bus && prev) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
       closePop();
+      ensureDestinationFocus(concourseScreen.el);
       return;
     }
     const dest = DESTINATIONS.find((d) => d.id === id);
@@ -948,9 +1088,11 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     app.dataset.operation = id;
     const view = STATION_OPERATION_TO_VIEW[id] || id;
     app.dataset.view = view;
+    app.dataset.activeSurface = id;
     if (rootEl && rootEl.dataset) {
       rootEl.dataset.operation = id;
       rootEl.dataset.view = view;
+      rootEl.dataset.activeSurface = id;
     }
     dock.setActive(id);
     bodyEl.setAttribute('aria-labelledby', 'sx-tab-' + id);
@@ -964,12 +1106,14 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (ctx && ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_tab' });
     if (ctx && ctx.screenMemory) ctx.screenMemory.set('station', { destination: id });
     closePop();
+    ensureDestinationFocus(screen.el);
     if (prev && isPhoneLayout()) {
       // Phone tabs share the berth's page scroll. A shorter destination must not inherit the
       // market's bottom-of-page offset and appear blank after its tab was touched.
       // Where the berth itself doesn't scroll (a portrait phone off the Market tab), that same
       // offset would hide the berth header with no way back: put the berth back at its top instead.
-      requestUiFrame(() => {
+      phoneScrollFrame = requestUiFrame(() => {
+        phoneScrollFrame = 0;
         if (activeId !== id || !shown || !rootEl.isConnected) return;
         const view = rootEl.ownerDocument?.defaultView;
         const oy = view?.getComputedStyle ? view.getComputedStyle(rootEl).overflowY : 'auto';
@@ -1015,7 +1159,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   helpEl.addEventListener('click', () => {
     // Toggle, not re-open. With the trigger now exempt from close-on-outside-click, a second press
     // would otherwise re-render the same card forever with no way to dismiss it by the same button.
-    if (!popEl.hidden && popKind === 'sx-pop--help') { closePop(); return; }
+    if (popOpen && popKind === 'sx-pop--help') { closePop(); return; }
     const help = HELP[activeId] || ['Station operation', 'Pick an operation from the strip above.'];
     helpEl.setAttribute('aria-expanded', 'true');
     openPop(`<div class="sx-pop__head k-t-emph">${escapeHtml(help[0])}</div><p class="k-sentence sx-context-copy">${escapeHtml(help[1])}</p>`, helpEl, 'sx-pop--help');
@@ -1050,6 +1194,23 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   }
 
   commsToggle.addEventListener('click', () => setCommsOpen(!commsOpen));
+
+  function clearReceiptBanner() {
+    if (receiptTimer) { clearTimeout(receiptTimer); receiptTimer = 0; }
+    receiptEl.hidden = true;
+    receiptEl.classList.remove('is-live', 'is-settled', 'k-out');
+    const k = receiptEl.querySelector('.sx-receipt__kind');
+    const t = receiptEl.querySelector('.sx-receipt__title');
+    const d = receiptEl.querySelector('.sx-receipt__delta');
+    if (k) k.textContent = '';
+    if (t) t.textContent = '';
+    if (d) d.textContent = '';
+    commsEl.classList.remove('has-message');
+  }
+
+  function isFailedReceiptPayload(p) {
+    return !!(p && (p.ok === false || p.refused === true || p.failed === true || p.error));
+  }
 
   function showReceipt(kind, title, delta = '') {
     // INF-095: receipts are a shown-tree concern. Hidden ones QUEUE (a berth-service debit like
@@ -1160,6 +1321,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     // out. A later unstamped settle (an adventure decision on the same screen) must not borrow
     // confirmation it never made; the slot dies with the refusal.
     clearTradeExpectation(state(), p);
+    app.dataset.acceptedOutcome = 'refused';
   });
   subscribe('economy:tradeCompleted', (p = {}) => {
     const receipt = consumeStationTradeReceipt(state(), p, {
@@ -1167,6 +1329,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       shownIntentIds: shownTradeIntentIds,
     });
     if (!receipt) return;
+    app.dataset.acceptedOutcome = 'accepted';
     // SF-241: the receipt reads what settled through tradeTruth against the terms the market
     // confirmed — a partial fill says "6 of the 10 confirmed", a full fill reports agreement.
     showReceipt(receipt.title, receipt.line, receipt.detail);
@@ -1180,21 +1343,38 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       shownIntentIds: shownTradeIntentIds,
     });
     if (!receipt) return;
+    app.dataset.acceptedOutcome = 'accepted';
     showReceipt(receipt.title, receipt.line, receipt.detail);
     refresh();
   });
   // Receipts speak plain words (R18): what happened, then what it cost or what it set up.
-  subscribe('module:purchased', (p = {}) => showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr`));
+  // A refused or failed purchase/fit never plays a paid or fitted receipt animation.
+  subscribe('module:fitRefused', () => { app.dataset.acceptedOutcome = 'refused'; });
+  subscribe('module:purchased', (p = {}) => {
+    if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
+    app.dataset.acceptedOutcome = 'accepted';
+    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr`);
+  });
   // inf-fit-milestone: a fit that teaches the hull a new verb names it on the receipt — the
   // capability vocabulary's own words — instead of a mechanical loadout line.
   subscribe('module:equipped', (p = {}) => {
+    if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
+    app.dataset.acceptedOutcome = 'accepted';
     const gained = consumeFitCapabilityMilestone(state(), p);
     showReceipt('Shipyard', 'Part fitted', gained && gained.verb
       ? `New: ${String(gained.verb)}`
       : '');
   });
-  subscribe('module:unequipped', () => showReceipt('Shipyard', 'Part removed', 'In your storage'));
-  subscribe('ship:purchased', (p = {}) => showReceipt('Shipyard', 'Ship bought', p.price ? `−${fmtCr(p.price)} cr` : ''));
+  subscribe('module:unequipped', (p = {}) => {
+    if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
+    app.dataset.acceptedOutcome = 'accepted';
+    showReceipt('Shipyard', 'Part removed', 'In your storage');
+  });
+  subscribe('ship:purchased', (p = {}) => {
+    if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
+    app.dataset.acceptedOutcome = 'accepted';
+    showReceipt('Shipyard', 'Ship bought', p.price ? `−${fmtCr(p.price)} cr` : '');
+  });
   subscribe('mission:accepted', (p = {}) => {
     const s = state();
     const active = s && s.missions && Array.isArray(s.missions.active) ? s.missions.active : [];
@@ -1222,6 +1402,12 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   subscribe('credits:changed', (p = {}) => {
     const reason = String(p.reason || '');
     if (!reason.startsWith('service:')) return;
+    const delta = Number(p.delta);
+    if (isFailedReceiptPayload(p) || !Number.isFinite(delta) || (delta === 0 && !p.free)) {
+      app.dataset.acceptedOutcome = 'refused';
+      return;
+    }
+    app.dataset.acceptedOutcome = 'accepted';
     const serviceResult = {
       repair: 'Hull repaired',
       refuel: 'Fuel topped up',
@@ -1229,7 +1415,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       hull_wash: 'Hull washed',
       survey_fix: 'Survey fixed',
     }[reason.slice(8)] || `${titleCaseWords(reason.slice(8))} done`;
-    showReceipt('Service', serviceResult, `${p.delta < 0 ? '−' : '+'}${fmtCr(Math.abs(p.delta))} cr`);
+    showReceipt('Service', serviceResult, `${delta < 0 ? '−' : '+'}${fmtCr(Math.abs(delta))} cr`);
   });
 
   // PQ-163.03: the first-hour store hook waits for the admitted dock surface — this comms
@@ -1380,7 +1566,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     if (ctx && ctx.bus) ctx.bus.emit('dock:undocked', { committed: true, intent: 'explicit', source: 'sx-dock',
       ...(practiceTrial ? { practiceTrial } : {}) });
   }
-  function departurePopOpen() { return !popEl.hidden && popKind === 'sx-pop--dep'; }
+  function departurePopOpen() { return popOpen && popKind === 'sx-pop--dep'; }
 
   function runAction(id, actionOpts = {}) {
     const bus = ctx && ctx.bus;
@@ -1414,7 +1600,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
         bus.emit('audio:cue', { id: 'ui_click' });
       }
       refresh();
-      setTimeout(refresh, 60);
+      scheduleRefresh(60);
       return true;
     }
     if (id === 'resupply' && !(Number(actionOpts.amount) > 0)) {
@@ -1432,7 +1618,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       // U5 self-serve decant: the yard is not involved, so no quote and no pricing —
       // the yard request event carries the result and fuel:changed moves the meter.
       if (bus) bus.emit('service:decantRequest', {});
-      setTimeout(refresh, 60);
+      scheduleRefresh(60);
       return true;
     }
     const typeMap = { repair: 'repair', refuel: 'refuel', resupply: 'ammo', wash: 'hull_wash', insurance: 'insurance', rights: 'redeem_rights', loan: 'loan', settle: 'settle', cargoInsure: 'cargo_insurance', survey: 'survey_fix' };
@@ -1441,7 +1627,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       const presence = runFactionPresenceDockAction(bus, state(), stationId(), id);
       if (presence.ok && presence.targetTab) navigate(presence.targetTab);
       if (presence.ok || presence.reason) {
-        setTimeout(refresh, 60);
+        scheduleRefresh(60);
         return presence.ok;
       }
     }
@@ -1472,7 +1658,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       });
       bus.emit('audio:cue', { id: 'ui_click' });
     }
-    setTimeout(refresh, 60);
+    scheduleRefresh(60);
     return true;
   }
 
@@ -2021,8 +2207,21 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     remedyReturn = null;
     pendingArrival = true;
     attentionAutoOpenedThisDock = false;
+    pendingReceipts.length = 0;
   }
-  for (const event of ['game:new', 'game:newGame', 'save:loaded']) subscribe(event, resetDockAttention);
+  function resetSessionState() {
+    resetDockAttention();
+    receiptHistory.length = 0;
+    commsUnread = 0;
+    shownTradeIntentIds.clear();
+    retiredMarketTradeIntentIds.clear();
+    presentedStoreSentenceOfferId = null;
+    delete app.dataset.acceptedOutcome;
+    clearReceiptBanner();
+    setCommsOpen(false);
+    renderCommsHistory();
+  }
+  for (const event of ['game:new', 'game:newGame', 'save:loaded']) subscribe(event, resetSessionState);
   // Undock (moment 5): the panel fades out cleanly; keep footer controls live until screen closes.
   subscribe('dock:undocked', () => {
     resetDockAttention();
@@ -2032,7 +2231,14 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   /** Back out of a door to the hub. True when it moved (Esc and the rail's Back both land here). */
   function back() {
     if (!shown) return false;
-    if (!popEl.hidden && popKind) { closePop(); return true; }
+    if (popOpen) { closePop(); return true; }
+    if (commsOpen) {
+      setCommsOpen(false);
+      if (isFocusableControl(commsToggle)) {
+        try { commsToggle.focus({ preventScroll: true }); } catch (_) {}
+      }
+      return true;
+    }
     if (kiteOpen) { closeKite(); return true; }
     if (!activeId || activeId === 'concourse') return false;
     const left = activeId;
@@ -2111,11 +2317,17 @@ export function createStationApp(rootEl, ctx, opts = {}) {
           });
         } catch (_) {}
       }
-      // First focus lands cleanly on the active dock tile (or primary service/door on Concourse).
+      app.dataset.activeSurface = activeId || 'concourse';
+      delete app.dataset.acceptedOutcome;
+      if (rootEl && rootEl.dataset) rootEl.dataset.activeSurface = activeId || 'concourse';
+      // First focus lands cleanly on the active dock tile (or primary service/door on Concourse),
+      // while returning from Pause/Map/Codex preserves a valid live control inside the station.
+      const existingFocus = typeof document !== 'undefined' ? document.activeElement : null;
+      const keepFocus = !enteringDock && existingFocus && rootEl.contains(existingFocus) && isFocusableControl(existingFocus);
       const activeTile = activeId === 'concourse'
         ? (concourseScreen.el.querySelector('.sx-cc-door') || concourseScreen.el.querySelector('.sx-cc-svc__primary'))
         : (dock.el && dock.el.querySelector('.sx-tile.is-active'));
-      if (activeTile) {
+      if (!keepFocus && !isConfirmOpen() && activeTile) {
         activeTile.setAttribute('data-sx-quiet-focus', '');
         activeTile.addEventListener('keydown', clearQuietFocus);
         activeTile.addEventListener('blur', clearQuietFocus);
@@ -2129,17 +2341,19 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     },
     onHide() {
       if (dockConfirmGuard) { dockConfirmGuard(); dockConfirmGuard = null; }
+      clearRefreshTimers();
+      if (guideReturnFrame) { cancelUiFrame(guideReturnFrame); guideReturnFrame = 0; }
+      if (phoneScrollFrame) { cancelUiFrame(phoneScrollFrame); phoneScrollFrame = 0; }
       lawFineDesk.setActive(false);
       lifePresenter.hide();
       arrivalPresenter.hide();
       finishReturnSummary(state());
       shown = false; commands.setEnabled(false); effects.hide();
-      if (receiptTimer) { clearTimeout(receiptTimer); receiptTimer = 0; }
-      receiptEl.hidden = true;
+      clearReceiptBanner();
       setCommsOpen(false);
       const bulletin = app.querySelector('.so-bulletin');
       if (bulletin) bulletin.open = false;
-      closePop();
+      closePop({ immediate: true });
       dock.setAttention(null);
       restoreDestinationGloss();
       lastMissionAttention = null;
@@ -2150,6 +2364,10 @@ export function createStationApp(rootEl, ctx, opts = {}) {
     },
     dispose() {
       if (dockConfirmGuard) { dockConfirmGuard(); dockConfirmGuard = null; }
+      clearRefreshTimers();
+      if (guideReturnFrame) { cancelUiFrame(guideReturnFrame); guideReturnFrame = 0; }
+      if (phoneScrollFrame) { cancelUiFrame(phoneScrollFrame); phoneScrollFrame = 0; }
+      if (popFocusFrame) { cancelUiFrame(popFocusFrame); popFocusFrame = 0; }
       lawFineDesk.dispose();
       kiteButton.removeEventListener('click', openKite);
       kiteScreen?.dispose();
@@ -2163,8 +2381,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       rootEl.style?.removeProperty?.('--sf-owner-band');
       berth.dispose();
       stopFloating();
-      if (popCloseTimer) clearTimeout(popCloseTimer);
-      if (receiptTimer) clearTimeout(receiptTimer);
+      closePop({ immediate: true });
+      clearReceiptBanner();
       if (receiptPlacementFrame) {
         cancelUiFrame(receiptPlacementFrame);
         receiptPlacementFrame = 0;

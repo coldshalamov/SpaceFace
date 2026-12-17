@@ -413,12 +413,23 @@ ${RESULTS_PLATE(R)}
 }
 
 
+html.sf-reduce-motion ${R} > .k-foot .k-word,
+html.sf-reduce-motion ${R} .sf-crs-btn { transition:none !important; }
+html.sf-gamepad-focus ${R} > .k-foot .k-word:focus,
+html.sf-gamepad-focus ${R} .sf-crs-btn:focus { outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
+@media (forced-colors:active) {
+  ${R} > .k-foot .k-word:is(:focus, :focus-visible),
+  ${R} .sf-crs-btn:is(:focus, :focus-visible) { outline:2px solid Highlight !important; outline-offset:2px !important; }
+  ${R} > .k-foot .k-word.k-word--primary { border:2px solid Highlight !important; }
+}
 `;
 
 export function injectCrucibleResultsLayouts(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(STYLE_ID)) return;
+  if (!doc?.head) return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CRUCIBLE_RESULTS_LAYOUT_CSS);
+  const existing = doc.getElementById(STYLE_ID);
+  if (existing) { if (existing.textContent !== CRUCIBLE_RESULTS_LAYOUT_CSS) existing.textContent = CRUCIBLE_RESULTS_LAYOUT_CSS; }
+  else ensureStyle(doc, STYLE_ID, CRUCIBLE_RESULTS_LAYOUT_CSS);
 }
 
 // RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
@@ -496,7 +507,8 @@ ${RO} .sf-runover__build { margin:0; padding:0; min-height:44px; display:inline-
   font:600 18px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff;
   transition:color 140ms ease-out, border-color 140ms ease-out; }
 ${RO} .sf-runover__build:hover { color:var(--dp-lamp-hot, #ffd98c); border-color:var(--dp-lamp, #f2b950); }
-${RO} .sf-runover__build:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
+${RO} .sf-runover__build:focus-visible,
+html.sf-gamepad-focus ${RO} .sf-runover__build:focus { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:4px; }
 ${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
 /* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
    sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
@@ -521,7 +533,8 @@ ${RO} .sf-runover__again-readback { order:1; width:100%; min-width:0; overflow:h
   white-space:nowrap; font:600 12px/1.15 var(--dp-face-read, "Instrument Sans", sans-serif); color:rgb(18 18 19 / .8); }
 ${RO} .sf-runover__again:has(.sf-runover__again-readback) { align-content:center; row-gap:2px; }
 ${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
-${RO} .sf-runover__again:focus-visible { outline:2px solid #ffffff; outline-offset:2px; }
+${RO} .sf-runover__again:focus-visible,
+html.sf-gamepad-focus ${RO} .sf-runover__again:focus { outline:2px solid #ffffff; outline-offset:2px; }
 ${RO} .sf-runover__again:active { transform:translateY(1px); background-color:#e9ae45; box-shadow:var(--dp-fin-key-down), 0 4px 12px rgb(242 185 80 / .2); }
 ${RO} .sf-runover__again:disabled { filter:saturate(.4) brightness(.8); cursor:default; }
 ${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; padding:0 8px; border-radius:6px;
@@ -535,7 +548,8 @@ ${RO} .sf-runover__quiet { height:56px; margin:0; padding:0 20px; cursor:pointer
   font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
   transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
 ${RO} .sf-runover__quiet:hover { border-color:rgb(255 255 255 / .4); background-color:rgb(30 30 31 / .94); transform:translateY(-1px); }
-${RO} .sf-runover__quiet:focus-visible { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
+${RO} .sf-runover__quiet:focus-visible,
+html.sf-gamepad-focus ${RO} .sf-runover__quiet:focus { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
 ${RO} .sf-runover__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${RO} .sf-runover__quiet[hidden] { display:none !important; }
 /* Arcade initials are part of the plate, not a floating dialog: title and helper at the
@@ -565,7 +579,8 @@ ${RO} .sf-cabinet-entry .k-word { min-height:32px; margin:0; padding:0 13px; dis
   background:rgb(17 17 18 / .86) !important; box-shadow:none !important; cursor:pointer;
   color:var(--dp-ink, #ffffff) !important; font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   letter-spacing:0 !important; text-transform:none !important; }
-${RO} .sf-cabinet-entry .k-word:is(:hover, :focus-visible) { border-color:var(--dp-lamp, #f2b950) !important; color:var(--dp-lamp-hot, #ffd98c) !important; outline:none !important; }
+${RO} .sf-cabinet-entry .k-word:is(:hover, :focus-visible),
+html.sf-gamepad-focus ${RO} .sf-cabinet-entry .k-word:focus { border-color:var(--dp-lamp, #f2b950) !important; color:var(--dp-lamp-hot, #ffd98c) !important; outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
 ${RO} .sf-cabinet-entry .k-t-fine[role="status"] { margin:0 0 4px; font:400 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
   color:var(--dp-ink-dim, #b4b5ba) !important; }
 ${RO} .sf-cabinet-entry .k-t-fine[role="status"]:empty { display:none; }
@@ -678,8 +693,6 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
 }
 
-  html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
-
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 /* Only clear the scorecard once the recorded scene is visible. Leave Retry and
@@ -693,12 +706,18 @@ ${RO}.is-replaying[data-k-stage="live"] > .sf-runover__plate > :not(.sf-runover_
 ${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > :not(.sf-runover__again, .sf-runover__replay) { display:none !important; }
 ${RO}.is-replaying[data-k-stage="live"] .sf-runover__foot > .sf-runover__again { flex:1 1 auto; }
 /* forced colours: the spray edge is colourwork — high-contrast players get the flat
-   system-palette title, matching the round-titles parity fix. */
-@media (forced-colors:active){ ${RO} .sf-runover__title{text-shadow:none !important} }
+   system-palette title and crisp Highlight focus rings on every action. */
+@media (forced-colors:active) {
+  ${RO} .sf-runover__title { text-shadow:none !important; }
+  ${RO} .sf-runover__again { border:2px solid Highlight !important; }
+  ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build, .sf-cabinet-entry .k-word):is(:focus, :focus-visible) { outline:2px solid Highlight !important; outline-offset:2px !important; }
+}
 `;
 
 export function injectRunOverLayouts(doc = globalThis.document) {
-  if (!doc?.head || doc.getElementById(RUN_OVER_STYLE_ID)) return;
+  if (!doc?.head) return;
   injectOrrery(doc);
-  ensureStyle(doc, RUN_OVER_STYLE_ID, RUN_OVER_CSS);
+  const existing = doc.getElementById(RUN_OVER_STYLE_ID);
+  if (existing) { if (existing.textContent !== RUN_OVER_CSS) existing.textContent = RUN_OVER_CSS; }
+  else ensureStyle(doc, RUN_OVER_STYLE_ID, RUN_OVER_CSS);
 }

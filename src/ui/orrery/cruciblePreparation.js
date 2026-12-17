@@ -615,7 +615,7 @@ export function createSwarmPlayFront({
     const children = Array.from(front.children);
     rig = openSwarmRig({
       host: front, rig: spec.rig(), guns: spec.options(), value: spec.value(),
-      choose: id => { spec.choose(id); paint(); },
+      choose: id => { const result = spec.choose(id); paint(); return result; },
       close: () => closeRig(),
     });
     if (!rig) return;

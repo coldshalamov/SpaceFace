@@ -5041,10 +5041,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         });
       }
     }
-    if (eventName === 'ui:fitModule' && laneCommandSink()) {
-      if (!ctx.bus || typeof ctx.bus.on !== 'function') return Promise.resolve(null);
-      const operationId = nextLaneToken('fit');
-      return new Promise((resolve) => {
+    const purchase = eventName === 'ui:buyModule';
+    const worker = !!laneCommandSink();
+    if (purchase || (eventName === 'ui:fitModule' && worker)) {
+      if (!ctx.bus || typeof ctx.bus.on !== 'function') return null;
+      const operationId = nextLaneToken(purchase ? 'buy' : 'fit');
+      let immediate = null;
+      const pending = new Promise((resolve) => {
         let done = false;
         let offAccepted = () => {}, offRefused = () => {}, timer = null;
         const finish = (result) => {
@@ -5053,21 +5056,28 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           offAccepted(); offRefused();
           if (timer != null) clearTimeout(timer);
           if (fitPending?.operationId === operationId) fitPending = null;
+          immediate = result;
           resolve(result);
         };
         fitPending = { operationId, cancel: () => finish(null) };
-        offAccepted = ctx.bus.on('module:equipped', (event) => {
-          if (event?.operationId === operationId && event.instanceId === payload.instanceId
-              && event.slotIndex === payload.slotIndex) finish(true);
+        // Buy & Fit emits equipped before it charges. Only purchased settles the spend.
+        offAccepted = ctx.bus.on(purchase ? 'module:purchased' : 'module:equipped', (event) => {
+          if (event?.operationId !== operationId) return;
+          if (purchase) {
+            if (event.defId === payload.defId && event.fitSlotIndex === payload.fitSlotIndex
+                && (event.fitSlotIndex == null || event.shipIndex === payload.shipIndex)) finish(true);
+          } else if (event.instanceId === payload.instanceId && event.slotIndex === payload.slotIndex) finish(true);
         });
         offRefused = ctx.bus.on('module:fitRefused', (event) => {
           if (event?.operationId === operationId) finish({ reason: event.reason });
         });
-        timer = setTimeout(() => finish(null), 5000);
+        if (worker) timer = setTimeout(() => finish(null), 5000);
         try { ctx.bus.emit(eventName, { ...payload, operationId }); } catch (_) { finish(null); }
+        if (!worker && !done) finish(null);
       });
+      return worker ? pending : immediate;
     }
-    if (eventName === 'ui:unfitModule' && laneCommandSink()) {
+    if (eventName === 'ui:unfitModule' && worker) {
       if (!ctx.bus || typeof ctx.bus.on !== 'function') return Promise.resolve(null);
       const operationId = nextLaneToken('unfit');
       return new Promise((resolve) => {
@@ -6178,6 +6188,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const bf = ev.target.closest('[data-buyfit]');
     if (bf && !bf.disabled && shipworksActionAvailability(ctx.state).outfitEnabled) {
       if (buyConfirmBusy || isConfirmOpen()) return;
+      if (!ctx.bus || fitPending || unfitPending) return;
+      const epoch = chooserEpoch;
       const defId = bf.getAttribute('data-buyfit');
       const fitSlotValue = bf.getAttribute('data-fit-slot');
       const fitSlotIndex = fitSlotValue == null ? null : Number(fitSlotValue);
@@ -6210,6 +6222,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         } finally {
           buyConfirmBusy = false;
         }
+        if (!stageShown || epoch !== chooserEpoch) return;
         if (!ok) {
           if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_deny' });
           focusNamedStationControl(bf, chooserEl);
@@ -6256,21 +6269,26 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           return;
         }
       }
-      if (ctx.bus) {
-        const accepted = emitFitIntent('ui:buyModule', {
-          defId, fitSlotIndex, shipIndex: statedShipIndex, expectedPrice: statedPrice, hullDefId: statedHullDefId,
-          expectedOccupantDefId: replacedId,
-        });
-        if (!accepted) {
-          ctx.bus.emit('audio:cue', { id: 'ui_deny' });
-          focusNamedStationControl(bf, chooserEl);
-          return;
-        }
-        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
+      const accepted = emitFitIntent('ui:buyModule', {
+        defId, fitSlotIndex, shipIndex: statedShipIndex, expectedPrice: statedPrice, hullDefId: statedHullDefId,
+        expectedOccupantDefId: replacedId,
+      });
+      const asynchronous = accepted && typeof accepted.then === 'function';
+      if (asynchronous) bf.disabled = true;
+      const confirmed = asynchronous ? await accepted : accepted;
+      if (asynchronous) bf.disabled = false;
+      if (!stageShown || epoch !== chooserEpoch) return;
+      if (confirmed !== true) {
+        if (confirmed == null) ctx.bus.emit('toast', { text: 'Purchase could not be confirmed. Check your inventory before retrying.', kind: 'warn', ttl: 4 });
+        else ctx.bus.emit('audio:cue', { id: 'ui_deny' });
+        focusNamedStationControl(bf, chooserEl);
+        return;
       }
-      // the bought module rides home into its socket
-      explodeSeat(true, defId);
-      explodeLockSeat = true;
+      ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
+      if (Number.isInteger(fitSlotIndex)) {
+        explodeSeat(true, defId);
+        explodeLockSeat = true;
+      }
       closeChooser(); setTimeout(refresh, 70); return;
     }
     // A module already owned in the hold: ui:fitModule takes the row's instanceId and the viewed
@@ -6309,7 +6327,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // listener as its fit twin: a refusal (e.g. cargo capacity changed between render and
       // intent) names its reason through the owner's outcome, keeps the chooser open on the
       // attempted slot, and plays no success detent; only an accepted unfit closes, once.
-      if (unfitPending) return;
+      if (fitPending || unfitPending) return;
       if (ctx.bus) {
         const epoch = chooserEpoch;
         const accepted = emitFitIntent('ui:unfitModule', { shipIndex: viewIdx, slotIndex: Number(uf.getAttribute('data-unfit')) });

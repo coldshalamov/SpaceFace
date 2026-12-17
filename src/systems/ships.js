@@ -2138,7 +2138,12 @@ export const ships = {
       return this.buyShip({ defId });
     }));
     bus.on('ui:setActiveShip', withShipworksAccess('hull', (p) => this.setActiveShip(p && p.index)));
-    bus.on('ui:buyModule', withShipworksAccess('outfit', (p) => this.buyModule(p)));
+    bus.on('ui:buyModule', withShipworksAccess('outfit', (p) => this.buyModule(p), (p) => {
+      if (p.operationId) this.bus.emit('module:fitRefused', {
+        shipIndex: p.shipIndex, slotIndex: p.fitSlotIndex, defId: p.defId,
+        operationId: p.operationId, reason: 'station_unavailable',
+      });
+    }));
     bus.on('ui:sellModule', (p) => this.sellModule({ instanceId: p?.instanceId, quote: p?.quote, operationId: p?.operationId }));
     bus.on('ui:fitModule', withShipworksAccess('outfit', (p) => {
       // Inventory identity is the only UI fitting authority. A catalog defId is intentionally
@@ -2790,11 +2795,12 @@ export const ships = {
 
   /** Purchase a module or weapon by defId. Validates tech, credits, then deducts credits and
    *  pushes a new instance into moduleInventory. Returns true on success. */
-  buyModule({ defId, fitSlotIndex = null, shipIndex = null, expectedPrice = null, hullDefId = null, expectedOccupantDefId }) {
+  buyModule({ defId, fitSlotIndex = null, shipIndex = null, expectedPrice = null, hullDefId = null, expectedOccupantDefId, operationId }) {
     const refuse = (reason) => {
       this.bus.emit('module:fitRefused', {
         shipIndex,
         slotIndex: fitSlotIndex,
+        ...(operationId ? { operationId } : {}),
         defId,
         reason: reason || 'refused',
       });
@@ -2868,7 +2874,7 @@ export const ships = {
     }
     const item = { instanceId: this.nextInstanceId(), defId };
     p.moduleInventory.push(item);
-    const equipped = shouldFit ? this.fitModule({ shipIndex, slotIndex: fitSlotIndex, instanceId: item.instanceId }) : false;
+    const equipped = shouldFit ? this.fitModule({ shipIndex, slotIndex: fitSlotIndex, instanceId: item.instanceId, operationId }) : false;
     if (shouldFit && !equipped) {
       const rollbackIndex = p.moduleInventory.findIndex((entry) => entry.instanceId === item.instanceId);
       if (rollbackIndex >= 0) p.moduleInventory.splice(rollbackIndex, 1);
@@ -2877,7 +2883,7 @@ export const ships = {
     // Charge only after an explicit Buy & Fit has succeeded, so a rejected fit cannot spend credits.
     if (price > 0) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyModule:' + defId });
     this.bus.emit('module:purchased', { defId, price, fitSlotIndex: equipped ? fitSlotIndex : null,
-      instanceId: item.instanceId, shipIndex: equipped ? shipIndex : null });
+      instanceId: item.instanceId, shipIndex: equipped ? shipIndex : null, ...(operationId ? { operationId } : {}) });
     this.bus.emit('toast', { text: (equipped ? 'Purchased and equipped ' : 'Purchased ') + def.name, kind: 'success', ttl: 3 });
     return true;
   },

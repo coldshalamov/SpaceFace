@@ -19,7 +19,8 @@ import { isPhoneLayout } from '../phoneLayout.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
-import { confirm } from '../confirm.js';
+import { confirm, isConfirmOpen } from '../confirm.js';
+import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import {
   applyLeftoverVersionText,
   leftoverBuildToken,
@@ -53,19 +54,6 @@ function menuIsCurrent(ctx) {
   return mgr.top() === 'mainMenu';
 }
 
-/** Show or hide Continue's row on the dial, and re-seat the dial when it changes. */
-function bContinueRow(r, show) {
-  const li = r && r.bContinue && r.bContinue.closest ? r.bContinue.closest('li') : null;
-  if (!li || li.hidden === !show) return;
-  li.hidden = !show;
-  if (arcRail) arcRail.layout();
-}
-/** The attention lamp's listeners, released when the screen unmounts. */
-let detachLamp = null;
-/** ORRERY: the verbs ride the rim of the emblem's dial (design/frontend/ORRERY.md §6 Title). */
-let arcRail = null;
-// The dial's face is drawn in its own line language (arcRail drawFace); the raster emblem is the
-// loading ring's (bootRing.js).
 // spec2/03 §3: the still begins its slow drift after this much idle time. Input re-arms the window.
 
 // The three title doors the dwell runner prepares for: the data-action of a door button names one.
@@ -552,6 +540,7 @@ export const mainMenuScreen = {
     // class on the root would put `#screens .of-title.k-screen` back in the cascade against it.
     rootEl.classList.add('screen');
     rootEl.dataset.screen = 'mainMenu';
+    rootEl.dataset.activeSurface = 'title';
     // No stage owns this screen's picture any more: the plate is the final image from the first frame.
     rootEl.dataset.kStage = 'plate';
     rootEl.dataset.kReady = '1';
@@ -646,10 +635,7 @@ export const mainMenuScreen = {
     }
     injectOrreryScreens();
     injectTitleDoorsLayouts();
-    // TITLE-02: one composition at every size — two doors, a small row, the fine line. The dial is
-    // retired from the title (ledger A11): the doors never sit on the ORRERY rings because there are
-    // none here, and the hero scene keeps the right of the frame.
-    if (arcRail) { arcRail.dispose(); arcRail = null; }
+    // TITLE-02: one composition at every size — two doors, a small row, the fine line.
     const phone = isPhoneLayout();
     rootEl.classList.add(phone ? 'orr-title--phone' : 'orr-title', 'orr-title--doors');
     const quitShown = canQuit();
@@ -741,12 +727,26 @@ export const mainMenuScreen = {
       lastIntentDoor = door;
       if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit('ui:titleDoorIntent', { door, source });
     };
-    const onDoorFocus = (ev) => {
-      const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
-      if (b && stage.contains(b) && titleVerbLive(b)) emitDoorIntent(b, 'focus');
+    const setAwakeButton = (activeBtn) => {
+      if (!refs || !refs.root) return;
+      for (const b of refs.root.querySelectorAll('button[data-awake]')) {
+        if (b !== activeBtn) b.removeAttribute('data-awake');
+      }
+      if (activeBtn && typeof activeBtn.setAttribute === 'function') {
+        activeBtn.setAttribute('data-awake', '1');
+      }
     };
-    stage.addEventListener('focusin', onDoorFocus);
+    if (this._onRootFocusIn) rootEl.removeEventListener('focusin', this._onRootFocusIn);
+    this._onRootFocusIn = (ev) => {
+      if (!this._shown || !menuIsCurrent(ctx) || isConfirmOpen() || rootEl.inert) return;
+      const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button') : null;
+      if (!b || !rootEl.contains(b)) return;
+      setAwakeButton(b);
+      if (stage.contains(b) && titleVerbLive(b)) emitDoorIntent(b, 'focus');
+    };
+    rootEl.addEventListener('focusin', this._onRootFocusIn);
     const onPointerWake = (ev) => {
+      if (!this._shown || !menuIsCurrent(ctx) || isConfirmOpen() || rootEl.inert) return;
       const b = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('button[data-action]') : null;
       if (!b || !stage.contains(b) || b === document.activeElement) return;
       // a door that is still loading gives the pointer no response (no lit edge, no stolen focus)
@@ -765,15 +765,34 @@ export const mainMenuScreen = {
     // seeing the move and wrapping it.
     if (this._onLadderKey) rootEl.removeEventListener('keydown', this._onLadderKey, true);
     if (this._tabLadder) this._tabLadder.dispose();
+    const ladderActive = () => !!(this._shown && menuIsCurrent(ctx) && !isConfirmOpen() && !rootEl.inert);
     this._tabLadder = bindFocusLadder(rootEl, {
       stops: () => titleTabLadder(refs),
       isUsable: titleVerbUsable,
+      enabled: ladderActive,
       capture: true,
       focusOptions: { preventScroll: true },
       onMove: () => cue('move'),
     });
     this._onLadderKey = (ev) => {
-      if (ev.altKey || ev.ctrlKey || ev.metaKey || !refs) return;
+      if (ev.altKey || ev.ctrlKey || ev.metaKey || !refs || !ladderActive()) return;
+      if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar')) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        return;
+      }
+      if (ev.key === 'Home' || ev.key === 'End') {
+        const ladder = titleTabLadder(refs);
+        if (!ladder.length) return;
+        const target = ev.key === 'Home' ? ladder[0] : ladder[ladder.length - 1];
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (target && target !== document.activeElement) {
+          try { target.focus({ preventScroll: true }); } catch (_) { target.focus(); }
+          cue('move');
+        }
+        return;
+      }
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
       const ladder = titleTabLadder(refs);
       const active = document.activeElement;
@@ -808,8 +827,8 @@ export const mainMenuScreen = {
     version.appendChild(fsDot);
     if (this._onFullscreenKey) window.removeEventListener('keydown', this._onFullscreenKey, true);
     this._onFullscreenKey = (ev) => {
-      if (ev.key !== 'F11' || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-      if (!menuIsCurrent(ctx)) return;
+      if (ev.key !== 'F11' || ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+      if (!this._shown || !menuIsCurrent(ctx) || isConfirmOpen() || (refs && refs.root && refs.root.inert)) return;
       // The desktop shell owns F11 itself (a native window command); only the browser tab needs
       // the page-level shortcut that matches the hint on the button.
       try {
@@ -864,12 +883,6 @@ export const mainMenuScreen = {
       buttons: [bContinue, bSwarm, bSwarmSetup, bNew, bLoad, bHelp, bArchive, bCircuits, bPhysics, bSettings, bSandbox, bQuit].filter(Boolean),
     };
 
-    // TITLE-02: every door says its own line on its face, so the eyebrow no longer narrates the
-    // awake verb (on the dial it had to: the dial hid every sub line). The eyebrow is kept for one
-    // thing only: a failed Continue, which must stay on screen in plain words.
-    if (this._glossDetach) { this._glossDetach(); this._glossDetach = null; }
-    this._glossAwake = null;
-
     // data-k-ready is owned by the screen manager once `stage` is declared: live, plate, or
     // unavailable. The still is already in the tree as `.k-world--plate`.
 
@@ -896,9 +909,9 @@ export const mainMenuScreen = {
     const view = refs;
     if (!view) return;
     const sys = ctx.registry?.get?.('save');
-    const read = Promise.resolve().then(() => sys?.listSlots?.() ?? {});
+    const read = Promise.resolve().then(() => sys?.listSlots?.() ?? {}).catch(() => null);
     view.read = read;
-    return read.catch(() => null).then(cards => {
+    return read.then(cards => {
       if (view !== refs || view.read !== read) return;
       view.read = null;
       view.cards = cards ?? {};
@@ -909,14 +922,18 @@ export const mainMenuScreen = {
 
 
   _pick(ctx, action) {
+    const token = (this._pickToken = (this._pickToken || 0) + 1);
+    const view = refs;
     // Any menu action ends the title's idle drift.
     if (refs?.read && ['adventure', 'continue', 'newGame'].includes(action)) {
-      const view = refs;
-      refs.read.then(() => { if (refs === view && this._shown) this._pick(ctx, action); }, () => {});
+      refs.read.then(() => {
+        if (refs === view && this._shown && this._pickToken === token && menuIsCurrent(ctx)) this._pick(ctx, action);
+      }, () => {});
       return;
     }
     this._attractLive = false;
     clearTitleContinueLoadFailureState(refs);
+    const accept = (outcome) => { if (refs && refs.root) refs.root.dataset.acceptedOutcome = outcome; };
     // Continue's Play abort rides game:load (main.js); the other doors open their setup screen, which
     // only re-aims the dwell.
     if (action !== 'continue') {
@@ -931,7 +948,9 @@ export const mainMenuScreen = {
         if (latest) choices.push({ label: 'Continue — ' + slotLabel(latest.slot) + ' · ' + (latest.meta.reason === 'newer_version' ? saveSummaryText(latest.slot, latest.meta) : continueDoorLine(latest.meta)), value: 'continue', disabled: latest.meta.reason === 'newer_version' });
         choices.push({ label: 'New adventure', value: 'newGame' }, { label: 'Load', value: 'load' });
         this._confirm({ title: 'Adventure', body: 'Choose your adventure', choices, dismissValue: null })
-          .then((choice) => { if (choice) this._pick(ctx, choice); });
+          .then((choice) => {
+            if (choice && refs === view && this._pickToken === token && menuIsCurrent(ctx)) this._pick(ctx, choice);
+          });
         return;
       }
       case 'continue': {
@@ -942,6 +961,7 @@ export const mainMenuScreen = {
           this._render(ctx);
           return;
         }
+        accept('continue');
         // CONTINUE = black veil with the location name bottom-left (spec2/03 §3). The load proceeds
         // underneath the veil; the veil lifts when the sector is live.
         const loc = (latest.meta && (latest.meta.sectorName || latest.meta.sectorSummary)) || 'Helios Belt';
@@ -958,25 +978,31 @@ export const mainMenuScreen = {
             body: 'Start fresh with a new ship and empty hold. Your other Adventure campaigns and their saves stay on disk.',
             confirmLabel: 'New game',
             cancelLabel: 'Back',
-          }).then((ok) => { if (ok) pushWhenReady(ctx, 'newGame', 'New game'); });
+          }).then((ok) => {
+            if (ok && refs === view && this._pickToken === token && menuIsCurrent(ctx)) {
+              accept('newGame');
+              pushWhenReady(ctx, 'newGame', 'New game');
+            }
+          });
           return;
         }
+        accept('newGame');
         pushWhenReady(ctx, 'newGame', 'New game');
         return;
       }
-      case 'load': pushWhenReady(ctx, 'saveLoad', 'Load Game'); return;
+      case 'load': accept('load'); pushWhenReady(ctx, 'saveLoad', 'Load Game'); return;
       case 'swarm': this._playSwarm(ctx); return;
       case 'swarmSetup':
-      case 'crucible': pushWhenReady(ctx, 'crucible', 'Swarm'); return;
-      case 'help': pushWhenReady(ctx, 'help', 'Help'); return;
-      case 'archive': requestCodexTab('Archive'); pushWhenReady(ctx, 'codex', 'Signal Archive'); return;
-      case 'circuits': pushWhenReady(ctx, 'raceBoard', 'Circuits'); return;
-      case 'physics': pushWhenReady(ctx, 'physicsVenues', 'Physics challenges'); return;
-      case 'settings': pushWhenReady(ctx, 'settings', 'Settings'); return;
-      case 'credits': pushWhenReady(ctx, 'credits', 'Credits'); return;
-      case 'achievements': pushWhenReady(ctx, 'achievements', 'Achievements'); return;
-      case 'sandbox': pushWhenReady(ctx, 'sandbox', 'Sandbox'); return;
-      case 'quit': requestQuit(ctx); return;
+      case 'crucible': accept('swarm'); pushWhenReady(ctx, 'crucible', 'Swarm'); return;
+      case 'help': accept('help'); pushWhenReady(ctx, 'help', 'Help'); return;
+      case 'archive': accept('archive'); requestCodexTab('Archive'); pushWhenReady(ctx, 'codex', 'Signal Archive'); return;
+      case 'circuits': accept('circuits'); pushWhenReady(ctx, 'raceBoard', 'Circuits'); return;
+      case 'physics': accept('physics'); pushWhenReady(ctx, 'physicsVenues', 'Physics challenges'); return;
+      case 'settings': accept('settings'); pushWhenReady(ctx, 'settings', 'Settings'); return;
+      case 'credits': accept('credits'); pushWhenReady(ctx, 'credits', 'Credits'); return;
+      case 'achievements': accept('achievements'); pushWhenReady(ctx, 'achievements', 'Achievements'); return;
+      case 'sandbox': accept('sandbox'); pushWhenReady(ctx, 'sandbox', 'Sandbox'); return;
+      case 'quit': accept('quit'); requestQuit(ctx); return;
       default: return;
     }
   },
@@ -986,26 +1012,22 @@ export const mainMenuScreen = {
    * on the Crucible screen itself; pressing its Launch then shows the Threat wager popup
    * right before the drop-in. No instant launch, no wager card in front of the setup.
    */
-  async _playSwarm(ctx) {
-    if (this._swarmDoorBusy) return;
+  _playSwarm(ctx) {
     // The mode the screen manager shows wins over the lagged state copy and the body attribute a
     // frame behind it; an unknown mode never blocks the door.
     const mgr = getManager(ctx);
     const shownMode = (mgr && typeof mgr.mode === 'function' && mgr.mode())
       || (ctx && ctx.state && ctx.state.mode) || '';
     if (shownMode && shownMode !== 'menu') return;
-    this._swarmDoorBusy = true;
-    try {
-      // Hear this run's feats from the title press on. One tracker per bus — installing here
-      // is a no-op when one already lives, and run:started clears it.
-      const { runOverFeatTrackerFor } = await import('./crucible.js');
-      runOverFeatTrackerFor(ctx.bus);
-      cue('confirm');
-      pushWhenReady(ctx, 'crucible', 'Swarm');
-    } catch {
-      pushWhenReady(ctx, 'crucible', 'Swarm');
-    } finally {
-      this._swarmDoorBusy = false;
+    cue('confirm');
+    if (refs && refs.root) refs.root.dataset.acceptedOutcome = 'swarm';
+    pushWhenReady(ctx, 'crucible', 'Swarm');
+    // Hear this run's feats from the title press on without delaying navigation.
+    const bus = ctx && ctx.bus;
+    if (bus) {
+      import('./crucible.js').then(({ runOverFeatTrackerFor }) => {
+        runOverFeatTrackerFor(bus);
+      }).catch(() => {});
     }
   },
 
@@ -1086,6 +1108,14 @@ export const mainMenuScreen = {
         ctx.bus.emit('ui:titleContinueSave', { hasSave });
       }
     }
+    const setAdventureDoorState = (statusText, goText, ariaText) => {
+      if (!refs || !refs.bNew) return;
+      const doorStatus = refs.bNew.querySelector && refs.bNew.querySelector('.of-door__status');
+      if (doorStatus) doorStatus.textContent = statusText || '';
+      const doorGo = refs.bNew.querySelector && refs.bNew.querySelector('.of-door__go');
+      if (doorGo && goText) doorGo.textContent = goText;
+      if (ariaText) refs.bNew.setAttribute('aria-label', ariaText);
+    };
     if (syncPending && !latest) {
       // Local saves are already authoritative — only a player with NO local slot waits on the
       // remote mirror, since that's the only thing that could still enable Continue. With a
@@ -1095,6 +1125,7 @@ export const mainMenuScreen = {
       showTitleLoad(refs, titleLoadAvailable(scannedLatest));
       refs.saveSummary.classList.remove('has-save');
       refs.saveSummary.textContent = 'Checking saves…';
+      setAdventureDoorState('Checking saves…', 'Choose adventure', 'Adventure — Checking saves');
       this._syncCurrent();
       this._layoutTitleRow();
       reapplyTitleContinueLoadFailure(refs);
@@ -1105,25 +1136,34 @@ export const mainMenuScreen = {
     refs.saveSummary.classList.toggle('has-save', !!latest);
     if (latest) {
       const summary = saveSummaryText(latest.slot, latest.meta);
+      const newer = latest.meta.reason === 'newer_version';
+      const doorLine = newer ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);
       // The door's line is the ship, the place and the time played; the full record (slot, date,
       // objective, credits) is the button's hover title and the Load screen's card.
-      refs.saveSummary.textContent = latest.meta.reason === 'newer_version' ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);
+      refs.saveSummary.textContent = doorLine;
       const bank = refs.bContinue.querySelector('.of-door__status');
       if (bank) bank.textContent = fmtCredits(latest.meta && latest.meta.credits);
-      setDisabled(refs.bContinue, latest.meta.reason === 'newer_version', summary);
+      setDisabled(refs.bContinue, newer, summary);
+      setAdventureDoorState(
+        doorLine,
+        newer ? TITLE_DOORS.adventure.go : TITLE_DOORS.adventure.goSaved,
+        'Adventure — ' + (newer ? TITLE_DOORS.adventure.go : 'Continue or start new') + '. ' + doorLine,
+      );
       showTitleLoad(refs, true);
-      bContinueRow(refs, true);
     } else {
       // A save too young to Continue still opens the Load door, so the line does not claim there is none.
-      refs.saveSummary.textContent = refs.readFailed ? 'Could not read Adventure saves' : titleLoadAvailable(scannedLatest) ? '' : coreText('noSave');
+      const loadOpen = titleLoadAvailable(scannedLatest);
+      refs.saveSummary.textContent = refs.readFailed ? 'Could not read Adventure saves' : loadOpen ? '' : coreText('noSave');
       setDisabled(refs.bContinue, true, 'No save found yet');
-      showTitleLoad(refs, titleLoadAvailable(scannedLatest));
-      // A dial does not show a dead verb: with no save there is nothing to continue, so the word
-      // leaves the dial (the Continue probes all run with a save present).
-      bContinueRow(refs, false);
+      setAdventureDoorState(
+        refs.readFailed ? 'Could not read Adventure saves' : loadOpen ? 'Saved game in Load' : '',
+        TITLE_DOORS.adventure.go,
+        'Adventure — ' + TITLE_DOORS.adventure.go + (refs.readFailed ? '. Could not read Adventure saves' : ''),
+      );
+      showTitleLoad(refs, loadOpen);
     }
     // ONE primary verb, and it is whichever one actually starts play. Continue is the primary when
-    // there is a save to continue; with none it is a dead word at the top of the list, so New Game
+    // there is a save to continue; with none it is a dead word at the top of the list, so Swarm
     // takes the lamp. Deciding this at build time would light a verb that cannot be used.
     const primaryAction = titlePrimaryAction(!!latest);
     this._setPrimary(primaryAction === 'continue' ? refs.bNew : refs.bSwarm);
@@ -1132,11 +1172,9 @@ export const mainMenuScreen = {
     reapplyTitleContinueLoadFailure(refs);
     // With the failure state settled, the eyebrow returns to its rest line — the re-render that
     // clears a stale failure must not leave the error words standing on the calmest screen in
-    // the game. A live gloss (the pointer is on a verb right now) keeps its line instead.
-    if (!this._glossAwake) {
-      const rest = this._titleStatusRest();
-      if (rest != null) refs.status.textContent = rest;
-    }
+    // the game.
+    const rest = this._titleStatusRest();
+    if (rest != null) refs.status.textContent = rest;
     this._seatFocus();
   },
 
@@ -1170,6 +1208,7 @@ export const mainMenuScreen = {
    *  already on a word, a dialog or anything else is left exactly where it is. */
   _seatFocus() {
     if (!this._shown || !refs || typeof document === 'undefined') return;
+    if (isConfirmOpen() || refs.root?.inert || !menuIsCurrent(this._ctx)) return;
     const a = document.activeElement;
     if (a && a !== document.body && a !== document.documentElement) return;
     const target = this._currentTarget();
@@ -1187,16 +1226,29 @@ export const mainMenuScreen = {
   _syncCurrent() {
     if (!refs) return;
     const target = this._currentTarget();
+    const active = typeof document !== 'undefined' ? document.activeElement : null;
+    const keep = active && refs.buttons.includes(active) && titleVerbUsable(active) ? active : null;
+    const tabStop = keep || target;
     for (const b of refs.buttons) {
       const current = b === target;
       if (current) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
-      b.tabIndex = current ? 0 : -1;
+      b.tabIndex = b === tabStop ? 0 : -1;
     }
-    if (arcRail) arcRail.rest();
+  },
+
+  _clearAwake() {
+    if (!refs || !refs.root || typeof refs.root.querySelectorAll !== 'function') return;
+    for (const b of refs.root.querySelectorAll('button[data-awake]')) b.removeAttribute('data-awake');
   },
 
   onShow(ctx) {
-    this._swarmDoorBusy = false;
+    this._ctx = ctx;
+    this._clearContinueFade();
+    clearTitleContinueLoadFailureState(refs);
+    if (refs && refs.root) {
+      refs.root.dataset.activeSurface = 'title';
+      delete refs.root.dataset.acceptedOutcome;
+    }
     this._readCampaigns(ctx);
     this._render(ctx);
     // The title is cached across runs: a Swarm best settled while it was hidden must be
@@ -1204,30 +1256,35 @@ export const mainMenuScreen = {
     refreshSwarmBestBadge(refs && refs.bSwarm);
     this._shown = true;
     this._showToken = (this._showToken || 0) + 1;
+    this._cancelArrival();
     this._arrived = false;
-    this._ctx = ctx;
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
+    if (typeof window !== 'undefined') this._confirmFence = installCarriedConfirmFence(window);
     // Words stamp after the hull (kit motion). The plate is already up; the live stage may
     // still be assembling — that is the P17 "menu arrives after the hull" hold, not a blank.
     this._hold();
     this._arrive();
-    if (refs) {
-      // Focus the word _syncCurrent lights — in the demo that is the Crucible, not merely the
-      // first usable verb — or the ORRERY Hand wakes on a different word than the primary.
-      const target = this._currentTarget();
-      if (target) try { target.focus(); } catch (e) {}
+    if (refs && !isConfirmOpen() && !refs.root?.inert) {
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const keep = active && refs.root.contains(active) && titleVerbUsable(active);
+      // Focus the word _syncCurrent lights — or keep a live restored focus target inside the title.
+      const target = keep ? active : this._currentTarget();
+      if (target) try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (_) {} }
     }
     this._loadVersion();
     this._startIdleAttract({ ctx, state: ctx && ctx.state, rootEl: refs && refs.root });
   },
   onHide() {
-    this._swarmDoorBusy = false;
+    this._pickToken = (this._pickToken || 0) + 1;
     cancelPendingScreenWait(this._ctx);
     this._shown = false;
     this._showToken = (this._showToken || 0) + 1;
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
+    this._cancelArrival();
+    this._clearAwake();
+    clearTitleContinueLoadFailureState(refs);
+    if (refs && refs.status) refs.status.textContent = this._statusDefault || '';
     this._stopIdleAttract();
-    // The lamp holds a ResizeObserver and four listeners on the menu; a screen that hides without
-    // releasing them leaks one set per mount.
-    if (detachLamp) { detachLamp(); detachLamp = null; }
   },
   refresh(ctx, options = {}) {
     if (options && options.periodic && refs && this._menuSig != null
@@ -1239,16 +1296,20 @@ export const mainMenuScreen = {
   _confirm(options) { return confirm(options); },
 
   dispose() {
+    this._pickToken = (this._pickToken || 0) + 1;
     cancelPendingScreenWait(this._ctx);
     this._shown = false;
     this._showToken = (this._showToken || 0) + 1;
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
+    this._cancelArrival();
+    this._clearContinueFade();
+    this._clearAwake();
     this._stopIdleAttract();
-    if (arcRail) { arcRail.dispose(); arcRail = null; }
+    if (this._onRootFocusIn && refs && refs.root) refs.root.removeEventListener('focusin', this._onRootFocusIn);
+    this._onRootFocusIn = null;
     if (this._onLadderKey && refs && refs.root) refs.root.removeEventListener('keydown', this._onLadderKey, true);
     this._onLadderKey = null;
     if (this._tabLadder) { this._tabLadder.dispose(); this._tabLadder = null; }
-    if (this._glossDetach) { this._glossDetach(); this._glossDetach = null; }
-    this._glossAwake = null;
     if (this._onFullscreenKey && typeof window !== 'undefined') window.removeEventListener('keydown', this._onFullscreenKey, true);
     this._onFullscreenKey = null;
     if (this._onFullscreenChange && typeof document !== 'undefined') document.removeEventListener('fullscreenchange', this._onFullscreenChange);
@@ -1282,6 +1343,19 @@ export const mainMenuScreen = {
     this._attractLive = false;
   },
 
+  _cancelArrival() {
+    for (const h of this._arrivalHandles || []) {
+      try { if (h && typeof h.cancel === 'function') h.cancel(); } catch (_) {}
+    }
+    this._arrivalHandles = [];
+    this._arrived = false;
+    if (!refs) return;
+    refs.title?.classList?.remove('k-in', 'k-in--top');
+    for (const li of refs.list?.children || []) li.classList?.remove('k-in', 'k-in--stamp');
+    if (refs.aside) for (const li of refs.aside.children || []) li.classList?.remove('k-in', 'k-in--stamp');
+    refs.version?.classList?.remove('k-in', 'k-in--top');
+  },
+
   // Arrival (sheet: "the menu arrives after the hull"): the title settles from the top, then the
   // words stamp in 60 ms apart — the verb ladder first, the reference line closing the cascade —
   // and the fine foot settles once the words are seated. Once per show; reduced motion shows
@@ -1290,11 +1364,17 @@ export const mainMenuScreen = {
   _arrive() {
     if (this._arrived || !refs) return;
     this._arrived = true;
+    this._arrivalHandles = [];
     try {
-      settle(refs.title, { from: 'top', state: 'title:arrive' });
-      const words = [...refs.list.children, ...(refs.aside ? refs.aside.children : [])];
-      stamp(words, { gap: 60, state: 'title:arrive' });
-      if (refs.version) settle(refs.version, { from: 'top', delay: 60 * Math.max(0, words.length - 1) + 120, state: 'title:arrive' });
+      const hTitle = settle(refs.title, { from: 'top', state: 'title:arrive' });
+      if (hTitle) this._arrivalHandles.push(hTitle);
+      const wordNodes = [...refs.list.children, ...(refs.aside ? refs.aside.children : [])];
+      const hWords = stamp(wordNodes, { gap: 60, state: 'title:arrive' });
+      if (hWords) this._arrivalHandles.push(hWords);
+      if (refs.version) {
+        const hVer = settle(refs.version, { from: 'top', delay: 60 * Math.max(0, wordNodes.length - 1) + 120, state: 'title:arrive' });
+        if (hVer) this._arrivalHandles.push(hVer);
+      }
     } catch (e) {
       console.warn('[mainMenu] arrival motion skipped', e);
     }
@@ -1318,6 +1398,25 @@ export const mainMenuScreen = {
     void paintLeftoverVersion(target, () => refs && refs.versionText === target);
   },
 
+  _clearContinueFade() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    const fade = document.querySelector('.sf-continue-fade');
+    if (!fade) return;
+    const previous = fade._sfContinueFadeLoop;
+    if (previous) {
+      previous.stale = true;
+      if (previous.rafId != null) cancelUiFrame(previous.rafId);
+      if (previous.timerId != null) clearTimeout(previous.timerId);
+      if (previous.removeTimerId != null) clearTimeout(previous.removeTimerId);
+      if (typeof previous.offModeChanged === 'function') previous.offModeChanged();
+      if (typeof previous.offSaveError === 'function') previous.offSaveError();
+      fade._sfContinueFadeLoop = null;
+    }
+    fade.classList.remove('open');
+    if (fade.style) fade.style.pointerEvents = 'none';
+    if (typeof fade.remove === 'function') fade.remove();
+  },
+
   // CONTINUE: the black veil with the location name bottom-left (spec2/03 §3). It mounts on
   // #ui-root, above the title; styles/ui.css owns its look. The load runs underneath it.
   _showContinueFade(ctx, locationName) {
@@ -1336,6 +1435,9 @@ export const mainMenuScreen = {
       fade.appendChild(loc);
       (document.getElementById('ui-root') || document.body).appendChild(fade);
     }
+    if (fade.style) fade.style.pointerEvents = '';
+    if (typeof fade.removeAttribute === 'function') fade.removeAttribute('aria-hidden');
+    if (typeof fade.setAttribute === 'function') fade.setAttribute('aria-busy', 'true');
     const place = locationName || 'Helios Belt';
     if (typeof fade.setAttribute === 'function') fade.setAttribute('aria-label', 'Loading ' + place);
     fade.querySelector('.sf-continue-fade__loc').textContent = place;
@@ -1385,6 +1487,9 @@ export const mainMenuScreen = {
       if (typeof loop.offModeChanged === 'function') loop.offModeChanged();
       if (typeof loop.offSaveError === 'function') loop.offSaveError();
       fade.classList.remove('open');
+      if (fade.style) fade.style.pointerEvents = 'none';
+      if (typeof fade.setAttribute === 'function') fade.setAttribute('aria-hidden', 'true');
+      if (typeof fade.removeAttribute === 'function') fade.removeAttribute('aria-busy');
       loop.removeTimerId = setTimeout(() => {
         if (fade._sfContinueFadeLoop === loop && fade.parentNode) fade.remove();
       }, 1100);

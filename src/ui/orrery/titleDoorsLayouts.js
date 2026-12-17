@@ -263,6 +263,8 @@ ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::after {
 ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name { color:#15120d; text-shadow:none; }
 ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name::before { opacity:1; transform:none; }
 ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__kicker { color:${INK}; }
+${DOOR}:focus-visible,
+html.sf-gamepad-focus ${DOOR}:focus { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
 ${DOOR}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
 ${DOOR}[aria-disabled="true"] { cursor:progress; }
 /* LOADING — the screen behind this door has not registered yet: the door is dimmed, its line says
@@ -290,9 +292,12 @@ ${ROW_BTN} {
 ${ROW_BTN}::before, ${ROW_BTN}::after { display:none !important; content:none !important; }
 ${ROW_BTN} .dp-lit__note { display:none !important; }
 ${ROW_BTN}:is(:hover, :focus, [data-awake]) { color:var(--dp-lamp-hot, #ffd98c) !important; box-shadow:inset 0 -2px 0 ${GOLD} !important; }
-${ROW_BTN}:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
+${ROW_BTN}:focus-visible,
+html.sf-gamepad-focus ${ROW_BTN}:focus { outline:2px solid ${GOLD} !important; outline-offset:4px !important; }
 ${ROW_BTN}:active { transform:translateY(1px) !important; transition-duration:.08s !important; }
-${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus) { color:#ff8a70 !important; box-shadow:inset 0 -2px 0 #ff8a70 !important; }
+${ROW_BTN}.dp-lit__item--danger:is(:hover, :focus, [data-awake]) { color:#ff8a70 !important; box-shadow:inset 0 -2px 0 #ff8a70 !important; }
+${ROW_BTN}.dp-lit__item--danger:focus-visible,
+html.sf-gamepad-focus ${ROW_BTN}.dp-lit__item--danger:focus { outline:2px solid #ff8a70 !important; outline-offset:4px !important; }
 ${ROW_BTN}[aria-disabled="true"], ${ROW_BTN}[data-loading="1"] { color:rgb(${BONE} / .45) !important; cursor:progress; }
 ${ROW_BTN}[data-loading="1"]:is(:hover, :active):not(:focus):not([data-awake]) {
   color:rgb(${BONE} / .45) !important; box-shadow:none !important; transform:none !important; }
@@ -313,9 +318,6 @@ ${T} > .dp-frame__foot { grid-area:auto !important; position:absolute !important
 ${T} > .dp-frame__foot > .of-title-foot__dot { opacity:.6; }
 /* the build string belongs to Credits (which prints the version); the title face carries none of it */
 ${T} > .dp-frame__foot > .of-title-build { display:none !important; }
-${T} > .dp-frame__foot > .of-title-build { margin-left:auto; display:inline-flex; align-items:center; gap:8px;
-  font:500 12px/1.4 ${READ}; letter-spacing:.06em; font-variant-numeric:tabular-nums; }
-${T} > .dp-frame__foot > .of-title-build, ${T} > .dp-frame__foot > .of-title-build * { color:rgb(255 255 255 / .55) !important; }
 /* a soft scrim under the fine line so it reads over bright rock; it bleeds past the line on every side and
    fades out, so it has no edge of its own */
 ${T} > .dp-frame__foot::before { content:''; position:absolute; z-index:-1; pointer-events:none; left:calc(-1 * ${GUTTER}); right:calc(-1 * ${GUTTER}); bottom:calc(-1 * clamp(20px, 4vh, 32px)); height:calc(100% + 96px);
@@ -326,8 +328,9 @@ ${T} > .dp-frame__foot .dp-menu__item--fine { font:600 13px/1 ${READ} !important
 /* the line's first word starts on the gutter like the name and the doors above it; its 6px of key
    padding hangs into the margin, where there is nothing to collide with */
 ${T} > .dp-frame__foot .dp-menu__item--fine:first-child { margin-left:-6px; }
-${T} > .dp-frame__foot .dp-menu__item--fine:is(:hover, :focus) { color:#fff !important; text-decoration:underline; text-underline-offset:4px; text-decoration-color:${GOLD}; }
-${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible { outline:2px solid ${GOLD} !important; outline-offset:2px; }
+${T} > .dp-frame__foot .dp-menu__item--fine:is(:hover, :focus, [data-awake]) { color:#fff !important; text-decoration:underline; text-underline-offset:4px; text-decoration-color:${GOLD}; }
+${T} > .dp-frame__foot .dp-menu__item--fine:focus-visible,
+html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outline:2px solid ${GOLD} !important; outline-offset:2px; }
 
 /* a short window: the doors give height before anything overlaps */
 @media (max-height:620px) and (min-width:701px) {
@@ -421,10 +424,21 @@ ${T}.orr-title--phone .of-title-actions > ul.dp-lit > li.is-swarm > button.of-do
 }
 ${T}.orr-title--phone .of-door__go { display:inline-flex !important; }
 /* reduced motion is the game's setting (html.sf-reduce-motion), never the OS query alone */
-html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN} { transition:none !important; }
+html.sf-reduce-motion ${DOOR}, html.sf-reduce-motion ${DOOR} > *, html.sf-reduce-motion ${ROW_BTN}, html.sf-reduce-motion ${T} > .dp-frame__foot .dp-menu__item--fine { transition:none !important; }
 html.sf-reduce-motion ${DOOR} > :is(.of-door__art, .of-door__name)::before, html.sf-reduce-motion ${DOOR} > .of-door__art::after { transition:none !important; }
 html.sf-reduce-motion ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__art::before { transform:none; }
 html.sf-reduce-motion ${DOOR}:active, html.sf-reduce-motion ${ROW_BTN}:active { transform:none !important; }
+/* forced colours: restore system contrast and clear focus borders when spray masks and shadows are stripped */
+@media (forced-colors:active) {
+  ${DOOR} { border:1px solid ButtonBorder !important; forced-color-adjust:auto; }
+  ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name { color:ButtonText !important; text-shadow:none !important; }
+  ${DOOR}:is(:hover, :focus, [data-awake]) > .of-door__name::before { display:none !important; }
+  ${DOOR}:is(:focus, :focus-visible, [data-awake]),
+  ${ROW_BTN}:is(:focus, :focus-visible),
+  ${T} > .dp-frame__foot .dp-menu__item--fine:is(:focus, :focus-visible) { outline:2px solid Highlight !important; outline-offset:3px !important; }
+  ${ROW_BTN}, ${T} > .dp-frame__foot .dp-menu__item--fine { color:ButtonText !important; text-shadow:none !important; }
+  ${DOOR} > .of-door__status, ${DOOR} > .of-door__go { color:Highlight !important; }
+}
 `;
 
 /**

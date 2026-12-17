@@ -566,28 +566,62 @@ export function bindMapMarkup(html) {
 }
 
 
+const DISCRETE_CHART_ACTIONS = new Set(['select', 'close', 'returnToShip']);
+const CHART_PAD_BUTTONS = [
+  [12, 'previousMark'],
+  [14, 'previousMark'],
+  [13, 'nextMark'],
+  [15, 'nextMark'],
+  [0, 'select'],
+  [2, 'focusControls'],
+  [3, 'fit'],
+];
+
 // Device adapters produce the same chart actions; the screen owns their effects.
 export function chartKeyAction(event) {
-  const key = String((event && event.key) || '').toLowerCase();
-  // Keep Ctrl/Cmd/Alt+C available for editing and browser shortcuts.
-  if (key === 'c' && !(event && (event.ctrlKey || event.metaKey || event.altKey))) return 'returnToShip';
-  const action = CHART_KEYS[key];
-  return action || null;
+  if (!event || event.ctrlKey || event.metaKey || event.altKey) return null;
+  const key = String(event.key || '').toLowerCase();
+  // Keep Ctrl/Cmd/Alt chords available for editing and browser shortcuts.
+  const action = key === 'c' ? 'returnToShip' : (CHART_KEYS[key] || null);
+  if (!action) return null;
+  // Held keys may pan, zoom, or walk marks continuously, but cannot commit, close, or jump.
+  if (event.repeat === true && DISCRETE_CHART_ACTIONS.has(action)) return null;
+  return action;
 }
 
 export function chartPadActions(pad, previous, dt) {
+  const prev = previous && typeof previous === 'object' ? previous : {};
   const actions = [];
-  const axes = pad?.axes || [];
+  if (!pad || pad.connected === false) {
+    for (const [i] of CHART_PAD_BUTTONS) prev[i] = false;
+    delete prev._padId;
+    return actions;
+  }
+  const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 0;
+  const buttons = pad.buttons || [];
+  // Controller swap: require a fresh release before held buttons on the new pad act.
+  if (typeof pad.id === 'string' && prev._padId != null && prev._padId !== pad.id) {
+    for (const [i] of CHART_PAD_BUTTONS) prev[i] = !!buttons[i]?.pressed;
+    prev._padId = pad.id;
+    return actions;
+  }
+  if (typeof pad.id === 'string') prev._padId = pad.id;
+
+  const axes = pad.axes || [];
   const dead = v => Math.abs(v || 0) > 0.12 ? v : 0;
   const x = dead(axes[0]), y = dead(axes[1]);
-  if (x || y) actions.push({ type: 'pan', x: -x * 360 * dt, y: -y * 360 * dt });
-  const buttons = pad?.buttons || [];
-  const value = i => Number(buttons[i]?.value) || (buttons[i]?.pressed ? 1 : 0);
-  const zoom = value(7) - value(6);
-  if (zoom) actions.push({ type: 'zoom', factor: Math.exp(zoom * dt) });
-  for (const [i, type] of [[12, 'previousMark'], [14, 'previousMark'], [13, 'nextMark'], [15, 'nextMark'], [0, 'select'], [2, 'focusControls'], [3, 'fit']]) {
-    if (buttons[i]?.pressed && !previous[i]) actions.push({ type });
-    previous[i] = !!buttons[i]?.pressed;
+  if ((x || y) && safeDt > 0) actions.push({ type: 'pan', x: -x * 360 * safeDt, y: -y * 360 * safeDt });
+  const trigger = i => {
+    const raw = Number(buttons[i]?.value);
+    const v = Number.isFinite(raw) && raw > 0 ? raw : (buttons[i]?.pressed ? 1 : 0);
+    return v > 0.12 ? v : 0;
+  };
+  const zoom = trigger(7) - trigger(6);
+  if (zoom && safeDt > 0) actions.push({ type: 'zoom', factor: Math.exp(zoom * safeDt) });
+  for (const [i, type] of CHART_PAD_BUTTONS) {
+    const pressed = !!buttons[i]?.pressed;
+    if (pressed && !prev[i]) actions.push({ type });
+    prev[i] = pressed;
   }
   return actions;
 }

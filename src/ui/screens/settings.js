@@ -38,7 +38,8 @@ import {
 } from '../../core/videoSettingsDefaults.js';
 import { BINDINGS } from '../bindings.js';
 import { setGamepadCaptureHandler } from '../bindings.js';
-import { confirm } from '../confirm.js';
+import { confirm, isConfirmOpen } from '../confirm.js';
+import { installCarriedConfirmFence } from '../../core/inputCapture.js';
 import { ironmanChoiceChange } from '../../save/ironmanChoice.js';
 import { LANGUAGE_OPTIONS, currentGameLocale, ensureLocaleReady, localizeText, setGameLocale } from '../../localization/sourceText.js';
 import {
@@ -61,7 +62,7 @@ import {
   normalizeTouchScale,
   readTouchOverlayConfig,
 } from '../../systems/touch.js';
-import { requestUiFrame } from '../uiFrameClock.js';
+import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 
 const TOUCH_LAYOUT_LABELS = Object.freeze({
   standard: 'Right hand',
@@ -472,6 +473,32 @@ export function announceBindingConflict(button, label) {
   return sentence;
 }
 
+export function clearBindingConflict(button) {
+  if (!button) return;
+  const row = button.closest ? (button.closest('.k-row') || button.closest('li')) : null;
+  const host = row || button.parentNode;
+  const note = host && host.querySelector ? host.querySelector('[data-bind-conflict]') : null;
+  if (note) {
+    note.textContent = '';
+    if (typeof note.remove === 'function') note.remove();
+    else if (note.parentNode && typeof note.parentNode.removeChild === 'function') note.parentNode.removeChild(note);
+  }
+  if (typeof button.removeAttribute === 'function') {
+    button.removeAttribute('aria-describedby');
+    button.removeAttribute('aria-description');
+  }
+  if (host && host !== button && typeof host.removeAttribute === 'function') {
+    host.removeAttribute('aria-describedby');
+  }
+}
+
+function markDangerWord(btn) {
+  if (!btn) return btn;
+  if (btn.classList) btn.classList.add('k-word--danger');
+  if (btn.dataset) btn.dataset.sfRole = 'danger';
+  return btn;
+}
+
 export function settingsQualityKeepsNote(keeps, substitutes) {
   return localizeText('Keeps {keeps}. Substitutes: {substitutes}.', {
     keeps: keeps == null ? '' : keeps,
@@ -678,6 +705,11 @@ export const settingsScreen = {
   id: 'settings',
 
   mount(rootEl, ctx) {
+    if (refs) {
+      if (refs.resizeObserver) { try { refs.resizeObserver.disconnect(); } catch (_) {} }
+      if (refs.mutationObserver) { try { refs.mutationObserver.disconnect(); } catch (_) {} }
+      if (refs.syncMoreFrame != null) cancelUiFrame(refs.syncMoreFrame);
+    }
     injectDeckplate();
     ensureSettingsStyles();
     injectOrrerySettings();
@@ -685,6 +717,7 @@ export const settingsScreen = {
     rootEl.classList.remove('panel', 'sf-menu', 'sf-menu-narrow');
     rootEl.classList.add('k-screen', 'of-settings', 'orr-settings');
     rootEl.dataset.kReady = '0';
+    rootEl.dataset.activeSurface = 'settings';
     rootEl.setAttribute('data-fh-register', 'bench');
     rootEl.setAttribute('aria-label', 'Settings');
 
@@ -752,8 +785,19 @@ export const settingsScreen = {
     if (settingsLadder) settingsLadder.dispose();
     settingsLadder = bindFocusLadder(rootEl, {
       stops: settingsStops,
-      enabled: () => !!refs && refs.root === rootEl && !settingsScreen._capturing,
+      enabled: () => !!refs && refs.root === rootEl && !settingsScreen._capturing && !isConfirmOpen() && !rootEl.inert,
     });
+    let resizeObserver = null;
+    let mutationObserver = null;
+    let syncMoreFrame = null;
+    const scheduleSyncMore = () => {
+      if (syncMoreFrame != null) cancelUiFrame(syncMoreFrame);
+      syncMoreFrame = requestUiFrame(() => {
+        syncMoreFrame = null;
+        if (refs && refs.pane === pane) syncMore();
+      });
+      if (refs) refs.syncMoreFrame = syncMoreFrame;
+    };
     if (typeof pane.addEventListener === 'function') {
       pane.addEventListener('scroll', syncMore, { passive: true });
       more.addEventListener('click', () => {
@@ -762,8 +806,8 @@ export const settingsScreen = {
         const page = Math.max(1, (Number(pane.clientHeight) || 0) - FOLD_BAND);
         pane.scrollTo({ top: (Number(pane.scrollTop) || 0) + page, behavior: 'smooth' });
       });
-      if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(refit); ro.observe(pane); ro.observe(rootEl); }
-      if (typeof MutationObserver === 'function') { new MutationObserver(() => requestUiFrame(syncMore)).observe(pane, { childList: true }); }
+      if (typeof ResizeObserver === 'function') { resizeObserver = new ResizeObserver(refit); resizeObserver.observe(pane); resizeObserver.observe(rootEl); }
+      if (typeof MutationObserver === 'function') { mutationObserver = new MutationObserver(scheduleSyncMore); mutationObserver.observe(pane, { childList: true }); }
     }
 
     const foot = el('footer', 'k-foot');
@@ -788,7 +832,10 @@ export const settingsScreen = {
     let preview = null;
     try { preview = createSettingsPreview(); } catch (e) { preview = null; }
     if (preview) rootEl.insertBefore(preview.el, foot);
-    refs = { root: rootEl, title, hang, pane, foot, back, next, position, tabBtns, active: 'Audio', preview, arrive: false, spot: null, syncMore: refit, ladder: settingsLadder };
+    refs = {
+      root: rootEl, title, hang, pane, foot, back, next, position, tabBtns, active: 'Audio', preview, arrive: false, spot: null,
+      syncMore: refit, ladder: settingsLadder, resizeObserver, mutationObserver, syncMoreFrame,
+    };
     if (rootEl.dataset) rootEl.dataset.tab = 'audio';
     try { refs.spot = attachSpotlight(rootEl); } catch (e) { refs.spot = null; }
     if (preview && typeof pane.addEventListener === 'function') {
@@ -835,7 +882,11 @@ export const settingsScreen = {
       }
     } catch (e) { /* the preview is cosmetic */ }
     if (!silent) {
-      try { settle(refs.pane, { from: 'left', state: 'settings:' + tab }); } catch (e) { /* motion is cosmetic */ }
+      this._cancelSettle();
+      try {
+        const hPane = settle(refs.pane, { from: 'left', state: 'settings:' + tab });
+        if (hPane) this._settleHandles.push(hPane);
+      } catch (e) { /* motion is cosmetic */ }
     }
   },
 
@@ -903,19 +954,20 @@ export const settingsScreen = {
   // misclick can never wipe a page of settings.
   _resetFoot(ctx, build, page) {
     build.break();
-    build.word('Reset this page', () => { this._askReset(ctx, page); }, 'Returns this page to its original settings.');
+    markDangerWord(build.word('Reset this page', () => { this._askReset(ctx, page); }, 'Returns this page to its original settings.'));
   },
 
   // The seam the focused test replaces; the shipped route is the kit confirm.
   _confirmReset(opts) { return confirm(opts); },
 
   async _eraseAdventureSaves(ctx) {
+    const hideToken = this._hideToken || 0;
     const ok = await this._confirmReset({
       title: 'Erase all Adventure saves?',
       body: 'Permanently delete every Adventure campaign and its backups. Your profile and Swarm progress stay. This cannot be undone.',
       confirmLabel: 'Erase all', cancelLabel: 'Keep saves', danger: true, holdToConfirm: true,
     });
-    if (!ok) return;
+    if (!ok || (this._hideToken || 0) !== hideToken) return;
     const save = ctx.registry?.get?.('save');
     let erased = false;
     try { erased = await save?.eraseAdventureSaves?.(); } catch { /* report below */ }
@@ -934,14 +986,15 @@ export const settingsScreen = {
 
   _askReset(ctx, page) {
     if (!RESET_PAGES[page]) return Promise.resolve(false);
+    const hideToken = this._hideToken || 0;
     return Promise.resolve(this._confirmReset({
       title: 'Reset this page?', danger: true, holdToConfirm: true,
       body: SETTINGS_RESET_COPY[page],
       confirmLabel: 'Reset',
       cancelLabel: 'Keep',
     })).then((ok) => {
-      if (ok) this._resetPage(ctx, page);
-      return !!ok;
+      if (ok && (this._hideToken || 0) === hideToken) this._resetPage(ctx, page);
+      return !!(ok && (this._hideToken || 0) === hideToken);
     });
   },
 
@@ -1506,8 +1559,8 @@ export const settingsScreen = {
     } else if (refs.active === 'Data') {
       build.header('Adventure campaigns');
       build.note('This removes all autosaves, quicksaves, manual saves and backups across every campaign. Your settings, achievements and Swarm progress stay.');
-      build.word('Erase all Adventure saves', () => this._eraseAdventureSaves(ctx),
-        'Hold to confirm. This cannot be undone.');
+      markDangerWord(build.word('Erase all Adventure saves', () => this._eraseAdventureSaves(ctx),
+        'Hold to confirm. This cannot be undone.'));
     }
     // Controls has its own, narrower reset (key bindings, below the grid); the other pages share this.
     if (RESET_PAGES[refs.active]) this._resetFoot(ctx, build, refs.active);
@@ -1593,12 +1646,13 @@ export const settingsScreen = {
       build.key(GAMEPAD_REBIND_LABELS[action] || action, keyText,
         (btn) => this._capturePad(ctx, btn, action, padMap));
     });
-    build.word('Reset pad layout', async () => {
+    markDangerWord(build.word('Reset pad layout', async () => {
+      const hideToken = this._hideToken || 0;
       const ok = await this._askBindingReset('pad layout');
-      if (!ok) return;
+      if (!ok || (this._hideToken || 0) !== hideToken) return;
       this._set(ctx, 'controls', 'gamepad', { ...gp(), bindings: null });
       this._render(ctx);
-    }, 'Press a row to rebind; Backspace restores one row.');
+    }, 'Press a row to rebind; Backspace restores one row.'));
     if (gp().bindings) build.note('Custom pad layout active — the rows above are your live map, not the defaults.');
 
     // Touch (P1-12): virtual dual-stick + buttons for touchscreens. Auto-detects on touch devices;
@@ -1698,33 +1752,37 @@ export const settingsScreen = {
     });
 
     // reset word
-    build.word('Reset key bindings', async () => {
+    markDangerWord(build.word('Reset key bindings', async () => {
+      const hideToken = this._hideToken || 0;
       const ok = await this._askBindingReset('key bindings');
-      if (!ok) return;
+      if (!ok || (this._hideToken || 0) !== hideToken) return;
       s.controls.bindings = null;
       s.controls.masslineBindingProfile = MASSLINE_BINDING_PROFILE_SPACE;
       laneWriteSetting(ctx.state, 'settings.controls.bindings', null);
       laneWriteSetting(ctx.state, 'settings.controls.masslineBindingProfile', MASSLINE_BINDING_PROFILE_SPACE);
       ctx.bus.emit('settings:changed', { section: 'controls', key: 'bindings', value: null });
       this._render(ctx);
-    }, 'Arrow keys always also work for movement.');
+    }, 'Arrow keys always also work for movement.'));
   },
 
   // Capture a new primary key. A swap can change either slot of the displaced action.
   _capture(ctx, btn, action, live, base) {
     if (this._capturing) return;
     this._capturing = true;
+    clearBindingConflict(btn);
     const prev = btn.textContent;
     btn.textContent = 'Press a key…';
     btn.classList.add('sf-bind-btn--capture');
     btn.setAttribute('aria-pressed', 'true'); // the kit lights a pressed word: this one is listening
     const preview = refs && refs.preview;
     try { if (preview) preview.listen(true, btn.closest ? btn.closest('.k-row') : null); } catch (e) { /* cosmetic */ }
+    let conflictTimer = 0;
 
     const done = (commit) => {
       // A stale close (the conflict label's 900 ms timer, a second Escape) must never touch a
       // newer capture's button or handle: only the capture that owns the slot may close it (J5).
       if (this._activeCapture !== done) return;
+      if (conflictTimer) { clearTimeout(conflictTimer); conflictTimer = 0; }
       try { if (preview) preview.listen(false); } catch (e) { /* cosmetic */ }
       this._capturing = false;
       btn.classList.remove('sf-bind-btn--capture');
@@ -1732,12 +1790,14 @@ export const settingsScreen = {
       window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('mousedown', onClickAway, true);
       this._activeCapture = null;
+      clearBindingConflict(btn);
       if (!commit) btn.textContent = prev;
     };
     const onKey = (ev) => {
       ev.preventDefault(); ev.stopPropagation();
+      if (ev.repeat) return;
       // Escape cancels; Backspace resets this action to default.
-      if (ev.code === 'Escape') { done(false); return; }
+      if (ev.code === 'Escape' || ev.key === 'Escape') { done(false); return; }
       const reset = ev.code === 'Backspace' || ev.code === 'Delete';
       const taken = reset ? (base && base[action]) || DEFAULT_BINDINGS[action] || [] : [ev.code];
       // Interface shortcuts cannot swap. Refuse the entire change before touching a flight key.
@@ -1747,7 +1807,8 @@ export const settingsScreen = {
         btn.textContent = conflict;
         announceBindingConflict(btn, conflict);
         cue('deny');
-        setTimeout(() => done(false), 900);
+        if (conflictTimer) clearTimeout(conflictTimer);
+        conflictTimer = setTimeout(() => { conflictTimer = 0; done(false); }, 900);
         return;
       }
       // A reset can reclaim both keys, even from different verbs. Give away the old primary
@@ -1832,6 +1893,7 @@ export const settingsScreen = {
       if (this._activeCapture !== done) return;
       try { if (preview) preview.listen(false); } catch (e) { /* cosmetic */ }
       this._capturing = false;
+      if (ctx.gamepad) ctx.gamepad.captureMode = false;
       btn.classList.remove('sf-bind-btn--capture');
       btn.removeAttribute('aria-pressed');
       setGamepadCaptureHandler(null);
@@ -1844,7 +1906,8 @@ export const settingsScreen = {
     const timer = setTimeout(() => done(false), 30000);
     const onKey = (ev) => {
       ev.preventDefault(); ev.stopPropagation();
-      if (ev.code === 'Escape') { done(false); return; }
+      if (ev.repeat) return;
+      if (ev.code === 'Escape' || ev.key === 'Escape') { done(false); return; }
       if (ev.code === 'Backspace' || ev.code === 'Delete') {
         this._commitPadBind(ctx, action, null);
         done(true);
@@ -1891,27 +1954,59 @@ export const settingsScreen = {
     this._render(ctx); // refresh the rows to show the new glyph
   },
 
+  _cancelSettle() {
+    for (const h of this._settleHandles || []) { try { h.cancel?.(); } catch (_) {} }
+    this._settleHandles = [];
+    if (!refs) return;
+    for (const node of [refs.title, refs.hang, refs.pane, refs.foot]) {
+      node?.classList?.remove('k-in', 'k-in--top', 'k-in--left', 'k-in--right', 'k-in--bottom');
+    }
+  },
+
+  onEscape() {
+    if (this._capturing && this._activeCapture) {
+      this._activeCapture(false);
+      return true;
+    }
+    return false;
+  },
+
   onShow(ctx) {
     if (!refs) return;
     refs.back.textContent = menuBackLabel(refs.root);
     refs.windowModeRead = false;
+    if (refs.root) refs.root.dataset.activeSurface = 'settings';
     cue('open');
     refs.arrive = true;
     this._render(ctx);
     try { if (refs.preview) refs.preview.show(refs.active, ctx.state.settings); } catch (e) { /* the preview is cosmetic */ }
     rootReady(refs.root);
+    this._cancelSettle();
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
+    if (typeof window !== 'undefined') this._confirmFence = installCarriedConfirmFence(window);
     try {
-      settle(refs.title, { from: 'top', state: 'settings:open' });
-      settle(refs.hang, { from: 'left', state: 'settings:open' });
-      settle(refs.pane, { from: 'right', state: 'settings:open' });
-      settle(refs.foot, { from: 'bottom', state: 'settings:open' });
+      this._settleHandles = [
+        settle(refs.title, { from: 'top', state: 'settings:open' }),
+        settle(refs.hang, { from: 'left', state: 'settings:open' }),
+        settle(refs.pane, { from: 'right', state: 'settings:open' }),
+        settle(refs.foot, { from: 'bottom', state: 'settings:open' }),
+      ].filter(Boolean);
     } catch (e) { /* motion is cosmetic */ }
-    try { refs.tabBtns[refs.active].focus(); } catch (e) {}
+    if (!isConfirmOpen() && !refs.root?.inert) {
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const keep = active && refs.root.contains(active) && !active.disabled && !active.hidden;
+      if (!keep) {
+        try { refs.tabBtns[refs.active].focus({ preventScroll: true }); } catch (e) { try { refs.tabBtns[refs.active].focus(); } catch (_) {} }
+      }
+    }
   },
   // If the screen closes mid key-capture, bail out so the global keydown/mousedown listeners
   // don't leak / swallow keys after the player navigates away.
   onHide() {
+    this._hideToken = (this._hideToken || 0) + 1;
     this._localeRequest = (this._localeRequest || 0) + 1;
+    this._cancelSettle();
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
     cue('close');
     if (this._capturing && this._activeCapture) this._activeCapture(false);
   },
@@ -1924,7 +2019,16 @@ export const settingsScreen = {
     syncActiveControlFamily(ctx, refs && refs.familyValue);
   },
   dispose() {
+    this._hideToken = (this._hideToken || 0) + 1;
     this._localeRequest = (this._localeRequest || 0) + 1;
+    this._cancelSettle();
+    if (this._confirmFence) { this._confirmFence(); this._confirmFence = null; }
+    if (this._capturing && this._activeCapture) this._activeCapture(false);
+    if (refs) {
+      if (refs.resizeObserver) { try { refs.resizeObserver.disconnect(); } catch (_) {} }
+      if (refs.mutationObserver) { try { refs.mutationObserver.disconnect(); } catch (_) {} }
+      if (refs.syncMoreFrame != null) cancelUiFrame(refs.syncMoreFrame);
+    }
     try { if (refs && refs.preview) refs.preview.dispose(); } catch (e) { /* cosmetic */ }
     try { if (refs && refs.spot) refs.spot.dispose(); } catch (e) { /* cosmetic */ }
     try { if (refs && refs.ladder) refs.ladder.dispose(); } catch (e) { /* cosmetic */ }
