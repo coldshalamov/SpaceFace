@@ -42,6 +42,7 @@ function advance(B, seconds) {
   const steps = 8;
   for (let i = 0; i < steps; i++) {
     try { B.benchHud?.frame?.(seconds / steps); } catch { /* a still; the live route owns reactions */ }
+    window.__benchRunPlate?.();
   }
 }
 
@@ -53,6 +54,9 @@ async function juice(B) {
     helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } },
   });
   swarmJuiceHud.update(1 / 60, B.state);
+  // FX-20: the boss bar and chain meter ride uiRoot's one Swarm run plate, which reads the boss
+  // model this hud publishes; frame it the way uiRoot does after the juice tick.
+  window.__benchRunPlate?.();
   B.release(() => swarmJuiceHud.destroy());
   return swarmJuiceHud;
 }

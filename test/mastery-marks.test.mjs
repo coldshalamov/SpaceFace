@@ -16,6 +16,7 @@ import {
   swarmJuice,
 } from '../src/systems/swarmJuice.js';
 import { SWARM_MASTERY_STAMP_TTL_S, swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
+import { ui } from '../src/ui/uiRoot.js';
 
 function boot({ kind = 'survival', ruleset = 'swarm', touchEnvelope = true } = {}) {
   const state = createGameState(9);
@@ -207,7 +208,14 @@ test('Adventure regression: the untouched inactive envelope paints the stamp thr
   assert.equal(dom.stamp.hidden, false,
     'REGRESSION: stamp visible on Adventure flight despite phase inactive (was _hide() every frame)');
   assert.equal(dom.stamp.textContent, 'FIRST THROW', 'the painted stamp carries its text');
-  assert.equal(dom.hero.hidden, true, 'the stamp paints alone: no Swarm furniture beside it');
+  // FX-20: the chain meter and boss bar left this lane for the one Swarm run plate uiRoot owns.
+  // Outside a Swarm run uiRoot frames no plate, and the lane's own Swarm cards stay down.
+  assert.equal(dom.hero, undefined, 'the transient lane carries no chain meter of its own');
+  ui._frameSwarmRunDisplay(h.state);
+  assert.equal(ui.swarmRunDisplay ?? null, null, 'the stamp paints alone: no Swarm run plate beside it');
+  for (const furniture of ['calls', 'card', 'bossDown', 'tally']) {
+    assert.equal(dom[furniture].hidden, true, `the stamp paints alone: no Swarm ${furniture} beside it`);
+  }
   assert.equal(dom.slam.hidden, true, 'the stamp paints alone: no slam beside it');
 
   h.state.simTime = 5 + SWARM_MASTERY_STAMP_TTL_S + 0.01;

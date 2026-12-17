@@ -168,9 +168,11 @@ test('the layer boss figure reads a percent of its own meter, never a count', ()
     survivalHud.update(1 / 60, state);
     // The retired card painted "2/2" beside the announcer's "1/1" — two contradictory
     // boss censuses. The layer's figure is a percent of the boss's own meter.
-    assert.equal(survivalHud._swarmView.bossVisible, true);
-    assert.equal(survivalHud._swarmView.bossPctText, '50%');
-    assert.match(survivalHud._swarmView.bossAria, /50 percent/);
+    // FX-20: the one run plate uiRoot frames is composed by swarmRunView.
+    const view = survivalHud.swarmRunView(state);
+    assert.equal(view.bossVisible, true);
+    assert.equal(view.bossPctText, '50%');
+    assert.match(view.bossAria, /50 percent/);
   } finally {
     survivalHud.destroy();
     globalThis.document = previous;

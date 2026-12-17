@@ -139,15 +139,11 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   ${FLIGHT} .sf-crun.is-open > .sf-crun__row--figs { padding-block:4px; }
   ${FLIGHT} :is(.sf-crun__boss,.sf-crun__death,.sf-crun__guidance) { padding:2px 8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); border-radius:4px; }
   /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar:
-     callouts, the boss bar (with the move's word folded in) and the round slam. The chain is
-     just its number inside the round line (survivalHud brief), so the hero panel is hidden. */
+     callouts and the round slam. The chain and the boss bar ride the one Swarm run plate (FX-20). */
   ${FLIGHT} .sf-sj__col {
     top:calc(184px + var(--sf-safe-top,0px)); left:50%; transform:translateX(-50%);
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
-  ${FLIGHT} .sf-sj__hero { display:none; }
-  ${FLIGHT} .sf-sj__herofig { font-size:34px; }
-  ${FLIGHT} .sf-sj__herotier { font-size:12px; letter-spacing:.06em; max-width:100%; }
   ${FLIGHT} .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
   ${FLIGHT} .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
   ${FLIGHT} .sf-sj__slamsub { text-align:left; }
