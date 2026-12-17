@@ -44,6 +44,22 @@ export function validateGraph(jobs) {
   for (const j of jobs) visit(j.id);
 }
 
+// How many open jobs sit anywhere behind each job (its dependents, their dependents, and so on).
+export function unlockCounts(jobs, landed = new Set()) {
+  const open = jobs.filter(j => !landed.has(j.id));
+  const dependents = new Map(open.map(j => [j.id, []]));
+  for (const j of open) for (const d of j.dependsOn || []) dependents.get(d)?.push(j.id);
+  const memo = new Map();
+  const reach = id => {
+    if (memo.has(id)) return memo.get(id);
+    const set = new Set();
+    for (const next of dependents.get(id) || []) { set.add(next); for (const x of reach(next)) set.add(x); }
+    memo.set(id, set);
+    return set;
+  };
+  return new Map(open.map(j => [j.id, reach(j.id).size]));
+}
+
 // One selection pass for the CLI, manual packets and the live queue. A dependency has to
 // be integrated before its consumer starts. Two jobs in a proposed batch cannot unblock each other.
 export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], queued = [],
@@ -66,8 +82,13 @@ export function planBatch({ jobs, landed = new Set(), dirty = [], running = [], 
   }
   for (const c of claims) hold(c.id, c.resources, c.exclusive);
   const picks = [], blocked = [], decisions = [];
+  // A job that sits at the head of a long chain frees every job behind it, so with only a few builder
+  // slots it ranks ahead of a same-priority leaf. Priority is the planner's number; unlock weight is
+  // 0.4 per open job downstream, capped at 40 jobs, so it nudges the order and never overturns it.
+  const downstream = unlockCounts(jobs, landed);
+  const rank = j => (j.priority ?? 100) - 0.4 * Math.min(downstream.get(j.id) || 0, 40);
   const candidates = only.length ? only.map(id => byId.get(id)) :
-    jobs.filter(j => !landed.has(j.id)).sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+    jobs.filter(j => !landed.has(j.id)).sort((a, b) => rank(a) - rank(b));
   for (const job of candidates) {
     const { id } = job;
     const reject = (reason, detail) => blocked.push({ id, reason, detail });

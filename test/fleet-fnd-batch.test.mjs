@@ -60,6 +60,15 @@ test('priority sorting is ascending and stable for ties', () => {
   assert.deepEqual(ids(out), ['HIGH', 'LATE', 'TIE']);
 });
 
+test('a job at the head of a long chain outranks a same-priority leaf, but never a much higher priority', () => {
+  const chain = (n) => Array.from({ length: n }, (_, i) => job(`TAIL${i}`, [`src/t${i}.js`], { priority: 50, dependsOn: [i ? `TAIL${i - 1}` : 'HEAD'] }));
+  const out = planBatch({ width: 3, jobs: [
+    job('LEAF', ['src/leaf.js'], { priority: 20 }), job('HEAD', ['src/head.js'], { priority: 20 }), job('URGENT', ['src/urgent.js'], { priority: 5 }),
+    ...chain(12),
+  ] });
+  assert.deepEqual(ids(out), ['URGENT', 'HEAD', 'LEAF']);
+});
+
 test('verify.ok false returns a decision and does not assign', () => {
   const out = planBatch({ jobs: [
     { ...job('BAD', ['src/bad.js']), verify: { ok: false, problems: ['stale'], fix: 'refresh' } },

@@ -5,7 +5,7 @@ import { pickLive } from './fnd-next.mjs';
 import { formatBrief } from './fnd-packet.mjs';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
-const WANTED = 6, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
+const WANTED = 8, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
 const STOP = '.devshots/fleet/land-loop.stop';
 const Q = '.devshots/fleet/director-queue.txt', ADD = '.devshots/fleet/director-queue.add';
 const stamp = () => new Date().toTimeString().slice(0, 8);
@@ -20,7 +20,14 @@ function whyBlocked(r) {
   }
   return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, c]) => `${k} x${c}`).join('; ') || 'no blocked rows reported';
 }
-export const backendFor = (id) => (/^(SIM|TIME|LOAD)/.test(id) ? (n++ % 2 ? 'deepseek2' : 'deepseek') : 'astra');
+// Owner 12-17: cheap workers first, a stronger reviewer fixes the rest. Only screens, styles, art and shaders (judgement
+// about how it looks) stay with astra. Small jobs go to Ember on its two free routes; the rest to DeepSeek on two accounts.
+const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i;
+export const backendFor = (id, pick = {}) => {
+  if ((pick.files || []).some((p) => LOOKS.test(p))) return 'astra';
+  if ((pick.job?.budgetMin || 75) <= 60) return n++ % 2 ? 'ember11b' : 'ember11';
+  return n++ % 2 ? 'deepseek2' : 'deepseek';
+};
 
 // The runner refuses a brief without Changes, Number and Budget lines; the first overnight run lost six hours to that.
 export function completeBrief(text, job = {}) {
@@ -43,7 +50,7 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
           const byId = new Map(readFoundationJobs().map((j) => [j.id, j]));
           for (const p of picks) {
             fs.writeFileSync(`design/program/fleet/packets/FND-${p.id}.md`, completeBrief(formatBrief(p, head), byId.get(p.id)));
-            fs.appendFileSync(ADD, `FND-${p.id} ${backendFor(p.id)} 75\n`);
+            fs.appendFileSync(ADD, `FND-${p.id} ${backendFor(p.id, p)} 75\n`);
           }
           console.log(stamp(), 'queued', picks.map((p) => p.id).join(' '));
         } else console.log(stamp(), 'nothing can start:', whyBlocked(r));

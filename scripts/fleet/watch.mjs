@@ -6,7 +6,7 @@ import { execFileSync, spawn } from 'node:child_process';
 
 const FLEET = '.devshots/fleet', RUNS = `${FLEET}/runs`;
 const WAKE = `${FLEET}/watch.log`, INFO = `${FLEET}/watch.info`, STOP = `${FLEET}/land-loop.stop`, MAXF = `${FLEET}/director-max.txt`;
-const NORMAL_MAX = 2, CYCLE_MS = 120000, BURST = 12, CALM = 3;
+const NORMAL_MAX = 3, CYCLE_MS = 120000, BURST = 12, CALM = 3;
 const stamp = () => new Date().toTimeString().slice(0, 8);
 const wake = (tag, text) => fs.appendFileSync(WAKE, `${stamp()} ${tag} ${text}\n`);
 const info = (text) => fs.appendFileSync(INFO, `${stamp()} ${text}\n`);
