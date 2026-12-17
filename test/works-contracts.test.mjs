@@ -10,9 +10,12 @@ import {
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { missions } from '../src/systems/missions.js';
-import { siteDrawerModel } from '../src/ui/asteroid/asteroidScreen.js';
+import { siteDrawerModel, createWorksSeatSurveyChecker } from '../src/ui/asteroid/asteroidScreen.js';
+import { surveyWorksBuildSeats } from '../src/ui/asteroid/asteroidRenderer3d.js';
 import { readWorksBoard, classifyWorksBuildSeats, worksSeatsMatchCursor } from '../src/ui/asteroid/worksReadModel.js';
 import { fillLensModel } from '../src/ui/asteroid/inspector.js';
+import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
+import { asteroidSiteReadMethods } from '../src/systems/asteroidSiteReadModel.js';
 
 function harness(id, { sites = null } = {}) {
   const state = createGameState(312);
@@ -380,6 +383,67 @@ test('a power job reads what one real claim runs on, shows the best so far, and 
   assert.ok(reads > 0, 'a yard change is read within a second');
   assert.equal(m.status, 'completed');
   assert.equal(h.paid(), 5200);
+});
+
+test('a build-seat survey builds one read view for the whole rock and answers identically', async () => {
+  const h = await yardHarness('works_proteus_two_quiet_rocks');
+  const siteId = h.stake(9301).anchor();
+  const site = h.sitesSys.getSite(siteId);
+  const drill = h.state.drill;
+  const facade = createLaneSystemFacade({ state: h.state, bus: h.bus })('asteroidSites');
+  const selected = { kind: 'machine', id: 'sm_extractor' };
+  const cursor = { col: 13, row: 2 };
+  const board = readWorksBoard({
+    drill, site, mode: 'build', cursor, selected, siteSys: facade, preview: true,
+  });
+
+  const realRockField = asteroidSiteReadMethods._rockField;
+  let generations = 0;
+  asteroidSiteReadMethods._rockField = function counted(siteRecord) {
+    generations += 1;
+    return realRockField.call(this, siteRecord);
+  };
+  try {
+    let checkersAsked = 0;
+    const survey = surveyWorksBuildSeats({
+      asteroidId: drill.asteroidId, field: drill.field, avatar: drill.avatar,
+      machines: site.machines, defId: board.buildDefId, cursor, placement: board.placement,
+      createInstallChecker: (asteroidId) => {
+        checkersAsked += 1;
+        return createWorksSeatSurveyChecker(facade, asteroidId);
+      },
+    });
+    assert.equal(checkersAsked, 1, 'the renderer asks for one checker per survey');
+    assert.equal(generations, 1, 'the survey regenerates the rock field once, not once per cell');
+
+    generations = 0;
+    let cellChecks = 0;
+    const baseline = classifyWorksBuildSeats({
+      field: drill.field, avatar: drill.avatar, machines: site.machines,
+      defId: board.buildDefId, cursor, placement: board.placement,
+      canInstall: (request) => {
+        cellChecks += 1;
+        return facade.canInstall({ asteroidId: drill.asteroidId, ...request });
+      },
+    });
+    assert.ok(cellChecks > 1, 'the survey checks every candidate cell');
+    assert.ok(generations > 1, `the old per-cell route regenerated the rock per candidate (${generations})`);
+    assert.deepEqual(survey, baseline, 'one read view returns the same seats and refusals as today');
+  } finally {
+    asteroidSiteReadMethods._rockField = realRockField;
+  }
+
+  // A rock with no claim yet has no site record to mirror; it keeps the existing canInstall route.
+  let fallbackCalls = 0;
+  const fallbackSiteSys = {
+    state: h.state,
+    siteForAsteroid: () => null,
+    canInstall(request) { fallbackCalls += 1; return facade.canInstall(request); },
+  };
+  const fallback = createWorksSeatSurveyChecker(fallbackSiteSys, 9302);
+  const request = { asteroidId: 9302, defId: 'sm_massline_core', col: 13, row: 2 };
+  assert.deepEqual(fallback(request), facade.canInstall(request));
+  assert.equal(fallbackCalls, 1, 'no site record falls back to siteSys.canInstall');
 });
 
 test('a standing job is posted again at the standing rate, and progress survives a save', () => {

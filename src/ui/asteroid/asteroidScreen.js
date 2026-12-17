@@ -28,6 +28,7 @@ import { ROCK_GEOLOGY, resolveBoreFamily } from '../../systems/drillFieldModel.j
 import { worksObjectiveLine } from '../../data/worksContractWords.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { createAsteroidRenderer3d } from './asteroidRenderer3d.js';
+import { createAsteroidSiteMirrorReadView } from '../../systems/asteroidSiteReadModel.js';
 import { readWorksBoard, readWorksDrillSession } from './worksReadModel.js';
 import {
   createAsteroidController,
@@ -614,6 +615,17 @@ export function siteDrawerModel({
       },
     },
   };
+}
+
+// Match the worker facade's isolated, save-safe site copy. Its rock field
+// and access cache live only for this synchronous survey.
+export function createWorksSeatSurveyChecker(siteSys, asteroidId) {
+  const site = siteSys?.siteForAsteroid?.(asteroidId);
+  const view = site && createAsteroidSiteMirrorReadView(
+    siteSys.state, site.id, record => JSON.parse(JSON.stringify(record)),
+  );
+  const source = view || siteSys;
+  return request => source?.canInstall(request);
 }
 
 // Count occupied slots. At a vein, the remaining space in matching stacks
@@ -3344,7 +3356,7 @@ export const asteroidScreen = {
         drillSys,
         getDrill: () => state.drill,
         getProjection: () => projection,
-        canInstall: (request) => siteSys?.canInstall(request),
+        createInstallChecker: (asteroidId) => createWorksSeatSurveyChecker(siteSys, asteroidId),
       });
     };
     const startSession = () => {

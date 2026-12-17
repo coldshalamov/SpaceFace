@@ -1489,7 +1489,20 @@ export const WORKS_CELL_GEOMETRY_OPTIONS = Object.freeze({
   jointOcclusion: 0.38, wallTopOcclusion: 0.30, grooveDepthScale: 0.35, bevelScale: 0.55, reliefScale: 0.3,
 });
 
-export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, canInstall }) {
+// Defer the mirror until a candidate actually needs it. Empty surveys and
+// the cursor's existing placement preview never need a second site read.
+export function surveyWorksBuildSeats({ asteroidId, createInstallChecker, ...survey }) {
+  let check;
+  return classifyWorksBuildSeats({
+    ...survey,
+    canInstall(request) {
+      check ??= createInstallChecker(asteroidId);
+      return check({ asteroidId, ...request });
+    },
+  });
+}
+
+export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, createInstallChecker }) {
   injectOverlayStyle();
 
   // ---------------------------------------------------------------- renderer + shared bloom pipeline
@@ -6383,9 +6396,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       && worksSeatsMatchCursor(ui, facesCache)) return facesCache;
     facesCache.sig = sig;
     facesCache.t = timeS;
-    const { seats, blocked } = classifyWorksBuildSeats({
+    const { seats, blocked } = surveyWorksBuildSeats({
+      asteroidId: d.asteroidId, createInstallChecker,
       field, avatar: d.avatar, machines: ui.site?.machines, defId, cursor, placement,
-      canInstall: (request) => canInstall({ asteroidId: d.asteroidId, ...request }),
     });
     facesCache.seats = seats;
     facesCache.blocked = blocked;
