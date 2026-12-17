@@ -5,7 +5,7 @@ import { pickLive } from './fnd-next.mjs';
 import { formatBrief } from './fnd-packet.mjs';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
-const WANTED = 8, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
+const WANTED = 12, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
 const STOP = '.devshots/fleet/land-loop.stop';
 const Q = '.devshots/fleet/director-queue.txt', ADD = '.devshots/fleet/director-queue.add';
 const stamp = () => new Date().toTimeString().slice(0, 8);
@@ -56,6 +56,6 @@ if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '
         } else console.log(stamp(), 'nothing can start:', whyBlocked(r));
       }
     } catch (e) { console.log(stamp(), String(e.message).slice(0, 200)); }
-    await new Promise((r) => setTimeout(r, 20 * 60 * 1000));
+    await new Promise((r) => setTimeout(r, 5 * 60 * 1000));
   }
 }

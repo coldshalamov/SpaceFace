@@ -12,7 +12,7 @@ for id in $(node -e 'for (const c of require("./.devshots/fleet/fnd-assigned.jso
   [ -f design/program/fleet/packets/FND-$id.md ] && { echo "FND-$id deepseek 70"; cat $Q 2>/dev/null; } > $Q.tmp && mv $Q.tmp $Q
 done
 rm -f .devshots/fleet/land-loop.stop
-echo 2 > .devshots/fleet/director-max.txt
+echo 5 > .devshots/fleet/director-max.txt
 export SPACEFACE_HEAVY_SLOTS=1
 (nohup bash scripts/fleet/director-queue.sh >> .devshots/fleet/director-queue.out 2>&1 &)
 (nohup node scripts/fleet/perf-feed.mjs >> .devshots/fleet/perf-feed.out 2>&1 &)
