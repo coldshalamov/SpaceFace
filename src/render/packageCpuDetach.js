@@ -981,6 +981,37 @@ export function retainPackageGeometryCpu(geometries) {
   };
 }
 
+/**
+ * Hold package geometry CPU bytes for a composition or replacement bind and restore any released
+ * arrays from the immutable package source first. The returned release must be called once the
+ * consumer has finished reading or binding; until then another residency pass cannot retire the
+ * arrays underneath it. Throws (and releases) when the source cannot be restored.
+ */
+export async function preparePackageGeometryForBinding(geometries, options = {}) {
+  const unique = [...new Set((geometries || []).filter(isGeometryLike))];
+  const release = retainPackageGeometryCpu(unique);
+  try {
+    const pending = unique.filter(isPackageGeometryDetached);
+    if (pending.length > 0) {
+      const receipt = await rehydrateDetachedGeometries(unique, options);
+      if (Array.isArray(receipt.errors) && receipt.errors.length > 0) {
+        const error = new Error(
+          `Package geometry CPU refill failed before binding: ${JSON.stringify(receipt.errors)}`,
+        );
+        error.name = 'PackageGeometryRefillError';
+        error.code = 'SF_PACKAGE_GEOMETRY_REFILL_INCOMPLETE';
+        error.receipt = receipt;
+        throw error;
+      }
+      assertPackageGeometryRefillReady(pending, receipt);
+    }
+    return { geometries: unique, refilled: pending.length > 0, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
 /** On-demand accounting of actual backing buffers, deduplicated across live owners and clones. */
 export function measureLivePackageCpuPayloads(cohorts) {
   const all = new Set(), protectedBuffers = new Set(), kept = new Set(), opaqueImages = new Set();

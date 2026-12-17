@@ -73,7 +73,8 @@ import { fitLegacyMultiroleFins } from './modularMultiroleFinPlacement.js';
 import { fitLegacyMultiroleCockpit } from './modularMultiroleCockpitPlacement.js';
 import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
+import { detachPackageTexture, isPackageGeometryDetached, preparePackageGeometryForBinding, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
+import { isFlightStaticRenderPackageEligible } from './renderPackageLoader.js';
 import { textureGpuResident } from './residencyManager.js';
 import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, civilLiveryDecalId, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
@@ -2990,7 +2991,21 @@ async function upgradeAuthoredCargoCapsuleBoundary(
 
   let authored;
   const capsuleBuildTrace = { root: null };
+  const sourceGeometries = (record.primitives || [])
+    .map((primitive) => primitive && primitive.geometry)
+    .filter(Boolean);
+  let packageCpuLease = null;
   try {
+    // Cancellation may win the admission race while the decoder still owns the
+    // refill. Release its lease as soon as it settles even if we already left.
+    const preparing = preparePackageGeometryForBinding(sourceGeometries);
+    try {
+      packageCpuLease = await waitForAuthoredAdmission(preparing, options);
+    } catch (error) {
+      preparing.then(lease => lease.release(), () => {});
+      throw error;
+    }
+    assertQueuedAuthoredAdmissionActive(options, 'after-capsule-cpu-refill');
     authored = await driveAuthoredBuildStepsAsync(
       buildAuthoredCargoCapsuleRootSteps(entity, record, scene, boundary, capsuleBuildTrace, {
         isolatePreparedBatchGeometry: options.deferBoundaryPublication === true,
@@ -3007,6 +3022,8 @@ async function upgradeAuthoredCargoCapsuleBoundary(
       error,
       options,
     );
+  } finally {
+    packageCpuLease?.release();
   }
   if (!authored) {
     // Stale verdict mid-build â€” the driver already disposed the partial; the
@@ -3295,7 +3312,9 @@ function* buildAuthoredCargoCapsuleRootSteps(
 
   const bindings = createBindings();
   const mutableMaterials = new Map();
-  const staticBatches = createStaticBatchCollector(root, bindings);
+  const staticBatches = isFlightStaticRenderPackageEligible(record)
+    ? null
+    : createStaticBatchCollector(root, bindings);
   const boundsSize = Array.isArray(record.bounds?.size) ? record.bounds.size : [1, 1, 1];
   const authoredEnvelope = Math.max(1e-6, ...boundsSize.map((value) => Number(value) || 0));
   const targetRadius = Math.max(1, Number(entity.radius) || 3);
@@ -3311,7 +3330,7 @@ function* buildAuthoredCargoCapsuleRootSteps(
     label: 'CargoCapsule',
   }, palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   yield;
-  yield* staticBatches.flushSteps();
+  if (staticBatches) yield* staticBatches.flushSteps();
   // The static-batch cache deliberately aliases immutable geometry between live consumers. A
   // deferred cargo admission, however, has a private cleanup journal that must be able to retire
   // its staged drawables without disposing the cache entry still available to another capsule.
@@ -4810,11 +4829,15 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     && !isLatchActor(entity)
     && !isTallyThreeAssessor(entity);
   root.userData.staticPropPoolEligible = isInstancableStaticProp;
-  const staticBatches = createStaticBatchCollector(root, bindings, {
-    preserveIndexedGeometry: placeId === WRECK_CATHEDRAL_PLACE_ID
-      || placeId === CLAIM_RELAY_PLACE_ID,
-    separateMaterialsForInstancing: isInstancableStaticProp,
-  });
+  const flatBase = isFlightStaticRenderPackageEligible(record);
+  const flatOverlay = !options.overlayRecord || isFlightStaticRenderPackageEligible(options.overlayRecord);
+  const staticBatches = flatBase && flatOverlay
+    ? null
+    : createStaticBatchCollector(root, bindings, {
+      preserveIndexedGeometry: placeId === WRECK_CATHEDRAL_PLACE_ID
+        || placeId === CLAIM_RELAY_PLACE_ID,
+      separateMaterialsForInstancing: isInstancableStaticProp,
+    });
   const authoredLength = Math.max(record.bounds && record.bounds.size && record.bounds.size[0] || 1, 1e-6);
   // Key the census scale off the resolved record's file stem â€” claimSpecId/claimOwned picks
   // a different file than the entity id chain predicts, and the claim row's own radius
@@ -4900,7 +4923,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     }, instancePalette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   }
   yield;
-  if (record.flightStaticV3 === true) {
+  if (isFlightStaticRenderPackageEligible(record)) {
     root.userData.spacefaceFlightStaticV3 = true;
     root.userData.flightRenderPackage = {
       schema: 'spaceface.flightRenderPackage.v1',
@@ -4913,7 +4936,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
       dynamicNodes: 0,
     };
   }
-  yield* staticBatches.flushSteps();
+  if (staticBatches) yield* staticBatches.flushSteps();
   yield;
   reconcileMaplessHullMaterialAliases(palette);
   yield* canonicalizeMaplessHullMaterials(root, palette);
@@ -16928,26 +16951,31 @@ function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
   const material = resolveCanonicalHullMaterial(bucket.material);
   const merged = yield* buildStaticBatchGeometrySteps(bucket, options);
   if (!merged) {
-    const tier1Geometry = tier1CausalCounters();
-    let visited = 0;
-    for (const entry of bucket.entries) {
-      if ((++visited % 64) === 0) yield;
-      // The transform-bound leaf is byte-identical across same-class boundaries; share the
-      // cached clone instead of re-uploading the same buffers at every live compose.
-      const leafKey = staticBatchLeafCacheKey(entry, bucket.tags);
-      let geometry = takeCachedStaticBatchGeometry(leafKey);
-      if (!geometry) {
-        geometry = entry.primitive.geometry.clone();
-        if (tier1Geometry) {
-          tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-          tier1Geometry.countGeometryTransform('static-batch');
+    const releaseCpu = retainPackageGeometryCpu(bucket.entries.map(entry => entry.primitive.geometry));
+    try {
+      const tier1Geometry = tier1CausalCounters();
+      let visited = 0;
+      for (const entry of bucket.entries) {
+        if ((++visited % 64) === 0) yield;
+        // The transform-bound leaf is byte-identical across same-class boundaries; share the
+        // cached clone instead of re-uploading the same buffers at every live compose.
+        const leafKey = staticBatchLeafCacheKey(entry, bucket.tags);
+        let geometry = takeCachedStaticBatchGeometry(leafKey);
+        if (!geometry) {
+          geometry = entry.primitive.geometry.clone();
+          if (tier1Geometry) {
+            tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
+            tier1Geometry.countGeometryTransform('static-batch');
+          }
+          promoteStaticPositionToFloat(geometry);
+          geometry.applyMatrix4(entry.primitive.matrix);
+          geometry.applyMatrix4(entry.partMatrix);
+          geometry = rememberStaticBatchGeometry(leafKey, geometry);
         }
-        promoteStaticPositionToFloat(geometry);
-        geometry.applyMatrix4(entry.primitive.matrix);
-        geometry.applyMatrix4(entry.partMatrix);
-        geometry = rememberStaticBatchGeometry(leafKey, geometry);
+        addStaticBatchMesh(parent, bindings, geometry, material, bucket.tags, [entry.record && entry.record.url], entry.primitive.name);
       }
-      addStaticBatchMesh(parent, bindings, geometry, material, bucket.tags, [entry.record && entry.record.url], entry.primitive.name);
+    } finally {
+      releaseCpu();
     }
     return;
   }
@@ -17049,36 +17077,43 @@ export function* buildStaticBatchGeometrySteps(bucket, options = {}) {
   const cacheKey = staticBatchGeometryCacheKey(bucket);
   const cached = takeCachedStaticBatchGeometry(cacheKey);
   if (cached) return cached;
-  const tier1Geometry = tier1CausalCounters();
-  const cloned = [];
-  let visited = 0;
-  for (const entry of bucket.entries) {
-    if ((++visited % 64) === 0) yield;
-    const geometry = entry.primitive.geometry.clone();
-    if (tier1Geometry) {
-      tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-      tier1Geometry.countGeometryTransform('static-batch');
+  const releaseCpu = retainPackageGeometryCpu(
+    bucket.entries.map((entry) => entry.primitive && entry.primitive.geometry).filter(Boolean),
+  );
+  try {
+    const tier1Geometry = tier1CausalCounters();
+    const cloned = [];
+    let visited = 0;
+    for (const entry of bucket.entries) {
+      if ((++visited % 64) === 0) yield;
+      const geometry = entry.primitive.geometry.clone();
+      if (tier1Geometry) {
+        tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
+        tier1Geometry.countGeometryTransform('static-batch');
+      }
+      promoteStaticPositionToFloat(geometry);
+      geometry.applyMatrix4(entry.primitive.matrix);
+      geometry.applyMatrix4(entry.partMatrix);
+      cloned.push(geometry);
     }
-    promoteStaticPositionToFloat(geometry);
-    geometry.applyMatrix4(entry.primitive.matrix);
-    geometry.applyMatrix4(entry.partMatrix);
-    cloned.push(geometry);
-  }
-  const geometries = normalizeStaticBatchGeometries(cloned, options);
-  if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
-  let merged = mergeCompatibleGeometries(geometries);
-  if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(geometries.length, 'static-batch');
-  for (const geometry of geometries) {
-    if (geometry && typeof geometry.dispose === 'function') {
-      if (tier1Geometry) tier1Geometry.countResourcesDisposed(1, 'static-batch');
-      geometry.dispose();
+    const geometries = normalizeStaticBatchGeometries(cloned, options);
+    if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
+    let merged = mergeCompatibleGeometries(geometries);
+    if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(geometries.length, 'static-batch');
+    for (const geometry of geometries) {
+      if (geometry && typeof geometry.dispose === 'function') {
+        if (tier1Geometry) tier1Geometry.countResourcesDisposed(1, 'static-batch');
+        geometry.dispose();
+      }
     }
+    if (merged) {
+      merged = rememberStaticBatchGeometry(cacheKey, merged);
+      return merged;
+    }
+    return null;
+  } finally {
+    releaseCpu();
   }
-  if (merged) {
-    merged = rememberStaticBatchGeometry(cacheKey, merged);
-    return merged;
-  }
-  return null;
 }
 
 // KHR_mesh_quantization commonly stores POSITION as normalized Int16. BufferGeometry.applyMatrix4()
@@ -17489,8 +17524,11 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   parent.add(partRoot);
 
   // A flight-static primitive already carries the immutable table's tags. Only a reconstructed
-  // hierarchy needs the name lookup and node factory.
-  const directFlight = record.flightStaticV3 === true && !placement.mirrorFinZ;
+  // hierarchy needs the name lookup and node factory. Mirrored placements and ineligible packages
+  // stay on their ordinary producer.
+  const directFlight = isFlightStaticRenderPackageEligible(record, {
+    mirrorFinZ: placement.mirrorFinZ === true,
+  });
   const tagsByName = directFlight ? null : new Map([
     ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
     ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
@@ -17505,15 +17543,15 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     })
     : (placement.mirrorFinZ ? ({ source }) => mirroredFinNode(source) : null);
   const mergePackageMeshes = staticBatches
-    && record.flightStaticV3 !== true
+    && !directFlight
     && (owner?.userData?.kind === 'place' || owner?.userData?.kind === 'station');
   const createPackageInstance = directFlight
     ? record.renderPackage.createFlightInstance?.bind(record.renderPackage)
-    : record.renderPackage.createInstance.bind(record.renderPackage);
+    : record.renderPackage.createInstance?.bind(record.renderPackage);
   if (typeof createPackageInstance !== 'function') {
     throw new Error(
       `Render package ${record.renderPackage.assetId || record.assetId} has no `
-      + `${record.flightStaticV3 === true ? 'flight-static' : 'ordinary'} instance route.`,
+      + `${directFlight ? 'flight-static' : 'ordinary'} instance route.`,
     );
   }
   yield;
@@ -17531,7 +17569,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     ...(packageRoot.userData || {}),
     spacefaceRenderPackageDirect: true,
     spacefacePartUrl: record.url,
-    ...(record.flightStaticV3 === true ? { spacefaceFlightStaticV3: true } : {}),
+    ...(directFlight ? { spacefaceFlightStaticV3: true } : {}),
   };
   partRoot.userData.renderPackageInstance = instance;
   partRoot.add(packageRoot);

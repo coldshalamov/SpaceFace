@@ -871,6 +871,43 @@ test('flight-static instances materialise one root per prepared primitive and ma
   loader.dispose();
 });
 
+test('flight-static instances keep source shadow, depth order, layers and culling flags', async () => {
+  const decoded = decodedFixture();
+  const sourceMesh = decoded.scene.children.find((object) => object.name === 'Hull');
+  sourceMesh.castShadow = true;
+  sourceMesh.receiveShadow = true;
+  sourceMesh.renderOrder = 5;
+  sourceMesh.layers.set(3);
+  sourceMesh.frustumCulled = false;
+  const base = preparedFlightFixture(decoded);
+  const prepared = Object.freeze({
+    ...base,
+    primitives: Object.freeze([Object.freeze({ ...base.primitives[0], planIndex: 1 })]),
+    markers: Object.freeze([Object.freeze({ ...base.markers[0], planIndex: 2 })]),
+  });
+  const loader = createRenderPackageLoader({
+    residency: createAssetResidencyRegistry(),
+    loadGlb: async () => decoded,
+    prepareDecoded: async () => prepared,
+  });
+  const loaded = await loader.load(flightPackageMetadata(), { baseUrl: 'https://fixtures.test/' });
+  const flight = loaded.createFlightInstance();
+  try {
+    const mesh = flight.planNodes.find((node) => node.isMesh === true);
+    assert.equal(mesh.castShadow, true);
+    assert.equal(mesh.receiveShadow, true);
+    assert.equal(mesh.renderOrder, 5);
+    assert.equal(mesh.layers.mask, sourceMesh.layers.mask);
+    assert.equal(mesh.frustumCulled, false);
+    const marker = flight.planNodes.find((node) => node.name === 'FX_Trail_Left');
+    assert.ok(marker);
+    assert.equal(marker.userData.spacefaceTags.socket, true);
+  } finally {
+    flight.dispose();
+    loader.dispose();
+  }
+});
+
 test('flight-static instance creation rejects missing preparation and dynamic-group packages', async () => {
   const decoded = decodedFixture();
   const unpreparedLoader = createRenderPackageLoader({
@@ -2361,6 +2398,119 @@ test('packaged scenario props retain their production package through pressure u
     assert.equal(admittedRecord.renderPackage.evicted, true,
       'releasing the boundary returns the package to cache-only cleanup');
     assert.equal(runtime.assets.size, 0, 'the pilot source task drops with its evicted package');
+  } finally {
+    loader.dispose();
+  }
+});
+
+test('packaged scenario props bind an eligible flat package through createFlightInstance without runtime merge', async () => {
+  const renderer = {};
+  const residency = getAssetResidency(renderer);
+  const withDetachAttributes = (fixture) => {
+    fixture.geometry.setAttribute('normal',
+      new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    fixture.geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
+    return fixture;
+  };
+  const decoded = withDetachAttributes(decodedFixture());
+  let decodes = 0;
+  const flightMetadata = flightPackageMetadata();
+  const spindleUrl = 'assets/ships/release/parts/pods/pod_47a_evidence_spindle.glb';
+  const loader = createRenderPackageLoader({
+    residency,
+    loadGlb: async () => ({
+      scene: (++decodes === 1 ? decoded : withDetachAttributes(decodedFixture())).scene,
+    }),
+    prepareDecoded: async () => Object.freeze({
+      ...preparedFlightFixture(decoded),
+      url: spindleUrl,
+    }),
+  });
+  const runtime = pilotRuntimeFixture(loader);
+  const pilot = {
+    metadataUrl: flightMetadata,
+    hash: flightMetadata.contentHash,
+    assetId: flightMetadata.assetId,
+    flightStaticV3: true,
+  };
+  const factory = installVisualOverrides({
+    build() {
+      const root = new THREE.Group();
+      root.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial()));
+      return root;
+    },
+  }, { releaseMode: true });
+  const propEntity = (id) => ({
+    id,
+    type: 'payload',
+    alive: true,
+    radius: 5,
+    data: {
+      scenarioActorId: 'evidence_spindle_47a',
+      assetRef: 'asset.slice.47a_spindle',
+      packagedPropFile: 'pods/pod_47a_evidence_spindle.glb',
+      packagedPropSlot: 'pod',
+    },
+  });
+  const root = factory.build(propEntity(374));
+  const scene = new THREE.Scene();
+  scene.add(root);
+  let admittedRecord = null;
+  let flightCalls = 0;
+  const wrapped = new WeakSet();
+  const loadPart = async (url, options) => {
+    admittedRecord = await loadAuthoredRenderPackagePilot(runtime, pilot, url, options);
+    if (admittedRecord?.renderPackage && !wrapped.has(admittedRecord.renderPackage)) {
+      wrapped.add(admittedRecord.renderPackage);
+      admittedRecord.renderPackage.createInstance = () => {
+        throw new Error('a flat package prop must not use the generic instance route');
+      };
+      const createFlight = admittedRecord.renderPackage.createFlightInstance.bind(admittedRecord.renderPackage);
+      admittedRecord.renderPackage.createFlightInstance = (options) => {
+        flightCalls += 1;
+        return createFlight(options);
+      };
+    }
+    return admittedRecord;
+  };
+  try {
+    const receipt = await root.userData.requestAuthoredUpgrade(renderer, scene, {
+      loadAuthoredPart: loadPart,
+    });
+    assert.equal(receipt, true);
+    assert.equal(admittedRecord?.flightStaticV3, true);
+    assert.equal(flightCalls, 1, 'the eligible flat prop binds through createFlightInstance');
+    const body = root.userData.hull;
+    const bodyMeshes = [];
+    body.traverse((object) => { if (object.isMesh) bodyMeshes.push(object); });
+    assert.equal(bodyMeshes.length, 1);
+    assert.strictEqual(bodyMeshes[0].geometry, decoded.geometry,
+      'the mounted prop shares the immutable package geometry');
+    assert.equal(bodyMeshes[0].userData.spacefaceFlightStaticLane, true);
+    assert.equal(body.userData.spacefaceFlightStaticV3, true);
+    assert.equal(body.userData.scenarioPackagedOpaqueBatchesApplied, true,
+      'the flat packaged prop skips repeat scenario merging');
+
+    // A replacement binds only after the immutable package source restores retired CPU arrays.
+    const detachRenderer = { initTexture() {}, properties: new Map() };
+    assert.equal(detachPackageGeometry(decoded.geometry, detachRenderer), true);
+    assert.equal(decoded.geometry.getAttribute('normal').array.byteLength, 0);
+    const replacement = factory.build(propEntity(375));
+    scene.add(replacement);
+    const replaced = await replacement.userData.requestAuthoredUpgrade(renderer, scene, {
+      loadAuthoredPart: loadPart,
+    });
+    assert.equal(replaced, true);
+    assert.equal(isPackageGeometryDetached(decoded.geometry), false,
+      'the replacement restores from the immutable package source before binding');
+    assert.ok(decoded.geometry.getAttribute('normal').array.byteLength > 0);
+    assert.ok(decoded.geometry.getAttribute('uv').array.byteLength > 0);
+    assert.equal(decodes, 2, 'the restore re-decoded the immutable package once');
+    assert.equal(flightCalls, 2, 'the replacement uses the createFlightInstance route');
+    const replacementMeshes = [];
+    replacement.userData.hull.traverse((object) => { if (object.isMesh) replacementMeshes.push(object); });
+    assert.strictEqual(replacementMeshes[0].geometry, decoded.geometry,
+      'the replacement shares the restored package geometry');
   } finally {
     loader.dispose();
   }

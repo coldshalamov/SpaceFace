@@ -21,6 +21,12 @@ import { buildDriftBarge } from './ships/driftBarge.js';
 import { buildQuietRaider } from './ships/quietRaider.js';
 import { buildVaelSniper } from './ships/vaelSniper.js';
 import { loadAuthoredPart } from './assetLoader.js';
+import {
+  isFlightStaticRenderPackageEligible,
+  materializeFlightStaticPackagePrimitivesSteps,
+  disposeDetachedPackagedGroupSteps,
+} from './renderPackageLoader.js';
+import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { freezeStaticChildMatricesSteps, freezeStaticTransformRootMarked, updateMatrixWorldSteps } from './staticChildMatrices.js';
 import { build47aScenarioProp } from './scenarioProps47a.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
@@ -1348,6 +1354,10 @@ function* instantiatePackagedPrimitivesSteps(record, parent) {
       };
     }
   }
+  if (isFlightStaticRenderPackageEligible(record)) {
+    const materialized = yield* materializeFlightStaticPackagePrimitivesSteps(record, parent);
+    if (materialized) return;
+  }
   const primitives = (record && record.primitives) || [];
   for (let i = 0; i < primitives.length; i++) {
     if (i > 0 && (i % 128) === 0) yield;
@@ -1439,50 +1449,12 @@ function isPackagedBodyDescendant(object, root) {
   return false;
 }
 
-// A detached packaged group the admission run still owns: its primitives were minted fresh for
-// this mount, so geometry and material instances die with it. Shared-asset geometries keep
-// their pool pin; texture maps ride the packaged cache and are left alone.
-function* disposeDetachedPackagedGroupSteps(group) {
-  const stack = [group];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
-    if (object.geometry && typeof object.geometry.dispose === 'function'
-      && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
-      object.geometry.dispose();
-    }
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : object.material ? [object.material] : [];
-    for (const material of materials) {
-      if (material && typeof material.dispose === 'function') material.dispose();
-    }
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-  }
-}
-
 function disposeDetachedPackagedGroup(group) {
-  if (!group || typeof group.traverse !== 'function') return;
-  // The mid-prepare abort legs (orphan/pipeline-fail/stale-run) used to tear the
-  // packaged subtree down atomically inside the commit continuation — the same
-  // presented-beat class the place/commit disposes already pace on the shared queue.
-  if (queuePacedDetachedTeardown(group, disposeDetachedPackagedGroupSteps(group))) return;
-  group.traverse((object) => {
-    if (!object) return;
-    if (object.geometry && typeof object.geometry.dispose === 'function'
-      && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
-      object.geometry.dispose();
-    }
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : object.material ? [object.material] : [];
-    for (const material of materials) {
-      if (material && typeof material.dispose === 'function') material.dispose();
-    }
-  });
+  if (!group) return;
+  const steps = disposeDetachedPackagedGroupSteps(group);
+  if (!queuePacedDetachedTeardown(group, steps)) {
+    for (const _ of steps) { /* synchronous fallback */ }
+  }
 }
 
 function hideProceduralPropDrawables(root) {
@@ -1649,56 +1621,78 @@ function attachPackagedScenarioProp(root, entity, options = {}) {
       };
       const COMMIT_ORPHANED = Symbol('packaged-prop-commit-orphaned');
       const driveLeg = async (iter) => {
-        for (;;) {
-          const legStep = iter.next();
-          if (legStep.done) return legStep.value;
-          notePacedFrameSpend(legNow() - legStarted);
-          await yieldToBrowser();
-          legStarted = legNow();
-          if (scenarioCommitOrphaned()) return COMMIT_ORPHANED;
+        try {
+          for (;;) {
+            const legStep = iter.next();
+            if (legStep.done) return legStep.value;
+            notePacedFrameSpend(legNow() - legStarted);
+            await yieldToBrowser();
+            legStarted = legNow();
+            if (scenarioCommitOrphaned()) return COMMIT_ORPHANED;
+          }
+        } finally {
+          // An interrupted generator may own a package instance or a CPU read lease.
+          iter.return?.();
         }
       };
-      if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
+      const sourceGeometries = (record.primitives || [])
+        .map((primitive) => primitive && primitive.geometry)
+        .filter(Boolean);
+      let packageCpuLease = null;
+      try {
+        packageCpuLease = await preparePackageGeometryForBinding(sourceGeometries);
+      } catch (error) {
         disposeDetachedPackagedGroup(packaged);
-        return false;
-      }
-      if (!packaged.children.length) {
-        disposeDetachedPackagedGroup(packaged);
-        if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
         root.userData.authoredAssetState = 'unavailable';
+        reportVisualWarning(options, '[visualOverrides] packaged prop geometry refill failed', error);
         return false;
       }
-      preserveGenericCargoFamily(packaged, root, liveEntity, spec);
-      const claimLamp = prepareGenericCargoClaimLamp(packaged, root, liveEntity, spec);
-      // One released latch's painted shell; clone before tinting so shared steel and
-      // every other salvage clamp retain their authored materials.
-      if (liveEntity?.data?.cinderglassRole === 'latch') packaged.traverse(object => {
-        if (!object.isMesh) return;
-        const paint = material => {
-          const color = cinderglassJobLatchPaint(liveEntity, material?.name);
-          if (color == null) return material;
-          const next = cloneMaterialPreservingShaderHooks(material); next.color.setHex(color); return next;
-        };
-        object.material = Array.isArray(object.material) ? object.material.map(paint) : paint(object.material);
-      });
-      if ((await driveLeg(fitPackagedGroupSteps(packaged, packagedFitRadius(entity, spec)))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return false;
-      }
-      // The Foundry sockets are authored relative to the upright physics seat.
-      // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.
-      if (spec.totem === 'arc' || spec.totem === 'fire') packaged.position.y = 0;
-      if ((await driveLeg(batchPackagedPropOpaqueMeshesSteps(packaged))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return false;
-      }
-      if (scenarioCommitOrphaned()) {
-        disposeDetachedPackagedGroup(packaged);
-        return false;
-      }
-      if ((await driveLeg(freezeStaticChildMatricesSteps(packaged))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return false;
+      let claimLamp = null;
+      try {
+        if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
+        if (!packaged.children.length) {
+          disposeDetachedPackagedGroup(packaged);
+          if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) return false;
+          root.userData.authoredAssetState = 'unavailable';
+          return false;
+        }
+        preserveGenericCargoFamily(packaged, root, liveEntity, spec);
+        claimLamp = prepareGenericCargoClaimLamp(packaged, root, liveEntity, spec);
+        // One released latch's painted shell; clone before tinting so shared steel and
+        // every other salvage clamp retain their authored materials.
+        if (liveEntity?.data?.cinderglassRole === 'latch') packaged.traverse(object => {
+          if (!object.isMesh) return;
+          const paint = material => {
+            const color = cinderglassJobLatchPaint(liveEntity, material?.name);
+            if (color == null) return material;
+            const next = cloneMaterialPreservingShaderHooks(material); next.color.setHex(color); return next;
+          };
+          object.material = Array.isArray(object.material) ? object.material.map(paint) : paint(object.material);
+        });
+        if ((await driveLeg(fitPackagedGroupSteps(packaged, packagedFitRadius(entity, spec)))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
+        // The Foundry sockets are authored relative to the upright physics seat.
+        // Recentring these on Y lifts the feet and buries the crucible's dial and the arc roots.
+        if (spec.totem === 'arc' || spec.totem === 'fire') packaged.position.y = 0;
+        if ((await driveLeg(batchPackagedPropOpaqueMeshesSteps(packaged))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
+        if (scenarioCommitOrphaned()) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
+        if ((await driveLeg(freezeStaticChildMatricesSteps(packaged))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return false;
+        }
+      } finally {
+        packageCpuLease.release();
       }
       freezeStaticTransformRootMarked(packaged);
       notePacedFrameSpend(legNow() - legStarted);

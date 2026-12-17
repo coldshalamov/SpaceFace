@@ -875,6 +875,135 @@ function readSemanticRecordIds(object, records, indexByRecordId, planIndex) {
   return [...localIds];
 }
 
+/**
+ * Whether this authored record can bind through the package's flat flight-static instance route.
+ * Mirrored placements stay on the ordinary instance producer because their face winding is a
+ * placement-time mirror, and packages with dynamic groups or a retired generation keep the
+ * generic hierarchy route.
+ */
+export function isFlightStaticRenderPackageEligible(record, options = {}) {
+  if (!record || record.flightStaticV3 !== true || options.mirrorFinZ === true) return false;
+  const pkg = record.renderPackage;
+  if (!pkg || typeof pkg.createFlightInstance !== 'function') return false;
+  if (pkg.released === true || pkg.evicted === true) return false;
+  const dynamicGroups = pkg.metadata && pkg.metadata.dynamicGroups;
+  if (Array.isArray(dynamicGroups) && dynamicGroups.length > 0) return false;
+  return true;
+}
+
+/**
+ * Whether an object belongs to an already-flat flight-static package range. Flat lane meshes carry
+ * their own marker; package roots and generic package instances publish the route on userData.
+ * Procedural or mirrored package consumers remain outside this predicate so their own producers
+ * still collect and merge them.
+ */
+export function isFlightStaticPackageObject(object) {
+  if (!object) return false;
+  for (let node = object; node; node = node.parent) {
+    const data = node.userData;
+    if (!data) continue;
+    if (data.spacefaceFlightStaticLane === true) return true;
+    if (data.spacefaceRenderPackageDirect === true) {
+      return data.spacefaceFlightStaticV3 === true
+        || data.spacefaceFlightRenderPackage?.route === 'flight-static-v3';
+    }
+    if (data.spacefaceFlightRenderPackage?.route === 'flight-static-v3') return true;
+  }
+  return false;
+}
+
+function applyFlightSourcePresentation(object, source) {
+  if (!source || !object) return object;
+  object.castShadow = source.castShadow === true;
+  object.receiveShadow = source.receiveShadow === true;
+  object.renderOrder = Number.isFinite(source.renderOrder) ? source.renderOrder : 0;
+  object.visible = source.visible !== false;
+  object.frustumCulled = source.frustumCulled !== false;
+  if (source.layers && object.layers) object.layers.mask = source.layers.mask;
+  object.matrixAutoUpdate = source.matrixAutoUpdate !== false;
+  return object;
+}
+
+/**
+ * Flatten an eligible flight-static package into direct mesh children of `parent` for producers
+ * that only consume flat primitives (foundry/arena props and scenario packaged props). The package
+ * geometry and materials stay shared; no runtime static merge runs. The temporary flight instance
+ * lease is released immediately because every caller already retains the package through its
+ * boundary or lease owner, and the returned meshes are marked as flat package geometry so later
+ * merge passes skip them.
+ */
+export function* materializeFlightStaticPackagePrimitivesSteps(record, parent, options = {}) {
+  if (!parent || !isFlightStaticRenderPackageEligible(record, options)) return false;
+  const includeAllLods = options.includeAllLods === true;
+  const prepared = record.renderPackage.prepared?.primitives || record.primitives || [];
+  // Foundry can select a lower LOD and rename it to LOD0 for placement. Two
+  // placements may share geometry but differ in transforms, tags or materials.
+  const selected = record.primitives && record.primitives.length < prepared.length
+    ? new Map(record.primitives.map(p => [p.planIndex, p])) : null;
+  const instance = record.renderPackage.createFlightInstance({
+    name: options.name || `RenderPackage_${record.assetId || record.url || 'Prop'}`,
+  });
+  const moved = [];
+  try {
+    const packageRoot = instance?.root;
+    if (!packageRoot?.isObject3D) return false;
+    packageRoot.updateMatrixWorld(true);
+    const rootInverse = packageRoot.matrixWorld.clone().invert();
+    const relative = new THREE.Matrix4();
+    let primitiveIndex = 0;
+    for (const node of instance.planNodes) {
+      if (!node?.isMesh) continue;
+      const primitive = prepared[primitiveIndex++];
+      if (primitiveIndex % 64 === 0) yield;
+      if (selected) {
+        const choice = selected.get(primitive?.planIndex);
+        if (!choice) continue;
+        node.name = choice.name;
+        node.userData.spacefaceTags = choice.tags || {};
+      } else if (!includeAllLods) {
+        const lod = node.userData.spacefaceTags?.lod?.toLowerCase();
+        if ((lod && lod !== 'lod0') || /LOD[12][_-]/i.test(node.name)) continue;
+      }
+      // Use the matrix snapshot from before any retained parents were moved.
+      relative.multiplyMatrices(rootInverse, node.matrixWorld);
+      relative.decompose(node.position, node.quaternion, node.scale);
+      node.matrix.copy(relative);
+      node.userData.spacefacePartUrl = record.url;
+      node.userData.spacefaceRenderPackageDirect = true;
+      parent.add(node);
+      moved.push(node);
+    }
+  } finally {
+    instance?.dispose?.('flight-static-flattened');
+  }
+  if (!moved.length) return false;
+  // The flat prop producer owns these shadow flags after the temporary
+  // instance drops its claim. The parent boundary retains the package.
+  for (const node of moved) node.castShadow = node.receiveShadow = true;
+  parent.userData.spacefaceFlightStaticV3 = true;
+  return true;
+}
+
+// Cancellation can happen while a package is staged but not yet on screen.
+// The package owns its shared buffers and materials across all placements.
+export function* disposeDetachedPackagedGroupSteps(group) {
+  const stack = [group];
+  const instances = new Set();
+  let visited = 0;
+  while (stack.length) {
+    const object = stack.pop();
+    if ((++visited % 128) === 0) yield;
+    if (object.userData?.renderPackageInstance) instances.add(object.userData.renderPackageInstance);
+    if (!object.geometry?.userData?.spacefaceSharedAsset) object.geometry?.dispose?.();
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of materials) {
+      if (!material?.userData?.spacefaceSharedAsset) material?.dispose?.();
+    }
+    for (let i = object.children.length - 1; i >= 0; i--) stack.push(object.children[i]);
+  }
+  for (const instance of instances) instance.dispose?.('detached-packaged-group-disposed');
+}
+
 // The bound table stores root-relative transforms in flat draw order. Resolve the
 // retained parents once per package, even when a marker follows its children in
 // that order. Never overwrite a parent's root-relative matrix with its local one.
@@ -1221,9 +1350,12 @@ class LoadedRenderPackage {
 
       const firstRecord = planNodes.length;
       for (const primitive of prepared.primitives) {
+        const source = this.#plan.entries[primitive.planIndex]?.source || null;
         const object = new THREE.Mesh(primitive.geometry, primitive.material);
         object.name = primitive.name || `FlightPrimitive_${planNodes.length}`;
+        applyFlightSourcePresentation(object, source);
         object.userData = {
+          ...(source?.userData || {}),
           spacefacePartUrl: prepared.url,
           spacefaceTags: primitive.tags || {},
           spacefaceFlightStaticLane: true,
@@ -1233,9 +1365,12 @@ class LoadedRenderPackage {
 
       const markerNodes = new Map();
       for (const marker of prepared.markers) {
+        const source = this.#plan.entries[marker.planIndex]?.source || null;
         const object = new THREE.Object3D();
         object.name = marker.name || `FlightMarker_${planNodes.length}`;
+        applyFlightSourcePresentation(object, source);
         object.userData = {
+          ...(source?.userData || {}),
           ...(marker.userData || {}),
           spacefacePartUrl: prepared.url,
           spacefaceTags: marker.tags || {},
