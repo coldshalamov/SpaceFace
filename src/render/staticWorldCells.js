@@ -149,6 +149,9 @@ export function createStaticWorldCells(root, meshes) {
     matrices.flush();
     colors?.flush();
     mesh.count = count;
+    // The presented matrix walk defers hidden children. A cut can reveal one
+    // after a rebase, between that walk and native frustum testing.
+    if (count && !mesh.visible && mesh.matrixWorldNeedsUpdate) mesh.updateMatrixWorld();
     mesh.visible = count > 0;
   }
 

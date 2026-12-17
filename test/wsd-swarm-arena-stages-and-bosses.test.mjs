@@ -93,37 +93,41 @@ test('createArenaStageSet builds a valid scene graph below the flight plane for 
   }
 });
 
-test('frame(dt) advances movers without allocation and respects motionReduce/flashReduce', () => {
+test('Lagrange deck culling leaves calibrators, pulse, accessibility settings and lights live', () => {
   const scene = mockScene();
-  // The Lagrange deck stage (the non-space route) turns its counterweight calibrator arms.
-  const set = createArenaStageSet(scene, 'lagrange_crucible', { spaceRun: false });
-  const mover = [];
-  set.root.traverse((obj) => { if (obj.rotation) mover.push(obj); });
-  const before = mover.map((o) => o.rotation.y);
-  set.frame(0.5, {});
-  const after = mover.map((o) => o.rotation.y);
-  assert.ok(after.some((v, i) => v !== before[i]), 'at least one mover advances under frame(dt)');
-
-  // motionReduce: dramatically slowed, never zero-advance of the clock
-  const spinny = mover.map((o) => o.rotation.y);
-  set.frame(0.5, { motionReduce: true });
-  const reducedDeltas = mover.map((o, i) => Math.abs(o.rotation.y - spinny[i]));
-  set.frame(0.5, {});
-  const fullDeltas = mover.map((o, i) => Math.abs(o.rotation.y - spinny[i] - reducedDeltas[i]));
-  assert.ok(Math.max(...reducedDeltas) < Math.max(...fullDeltas) + 1e-9, 'reduced motion moves less');
-
-  // flashReduce locks emissive pulse steady across frames
-  const emissives = [];
-  set.root.traverse((obj) => {
-    if (obj.material && obj.material.emissiveIntensity > 0) emissives.push(obj.material);
-  });
-  assert.ok(emissives.length > 0, 'the stage has emissive accents');
-  set.frame(0.3, { flashReduce: true });
-  const locked = emissives.map((m) => m.emissiveIntensity);
-  set.frame(0.3, { flashReduce: true });
-  const locked2 = emissives.map((m) => m.emissiveIntensity);
-  assert.deepEqual(locked2, locked, 'flashReduce holds emission steady');
+  const lights = new Set();
+  const nocturne = { createLight() {
+    const light = { position: new THREE.Vector3(), dispose() { lights.delete(light); } };
+    lights.add(light);
+    return light;
+  } };
+  const set = createArenaStageSet(scene, 'lagrange_crucible', { spaceRun: false, nocturne });
+  const deck = set.root.getObjectByName('arena-stage-deck-lagrange_crucible');
+  const rotors = deck.children.filter(obj => obj.name === 'lagrange-calibrator-rotor');
+  const accent = rotors[0].children.find(obj => obj.material.emissive.getHex() !== 0).material;
+  const steady = accent.emissiveIntensity;
+  set.frame(0);
+  set.root.updateMatrixWorld();
+  const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 600);
+  camera.position.x = 2000;
+  assert.equal(set.applyStaticSectorVisibility(camera), true);
+  assert.ok(deck.children.filter(obj => obj.isInstancedMesh).every(mesh => !mesh.visible && !mesh.count));
+  assert.equal(rotors.length, 2);
+  assert.ok(rotors.every(rotor => rotor.visible && rotor.parent.visible));
+  set.frame(0.1);
+  const full = rotors[0].rotation.y;
+  assert.ok(full * rotors[1].rotation.y < 0, 'the arms counter-rotate');
+  assert.notEqual(accent.emissiveIntensity, steady);
+  const before = [...lights].map(light => light.position.x);
+  set.center.x += 100;
+  set.frame(0.1, { motionReduce: true, flashReduce: true });
+  const reduced = Math.abs(rotors[0].rotation.y - full);
+  assert.ok(reduced > 0 && reduced < Math.abs(full));
+  assert.equal(accent.emissiveIntensity, steady);
+  assert.equal(lights.size, 3);
+  assert.deepEqual([...lights].map(light => light.position.x), before.map(x => x + 100));
   set.dispose();
+  assert.equal(lights.size, 0);
 });
 
 test('center follows root.position and frame(0) is safe', () => {

@@ -230,7 +230,7 @@ export function sharedHexPlateGeometry() {
  * Each row is [x, y, z, sx, sy, sz, hexOrNull, yaw = 0, pitch = 0, roll = 0].
  */
 export function buildInstancedBlocks(parent, name, geometry, material, rows, {
-  receiveShadow = true, castShadow = false, colored = true, own = null,
+  receiveShadow = true, castShadow = false, colored = true, own = null, cellBatches = null,
 } = {}) {
   if (!rows || rows.length === 0) return null;
   const batch = new THREE.InstancedMesh(geometry, material, rows.length);
@@ -250,7 +250,9 @@ export function buildInstancedBlocks(parent, name, geometry, material, rows, {
   }
   batch.instanceMatrix.needsUpdate = true;
   if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
-  batch.computeBoundingSphere();
+  // The cell owner fits the full batch sphere while indexing the authored rows.
+  if (cellBatches && !castShadow) cellBatches.push(batch);
+  else batch.computeBoundingSphere();
   freezeStaticMatrix(batch);
   parent.add(batch);
   if (own) own(batch);

@@ -26,6 +26,7 @@ import { createSpaceArenaPrecompileGroup } from './spaceArenaKit.js';
 import { SWARM_RULESET } from '../../data/swarmMode.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
+import { createStaticWorldCells } from '../staticWorldCells.js';
 
 export const ARENA_STAGE_DECK_Y = -62;
 
@@ -485,6 +486,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
   deck.position.y = ARENA_STAGE_DECK_Y;
   root.add(deck);
 
+  let staticRows = null;
   let ready = Promise.resolve();
 
   if (spec) {
@@ -531,16 +533,16 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     }
 
     if (!omitDeck) {
-      buildInstancedBlocks(deck, `arena-stage-plates-${arenaId}`, plateGeo, floorMat, plateRows,
-        { receiveShadow: true, castShadow: false, colored: true, own });
-      buildInstancedBlocks(deck, `arena-stage-hex-plates-${arenaId}`, hexPlateGeo, floorMat, hexPlateRows,
-        { receiveShadow: true, castShadow: false, colored: true, own });
-      buildInstancedBlocks(deck, `arena-stage-machinery-${arenaId}`, simpleBox, steelMat, steelRows,
-        { receiveShadow: true, castShadow: false, colored: true, own });
-      buildInstancedBlocks(deck, `arena-stage-hdr-hot-${arenaId}`, simpleBox, hdrHotMat, hdrHotRows,
-        { receiveShadow: false, castShadow: false, colored: false, own });
-      buildInstancedBlocks(deck, `arena-stage-hdr-aux-${arenaId}`, simpleBox, hdrAuxMat, hdrAuxRows,
-        { receiveShadow: false, castShadow: false, colored: false, own });
+      const cellBatches = [];
+      const solid = { own, cellBatches };
+      const core = { own, cellBatches, receiveShadow: false, colored: false };
+      buildInstancedBlocks(deck, `arena-stage-plates-${arenaId}`, plateGeo, floorMat, plateRows, solid);
+      buildInstancedBlocks(deck, `arena-stage-hex-plates-${arenaId}`, hexPlateGeo, floorMat, hexPlateRows, solid);
+      buildInstancedBlocks(deck, `arena-stage-machinery-${arenaId}`, simpleBox, steelMat, steelRows, solid);
+      buildInstancedBlocks(deck, `arena-stage-hdr-hot-${arenaId}`, simpleBox, hdrHotMat, hdrHotRows, core);
+      buildInstancedBlocks(deck, `arena-stage-hdr-aux-${arenaId}`, simpleBox, hdrAuxMat, hdrAuxRows, core);
+      // Poses are local to the lowered deck. Movers and late prop mounts stay independent.
+      staticRows = createStaticWorldCells(deck, cellBatches);
     }
 
     // Practical local light pools ride Nocturne's pre-allocated fixed GPU slots — NEVER mint
@@ -590,6 +592,9 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     arenaId,
     spec,
     ready,
+    applyStaticSectorVisibility(camera) {
+      return staticRows?.publish(camera) ?? false;
+    },
     frame(dt, frameOpts = {}) {
       // Accept either frame(dt, { motionReduce, flashReduce, membrane }) or frame(dt, membrane).
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
@@ -636,6 +641,7 @@ export function createArenaStageSet(scene, arenaId, opts = {}) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      staticRows = null;
       if (root.parent && typeof root.parent.remove === 'function') root.parent.remove(root);
       else if (scene && typeof scene.remove === 'function') scene.remove(root);
       for (let i = 0; i < lights.length; i++) {

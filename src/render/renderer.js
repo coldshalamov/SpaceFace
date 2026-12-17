@@ -25460,6 +25460,7 @@ export const render = {
         assertOwnerCurrent();
         this._foundrySet?.applyStaticSectorVisibility?.(null);
       }
+      this._arenaStageSet?.applyStaticSectorVisibility?.(null);
       this.spaceBg?.applyStaticSectorVisibility?.(null);
       // A replacement requested by the prior flight may already be between its post-paint yield and
       // activation when Continue enters loading. Let that finite job settle (it aborts when loading
@@ -27279,6 +27280,7 @@ export const render = {
       }
       const sectorCamera = pickingLiveSectors ? camera : null;
       this._foundrySet?.applyStaticSectorVisibility?.(sectorCamera, sightlineFocus);
+      this._arenaStageSet?.applyStaticSectorVisibility?.(sectorCamera);
       this.spaceBg?.applyStaticSectorVisibility?.(sectorCamera);
     }
     // Pending mounts and detached uploads keep the transition gate. Settled

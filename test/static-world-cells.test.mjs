@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
+import { stageLoadSession } from '../src/core/loadSession.js';
+import { ARENA_STAGE_DECK_Y } from '../src/render/arenaSets/arenaStageSet.js';
 import { createFoundrySet, foundryDeckAlbedoFinishes } from '../src/render/arenaSets/foundrySet.js';
 import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
 import { applyHarbourUnderlayGeometries, syncHarbourUnderlay } from '../src/render/harbourUnderlay.js';
+import { render, POST_PROCESS_ROUTE } from '../src/render/renderer.js';
 import { SpaceBackground } from '../src/render/spaceBackground.js';
 import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
 import { countScene } from './helpers/sceneCost.mjs';
@@ -178,6 +181,90 @@ test('Helios keeps packed docks and pending uploads through geometry arrival and
   assert.deepEqual(poses.array, authored);
   assert.deepEqual(interior.instanceMatrix.array, halls);
   assert.deepEqual(docks.geometry.getAttribute('color').array, paint);
+});
+
+test('Cryo submits the final view of the lowered deck through a pan, cut and hidden rebase', t => {
+  const scene = new THREE.Scene();
+  scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
+  const camera = placeView(-330, 330, 72);
+  camera.near = 320; // The deck is in view, the flight plane is not.
+  camera.updateProjectionMatrix();
+  const state = {
+    mode: 'flight', run: { kind: 'survival', ruleset: 'scored', arenaId: 'cryo_drift' },
+    playerId: 1, entities: new Map([[1, { pos: { x: 0, z: 0 } }]]),
+    world: { frameOrigin: { x: 0, z: 0 } }, render: stageLoadSession({ 'paint.firstPlayableFrameAt': 1 }),
+  };
+  const owner = Object.assign(Object.create(render), {
+    scene, state, cam: { obj: camera }, _frameMembrane: createRenderFrameMembrane().reset(state),
+    _renderGraph: { render(world) {
+      const submitted = [];
+      world.traverseVisible(mesh => { if (mesh.isInstancedMesh) submitted.push(mesh); });
+      return submitted;
+    } },
+  });
+  owner._syncFoundrySet('sector:enter', state.run);
+  const stage = owner._arenaStageSet;
+  t.after(() => stage.dispose());
+  owner.renderer = {}; // No hardware or prop loading in the headless scene.
+  const fixed = ['plates', 'machinery', 'hdr-hot', 'hdr-aux']
+    .map(name => stage.root.getObjectByName('arena-stage-' + name + '-cryo_drift'));
+  const authored = fixed.map(mesh => ({
+    matrix: mesh.instanceMatrix.array.slice(), color: mesh.instanceColor?.array.slice(),
+  }));
+  assert.ok(fixed[0].material.userData.sfWideReceiver);
+  assert.ok(stage.root.getObjectByName('arena-stage-foundation-cryo_drift').material.userData.sfWideReceiver);
+  const draw = view => owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, view);
+  function aim(x, z) {
+    owner._advanceFoundrySet(1 / 60);
+    const { origin } = owner._frameMembrane;
+    camera.position.set(x - origin.x, 300, z - origin.z);
+    const submitted = draw(camera);
+    const world = new THREE.Matrix4().makeTranslation(-origin.x, ARENA_STAGE_DECK_Y, -origin.z);
+    const frustum = new THREE.Frustum().setFromProjectionMatrix(
+      new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    return fixed.map((mesh, i) => {
+      const { matrix, color } = authored[i];
+      const rows = packedRows(mesh, matrix);
+      assert.equal(submitted.includes(mesh), rows.length > 0);
+      assert.ok(mesh.count < mesh.instanceMatrix.count, mesh.name + ' drops distant cells');
+      if (mesh.count) assert.ok(mesh.matrixWorld.equals(world), mesh.name + ' uses this frame’s origin');
+      if (color) rows.forEach((row, slot) => {
+        assert.deepEqual(mesh.instanceColor.array.slice(slot * 3, slot * 3 + 3), color.slice(row * 3, row * 3 + 3));
+      });
+      // Cells include a margin. Every intersecting authored shape must survive, even a long rail.
+      for (let row = 0; row < mesh.instanceMatrix.count; row++) {
+        const pose = new THREE.Matrix4().fromArray(matrix, row * 16).premultiply(world);
+        if (frustum.intersectsBox(mesh.geometry.boundingBox.clone().applyMatrix4(pose))) {
+          assert.ok(rows.includes(row), mesh.name + ' lost visible row ' + row);
+        }
+      }
+      return rows;
+    });
+  }
+
+  const corner = aim(-330, 330);
+  assert.ok(corner[0].length && corner[1].length && corner[2].length);
+  assertStationary(fixed, () => draw(camera));
+  assert.notDeepEqual(aim(-115, 115)[0], corner[0]);
+  assert.deepEqual(aim(2000, 0), [[], [], [], []]);
+  state.world.frameOrigin = { x: -4096, z: 4096 };
+  owner._frameMembrane.sync(state);
+  const opposite = aim(330, 330);
+  assert.ok(opposite[0].length && opposite[1].length && opposite[3].length);
+  assertStationary(fixed, () => draw(camera));
+
+  assert.deepEqual(draw(null).map(mesh => mesh.name), fixed.map(mesh => mesh.name));
+  fixed.forEach((mesh, i) => {
+    assert.equal(mesh.count, mesh.instanceMatrix.count);
+    assert.deepEqual(mesh.instanceMatrix.array, authored[i].matrix);
+    assert.deepEqual(mesh.instanceColor?.array, authored[i].color);
+  });
+  const released = new Set();
+  for (const mesh of fixed) mesh.addEventListener('dispose', () => released.add(mesh));
+  owner._syncFoundrySet('sector:enter', { kind: 'adventure' });
+  assert.equal(stage.root.parent, null);
+  assert.equal(released.size, fixed.length);
+  assert.equal(stage.applyStaticSectorVisibility(camera), false);
 });
 
 test('the full transformed span is visible on the first frame and shadow casters keep all rows', () => {
