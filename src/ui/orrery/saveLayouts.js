@@ -488,6 +488,19 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
   ${SL} > .k-stage__foot.sf-save-ledger { gap:5px; padding-top:calc(10px * var(--sv)) !important; padding-bottom:calc(12px * var(--sv)) !important; }
   ${SL} .sf-save-ledger .sf-save-actions { margin-top:4px; }
 }
+/* 1200–1500 at 720p (768p for the station line): the reading ran 13px into the foot (its face's edge cut through Export and Import),
+   and the chosen station's caption (name, badge, the save's line, credits) ran off the screen's bottom
+   under its focus box. The hero numeral and the ledger's lines close up so the reading ends above the
+   foot; a filed station's line retires as it does at 941–1199 (the reading beside it already says
+   where, who and how long for the chosen save). */
+@media (min-width:1200px) and (max-width:1500px) and (max-height:760px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-fact-n { font-size:calc(48px * var(--sv)); }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-facts { row-gap:4px; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { padding:1px 0; }
+}
+@media (min-width:1200px) and (max-width:1500px) and (max-height:800px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__sub.sf-slot-sub { display:none !important; }
+}
 /* UI polish: at ~1080p the empty-state type reads larger without per-rule bumps; 720p unchanged */
 @media (min-width:1800px) and (min-height:1000px) and (max-width:2199px) { ${SL} { zoom:1.12; } }
 /* 1200–1500: a slot caption is ~145px wide, so "BLACK FLAG PUBLIC RECOVERY · CURRENT" wrapped with its
