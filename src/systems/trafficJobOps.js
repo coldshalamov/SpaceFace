@@ -11,7 +11,7 @@ import { makeShipEntitySpec } from './ships.js';
 import { STATION_CREW_ROLES } from '../economy/stationConditions.js';
 import { releaseTallyPause, tallyPassageTarget, isTallyPassageJob } from './tethysTallyPassage.js';
 import { TETHYS_TALLY, tallyMarks, tallyRouteDuration } from '../data/tethysTallyPassage.js';
-import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isHeliosStationTraffic, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, setIntent, stableTrafficKey, stationIdentity, stationName } from './traffic.js';
+import { CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, DOCK_RANGE, FREIGHTER_SHIP, MINER_FIELD_SPREAD_CAP, PASSENGER_LINER_ACTIVE_INCIDENT_STATUSES, PASSENGER_LINER_INCIDENT_MAX_AGE_S, PASSENGER_LINER_INVALIDATED_CAP, PASSENGER_LINER_RECEIPT_CAP, TRADE_INTERVAL_S, TRAFFIC_ROLES, compactStableIds, factionHullFor, isHeliosStationTraffic, isWorldSiteTrafficFallbackRole, lawPresenceRole, liveEntity, occupationalJobKind, passengerLinerLegIds, passengerLinerServiceForSector, priorityCourierServiceForSector, stableTrafficKey, stationIdentity, stationName } from './traffic.js';
 
 export const trafficJobOps = {
   // PQ-014 — natural NPC job assignment. Civilian traffic IS the natural producer for the three
@@ -498,16 +498,16 @@ export const trafficJobOps = {
     const origin = this._stationForPriorityCourier(stations, itinerary.originStationId);
     const destination = this._stationForPriorityCourier(stations, itinerary.destinationStationId);
     if (!origin || !destination) {
-      setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+      this._routeIntent(entity, 0, 0, false, entity.rot || 0);
       return true;
     }
     if (status === 'BERTH') {
       rec.targetId = origin.id;
-      setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+      this._routeIntent(entity, 0, 0, false, entity.rot || 0);
       return true;
     }
     this._maybeAssignJob(entity, 'courier', origin, destination, stations, PRIORITY_COURIER_SERVICE.sectorId);
-    if (!entity.data.jobId) setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+    if (!entity.data.jobId) this._routeIntent(entity, 0, 0, false, entity.rot || 0);
     return true;
   },
 
@@ -1033,8 +1033,7 @@ export const trafficJobOps = {
         const changed = rec.towYielding !== true;
         rec.towYielding = true;
         rec.targetId = origin ? origin.id : rec.targetId;
-        setIntent(entity, 0, 0, false, true, null, entity.rot || 0);
-        if (entity.data && entity.data.intent) entity.data.intent.brake = true;
+        this._routeIntent(entity, 0, 0, false, entity.rot || 0, true);
         this._refreshPassengerLinerPresentation(entity, rec, stations, itinerary);
         if (changed) this._syncPassengerLinerWorldRecord(entity);
         return true;
@@ -1048,7 +1047,7 @@ export const trafficJobOps = {
       }
       if (itinerary.state !== 'EN_ROUTE') {
         rec.targetId = origin ? origin.id : rec.targetId;
-        setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+        this._routeIntent(entity, 0, 0, false, entity.rot || 0);
         this._refreshPassengerLinerPresentation(entity, rec, stations, itinerary);
         if (endedTowYield) this._syncPassengerLinerWorldRecord(entity);
         return true;
@@ -1070,7 +1069,7 @@ export const trafficJobOps = {
       : itinerary.destinationStationId;
     const target = this._stationForPriorityCourier(stations, travelStationId);
     if (!target || !target.pos) {
-      setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+      this._routeIntent(entity, 0, 0, false, entity.rot || 0);
       this._refreshPassengerLinerPresentation(entity, rec, stations, itinerary);
       return true;
     }
@@ -1083,10 +1082,10 @@ export const trafficJobOps = {
       const outcome = itinerary.state === 'DIVERTING' ? 'RETURNED' : 'DELIVERED';
       this._settlePassengerLinerLeg(entity, rec, itinerary, outcome, travelStationId);
       this._advancePassengerLinerLeg(entity, rec, stations, itinerary, outcome);
-      setIntent(entity, 0, 0, false, false, null, aimAngle);
+      this._routeIntent(entity, 0, 0, false, aimAngle);
       return true;
     }
-    setIntent(entity, 0, 1, true, false, null, aimAngle);
+    this._routeIntent(entity, 0, 1, true, aimAngle);
     this._refreshPassengerLinerPresentation(entity, rec, stations, itinerary);
     return true;
   },

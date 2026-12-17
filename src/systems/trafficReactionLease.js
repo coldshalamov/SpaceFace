@@ -1,10 +1,8 @@
 // trafficReactionLease — one intent writer for world reactions on any hull.
 //
 // PL-03/05/06 reactions (rubberneckers, road rage, tailgater) steer a hull for a bounded beat.
-// An ambient hull has no movement owner but traffic, so the reaction writes data.intent directly,
-// exactly as it always has. A hull carrying data.jobId belongs to npcJobsRuntime (registry: it is
-// the SOLE movement writer for a job hull), so the reaction must go through the job owner's
-// control path instead of writing over it:
+// Traffic submits an ambient reaction through the pilot resolver. A hull carrying data.jobId
+// belongs to npcJobsRuntime, so the reaction first leases the helm from that owner.
 //
 //   1. helpers.npcJobs.interrupt(jobId, threat) — the kernel parks the job in FLEE: progress,
 //      routeIndex and the unfinished leg freeze exactly where they are (advance() never
@@ -19,6 +17,9 @@
 // A hull that cannot be leased (a foreign controller holds it, the job is gone, or the jobs API
 // is absent) answers nothing: the request returns false and the caller's reaction stays silent,
 // so there is never a second intent writer on a job hull.
+
+import { routeIntentSlot } from './aiPorts.js';
+import { clearAITrigger } from './aiFireIntent.js';
 
 export const TRAFFIC_REACTION_HOLDER = 'traffic:reaction';
 
@@ -62,22 +63,23 @@ function sweepReactionLeases(jobs, leases, now) {
  * every other field keeps its previous value so each module's historical write shape survives
  * (rubberneckers' strafe/throttle/aim extras included).
  */
-export function writeTrafficReactionIntent(entity, fields = {}) {
-  if (!entity) return null;
-  const data = entity.data || (entity.data = {});
-  const intent = data.intent
-    || (data.intent = { moveX: 0, moveZ: 0, boost: false, fire: false, fireGroup: null, aimAngle: 0 });
+function writeTrafficReactionIntent(host, entity, fields = {}) {
+  const intent = routeIntentSlot(host.state, host.helpers, entity, 'traffic');
+  if (!intent) return false;
+  intent.moveX ??= 0;
+  intent.moveZ ??= 0;
+  intent.boost ??= false;
+  clearAITrigger(intent);
+  intent.aimAngle ??= 0;
   if (fields.moveX != null) intent.moveX = fields.moveX;
   if (fields.moveZ != null) intent.moveZ = fields.moveZ;
   if (fields.boost != null) intent.boost = fields.boost === true;
   if (fields.brake != null) intent.brake = fields.brake === true;
-  if (fields.fire !== undefined) intent.fire = fields.fire === true;
-  if (fields.fireGroup !== undefined) intent.fireGroup = fields.fireGroup;
   if (fields.aimAngle != null) intent.aimAngle = fields.aimAngle;
   if (fields.strafe !== undefined) intent.strafe = fields.strafe;
   if (fields.throttle !== undefined) intent.throttle = fields.throttle;
   if (fields.aim !== undefined) intent.aim = fields.aim;
-  return intent;
+  return true;
 }
 
 /**
@@ -102,11 +104,7 @@ export function requestTrafficReaction(host, entity, intent, durationS) {
   if (jobsLive) sweepReactionLeases(jobs, leaseBook(host), now);
 
   const jobId = entity.data.jobId;
-  // Ambient hull: traffic is the only civilian movement owner — the direct write stands.
-  if (jobId == null) {
-    writeTrafficReactionIntent(entity, intent);
-    return true;
-  }
+  if (jobId == null) return writeTrafficReactionIntent(host, entity, intent);
   if (!jobsLive) return false;
   const leases = leaseBook(host);
   const boundS = Math.max(0.1, finite(durationS, 5));
@@ -121,8 +119,9 @@ export function requestTrafficReaction(host, entity, intent, durationS) {
       : null;
     if (live && live.claimId === held.claimId) {
       held.untilSimT = now + boundS;
-      writeTrafficReactionIntent(entity, intent);
-      return true;
+      if (writeTrafficReactionIntent(host, entity, intent)) return true;
+      releaseTrafficReaction(host, entity);
+      return false;
     }
     // The hull changed jobs or somebody released/re-claimed underneath us: whatever claim the
     // old job still carries under our key is ours to hand back before the fresh request runs.
@@ -152,8 +151,9 @@ export function requestTrafficReaction(host, entity, intent, durationS) {
     }
   }
   leases.set(entity.id, { jobId, claimId, untilSimT: now + boundS });
-  writeTrafficReactionIntent(entity, intent);
-  return true;
+  if (writeTrafficReactionIntent(host, entity, intent)) return true;
+  releaseTrafficReaction(host, entity);
+  return false;
 }
 
 /**

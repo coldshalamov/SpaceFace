@@ -1,4 +1,4 @@
-import { writeRouteIntent } from '../ai/core/motor.js';
+import { submitRouteIntent } from './aiPorts.js';
 import { cinderglassJobTrafficTarget, cinderglassJobTrafficDt } from '../features/cinderglassJob/physical.js';
 import { pallasShiftOwnsMovement } from '../data/pallasWorkShift.js';
 import { pallasSeamTarget, pallasSeamMeasurement, stepPallasSeamCut, forgetPallasSeamLife } from './pallasSeamWork.js';
@@ -55,11 +55,8 @@ import { localizeText } from '../localization/sourceText.js';
 // restoreJob() reconstructs ONLY kernel fields, so this sidecar meta must be serialized/restored HERE.
 //
 // ─── Movement (single writer) ───────────────────────────────────────────────────────────────────
-// For a materialized job we write the SAME civilian `data.intent` that traffic writes: point-and-thrust
-// toward the active waypoint, hold at stationary phases. Job hulls therefore stay OFF the tactical /
-// combat roster exactly like ordinary traffic (aiPorts skips ai.passive hulls — aiPorts.js:303). The
-// producer yields its own per-frame stepper for any entity carrying data.jobId, so there is exactly
-// ONE intent writer per job ship per tick.
+// Traffic yields job hulls unless it holds a service lease. Both submit their
+// current route through the pilot resolver before Flight V3 reads data.intent.
 //
 // ─── Offscreen ≈ onscreen (free) ────────────────────────────────────────────────────────────────
 // A materialized job is advanced by the per-tick dt; a virtualized job is advanced by the whole elapsed
@@ -4939,8 +4936,8 @@ export const npcJobsRuntime = {
     }
   },
 
-  _writeIntent(entity, moveX, moveZ, boost, aimAngle, brake = false) {
-    writeRouteIntent(entity, moveX, moveZ, boost, false, null, aimAngle, brake === true);
+  _writeIntent(entity, moveX, moveZ, boost, aimAngle, brake = false, claimId) {
+    return submitRouteIntent(this.state, this.helpers, entity, moveX, moveZ, boost, aimAngle, brake === true, 'job', claimId);
   },
 
   _ceresRealTargetWaypoint(job) {

@@ -525,7 +525,9 @@ export function authorizeCeresBreakerControl(entity,state,job,target,options={})
   const bodies=liveBodies(state),head=bodies.cutterHead,section=bodies.section;
   if(!healthy(state,head)||!exactSection(section)||controlled(state,section)||section.alive===false
     ||!Number.isSafeInteger(head.occupantGeneration)||!Number.isSafeInteger(section.occupantGeneration))return false;
-  const input=entity.data.intent||(entity.data.intent={throttle:0,strafe:0,turn:0,boost:false,brake:false});
+  // Keep only the transient identity snapshot: a later route or combat writer that replaces
+  // the intent invalidates this sample. Never create or serialize a control slot here.
+  const input=entity.data.intent;
   const rendezvous=options.rendezvous&&job.recovery?.schemaVersion===2&&['recover_turn','recover_approach','recover_seat'].includes(job.phase);
   CONTROL.set(entity,{state,scene:state.render?.scene,render:state.render,tick:state.tick,life:entity.occupantGeneration,
     job,phase:job.phase,input,head,headLife:head.occupantGeneration,section,sectionLife:section.occupantGeneration,
@@ -545,7 +547,7 @@ export function consumeCeresBreakerControl(entity,state) {
   const r=CONTROL.get(entity);CONTROL.delete(entity);
   if(!r||r.state!==state||r.render!==state.render||r.scene!==state.render?.scene||state.render?.contextRecovery?.pending
     ||state.tick<r.tick||state.tick>r.tick+1||r.life!==entity.occupantGeneration
-    ||jobOf(state)!==r.job||r.job.phase!==r.phase||entity.data.intent!==r.input||!healthy(state,entity)
+    ||jobOf(state)!==r.job||r.job.phase!==r.phase||(entity.data&&entity.data.intent)!==r.input||!healthy(state,entity)
     ||state.entities.get(r.head.id)!==r.head||r.head.occupantGeneration!==r.headLife||!healthy(state,r.head)
     ||state.entities.get(r.section.id)!==r.section||r.section.occupantGeneration!==r.sectionLife||!exactSection(r.section)
     ||r.section.alive===false||r.section.hull<=0||controlled(state,r.section)||r.head.hull<r.head.hullMax

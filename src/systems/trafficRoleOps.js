@@ -21,7 +21,7 @@ import { RECORD_KIND } from '../world/worldRecords.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { FREIGHT_MARKET_KEYS_FALLBACK, buildCargoManifest } from '../economy/freightCausality.js';
 import { makeShipEntitySpec } from './ships.js';
-import { AMBUSH_LOADED_HAULER_COMMODITY_ID, AMBUSH_LOADED_HAULER_QTY, CERES_AMBUSH_HAULER_SLOT_ID, CIVILIAN_ALARM_FLEE_ROLES, CIVILIAN_ALARM_HOLD_ROLES, CIVILIAN_ALARM_TTL_S, CIVILIAN_DISTRESS_COOLDOWN_S, CIVILIAN_DISTRESS_RADIUS_WU, CIVILIAN_HAULER_DUMP_ROLES, CIVILIAN_MANIFEST_PAYLOAD_TYPE, CIVILIAN_VIOLENCE_RADIUS_SQ, CIVILIAN_VIOLENCE_RING_CAP, DOCK_RANGE, HAULER_SPILL_POD_RADIUS, HAULER_SPILL_VEL_FRACTION, HELIOS_BERTH_MAX_DRIFT, HELIOS_TALLY_COUNT_S, HELIOS_TALLY_LEDGER_CAP, HELIOS_TALLY_REACH, HELIOS_TALLY_STILL, MINER_FIELD_SPREAD_CAP, RESCUE_CALLER_STANDDOWN_S, SALVOR_NOTICE_DELAY_MIN_S, SALVOR_NOTICE_DELAY_SPAN_S, SALVOR_WORK_LEDGER_CAP, SPILL_ANNOUNCE_NOTICE_S, SPILL_POD_CARRIER_RADIUS, STATION_TO_SECTOR, TRAFFIC_ROLES, WELL_DRAG_DANGER, WELL_DRAG_ESCORT_CAP, WELL_DRAG_FULL_HOLD_QTY, WELL_DRAG_PRESSURE_MAX, WELL_DRAG_PRESSURE_MIN, WELL_DRAG_RECOVER_S, WELL_DRAG_REGROUP_S, WELL_DRAG_SEEN_CAP, entityPos, factionHullFor, heliosFreightDisposition, isShipDisabled, isSurvivalCohort, normalizeHeliosFreightTally, pointInHeliosMemorial, setIntent, stationIdentity, validCausalManifest } from './traffic.js';
+import { AMBUSH_LOADED_HAULER_COMMODITY_ID, AMBUSH_LOADED_HAULER_QTY, CERES_AMBUSH_HAULER_SLOT_ID, CIVILIAN_ALARM_FLEE_ROLES, CIVILIAN_ALARM_HOLD_ROLES, CIVILIAN_ALARM_TTL_S, CIVILIAN_DISTRESS_COOLDOWN_S, CIVILIAN_DISTRESS_RADIUS_WU, CIVILIAN_HAULER_DUMP_ROLES, CIVILIAN_MANIFEST_PAYLOAD_TYPE, CIVILIAN_VIOLENCE_RADIUS_SQ, CIVILIAN_VIOLENCE_RING_CAP, DOCK_RANGE, HAULER_SPILL_POD_RADIUS, HAULER_SPILL_VEL_FRACTION, HELIOS_BERTH_MAX_DRIFT, HELIOS_TALLY_COUNT_S, HELIOS_TALLY_LEDGER_CAP, HELIOS_TALLY_REACH, HELIOS_TALLY_STILL, MINER_FIELD_SPREAD_CAP, RESCUE_CALLER_STANDDOWN_S, SALVOR_NOTICE_DELAY_MIN_S, SALVOR_NOTICE_DELAY_SPAN_S, SALVOR_WORK_LEDGER_CAP, SPILL_ANNOUNCE_NOTICE_S, SPILL_POD_CARRIER_RADIUS, STATION_TO_SECTOR, TRAFFIC_ROLES, WELL_DRAG_DANGER, WELL_DRAG_ESCORT_CAP, WELL_DRAG_FULL_HOLD_QTY, WELL_DRAG_PRESSURE_MAX, WELL_DRAG_PRESSURE_MIN, WELL_DRAG_RECOVER_S, WELL_DRAG_REGROUP_S, WELL_DRAG_SEEN_CAP, entityPos, factionHullFor, heliosFreightDisposition, isShipDisabled, isSurvivalCohort, normalizeHeliosFreightTally, pointInHeliosMemorial, stationIdentity, validCausalManifest } from './traffic.js';
 
 const SALVOR_INTAKE_QUOTE_INTERVAL_S = 1;
 
@@ -123,6 +123,10 @@ export function applyRearApproachYield(entity, approacher, intent, options = {})
   // An existing evasive controller owns a deliberate opposite shoulder; do not fight it. A
   // neutral or same-side ambient route can borrow only the greater of its current and yield axes.
   if (Math.abs(currentMoveX) > 0.05 && Math.sign(currentMoveX) !== side) return false;
+  if (options.traffic) {
+    intent = options.traffic._currentRouteIntent(entity);
+    if (!intent) return false;
+  }
   intent.moveX = side * Math.max(Math.abs(currentMoveX), strength);
   return true;
 }
@@ -679,7 +683,7 @@ export const trafficRoleOps = {
 
   /**
    * Civilians inside 300 WU of a recorded hit/incident. Haulers run; workers hold; a towing hull
-   * keeps the load and leaves slowly. Live jobs go through npcJobs interrupt/resume — never setIntent.
+   * keeps the load and leaves slowly. Live jobs go through npcJobs interrupt/resume — never direct steering.
    * Returns true only when this owner wrote ambient intent for the tick.
    */
   _reactCivilianViolence(e, rec, stations, state) {
@@ -730,7 +734,8 @@ export const trafficRoleOps = {
             : null;
           if (prev && prev.alive !== false && rec) rec.targetId = resumeId;
         }
-        if (!jobId && e.data && e.data.intent) e.data.intent.brake = false;
+        const intent = !jobId && this._currentRouteIntent(e);
+        if (intent) intent.brake = false;
       }
       return false;
     }
@@ -772,8 +777,7 @@ export const trafficRoleOps = {
       const aim = (e.data && e.data.intent && Number.isFinite(e.data.intent.aimAngle))
         ? e.data.intent.aimAngle
         : (e.rot || 0);
-      setIntent(e, 0, 0, false, false, null, aim);
-      e.data.intent.brake = true;
+      this._routeIntent(e, 0, 0, false, aim, true);
       return true;
     }
 
@@ -800,8 +804,7 @@ export const trafficRoleOps = {
         const dest = this._pickFleeStation(e, stations, aim, rec.targetId);
         if (dest && dest.id !== rec.targetId) rec.targetId = dest.id;
       }
-      setIntent(e, 0, 1, true, false, null, aim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      this._routeIntent(e, 0, 1, true, aim, false);
       return true;
     }
 
@@ -812,8 +815,7 @@ export const trafficRoleOps = {
       const jinkPhase = (now * 6) + (((e.id * 17) ^ 0x5a) % 31);
       const lateralStrafe = Math.sin(jinkPhase) > 0 ? 1 : -1;
       const jinkAim = aim + Math.sin(jinkPhase * 0.7) * 0.65;
-      setIntent(e, lateralStrafe, 1, true, false, null, jinkAim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      this._routeIntent(e, lateralStrafe, 1, true, jinkAim, false);
       return true;
     }
 
@@ -826,8 +828,7 @@ export const trafficRoleOps = {
         const reaction = 'hold_cargo_flee';
         if (rec) rec.civilianReaction = reaction;
         if (e.data) e.data.civilianReaction = reaction;
-        setIntent(e, 0, 1, !carrying, false, null, aim);
-        if (e.data && e.data.intent) e.data.intent.brake = false;
+        this._routeIntent(e, 0, 1, !carrying, aim, false);
         return true;
       }
       const reaction = 'dump_cargo';
@@ -840,8 +841,7 @@ export const trafficRoleOps = {
         const dest = this._pickFleeStation(e, stations, aim, rec.targetId);
         if (dest && dest.id !== rec.targetId) rec.targetId = dest.id;
       }
-      setIntent(e, 0, 1, true, false, null, aim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      this._routeIntent(e, 0, 1, true, aim, false);
       return true;
     }
 
@@ -857,15 +857,12 @@ export const trafficRoleOps = {
         const tdz = disabled.pos.z - (e.pos && e.pos.z || 0);
         const dist = Math.hypot(tdx, tdz);
         if (dist < 60) {
-          setIntent(e, 0, 0, false, true, null, Math.atan2(tdz, tdx));
-          if (e.data && e.data.intent) e.data.intent.brake = true;
+          this._routeIntent(e, 0, 0, false, Math.atan2(tdz, tdx), true);
         } else {
-          setIntent(e, 0, 1, false, false, null, Math.atan2(tdz, tdx));
-          if (e.data && e.data.intent) e.data.intent.brake = false;
+          this._routeIntent(e, 0, 1, false, Math.atan2(tdz, tdx), false);
         }
       } else {
-        setIntent(e, 0, 0, false, true, null, e.rot || 0);
-        if (e.data && e.data.intent) e.data.intent.brake = true;
+        this._routeIntent(e, 0, 0, false, e.rot || 0, true);
       }
       return true;
     }
@@ -873,15 +870,13 @@ export const trafficRoleOps = {
     if (roleName === 'tourist') {
       if (memorialScatter) {
         this._stampMemorialTouristFlee(e, rec);
-        setIntent(e, 0, 1, true, false, null, aim);
-        if (e.data && e.data.intent) e.data.intent.brake = false;
+        this._routeIntent(e, 0, 1, true, aim, false);
         return true;
       }
       const reaction = 'scenic_loiter';
       if (rec) rec.civilianReaction = reaction;
       if (e.data) e.data.civilianReaction = reaction;
-      setIntent(e, 0, 0, false, true, null, aim);
-      if (e.data && e.data.intent) e.data.intent.brake = true;
+      this._routeIntent(e, 0, 0, false, aim, true);
       return true;
     }
 
@@ -890,15 +885,14 @@ export const trafficRoleOps = {
       const dest = this._pickFleeStation(e, stations, aim, rec.targetId);
       if (dest && dest.id !== rec.targetId) rec.targetId = dest.id;
     }
-    setIntent(e, 0, 1, !carrying, false, null, aim);
-    if (e.data && e.data.intent) e.data.intent.brake = false;
+    this._routeIntent(e, 0, 1, !carrying, aim, false);
     return true;
   },
 
   // Patrols orbit a station on a slow circular track — a readable "on duty" presence.
   _stepOrbit(e, rec, stations, dt) {
     const station = stations[0];
-    if (!station) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
+    if (!station) { this._routeIntent(e, 0, 0, false, e.rot); return; }
     const R = Math.max(TRAFFIC_COURSE.orbitWu,
       trafficRadius(station) + trafficRadius(e) + TRAFFIC_COURSE.orbitClearanceWu);
     const rate = Math.min(TRAFFIC_COURSE.orbitRate, TRAFFIC_ROLES.patrol.speed / R);
@@ -918,16 +912,16 @@ export const trafficRoleOps = {
       const dist = Math.hypot(dx, dz);
       if (dist < 500) { // flee directly away from the player
         const aim = Math.atan2(dz, dx);
-        setIntent(e, 0, 1, true, false, null, aim); // boost away
+        this._routeIntent(e, 0, 1, true, aim); // boost away
         return;
       }
     }
     // no threat: loiter toward a station
     const station = stations[Math.floor((rec._fleeIdx == null ? (rec._fleeIdx = 0) : rec._fleeIdx))];
     const tgt = station || stations[0];
-    if (!tgt) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
+    if (!tgt) { this._routeIntent(e, 0, 0, false, e.rot); return; }
     const aim = Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x);
-    setIntent(e, 0, 1, false, false, null, aim);
+    this._routeIntent(e, 0, 1, false, aim);
   },
 
   // Miners seek asteroids, "mine" (orbit the rock), then haul the ore to a station. Distinct from
@@ -938,8 +932,8 @@ export const trafficRoleOps = {
       const tgt = state.entities.get(rec.targetId);
       if (tgt && tgt.type === 'station' && tgt.alive) {
         const dist = Math.hypot(tgt.pos.x - e.pos.x, tgt.pos.z - e.pos.z);
-        if (dist < DOCK_RANGE) { rec.carrying = false; rec.targetId = this._pickAsteroid(state) || this._pickStation(stations).id; rec.waitT = 2; setIntent(e, 0, 0, false, false, null, e.rot); return; }
-        setIntent(e, 0, 1, false, false, null, Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x)); return;
+        if (dist < DOCK_RANGE) { rec.carrying = false; rec.targetId = this._pickAsteroid(state) || this._pickStation(stations).id; rec.waitT = 2; this._routeIntent(e, 0, 0, false, e.rot); return; }
+        this._routeIntent(e, 0, 1, false, Math.atan2(tgt.pos.z - e.pos.z, tgt.pos.x - e.pos.x)); return;
       }
       rec.targetId = this._pickStation(stations).id; return;
     }
@@ -948,15 +942,15 @@ export const trafficRoleOps = {
       rec.targetId = this._pickAsteroid(state) || this._pickStation(stations).id;
       rock = this._resolveAsteroid(state, rec.targetId);
     }
-    if (!rock) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
+    if (!rock) { this._routeIntent(e, 0, 0, false, e.rot); return; }
     const dist = Math.hypot(rock.pos.x - e.pos.x, rock.pos.z - e.pos.z);
     if (dist < 40) {
       if (rock.fieldResident) {
         promoteAsteroidFieldRock(state, rock.id, this.helpers, 'npc-mine');
       }
-      rec.carrying = true; rec.targetId = this._pickStation(stations).id; rec.waitT = 1.5; setIntent(e, 0, 0, false, false, null, e.rot); return;
+      rec.carrying = true; rec.targetId = this._pickStation(stations).id; rec.waitT = 1.5; this._routeIntent(e, 0, 0, false, e.rot); return;
     }
-    setIntent(e, 0, 1, false, false, null, Math.atan2(rock.pos.z - e.pos.z, rock.pos.x - e.pos.x));
+    this._routeIntent(e, 0, 1, false, Math.atan2(rock.pos.z - e.pos.z, rock.pos.x - e.pos.x));
   },
 
   // The count outlives the bark. One row per manifest, capped, on the traffic save.
@@ -1053,8 +1047,7 @@ export const trafficRoleOps = {
         const throttle = Math.max(-1, Math.min(1, forward /
           Math.max(1, forward < 0 ? propulsion.rcsReverseAccel : propulsion.rcsForwardAccel)));
         const strafe = Math.max(-1, Math.min(1, side / Math.max(1, propulsion.rcsStrafeAccel)));
-        setIntent(entity, strafe, throttle, false, false, null, aim);
-        entity.data.intent.brake = false;
+        this._routeIntent(entity, strafe, throttle, false, aim, false);
         return close;
       }
       const brakeAccel = Math.max(1, propulsion.reverseAccel || 0, (propulsion.mainAccel || 0) * 0.72);
@@ -1065,8 +1058,7 @@ export const trafficRoleOps = {
         Math.sqrt(2 * brakeAccel * Math.max(0, distance - reach)));
       const throttle = Math.max((propulsion.assist?.deadInput || 0.025) + 0.001,
         speed / Math.max(1, propulsion.combatSpeed || entity.maxSpeed || 100));
-      setIntent(entity, 0, brake ? 0 : Math.min(1, throttle), false, false, null, aim);
-      entity.data.intent.brake = brake;
+      this._routeIntent(entity, 0, brake ? 0 : Math.min(1, throttle), false, aim, brake);
       return close;
     };
     if (loaded) {
@@ -1214,7 +1206,7 @@ export const trafficRoleOps = {
     }
     const tPos = (target && target.pos) || rec.scenicPos || (stations && stations[0] && stations[0].pos);
     if (!tPos) {
-      setIntent(e, 0, 0, false, false, null, e.rot || 0);
+      this._routeIntent(e, 0, 0, false, e.rot || 0);
       return;
     }
     const dx = tPos.x - e.pos.x;
@@ -1223,13 +1215,13 @@ export const trafficRoleOps = {
     const loiterR = rec.scenicRadius || 250;
     if (dist > loiterR + 100) {
       const aim = Math.atan2(dz, dx);
-      setIntent(e, 0, 0.8, false, false, null, aim);
+      this._routeIntent(e, 0, 0.8, false, aim);
     } else {
       rec.orbitPhase = (rec.orbitPhase || 0) + dt * 0.15;
       const tx = tPos.x + Math.cos(rec.orbitPhase) * loiterR;
       const tz = tPos.z + Math.sin(rec.orbitPhase) * loiterR;
       const aim = Math.atan2(tz - e.pos.z, tx - e.pos.x);
-      setIntent(e, 0, 0.4, false, false, null, aim);
+      this._routeIntent(e, 0, 0.4, false, aim);
     }
   },
 
@@ -1258,13 +1250,11 @@ export const trafficRoleOps = {
     if (dist < 60) {
       rec.civilianReaction = 'assist_disabled';
       if (e.data) e.data.civilianReaction = 'assist_disabled';
-      setIntent(e, 0, 0, false, true, null, Math.atan2(dz, dx));
-      if (e.data && e.data.intent) e.data.intent.brake = true;
+      this._routeIntent(e, 0, 0, false, Math.atan2(dz, dx), true);
     } else {
       rec.civilianReaction = 'assist_disabled';
       if (e.data) e.data.civilianReaction = 'assist_disabled';
-      setIntent(e, 0, 0.8, false, false, null, Math.atan2(dz, dx));
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      this._routeIntent(e, 0, 0.8, false, Math.atan2(dz, dx), false);
     }
     return true;
   },
@@ -1380,7 +1370,7 @@ export const trafficRoleOps = {
       if (dist < DOCK_RANGE) {
         // The survivor owner must recognize this exact passenger and the physical berth.
         if (!rec.rescueCustodyId || !this.helpers?.survivorPod?.canDeliver?.(e, rec.rescueCustodyId, target)) {
-          setIntent(e, 0, 0, false, true, null, aimAngle);
+          this._routeIntent(e, 0, 0, false, aimAngle);
           return true;
         }
         const podEntityId = rec.rescueTargetId;
@@ -1397,8 +1387,7 @@ export const trafficRoleOps = {
         rec.rescueTargetType = null;
         rec.civilianReaction = null;
         rec.waitT = 3.0;
-        setIntent(e, 0, 0, false, true, null, aimAngle);
-        if (e.data && e.data.intent) e.data.intent.brake = true;
+        this._routeIntent(e, 0, 0, false, aimAngle, true);
         if (e.data) { e.data.carryingSurvivor = false; delete e.data.rescueCustodyId; }
         if (this.bus && typeof this.bus.emit === 'function') {
           this.bus.emit('comms:message', {
@@ -1413,7 +1402,7 @@ export const trafficRoleOps = {
       }
 
       rec.civilianReaction = 'transporting_survivor';
-      setIntent(e, 0, 1, false, false, null, aimAngle);
+      this._routeIntent(e, 0, 1, false, aimAngle);
       return true;
     }
 
@@ -1514,10 +1503,9 @@ export const trafficRoleOps = {
         rec.civilianReaction = 'responding_survivor';
         if (dist <= 25) {
           // Within rescue claim radius
-          setIntent(e, 0, 0, false, true, null, aimAngle);
-          if (e.data && e.data.intent) e.data.intent.brake = true;
+          this._routeIntent(e, 0, 0, false, aimAngle, true);
         } else {
-          setIntent(e, 0, 1, false, false, null, aimAngle);
+          this._routeIntent(e, 0, 1, false, aimAngle);
         }
         return true;
       }
@@ -1539,8 +1527,7 @@ export const trafficRoleOps = {
           const caim = Math.atan2(cdz, cdx);
           if (cdist < 80) {
             rec.civilianReaction = 'standing_by_caller';
-            setIntent(e, 0, 0, false, true, null, caim);
-            if (e.data && e.data.intent) e.data.intent.brake = true;
+            this._routeIntent(e, 0, 0, false, caim, true);
             if (rec.rescueOnSceneSimT == null) {
               rec.rescueOnSceneSimT = state.simTime || 0;
               if (this.bus && typeof this.bus.emit === 'function') {
@@ -1555,7 +1542,7 @@ export const trafficRoleOps = {
             }
           } else {
             rec.civilianReaction = 'responding_distress';
-            setIntent(e, 0, 1, false, false, null, caim);
+            this._routeIntent(e, 0, 1, false, caim);
           }
           return true;
         }
@@ -1579,7 +1566,7 @@ export const trafficRoleOps = {
             return false;
           }
         } else {
-          setIntent(e, 0, 1, false, false, null, aimAngle);
+          this._routeIntent(e, 0, 1, false, aimAngle);
         }
         return true;
       }
@@ -1588,10 +1575,9 @@ export const trafficRoleOps = {
         rec.civilianReaction = 'responding_disabled';
         if (dist < 60) {
           rec.civilianReaction = 'standby_disabled';
-          setIntent(e, 0, 0, false, true, null, aimAngle);
-          if (e.data && e.data.intent) e.data.intent.brake = true;
+          this._routeIntent(e, 0, 0, false, aimAngle, true);
         } else {
-          setIntent(e, 0, 0.9, false, false, null, aimAngle);
+          this._routeIntent(e, 0, 0.9, false, aimAngle);
         }
         return true;
       }
@@ -1606,7 +1592,7 @@ export const trafficRoleOps = {
     if (!e || !e.data || !rec) return;
     const d = e.data;
     const player = this.state?.entities?.get?.(this.state.playerId);
-    applyRearApproachYield(e, player, d.intent, { seed: this.state?.meta?.seed });
+    applyRearApproachYield(e, player, d.intent, { seed: this.state?.meta?.seed, traffic: this });
     d.carrying = !!rec.carrying;
     d.fleeingWithLoad = !!rec.fleeingWithLoad;
     d.scenicBodyId = rec.scenicBodyId || null;
@@ -2839,9 +2825,8 @@ export const trafficRoleOps = {
       simTime: this.state.simTime, hullId: e.id,
     });
     const throttle = patrol ? Math.min(1, dist / TRAFFIC_ROLES.patrol.speed) : drive?.moveZ ?? 1;
-    setIntent(e, side * course.bypassStrafe, side ? Math.min(throttle, course.bypassThrottle) : throttle,
-      !side && (expressBoost || !!drive?.boost), false, null, aim + (offset || drive?.aimAngleOffset || 0));
-    if (stationTraffic) e.data.intent.brake = false;
+    this._routeIntent(e, side * course.bypassStrafe, side ? Math.min(throttle, course.bypassThrottle) : throttle,
+      !side && (expressBoost || !!drive?.boost), aim + (offset || drive?.aimAngleOffset || 0), stationTraffic ? false : undefined);
   },
 
   _releaseShelvedSalvorClaims(worldRecordId) {

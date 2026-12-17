@@ -241,7 +241,7 @@ function fly(owner, e, target, maxSpeed = 9, radius = 3) {
   const main = Math.max(4, finite(e.thrust, 150) / Math.max(1, finite(e.mass, 50)));
   owner._writeIntent?.(e, clamp((-dvx * s + dvz * c) / (main * .65), -1, 1),
     clamp((dvx * c + dvz * s) / main, -1, 1), false,
-    d > 4 ? Math.atan2(dz, dx) : pose.rot, d <= radius && speed(e) > .6);
+    d > 4 ? Math.atan2(dz, dx) : pose.rot, d <= radius && speed(e) > .6, CONTROL);
   return d <= radius && Math.hypot(pose.vel.x, pose.vel.z) < 1.1;
 }
 

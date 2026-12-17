@@ -6,7 +6,7 @@ import { buildLossIntent, filterNewFreightIntents, mergeAppliedFreightIds } from
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { claimRichSeamOpportunity, reserveRichSeamOpportunity, richSeamOpportunityForEntity } from './fieldDepletion.js';
-import { CERES_DISABLED_HAULER_INCIDENT_SCHEMA, CERES_DISABLED_HAULER_LAW_KIND, CERES_DISABLED_HAULER_OFFENDER_STABLE_ID, CERES_DISABLED_HAULER_PICKUP_TTL_S, CERES_DISABLED_HAULER_PLAYER_WINDOW_S, CERES_DISABLED_HAULER_REPAIR_AMOUNT, CERES_DISABLED_HAULER_REPAIR_HOLD_S, CERES_DISABLED_HAULER_TERMINAL_STATES, CERES_REFINERY_HAULER_SLOT_ID, CERES_RICH_SEAM_OBJECT_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SLOT_ID, NPC_MINER_WORK_BATCH_U, NPC_MINER_WORK_LEDGER_CAP, ceresSeamMinerOwnerIdentity, dominantAsteroidCommodity, entityWithWorldRecord, setIntent, validCausalManifest } from './traffic.js';
+import { CERES_DISABLED_HAULER_INCIDENT_SCHEMA, CERES_DISABLED_HAULER_LAW_KIND, CERES_DISABLED_HAULER_OFFENDER_STABLE_ID, CERES_DISABLED_HAULER_PICKUP_TTL_S, CERES_DISABLED_HAULER_PLAYER_WINDOW_S, CERES_DISABLED_HAULER_REPAIR_AMOUNT, CERES_DISABLED_HAULER_REPAIR_HOLD_S, CERES_DISABLED_HAULER_TERMINAL_STATES, CERES_REFINERY_HAULER_SLOT_ID, CERES_RICH_SEAM_OBJECT_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SLOT_ID, NPC_MINER_WORK_BATCH_U, NPC_MINER_WORK_LEDGER_CAP, ceresSeamMinerOwnerIdentity, dominantAsteroidCommodity, entityWithWorldRecord, validCausalManifest } from './traffic.js';
 
 export const trafficRecoveryOps = {
   // ── PQ-048.05 disabled-hauler recovery ───────────────────────────────────────────────────────
@@ -418,8 +418,7 @@ export const trafficRecoveryOps = {
     if (incident.state === 'impair') incident.state = 'distress';
     this._stampCeresDisabledHauler(hauler.entity, incident);
     if (incident.choice === 'recover' || incident.state === 'player_recovery') {
-      setIntent(hauler.entity, 0, 0, false, false, null, hauler.entity.rot || 0);
-      hauler.entity.data.intent.brake = true;
+      this._routeIntent(hauler.entity, 0, 0, false, hauler.entity.rot || 0, true);
       return incident;
     }
     const now = Number.isFinite(this.state.simTime) ? this.state.simTime : 0;

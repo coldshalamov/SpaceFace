@@ -1,4 +1,4 @@
-import { writeRouteIntent as setIntent } from '../ai/core/motor.js';
+import { routeIntentSlot, submitRouteIntent } from './aiPorts.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -2167,7 +2167,7 @@ export const traffic = {
     const duration = Math.max(0.1, Number.isFinite(Number(durationS)) ? Number(durationS) : TRAFFIC_HEAVE_TO_DURATION_S);
     const untilSimT = simT + duration;
     rec.waitT = Math.max(0, Number.isFinite(Number(rec.waitT)) ? Number(rec.waitT) : 0, duration);
-    if (entity.data && !entity.data.jobId) setIntent(entity, 0, 0, false, false, null, entity.rot || 0);
+    if (entity.data && !entity.data.jobId) this._routeIntent(entity, 0, 0, false, entity.rot || 0);
     this._heaveToHold = {
       entityId,
       untilSimT,
@@ -4499,6 +4499,14 @@ export const traffic = {
     }
   },
 
+  _currentRouteIntent(entity) {
+    return entity.data?.intent && routeIntentSlot(this.state, this.helpers, entity, 'traffic');
+  },
+
+  _routeIntent(entity, moveX, moveZ, boost, aimAngle, brake) {
+    return submitRouteIntent(this.state, this.helpers, entity, moveX, moveZ, boost, aimAngle, brake, 'traffic');
+  },
+
   update(dt, state, scans) {
     if (state.mode !== 'flight' || (state.run?.kind === 'survival' && state.run.phase !== 'inactive')
       || raceLeaseActive(state) || isRacingCorridorSession(state)) {
@@ -4727,8 +4735,7 @@ export const traffic = {
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
-      // PQ-014: when this hull carries a live NPC job, npcJobsRuntime owns its steering. Traffic
-      // yields entirely (no setIntent) so there is exactly one intent writer per job hull per tick.
+      // PQ-014: npcJobsRuntime alone steers a hull with a live job.
       if (rec.role === 'ore_carrier' && state.world?.currentSectorId === 'sector_helios_prime'
         && !rec.worldSiteRoute && !rec.claimTravelRoute && !e.data?.claimDepotId) {
         // Old saves may still carry the former generic miner job. Release that one ownership
@@ -4800,8 +4807,7 @@ export const traffic = {
       // waiting at station?
       if (rec.waitT > 0) {
         rec.waitT -= dt;
-        setIntent(e, 0, 0, false, false, null, e.rot);
-        if (stationTraffic) e.data.intent.brake = true;
+        this._routeIntent(e, 0, 0, false, e.rot, stationTraffic ? true : undefined);
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
@@ -4836,8 +4842,7 @@ export const traffic = {
           this._stampExpressRoute(e, rec, target, nextTarget,
             (state.world && state.world.currentSectorId) || 'unknown', rec.dockSeq | 0);
         }
-        setIntent(e, 0, 0, false, false, null, aimAngle);
-        if (stationTraffic) e.data.intent.brake = true;
+        this._routeIntent(e, 0, 0, false, aimAngle, stationTraffic ? true : undefined);
         this._syncTrafficRecordToData(e, rec);
         continue;
       }
@@ -4882,12 +4887,13 @@ export const traffic = {
       // rides the hull's data beside the intent it explains, so a reload releases it too.
       if (data && data.openingYieldBrake) {
         delete data.openingYieldBrake;
-        if (data.intent) data.intent.brake = false;
+        const intent = this._currentRouteIntent(e);
+        if (intent) intent.brake = false;
       }
       return false;
     }
-    setIntent(e, yieldMove.strafe, yieldMove.thrust, false, false, null, yieldMove.aim);
-    e.data.intent.brake = yieldMove.brake;
+    const intent = this._routeIntent(e, yieldMove.strafe, yieldMove.thrust, false, yieldMove.aim, yieldMove.brake);
+    if (!intent) return false;
     if (yieldMove.brake) e.data.openingYieldBrake = true;
     else delete e.data.openingYieldBrake;
     return true;
@@ -4963,13 +4969,13 @@ export const traffic = {
       delete route.hazardHold;
     }
     if (!targetPos) {
-      setIntent(entity, 0, 0, false, false, null, entity.rot);
+      this._routeIntent(entity, 0, 0, false, entity.rot);
       return;
     }
     rec.targetId = targetId;
     if (rec.waitT > 0) {
       rec.waitT = Math.max(0, rec.waitT - dt);
-      setIntent(entity, 0, 0, false, false, null, entity.rot);
+      this._routeIntent(entity, 0, 0, false, entity.rot);
       return;
     }
     const dx = targetPos.x - entity.pos.x;
@@ -4977,15 +4983,15 @@ export const traffic = {
     const aim = Math.atan2(dz, dx);
     if (Math.hypot(dx, dz) < DOCK_RANGE) {
       if (stagingForHazard) {
-        setIntent(entity, 0, 0, false, false, null, aim);
+        this._routeIntent(entity, 0, 0, false, aim);
         return;
       }
       route.endpoint = route.endpoint === 'station' ? 'site' : 'station';
       rec.waitT = 2.5;
-      setIntent(entity, 0, 0, false, false, null, aim);
+      this._routeIntent(entity, 0, 0, false, aim);
       return;
     }
-    setIntent(entity, 0, 1, false, false, null, aim);
+    this._routeIntent(entity, 0, 1, false, aim);
   },
 
   _stepClaimTravelRoute(entity, rec, stations, dt) {
@@ -4995,13 +5001,13 @@ export const traffic = {
       ? station && station.pos
       : route.slingPos;
     if (!target) {
-      setIntent(entity, 0, 0, false, false, null, entity.rot);
+      this._routeIntent(entity, 0, 0, false, entity.rot);
       return;
     }
     rec.targetId = route.endpoint === 'station' && station ? station.id : null;
     if (rec.waitT > 0) {
       rec.waitT = Math.max(0, rec.waitT - dt);
-      setIntent(entity, 0, 0, false, false, null, entity.rot);
+      this._routeIntent(entity, 0, 0, false, entity.rot);
       return;
     }
     const dx = target.x - entity.pos.x;
@@ -5010,12 +5016,12 @@ export const traffic = {
     if (Math.hypot(dx, dz) < DOCK_RANGE) {
       route.endpoint = route.endpoint === 'station' ? 'sling' : 'station';
       rec.waitT = 2.5;
-      setIntent(entity, 0, 0, false, false, null, aim);
+      this._routeIntent(entity, 0, 0, false, aim);
       return;
     }
     // This is a normal V3 intent. The infrastructure chooses the job's two physical endpoints;
     // it never assigns position or velocity and never bypasses NPC thrust/turn authority.
-    setIntent(entity, 0, 1, true, false, null, aim);
+    this._routeIntent(entity, 0, 1, true, aim);
   },
 
   /**
@@ -5046,15 +5052,12 @@ export const traffic = {
     const leases = this._heatChallengeBrakeLeases || (this._heatChallengeBrakeLeases = new WeakMap());
     const old = leases.get(e);
     if (old && (old.stamp !== stamp || old.intent !== e.data.intent)) this._releaseHeatChallengeBrake(e);
-    if (dist > standoff * 1.15) {
-      // Close the ring at station-keeping speed, never a ramming burn.
-      setIntent(e, 0, 0.45, false, false, null, Math.atan2(dz, dx));
-    } else {
-      // On the ring: hold position facing the hull. The visible pressure is the stop
-      // itself — a patrol sitting off the beam, nose on, while the band names the sheet.
-      setIntent(e, 0, 0, false, false, null, Math.atan2(dz, dx));
+    // Close at station-keeping speed, then hold facing the wanted hull.
+    const intent = this._routeIntent(e, 0, dist > standoff * 1.15 ? 0.45 : 0, false, Math.atan2(dz, dx));
+    if (!intent) {
+      this._releaseHeatChallengeBrake(e, false);
+      return false;
     }
-    const intent = e.data.intent;
     let lease = leases.get(e);
     if (!lease) {
       // The generic save carries the intent. Keep data-only provenance with our borrowed brake
@@ -5129,8 +5132,6 @@ export function openingYieldFor(hull, pilot) {
 function heatChallengeBrakeToken(stamp) {
   return `${typeof stamp?.patrolId}:${stamp?.patrolId}:${stamp?.patrolGeneration ?? 'unknown'}:${stamp?.episodeId}:${stamp?.since}`;
 }
-
-export { setIntent };
 
 const INDUSTRY_HAUL_TARGET_REF = /^[a-z][a-z0-9-]*(?::[a-z_][a-z0-9_.-]*)+$/;
 

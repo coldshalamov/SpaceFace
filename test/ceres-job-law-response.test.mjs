@@ -20,7 +20,7 @@ import {
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { actions } from '../src/systems/actions.js';
-import { aiPorts, clearIneligibleAIFiringIntents } from '../src/systems/aiPorts.js';
+import { aiPorts, clearIneligibleAIFiringIntents, submitRouteIntent } from '../src/systems/aiPorts.js';
 import { combat } from '../src/systems/combat.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { NPC_JOB_KIND } from '../src/systems/npcJobs.js';
@@ -745,6 +745,30 @@ test('the exact live law lease opens the team-2 firing port without bypassing fi
     tick: harness.state.tick,
     objectiveReason: 'combat_doctrine:interceptor_flyby:strike',
   }), { ok: true, reason: 'authorized' });
+});
+
+test('a law-leased job hull keeps law steering and returns to its job route after stand-down', () => {
+  const harness = boot();
+  const incident = dispatch(harness);
+  assert.equal(incident.responderIds.includes(harness.patrol.id), true);
+  harness.patrol.data.intent.moveX = 0.875;
+  harness.patrol.data.intent.brake = true;
+  const lawSteering = { moveX: 0.875, brake: true };
+  assert.equal(submitRouteIntent(harness.state, harness.sim.helpers, harness.patrol, 0, 1, true, 0.3, false, 'traffic'), null);
+  assert.equal(submitRouteIntent(harness.state, harness.sim.helpers, harness.patrol, 0, 1, true, 0.3, false, 'job'), null);
+  assert.equal(harness.patrol.data.intent.moveX, lawSteering.moveX, 'law steering is retained through the lease');
+  assert.equal(harness.patrol.data.intent.brake, lawSteering.brake);
+
+  harness.attacker.alive = false;
+  harness.state.tick += 15;
+  harness.state.simTime += 0.25;
+  harness.law.update(SIM_DT, harness.state);
+  assert.equal(harness.runtime.controlClaim(harness.jobId), null);
+  const resumed = submitRouteIntent(harness.state, harness.sim.helpers, harness.patrol, 0, 1, false, 0.5, false, 'job');
+  assert.ok(resumed, 'after stand-down the job route owns its hull again');
+  assert.equal(resumed.moveZ, 1);
+  assert.equal(resumed.aimAngle, 0.5);
+  assert.equal(resumed.brake, false);
 });
 
 test('a foreign movement claim makes the job hull ineligible and preserves ordinary fallback', () => {

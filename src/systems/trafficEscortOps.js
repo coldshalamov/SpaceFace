@@ -8,7 +8,7 @@ import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { NPC_JOB_SCHEMA } from './npcJobs.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
-import { CIVILIAN_ALARM_TTL_S, CIVILIAN_VIOLENCE_RADIUS_SQ, CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_AMBUSH_HAULER_SLOT_ID, CERES_HANDOFF_ARRIVE_GAIN, CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S, CERES_JOB_ACTION_LEDGER_CAP, CERES_JOB_ACTION_RECEIPT_EVENT, CERES_JOB_ACTION_RECEIPT_SCHEMA, CERES_MINER_HAULER_HANDOFF_RANGE_WU, CERES_MINER_HAULER_HANDOFF_SCHEMA, CERES_ORE_BARGE_UNLOAD_ACTION, CERES_PRIMARY_ACTION_BY_JOB_KIND, CERES_REFINERY_HAULER_CAPACITY_U, CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_CLEARANCE_WU, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SERVICE_HOLD_S, CERES_TENDER_SERVICE_INCIDENT_SCHEMA, CERES_TENDER_SERVICE_REPAIR_AMOUNT, CERES_TENDER_SERVICE_STANDOFF_WU, CERES_TENDER_SERVICE_TERMINAL_STATES, CERES_TENDER_SLOT_ID, DOCK_RANGE, WELL_DRAG_HOLD_RADIUS_WU, entityWithWorldRecord, hasExactCeresSectorAuthority, liveEntity, sameJSONValue, setIntent, terminalWorldRecord, validCausalManifest } from './traffic.js';
+import { CIVILIAN_ALARM_TTL_S, CIVILIAN_VIOLENCE_RADIUS_SQ, CERES_ACTIVITY_CAST, CERES_ACTIVITY_CAST_BY_SLOT_ID, CERES_AMBUSH_HAULER_SLOT_ID, CERES_HANDOFF_ARRIVE_GAIN, CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S, CERES_JOB_ACTION_LEDGER_CAP, CERES_JOB_ACTION_RECEIPT_EVENT, CERES_JOB_ACTION_RECEIPT_SCHEMA, CERES_MINER_HAULER_HANDOFF_RANGE_WU, CERES_MINER_HAULER_HANDOFF_SCHEMA, CERES_ORE_BARGE_UNLOAD_ACTION, CERES_PRIMARY_ACTION_BY_JOB_KIND, CERES_REFINERY_HAULER_CAPACITY_U, CERES_REFINERY_HAULER_SLOT_ID, CERES_SEAM_MINER_SLOT_ID, CERES_TENDER_SERVICE_CLEARANCE_WU, CERES_TENDER_SERVICE_DRIVE_ARMOR_FLAT, CERES_TENDER_SERVICE_DRIVE_ION_MULTIPLIER, CERES_TENDER_SERVICE_HOLD_S, CERES_TENDER_SERVICE_INCIDENT_SCHEMA, CERES_TENDER_SERVICE_REPAIR_AMOUNT, CERES_TENDER_SERVICE_STANDOFF_WU, CERES_TENDER_SERVICE_TERMINAL_STATES, CERES_TENDER_SLOT_ID, DOCK_RANGE, WELL_DRAG_HOLD_RADIUS_WU, entityWithWorldRecord, hasExactCeresSectorAuthority, liveEntity, sameJSONValue, terminalWorldRecord, validCausalManifest } from './traffic.js';
 
 export const trafficEscortOps = {
   // Fold the original, ordered ward candidates into the traffic roster
@@ -86,7 +86,7 @@ export const trafficEscortOps = {
         tz = nx * side * (clearance + 28);
       }
       const gap = Math.hypot(tx - ox, tz - oz);
-      setIntent(e, 0, gap < 10 ? 0 : Math.min(1, gap / 48), gap > 115, false, null,
+      this._routeIntent(e, 0, gap < 10 ? 0 : Math.min(1, gap / 48), gap > 115,
         gap < 10 ? Math.atan2(nz, nx) : Math.atan2(tz - oz, tx - ox));
       return true;
     }
@@ -103,12 +103,13 @@ export const trafficEscortOps = {
       if (now < regroup.untilSimT && hauler && hauler.alive !== false && hauler.pos) {
         const dx = hauler.pos.x - e.pos.x, dz = hauler.pos.z - e.pos.z;
         const aim = Math.atan2(dz, dx);
-        if (Math.hypot(dx, dz) > WELL_DRAG_HOLD_RADIUS_WU) setIntent(e, 0, 1, true, false, null, aim);
-        else { setIntent(e, 0, 0, false, false, null, aim); e.data.intent.brake = true; }
+        if (Math.hypot(dx, dz) > WELL_DRAG_HOLD_RADIUS_WU) this._routeIntent(e, 0, 1, true, aim);
+        else { this._routeIntent(e, 0, 0, false, aim, true); }
         return;
       }
       this._wellDragRegroup.delete(e.id);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      const intent = this._currentRouteIntent(e);
+      if (intent) intent.brake = false;
     }
     // No escort, no extra pose reads. The first escort seeds the view once.
     let frame = this._escortFrame;
@@ -120,13 +121,13 @@ export const trafficEscortOps = {
       }
     }
     const ward = this._escortWard(e, frame, state);
-    if (!ward) { setIntent(e, 0, 0, false, false, null, e.rot); return; }
+    if (!ward) { this._routeIntent(e, 0, 0, false, e.rot); return; }
     if (this._screenConvoy(e, ward, state.simTime)) return;
     // hold station ~80 units behind the ward
     const back = ward.rot || 0;
     const tx = ward.pos.x - Math.cos(back) * 80;
     const tz = ward.pos.z - Math.sin(back) * 80;
-    setIntent(e, 0, 1, false, false, null, Math.atan2(tz - e.pos.z, tx - e.pos.x));
+    this._routeIntent(e, 0, 1, false, Math.atan2(tz - e.pos.z, tx - e.pos.x));
   },
 
   /**
@@ -1205,8 +1206,7 @@ export const trafficEscortOps = {
     const dz = miner.entity.pos.z - hauler.entity.pos.z;
     const distance = Math.hypot(dx, dz);
     const aim = Number.isFinite(distance) && distance > 0.0001 ? Math.atan2(dz, dx) : hauler.entity.rot || 0;
-    setIntent(miner.entity, 0, 0, false, false, null, miner.entity.rot || 0);
-    miner.entity.data.intent.brake = true;
+    this._routeIntent(miner.entity, 0, 0, false, miner.entity.rot || 0, true);
     if (!Number.isFinite(distance) || distance > CERES_MINER_HAULER_HANDOFF_RANGE_WU) {
       handoff.state = 'rendezvous';
       const haulerSpeed = Math.hypot(
@@ -1216,15 +1216,13 @@ export const trafficEscortOps = {
       const desiredSpeed = Math.max(0, (distance - CERES_MINER_HAULER_HANDOFF_RANGE_WU * 0.8)
         * CERES_HANDOFF_ARRIVE_GAIN);
       const braking = haulerSpeed > desiredSpeed + CERES_HANDOFF_ARRIVE_HYSTERESIS_WU_S;
-      setIntent(hauler.entity, 0, braking ? 0 : 1, false, false, null, aim);
-      hauler.entity.data.intent.brake = braking;
+      this._routeIntent(hauler.entity, 0, braking ? 0 : 1, false, aim, braking);
       this._stampCeresHandoffStatus(miner.entity, handoff, 'HOLDING FOR HAULER', hauler.entity);
       this._stampCeresHandoffStatus(hauler.entity, handoff,
         braking ? 'RENDEZVOUS BRAKING' : 'RENDEZVOUS INBOUND', miner.entity);
       return;
     }
-    setIntent(hauler.entity, 0, 0, false, false, null, aim);
-    hauler.entity.data.intent.brake = true;
+    this._routeIntent(hauler.entity, 0, 0, false, aim, true);
     this._stampCeresHandoffStatus(miner.entity, handoff,
       this._ceresHandoffTransferWindow() ? 'TRANSFER WINDOW OPEN' : 'TRANSFER WINDOW PENDING', hauler.entity);
     this._stampCeresHandoffStatus(hauler.entity, handoff,
@@ -1466,16 +1464,12 @@ export const trafficEscortOps = {
     const aim = targetDistance > 0.0001 ? Math.atan2(targetDz, targetDx) : tender.rot || 0;
     if (!Number.isFinite(targetDistance)) return { ok: false, holding: false };
     if (targetDistance <= 3) {
-      setIntent(tender, 0, 0, false, false, null, aim);
-      tender.data.intent.brake = true;
-      setIntent(miner, 0, 0, false, false, null, miner.rot || 0);
-      miner.data.intent.brake = true;
+      this._routeIntent(tender, 0, 0, false, aim, true);
+      this._routeIntent(miner, 0, 0, false, miner.rot || 0, true);
       return { ok: true, holding: true, standoff, distance: currentDistance };
     }
-    setIntent(tender, 0, 1, false, false, null, aim);
-    tender.data.intent.brake = false;
-    setIntent(miner, 0, 0, false, false, null, miner.rot || 0);
-    miner.data.intent.brake = true;
+    this._routeIntent(tender, 0, 1, false, aim, false);
+    this._routeIntent(miner, 0, 0, false, miner.rot || 0, true);
     return { ok: true, holding: false, standoff, distance: currentDistance };
   },
 

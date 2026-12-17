@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
-import '../src/systems/traffic.js';
+import { traffic } from '../src/systems/traffic.js';
 import {
   NEAR_MISS_PLANT_EVENT,
   NEAR_MISS_FLASH_EVENT,
@@ -20,7 +20,6 @@ import {
   isNearMissPlantEligible,
   predictNearMissPlantPass,
   swerveForNearMissPlant,
-  nearMissPlantOps,
 } from '../src/systems/nearMissPlant.js';
 import {
   computeNearMissLampFlash,
@@ -64,7 +63,7 @@ function makePlayer({ x = 0, z = 120, vx = 0, vz = -300, radius = 6 } = {}) {
 function makeHarness() {
   const events = [];
   const voiceCalls = [];
-  const ops = Object.create(nearMissPlantOps);
+  const ops = Object.create(traffic);
   ops.bus = {
     emit: (name, payload) => events.push({ name, payload }),
   };
@@ -149,6 +148,8 @@ test('integrated plant reaction: first pass swerves, flashes lamps and says "Lan
     playerId: 'player_hero',
   };
   const civ = makeCivilian('civ_1', { x: 0, z: 30, radius: 6 });
+  ops.state = state;
+  state.entities = new Map([[civ.id, civ]]);
   const player = makePlayer({ x: 15, z: 120, vx: 0, vz: -300, radius: 6 });
 
   const handled = ops._reactNearMissPlant(civ, { role: 'hauler' }, [], state, player);
@@ -202,6 +203,8 @@ test('escalation on repeat: second pass barks again; third pass reports you to C
     playerId: 'player_hero',
   };
   const civ = makeCivilian('civ_2', { x: 0, z: 30, radius: 6 });
+  ops.state = state;
+  state.entities = new Map([[civ.id, civ]]);
   const player = makePlayer({ x: 15, z: 120, vx: 0, vz: -300, radius: 6 });
 
   // Pass 1:
@@ -252,6 +255,8 @@ test('memory window expiry: a pass after 50s (memoryS = 45s) resets count back t
     playerId: 'player_hero',
   };
   const civ = makeCivilian('civ_3', { x: 0, z: 30, radius: 6 });
+  ops.state = state;
+  state.entities = new Map([[civ.id, civ]]);
   const player = makePlayer({ x: 15, z: 120, vx: 0, vz: -300, radius: 6 });
 
   // Pass 1

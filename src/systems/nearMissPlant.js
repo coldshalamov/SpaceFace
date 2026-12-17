@@ -16,7 +16,7 @@
 
 import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { isShipDisabled, setIntent, isSurvivalCohort, stationIdentity } from './traffic.js';
+import { isShipDisabled, isSurvivalCohort, stationIdentity } from './traffic.js';
 
 export const NEAR_MISS_PLANT_EVENT = 'traffic:nearMissPlant';
 export const NEAR_MISS_FLASH_EVENT = 'traffic:nearMissFlash';
@@ -219,9 +219,7 @@ export const nearMissPlantOps = {
     // If already actively swerving, continue flying the jink beat
     if (memory && !jobId && memory.generation === occupantGenerationOf(e)
         && now < memory.swerveUntil && now >= memory.lastAt && isNearMissPlantEligible(e, rec, state)) {
-      setIntent(e, memory.strafe, 1, false, false, null, memory.aim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
-      return true;
+      return !!this._routeIntent(e, memory.strafe, 1, false, memory.aim, false);
     }
 
     if (!player || player.alive === false || !isNearMissPlantEligible(e, rec, state)) {
@@ -255,8 +253,7 @@ export const nearMissPlantOps = {
       row.aim = jink.aim;
       row.strafe = jink.strafe;
       row.swerveUntil = swerveUntil;
-      setIntent(e, jink.strafe, 1, false, false, null, jink.aim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
+      if (!this._routeIntent(e, jink.strafe, 1, false, jink.aim, false)) return false;
     }
 
     // 2. Flash their lamps

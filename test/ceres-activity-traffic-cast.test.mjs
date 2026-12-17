@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
   CERES_ACTIVITY_POCKETS,
@@ -474,6 +475,37 @@ test('fresh Ceres entry replaces random ambient traffic with the exact stable 7+
     && entity.data.intent != null).length, 0, 'the seven cast bodies do not enter ambient steppers');
   assert.ok(service.data.intent, 'the reserved Cinder hull alone keeps the existing phase route stepper');
   assert.equal(harness.emitted.length, 0, 'cast materialization and one service step emit no economy/job receipts');
+});
+
+test('a Ceres job hull yields its itinerary to a foreign lease and accepts the traffic service lease', () => {
+  const harness = boot();
+  enterCeres(harness);
+  const entity = authoredEntities(harness.state)
+    .find((candidate) => candidate.data.activityActorSlotId === 'ceres_refinery_hauler');
+  const jobId = entity.data.jobId;
+  assert.ok(jobId && harness.npcJobs.get(jobId));
+  entity.data.intent = { moveX: 0.25, moveZ: 0.5, boost: false, aimAngle: 0.1, brake: false };
+  const held = entity.data.intent;
+  const heldBefore = { ...held };
+  const runtime = Object.create(npcJobsRuntime);
+  runtime.state = harness.state;
+  harness.state.npcJobs = { byId: { [jobId]: harness.npcJobs.get(jobId) } };
+  harness.npcJobs.claimControl = runtime.claimControl.bind(runtime);
+  harness.npcJobs.controlClaim = runtime.controlClaim.bind(runtime);
+  const handoff = { handoffId: 'ore' };
+  assert.ok(runtime.claimControl(jobId, { claimId: 'lawSecurity:1', holder: 'lawSecurity' }).granted);
+  assert.equal(harness.system._claimCeresMinerHaulerHandoffControl(handoff, { entity }, 'hauler'), false);
+  assert.equal(harness.system._routeIntent(entity, 0, 1, true, 0.4, false), null,
+    'a foreign lease owns the hull and traffic writes nothing');
+  assert.equal(entity.data.intent, held);
+  assert.deepEqual(entity.data.intent, heldBefore);
+
+  assert.ok(runtime.releaseControl(jobId, 'lawSecurity:1').released);
+  assert.equal(harness.system._claimCeresMinerHaulerHandoffControl(handoff, { entity }, 'hauler'), true);
+  const service = harness.system._routeIntent(entity, 0, 1, false, 0.4, false);
+  assert.ok(service, 'the Ceres service lease lets traffic submit the itinerary');
+  assert.equal(service.moveZ, 1);
+  assert.equal(service.fire, false, 'route handoff disarms without granting fire');
 });
 
 test('fresh Ceres bodies use the constructor graph while repeated entry retains full repair', () => {

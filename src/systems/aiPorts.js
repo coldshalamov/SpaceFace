@@ -28,7 +28,8 @@ import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGrip
 import { isDynamicPhysicsBodyEntity, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { composeEntityDriveAuthority, driveAuthorityUnavailable } from '../core/flight/driveAuthority.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
-import { recheckStagedAIFiringIntent } from './aiFireIntent.js';
+import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
+import { resolvePilotHelm } from '../ai/core/helm.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
@@ -2550,6 +2551,33 @@ function doctrineFor(entity) {
 
 function defaultFormation(doctrine) {
   return doctrine === 'official' ? 'line' : 'wedge';
+}
+
+// Only an accepted controller can borrow or replace a ship's command.
+export function routeIntentSlot(state, helpers, entity, producer, claimId) {
+  const cast = helpers?.aiFighterCast || helpers?.aiCore?.cast;
+  if (!state || !resolvePilotHelm(cast, entity, state, producer, helpers?.npcJobs, claimId).ok) return null;
+  const data = entity.data ??= {};
+  const intent = data.intent ??= {};
+  if (Object.isFrozen(intent)) data.intent = { ...intent };
+  return data.intent;
+}
+
+// Publish the accepted leg immediately: Flight reads it at its usual schedule phase.
+export function submitRouteIntent(state, helpers, entity, moveX, moveZ, boost, aimAngle, brake, producer, claimId) {
+  const intent = routeIntentSlot(state, helpers, entity, producer, claimId);
+  if (!intent) return null;
+  intent.moveX = moveX;
+  intent.moveZ = moveZ;
+  intent.boost = boost;
+  // Working routes only disarm. They cannot grant fire or change the last combat verdict.
+  clearAITrigger(intent);
+  intent.aimAngle = aimAngle;
+  if (brake !== undefined) {
+    intent.brake = brake;
+    intent.rendezvous = undefined;
+  }
+  return intent;
 }
 
 function usesSg02DynamicAuthority(state) {

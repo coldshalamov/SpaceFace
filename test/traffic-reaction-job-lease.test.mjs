@@ -1,7 +1,7 @@
 // FIX-R2: traffic reactions (road rage, tailgater, rubberneckers) on a job-owned hull must
 // lease its steering through helpers.npcJobs — interrupt + claimControl while the reaction
 // runs, release + resume when it ends — never write intent alongside the job owner.
-// Job-less hulls keep the historical direct write. Exercised through the real runtime door
+// Job-less hulls pass through the same pilot resolver. Exercised through the real runtime door
 // (interruptJob/resumeJob/claimControl/releaseControl), not re-shaped fakes.
 
 import { test } from 'node:test';
@@ -83,11 +83,14 @@ function makeJobHull(state, jobId, pos) {
   return { hull, job, entry };
 }
 
-test('a job-less hull keeps the direct intent write and needs no jobs API', () => {
+test('an ambient reaction needs a live hull and no jobs API', () => {
   const state = { mode: 'flight', simTime: 100, tick: 1, entities: new Map() };
   const host = makeHost(state, null);
 
   const hull = shipAt(0, 0);
+  assert.equal(requestTrafficReaction(host, hull, { moveZ: 1 }, 3), false);
+  assert.equal(hull.data.intent, undefined);
+  state.entities.set(hull.id, hull);
   const ok = requestTrafficReaction(host, hull, {
     moveX: 0, moveZ: 1, boost: true, fire: false, fireGroup: null, aimAngle: 0.5, brake: false,
   }, 3);
@@ -172,6 +175,7 @@ test('a lease whose reaction went silent hands the hull back at its declared bou
   // request on this host past the declared bound sweeps the stale lease and resumes the job.
   state.simTime = 20;
   const ambient = shipAt(100, 100, { id: 'ambient-2' });
+  state.entities.set(ambient.id, ambient);
   assert.equal(requestTrafficReaction(host, ambient, { moveZ: 1 }, 1), true);
   assert.equal(entry.control, null, 'the stale claim was released, not leaked');
   assert.notEqual(job.phase, NPC_JOB_PHASE.FLEE, 'and the job resumed');

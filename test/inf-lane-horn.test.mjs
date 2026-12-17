@@ -16,13 +16,12 @@ import assert from 'node:assert/strict';
 
 // traffic.js is the integration root: it spreads trafficNearMissOps into the traffic owner, so it
 // must evaluate first (the game manifest loads it the same way) before the near-miss module.
-import '../src/systems/traffic.js';
+import { traffic } from '../src/systems/traffic.js';
 import {
   NEAR_MISS_EVENT,
   NEAR_MISS_TUNING,
   predictPlayerPass,
   swerveForPass,
-  trafficNearMissOps,
 } from '../src/systems/trafficNearMiss.js';
 import {
   LANE_HORN_MAX_STEP,
@@ -124,7 +123,7 @@ test('dock control names the hull, and never prints an id or a placeholder', () 
 
 function trafficHarness() {
   const events = [];
-  const ops = Object.create(trafficNearMissOps);
+  const ops = Object.create(traffic);
   ops.bus = { emit: (name, payload) => events.push({ name, payload }) };
   ops.helpers = {};
   return { ops, events };
@@ -134,6 +133,8 @@ test('an ambient hull jinks and leans on its horn; repeats escalate; the law nev
   const { ops, events } = trafficHarness();
   const state = { mode: 'flight', simTime: 1000, world: { currentSectorId: 'sector_helios_prime' }, entities: new Map() };
   const hull = haulerAt(0, 30, { role: 'hauler' });
+  ops.state = state;
+  state.entities.set(hull.id, hull);
   const player = playerAt(30, 150, 0, -300); // off-centre: a close pass, not a scrape
 
   const first = ops._reactPlayerNearMiss(hull, { role: 'hauler' }, [], state, player);
@@ -160,7 +161,10 @@ test('an ambient hull jinks and leans on its horn; repeats escalate; the law nev
   // A dead-center pass at speed nearly scrapes paint — the hull's first word rides the horn.
   const { ops: ops2, events: events2 } = trafficHarness();
   const state2 = { mode: 'flight', simTime: 1000, world: { currentSectorId: 'sector_helios_prime' }, entities: new Map() };
-  ops2._reactPlayerNearMiss(haulerAt(0, 30, { id: 'center-1' }), { role: 'hauler' }, [], state2, playerAt(0, 150, 0, -300));
+  const center = haulerAt(0, 30, { id: 'center-1' });
+  ops2.state = state2;
+  state2.entities.set(center.id, center);
+  ops2._reactPlayerNearMiss(center, { role: 'hauler' }, [], state2, playerAt(0, 150, 0, -300));
   assert.equal(events2.find((e) => e.name === NEAR_MISS_EVENT).payload.scrape, true,
     'a dead-center rip reads as a scrape');
 
@@ -191,6 +195,8 @@ test('a job hull leases its jink to the job runtime; the lease is bounded and ho
   const { ops, events } = trafficHarness();
   const state = { mode: 'flight', simTime: 2000, world: { currentSectorId: 'sector_helios_prime' }, entities: new Map() };
   const hull = haulerAt(0, 30, { id: 'job-hauler-1', role: 'hauler', data: { trafficRole: 'hauler', jobId: 'job-7' } });
+  ops.state = state;
+  state.entities.set(hull.id, hull);
   const leases = [];
   ops.helpers.npcJobs = { swerve: (jobId, swerve) => { leases.push({ jobId, swerve }); return true; } };
 

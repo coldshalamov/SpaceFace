@@ -36,7 +36,7 @@ import { enemyJobFor } from '../../data/enemyJobs.js';
 import { coverOnApproach, crossingRecipe } from './geometry.js';
 import { cancelDoctrineRow, pressedOnPost, samplePilotFrames, SENSOR_PERIOD, stepDoctrineRow } from './worldView.js';
 import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
-import { driveAuthorityUnavailable } from '../../core/flight/driveAuthority.js';
+import { resolvePilotHelm } from './helm.js';
 import { resumeFighter } from './save.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
@@ -369,72 +369,7 @@ export class FighterCast {
    * crew/tender lease, counterplay, authored capital score, tumbling and drive authority.
    */
   resolveHelm(entity, state, producer = 'squad') {
-    if (!entity || entity.alive === false) return { ok: false, reason: 'entity_unavailable' };
-    const entities = state && state.entities;
-    if (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity) {
-      return { ok: false, reason: 'entity_unavailable' };
-    }
-    const fresh = this.world === state && state && this.tick === state.tick;
-    const row = fresh ? this.rowFor(entity) : null;
-    const jobs = this.jobs;
-    const jobId = entity.data && entity.data.jobId;
-    if (jobs && jobId) {
-      const crew = this.crew;
-      const crewScoped = crew === undefined
-        || (crew && (crew.jobId === jobId || crew.casualtyJobId === jobId));
-      if (crewScoped && jobs.crewResponseOwnsFlight?.(entity)) {
-        return { ok: false, reason: 'crew_response_owned' };
-      }
-      if (jobs.ceresTenderOwnsFlight?.(entity)) return { ok: false, reason: 'ceres_tender_owned' };
-    }
-    const gripped = producer === 'request' || !fresh || !row
-      ? playerGripsFighter(state, entity)
-      : row.owner === 'grip';
-    if (gripped || (producer !== 'request' && row?.owner === 'grip')) {
-      return { ok: false, reason: 'helm_transferred' };
-    }
-    if (producer !== 'request' && row?.owner === 'dead') {
-      return { ok: false, reason: 'entity_unavailable' };
-    }
-    const counterplay = isCounterplayOwned(entity, state);
-    if (counterplay) {
-      if (producer !== 'counterplay' && producer !== 'request' && producer !== 'fire') {
-        return { ok: false, reason: 'helm_transferred' };
-      }
-    } else if (producer === 'counterplay') {
-      return { ok: false, reason: 'helm_transferred' };
-    } else if (producer === 'pack') {
-      if (entity.data?.ai?.coreOwned !== true || (row && row.owner !== 'pack')) {
-        return { ok: false, reason: 'helm_transferred' };
-      }
-    } else if (producer === 'squad' && row && row.owner !== 'squad') {
-      return { ok: false, reason: 'helm_transferred' };
-    } else if (producer === 'request' && row?.owner === 'pack'
-      && entity.data?.ai?.coreOwned === true) {
-      return { ok: false, reason: 'helm_transferred' };
-    } else if (producer === 'fire' && row
-      && row.owner !== 'pack' && row.owner !== 'squad' && row.owner !== 'counterplay'
-      && row.owner !== 'traffic') {
-      return { ok: false, reason: 'helm_transferred' };
-    }
-    const order = capitalBossOrder(state, entity.id);
-    if (order?.scoreOwnsAttacks) {
-      if (producer === 'fire') return { ok: false, reason: 'capital_score' };
-      return { ok: true, helm: 'score', owner: row?.owner || producer, order };
-    }
-    if (order?.suppressStockFire && producer === 'fire') {
-      return { ok: false, reason: 'capital_score' };
-    }
-    if (isTumbling(state, entity)) {
-      if (producer === 'fire') {
-        return { ok: false, reason: 'helm_unavailable', phase: 'tumbling' };
-      }
-      return { ok: true, helm: 'held', owner: row?.owner || producer, phase: 'tumbling' };
-    }
-    if (producer !== 'fire' && driveAuthorityUnavailable(entity, state)) {
-      return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
-    }
-    return { ok: true, helm: 'ai', owner: counterplay ? 'counterplay' : row?.owner || producer };
+    return resolvePilotHelm(this, entity, state, producer);
   }
 
   bind(row, kind, sector, controlled, leased, grip, transfer) {

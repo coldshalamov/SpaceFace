@@ -192,6 +192,10 @@ test('a crippled worker gets the yard truck: dispatch, steering, weld, repair, r
     const dot = (worldX * dx + worldZ * dz) / (len * Math.max(1e-9, Math.hypot(worldX, worldZ)));
     assert.ok(dot > 0.9, `the truck steers at the casualty (dot=${dot.toFixed(3)})`);
     assert.equal(intent.brake, false, 'a far casualty is not a brake condition');
+    const before = { ...intent };
+    const owner = sim.registry.get('traffic');
+    assert.equal(owner._routeIntent(tender.hull, 0, 0, false, 0, true), null);
+    assert.deepEqual(tender.hull.data.intent, before, 'a traffic hold cannot brake a dispatched tender');
   }
 });
 

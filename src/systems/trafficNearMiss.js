@@ -21,7 +21,7 @@ import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { bubblesFor } from '../data/stationBubbles.js';
 import { laneHornClassForRole, laneHornCueFor, clampLaneHornStep } from '../data/laneHorns.js';
-import { isShipDisabled, setIntent, isSurvivalCohort, stationIdentity } from './traffic.js';
+import { isShipDisabled, isSurvivalCohort, stationIdentity } from './traffic.js';
 
 export const NEAR_MISS_EVENT = 'traffic:nearMiss';
 
@@ -193,9 +193,7 @@ export const trafficNearMissOps = {
     // An ambient hull keeps flying its jink until the beat ends, whatever the player does next.
     if (memory && !jobId && memory.generation === occupantGenerationOf(e)
         && now < memory.swerveUntil && now >= memory.lastAt && laneHornEligible(e, rec, state)) {
-      setIntent(e, memory.strafe, 1, false, false, null, memory.aim);
-      if (e.data && e.data.intent) e.data.intent.brake = false;
-      return true;
+      return !!this._routeIntent(e, memory.strafe, 1, false, memory.aim, false);
     }
     if (!player || player.alive === false || !laneHornEligible(e, rec, state)) return false;
     const pass = predictPlayerPass(player, e);
@@ -225,9 +223,7 @@ export const trafficNearMissOps = {
         row.aim = jink.aim;
         row.strafe = jink.strafe;
         row.swerveUntil = untilSimT;
-        setIntent(e, jink.strafe, 1, false, false, null, jink.aim);
-        if (e.data && e.data.intent) e.data.intent.brake = false;
-        swerved = true;
+        swerved = !!this._routeIntent(e, jink.strafe, 1, false, jink.aim, false);
       }
     }
     const shell = nearestTrafficShell(stations, e.pos);
