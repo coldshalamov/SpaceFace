@@ -1481,9 +1481,8 @@ export function swarmCastDebutWaveFor(enemyId, upToWave = SWARM_WAVE_MAX) {
  * canonical roster and `fromWave` set to the id's course debut — so the fresh-silhouette
  * weight boost in pickSwarmArchetype follows the course's own clock instead of the ladder's.
  */
-export function swarmCastStreamFor(wave) {
+export function swarmCastStreamFor(wave, cast = swarmCastFor(swarmWaveOf(wave))) {
   const w = swarmWaveOf(wave);
-  const cast = swarmCastFor(w);
   if (!cast) return [];
   return cast.stream.map((entry) => {
     const canonical = SWARM_ROSTER.find((r) => r.enemyId === entry.enemyId);
@@ -1520,9 +1519,8 @@ export function swarmCastNewcomerFor(wave, boss = undefined) {
  * law) sees one shape. The champion's own packages fold in first on boss rounds, exactly
  * as the generated burst fields them; the row's authored packages follow.
  */
-export function swarmCastPackages(wave, bossOverride) {
+export function swarmCastPackages(wave, bossOverride, cast = swarmCastFor(swarmWaveOf(wave))) {
   const w = swarmWaveOf(wave);
-  const cast = swarmCastFor(w);
   if (!cast) return [];
   const boss = bossOverride === undefined ? swarmBossFor(w) : bossOverride;
   const packages = boss ? swarmBossOpeningPackages(w, boss) : [];
@@ -1862,7 +1860,7 @@ export function swarmPlanBlock(wave, bossOverride, castRow = undefined, arenaId 
   // with the wave alone and should still see the round's real mix); an explicit `null` turns the
   // cast off for callers that suppress it themselves (the planner's heavies-only/Circuit paths).
   const cast = castRow === undefined ? swarmCastFor(w) : castRow;
-  const roster = cast ? swarmCastStreamFor(w) : swarmRosterFor(w);
+  const roster = cast ? swarmCastStreamFor(w, cast) : swarmRosterFor(w);
   const boss = bossOverride === undefined ? swarmBossFor(w, arenaId) : bossOverride;
   const newcomer = cast ? swarmCastNewcomerFor(w, boss) : swarmNewcomerFor(w);
   // SWARM-08 B5 — boss presence follows the override when one is given, not the cadence, so a

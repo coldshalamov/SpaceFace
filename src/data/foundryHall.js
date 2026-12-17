@@ -15,8 +15,10 @@
 // and never yaws, so +z ("south") is screen UP (the far side) and +x is screen LEFT. The north wall
 // is the near, camera-side wall; the south wall is the far wall. The freight line crosses the main floor a short flight up-screen of the start. The interior is the rectangle |x| <= HALF_X, |z| <= HALF_Z.
 
-import { foundryPlateShape } from './foundryPlate.js';
+import { deepFreeze } from './encounters/catalog.js';
+import { foundryPlateProxy, foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_PRESS_TIMING } from './foundryMachineCycle.js';
+import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { SWARM_FLOOR_PLANS } from './swarmFloor.js';
 
 /** Top of the factory floor (world y). The play plane is y = 0; ships hover this far above it. */
@@ -131,8 +133,9 @@ function openingsOn(side) {
   return out.sort((a, b) => a.c - b.c);
 }
 
-function plateToy(id, piece, side, local, normal, halfWidth, at, halfDepth = D) {
-  const shape = foundryPlateShape({ halfWidth, halfDepth, referenceRadius: 26 });
+function plateToy(id, piece, side, local, normal, halfWidth) {
+  const shape = foundryPlateShape({ normal, halfWidth, halfDepth: D, referenceRadius: 26 });
+  const alongX = Math.abs(normal.z) > 0.5;
   return {
     id,
     kind: 'plate',
@@ -143,18 +146,17 @@ function plateToy(id, piece, side, local, normal, halfWidth, at, halfDepth = D) 
     hall: true,
     hallPiece: piece,
     side,
-    pos: { x: at.x + local.x, z: at.z + local.z },
-    local: { x: local.x, z: local.z },
-    normal: { x: normal.x, z: normal.z },
-    halfWidth,
-    halfDepth,
-    referenceRadius: 26,
-    radius: shape.radius,
+    local,
+    normal,
+    ...shape,
+    halfX: alongX ? shape.halfWidth : shape.halfDepth,
+    halfZ: alongX ? shape.halfDepth : shape.halfWidth,
+    collisionProxyManifest: foundryPlateProxy(shape),
   };
 }
 
 /** The outer wall line and both partitions, hall-local pieces in a fixed order (no RNG). */
-function planWallPieces(at) {
+function planWallPieces() {
   const pieces = [];
   for (const side of ['north', 'east', 'south', 'west', 'partition_w', 'partition_e']) {
     const s = SIDES[side];
@@ -177,7 +179,7 @@ function planWallPieces(at) {
         const hi = i === count - 1 ? 0 : JOINT_OVERLAP;
         const centre = along + (hi - lo) / 2;
         const halfWidth = step / 2 + (lo + hi) / 2;
-        pieces.push(plateToy(`foundry_wall_${side}_${++n}`, 'wall', side, localPoint(side, centre), s.normal, halfWidth, at));
+        pieces.push(plateToy(`foundry_wall_${side}_${++n}`, 'wall', side, localPoint(side, centre), s.normal, halfWidth));
       }
     }
   }
@@ -185,7 +187,7 @@ function planWallPieces(at) {
 }
 
 /** Freight tunnels: two side walls and an end cap, so the lane leaves the level into a dead end. */
-function planTunnelPieces(at) {
+function planTunnelPieces() {
   const pieces = [];
   for (const portal of FOUNDRY_HALL_PORTALS) {
     const s = SIDES[portal.side];
@@ -195,31 +197,30 @@ function planTunnelPieces(at) {
     for (const k of [-1, 1]) {
       const local = { x: midX, z: portal.along + k * (FOUNDRY_PORTAL_HALF_WIDTH + D) };
       pieces.push(plateToy(`foundry_tunnel_${portal.side}_${k < 0 ? 'n' : 's'}`, 'tunnel', portal.side,
-        local, { x: 0, z: -k }, FOUNDRY_TUNNEL_DEPTH / 2 + JOINT_OVERLAP, at));
+        local, { x: 0, z: -k }, FOUNDRY_TUNNEL_DEPTH / 2 + JOINT_OVERLAP));
     }
     const cap = { x: startX + out * (FOUNDRY_TUNNEL_DEPTH + D), z: portal.along };
     pieces.push(plateToy(`foundry_tunnel_${portal.side}_cap`, 'cap', portal.side, cap,
-      { x: -out, z: 0 }, FOUNDRY_PORTAL_HALF_WIDTH + 2 * D, at));
+      { x: -out, z: 0 }, FOUNDRY_PORTAL_HALF_WIDTH + 2 * D));
   }
   return pieces;
 }
 
-function planDoors(at) {
+function planDoors() {
   return FOUNDRY_HALL_DOORS.map((door) => {
     const s = SIDES[door.side];
     const face = door.face === -1 ? -1 : 1;
     const normal = { x: s.normal.x * face, z: s.normal.z * face };
     const centre = localPoint(door.side, door.along, face * D); // on the room-side face, mid door
     const along = s.axis === 'x' ? { x: 1, z: 0 } : { x: 0, z: 1 };
-    return Object.freeze({
+    return {
       id: door.id,
       side: door.side,
       halfWidth: FOUNDRY_DOOR_HALF_WIDTH,
-      normal: Object.freeze(normal),
-      along: Object.freeze(along),
-      local: Object.freeze(centre),
-      pos: Object.freeze({ x: at.x + centre.x, z: at.z + centre.z }),
-    });
+      normal,
+      along,
+      local: centre,
+    };
   });
 }
 
@@ -252,7 +253,15 @@ export const FOUNDRY_GATE_DOOR_ID = 'door_gate';
 export const FOUNDRY_GATE_LAMP_S = 1.0;
 export const FOUNDRY_GATE_GRIND_S = 0.9;
 
-function gatehouseBlock(id, local, hx, hz, at) {
+function blockProxy(id, hx, hz, radius) {
+  return {
+    schemaVersion: 1, id, referenceRadius: 'radius',
+    flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
+    primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
+  };
+}
+
+function gatehouseBlock(id, local, hx, hz) {
   const radius = Math.hypot(hx, hz);
   return {
     id,
@@ -262,43 +271,37 @@ function gatehouseBlock(id, local, hx, hz, at) {
     solid: true,
     hall: true,
     hallPiece: 'gatehouse',
-    pos: { x: at.x + local.x, z: at.z + local.z },
-    local: { x: local.x, z: local.z },
+    local,
     halfX: hx,
     halfZ: hz,
     top: FOUNDRY_GATEHOUSE.top,
     radius,
-    collisionProxyManifest: {
-      schemaVersion: 1, id: `foundry:gatehouse:${Math.round(hx)}x${Math.round(hz)}`, referenceRadius: 'radius',
-      flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
-      primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
-    },
+    collisionProxyManifest: blockProxy(`foundry:gatehouse:${Math.round(hx)}x${Math.round(hz)}`, hx, hz, radius),
   };
 }
 
 /** The gatehouse's walls (a bay open only through its door) and its door. */
-function planGatehouse(at) {
+function planGatehouse() {
   const g = FOUNDRY_GATEHOUSE;
   const w = g.wall / 2;
   const jamb = (g.hz - g.doorHalfWidth) / 2;
   const solids = [
-    gatehouseBlock('foundry_gatehouse_n', { x: g.x, z: g.z - g.hz + w }, g.hx, w, at),
-    gatehouseBlock('foundry_gatehouse_s', { x: g.x, z: g.z + g.hz - w }, g.hx, w, at),
-    gatehouseBlock('foundry_gatehouse_back', { x: FOUNDRY_GATE_BACK_X - g.dir * w, z: g.z }, w, g.hz - g.wall, at),
-    gatehouseBlock('foundry_gatehouse_jamb_n', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z - g.doorHalfWidth - jamb }, w, jamb, at),
-    gatehouseBlock('foundry_gatehouse_jamb_s', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z + g.doorHalfWidth + jamb }, w, jamb, at),
+    gatehouseBlock('foundry_gatehouse_n', { x: g.x, z: g.z - g.hz + w }, g.hx, w),
+    gatehouseBlock('foundry_gatehouse_s', { x: g.x, z: g.z + g.hz - w }, g.hx, w),
+    gatehouseBlock('foundry_gatehouse_back', { x: FOUNDRY_GATE_BACK_X - g.dir * w, z: g.z }, w, g.hz - g.wall),
+    gatehouseBlock('foundry_gatehouse_jamb_n', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z - g.doorHalfWidth - jamb }, w, jamb),
+    gatehouseBlock('foundry_gatehouse_jamb_s', { x: FOUNDRY_GATE_FACE_X + g.dir * w, z: g.z + g.doorHalfWidth + jamb }, w, jamb),
   ];
   const local = { x: FOUNDRY_GATE_FACE_X, z: g.z };
-  const door = Object.freeze({
+  const door = {
     id: FOUNDRY_GATE_DOOR_ID,
     side: 'gatehouse',
     opening: true,
     halfWidth: g.doorHalfWidth,
-    normal: Object.freeze({ x: -g.dir, z: 0 }),
-    along: Object.freeze({ x: 0, z: 1 }),
-    local: Object.freeze(local),
-    pos: Object.freeze({ x: at.x + local.x, z: at.z + local.z }),
-  });
+    normal: { x: -g.dir, z: 0 },
+    along: { x: 0, z: 1 },
+    local,
+  };
   return { solids, door };
 }
 
@@ -442,7 +445,7 @@ function keepClearSpots(doors) {
   // The start pocket and its opening court (the first rounds' throwables are laid out around it).
   spots.push({ x: FOUNDRY_HALL_START.x, z: FOUNDRY_HALL_START.z, r: 400 });
   // Every shop pad keeps a ring a pilot can fly through.
-  const plan = SWARM_FLOOR_PLANS.helios_core;
+  const plan = SWARM_FLOOR_PLANS[FOUNDRY_ARENA_ID];
   if (plan) {
     for (const pad of [...plan.wallGuns, ...plan.crateSpots, plan.forge, ...plan.taps]) {
       if (pad && Number.isFinite(pad.dx) && Number.isFinite(pad.dz)) spots.push({ x: pad.dx, z: pad.dz, r: 110 });
@@ -450,7 +453,7 @@ function keepClearSpots(doors) {
   }
   // The furnace hearth (the furnace rounds' kiln stands on it) and the optic fuse's berth.
   spots.push({ x: 0, z: 0, r: 200 });
-  spots.push({ x: 0, z: 260 + 142 + 96, r: 230 });
+  spots.push({ x: FOUNDRY_HALL_START.x, z: FOUNDRY_HALL_START.z + 142 + 96, r: 230 });
   for (const gap of FOUNDRY_PARTITION_GAPS) {
     for (const sx of [-PX, PX]) spots.push({ x: sx, z: gap.c, r: gap.h + 120 });
   }
@@ -495,7 +498,7 @@ export function foundryBreachId(toyId, side) {
   return `foundry-scrap-${toyId}-${side}`;
 }
 
-function planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz, pressId }) {
+function planObstacleSolid({ id, kind, bay, x, z, yaw, hx, hz, pressId }) {
   const radius = Math.hypot(hx, hz);
   const patched = (kind === 'bed' && bay === 'C')
     || id === 'foundry_start_ingots_4' || id === 'foundry_start_ingots_5';
@@ -511,7 +514,6 @@ function planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz, pressId }) {
     solid: true,
     hall: true,
     hallPiece: 'obstacle',
-    pos: { x: at.x + x, z: at.z + z },
     local: { x, z },
     yaw,
     halfX: hx,
@@ -519,24 +521,18 @@ function planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz, pressId }) {
     top: FOUNDRY_OBSTACLE_KINDS[kind].top,
     radius,
     ...(pressId ? { pressId } : {}),
-    collisionProxyManifest: {
-      schemaVersion: 1,
-      id: `foundry:obstacle:${kind}:${yaw % 2}`,
-      referenceRadius: 'radius',
-      flags: { collides: true, renderable: false, targetable: false, radarVisible: false },
-      primitives: [{ kind: 'obb', id: 'body', x: 0, z: 0, angleDeg: 0, hx: hx / radius, hz: hz / radius }],
-    },
+    collisionProxyManifest: blockProxy(`foundry:obstacle:${kind}:${yaw % 2}`, hx, hz, radius),
   };
 }
 
-function planObstacles(at, doors) {
+function planObstacles(doors) {
   const spots = keepClearSpots(doors);
   const solids = [];
   const presses = [];
   const place = (id, kind, bay, x, z, yaw) => {
     const { ex: hx, ez: hz } = obstacleExtents(kind, yaw);
     if (kind !== 'press') {
-      solids.push(planObstacleSolid(at, { id, kind, bay, x, z, yaw, hx, hz }));
+      solids.push(planObstacleSolid({ id, kind, bay, x, z, yaw, hx, hz }));
       return;
     }
     const k = FOUNDRY_OBSTACLE_KINDS.press;
@@ -544,13 +540,13 @@ function planObstacles(at, doors) {
     const alongX = yaw % 2 === 0;
     presses.push({
       id, yaw,
-      local: { x, z }, pos: { x: at.x + x, z: at.z + z },
+      local: { x, z },
       halfX: alongX ? PRESS_THROAT_HALF_WU : k.hz,
       halfZ: alongX ? k.hz : PRESS_THROAT_HALF_WU,
     });
     for (const side of [-1, 1]) {
       const offset = side * (PRESS_THROAT_HALF_WU + columnHalf);
-      solids.push(planObstacleSolid(at, {
+      solids.push(planObstacleSolid({
         id: side < 0 ? id : `${id}_other_column`, kind, bay, yaw, pressId: id,
         x: alongX ? x + offset : x,
         z: alongX ? z : z + offset,
@@ -578,21 +574,22 @@ function planObstacles(at, doors) {
   return { solids, presses };
 }
 
-/**
- * PURE. The whole level for one run, anchored at `at` (the hall centre in world space).
- * `solids` is every wall, partition and tunnel piece as room-plate toys plus the fixed machinery
- * as room blocks; `doors` are the arrival mouths on the room-side wall faces.
- */
-export function planFoundryHall({ at } = {}) {
-  const anchor = {
-    x: at && Number.isFinite(at.x) ? at.x : 0,
-    z: at && Number.isFinite(at.z) ? at.z : 0,
-  };
-  const walls = planWallPieces(anchor);
-  const tunnels = planTunnelPieces(anchor);
-  const gatehouse = planGatehouse(anchor);
-  const doors = [...planDoors(anchor), gatehouse.door];
-  const obstacles = planObstacles(anchor, doors);
+// Cook local geometry once. The renderer, door routes and physics use the same ids,
+// footprints and contact faces. No run token, world pose or breach lives here.
+let definition;
+export function foundryHallDefinition() {
+  if (definition) return definition;
+  const gatehouse = planGatehouse();
+  const doors = [...planDoors(), gatehouse.door];
+  const obstacles = planObstacles(doors);
+  const solids = [...planWallPieces(), ...planTunnelPieces(), ...gatehouse.solids, ...obstacles.solids];
+  const ids = new Set();
+  for (const piece of [...solids, ...doors]) {
+    if (!piece.id || ids.has(piece.id) || !Number.isFinite(piece.local.x) || !Number.isFinite(piece.local.z)) {
+      throw new Error(`Invalid Foundry piece or duplicate id: ${piece.id}`);
+    }
+    ids.add(piece.id);
+  }
   const hands = obstacles.presses.find(press => press.id === FOUNDRY_START_PRESS_ID);
   const machines = [
     { id: hands.id, kind: 'press', ...hands.local, halfX: hands.halfX, halfZ: hands.halfZ, ...FOUNDRY_PRESS_TIMING },
@@ -607,21 +604,43 @@ export function planFoundryHall({ at } = {}) {
       tell: 0.5, active: 1.5, period: 9,
     });
   }
-  return {
-    at: anchor,
+  definition = deepFreeze({
+    arenaId: FOUNDRY_ARENA_ID,
     halfX: HX,
     halfZ: HZ,
     floorTopY: FOUNDRY_FLOOR_TOP_Y,
-    start: { x: anchor.x + FOUNDRY_HALL_START.x, z: anchor.z + FOUNDRY_HALL_START.z },
-    freightLane: { at: { x: anchor.x, z: anchor.z + FOUNDRY_FREIGHT_LANE_Z }, halfLength: FOUNDRY_FREIGHT_HALF_LENGTH },
-    solids: [...walls, ...tunnels, ...gatehouse.solids, ...obstacles.solids],
+    start: FOUNDRY_HALL_START,
+    freightLane: { at: { x: 0, z: FOUNDRY_FREIGHT_LANE_Z }, halfLength: FOUNDRY_FREIGHT_HALF_LENGTH },
+    solids,
     presses: obstacles.presses,
     machines,
-    openingRocks: START_COURT_ROCKS.map(([x, z, radiusWu]) => ({
-      x: anchor.x + x, z: anchor.z + z, radiusWu,
-    })),
+    openingRocks: START_COURT_ROCKS.map(([x, z, radiusWu]) => ({ x, z, radiusWu })),
     doors,
     gateDoor: gatehouse.door,
+  });
+  return definition;
+}
+
+/** Place the hall for one run. Breaking cover splices only this run's solids. */
+export function planFoundryHall({ at } = {}) {
+  const hall = foundryHallDefinition();
+  const anchor = {
+    x: Number.isFinite(at?.x) ? at.x : 0,
+    z: Number.isFinite(at?.z) ? at.z : 0,
+  };
+  const world = ({ x, z }) => ({ x: anchor.x + x, z: anchor.z + z });
+  const place = piece => ({ ...piece, pos: world(piece.local) });
+  const doors = hall.doors.map(door => deepFreeze(place(door)));
+  return {
+    ...hall,
+    at: anchor,
+    start: world(hall.start),
+    freightLane: { ...hall.freightLane, at: world(hall.freightLane.at) },
+    solids: hall.solids.map(place),
+    presses: hall.presses.map(place),
+    openingRocks: hall.openingRocks.map(rock => ({ ...world(rock), radiusWu: rock.radiusWu })),
+    doors,
+    gateDoor: doors.find(door => door.id === hall.gateDoor.id),
   };
 }
 

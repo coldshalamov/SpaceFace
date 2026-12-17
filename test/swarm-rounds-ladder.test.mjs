@@ -21,7 +21,7 @@ import { runSession } from '../src/systems/runSession.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { survivalResults } from '../src/systems/survivalResults.js';
-import { resetCrucibleMetaForTests, loadCrucibleMeta, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { resetCrucibleMetaForTests, loadCrucibleMeta, normalizeSwarmResume, settleCrucibleRun } from '../src/systems/survivalRecords.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
 import { swarmBossTricks } from '../src/systems/swarmBossTricks.js';
 import { compileAttackSpec } from '../src/combat/attackSpec.js';
@@ -38,7 +38,8 @@ import { SWARM_COURSE_CAST, swarmCastFirstWaveFor, swarmCastIdsFor } from '../sr
 import { swarmCastDebutWaveFor } from '../src/data/swarmMode.js';
 import { SWARM_CHARACTER_SHEET } from '../src/data/swarmCharacter.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../src/data/swarmTeaching.js';
-import { planFoundryHall, FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
+import { foundryGatehouseBay, planFoundryHall, FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planSwarmLessonObjects } from '../src/data/swarmOpeningTerrain.js';
 import {
@@ -167,13 +168,48 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   assert.equal(state.run.credits, purse, 'the settled wallet is closed');
 });
 
+test('a pre-room-cut checkpoint keeps its build and seed and seats the Maw in the gatehouse', t => {
+  const resume = normalizeSwarmResume({
+    arenaId: 'the_hive', ruleset: 'scored', seed: 99, wave: 5, ship: { defId: 'ship_hornet' },
+    run: { wave: 4, credits: 135, pilot: { nodes: [SWARM_RANK_SHOT_ID] } },
+  });
+  assert.equal(resume.arenaId, 'helios_core');
+  const sim = createSimulation({ seed: resume.seed, systems: [
+    runSession, spawnBudget, combat, survivalWave, survivalArena, swarmArena, survivalRun, capitalBossEncounters,
+  ] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, hull: 300, hullMax: 300,
+    pos: { x: -1900, z: -2200 }, vel: { x: 0, z: 0 } });
+  state.playerId = pilot.id;
+  state.mode = 'loading';
+  let install;
+  bus.on('survivalArena:installed', payload => { install = payload; });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: resume.ruleset, seed: resume.seed,
+    arenaId: resume.arenaId, resume, openArmoryBeforeRound1: false });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', {});
+  assert.equal(state.run.wavePlanId, 'swarm:w5:63');
+  assert.deepEqual(state.run.pilot.nodes, [SWARM_RANK_SHOT_ID]);
+  assert.equal(state.run.credits, 135);
+  assert.equal(install.waveId, 'swarm:r5');
+  assert.equal(install.arenaPhase, 'boss');
+  assert.ok(install.toyIds.includes('foundry_furnace'));
+  const boss = state.entityList.find(e => e.alive && e.type === 'ship' && e.data?.boss);
+  assert.ok(boss && foundryGatehouseBay(activeFoundryHall(state), boss.pos.x, boss.pos.z, boss.radius));
+});
+
 test('the planner gives every arena a file, a clear flank, a lone Dart, a plated bow and its own champion', () => {
   for (const { id: arenaId } of COMBAT_LAB_ARENAS) {
     const rounds = ROUNDS.map(wave => planWave({ seed: 73311, arenaId, wave, mode: 'swarm' }));
     const [file, flank, volley, armor, boss] = rounds;
     for (const [i, plan] of rounds.entries()) {
       assert.ok(plan.schedule, arenaId + ' round ' + (i + 1));
-      assert.deepEqual(plan.roomMachines, swarmCourseFor(i + 1, arenaId).room.machines);
+      const round = swarmCourseFor(i + 1, arenaId);
+      assert.equal(plan.arenaId, arenaId);
+      assert.equal(plan.waveId, round.cast.plan.id);
+      assert.equal(plan.arenaPhase, round.room.phase);
+      assert.equal(plan.roomMachines, round.room.machines);
       if (arenaId !== FOUNDRY_ARENA_ID) assert.deepEqual(plan.roomMachines, [], 'no furnace in space');
     }
     assert.deepEqual(file.schedule.map(e => [e.enemyId, e.count, !!e.afterOpeningBeat]),
@@ -192,6 +228,22 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
     const dart = boss.schedule.find(e => e.staged && e.enemyId === 'detonator_dart');
     assert.ok(dart && dart.count === 1 && boss.schedule.every(e => e === dart || e.gateGroup !== dart.gateGroup));
   }
+});
+
+test('place references resolve only known areas and keep encounter ids independent of the run', () => {
+  assert.equal(swarmCourseFor(1, 'missing_room'), null);
+  assert.equal(planWave({ seed: 99, wave: 1, mode: 'swarm', arenaId: 'missing_room' }).ok, false);
+  const input = { arenaId: 'cryo_drift', mode: 'swarm', wave: 12 };
+  const a = planWave({ ...input, seed: 99 });
+  const b = planWave({ ...input, seed: 100 });
+  const round = swarmCourseFor(input.wave, input.arenaId);
+  assert.equal(a.waveId, 'swarm:r12');
+  assert.equal(b.waveId, a.waveId);
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.roomMachines, round.room.machines);
+  assert.ok(Object.isFrozen(round.room.machines));
+  assert.notEqual(a.schedule[0], b.schedule[0]);
+  assert.match(round.twist, /front/);
 });
 
 test('the live round-four Bruiser presents its bow and pays off circling, deflections and throws', t => {

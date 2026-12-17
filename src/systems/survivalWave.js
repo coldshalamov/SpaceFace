@@ -16,7 +16,7 @@
 // Never writes state.run (runSession is the sole writer) and never touches campaign economy.
 
 import { mulberry32 } from '../core/rng.js';
-import { swarmCastFor } from '../data/swarmCourseCast.js';
+import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import {
   SWARM_SPAWN_RETRY_TICKS,
@@ -388,6 +388,8 @@ export const survivalWave = {
     const run = liveSurvivalRun(this.state);
     if (!run) return;
     const sourcePlan = payload && payload.plan;
+    const course = plannedSwarmCourse(run, payload);
+    if (sourcePlan?.waveId != null && !course) return;
     const plan = sourcePlan && { ...sourcePlan,
       swarm: sourcePlan.swarm ? { ...sourcePlan.swarm } : sourcePlan.swarm,
       schedule: Array.isArray(sourcePlan.schedule) ? sourcePlan.schedule.map(entry => ({ ...entry })) : sourcePlan.schedule,
@@ -419,6 +421,7 @@ export const survivalWave = {
     this._wave = wave;
     this._plan = plan;
     this._sourcePlan = sourcePlan;
+    this._cast = course?.cast ?? null;
     // The chord is planted at planning time. Its delayed muscle belongs to that
     // physical room, not a new gate that follows every pilot sidestep.
     const roomPlayer = this.state?.entities?.get?.(this.state.playerId);
@@ -550,7 +553,7 @@ export const survivalWave = {
     this._reinforceIndex = 0;
     // R19: a composed round names its cast before contact — the round card and the minimap read
     // this one receipt (the jobs of each arriving group, the cast in plain words, the answer).
-    const castRow = this._swarm ? swarmCastFor(wave, this._swarm.circuit ? null : run.arenaId) : null;
+    const castRow = this._cast;
     if (castRow && castRow.plan) {
       this._emit('encounter:castAnnounced', {
         wave,
@@ -1204,8 +1207,7 @@ export const survivalWave = {
     if (!plan) return;
     const run = liveSurvivalRun(this.state);
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
-    const pressCast = (this._wave === 1 || this._wave === 4) && this._swarm && !this._swarm.circuit
-      ? swarmCastFor(this._wave, run?.arenaId) : null;
+    const pressCast = this._cast?.pressApproaches ? this._cast : null;
     // The swarm always materializes at swarmLevel 1 so scaleCombatant cannot inflate hull.
     const level = this._swarm ? swarmLevel(this._wave) : levelForWave(this._wave);
     const ownerId = waveOwnerId(this._wave);
@@ -2683,6 +2685,7 @@ export const survivalWave = {
 
   _resetWave() {
     this._plan = null;
+    this._cast = null;
     this._sourcePlan = null;
     this._wave = 0;
     this._pending = [];

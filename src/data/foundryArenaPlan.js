@@ -2,7 +2,7 @@ import { mulberry32 } from '../core/rng.js';
 import { CRUSHER_CYCLE } from './arenaModuleLibrary.js';
 import { foundryPlateShape } from './foundryPlate.js';
 import { FOUNDRY_CRUSHER_PRESS, FOUNDRY_GATEHOUSE, FOUNDRY_GATE_FACE_X, FOUNDRY_HALL_START,
-  FOUNDRY_OBSTACLE_KINDS } from './foundryHall.js';
+  FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID } from './foundryHall.js';
 import { gateBearing } from './swarmArenaLayout.js';
 import { FOUNDRY_PRESS_TIMING, FOUNDRY_PRESS_TRAP } from './foundryMachineCycle.js';
 import { CINDER_SLUICE_CYCLES, CINDER_SLUICE_FIELD, FOUNDRY_ESCAPEMENT } from './environmentalMachinery.js';
@@ -173,8 +173,8 @@ const FOUNDRY_FURNACE_HALL_NOCTURNE = Object.freeze({ ...FOUNDRY_FURNACE_NOCTURN
 // and the conveyor carries bodies toward it." The press parks just inside the freight lane's
 // west mouth (the lane runs east→west through `at`), inside the rim ring, facing the flow.
 export const FOUNDRY_CRUSHER_WAVE_PERIOD = 10;
-const FOUNDRY_CRUSHER_MOUTH_WU = 330;
-export const FOUNDRY_CRUSHER_ANVIL_WU = 366;
+const FOUNDRY_CRUSHER_MOUTH_WU = FOUNDRY_CRUSHER_PRESS.x - 18;
+export const FOUNDRY_CRUSHER_ANVIL_WU = FOUNDRY_CRUSHER_PRESS.x + 18;
 const { warmup: START_PRESS_WARMUP, tell: pressTell, active: pressActive, period: pressPeriod } = FOUNDRY_PRESS_TIMING;
 const START_PRESS_CYCLE = Object.freeze({ warningS: pressTell, surgeS: pressActive, calmS: pressPeriod - pressTell - pressActive });
 // Round 4 sends packs to the mouth. Its second stroke falls at 18-19 s, when the
@@ -196,7 +196,9 @@ function onGatehouseApron(x, z) {
 // ship (its slab is wider than the hull) and, before this rule, the ring of plates could stand
 // right on the spawn (the plates are seeded before the pilot is lifted in, so the runtime
 // clearOfPilot push never applies). A plate keeps the packet's hull-plus-40 margin off it.
-const PLATE_RADIUS_WU = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 }).radius;
+export const FOUNDRY_BANK_IDS = Object.freeze(['foundry_plate_1', 'foundry_plate_2', 'foundry_plate_3']);
+const BANK = foundryPlateShape({ halfWidth: 48, referenceRadius: 26 });
+const PLATE_RADIUS_WU = BANK.radius;
 /** The widest Swarm hull's collision radius (src/data/ships.js); the ring clears that one too. */
 const SPAWN_HULL_RADIUS_WU = 45;
 export const FOUNDRY_SPAWN_PLATE_CLEAR_WU = PLATE_RADIUS_WU + SPAWN_HULL_RADIUS_WU + 40;
@@ -253,7 +255,7 @@ function onGateLane(hall, x, z) {
 // foundryHall.js so round one's rope lesson stays exactly where the door offers it; the other
 // piles sit in open machine aisles. Restocking is the live owner's job, never a ring around the pilot.
 export const FOUNDRY_ROCK_STOCKPILES = Object.freeze([
-  Object.freeze({ id: 'gate_court', x: -110, z: 260, count: 6 }),
+  Object.freeze({ id: 'gate_court', x: -110, z: FOUNDRY_HALL_START.z, count: 6 }),
   Object.freeze({ id: 'west_aisle', x: -900, z: 0, count: 4 }),
   Object.freeze({ id: 'east_aisle', x: 900, z: 0, count: 4 }),
   Object.freeze({ id: 'north_aisle', x: 0, z: -700, count: 4 }),
@@ -294,8 +296,8 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     ]);
   const rng = mulberry32((arenaStreamSeed(seed, wave) ^ FOUNDRY_TOY_SALT) >>> 0);
   const toys = [];
-  for (let i = 0; i < 3; i++) {
-    let bearing = spin + (i / 3) * TAU + (rng() - 0.5) * 0.5;
+  for (let i = 0; i < FOUNDRY_BANK_IDS.length; i++) {
+    let bearing = spin + (i / FOUNDRY_BANK_IDS.length) * TAU + (rng() - 0.5) * 0.5;
     const distance = 240 + rng() * 70;
     let pos = alongBearing(at, { x: Math.cos(bearing), z: Math.sin(bearing) }, distance);
     // FOUNDRY-HALL-1: in the closed level a plate never stands on the gatehouse, in the mouth
@@ -313,7 +315,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
     }
     const length = Math.hypot(pos.x - at.x, pos.z - at.z) || 1;
     toys.push({
-      id: `foundry_plate_${i + 1}`,
+      id: FOUNDRY_BANK_IDS[i],
       kind: 'plate',
       verb: 'bank',
       material: 'plate',
@@ -323,9 +325,9 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       // In the closed hall the stored light bake carries the overhead lamps; a plate lamp is only for the open yard.
       ...(hall ? {} : { nocturne: FOUNDRY_PLATE_NOCTURNE }),
       normal: { x: (at.x - pos.x) / length, z: (at.z - pos.z) / length },
-      halfWidth: 48,
-      referenceRadius: 26,
-      radius: foundryPlateShape({ halfWidth: 48, referenceRadius: 26 }).radius,
+      halfWidth: BANK.halfWidth,
+      referenceRadius: BANK.referenceRadius,
+      radius: BANK.radius,
     });
   }
   const mouth = alongBearing(at, lane, 320);
@@ -360,7 +362,7 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       nocturne: hall ? FOUNDRY_FURNACE_HALL_NOCTURNE : FOUNDRY_FURNACE_NOCTURNE,
     });
   }
-  const startPress = hall?.presses?.find(press => press.id === 'foundry_start_press');
+  const startPress = hall?.presses?.find(press => press.id === FOUNDRY_START_PRESS_ID);
   if (startPress) {
     const anvil = { ...startPress.pos };
     const alongZ = startPress.yaw % 2 === 0;
@@ -405,8 +407,8 @@ export function planFoundryToys({ phase, at, lane, across, spin, wave, seed, hal
       verb: 'kill',
       hazardType: 'debris',
       usable: true,
-      pos: { x: at.x + FOUNDRY_CRUSHER_MOUTH_WU, z: at.z },
-      anvil: { x: at.x + FOUNDRY_CRUSHER_ANVIL_WU, z: at.z },
+      pos: point(at, FOUNDRY_CRUSHER_MOUTH_WU, FOUNDRY_CRUSHER_PRESS.z),
+      anvil: point(at, FOUNDRY_CRUSHER_ANVIL_WU, FOUNDRY_CRUSHER_PRESS.z),
       dir: { x: 1, z: 0 },
       radius: 72,
       strength: 720,
@@ -466,12 +468,15 @@ export function foundryEscapementToy(at) {
   };
 }
 
-// The authority's non-idle room frame. Preserve both draws and their order.
-export function planArenaFurnitureFrame({ seed, wave, laneGate }) {
+// The quiet Foundry ring is fixed. Other frames keep both draws and their order.
+export function planArenaFurnitureFrame({ seed, wave, laneGate, arenaPhase }) {
+  const lane = gateBearing(laneGate);
+  if (arenaPhase === 'idle') {
+    return { spin: 0, lane, across: { x: -lane.z, z: lane.x } };
+  }
   const rng = mulberry32(arenaStreamSeed(seed, wave));
   const spin = rng() * TAU;                                  // the room's own bearing
   const lean = { x: Math.cos(spin), z: Math.sin(spin) };
-  const lane = gateBearing(laneGate);                        // the bearing the fight arrives on
   const across = rng() < 0.5
     ? { x: -lane.z, z: lane.x }
     : { x: lane.z, z: -lane.x };                             // which way the lane gets swept
@@ -479,11 +484,8 @@ export function planArenaFurnitureFrame({ seed, wave, laneGate }) {
 }
 
 // Exact Foundry furniture projection for render consumers that have no arena lifecycle.
-export function planFoundryFurniture({ arenaPhase = 'idle', at = { x: 0, z: 0 }, wave = 1, seed = 1, laneGate = 'front', hall = null, machines = null } = {}) {
-  if (arenaPhase === 'idle') {
-    const lane = gateBearing(laneGate);
-    return planFoundryToys({ phase: arenaPhase, at, lane, across: { x: -lane.z, z: lane.x }, spin: 0, wave, seed, hall, machines });
-  }
-  const { spin, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
+export function planFoundryFurniture({ arenaPhase = 'idle', hall = null, at = hall?.at ?? { x: 0, z: 0 },
+  wave = 1, seed = 1, laneGate = 'front', machines = null } = {}) {
+  const { spin, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate, arenaPhase });
   return planFoundryToys({ phase: arenaPhase, at, lane, across, spin, wave, seed, hall, machines });
 }

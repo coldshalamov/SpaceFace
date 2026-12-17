@@ -1,5 +1,12 @@
 /** Foundry (Helios) arena identity. */
 export const FOUNDRY_ARENA_ID = 'helios_core';
+
+// Persisted body names. Wave zero belongs to the permanent architecture, while
+// the same furniture in two successive rounds has distinct physics occupants.
+export function roomSolidId(wave, toyId) {
+  return `survival-room-w${wave}-${toyId}`;
+}
+
 /**
  * A ceiling on the field AROUND THE FIGHT, so a long run drifting across the sector can never
  * accumulate a rock garden.
@@ -29,6 +36,5 @@ export const GATE_BEARINGS = Object.freeze({
 const GATE_FALLBACK = GATE_BEARINGS.front;
 /** Unit bearing for a gate id, falling back to `front` for an unknown id. */
 export function gateBearing(gateGroup) {
-  const bearing = GATE_BEARINGS[gateGroup];
-  return bearing || GATE_FALLBACK;
+  return Object.hasOwn(GATE_BEARINGS, gateGroup) ? GATE_BEARINGS[gateGroup] : GATE_FALLBACK;
 }

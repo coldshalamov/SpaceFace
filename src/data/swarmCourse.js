@@ -25,20 +25,29 @@
 // theatrical, loves damage). Names pass the doc-12 name test: a stranger shown the clip
 // matches it to its name.
 
-import { ARENA_BOSS_IDS, arenaBossIdentityFor } from './arenaBossIdentities.js';
-import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
-import { SWARM_COURSE_CAST, swarmCastFor } from './swarmCourseCast.js';
+import { arenaBossIdentityFor } from './arenaBossIdentities.js';
+import { foundryHallDefinition } from './foundryHall.js';
+import { survivalArenaById } from './survivalArenas.js';
+import { hasArenaPhase } from './survivalWaves.js';
+import { FOUNDRY_ARENA_ID, GATE_BEARINGS } from './swarmArenaLayout.js';
+import { swarmCastFor } from './swarmCourseCast.js';
 
 function roomSpec(phase, machines = []) {
-  return Object.freeze({ phase, machines: Object.freeze(machines.slice(0, 2)) });
+  if (!hasArenaPhase(phase) || machines.length > 2 || new Set(machines).size !== machines.length
+    || machines.some(id => !['shutters', 'furnace', 'crusher'].includes(id))) {
+    throw new Error(`Invalid Swarm room: ${phase} (${machines.join(', ')})`);
+  }
+  return Object.freeze({ phase, machines: Object.freeze(machines) });
 }
 
 function courseRound(round, name, twist, twistId, question = null, room = null) {
-  const cast = SWARM_COURSE_CAST[round - 1] || null;
+  const cast = swarmCastFor(round);
+  if (cast?.round !== round) throw new Error(`Missing Swarm cast for round ${round}`);
   const resolvedQuestion = cast && typeof cast.question === 'string' && cast.question ? cast.question : question;
   const answerVerb = cast && typeof cast.answerVerb === 'string' ? cast.answerVerb : null;
   return Object.freeze({
-    round, name, twist, twistId, question: resolvedQuestion, answerVerb, room: room || roomSpec('idle'), cast,
+    round, waveId: cast.plan?.id ?? `swarm:r${round}`, name, twist, twistId,
+    question: resolvedQuestion, answerVerb, room: room || roomSpec('idle'), cast,
   });
 }
 
@@ -164,31 +173,53 @@ export const SWARM_COURSE_ROOM_LINES = Object.freeze({
   }),
 });
 
-// SWARM-ONE-ROUND-AUTHORITY-1 — the Foundry's rounds 1 and 4 are the SAME rounds as everywhere
-// else (one question, one twist, one answer verb); only their cast carries the press routing.
-const FOUNDRY_COURSE_ROUNDS = Object.freeze(Object.fromEntries([1, 4]
-  .filter((w) => SWARM_COURSE[w - 1] && swarmCastFor(w, FOUNDRY_ARENA_ID))
-  .map((w) => [w, Object.freeze({ ...SWARM_COURSE[w - 1], cast: swarmCastFor(w, FOUNDRY_ARENA_ID) })])));
+// The authored key is (arenaId, waveId). The seed belongs to a run's plan id,
+// never to its room, gates, scripted cast or local champion.
+const boundRounds = new Map();
 
-const ROUND_FIVE = 5;
-const LOCAL_BOSS_ROUND = new Map(ARENA_BOSS_IDS.map((arenaId) => [arenaId, Object.freeze({
-  ...SWARM_COURSE[ROUND_FIVE - 1], name: arenaBossIdentityFor(arenaId, ROUND_FIVE).label,
-  room: roomSpec('boss'),
-})]));
+function bindRound(base, arenaId) {
+  const cast = swarmCastFor(base.round, arenaId);
+  const boss = base.round === 5 ? arenaBossIdentityFor(arenaId, base.round) : null;
+  const line = SWARM_COURSE_ROOM_LINES[arenaId]?.[base.round];
+  if (cast.pressApproaches) {
+    const hall = arenaId === FOUNDRY_ARENA_ID ? foundryHallDefinition() : null;
+    for (const [gate, route] of Object.entries(cast.pressApproaches)) {
+      if (!Object.hasOwn(GATE_BEARINGS, gate) || !hall?.doors.some(door => door.id === route.doorId)) {
+        throw new Error(`Invalid approach for ${arenaId} ${base.waveId}: ${gate} via ${route.doorId}`);
+      }
+    }
+  }
+  return Object.freeze({
+    ...base, arenaId, cast,
+    name: boss?.label ?? base.name,
+    room: boss ? roomSpec('boss') : base.room,
+    twist: line?.twist ?? base.twist,
+  });
+}
 
-/**
- * The authored row for a course wave — literal rounds 1..30 only. The open ladder past
- * the win recombines names rather than replaying them, so it answers null here.
- *
- * With an arenaId, a place-bound round answers with that room's own line (see
- * SWARM_COURSE_ROOM_LINES). Round five names the local champion.
- */
+/** Literal rounds 1..30 only. No arena means the shared course, never an unknown place. */
 export function swarmCourseFor(wave, arenaId = null) {
-  const w = Number.isInteger(wave) ? wave : 0;
-  if (!(w >= 1 && w <= SWARM_COURSE.length)) return null;
-  if (arenaId === FOUNDRY_ARENA_ID && FOUNDRY_COURSE_ROUNDS[w]) return FOUNDRY_COURSE_ROUNDS[w];
-  const base = SWARM_COURSE[w - 1];
-  if (w === ROUND_FIVE) return LOCAL_BOSS_ROUND.get(arenaId) || base;
-  const roomRow = typeof arenaId === 'string' ? SWARM_COURSE_ROOM_LINES[arenaId]?.[w] : null;
-  return roomRow ? Object.freeze({ ...base, twist: roomRow.twist }) : base;
+  if (!Number.isInteger(wave) || wave < 1 || wave > SWARM_COURSE.length) return null;
+  const base = SWARM_COURSE[wave - 1];
+  if (arenaId == null) return base;
+  let rounds = boundRounds.get(arenaId);
+  if (!rounds) {
+    const place = survivalArenaById(arenaId);
+    if (!place) return null;
+    rounds = SWARM_COURSE.map(row => bindRound(row, place.id));
+    boundRounds.set(place.id, rounds);
+  }
+  return rounds[wave - 1];
+}
+
+// Both dispatch and room installation must accept the same receipt. Older plans
+// have just the numeric round and the run's arena. Circuit has no press routes.
+export function plannedSwarmCourse(run, payload) {
+  const plan = payload?.plan;
+  if (!run || !plan?.swarm) return null;
+  const wave = Number.isInteger(payload.wave) ? payload.wave : run.wave;
+  const course = swarmCourseFor(wave, plan.swarm.circuit ? null : run.arenaId);
+  if (plan.waveId != null && (plan.arenaId !== run.arenaId || plan.waveId !== course?.waveId
+    || plan.swarm.wave !== wave || (payload.runToken != null && payload.runToken !== run.retireToken))) return null;
+  return course;
 }
