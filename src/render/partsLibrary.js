@@ -16939,14 +16939,16 @@ function staticBatchLeafCacheKey(entry, tags) {
   return `${url}|${t.lod || 'always'}|${t.damageRole || ''}|${name}|${primElements ? Array.from(primElements).join(',') : ''}|${partElements ? Array.from(partElements).join(',') : ''}`;
 }
 
-function flushStaticBatch(parent, bindings, bucket, options = {}) {
-  const steps = flushStaticBatchSteps(parent, bindings, bucket, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
+function cloneStaticBatchEntry(entry, counters) {
+  const geometry = entry.primitive.geometry.clone();
+  counters?.countGeometryConstructed(1, 'static-batch-clone');
+  counters?.countGeometryTransform('static-batch');
+  promoteStaticPositionToFloat(geometry);
+  geometry.applyMatrix4(entry.primitive.matrix);
+  geometry.applyMatrix4(entry.partMatrix);
+  return geometry;
 }
 
-// Steps twin â€” a cold bucket pays a clone+applyMatrix4 per entry; yields pace
-// the leaf loop under the build's own budget.
 function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
   const material = resolveCanonicalHullMaterial(bucket.material);
   const merged = yield* buildStaticBatchGeometrySteps(bucket, options);
@@ -16962,15 +16964,7 @@ function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
         const leafKey = staticBatchLeafCacheKey(entry, bucket.tags);
         let geometry = takeCachedStaticBatchGeometry(leafKey);
         if (!geometry) {
-          geometry = entry.primitive.geometry.clone();
-          if (tier1Geometry) {
-            tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-            tier1Geometry.countGeometryTransform('static-batch');
-          }
-          promoteStaticPositionToFloat(geometry);
-          geometry.applyMatrix4(entry.primitive.matrix);
-          geometry.applyMatrix4(entry.partMatrix);
-          geometry = rememberStaticBatchGeometry(leafKey, geometry);
+          geometry = rememberStaticBatchGeometry(leafKey, cloneStaticBatchEntry(entry, tier1Geometry));
         }
         addStaticBatchMesh(parent, bindings, geometry, material, bucket.tags, [entry.record && entry.record.url], entry.primitive.name);
       }
@@ -17064,37 +17058,19 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
   }
 }
 
-function buildStaticBatchGeometry(bucket, options = {}) {
-  const steps = buildStaticBatchGeometrySteps(bucket, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
-
-// Steps twin â€” the cold-miss path clones+transforms every entry and merges
-// whole buckets atomically; per-entry yields pace a fat bucket's upload prep.
+// Pace cold-bucket transforms across yields while the source lease protects the inputs.
 export function* buildStaticBatchGeometrySteps(bucket, options = {}) {
   const cacheKey = staticBatchGeometryCacheKey(bucket);
   const cached = takeCachedStaticBatchGeometry(cacheKey);
   if (cached) return cached;
-  const releaseCpu = retainPackageGeometryCpu(
-    bucket.entries.map((entry) => entry.primitive && entry.primitive.geometry).filter(Boolean),
-  );
+  const releaseCpu = retainPackageGeometryCpu(bucket.entries.map(entry => entry.primitive.geometry));
   try {
     const tier1Geometry = tier1CausalCounters();
     const cloned = [];
     let visited = 0;
     for (const entry of bucket.entries) {
       if ((++visited % 64) === 0) yield;
-      const geometry = entry.primitive.geometry.clone();
-      if (tier1Geometry) {
-        tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-        tier1Geometry.countGeometryTransform('static-batch');
-      }
-      promoteStaticPositionToFloat(geometry);
-      geometry.applyMatrix4(entry.primitive.matrix);
-      geometry.applyMatrix4(entry.partMatrix);
-      cloned.push(geometry);
+      cloned.push(cloneStaticBatchEntry(entry, tier1Geometry));
     }
     const geometries = normalizeStaticBatchGeometries(cloned, options);
     if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
