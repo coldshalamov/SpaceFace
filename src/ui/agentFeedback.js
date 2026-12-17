@@ -9,6 +9,7 @@
 //      to `agent-feedback/<timestamp>_<slug>/` (plus `agent-feedback/latest.*`), unfreezes, and shows a copyable toast.
 
 import { createTimeEffects, readTimeEffectsRequests } from '../core/timeEffects.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { recentRuntimeErrors } from '../core/errorBoundary.js';
 import { buildDiagnosticsReport, copyTextToClipboard } from './diagnosticsReport.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
@@ -1188,8 +1189,7 @@ export function mountAgentFeedback(ctx) {
 
   function close() {
     if (activeKeyGuard) {
-      win.removeEventListener('keydown', activeKeyGuard, true);
-      win.removeEventListener('keyup', activeKeyGuard, true);
+      activeKeyGuard();
       activeKeyGuard = null;
     }
     if (activeWheelGuard) {
@@ -1593,27 +1593,23 @@ export function mountAgentFeedback(ctx) {
       overlay.addEventListener('keyup', (ev) => ev.stopPropagation());
       overlay.addEventListener('wheel', (ev) => ev.stopPropagation());
 
-      activeKeyGuard = (ev) => {
+      const onKeyDown = (ev) => {
         const insideOverlay = overlay.contains(ev.target);
-        if (ev.type === 'keyup') {
-          if (!insideOverlay) ev.stopPropagation();
-          return;
-        }
         if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) {
           ev.preventDefault();
           ev.stopPropagation();
           saveAndClose();
-          return;
+          return true;
         }
         if (ev.key === 'Escape') {
           ev.preventDefault();
           ev.stopPropagation();
           if (isTextEntryTarget(ev.target)) {
             ev.target.blur?.();
-            return;
+            return true;
           }
           close();
-          return;
+          return true;
         }
         if (isTextEntryTarget(ev.target)) {
           if (!insideOverlay) ev.stopPropagation();
@@ -1623,18 +1619,20 @@ export function mountAgentFeedback(ctx) {
           ev.preventDefault();
           ev.stopPropagation();
           undoLast();
-          return;
+          return true;
         }
-        if (ev.key === '1') { ev.preventDefault(); ev.stopPropagation(); setTool('draw'); return; }
-        if (ev.key === '2') { ev.preventDefault(); ev.stopPropagation(); setTool('text'); return; }
-        if (matchesAgentFeedbackHotkey(ev)) { ev.preventDefault(); ev.stopPropagation(); return; }
+        if (ev.key === '1') { ev.preventDefault(); ev.stopPropagation(); setTool('draw'); return true; }
+        if (ev.key === '2') { ev.preventDefault(); ev.stopPropagation(); setTool('text'); return true; }
+        if (matchesAgentFeedbackHotkey(ev)) { ev.preventDefault(); ev.stopPropagation(); return true; }
         if (!insideOverlay) ev.stopPropagation();
       };
+      const onKeyUp = (ev) => {
+        if (!overlay.contains(ev.target)) ev.stopPropagation();
+      };
+      activeKeyGuard = registerScreenHandler({ onKeyCapture: onKeyDown, onKeyUp });
       activeWheelGuard = (ev) => {
         if (!overlay.contains(ev.target)) ev.stopPropagation();
       };
-      win.addEventListener('keydown', activeKeyGuard, true);
-      win.addEventListener('keyup', activeKeyGuard, true);
       win.addEventListener('wheel', activeWheelGuard, true);
     } finally {
       isCapturing = false;
@@ -1654,8 +1652,9 @@ export function mountAgentFeedback(ctx) {
     ev.preventDefault();
     ev.stopPropagation();
     open();
+    return true;
   };
-  win.addEventListener('keydown', onGlobalKeyDown, true);
+  const disposeGlobalKey = registerScreenHandler({ shortcut: 'global', onKeyCapture: onGlobalKeyDown });
 
   return {
     open,
@@ -1663,7 +1662,7 @@ export function mountAgentFeedback(ctx) {
     isOpen: () => !!overlayEl,
     dispose() {
       close();
-      win.removeEventListener('keydown', onGlobalKeyDown, true);
+      disposeGlobalKey();
       win.removeEventListener('error', onWinError);
       win.removeEventListener('unhandledrejection', onUnhandledRejection);
       console.error = origError;

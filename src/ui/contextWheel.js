@@ -15,7 +15,7 @@
 import { contextActionAllowed } from '../data/inputContexts.js';
 import { PLANET_REGION_RANK } from '../data/planets.js';
 import { isSwarmControls } from '../data/swarmControls.js';
-import { selectedWorldSiteTarget } from '../core/inputCapture.js';
+import { registerScreenHandler, selectedWorldSiteTarget } from '../core/inputCapture.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { injectContextWheelLayouts } from './orrery/contextWheelLayouts.js';
 import { laneDomEvent } from '../core/simLaneCommands.js';
@@ -360,18 +360,15 @@ export function createContextWheel(ctx) {
     ev.preventDefault();
     ev.stopPropagation();
     close(false);
+    return true;
   };
-  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-    document.addEventListener('keydown', onEscape, true);
-  }
+  const disposeKeyDown = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onEscape });
 
   function destroy() {
     destroyed = true;
     if (open) close();
     if (state.ui) state.ui.contextWheelOpen = false;
-    if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-      document.removeEventListener('keydown', onEscape, true);
-    }
+    disposeKeyDown();
     for (const off of busOffs) {
       try { if (typeof off === 'function') off(); } catch (_) {}
     }

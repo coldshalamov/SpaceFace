@@ -44,6 +44,7 @@ import { injectOrrery } from './orrery/tokens.js';
 import { setLocalizedTextTemplate } from '../localization/domBridge.js';
 import { counted } from './numberFormat.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { getPromptDevice } from './bindings.js';
 
 
@@ -952,10 +953,11 @@ export function createPromptDeck(ctx = {}) {
     if (typeof ev.preventDefault === 'function') ev.preventDefault();
     if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
     else if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-    if (ev.repeat) return;
+    if (ev.repeat) return true;
     if (route.type === 'choose') choose(route.id, route.choiceId, 'keyboard');
     else if (route.type === 'page') pageNext(route.id);
     else raise(route.id);
+    return true;
   }
 
   function onViewportResize() {
@@ -1362,11 +1364,13 @@ export function createPromptDeck(ctx = {}) {
     live.textContent = text;
   }
 
+  let disposeKeyDown = null;
   function destroy() {
     if (destroyed) return;
     destroyed = true;
     syncClaim(); // release the rail claim — layout() no-ops once destroyed, so it cannot reach it
-    doc.removeEventListener('keydown', onKeyDown, true);
+    disposeKeyDown?.();
+    disposeKeyDown = null;
     doc.defaultView?.removeEventListener?.('resize', onViewportResize);
     for (const off of lifecycleOffs) { try { off(); } catch (_) { /* gone */ } }
     lifecycleOffs.length = 0;
@@ -1377,7 +1381,7 @@ export function createPromptDeck(ctx = {}) {
     if (_deck === api) setPromptDeck(null);
   }
 
-  doc.addEventListener('keydown', onKeyDown, true);
+  disposeKeyDown = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onKeyDown }, doc.defaultView, doc);
   doc.defaultView?.addEventListener?.('resize', onViewportResize, { passive: true });
 
   // ONE lifecycle owner for the whole family. The old cards each subscribed to their own subset

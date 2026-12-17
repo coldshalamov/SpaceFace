@@ -2,6 +2,7 @@
 // Binds stats-gl, spector.js, and renderer.info monitors to window.SF and registers dev keybindings.
 
 import { initStatsGl, toggleStatsGl, beginStatsGl, endStatsGl, isStatsGlActive } from './statsGlIntegration.js';
+import { registerScreenHandler } from '../../core/inputCapture.js';
 import { initSpector, displaySpectorUI, captureSpectorFrame, spySpectorCanvas } from './spectorIntegration.js';
 import { globalRendererInfoMonitor } from './rendererInfoMonitor.js';
 
@@ -49,27 +50,33 @@ export function bootstrapPerfTools(sf) {
   }
 
   // Register dev keyboard shortcuts
-  window.addEventListener('keydown', (ev) => {
-    // Ctrl + Alt + S: Toggle stats-gl
-    if (ev.ctrlKey && ev.altKey && ev.code === 'KeyS') {
-      ev.preventDefault();
-      sf.perf.statsGl.toggle();
-    }
-    // Ctrl + Alt + C: Single-frame Spector capture
-    if (ev.ctrlKey && ev.altKey && ev.code === 'KeyC') {
-      ev.preventDefault();
-      console.log('[SpaceFace] Capturing WebGL frame with Spector.js...');
-      sf.perf.spector.capture({ download: true }).then(() => {
-        console.log('[SpaceFace] Spector frame capture completed and downloaded.');
-      }).catch((err) => {
-        console.error('[SpaceFace] Spector frame capture failed:', err);
-      });
-    }
-    // Ctrl + Alt + I: Dump renderer.info summary
-    if (ev.ctrlKey && ev.altKey && ev.code === 'KeyI') {
-      ev.preventDefault();
-      globalRendererInfoMonitor.dumpToConsole();
-    }
+  registerScreenHandler({
+    shortcut: 'global',
+    onKeyDown(ev) {
+      // Ctrl + Alt + S: Toggle stats-gl
+      if (ev.ctrlKey && ev.altKey && ev.code === 'KeyS') {
+        ev.preventDefault();
+        sf.perf.statsGl.toggle();
+        return true;
+      }
+      // Ctrl + Alt + C: Single-frame Spector capture
+      if (ev.ctrlKey && ev.altKey && ev.code === 'KeyC') {
+        ev.preventDefault();
+        console.log('[SpaceFace] Capturing WebGL frame with Spector.js...');
+        sf.perf.spector.capture({ download: true }).then(() => {
+          console.log('[SpaceFace] Spector frame capture completed and downloaded.');
+        }).catch((err) => {
+          console.error('[SpaceFace] Spector frame capture failed:', err);
+        });
+        return true;
+      }
+      // Ctrl + Alt + I: Dump renderer.info summary
+      if (ev.ctrlKey && ev.altKey && ev.code === 'KeyI') {
+        ev.preventDefault();
+        globalRendererInfoMonitor.dumpToConsole();
+        return true;
+      }
+    },
   });
 
   // Check URL parameters for automated / dev flags

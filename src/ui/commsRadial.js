@@ -29,6 +29,7 @@ import { FACTION_BY_ID as FACTION_META_BY_ID } from '../data/factions.js';
 import { tierFor, factionStandingGuidance } from './factionStanding.js';
 import { resolveEntity } from './entityResolver.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
 const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
@@ -807,7 +808,7 @@ export function createCommsRadial(ctx) {
       event.preventDefault();
       event.stopPropagation();
       if (!event.repeat) button.click();
-      return;
+      return true;
     }
     if ((deckOpen || open) && ['Tab', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
       const choices = deckOpen ? [closeXBtn, ...deckLinksEl.querySelectorAll('button'), closeDeckBtn] : fanFocusControls();
@@ -817,7 +818,7 @@ export function createCommsRadial(ctx) {
       event.preventDefault();
       event.stopPropagation();
       choices[next].focus();
-      return;
+      return true;
     }
     if (open && !deckOpen && promptAnswerSlot(event.key) >= 0) {
       const idx = promptAnswerSlot(event.key);
@@ -827,7 +828,7 @@ export function createCommsRadial(ctx) {
           event.preventDefault();
           event.stopPropagation();
           choose(btn.dataset.choice, 'keyboard');
-          return;
+          return true;
         }
       }
     }
@@ -836,7 +837,7 @@ export function createCommsRadial(ctx) {
         event.preventDefault();
         event.stopPropagation();
         closeDeck();
-        return;
+        return true;
       }
       if (open) {
         event.preventDefault();
@@ -844,6 +845,7 @@ export function createCommsRadial(ctx) {
         escLatchedOnHold = altHeld;
         bus.emit('audio:cue', { id: 'ui_back' });
         closeFan();
+        return true;
       }
     }
   }
@@ -890,8 +892,7 @@ export function createCommsRadial(ctx) {
     event.preventDefault();
     closeDeck();
   });
-  document.addEventListener('keydown', onKeyDown, true);
-  document.addEventListener('keyup', onKeyUp, true);
+  const disposeKeys = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onKeyDown, onKeyUp });
   const windowTarget = document.defaultView;
   windowTarget?.addEventListener('blur', onWindowBlur);
   document.addEventListener('visibilitychange', onVisibilityChange);
@@ -973,8 +974,7 @@ export function createCommsRadial(ctx) {
   function destroy() {
     if (destroyed) return;
     destroyed = true;
-    document.removeEventListener('keydown', onKeyDown, true);
-    document.removeEventListener('keyup', onKeyUp, true);
+    disposeKeys();
     windowTarget?.removeEventListener('blur', onWindowBlur);
     document.removeEventListener('visibilitychange', onVisibilityChange);
     for (const off of unsubs.splice(0)) {

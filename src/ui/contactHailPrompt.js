@@ -21,6 +21,7 @@ import {
 } from './commsRadial.js';
 import { getPromptDeck } from './promptDeck.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 
 const ROUTE_READING_GRACE_S = 30;
@@ -409,12 +410,9 @@ export function createContactHailPrompt(ctx) {
         hidePanel();
         if (openerEl && openerEl.isConnected) { try { openerEl.focus(); } catch (_) {} }
         openerEl = null;
-        return;
+        return true;
       }
-      if (event.key === 'Tab') {
-        trapOverlayTab(panel, event);
-        return;
-      }
+      if (event.key === 'Tab') return trapOverlayTab(panel, event);
     }
     if (isUiInteractionFenced(state) || !active || event.altKey || event.ctrlKey || event.metaKey) return;
     // The decision deck owns the digits while any decision is live — the hail panel's numbered
@@ -429,6 +427,7 @@ export function createContactHailPrompt(ctx) {
     event.preventDefault();
     event.stopPropagation();
     choose(action.id, 'keyboard');
+    return true;
   }
 
   function tick() {
@@ -474,7 +473,7 @@ export function createContactHailPrompt(ctx) {
   function destroy() {
     destroyed = true;
     for (const [event, handler] of busBindings) bus.off(event, handler);
-    document.removeEventListener('keydown', onKeyDown, true);
+    disposeKeyDown();
     deckBtn.removeEventListener('click', onDeckClick);
     closeBtn.removeEventListener('click', closeChannel);
     try { freqMorph.dispose(); } catch (_) {}
@@ -488,7 +487,7 @@ export function createContactHailPrompt(ctx) {
   hailButton.addEventListener('click', () => request('pointer'));
   panel.addEventListener('click', onPanelClick);
   deckBtn.addEventListener('click', onDeckClick);
-  document.addEventListener('keydown', onKeyDown, true);
+  const disposeKeyDown = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onKeyDown });
   const busBindings = [
     ['contactHail:availability', applyAvailability],
     ['contactHail:offer', receiveOffer],

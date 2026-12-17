@@ -10,6 +10,7 @@
 // The radial keeps the player's hands on thrust/trigger — open, pick, gone — matching the cockpit feel.
 
 import { ensureStyle } from './kit/style.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { injectWingmanLayouts } from './orrery/wingmanLayouts.js';
 import { injectFlightRadialsLayouts, syncRadialOwnsFrame } from './orrery/flight-radialsLayouts.js';
 import { BINDINGS } from './bindings.js';
@@ -142,6 +143,7 @@ export function createWingmanRadial(ctx) {
   root.appendChild(overlay);
 
   let open = false;
+  let disposeKey = null;
   let scope = 'all';
   let selectedIndex = 0;
   let previousFocus = null;
@@ -249,7 +251,7 @@ export function createWingmanRadial(ctx) {
     syncRadialOwnsFrame();
     overlay.classList.remove('sf-wradial--in'); void overlay.offsetWidth;
     overlay.classList.add('sf-wradial--in');
-    document.addEventListener('keydown', onKey, true);
+    disposeKey = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onKey });
     bus.emit('audio:cue', { id: 'ui_open' });
     focusSafely(wedgeEls.find((wedge) => !wedge.disabled) || hub);
   }
@@ -262,7 +264,8 @@ export function createWingmanRadial(ctx) {
     receiptHold = false;
     if (state.ui) state.ui.wingmanRadialOpen = false;
     overlay.classList.remove('sf-wradial--in');
-    document.removeEventListener('keydown', onKey, true);
+    disposeKey?.();
+    disposeKey = null;
     const restore = previousFocus;
     previousFocus = null;
     if (restore && restore.isConnected !== false && !restore.disabled) focusSafely(restore);
@@ -339,16 +342,17 @@ export function createWingmanRadial(ctx) {
       ev.preventDefault(); ev.stopPropagation();
       bus.emit('audio:cue', { id: 'ui_back' });
       close();
-      return;
+      return true;
     }
     if (ev.key === 'Tab') {
-      ev.preventDefault(); ev.stopPropagation(); cycleScope(); return;
+      ev.preventDefault(); ev.stopPropagation(); cycleScope(); return true;
     }
     const opt = OPTIONS.find((o) => o.key === ev.key);
-    if (opt) { ev.preventDefault(); ev.stopPropagation(); issue(opt); return; }
+    if (opt) { ev.preventDefault(); ev.stopPropagation(); issue(opt); return true; }
     // Re-pressing the fleet-command key while open closes it (tap-tap dismiss).
     if (ev.code === BINDINGS.fleetCommand.code || ev.key === BINDINGS.fleetCommand.key) {
       ev.preventDefault(); ev.stopPropagation(); close();
+      return true;
     }
   }
 

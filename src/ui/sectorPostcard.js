@@ -22,6 +22,7 @@
 // read-only, never edited. HUD rule: clean non-diegetic card — no cockpit/helmet motifs.
 
 import { SECTORS, SECTOR_BY_ID, dangerTier } from '../data/sectors.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { getSectorWayOfLife } from '../data/sectorWayOfLife.js';
@@ -282,6 +283,7 @@ export const sectorPostcard = {
     }
     this._cardEl = null;
     this._dismiss = null;
+    this._dismissKey = null;
     this._stageHandle = null;
     this._hideTimer = null;
   },
@@ -383,14 +385,15 @@ export const sectorPostcard = {
     // Dismiss on ANY input; auto-fade as cosmetic hygiene.
     const dismiss = () => this._hide();
     this._dismiss = dismiss;
-    document.addEventListener('keydown', dismiss, { once: true });
+    this._dismissKey = registerScreenHandler({ shortcut: 'global', onKeyDown: dismiss });
     document.addEventListener('pointerdown', dismiss, { once: true });
     if (typeof window !== 'undefined') this._hideTimer = window.setTimeout(dismiss, CARD_TTL_MS);
   },
 
   _hide() {
+    this._dismissKey?.();
+    this._dismissKey = null;
     if (typeof document !== 'undefined' && this._dismiss) {
-      document.removeEventListener('keydown', this._dismiss);
       document.removeEventListener('pointerdown', this._dismiss);
     }
     this._dismiss = null;

@@ -17,6 +17,7 @@
 // CSS lives in styles/ui.css (G16-02 retired the injected sheet there).
 
 import { BINDINGS, promptLabel } from './bindings.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 import { setCommsReplayPadHandler } from '../systems/gamepad.js';
 import { isUiInteractionFenced } from './input.js';
@@ -529,6 +530,7 @@ export function createComms(ctx) {
       if (skip) skipLine();
       else replayLine();
     }
+    return true;
   }
 
   // A tap replays immediately. A second tap skips that same replay without
@@ -558,7 +560,7 @@ export function createComms(ctx) {
     }
     return false;
   });
-  document.addEventListener('keydown', onLineKey, true);
+  const disposeLineKey = registerScreenHandler({ shortcut: 'global', onKeyCapture: onLineKey });
   const GATE_BYPASS = /alert|danger|critical|warning/i;
   function attentionGateActive() {
     const ob = state && state.onboarding;
@@ -1160,7 +1162,7 @@ export function createComms(ctx) {
     pendingLines.length = 0;
     lastLine = null;
     offReplayPad();
-    document.removeEventListener('keydown', onLineKey, true);
+    disposeLineKey();
     for (const unsubscribe of unsubscribers.splice(0)) {
       try { unsubscribe(); } catch (_) {}
     }

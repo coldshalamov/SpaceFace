@@ -583,7 +583,8 @@ test('prompt teardown stores exact bus callbacks and removes every subscription'
   assert.match(prompt, /const\s+busBindings\s*=/);
   assert.match(prompt, /for\s*\(const\s+\[event,\s*handler\]\s+of\s+busBindings\)\s+bus\.on\(event,\s*handler\)/);
   assert.match(prompt, /bus\.off\(event,\s*handler\)/);
-  assert.match(prompt, /document\.removeEventListener\('keydown',\s*onKeyDown,\s*true\)/);
+  assert.match(prompt, /registerScreenHandler\(\{\s*shortcut:\s*'flight',\s*onKeyCapture:\s*onKeyDown\s*\}\)/);
+  assert.match(prompt, /disposeKeyDown\(\)/);
 });
 
 test('availability traversal is scanner-cadenced, target-dirty, and absent from render ticks', () => {

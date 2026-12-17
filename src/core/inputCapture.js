@@ -374,9 +374,9 @@ function consume(event) {
   event.stopPropagation?.();
 }
 
-function inputCapture(win) {
-  if (captures.has(win)) return captures.get(win);
-  const doc = win === globalThis.window ? globalThis.document : win.document;
+function inputCapture(win, doc = win?.document ?? globalThis.document) {
+  const target = win || doc;
+  if (captures.has(target)) return captures.get(target);
   const cleanup = [];
   function listen(target, type, handler, options) {
     if (!target?.addEventListener) return;
@@ -385,7 +385,10 @@ function inputCapture(win) {
   }
 
   const stack = [];
-  const top = () => stack[stack.length - 1];
+  // Only registration changes the screen owner. Pointer and focus events
+  // go straight to it even with several flight shortcuts installed.
+  let owner;
+  const top = () => owner;
   const fences = new Set();
   let carried = createCarriedConfirmFence([]);
   let focus = null;
@@ -408,13 +411,15 @@ function inputCapture(win) {
   const capture = {
     flight: null,
     register(handler) {
-      if (!handler.getScreenId) capture.flight?.cancel('input-context-changed');
+      if (!handler.shortcut && !handler.getScreenId) capture.flight?.cancel('input-context-changed');
       stack.push(handler);
+      if (!handler.shortcut) owner = handler;
       syncFocus();
       return () => {
         const index = stack.lastIndexOf(handler);
         if (index < 0) return;
         stack.splice(index, 1);
+        if (owner === handler) owner = stack.findLast(entry => !entry.shortcut);
         syncFocus();
         capture.release();
       };
@@ -427,25 +432,41 @@ function inputCapture(win) {
     release() {
       if (stack.length || capture.flight || fences.size) return;
       for (const off of cleanup) off();
-      captures.delete(win);
+      captures.delete(target);
     },
     syncFocus,
   };
-  captures.set(win, capture);
+  captures.set(target, capture);
 
   // Capture guards precede focused controls. Let element-local handlers and
   // document shortcuts consume the press before the window flight fallback.
   const keyOwners = new WeakMap();
   // Leave native typing, held navigation and proportional zoom alone.
   const repeatable = /^(Arrow(Up|Down|Left|Right)|PageUp|PageDown|Home|End|Tab|Backspace|[+=_-])$/;
+  function runShortcuts(e, method) {
+    // Releases must reach held controls even if focus changed since the press.
+    if (method !== 'onKeyUp' && top() && !top().getScreenId) return false;
+    if (method === 'onKeyCapture' && isTextEntryTarget(e.target)) return false;
+    for (let i = stack.length - 1; i >= 0; i--) {
+      const handler = stack[i];
+      if (!handler.shortcut) continue;
+      if (method !== 'onKeyUp' && focus && handler.shortcut === 'flight') continue;
+      if (handler[method]?.(e) === true) {
+        consume(e);
+        return true;
+      }
+      if (e.cancelBubble) return true;
+    }
+    return false;
+  }
   function beginKey(e) {
     if (swallow(e, 'swallowKeydown')) return false;
     keyOwners.set(e, focus);
-    top()?.onKeyCapture?.(e);
-    return true;
+    if (top()?.onKeyCapture?.(e) === true) consume(e);
+    return !e.cancelBubble && !runShortcuts(e, 'onKeyCapture');
   }
   function routeKey(e) {
-    if (keyOwners.get(e) !== syncFocus()) return;
+    if (keyOwners.get(e) !== syncFocus() || e.cancelBubble || runShortcuts(e, 'onKeyDown')) return;
     const owner = top();
     if (!owner) return;
     const typing = isTextEntryTarget(e.target);
@@ -469,11 +490,11 @@ function inputCapture(win) {
     if (e.defaultPrevented && e.key !== 'Tab' && e.key !== 'Backspace') return;
     capture.flight?.keyDown(e);
   });
-  listen(win, 'keyup', e => {
+  listen(target, 'keyup', e => {
     // Release flight state even when the screen or a carried confirm
     // consumes the event before it reaches the focused element.
     capture.flight?.keyUp(e);
-    if (!swallow(e, 'swallowKeyup') && !isTextEntryTarget(e.target)) {
+    if (!swallow(e, 'swallowKeyup') && !runShortcuts(e, 'onKeyUp') && !isTextEntryTarget(e.target)) {
       if (top()?.onKeyUp?.(e) === true) consume(e);
     }
   }, true);
@@ -525,10 +546,13 @@ function inputCapture(win) {
  * Push one screen until disposed. The top handler receives onKeyDown, onKeyUp
  * and onWheel (return true to consume), plus capture/focus notifications.
  * Only the permanent UI router supplies getScreenId, returning null in flight.
+ * Shortcuts run newest first, until one returns true. Flight shortcuts yield
+ * to screens. Capture shortcuts also yield to native text input.
  */
-export function registerScreenHandler(handler, target = globalThis.window) {
-  if (!target?.addEventListener) return () => {};
-  return inputCapture(target).register(handler);
+export function registerScreenHandler(handler, target = globalThis.window, doc = target?.document ?? globalThis.document) {
+  const win = target?.addEventListener ? target : null;
+  if (!win && !doc?.addEventListener) return () => {};
+  return inputCapture(win, doc).register(handler);
 }
 
 export function installCarriedConfirmFence(target, codes) {

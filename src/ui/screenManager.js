@@ -13,6 +13,7 @@ import { laneSetMode } from '../core/simLaneSharedCommands.js';
 // and emits sim:pause/sim:resume exactly once at the empty/non-empty boundary.
 
 import { createTimeEffects } from '../core/timeEffects.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { createScreenMemory } from './screenMemory.js';
 import { requestUiFrame } from './uiFrameClock.js';
 
@@ -228,8 +229,8 @@ export function createScreenManager(ctx) {
     pendingFocus = observer;
     observer.observe(root);
   }
-  // one document-level trap listener (active whenever a modal is open)
-  document.addEventListener('keydown', _trapKeydown);
+  // one keydown trap (active whenever a modal is open)
+  const disposeKeyTrap = registerScreenHandler({ shortcut: 'global', onKeyDown: _trapKeydown });
 
   function register(def) {
     if (!def || !def.id) throw new Error('screen def needs an id');
@@ -829,7 +830,7 @@ export function createScreenManager(ctx) {
     if (destroyed) return;
     destroyed = true;
     cancelPendingFocus();
-    document.removeEventListener('keydown', _trapKeydown);
+    disposeKeyTrap();
     if (screensRoot) {
       shieldedPointerEvents.forEach((type) => {
         screensRoot.removeEventListener(type, shieldModalPointerEvent);

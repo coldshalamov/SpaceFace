@@ -2,6 +2,7 @@
 // Operates live inside state.mode === 'flight', shifting the chase camera into tactical
 // overview and projecting interactive Mindustry/StarCraft/Alpha-Centauri controls directly over the 3D belt.
 import { isTextEntryTarget } from '../../input/textEntry.js';
+import { registerScreenHandler } from '../../core/inputCapture.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
@@ -991,30 +992,30 @@ export function createFieldBuildMode(ctx) {
       keysHeld.add(ev.code);
       ev.preventDefault();
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-      return;
+      return true;
     }
     if (ev.code === 'Home' || ev.code === 'Space') {
       ev.preventDefault();
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       camCtrl()?.panFieldBuild(0, 0, true);
-      return;
+      return true;
     }
     if (ev.ctrlKey && /^Digit[1-4]$/.test(ev.code)) {
       ev.preventDefault();
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
       bindControlGroup(Number(ev.code.slice(5)) - 1);
-      return;
+      return true;
     }
     if (handleToolShortcut(ev.code)) {
       ev.preventDefault();
       if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      return true;
     }
   };
   const onKeyUp = (ev) => {
     keysHeld.delete(ev.code);
   };
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('keyup', onKeyUp, true);
+  const disposeKeys = registerScreenHandler({ shortcut: 'flight', onKeyCapture: onKeyDown, onKeyUp });
 
   let siteCheck = 0;
   let lastSector = null;
@@ -1075,8 +1076,7 @@ export function createFieldBuildMode(ctx) {
   function destroy() {
     setActive(false);
     window.removeEventListener('mouseup', onMouseUp);
-    window.removeEventListener('keydown', onKeyDown, true);
-    window.removeEventListener('keyup', onKeyUp, true);
+    disposeKeys();
     pillBtn.remove();
     overlay.remove();
   }

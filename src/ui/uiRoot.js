@@ -11,6 +11,7 @@
 // is missing or throws on import/register does NOT break the HUD or the other screens.
 
 import { createScreenManager } from './screenManager.js';
+import { registerScreenHandler } from '../core/inputCapture.js';
 import { pickBuildName, SWARM_BUILD_NAMES, swarmRankCapFor, swarmRankCardIds, swarmRunRank } from '../data/swarmRanks.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { applyFirstHourDefaults } from '../data/firstHourProfileKeys.js';
@@ -1719,10 +1720,10 @@ export const ui = {
         const pendingDock = this._pendingDockedStationPresentation;
         if (pendingDock && typeof pendingDock.skip === 'function') pendingDock.skip();
       };
-      window.addEventListener('keydown', onSkip, true);
       window.addEventListener('pointerdown', onSkip, true);
+      const disposeSkipKey = registerScreenHandler({ shortcut: 'global', onKeyCapture: onSkip });
       dockSkipOff = () => {
-        window.removeEventListener('keydown', onSkip, true);
+        disposeSkipKey();
         window.removeEventListener('pointerdown', onSkip, true);
         dockSkipOff = null;
       };
