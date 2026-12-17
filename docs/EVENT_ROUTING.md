@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2252 events · 8068 routing sites.
+> 2252 events · 8069 routing sites.
 
 ## By event (alphabetical)
 
@@ -1551,7 +1551,7 @@
 | `salvageTender:reset` | `features/salvageTender/runtime.js` ×2 | — |
 | `salvageWatch:repairWork` | `data/encounters/362-the-salvage-watch.js` | — |
 | `save:backup` | `save/saveSystem.js` | `ui/screens/saveLoad.js` |
-| `save:completed` | `save/saveSystem.js` | `core/gameStartRecovery.js`, `save/storageHealth.js`, `ui/screens/saveLoad.js`, `ui/toasts.js`, `ui/uiRoot.js` |
+| `save:completed` | `save/saveSystem.js` | `core/gameStartRecovery.js`, `save/storageHealth.js` ×2, `ui/screens/saveLoad.js`, `ui/toasts.js`, `ui/uiRoot.js` |
 | `save:deleted` | `save/saveSystem.js` ×2 | `core/gameStartRecovery.js`, `ui/screens/saveLoad.js` |
 | `save:dirty` | `features/industrialDisasters/runtime.js`, `features/shipbreakingYard/runtime.js` ×3, `shipjack/fleetOperations.js` ×3, `systems/ruckus.js`, `systems/shipjack.js` | `save/saveSystem.js` |
 | `save:durabilitySettled` | `runtime/laneSimulationService.js` ×6 | `runtime/laneSystemFacades.js` |
