@@ -400,7 +400,30 @@ export function createBroodEngine(deps = {}) {
   // when a flush actually has deaths, exactly like the kill receipts it rides beside.
   const deathScratch = [];
   let deathScratchCount = 0;
-  function noteCreditedDeath(key, x, z) {
+  function resetKillBatch() {
+    killCount.fill(0);
+    creditedCount.fill(0);
+    killCredits.fill(0);
+    killScore.fill(0);
+    deathScratchCount = 0;
+  }
+
+  function tallyDeath(cause, sampleX, sampleZ) {
+    const c = CAUSE_INDEX[cause];
+    if (c == null) return;
+    killCount[c] += 1;
+    if (killCount[c] === 1) {
+      killPosX[c] = finite(sampleX);
+      killPosZ[c] = finite(sampleZ);
+    }
+    return c;
+  }
+
+  function noteCreditedDeath(c, familyId, key, x, z) {
+    creditedCount[c]++;
+    const pay = killPayFor(familyId);
+    killCredits[c] += pay.credits;
+    killScore[c] += pay.score;
     let rec = deathScratch[deathScratchCount];
     if (!rec) { rec = { key: '', x: 0, z: 0 }; deathScratch[deathScratchCount] = rec; }
     rec.key = key;
@@ -3148,21 +3171,12 @@ export function createBroodEngine(deps = {}) {
     for (let j = 0; j < TENDRIL_SEG_MAX; j++) {
       if (segAlive[j] && segLead[j] === i) segLead[j] = SEG_LEAD_FREE;
     }
-    const c = CAUSE_INDEX[cause];
+    const c = tallyDeath(cause, sampleX, sampleZ);
     if (c == null) return;
-    killCount[c] += 1;
-    if (killCount[c] === 1) {
-      killPosX[c] = finite(sampleX);
-      killPosZ[c] = finite(sampleZ);
-    }
     if (!credited) return;
-    creditedCount[c]++;
-    const pay = killPayFor(TENDRIL_SEG_PAY_FAMILY);
-    killCredits[c] += pay.credits;
-    killScore[c] += pay.score;
     // The Domino receipt: the segment's own coordinates — not the blast sample — because the
     // shove radiates from the body that died. Segments never respawn, so the slot is the life.
-    noteCreditedDeath(`seg:${i}`, segX[i], segZ[i]);
+    noteCreditedDeath(c, TENDRIL_SEG_PAY_FAMILY, `seg:${i}`, segX[i], segZ[i]);
   }
 
   function stepTendril(state, dt, simTime) {
@@ -3445,7 +3459,7 @@ export function createBroodEngine(deps = {}) {
     const result = applyDirectHit(candidate, amount, credited);
     if (!result.ok) return result;
     projectileHitObjects.add(projectile);
-    flushKillsFrom(state);
+    flushKills(state);
     publish();
     const receipt = {
       projectileId, ownerId: ownerId ?? null, sourceId: sourceId || null, damageType: damageType || null,
@@ -3491,7 +3505,7 @@ export function createBroodEngine(deps = {}) {
       });
     }
     if (hits > 0) {
-      flushKillsFrom(state);
+      flushKills(state);
       publish();
     }
     return { hits, killed };
@@ -3689,11 +3703,7 @@ export function createBroodEngine(deps = {}) {
     const killR2 = killR * killR;
     const shoveR = radius * 1.6;
     const shoveR2 = shoveR * shoveR;
-    killCount.fill(0);
-    creditedCount.fill(0);
-    killCredits.fill(0);
-    killScore.fill(0);
-    deathScratchCount = 0;
+    resetKillBatch();
     for (let i = 0; i < CAP; i++) {
       if (!alive[i]) continue;
       const dx = px[i] - ex;
@@ -3723,7 +3733,7 @@ export function createBroodEngine(deps = {}) {
       // A blast shove on a chain is just a faster weave for a tick — the projection next
       // tick pulls it back onto the line, which reads as the body flexing, not breaking.
     }
-    flushKillsFrom(getState());
+    flushKills(getState());
     publish();
   }
 
@@ -3922,13 +3932,8 @@ export function createBroodEngine(deps = {}) {
         }
       }
     }
-    const c = CAUSE_INDEX[cause];
+    const c = tallyDeath(cause, sampleX, sampleZ);
     if (c == null) return;
-    killCount[c] += 1;
-    if (killCount[c] === 1) {
-      killPosX[c] = finite(sampleX);
-      killPosZ[c] = finite(sampleZ);
-    }
     if (def && (def.burstRadius > 0 || def.shardRadius > 0)) broodDeathBurst(i, def, credited);
     if (affix[i] > 0) broodStrainBurst(i, credited);
     if (def && def.births) {
@@ -3959,13 +3964,9 @@ export function createBroodEngine(deps = {}) {
       });
     }
     if (!credited) return;
-    creditedCount[c]++;
-    const pay = killPayFor(liveFamilyId[family[i]]);
-    killCredits[c] += pay.credits;
-    killScore[c] += pay.score;
     // Same Domino receipt as the chain: the cell's own last position, keyed by its spawn serial
     // so a slot reused inside the wave still counts as a new death.
-    noteCreditedDeath(`cell:${serial[i]}`, px[i], pz[i]);
+    noteCreditedDeath(c, liveFamilyId[family[i]], `cell:${serial[i]}`, px[i], pz[i]);
     armGrief(i, finite(getState()?.simTime));
     // B-BLOOM panic: a MASS kill is the pack's worst moment. One credited death of a body
     // at or above BROOD_PANIC_KILL_MASS inside the pack (the cascade reach) breaks it like
@@ -4198,42 +4199,26 @@ export function createBroodEngine(deps = {}) {
   }
 
   function flushKills(state) {
-    flushKillsFrom(state);
-  }
-
-  function flushKillsFrom(state) {
     const run = state ? liveSwarmRun(state) : null;
     const wave = run ? run.wave : liveWave;
-    const canPay = !!(run && run.phase === 'active' && state.mode === 'flight' && bus);
+    const canPay = run?.phase === 'active' && state.mode === 'flight' && bus;
     for (let c = 0; c < CAUSE_N; c++) {
-      const count = killCount[c];
-      if (count <= 0) continue;
-      const cause = SWARM_BROOD_KILL_CAUSES[c];
-      if (bus) {
-        bus.emit('swarm:broodKills', {
-          count: canPay ? creditedCount[c] : 0,
-          removedCount: count,
-          environmentalCount: count - creditedCount[c],
-          cause,
-          pos: { x: killPosX[c], z: killPosZ[c] },
-          credits: killCredits[c],
-          score: killScore[c],
-          wave,
-        });
-      }
-      // B28: player-credited brood kills pay run XP on the same gate as their Scrap — the
-      // chain multiplier steps them exactly like an ordinary room kill's XP.
-      const chain = canPay ? deps.registry?.get?.('swarmChain') : null;
-      const chainMult = chain && chain.state === state ? chain.livePayMultiplier() : 1;
-      const killXp = canPay ? Math.round(creditedCount[c] * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(chainMult, 1)) : 0;
-      if (canPay && (killCredits[c] > 0 || killScore[c] > 0 || killXp > 0)) {
-        bus.emit('run:awardRequested', {
-          credits: killCredits[c],
-          score: killScore[c],
-          xp: killXp,
-          reason: 'brood',
-          wave,
-        });
+      const removedCount = killCount[c];
+      if (!removedCount || !bus) continue;
+      const credits = killCredits[c], score = killScore[c];
+      bus.emit('swarm:broodKills', {
+        count: canPay ? creditedCount[c] : 0, removedCount,
+        environmentalCount: removedCount - creditedCount[c],
+        cause: SWARM_BROOD_KILL_CAUSES[c], pos: { x: killPosX[c], z: killPosZ[c] },
+        credits, score, wave,
+      });
+      // The kill event advances this run's chain before its XP is priced.
+      if (!canPay) continue;
+      const chain = deps.registry?.get?.('swarmChain');
+      const chainMult = chain?.state === state ? chain.livePayMultiplier() : 1;
+      const xp = Math.round(creditedCount[c] * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(chainMult));
+      if (credits > 0 || score > 0 || xp > 0) {
+        bus.emit('run:awardRequested', { credits, score, xp, reason: 'brood', wave });
       }
     }
     // One batch, in kill order, on the same payable gate as the receipts above: these are the
@@ -4247,11 +4232,7 @@ export function createBroodEngine(deps = {}) {
       }
       bus.emit('swarm:broodDeathPositions', { wave, deaths });
     }
-    killCount.fill(0);
-    creditedCount.fill(0);
-    killCredits.fill(0);
-    killScore.fill(0);
-    deathScratchCount = 0;
+    resetKillBatch();
   }
 
   // --- B4: the Hive's seams ------------------------------------------------------------
@@ -4594,23 +4575,15 @@ export function createBroodEngine(deps = {}) {
     // Test seams: direct mutation only; reads use census().
     _setFamilyMirrorForTest: setFamilyMirror,
     _killDirectForTest(i, cause) {
-      killCount.fill(0);
-      creditedCount.fill(0);
-      killCredits.fill(0);
-      killScore.fill(0);
-      deathScratchCount = 0;
+      resetKillBatch();
       kill(i, cause, px[i], pz[i]);
-      flushKillsFrom(getState());
+      flushKills(getState());
       publish();
     },
     _killSegDirectForTest(i, cause) {
-      killCount.fill(0);
-      creditedCount.fill(0);
-      killCredits.fill(0);
-      killScore.fill(0);
-      deathScratchCount = 0;
+      resetKillBatch();
       killSeg(i, cause, segX[i], segZ[i]);
-      flushKillsFrom(getState());
+      flushKills(getState());
       publish();
     },
   };

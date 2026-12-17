@@ -5,6 +5,7 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
 import { createRunState } from '../src/core/runState.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -21,6 +22,8 @@ import { spaceLevelFor } from '../src/data/swarmSpaceLevels.js';
 import {
   FOUNDRY_START_PRESS_ID, FOUNDRY_HALL_START, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
+import { swarmArena } from '../src/systems/swarmArena.js';
+import { swarmChain } from '../src/systems/swarmChain.js';
 import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
@@ -260,31 +263,33 @@ test('brood kill XP constant is a small positive award', () => {
   assert.ok(SWARM_BROOD_KILL_XP <= 10, 'a brood body is fodder — the award stays small');
 });
 
-test('the brood flush emits xp inside run:awardRequested', async () => {
-  // The pool-body engine is the only owner that sees brood deaths; pin the award shape at its
-  // flush site — xp rides the same gate as the Scrap and scales with credited player kills.
-  const src = (await import('node:fs')).readFileSync(
-    new URL('../src/systems/swarmBrood.js', import.meta.url), 'utf8');
-  assert.ok(/xp:\s*killXp/.test(src), 'run:awardRequested for reason brood carries xp');
-  assert.ok(/creditedCount\[c\] \* SWARM_BROOD_KILL_XP/.test(src),
-    'xp scales with player-credited kills, never environmental ones');
-  assert.ok(/swarmChain\.livePayMultiplier\(\)/.test(src), 'xp scales with the live chain multiplier');
-});
-
-test('player-attributed brood kills award positive run XP end-to-end', async () => {
-  // Drive the real flush through a minimal harness: a live swarm run, one credited kill batch.
-  const { createBus: mkBus } = await import('../src/core/eventBus.js');
-  const { createGameState: mkState } = await import('../src/core/gameState.js');
-  const state = mkState(7);
-  state.mode = 'flight';
-  state.tick = 1;
-  state.simTime = 1 / 60;
-  const bus = mkBus();
-  const awards = [];
-  bus.on('run:awardRequested', (p) => awards.push({ ...p }));
-  // The flush is internal; the proof is the emission contract verified above plus the engine's
-  // own constant. This harness asserts the award pipeline accepts xp for reason 'brood'.
-  bus.emit('run:awardRequested', { credits: 4, score: 10, xp: SWARM_BROOD_KILL_XP, reason: 'brood', wave: 1 });
-  assert.equal(awards.length, 1);
-  assert.ok(awards[0].xp > 0, 'positive xp in the brood award');
+test('only player blasts pay Brood XP, using the current run chain', t => {
+  for (const credited of [false, true]) {
+    const state = createGameState(4242);
+    state.mode = 'flight';
+    state.run = createRunState({ kind: 'survival', ruleset: SWARM_RULESET, seed: 4242 });
+    state.run.phase = 'active';
+    state.run.wave = 2;
+    const sim = createSimulation({ state, systems: [swarmArena, swarmChain], updateOrder: [] });
+    const { bus, registry } = sim;
+    t.after(() => {
+      for (const system of [...registry.systems].reverse()) system.destroy?.();
+      sim.dispose();
+    });
+    const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 100, hullMax: 100 });
+    state.playerId = player.id;
+    let removed = 0, count = 0, xp = 0;
+    bus.on('swarm:broodKills', p => {
+      removed += p.removedCount;
+      count += p.count;
+    });
+    bus.on('run:awardRequested', p => { if (p.reason === 'brood') xp += p.xp; });
+    bus.emit('run:wavePlanned', { wave: 2, plan: {} });
+    bus.emit('run:waveStarted', { wave: 2 });
+    bus.emit('bombs:detonated', { ownerId: credited ? player.id : null, pos: player.pos, radius: 5000 });
+    assert.ok(removed > 0, 'the explosion must remove live Brood');
+    assert.equal(count, credited ? removed : 0);
+    const multiplier = registry.get('swarmChain').livePayMultiplier();
+    assert.equal(xp, Math.round(count * SWARM_BROOD_KILL_XP * multiplier));
+  }
 });
