@@ -24,6 +24,7 @@ import {
   syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
+import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
 
 function meshFor(entity, { shadow = false, authored = false, asteroid = false } = {}) {
   const root = new THREE.Group();
@@ -287,9 +288,9 @@ test('camera cull, origin rebase and rebuild keep an offscreen asteroid caster e
 });
 
 test('authored instance pools consume bounded frame records, clean omissions, and retain fallback sync', () => {
-  assert.equal(typeof partsLibrary.runAuthoredInstanceFrameContractProbe, 'function',
+  assert.equal(typeof poolProbes.runAuthoredInstanceFrameContractProbe, 'function',
     'parts library exposes a real-object contract probe for the retained frame path');
-  const result = partsLibrary.runAuthoredInstanceFrameContractProbe();
+  const result = poolProbes.runAuthoredInstanceFrameContractProbe();
 
   assert.equal(result.first.frameBounded, true);
   assert.equal(result.first.ownersVisited, 1);
@@ -315,7 +316,7 @@ test('authored instance pools consume bounded frame records, clean omissions, an
 });
 
 test('an authored chunk with no live instances stays dormant until its first visible frame', () => {
-  const result = partsLibrary.runAuthoredInstanceDormancyContractProbe();
+  const result = poolProbes.runAuthoredInstanceDormancyContractProbe();
 
   assert.equal(result.dormant.count, 0, 'an omitted first-frame owner does not reserve a draw range');
   assert.equal(result.dormant.visible, false, 'a chunk with no live instances is invisible to projection');
@@ -338,7 +339,7 @@ test('an authored chunk with no live instances stays dormant until its first vis
 });
 
 test('the ordered authored pool policy counts exact submitted instances and walks no pool on an unchanged frame', () => {
-  const result = partsLibrary.runAuthoredInstancePoolCensusProbe();
+  const result = poolProbes.runAuthoredInstancePoolCensusProbe();
   const census = ({ stats }) => [
     stats.pools, stats.chunks, stats.pooledInstanceSlots, stats.activeInstanceSlots, stats.tinyPools,
     stats.submittedInstanceSlots, stats.visibleInstancePools, stats.offscreenInstancePools,
@@ -386,8 +387,8 @@ test('the ordered authored pool policy counts exact submitted instances and walk
 });
 
 test('ordinary authored proxy paths preserve exact instances and refresh shared native ancestors once', () => {
-  const baseline = partsLibrary.runAuthoredInstanceProxyPathContractProbe(false);
-  const candidate = partsLibrary.runAuthoredInstanceProxyPathContractProbe();
+  const baseline = poolProbes.runAuthoredInstanceProxyPathContractProbe(false);
+  const candidate = poolProbes.runAuthoredInstanceProxyPathContractProbe();
   for (const step of Object.keys(baseline)) {
     const { branchUpdates: baselineUpdates, ...baselinePicture } = baseline[step];
     const { branchUpdates: candidateUpdates, ...candidatePicture } = candidate[step];

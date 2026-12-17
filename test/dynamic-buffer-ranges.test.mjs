@@ -40,6 +40,7 @@ import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { vfx } from '../src/render/vfx.js';
 import { createGpuParticlePool } from '../src/render/vfx/gpuParticlePool.js';
 import * as partsLibrary from '../src/render/partsLibrary.js';
+import * as poolProbes from '../src/render/authoredInstancePoolProbes.js';
 
 function acknowledgeInitial(attribute) {
   attribute.onUploadCallback();
@@ -1463,9 +1464,9 @@ test('tether topology coordinates stay resident while the rope positions move', 
 });
 
 test('authored instance chunks publish only moved, hidden, released, and reused matrix slots', () => {
-  assert.equal(typeof partsLibrary.runAuthoredInstanceRangeContractProbe, 'function',
+  assert.equal(typeof poolProbes.runAuthoredInstanceRangeContractProbe, 'function',
     'parts library exposes its real private allocator through a bounded range contract probe');
-  const result = partsLibrary.runAuthoredInstanceRangeContractProbe();
+  const result = poolProbes.runAuthoredInstanceRangeContractProbe();
 
   assert.deepEqual(result.initialRange, { start: 0, count: 64 * 16 },
     'the first processing-eligible traversal retains one complete residency upload');

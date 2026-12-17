@@ -12,9 +12,9 @@ import * as THREE from 'three';
 import {
   mountPackagePoolCandidateInstancedTwins,
   prepareAuthoredVisualPipelines,
-  runAuthoredInstanceFeedTransitionProbe,
   settlePackagePoolCandidateInstancedTwins,
 } from '../src/render/partsLibrary.js';
+import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/authoredInstancePoolProbes.js';
 
 function geometryWith() {
   const geometry = new THREE.BufferGeometry();

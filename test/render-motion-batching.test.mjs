@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createRetainedRigidOpaqueBatchController } from '../src/render/rigidOpaqueBatch.js';
-import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/partsLibrary.js';
+import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/authoredInstancePoolProbes.js';
 
 test('a source hidden while retained stays hidden after the rollback', async () => {
   const scene = new THREE.Scene();
