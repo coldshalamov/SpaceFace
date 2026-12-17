@@ -24,7 +24,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | Slot | Likely file | Emits (count) | Subscribes (count) | Top events |
 |---|---|---|---|---|
 | `input` | `systems/input.js` | 1 | 6 | `drill:beginRejected`×1 |
-| `autoTargetAssist` | `systems/autoTargetAssist.js` | 0 | 5 | — |
+| `autoTargetAssist` | `systems/autoTargetAssist.js` | 0 | 4 | — |
 | `flybyFocus` | `systems/flybyFocus.js` | 4 | 2 | `audio:cue`×1, `flybyFocus:cancel`×1, `flybyFocus:end`×1 |
 | `telekinesis` | `systems/telekinesis.js` | 13 | 1 | `telekinesis:refused`×3, `audio:cue`×2, `bulletTime:end`×2 |
 | `cloak` | `systems/cloak.js` | 7 | 11 | `audio:cue`×2, `cloak:ambush`×1, `cloak:burned`×1 |
@@ -96,7 +96,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `towjaw` | `features/towjaw/runtime.js` | 0 | 5 | — |
 | `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 1 | `lane:facadeMiss`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 0 | 0 | — |
-| `physics` | `core/physics.js` | 13 | 5 | `projectile:hit`×3, `dock:range`×2, `gate:range`×2 |
+| `physics` | `core/physics.js` | 14 | 5 | `dock:range`×3, `projectile:hit`×3, `gate:range`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |
 | `latchNine` | `systems/latchNine.js` | 0 | 0 | — |
 | `combat` | `systems/combat.js` | 20 | 10 | `economy:grantCredits`×3, `game:over`×2, `player:death`×2 |
@@ -105,7 +105,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `dyingHull` | `systems/dyingHull.js` | 4 | 2 | `dyingHull:lost`×2, `dyingHull:begin`×1, `dyingHull:ruptured`×1 |
 | `titles` | `systems/titles.js` | 0 | 14 | — |
 | `wingMorale` | `systems/wingMorale.js` | 5 | 3 | `ai:flee`×1, `ai:formationBroken`×1, `wingMorale:broken`×1 |
-| `tetherGameplay` | `systems/tetherGameplay.js` | 53 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×5, `tether:broke`×4 |
+| `tetherGameplay` | `systems/tetherGameplay.js` | 49 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×4, `massline:bridleEnded`×3 |
 | `surrenderRecovery` | `systems/surrenderRecovery.js` | 0 | 16 | — |
 | `shipjack` | `systems/shipjack.js` | 15 | 0 | `audio:cue`×1, `comms:log`×1, `economy:chargeCredits`×1 |
 | `custodyConsequences` | `systems/custodyConsequences.js` | 0 | 5 | — |
@@ -113,7 +113,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `wreckCourt` | `systems/wreckCourt.js` | 8 | 0 | `economy:grantCredits`×1, `mission:venueFailure`×1, `mission:venueProof`×1 |
 | `masslineTelemetry` | `systems/masslineTelemetry.js` | 3 | 6 | `tether:massWeighed`×1, `tether:reelPump`×1, `tether:snapCatch`×1 |
 | `masslineThreats` | `systems/masslineThreats.js` | 1 | 0 | `massline:threat`×1 |
-| `masslineImpacts` | `systems/masslineImpacts.js` | 3 | 0 | `massline:sweepImpact`×1, `sectorsim:impulse`×1, `tether:whipImpact`×1 |
+| `masslineImpacts` | `systems/masslineImpacts.js` | 3 | 1 | `massline:sweepImpact`×1, `sectorsim:impulse`×1, `tether:whipImpact`×1 |
 | `masslineSnares` | `systems/masslineSnares.js` | 8 | 5 | `massline:snareDeployed`×2, `ai:telegraph`×1, `massline:snareArmed`×1 |
 | `masslineThrow` | `systems/masslineThrow.js` | 6 | 1 | `audio:cue`×2, `massline:releaseValidated`×1, `massline:selfSling`×1 |
 | `masslineImpactDamage` | `systems/masslineImpactDamage.js` | 0 | 3 | — |
