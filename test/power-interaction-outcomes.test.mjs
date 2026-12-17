@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { runSession } from '../src/systems/runSession.js';
+import { uniqueLootAbilities } from '../src/systems/uniqueLootAbilities.js';
+import { swarmLegendaryByOfferId, ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../src/data/swarmDraft.js';
 import { createRunState } from '../src/core/runState.js';
 import { resolveAimPoint } from '../src/combat/aimPoint.js';
 import { tickSelection } from '../src/combat/targetSelect.js';
@@ -24,6 +27,9 @@ import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.j
 import { heldPower, powerUsesReleasePreview } from '../src/systems/powerVerbs.js';
 import { powerHeld, powerPreviewPlan } from '../src/data/powerPreview.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
+import {
+  createSwarmLegendaryDirector, BUMPER_COOLDOWN_S,
+} from '../src/systems/swarmLegendaries.js';
 
 function fieldTest(name, body) {
   test(name, () => {
@@ -586,4 +592,96 @@ test('a held Pull keeps the selected life in a dense preview and in its single i
   assert.equal(t.outcomes[0].targetId, target.id);
   assert.equal(t.outcomes[0].contacts.length, 24);
   assert.ok(t.outcomes[0].count > 24);
+});
+
+test('a legendary reflection follows the equipped card once and stops on removal or a new round', () => {
+  const bus = createBus();
+  const state = { tick: 0, simTime: 0, mode: 'flight', playerId: 1, entities: new Map(), entityList: [], combat: {} };
+  state.run = createRunState();
+  const session = Object.create(runSession);
+  session.init({ state, bus });
+  const card = swarmLegendaryByOfferId('legendary_bumper_walls');
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 7, arenaId: 'helios_core' });
+  bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 'test', tick: 0 });
+  bus.emit('run:modifierRecordRequested', {
+    record: { kind: SWARM_LEGENDARY_RECORD_KIND, offerId: card.offerId, legendaryId: card.id, name: card.name, wave: 1 },
+    draft: { wave: 1, offered: [card.offerId], picked: card.offerId }, wave: 1,
+  });
+  const run = state.run;
+  run.phase = 'active';
+  run.wave = 1;
+  const body = (id, type, pos) => ({
+    id, type, alive: true, team: id === 1 ? 0 : 1, pos, radius: 8, mass: 20,
+    physicsBody: { schemaVersion: 1, dynamic: true, mass: 20, radius: 8, shape: 'ball', revision: 0 },
+  });
+  const player = body(1, 'ship', { x: 0, z: 0 });
+  const target = body(2, 'ship', { x: 0, z: 0 });
+  const rock = { id: 3, type: 'asteroid', alive: true, pos: { x: 30, z: 10 }, radius: 6, mass: 8 };
+  for (const e of [player, target, rock]) { state.entities.set(e.id, e); state.entityList.push(e); }
+  const impulses = [];
+  const helpers = {
+    combatPhysics: { applyImpulse(input) { impulses.push(input); return true; } },
+    routeCombatDamage() { return null; },
+  };
+  const director = createSwarmLegendaryDirector({ state, bus, helpers, registry: { get() { return null; } } });
+  director.init();
+  const receipt = () => bus.emit('combat:collisionConsequence', {
+    targetHostile: true, otherType: 'asteroid', targetId: target.id, otherId: rock.id,
+    provenance: { actorId: 1, tag: 'massline_throw' },
+  });
+  assert.deepEqual(ownedSwarmLegendaryIds(run), ['bumper_walls'], 'one ordered read of the real run ledger');
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'the owned card reflects the contact once');
+  assert.ok(Math.abs(impulses[0].impulse.x) > 0);
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'a second receipt inside the cooldown stays once');
+
+  state.simTime += BUMPER_COOLDOWN_S;
+  receipt();
+  run.wave = 2;
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'a receipt from the old round does not fire in the new one');
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'the same body reflects again next round');
+
+  state.simTime += BUMPER_COOLDOWN_S;
+  receipt();
+  run.modifiers = [];
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'removing the card drops the queued effect');
+  assert.deepEqual(ownedSwarmLegendaryIds(run), []);
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'and stops its feedback on later contacts');
+  director.destroy();
+  session.destroy();
+});
+
+test('a reused encounter recharges Pale Coil only after resolution', () => {
+  const sim = createSimulation({ seed: 517, systems: [uniqueLootAbilities] });
+  try {
+    const { state, bus } = sim;
+    const ship = sim.spawn({ type: 'ship', isPlayer: true, pos: { x: 0, z: 0 },
+      data: { fittings: ['unique_pale_coil_warp_drive'] } });
+    state.playerId = ship.id;
+    let blinks = 0, spent = 0;
+    bus.on('uniqueLoot:paleCoilBlink', () => blinks++);
+    bus.on('toast', p => { if (p.text === 'Pale Coil spent this fight') spent++; });
+    const encounter = { encounterId: 'test_repeat' };
+    const dash = () => bus.emit('ship:dash', { shipId: ship.id });
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    dash();
+    assert.deepEqual([blinks, spent], [1, 1]);
+    bus.emit('encounter:resolved', encounter);
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    dash();
+    assert.deepEqual([blinks, spent], [2, 2]);
+  } finally { sim.dispose(); }
 });

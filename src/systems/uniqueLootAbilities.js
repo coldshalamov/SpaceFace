@@ -86,15 +86,22 @@ export function normalizeUniqueLootAbilityState(value) {
  * item id: Pale-Coil blinks because it declares `microJumpBlink`, and the Choir-Bell knocks a
  * missile back because it declares `reactiveMissileKnockback`.
  */
-export function fittedVerbSpec(state, key) {
+function fittedCapability(state, key, accept) {
   if (typeof key !== 'string' || !key) return null;
   for (const definition of fittedModuleDefs(state)) {
     const spec = definition && definition.mods && definition.mods[key];
-    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) continue;
-    const uses = Math.max(1, Math.floor(Number(spec.usesPerEncounter) || 1));
-    return { id: definition.id, key, usesPerEncounter: uses };
+    if (!spec || !accept(spec)) continue;
+    return { definition, spec };
   }
   return null;
+}
+
+export function fittedVerbSpec(state, key) {
+  const found = fittedCapability(state, key,
+    (spec) => typeof spec === 'object' && !Array.isArray(spec));
+  if (!found) return null;
+  const uses = Math.max(1, Math.floor(Number(found.spec.usesPerEncounter) || 1));
+  return { id: found.definition.id, key, usesPerEncounter: uses };
 }
 
 /**
@@ -123,12 +130,8 @@ export function fittedUniqueEnergyPremium(state) {
  * (PQ-208.00: scripts/check-progression-verb-audit.mjs pins this flag name as consumer evidence.)
  */
 export function fittedWholeWreckTractor(state) {
-  for (const definition of fittedModuleDefs(state)) {
-    if (definition && definition.mods && definition.mods.tractorWholeWrecks === true) {
-      return definition;
-    }
-  }
-  return null;
+  const found = fittedCapability(state, 'tractorWholeWrecks', (spec) => spec === true);
+  return found ? found.definition : null;
 }
 
 export function isTidelineWholeWreckEligible(entity) {
@@ -183,7 +186,9 @@ export const uniqueLootAbilities = {
       && newestEncounterWithUses(ensureAbilityState(state), 'choirBellUsed', knockback.usesPerEncounter)) {
       const projectiles = indexedTypeScan(state, 'projectiles');
       if (projectiles.length) {
-        for (const projectile of projectiles) this._tryChoirBellDeflection(projectile, player);
+        for (const projectile of projectiles) {
+          this._tryChoirBellDeflection(projectile, player, knockback);
+        }
       }
     }
 
@@ -198,7 +203,8 @@ export const uniqueLootAbilities = {
     if (!encounterId) return;
     const abilityState = ensureAbilityState(this.state);
     let record = abilityState.encounters[encounterId];
-    if (!record) {
+    if (!record?.active) {
+      // An id may be reused after resolution. Only an active fight keeps its spent uses.
       record = {
         active: false,
         paleCoilUsed: false,
@@ -277,9 +283,8 @@ export const uniqueLootAbilities = {
     if (!entity || entity.alive === false || entity.type !== 'projectile') return;
     this._splitNestbreaker(entity);
     const player = livePlayer(this.state);
-    if (player && fittedVerbSpec(this.state, 'reactiveMissileKnockback')) {
-      this._tryChoirBellDeflection(entity, player);
-    }
+    const knockback = player ? fittedVerbSpec(this.state, 'reactiveMissileKnockback') : null;
+    if (knockback) this._tryChoirBellDeflection(entity, player, knockback);
   },
 
   _splitNestbreaker(projectile) {
@@ -338,12 +343,12 @@ export const uniqueLootAbilities = {
     });
   },
 
-  _tryChoirBellDeflection(projectile, player) {
+  _tryChoirBellDeflection(projectile, player, spec = null) {
     const data = projectile?.data;
     if (!projectile || projectile.alive === false || projectile.type !== 'projectile') return false;
     if (!data || data.kind !== 'missile' || data.targetId !== player.id || data.choirBellDeflected) return false;
     const encounterId = missileEncounterId(projectile, this.state);
-    const knockback = fittedVerbSpec(this.state, 'reactiveMissileKnockback');
+    const knockback = spec || fittedVerbSpec(this.state, 'reactiveMissileKnockback');
     if (!knockback) return false;
     const record = encounterId && ensureAbilityState(this.state).encounters[encounterId];
     if (!record?.active) return false;

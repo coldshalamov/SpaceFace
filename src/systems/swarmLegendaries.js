@@ -38,6 +38,22 @@ export { drawSwarmLegendaryForHand, swarmLegendaryByOfferId } from '../data/swar
 import { runLifetime } from './runSession.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 
+// RunSession replaces the modifier array on each reward. Wallet-only changes
+// share the array, so collisions and the next fixed step can reuse its order.
+const ownedByLedger = new WeakMap();
+const noLegendaries = Object.freeze([]);
+
+function activeSwarmLegendaries(run) {
+  const ledger = run?.modifiers;
+  if (!Array.isArray(ledger) || !ledger.length) return noLegendaries;
+  let ids = ownedByLedger.get(ledger);
+  if (!ids) {
+    ids = ownedSwarmLegendaryIds(run);
+    ownedByLedger.set(ledger, ids);
+  }
+  return ids;
+}
+
 /** How far one Domino shove reaches, in world units. */
 export const DOMINO_RADIUS_WU = 120;
 /** The fastest a single body is thrown by one shove, in world units per second. */
@@ -171,7 +187,7 @@ export function createSwarmLegendaryDirector(ctx) {
         if (this._wave >= 0) this._resetRound();
         this._wave = wave;
       }
-      const owned = ownedSwarmLegendaryIds(run);
+      const owned = activeSwarmLegendaries(run);
       this._maintainHeart(st, owned.includes('graviton_heart'));
       // Second sun reads the death ledger before Domino's pass empties it.
       this._applySecondSun(st, owned.includes('second_sun'));
@@ -375,35 +391,47 @@ export function createSwarmLegendaryDirector(ctx) {
       const actorId = receipt.provenance && receipt.provenance.actorId;
       const state = this._state;
       const run = this._liveRun(state);
-      const owned = run ? ownedSwarmLegendaryIds(run) : [];
+      if (run?.phase !== 'active' || state.mode !== 'flight') return;
+      const owned = activeSwarmLegendaries(run);
       if (owned.includes('volatile_hulls') && actorId === state.playerId
         && /^(massline|rope|tether|sling|whip|bridle|twin_bridle|monofilament|snarl|tow_flail|flail)/.test(tag)
         && receipt.otherId != null && !this._volatileSeen.has(receipt.otherId)) {
         this._volatileSeen.add(receipt.otherId);
-        this._volatileBlasts.push({ targetId: receipt.targetId, otherId: receipt.otherId });
+        const point = receipt.pos || state.entities?.get(receipt.targetId)?.pos || state.entities?.get(receipt.otherId)?.pos;
+        if (point) this._volatileBlasts.push({ x: point.x, z: point.z });
       }
       if (owned.includes('bumper_walls') && receipt.targetHostile === true
         && receipt.otherType === 'asteroid' && receipt.targetId != null) {
         const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
         if (now >= (this._bumperCooldown.get(receipt.targetId) || 0)) {
           this._bumperCooldown.set(receipt.targetId, now + BUMPER_COOLDOWN_S);
-          this._bumperReflects.push({ targetId: receipt.targetId, otherId: receipt.otherId });
+          this._bumperReflects.push({
+            targetId: receipt.targetId, otherId: receipt.otherId,
+            targetGeneration: receipt.targetGeneration, otherGeneration: receipt.otherGeneration,
+          });
         }
       }
       if (this._volatileSeen.size > 256) this._volatileSeen.clear();
       if (this._bumperCooldown.size > 256) this._bumperCooldown.clear();
     },
 
-    _volatileAndBumper(state) {
+    _volatileAndBumper(state, owned) {
       const helpers = this._helpers;
       const port = helpers && helpers.combatPhysics;
       const get = (id) => (state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null);
+      // A queued contact effect belongs to the legendary that earned it. Once the ledger no
+      // longer holds that legendary (removed, or a new run started), drop the queue before it
+      // can deal its damage or play its feedback.
+      if (!owned.includes('volatile_hulls')) {
+        this._volatileBlasts.length = 0;
+        this._volatileSeen.clear();
+      }
+      if (!owned.includes('bumper_walls')) {
+        this._bumperReflects.length = 0;
+        this._bumperCooldown.clear();
+      }
       while (this._volatileBlasts.length) {
-        const blast = this._volatileBlasts.shift();
-        const target = get(blast.targetId);
-        const other = get(blast.otherId);
-        const center = (target && target.pos) || (other && other.pos);
-        if (!center) continue;
+        const center = this._volatileBlasts.shift();
         schedulePhysicalBlast(state, {
           center,
           radius: VOLATILE_RADIUS_WU,
@@ -435,6 +463,8 @@ export function createSwarmLegendaryDirector(ctx) {
         const reflect = this._bumperReflects.shift();
         const target = get(reflect.targetId);
         const cover = get(reflect.otherId);
+        if (reflect.targetGeneration != null && target?.occupantGeneration !== reflect.targetGeneration) continue;
+        if (reflect.otherGeneration != null && cover?.occupantGeneration !== reflect.otherGeneration) continue;
         if (!target || !target.pos || target.alive === false) continue;
         let dx = target.pos.x - (cover && cover.pos ? cover.pos.x : target.pos.x);
         let dz = target.pos.z - (cover && cover.pos ? cover.pos.z : target.pos.z);
@@ -486,6 +516,14 @@ export function createSwarmLegendaryDirector(ctx) {
       // boundary and this director's first tick would otherwise be silently dropped.
       this._seenBrood.clear();
       if (this._deathLedger) this._deathLedger.clear();
+      // Per-round contact memory and queued effects belong to the round that made them. A
+      // cleared wave, a new run, a load or a restart starts with no stale suppression or
+      // queued blast, and Domino's first new cue is audible again.
+      if (this._volatileSeen) this._volatileSeen.clear();
+      if (this._bumperCooldown) this._bumperCooldown.clear();
+      if (this._volatileBlasts) this._volatileBlasts.length = 0;
+      if (this._bumperReflects) this._bumperReflects.length = 0;
+      this._lastCueAt = -Infinity;
       this._wave = -1;
     },
 
