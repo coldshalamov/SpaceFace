@@ -22,7 +22,9 @@
 // - Velocity writes touch only the claiming hull; NO economy mutations ("no fee" is the point).
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_349_TOWED_EVENT = 'plants:pl349:towed';
 export const PL_349_BUSY_EVENT = 'plants:pl349:busy';
@@ -101,6 +103,7 @@ export const pl349MercyTug = {
     this._lastFakeAt = new Map();    // hullKey -> simTime of last counted fake (bounded)
     this._elsewhereUntil = new Map();// hullKey -> simTime (bounded)
     this._toldElsewhereAt = new Map();
+    this._shipScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -140,6 +143,7 @@ export const pl349MercyTug = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._tugId != null) rm(this._tugId);
     this._tugId = null;
@@ -155,16 +159,7 @@ export const pl349MercyTug = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === MERCY_TUG_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, MERCY_TUG_TUNING.stationId, true);
   },
 
   _ensureTug(s, now, pos, banned) {
@@ -224,7 +219,7 @@ export const pl349MercyTug = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const now = this._now(s);
     const t = MERCY_TUG_TUNING;
@@ -279,11 +274,14 @@ export const pl349MercyTug = {
     // First claimant: if another hull holds the ring, the tug serves them.
     let busy = false;
     if (typeof s.entities?.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || e.id === s.playerId || e.type !== 'ship' || !e.pos) continue;
+      const ships = queryLane(s, 'ships', this._shipScratch || (this._shipScratch = []), 'map');
+      for (let i = 0; i < ships.length; i++) {
+        const e = ships[i];
+        if (!plantOwnsBody(s, e) || e.id === s.playerId || !e.pos) continue;
         const d = Math.hypot(e.pos.x - mouth.x, e.pos.z - mouth.z);
         if (d <= t.claimRadiusWu) { busy = true; break; }
       }
+      ships.length = 0;
     }
     if (busy) {
       if (now - (this._lastBusyAt ?? -Infinity) >= t.MERCY_DAY_S) {

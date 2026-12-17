@@ -27,6 +27,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_333_TAKEN_EVENT = 'plants:pl333:taken';
 export const PL_333_DRY_EVENT = 'plants:pl333:dry';
@@ -130,6 +131,7 @@ export const pl333NoQuestionsShelf = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       if (this._crateId != null) rm(this._crateId);
@@ -150,16 +152,7 @@ export const pl333NoQuestionsShelf = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === SHELF_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, SHELF_TUNING.stationId, true);
   },
 
   _shelfPosition(stationPos) {
@@ -173,7 +166,7 @@ export const pl333NoQuestionsShelf = {
 
   _ensureShelf(s, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const pos = this._shelfPosition(station.pos);
     if (this._shelfId != null) return pos;
@@ -343,8 +336,9 @@ export const pl333NoQuestionsShelf = {
         this._voice('plants:pl333:rumor', line, 5);
         this._popup('plants:pl333:rumor', SHELF_SENDER, line, 6);
         this.bus?.emit('audio:cue', { id: 'confirm', position: { x: pos.x, z: pos.z }, gain: 0.5, rate: 1 });
-        if (stationStampable(this._station(s))) {
-          this._station(s).data.plantsPl333Rumor = { day, rumorCr };
+        const station = this._station(s);
+        if (stationStampable(station)) {
+          station.data.plantsPl333Rumor = { day, rumorCr };
         }
       }
     }

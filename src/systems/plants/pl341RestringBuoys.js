@@ -20,6 +20,7 @@
 // - The volunteer's courtesy is a stamp + lamp flag on the snagging hull — no invented systems.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_341_RESTRUNG_EVENT = 'plants:pl341:restrung';
 export const PL_341_MARKER_GIFT_EVENT = 'plants:pl341:markerGift';
@@ -125,6 +126,7 @@ export const pl341RestringBuoys = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       for (const id of this._markerIds) rm(id);
@@ -142,16 +144,7 @@ export const pl341RestringBuoys = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === RESTRING_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, RESTRING_TUNING.stationId, true);
   },
 
   _ensureMarkers(s, now, day, positions) {
@@ -223,7 +216,7 @@ export const pl341RestringBuoys = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;

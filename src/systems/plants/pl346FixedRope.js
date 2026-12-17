@@ -24,9 +24,11 @@
 // - The rope itself is never permanently destroyed for everyone: cutting is remembered per hull.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
 import { BOLUS_SECTOR_ID, BOLUS_MOUTH_POS, BOLUS_COUGH_POS } from '../../data/theBolus.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_346_ROPE_EVENT = 'plants:pl346:rope';
 export const PL_346_MENDED_EVENT = 'plants:pl346:mended';
@@ -100,6 +102,7 @@ export const pl346FixedRope = {
     this._cutUntil = new Map();    // hullKey -> until they mend (simTime = +Inf until then)
     this._menders = new Map();     // hullKey -> simTime mended at (bounded)
     this._toldCutAt = new Map();
+    this._podScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -236,13 +239,16 @@ export const pl346FixedRope = {
 
     // Mend it if it's fraying: your own metal pod resting in the fray ring.
     if (typeof s.entities?.values === 'function') {
+      const frayIdx = frayedKnotFor(day, t.knotCount);
       for (const id of this._knotIds) {
-        const knot = s.entities.get(id);
+        const knot = s.entities?.get?.(id);
         if (!knot || knot.alive === false || !knot.data || !knot.pos) continue;
-        const frayIdx = frayedKnotFor(day, t.knotCount);
         if (knot.data.plantsPl346Knot !== frayIdx || knot.data.plantsPl346Strung === false) continue;
-        for (const e of s.entities.values()) {
-          if (!e || e.alive === false || !e.data?.playerJettisonOrigin || e.data.plantsPl346Spent) continue;
+        const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+        let chosen = null;
+        for (let i = 0; i < pods.length; i++) {
+          const e = pods[i];
+          if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl346Spent) continue;
           const metal = e.data?.commodityId === 'cmdty_alloys' || e.data?.commodityId === 'cmdty_scrap_metal'
             || e.data?.commodityId === 'cmdty_refined_metals';
           if (!metal) continue;
@@ -251,8 +257,13 @@ export const pl346FixedRope = {
           const espeed = Math.hypot(finite(e.vel?.x), finite(e.vel?.z));
           if (!Number.isFinite(px) || espeed > t.restSpeedWu) continue;
           if (Math.hypot(px - knot.pos.x, pz - knot.pos.z) > t.frayRadiusWu) continue;
+          chosen = e;
+          break;
+        }
+        pods.length = 0;
+        if (chosen) {
           // Mended with whatever they had.
-          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(e.id);
+          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(chosen.id);
           knot.data.plantsPl346Fray = false;
           knot.data.lampsFlashing = true;
           knot.data.lampFlashUntil = now + 1;
@@ -265,7 +276,6 @@ export const pl346FixedRope = {
           this._voice('plants:pl346:mended', MENDED_LINE, 5);
           this._popup('plants:pl346:mended', ROPE_SENDER, MENDED_LINE, 6);
           this.bus?.emit('audio:cue', { id: 'confirm', position: { x: knot.pos.x, z: knot.pos.z }, gain: 0.5, rate: 1.1 });
-          break;
         }
         break;
       }

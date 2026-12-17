@@ -27,6 +27,8 @@
 // - NO economy mutations; the waiver is documented as a stamp handoff, not simulated.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_352_SEEN_EVENT = 'plants:pl352:seen';
 export const PL_352_CHALKED_EVENT = 'plants:pl352:chalked';
@@ -109,6 +111,7 @@ export const pl352ChalkedName = {
     this._chalkedHull = null;
     this._patchWeek = -1;
     this._nominateHold = 0;
+    this._shipScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -147,6 +150,7 @@ export const pl352ChalkedName = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._postId != null) rm(this._postId);
     this._postId = null;
@@ -163,21 +167,11 @@ export const pl352ChalkedName = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === CHALKED_NAME_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, CHALKED_NAME_TUNING.stationId, true);
   },
 
-  _ensurePost(s, now, week) {
+  _ensurePost(s, station, now, week) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     if (this._postId != null && this._postIdWeek === week) {
       const post = s.entities?.get?.(this._postId);
@@ -241,12 +235,12 @@ export const pl352ChalkedName = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const now = this._now(s);
     const t = CHALKED_NAME_TUNING;
     const week = chalkWeekFor(now, t);
-    const pos = this._ensurePost(s, now, week);
+    const pos = this._ensurePost(s, station, now, week);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const hullKey = this._hullKey(s, player);
@@ -273,12 +267,15 @@ export const pl352ChalkedName = {
     const stationDist = Math.hypot(player.pos.x - station.pos.x, player.pos.z - station.pos.z);
     if (stationDist <= t.sightRadiusWu && typeof s.entities?.values === 'function') {
       let holding = false;
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || e.id === s.playerId || e.type !== 'ship' || !e.pos) continue;
+      const ships = queryLane(s, 'ships', this._shipScratch || (this._shipScratch = []), 'map');
+      for (let i = 0; i < ships.length; i++) {
+        const e = ships[i];
+        if (!plantOwnsBody(s, e) || e.id === s.playerId || !e.pos) continue;
         if (!needsHelp(e, t)) continue;
         const d = Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z);
         if (d <= t.helpRadiusWu) { holding = true; break; }
       }
+      ships.length = 0;
       if (holding) {
         const rec = this._helpHold.get(hullKey) || { week, seconds: 0 };
         if (rec.week !== week) { rec.week = week; rec.seconds = 0; }

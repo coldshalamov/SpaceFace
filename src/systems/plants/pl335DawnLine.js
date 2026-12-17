@@ -22,7 +22,9 @@
 //   unsubscribe). Bounded ledgers (tuning.memoryCap); per-day and per-hull cooldowns.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_335_FOLLOWED_EVENT = 'plants:pl335:followed';
 export const PL_335_CORRECTION_EVENT = 'plants:pl335:correction';
@@ -106,6 +108,7 @@ export const pl335DawnLine = {
     this._followedDay = -1;
     this._chalkedUntil = new Map(); // hullKey -> simTime (bounded)
     this._toldChalkedAt = new Map();
+    this._podScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -138,6 +141,7 @@ export const pl335DawnLine = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       if (this._postId != null) rm(this._postId);
@@ -158,16 +162,7 @@ export const pl335DawnLine = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === DAWN_LINE_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, DAWN_LINE_TUNING.stationId, true);
   },
 
   _ensureProps(s, now, postPos, chalkDay, chalk) {
@@ -258,7 +253,7 @@ export const pl335DawnLine = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;
@@ -287,18 +282,23 @@ export const pl335DawnLine = {
 
     // A wrong line for fun: your own pod resting by the chart post.
     if (!chalked && this._postId != null && typeof s.entities?.values === 'function') {
-      const postEnt = s.entities.get(this._postId);
+      const postEnt = s.entities?.get?.(this._postId);
       if (postEnt?.pos) {
-        for (const e of s.entities.values()) {
-          if (!e || e.alive === false || !e.data?.playerJettisonOrigin || e.data.plantsPl335False) continue;
+        const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+        let chosen = null;
+        for (let i = 0; i < pods.length; i++) {
+          const e = pods[i];
+          if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl335False) continue;
           const px = finite(e.pos?.x);
           const pz = finite(e.pos?.z);
           const speed = Math.hypot(finite(e.vel?.x), finite(e.vel?.z));
           if (!Number.isFinite(px) || speed > t.restSpeedWu) continue;
           if (Math.hypot(px - postEnt.pos.x, pz - postEnt.pos.z) > t.falseChalkRadiusWu) continue;
-          this._falseChalk(s, now, hullKey, e.id, postEnt);
+          chosen = e;
           break;
         }
+        pods.length = 0;
+        if (chosen) this._falseChalk(s, now, hullKey, chosen.id, postEnt);
       }
     }
 

@@ -22,6 +22,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_350_BORROWED_EVENT = 'plants:pl350:borrowed';
 export const PL_350_RETURNED_EVENT = 'plants:pl350:returned';
@@ -137,6 +138,7 @@ export const pl350KeyWall = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       if (this._wallId != null) rm(this._wallId);
@@ -155,21 +157,11 @@ export const pl350KeyWall = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === KEY_WALL_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, KEY_WALL_TUNING.stationId, true);
   },
 
-  _ensureWall(s, now) {
+  _ensureWall(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const pos = wallPosition(station.pos, KEY_WALL_TUNING);
     if (this._wallId != null) return pos;
@@ -252,9 +244,9 @@ export const pl350KeyWall = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const wallPos = this._ensureWall(s, this._now(s));
+    const wallPos = this._ensureWall(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!wallPos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

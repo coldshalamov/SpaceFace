@@ -26,6 +26,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_353_CLEAN_EVENT = 'plants:pl353:clean';
 export const PL_353_SMUGGLED_EVENT = 'plants:pl353:smuggled';
@@ -141,6 +142,7 @@ export const pl353CleanStamp = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._funnelId != null) rm(this._funnelId);
     this._funnelId = null;
@@ -152,21 +154,11 @@ export const pl353CleanStamp = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === CLEAN_STAMP_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, CLEAN_STAMP_TUNING.stationId, true);
   },
 
-  _ensureFunnel(s, now) {
+  _ensureFunnel(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const point = funnelPoint(station.pos, CLEAN_STAMP_TUNING);
     if (this._funnelId != null) return point;
@@ -216,9 +208,9 @@ export const pl353CleanStamp = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const point = this._ensureFunnel(s, this._now(s));
+    const point = this._ensureFunnel(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!point || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

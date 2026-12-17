@@ -20,6 +20,7 @@
 // - NO economy mutations: "no charge" is the plant's point; the fuel request is never granted.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_345_CUP_EVENT = 'plants:pl345:cup';
 export const PL_345_GREEDY_EVENT = 'plants:pl345:greedy';
@@ -113,6 +114,7 @@ export const pl345KettleWindow = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._windowId != null) rm(this._windowId);
     this._windowId = null;
@@ -127,21 +129,11 @@ export const pl345KettleWindow = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === KETTLE_WINDOW_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, KETTLE_WINDOW_TUNING.stationId, true);
   },
 
-  _ensureWindow(s, now) {
+  _ensureWindow(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl345window', KETTLE_WINDOW_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -195,9 +187,9 @@ export const pl345KettleWindow = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureWindow(s, this._now(s));
+    const pos = this._ensureWindow(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

@@ -21,6 +21,8 @@
 //   unsubscribe). Bounded per-hull ledgers (tuning.memoryCap); per-cup cooldown.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_337_CUP_EVENT = 'plants:pl337:cup';
 export const PL_337_PAID_EVENT = 'plants:pl337:paid';
@@ -81,6 +83,7 @@ export const pl337HonorUrn = {
     this._dryUntil = new Map();   // hullKey -> simTime (bounded)
     this._toldDryAt = new Map();  // hullKey -> simTime (bounded)
     this._lastCupAt = -Infinity;
+    this._podScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -114,6 +117,7 @@ export const pl337HonorUrn = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._urnId != null) rm(this._urnId);
     this._urnId = null;
@@ -129,21 +133,11 @@ export const pl337HonorUrn = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === HONOR_URN_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, HONOR_URN_TUNING.stationId, true);
   },
 
-  _ensureUrn(s, now) {
+  _ensureUrn(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl337urn', HONOR_URN_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -195,9 +189,9 @@ export const pl337HonorUrn = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureUrn(s, this._now(s));
+    const pos = this._ensureUrn(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);
@@ -208,14 +202,22 @@ export const pl337HonorUrn = {
 
     // Pay the tin: your own bolt resting in the tin ring drops in.
     if (typeof s.entities?.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || !e.data?.playerJettisonOrigin || e.data.plantsPl337InTin) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const e = pods[i];
+        if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl337InTin) continue;
         const px = finite(e.pos?.x);
         const pz = finite(e.pos?.z);
         const espeed = Math.hypot(finite(e.vel?.x), finite(e.vel?.z));
         if (!Number.isFinite(px) || espeed > t.restSpeedWu) continue;
         if (Math.hypot(px - pos.x, pz - pos.z) > t.tinRadiusWu) continue;
-        if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(e.id);
+        chosen = e;
+        break;
+      }
+      pods.length = 0;
+      if (chosen) {
+        if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(chosen.id);
         const sd = station.data || (station.data = {});
         sd.plantsPl337Bolts = (sd.plantsPl337Bolts || 0) + 1;
         const wasDry = isDryFor(this._dryUntil, hullKey, now);
@@ -230,7 +232,6 @@ export const pl337HonorUrn = {
         }
         this.bus?.emit(PL_337_PAID_EVENT, { hullKey, bolts: sd.plantsPl337Bolts, wipedChalk: wasDry, t: now });
         this.bus?.emit('audio:cue', { id: 'confirm', position: { x: pos.x, z: pos.z }, gain: 0.45, rate: 1.1 });
-        break;
       }
     }
 

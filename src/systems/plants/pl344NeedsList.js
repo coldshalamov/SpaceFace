@@ -23,7 +23,9 @@
 // - spawnJettisonedCargoPod is the only spawn seam for tips (the ordinary pickup route).
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_344_FILLED_EVENT = 'plants:pl344:filled';
 export const PL_344_LOWBALL_EVENT = 'plants:pl344:lowball';
@@ -104,6 +106,7 @@ export const pl344NeedsList = {
     this._filledPods = new Set();   // pods already consumed this pass
     this._lowballedUntil = new Map(); // hullKey -> simTime (bounded)
     this._toldLowballAt = new Map();
+    this._podScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -136,6 +139,7 @@ export const pl344NeedsList = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._postId != null) rm(this._postId);
     this._postId = null;
@@ -151,21 +155,11 @@ export const pl344NeedsList = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === NEEDS_LIST_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, NEEDS_LIST_TUNING.stationId, true);
   },
 
-  _ensurePost(s, now, day, needs) {
+  _ensurePost(s, station, now, day, needs) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     if (this._postId != null && this._postDay === day) {
       const post = s.entities?.get?.(this._postId);
@@ -230,13 +224,13 @@ export const pl344NeedsList = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const now = this._now(s);
     const t = NEEDS_LIST_TUNING;
     const day = Math.floor(now / t.MERCY_DAY_S);
     const needs = needsForDay(day, t);
-    const pos = this._ensurePost(s, now, day, needs);
+    const pos = this._ensurePost(s, station, now, day, needs);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const hullKey = this._hullKey(s, player);
@@ -244,22 +238,30 @@ export const pl344NeedsList = {
 
     // Offers: your own pods resting in the fill ring.
     if (typeof s.entities?.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || !e.data?.playerJettisonOrigin || this._filledPods.has(e.id)) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const e = pods[i];
+        if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || this._filledPods.has(e.id)) continue;
         const px = finite(e.pos?.x);
         const pz = finite(e.pos?.z);
         const espeed = Math.hypot(finite(e.vel?.x), finite(e.vel?.z));
         if (!Number.isFinite(px) || espeed > t.restSpeedWu) continue;
         if (Math.hypot(px - pos.x, pz - pos.z) > t.fillRadiusWu) continue;
-        const commodityId = typeof e.data?.commodityId === 'string' ? e.data.commodityId : null;
-        if (!commodityId) continue;
-        this._filledPods.add(e.id);
+        if (typeof e.data?.commodityId !== 'string' || !e.data.commodityId) continue;
+        chosen = e;
+        break;
+      }
+      pods.length = 0;
+      if (chosen) {
+        const commodityId = chosen.data.commodityId;
+        this._filledPods.add(chosen.id);
         while (this._filledPods.size > NEEDS_LIST_TUNING.memoryCap) {
           this._filledPods.delete(this._filledPods.keys().next().value);   // FIFO bound
         }
         if (needs.includes(commodityId)) {
           // Fill a need: the tip above market rate, paid in goods by the post.
-          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(e.id);
+          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(chosen.id);
           const tipCommodity = lowballed ? lowballCommodityFor() : tipCommodityFor(day);
           const units = lowballed ? t.lowballUnits : t.tipUnits;
           let tipId = null;
@@ -300,7 +302,7 @@ export const pl344NeedsList = {
           }
         } else {
           // Lowball the list: an offer the yards never asked for.
-          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(e.id);
+          if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(chosen.id);
           const until = now + t.lowballDays * t.MERCY_DAY_S;
           this._lowballedUntil.set(hullKey, until);
           if (this._lowballedUntil.size > t.memoryCap) this._lowballedUntil.delete(this._lowballedUntil.keys().next().value);
@@ -311,7 +313,6 @@ export const pl344NeedsList = {
           this._popup('plants:pl344:lowball', LIST_SENDER, LOWBALL_LINE, 6);
           this.bus?.emit('audio:cue', { id: 'warning', position: { x: pos.x, z: pos.z }, gain: 0.45, rate: 0.9 });
         }
-        break;
       }
     }
   },

@@ -18,6 +18,7 @@
 //   unsubscribe). Bounded per-hull ledgers (tuning.memoryCap); per-tap cooldown.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_340_COUNTED_EVENT = 'plants:pl340:counted';
 export const PL_340_BANNED_EVENT = 'plants:pl340:banned';
@@ -113,6 +114,7 @@ export const pl340EchoCount = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._postId != null) rm(this._postId);
     this._postId = null;
@@ -128,21 +130,11 @@ export const pl340EchoCount = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === ECHO_COUNT_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, ECHO_COUNT_TUNING.stationId, true);
   },
 
-  _ensurePost(s, now, day) {
+  _ensurePost(s, station, now, day) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     if (this._postId != null && this._postIdDay === day) {
       const post = s.entities?.get?.(this._postId);
@@ -204,12 +196,12 @@ export const pl340EchoCount = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const now = this._now(s);
     const t = ECHO_COUNT_TUNING;
     const day = Math.floor(now / t.MERCY_DAY_S);
-    const pos = this._ensurePost(s, now, day);
+    const pos = this._ensurePost(s, station, now, day);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const hullKey = this._hullKey(s, player);

@@ -58,6 +58,17 @@ export function plantStationById(state, stationId, portOnly = false) {
   return null;
 }
 
+// A station's replacement can share its stationId, and a pooled body can
+// even share its object. Retire the old encounter before placing its props.
+export function syncPlantAnchor(plant, station) {
+  if (plant._anchor && (plant._anchor !== station || plant._anchorGeneration !== station?.occupantGeneration)) {
+    plant._drop();
+  }
+  plant._anchor = station;
+  plant._anchorGeneration = station?.occupantGeneration;
+  return station;
+}
+
 export function plantRoomSolid(state, kind, scratch) {
   const solids = queryTypes(state, 'station', scratch, 'map');
   for (const body of solids) {

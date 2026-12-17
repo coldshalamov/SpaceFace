@@ -21,7 +21,9 @@
 // - Civilian hulls are never moved by this plant: only their data stamp + lamps are touched.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_343_RING_EVENT = 'plants:pl343:ring';
 export const PL_343_CHECK_EVENT = 'plants:pl343:check';
@@ -54,17 +56,20 @@ const finite = (v, f = 0) => {
 };
 
 /** Pure: the nearest live civilian hull that could break off for the ring. */
-export function nearestCivilian(state, fromPos, maxRange = LIFT_BELL_TUNING.haulerRangeWu) {
+export function nearestCivilian(state, fromPos, maxRange = LIFT_BELL_TUNING.haulerRangeWu, scratch = []) {
   if (!state || typeof state.entities?.values !== 'function' || !fromPos) return null;
+  const ships = queryLane(state, 'ships', scratch, 'map');
   let best = null;
   let bestD2 = maxRange * maxRange;
-  for (const e of state.entities.values()) {
-    if (!e || e.alive === false || e.type !== 'ship' || e.id === state.playerId || !e.pos) continue;
+  for (let i = 0; i < ships.length; i++) {
+    const e = ships[i];
+    if (!plantOwnsBody(state, e) || e.id === state.playerId || !e.pos) continue;
     const dx = e.pos.x - fromPos.x;
     const dz = e.pos.z - fromPos.z;
     const d2 = dx * dx + dz * dz;
     if (d2 <= bestD2) { bestD2 = d2; best = e; }
   }
+  ships.length = 0;
   return best;
 }
 
@@ -85,6 +90,7 @@ export const pl343LiftBell = {
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
     this._acc = 0;
+    this._civilianScratch = [];
     this._bellId = null;
     this._rings = new Map();        // hullKey -> lastRingAt (bounded)
     this._checkUntil = null;        // simTime: the line-check pull window on the player hull
@@ -124,6 +130,7 @@ export const pl343LiftBell = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._bellId != null) rm(this._bellId);
     this._bellId = null;
@@ -139,21 +146,11 @@ export const pl343LiftBell = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === LIFT_BELL_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, LIFT_BELL_TUNING.stationId, true);
   },
 
-  _ensureBell(s, now) {
+  _ensureBell(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl343bell', LIFT_BELL_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -208,9 +205,9 @@ export const pl343LiftBell = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureBell(s, this._now(s));
+    const pos = this._ensureBell(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);
@@ -271,7 +268,7 @@ export const pl343LiftBell = {
       this.bus?.emit(PL_343_RING_EVENT, { hullKey, t: now });
       this.bus?.emit('audio:cue', { id: 'sfx_vent_chime', position: { x: pos.x, z: pos.z }, gain: 0.5, rate: 0.8 });
       // A passing hauler breaks off to check your line once.
-      const hauler = nearestCivilian(s, player.pos, t.haulerRangeWu);
+      const hauler = nearestCivilian(s, player.pos, t.haulerRangeWu, this._civilianScratch);
       if (hauler?.data) {
         hauler.data.plantsPl343Check = { targetId: player.id ?? s.playerId, until: now + t.checkWindowS };
         hauler.data.lampsFlashing = true;

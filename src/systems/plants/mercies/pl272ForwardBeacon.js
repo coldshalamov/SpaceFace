@@ -23,8 +23,10 @@
 // - No economy mutation: stock and gifts are physical pods; no credits anywhere.
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 
 export const PL_272_TAKE_EVENT = 'plants:pl272:take';
 export const PL_272_LEFT_EVENT = 'plants:pl272:leftForward';
@@ -104,6 +106,7 @@ export function createPl272ForwardBeacon() {
       this._leftSinceTake = false;
       this._refillAt = null;
       this._takeAnnounced = false;
+      this._podScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -286,8 +289,11 @@ export function createPl272ForwardBeacon() {
       const pz = pos.z - playerPos.z;
       const near = (px * px + pz * pz) <= FORWARD_BEACON_TUNING.cacheRadiusWu * FORWARD_BEACON_TUNING.cacheRadiusWu * 4;
       if (!near || typeof this.helpers?.spawnEntity !== 'function') return;
-      for (const ent of s.entities.values()) {
-        if (!ent || ent.alive === false || !ent.data || !ent.pos) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const ent = pods[i];
+        if (!plantOwnsBody(s, ent) || !ent.data || !ent.pos) continue;
         if (ent.data.playerJettisonOrigin == null) continue; // yours, left behind
         if (ent.data.plantsPl272Stock === true || ent.data.plantsPl272Forward === true) continue;
         const vx = Number(ent.vel && ent.vel.x) || 0;
@@ -296,8 +302,13 @@ export function createPl272ForwardBeacon() {
         const ex = ent.pos.x - pos.x;
         const ez = ent.pos.z - pos.z;
         if (ex * ex + ez * ez > FORWARD_BEACON_TUNING.cacheRadiusWu * FORWARD_BEACON_TUNING.cacheRadiusWu) continue;
-        ent.data.plantsPl272Forward = true;
-        ent.data.scanLabel = 'Left forward for the next hull.';
+        chosen = ent;
+        break; // one gift per pass; the bounded loop moves on
+      }
+      pods.length = 0;
+      if (chosen) {
+        chosen.data.plantsPl272Forward = true;
+        chosen.data.scanLabel = 'Left forward for the next hull.';
         this._leftSinceTake = true;
         this._cleanTakes = 0;
         this._refillAt = now + FORWARD_BEACON_TUNING.refillDelayS;
@@ -311,12 +322,11 @@ export function createPl272ForwardBeacon() {
         });
         this.bus?.emit('audio:cue', { id: 'confirm' });
         this.bus?.emit(PL_272_LEFT_EVENT, {
-          podId: ent.id,
+          podId: chosen.id,
           pos: { x: pos.x, z: pos.z },
           refillAt: this._refillAt,
           t: now,
         });
-        break; // one gift per pass; the bounded loop moves on
       }
     },
   };

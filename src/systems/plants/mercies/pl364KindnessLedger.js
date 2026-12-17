@@ -29,7 +29,9 @@
 // - No economy mutation: entries are stamps, the payout is physical part pods.
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 import { PL_370_KEPT_EVENT } from './pl370HousewarmingPart.js';
 import { PL_371_TITHE_EVENT } from './pl371LaneTithe.js';
 import { PL_372_COURTESY_EVENT } from './pl372WreckersCourtesy.js';
@@ -140,6 +142,7 @@ export function createPl364KindnessLedger() {
       this._book = [];          // { kind, at, weight }
       this._lastPayoutAt = null;
       this._forged = 0;
+      this._podScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -229,8 +232,11 @@ export function createPl364KindnessLedger() {
       // Forging: one of YOUR junk pods, at rest in the entry ring, tagged into the book.
       const playerPos = this._playerPos();
       if (playerPos && typeof this.helpers?.spawnEntity === 'function') {
-        for (const ent of s.entities.values()) {
-          if (!ent || ent.alive === false || !ent.data || !ent.pos) continue;
+        const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+        let chosen = null;
+        for (let i = 0; i < pods.length; i++) {
+          const ent = pods[i];
+          if (!plantOwnsBody(s, ent) || !ent.data || !ent.pos) continue;
           if (ent.data.playerJettisonOrigin == null) continue; // yours, left at the post
           if (ent.data.plantsPl364Forged === true) continue;
           const vx = Number(ent.vel && ent.vel.x) || 0;
@@ -239,8 +245,13 @@ export function createPl364KindnessLedger() {
           const ex = ent.pos.x - pos.x;
           const ez = ent.pos.z - pos.z;
           if (ex * ex + ez * ez > KINDNESS_LEDGER_TUNING.entryRadiusWu * KINDNESS_LEDGER_TUNING.entryRadiusWu) continue;
-          ent.data.plantsPl364Forged = true;
-          ent.data.scanLabel = 'A forged entry. The ledger pays what it weighs: nothing.';
+          chosen = ent;
+          break;
+        }
+        pods.length = 0;
+        if (chosen) {
+          chosen.data.plantsPl364Forged = true;
+          chosen.data.scanLabel = 'A forged entry. The ledger pays what it weighs: nothing.';
           this._forged += 1;
           this.bus?.emit('comms:popup', {
             id: `plants:pl364:forged:${Math.round(now)}`,
@@ -252,12 +263,11 @@ export function createPl364KindnessLedger() {
           });
           this.bus?.emit('audio:cue', { id: 'ui_deny' });
           this.bus?.emit(PL_364_FORGED_EVENT, {
-            podId: ent.id,
+            podId: chosen.id,
             forgedTotal: this._forged,
             pos: { x: pos.x, z: pos.z },
             t: now,
           });
-          break; // one chalk per pass
         }
       }
 

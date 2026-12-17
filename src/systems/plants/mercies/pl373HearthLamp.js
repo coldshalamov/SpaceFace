@@ -30,6 +30,15 @@ import {
   PL_146_SNUFFED_EVENT,
   PL_146_LAMP_LIT_FLAG,
 } from '../pl146FirstCaller.js';
+import { queryTagged, registerEntityTag } from '../../../core/entityQuery.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
+
+// Both markers are written only in pl146's spawn literals, so a tag lane per marker holds every
+// candidate; type, alive, ownership and lit-ness are read live at use.
+const HEARTH_LAMP_TAG = registerEntityTag('pl373HearthLamp',
+  (e) => e?.data?.plantsPl146Lamp === true);
+const CALLER_VISITOR_TAG = registerEntityTag('pl373CallerVisitor',
+  (e) => e?.data?.plantsPl146Visitor === true);
 
 export const PL_373_WARMED_EVENT = 'plants:pl373:warmed';
 export const PL_373_FLOODLIT_EVENT = 'plants:pl373:floodlit';
@@ -76,6 +85,8 @@ export function createPl373HearthLamp() {
       this._claim = null;
       this._warmed = new Map();   // visitorId -> true, bounded
       this._chatterAt = -Infinity;
+      this._lampScratch = [];
+      this._visitorScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -141,9 +152,13 @@ export function createPl373HearthLamp() {
       if (this._flags()?.[PL_373_FLOODLIT_FLAG] === true) return false;
       const s = this.state;
       if (s?.entities && typeof s.entities.values === 'function') {
-        for (const ent of s.entities.values()) {
-          if (isLitHearthLamp(ent)) return true;
+        const lamps = queryTagged(s, HEARTH_LAMP_TAG, this._lampScratch || (this._lampScratch = []), 'map');
+        let lit = false;
+        for (let i = 0; i < lamps.length; i++) {
+          if (plantOwnsBody(s, lamps[i]) && isLitHearthLamp(lamps[i])) { lit = true; break; }
         }
+        lamps.length = 0;
+        if (lit) return true;
       }
       return this._flags()?.[PL_146_LAMP_LIT_FLAG] === true;
     },
@@ -184,9 +199,11 @@ export function createPl373HearthLamp() {
       if (!s?.entities || typeof s.entities.values !== 'function') return;
       const now = this._now();
       const floodlit = this._flags()?.[PL_373_FLOODLIT_FLAG] === true;
-      let hearthBurning = null; // hoisted: the all-entity lamp scan runs at most once per tick
-      for (const ent of s.entities.values()) {
-        if (!isCallerVisitor(ent) || !ent.pos) continue;
+      let hearthBurning = null; // hoisted: the lamp lookup runs at most once per tick
+      const visitors = queryTagged(s, CALLER_VISITOR_TAG, this._visitorScratch || (this._visitorScratch = []), 'map');
+      for (let i = 0; i < visitors.length; i++) {
+        const ent = visitors[i];
+        if (!plantOwnsBody(s, ent) || !isCallerVisitor(ent) || !ent.pos) continue;
         if (distSqWu(ent.pos, this._claim) > HEARTH_LAMP_TUNING.warmRangeWu * HEARTH_LAMP_TUNING.warmRangeWu) continue;
         if (floodlit) {
           // Policing floodlight: they dock fast and leave short.
@@ -226,6 +243,7 @@ export function createPl373HearthLamp() {
           t: now,
         });
       }
+      visitors.length = 0;
     },
   };
 }

@@ -19,6 +19,8 @@
 // - The dark side stays dark: no light is faked for the unhelped; the lamp only records WHY.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_336_LIT_EVENT = 'plants:pl336:lit';
 export const PL_336_KNOWS_WHY_EVENT = 'plants:pl336:knowsWhy';
@@ -72,6 +74,8 @@ export const pl336LampKeeper = {
     this._helpedDays = new Map();   // `${hullKey}#${day}` -> true (bounded)
     this._litDay = new Map();       // hullKey -> day last lit (bounded)
     this._whyDay = new Map();       // hullKey -> day last told why (bounded)
+    this._podScratch = [];
+    this._civScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -105,6 +109,7 @@ export const pl336LampKeeper = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._lampId != null) rm(this._lampId);
     this._lampId = null;
@@ -119,16 +124,7 @@ export const pl336LampKeeper = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === LAMP_KEEPER_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, LAMP_KEEPER_TUNING.stationId, true);
   },
 
   _ensureLamp(s, now, pos) {
@@ -178,7 +174,7 @@ export const pl336LampKeeper = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;
@@ -199,15 +195,14 @@ export const pl336LampKeeper = {
 
     // "Helped somebody": your own pod resting near a civilian hull — the keeper hears everything.
     if (typeof s.entities?.values === 'function') {
-      const pods = [];
-      const civs = [];
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || !e.pos) continue;
-        if (e.data?.playerJettisonOrigin && !e.data.plantsPl336Counted) pods.push(e);
-        else if (e.type === 'ship' && e.id !== s.playerId) civs.push(e);
-      }
-      for (const pod of pods) {
-        for (const civ of civs) {
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      const civs = queryLane(s, 'ships', this._civScratch || (this._civScratch = []), 'map');
+      for (let i = 0; i < pods.length; i++) {
+        const pod = pods[i];
+        if (!plantOwnsBody(s, pod) || !pod.pos || !pod.data?.playerJettisonOrigin || pod.data.plantsPl336Counted) continue;
+        for (let j = 0; j < civs.length; j++) {
+          const civ = civs[j];
+          if (!plantOwnsBody(s, civ) || !civ.pos || civ.id === s.playerId) continue;
           const d = Math.hypot(pod.pos.x - civ.pos.x, pod.pos.z - civ.pos.z);
           if (d > t.giftRadiusWu) continue;
           pod.data.plantsPl336Counted = true;
@@ -218,6 +213,8 @@ export const pl336LampKeeper = {
           break;
         }
       }
+      pods.length = 0;
+      civs.length = 0;
     }
 
     const dist = Math.hypot(player.pos.x - lampPos.x, player.pos.z - lampPos.z);

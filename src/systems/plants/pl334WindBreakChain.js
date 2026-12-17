@@ -23,6 +23,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_334_HANDLED_EVENT = 'plants:pl334:handled';
 export const PL_334_MARK_EVENT = 'plants:pl334:mark';
@@ -129,6 +130,7 @@ export const pl334WindBreakChain = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       for (const id of this._handleIds) rm(id);
@@ -148,16 +150,7 @@ export const pl334WindBreakChain = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === WIND_BREAK_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, WIND_BREAK_TUNING.stationId, true);
   },
 
   _ensureChain(s, now, positions) {
@@ -225,7 +218,7 @@ export const pl334WindBreakChain = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;

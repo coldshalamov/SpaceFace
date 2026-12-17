@@ -21,7 +21,9 @@
 // - NO economy mutations; the mercy is a capped hull patch (documented substitute).
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_342_BREATH_EVENT = 'plants:pl342:breath';
 export const PL_342_METERED_EVENT = 'plants:pl342:metered';
@@ -78,6 +80,8 @@ export const pl342BleedVent = {
     this._meterDay = -1;
     this._breaths = new Map();      // hullKey -> { day, count, lastBreathAt } (bounded)
     this._toldMeterAt = -Infinity;
+    this._podScratch = [];
+    this._shipScratch = [];
     const on = (event, fn) => {
       const off = this.bus?.on?.(event, fn);
       if (typeof off === 'function') this._unsubs.push(off);
@@ -109,6 +113,7 @@ export const pl342BleedVent = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._ventId != null) rm(this._ventId);
     this._ventId = null;
@@ -126,21 +131,11 @@ export const pl342BleedVent = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === BLEED_VENT_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, BLEED_VENT_TUNING.stationId, true);
   },
 
-  _ensureVent(s, now) {
+  _ensureVent(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl342vent', BLEED_VENT_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -214,9 +209,9 @@ export const pl342BleedVent = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureVent(s, this._now(s));
+    const pos = this._ensureVent(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);
@@ -228,16 +223,24 @@ export const pl342BleedVent = {
 
     // Tape a bag to it: your own pod resting in the bag ring. Metered — and the bag is returned.
     if (typeof s.entities?.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || !e.data?.playerJettisonOrigin || e.data.plantsPl342Bag) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const e = pods[i];
+        if (!plantOwnsBody(s, e) || !e.data?.playerJettisonOrigin || e.data.plantsPl342Bag) continue;
         const px = finite(e.pos?.x);
         const pz = finite(e.pos?.z);
         const espeed = Math.hypot(finite(e.vel?.x), finite(e.vel?.z));
         if (!Number.isFinite(px) || espeed > t.restSpeedWu) continue;
         if (Math.hypot(px - pos.x, pz - pos.z) > t.bagRadiusWu) continue;
-        const commodityId = typeof e.data?.commodityId === 'string' ? e.data.commodityId : 'cmdty_scrap_metal';
-        const mass = Number(e.physicsBody?.mass ?? e.mass) || 4;
-        if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(e.id);
+        chosen = e;
+        break;
+      }
+      pods.length = 0;
+      if (chosen) {
+        const commodityId = typeof chosen.data?.commodityId === 'string' ? chosen.data.commodityId : 'cmdty_scrap_metal';
+        const mass = Number(chosen.physicsBody?.mass ?? chosen.mass) || 4;
+        if (typeof this.helpers?.removeEntity === 'function') this.helpers.removeEntity(chosen.id);
         // The bag gets returned to you: re-spawned beside your hull.
         let returnedId = null;
         if (typeof spawnJettisonedCargoPod === 'function' && Number.isFinite(player.pos.x)) {
@@ -259,7 +262,6 @@ export const pl342BleedVent = {
         }
         this.bus?.emit(PL_342_BAG_RETURNED_EVENT, { hullKey, commodityId, returnedId, t: now });
         this._meter(s, now, hullKey, 'bag');
-        break;
       }
     }
 
@@ -268,11 +270,14 @@ export const pl342BleedVent = {
     // First come: if another hull holds the vent ring, it serves them — you wait.
     let busy = false;
     if (typeof s.entities?.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || e.id === s.playerId || e.type !== 'ship' || !e.pos) continue;
+      const ships = queryLane(s, 'ships', this._shipScratch || (this._shipScratch = []), 'map');
+      for (let i = 0; i < ships.length; i++) {
+        const e = ships[i];
+        if (!plantOwnsBody(s, e) || e.id === s.playerId || !e.pos) continue;
         const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
         if (d <= t.ventRadiusWu * 0.5) { busy = true; break; }
       }
+      ships.length = 0;
     }
     if (busy) return;
 

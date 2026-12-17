@@ -21,6 +21,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_338_LENT_EVENT = 'plants:pl338:lent';
 export const PL_338_RATIONED_EVENT = 'plants:pl338:rationed';
@@ -108,6 +109,7 @@ export const pl338TowPost = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._postId != null) rm(this._postId);
     this._postId = null;
@@ -122,21 +124,11 @@ export const pl338TowPost = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === TOW_POST_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, TOW_POST_TUNING.stationId, true);
   },
 
-  _ensurePost(s, now) {
+  _ensurePost(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl338post', TOW_POST_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -189,9 +181,9 @@ export const pl338TowPost = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensurePost(s, this._now(s));
+    const pos = this._ensurePost(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

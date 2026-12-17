@@ -23,6 +23,7 @@
 // - "Served last" is real: the meal only after the served-last delay, smaller, and named.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_348_FED_EVENT = 'plants:pl348:fed';
 export const PL_348_CLAIMED_EVENT = 'plants:pl348:claimed';
@@ -135,6 +136,7 @@ export const pl348SeamKitchen = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._kitchenId != null) rm(this._kitchenId);
     this._kitchenId = null;
@@ -149,21 +151,11 @@ export const pl348SeamKitchen = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === SEAM_KITCHEN_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, SEAM_KITCHEN_TUNING.stationId, true);
   },
 
-  _ensureKitchen(s, now) {
+  _ensureKitchen(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl348kitchen', SEAM_KITCHEN_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -218,9 +210,9 @@ export const pl348SeamKitchen = {
     const step = this._acc;
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureKitchen(s, this._now(s));
+    const pos = this._ensureKitchen(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

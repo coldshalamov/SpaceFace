@@ -25,6 +25,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_351_TAKEN_EVENT = 'plants:pl351:taken';
 export const PL_351_CLEARED_EVENT = 'plants:pl351:cleared';
@@ -135,6 +136,7 @@ export const pl351SamplePad = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function') {
       if (this._padId != null) rm(this._padId);
@@ -154,16 +156,7 @@ export const pl351SamplePad = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === SAMPLE_PAD_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, SAMPLE_PAD_TUNING.stationId, true);
   },
 
   _padPosition(stationPos) {
@@ -175,9 +168,8 @@ export const pl351SamplePad = {
     };
   },
 
-  _ensurePad(s, now) {
+  _ensurePad(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const pos = this._padPosition(station.pos);
     if (this._padId != null) return pos;
@@ -256,9 +248,9 @@ export const pl351SamplePad = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensurePad(s, this._now(s));
+    const pos = this._ensurePad(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

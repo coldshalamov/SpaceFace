@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
 import { hash32 } from '../src/core/rng.js';
 import { readExternalPhysicsFeedback } from '../src/core/physicsAuthority.js';
 
@@ -1319,6 +1320,147 @@ test('PL-353: one honest declaration stamps CLEAN for a month; smuggle once and 
   const drag = readExternalPhysicsFeedback(playerOf(h2.state));
   assert.ok(drag && drag.deltaV > 0, 'the funnel drags the hull toward the slow line (membrane impulse)');
   h2.plant.destroy();
+});
+
+// ---------- station anchoring ----------
+
+const STATION_ANCHORED = [
+  [pl333NoQuestionsShelf, SHELF_TUNING], [pl334WindBreakChain, WIND_BREAK_TUNING],
+  [pl335DawnLine, DAWN_LINE_TUNING], [pl336LampKeeper, LAMP_KEEPER_TUNING],
+  [pl337HonorUrn, HONOR_URN_TUNING], [pl338TowPost, TOW_POST_TUNING],
+  [pl339SignalMirror, SIGNAL_MIRROR_TUNING], [pl340EchoCount, ECHO_COUNT_TUNING],
+  [pl341RestringBuoys, RESTRING_TUNING], [pl342BleedVent, BLEED_VENT_TUNING],
+  [pl343LiftBell, LIFT_BELL_TUNING], [pl344NeedsList, NEEDS_LIST_TUNING],
+  [pl345KettleWindow, KETTLE_WINDOW_TUNING], [pl347SmallHullDrum, SMALL_HULL_DRUM_TUNING],
+  [pl348SeamKitchen, SEAM_KITCHEN_TUNING], [pl349MercyTug, MERCY_TUG_TUNING],
+  [pl350KeyWall, KEY_WALL_TUNING], [pl351SamplePad, SAMPLE_PAD_TUNING],
+  [pl352ChalkedName, CHALKED_NAME_TUNING], [pl353CleanStamp, CLEAN_STAMP_TUNING],
+];
+
+test('mercy stations: anchor to the live station, ignore gates, wormholes and dead rows', () => {
+  for (const [plant, tuning] of STATION_ANCHORED) {
+    const stationId = tuning.stationId;
+    const dead = { id: 'st_dead_old', alive: false, type: 'station', pos: { x: 1, z: 1 }, data: { stationId } };
+    const gate = { id: 'st_gate', alive: true, type: 'station', pos: { x: 2, z: 2 }, data: { stationId, isGate: true } };
+    const worm = { id: 'st_worm', alive: true, type: 'station', pos: { x: 3, z: 3 }, data: { stationId, isWormhole: true } };
+    const live = { id: 'st_live_old', alive: true, type: 'station', pos: { x: 40, z: 50 }, data: { stationId } };
+    const state = makeState(tuning.sectorId);
+    state.entities.set(dead.id, dead);
+    state.entities.set(gate.id, gate);
+    state.entities.set(worm.id, worm);
+    state.entities.set(live.id, live);
+    assert.equal(plant._station(state), live, `${plant.name} anchors the live station`);
+
+    // Replace a station with its new life: the retired row goes dead, a fresh live row wins.
+    live.alive = false;
+    const replacement = { id: 'st_live_new', alive: true, type: 'station', pos: { x: 80, z: 90 }, data: { stationId } };
+    state.entities.set(replacement.id, replacement);
+    assert.equal(plant._station(state), replacement, `${plant.name} follows the station's new life`);
+
+    // No eligible station: gates, wormholes and dead rows never anchor.
+    const blocked = makeState(tuning.sectorId);
+    blocked.entities.set('g', gate);
+    blocked.entities.set('w', worm);
+    blocked.entities.set('d', dead);
+    assert.equal(plant._station(blocked), null, `${plant.name} excludes gates, wormholes and dead rows`);
+
+    // Array-only legacy fixtures keep working.
+    const arrayLive = { id: 'st_array_live', alive: true, type: 'station', pos: { x: 40, z: 50 }, data: { stationId } };
+    const arrayState = { entities: [gate, dead, arrayLive] };
+    assert.equal(plant._station(arrayState), arrayLive, `${plant.name} keeps array-only fixtures working`);
+  }
+});
+
+test('shelf and mercy chain anchor to the live station and exclude gates', () => {
+  for (const [plant, tuning, marker] of [
+    [pl333NoQuestionsShelf, SHELF_TUNING, 'plantsPl333Shelf'],
+  ]) {
+    const state = makeState(tuning.sectorId);
+    const gate = { id: 'st_gate', alive: true, type: 'station', pos: { x: 5000, z: 5000 }, data: { stationId: tuning.stationId, isGate: true } };
+    const live = { id: 'st_live', alive: true, type: 'station', pos: { x: 1200, z: -300 }, data: { stationId: tuning.stationId } };
+    state.entities.set(gate.id, gate);
+    state.entities.set(live.id, live);
+    const bus = makeBus();
+    const helpers = makeHelpers(state);
+    plant.init({ state, bus, helpers });
+    drive({ plant, state }, 2);
+    const prop = propOf(helpers, marker);
+    assert.ok(prop, 'shelf prop spawned');
+    assert.deepEqual(prop.pos, plant._shelfPosition(live.pos), 'shelf anchors to the live station, not the gate');
+    plant.destroy();
+
+    // Only a gate with the station id: nothing anchors.
+    const gateOnly = makeState(tuning.sectorId);
+    gateOnly.entities.set('g', gate);
+    const blockedBus = makeBus();
+    const blockedHelpers = makeHelpers(gateOnly);
+    plant.init({ state: gateOnly, bus: blockedBus, helpers: blockedHelpers });
+    drive({ plant, state: gateOnly }, 2);
+    assert.equal(propOf(blockedHelpers, marker), undefined, 'a gate is not a station anchor');
+    plant.destroy();
+  }
+
+  // The wind-break chain is a mercy encounter: its handles sit off the live station, not a gate.
+  const state = makeState(WIND_BREAK_TUNING.sectorId);
+  const gate = { id: 'st_gate', alive: true, type: 'station', pos: { x: 5000, z: 5000 }, data: { stationId: WIND_BREAK_TUNING.stationId, isGate: true } };
+  const live = { id: 'st_live', alive: true, type: 'station', pos: { x: 1200, z: -300 }, data: { stationId: WIND_BREAK_TUNING.stationId } };
+  state.entities.set(gate.id, gate);
+  state.entities.set(live.id, live);
+  const bus = makeBus();
+  const helpers = makeHelpers(state);
+  pl334WindBreakChain.init({ state, bus, helpers });
+  drive({ plant: pl334WindBreakChain, state }, 2);
+  const handles = helpers.spawned.filter((e) => e.data && e.data.plantsPl334Handle !== undefined);
+  assert.equal(handles.length, WIND_BREAK_TUNING.chainCount, 'chain of handles spawned');
+  const expected = chainPositions(live.pos, WIND_BREAK_TUNING);
+  assert.deepEqual(handles[0].pos, expected.handles[0], 'handle anchors to the live station, not the gate');
+  live.alive = false;
+  const next = addStation(state, { id: WIND_BREAK_TUNING.stationId, sectorId: WIND_BREAK_TUNING.sectorId,
+    pos: { x: -1700, z: 620 } });
+  drive({ plant: pl334WindBreakChain, state }, 1);
+  const remaining = [...state.entities.values()].filter(e => e.data?.plantsPl334Handle !== undefined);
+  assert.deepEqual(remaining.map(e => e.pos), chainPositions(next.pos, WIND_BREAK_TUNING).handles);
+  next.data.isWormhole = true;
+  drive({ plant: pl334WindBreakChain, state }, 1);
+  assert.ok(remaining.every(e => !state.entities.has(e.id)), 'a retired port cannot leave handles at a wormhole');
+  pl334WindBreakChain.destroy();
+});
+
+test('mercy station lookup follows a replaced live station through the real entity index', (t) => {
+  const sim = createSimulation({ seed: 7, systems: [pl333NoQuestionsShelf] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.simTime = 1;
+  state.world.currentSectorId = SHELF_TUNING.sectorId;
+  state.playerId = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, data: {} }).id;
+  const oldStation = sim.spawn({
+    type: 'station', pos: { x: 0, z: 0 }, radius: 72,
+    data: { stationId: SHELF_TUNING.stationId, stationTypeId: 'trade_hub' },
+  });
+  const plant = sim.registry.get('plantsPl333');
+  plant.update(1, state);
+  const prior = [...state.entities.values()].find(e => e.data?.plantsPl333Shelf);
+  assert.ok(prior, 'shelf is already stocked at the first station');
+  assert.ok(sim.helpers.removeEntity(oldStation.id, { immediate: true }));
+  sim.spawn({
+    type: 'station', pos: { x: 5000, z: 5000 }, radius: 72,
+    data: { stationId: SHELF_TUNING.stationId, stationTypeId: 'trade_hub', isGate: true },
+  });
+  const live = sim.spawn({
+    type: 'station', pos: { x: 1200, z: -300 }, radius: 72,
+    data: { stationId: SHELF_TUNING.stationId, stationTypeId: 'trade_hub' },
+  });
+  plant.update(1, state);
+  const active = [...state.entities.values()].filter(e => e.alive !== false);
+  const shelves = active.filter(e => e.data?.plantsPl333Shelf);
+  assert.equal(shelves.length, 1, 'only the new shelf remains');
+  assert.equal(active.filter(e => e.data?.plantsPl333Gift).length, 1, 'one stock after replacement');
+  const shelf = shelves[0];
+  assert.ok(shelf, 'shelf spawned through the indexed station read');
+  const expected = pl333NoQuestionsShelf._shelfPosition(live.pos);
+  assert.equal(shelf.pos.x, expected.x, 'shelf x sits off the replacement station');
+  assert.equal(shelf.pos.z, expected.z, 'shelf z sits off the replacement station');
 });
 
 // ---------- lifecycle, reset, determinism smoke ----------

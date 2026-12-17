@@ -23,7 +23,9 @@
 // - One cache, one cell; restock bounded (memoryCap); a sold route is forever (durable flag).
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 
 export const PL_271_FOUND_EVENT = 'plants:pl271:found';
 export const PL_271_RESTOCKED_EVENT = 'plants:pl271:restocked';
@@ -161,6 +163,7 @@ export function createPl271MapInTheLid() {
       this._cacheId = null;
       this._cellPodId = null;
       this._found = false;
+      this._podScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -349,9 +352,11 @@ export function createPl271MapInTheLid() {
 
       // Restocking: leave a working cell at rest in the ring and the cache is honest again.
       if (inRing && typeof this.helpers?.spawnEntity === 'function') {
-        const candidates = [];
-        for (const ent of s.entities.values()) {
-          if (!ent || ent.alive === false || !ent.data || !ent.pos) continue;
+        const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+        let left = null;
+        for (let i = 0; i < pods.length; i++) {
+          const ent = pods[i];
+          if (!plantOwnsBody(s, ent) || !ent.data || !ent.pos) continue;
           if (ent.data.playerJettisonOrigin == null) continue; // must be YOURS, left behind
           if (ent.data.plantsPl271Cell === true || ent.data.plantsPl271Restocked === true) continue;
           const vx = Number(ent.vel && ent.vel.x) || 0;
@@ -360,9 +365,10 @@ export function createPl271MapInTheLid() {
           const ex = ent.pos.x - pos.cache.x;
           const ez = ent.pos.z - pos.cache.z;
           if (ex * ex + ez * ez > MAP_IN_THE_LID_TUNING.cacheRadiusWu * MAP_IN_THE_LID_TUNING.cacheRadiusWu) continue;
-          candidates.push(ent);
+          left = ent;
+          break;
         }
-        const left = candidates[0];
+        pods.length = 0;
         if (left) {
           left.data.plantsPl271Restocked = true;
           left.data.scanLabel = 'Left forward for whoever walks this route.';

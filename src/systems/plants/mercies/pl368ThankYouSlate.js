@@ -22,8 +22,10 @@
 // - No economy mutation: gifts are physical pods; THANKS is an engraving stamp.
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 
 export const PL_368_LEFT_EVENT = 'plants:pl368:left';
 export const PL_368_THANKS_EVENT = 'plants:pl368:thanks';
@@ -103,6 +105,7 @@ export function createPl368ThankYouSlate() {
       this._slateId = null;
       this._book = [];          // public entries: { tag, commodityId, amount, junk, at }
       this._pending = [];       // returns in flight: { tag, commodityId, amount, junk, dueAt }
+      this._podScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -227,8 +230,11 @@ export function createPl368ThankYouSlate() {
 
       // Leaving: your pod, at rest, in the drop ring.
       if (typeof spawn !== 'function') return;
-      for (const ent of s.entities.values()) {
-        if (!ent || ent.alive === false || !ent.data || !ent.pos) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const ent = pods[i];
+        if (!plantOwnsBody(s, ent) || !ent.data || !ent.pos) continue;
         if (ent.data.playerJettisonOrigin == null) continue; // yours, left with your tag on it
         if (ent.data.plantsPl368Left === true) continue;
         const vx = Number(ent.vel && ent.vel.x) || 0;
@@ -237,11 +243,16 @@ export function createPl368ThankYouSlate() {
         const ex = ent.pos.x - pos.x;
         const ez = ent.pos.z - pos.z;
         if (ex * ex + ez * ez > THANK_YOU_SLATE_TUNING.dropRadiusWu * THANK_YOU_SLATE_TUNING.dropRadiusWu) continue;
-        const commodityId = ent.data.cargoIdentity?.commodityId ?? ent.data.commodityId ?? 'cmdty_scrap_metal';
-        const amount = Math.max(1, Math.floor(Number(ent.data.amount) || 1));
-        ent.data.plantsPl368Left = true;
+        chosen = ent;
+        break; // one leave per pass
+      }
+      pods.length = 0;
+      if (chosen) {
+        const commodityId = chosen.data.cargoIdentity?.commodityId ?? chosen.data.commodityId ?? 'cmdty_scrap_metal';
+        const amount = Math.max(1, Math.floor(Number(chosen.data.amount) || 1));
+        chosen.data.plantsPl368Left = true;
         const junk = isJunkForSlate(commodityId);
-        const tag = ent.data.playerJettisonOrigin.ownerId ?? s.playerId ?? 'unknown';
+        const tag = chosen.data.playerJettisonOrigin.ownerId ?? s.playerId ?? 'unknown';
         if (this._book.length >= THANK_YOU_SLATE_TUNING.memoryCap) this._book.shift();
         this._book.push({ tag, commodityId, amount, junk, at: now });
         this._stampSlate(); // everyone can read the slate
@@ -263,7 +274,6 @@ export function createPl368ThankYouSlate() {
           pos: { x: pos.x, z: pos.z },
           t: now,
         });
-        break; // one leave per pass
       }
     },
   };

@@ -23,7 +23,9 @@
 // - One cell per month; a closed order never reopens (durable flag).
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 
 export const PL_369_ASKED_EVENT = 'plants:pl369:asked';
 export const PL_369_WORD_EVENT = 'plants:pl369:word';
@@ -106,6 +108,7 @@ export function createPl369LastAllowance() {
       this._monthStartAt = null;
       this._wordlessAsks = 0;
       this._lastCellAt = -Infinity;
+      this._regularScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -164,17 +167,19 @@ export function createPl369LastAllowance() {
       // The old regulars: non-player hulls already loitering near the depot (npcjobs traffic,
       // yard visitors — hulls the world already runs). No new system, no new hulls.
       const s = this.state;
-      if (!s?.entities || typeof s.entities.values !== 'function') return 0;
+      if (!s?.entities) return 0;
+      const ships = queryLane(s, 'ships', this._regularScratch || (this._regularScratch = []), 'map');
       let count = 0;
-      for (const ent of s.entities.values()) {
-        if (!ent || ent.alive === false || !ent.pos) continue;
+      for (let i = 0; i < ships.length; i++) {
+        const ent = ships[i];
+        if (!plantOwnsBody(s, ent) || !ent.pos) continue;
         if (ent.id === s.playerId) continue;
         if (ent.id === this._depotId) continue; // the depot itself is not an old regular
-        if (ent.type !== 'ship') continue; // real hulls only — npcjobs traffic, yard visitors
         const dx = ent.pos.x - pos.x;
         const dz = ent.pos.z - pos.z;
         if (dx * dx + dz * dz <= LAST_ALLOWANCE_TUNING.regularRangeWu * LAST_ALLOWANCE_TUNING.regularRangeWu) count += 1;
       }
+      ships.length = 0;
       return count;
     },
 

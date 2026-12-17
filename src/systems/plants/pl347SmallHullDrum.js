@@ -23,6 +23,7 @@
 // - The prize is a crate on the ordinary route — no economy writes, no shop UI.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_347_ENTERED_EVENT = 'plants:pl347:entered';
 export const PL_347_DRAWN_EVENT = 'plants:pl347:drawn';
@@ -145,6 +146,7 @@ export const pl347SmallHullDrum = {
   },
 
   _drop() {
+    this._anchor = null;
     const rm = this.helpers?.removeEntity;
     if (typeof rm === 'function' && this._drumId != null) rm(this._drumId);
     this._drumId = null;
@@ -161,21 +163,11 @@ export const pl347SmallHullDrum = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === SMALL_HULL_DRUM_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, SMALL_HULL_DRUM_TUNING.stationId, true);
   },
 
-  _ensureDrum(s, now) {
+  _ensureDrum(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     const h = hash32('plantsPl347drum', SMALL_HULL_DRUM_TUNING.sectorId);
     const bearing = (h % 3600) / 3600 * Math.PI * 2;
@@ -269,9 +261,9 @@ export const pl347SmallHullDrum = {
     if (this._acc < 1) return;                 // 1 Hz — no per-frame work
     this._acc = 0;
 
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s));
     if (!station?.pos) return;
-    const pos = this._ensureDrum(s, this._now(s));
+    const pos = this._ensureDrum(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;
     const now = this._now(s);

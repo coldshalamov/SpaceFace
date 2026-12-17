@@ -22,8 +22,10 @@
 // - No economy mutation: the trade is physical pods, weight for weight.
 
 import { hash32 } from '../../../core/rng.js';
+import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
+import { plantOwnsBody } from '../../plantEntityViews.js';
 
 export const PL_366_POSTED_EVENT = 'plants:pl366:posted';
 export const PL_366_TOKEN_EVENT = 'plants:pl366:token';
@@ -103,6 +105,7 @@ export function createPl366RegistryHatch() {
       this._hatchId = null;
       this._pending = null;     // { podId, commodityId, amount, at, token }
       this._returnId = null;
+      this._podScratch = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -174,8 +177,11 @@ export function createPl366RegistryHatch() {
 
       // A posting: your pod, at rest, inside the ring.
       if (typeof this.helpers?.spawnEntity !== 'function') return;
-      for (const ent of s.entities.values()) {
-        if (!ent || ent.alive === false || !ent.data || !ent.pos) continue;
+      const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+      let chosen = null;
+      for (let i = 0; i < pods.length; i++) {
+        const ent = pods[i];
+        if (!plantOwnsBody(s, ent) || !ent.data || !ent.pos) continue;
         if (ent.data.playerJettisonOrigin == null) continue; // yours
         if (ent.data.plantsPl366Posted === true) continue;
         const vx = Number(ent.vel && ent.vel.x) || 0;
@@ -184,10 +190,15 @@ export function createPl366RegistryHatch() {
         const ex = ent.pos.x - pos.x;
         const ez = ent.pos.z - pos.z;
         if (ex * ex + ez * ez > REGISTRY_HATCH_TUNING.ringRadiusWu * REGISTRY_HATCH_TUNING.ringRadiusWu) continue;
-        const commodityId = ent.data.cargoIdentity?.commodityId ?? ent.data.commodityId ?? null;
-        const amount = Math.max(1, Math.floor(Number(ent.data.amount) || 1));
+        chosen = ent;
+        break;
+      }
+      pods.length = 0;
+      if (chosen) {
+        const commodityId = chosen.data.cargoIdentity?.commodityId ?? chosen.data.commodityId ?? null;
+        const amount = Math.max(1, Math.floor(Number(chosen.data.amount) || 1));
         // The hatch swallows the posting: one physical body fewer in the world.
-        this.helpers?.removeEntity?.(ent.id);
+        this.helpers?.removeEntity?.(chosen.id);
         const token = isTokenPosting(commodityId);
         const flags = this._flags();
         if (flags) flags[PL_366_SPENT_FLAG] = true; // once, for anyone, ever
@@ -222,7 +233,6 @@ export function createPl366RegistryHatch() {
           });
           this.bus?.emit(PL_366_POSTED_EVENT, { commodityId, amount, t: now });
         }
-        return; // one post, once, ever
       }
     },
 
