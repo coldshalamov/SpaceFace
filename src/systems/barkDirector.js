@@ -54,7 +54,9 @@ import { getOccupationalSilhouetteRule } from '../data/occupationalSilhouettes.j
 import { shouldOwnerThink } from '../core/activityScheduler.js';
 import { shouldDrawTableVfx, tableLookAtDelta, tableSimAuthorityWuFromState, tableVfxDrawWuFromState } from '../render/tabletopPolicy.js';
 import { ensureActivityClassified } from '../world/activityRuntime.js';
-import { forEachLivingWorldActor, indexedShipLikeOrEntitiesScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { queryLane, queryMapCandidates } from '../core/entityQuery.js';
+import { plantStationById, plantWalkOrder } from './plantEntityViews.js';
 import {
   barkContinuation, barkMembership, freshState, ensureState, cargoSpillRecord, hullRecognitionRecord, stuntRecognitionRecord,
 } from './barkState.js';
@@ -95,6 +97,12 @@ const BARK_SET = new Set([...BARK_SITUATIONS, ...BARK_EVENT_SITUATIONS]);
 // in order without leaving expired chatter queued indefinitely.
 export const BARK_VOICE_TTL_S = 4;
 const VOICE_TTL_S = BARK_VOICE_TTL_S;
+const _barkSpillHullScratch = [];
+const _barkNearMissWitnessScratch = [];
+const _barkThrownWreckScratch = [];
+const _barkPodScratch = [];
+const _barkFulfillmentHullScratch = [];
+const _barkProjectileScratch = [];
 // Ledger copy needs the player-facing cargo name (same union lookup fragileCargo uses —
 // freight manifests can carry ore ids as well as market commodity ids).
 const CARGO_NAME_BY_ID = new Map([...COMMODITIES, ...ORES].map((entry) => [entry.id, entry.name]));
@@ -506,14 +514,16 @@ export function noticingHullForSpill(state, payload, exclude = null) {
   const limit = SPILL_NOTICE_WATCH_WU * SPILL_NOTICE_WATCH_WU;
   let best = null;
   let bestD = limit;
-  for (const entity of indexedShipLikeOrEntitiesScan(state)) {
+  const ships = queryLane(state, 'shipLike', _barkSpillHullScratch, plantWalkOrder(state));
+  for (let i = 0; i < ships.length; i++) {
+    const entity = ships[i];
     if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) continue;
     if (entity.id === state.playerId) continue;
     if (exclude && exclude(entity)) continue;
     let nearest = Infinity;
-    for (let i = 0; i < pods.length; i++) {
-      const dx = entity.pos.x - pods[i].pos.x;
-      const dz = entity.pos.z - pods[i].pos.z;
+    for (let p = 0; p < pods.length; p++) {
+      const dx = entity.pos.x - pods[p].pos.x;
+      const dz = entity.pos.z - pods[p].pos.z;
       const d2 = dx * dx + dz * dz;
       if (d2 < nearest) nearest = d2;
     }
@@ -523,6 +533,7 @@ export function noticingHullForSpill(state, payload, exclude = null) {
       bestD = nearest;
     }
   }
+  _barkSpillHullScratch.length = 0;
   return best;
 }
 
@@ -2009,13 +2020,23 @@ export const barkDirector = {
     }
     const player = state.entities?.get?.(state.playerId);
     let danger = tick < (this._stuntDangerUntil || 0) || tick < (this._voiceBusyUntil || 0) || state.onboarding?.active && !state.onboarding?.finished;
-    const projectileScan = entityIndexLane(state, 'projectiles') || state.entities.values();
-    if (player?.pos) for (const e of projectileScan) {
-      if (!e.alive || !['bullet','projectile','missile'].includes(e.type) || (e.ownerId ?? e.data?.ownerId) === state.playerId || !e.pos) continue;
-      const rx=e.pos.x-player.pos.x, rz=e.pos.z-player.pos.z, vx=(e.vel?.x||0)-(player.vel?.x||0), vz=(e.vel?.z||0)-(player.vel?.z||0);
-      const square=vx*vx+vz*vz, t=square?-(rx*vx+rz*vz)/square:-1;
-      if (t>=0&&t<=2&&Math.hypot(rx+vx*t,rz+vz*t)<(player.radius||12)+(e.radius||2)) { danger=true;break; }
+    const projectileScan = queryMapCandidates(
+      state,
+      entityIndexLane(state, 'projectiles'),
+      (e) => !!(e && e.alive && ['bullet', 'projectile', 'missile'].includes(e.type)),
+      _barkProjectileScratch,
+    );
+    if (player?.pos) {
+      for (let i = 0; i < projectileScan.length; i++) {
+        const e = projectileScan[i];
+        if (!e.alive || !['bullet', 'projectile', 'missile'].includes(e.type)
+          || (e.ownerId ?? e.data?.ownerId) === state.playerId || !e.pos) continue;
+        const rx=e.pos.x-player.pos.x, rz=e.pos.z-player.pos.z, vx=(e.vel?.x||0)-(player.vel?.x||0), vz=(e.vel?.z||0)-(player.vel?.z||0);
+        const square=vx*vx+vz*vz, t=square?-(rx*vx+rz*vz)/square:-1;
+        if (t>=0&&t<=2&&Math.hypot(rx+vx*t,rz+vz*t)<(player.radius||12)+(e.radius||2)) { danger=true;break; }
+      }
     }
+    _barkProjectileScratch.length = 0;
     if (danger) { record.safeSince = null; return; }
     if (record.safeSince == null) record.safeSince = tick;
     if (tick-record.safeSince < 72 || tick < queued.eligibleTick) return;
@@ -2117,7 +2138,9 @@ export const barkDirector = {
         tracks.delete(bodyId);
         continue;
       }
-      for (const witness of indexedTypeScan(state, 'shipLike')) {
+      const witnesses = queryLane(state, 'shipLike', _barkNearMissWitnessScratch, plantWalkOrder(state));
+      for (let wi = 0; wi < witnesses.length; wi++) {
+        const witness = witnesses[wi];
         if (!isBodyNearMissWitness(witness, state, body.id) || !witness.pos) continue;
         const distance = Math.hypot(witness.pos.x - body.pos.x, witness.pos.z - body.pos.z);
         const contactRadius = (Number(body.radius) || 0) + (Number(witness.radius) || 0);
@@ -2147,6 +2170,7 @@ export const barkDirector = {
         }
         sample.lastDistance = distance;
       }
+      _barkNearMissWitnessScratch.length = 0;
     }
   },
 
@@ -2984,7 +3008,9 @@ export const barkDirector = {
     const faction = dead && dead.factionId ? dead.factionId : null;
     // A surviving wingmate speaks — same team or faction, on glass, in earshot.
     let speaker = null;
-    for (const entity of state.entities.values()) {
+    const wingmates = queryLane(state, 'ships', _barkThrownWreckScratch, plantWalkOrder(state));
+    for (let i = 0; i < wingmates.length; i++) {
+      const entity = wingmates[i];
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
       if (isPlayerSideHull(state, entity)) continue;
       if (team != null ? entity.team !== team : (!faction || entity.factionId !== faction)) continue;
@@ -2994,6 +3020,7 @@ export const barkDirector = {
       speaker = entity;
       break;
     }
+    _barkThrownWreckScratch.length = 0;
     if (!speaker) return null;
     const key = `${payload.victimId}`;
     if (this._thrownWreckKeys && this._thrownWreckKeys.has(key)) return null;
@@ -3708,7 +3735,7 @@ function resolveNamedCargoIncident(state, payload, eventName) {
         isCivilian: true,
       });
     if (!identity || !identity.ownerName) {
-      const list = indexedTypeScan(state, 'payloads');
+      const list = queryLane(state, 'payloads', _barkPodScratch, plantWalkOrder(state));
       for (let i = 0; i < list.length; i++) {
         const pod = namedPodIdentity(list[i]);
         if (pod && (list[i].data && list[i].data.sourceVictimId === (victim && victim.id))) {
@@ -3716,6 +3743,7 @@ function resolveNamedCargoIncident(state, payload, eventName) {
           break;
         }
       }
+      _barkPodScratch.length = 0;
     }
   }
 
@@ -3735,7 +3763,7 @@ function resolveNamedCargoIncident(state, payload, eventName) {
       isCivilian: true,
     });
     if (!identity || !identity.ownerName) {
-      const list = indexedTypeScan(state, 'payloads');
+      const list = queryLane(state, 'payloads', _barkPodScratch, plantWalkOrder(state));
       for (let i = 0; i < list.length; i++) {
         const pod = namedPodIdentity(list[i]);
         if (!pod) continue;
@@ -3748,6 +3776,7 @@ function resolveNamedCargoIncident(state, payload, eventName) {
           break;
         }
       }
+      _barkPodScratch.length = 0;
     }
   }
 
@@ -3948,25 +3977,8 @@ function finitePos(pos) {
 // same lookup precedent as lawSecurity's stationByPublicId, read-only here.
 function stationPosFor(state, stationId) {
   if (stationId == null || !state) return null;
-  const indexed = state.entityIndex && state.entityIndex.byStationId;
-  if (indexed && typeof indexed.get === 'function') {
-    const hit = indexed.get(stationId);
-    if (hit && finitePos(hit.pos)) return hit.pos;
-  }
-  let found = null;
-  const scan = (entity) => {
-    if (found || !entity || entity.type !== 'station') return;
-    const id = (entity.data && entity.data.stationId) || entity.stationId || entity.id;
-    if (String(id) === String(stationId) && finitePos(entity.pos)) found = entity.pos;
-  };
-  const entities = state.entities;
-  if (entities && typeof entities.values === 'function') {
-    for (const entity of entities.values()) scan(entity);
-  }
-  if (!found && Array.isArray(state.entityList)) {
-    for (const entity of state.entityList) scan(entity);
-  }
-  return found;
+  const station = plantStationById(state, stationId);
+  return station && finitePos(station.pos) ? station.pos : null;
 }
 
 function lawStepAnchorPos(state, payload) {
@@ -4096,13 +4108,16 @@ function lawStepRead(state, eventName, payload) {
 // provoked route may hold several — iterate so the first hull with an unspent slot speaks.
 function fulfillmentRouteHulls(state, routeId) {
   const out = [];
-  for (const entity of indexedShipLikeOrEntitiesScan(state)) {
+  const ships = queryLane(state, 'shipLike', _barkFulfillmentHullScratch, plantWalkOrder(state));
+  for (let i = 0; i < ships.length; i++) {
+    const entity = ships[i];
     if (!entity || entity.alive === false) continue;
     const marker = entity.data && entity.data.factionPresence;
     if (!marker || marker.factionId !== 'faction_fulfillment') continue;
     if (routeId != null && marker.routeId !== routeId) continue;
     out.push(entity);
   }
+  _barkFulfillmentHullScratch.length = 0;
   return out;
 }
 

@@ -40,6 +40,8 @@
 // src/render/vfx.js subscribes and plays it as a station side-event beat.
 
 import { hash32 } from '../core/rng.js';
+import { queryLane } from '../core/entityQuery.js';
+import { plantStations } from './plantEntityViews.js';
 import { ilexGreenhouseBroadcast } from '../data/ilexGreenhouse.js';
 import { rheaShiftBroadcast } from '../data/rheaShiftBroadcast.js';
 import { clinicReceivingBroadcast } from '../data/clinicReceivingBroadcast.js';
@@ -54,6 +56,7 @@ export const COMBAT_SILENCE_S = 12;
 /** A station must be within this range of the player to count as "visible" (world units). */
 export const NEAR_RANGE = 700;
 const LINE_TTL_S = 6;
+const trafficHullScratch = [];
 
 /** stationTypeId → { tic, lines[] }. Type-appropriate flavor; faction character rides on the
  *  say() factionId attribution. Pure data, headless-testable.
@@ -153,7 +156,9 @@ export function liveTrafficHulls(state) {
   const out = [];
   const entities = state && state.entities;
   if (!entities || typeof entities.values !== 'function') return out;
-  for (const entity of entities.values()) {
+  const hulls = queryLane(state, 'ships', trafficHullScratch, 'map');
+  for (let i = 0; i < hulls.length; i++) {
+    const entity = hulls[i];
     if (!entity || entity.alive === false) continue;
     if (state.playerId != null && entity.id === state.playerId) continue;
     if (entity.type && entity.type !== 'ship') continue;
@@ -161,6 +166,7 @@ export function liveTrafficHulls(state) {
     if (!hullCallsign(entity) && !hullRole(entity)) continue;
     out.push(entity);
   }
+  trafficHullScratch.length = 0;
   out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   return out;
 }
@@ -193,7 +199,7 @@ export function nearestVisibleStation(state, range = NEAR_RANGE) {
   if (!state) return null;
   const player = state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
   if (!player || !player.pos) return null;
-  const list = (state.entityIndex && state.entityIndex.stations) || state.entityList || [];
+  const list = plantStations(state);
   let best = null;
   let bestD2 = range * range;
   for (const e of list) {

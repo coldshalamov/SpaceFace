@@ -27,6 +27,18 @@ export function plantMapOrder(state) {
   return list;
 }
 
+// The order a caller's prior entity walk used: Map insertion order for loops over
+// state.entities.values(), entityList order for list-only legacy fixtures.
+export function plantWalkOrder(state) {
+  const entities = state?.entities;
+  if (entities && typeof entities.values === 'function') {
+    if (typeof entities.size === 'number' && entities.size === 0
+      && Array.isArray(state.entityList) && state.entityList.length) return 'list';
+    return 'map';
+  }
+  return 'list';
+}
+
 // An indexed game owns every body by id. Legacy stations-only inputs can
 // lack the map entry, but a different occupant always invalidates the row.
 export function plantOwnsBody(state, body) {

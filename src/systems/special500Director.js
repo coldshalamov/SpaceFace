@@ -14,9 +14,16 @@
 
 import { SPECIAL500_ALL as SPECIAL500 } from '../data/special500/index.js';
 import { CAL_DAY_S, CAL_YEAR_DAYS } from '../data/worldCalendar.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { alive, situationMemory } from './crSituationKit.js';
 
 const CHECK_S = 0.5;
+// Live bodies that can carry a catalog anchor (unique wreck hull, station or POI carrier).
+const ANCHOR_CARRIER_TYPES = Object.freeze([
+  'fx', 'wreck', 'station', 'poi', 'beacon', 'anomaly', 'derelict', 'payload', 'pickup',
+  'container', 'ship', 'drone', 'fauna', 'machine',
+]);
+const anchorCarrierScratch = [];
 
 // Runtime-only bookkeeping (receipts, throttle, last sector) — deliberately NOT
 // on state, so nothing here touches the save schema. Durable state lives in
@@ -68,10 +75,13 @@ function buildAnchorIndex(state) {
   const entities = state && state.entities;
   const live = [];
   if (entities && typeof entities.values === 'function') {
-    for (const e of entities.values()) {
+    const candidates = queryTypes(state, ANCHOR_CARRIER_TYPES, anchorCarrierScratch, 'map');
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i];
       const d = e && e.data;
       if (d && e.pos && alive(e) && (d.uniqueWreckId || d.stationId || d.poiId)) live.push(e);
     }
+    anchorCarrierScratch.length = 0;
   }
   for (const e of live) put(e.data.uniqueWreckId, e.pos);
   const active = state && state.world && state.world.active;

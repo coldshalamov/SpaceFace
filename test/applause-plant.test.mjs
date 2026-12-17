@@ -32,6 +32,33 @@ test('findStationsInSight: 1500 WU range, ignores gates', () => {
   assert.deepEqual(inSight.map((r) => r.station.id), ['station_near']);
 });
 
+test('findStationsInSight reads the live station lane and skips dead or gate rows', () => {
+  const live = makeStation('station_live', { x: 300, z: 40 });
+  const dead = { ...makeStation('station_dead', { x: 60, z: 0 }), alive: false };
+  const gate = makeStation('gate_live', { x: 20, z: 0, isGate: true });
+  const entityList = [dead, gate, live];
+  const entities = new Map([[dead.id, dead], [gate.id, gate], [live.id, live]]);
+  const state = {
+    entities,
+    entityList,
+    entityIndex: {
+      __spacefaceEntityIndexV1: true,
+      ready: true,
+      version: 1,
+      _sourceList: entityList,
+      _sourceLength: entityList.length,
+      byType: new Map(),
+      byTag: new Map(),
+      _indexedIds: new Set(entities.keys()),
+      laneVersions: {},
+      stations: [dead, gate, live],
+    },
+  };
+  const rows = findStationsInSight(state, { x: 0, z: 0 }, 400);
+  assert.deepEqual(rows.map((r) => r.station.id), ['station_live']);
+  assert.ok(Math.abs(rows[0].distanceWu - Math.hypot(300, 40)) < 1e-6);
+});
+
 test('station dock lamp presentation: on 0.15, off 0.15, on 0.15, then off', () => {
   const station = makeStation('station_flash_test');
   station.data.dockLampsFlashing = true;

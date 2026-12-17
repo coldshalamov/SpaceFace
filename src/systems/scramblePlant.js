@@ -24,8 +24,14 @@
 //   Owner thanks:"Much obliged! You saved my haul."   (6 words)
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
+import { plantWalkOrder } from './plantEntityViews.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
+
+const scramblePodScratch = [];
+const scrambleWitnessScratch = [];
+const SCRAMBLE_POD_TYPES = Object.freeze(['payload', 'pickup']);
 
 export const SCRAMBLE_PLANT_ACTIVE_EVENT = 'traffic:scrambleActive';
 export const SCRAMBLE_HAIL_EVENT = 'traffic:scrambleHail';
@@ -264,14 +270,14 @@ export const scramblePlantOps = {
         if (p && p.alive !== false && p.pos) availablePods.push(p);
       }
     } else if (spillPos && state.entities) {
-      const iter = typeof state.entities.values === 'function'
-        ? state.entities.values()
-        : (Array.isArray(state.entityList) ? state.entityList : []);
-      for (const ent of iter) {
+      const loose = queryTypes(state, SCRAMBLE_POD_TYPES, scramblePodScratch, plantWalkOrder(state));
+      for (let i = 0; i < loose.length; i++) {
+        const ent = loose[i];
         if (!isLooseCargoPod(ent)) continue;
         const d = Math.hypot(ent.pos.x - spillPos.x, ent.pos.z - spillPos.z);
         if (d <= SCRAMBLE_TUNING.spillScanRadiusWu) availablePods.push(ent);
       }
+      scramblePodScratch.length = 0;
     }
     if (availablePods.length === 0) return;
     if (!spillPos) spillPos = { x: availablePods[0].pos.x, z: availablePods[0].pos.z };
@@ -291,9 +297,13 @@ export const scramblePlantOps = {
       if (dist <= SCRAMBLE_TUNING.maxNoticeDistWu) candidates.push({ entity: e, dist });
     };
     if (state.entities && typeof state.entities.values === 'function') {
-      for (const e of state.entities.values()) checkEntity(e);
+      const ships = queryLane(state, 'ships', scrambleWitnessScratch, plantWalkOrder(state));
+      for (let i = 0; i < ships.length; i++) checkEntity(ships[i]);
+      scrambleWitnessScratch.length = 0;
     } else if (Array.isArray(state.entityList)) {
-      for (const e of state.entityList) checkEntity(e);
+      const ships = queryLane(state, 'ships', scrambleWitnessScratch, 'list');
+      for (let i = 0; i < ships.length; i++) checkEntity(ships[i]);
+      scrambleWitnessScratch.length = 0;
     }
     if (candidates.length === 0) return;
     candidates.sort((a, b) => a.dist - b.dist);
