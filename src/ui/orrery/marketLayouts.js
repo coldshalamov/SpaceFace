@@ -148,9 +148,13 @@ ${M} .sx-mkt-search:focus { outline:none !important; }
    scroller, so wheel/touch movement and the extent cue follow the same rows. */
 ${M} .sx-mkt__list { overflow:hidden !important; }
 ${M} .sx-mkt-browser__rail { overflow:auto !important; scrollbar-width:thin !important; overscroll-behavior:contain; }
-/* The register ends on a whole good. While the inner rail overflows, a row-deep fold marks the
-   continuation and the scroll keeps that much pad, so the last good reads whole at scroll end. */
-${M} .sx-mkt-browser__rail[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); mask-image:linear-gradient(180deg, #000 calc(100% - 28px), transparent); padding-bottom:28px !important; }
+/* The register ends on a whole good. While the inner rail overflows, a fold deep enough to
+   dissolve the row the MORE pill sits on marks the continuation (a 28px fold left that row's
+   figures half-lit beside the pill), and the scroll keeps that much pad, so the last good reads
+   whole at scroll end. */
+${M} .sx-mkt-browser__rail[data-overflow="1"] {
+  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 48px), rgb(0 0 0 / .22) calc(100% - 28px), transparent calc(100% - 8px));
+  mask-image:linear-gradient(180deg, #000 calc(100% - 48px), rgb(0 0 0 / .22) calc(100% - 28px), transparent calc(100% - 8px)); padding-bottom:48px !important; }
 ${M} .sx-mkt-browser__rail { ${PLAIN} }
 ${M} .sx-mkt-table { ${PLAIN} border-collapse:separate !important; border-spacing:0 !important; table-layout:fixed !important; width:100% !important; }
 ${M} .sx-mkt-table thead th:nth-child(2), ${M} .sx-mkt-row td:nth-child(2) { width:76px; }

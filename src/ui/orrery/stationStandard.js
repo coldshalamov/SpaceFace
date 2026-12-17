@@ -847,6 +847,10 @@ ${P} .sx-mkt .sx-mkt-row td { height:30px !important; padding:0 8px !important; 
   box-shadow:none !important; white-space:nowrap; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name { padding-left:10px !important; font-family:${UI} !important; font-size:14px !important; font-weight:600; text-align:left;
   white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
+/* a two-line name (Machine Control Unit) hangs its second line under the first word, not under the
+   thumb: the cell indents by the thumb and its 8px gap, and the first line steps back out */
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name:has(> .sx-mkt-row__commodity) { padding-left:42px !important; text-indent:-32px; }
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name > * { text-indent:0; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__price { color:#e8f6fb !important; font-weight:600; }
 ${P} .sx-mkt .sx-mkt-row__tr { display:inline-block; margin-left:6px; font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__stock, ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
