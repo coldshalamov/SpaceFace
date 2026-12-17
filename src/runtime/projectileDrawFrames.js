@@ -1,7 +1,7 @@
 import { COMBAT_DRAW_ROW as ROW } from './combatDrawPacket.js';
 import { RENDER_GROUP_OVERFLOW } from '../core/renderTable.js';
 import { weaponDrawKey, isWeaponDrawKey } from '../data/vfxProfiles.js';
-import { projectileStore as store } from '../core/projectileFlight.js';
+import { projectileStoreFor } from '../core/projectileFlight.js';
 
 export const PROJECTILE_DRAW_SCOPE = 1;
 const finite = (value) => Number.isFinite(value) ? value : 0;
@@ -15,7 +15,7 @@ const PREV_X = ROW.HULL_MAX, PREV_Z = ROW.SHIELD, SEGMENT_TICKS = ROW.SHIELD_MAX
 /** Project the existing projectile working set without consulting the presentation journal. */
 export function createProjectileDrawWriter() {
   const lives = new WeakMap();
-  let rows, capacity, rowCount, tick;
+  let store, rows, capacity, rowCount, tick;
   function write(entity, slot) {
     if (rowCount === capacity) { ++rowCount; return false; }
     const at = rowCount++ * ROW.STRIDE;
@@ -80,13 +80,14 @@ export function createProjectileDrawWriter() {
     rows[at + SEGMENT_TICKS] = flown ? store.segmentFraction[slot] : 0;
   }
   return function fill(state, destination) {
+    store = projectileStoreFor(state);
     rows = destination.rows;
     capacity = destination.capacity;
     tick = state.tick;
     rowCount = 0;
     const index = state.entityIndex;
     store.visitActive(index?.ready === true ? index.projectiles : state.entityList, write);
-    rows = null;
+    rows = null; store = null;
     return { rowCount };
   };
 }

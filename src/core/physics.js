@@ -73,10 +73,10 @@ import {
 } from '../world/farActorTable.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
-import { flyProjectiles, projectileStore, projectileRadius, projectileDamage } from './projectileFlight.js';
+import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
 import { preloadLaneCore } from './crowdCore/loader.js';
-const _projectileFlightCtx = {
-  steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null,
+const projectileFlightDefaults = {
+  steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
   consumeCommand: consumePhysicsCommand,
   consumeContinuation: consumeProjectileContinuation,
   massOf(e) { const spec = resolvePhysicsBodySpec(e); return spec && spec.mass > 0 ? spec.mass : 1; },
@@ -225,6 +225,7 @@ export const physics = {
     this._prevPosScratch = { x: 0, z: 0 };
     this._projectileSweepLimitScratch = { x: 0, z: 0, expired: false };
     this._projectileSweepEnd = { x: 0, z: 0 };
+    this._projectileFlightCtx = { ...projectileFlightDefaults };
     this._projectileVisited = [];
     this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0 };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
@@ -1485,15 +1486,17 @@ export const physics = {
     const substeps = params && Number.isInteger(params.numSolverIterations) && params.numSolverIterations >= 1
       ? params.numSolverIterations : 1;
     const origin = owner._frameOrigin;
-    const ctx = _projectileFlightCtx;
+    const ctx = this._projectileFlightCtx;
     ctx.steps = steps; ctx.substeps = substeps;
     ctx.h = Math.fround(Math.fround(owner.fixedDt) / substeps);
     ctx.ox = origin ? origin.x : 0; ctx.oz = origin ? origin.z : 0;
+    ctx.store = projectileStoreFor(state);
     flyProjectiles((state.entityIndex && state.entityIndex.projectiles) || state.entityList, ctx);
   },
 
   sweepProjectiles(dt, state, profile = null) {
     const setupStart = profile ? nowNs() : 0;
+    const store = projectileStoreFor(state);
     const dispatchProfile = profile ? { now: nowNs, rows: new Map(), current: null, omittedCalls: 0,
       emits: 0, emitNs: 0, receiptNs: 0 } : null;
     const out = this._scratch;
@@ -1528,7 +1531,7 @@ export const physics = {
       let stateCount = 0;
       for (const proj of projectiles) {
         if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
-        projectileSegmentInto(start, flightEnd, proj, dt);
+        projectileSegmentInto(start, flightEnd, proj, dt, store);
         if (!projectileSweepLimitInto(limit, proj, start, flightEnd)) continue;
         const reach = Math.hypot(limit.x - start.x, limit.z - start.z) * 0.5 + (projectileRadius(proj) || 0) + 120;
         if (!(reach > 0)) continue;
@@ -1574,14 +1577,14 @@ export const physics = {
     const visited = this._projectileVisited;
     for (const proj of projectiles) {
       if (!proj.alive || proj.type !== 'projectile' || !proj.collides) continue;
-      const slot = projectileSegmentInto(start, flightEnd, proj, dt);
-      const generation = slot >= 0 ? projectileStore.generation[slot] : 0;
-      const radius = (slot >= 0 ? projectileStore.radius[slot] : proj.radius) || 0;
-      if (slot >= 0) projectileStore.seen[slot] = 0;
+      const slot = projectileSegmentInto(start, flightEnd, proj, dt, store);
+      const generation = slot >= 0 ? store.generation[slot] : 0;
+      const radius = (slot >= 0 ? store.radius[slot] : proj.radius) || 0;
+      if (slot >= 0) store.seen[slot] = 0;
       visited.length = 0;
       // A slow penetrator can spend several ticks inside one hull. Carry the
       // physical overlap across ticks, independently of the attack cooldown.
-      const crossings = slot >= 0 && projectileStore.crossings[slot];
+      const crossings = slot >= 0 && store.crossings[slot];
       if (crossings?.length) {
         let retained = 0;
         for (const entry of crossings) {
@@ -1603,7 +1606,7 @@ export const physics = {
           this._syncProjectileBroadphase(state);
           broadphaseReady = true;
         }
-        const ownerId = slot >= 0 ? projectileStore.owner[slot] : proj.ownerId;
+        const ownerId = slot >= 0 ? store.owner[slot] : proj.ownerId;
         const end = limit;
         const candidates = queryProxySweepCandidates(state, start, end, radius, this._projectileHullPadding, out);
         extra.length = 0;
@@ -1643,7 +1646,7 @@ export const physics = {
               projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
               x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
             });
-            if (slot < 0 || projectileStore.generation[slot] === generation) retireContinuingProjectile(proj);
+            if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
             if (profile) publicationNs += nowNs() - publishStart;
             break;
           }
@@ -1710,14 +1713,14 @@ export const physics = {
         if (profile) publicationNs += nowNs() - publishStart;
         // Listeners can despawn the bolt, reuse its slot, or authorize a pierce or bank.
         // Only the same live generation can spend any part of this segment again.
-        if (slot >= 0 && projectileStore.generation[slot] !== generation) {
+        if (slot >= 0 && store.generation[slot] !== generation) {
           if (proj._slot === undefined) proj.alive = false;
           break;
         }
         retireContinuingProjectile(proj);
         if (slot < 0 || !proj.alive || !proj.collides) break;
         if (payload.pierceThrough) {
-          const crossed = projectileStore.crossings[slot] ??= [];
+          const crossed = store.crossings[slot] ??= [];
           crossed.push({ target: bestTarget, id: bestTarget.id, life: bestTarget.occupantGeneration });
         }
         visited.push(bestTarget);
@@ -1732,13 +1735,13 @@ export const physics = {
           flightEnd.z = start.z + proj.vel.z * remaining;
           // The picture can interpolate up to the bank, then away from it.
           // Joining the two tick endpoints directly would cut through the wall.
-          projectileStore.startX[slot] = start.x;
-          projectileStore.startZ[slot] = start.z;
-          projectileStore.segmentFraction[slot] = dt > 0 ? Math.min(1, remaining / dt) : 0;
-          projectileStore.x[slot] = Math.fround(flightEnd.x - projectileStore.ox);
-          projectileStore.z[slot] = Math.fround(flightEnd.z - projectileStore.oz);
-          projectileStore.vx[slot] = Math.fround(proj.vel.x);
-          projectileStore.vz[slot] = Math.fround(proj.vel.z);
+          store.startX[slot] = start.x;
+          store.startZ[slot] = start.z;
+          store.segmentFraction[slot] = dt > 0 ? Math.min(1, remaining / dt) : 0;
+          store.x[slot] = Math.fround(flightEnd.x - store.ox);
+          store.z[slot] = Math.fround(flightEnd.z - store.oz);
+          store.vx[slot] = Math.fround(proj.vel.x);
+          store.vz[slot] = Math.fround(proj.vel.z);
         }
         proj.pos.x = flightEnd.x; proj.pos.z = flightEnd.z;
         if (start.x === flightEnd.x && start.z === flightEnd.z) break;
@@ -2410,14 +2413,15 @@ export function projectileHitPayload(proj, targetOrId, pos, receipt) {
   }
   // Copy the contact while the flight row is still ours. Keep the envelope
   // writable for synchronous pierce, deflection and damage arbitration.
-  const slot = projectileStore.entities[proj._slot] === proj ? proj._slot : -1;
+  const store = projectileStoreOf(proj);
+  const slot = store && store.entities[proj._slot] === proj ? proj._slot : -1;
   const lineage = pd.attackRuntime;
-  const bolt = Object.freeze({
-    slot, generation: slot >= 0 ? projectileStore.generation[slot] : null,
+  const bolt = Object.freeze(stampHitBolt({
+    slot, generation: slot >= 0 ? store.generation[slot] : null,
     life: proj.occupantGeneration ?? null, kind: pd.kind,
     team: pd.attackSource?.team ?? proj.team, sourceLife: pd.attackSource?.life ?? null,
     lineageId: lineage?.lineageId, specDigest: lineage?.specDigest, lineageGeneration: lineage?.generation,
-  });
+  }, store));
   const payload = {
     bolt,
     tick: receipt?.tick,
@@ -2708,13 +2712,13 @@ function copySegmentHit(out, hit) {
   return out;
 }
 
-function projectileSegmentInto(start, end, e, dt) {
+function projectileSegmentInto(start, end, e, dt, store) {
   const slot = e._slot;
-  if (projectileStore.columnBound[slot] && projectileStore.flightReady[slot] && projectileStore.entities[slot] === e
-      && projectileStore.seen[slot] === projectileStore.epoch) {
-    start.x = projectileStore.startX[slot]; start.z = projectileStore.startZ[slot];
-    end.x = projectileStore.x[slot] + projectileStore.ox;
-    end.z = projectileStore.z[slot] + projectileStore.oz;
+  if (store && slot != null && store.columnBound[slot] && store.flightReady[slot] && store.entities[slot] === e
+      && store.seen[slot] === store.epoch) {
+    start.x = store.startX[slot]; start.z = store.startZ[slot];
+    end.x = store.x[slot] + store.ox;
+    end.z = store.z[slot] + store.oz;
     return slot;
   }
   // Seekers, other body-backed ordnance and sweeps without a native step.

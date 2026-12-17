@@ -1,7 +1,7 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
-import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStore } from './projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, releaseProjectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -489,7 +489,7 @@ export const core = {
     };
     const publishIndexed = (index, e) => {
       const id = e.id;
-      bindBoltColumns(e, state.tick);
+      bindBoltColumns(e, state.tick, projectileStoreFor(state));
       const entities = state.entities, hadKey = entities.has(id);
       entities.set(id, e);
       noteEntityMapAdd(entities, e, hadKey);
@@ -576,7 +576,7 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
-          bindBoltColumns(entity, state.tick);
+          bindBoltColumns(entity, state.tick, projectileStoreFor(state));
           recordStepSpatialSpawn(state,entity);
           // Query side tables (list position, Map sequence) follow the published push/set.
           if(list[list.length-1]===entity)noteEntityListPush(list,entity);
@@ -830,7 +830,7 @@ export const core = {
 
   destroy() {
     this._clearDeferredSpawnJobs?.();
-    for (const entity of this.state?.entityList || []) freeProjectileSlot(entity);
+    releaseProjectileStore(this.state);
     if (Array.isArray(this._presentationJournalUnsubscribes)) {
       for (const unsubscribe of this._presentationJournalUnsubscribes) unsubscribe();
       this._presentationJournalUnsubscribes.length = 0;
@@ -886,7 +886,7 @@ export const core = {
     noteRemovalReason(destroyed, e, opts);
     this.bus.queue('entity:destroyed', destroyed);
     noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
-    freeProjectileSlot(e);
+    freeProjectileSlot(e, projectileStoreFor(state));
     releaseEntityTransform(state.transforms, e);
     // Far shelving writes its row before removing the body, and dressing/field rows can hold an
     // id too. Recycling a held id let the next spawn or row take it, so two world objects shared
@@ -933,7 +933,7 @@ export const core = {
       noteRemovalReason(destroyed, e, opts);
       this.bus.queue('entity:destroyed', destroyed);
       noteEntityMapDelete(state.entities, e, state.entities.delete(e.id));
-      freeProjectileSlot(e);
+      freeProjectileSlot(e, projectileStoreFor(state));
       releaseEntityTransform(state.transforms, e);
       // Same recycle guard as the single path: ledger-held ids come back when the row dies.
       if (!worldLedgerHoldsId(state.world, e.id)) {
@@ -1039,16 +1039,17 @@ export const core = {
     if (!index.ready) reconcileEntityIndexSource(index, list);
     const clocks = index.movables;
     const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
+    const store = runClocks ? projectileStoreFor(state) : null;
     for (let i = 0; i < clocks.length; i++) {
       const e = clocks[i];
       if (!e || e.id === state.playerId) continue;
       if (runClocks) {
         const slot = e._slot;
-        const bolt = projectileStore.columnBound[slot] && projectileStore.entities[slot] === e;
-        const life = bolt ? projectileStore.life[slot] : e.ttl;
+        const bolt = store.columnBound[slot] && store.entities[slot] === e;
+        const life = bolt ? store.life[slot] : e.ttl;
         if (e.alive && life !== Infinity) {
           const remaining = life - dt;
-          if (bolt) projectileStore.life[slot] = remaining;
+          if (bolt) store.life[slot] = remaining;
           else e.ttl = remaining;
           if (remaining <= 0) {
             e.alive = false;

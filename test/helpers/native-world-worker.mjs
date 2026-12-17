@@ -5,7 +5,7 @@ import { createSimHost } from '../../src/runtime/laneSimulationService.js';
 import { laneCore } from '../../src/core/crowdCore/loader.js';
 import { ColumnVec3 } from '../../src/core/transformTable.js';
 import { queryTypes, queryVersion, typeVersionKey } from '../../src/core/entityQuery.js';
-import { projectileStore } from '../../src/core/projectileFlight.js';
+import { projectileStoreFor } from '../../src/core/projectileFlight.js';
 import scenarioContract from '../../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 
 const { init, fail } = workerData;
@@ -52,14 +52,15 @@ if (!fail) {
   await service.tick({ steps: 1, commands: [{ t: 'mode', seq: 2, p: { mode: 'flight' } }] });
   const owner = physics._sg02, world = owner.world, record = owner.records.get(a.id);
   const transforms = state.transforms;
+  const store = projectileStoreFor(state);
   const picture = () => {
     assert.equal(laneCore(), core);
     assert.equal(ColumnVec3.tableOf(a.pos), transforms);
     assert.equal(physics._sg02.world, world);
     assert.equal(owner.records.get(a.id), record);
     assert.ok(record.body.isValid());
-    assert.equal(projectileStore.x.buffer, core.memory.buffer);
-    assert.equal(projectileStore.entities[bolt._slot], bolt);
+    assert.equal(store.x.buffer, core.memory.buffer);
+    assert.equal(store.entities[bolt._slot], bolt);
     return {
       tick: state.tick, nativeTick: owner.tick,
       claims: [...transforms].map(slot => [slot, transforms.entityIds[slot]]),
@@ -67,7 +68,7 @@ if (!fail) {
       epoch: queryVersion(state, typeVersionKey('ship')),
       contacts: owner.sampleSolidContacts(a.id, { targetId: b.id }),
       bodies: owner.quantizedSnapshot(),
-      bolt: [bolt._slot, projectileStore.generation[bolt._slot], bolt.pos.x, bolt.pos.z],
+      bolt: [bolt._slot, store.generation[bolt._slot], bolt.pos.x, bolt.pos.z],
     };
   };
   const before = picture();

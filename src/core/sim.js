@@ -14,6 +14,7 @@
 import { createBus } from './eventBus.js';
 import { createGameState } from './gameState.js';
 import { core as coreDefinition } from './coreSystem.js';
+import { releaseProjectileStore } from './projectileFlight.js';
 import { partitionUpdateSystems } from './catchupPolicy.js';
 import { createAuthoritativeStepper } from './authoritativeSimStep.js';
 import { getSystemEventModeScope } from '../sim/schedule.js';
@@ -231,6 +232,7 @@ export function createSimulation(options = {}) {
     },
     dispose() {
       updatePartitions.dispose();
+      releaseProjectileStore(state);
       if (bus && typeof bus.clear === 'function') bus.clear();
     },
   });

@@ -14,7 +14,7 @@ function bolts() {
     vel: { x: fr((rng() - .5) * 700), z: fr((rng() - .5) * 700) },
     rot: (rng() - .5) * 6, data: { kind: i % 5 ? 'bullet' : 'missile' } }));
 }
-const context = () => ({ steps: 1, substeps: 6, h: fr(fr(1 / 60) / 6), ox: 0, oz: 0,
+const context = (store = null) => ({ steps: 1, substeps: 6, h: fr(fr(1 / 60) / 6), ox: 0, oz: 0, store,
   consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 });
 
 test('lowest free slot is deterministic over 10,000 allocation and release cycles', () => {
@@ -28,7 +28,7 @@ test('lowest free slot is deterministic over 10,000 allocation and release cycle
 });
 
 test('200 bolts reproduce the recorded old flight after 60 ticks, including a core loading mid-flight', async () => {
-  const list = bolts(), ctx = context();
+  const list = bolts(), ctx = context(new ProjectileStore());
   for (let tick = 0; tick < 60; tick++) {
     if (tick === 30) assert.ok(await preloadLaneCore());
     flyProjectiles(list, ctx);
@@ -41,11 +41,12 @@ test('200 bolts reproduce the recorded old flight after 60 ticks, including a co
   const replacement = bolts()[0]; list.push(replacement);
   flyProjectiles(list, ctx);
   assert.equal(replacement._slot, firstSlot);
+  ctx.store.release();
 });
 
 test('live flight applies impulses, bounce continuations, steering and displaced poses', () => {
   const [bolt, missile] = bolts(); missile.data.kind = 'missile';
-  const list = [bolt, missile], ctx = context();
+  const list = [bolt, missile], ctx = context(new ProjectileStore());
   flyProjectiles(list, ctx);
   bolt.pos.x += 10; bolt.pos.z -= 5;
   missile.vel.x = 42; missile.vel.z = -19;
@@ -63,6 +64,7 @@ test('live flight applies impulses, bounce continuations, steering and displaced
   const prior = bolt.vel.x;
   flyProjectiles(list, ctx);
   assert.equal(bolt.vel.x, fr(prior + 2));
+  ctx.store.release();
 });
 
 import { createSimulation } from '../src/core/sim.js';
@@ -70,7 +72,7 @@ import { weapons } from '../src/systems/weapons.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { physics, projectileHitPayload } from '../src/core/physics.js';
 import { save } from '../src/save/saveSystem.js';
-import { projectileStore, projectileDamage, bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
+import { projectileStoreFor, projectileDamage, projectileAtContact, bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
 import { insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 
 function liveShot() {
@@ -86,6 +88,7 @@ function liveShot() {
 
 test('real bolt spawn preserves its saved fields, accessor and expiry release', () => {
   const { sim, shot } = liveShot();
+  const projectileStore = projectileStoreFor(sim.state);
   const slot = shot._slot, generation = projectileStore.generation[slot];
   assert.equal(projectileStore.spawnTick[slot], sim.state.tick);
   assert.equal(projectileStore.radius[slot], shot.radius);
@@ -130,6 +133,7 @@ test('spawned split bolts retain column damage, team and owner through the real 
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state, bus } = sim;
+    const projectileStore = projectileStoreFor(state);
     state.mode = 'flight';
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } });
     state.playerId = shooter.id;
@@ -162,6 +166,7 @@ test('shared volley pierce budget stays in live slots when a sibling retires', (
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state } = sim; state.mode = 'flight';
+    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
     const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
     const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
@@ -190,6 +195,7 @@ test('a live hull ricochet spends its column bounce budget on the sweep', () => 
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state } = sim; state.mode = 'flight';
+    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
     const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true });
     const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: true };
@@ -212,6 +218,7 @@ test('a pierce-2 bolt hits two ships then dies on the third', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics, combat] });
   try {
     const { state, bus } = sim; state.mode = 'flight';
+    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -45, z: 0 } }); state.playerId = shooter.id;
     const targets = [0, 30, 60].map(x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 }, radius: 3, hull: 800, hullMax: 800, collides: true }));
     const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
@@ -236,6 +243,7 @@ test('a pierce-2 bolt hits two ships then dies on the third', () => {
 test('bare bullet bridges writes, flags, retirement and slot reuse', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons, physics] });
   try {
+    const projectileStore = projectileStoreFor(sim.state);
     const spawn = (team, ownerId) => sim.spawn({ type: 'projectile', team, ownerId, pos: { x: 0, z: 9 }, vel: { x: 10, z: 0 }, radius: 1, ttl: 5, data: { kind: 'bullet' } });
     const old = spawn(1, 4242), slot = old._slot;
     old.data.damage = 42; old.data.ownerId = 999; old.flags = { tagged: true };
@@ -257,6 +265,7 @@ test('optic prism children retain the parent columns', () => {
   const sim = createSimulation({ seed: 4242, systems: [weapons] });
   try {
     const { state, bus } = sim; state.mode = 'flight';
+    const projectileStore = projectileStoreFor(state);
     const shooter = sim.spawn({ type: 'ship', team: 2, pos: { x: -100, z: 0 } }); state.playerId = shooter.id;
     const prism = sim.spawn({ type: 'asteroid', pos: { x: 0, z: 0 }, radius: 13, collides: true, data: { opticMaterial: 'diamond' } });
     const parent = sim.spawn({ type: 'projectile', ownerId: shooter.id, team: 2, pos: { x: -20, z: 0 }, vel: { x: 220, z: 0 }, ttl: 10, radius: 1, data: { kind: 'bullet', damageType: 'energy', damage: 20, ownerId: shooter.id } });
@@ -273,16 +282,189 @@ test('optic prism children retain the parent columns', () => {
 });
 
 test('columns grow beyond 1024 live bolts without losing values', () => {
-  const bolts = [];
+  const store = new ProjectileStore(), bolts = [];
   try {
     for (let i = 0; i < 1100; i++) {
       const bolt = { type: 'projectile', data: { kind: 'bullet', damage: i + 1 }, team: i % 3, ownerId: i + 10, flags: 0, ttl: 5, radius: 1 };
-      bindBoltColumns(bolt); bolts.push(bolt);
+      bindBoltColumns(bolt, 0, store); bolts.push(bolt);
     }
-    assert.ok(projectileStore.capacity > 1024);
+    assert.ok(store.capacity > 1024);
     for (let i = 0; i < bolts.length; i++) {
-      const bolt = bolts[i]; assert.equal(projectileStore.damage[bolt._slot], i + 1);
-      assert.equal(projectileStore.team[bolt._slot], i % 3); assert.equal(projectileStore.owner[bolt._slot], i + 10);
+      const bolt = bolts[i]; assert.equal(store.damage[bolt._slot], i + 1);
+      assert.equal(store.team[bolt._slot], i % 3); assert.equal(store.owner[bolt._slot], i + 10);
     }
-  } finally { for (const bolt of bolts) freeProjectileSlot(bolt); }
+  } finally {
+    for (const bolt of bolts) freeProjectileSlot(bolt, store);
+    store.release();
+  }
+});
+
+function liveHost(seed = 4242) {
+  const sim = createSimulation({ seed, systems: [weapons, physics, combat] });
+  sim.state.mode = 'flight';
+  const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: -60, z: 0 } });
+  sim.state.playerId = shooter.id;
+  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 10, hull: 800, hullMax: 800, collides: true });
+  return { sim, shooter, target, store: projectileStoreFor(sim.state) };
+}
+
+function launchBank(host) {
+  const { sim, shooter, target, store } = host;
+  const { state } = sim;
+  const def = { ...WEAPONS.find(row => row.id === 'wpn_pulse_laser_s'), hullRicochet: true };
+  const compiled = compileAttackSpec({ weaponId: def.id, modifiers: [['mod_bank_shot', 1]] });
+  assert.equal(compiled.ok, true);
+  const liveRuntime = createLineage({ spec: compiled.spec, createdTick: state.tick, sourceEntityId: shooter.id });
+  sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, state, { spec: compiled.spec, liveRuntime });
+  const shot = state.entityIndex.projectiles.at(-1);
+  assert.equal(store.entities[shot._slot], shot);
+  shot.prevPos.set(-20, 0, 0); shot.pos.set(-20, 0, 0); shot.vel.set(3600, 0, 0);
+  return { shot, runtime: liveRuntime };
+}
+
+function launchPlain(host, weaponId = 'wpn_pulse_laser_s') {
+  const { sim, shooter, target } = host;
+  const def = WEAPONS.find(row => row.id === weaponId);
+  sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, target, false, sim.state, {});
+  const shot = sim.state.entityIndex.projectiles.at(-1);
+  assert.equal(host.store.boundSlot(shot), shot._slot);
+  return shot;
+}
+
+function stepOne(host) {
+  const physicsHost = host.sim.registry.get('physics');
+  const { state } = host.sim;
+  physicsHost._integrateProjectiles(state, {
+    world: { integrationParameters: { numSolverIterations: 4 } }, fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 },
+  }, 1);
+  physicsHost.sweepProjectiles(1 / 60, state);
+}
+
+test('interleaved hosts with identical ids and slots keep damage, bank budgets and retirement independent', () => {
+  const a = liveHost(), b = liveHost();
+  try {
+    const bankA = launchBank(a), bankB = launchBank(b);
+    const slot = bankA.shot._slot;
+    assert.equal(slot, bankB.shot._slot);
+    assert.equal(bankA.shot.id, bankB.shot.id);
+    assert.notEqual(a.store, b.store);
+    const generationA = a.store.generation[slot], generationB = b.store.generation[slot];
+    assert.equal(generationA, generationB);
+    assert.equal(a.store.bounceLeft[slot], 1);
+    assert.equal(b.store.bounceLeft[slot], 1);
+    const hitsA = [], hitsB = [];
+    a.sim.bus.on('projectile:hit', p => { if (p.projectileId === bankA.shot.id) hitsA.push(p); });
+    b.sim.bus.on('projectile:hit', p => { if (p.projectileId === bankB.shot.id) hitsB.push(p); });
+    const untouchedB = [bankB.shot.pos.x, bankB.shot.pos.z, bankB.shot.vel.x, bankB.shot.vel.z];
+
+    stepOne(a);
+    assert.equal(hitsA.length, 1);
+    assert.equal(hitsA[0].targetId, a.target.id);
+    assert.equal(hitsA[0].damage, a.store.damage[slot]);
+    assert.equal(bankA.runtime.remaining.bounces, 0);
+    assert.equal(a.store.bounceLeft[slot], 0);
+    assert.ok(a.target.hull < 800);
+    const hurtA = a.target.hull;
+    assert.equal(b.store.bounceLeft[slot], 1);
+    assert.equal(bankB.runtime.remaining.bounces, 1);
+    assert.deepEqual([bankB.shot.pos.x, bankB.shot.pos.z, bankB.shot.vel.x, bankB.shot.vel.z], untouchedB);
+    assert.equal(b.target.hull, 800);
+    assert.equal(b.store.entities[slot], bankB.shot);
+
+    stepOne(b);
+    assert.equal(hitsB.length, 1);
+    assert.equal(hitsB[0].targetId, b.target.id);
+    assert.equal(hitsB[0].damage, b.store.damage[slot]);
+    assert.equal(bankB.runtime.remaining.bounces, 0);
+    assert.equal(b.store.bounceLeft[slot], 0);
+    assert.ok(b.target.hull < 800);
+    assert.equal(a.target.hull, hurtA);
+
+    // The two frozen hit refs have identical slot and generation numbers, yet
+    // neither world may resolve the other's hit or its own recycled row.
+    assert.equal(hitsA[0].bolt.slot, hitsB[0].bolt.slot);
+    assert.equal(hitsA[0].bolt.generation, hitsB[0].bolt.generation);
+    assert.equal(projectileAtContact(a.sim.state, hitsA[0]), bankA.shot);
+    assert.equal(projectileAtContact(b.sim.state, hitsB[0]), bankB.shot);
+    assert.equal(projectileAtContact(b.sim.state, hitsA[0]), null);
+    assert.equal(projectileAtContact(a.sim.state, hitsB[0]), null);
+    const copied = { ...hitsA[0], bolt: { ...hitsA[0].bolt } };
+    assert.equal(projectileAtContact(b.sim.state, copied), null, 'copied slot numbers cannot authorize a hit');
+    freeProjectileSlot(bankA.shot, b.store);
+    assert.equal(projectileAtContact(a.sim.state, hitsA[0]), bankA.shot);
+
+    a.sim.helpers.removeEntity(bankA.shot.id, { immediate: true });
+    assert.equal(a.store.generation[slot], generationA + 1);
+    assert.equal(projectileAtContact(a.sim.state, hitsA[0]), null);
+    assert.equal(b.store.entities[slot], bankB.shot);
+    assert.equal(b.store.generation[slot], generationB);
+
+    const nextShot = launchPlain(a, 'wpn_autocannon_s');
+    assert.equal(nextShot._slot, slot);
+    assert.equal(a.store.entities[slot], nextShot);
+    assert.equal(a.store.damage[slot], nextShot.data.damage);
+    assert.notEqual(a.store.damage[slot], b.store.damage[slot]);
+    assert.equal(b.store.entities[slot], bankB.shot);
+    assert.equal(b.store.generation[slot], generationB);
+    assert.equal(projectileDamage(bankB.shot), b.store.damage[slot]);
+    assert.equal(bankB.shot.alive, true);
+  } finally { a.sim.dispose(); b.sim.dispose(); }
+});
+
+test('a live shot moves into the native flight lane when the other host closes', async () => {
+  const core = await preloadLaneCore();
+  const a = liveHost(), b = liveHost();
+  try {
+    launchPlain(a);
+    const shot = launchPlain(b);
+    assert.ok(a.store.lane === core.fly, 'first live world owns the native columns');
+    assert.equal(b.store.lane, null);
+    shot.pos.z = shot.prevPos.z = 100;
+    shot.vel.z = 0;
+    stepOne(b);
+    const x = shot.pos.x, generation = b.store.generation[shot._slot];
+    a.sim.dispose();
+    stepOne(b);
+    assert.ok(b.store.lane === core.fly, 'second live world takes the released columns');
+    assert.equal(b.store.generation[shot._slot], generation);
+    assert.ok(shot.pos.x > x);
+    assert.equal(shot.pos.z, 100);
+  } finally {
+    a.sim.dispose();
+    b.sim.dispose();
+  }
+});
+
+test('growing one host beyond the base column capacity leaves the interleaved host untouched', () => {
+  const a = liveHost(4243), b = liveHost(4243);
+  try {
+    const shotA = launchPlain(a), shotB = launchPlain(b);
+    const slot = shotA._slot;
+    assert.equal(slot, shotB._slot);
+    const grow = a.store.capacity <= 1024 ? a : (b.store.capacity <= 1024 ? b : a);
+    const keep = grow === a ? b : a;
+    const growShot = grow === a ? shotA : shotB;
+    const keepShot = keep === a ? shotA : shotB;
+    const baseCapacity = grow.store.capacity;
+    assert.ok(baseCapacity <= 1024);
+    const keepDamage = keep.store.damage[slot], keepGeneration = keep.store.generation[slot];
+    const keepX = keepShot.pos.x;
+    for (let i = 0; i < 1100; i++) {
+      grow.sim.spawn({
+        type: 'projectile', team: 0, ownerId: grow.shooter.id, pos: { x: 10 + i, z: 20 },
+        vel: { x: 0, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: i + 1 },
+      });
+    }
+    assert.ok(grow.store.capacity > baseCapacity);
+    assert.equal(grow.store.entities[slot], growShot);
+    assert.equal(keep.store.entities[slot], keepShot);
+    assert.equal(keep.store.high, 1);
+    assert.equal(keep.store.damage[slot], keepDamage);
+    assert.equal(keep.store.generation[slot], keepGeneration);
+
+    stepOne(keep);
+    assert.ok(keepShot.pos.x > keepX);
+    assert.equal(keep.store.x[slot], Math.fround(keepShot.pos.x));
+    assert.equal(projectileDamage(keepShot), keepDamage);
+  } finally { a.sim.dispose(); b.sim.dispose(); }
 });

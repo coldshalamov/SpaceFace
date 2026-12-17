@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
-import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileAtContact, projectileStore } from '../src/core/projectileFlight.js';
+import { bindBoltColumns, flyProjectiles, freeProjectileSlot, projectileAtContact, projectileStoreFor } from '../src/core/projectileFlight.js';
 import { weapons } from '../src/systems/weapons.js';
 import { combat, makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { WEAPONS } from '../src/data/weapons.js';
@@ -19,7 +19,7 @@ import { getFarActor, insertFarActor } from '../src/world/farActorTable.js';
 
 const DT = 1 / 60;
 const fr = Math.fround;
-const flightCtx = () => ({ steps: 1, substeps: 6, h: fr(fr(DT) / 6), ox: 0, oz: 0,
+const flightCtx = (store = null) => ({ steps: 1, substeps: 6, h: fr(fr(DT) / 6), ox: 0, oz: 0, store,
   consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 });
 const ship = (sim, x, z, team, radius = 3) => sim.spawn(
   { type: 'ship', team, pos: { x, z }, radius, hull: 800, hullMax: 800, collides: true });
@@ -28,7 +28,7 @@ const bolt = (sim, ownerId) => sim.spawn({ type: 'projectile', team: 0, ownerId,
   data: { kind: 'bullet', damage: 17 } });
 
 function flyAndSweep(sim, shot) {
-  flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+  flyProjectiles(sim.state.entityIndex.projectiles, flightCtx(projectileStoreFor(sim.state)));
   assert.ok(shot.pos.x > 35, `bolt flew to x=${shot.pos.x}`);
   sim.registry.get('physics').sweepProjectiles(DT, sim.state);
 }
@@ -44,17 +44,17 @@ test('bound bolt hits the nearest eligible target despite reversed candidates, t
     const near = ship(sim, 20, 0, 1);
     const shot = bolt(sim, owner.id);
     const slot = shot._slot;
-    assert.equal(projectileStore.owner[slot], owner.id);
-    assert.equal(projectileStore.damage[slot], 17);
+    assert.equal(projectileStoreFor(sim.state).owner[slot], owner.id);
+    assert.equal(projectileStoreFor(sim.state).damage[slot], 17);
     const hits = [];
     bus.on('projectile:hit', payload => {
       hits.push(payload);
       if (replacement || payload.projectileId !== shot.id) return;
-      freeProjectileSlot(shot);
+      freeProjectileSlot(shot, projectileStoreFor(state));
       replacement = { id: 900001, type: 'projectile', alive: true, team: 2, ownerId: 987654,
         pos: { x: 500, z: 500 }, vel: { x: 0, z: 0 }, rot: 0, radius: 2, ttl: 3, collides: true,
         flags: { fresh: true }, data: { kind: 'bullet', damage: 3, ownerId: 987654 } };
-      bindBoltColumns(replacement, state.tick);
+      bindBoltColumns(replacement, state.tick, projectileStoreFor(state));
     });
     flyAndSweep(sim, shot);
     assert.equal(hits[0]?.targetId, near.id);
@@ -112,7 +112,7 @@ test('one incoming bolt threatens the pilot, misses the dodging hull and hits th
     state.simTime = state.tick * DT;
     if (i === 2) pilot.pos.z = 16;
     round.prevPos.copy(round.pos);
-    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    flyProjectiles(state.entityIndex.projectiles, flightCtx(projectileStoreFor(state)));
     sim.registry.get('physics').sweepProjectiles(DT, state);
     observer.update(state);
     if (i === 0) {
@@ -132,10 +132,10 @@ test('recycling a bolt before combat retains one burn credited to its original o
     bus.on('projectile:hit', p => {
       hit = p;
       assert.equal(projectileAtContact(state, hit), shot);
-      freeProjectileSlot(shot);
+      freeProjectileSlot(shot, projectileStoreFor(state));
       replacement = { id: shot.id, type: 'projectile', alive: true, ownerId: p.targetId, team: 1,
         radius: 1, ttl: 2, data: { kind: 'bullet', damage: 1 } };
-      bindBoltColumns(replacement, state.tick);
+      bindBoltColumns(replacement, state.tick, projectileStoreFor(state));
       shot.data.damagePacket.statuses.length = 0;
       shot.data.damagePacket.channels.thermal = 0;
     });
@@ -154,7 +154,7 @@ test('recycling a bolt before combat retains one burn credited to its original o
     bus.on('combat:statusApplied', p => burns.push([p.attackerId, p.targetId, p.statusId]));
     flyAndSweep(sim, shot);
     assert.equal(hit.bolt.slot, replacement._slot);
-    assert.notEqual(hit.bolt.generation, projectileStore.generation[replacement._slot]);
+    assert.notEqual(hit.bolt.generation, projectileStoreFor(sim.state).generation[replacement._slot]);
     assert.equal(projectileAtContact(state, hit), null);
     assert.equal(hit.bolt.team, 0);
     assert.ok(Object.isFrozen(hit.bolt));
@@ -201,7 +201,7 @@ test('one live step spends two pierces in distance order and stops on the third 
     assert.deepEqual(hits.map(hit => hit.targetId), [near.id, middle.id, far.id]);
     assert.ok(hits.every(hit => hit.damage === shot.data.damage && hit.projectileId === shot.id));
     assert.ok([near, middle, far].every(target => target.hull < 800));
-    assert.equal(projectileStore.pierceLeft[shot._slot], 0);
+    assert.equal(projectileStoreFor(sim.state).pierceLeft[shot._slot], 0);
     assert.equal(shot.alive, false);
   } finally { sim.dispose(); }
 });
@@ -219,11 +219,11 @@ test('a penetrating round crossing a large escort over several ticks hits once, 
     const host = sim.registry.get('physics');
     host.sweepProjectiles(DT, sim.state);
     assert.equal(shot.alive, true);
-    assert.equal(projectileStore.pierceLeft[shot._slot], 1);
+    assert.equal(projectileStoreFor(sim.state).pierceLeft[shot._slot], 1);
     const afterEntry = escort.hull;
     for (let tick = 0; tick < 4 && shot.alive; tick++) {
       sim.registry.get('core').preStep(DT, sim.state);
-      flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+      flyProjectiles(sim.state.entityIndex.projectiles, flightCtx(projectileStoreFor(sim.state)));
       host.sweepProjectiles(DT, sim.state);
     }
     assert.deepEqual(hits, [escort.id, wall.id]);
@@ -244,7 +244,7 @@ test('the same escort can cross the flight line again after the point of entry h
     assert.ok(shot.pos.x > escort.pos.x + escort.radius + shot.radius);
     escort.pos.x = 75;
     sim.registry.get('core').preStep(DT, sim.state);
-    flyProjectiles(sim.state.entityIndex.projectiles, flightCtx());
+    flyProjectiles(sim.state.entityIndex.projectiles, flightCtx(projectileStoreFor(sim.state)));
     host.sweepProjectiles(DT, sim.state);
     assert.deepEqual(hits, [escort.id, escort.id], 'the existing attack cooldown still owns repeat damage');
   } finally { sim.dispose(); }
@@ -301,7 +301,7 @@ test('a live bank spends only the remaining flight time on a second surface behi
     sim.registry.get('physics').sweepProjectiles(DT, sim.state);
     assert.deepEqual(hits.map(hit => hit.targetId), [front.id, behind.id]);
     assert.ok(front.hull < 800 && behind.hull < 800);
-    assert.equal(projectileStore.bounceLeft[shot._slot], 0);
+    assert.equal(projectileStoreFor(sim.state).bounceLeft[shot._slot], 0);
     assert.equal(shot.alive, false);
   } finally { sim.dispose(); }
 });
@@ -318,8 +318,8 @@ test('a surviving bank finishes the step in its flight column and cannot oversho
     assert.equal(shot.alive, true);
     assert.equal(distant.hull, 800);
     assert.ok(shot.pos.x < -35 && shot.pos.x > -52);
-    assert.equal(projectileStore.x[shot._slot], Math.fround(shot.pos.x - 245));
-    assert.equal(projectileStore.vx[shot._slot], Math.fround(shot.vel.x));
+    assert.equal(projectileStoreFor(sim.state).x[shot._slot], Math.fround(shot.pos.x - 245));
+    assert.equal(projectileStoreFor(sim.state).vx[shot._slot], Math.fround(shot.vel.x));
   } finally { sim.dispose(); }
 });
 
@@ -346,11 +346,11 @@ test('the committed picture follows a bank to its corner, keeps the missile, and
   assert.equal(rows[ROW.ID], shot.id);
   assert.equal(rows[ROW.BIRTH_TICK], 0);
   assert.equal(rows[ROW.STRIDE + ROW.ID], missile.id);
-  const span = projectileStore.segmentFraction[slot];
+  const span = projectileStoreFor(sim.state).segmentFraction[slot];
   assert.ok(span > 0 && span < 1);
   view.presentAt((1 - span) * DT);
   const corner = view.entities.find(e => e.id === shot.id);
-  assert.ok(Math.abs(corner.pos.x - projectileStore.startX[slot]) < 1e-5);
+  assert.ok(Math.abs(corner.pos.x - projectileStoreFor(sim.state).startX[slot]) < 1e-5);
   view.presentAt(DT);
   assert.ok(Math.abs(corner.pos.x - shot.pos.x) < 1e-4);
   const oldId = shot.id, oldGeneration = shot.occupantGeneration;
@@ -384,7 +384,7 @@ test('a single sweep still promotes at most the per-tick dormant cap along a cor
     }
     sim.spawn({ type: 'projectile', team: 0, ownerId: owner.id, pos: { x: 0, z: 0 },
       vel: { x: 3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
-    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    flyProjectiles(state.entityIndex.projectiles, flightCtx(projectileStoreFor(state)));
     sim.registry.get('physics').sweepProjectiles(DT, state);
     const promoted = rocks.filter(rock => getAsteroidFieldRock(state, rock.id) === null);
     const dormant = rocks.filter(rock => getAsteroidFieldRock(state, rock.id) === rock);
@@ -417,7 +417,7 @@ test('simultaneous distant volleys leave the untouched field between them dorman
       vel: { x: 3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
     sim.spawn({ type: 'projectile', team: 0, ownerId: owner.id, pos: { x: 1000, z: 0 },
       vel: { x: -3600, z: 0 }, radius: 1, ttl: 5, collides: true, data: { kind: 'bullet', damage: 17 } });
-    flyProjectiles(state.entityIndex.projectiles, flightCtx());
+    flyProjectiles(state.entityIndex.projectiles, flightCtx(projectileStoreFor(state)));
     sim.registry.get('physics').sweepProjectiles(DT, state);
     assert.ok(state.entities.get(leftRock.id)?.alive, 'left volley wakes its rock');
     assert.ok(state.entities.get(rightRock.id)?.alive, 'right volley wakes its rock');

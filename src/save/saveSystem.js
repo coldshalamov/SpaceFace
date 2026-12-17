@@ -1,4 +1,4 @@
-import { freeProjectileSlot } from '../core/projectileFlight.js';
+import { freeProjectileSlot, projectileStoreFor } from '../core/projectileFlight.js';
 import { normalizeJunoRivalCreditedIds, normalizeJunoRivalLedger } from '../missions/junoRivalLedger.js';
 import { normalizeChampionBountyLedger } from '../missions/championBountyLedger.js';
 import { isDetachedCapitalPlate } from '../combat/capitalPlatePersistence.js';
@@ -4430,7 +4430,8 @@ export const save = {
         sliceStart = nowMs();
       }
     }
-    for (const entity of list) freeProjectileSlot(entity);
+    const store = projectileStoreFor(state);
+    for (const entity of list) freeProjectileSlot(entity, store);
     state.entities.clear(); resetEntityTransforms(state);
     state.entityList.length = 0;
     state.freeIds.length = 0;

@@ -11,7 +11,7 @@
 // window's own tick space so old marks age out with the tape instead of pointing past it.
 
 import { createForceTapeRecorder } from '../sim/forceTape.js';
-import { projectileStore } from '../core/projectileFlight.js';
+import { projectileStoreFor } from '../core/projectileFlight.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 
@@ -233,17 +233,18 @@ function recordEntityPoses(state, player, recording) {
   };
   // Projectiles share the step grid with pilots. Visit that one local slice
   // in stable order and copy scalars now, before any slot can be recycled.
+  const store = projectileStoreFor(state);
   if (state.entityList) {
     const nearby = queryStepRadius(state, player.pos, 1400, []);
-    projectileStore.visitActive(nearby, consider, consider);
+    store.visitActive(nearby, consider, consider);
   } else state.entities?.forEach(entity => consider(entity));
   for (const row of state.world?.dressing?.rows || []) consider(row);
   const poses = candidates.map(({ entity, slot }) => ({
     tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
     x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
     heading: Number(entity.rot) || 0, type: String(entity.type || ''),
-    player: entity === player, team: (slot >= 0 ? projectileStore.team[slot] : entity.team) || 0,
-    radius: entity.data?.visualRadius || (slot >= 0 ? projectileStore.radius[slot] : entity.radius) || entity.collisionRadius || 0,
+    player: entity === player, team: (slot >= 0 ? store.team[slot] : entity.team) || 0,
+    radius: entity.data?.visualRadius || (slot >= 0 ? store.radius[slot] : entity.radius) || entity.collisionRadius || 0,
     visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
     weaponId: entity.data?.weaponId || null,
     silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,

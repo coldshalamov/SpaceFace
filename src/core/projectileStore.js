@@ -1,8 +1,27 @@
 // Persistent projectile flight columns. Slots are stable until a projectile leaves the live list.
 import { laneCore } from './crowdCore/loader.js';
 
+// The lane core's fly columns are one shared buffer. One live store owns the
+// claim at a time so two interleaved worlds cannot overwrite each other's rows;
+// a store that cannot claim them keeps its own JS columns instead.
+const laneClaims = new WeakMap();
+function laneOwner(lane) {
+  const ref = lane && laneClaims.get(lane);
+  return ref ? ref.deref() : null;
+}
+function claimLane(lane, store) {
+  const owner = laneOwner(lane);
+  if (owner) return owner === store;
+  laneClaims.set(lane, new WeakRef(store));
+  return true;
+}
+function releaseLane(lane, store) {
+  if (lane && laneOwner(lane) === store) laneClaims.delete(lane);
+}
+
 export class ProjectileStore {
   constructor() {
+    this.contactKey = Symbol();
     this.capacity = 1024;
     this.x = new Float64Array(this.capacity); this.z = new Float64Array(this.capacity);
     this.startX = new Float64Array(this.capacity); this.startZ = new Float64Array(this.capacity);
@@ -20,13 +39,23 @@ export class ProjectileStore {
     this.crossings = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
     this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
+    // Sibling attack budgets belong to the world that owns these rows.
+    this.attackGroups = new WeakMap();
+    this.boltAttackGroups = new WeakMap();
   }
 
   // A core can finish loading after flight starts. Move columns only on that transition or growth.
   ensureColumns(required) {
     const core = laneCore();
-    const lane = core && required <= core.fly.capacity ? core.fly : null;
-    if (lane === this.lane && required <= this.capacity) return;
+    const candidate = core?.fly && required <= core.fly.capacity ? core.fly : null;
+    if (candidate === this.lane && required <= this.capacity) return;
+    if (!required && !this.lane) return;
+    const lane = candidate && claimLane(candidate, this) ? candidate : null;
+    if (lane !== this.lane) {
+      if (this.lane) releaseLane(this.lane, this);
+    } else if (required <= this.capacity) {
+      return;
+    }
     const capacity = lane ? lane.capacity : Math.max(1024, this.capacity * 2, required);
     const x = lane ? lane.x : new Float64Array(capacity);
     const z = lane ? lane.z : new Float64Array(capacity);
@@ -50,6 +79,13 @@ export class ProjectileStore {
     this.capacity = capacity; this.lane = lane;
   }
 
+  // Drop the shared native fly-column claim (teardown) so another world may claim it.
+  release() {
+    if (this.lane) releaseLane(this.lane, this);
+    this.lane = null;
+    this.capacity = 0;
+  }
+
   alloc(entity) {
     // Reuse the lowest vacant row as before. A volley can open hundreds of
     // holes in one tick, so avoid sorting and shifting a list on every shot.
@@ -71,7 +107,7 @@ export class ProjectileStore {
   // Contacts may outlive a row. Only the synchronous continuation owner can
   // turn an issued handle back into the same live projectile.
   resolve(slot, generation, id) {
-    if (this.generation[slot] !== generation) return null;
+    if (!(slot >= 0 && slot < this.high) || this.generation[slot] !== generation) return null;
     const bolt = this.entities[slot];
     return bolt?.id === id ? bolt : null;
   }
@@ -80,7 +116,7 @@ export class ProjectileStore {
   // can also have a flight slot, but still owns its payload on the body.
   boundSlot(entity) {
     const slot = entity?._slot;
-    return this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
+    return Number.isInteger(slot) && slot >= 0 && this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
   }
 
   // The world's projectile lane already holds the spawn order. A store slot

@@ -43,7 +43,7 @@ import {
 } from '../data/modelTruth.js';
 import { mulberry32FromContinuation, wrapAngle } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { bindBoltAttackRuntime, projectileAtContact } from '../core/projectileFlight.js';
+import { bindBoltAttackRuntime, projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
 import {
   resolveWeaponImpulseForHit,
   recordImpulseProvenance,
@@ -3585,7 +3585,7 @@ function liveAttackForProjectile(host, projectile) {
 }
 
 function trackLiveAttack(host, projectile, spec, runtime) {
-  bindBoltAttackRuntime(projectile, runtime);
+  bindBoltAttackRuntime(projectile, runtime, projectileStoreFor(host.state));
   const live = host._attackLive || (host._attackLive = new Map());
   live.set(projectile.id, {
     projectile,

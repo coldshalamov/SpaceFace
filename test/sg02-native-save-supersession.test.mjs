@@ -4,8 +4,11 @@ import { once } from 'node:events';
 import { Worker } from 'node:worker_threads';
 import { createBrowserChannel } from '../src/runtime/simWorkerChannel.js';
 import { createSimulation } from '../src/core/sim.js';
-import { physics } from '../src/core/physics.js';
+import { physics, projectileHitPayload } from '../src/core/physics.js';
+import { projectileAtContact, projectileDamage, projectileStoreFor } from '../src/core/projectileFlight.js';
 import { save } from '../src/save/saveSystem.js';
+import { weapons } from '../src/systems/weapons.js';
+import { WEAPONS } from '../src/data/weapons.js';
 
 test('a failed candidate leaves the active worker’s claims, contacts and next step intact', async t => {
   function start(attemptId, fail = false) {
@@ -112,6 +115,70 @@ for (const fails of [true, false]) {
     } finally { sim.dispose(); }
   });
 }
+
+test('reloading one host rebinds its projectile rows without touching an interleaved host', async () => {
+  async function hostFixture() {
+    const sim = createSimulation({ seed: 47, systems: [weapons, physics, save] });
+    sim.state.mode = 'flight';
+    const player = sim.spawn({
+      type: 'ship', isPlayer: true, alive: true, radius: 3, mass: 24,
+      pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 }, rot: 0, angVel: 0,
+      hull: 100, hullMax: 100, data: { defId: 'ship_kestrel' }, flags: { persistent: true },
+      physicsBody: { schemaVersion: 1, radius: 3, mass: 24, inertiaY: 48,
+        dynamic: true, shape: 'ball', ccd: false, revision: 0 },
+    });
+    sim.state.playerId = player.id;
+    const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 5, hull: 100, hullMax: 100, collides: true });
+    const system = sim.registry.get('physics'), saver = sim.registry.get('save');
+    assert.equal(await system.prepareBackend(sim.state), true);
+    const def = WEAPONS.find(row => row.id === 'wpn_pulse_laser_s');
+    sim.registry.get('weapons')._spawnProjectile(player, { ...def, defId: def.id }, def, 0, target, false, sim.state, {});
+    const shot = sim.state.entityIndex.projectiles.at(-1);
+    const hit = projectileHitPayload(shot, target, { x: 0, z: 0 });
+    const envelope = saver.serialize('reload');
+    return { sim, system, saver, envelope, shot, hit };
+  }
+  const a = await hostFixture(), b = await hostFixture();
+  try {
+    const storeA = projectileStoreFor(a.sim.state), storeB = projectileStoreFor(b.sim.state);
+    assert.notEqual(storeA, storeB);
+    const slot = a.shot._slot;
+    assert.equal(slot, b.shot._slot);
+    assert.equal(a.shot.id, b.shot.id);
+    assert.equal(storeA.entities[slot], a.shot);
+    assert.equal(storeB.entities[slot], b.shot);
+    assert.equal(projectileAtContact(a.sim.state, a.hit), a.shot);
+    assert.equal(projectileAtContact(b.sim.state, b.hit), b.shot);
+    assert.equal(projectileAtContact(a.sim.state, b.hit), null);
+    assert.equal(projectileAtContact(b.sim.state, a.hit), null);
+    const oldShotB = b.shot, oldGenB = storeB.generation[slot];
+    const beforeA = [a.shot.pos.x, a.shot.pos.z, a.shot.vel.x, storeA.generation[slot]];
+
+    assert.equal(b.saver.loadEnvelope(b.envelope, 'reload'), true);
+    const restored = b.sim.state.entityList.find(e => e.type === 'projectile' && e.alive !== false);
+    assert.ok(restored && restored !== oldShotB, 'reload rebuilt the live bolt');
+    assert.equal(restored._slot, slot);
+    assert.equal(storeB.entities[slot], restored);
+    assert.notEqual(storeB.generation[slot], oldGenB);
+    assert.equal(projectileDamage(restored), restored.data.damage);
+    assert.equal(projectileAtContact(b.sim.state, b.hit), null, 'old hit generation rejected after reload');
+    assert.equal(projectileAtContact(b.sim.state, a.hit), null, 'stale world hit rejected after reload');
+
+    assert.equal(storeA.entities[slot], a.shot);
+    assert.equal(a.shot.alive, true);
+    assert.deepEqual([a.shot.pos.x, a.shot.pos.z, a.shot.vel.x, storeA.generation[slot]], beforeA);
+    assert.equal(projectileAtContact(a.sim.state, a.hit), a.shot);
+
+    const stepOwner = { world: { integrationParameters: { numSolverIterations: 4 } }, fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 } };
+    const restoredX = restored.pos.x;
+    b.system._integrateProjectiles(b.sim.state, stepOwner, 1);
+    assert.ok(restored.pos.x > restoredX, 'restored bolt flies through its rebound store');
+    assert.equal(storeB.entities[slot], restored);
+    a.system._integrateProjectiles(a.sim.state, stepOwner, 1);
+    assert.ok(a.shot.pos.x > beforeA[0], 'interleaved host keeps its own flight row');
+    assert.equal(storeA.entities[slot], a.shot);
+  } finally { a.sim.dispose(); b.sim.dispose(); }
+});
 
 test('an unqueued failed restore still cancels its staged native snapshot and releases the barrier', async () => {
   const { sim, system, saver, envelope } = await fixture();

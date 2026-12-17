@@ -33,7 +33,7 @@ import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
-import { projectileStore } from '../core/projectileFlight.js';
+import { projectileStoreFor } from '../core/projectileFlight.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
 import { modelTruthPlanarRadius } from '../data/modelTruth.js';
@@ -1887,7 +1887,8 @@ function contactVector(previous, value, freeze) {
 
 function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, row = null) {
   const contact = row?.base || { alive: true, valid: true, visible: true, exposed: false, ownedBySelf: false };
-  const slot = kind === ContactKind.PROJECTILE ? projectileStore.boundSlot(other) : -1;
+  const store = kind === ContactKind.PROJECTILE ? projectileStoreFor(state) : null;
+  const slot = store ? store.boundSlot(other) : -1;
   const data = other.data;
   const capabilities = runtime?.capabilities;
   const armed = !!(Array.isArray(data?.weapons) && data.weapons.length);
@@ -1912,12 +1913,12 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   contact.vel = contactVector(contact.vel, other.vel, freeze);
   contact.id = other.id;
   contact.kind = kind;
-  contact.team = (slot >= 0 ? projectileStore.team[slot] : other.team) ?? null;
+  contact.team = (slot >= 0 ? store.team[slot] : other.team) ?? null;
   contact.classification = classificationFor(other);
-  contact.radius = positive(slot >= 0 ? projectileStore.radius[slot] : other.radius, 0);
+  contact.radius = positive(slot >= 0 ? store.radius[slot] : other.radius, 0);
   contact.planarRadius = slot >= 0 ? contact.radius : steeringPlanarRadius(other);
   contact.targetId = data?.combat ? data.combat.targetId : null;
-  contact.ownerId = (slot >= 0 ? projectileStore.owner[slot] : other.ownerId) ?? null;
+  contact.ownerId = (slot >= 0 ? store.owner[slot] : other.ownerId) ?? null;
   contact.disabled = disabled;
   contact.tumbling = !!runtime && isTumbling(state, other);
   contact.tethered = tethered;

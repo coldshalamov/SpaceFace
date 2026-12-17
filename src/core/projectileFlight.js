@@ -61,14 +61,59 @@ export function wrapAngle(value) {
 // changes a replay.
 export function projectileFlightBackend() { return laneCore() ? 'wasm' : 'js'; }
 
-export const projectileStore = new ProjectileStore();
-const store = projectileStore;
+// Each live simulation world owns one ProjectileStore. Resolve it from the
+// state at every seam instead of sharing one module-level set of columns.
+const worldStores = new WeakMap();
+export function projectileStoreFor(state) {
+  if (!state || (typeof state !== 'object' && typeof state !== 'function')) return null;
+  let store = worldStores.get(state);
+  if (!store) {
+    store = new ProjectileStore();
+    worldStores.set(state, store);
+  }
+  return store;
+}
+
+// Bound runtimes destroy core before disposing the simulation. Standalone
+// hosts dispose directly. Both paths must give up the same native lane once.
+export function releaseProjectileStore(state) {
+  const store = worldStores.get(state);
+  if (!store) return;
+  for (let i = store.high - 1; i >= 0; --i) {
+    const entity = store.entities[i];
+    if (entity) freeProjectileSlot(entity, store);
+  }
+  store.release();
+  worldStores.delete(state);
+}
+
+// Bound bolts and their data objects remember the owning store in WeakMaps, so
+// the reference is never an enumerable property a save or JSON clone can carry.
+const boltStores = new WeakMap();
+const dataStores = new WeakMap();
+const dataSlots = new WeakMap();
+export function projectileStoreOf(entity) {
+  return (entity && boltStores.get(entity)) || null;
+}
+
+// A contact authorizes synchronous continuation only in its issuing world.
+// A delayed receipt must not retain the store or carry authority through a clone.
+const HIT_BOLT_STORE = Symbol('projectileStore');
+export function stampHitBolt(bolt, store) {
+  if (store) Object.defineProperty(bolt, HIT_BOLT_STORE, { value: store.contactKey });
+  return bolt;
+}
 
 // Special ordnance and authored contacts without a flight row still use
-// their entity. A stale slot reference can never fall back to a recycled id.
+// their entity. A stale world or slot reference can never fall back to a
+// recycled id. Check the world identity before dereferencing the row.
 export function projectileAtContact(state, hit) {
   const ref = hit?.bolt;
-  if (ref && ref.slot >= 0) return store.resolve(ref.slot, ref.generation, hit.projectileId);
+  if (ref?.slot >= 0 || ref?.[HIT_BOLT_STORE]) {
+    const store = worldStores.get(state);
+    if (!store || ref[HIT_BOLT_STORE] !== store.contactKey) return null;
+    if (ref.slot >= 0) return store.resolve(ref.slot, ref.generation, hit.projectileId);
+  }
   const bolt = state?.entities?.get(hit?.projectileId);
   return !ref || ref.life == null || bolt?.occupantGeneration === ref.life ? bolt : null;
 }
@@ -76,17 +121,22 @@ export function projectileAtContact(state, hit) {
 // Reuse accessors across volleys. Save rows and event consumers still see
 // enumerable own fields, but we don't allocate 14 closures per shot. Check the
 // actual occupant on each access so a held view can't write to a recycled row.
-const dataSlots = new WeakMap();
 function boltField(column, data = false) {
   return {
     enumerable: true, configurable: true,
     get() {
+      const store = data ? dataStores.get(this) : boltStores.get(this);
+      if (!store) return 0;
       const slot = data ? dataSlots.get(this) : this._slot;
+      if (slot == null) return 0;
       const owner = store.entities[slot];
       return (data ? owner?.data : owner) === this ? store[column][slot] : 0;
     },
     set(value) {
+      const store = data ? dataStores.get(this) : boltStores.get(this);
+      if (!store) return;
       const slot = data ? dataSlots.get(this) : this._slot;
+      if (slot == null) return;
       const owner = store.entities[slot];
       if ((data ? owner?.data : owner) === this) store[column][slot] = value;
     },
@@ -116,14 +166,18 @@ export function makeGunBoltView(spec, id) {
   };
 }
 
-export function bindBoltColumns(entity, tick = 0) {
+export function bindBoltColumns(entity, tick = 0, store = null) {
   if (entity.type !== 'projectile' || entity.data?.kind !== 'bullet') return;
+  store ||= boltStores.get(entity) || null;
+  if (!store) throw new Error('bindBoltColumns requires an owning ProjectileStore');
   const life = entity.ttl, radius = entity.radius;
   const slot = store.alloc(entity);
   store.columnBound[slot] = true; store.boundCount++;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
   store.damage[slot] = entity.data.damage || 0;
   store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
+  boltStores.set(entity, store);
+  dataStores.set(entity.data, store);
   dataSlots.set(entity.data, slot);
   Object.defineProperties(entity.data, dataFields);
   if (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags')) {
@@ -136,17 +190,17 @@ export function bindBoltColumns(entity, tick = 0) {
 }
 
 // Volley siblings share a lineage budget. Keep each sibling's slot in sync so retiring
-// any one bolt does not retire the budget still used by the others.
-const attackGroups = new WeakMap();
-const boltAttackGroups = new WeakMap();
-export function bindBoltAttackRuntime(entity, runtime) {
+// any one bolt does not retire the budget still used by the others. Groups and
+// their column writes are scoped to the store that owns the bolt.
+export function bindBoltAttackRuntime(entity, runtime, store = null) {
   const slot = entity?._slot;
-  if (!runtime?.remaining || !store.columnBound[slot] || store.entities[slot] !== entity) return;
-  let group = attackGroups.get(runtime);
+  const owner = store || boltStores.get(entity);
+  if (!owner || !runtime?.remaining || !owner.columnBound[slot] || owner.entities[slot] !== entity) return;
+  let group = owner.attackGroups.get(runtime);
   if (!group) {
     const remaining = runtime.remaining;
     group = { members: new Set(), values: { pierceLeft: remaining.pierces, bounceLeft: remaining.bounces } };
-    attackGroups.set(runtime, group);
+    owner.attackGroups.set(runtime, group);
     for (const [property, column] of [['pierces', 'pierceLeft'], ['bounces', 'bounceLeft']]) {
       Object.defineProperty(remaining, property, {
         enumerable: true, configurable: true,
@@ -155,34 +209,57 @@ export function bindBoltAttackRuntime(entity, runtime) {
         },
         set(value) {
           group.values[column] = value;
-          for (const bolt of group.members) store[column][bolt._slot] = value;
+          for (const bolt of group.members) {
+            const memberSlot = bolt?._slot;
+            if (memberSlot != null && owner.entities[memberSlot] === bolt) owner[column][memberSlot] = value;
+          }
         },
       });
     }
   }
-  group.members.add(entity); boltAttackGroups.set(entity, group);
-  store.pierceLeft[slot] = group.values.pierceLeft; store.bounceLeft[slot] = group.values.bounceLeft;
+  group.members.add(entity); owner.boltAttackGroups.set(entity, group);
+  owner.pierceLeft[slot] = group.values.pierceLeft; owner.bounceLeft[slot] = group.values.bounceLeft;
 }
 
 export function projectileDamage(entity) {
-  const slot = store.boundSlot(entity);
+  const store = boltStores.get(entity);
+  const slot = store ? store.boundSlot(entity) : -1;
   return slot >= 0 ? store.damage[slot] : entity?.data?.damage;
 }
 
-export function freeProjectileSlot(entity) {
-  const group = boltAttackGroups.get(entity);
-  if (group) { group.members.delete(entity); boltAttackGroups.delete(entity); }
-  const slot = entity._slot;
-  if (store.entities[slot] === entity) store.free(slot);
+export function freeProjectileSlot(entity, store = null) {
+  const owner = boltStores.get(entity);
+  if (!owner || (store && owner !== store)) return;
+  const group = owner.boltAttackGroups.get(entity);
+  if (group) { group.members.delete(entity); owner.boltAttackGroups.delete(entity); }
+  const slot = entity?._slot;
+  if (slot != null && owner.entities[slot] === entity) owner.free(slot);
+  boltStores.delete(entity);
+  const data = entity?.data;
+  if (data && dataStores.get(data) === owner) { dataStores.delete(data); dataSlots.delete(data); }
 }
 
 export function projectileRadius(entity) {
-  const slot = store.boundSlot(entity);
+  const store = boltStores.get(entity);
+  const slot = store ? store.boundSlot(entity) : -1;
   return slot >= 0 ? store.radius[slot] : entity.radius;
+}
+
+function resolveFlightStore(list, ctx) {
+  if (ctx.store) return ctx.store;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e && e.type === 'projectile') {
+      const owner = boltStores.get(e);
+      if (owner) return (ctx.store = owner);
+    }
+  }
+  return (ctx.store = new ProjectileStore());
 }
 
 /** Fly the live projectile list in persistent slots, publishing the result to each entity. */
 export function flyProjectiles(list, ctx) {
+  const store = resolveFlightStore(list, ctx);
   const { steps, substeps, h, ox, oz } = ctx;
   // Bound bullets are freed at despawn. Only legacy bodies can disappear from the index
   // without releasing their slots. Do not run two extra passes over an all-bullet fight.
@@ -194,7 +271,11 @@ export function flyProjectiles(list, ctx) {
       if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;
     }
     for (let i = store.high - 1; i >= 0; i--) {
-      if (store.entities[i] && store.seen[i] !== seen && !store.columnBound[i]) store.free(i);
+      if (store.entities[i] && store.seen[i] !== seen && !store.columnBound[i]) {
+        const gone = store.entities[i];
+        store.free(i);
+        if (boltStores.get(gone) === store) boltStores.delete(gone);
+      }
     }
   }
   store.ensureColumns(store.high);
@@ -204,7 +285,10 @@ export function flyProjectiles(list, ctx) {
     const lx = (+pos.x || 0) - ox, lz = (+pos.z || 0) - oz;
     let slot = e._slot;
     let rebuild = slot === undefined || store.entities[slot] !== e;
-    if (rebuild) slot = store.alloc(e);
+    if (rebuild) {
+      slot = store.alloc(e);
+      boltStores.set(e, store);
+    }
     else if (!store.flightReady[slot]) rebuild = true;
     else {
       const dx = lx - store.x[slot], dz = lz - store.z[slot];

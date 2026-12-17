@@ -3,7 +3,7 @@
 import { journalFor, bodyLife, angleBetween, EVIDENCE_REVISION, EVIDENCE_LIMITS } from './stuntEvidence.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { projectileAtContact, projectileStore } from '../core/projectileFlight.js';
+import { projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';
 import { witnessLineOfSight } from './stuntWitnesses.js';
 import { readTumbleStatus } from './tumbleStatus.js';
@@ -31,13 +31,17 @@ record.surfaceTorques[life.id]={lifeId:life.id,id:entity.id,tick:state.tick,rot:
 // the row were reused. Slots are local to the running sim. Rebind on restore
 // only after the persistent body life has been validated.
 const shotRows = new WeakMap();
-function bindShotRow(shot, body) {
-  const slot = projectileStore.boundSlot(body);
-  if (slot >= 0) shotRows.set(shot, { slot, generation: projectileStore.generation[slot] });
+function bindShotRow(shot, body, state) {
+  const store = projectileStoreFor(state);
+  const slot = store ? store.boundSlot(body) : -1;
+  if (slot >= 0) shotRows.set(shot, { slot, generation: store.generation[slot], store });
 }
 function witnessedBody(state, shot) {
   const ref = shotRows.get(shot);
-  return ref ? projectileStore.resolve(ref.slot, ref.generation, shot.id) : state.entities.get(shot.id);
+  if (!ref) return state.entities.get(shot.id);
+  const store = projectileStoreFor(state);
+  if (ref.store && ref.store !== store) return null;
+  return store ? store.resolve(ref.slot, ref.generation, shot.id) : null;
 }
 function shotFor(state, projectile) {
   const shot = own(state)?.shots[bodyLife(projectile, state)?.id];
@@ -123,7 +127,7 @@ if(parent){projectile.data ||= {};delete projectile.data.stuntProjectile;return 
 const surfaces={};for(const [id,row] of Object.entries(record.surfaceHistory)){const entity=state.entities.get(row.id);if(!entity||bodyLife(entity,state)?.id!==id)continue;const solution=surfaceSolution(state,entity,row);if(solution)surfaces[id]=solution;}
 const shot={id:projectile.id,lifeId:life.id,tick:state.tick,ownerId:owner.id,ownerLife:ownerLife.id,ownerHostile:isHostile(state,owner),pos:point(projectile.pos),velocity:point(projectile.vel),expectedVelocity:point(projectile.vel),ownerPos:point(owner.pos),encounterId:ownerLife.encounterId,
 flight:owner.id===state.playerId?flightSolution(state,record.playerHistory,owner):null,surfaces,rootId:null,reflections:[],invalid:false};
-bindShotRow(shot, projectile);
+bindShotRow(shot, projectile, state);
 record.shots[life.id]=shot;projectile.data ||= {};projectile.data.stuntProjectile={revision:2,lifeId:life.id,originalOwnerId:owner.id,originalOwnerLife:ownerLife.id,emissionTick:state.tick};return shot;}
 /** Called from the actual applied-impulse observer, never from action/hitstun notifications. */
 export function observeProjectileRedirect(state,{entity,before,after,provenance,tick,kind,root}){if(entity?.type!=='projectile'||!valid(before)||!valid(after)||same(before,after))return;
@@ -203,7 +207,7 @@ stuntEvidence:{revision:EVIDENCE_REVISION,root:snapshot,path:{tick:reflected?.ti
 contact.emitted=true;bus?.emit?.('combat:projectileConsequence',receipt);return receipt;}
 export function serializeProjectileEvidence(state){return own(state)?clone(own(state)):null;}
 export function restoreProjectileEvidence(state,raw,remap=null,{append=false}={}){const j=journalFor(state);if(!j||raw?.revision!==2)return;const data=clone(raw),mapped=id=>remap?.get(String(id))??id;
-for(const [id,shot] of Object.entries(data.shots||{})){shot.id=mapped(shot.id);shot.ownerId=mapped(shot.ownerId);const body=state.entities.get(shot.id),owner=state.entities.get(shot.ownerId);if(bodyLife(body,state)?.id!==shot.lifeId||bodyLife(owner,state)?.id!==shot.ownerLife||state.tick-shot.tick>480){delete data.shots[id];continue;}bindShotRow(shot, body);for(const n of shot.reflections||[]){n.entityId=mapped(n.entityId);n.surfaceId=mapped(n.surfaceId);for(const t of n.targets||[])t.id=mapped(t.id);}}
+for(const [id,shot] of Object.entries(data.shots||{})){shot.id=mapped(shot.id);shot.ownerId=mapped(shot.ownerId);const body=state.entities.get(shot.id),owner=state.entities.get(shot.ownerId);if(bodyLife(body,state)?.id!==shot.lifeId||bodyLife(owner,state)?.id!==shot.ownerLife||state.tick-shot.tick>480){delete data.shots[id];continue;}bindShotRow(shot, body, state);for(const n of shot.reflections||[]){n.entityId=mapped(n.entityId);n.surfaceId=mapped(n.surfaceId);for(const t of n.targets||[])t.id=mapped(t.id);}}
 for(const [id,c] of Object.entries(data.contacts||{})){c.projectileId=mapped(c.projectileId);c.targetId=mapped(c.targetId);if(!(data.shots[c.projectileLife]||append&&j.projectiles?.shots?.[c.projectileLife])||bodyLife(state.entities.get(c.targetId),state)?.id!==c.targetLife)delete data.contacts[id];}
 data.playerHistory=[];data.surfaceHistory={};data.lastTick=-1;
 if(append&&j.projectiles){

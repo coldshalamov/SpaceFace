@@ -3,7 +3,7 @@ import test from 'node:test';
 import { audio } from '../src/audio/audioSystem.js';
 import { vfx } from '../src/render/vfx.js';
 import { projectileHitPayload } from '../src/core/physics.js';
-import { bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, projectileStoreFor } from '../src/core/projectileFlight.js';
 import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
 import { snapshotCombatImpactCue } from '../src/runtime/requiredCombatOutcomes.js';
 import { createSimulation } from '../src/core/sim.js';
@@ -12,6 +12,7 @@ test('two delayed bank contacts keep their own rock, sound and outgoing streak a
   const sim = createSimulation({ seed: 13 });
   t.after(() => sim.dispose());
   const { state } = sim;
+  const store = projectileStoreFor(state);
   state.mode = 'flight';
   const sound = Object.create(audio);
   sound.init(sim.registry.ctx);
@@ -27,12 +28,12 @@ test('two delayed bank contacts keep their own rock, sound and outgoing streak a
     const rock = { id: 10 + i, type: 'asteroid', pos: { x: pos.x + 1, z: 0 }, data: { material } };
     const bullet = { id: 5, type: 'projectile', ownerId: 1, team: 1, pos, vel: { x: 100, z: 0 },
       radius: 1, ttl: 2, data: { kind: 'bullet', weaponId: 'wpn_autocannon_s', damage: 12 } };
-    bindBoltColumns(bullet);
+    bindBoltColumns(bullet, 0, store);
     const receipt = surfaceContactFromBodies(bullet, rock, { point: pos, normal: { x: -1, z: 10 } }, 22);
     const hit = projectileHitPayload(bullet, rock, pos, receipt);
     hits.push(snapshotCombatImpactCue(state, 'projectile:hit', hit));
     fx._noteProjectileBounce({ ...hit, x: pos.x, z: pos.z, rank: i + 1 });
-    freeProjectileSlot(bullet);
+    freeProjectileSlot(bullet, store);
     pos.x = -999;
     rock.data.material = 'rock';
   }
