@@ -65,7 +65,9 @@ while (!fs.existsSync(STOP)) {
     for (const r of all) {
       if (!r.end || seen.has(r.d)) continue;
       seen.add(r.d);
-      if (r.code !== 0) wake('FAILED', `${r.packet} on ${r.backend} exit ${r.code}; receipt ${r.dir}/RECEIPT.md`);
+      // A worker that wrote its receipt and was then cut off while idle exits 1 but did its job; the reviewer picks it up.
+      const finished = /"receipt":\s*true/.test(read(`${r.dir}/EXIT.json`)) && /^Result:\s*DONE/m.test(read(`${r.dir}/RECEIPT.md`));
+      if (r.code !== 0 && !finished) wake('FAILED', `${r.packet} on ${r.backend} exit ${r.code}; receipt ${r.dir}/RECEIPT.md`);
       if (r.packet === 'DOC-TRIAGE' && r.code === 0) wake('DONE', 'DOC-TRIAGE finished; the reviewer checks a sample before anything is deleted');
       if (r.packet === 'LAND-REVIEW') wake('REVIEWED', `pass ended exit ${r.code}; landed ${landedSince(r.start)}`);
     }
