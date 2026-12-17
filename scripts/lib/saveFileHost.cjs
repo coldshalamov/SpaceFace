@@ -212,7 +212,8 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
         }
       } catch (error) {
         res.writeHead(400, { 'Content-Type': 'text/plain' });
-        res.end(error.code ? 'Save I/O failed' : error.message);
+        const quota = error.code === 'ENOSPC' || error.code === 'EDQUOT';
+        res.end(quota ? 'Storage quota exceeded' : error.code ? 'Save I/O failed' : error.message);
       }
     },
   };

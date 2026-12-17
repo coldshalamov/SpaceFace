@@ -1,5 +1,9 @@
 // A bounded, tab-local record survives the worker restart. Keep only timing
 // data already collected by the hitch recorder, never commands or save data.
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+
+export const WORKER_LAST_STOP_KEY = STORAGE_KEYS.ephemeralTabKeys.workerLastStop;
+
 export function recordWorkerStop(state, site) {
   const record = {
     version: state.meta?.version, seed: state.meta?.seed, tick: state.tick,
@@ -15,6 +19,6 @@ export function recordWorkerStop(state, site) {
       }
     }
   } catch { /* the graphics context can fail at the same time */ }
-  try { globalThis.window?.sessionStorage?.setItem('spaceface.worker-last-stop', JSON.stringify(record)); }
+  try { globalThis.window?.sessionStorage?.setItem(WORKER_LAST_STOP_KEY, JSON.stringify(record)); }
   catch { /* recovery still runs when storage is full or denied */ }
 }

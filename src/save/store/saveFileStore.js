@@ -1,6 +1,22 @@
 import { decodeSfs, encodeSfs, readSfsHeader, saveFolder, validSaveName } from './sfsCodec.js';
+import STORAGE_KEYS from '../storageKeys.json' with { type: 'json' };
 
 export const SAVE_ROUTE = '/__spaceface_saves';
+export const PAGE_PROFILE_SLOT = STORAGE_KEYS.pagePrefsSlot;
+export const PAGE_PROFILE_KEYS = Object.freeze(Object.values(STORAGE_KEYS.pageKeys));
+const PAGE_KEY_SET = new Set(PAGE_PROFILE_KEYS);
+const pageEncoder = new TextEncoder();
+const pageDecoder = new TextDecoder('utf-8', { fatal: true });
+
+function isQuotaError(error) {
+  if (!error) return false;
+  if (typeof error === 'string') return /quota|enospc|edquot|no space|disk full/i.test(error);
+  const name = typeof error.name === 'string' ? error.name : '';
+  if (name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED') return true;
+  if (error.code === 22 || error.code === 1014 || error.code === 'ENOSPC' || error.code === 'EDQUOT') return true;
+  const message = typeof error.message === 'string' ? error.message : '';
+  return /quota|enospc|edquot|no space|disk full/i.test(message);
+}
 
 // The title needs settings and worker init needs the profile. A silent host
 // must not strand either screen. Timeout is a read failure, never an empty
@@ -145,7 +161,16 @@ function hostedBackend(indexedDB, locks) {
       const tx = db.transaction('slots', mode, { durability: 'strict' });
       const request = run(tx.objectStore('slots'));
       tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
+      tx.onabort = () => {
+        const error = tx.error;
+        if (isQuotaError(error) && !/quota/i.test(error?.message || '')) {
+          const wrapped = new Error(`QuotaExceededError: ${error?.message || 'Storage quota exceeded'}`);
+          wrapped.name = 'QuotaExceededError';
+          wrapped.cause = error;
+          return reject(wrapped);
+        }
+        reject(error);
+      };
     });
   }
   const write = work => locks.request('spaceface-saves', work);
@@ -232,4 +257,260 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
     campaignIds: () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null }),
     campaign: id => handle('campaign', id),
   });
+}
+
+let activePageProfile = null;
+const memoryPageRows = new Map();
+
+function memoryPageStorage() {
+  return {
+    getItem: key => (memoryPageRows.has(key) ? memoryPageRows.get(key) : null),
+    setItem: (key, value) => { memoryPageRows.set(key, value); },
+    removeItem: key => { memoryPageRows.delete(key); },
+  };
+}
+
+export function isPageProfileKey(key) {
+  return typeof key === 'string' && PAGE_KEY_SET.has(key);
+}
+
+export function pageProfile() {
+  return activePageProfile;
+}
+
+export function installPageProfile(store, { clearMemory = false } = {}) {
+  const previous = activePageProfile;
+  activePageProfile = store || null;
+  if (clearMemory) memoryPageRows.clear();
+  return previous;
+}
+
+export function readPageProfileItem(key, storage) {
+  if (!isPageProfileKey(key)) return null;
+  const target = storage ?? activePageProfile ?? memoryPageStorage();
+  try {
+    const value = target?.getItem?.(key);
+    return typeof value === 'string' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writePageProfileItem(key, value, storage) {
+  if (!isPageProfileKey(key) || typeof value !== 'string') {
+    throw new Error('Invalid page profile key');
+  }
+  const target = storage ?? activePageProfile ?? memoryPageStorage();
+  target?.setItem?.(key, value);
+}
+
+function decodePageProfile(entry) {
+  if (!entry) return { values: {}, importedOrigins: [] };
+  if (entry.header.schema !== 1) throw new Error('Unsupported page profile schema');
+  const parsed = JSON.parse(pageDecoder.decode(entry.payload));
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid page profile record');
+  }
+  const rawValues = parsed.values;
+  if (!rawValues || typeof rawValues !== 'object' || Array.isArray(rawValues)) {
+    throw new Error('Invalid page profile record');
+  }
+  const values = {};
+  for (const key of PAGE_PROFILE_KEYS) {
+    if (Object.hasOwn(rawValues, key) && typeof rawValues[key] === 'string') {
+      values[key] = rawValues[key];
+    }
+  }
+  const importedOrigins = Array.isArray(parsed.importedOrigins)
+    ? [...new Set(parsed.importedOrigins.filter(item => typeof item === 'string' && item))]
+    : [];
+  return { values, importedOrigins };
+}
+
+// Page-owned preferences and local records live in one profile file (profile/page-prefs.sfs)
+// behind the store's profile handle. Reads stay synchronous from the hydrated map; writes
+// serialize through compare-and-commit without touching Adventure campaigns or Swarm slots.
+export function openPageProfile(profileHandle, {
+  gameVersion = 'page',
+  legacyStorage = null,
+  origin = null,
+  onWriteError = null,
+  install = true,
+} = {}) {
+  let handle = profileHandle;
+  let version = typeof gameVersion === 'string' && gameVersion.trim() ? gameVersion : 'page';
+  let rows = {};
+  let stored = {};
+  let importedOrigins = [];
+  let generation;
+  let opened = false;
+  let dirty = new Map();
+  let pending = null;
+  let failure = null;
+  let reported = false;
+  const resolvedOrigin = origin
+    || (globalThis.spacefaceShell ? 'electron' : globalThis.location?.origin || 'browser');
+
+  function applyDirtyToRows(base) {
+    const next = { ...base };
+    for (const [key, value] of dirty) {
+      if (value === null) delete next[key];
+      else next[key] = value;
+    }
+    rows = next;
+  }
+
+  function importLegacy(savedValues, savedOrigins) {
+    if (!legacyStorage || handle?.temporary === true || savedOrigins.includes(resolvedOrigin)) return false;
+    const found = [];
+    try {
+      for (const key of PAGE_PROFILE_KEYS) {
+        if (Object.hasOwn(savedValues, key) || dirty.has(key)) continue;
+        const value = legacyStorage.getItem(key);
+        if (typeof value === 'string') found.push([key, value]);
+      }
+    } catch {
+      return false;
+    }
+    if (!found.length) return false;
+    for (const [key, value] of found) dirty.set(key, value);
+    if (!importedOrigins.includes(resolvedOrigin)) importedOrigins = [...importedOrigins, resolvedOrigin];
+    return true;
+  }
+
+  async function open() {
+    const entry = await handle.read(PAGE_PROFILE_SLOT);
+    let decoded;
+    // A record this build cannot read must not refuse every later preference write: start empty
+    // and let the next write replace it at the same generation.
+    try { decoded = decodePageProfile(entry); }
+    catch { decoded = { values: {}, importedOrigins: [] }; }
+    stored = decoded.values;
+    importedOrigins = decoded.importedOrigins;
+    generation = entry?.header.generation ?? null;
+    importLegacy(stored, importedOrigins);
+    applyDirtyToRows(stored);
+    opened = true;
+    failure = null;
+  }
+
+  async function commit() {
+    if (!opened) await open();
+    let retried = false;
+    while (dirty.size > 0) {
+      const snapshot = new Map(dirty);
+      const nextValues = { ...stored };
+      let changed = false;
+      for (const [key, value] of snapshot) {
+        if (value === null) {
+          if (Object.hasOwn(nextValues, key)) {
+            delete nextValues[key];
+            changed = true;
+          }
+        } else if (nextValues[key] !== value) {
+          nextValues[key] = value;
+          changed = true;
+        }
+      }
+      if (!changed) {
+        for (const [key, value] of snapshot) {
+          if (dirty.get(key) === value) dirty.delete(key);
+        }
+        continue;
+      }
+      const nextGeneration = (generation ?? 0) + 1;
+      const body = importedOrigins.length
+        ? { schema: 1, values: nextValues, importedOrigins }
+        : { schema: 1, values: nextValues };
+      try {
+        await handle.write(PAGE_PROFILE_SLOT, {
+          kind: 'profile',
+          campaignId: null,
+          schema: 1,
+          gameVersion: version,
+          savedAt: new Date().toISOString(),
+          generation: nextGeneration,
+          playtime: 0,
+          card: { name: PAGE_PROFILE_SLOT },
+        }, pageEncoder.encode(JSON.stringify(body)), generation);
+        generation = nextGeneration;
+        stored = nextValues;
+        failure = null;
+        reported = false;
+        retried = false;
+        for (const [key, value] of snapshot) {
+          if (dirty.get(key) === value) dirty.delete(key);
+        }
+      } catch (error) {
+        if (!retried && error?.message?.endsWith('Save generation changed')) {
+          retried = true;
+          const latest = await handle.read(PAGE_PROFILE_SLOT);
+          const decoded = decodePageProfile(latest);
+          stored = decoded.values;
+          importedOrigins = [...new Set([...decoded.importedOrigins, ...importedOrigins])];
+          generation = latest?.header.generation ?? null;
+          applyDirtyToRows(stored);
+          continue;
+        }
+        throw error;
+      }
+    }
+  }
+
+  function queueWrite() {
+    pending ??= opening.then(commit).catch(error => {
+      failure = error;
+      storage.onWriteError?.(error, { slot: PAGE_PROFILE_SLOT, quota: isQuotaError(error) });
+    }).finally(() => { pending = null; });
+    return pending;
+  }
+
+  const storage = {
+    onWriteError,
+    get lastError() { return failure; },
+    getItem(key) {
+      if (!isPageProfileKey(key)) return null;
+      return Object.hasOwn(rows, key) ? rows[key] : null;
+    },
+    setItem(key, value) {
+      if (!isPageProfileKey(key) || typeof value !== 'string') {
+        throw new Error('Invalid page profile key');
+      }
+      if (rows[key] === value && !dirty.has(key)) return;
+      rows = { ...rows, [key]: value };
+      dirty.set(key, value);
+      reported = false;
+      queueWrite();
+    },
+    removeItem(key) {
+      if (!isPageProfileKey(key)) throw new Error('Invalid page profile key');
+      if (!Object.hasOwn(rows, key) && !dirty.has(key)) return;
+      const next = { ...rows };
+      delete next[key];
+      rows = next;
+      dirty.set(key, null);
+      reported = false;
+      queueWrite();
+    },
+    bindHandle(nextHandle, nextVersion) {
+      if (nextHandle) handle = nextHandle;
+      if (typeof nextVersion === 'string' && nextVersion.trim()) version = nextVersion;
+    },
+    async flush() {
+      await storage.ready;
+      if (pending) await pending;
+      if (dirty.size > 0) await queueWrite();
+      if (!dirty.size || reported) return { ok: true };
+      reported = true;
+      return { ok: false, reason: failure?.message || 'Save I/O failed', quota: isQuotaError(failure) };
+    },
+  };
+
+  if (install) installPageProfile(storage);
+  const opening = open().catch(error => { failure = error; });
+  storage.ready = opening.then(async () => {
+    if (opened && dirty.size > 0) await queueWrite();
+    return { ...rows };
+  });
+  return storage;
 }

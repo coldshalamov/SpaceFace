@@ -59,6 +59,8 @@ import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
 import { createPointerRay } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { racingSnapshot } from '../save/store/racingStorage.js';
+import { syncSettingToLane } from '../save/profileSettings.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTableReader, RENDER_ROW,
@@ -75,6 +77,7 @@ import {
   laneUiFold,
   laneViewport,
   laneBusEmit,
+  laneWriteSetting,
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
@@ -157,8 +160,9 @@ export function resolveSimLaneFlags(search) {
     warnings.push('simSab=1 requested but crossOriginIsolated/SharedArrayBuffer unavailable — transfer channel');
   }
   let requestedDomainProfile = params && params.get('domainProfile');
+  // Ephemeral diagnostic override written only by Electron isolated-evidence preload, never profile persistence.
   if (requestedDomainProfile == null && typeof localStorage !== 'undefined') {
-    try { requestedDomainProfile = localStorage.getItem('sf.domainProfile'); } catch (_) { /* storage gated */ }
+    try { requestedDomainProfile = localStorage.getItem(STORAGE_KEYS.ephemeralTabKeys.domainProfile); } catch (_) { /* storage gated */ }
   }
   requestedDomainProfile = typeof requestedDomainProfile === 'string'
     ? requestedDomainProfile.trim() : '';
@@ -2060,6 +2064,11 @@ function buildLane({
           // picture can carry the burst, never a second XP or score claim.
           else if (ev.t === 'entity:killed' && ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
             bus.emitGameplayFact(ev.t, p);
+          } else if (ev.t === 'settings:changed') {
+            // The worker's save owner already persisted worker-originated settings changes.
+            // Re-emitting them on the page must apply presentation only, never overwrite them
+            // with stale page-side settings.
+            bus.emit(ev.t, p && typeof p === 'object' ? { ...p, persist: false } : { persist: false });
           } else bus.emit(ev.t, p);
         } finally {
           suppressedForwardTypes.set(ev.t, previousSuppression);
@@ -2955,6 +2964,11 @@ function buildLane({
           droppedEnvelopes++;
         } else {
           laneBusEmit(type, flat);
+          // Mirror page-originated settings edits into the sim state even when the emitting
+          // screen bypassed laneWriteSetting (touch overlay, racing view/ghost, photo FOV).
+          if (type === 'settings:changed' && flat && typeof flat === 'object' && flat.persist !== false) {
+            syncSettingToLane(state, flat, laneWriteSetting);
+          }
         }
       } catch (_) { droppedEnvelopes++; }
     } else if (!KNOWN_UNFORWARDED_BUS_EVENTS.has(type)) {

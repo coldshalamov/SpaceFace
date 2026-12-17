@@ -6,7 +6,7 @@
 // both resolve the same room, seed and stake through it, so the stock the title prepares is
 // exactly the stock the launch reconciles against.
 //
-// Pure reads of guarded localStorage; no DOM, no state, no side effects. A blank profile keeps
+// Pure synchronous reads from the hydrated page profile; no DOM, no state, no side effects. A blank profile keeps
 // the shipped Foundry round. A room with no authored ladder seed (a side room) gets a fresh
 // seed at launch, which no menu can forecast; `deterministic` is false there and the warm
 // declines instead of preparing a round the player will not fly.
@@ -16,16 +16,15 @@ import { SWARM_LADDER_ARENA_ORDER, swarmArcadeSeedFor, swarmRoomFor } from './sw
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
 import { normalizeSwarmStake } from './swarmStakes.js';
 import { SWARM_PILOT_LOOKS } from './swarmPilotLooks.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem } from '../save/store/saveFileStore.js';
 
 /** The door's remembered picks; the title warm and the door must read the same keys. */
-export const SWARM_DOOR_PICK_KEY = 'sf.swarm.doorPick.v1';
-export const SWARM_LAST_STAKE_KEY = 'sf.swarm.lastStake.v1';
+export const SWARM_DOOR_PICK_KEY = STORAGE_KEYS.pageKeys.swarmDoorPick;
+export const SWARM_LAST_STAKE_KEY = STORAGE_KEYS.pageKeys.swarmLastStake;
 
 function readStorage(key) {
-  try {
-    const store = globalThis.localStorage;
-    return store && typeof store.getItem === 'function' ? store.getItem(key) : null;
-  } catch (_) { return null; }
+  return readPageProfileItem(key);
 }
 
 function readJson(key) {

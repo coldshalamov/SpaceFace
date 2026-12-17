@@ -1,8 +1,9 @@
 // Retail startup observer: no debug bus, scene walk, GPU calls, or gameplay writes.
 // Commit each boundary immediately: a killed mobile page cannot run an unload handler.
 import { sanitizeErrorText } from './errorBoundary.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
-export const STARTUP_JOURNAL_KEY = 'sf:startup-journal:v1';
+export const STARTUP_JOURNAL_KEY = STORAGE_KEYS.ephemeralTabKeys.startupJournal;
 const MAX_EVENTS = 16;
 const MAX_CHECKPOINT_ROWS = 3;
 const MAX_JOURNAL_CHARS = 32768;

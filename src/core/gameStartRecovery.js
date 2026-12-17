@@ -1,4 +1,5 @@
 import { SIM_WORKER_UNAVAILABLE_CODE, SIM_WORKER_UNAVAILABLE_TEXT } from './simLaneLaunchWait.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 const installed = new WeakMap();
 
@@ -117,7 +118,7 @@ export function installGameStartRecovery(bus, {
   return dispose;
 }
 
-const WORKER_RESTART_KEY = 'spaceface.worker-restart';
+const WORKER_RESTART_KEY = STORAGE_KEYS.ephemeralTabKeys.workerRestart;
 const WORKER_RESTART_LIMIT = 2;
 
 // The lane, render journal and presenters all belong to one document. Re-enter the normal boot

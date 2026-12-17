@@ -80,6 +80,8 @@ import { jumpRoute } from '../orrery/routeOrrery.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { syncScrollExtent } from '../orrery/scrollExtent.js';
 import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
 /** A host that can draw SVG and measure (the reachability checks mount on a minimal fake DOM). */
 function richDom() {
@@ -215,13 +217,13 @@ function clockScaleHtml(m, simTime) {
 /** The bend that carries a traced route off the start of the chosen one, onto the lane below it. */
 const GHOST_ELBOW = '<svg class="ml-ghost__elbow" viewBox="0 0 72 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M 36 72 L 36 86 L 50 100 L 72 100"/></svg>';
 
-/** Once a pilot has traced the beam, the slot under the lane stops teaching it (kept per browser). */
-const TRACED_KEY = 'spaceface.missionLog.traced';
+/** Once a pilot has traced the beam, the slot under the lane stops teaching it (persisted in the profile). */
+const TRACED_KEY = STORAGE_KEYS.pageKeys.missionLogTraced;
 function tracedBefore() {
-  try { return !!globalThis.localStorage && globalThis.localStorage.getItem(TRACED_KEY) === '1'; } catch (_) { return false; }
+  return readPageProfileItem(TRACED_KEY) === '1';
 }
 function rememberTraced() {
-  try { if (globalThis.localStorage) globalThis.localStorage.setItem(TRACED_KEY, '1'); } catch (_) { /* private mode */ }
+  try { writePageProfileItem(TRACED_KEY, '1'); } catch (_) { /* optional */ }
 }
 
 /** The slot under the lane at rest: where a traced contract will draw, and (until the first trace) how. */

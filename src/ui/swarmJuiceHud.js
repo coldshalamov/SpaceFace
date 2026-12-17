@@ -41,6 +41,8 @@ import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 
 export { kilnSilentFor };
 
@@ -86,12 +88,12 @@ export const SWARM_MASTERY_STAMP_TTL_S = 0.9;
 /** fh2-u-line-techniques — a near-miss card holds long enough to read its one line. */
 export const SWARM_TECHNIQUE_CARD_TTL_S = 2.4;
 /** Learned Line techniques persist here (the range-licence pattern): once stamped, never carded again. */
-export const SWARM_LINE_TECHNIQUES_KEY = 'spaceface.lineTechniques.v1';
+export const SWARM_LINE_TECHNIQUES_KEY = STORAGE_KEYS.pageKeys.lineTechniques;
 
 export function readLearnedLineTechniques(storage) {
   const out = new Set();
   try {
-    const raw = JSON.parse((storage ?? globalThis.localStorage)?.getItem(SWARM_LINE_TECHNIQUES_KEY) || 'null');
+    const raw = JSON.parse(readPageProfileItem(SWARM_LINE_TECHNIQUES_KEY, storage) || 'null');
     const ids = Array.isArray(raw) ? raw : [];
     for (const id of ids.slice(0, 16)) {
       if (typeof id === 'string' && /^[a-z][a-z0-9_]*$/.test(id)) out.add(id);
@@ -102,8 +104,8 @@ export function readLearnedLineTechniques(storage) {
 
 export function storeLearnedLineTechniques(learned, storage) {
   try {
-    (storage ?? globalThis.localStorage)?.setItem(
-      SWARM_LINE_TECHNIQUES_KEY, JSON.stringify([...(learned || [])].slice(0, 16)));
+    writePageProfileItem(
+      SWARM_LINE_TECHNIQUES_KEY, JSON.stringify([...(learned || [])].slice(0, 16)), storage);
   } catch { /* optional local record */ }
 }
 // Exactly one short headline at a time across calls, beats, and shatter — high enough not to cross the ship.

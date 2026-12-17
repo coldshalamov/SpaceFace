@@ -26,21 +26,17 @@ import { observePipelineAdmission } from '../src/render/pipelineReadiness.js';
 import { render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
 import { runSession } from '../src/systems/runSession.js';
+import { installPageProfile } from '../src/save/store/saveFileStore.js';
 
 function withStorage(entries, fn) {
-  const prior = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const store = new Map(Object.entries(entries));
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key) => (store.has(key) ? store.get(key) : null),
-      setItem: (key, value) => { store.set(key, String(value)); },
-      removeItem: (key) => { store.delete(key); },
-    },
+  const prior = installPageProfile({
+    getItem: (key) => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { store.set(key, String(value)); },
+    removeItem: (key) => { store.delete(key); },
   });
   try { return fn(store); } finally {
-    if (prior) Object.defineProperty(globalThis, 'localStorage', prior);
-    else delete globalThis.localStorage;
+    installPageProfile(prior, { clearMemory: true });
   }
 }
 

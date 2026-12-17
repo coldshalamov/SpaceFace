@@ -24,7 +24,6 @@ import { configureRacingCorridorSession } from '../world/racingCorridor.js';
 // The simulation owns capture and restore. Adventure storage is exclusively SFS.
 // Replay and import still use the versioned JSON envelope inside that file.
 import { fnv1a } from './checksum.js';
-import { SETTINGS_VERSION } from './settingsMigrations.js';
 import { normalizeShipjack } from '../shipjack/model.js';
 import { DEFAULT_CONFIG as CHRONICLER_CONFIG, MAX_RETAINED_FACTS } from '../chronicler/schema.js';
 import {
@@ -53,12 +52,10 @@ import { beginFocusLossSaveWrite, endFocusLossSaveWrite } from '../core/focusLos
 import { stampIronmanLatch } from './ironmanChoice.js';
 import { defaultPlayer } from '../core/gameState.js';
 import {
-  PROFILE_ROOT_KEYS,
-  PROFILE_WHOLE_SECTIONS,
   normalizeGlassPreset,
   normalizeRacingRigSetting,
   normalizeSteeringViewSetting,
-  profileGameplaySnapshot,
+  profileSettingsSnapshot as pickProfileSettings,
 } from './profileSettings.js';
 import { isSafeSlotThumbnail } from './slotCardFields.js';
 import { clearEntityRuntime, worldLedgerHoldsId, scrubRestoredNumericFields } from '../core/entity.js';
@@ -5968,12 +5965,7 @@ function sanitizeRestoredSettings(settings) {
 // forgotten on the next launch. This function sanitizes at its first line, so the list only copies
 // values that are already in-domain.
 function profileSettingsSnapshot(settings) {
-  const s = sanitizeRestoredSettings(clonePlain(settings || {}));
-  const out = { version: SETTINGS_VERSION };
-  for (const key of PROFILE_ROOT_KEYS) out[key] = s[key];
-  for (const section of PROFILE_WHOLE_SECTIONS) out[section] = clonePlain(s[section] || {});
-  out.gameplay = profileGameplaySnapshot(s.gameplay);
-  return out;
+  return pickProfileSettings(sanitizeRestoredSettings(clonePlain(settings || {})));
 }
 
 function normalizeControlBindings(bindings) {

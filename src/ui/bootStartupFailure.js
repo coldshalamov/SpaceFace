@@ -13,7 +13,9 @@
 // Pure of the document: the caller passes the overlay, the storage and the reload hook, so the
 // decision is testable without a browser.
 
-export const STARTUP_RETRY_KEY = 'spaceface.startup-retry-at';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+
+export const STARTUP_RETRY_KEY = STORAGE_KEYS.ephemeralTabKeys.startupRetry;
 export const STARTUP_RETRY_DELAY_MS = 1_200;
 
 const SUMMARY_LIMIT = 140;
