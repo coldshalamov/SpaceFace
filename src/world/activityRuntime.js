@@ -28,6 +28,7 @@ import {
   PIN_REASON,
 } from './activityClassification.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
+import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { ballisticDrift, consumeScheduledWorldWake } from './worldCatchup.js';
 import {
@@ -1392,6 +1393,9 @@ function newActivityOwner() {
     owners: new Map(),
     pending: new Set(),
     pendingRetire: new Set(),
+    // Plain bound bullets the owner never records: the store lane owns their
+    // flight, so classifying them would only re-evaluate every moving row.
+    shotOnly: new Set(),
     factBits: new Map(),
     prevFactBits: new Map(),
     factUntilBy: new Map(),
@@ -1794,7 +1798,12 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const membershipNow = entityIndexVersion(state);
   const membershipChanged = membershipNow !== owner.lastMembership || list.length !== owner.lastListLength;
   const index = state.entityIndex;
-  const covered = membershipChanged && canWriteWorld && owner.records.size === list.length
+  if (owner.shotOnly.size) {
+    for (const shot of owner.shotOnly) {
+      if (!shot || shot.alive === false || !entities || entities.get(shot.id) !== shot) owner.shotOnly.delete(shot);
+    }
+  }
+  const covered = membershipChanged && canWriteWorld && owner.records.size + owner.shotOnly.size === list.length
     && index && index === owner.sourceIndex && index.laneEpoch === owner.sourceEpoch
     && entityIndexFresh(state);
   if ((membershipChanged && !covered) || (boundary && membershipNow == null)) {
@@ -1808,6 +1817,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       const entity = candidates[i];
       if (!entity || entity.alive === false || entity.id == null) continue;
       if (owner.records.has(entity)) continue;
+      if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); continue; }
       if (entities && entities.get(entity.id) !== entity) continue;
       ownerEnsureRec(runtime, owner, entity);
       dirtyEntities.add(entity);
@@ -1886,7 +1896,15 @@ function seedActivityOwner(state, runtime, owner) {
     ids.sort((a, b) => a - b);
     for (const id of ids) {
       const rec = owner.owners.get(id);
-      if (rec) owner.records.set(rec.entity, rec);
+      if (!rec) continue;
+      if (isPlainBoundBullet(rec.entity)) {
+        ownerUnpublish(runtime, rec);
+        owner.owners.delete(id);
+        runtime.activityRecordsById.delete(id);
+        runtime.reasonsById.delete(id);
+        continue;
+      }
+      owner.records.set(rec.entity, rec);
     }
   }
   const pass = runtime._classifyPass;
@@ -1911,6 +1929,7 @@ export function noteActivityEntitySpawned(state, entity) {
   if (!entity || entity.alive === false || entity.id == null) return false;
   const owner = activityOwnerForEvent(state);
   if (!owner) return false;
+  if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); return false; }
   owner.pending.add(entity);
   return true;
 }
@@ -1920,6 +1939,8 @@ export function noteActivityEntityRetired(state, entity) {
   if (!entity || entity.id == null) return false;
   const owner = activityOwnerForEvent(state);
   if (!owner) return false;
+  if (owner.shotOnly.delete(entity)) return false;
+  if (isPlainBoundBullet(entity) && !owner.records.has(entity)) return false;
   owner.pendingRetire.add(entity);
   owner.pending.delete(entity);
   return true;
@@ -2398,6 +2419,7 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     if (!entity || entity.alive === false) continue;
+    if (isPlainBoundBullet(entity)) continue;
     let rec = lean.records.get(entity);
     let evaluate = reseed;
     if (rec === undefined) {

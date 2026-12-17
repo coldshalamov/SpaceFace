@@ -1,7 +1,7 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
-import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, projectileStoreOf, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltView, projectileStoreFor, projectileStoreOf, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
@@ -17,7 +17,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
-  syncEntityTagsInIndex, entityListPosition, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  syncEntityTagsInIndex, entityListPosition, entityTagMaskOf, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
@@ -1520,6 +1520,53 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   return true;
 }
 
+// One mask for every plain bullet this append admits: the exact buckets below
+// and nothing else. Removal specialises on this mask (plus the absence of the
+// bucket stamps the generic path would have written), so a shot that gained a
+// body, a sector home or a world record after spawn falls back to generic.
+const PLAIN_BULLET_MASK = IDX_M_COLLIDABLE | IDX_M_SPATIAL_DYNAMIC
+  | IDX_M_PHYSICS | IDX_M_PHYSICS_DYNAMIC | IDX_M_PROJECTILE;
+
+function isPlainBulletIndexShot(e, bindingShot) {
+  if (e.type !== 'projectile' || e.data?.kind !== 'bullet' || e.collides !== true) return false;
+  if (!(Number.isFinite(e.radius) && e.radius > 0) || e.physicsBody != null) return false;
+  if (!bindingShot && !isPlainBoundBullet(e)) return false;
+  const d = e.data;
+  return e.homeSectorId == null && d.homeSectorId == null && d.sectorId == null
+    && d.worldRecordId == null && d.roomSolidId == null && d.worldSiteId == null
+    && d.capitalBossActorKey == null && d.capitalBossWingKey == null
+    && d.activityObjectSlotId == null && d.activityActorSlotId == null
+    && !d.machine && d.flavorTargetRef == null && d.flavorSourceId == null
+    && d.role !== 'world_site_root';
+}
+
+// The plain-bullet append: only the memberships a bound shot actually joins
+// (collidables/spatial-dynamics for the fallback hash and radius queries, the
+// physics lanes, the projectiles lane and its type set) and only their
+// versions. No sector bucket, no data-keyed buckets, no radar or mover
+// evaluation — a volley no longer invalidates sector-latched rosters.
+function appendPlainBulletIndex(index, e) {
+  index.collidables.push(e);
+  bumpLaneVersion(index, 'collidables');
+  index.spatialDynamics.push(e);
+  index.spatialDynamicsVersion++;
+  index.physicsBodies.push(e);
+  index.physicsDynamics.push(e);
+  index.projectiles.push(e);
+  bumpLaneVersion(index, 'projectiles');
+  addEntityTypeMember(index, e);
+  e._indexType = 'projectile';
+  appendEntityTags(index, e);
+  ENTITY_INDEX_MASK.set(e, PLAIN_BULLET_MASK);
+  index.version++;
+}
+
+function isPlainBulletMaskCorpse(e, m) {
+  return m === PLAIN_BULLET_MASK && e._indexType === 'projectile'
+    && e._indexSectorKey === undefined && e._wrIndexStamp === undefined
+    && e._indexActivityObjectSlotId === undefined && e._indexActivityActorSlotId === undefined;
+}
+
 function appendEntityIndex(index, e, bindingShot = false) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
   if (!hasBoundLife(e)) index.unbound.add(e);
@@ -1530,6 +1577,7 @@ function appendEntityIndex(index, e, bindingShot = false) {
   }
   let mask = 0;
   if (!Number.isFinite(e.id)) index._numericSpatialIds = false;
+  if (isPlainBulletIndexShot(e, bindingShot)) { appendPlainBulletIndex(index, e); return; }
   const movable = isMovableEntity(e);
   if (e.collides) {
     index.collidables.push(e);
@@ -1778,6 +1826,18 @@ function removeEntityIndex(index, e) {
   const mask = ENTITY_INDEX_MASK.get(e);
   const m = mask !== undefined ? mask : IDX_MASK_ALL;
   ENTITY_INDEX_MASK.delete(e);
+  if (isPlainBulletMaskCorpse(e, m)) {
+    if (removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
+    if (removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
+    removeFromIndexArray(index.physicsBodies, e);
+    removeFromIndexArray(index.physicsDynamics, e);
+    if (removeFromIndexArray(index.projectiles, e)) bumpLaneVersion(index, 'projectiles');
+    removeEntityTypeMember(index, e, 'projectile');
+    if (entityTagMaskOf(e)) removeEntityTags(index, e);
+    e._indexType = undefined;
+    index.version++;
+    return;
+  }
   if ((m & IDX_M_COLLIDABLE) && removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
   const removedSpatialStatic = (m & IDX_M_SPATIAL_STATIC) ? removeFromIndexArray(index.spatialStatics, e) : false;
   if ((m & IDX_M_SPATIAL_DYNAMIC) && removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
@@ -2192,6 +2252,7 @@ function removeEntitiesFromIndex(index, corpses) {
   // Corpses whose id is no longer indexed were already stripped once — same early-return
   // removeEntityIndex applies per entity, so they must not be filtered a second time.
   const removed = new Set();
+  const plainShots = new Set();
   let indexed = 0;
   let classifiableIndexed = 0;
   let unionMask = 0;
@@ -2205,6 +2266,7 @@ function removeEntitiesFromIndex(index, corpses) {
     const em = ENTITY_INDEX_MASK.get(e);
     unionMask |= (em !== undefined ? em : IDX_MASK_ALL);
     ENTITY_INDEX_MASK.delete(e);
+    if (isPlainBulletMaskCorpse(e, em !== undefined ? em : IDX_MASK_ALL)) plainShots.add(e);
     // Same stamp rule as removeEntityIndex, read before the stamps clear below.
     const stampedType = e._indexType !== undefined ? e._indexType : e.type;
     if (stampedType !== 'projectile') classifiableIndexed++;
@@ -2260,6 +2322,13 @@ function removeEntitiesFromIndex(index, corpses) {
     // Counter/remap lanes key on the stamped type the entity was indexed under — the live
     // type can have flipped (syncEntityTypeLaneMembership leaves the stamp as truth).
     const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
+    if (plainShots.has(e)) {
+      // Plain shots joined no data-keyed bucket at append; their bucket filters
+      // above already dropped their lane rows with their own version bumps.
+      removeEntityTypeMember(index, e, 'projectile');
+      if (entityTagMaskOf(e)) removeEntityTags(index, e);
+      continue;
+    }
     removeEntityTypeMember(index, e, stampedType);
     removeEntityTags(index, e);
     if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
@@ -2346,6 +2415,7 @@ function removeEntitiesFromIndex(index, corpses) {
   for (let i = 0; i < corpses.length; i++) {
     const e = corpses[i];
     if (!e || !removed.has(e)) continue;
+    if (plainShots.has(e)) { e._indexType = undefined; continue; }
     const worldRecordId = e.data && e.data.worldRecordId;
     const countedId = e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
     if (countedId != null && index.byWorldRecordIdCount instanceof Map) {

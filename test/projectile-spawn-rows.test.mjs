@@ -5,6 +5,7 @@ import { ProjectileStore } from '../src/core/projectileStore.js';
 import { projectileStoreFor } from '../src/core/projectileFlight.js';
 import { WEAPONS } from '../src/data/weapons.js';
 import { weapons } from '../src/systems/weapons.js';
+import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 
 test('volley holes recycle in lowest-row order, including holes on 32-row boundaries', () => {
   const sim = createSimulation({ seed: 42, systems: [weapons] });
@@ -104,6 +105,73 @@ test('ordered span retires on expiry and validates life around a callback slot r
     assert.ok(!order().some(([, slot]) => slot === expiredSlot));
     sim.helpers.removeEntity(missile.id, { immediate: true });
     assert.deepEqual(order().map(([entity]) => entity), [replacement, spawned]);
+  } finally { sim.dispose(); }
+});
+
+test('a plain volley around a live wing leaves sector and activity stamps untouched, and batch removal unwinds only shot lanes', () => {
+  const sim = createSimulation({ seed: 44, systems: [weapons] });
+  try {
+    const { state } = sim;
+    const pilot = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } });
+    const wingmate = sim.spawn({ type: 'ship', team: 0, pos: { x: 60, z: 0 } });
+    state.playerId = pilot.id;
+    state.mode = 'flight';
+    ensureActivityClassified(state);
+    const wingStamp = wingmate.activity;
+    assert.ok(wingStamp, 'wingmate classified at seed');
+    const idx = state.entityIndex;
+    const sectorBefore = idx.laneVersions.sectorMemberships || 0;
+    const classifiableBefore = idx.classifiableVersion;
+    const shipLikeBefore = idx.laneVersions.shipLike || 0;
+    const host = sim.registry.get('weapons');
+    const def = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+    const shots = [];
+    for (let i = 0; i < 20; i++) {
+      host._spawnProjectile(pilot, { ...def, defId: def.id }, def, 0, null, false, state, {});
+      shots.push(idx.projectiles.at(-1));
+    }
+    assert.equal(idx.laneVersions.sectorMemberships || 0, sectorBefore, 'a volley does not bump sector membership');
+    assert.equal(idx.classifiableVersion, classifiableBefore, 'a volley does not bump classifiable membership');
+    assert.equal(idx.laneVersions.shipLike || 0, shipLikeBefore, 'a volley does not bump the fighter lane');
+    for (const shot of shots) {
+      assert.equal(shot._indexSectorKey, undefined, 'plain shots never enter a sector bucket');
+      assert.ok(!idx.bySectorId.get(null)?.has(shot));
+      assert.ok(idx.collidables.includes(shot), 'shot stays a collidable for radius queries');
+      assert.ok(idx.spatialDynamics.includes(shot), 'shot stays in the fallback spatial layer');
+      assert.ok(idx.physicsDynamics.includes(shot), 'shot stays in the physics lane');
+      assert.ok(idx.byType.get('projectile').has(shot), 'shot stays in the type set');
+      assert.ok(idx.unbound.has(shot), 'shot stays collectable by the lifetime sweep');
+      assert.equal(shot._indexType, 'projectile');
+    }
+    assert.equal(projectileStoreFor(state).boundCount, 20, 'every shot owns a store row');
+    // The save row is the plain view over the store columns: same owner, team
+    // and damage packet the live getters read.
+    const row = JSON.parse(JSON.stringify(shots[0]));
+    assert.equal(row.id, shots[0].id);
+    assert.equal(row.type, 'projectile');
+    assert.equal(row.team, shots[0].team);
+    assert.equal(row.ownerId, pilot.id);
+    assert.equal(row.data.kind, 'bullet');
+    assert.equal(row.data.ownerId, pilot.id);
+    assert.equal(row.data.damage, shots[0].data.damage);
+    const after = ensureActivityClassified(state);
+    assert.equal(wingmate.activity, wingStamp, 'wing stamp object untouched by the volley');
+    for (const shot of shots) {
+      assert.equal(shot.activity, undefined, 'plain bullets never enter activity classification');
+      assert.ok(!after.exactIds.includes(shot.id), 'plain bullets stay out of the exact bucket');
+    }
+    // Batch removal unwinds only shot lanes and bumps no unrelated version.
+    const indices = shots.map(s => state.entityList.indexOf(s)).sort((a, b) => b - a);
+    sim.helpers.removeEntitiesAtIndices(indices);
+    assert.equal(idx.projectiles.length, 0);
+    assert.equal(idx.byType.get('projectile')?.size || 0, 0);
+    assert.equal(projectileStoreFor(state).boundCount, 0);
+    assert.equal(idx.laneVersions.sectorMemberships || 0, sectorBefore, 'batch removal does not bump sector membership');
+    assert.equal(idx.classifiableVersion, classifiableBefore);
+    assert.ok(shots.every(s => !idx.unbound.has(s) && !idx.collidables.includes(s) && !idx.spatialDynamics.includes(s)));
+    assert.equal(wingmate.activity, wingStamp, 'wing stays bound after the volley retires');
+    ensureActivityClassified(state);
+    assert.equal(wingmate.activity, wingStamp);
   } finally { sim.dispose(); }
 });
 

@@ -131,6 +131,13 @@ export class ProjectileStore {
     return Number.isInteger(slot) && slot >= 0 && this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
   }
 
+  // A plain bullet: a store-bound projectile row, not special ordnance. This
+  // is the store-owned shot lane core and activity specialise their churn on.
+  isBoundPlainBullet(entity) {
+    return entity?.type === 'projectile' && entity.data?.kind === 'bullet'
+      && this.boundSlot(entity) >= 0;
+  }
+
   // Record a projectile in spawn order. A core spawn admits every projectile
   // (bullets and interactive missiles); direct column binding uses the same seam.
   admit(entity) {

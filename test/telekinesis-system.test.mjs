@@ -113,6 +113,22 @@ test('fire throws caught bodies along the arrow with player provenance, spends t
   assert.equal(h.tk().phase, 'aim');
 });
 
+test('a cast grabs a plain bullet view (no physics body) alongside the ships in its box', () => {
+  // The lightweight gun view: projectile type, bullet data, mass, but never a
+  // physicsBody or transform row. TK must still see and throw the same object.
+  const bullet = { id: 9, occupantGeneration: 9, type: 'projectile', alive: true, collides: true,
+    pos: { x: 110, z: 100 }, vel: { x: 0, z: 0 }, rot: 0, angVel: 0, radius: 2, mass: 0.1,
+    hull: 1, hullMax: 1, team: 1, data: { kind: 'bullet', ownerId: 2, damage: 5 } };
+  const h = boot([bullet]);
+  h.step(R(true, 0, 0));
+  h.step(R(true, 80, 80)); h.step(R(false, 150, 150));
+  h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
+  assert.equal(h.tk().phase, 'idle');
+  assert.ok(h.tk().lastCast.ids.includes(9), 'the bullet was caught and thrown with the ships: ' + h.tk().lastCast.ids);
+  const cmd = consumePhysicsCommand(bullet);
+  assert.ok(cmd?.impulses?.length === 1 && cmd.impulses[0].x > 0, 'the bullet view received the throw impulse');
+});
+
 test('a cast that catches nothing ends aim and spends no charge', () => {
   const h = boot();
   h.step(R(true, 0, 0));

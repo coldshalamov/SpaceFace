@@ -118,6 +118,15 @@ export function projectileStoreOf(entity) {
   return (entity && boltStores.get(entity)) || null;
 }
 
+// True only for a live store row owned by this module: the plain-bullet lane
+// core's index and the activity owner specialise on. A caller that hands a
+// shot a body, a new kind or a recycled row stops matching, so the generic
+// paths take it from there.
+export function isPlainBoundBullet(entity) {
+  const store = entity && boltStores.get(entity);
+  return !!store && store.isBoundPlainBullet(entity);
+}
+
 // A contact authorizes synchronous continuation only in its issuing world.
 // A delayed receipt must not retain the store or carry authority through a clone.
 const HIT_BOLT_STORE = Symbol('projectileStore');
