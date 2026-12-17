@@ -1008,8 +1008,6 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
   let count = 0;
   let head = 0;
   let lastWriteMs = -Infinity;
-  let timer = 0;
-  let timerHost = null;
   const scratch = emptySample();
 
   // Explicit probe call only: never part of the 1 Hz ring or frame observation.
@@ -1035,8 +1033,8 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
 
   function observe(state, extras = {}) {
     const wall = finite(extras.wallMs, nowMs());
-    // The interval clock is the only caller. A beat that lands a little early (timer drift after
-    // a late one) still counts, so a sample is never skipped into a 2 s gap.
+    // The frame-ring pump is the regular caller. A beat that lands a little early (a late frame
+    // followed by a prompt one) still counts, so a sample is never skipped into a 2 s gap.
     if (wall - lastWriteMs < RUNTIME_WITNESS_PERIOD_MS * 0.9) return null;
     lastWriteMs = wall;
     const collected = typeof readSample === 'function'
@@ -1069,22 +1067,24 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
     });
   }
 
-  function startClock(tick, host = globalThis) {
-    if (timer || !host || typeof host.setInterval !== 'function') return false;
-    timerHost = host;
-    timer = host.setInterval(() => {
-      try { tick(); } catch (_) { /* witness must never kill the game */ }
-    }, RUNTIME_WITNESS_PERIOD_MS);
-    return true;
+  // The witness cadence rides the presentation host's frame-sample ring: the host pumps this
+  // subscription after each pushed row and `tick` (the 1 Hz observe call) runs while frames
+  // flow; observe() itself gates to the witness period. No private interval clock — a stall
+  // with no frames leaves a visible gap in the ring columns, which recent()/verdict() report.
+  function attachFrameRing(ring, tick) {
+    if (!ring || typeof ring.subscribe !== 'function' || typeof ring.readSince !== 'function'
+      || typeof tick !== 'function') return () => {};
+    let cursor = Number.isFinite(ring.seq) ? ring.seq : 0;
+    return ring.subscribe(() => {
+      const before = cursor;
+      cursor = ring.readSince(cursor, () => {}).cursor;
+      if (cursor !== before) {
+        try { tick(); } catch (_) { /* witness must never kill the game */ }
+      }
+    });
   }
 
-  function stop() {
-    if (timer && timerHost && typeof timerHost.clearInterval === 'function') {
-      timerHost.clearInterval(timer);
-    }
-    timer = 0;
-    timerHost = null;
-  }
+  function stop() {}
 
   return {
     schema: RUNTIME_WITNESS_SCHEMA,
@@ -1094,13 +1094,13 @@ export function createRuntimeWitness({ nowMs = () => Date.now(), readSample, rea
     recent,
     verdict,
     explain,
-    startClock,
+    attachFrameRing,
     stop,
   };
 }
 
-// Inert 1 Hz flight recorder for player bundles (SF_DEV=false): no ring, no
-// interval, no window hook — the probe surface is absent, never sampled.
+// Inert 1 Hz flight recorder for player bundles (SF_DEV=false): no ring subscription,
+// no clock, no window hook — the probe surface is absent, never sampled.
 export function createInertRuntimeWitness() {
   return {
     schema: RUNTIME_WITNESS_SCHEMA,
@@ -1110,7 +1110,7 @@ export function createInertRuntimeWitness() {
     recent: () => [],
     verdict: () => ({}),
     explain: () => '',
-    startClock: () => false,
+    attachFrameRing: () => () => {},
     stop() {},
   };
 }

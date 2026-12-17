@@ -17,14 +17,14 @@ import { readWorldRunState, shouldSkipFlightDraw, shouldSkipFullTickSystems } fr
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';
 import { PRESENTATION_LISTENER_DRAIN_BUDGET, SECTOR_ENTER_DRAIN_BUDGET, SECTOR_ENTER_LISTENER_BUDGET } from './eventBus.js';
 import { syncFocusLossHold } from './focusLossHold.js';
-import { noteFrameRatePresent } from './frameRateLog.js';
+import { subscribeFrameRateLog } from './frameRateLog.js';
 import { setFocusPausePlate, worldHoldPlateVisible } from '../render/focusPausePlate.js';
 import { advancePresentationHolds, createTimeEffects, readTimeEffectsRequests } from './timeEffects.js';
 import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { afterPresent, beginPacedFrame, endPacedFrame, idlePacedFrames } from './pacedSlice.js';
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
-import { observeInputLifecycle } from './inputCapture.js';
+import { observeInputLifecycle, registerScreenHandler } from './inputCapture.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -87,6 +87,86 @@ function createCompletedTickRecord() {
     journalStart: 0,
     journalEnd: 0,
   };
+}
+
+// One fixed-capacity numeric frame history for diagnostics, owned by the presentation host.
+// Rows are written only while at least one diagnostic subscribes (push is a no-op otherwise, so
+// a player bundle pays nothing); readers pull from their own cursor via readSince and never
+// block the frame — pump() isolates each subscriber in its own guard. No per-frame allocation:
+// columns are preallocated Float64Arrays and push reads fields from the caller's reused scratch.
+export const FRAME_SAMPLE_RING_CAPACITY = 600;
+export const FRAME_SAMPLE_FIELDS = Object.freeze([
+  'wallMs', 'rawDtMs', 'frameDtMs', 'callbackMs', 'presented', 'distinct', 'capSkip', 'live',
+  'resumed', 'docked', 'steps', 'executedFrames', 'simTimeS', 'tick', 'frameCapSkips',
+  'presentMs', 'renderMs', 'renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'uiMs', 'vfxMs',
+  'feelMs', 'inputToPhotonMs', 'inputStampMs', 'applyMs', 'simStepP99Ms', 'wakeLateP99Ms',
+  'stallMs', 'drawCalls', 'trianglesK', 'heapMB', 'programCount', 'programSwitches',
+  'materialSwitches', 'opaqueDraws', 'litMaterials', 'effectMaterials', 'replyAgeMs',
+  'workerWorkMs', 'workerStepsMs', 'workerPackMs', 'playoutDelayMs', 'extrapolateMs',
+  'bufferDepthPacks', 'playbackRate', 'timeScale', 'poseEpoch', 'presentedTimeS',
+  'simGapApplications', 'simGapHeldFrames', 'popIn', 'playerX', 'playerZ', 'playerVX', 'playerVZ',
+]);
+
+export function createFrameSampleRing(capacity = FRAME_SAMPLE_RING_CAPACITY) {
+  const size = Math.max(1, Math.floor(capacity) || FRAME_SAMPLE_RING_CAPACITY);
+  const columns = {};
+  for (const field of FRAME_SAMPLE_FIELDS) columns[field] = new Float64Array(size);
+  const subscribers = new Set();
+  const ring = {
+    capacity: size,
+    fields: FRAME_SAMPLE_FIELDS,
+    columns,
+    write: 0,
+    count: 0,
+    seq: 0,
+    // Last-changed provenance strings (references only; updated when the host sample changes).
+    poseSourceName: null,
+    laneName: null,
+    transportName: null,
+    sectorName: null,
+    get active() { return subscribers.size > 0; },
+    subscribe(fn) {
+      if (typeof fn !== 'function') return () => {};
+      subscribers.add(fn);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        subscribers.delete(fn);
+      };
+    },
+    push(values) {
+      if (!subscribers.size || !values) return false;
+      const index = this.write;
+      for (let i = 0; i < FRAME_SAMPLE_FIELDS.length; i++) {
+        const field = FRAME_SAMPLE_FIELDS[i];
+        const value = values[field];
+        columns[field][index] = Number.isFinite(value) ? value : 0;
+      }
+      if (typeof values.poseSource === 'string') this.poseSourceName = values.poseSource;
+      if (typeof values.lane === 'string') this.laneName = values.lane;
+      if (typeof values.transport === 'string') this.transportName = values.transport;
+      if (typeof values.sector === 'string') this.sectorName = values.sector;
+      this.write = (index + 1) % size;
+      if (this.count < size) this.count++;
+      this.seq++;
+      return true;
+    },
+    pump() {
+      for (const fn of subscribers) {
+        try { fn(this); } catch (_) { /* a diagnostic reader must never abort the frame */ }
+      }
+    },
+    readSince(cursor, visit) {
+      const from = Number.isFinite(cursor) ? Math.max(0, Math.floor(cursor)) : this.seq;
+      const oldest = this.seq - this.count;
+      const skipped = Math.max(0, oldest - from);
+      for (let seq = Math.max(from, oldest); seq < this.seq; seq++) visit(this, seq % size, seq);
+      return { cursor: this.seq, skipped };
+    },
+    latestIndex() { return this.count ? (this.write - 1 + size) % size : -1; },
+  };
+  return ring;
 }
 
 function teardownMessage(error) {
@@ -308,6 +388,11 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   let pendingJournalRebuildGeneration = 0;
   let postRestoreFramePending = false;
   let lastPresentedMoment = NaN;
+  // Per-callback facts the frame-sample tail push reads (declared at runner scope because the
+  // finally tail cannot see try-block locals): this callback presented the same simulated
+  // moment as the previous present, and the frame cap skipped its present.
+  let framePresentSameMoment = false;
+  let frameCapSkipped = false;
   let acknowledgedJournalSequence = presentationJournal
     && presentationJournal.getPendingCount?.() > 0
     && presentationJournal.getOldestSequence?.() > 0
@@ -437,10 +522,24 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   state.runtimeWitness = witness;
   // One frame recorder: the hitch recorder takes one sample per presented frame (the frame tail
   // below) into the bounded player-report ring and proof. A development build also hands it the
-  // frame-truth trace as detail, fed from that same sample, with the overlay (?frameTruth=1 or
-  // Ctrl+Alt+F) and the JSON trace export (Ctrl+Alt+J). A player bundle has no trace (null).
+  // frame-truth trace as detail, fed from the frame-sample ring row for that same callback (see
+  // createFrameSampleRing), with the overlay (?frameTruth=1 or Ctrl+Alt+F) and the JSON trace
+  // export (Ctrl+Alt+J) dispatched through the input owner. A player bundle has no trace (null).
+  // The host publishes the ring on state so render-side readers (pose age) consume the same
+  // rows. Rows are written only while a diagnostic subscribes.
+  const frameSampleRing = createFrameSampleRing();
+  state.frameSampleRing = frameSampleRing;
+  const frameSampleScratch = {};
+  let frameSamplePrevLive = -1;
+  let frameSampleLastResetCount = 0;
+  let unsubscribeFrameRateLog = null;
+  let unsubscribeWitnessRing = null;
+  let unsubscribeDiagnosticKeys = null;
   const frameTruth = ensureFrameTruth(state);
-  const hitchRecorder = ensureHitchRecorder(state, { frameTruth, bus: deps.bus || null });
+  const hitchRecorder = ensureHitchRecorder(state, { frameTruth, bus: deps.bus || null, frameSampleRing });
+  // Recovery replaces the runner (and its ring) while the recorder singleton survives: always
+  // re-point its dev detail feed at this runner's ring.
+  hitchRecorder.setFrameRing?.(frameSampleRing);
   if (frameTruth) {
     // The hotkey export reads the live fence; registering the provider here keeps
     // `trace.fence` populated without importing a render module into frameTruth.
@@ -629,6 +728,15 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       delete state.render.onGraphicsFlightHoldChanged;
     }
     witness.stop();
+    try { unsubscribeFrameRateLog?.(); }
+    catch (error) { recordTeardownError('unsubscribeFrameRateLog', error, errors); }
+    unsubscribeFrameRateLog = null;
+    try { unsubscribeWitnessRing?.(); }
+    catch (error) { recordTeardownError('unsubscribeWitnessRing', error, errors); }
+    unsubscribeWitnessRing = null;
+    try { unsubscribeDiagnosticKeys?.(); }
+    catch (error) { recordTeardownError('unsubscribeDiagnosticKeys', error, errors); }
+    unsubscribeDiagnosticKeys = null;
 
     const handle = frameHandle;
     frameHandle = null;
@@ -1406,6 +1514,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const sameMoment = !record.cut && record.worldState === 'running' && record.pictureStale !== true
       && record.wallDt > 0 && record.rate > 0
       && presentedMoment === lastPresentedMoment;
+    framePresentSameMoment = sameMoment;
     if (sameMoment) {
       diagnostics.duplicateMomentPresents++;
       diagnostics.heldPresentStreakFrames++;
@@ -1567,6 +1676,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     const callbackStart = measureNow();
     let perf = null;
     let renderedSnapshot = false;
+    framePresentSameMoment = false;
+    frameCapSkipped = false;
     let completedPresentation = false;
     let programSwitches = null;
     let opaqueSorts = null;
@@ -1704,6 +1815,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
       diagnostics.frameCapDebt = capStep.debt;
       const capSkip = !covered && !skipPresentation && !capStep.present;
       frameInput.carry = capSkip;
+      frameCapSkipped = capSkip;
       if (capSkip) diagnostics.frameCapSkips++;
       let submittedPacket = false;
       if (!covered && !skipPresentation && !capSkip) {
@@ -1731,8 +1843,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
           }
           presentationMs = diagnostics.lastPresentMs;
           completedPresentation = true;
-          // One line every ten live seconds for the launch log (the owner's real frame rate).
-          if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) noteFrameRatePresent(state, now);
+          // The ten-second frame-rate reader consumes presented rows from the frame-sample
+          // ring in the tail below (subscribeFrameRateLog); nothing is sampled here.
         } catch (error) {
           presentationError = error;
           presentationMs = diagnostics.lastPresentMs || 0;
@@ -1980,6 +2092,87 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
               ? String(state.world.currentSectorId) : null;
           }
           hitchRecorder.observeFrame(sample, sampledAt);
+          // One numeric history row per sampled callback, only while a diagnostic subscribes:
+          // presentation is complete, so readers pump from their own cursors after the push and
+          // nothing here waits on them. A missing probe records 0 via the ring push conversion.
+          if (frameSampleRing.active) {
+            const row = frameSampleScratch;
+            const live = state.mode === 'flight' && Number(state.timeScale) > 0
+              && !(state.ui && state.ui.docked === true)
+              && !(state.render && state.render.loadSession?.veil?.holdsSim === true)
+              && !documentHidden && !suspended;
+            let resumed = 0;
+            if (diagnostics.timestampResetCount !== frameSampleLastResetCount) {
+              resumed = 1;
+              frameSampleLastResetCount = diagnostics.timestampResetCount;
+            }
+            if (frameSamplePrevLive === 0 && live) resumed = 1;
+            if (frameSamplePrevLive < 0) resumed = 1;
+            frameSamplePrevLive = live ? 1 : 0;
+            const prow = sample.playerRow || null;
+            row.wallMs = now;
+            row.rawDtMs = sample.rawFrameDtMs;
+            row.frameDtMs = sample.frameDtMs;
+            row.callbackMs = sample.callbackMs;
+            row.presented = renderedSnapshot ? 1 : 0;
+            row.distinct = renderedSnapshot && !framePresentSameMoment ? 1 : 0;
+            row.capSkip = frameCapSkipped ? 1 : 0;
+            row.live = live ? 1 : 0;
+            row.resumed = resumed;
+            row.docked = state.ui && state.ui.docked === true ? 1 : 0;
+            row.steps = sample.steps;
+            row.executedFrames = diagnostics.executedFrames;
+            row.simTimeS = Number.isFinite(sample.simTimeS) ? sample.simTimeS : state.simTime;
+            row.tick = sample.tick;
+            row.frameCapSkips = diagnostics.frameCapSkips;
+            row.presentMs = sample.presentMs;
+            row.renderMs = sample.renderMs;
+            row.renderPrepareMs = sample.renderPrepareMs;
+            row.renderDrawMs = sample.renderDrawMs;
+            row.renderPostMs = sample.renderPostMs;
+            row.uiMs = sample.uiMs;
+            row.vfxMs = sample.vfxMs;
+            row.feelMs = sample.feelMs;
+            row.inputToPhotonMs = sample.inputToPhotonMs;
+            row.inputStampMs = sample.inputStampMs;
+            row.applyMs = sample.applyMs;
+            row.simStepP99Ms = sample.simStepP99Ms;
+            row.wakeLateP99Ms = sample.wakeLateP99Ms;
+            row.stallMs = sample.stallMs;
+            row.drawCalls = sample.drawCalls;
+            row.trianglesK = sample.trianglesK;
+            row.heapMB = sample.heapMB;
+            row.programCount = sample.programCount;
+            row.programSwitches = sample.programSwitches;
+            row.materialSwitches = sample.materialSwitches;
+            row.opaqueDraws = sample.opaqueDraws;
+            row.litMaterials = sample.litMaterials;
+            row.effectMaterials = sample.effectMaterials;
+            row.replyAgeMs = sample.replyAgeMs;
+            row.workerWorkMs = sample.workerWorkMs;
+            row.workerStepsMs = sample.workerStepsMs;
+            row.workerPackMs = sample.workerPackMs;
+            row.playoutDelayMs = sample.playoutDelayMs;
+            row.extrapolateMs = sample.extrapolateMs;
+            row.bufferDepthPacks = sample.bufferDepthPacks;
+            row.playbackRate = sample.playbackRate;
+            row.timeScale = Number.isFinite(sample.timeScale) ? sample.timeScale : (Number(state.timeScale) || 0);
+            row.poseEpoch = sample.poseEpoch;
+            row.presentedTimeS = sample.presentedTimeS;
+            row.simGapApplications = sample.simGapApplications;
+            row.simGapHeldFrames = sample.simGapHeldFrames;
+            row.popIn = sample.popIn;
+            row.playerX = prow && prow.pos ? prow.pos.x : 0;
+            row.playerZ = prow && prow.pos ? prow.pos.z : 0;
+            row.playerVX = prow ? prow.vx : 0;
+            row.playerVZ = prow ? prow.vz : 0;
+            row.poseSource = sample.poseSource;
+            row.lane = sample.lane;
+            row.transport = sample.transport;
+            row.sector = sample.sector;
+            frameSampleRing.push(row);
+            frameSampleRing.pump();
+          }
         }
         // In the same `finally` as recordFrameCallback so a frame that threw still closes its
         // counter frame. Without this an error would fold two frames' counts into one and
@@ -2038,6 +2231,23 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   unsubscribeInputLifecycle = observeInputLifecycle({
     onVisibilityChange, onWindowBlur, onWindowFocus, onInputResume,
   }, focusTarget, visibilityTarget);
+  // Diagnostic hotkeys route through the input owner: one shortcut handler registered with
+  // inputCapture dispatches Ctrl+Alt+F/J to frame truth and Ctrl+Shift+H to the hitch recorder.
+  // Neither recorder owns a window listener any more. Dev-only, and only with a real target.
+  if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && focusTarget) {
+    try {
+      const disposeDiagnosticKeys = registerScreenHandler({
+        shortcut: 'diagnostics',
+        onKeyCapture(event) {
+          if (frameTruth && typeof frameTruth.onDiagnosticKey === 'function'
+            && frameTruth.onDiagnosticKey(event)) return true;
+          return hitchRecorder && typeof hitchRecorder.onDiagnosticKey === 'function'
+            ? hitchRecorder.onDiagnosticKey(event) : false;
+        },
+      }, focusTarget, visibilityTarget);
+      if (typeof disposeDiagnosticKeys === 'function') unsubscribeDiagnosticKeys = disposeDiagnosticKeys;
+    } catch (_) { /* diagnostic hotkeys are optional */ }
+  }
   if (lifecyclePort && typeof lifecyclePort.subscribe === 'function') {
     const unsubscribe = lifecyclePort.subscribe(onShellLifecycle);
     if (typeof unsubscribe === 'function') unsubscribeLifecycle = unsubscribe;
@@ -2049,10 +2259,15 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     // Worker recovery replaces the runner, keeping the page registry and context.
     setAudioLifecycle('resumeFromLifecycle', 'restart');
   }
-  // The 1 Hz flight recorder beats on its own clock, never from the frame loop: it must keep
-  // sampling when frames stop, to report the stall. Dev-only; a player bundle never samples it.
-  if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof globalThis.window !== 'undefined') {
-    witness.startClock(captureWitness, globalThis.window);
+  // Diagnostic readers subscribe to the frame-sample ring (dev only; a player bundle never
+  // publishes rows). The witness cadence rides the ring pump — observe() still gates itself to
+  // its 1 Hz period — and the frame-rate reader consumes presented+live rows from its cursor.
+  // Pose age needs no subscription: it drains rows from state.frameSampleRing on its own calls.
+  if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
+    unsubscribeFrameRateLog = subscribeFrameRateLog(frameSampleRing, state);
+    if (typeof witness.attachFrameRing === 'function') {
+      unsubscribeWitnessRing = witness.attachFrameRing(frameSampleRing, captureWitness);
+    }
   }
   publishWorldOwners();
   setWorkerClockActive(!suspended && lifecycleState !== LOOP_LIFECYCLE_STATES.RESTORING, 'startup');
@@ -2068,6 +2283,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     getLifecycleState: () => lifecycleState,
     getPresentationFrame: () => presentationFrame,
     getWitness: () => witness,
+    getFrameSampleRing: () => frameSampleRing,
+    subscribeFrameSamples: (fn) => frameSampleRing.subscribe(fn),
     getDiagnostics: () => ({
       ...diagnostics,
       simulation: simulationRunner.getDiagnostics?.() || null,

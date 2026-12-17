@@ -42,6 +42,15 @@ const COST_RING_SIZE = 1800;
 const HOST_MEMORY_POLL_MS = 1000;
 const REPORT_MAX_BROWSER_CHARS = 12 * 1024 * 1024;
 const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs', 'applyMs', 'drawCalls', 'programSwitches'];
+// Numeric sample fields the host frame-sample ring carries under the same names the frame-truth
+// trace ingests; the ring pump copies these columns into one reusable scratch sample per row.
+const RING_DETAIL_FIELDS = ['wallMs', 'frameDtMs', 'presentMs', 'callbackMs', 'renderMs', 'renderPrepareMs',
+  'renderDrawMs', 'renderPostMs', 'uiMs', 'vfxMs', 'feelMs', 'inputToPhotonMs', 'inputStampMs', 'steps',
+  'simTimeS', 'tick', 'applyMs', 'simStepP99Ms', 'wakeLateP99Ms', 'stallMs', 'drawCalls', 'trianglesK',
+  'heapMB', 'programCount', 'programSwitches', 'materialSwitches', 'opaqueDraws', 'litMaterials',
+  'effectMaterials', 'replyAgeMs', 'workerWorkMs', 'workerStepsMs', 'workerPackMs', 'playoutDelayMs',
+  'extrapolateMs', 'bufferDepthPacks', 'playbackRate', 'timeScale', 'poseEpoch', 'presentedTimeS',
+  'simGapApplications', 'simGapHeldFrames', 'popIn'];
 const GPU_LANES = ['gpuShadowMs', 'gpuWorldMs', 'gpuAoMs', 'gpuAtmoMs', 'gpuBloomMs', 'gpuCompositeMs', 'gpuTotalMs'];
 const MAX_PENDING_GPU_ROWS = 8;
 const PACE_WINDOW_MS = 10_000;
@@ -224,6 +233,12 @@ export function ensureHitchRecorder(state, options = {}) {
   // Development detail: the frame-truth trace the same sample feeds. Absent in a player bundle,
   // where every detail path below (rates, host memory, cost, trace events, captures) is skipped.
   const frameTruth = dev ? (options.frameTruth || state.frameTruth || null) : null;
+  // Host frame-sample ring (dev detail feed). When the presentation host publishes one, the
+  // frame-truth trace below is fed from ring rows; without one, observeFrame feeds it directly.
+  // `let` because a replacement runner (recovery) re-points the singleton at its own ring via
+  // setFrameRing below; the mint-time ring belongs to the runner that minted it.
+  let frameSampleRing = options.frameSampleRing || null;
+  let unsubscribeFrameRing = null;
   const bus = options.bus || state.bus || null;
   const win = options.windowTarget || (typeof window !== 'undefined' ? window : null);
   const shell = options.shell || (win && win.spacefaceShell) || null;
@@ -750,16 +765,6 @@ export function ensureHitchRecorder(state, options = {}) {
 
   function installObservers() {
     if (!frameTruth || !win || typeof win.addEventListener !== 'function') return;
-    const keydown = (event) => {
-      if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
-      const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
-      if (key !== 'h') return;
-      event.preventDefault();
-      void recorder.capture('manual-hotkey');
-    };
-    win.addEventListener('keydown', keydown, { capture: true });
-    listeners.push(() => win.removeEventListener('keydown', keydown, { capture: true }));
-
     const visibility = () => frameTruth.noteEvent('visibility', { state: win.document?.visibilityState || null });
     const focus = () => frameTruth.noteEvent('focus', { focused: true });
     const blur = () => frameTruth.noteEvent('focus', { focused: false });
@@ -874,6 +879,41 @@ export function ensureHitchRecorder(state, options = {}) {
     pushCost(clock() - enteredAt);
   }
 
+  // Ring-fed dev detail: copy each published row into the one reusable scratch sample (no
+  // per-frame object) and run the same detail path the direct feed used. Provenance strings
+  // ride the ring as last-changed metadata; the numeric pose rides playerX/Z/VX/VZ columns.
+  const detailScratch = {};
+  const detailPlayerRow = { pos: { x: 0, z: 0 }, vx: 0, vz: 0 };
+  let frameRingCursor = 0;
+  function pumpFrameRing(ring) {
+    frameRingCursor = ring.readSince(frameRingCursor, (_ring, index) => {
+      const columns = _ring.columns;
+      const sample = detailScratch;
+      for (let i = 0; i < RING_DETAIL_FIELDS.length; i++) {
+        const field = RING_DETAIL_FIELDS[i];
+        sample[field] = columns[field][index];
+      }
+      sample.rawFrameDtMs = columns.rawDtMs[index];
+      sample.framePresented = columns.presented[index] === 1;
+      sample.docked = columns.docked[index] === 1;
+      sample.paceActive = columns.live[index] === 1;
+      detailPlayerRow.pos.x = columns.playerX[index];
+      detailPlayerRow.pos.z = columns.playerZ[index];
+      detailPlayerRow.vx = columns.playerVX[index];
+      detailPlayerRow.vz = columns.playerVZ[index];
+      sample.playerRow = detailPlayerRow;
+      sample.poseSource = _ring.poseSourceName || null;
+      sample.lane = _ring.laneName || null;
+      sample.transport = _ring.transportName || null;
+      sample.sector = _ring.sectorName || null;
+      const hitchMs = Math.max(
+        Number.isFinite(sample.rawFrameDtMs) ? sample.rawFrameDtMs : 0,
+        Number.isFinite(sample.callbackMs) ? sample.callbackMs : 0,
+      );
+      noteFrameDetail(sample, hitchMs, columns.wallMs[index], clock());
+    }).cursor;
+  }
+
   const recorder = {
     __spacefaceHitchRecorderV1: true,
     triggerMs: HITCH_TRIGGER_MS,
@@ -881,6 +921,34 @@ export function ensureHitchRecorder(state, options = {}) {
 
     noteInputToPhoton(ms) {
       observeTiming(inputTiming, ms);
+    },
+
+    // Re-point the dev detail feed at a replacement host's ring (runner recovery mints a new
+    // ring while this recorder singleton survives). Without this the trace would starve:
+    // observeFrame skips the direct feed whenever a ring is attached, and the old ring is dead.
+    setFrameRing(ring) {
+      if (destroyed) return;
+      if (unsubscribeFrameRing) {
+        try { unsubscribeFrameRing(); } catch (_) { /* replacement is best effort */ }
+        unsubscribeFrameRing = null;
+      }
+      frameSampleRing = ring || null;
+      if (frameTruth && frameSampleRing && typeof frameSampleRing.subscribe === 'function'
+        && typeof frameSampleRing.readSince === 'function') {
+        frameRingCursor = Number.isFinite(frameSampleRing.seq) ? frameSampleRing.seq : 0;
+        unsubscribeFrameRing = frameSampleRing.subscribe(() => pumpFrameRing(frameSampleRing));
+      }
+    },
+
+    // Diagnostic hotkeys arrive through the input owner (presentationRunner dispatches
+    // inputCapture shortcut presses here); the recorder owns no key listener of its own.
+    onDiagnosticKey(event) {
+      if (!event || !event.ctrlKey || !event.shiftKey || event.altKey) return false;
+      const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+      if (key !== 'h') return false;
+      event.preventDefault?.();
+      void recorder.capture('manual-hotkey');
+      return true;
     },
 
     interruptFlightTiming() {
@@ -930,7 +998,9 @@ export function ensureHitchRecorder(state, options = {}) {
       updateGpuSource();
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
-      if (frameTruth) noteFrameDetail(sample, hitchMs, started, enteredAt);
+      // With a host ring the trace feed runs from ring rows (pumpFrameRing); without one —
+      // direct callers and tests minting the recorder by hand — this sample feeds it as before.
+      if (frameTruth && !frameSampleRing) noteFrameDetail(sample, hitchMs, started, enteredAt);
     },
 
     writeRing(reason = 'manual') { return writeRingReport(reason); },
@@ -1036,6 +1106,12 @@ export function ensureHitchRecorder(state, options = {}) {
   };
 
   if (frameTruth) subscribeBus();
+  if (frameTruth && frameSampleRing && typeof frameSampleRing.subscribe === 'function'
+    && typeof frameSampleRing.readSince === 'function') {
+    frameRingCursor = Number.isFinite(frameSampleRing.seq) ? frameSampleRing.seq : 0;
+    unsubscribeFrameRing = frameSampleRing.subscribe(() => pumpFrameRing(frameSampleRing));
+    listeners.push(() => unsubscribeFrameRing?.());
+  }
   installObservers();
   installRingWriters();
   setHitchTelemetrySink(noteTelemetry);

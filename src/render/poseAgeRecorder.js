@@ -51,14 +51,48 @@ const rec = {
   worstUncoveredDataAgeMs: 0,
   worstGhostMs: 0,
   worstSilentHoldMs: 0,
-  // Set by a wall-clock watcher when the game was paused/hidden between two frames (a pause screen
-  // may stop presenting entirely); the next frame then starts fresh instead of counting the pause.
-  sawNonLive: true,
   worstId: null,
 };
 const ON_SCREEN_WU = 450;
-let watcher = null;
-let watchedState = null;
+
+// Resume detection rides the presentation host's frame-sample ring (state.frameSampleRing,
+// published by presentationRunner): any row consumed since the last presented pose call that
+// was not live — or that the host stamped resumed after a lifecycle/time reset — means the
+// interval since the last pose call contained a pause, so the next frame starts fresh instead
+// of counting the pause as a freeze gap. No private timer polled the state every 20 ms; the
+// ring rows already exist for the diagnostics that subscribe. Without a ring (direct callers,
+// tests) only the first call counts as resumed, exactly as the old watcher primed it.
+let ringCursor = 0;
+let ringPrimed = false;
+let ringSeen = null;
+function consumeFrameRingResumed(state) {
+  let resumed = !ringPrimed;
+  const ring = state && state.frameSampleRing;
+  if (ring && ring !== ringSeen) {
+    // A replacement host (runner recovery) publishes a fresh ring whose sequence restarts at
+    // zero; a cursor carried over from the dead ring would hide rows for thousands of frames.
+    ringSeen = ring;
+    ringCursor = 0;
+    resumed = true;
+    ringPrimed = true;
+  }
+  if (ring && ring.columns && Number.isFinite(ring.seq) && Number.isFinite(ring.count)) {
+    const available = ring.seq - ringCursor;
+    if (available > 0) {
+      const oldest = ring.seq - ring.count;
+      if (oldest > ringCursor) resumed = true; // overflow: unseen rows spanned an unmeasured interval
+      const live = ring.columns.live;
+      const resumedCol = ring.columns.resumed;
+      for (let seq = Math.max(ringCursor, oldest); seq < ring.seq; seq++) {
+        const index = seq % ring.capacity;
+        if (!live || live[index] !== 1 || (resumedCol && resumedCol[index] === 1)) resumed = true;
+      }
+      ringCursor = ring.seq;
+    }
+  }
+  ringPrimed = true;
+  return resumed;
+}
 
 export function notePoseAgeRebase(dx, dz) {
   rec.rebaseX += Number(dx) || 0;
@@ -90,14 +124,7 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
   // a packaged release never does.
   if (!(typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__)) return;
   const now = nowMs();
-  watchedState = state;
-  if (!watcher && typeof setInterval === 'function') {
-    watcher = setInterval(() => { if (!presentingLive(watchedState)) rec.sawNonLive = true; }, 20);
-    // Telemetry only: it must never keep a process alive (a Node test that draws one frame used to hang forever).
-    if (watcher && typeof watcher.unref === 'function') watcher.unref();
-  }
-  const resumed = rec.sawNonLive;
-  rec.sawNonLive = false;
+  const resumed = consumeFrameRingResumed(state);
   const gap = rec.lastFrameAtMs > 0 && !resumed ? now - rec.lastFrameAtMs : 0;
   rec.lastFrameAtMs = now;
   rec.frames++;
