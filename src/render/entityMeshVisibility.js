@@ -71,22 +71,24 @@ export function liveGeometryAdmissionDue(options = {}) {
 // carry one while drawing nothing. The renderer submit sweeps are the sole
 // writer here — they note each row's submitted verdict as they apply it, bind
 // notes the bound root's restored visibility, and unbind clears the id so a
-// recycled id never inherits its predecessor's drawn verdict. Readers that
-// meant "drawn" (never "bound") ask bodyDrawn(id) instead of testing .mesh.
-const drawnBodyIds = new Set();
+// recycled id never inherits its predecessor's drawn verdict. An optional life
+// argument keeps a new occupant generation undrawn even while an older same-id
+// mark is still present. Readers that meant "drawn" (never "bound") ask
+// bodyDrawn(id) instead of testing .mesh.
+const drawnBodyLives = new Map();
 
-export function noteBodyDrawn(id, drawn) {
+export function noteBodyDrawn(id, drawn, life) {
   if (id == null) return false;
   if (drawn === true) {
-    drawnBodyIds.add(id);
+    drawnBodyLives.set(id, life);
     return true;
   }
-  drawnBodyIds.delete(id);
+  drawnBodyLives.delete(id);
   return false;
 }
 
-export function bodyDrawn(id) {
-  return id != null && drawnBodyIds.has(id);
+export function bodyDrawn(id, life) {
+  return id != null && (life === undefined ? drawnBodyLives.has(id) : drawnBodyLives.get(id) === life);
 }
 
 export function applyEntityMeshVisibility(mesh, submit, drawMisses, deliberateHide = false) {

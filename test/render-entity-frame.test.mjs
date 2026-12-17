@@ -3,10 +3,15 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 
 import {
+  attachRenderEntity,
   beginRenderEntityFrame,
   classifyRenderEntity,
   createRenderEntityFrame,
+  detachRenderEntity,
   endRenderEntityFrame,
+  rebaseRenderEntityFrame,
+  rebuildRenderEntityFrame,
+  reconcileRenderEntityFrame,
 } from '../src/render/renderEntityFrame.js';
 import {
   clearAsteroidInstancePool,
@@ -53,6 +58,7 @@ function createAsteroidHarness(entries) {
 function classifyAsteroids(frame, asteroids, viewCulled = false) {
   beginRenderEntityFrame(frame);
   for (const { entity, root } of asteroids) {
+    attachRenderEntity(frame, entity, root);
     classifyRenderEntity(frame, entity, root, { viewCulled });
   }
   return endRenderEntityFrame(frame);
@@ -64,15 +70,23 @@ function disposeAsteroidHarness(harness) {
   harness.material.dispose();
 }
 
-test('one traversal retains records, reclaims membership, and detects visibility and LOD changes', () => {
+test('one traversal retains records, patches membership on change, and detaches on release', () => {
   const frame = createRenderEntityFrame();
-  const ship = { id: 1, alive: true, type: 'ship', shield: 50 };
-  const station = { id: 2, alive: true, type: 'station' };
-  const asteroid = { id: 3, alive: true, type: 'asteroid' };
+  const run = { kind: 'adventure' };
+  const ship = { id: 1, alive: true, type: 'ship', shield: 50, occupantGeneration: 4 };
+  const station = { id: 2, alive: true, type: 'station', occupantGeneration: 9 };
+  const asteroid = { id: 3, alive: true, type: 'asteroid', occupantGeneration: 2 };
   const shipMesh = meshFor(ship, { shadow: true, authored: true });
   const stationMesh = meshFor(station, { shadow: true });
   const asteroidMesh = meshFor(asteroid, { asteroid: true });
   shipMesh.userData.lod = { level: 'lod0' };
+  attachRenderEntity(frame, ship, shipMesh, run);
+  attachRenderEntity(frame, station, stationMesh, run);
+  attachRenderEntity(frame, asteroid, asteroidMesh, run);
+  assert.deepEqual([...frame.byId.keys()], [1, 2, 3],
+    'attached lives keep one stable record each');
+  assert.deepEqual(frame.asteroids.map((record) => record.id), [3],
+    'an asteroid caster is shadow-eligible as soon as it binds');
 
   beginRenderEntityFrame(frame);
   const shipRecord = classifyRenderEntity(frame, ship, shipMesh, { viewCulled: false });
@@ -88,13 +102,37 @@ test('one traversal retains records, reclaims membership, and detects visibility
   assert.deepEqual(frame.asteroids, [asteroidRecord]);
   assert.equal(shipRecord.transformDirty, true);
 
+  const lists = {
+    records: frame.records,
+    contactShadows: frame.contactShadows,
+    shipAux: frame.shipAux,
+    authored: frame.authored,
+    asteroids: frame.asteroids,
+    occluderCandidates: frame.occluderCandidates,
+  };
   beginRenderEntityFrame(frame);
   const reusedShip = classifyRenderEntity(frame, ship, shipMesh, { viewCulled: false });
+  const reusedStation = classifyRenderEntity(frame, station, stationMesh, { viewCulled: false });
   classifyRenderEntity(frame, asteroid, asteroidMesh, { viewCulled: false });
   endRenderEntityFrame(frame);
   assert.equal(reusedShip, shipRecord, 'records mutate in place instead of allocating per frame');
   assert.equal(reusedShip.renderDirty, false);
-  assert.equal(frame.byId.has(station.id), false, 'records for removed meshes are reclaimed');
+  assert.equal(reusedShip.transformDirty, false);
+  assert.equal(reusedShip.visibilityDirty, false);
+  assert.equal(reusedStation, stationRecord);
+  for (const name of Object.keys(lists)) assert.equal(frame[name], lists[name], `${name} keeps its retained array`);
+  assert.deepEqual(frame.contactShadows, [shipRecord, stationRecord], 'a stationary record keeps its membership');
+
+  shipMesh.position.x += 12;
+  beginRenderEntityFrame(frame);
+  const movedShip = classifyRenderEntity(frame, ship, shipMesh, { viewCulled: false });
+  classifyRenderEntity(frame, station, stationMesh, { viewCulled: false });
+  classifyRenderEntity(frame, asteroid, asteroidMesh, { viewCulled: false });
+  endRenderEntityFrame(frame);
+  assert.equal(movedShip.transformDirty, true);
+  assert.equal(movedShip.renderDirty, true);
+  assert.equal(movedShip.visibilityDirty, false);
+  assert.deepEqual(frame.shipAux, [shipRecord], 'a pose change keeps membership order');
 
   shipMesh.userData.lod.level = 'lod1';
   beginRenderEntityFrame(frame);
@@ -110,32 +148,142 @@ test('one traversal retains records, reclaims membership, and detects visibility
   endRenderEntityFrame(frame);
   assert.equal(hiddenShip.visibilityDirty, true);
   assert.deepEqual(frame.authored, [], 'hidden owners leave the authored frame set for cleanup');
+  assert.deepEqual(frame.shipAux, [], 'hidden ships leave the auxiliary set');
+  assert.equal(hiddenShip.contactShadow, true, 'shadow eligibility is independent of colour visibility');
+  assert.ok(frame.contactShadows.includes(hiddenShip), 'the contact pool filters visibility, not eligibility');
+
+  assert.equal(detachRenderEntity(frame, station.id, stationMesh), true);
+  assert.equal(frame.byId.has(station.id), false, 'release removes the record');
+  assert.equal(frame.records.includes(stationRecord), false);
+  assert.equal(frame.contactShadows.includes(stationRecord), false);
+  assert.equal(endRenderEntityFrame(frame), frame);
 });
 
-test('record eviction bounds visits through live entries and eventually reclaims a late stale entry', () => {
+test('managed frames never sweep byId per present; reconcile rebuilds after a missed release', () => {
   const frame = createRenderEntityFrame();
-  const mesh = new THREE.Group();
-  const entities = Array.from({ length: 1025 }, (_, id) => ({ id, alive: true, type: 'ship' }));
-  beginRenderEntityFrame(frame);
-  for (const entity of entities) classifyRenderEntity(frame, entity, mesh);
-  endRenderEntityFrame(frame);
+  const run = { kind: 'adventure' };
+  const first = { id: 1, alive: true, type: 'ship', occupantGeneration: 3 };
+  const second = { id: 2, alive: true, type: 'ship', occupantGeneration: 4 };
+  const firstMesh = meshFor(first, { shadow: true });
+  const secondMesh = meshFor(second, { shadow: true });
+  attachRenderEntity(frame, first, firstMesh, run);
+  attachRenderEntity(frame, second, secondMesh, run);
 
-  let visits = 0;
   const keys = frame.byId.keys.bind(frame.byId);
-  frame.byId.keys = () => {
-    const iterator = keys();
-    return { next() { visits++; return iterator.next(); } };
-  };
+  let keyVisits = 0;
+  frame.byId.keys = () => { keyVisits++; return keys(); };
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, first, firstMesh);
+  endRenderEntityFrame(frame);
+  assert.equal(keyVisits, 0, 'presented frames do not prune stale ids');
+  assert.equal(frame.byId.has(second.id), true, 'an unclassified attached life stays retained');
 
-  for (let pass = 0; pass < 5; pass++) {
-    beginRenderEntityFrame(frame);
-    for (let i = 0; i < 1024; i++) classifyRenderEntity(frame, entities[i], mesh);
-    visits = 0;
-    endRenderEntityFrame(frame);
-    assert.ok(visits <= 256, `pass ${pass}: visited ${visits} entries`);
-    for (let i = 0; i < 1024; i++) assert.ok(frame.byId.has(i), `live id ${i} was evicted`);
-  }
-  assert.equal(frame.byId.has(1024), false, 'late stale entry is eventually reclaimed');
+  // Simulate a missed release: mesh 2 is gone from the renderer mesh map.
+  const live = new Map([[first.id, firstMesh]]);
+  reconcileRenderEntityFrame(frame, live, {
+    run,
+    resolveEntity: (id) => (id === first.id ? first : null),
+  });
+  assert.equal(frame.byId.has(second.id), false, 'structural reconcile drops records with no mesh');
+  assert.deepEqual([...frame.byId.keys()], [first.id]);
+
+  // Reattach and verify rebuild clears view-facing memberships while keeping the life record.
+  const record = attachRenderEntity(frame, first, firstMesh, run);
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, first, firstMesh);
+  endRenderEntityFrame(frame);
+  assert.ok(frame.contactShadows.includes(record));
+  rebuildRenderEntityFrame(frame);
+  assert.equal(frame.byId.get(first.id), record, 'rebuild keeps attached lives');
+  assert.equal(frame.records.length, 0, 'a cut forgets the old camera view');
+  assert.equal(frame.contactShadows.length, 0, 'rebuild clears view-facing memberships');
+  assert.equal(record.visible, false);
+  assert.equal(record.viewCulled, true);
+  assert.equal(record.initialized, false);
+});
+
+test('next occupant under the same ID inherits no flags from the previous life or run', () => {
+  const frame = createRenderEntityFrame();
+  const runA = { kind: 'adventure' };
+  const oldEntity = { id: 7, alive: true, type: 'ship', occupantGeneration: 11, radius: 40 };
+  const oldMesh = meshFor(oldEntity, { shadow: true, authored: true });
+  attachRenderEntity(frame, oldEntity, oldMesh, runA);
+  beginRenderEntityFrame(frame);
+  const oldRecord = classifyRenderEntity(frame, oldEntity, oldMesh);
+  endRenderEntityFrame(frame);
+  assert.equal(oldRecord.contactShadow, true);
+  assert.equal(oldRecord.shipAuxiliary, true);
+  assert.equal(oldRecord.authored, true);
+  assert.equal(oldRecord.occluderCandidate, true);
+
+  const newEntity = { id: 7, alive: true, type: 'station', occupantGeneration: 12, radius: 4 };
+  const newMesh = meshFor(newEntity, { shadow: true });
+  const newRecord = attachRenderEntity(frame, newEntity, newMesh, runA);
+  assert.notEqual(newRecord, oldRecord, 'a new generation gets a new record');
+  assert.equal(frame.byId.get(7), newRecord);
+  assert.equal(frame.records.includes(oldRecord), false);
+  assert.equal(frame.contactShadows.includes(oldRecord), false);
+  assert.equal(frame.shipAux.includes(oldRecord), false);
+  assert.equal(frame.authored.includes(oldRecord), false);
+  assert.equal(frame.occluderCandidates.includes(oldRecord), false);
+  assert.equal(oldRecord.attached, false);
+  assert.equal(newRecord.contactShadow, false);
+  assert.equal(newRecord.shipAuxiliary, false);
+  assert.equal(newRecord.authored, false);
+  assert.equal(newRecord.occluderCandidate, false);
+  assert.equal(newRecord.visible, false);
+  assert.equal(newRecord.viewCulled, true);
+
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, newEntity, newMesh);
+  endRenderEntityFrame(frame);
+  assert.equal(newRecord.contactShadow, true, 'the station is eligible only by its own flags');
+  assert.equal(newRecord.shipAuxiliary, false);
+  assert.equal(newRecord.authored, false);
+  assert.equal(newRecord.occluderCandidate, false, 'small non-occluding station stays out');
+
+  // A new run resets the same ID even if the generation coincides.
+  const runB = { kind: 'survival' };
+  const nextRun = attachRenderEntity(frame, newEntity, newMesh, runB);
+  assert.notEqual(nextRun, newRecord, 'run is part of the life key');
+  assert.equal(frame.records.includes(newRecord), false);
+  assert.equal(frame.contactShadows.includes(newRecord), false);
+});
+
+test('camera cull, origin rebase and rebuild keep an offscreen asteroid caster eligible', () => {
+  const frame = createRenderEntityFrame();
+  const run = { kind: 'adventure' };
+  const rock = { id: 31, alive: true, type: 'asteroid', radius: 8, occupantGeneration: 5 };
+  const root = meshFor(rock, { asteroid: true });
+  attachRenderEntity(frame, rock, root, run);
+  beginRenderEntityFrame(frame);
+  const record = classifyRenderEntity(frame, rock, root, { viewCulled: true });
+  endRenderEntityFrame(frame);
+  assert.equal(record.visible, true);
+  assert.equal(record.viewCulled, true);
+  assert.deepEqual(frame.asteroids, [record], 'shadow-eligible caster stays in the asteroid membership');
+
+  root.visible = false;
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, rock, root, { viewCulled: true });
+  endRenderEntityFrame(frame);
+  assert.equal(record.visible, false);
+  assert.equal(record.contactShadow, false);
+  assert.deepEqual(frame.asteroids, [record], 'colour visibility does not remove the shadow caster');
+
+  rebaseRenderEntityFrame(frame, 120, -45);
+  assert.equal(record.x, root.position.x + 120);
+  assert.equal(record.z, root.position.z - 45);
+
+  rebuildRenderEntityFrame(frame);
+  assert.deepEqual(frame.asteroids, [record], 'rebuild re-seats the shadow-eligible caster');
+  assert.equal(record.asteroidInstance, true);
+  assert.equal(record.visible, false);
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, rock, root, { viewCulled: false });
+  endRenderEntityFrame(frame);
+  assert.equal(record.visible, false);
+  assert.deepEqual(frame.asteroids, [record]);
 });
 
 test('authored instance pools consume bounded frame records, clean omissions, and retain fallback sync', () => {

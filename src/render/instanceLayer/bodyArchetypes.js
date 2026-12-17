@@ -751,7 +751,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       let actor = actors.get(root);
       const pending = state && (data.pipelinesPending || data.geometryPending);
       if (state) {
-        if (!actor || record.viewCulled || actor.id !== record.entity?.id
+        if (!actor || record.viewCulled || record.entity?.alive === false || actor.id !== record.entity?.id
             || actor.world !== state.world || actor.serial !== state.world?.enterSerial || actor.run !== state.run
             || actor.generation !== (record.entity.occupantGeneration ?? null)
             || actor.id !== data.presentationEntityId || actor.generation !== data.presentationOccupantGeneration

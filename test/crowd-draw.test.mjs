@@ -1124,6 +1124,97 @@ test('DRAW-8 keeps stationary wreck poses resident and rewrites only a translate
   assert.deepEqual(changed.parts, changedDirect.parts, 'fracture and replacement LOD keep their poses and shadows');
 });
 
+test('renderer retains per-life memberships through steady frames, rebase and same-ID birth', t => {
+  const { owner, state, scene, bind, draw } = liveScene(t);
+  owner.cam = null;
+  const frame = owner._entityFrame;
+  const plate = new THREE.BoxGeometry(4, 2, 6);
+  const steel = new THREE.MeshStandardMaterial();
+  const ship = { id: 30, type: 'ship', occupantGeneration: 1, alive: true, radius: 20,
+    pos: { x: 3, y: 0, z: -2 }, data: {} };
+  const shipRoot = new THREE.Group();
+  shipRoot.userData.kind = 'ship';
+  shipRoot.userData.hasContactShadow = true;
+  shipRoot.add(new THREE.Mesh(plate, steel));
+  shipRoot.position.set(3, 0, -2);
+  bind(ship, shipRoot);
+  const rock = { id: 31, type: 'asteroid', occupantGeneration: 1, alive: true, radius: 8,
+    pos: { x: 10, y: 0, z: 0 }, data: {} };
+  const rockRoot = new THREE.Group();
+  const rockLeaf = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), steel);
+  rockRoot.userData.asteroidInstanceBody = rockLeaf;
+  rockRoot.add(rockLeaf);
+  rockRoot.position.set(10, 0, 0);
+  bind(rock, rockRoot);
+  assert.deepEqual([...frame.byId.keys()], [30, 31], 'bind attaches one record per life');
+  const shipRecord = frame.byId.get(30);
+  const rockRecord = frame.byId.get(31);
+  assert.deepEqual(frame.asteroids, [rockRecord], 'an asteroid caster is eligible at bind');
+
+  const first = draw();
+  const recordsList = frame.records;
+  const steady = draw();
+  assert.deepEqual(steady.parts, first.parts);
+  assert.equal(frame.records, recordsList, 'steady frames keep the retained record list');
+  assert.equal(frame.byId.get(30), shipRecord);
+  assert.ok(frame.shipAux.includes(shipRecord));
+  assert.ok(frame.asteroids.includes(rockRecord));
+  assert.ok(shipRecord.contactShadow);
+  assert.equal(shipRecord.renderDirty, false);
+
+  // Camera cull: both records stay retained; only the colour-only memberships drop.
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, ship, shipRoot, { viewCulled: true });
+  classifyRenderEntity(frame, rock, rockRoot, { viewCulled: true });
+  assert.equal(shipRecord.viewCulled, true);
+  assert.ok(frame.asteroids.includes(rockRecord), 'offscreen caster stays eligible for shadows');
+  assert.equal(frame.records.length, 0, 'culled actors leave the crowd input');
+  assert.equal(frame.byId.get(ship.id), shipRecord);
+  assert.equal(frame.byId.get(rock.id), rockRecord);
+  assert.equal(frame.shipAux.length, 0);
+  assert.deepEqual(frame.contactShadows, [shipRecord]);
+
+  // Origin rebase shifts mesh-local roots and cached membership poses together.
+  const shipX = shipRecord.x;
+  const rockX = rockRecord.x;
+  owner._applyFrameOriginRebase(60, -20);
+  assert.equal(shipRoot.position.x, 3 + 60);
+  assert.equal(rockRoot.position.x, 10 + 60);
+  assert.equal(shipRecord.x, shipX + 60);
+  assert.equal(rockRecord.x, rockX + 60);
+
+  const rebased = draw();
+  assert.ok(rebased.parts.length > 0);
+  assert.equal(shipRecord.viewCulled, false);
+  assert.deepEqual(frame.records.map((record) => record.id), [30, 31]);
+
+  // Same-ID birth: release the old occupant, bind a new generation under the same ID.
+  owner._unbindPresentationMesh(30, shipRoot, true);
+  assert.equal(frame.byId.has(30), false, 'release detaches the old life');
+  scene.remove(shipRoot);
+  owner._meshes.delete(30);
+  owner._presentationWorld.retire(30);
+  const reborn = { id: 30, type: 'wreck', occupantGeneration: 2, alive: true, radius: 5,
+    pos: { x: 5, y: 0, z: 0 }, data: { salvageId: 'new' } };
+  const rebornRoot = new THREE.Group();
+  rebornRoot.userData.kind = 'wreck';
+  rebornRoot.position.set(5, 0, 0);
+  rebornRoot.add(new THREE.Mesh(plate, steel));
+  bind(reborn, rebornRoot);
+  const rebornRecord = frame.byId.get(30);
+  assert.notEqual(rebornRecord, shipRecord);
+  assert.equal(frame.records.includes(shipRecord), false);
+  assert.equal(frame.shipAux.includes(shipRecord), false);
+  assert.equal(rebornRecord.shipAuxiliary, false);
+  assert.equal(rebornRecord.authored, false);
+  assert.equal(rebornRecord.visible, false, 'the new occupant starts unclassified');
+  const born = draw();
+  assert.ok(born.parts.length > 0);
+  assert.deepEqual(frame.records.map((record) => record.id), [31, 30],
+    'the replacement life appends after surviving lives without disturbing them');
+  assert.ok(frame.asteroids.includes(rockRecord));
+});
+
 test('sliced crowd prewarming keeps distinct UV layouts and releases only temporary meshes', () => {
   const material = new THREE.MeshStandardMaterial({ color: 0x557799 });
   const geometry = new THREE.BoxGeometry(1, 2, 3);

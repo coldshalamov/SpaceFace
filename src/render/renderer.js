@@ -307,10 +307,14 @@ import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import { createBombPresentationPrecompileMesh } from './bombPresentation.js';
 import {
+  attachRenderEntity,
   beginRenderEntityFrame,
   classifyRenderEntity,
   createRenderEntityFrame,
+  detachRenderEntity,
   endRenderEntityFrame,
+  rebaseRenderEntityFrame,
+  reconcileRenderEntityFrame,
 } from './renderEntityFrame.js';
 import {
   cameraOccluderDiagnostics,
@@ -8199,6 +8203,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._snapshotFence?.dispose?.();
   owner._snapshotFence = null;
   owner._entityFrame = null;
+  owner._entityFrameRebuildPending = false;
   owner._dynamicBuffers = null;
   owner._contactShadowPool = null;
   owner._floorMarks = null;
@@ -10316,6 +10321,7 @@ export const render = {
     this._scrapClearFlight = createScrapClearFlight();
     if (state.render) state.render.scrapClearFlight = this._scrapClearFlight;
     this._entityFrame = createRenderEntityFrame();
+    this._entityFrameRebuildPending = false;
     this._cameraOccluderState = createCameraOccluderState();
     this._presentationWorld = createPresentationWorld();
     this._presentationPublisher = createPresentationPublisher(
@@ -20196,6 +20202,8 @@ export const render = {
         && (mesh.userData.presentationEntityId !== entity.id
           || mesh.userData.presentationOccupantGeneration !== entity.occupantGeneration)) {
       mesh.userData.sfAdmittedOnce = false;
+      if (mesh.userData.presentationEntityId != null) noteBodyDrawn(mesh.userData.presentationEntityId, false);
+      noteBodyDrawn(entity.id, false);
     }
     mesh.userData.presentationEntityId = entity.id;
     mesh.userData.presentationEntityType = entity.type;
@@ -20303,6 +20311,7 @@ export const render = {
       || entity.data?.nemesis || entity.data?.livingHull || entity.fieldResident === true
       || mesh.userData.fieldRockOrigin || isCargoPresentation(entity) || isPhysicalMachinery(entity)
       || ceresWorkfleetRole(entity) || isOrchardFrame(entity)));
+    attachRenderEntity(this._entityFrame, entity, mesh, this.state?.run);
     return true;
   },
 
@@ -20404,6 +20413,7 @@ export const render = {
         // A live binding's unbind ends its drawn verdict (a rebind re-notes
         // the new root right after; a mismatched stale caller never reaches
         // this gate, so it cannot clear the mark owner's verdict).
+        detachRenderEntity(this._entityFrame, releaseId, mesh);
         if (releaseId != null) noteBodyDrawn(releaseId, false);
         releasePooledPresentationTextures(mesh, releaseId, this);
         // A pooled mesh must not carry a stale residency hold into its next binding:
@@ -20419,6 +20429,7 @@ export const render = {
         delete mesh.userData.presentationEntityId;
       }
     } else if (entityId != null) {
+      detachRenderEntity(this._entityFrame, entityId);
       noteBodyDrawn(entityId, false);
     }
     this._releaseNemesisHullPresentation?.(mesh, entityId);
@@ -20875,6 +20886,7 @@ export const render = {
     }
     this._meshesVersion += 1;
     this._presentationQueries?.reset?.();
+    this._entityFrameRebuildPending = true;
     this._markShadowReceiversDirty();
     this._meshBuildQueue.length = 0;
     this._meshBuildQueueHead = 0;
@@ -22774,7 +22786,7 @@ export const render = {
           }
         }
         applyBoundMeshVisibility(m, old ? old.visible : true);
-        noteBodyDrawn(id, m.visible !== false);
+        noteBodyDrawn(id, m.visible !== false, e.occupantGeneration);
         record.committed = true;
       } catch (error) {
         m.visible = false;
@@ -22980,6 +22992,7 @@ export const render = {
   _applyFrameOriginRebase(dx, dz) {
     if (!(dx || dz)) return;
     notePoseAgeRebase(dx, dz);
+    if (this._entityFrame) rebaseRenderEntityFrame(this._entityFrame, dx, dz);
     for (const m of this._meshes.values()) {
       if (!m || !m.position) continue;
       m.position.x += dx;
@@ -23397,7 +23410,22 @@ export const render = {
     const onGlassPendingIds = this._onGlassPendingIds || (this._onGlassPendingIds = []);
     onGlassPendingIds.length = 0;
 
-    beginRenderEntityFrame(this._entityFrame);
+    const entityFrame = this._entityFrame;
+    const frameOutOfSync = !!entityFrame && !!this._meshes
+      && entityFrame.byId.size !== this._meshes.size;
+    if (entityFrame && (worldFrame.jumped || this._entityFrameRebuildPending || frameOutOfSync)) {
+      reconcileRenderEntityFrame(entityFrame, this._meshes, {
+        run: this.state?.run ?? null,
+        resolveEntity: (id, mesh) => {
+          const direct = this.state?.entities?.get?.(id);
+          if (direct && direct.mesh === mesh) return direct;
+          const packet = this.state?.render?.combatActors?.entities?.get?.(id);
+          return packet && packet.mesh === mesh ? packet : null;
+        },
+      });
+      this._entityFrameRebuildPending = false;
+    }
+    beginRenderEntityFrame(entityFrame);
 
     // Each swept row pays a cull-radius bounds walk plus pose/visibility and
     // freeze-queue work — a 128-row stride can still blow the slice wallet, so
@@ -23456,6 +23484,7 @@ export const render = {
           syncResolvingMarker(mesh, this.state);
           applyEntityMeshVisibility(mesh, false);
           noteBodyDrawn(entityId, false);
+          if (entity) classifyRenderEntity(this._entityFrame, entity, mesh, true);
           if (mesh.userData && mesh.userData.asteroidInstanceBody) {
             mesh.userData.asteroidInstanceViewCulled = true;
             // Its pool slot is retained while nothing moves: mark it so the hide reaches the batch.
@@ -23503,7 +23532,7 @@ export const render = {
         _submitVisibilityOptions.hidden = contactSolid !== true && !onFrustum;
         if (concealed) _submitVisibilityOptions.hidden = true;
         _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
+        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
         _submitVisibilityOptions.activityFrame = this._activityFrame;
         _submitVisibilityOptions.entityId = entityId;
         _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
@@ -23516,9 +23545,12 @@ export const render = {
         _submitVisibilityOptions.contactHorizon = contactSolid;
         _submitVisibilityOptions.entity = entity;
         const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+        applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
             concealed || !onFrustum || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false);
+        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
+        if (entity) {
+          classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !contactSolid);
+        }
         if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
         }
@@ -23830,18 +23862,19 @@ export const render = {
         _submitVisibilityOptions.projectedPx = projectedPx;
         _submitVisibilityOptions.allowShadowCast = false;
         _submitVisibilityOptions.snapshotMissing = !posed;
-        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId);
+        _submitVisibilityOptions.alreadyDrawn = bodyDrawn(entityId, entity?.occupantGeneration);
         _submitVisibilityOptions.activityFrame = this._activityFrame;
         _submitVisibilityOptions.entityId = entityId;
         _submitVisibilityOptions.ledgerRow = !!(packedFlags & PRESENTATION_FLAGS.LEDGER) || isPresentationLedgerRow(entity);
         _submitVisibilityOptions.presentationTier = entity && entity.activity && entity.activity.presentationTier;
         _submitVisibilityOptions.onLiveGlass = onLiveGlass;
-        _submitVisibilityOptions.contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
+        const contactHorizon = entityInsideContactHorizon(entity, this.state, mesh);
+        _submitVisibilityOptions.contactHorizon = contactHorizon;
         _submitVisibilityOptions.entity = entity;
         const wantsVisible = shouldSubmitEntityMesh(_submitVisibilityOptions);
-        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, bodyDrawn(entityId) ? this.state.render?.drawMisses : null,
+        const visibilityChanged = applyEntityMeshVisibility(mesh, wantsVisible, _submitVisibilityOptions.alreadyDrawn ? this.state.render?.drawMisses : null,
             concealed || !onLiveGlass || (entity && entity.alive === false));
-        noteBodyDrawn(entityId, mesh.visible !== false);
+        noteBodyDrawn(entityId, mesh.visible !== false, entity?.occupantGeneration);
         // Live-geometry admission, submitted roots only: this arm runs after the
         // submit verdict above (onLiveGlass included), so runway and other
         // non-submitted visible-query roots never enqueue from here — latched
@@ -23893,7 +23926,9 @@ export const render = {
           }
         }
 
-        if (entity) classifyRenderEntity(this._entityFrame, entity, mesh, false);
+        if (entity) {
+          classifyRenderEntity(this._entityFrame, entity, mesh, !onLiveGlass && !contactHorizon);
+        }
         fullSynced++;
 
         // Visible interactive and hero roots retain their authored per-frame presentation closures.
@@ -25134,7 +25169,10 @@ export const render = {
     const publication = this._presentationPublisher && typeof this._presentationPublisher.consume === 'function'
       ? this._presentationPublisher.consume()
       : null;
-    if (publication?.remapped) this._presentationQueries?.reset?.();
+    if (publication?.remapped) {
+      this._presentationQueries?.reset?.();
+      this._entityFrameRebuildPending = true;
+    }
     while (this._presentationWorld?.pendingMeshBindings?.size && this._bindPublishedPresentationMeshes()) yield;
 
     if (this._snapshotFence && this._presentationWorld) {
@@ -26018,7 +26056,10 @@ export const render = {
     }
     const poseFeed = tryPresentedCall(this, 'pose-table', tailPoseTable, undefined, publication)
       || this._poseFeedResult || { active: false, advancedForPack: false };
-    if (publication.remapped) this._presentationQueries?.reset?.();
+    if (publication.remapped) {
+      this._presentationQueries?.reset?.();
+      this._entityFrameRebuildPending = true;
+    }
     // The worker publishes the complete pose table. Installing that commit
     // and the matching structural bindings is independent of roster size.
     if (this._snapshotFence && this._presentationWorld) {
