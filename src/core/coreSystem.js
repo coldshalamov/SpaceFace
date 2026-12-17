@@ -5,7 +5,9 @@ import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltVie
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
-import { buildStepSpatialQuery, queryCollidableCenters, recordStepSpatialSpawn } from './spatialQuery.js';
+import {
+  buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters, recordStepSpatialSpawn,
+} from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
@@ -1118,6 +1120,7 @@ export const core = {
     if (state.spatialHash && typeof state.spatialHash.flushPerfCounters === 'function') {
       state.spatialHash.flushPerfCounters(state.perfRuntime);
     }
+    flushStepSpatialCounters(state, state.perfRuntime);
     this.bus.flush();
   },
 };

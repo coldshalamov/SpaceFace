@@ -31,7 +31,7 @@ function createLayer() {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
-    count: 0, rebuild: false,
+    count: 0, rebuild: false, gridBuilds: 0,
   };
 }
 
@@ -126,6 +126,7 @@ function finishBins(layer) {
   if (!count) return;
   if (layer.rebuild || grid.count - count > MAX_RELOCATED_ROWS) {
     layer.relocated.length = 0;
+    layer.gridBuilds++;
     grid.build(layer.x, layer.z, count);
   } else includeRelocatedRows(layer);
 }
@@ -166,6 +167,7 @@ function refreshCover(query, state, midStep) {
   if (cover.roster === roster && cover.sector === sector) return;
   cover.roster = roster;
   cover.sector = sector;
+  query.counts.coverRebuilds++;
   cover.members.clear();
   for (let i = 0; i < statics.length; i++) cover.members.add(statics[i]);
   if (midStep) {
@@ -200,6 +202,8 @@ function buildGrid(state, snapshotMovers) {
     query.spawned = new Set();
     query.byOffset = [];
     query.request = {};
+    // Pending perf counters; core flushes them into state.perfRuntime once per step.
+    query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
     query.admitPose = (body, x, z) => {
       if (Number.isFinite(x) && Number.isFinite(z)) {
@@ -209,6 +213,7 @@ function buildGrid(state, snapshotMovers) {
     STEP_QUERIES.set(state, query);
   }
   query.published = false;
+  query.counts.builds++;
   query.tick = state.tick;
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
@@ -261,10 +266,23 @@ export function recordStepSpatialSpawn(state, body) {
   if (query) addSupplement(query, body);
 }
 
+// Moves this step's grid work into the perf runtime (Combat Lab, perf reports). Counting is a
+// few integer adds per query; the flush happens once per step beside the lifetime sweep.
+export function flushStepSpatialCounters(state, perfRuntime) {
+  const query = STEP_QUERIES.get(state);
+  if (!query) return;
+  const counts = query.counts;
+  counts.rebuilds = query.gridBuilds + query.shots.gridBuilds;
+  query.gridBuilds = query.shots.gridBuilds = 0;
+  if (perfRuntime && typeof perfRuntime.recordSpatialQuery === 'function') perfRuntime.recordSpatialQuery(counts);
+  counts.builds = counts.rebuilds = counts.coverRebuilds = counts.refits = counts.queries = counts.candidates = 0;
+}
+
 // The prelude bins once. Fields, mines and native motion refit the bounds at
 // their phase boundaries. Mines also test the previous velocity segment.
 export function syncStepSpatialQuery(state, stepS = 0) {
   const query = stepSpatialQuery(state);
+  query.counts.refits++;
   refitBounds(query, stepS);
   if (query.shots.rows.length) refitBounds(query.shots, 0);
 }
@@ -371,6 +389,13 @@ export function queryStepCandidates(state, pos, radius, out, mask, end = null, s
 }
 
 function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
+  const before = out.length;
+  gatherInto(query, pos, radius, out, mask, end, stepS);
+  query.counts.queries++;
+  query.counts.candidates += out.length - before;
+}
+
+function gatherInto(query, pos, radius, out, mask, end, stepS) {
   const request = query.request;
   request.mask = mask;
   request.radius = radius;
