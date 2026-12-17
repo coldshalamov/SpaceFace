@@ -1231,18 +1231,20 @@ html.sf-reduce-flash .dp-stroke--accent.dp-stroke--steady,
 html.sf-reduce-flash .dp-stroke--tab.dp-stroke--steady { background: currentColor; opacity: .55 !important; box-shadow: none; }
 @media (forced-colors: active) { .dp-stroke { display: none; } }
 
-/* FX-53 screen entry: the screen frame, heading and controls hold; content travels locally.
-   A kit or deckplate screen's body seats 10px with one escapement tick (140 ms); exit retracts
-   in 90 ms. Transform only, never layout; reduced motion keeps the direct swap. */
+/* FX-53 screen entry: the screen frame, heading and controls hold; content is uncovered locally.
+   A kit or deckplate screen's body opens like a shutter in one escapement tick (140 ms); exit
+   closes in 90 ms. clip-path and opacity only: a transform here would make the body the
+   containing block for fixed children (the title doors jumped 64/88 px mid-entry), so none is
+   used. Never layout; reduced motion keeps the direct swap. */
 @keyframes dp-mech-seat {
-  0% { transform: translateY(10px); }
-  55% { transform: translateY(2px); }
-  56% { transform: translateY(-1px); }
-  100% { transform: none; }
+  0% { clip-path: inset(0 0 100% 0); opacity: .35; }
+  55% { clip-path: inset(0 0 12% 0); opacity: 1; }
+  56% { clip-path: inset(0 0 14% 0); }
+  100% { clip-path: inset(0 0 0 0); opacity: 1; }
 }
-@keyframes dp-mech-retract { to { transform: translateY(6px); opacity: 0; } }
+@keyframes dp-mech-retract { to { clip-path: inset(0 0 100% 0); opacity: 0; } }
 html:not(.sf-reduce-motion) #screens > .screen.sf-screen--visible :is(.dp-frame__body, .sf-runover__plate > .sf-runover__rows) {
-  animation: dp-mech-seat 140ms cubic-bezier(.25,.7,.3,1) both;
+  animation: dp-mech-seat 140ms cubic-bezier(.25,.7,.3,1);
 }
 html:not(.sf-reduce-motion) #screens > .screen.sf-screen--exiting :is(.dp-frame__body) {
   animation: dp-mech-retract 90ms ease-in both;
