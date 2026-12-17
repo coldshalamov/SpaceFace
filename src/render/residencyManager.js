@@ -8206,7 +8206,9 @@ import {
   captureOpeningResourceIdentitySets,
   captureOpeningSubmissionValidationState,
 } from './openingSubmissionPlan.js';
-import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
+import { openingCompileIssueKey, openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
+import { residencyDevice } from './contextResourceLifecycle.js';
+import { captureFittedLife } from './appearanceAdmissionReceipt.js';
 /**
  * A touch can require fresh GPU uploads after its package's CPU mirrors were released.
  * Refill only the pending mirrors. Texture decode may refill the same package's geometry,
@@ -10442,10 +10444,10 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
 function drawableHasWork(object, options = {}) {
   if (!object || !object.geometry) return false;
   if (!(object.isMesh || object.isPoints || object.isLine || object.isSprite)) return false;
-  // Authored-fallback layers stay hidden for the object's whole live life once flagged —
-  // uploading their buffers in a residency pass pays for a draw no presented frame can issue
-  // (compilePresentSlice skips them for the same reason).
-  if (object.userData && object.userData.authoredReadableFallbackLayer === true) return false;
+  // A hidden replacement owes no draw. A visible first-picture fallback
+  // still needs its own buffers while the authored body is loading.
+  if (object.userData?.authoredReadableFallbackLayer === true
+      && (!options.gpuPass || object.visible === false)) return false;
   // includeEmpty admits count-0 pools and not-yet-ranged buffers: the upload is what matters,
   // and an empty submission still uploads the backing buffers so a later 0->N growth does not
   // first-land inside a presented frame.
@@ -10711,8 +10713,10 @@ function* createGeometryWorkItemsSteps(drawables, options = {}) {
     const geometry = object.geometry;
     const firstGeometryUse = !seenGeometries.has(geometry);
     if (firstGeometryUse) seenGeometries.add(geometry);
-    const bufferNeeded = firstGeometryUse && (ignoreStamps || !geometryGpuResident(geometry));
+    const bufferNeeded = firstGeometryUse && (ignoreStamps || !geometryGpuResident(geometry)
+      || options.gpuPass?.hasGeometry(geometry) === false);
     const instancesNeeded = object.isInstancedMesh && (ignoreStamps || instanceResidencyReason(object)
+      || options.gpuPass?.hasInstances(object) === false
       || object.__sfInstanceColorAttribute !== (object.instanceColor || null)
       || object.__sfInstanceColorVersion !== (object.instanceColor?.version || 0));
     if (!bufferNeeded && !instancesNeeded) {
@@ -10950,11 +10954,15 @@ async function timeResidencySubmission(timing, now, submit) {
  * attaching them to the visible scene or changing their production materials.
  */
 export async function prepareStartupGeometryResidency(renderer, subjects, options = {}) {
+  const gpuPass = options.gpuPass ?? captureGpuResidencyPass(renderer);
+  if (gpuPass && !options.gpuPass) options = { ...options, gpuPass };
   const collectYield = typeof options.yieldToMain === 'function'
     ? options.yieldToMain
     : yieldToBrowser;
   const assertActive = () => {
-    if (options.isActive?.() === false) throw new Error('Residency program admission was superseded');
+    if (options.isActive?.() === false || gpuPass?.current() === false) {
+      throw new Error('Residency program admission was superseded');
+    }
   };
   const yieldWhileActive = async () => {
     await collectYield();
@@ -10969,6 +10977,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     }
   }
   const drawables = await collect(collectStartupGeometryDrawablesSteps(subjects, options));
+  options.onGeometryCensus?.(drawables);
   await yieldWhileActive();
   const { work, uniqueGeometries } = await collect(createGeometryWorkItemsSteps(drawables, options));
   if (!renderer || typeof renderer.render !== 'function'
@@ -11145,12 +11154,16 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
                   const object = item.object;
                   // Stamp the uploaded capacity even when the live pool is dormant.
                   if (!direct && !proxyEntries[i].uploadable) continue;
-                  if (item.instancesNeeded || !direct && object?.isInstancedMesh) stampInstanceResidency(object);
+                  if (item.instancesNeeded || !direct && object?.isInstancedMesh) {
+                    stampInstanceResidency(object);
+                    options.gpuPass?.noteInstances(object);
+                  }
                   if (direct && !item.bufferNeeded) continue;
                   const geometry = item.geometry;
                   if (geometry) {
                     // Record the upload on this context before giving up the CPU lease.
                     stampGeometryGpuResident(geometry);
+                    options.gpuPass?.noteGeometry(geometry);
                     noteGeometryGpuResident(geometry, renderer);
                   }
                 }
@@ -11233,10 +11246,90 @@ export function estimateTextureUploadBytes(texture) {
   }
 }
 
+// Capture once, before either lane yields. A pass can bind many live draws and
+// compile-only specimens. Only the upload census ever supplies buffer proof.
+export function captureGpuResidencyPass(renderer, target, pass = 'color') {
+  const device = residencyDevice(renderer);
+  if (!device) return null;
+  const { gpu, options } = device;
+  const { state, getTarget, resolveEntity } = options;
+  const preset = state.settings?.video?.qualityPreset;
+  const sceneTarget = getTarget();
+  if (target === undefined) target = sceneTarget;
+  const passKey = JSON.stringify([device.rendererGeneration, preset, pass,
+    target?.texture?.uuid ?? target?.uuid ?? (target == null ? 'screen' : String(target)),
+    target?.samples, target?.texture?.format, target?.texture?.type, target?.texture?.colorSpace,
+    renderer.toneMapping, renderer.shadowMap?.type, options.shadows?.()]);
+  const current = () => device.current() && state.settings?.video?.qualityPreset === preset
+    && getTarget() === sceneTarget;
+  const contentOf = geometry => geometry.userData?.spacefaceCpuDetach?.contentHash ?? geometry.uuid;
+  const hasGeometry = geometry => gpu.hasBuffer(geometry, contentOf(geometry));
+  const hasInstances = draw => gpu.hasBuffer(draw, draw.instanceMatrix);
+  function entry(draw) {
+    const geometry = draw?.geometry;
+    const materials = materialList(draw);
+    if (!geometry || !materials.length) return null;
+    const content = contentOf(geometry);
+    const layout = openingCompileIssueKey(draw);
+    const ids = materials.map(material => material.id ?? material.uuid).join(',');
+    // An unkeyable shader must never borrow another draw's link.
+    const key = `${passKey}|${content}|${ids}|${layout ?? draw.uuid}`;
+    const row = gpu.layout(geometry, materials[0], key);
+    const buffer = draw.isInstancedMesh || draw.isBatchedMesh || draw.isSkinnedMesh ? draw : geometry;
+    return { row, buffer };
+  }
+  function hasBuffers(draw) {
+    if (!hasGeometry(draw.geometry) || !geometryGpuResident(draw.geometry) || instanceResidencyReason(draw)
+        || (draw.isInstancedMesh && !hasInstances(draw))) return false;
+    for (const material of materialList(draw)) if (materialTextureFault(material, renderer)) return false;
+    return true;
+  }
+  function ready(draw, layout = entry(draw)) {
+    return !!layout && current() && gpu.ready(layout) && hasBuffers(draw);
+  }
+  function uploaded(draw) {
+    const layout = entry(draw);
+    return !!layout && current() && layout.row.uploads.has(layout.buffer) && hasBuffers(draw);
+  }
+  function attached(draw) {
+    const layout = entry(draw);
+    return ready(draw, layout)
+      && gpu.attached(layout, draw, openingPreparedLeafKey(draw, options.context?.()));
+  }
+  function attach(draw, life) {
+    const layout = entry(draw);
+    return ready(draw, layout)
+      && gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
+  }
+  function attachSubject(root, life, touch) {
+    if (!touch?.drawnLeafIds?.length || touch.skipped || touch.contextLost || touch.incomplete
+        || !current() || !life.current()) return false;
+    const drawn = new Set(touch.drawnLeafIds);
+    root.traverse(draw => {
+      if (drawn.has(draw.uuid) && attach(draw, life)) drawn.delete(draw.uuid);
+    });
+    return drawn.size === 0;
+  }
+  return {
+    current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
+    noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
+    noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },
+    life: (root, actor) => captureFittedLife(state, root, resolveEntity, actor),
+    linked: layout => !!layout?.row.linked && gpu.live,
+    noteLinked(layout) { if (layout && current()) gpu.noteLinked(layout); },
+    noteUploaded(draw) {
+      const layout = entry(draw);
+      if (layout && current() && hasBuffers(draw)) gpu.noteUploaded(layout);
+    },
+  };
+}
+
 export async function prepareStartupGpuResidency(renderer, subjects, options = {}) {
   if (!renderer || typeof renderer.initTexture !== 'function') {
     return { skipped: true, reason: 'initTexture unavailable', textures: 0 };
   }
+  const gpuPass = options.includeGeometry === false ? null
+    : options.gpuPass ?? captureGpuResidencyPass(renderer);
   const adoptCurrent = options.adoptCurrentTextureUploads === true;
   // Three recreates its property store on context restore, even when getContext()
   // returns the same WebGL context object.
@@ -11246,7 +11339,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     renderer.getContext?.() === gl && renderer.properties === contextProperties
     && (adoptCurrent ? gl?.isContextLost?.() === false : gl?.isContextLost?.() !== true)
   );
-  const current = () => options.isActive?.() !== false && (!adoptCurrent || contextCurrent());
+  const current = () => options.isActive?.() !== false && gpuPass?.current() !== false && contextCurrent();
   const assertCurrent = () => {
     if (!current()) {
       const phase = options.ignoreResidentStamps === true ? 'restore' : 'opening';
@@ -11536,7 +11629,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   // All queued texture submissions have settled. Geometry uses texture-free proxies, so
   // completed texture mirrors need not overlap its census, compile and buffer uploads.
   releaseTexturePhase();
-  let geometryResidency;
+  let geometryResidency, uploadDraws;
   if (hitDeadline) {
     geometryResidency = { skipped: true, reason: 'loading-deadline' };
   } else if (options.includeGeometry === false) {
@@ -11544,7 +11637,9 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
   } else {
     geometryResidency = await prepareStartupGeometryResidency(renderer, subjects, {
       ...options,
-      ...(adoptCurrent && { isActive: current }),
+      isActive: current,
+      gpuPass,
+      onGeometryCensus: gpuPass ? draws => { uploadDraws = draws; } : undefined,
       yieldToMain,
       onBlockingSlice,
       paceQueue,
@@ -11566,6 +11661,13 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       geometryResidency,
       partial: true,
     };
+  }
+  if (uploadDraws && !geometryResidency?.partial && !geometryResidency?.contextLost
+      && (!geometryResidency?.skipped || geometryResidency.reason === 'no drawable geometry')) {
+    for (let i = 0; i < uploadDraws.length; i++) {
+      if (i && !(i % 128)) { await yieldToMain(); assertCurrent(); }
+      gpuPass.noteUploaded(uploadDraws[i]);
+    }
   }
   return {
     skipped: false,

@@ -98,11 +98,11 @@ test('a BLOCKING gate opens when every key is decoded or failed, and never block
   assert.equal(table.gate(blocking).complete, false, 'a required failure is settled but not successful completion');
 });
 
-test('a gate never waits for a state nothing writes: DECODED is enough with the default until', () => {
+test('the default sector gate asks only for decoded content', () => {
   const table = createResidencyPlanTable({ registry: fakeRegistry() });
   const plan = table.createPlan({ id: 'load', keys: ['a'], deadlineClass: DEADLINE_CLASS.BLOCKING });
   table.notePlanKey('a', RESOURCE_STATE.DECODED);
-  assert.equal(table.gate(plan).open, true, 'nothing writes GPU_RESIDENT or LINKED per file key yet; waiting for them would freeze the veil');
+  assert.equal(table.gate(plan).open, true, 'device work never holds the file gate');
 });
 
 test('a plan class only rises while live; the loader steps it back explicitly', () => {
@@ -175,6 +175,112 @@ test('rows hold a lifecycle state and nothing else: owners and bytes come from t
 // ---------------------------------------------------------------------------------------------
 // The sector loader is one Plan over the manifest rows.
 // ---------------------------------------------------------------------------------------------
+import * as THREE from 'three';
+import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
+import { captureGpuResidencyPass, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
+import { prepareFlightPrograms } from '../src/render/pipelineReadiness.js';
+
+function gpuFixture() {
+  const table = createResidencyPlanTable();
+  const state = { render: { admissionRunGeneration: 1 }, settings: { video: { qualityPreset: 'medium' } } };
+  const scene = new THREE.Scene();
+  const draw = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  draw.geometry.userData.spacefaceCpuDetach = { contentHash: 'hull-v1' };
+  scene.add(draw);
+  const target = new THREE.WebGLRenderTarget(2, 2);
+  let selected = null;
+  const gl = { isContextLost: () => false };
+  const program = { program: {}, isReady: () => true, getUniforms() {} };
+  const binds = [], uploads = [];
+  const renderer = {
+    domElement: new EventTarget(), info: { programs: [program] }, properties: new WeakMap(),
+    extensions: { get: () => ({}) }, getContext: () => gl,
+    getRenderTarget: () => selected, setRenderTarget(value) { selected = value; },
+    initTexture() {}, render() {},
+    initGeometryBuffers(geometries) { uploads.push(...geometries); },
+    compile(view, camera, lights, programs) {
+      assert.equal(selected, target);
+      view.traverse(leaf => binds.push(leaf));
+      programs.add(program);
+    },
+  };
+  renderer.compile.collectsPrograms = true;
+  const bind = rendererGeneration => bindResidencyDevice(renderer, table, {
+    state, rendererGeneration, getTarget: () => target,
+  });
+  bind(12);
+  const pass = name => captureGpuResidencyPass(renderer, target, name);
+  const link = gpuPass => prepareFlightPrograms(renderer, target, {}, scene, [scene], { gpuPass });
+  const upload = gpuPass => prepareStartupGpuResidency(renderer, scene, {
+    gpuPass, includeEmpty: true, yieldToMain: async () => {},
+  });
+  return { table, state, draw, scene, binds, uploads, pass, link, upload, bind };
+}
+
+for (const first of ['upload', 'link']) {
+  test(`flight GPU plan accepts ${first} first but needs both producers and a separate draw`, async () => {
+    const fixture = gpuFixture();
+    const { table, pass, draw, binds, uploads } = fixture;
+    const color = pass();
+    table.notePlanKey('hull.glb', RESOURCE_STATE.DECODED);
+    assert.equal(color.ready(draw), false);
+    await fixture[first](color);
+    assert.equal(color.ready(draw), false);
+    await fixture[first === 'link' ? 'upload' : 'link'](color);
+    assert.equal(color.ready(draw), true);
+    assert.equal(color.attached(draw), false);
+    assert.equal(table.stateOf('hull.glb'), RESOURCE_STATE.DECODED);
+    await fixture.link(pass());
+    assert.deepEqual(binds, [draw], 'a warm layout never goes back into renderer.compile');
+    assert.deepEqual(uploads, [draw.geometry]);
+  });
+}
+
+test('a replacement renderer generation must upload even with a surviving geometry stamp', async () => {
+  const { bind, draw, link, upload, pass, uploads } = gpuFixture();
+  const old = pass();
+  await link(old);
+  await upload(old);
+  bind(13);
+  const replacement = pass();
+  await link(replacement);
+  assert.equal(old.ready(draw), false);
+  assert.equal(replacement.ready(draw), false);
+  await upload(replacement);
+  assert.equal(uploads.length, 2);
+  assert.equal(replacement.ready(draw), true);
+});
+
+test('a warm draw cannot cover another pass, preset, content revision, geometry or material layout', async () => {
+  const { state, draw, scene, pass, link, upload, binds } = gpuFixture();
+  const color = pass();
+  await link(color);
+  await upload(color);
+  const depth = pass('shadow-depth');
+  assert.equal(depth.ready(draw), false);
+  await link(depth);
+  assert.equal(depth.ready(draw), false);
+  await upload(depth);
+  assert.equal(depth.ready(draw), true);
+  state.settings.video.qualityPreset = 'high';
+  assert.equal(color.ready(draw), false);
+  assert.equal(pass().ready(draw), false);
+  state.settings.video.qualityPreset = 'medium';
+  assert.equal(pass().ready(draw), true);
+  const clone = draw.clone();
+  clone.geometry = new THREE.BoxGeometry();
+  scene.add(clone);
+  await link(pass());
+  assert.equal(pass().ready(clone), false);
+  assert.equal(binds.at(-1), clone);
+  await upload(pass());
+  assert.equal(pass().ready(clone), true);
+  draw.geometry.userData.spacefaceCpuDetach.contentHash = 'hull-v2';
+  assert.equal(pass().ready(draw), false);
+  draw.material.vertexColors = true;
+  assert.equal(pass().ready(clone), false);
+});
+
 function loaderSetup() {
   const files = ['wholeships/a.glb', 'wholeships/b.glb', 'wholeships/c.glb'];
   const stackFor = ({ sectorId, mode }) => (mode === 'adventure' && sectorId

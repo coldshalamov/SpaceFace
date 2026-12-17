@@ -2,6 +2,7 @@ import {
   armAdmissionShadows,
   bindEnvironmentToStandardMaterials,
   bindEnvironmentToStandardMaterialsSteps,
+  captureGpuResidencyPass,
   collectAdmissionUnitsPaced,
   collectFirstFlightEffectRootsSteps,
   collectFirstFlightLayerDrawablesSteps,
@@ -20,10 +21,8 @@ import {
   recordOpeningCookStep,
   registerPostOpeningPipelineGate,
 } from './pipelineReadiness.js';
-import {
-  openingAdmissionSubjects,
-  openingPreparationDelta,
-} from './runtime/openingAdmissionPlanning.js';
+import { openingAdmissionSubjects } from './runtime/openingAdmissionPlanning.js';
+import { assertCompleteAppearanceAdmission } from './appearanceAdmissionReceipt.js';
 import {
   isMobileRenderContext,
   shouldAwaitOpeningGpuCook,
@@ -77,11 +76,11 @@ async function collectSteps(steps, pace, active) {
 // camera choice stay with the renderer. A cook retains no copies of the world.
 export function createFlightCook(owner, {
   state, renderer, scene, cam, captureLiveSectorCookStale,
-  rendererGenerationIsActive, resolveWorldPresentationEntity, openingResourceContext,
+  rendererGenerationIsActive, resolveWorldPresentationEntity,
   touchExactTargetSubjects, mintTouchDrawableSession, warmOpeningShadowPipelines,
   createOpeningSpecimenCohort,
 }) {
-  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies }) => {
+  const run = async (roots, { isActive, upload, leavesOnly, yieldToMain, bodies, gpuPass }) => {
     let crowd, restore;
     try {
       if (bodies?.length) {
@@ -95,7 +94,7 @@ export function createFlightCook(owner, {
       const layouts = roots.concat(crowd?.draws || []);
       if (state.run?.kind === 'adventure') layouts.push(retainedWormholePipeline(renderer));
       return await prepareFlightPrograms(renderer, owner._renderGraph.sceneTarget, cam.obj, scene, layouts,
-        { isActive, upload, leavesOnly, yieldToMain });
+        { isActive, upload, leavesOnly, yieldToMain, gpuPass });
     } finally {
       crowd?.dispose();
       restore?.();
@@ -107,7 +106,9 @@ export function createFlightCook(owner, {
   // never accepted as a receipt for a draw or a geometry upload.
   async function submit(plan, options = {}) {
     const stale = captureLiveSectorCookStale();
-    const active = () => rendererGenerationIsActive() && !stale() && options.isActive?.() !== false;
+    const gpuPass = captureGpuResidencyPass(renderer);
+    const active = () => rendererGenerationIsActive() && gpuPass?.current() !== false
+      && !stale() && options.isActive?.() !== false;
     const assertActive = () => {
       if (!active()) throw new Error('opening submission owner became inactive');
     };
@@ -133,23 +134,42 @@ export function createFlightCook(owner, {
     const all = openingAdmissionSubjects(subjects, pooled, scene, {
       mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state),
     });
-    const delta = options.strict
-      ? openingPreparationDelta(all, getLoadSession(owner).picture.preparedLeaves, openingResourceContext())
-      : all;
     const pace = createSlicedYield(yieldToBrowser, { sliceMs: 6 });
+    const lives = new Map();
+    const delta = [];
+    const cold = [];
+    let visited = 0;
+    for (const draw of all) {
+      if (++visited % 128 === 0) { await pace(); assertActive(); }
+      if (owner._envMap) bindEnvironmentToStandardMaterials(draw, owner._envMap);
+      if (gpuPass) {
+        const life = gpuPass.life(draw);
+        lives.set(draw, life);
+        if (options.strict && gpuPass.attached(draw)) continue;
+        if (!gpuPass.uploaded(draw)) cold.push(draw);
+      }
+      delta.push(draw);
+    }
     const units = await collectAdmissionUnitsPaced(delta, pace);
     assertActive();
-    const draws = [...new Set([...units.programSubjects, ...units.geometrySubjects])];
+    // Binding dedupes material layouts, and upload dedupes buffers. Neither
+    // permits omission of a different occupant's physical draw.
+    const draws = [...new Set(delta)];
     const result = { skipped: !draws.length, touched: 0, issued: 0 };
     let receipt;
     if (draws.length) {
-      if (owner._envMap) for (const draw of draws) bindEnvironmentToStandardMaterials(draw, owner._envMap);
-      receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace, bodies: draws });
+      const upload = cold.length ? () => prepareStartupGpuResidency(renderer, cold, {
+        gpuPass, includeEmpty: true, isActive: active, yieldToMain: pace,
+      }) : undefined;
+      receipt = await run(draws, { isActive: active, leavesOnly: true, yieldToMain: pace,
+        bodies: draws, gpuPass, upload });
       assertActive();
+      if (upload) assertCompleteAppearanceAdmission(receipt.buffers);
       result.issued = receipt.issued;
       const session = await mintTouchDrawableSession(scene);
       for (let i = 0; i < draws.length; i += 16) {
         const group = draws.slice(i, i + 16);
+        if (gpuPass && group.some(draw => !lives.get(draw).current())) throw new Error('Opening fitting changed');
         const touch = await retryPendingExactTouch(
           () => touchExactTargetSubjects(group, session, { scissorForWarmup: true }),
           { renderer, isActive: active },
@@ -160,12 +180,22 @@ export function createFlightCook(owner, {
           if (touch.readinessTimedOut) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
           throw error;
         }
+        if (gpuPass) {
+          const drawn = new Set(touch.drawnLeafIds);
+          if (!drawn.size && !touch.excluded) throw new Error('Opening touch did not submit a color draw');
+          for (const draw of group) {
+            if (drawn.has(draw.uuid) && !gpuPass.attach(draw, lives.get(draw))) {
+              throw new Error('Opening draw lost its fitted GPU residency: ' + draw.uuid);
+            }
+          }
+        }
         result.touched += touch.drawnLeafIds?.length || 0;
         await pace();
       }
     }
     const shadowResult = await warmOpeningShadowPipelines(all);
     assertActive();
+    for (const life of lives.values()) if (!life.current()) throw new Error('Opening fitting changed');
     getLoadSession(owner).picture.shadowAdmission = shadowResult;
     owner._firstPresentGpuReady = true;
     const programTable = Object.freeze({ table: receipt?.table || 0, issued: result.issued,
@@ -184,7 +214,8 @@ export function createFlightCook(owner, {
       return { skipped: true, reason: 'not-loading' };
     }
     const stale = captureLiveSectorCookStale();
-    const active = () => !stale() && options.isActive?.() !== false;
+    const gpuPass = captureGpuResidencyPass(renderer);
+    const active = () => !stale() && gpuPass?.current() !== false && options.isActive?.() !== false;
     const superseded = { skipped: true, reason: 'sector-superseded' };
     if (!active()) return superseded;
     const started = performance.now();
@@ -197,10 +228,14 @@ export function createFlightCook(owner, {
       : await collectSteps(collectFirstFlightCookEntitiesSteps(state), pace, active);
     if (!active()) return superseded;
     const bodies = new Set();
+    const lives = new Map();
     for (const entity of entities) {
       if (!entity || (entity.type === 'wreck' && !survival)) continue;
       const root = owner._meshes.get(entity.id) || entity.mesh;
-      if (root) bodies.add(root);
+      if (root) {
+        bodies.add(root);
+        if (gpuPass) lives.set(root, gpuPass.life(root, entity));
+      }
     }
     if (!scene.environment) owner._bakeEnv({ force: true });
     const resources = new Set(bodies);
@@ -242,7 +277,7 @@ export function createFlightCook(owner, {
       const roots = [...resources].filter(Boolean);
       const upload = () => prepareStartupGpuResidency(renderer, options.skipBuffers ? roots : [scene, ...roots], {
         geometryBatchDrawables: policy.geometryBatchDrawables, ...policy.textureBatch,
-        includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace,
+        includeGeometry: true, includeEmpty: true, isActive: active, yieldToMain: pace, gpuPass,
       });
       // The live scene includes hidden pools. Detached stock enters the same
       // table. Never touch a synthetic mesh merely to obtain a shader handle.
@@ -263,13 +298,13 @@ export function createFlightCook(owner, {
         }
       }
       const programs = options.skipCompile ? { skipped: true, buffers: await upload() }
-        : await run(tableRoots, { isActive: active, upload, yieldToMain: pace,
+        : await run(tableRoots, { isActive: active, upload, yieldToMain: pace, gpuPass,
           bodies: warm ? [...bodies, ...owner._rosterPrewarmRoots] : null });
       if (!active()) return superseded;
       const { buffers } = programs;
-      if (!buffers || buffers.partial || buffers.contextLost || buffers.geometryResidency?.partial
-          || buffers.geometryResidency?.contextLost) throw new Error('Flight buffer residency incomplete');
+      assertCompleteAppearanceAdmission(buffers);
       for (const root of bodies) {
+        if (lives.get(root)?.current() === false) continue;
         root.userData.geometryPending = false;
         root.userData.spacefaceGeometryResident = true;
       }

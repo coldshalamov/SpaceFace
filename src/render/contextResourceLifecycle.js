@@ -16,6 +16,44 @@
 
 import { createTimeEffects } from '../core/timeEffects.js';
 import { clonePictureCanvas } from './windowCanvasParking.js';
+import { deviceLifetime } from './gpuQueuePace.js';
+
+// The canvas, GL object and even the renderer can survive a loss. The device
+// lifetime and Three's stores identify which upload/link results may publish.
+const residencyDevices = new WeakMap();
+
+export function bindResidencyDevice(renderer, table, options) {
+  residencyDevices.get(renderer)?.table.invalidateGpu();
+  residencyDevices.set(renderer, { table, options, device: null });
+}
+
+export function retireResidencyDevice(renderer, destroyed = false) {
+  const binding = residencyDevices.get(renderer);
+  if (!binding) return;
+  binding.table.invalidateGpu();
+  binding.device = null;
+  if (destroyed) residencyDevices.delete(renderer);
+}
+
+export function residencyDevice(renderer) {
+  const binding = residencyDevices.get(renderer);
+  if (!binding) return null;
+  if (binding.device?.current()) return binding.device;
+  if (binding.device) retireResidencyDevice(renderer);
+  const { info, properties } = renderer;
+  const programs = info?.programs;
+  const gl = renderer.getContext();
+  const lifetime = deviceLifetime(gl, renderer.domElement);
+  const generation = lifetime.generation;
+  const gpu = binding.table.gpu;
+  const { rendererGeneration, isActive } = binding.options;
+  return binding.device = {
+    gpu, rendererGeneration, options: binding.options,
+    current: () => gpu.live && lifetime.generation === generation && isActive?.() !== false
+      && renderer.properties === properties && renderer.info === info && info?.programs === programs
+      && renderer.getContext() === gl && !gl.isContextLost?.(),
+  };
+}
 
 // Source key in the time-effects minimum ledger while the WebGL context is lost.
 export const CONTEXT_LOSS_TIME_EFFECT_SOURCE = 'webgl-context-loss';

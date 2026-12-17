@@ -9,7 +9,7 @@ import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
-import { currentResidencyContextGeneration } from './residencyManager.js';
+import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
 import {
   LEAN_PASS_OFFSCREEN,
   leanDrawProven,
@@ -2185,14 +2185,13 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
 }
 
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
-  isActive, upload, yieldToMain, leavesOnly = false,
+  isActive, upload, yieldToMain, leavesOnly = false, gpuPass = captureGpuResidencyPass(renderer, target),
 } = {}) {
   const { info, properties } = renderer;
   const gl = renderer.getContext();
   const device = deviceLifetime(gl, renderer.domElement);
   const generation = device.generation;
   const declared = currentFlightTable(info, gl)?.promise;
-  const view = flightBindings(roots, leavesOnly);
   const selectedPrograms = new Set();
   const before = info.programs?.length || 0;
   const active = () => {
@@ -2200,25 +2199,37 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
         || device.generation !== generation || gl.isContextLost?.()) {
       throw Object.assign(new Error('WebGL context changed during flight binding'), { code: 'GPU_CONTEXT_LOST' });
     }
-    return isActive?.() !== false;
+    return gpuPass?.current() !== false && isActive?.() !== false;
   };
+  const superseded = { skipped: true, reason: 'superseded' };
+  // Preserve every geometry in the plan even though Three only needs one
+  // representative per material/vertex layout. Never issue a warm binding.
+  const missing = new Map();
+  if (gpuPass) {
+    const stack = [...roots], seen = new Set();
+    while (stack.length) {
+      const draw = stack.pop();
+      if (!draw || seen.has(draw)) continue;
+      seen.add(draw);
+      if (yieldToMain && !(seen.size % 128)) {
+        await yieldToMain();
+        if (!active()) return superseded;
+      }
+      if (!leavesOnly && draw.children) for (const child of draw.children) stack.push(child);
+      if (!(draw.isMesh || draw.isLine || draw.isPoints || draw.isSprite)) continue;
+      const layout = gpuPass.entry(draw);
+      if (layout && !gpuPass.linked(layout)) missing.set(draw, layout);
+    }
+  }
+  if (!active()) return superseded;
+  const view = gpuPass ? flightBindings([...missing.keys()], true) : flightBindings(roots, leavesOnly);
   const bind = (bindings, selected) => bindings.draws.length
     ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
       !!declared || renderer.compile.collectsPrograms, yieldToMain)
     : Promise.resolve();
-  // Upload while the driver is linking. Settle both owners before a stale
-  // load can release the geometry or materials that are still in use.
-  const [linked, uploaded] = await Promise.allSettled([
-    bind(view, selectedPrograms), Promise.resolve().then(() => active() && upload?.()),
-  ]);
-  const superseded = { skipped: true, reason: 'superseded' };
-  if (!active()) return superseded;
-  if (linked.status === 'rejected') throw linked.reason;
-  if (uploaded.status === 'rejected') throw uploaded.reason;
-
-  const ready = await declared;
   const fallbacks = new Set();
   const prepare = async (programs, recovery = false) => {
+    const ready = await declared;
     const pending = [];
     for (const program of programs) {
       if (!ready?.has(program) || programWrapperDead(gl, program)) pending.push(program);
@@ -2229,24 +2240,45 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     if (!active()) return;
     for (let i = 0; i < pending.length; i++) {
       const moved = applyPreparedFlightProgram(renderer, pending[i], outcomes[i], options, view.draws);
+      if (gpuPass && moved && (recovery || !moved.length)) throw outcomes[i].error;
       if (moved && !recovery) for (const draw of moved) fallbacks.add(draw);
     }
   };
-  await prepare(selectedPrograms);
+  const link = async () => {
+    await bind(view, selectedPrograms);
+    if (!active()) return;
+    if (gpuPass && view.draws.length && !selectedPrograms.size) throw new Error('No flight program selected');
+    await prepare(selectedPrograms);
+    if (!active()) return;
+    // A failed shared link is never reflected. Rebind its draws on the
+    // original target and finish the stock programs before releasing the cook.
+    if (fallbacks.size) {
+      const replacements = new Set();
+      await bind(flightBindings([...fallbacks], true), replacements);
+      if (!active()) return;
+      if (!replacements.size) throw new Error('Flight recovery did not bind a replacement program');
+      await prepare(replacements, true);
+      if (!active()) return;
+    }
+    // A stock-program fallback changes the shader define on the shared
+    // material, including draws deduped out of the representative view.
+    for (const [draw, layout] of missing) gpuPass.noteLinked(fallbacks.size ? gpuPass.entry(draw) : layout);
+  };
+  // Link reflection and upload can finish in either order. Retain both
+  // leases until both legs settle, including a cancellation or a failure.
+  const [linked, uploaded] = await Promise.allSettled([
+    link(), Promise.resolve().then(() => active() && upload?.(gpuPass)),
+  ]);
   if (!active()) return superseded;
-  // A failed shared link is never reflected. Rebind its draws on the
-  // original target and finish the stock programs before releasing the cook.
-  if (fallbacks.size) {
-    const replacements = new Set();
-    await bind(flightBindings([...fallbacks], true), replacements);
-    if (!active()) return superseded;
-    if (!replacements.size) throw new Error('Flight recovery did not bind a replacement program');
-    await prepare(replacements, true);
-    if (!active()) return superseded;
-  }
+  if (linked.status === 'rejected') throw linked.reason;
+  if (uploaded.status === 'rejected') throw uploaded.reason;
+  // The upload may have finished under the former material layout. Reuse
+  // the verified buffers and maps through the producer for the new variant.
+  const buffers = gpuPass && upload && fallbacks.size ? await upload(gpuPass) : uploaded.value;
+  if (!active()) return superseded;
   return { skipped: false, table: selectedPrograms.size, bindings: view.draws.length,
     materials: view.materials, issued: Math.max(0, (info.programs?.length || 0) - before),
-    incomplete: 0, buffers: uploaded.value, fallbacks: fallbacks.size };
+    incomplete: 0, buffers, fallbacks: fallbacks.size };
 }
 
 const reportedFallbacks = new WeakSet();
@@ -2707,7 +2739,7 @@ function compilePipelinesOnce(renderer, subject, camera, lightingScene, options,
  * draw; ownership, visibility, culling flags, and the renderer target are restored before returning.
  */
 export async function warmScenePipelinesForRenderTarget(
-  renderer, renderTarget, subject, camera, lightingScene, { preserveDrawableEligibility = false } = {},
+  renderer, renderTarget, subject, camera, lightingScene, { preserveDrawableEligibility = false, gpuPass } = {},
 ) {
   if (!renderer || typeof renderer.render !== 'function') {
     return { skipped: true, reason: 'render unavailable' };
@@ -2739,6 +2771,25 @@ export async function warmScenePipelinesForRenderTarget(
       lightingScene.add(subject);
     }
     if (typeof subject.updateMatrixWorld === 'function') subject.updateMatrixWorld(true);
+    if (gpuPass) {
+      const receipt = touchSubjectOnExactTarget(renderer, renderTarget, subject, camera, lightingScene);
+      if (!receipt.skipped && !receipt.incomplete && !receipt.contextLost) {
+        const drawn = new Set(receipt.drawnLeafIds);
+        const owners = new Map();
+        subject.traverse(draw => {
+          if (!drawn.has(draw.uuid) || draw.userData?.authoredReadableFallbackLayer) return;
+          const life = gpuPass.life(draw);
+          const attached = gpuPass.attach(draw, life);
+          owners.set(life.root, attached && owners.get(life.root) !== false);
+        });
+        for (const [root, attached] of owners) {
+          if (!attached || root.userData?.presentationEntityId == null) continue;
+          root.userData.sfAdmittedOnce = true;
+          root.userData.spacefaceGeometryResident = true;
+        }
+      }
+      return receipt;
+    }
     renderer.setRenderTarget(renderTarget || null);
     renderer.render(lightingScene, camera);
     return {

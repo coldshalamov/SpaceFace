@@ -47,17 +47,62 @@ export function createFrameWallet({
   };
 }
 
-/**
- * Lifecycle of one resource key (a lowercase file ref). Only REQUESTED and DECODED (and FAILED) are
- * written per file key today: GPU_RESIDENT and LINKED are legal states whose writer arrives with the
- * follow-up that merges assetResidency, so no gate may wait for them (a gate on a state nobody
- * writes is a veil freeze).
- */
+// A file can finish decoding long before any renderer exists. Upload and link
+// are independent facts about a device layout, never ranks above DECODED.
 export const RESOURCE_STATE = Object.freeze({
-  REQUESTED: 'REQUESTED', DECODED: 'DECODED', GPU_RESIDENT: 'GPU_RESIDENT', LINKED: 'LINKED', FAILED: 'FAILED',
+  REQUESTED: 'REQUESTED', DECODED: 'DECODED', FAILED: 'FAILED',
 });
-const STATE_RANK = Object.freeze({ REQUESTED: 1, DECODED: 2, GPU_RESIDENT: 3, LINKED: 4 });
+const STATE_RANK = Object.freeze({ REQUESTED: 1, DECODED: 2 });
 const DEFAULT_PLAN_FILE_BYTES = 1.3 * 1024 * 1024;
+
+// A device generation owns no Three resources. Geometry and material retirement
+// retire their rows too. Two instances can share a link but never an instance
+// buffer, and even identical static draws need their own fitted attachment.
+function createGpuGeneration() {
+  const layouts = new WeakMap();
+  const buffers = new WeakMap();
+  const attachments = new WeakMap();
+  let live = true;
+
+  function layout(geometry, material, key) {
+    let materials = layouts.get(geometry);
+    if (!materials) layouts.set(geometry, materials = new WeakMap());
+    let variants = materials.get(material);
+    if (!variants) materials.set(material, variants = new Map());
+    let row = variants.get(key);
+    if (!row) {
+      row = { linked: false, uploads: new WeakSet() };
+      variants.set(key, row);
+    }
+    return row;
+  }
+
+  function ready({ row, buffer }) {
+    return live && row.linked && row.uploads.has(buffer);
+  }
+
+  function attach(entry, leaf, life, input) {
+    if (!ready(entry) || !life.current(leaf) || !input) return false;
+    attachments.set(leaf, { row: entry.row, life, input });
+    return true;
+  }
+
+  function attached(entry, leaf, input) {
+    const stamp = attachments.get(leaf);
+    return !!stamp && stamp.row === entry.row && ready(entry)
+      && stamp.life.current(leaf) && stamp.input === input;
+  }
+
+  return {
+    get live() { return live; },
+    retire() { live = false; },
+    layout, ready, attach, attached,
+    hasBuffer(resource, identity) { return live && buffers.has(resource) && buffers.get(resource) === identity; },
+    noteBuffer(resource, identity) { if (live) buffers.set(resource, identity); },
+    noteLinked({ row }) { if (live) row.linked = true; },
+    noteUploaded({ row, buffer }) { if (live) row.uploads.add(buffer); },
+  };
+}
 
 /**
  * The one table of resource lifecycle states, and the Plans (a key set with a deadline class, made
@@ -72,6 +117,7 @@ const DEFAULT_PLAN_FILE_BYTES = 1.3 * 1024 * 1024;
  * gate.
  */
 export function createResidencyPlanTable({ registry = null, fileBytesEstimate = DEFAULT_PLAN_FILE_BYTES } = {}) {
+  let gpu = createGpuGeneration();
   const rows = new Map(); // key -> { state }
   const plans = new Set();
   const keysBySector = new Map(); // sectorId -> Set<key> (what the sector's loads and casts decoded)
@@ -213,6 +259,11 @@ export function createResidencyPlanTable({ registry = null, fileBytesEstimate = 
   }
 
   return {
+    get gpu() { return gpu; },
+    invalidateGpu() {
+      gpu.retire();
+      gpu = createGpuGeneration();
+    },
     createPlan, promotePlan, demotePlan, cancelPlan, gate, progress, snapshot,
     notePlanKey, noteEvicted, isResident, stateOf, ownerCount,
     has: (key) => rows.has(norm(key)),

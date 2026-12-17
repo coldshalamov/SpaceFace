@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
 
 import {
+  bindResidencyDevice,
   captureContextRecoverySubmission,
   captureWebGlDisposeListenerDelta,
   commitContextRecoverySubmission,
@@ -32,6 +33,7 @@ import {
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
 import {
   createRendererLifecycleBindings,
+  retireAppearanceGpuGeneration,
   receiptReportsContextLost,
   queueContextRecoveryExactTargetTouch,
   runWebGlContextRestoreRebuild,
@@ -653,6 +655,21 @@ test('recovery touch coalescing keeps the latest live owner and skips a retired 
   retiredBatch.material.dispose();
 });
 
+test('a fitting replaced during recovery cannot consume an earlier queued draw', async () => {
+  const state = { mode: 'loading', render: { admissionRunGeneration: 8 } };
+  const owner = { state, _contextLost: true };
+  const subject = new THREE.Group();
+  subject.userData.loadoutFingerprint = 'first';
+  const touches = [];
+  const recovery = { pending: true, runQueuedExactTargetTouch: root => touches.push(root) };
+  assert.equal(queueContextRecoveryExactTargetTouch(recovery, subject, {}, state), true);
+  const result = await runWebGlContextRestoreRebuild(owner, recovery, async () => {
+    subject.userData.loadoutFingerprint = 'replacement';
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(touches, []);
+});
+
 test('a failed rebuild keeps queued exact-target touches for the retry', async () => {
   const owner = { _contextLost: true };
   const touched = [];
@@ -1009,6 +1026,81 @@ test('renderer wiring: the loss handler stashes the consumed provenance and tear
   const traverseAt = disposeBody.indexOf('obj.traverse((c) => {');
   assert.ok(stripAt >= 0, 'teardown must strip stashed stale listeners from the tree');
   assert.ok(traverseAt > stripAt, 'the strip must run before the disposal traversal — any later and the world-site controller disposes fixture geometries through stale callbacks before their strip');
+});
+
+import { createResidencyPlanTable, RESOURCE_STATE } from '../src/render/residency/planTable.js';
+import { createAppearanceHolds } from '../src/render/appearanceAdmissionReceipt.js';
+import { captureGpuResidencyPass, prepareStartupGpuResidency } from '../src/render/residencyManager.js';
+import { prepareFlightPrograms, warmScenePipelinesForRenderTarget } from '../src/render/pipelineReadiness.js';
+
+test('a link completing after restore cannot admit or release the replacement fitted owner', async () => {
+  const state = { render: { admissionRunGeneration: 1 }, entities: new Map() };
+  const table = createResidencyPlanTable();
+  table.notePlanKey('ship.glb', RESOURCE_STATE.DECODED);
+  const target = new THREE.WebGLRenderTarget(2, 2);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const ship = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(ship);
+  ship.userData.presentationEntityId = 5;
+  ship.userData.presentationOccupantGeneration = 1;
+  state.entities.set(5, { id: 5, type: 'ship', occupantGeneration: 1, data: { fittings: ['a'] } });
+  const gl = { isContextLost: () => false };
+  let noticeLink, oldReady = false, output, issues = 0;
+  const pending = new Promise(resolve => { noticeLink = resolve; });
+  const oldProgram = { program: {}, isReady() { noticeLink(); return oldReady; },
+    getUniforms() { assert.fail('retired handle reflected'); } };
+  const renderer = {
+    domElement: new EventTarget(), properties: new WeakMap(), info: { programs: [oldProgram] },
+    getContext: () => gl, extensions: { get: () => ({}) },
+    setRenderTarget(value) { output = value; }, getRenderTarget: () => output,
+    initTexture() {}, initGeometryBuffers() {},
+    compile(view, eye, lights, programs) { issues++; programs.add(this.info.programs[0]); },
+    renderBufferDirect() { this.info.render.calls++; },
+    render(lights, eye) { this.renderBufferDirect(eye, lights, ship.geometry, ship.material, ship, null); },
+  };
+  renderer.compile.collectsPrograms = true;
+  const owner = { renderer, _residencyPlanTable: table, _meshes: new Map([[5, ship]]) };
+  bindResidencyDevice(renderer, table, { state, rendererGeneration: 1, getTarget: () => target });
+  const hold = createAppearanceHolds(new Set(), () => {});
+  const oldPass = captureGpuResidencyPass(renderer);
+  const oldLife = oldPass.life(ship);
+  const releaseOld = hold(ship, true, 'old', () => oldPass.current() && oldLife.current());
+  const old = prepareFlightPrograms(renderer, target, camera, scene, [ship], {
+    gpuPass: oldPass, isActive: oldLife.current,
+  }).finally(releaseOld);
+  await pending;
+  renderer.domElement.dispatchEvent(new Event('webglcontextlost'));
+  retireAppearanceGpuGeneration(owner, 'webgl-context-lost');
+  assert.equal(oldPass.current(), false);
+  assert.equal(table.stateOf('ship.glb'), RESOURCE_STATE.DECODED);
+  renderer.properties = new WeakMap();
+  renderer.info = { programs: [{ program: {}, isReady: () => true, getUniforms() {} }], render: { calls: 0 } };
+  renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  state.entities.set(5, { id: 5, type: 'ship', occupantGeneration: 2, data: { fittings: ['b'] } });
+  ship.userData.presentationOccupantGeneration = 2;
+  const restored = captureGpuResidencyPass(renderer);
+  const releaseNew = hold(ship, true, 'restored', restored.life(ship).current);
+  oldReady = true;
+  await assert.rejects(old, error => error.code === 'GPU_CONTEXT_LOST');
+  assert.equal(ship.userData.pipelinesPendingBy, 'restored');
+  assert.equal(ship.userData.pipelinesPendingHolds, 1);
+  const upload = () => prepareStartupGpuResidency(renderer, scene, {
+    gpuPass: restored, adoptCurrentTextureUploads: true, ignoreResidentStamps: true,
+    includeEmpty: true, yieldToMain: async () => {},
+  });
+  await upload();
+  assert.equal(restored.ready(ship), false, 'restored upload cannot combine with the lost link');
+  await prepareFlightPrograms(renderer, target, camera, scene, [scene], { gpuPass: restored });
+  assert.equal(restored.ready(ship), true);
+  assert.equal(restored.attached(ship), false);
+  const touch = await warmScenePipelinesForRenderTarget(renderer, target, scene, camera, scene, { gpuPass: restored });
+  assert.equal(touch.drawn, 1);
+  assert.equal(restored.attached(ship), true);
+  assert.equal(oldPass.attached(ship), false);
+  assert.equal(issues, 2);
+  releaseNew();
+  assert.equal(ship.userData.pipelinesPending, false);
 });
 
 function resource(fields, listeners) {

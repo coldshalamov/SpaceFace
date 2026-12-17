@@ -40,6 +40,91 @@ function deferred() {
   return { promise, resolve };
 }
 
+import * as THREE from 'three';
+import { createFlightCook } from '../src/render/flightCook.js';
+import { bindResidencyDevice } from '../src/render/contextResourceLifecycle.js';
+import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
+import { captureGpuResidencyPass, touchSubjectOnExactTarget } from '../src/render/residencyManager.js';
+
+test('exact opening reuses the warm layout but reattaches a refit, recycled ID and new run', async () => {
+  const state = { mode: 'loading', run: { kind: 'survival' }, render: { admissionRunGeneration: 2 },
+    world: { enterSerial: 3 }, entities: new Map() };
+  const entity = { id: 7, type: 'ship', occupantGeneration: 9, data: { fittings: ['thruster'] } };
+  state.entities.set(entity.id, entity);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const root = new THREE.Group();
+  root.userData.presentationEntityId = entity.id;
+  root.userData.presentationOccupantGeneration = entity.occupantGeneration;
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  root.add(leaf);
+  scene.add(root);
+  const target = new THREE.WebGLRenderTarget(2, 2);
+  const gl = { isContextLost: () => false };
+  let output = null, issues = 0, uploads = 0;
+  const program = { program: {}, isReady: () => true, getUniforms() {} };
+  const renderer = {
+    domElement: new EventTarget(), info: { programs: [program], render: { calls: 0 } },
+    properties: new WeakMap(), extensions: { get: () => ({}) }, getContext: () => gl,
+    getRenderTarget: () => output, setRenderTarget(value) { output = value; },
+    initTexture() {}, initGeometryBuffers() { uploads++; },
+    compile(view, eye, lights, programs) { issues++; programs.add(program); },
+    renderBufferDirect() { this.info.render.calls++; },
+    render(lights, eye) {
+      assert.equal(output, target);
+      this.renderBufferDirect(eye, lights, leaf.geometry, leaf.material, leaf, null);
+    },
+  };
+  renderer.compile.collectsPrograms = true;
+  const owner = { state, renderer, _renderGraph: { sceneTarget: target },
+    _shadowDepthEnabled: () => false, _shadowDepthLight: () => null };
+  bindResidencyDevice(renderer, createResidencyPlanTable(), {
+    state, rendererGeneration: 4, getTarget: () => target,
+  });
+  const pass = captureGpuResidencyPass(renderer);
+  let parked;
+  const cook = createFlightCook(owner, {
+    state, renderer, scene, cam: { obj: camera },
+    captureLiveSectorCookStale: () => () => false, rendererGenerationIsActive: () => true,
+    mintTouchDrawableSession: () => ({}), warmOpeningShadowPipelines: () => ({}),
+    async touchExactTargetSubjects(group) {
+      const result = touchSubjectOnExactTarget(renderer, target, group, camera, scene);
+      if (parked) {
+        const gate = parked;
+        parked = null;
+        gate.started.resolve();
+        await gate.resume.promise;
+      }
+      return result;
+    },
+  });
+  const submit = () => cook.submit({
+    complete: true, firstPlayablePipelineSet: { complete: true, openingProgramKeys: [{ key: 'basic' }] },
+    drawLeaves: [{ id: leaf.uuid }], compileSubjects: [leaf],
+    programCompileSubjects: [{ programKey: 'basic', leafId: leaf.uuid }],
+  }, { strict: true });
+  assert.equal((await submit()).result.touched, 1);
+  assert.equal(pass.attached(leaf), true);
+  assert.equal((await submit()).result.touched, 0);
+  entity.data.fittings[0] = 'shield';
+  assert.equal(pass.attached(leaf), false);
+  const gate = parked = { started: deferred(), resume: deferred() };
+  const old = submit();
+  await gate.started.promise;
+  state.entities.set(entity.id, { ...entity, occupantGeneration: 10 });
+  root.userData.presentationOccupantGeneration = 10;
+  assert.equal(pass.attached(leaf), false);
+  assert.equal((await submit()).result.touched, 1);
+  gate.resume.resolve();
+  await assert.rejects(old, /fitted GPU residency|fitting changed/);
+  assert.equal(pass.attached(leaf), true, 'the late refit receipt cannot replace the successor');
+  state.render.admissionRunGeneration++;
+  assert.equal(pass.attached(leaf), false);
+  assert.equal((await submit()).result.touched, 1);
+  assert.equal(issues, 1, 'no additional shader compile on reattachment');
+  assert.equal(uploads, 1);
+});
+
 function ownerFixture() {
   const nativeRenderer = { name: 'opening-owner-renderer' };
   const renderState = stageLoadSession({
