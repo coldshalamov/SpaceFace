@@ -158,7 +158,9 @@ function applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef
   texture.wrapT = samplerDesc.wrapT;
   texture.generateMipmaps = !texture.isCompressedTexture
     && texture.minFilter !== NearestFilter && texture.minFilter !== LinearFilter;
-  if (colorSpace) texture.colorSpace = colorSpace;
+  // NoColorSpace is '', so an explicit colour view must still overwrite an inherited clone
+  // colour (alternate sampler/colour views share storage but never share their colour space).
+  if (colorSpace !== undefined && colorSpace !== null) texture.colorSpace = colorSpace;
   return texture;
 }
 

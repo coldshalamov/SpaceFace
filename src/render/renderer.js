@@ -680,12 +680,9 @@ import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootSh
 import { beginBootWork } from '../core/bootWork.js';
 import {
   assertPackageGeometryRefillReady,
-  assertPackageTextureRefillReady,
   detachedGeometryUploadPending,
-  detachedTextureUploadPending,
   dropGeometryGpuResidencyLedger,
   isPackageGeometryDetached,
-  isPackageTextureDetached,
   LIVE_PACKAGE_CPU_PAYLOAD,
   measureLivePackageCpuPayloads,
   noteOrientationDetachedHold,
@@ -693,11 +690,16 @@ import {
   presentedDetachDrawsArmed,
   queuePresentedDetachRehydrate,
   rehydrateDetachedGeometries,
-  rehydrateDetachedTextures,
   refillPresentedCompressedUploads,
   retainPresentedTextureLeases,
   retainPackageGeometryCpu,
 } from './packageCpuDetach.js';
+import {
+  assertBankTextureRefillReady as assertPackageTextureRefillReady,
+  bankTextureUploadPending as detachedTextureUploadPending,
+  isBankTextureDetached as isPackageTextureDetached,
+  refillBankTextures as rehydrateDetachedTextures,
+} from './textureBank.js';
 import { sharedImageSourceUsers } from './imageSourceDedupe.js';
 import {
   collectOpeningEntityRootCandidatesSteps,

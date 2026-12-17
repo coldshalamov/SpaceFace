@@ -24,8 +24,10 @@ import {
   isPackageTextureDetached,
   packageDetachDiagnostics,
   preparePresentedDraw,
+  rehydrateDetachedTextures,
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
+import { bankTextureEntryFor } from '../src/render/textureBank.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -57,11 +59,11 @@ function packageMetadata(assetId) {
   return metadata;
 }
 
-const chain = () => [{ data: new Uint8Array(128), width: 4, height: 4 }];
+const chain = (fill = 0) => [{ data: new Uint8Array(128).fill(fill), width: 4, height: 4 }];
 
 // Two packages (a beacon and a rock) whose panel texture is one deduplicated image.
-function packageScene(name, key) {
-  const decoded = new THREE.CompressedTexture(chain(), 4, 4, THREE.RGBAFormat);
+function packageScene(name, key, fill = 0) {
+  const decoded = new THREE.CompressedTexture(chain(fill), 4, 4, THREE.RGBAFormat);
   decoded.name = name;
   // The loader's dedupe hands back the live user for this image: the first claim owns the
   // entry, later claims adopt onto it.
@@ -81,18 +83,36 @@ function packageScene(name, key) {
   return { scene: root, texture, material };
 }
 
-test('a shared package texture that holds its bytes again draws, while its still-empty sibling waits', async () => {
+test('one shared-source refill restores every view from real bytes and an empty chain never uploads', async () => {
   resetPackageDetachManifestsForTests();
   resetImageSourceDedupeForTests();
-  const beacon = packageScene('forge_panel_albedo', 'forge.panel.albedo');
-  const rock = packageScene('forge_panel_albedo', 'forge.panel.albedo');
+  const beacon = packageScene('forge_panel_albedo', 'forge.panel.albedo', 1);
+  const rock = packageScene('forge_panel_albedo', 'forge.panel.albedo', 2);
+  beacon.texture.colorSpace = THREE.SRGBColorSpace;
+  rock.texture.colorSpace = THREE.NoColorSpace;
   const residency = createAssetResidencyRegistry();
-  const beaconLoader = createRenderPackageLoader({ residency, loadGlb: async () => beacon });
-  const rockLoader = createRenderPackageLoader({ residency, loadGlb: async () => rock });
+  let beaconDecodes = 0;
+  const beaconLoader = createRenderPackageLoader({
+    residency,
+    loadGlb: async () => {
+      beaconDecodes += 1;
+      return beaconDecodes === 1 ? beacon : packageScene('forge_panel_albedo', 'beacon.fresh', 7);
+    },
+  });
+  let rockDecodes = 0;
+  const rockLoader = createRenderPackageLoader({
+    residency,
+    loadGlb: async () => { rockDecodes += 1; return rock; },
+  });
   await beaconLoader.load(packageMetadata('fixture.lane-beacon'), { baseUrl: 'https://fixtures.test/a/' });
   await rockLoader.load(packageMetadata('fixture.rock'), { baseUrl: 'https://fixtures.test/b/' });
   const entry = sharedImageSourceEntry(beacon.texture);
   assert.ok(entry && entry.users.has(beacon.texture) && entry.users.has(rock.texture), 'one dedupe entry, two users');
+  const beaconEntry = bankTextureEntryFor(beacon.texture);
+  const rockEntry = bankTextureEntryFor(rock.texture);
+  assert.notEqual(beaconEntry, rockEntry, 'alternate colour views are distinct bank entries');
+  assert.notEqual(beaconEntry.bankKey, rockEntry.bankKey);
+  assert.equal(beaconEntry.source, rockEntry.source, 'both views share one immutable image source');
 
   // Both uploaded at version 1; every user resident, so the shared release takes both chains.
   beacon.texture.version = 1; rock.texture.version = 1;
@@ -103,32 +123,37 @@ test('a shared package texture that holds its bytes again draws, while its still
   assert.equal(releaseSharedImageSource(beacon.texture, () => true), true);
   assert.equal(entry.sourceReleased, true);
   assert.equal(beacon.texture.mipmaps.length, 0);
+  assert.equal(rock.texture.mipmaps.length, 0);
   assert.equal(isPackageTextureDetached(beacon.texture), true);
+  assert.equal(isPackageTextureDetached(rock.texture), true);
   assert.equal(preparePresentedDraw(renderer, null, beacon.material), false, 'released and current on the GPU: draws');
 
-  // A package re-decode hands the beacon its chain back and re-versions it. Its siblings were not
-  // part of that package, so the entry-wide flag is raised again as soon as they are all resident.
-  beacon.texture.mipmaps = chain();
-  entry.releasedUsers.delete(beacon.texture);
-  beacon.texture.needsUpdate = true;
-  entry.sourceReleased = true;
-
-  assert.equal(isPackageTextureDetached(beacon.texture), false, 'a texture holding its chain is not released');
+  // One refill for the shared source restores both views from the beacon's immutable package
+  // decode; the rock package is never decoded a second time. Real bytes land before the next bind.
+  const refill = await rehydrateDetachedTextures([beacon.texture]);
+  assert.equal(refill.textures, 2, 'one refill restored both views of the shared source');
+  assert.equal(beaconDecodes, 2, 'one provider decode for the shared source');
+  assert.equal(rockDecodes, 1, 'the sibling package is not re-decoded');
+  assert.equal(beacon.texture.mipmaps.length, 1);
+  assert.equal(rock.texture.mipmaps.length, 1);
+  assert.equal(beacon.texture.mipmaps[0].data[0], 7, 'restored from the fresh immutable donor');
+  assert.equal(isPackageTextureDetached(beacon.texture), false);
+  assert.equal(isPackageTextureDetached(rock.texture), false);
+  assert.equal(beacon.texture.colorSpace, THREE.SRGBColorSpace, 'colour view preserved');
+  assert.equal(rock.texture.colorSpace, THREE.NoColorSpace, 'alternate colour view preserved');
   assert.equal(detachedTextureUploadPending(beacon.texture, renderer.properties), false);
+
   const before = packageDetachDiagnostics().presentedBlocks;
   assert.equal(preparePresentedDraw(renderer, null, beacon.material), false,
     'the beacon uploads its new version from real bytes on this bind; the draw is not refused');
   assert.equal(packageDetachDiagnostics().presentedBlocks, before, 'no version-ahead row is recorded');
 
-  // The sibling has no bytes of its own. Re-versioned, it borrows the beacon's chain and draws.
+  // With no chain anywhere, a released re-versioned texture still waits for a refill: an empty
+  // chain is never handed to the uploader.
+  assert.equal(releaseSharedImageSource(beacon.texture, () => true, () => true), true);
+  beacon.texture.needsUpdate = true;
   rock.texture.needsUpdate = true;
-  assert.equal(isPackageTextureDetached(rock.texture), true);
-  assert.equal(preparePresentedDraw(renderer, null, rock.material), false, 'a sibling chain is a real donor');
-  assert.ok(rock.texture.mipmaps.length > 0);
-
-  // With no chain anywhere, a re-versioned texture still waits for a refill: an empty chain is
-  // never handed to the uploader.
-  rock.texture.mipmaps = []; beacon.texture.mipmaps = [];
+  renderer.properties.clear();
   assert.equal(preparePresentedDraw(renderer, null, rock.material), true, 'an empty chain is never uploaded');
   assert.equal(preparePresentedDraw(renderer, null, beacon.material), true);
   beaconLoader.dispose(); rockLoader.dispose();

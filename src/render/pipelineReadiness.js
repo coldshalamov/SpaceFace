@@ -27,12 +27,12 @@ import {
   orientationDetachedHoldActive,
   orientationHoldHidesDrawable,
   detachedGeometryUploadPending,
-  detachStaticImageTexturesForMaterial,
   packageDetachSerialNow,
   preparePresentedDraw,
   presentedDetachDrawsArmed,
   queuePresentedDetachRehydrate,
 } from './packageCpuDetach.js';
+import { detachBankStaticImageTexturesForMaterial as detachStaticImageTexturesForMaterial } from './textureBank.js';
 
 
 import { shouldStartHeavyAdmission } from './admissionSliceBudget.js';

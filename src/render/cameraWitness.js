@@ -3,10 +3,10 @@
 import {
   detachedGeometryUploadPending,
   isPackageGeometryDetached,
-  isPackageTextureDetached,
   orientationDetachedHoldActive,
   presentedDetachRehydrateInFlight,
 } from './packageCpuDetach.js';
+import { isBankTextureDetached as isPackageTextureDetached } from './textureBank.js';
 
 // Consult only existing CPU bookkeeping. In particular, a program handle being present is
 // not evidence that it is live: this observer must never ask GL or compile/upload anything.

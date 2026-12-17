@@ -12,6 +12,7 @@ import {
   retainPresentedTextureLeases,
 } from '../src/render/packageCpuDetach.js';
 import { prepareStartupGpuResidency } from '../src/render/residencyManager.js';
+import { bankTextureEntryFor, isBankTextureDetached } from '../src/render/textureBank.js';
 
 function fixture(count = 1) {
   resetPackageDetachManifestsForTests();
@@ -96,6 +97,10 @@ test('startup releases the uploaded dormant flipbook and context recovery reload
   assert.equal(root.geometry.instanceCount, 0);
   assert.equal(texture.source.data, null);
   assert.equal(isPackageTextureDetached(texture), true);
+  const bankEntry = bankTextureEntryFor(texture);
+  assert.ok(bankEntry, 'the static image source is registered in the texture bank');
+  assert.equal(bankEntry.staticUrl, url);
+  assert.equal(isBankTextureDetached(texture), true);
   assert.deepEqual(loads, []);
 
   renderer.properties = new WeakMap();
@@ -103,6 +108,7 @@ test('startup releases the uploaded dormant flipbook and context recovery reload
   assert.equal(restored.textures, 1);
   assert.deepEqual(loads, [url]);
   assert.equal(texture.source.data.src, url);
+  assert.equal(isBankTextureDetached(texture), false, 'bank restore clears the released state');
   const reupload = await prepareStartupGpuResidency(renderer, root, { ...options, ignoreResidentStamps: true });
   assert.equal(reupload.textures, 1);
   assert.equal(texture.source.data, null);
