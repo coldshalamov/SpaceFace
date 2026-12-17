@@ -5,7 +5,7 @@ import { pickLive } from './fnd-next.mjs';
 import { formatBrief } from './fnd-packet.mjs';
 import { readFoundationJobs } from '../../plans/first-hour/fh2-status.mjs';
 
-const WANTED = 12, HELD_CAP = 40, PERF = /^(SIM|DRAW|LOAD|TIME|LIFE)-/;
+const WANTED = 12, HELD_CAP = 40, PERF = /^(?:(?:SIM|DRAW|LOAD|TIME|LIFE|PLAY|CONTENT|STRUCT|SAVE)-|GATE-(?:8|14)$)/; // FX is the other agent's lane; GATE-23 moves the Play pin, which is the owner's
 const STOP = '.devshots/fleet/land-loop.stop';
 const Q = '.devshots/fleet/director-queue.txt', ADD = '.devshots/fleet/director-queue.add';
 const stamp = () => new Date().toTimeString().slice(0, 8);
@@ -20,11 +20,11 @@ function whyBlocked(r) {
   }
   return Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, c]) => `${k} x${c}`).join('; ') || 'no blocked rows reported';
 }
-// Owner 12-17: cheap workers first, a stronger reviewer fixes the rest. Only screens, styles, art and shaders (judgement
-// about how it looks) stay with astra. Small jobs go to Ember on its two free routes; the rest to DeepSeek on two accounts.
+// Owner 12-17: cheap workers first, a stronger reviewer fixes the rest. Screens, styles, art and shaders (judgement
+// about how it looks) go to Neon on its two accounts; astra is the reviewer. Small jobs go to Ember on its two free routes; the rest to DeepSeek on two accounts.
 const LOOKS = /^(?:src\/(?:ui|art|presentation|systems\/mobile)|styles|assets|public)(?:\/|$)|\.(?:css|html|glsl)$/i;
 export const backendFor = (id, pick = {}) => {
-  if ((pick.files || []).some((p) => LOOKS.test(p))) return 'astra';
+  if ((pick.files || []).some((p) => LOOKS.test(p))) return n++ % 2 ? 'neon2' : 'neon1';
   if ((pick.job?.budgetMin || 75) <= 60) return n++ % 2 ? 'ember11b' : 'ember11';
   return n++ % 2 ? 'deepseek2' : 'deepseek';
 };
