@@ -46,6 +46,16 @@ function advance(B, seconds) {
   }
 }
 
+// One real frame after a synchronous burst: the flight HUD re-reads its text obstacles at most every
+// 100 ms and after layout, so seats chosen inside the burst (a threat chip beside the run plate) can
+// still be against the plate as it was before its new row laid out. The game's next frames re-seat
+// them; the still waits for that frame instead of photographing the in-between one.
+async function settleFrame(B) {
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 120)));
+  // Only the flight HUD (the seats); the run plate keeps the rows the burst framed.
+  try { B.benchHud?.frame?.(1 / 60); } catch { /* a still; the live route owns reactions */ }
+}
+
 /** The Swarm announcer over the Crucible HUD, the way `?hudState=headlines` mounts it. */
 async function juice(B) {
   const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
@@ -171,6 +181,7 @@ KINDS.set('swarm-chain', async (B) => {
   B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
+  await settleFrame(B);
   // FX-20: the chain meter is a row of the one Swarm run plate, not the announcer column.
   const chain = runPlatePart('.sf-swhud__chain');
   if (chain) B.el(chain);
