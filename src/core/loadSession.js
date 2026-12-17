@@ -12,6 +12,35 @@ import { wallNowMs } from './wallNow.js';
 import { createBootWorkMeter } from './bootWork.js';
 import { SF_DEV } from './devMode.js';
 
+// Both the departure roster and the incoming asset lease need the current
+// occupants of every line touching the pilot, including a tow from another ship.
+export function collectPlayerTowBodies(state, ids, rows) {
+  const pilot = state.entities?.get?.(state.playerId);
+  const retain = (id, generation) => {
+    if (id == null || ids.has(id)) return;
+    const body = state.entities?.get?.(id);
+    if (!body || body.alive === false || body._noMesh
+        || (generation != null && body.occupantGeneration !== generation)) return;
+    ids.add(id);
+    rows?.push(body);
+  };
+  if (pilot && pilot.alive !== false) {
+    retain(state.playerId);
+    const lines = state.combat?.attachments?.byId;
+    const tether = state.player?.tether;
+    if (tether?.active && (!tether.attachmentId || !lines)) retain(tether.targetId, tether.targetGeneration);
+    for (const key in lines) {
+      const line = lines[key];
+      if (line?.state !== 'active') continue;
+      if (line.ownerId === state.playerId && (line.ownerGeneration == null || line.ownerGeneration === pilot.occupantGeneration)) {
+        retain(line.targetId, line.targetGeneration);
+      } else if (line.targetId === state.playerId && (line.targetGeneration == null || line.targetGeneration === pilot.occupantGeneration)) {
+        retain(line.ownerId, line.ownerGeneration);
+      }
+    }
+  }
+}
+
 /** Promise handles the pre-submit gate counts: it holds the first draw behind every unsettled one. */
 export const OPENING_ADMISSION_HANDLES = Object.freeze([
   'pipelinePrecompile', 'exactPipelineWarmup', 'openingSubmission', 'liveSceneCook',
@@ -448,30 +477,7 @@ export class LoadSession {
   // the small live line table, never the sector's entity list.
   bindSectorRoster(state, ids = new Set(), rows = null) {
     if (this.aborted) return;
-    const pilot = state.entities?.get?.(state.playerId);
-    const retain = (id, generation) => {
-      if (id == null || ids.has(id)) return;
-      const body = state.entities?.get?.(id);
-      if (!body || body.alive === false || body._noMesh
-          || (generation != null && body.occupantGeneration !== generation)) return;
-      ids.add(id);
-      rows?.push(body);
-    };
-    if (pilot && pilot.alive !== false) {
-      retain(state.playerId);
-      const lines = state.combat?.attachments?.byId;
-      const tether = state.player?.tether;
-      if (tether?.active && (!tether.attachmentId || !lines)) retain(tether.targetId, tether.targetGeneration);
-      for (const key in lines) {
-        const line = lines[key];
-        if (line?.state !== 'active') continue;
-        if (line.ownerId === state.playerId && (line.ownerGeneration == null || line.ownerGeneration === pilot.occupantGeneration)) {
-          retain(line.targetId, line.targetGeneration);
-        } else if (line.targetId === state.playerId && (line.targetGeneration == null || line.targetGeneration === pilot.occupantGeneration)) {
-          retain(line.ownerId, line.ownerGeneration);
-        }
-      }
-    }
+    collectPlayerTowBodies(state, ids, rows);
     this.roster.liveSectorFirstFlightIds = ids;
   }
 

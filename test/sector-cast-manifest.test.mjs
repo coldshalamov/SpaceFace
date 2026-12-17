@@ -10,9 +10,8 @@ import {
   diffSectorCastManifest,
   resolveSectorCastItemLoadSpec,
   sectorCastSummary,
-  stackCastItems,
 } from '../src/render/sectorArchetypeBank.js';
-import { levelStackFor } from '../src/render/contentManifest.js';
+import { authoredPrewarmRequestsForEntities, spawnablePackagedBodyPrewarmFiles } from '../src/render/partsLibrary.js';
 import { createAssetResidencyRegistry } from '../src/render/residencyManager.js';
 
 test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventure sectors', () => {
@@ -30,6 +29,8 @@ test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventu
         `${sector.id} manifest must be priority-ordered`,
       );
     }
+    assert.ok(manifest.static.length > 0, `${sector.id} must keep its static place content separate`);
+    assert.ok(Array.isArray(manifest.overlay), `${sector.id} must carry an ordered live overlay`);
     // Every live sector entity with an authored placeId or defId is present in the manifest.
     const keys = new Set(manifest.items.map((item) => item.key));
     for (const entity of sim.state.entityList) {
@@ -40,7 +41,58 @@ test('collectSectorCastSpecs resolves complete closed cast across all 25 Adventu
         assert.ok(covered, `${sector.id} entity ${pid} must be covered by manifest`);
       }
     }
+    // One union: no actual file + slot appears twice after the static place and live overlay merge.
+    const identities = manifest.items
+      .map((item) => resolveSectorCastItemLoadSpec(item))
+      .filter(Boolean)
+      .map((spec) => `${spec.url.toLowerCase()}|${spec.slot}`);
+    for (const [slot, files] of Object.entries(spawnablePackagedBodyPrewarmFiles())) {
+      for (const file of files) assert.ok(manifest.static.some(i => i.slot === slot && i.url.endsWith('/' + file)),
+        sector.id + ' lacks ' + slot + ' ' + file);
+    }
+    assert.equal(new Set(identities).size, identities.length, `${sector.id} cast must dedupe by actual file and slot`);
   }
+});
+
+test('the live overlay joins fitted parts, both tow ends and a mission wreck onto the sector place once', () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  const state = sim.state;
+  const pilot = sim.spawn({
+    type: 'ship', pos: { x: 0, z: 0 },
+    data: { defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s', 'mod_mining_laser_s'] },
+  });
+  pilot.isPlayer = true;
+  state.playerId = pilot.id;
+  const cargo = sim.spawn({ type: 'payload', pos: { x: 20, z: 0 }, data: { payloadType: 'jettisoned_cargo' } });
+  cargo.homeSectorId = 'sector_ceres_belt';
+  state.player = { ...(state.player || {}), tether: { active: true, targetId: cargo.id } };
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: 40, z: 0 },
+    data: { markerId: 'mission-helios-1', hulkOfDefId: 'ship_mule', hulkVisual: { defId: 'ship_mule' } },
+  });
+  const cast = collectSectorCastSpecs(state, 'sector_helios_prime', { includeMode: false });
+  const overlaySources = cast.overlay.map((item) => item.sources);
+  assert.ok(overlaySources.some((sources) => sources.includes('player')), 'the player belongs to the overlay');
+  assert.ok(overlaySources.some((sources) => sources.includes('tow')), 'the towed end belongs to the overlay');
+  assert.ok(overlaySources.some((sources) => sources.includes('restored-wreck') || sources.includes('entity')),
+    'the mission wreck belongs to the overlay');
+  const fitted = cast.overlay.find((item) => item.slot === 'greeble' && item.sources.includes('player'));
+  assert.ok(fitted, 'the actual fitted module variant is in the overlay');
+  assert.equal(cast.static.some((item) => item.url === fitted.url), false, 'fitted live parts stay out of the static place');
+  assert.ok(cast.items.some((item) => item.url === fitted.url), 'the union names the fitted variant once');
+  assert.equal(cast.items.filter((item) => item.url === fitted.url).length, 1);
+  const wreckItem = cast.overlay.find(item => item.sources.includes('restored-wreck') && item.slot === 'place');
+  assert.ok(wreckItem, 'the wreck hull is in the overlay');
+  assert.equal(wreckItem.wreck, true);
+  assert.ok(wreckItem.surfaces.includes('wreck'));
+  assert.deepEqual(fitted.surfaces, ['live'], 'a fitted part needs only the live surface');
+  const itemIdentity = items => items
+    .map((item) => resolveSectorCastItemLoadSpec(item))
+    .filter(Boolean)
+    .map((spec) => `${spec.url.toLowerCase()}|${spec.slot}`);
+  const union = itemIdentity(cast.items);
+  assert.equal(new Set(union).size, union.length, 'every actual file and slot appears once in the union');
 });
 
 test('sectorArchetypeBank preloads in parallel, pins active sector against soft eviction, and streams jump delta only', async () => {
@@ -94,8 +146,9 @@ test('sectorArchetypeBank preloads in parallel, pins active sector against soft 
   // stack, the mode tier is resident from launch) only loads archetypes not already resident from Helios.
   const heliosCount = loadedKeys.length;
   const ceresManifest = collectSectorCastSpecs(simCeres.state, 'sector_ceres_belt');
+  const ceresBankCast = collectSectorCastSpecs(simCeres.state, 'sector_ceres_belt', { includeMode: false });
   const expectedDelta = diffSectorCastManifest(
-    { items: stackCastItems(levelStackFor({ mode: 'adventure', sectorId: 'sector_ceres_belt' })) },
+    { items: ceresBankCast.items.filter(item => item.url) },
     new Set(loadedKeys),
   );
   const deltaReceipt = await bank.prefetchSector('sector_ceres_belt', {
@@ -131,4 +184,49 @@ test('the Swarm cast is no longer empty: it lists the hulls the manifest names, 
   assert.equal(swarm.isSurvival, true);
   assert.ok(swarm.items.length >= 30, `Swarm cast has ${swarm.items.length} items`);
   assert.ok(swarm.items.every((item) => resolveSectorCastItemLoadSpec(item)), 'every Swarm cast item resolves to a package');
+});
+
+test('the sector bank loads the selected place union once while a distant prefetch stays pending', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  const state = sim.state;
+  const pilot = sim.spawn({
+    type: 'ship', pos: { x: 0, z: 0 },
+    data: { defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s', 'mod_mining_laser_s'] },
+  });
+  pilot.isPlayer = true;
+  state.playerId = pilot.id;
+  state.run = { kind: 'adventure' };
+  const bank = createSectorArchetypeBank({ getPresetId: () => 'medium', warn: () => {} });
+  const heliosCalls = [];
+  const distantCalls = [];
+  const gate = Promise.withResolvers();
+  const prefetch = bank.prefetchSector('sector_ceres_belt', {
+    owner: 'charge', state, concurrency: 1,
+    loadItem: async item => { distantCalls.push(item); await gate.promise; return {}; },
+  });
+  const launch = bank.loadSector('sector_helios_prime', {
+    owner: 'arrival', state, concurrency: 4,
+    loadItem: async item => { heliosCalls.push(item); return {}; },
+  });
+  await launch.ready;
+  assert.ok(distantCalls.length > 0, 'the destination prefetch began in the background');
+  assert.ok(heliosCalls.length > 0, 'the selected sector loaded without waiting on the distant prefetch');
+  const heliosKeys = heliosCalls.map(item => `${item.url || item.ref || item.key}|${item.slot || ''}`);
+  assert.equal(new Set(heliosKeys).size, heliosKeys.length, 'the selected lease names each actual file and slot once');
+  const fitted = authoredPrewarmRequestsForEntities([pilot], {
+    includeSpawnableArchetypes: false, includePlayer: true,
+  });
+  for (const request of fitted) {
+    const hits = heliosCalls.filter(item => item.url === request.url && item.slot === request.slot);
+    assert.equal(hits.length, 1, `the selected place union carries fitted ${request.url}::${request.slot} once`);
+  }
+  gate.resolve();
+  await prefetch.ready;
+  const distantKeys = distantCalls.map(item => `${item.url || item.ref || item.key}|${item.slot || ''}`);
+  assert.equal(new Set(distantKeys).size, distantKeys.length);
+  for (const request of fitted) {
+    assert.ok(distantCalls.some(item => item.url === request.url && item.slot === request.slot),
+      'the destination prefetch carries the travelling fitted loadout');
+  }
 });

@@ -5,12 +5,8 @@ import { AdditiveBlending, Group, InstancedMesh, Mesh } from 'three';
 import { crowdProgramLayouts } from './bodyArchetypes.js';
 import { buildSolsticeVisual } from '../characters/solsticeModel.js';
 import { createAuthoredAssetLease, authoredPartCacheKey } from '../assetLoader.js';
-import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../sectorArchetypeBank.js';
-import {
-  authoredPayloadFileForEntity, authoredPayloadSlotForEntity, authoredPrewarmRequestsForEntities,
-  spawnablePackagedBodyPrewarmFiles,
-} from '../partsLibrary.js';
-import { deadenPackagedHulkSteps, instantiatePackagedPrimitivesSteps, wreckPackagedFile } from '../visualFactory.js';
+import { collectSectorCastSpecs } from '../sectorArchetypeBank.js';
+import { deadenPackagedHulkSteps, instantiatePackagedPrimitivesSteps } from '../visualFactory.js';
 import { canonicalProgramSpecimenSignature, canonicalizeAuthoredProgramState } from '../programCanon.js';
 import { configureRealtimeCanopyMaterials } from '../canopyMaterialPolicy.js';
 import { configureTransparentSinglePassSurfaces } from '../transparentSinglePassPolicy.js';
@@ -19,43 +15,18 @@ import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, prepareFlightPrograms } from '../pipelineReadiness.js';
 import { bindEnvironmentToStandardMaterials, prepareStartupGpuResidency, yieldToBrowser } from '../residencyManager.js';
 
-export function adventureSectorRequests(state, sectorId) {
-  const requests = new Map();
-  function add(spec, wreck = false) {
-    if (!spec) return;
-    const key = authoredPartCacheKey(spec.url, spec.slot);
-    if (wreck) requests.set(key, { ...spec, wreck: true });
-    else if (!requests.has(key)) requests.set(key, spec);
-  }
-  const cast = collectSectorCastSpecs(state, sectorId);
-  for (const item of cast.items) {
-    add(resolveSectorCastItemLoadSpec(item), ['ship', 'player', 'enemy', 'wreck'].includes(item.kind));
-  }
-  // The manifest enumerates possible spawns. A restore can also bring a fitted
-  // ship, a specific wreck, an overlay or a non-default pod across a border.
-  const live = [];
-  function collect(rows) {
-    for (const entity of rows || []) {
-      if (!entity || entity.alive === false || entity._noMesh) continue;
-      const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
-      if (entity.id !== state.playerId && home && home !== sectorId) continue;
-      live.push(entity);
-      if (entity.type === 'wreck') add(resolveSectorCastItemLoadSpec(wreckPackagedFile(entity)), true);
-    }
-  }
-  collect(state.entityList || state.entities?.values());
-  collect(state.render?.combatActors?.entities?.values());
-  const player = state.entities?.get(state.playerId);
-  if (player && !live.includes(player)) live.push(player);
-  for (const spec of authoredPrewarmRequestsForEntities(live, {
-    includeSpawnableArchetypes: false, includePlayer: true,
-  })) add(spec);
-  for (const [slot, files] of Object.entries(spawnablePackagedBodyPrewarmFiles())) {
-    for (const ref of files) add(resolveSectorCastItemLoadSpec({ ref, slot }));
-  }
-  const cargo = { type: 'payload', data: { payloadType: 'jettisoned_cargo' } };
-  add(resolveSectorCastItemLoadSpec({ ref: authoredPayloadFileForEntity(cargo), slot: authoredPayloadSlotForEntity(cargo) }));
-  return [...requests.values()];
+/** The exact prepared key of one request: actual file, loader slot and required surface variants. */
+export function adventureRequestKey(spec) {
+  if (!spec) return null;
+  return `${authoredPartCacheKey(spec.url, spec.slot)}::${spec.wreck ? 'wreck' : 'live'}`;
+}
+
+// The one load requirement for an Adventure sector: the same static place set and ordered
+// live overlay collected for the sector bank and arrival. Each actual file and slot appears
+// once; a hull's wreck surface variant rides the same one entry instead of a second request.
+export function adventureSectorRequests(state, sectorId, options = {}) {
+  return collectSectorCastSpecs(state, sectorId, options).items.map(item =>
+    Object.freeze({ url: item.url, slot: item.slot, wreck: item.wreck, key: adventureRequestKey(item) }));
 }
 
 // A kill changes the surface program even though the hull keeps its geometry.
@@ -217,7 +188,7 @@ export async function prepareAdventureSector(owner, sectorId, {
     if (!active()) return report;
     const finishes = new Set();
     const cast = adventureSectorRequests(state, sectorId);
-    const requests = cast.filter(spec => !prepared.has(authoredPartCacheKey(spec.url, spec.slot)));
+    const requests = cast.filter(spec => !prepared.has(spec.key));
     report.requested = cast.length;
     report.carried = report.prepared = cast.length - requests.length;
     await pace();
@@ -269,7 +240,7 @@ export async function prepareAdventureSector(owner, sectorId, {
       }
       await prepare(owner, subjects, active, pace, finishes);
       if (active()) {
-        prepared.add(authoredPartCacheKey(requests[i].url, requests[i].slot));
+        prepared.add(requests[i].key);
         report.prepared++;
       }
       await pace();

@@ -7,9 +7,10 @@ import { measurePackage } from './engine/asset-cost.mjs';
 import { assetIndexEntries, lookupAsset } from '../src/render/assetIndex.js';
 import {
   LEVEL_TITLE_SHELL, MANIFEST_TIERS, PRESET_NEED_SETS,
-  levelManifest, levelStackFor, makeRow, manifestLevelIds, manifestTierRows, shipDefFiles, swarmArenaLevelId,
-  swarmPackLevelId, WRECK_FAMILY_CLASSES,
+  levelManifest, levelStackFor, makeRow, manifestLevelIds, manifestTierRows,
+  shipDefFiles, swarmArenaLevelId, swarmPackLevelId, WRECK_FAMILY_CLASSES,
 } from '../src/render/contentManifest.js';
+import { SECTORS } from '../src/data/sectors.js';
 import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES, fractureFragmentFilesForDef } from '../src/render/bodyAdmissionFamilies.js';
 import { FRAGMENT_FAMILY_LIST } from '../src/render/vfx/fragmentFamilies.js';
 import { effects } from '../src/render/flightPrograms.generated.js';
@@ -151,6 +152,64 @@ function swarmExtras(arenaId) {
   return rows;
 }
 
+// Include the bodies that can appear without a live entity at load time.
+// A place's detailed budget and its compact bank rows share this closure.
+const sectorBodies = [
+  ...WRECK_PACKAGED_FILES,
+  'places/place_gate_jump_ring.glb', 'places/place_mining_drone.glb',
+  'places/place_47a_rescue_capsule.glb', 'places/place_breakaway_sp07.glb',
+  'pods/pod_cargo_container.glb',
+];
+
+function sectorPlaceFor(sectorId, options = {}) {
+  const levels = levelStackFor({ ...options, mode: 'adventure', sectorId });
+  const rows = levels.flatMap(level => level.rows);
+  const known = new Set(rows.flatMap(row => row.files.map(file => lookupAsset(file)?.key)));
+  const extraRows = [];
+  for (const file of sectorBodies) {
+    if (known.has(lookupAsset(file).key)) continue;
+    const id = file.split('/').pop().replace(/\.glb$/, '');
+    extraRows.push(makeRow({
+      family: 'sector-place', id, tier: 'sector', files: [file],
+      slot: file.startsWith('pods/') ? 'pod' : 'place',
+    }));
+  }
+  return { levels, rows: rows.concat(extraRows), extraRows };
+}
+
+// Walk one Adventure sector's own level stack independently of the place's
+// records: every row of the mode, sector and pack tiers a jump or Continue
+// loads must be closed in the sector place, with its packaged files and packs.
+export function assertSectorClosure(place) {
+  const id = place && place.id;
+  if (!id || !SECTORS.some((sector) => sector.id === id)) throw new Error(`unknown Adventure sector place ${id}`);
+  const placeMeta = sectorPlaceFor(id);
+  for (const level of placeMeta.levels) {
+    if (!place.levels.includes(level.levelId)) throw new Error(`${id}: missing sector place level ${level.levelId}`);
+  }
+  for (const row of placeMeta.rows) {
+    const record = place.records[row.key];
+    if (!record) throw new Error(`${id}: missing sector row ${row.key}`);
+    for (const file of row.files) {
+      const asset = lookupAsset(file);
+      if (!asset) throw new Error(`${id} ${row.key}: unpackaged ${file}`);
+      if (!record.packages.includes(asset.key) || !place.packages[asset.key]) {
+        throw new Error(`${id} ${row.key}: missing package ${asset.key} for ${file}`);
+      }
+    }
+  }
+  for (const level of placeMeta.levels) {
+    if (level.tier === 'pack') {
+      const pack = place.packs[level.levelId];
+      if (!Array.isArray(pack) || !level.rows.every((row) => pack.includes(row.key))) {
+        throw new Error(`${id}: pack ${level.levelId} is not closed in the place`);
+      }
+    }
+  }
+  assertPlaceBudget(place);
+  return true;
+}
+
 // Walk the producer independently of the manifest. A fixed opening roll is
 // supplemented with every possible roster pick, twist, escort and family.
 export function assertSwarmClosure(place, maxWave = SWARM_DEEP_WAVE_MAX) {
@@ -284,18 +343,20 @@ function placeTotals(place) {
 
 // Every place is independently readable. A pack keeps its membership even
 // when the mode also names the same hull. Parts and sockets live once per package.
-async function cookPlace(id, levels, root, getPackage, names, maxWave) {
+async function cookPlace(id, levels, root, getPackage, names, maxWave, kind = 'swarm', extraRows = []) {
   const records = {};
   const packages = {};
   const textures = {};
   const packs = {};
-  const title = id === 'title';
+  const title = kind === 'title';
+  const sector = kind === 'sector';
   const rows = new Map();
   for (const level of levels) {
     if (level.tier === 'pack') packs[level.levelId] = level.rows.map(row => row.key);
     for (const row of level.rows) if (!rows.has(row.key)) rows.set(row.key, row);
   }
-  if (!title) {
+  for (const row of extraRows) if (!rows.has(row.key)) rows.set(row.key, row);
+  if (!title && !sector) {
     for (const row of swarmExtras(id)) if (!rows.has(row.key)) rows.set(row.key, row);
   }
   // The worker publishes the sector key for rocks and props that also occur
@@ -337,7 +398,8 @@ async function cookPlace(id, levels, root, getPackage, names, maxWave) {
       refs.push(row.texture);
     }
     records[key] = {
-      family, id: row.id, tier, budget: budgetFor(row, title ? LEVEL_TITLE_SHELL : swarmArenaLevelId(id)),
+      family, id: row.id, tier,
+      budget: budgetFor(row, title ? LEVEL_TITLE_SHELL : sector ? `sector:${id}` : swarmArenaLevelId(id)),
       packages: unique(keys), textures: unique(refs), bytesByPreset: {},
     };
   }
@@ -345,9 +407,12 @@ async function cookPlace(id, levels, root, getPackage, names, maxWave) {
     schema: 'spaceface.place.v1', id, levels: levels.map(level => level.levelId),
     packs: sorted(packs), records: sorted(records), packages: sorted(packages), textures: sorted(textures),
   };
-  if (!title) assertSwarmClosure(place, maxWave);
   place.bytesByPreset = placeTotals(place);
   assertPlaceBudget(place);
+  if (!title) {
+    if (sector) assertSectorClosure(place);
+    else assertSwarmClosure(place, maxWave);
+  }
   return place;
 }
 
@@ -398,16 +463,43 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}
     levels.push({ count: Object.keys(records).length, file, levelId, bytes: Buffer.byteLength(text) });
   }
   for (const id of ['title', ...COMBAT_LAB_ARENAS.map(arena => arena.id).sort()]) {
-    const stack = id === 'title'
+    const kind = id === 'title' ? 'title' : 'swarm';
+    const stack = kind === 'title'
       ? [levelManifest({ tier: 'title', maxWave })]
       : levelStackFor({ mode: 'swarm', arenaId: id, maxWave });
-    const place = await cookPlace(id, stack, repoRoot, getPackage, names, maxWave);
+    const place = await cookPlace(id, stack, repoRoot, getPackage, names, maxWave, kind);
     const file = `places/${id}.json`;
     files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
     places.push({ id, file, bytesByPreset: place.bytesByPreset });
     for (const key of Object.keys(place.records)) names.add(key);
   }
-  files.set(ARCHETYPE_TABLE_INDEX_PATH, json({ levels, places, schema: `${ARCHETYPE_TABLE_SCHEMA}.index` }));
+  // The bank only needs loader rows. Intern them once across sectors so selecting
+  // an arrival doesn't parse mesh, material and texture metadata for other places.
+  const sectorRows = [];
+  const rowIds = new Map();
+  function loaderRow({ family, id, files, shipId, slot }) {
+    const row = { family, id, files, shipId, slot };
+    const key = JSON.stringify(row);
+    if (!rowIds.has(key)) {
+      rowIds.set(key, sectorRows.length);
+      sectorRows.push(row);
+    }
+    return rowIds.get(key);
+  }
+  for (const sector of [...SECTORS].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    const id = sector.id;
+    const placeMeta = sectorPlaceFor(sector.id, { maxWave });
+    const place = await cookPlace(id, placeMeta.levels, repoRoot, getPackage, names, maxWave, 'sector', placeMeta.extraRows);
+    const file = `places/${id}.json`;
+    files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
+    const cast = placeMeta.levels.map(({ tier, levelId, manifestId, rows }) => ({
+      tier, levelId, manifestId,
+      rows: (tier === 'sector' ? rows.concat(placeMeta.extraRows) : rows).map(loaderRow),
+    }));
+    places.push({ id, file, bytesByPreset: place.bytesByPreset, cast });
+    for (const key of Object.keys(place.records)) names.add(key);
+  }
+  files.set(ARCHETYPE_TABLE_INDEX_PATH, json({ levels, places, sectorRows, schema: `${ARCHETYPE_TABLE_SCHEMA}.index` }));
   files.set(ARCHETYPE_NAMES_PATH, '// Generated by scripts/build-archetype-table.mjs. Zero means unnamed.\n'
     + 'export const ARCHETYPE_NAMES = Object.freeze(' + JSON.stringify([null, ...[...names].sort()], null, 2) + ');\n');
   return { files, problems };

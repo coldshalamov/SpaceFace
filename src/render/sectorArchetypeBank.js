@@ -17,7 +17,11 @@
 // prepareSectorCast below is the launch warm's pinned closed-cast preload (the opening owns it).
 
 import { levelStackFor, needSetFor } from './contentManifest.js';
+import cooked from '../../assets/cooked/archetypes.index.json' with { type: 'json' };
+import { collectPlayerTowBodies } from '../core/loadSession.js';
 import { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
+import { authoredPrewarmRequestsForEntities } from './partsLibrary.js';
+import { wreckPackagedFile } from './visualFactory.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { DEADLINE_CLASS, RESOURCE_STATE, createFrameWallet, createResidencyPlanTable } from './residency/planTable.js';
 import { postTaskAtBackgroundPriorityBounded } from '../core/backgroundPost.js';
@@ -33,7 +37,6 @@ import { resolveDecodeTaskBudgetLimit } from './decodeTasks.js';
 import { pinTextureBankForSector, unpinTextureBankSector } from './textureBank.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import { lookupAsset } from './assetIndex.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
 
 const RELEASE_PARTS_PREFIX = 'assets/ships/release/parts/';
 
@@ -50,7 +53,7 @@ export function resolveSectorCastItemLoadSpec(item) {
   if (entry?.sourceUrl) {
     return Object.freeze({
       url: entry.sourceUrl,
-      slot: entry.slot || item?.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
+      slot: item?.slot || entry.slot || ((item?.kind === 'ship' || item?.kind === 'enemy' || item?.kind === 'player') ? 'hull' : 'place'),
     });
   }
   if (/\.glb$/i.test(clean)) {
@@ -68,8 +71,9 @@ export function resolveSectorCastItemLoadSpec(item) {
 // ---------------------------------------------------------------------------------------------
 
 const SECTOR_CAST_PRIORITY = Object.freeze({
-  player: 0, station: 1, gate: 1, ship: 2, enemy: 2, rock: 3, wreck: 4, payload: 4, place: 5, dressing: 6,
+  player: 0, tow: 0, station: 1, gate: 1, ship: 2, enemy: 2, part: 2, rock: 3, wreck: 4, payload: 4, place: 5, dressing: 6,
 });
+const WRECK_SURFACE_KINDS = new Set(['ship', 'player', 'enemy', 'wreck']);
 
 function normalizePlaceRef(raw) {
   if (!raw || typeof raw !== 'string') return null;
@@ -83,23 +87,61 @@ function normalizePlaceRef(raw) {
     || trimmed;
 }
 
+function releaseRefFromUrl(url) {
+  const clean = String(url || '').trim().replace(/\\/g, '/');
+  if (!clean) return null;
+  return clean.startsWith(RELEASE_PARTS_PREFIX) ? clean.slice(RELEASE_PARTS_PREFIX.length) : clean;
+}
+
+// Keep the ordinary manifest key for the file's default slot. A wreck can use
+// the very same GLB through the place loader while a live ship uses the hull slot.
 function addCastItem(byKey, ref, kind, sourceTag, slot = null) {
   const resolved = normalizePlaceRef(ref);
-  if (!resolved) return;
-  // Procedural fauna/machine identifiers have no GLB asset file.
-  if (/^(alien_growth_|machine_)/.test(resolved)) return;
-  const key = resolved.toLowerCase();
+  if (!resolved || /^(alien_growth_|machine_)/.test(resolved)) return;
+  const base = resolveSectorCastItemLoadSpec({ ref: resolved, kind });
+  if (!base) return; // procedural dressing has no package to lease
+  const file = releaseRefFromUrl(base.url);
+  const key = file.toLowerCase() + (slot && slot !== base.slot ? '::' + slot : '');
+  const sources = Array.isArray(sourceTag) ? sourceTag : [sourceTag];
   const priority = SECTOR_CAST_PRIORITY[kind] ?? 6;
-  const existing = byKey.get(key);
-  if (existing) {
-    if (priority < existing.priority) {
-      existing.priority = priority;
-      existing.kind = kind;
-    }
-    if (sourceTag) existing.sources.add(sourceTag);
+  mergeCastEntry(byKey, {
+    key, ref: file, url: base.url, slot: slot || base.slot, kind, priority,
+    wreck: WRECK_SURFACE_KINDS.has(kind), sources,
+  });
+}
+
+function mergeCastEntry(map, entry) {
+  const existing = map.get(entry.key);
+  if (!existing) {
+    map.set(entry.key, { ...entry, sources: new Set(entry.sources) });
     return;
   }
-  byKey.set(key, { key, ref: resolved, kind, priority, sources: new Set(sourceTag ? [sourceTag] : []), ...(slot ? { slot } : null) });
+  if (entry.priority < existing.priority) {
+    existing.priority = entry.priority;
+    existing.kind = entry.kind;
+  }
+  existing.wreck ||= entry.wreck;
+  for (const tag of entry.sources) existing.sources.add(tag);
+}
+
+function freezeCastEntry(entry) {
+  return Object.freeze({
+    key: entry.key,
+    ref: entry.ref,
+    url: entry.url || null,
+    kind: entry.kind,
+    priority: entry.priority,
+    wreck: entry.wreck === true,
+    surfaces: Object.freeze(entry.wreck ? ['live', 'wreck'] : ['live']),
+    sources: Object.freeze([...entry.sources].sort()),
+    ...(entry.slot ? { slot: entry.slot } : null),
+  });
+}
+
+function sortedCastEntries(byKey) {
+  return [...byKey.values()].sort((a, b) => a.priority - b.priority
+    || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+    || ((a.slot || '') < (b.slot || '') ? -1 : (a.slot || '') > (b.slot || '') ? 1 : 0));
 }
 
 function addFractureFiles(byKey, defId) {
@@ -107,47 +149,52 @@ function addFractureFiles(byKey, defId) {
   if (files) for (const file of files) addCastItem(byKey, file, 'wreck', 'hull-fracture', 'place');
 }
 
-// The simulation has already selected and reconstituted this sector's durable
-// wrecks. Its live bodies are authoritative for retirement, custody, damage
-// and seam choice. Let the drawing owner resolve exactly the piece it will use.
-function addRestoredWreck(byKey, entity, resolvePackage) {
-  if (entity?.type !== 'wreck' || !resolvePackage || entity._noMesh || entity.alive === false) return false;
-  const data = entity.data;
-  if (!data?.markerId && !data?.fracturePiece && !data?.hulkOfDefId && !data?.worldSiteId) return false;
-  const item = resolvePackage(entity);
-  if (!item?.file) return false;
-  addCastItem(byKey, item.file, 'wreck', 'restored-wreck', item.slot || 'place');
-  return true;
+function castKindOfEntity(obj, defaultKind, state) {
+  if (obj.isPlayer === true || (state?.playerId != null && obj.id === state.playerId)) return 'player';
+  const data = obj.data || {};
+  return obj.type === 'station'
+    ? (data.isGate === true ? 'gate' : 'station')
+    : obj.type === 'asteroid' || obj.type === 'boulder' || obj.type === 'rock'
+      ? 'rock'
+      : obj.type === 'ship'
+        ? (obj.team === 1 ? 'enemy' : 'ship')
+        : obj.type === 'wreck'
+          ? 'wreck'
+          : obj.type === 'payload'
+            ? 'payload'
+            : defaultKind;
 }
 
-function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag) {
+function inspectObjectIntoCast(byKey, obj, defaultKind, sourceTag, state = null) {
   if (!obj || typeof obj !== 'object') return;
   const data = obj.data || {};
-  const kind = obj.isPlayer === true
-    ? 'player'
-    : obj.type === 'station'
-      ? (data.isGate === true ? 'gate' : 'station')
-      : obj.type === 'asteroid' || obj.type === 'boulder' || obj.type === 'rock'
-        ? 'rock'
-        : obj.type === 'ship'
-          ? (obj.team === 1 ? 'enemy' : 'ship')
-          : obj.type === 'wreck'
-            ? 'wreck'
-            : obj.type === 'payload'
-              ? 'payload'
-              : defaultKind;
+  const kind = castKindOfEntity(obj, defaultKind, state);
   if (data.placeId) addCastItem(byKey, data.placeId, kind, sourceTag);
   if (data.archetypeGlb) addCastItem(byKey, data.archetypeGlb, kind, sourceTag);
   if (data.authoredPayloadAssetId) addCastItem(byKey, data.authoredPayloadAssetId, kind, sourceTag);
   if (data.rockPlaceId) addCastItem(byKey, data.rockPlaceId, 'rock', sourceTag);
   if (obj.placeId) addCastItem(byKey, obj.placeId, kind, sourceTag);
-  if (data.defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[data.defId] || data.defId, kind, sourceTag);
-  if (obj.type === 'ship') addFractureFiles(byKey, data.defId);
-  if (data.hostileId && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.hostileId]) {
-    addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[data.hostileId], 'enemy', sourceTag);
+  const defId = data.defId || data.hullDefId;
+  if (defId) addCastItem(byKey, WHOLE_SHIP_FILE_BY_DEF_ID?.[defId] || defId, kind, sourceTag);
+  if (obj.type === 'ship') addFractureFiles(byKey, defId);
+  const hostile = data.hostileId || (WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[data.lootTableId] ? data.lootTableId : null);
+  if (hostile && WHOLE_SHIP_FILE_BY_HOSTILE_ID?.[hostile]) {
+    addCastItem(byKey, WHOLE_SHIP_FILE_BY_HOSTILE_ID[hostile], 'enemy', sourceTag);
   }
   if (data.trafficRole && WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE?.[data.trafficRole]) {
     addCastItem(byKey, WHOLE_SHIP_FILE_BY_TRAFFIC_ROLE[data.trafficRole], 'ship', sourceTag);
+  }
+}
+
+// Resolve the same plans the renderer will attach. Batch a group in one pass
+// so ships sharing equipment don't allocate and sort a request list per body.
+function addFittedParts(byKey, entities, kind, tags) {
+  if (!entities.length) return;
+  for (const { url, slot } of authoredPrewarmRequestsForEntities(entities, {
+    includeSpawnableArchetypes: false, includePlayer: true,
+  })) {
+    const part = slot === 'hull' ? kind : slot === 'place' || slot === 'pod' ? 'place' : 'part';
+    addCastItem(byKey, releaseRefFromUrl(url), part, tags, slot);
   }
 }
 
@@ -174,92 +221,164 @@ function addCastRow(byKey, row) {
   }
 }
 
+function buildStaticCastEntries(stack, { includeMode = true, approach = null } = {}) {
+  const byKey = new Map();
+  for (const level of stack || []) {
+    // An Adventure launch keeps its mode tier resident; a Swarm run has nothing resident, so its
+    // load is the whole stack, mode tier (every hull the run can field) included.
+    if (level.tier === 'mode' && !includeMode) continue;
+    for (const row of level.rows) {
+      // Shipyard inventories, all possible encounters and the unrolled
+      // dressing pool are alternatives. During departure, take their actual
+      // live selections below. Retain the authored raid, law and station kits.
+      if (approach && level.tier === 'sector'
+        && (row.family === 'dock-preview' || row.family === 'sector-ambient'
+          || row.family === 'traffic-role' || String(row.id).startsWith('dressing:'))) continue;
+      addCastRow(byKey, row);
+    }
+  }
+  return byKey;
+}
+
 /**
  * The cast items one level stack names, minus its mode tier (the mode tier is resident from
  * launch). Pure: the manifest rows only, never the live world, so a load's file set is fixed the
  * moment it starts and cannot grow while arrival materialization spawns.
  */
 export function stackCastItems(stack, { includeMode = false } = {}) {
-  const byKey = new Map();
-  for (const level of stack || []) {
-    // An Adventure launch keeps its mode tier resident; a Swarm run has nothing resident, so its
-    // load is the whole stack, mode tier (every hull the run can field) included.
-    if (level.tier === 'mode' && !includeMode) continue;
-    for (const row of level.rows) addCastRow(byKey, row);
+  return sortedCastEntries(buildStaticCastEntries(stack, { includeMode })).map(freezeCastEntry);
+}
+
+// Only expand the selected place. Shared rows stay interned in the cooked index.
+const places = new Map(cooked.places.filter(p => p.cast).map(p => [p.id, p.cast]));
+const stacks = new Map();
+function sectorStack({ mode, sectorId, presetId = 'medium', ...rest }) {
+  const cast = mode === 'adventure' && places.get(sectorId);
+  if (!cast || needSetFor(presetId).dropFamilies.length) {
+    return levelStackFor({ mode, sectorId, presetId, ...rest });
   }
-  return [...byKey.values()]
-    .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  if (!stacks.has(sectorId)) {
+    stacks.set(sectorId, cast.map(level => ({ ...level, rows: level.rows.map(index => cooked.sectorRows[index]) })));
+  }
+  return stacks.get(sectorId);
+}
+
+function buildOverlayEntries(state, sid, { approach, resolvePackage } = {}) {
+  const byKey = new Map();
+  if (!state) return byKey;
+  const current = state.world?.currentSectorId || state.world?.activeSector?.id;
+  const travelling = [], seen = new Set();
+  collectPlayerTowBodies(state, seen, travelling);
+
+  function inspect(entity, fallback, tags) {
+    // A restored wreck uses the dead layout and the place slot, even when
+    // the asset index calls the intact ship's very same file a hull.
+    if (entity.type === 'wreck') {
+      const file = resolvePackage?.(entity)?.file || wreckPackagedFile(entity);
+      if (file) addCastItem(byKey, file, 'wreck', [...tags, 'restored-wreck'], 'place');
+      return;
+    }
+    const spec = approach && entity.type !== 'ship' && resolvePackage?.(entity);
+    if (spec?.file) addCastItem(byKey, spec.file, castKindOfEntity(entity, fallback, state), tags, spec.slot);
+    else inspectObjectIntoCast(byKey, entity, fallback, tags, state);
+  }
+
+  for (const body of travelling) {
+    const pilot = body.id === state.playerId;
+    const tags = ['entity', pilot ? 'player' : 'tow'];
+    inspect(body, 'place', tags);
+    if (body.type !== 'wreck') addFittedParts(byKey, [body], pilot ? 'player' : 'ship', tags);
+  }
+  // Destination prefetch needs only the line table. Never copy or walk the
+  // departure world's entities, combat actors or dressing on a charge.
+  if (sid && current && current !== sid) return byKey;
+
+  const ships = [], cargo = [], wrecks = [], others = [];
+  function local(entity) {
+    if (!entity || entity.alive === false || entity._noMesh
+        || (entity.id != null && seen.has(entity.id))) return false;
+    const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
+    if (sid && home && String(home) !== sid) return false;
+    if (approach && !approach(entity)) return false;
+    if (entity.id != null) seen.add(entity.id);
+    return true;
+  }
+  for (const entity of state.entityList ?? state.entities?.values?.() ?? []) {
+    if (!local(entity)) continue;
+    if (entity.type === 'ship') ships.push(entity);
+    else if (entity.type === 'payload') cargo.push(entity);
+    else if (entity.type === 'wreck') wrecks.push(entity);
+    else others.push(entity);
+  }
+  function group(rows, kind, tag) {
+    for (const entity of rows) inspect(entity, kind, [tag]);
+    if (kind !== 'wreck') addFittedParts(byKey, rows, kind, [tag]);
+  }
+  group(ships, 'ship', 'entity');
+  group(cargo, 'payload', 'entity');
+  group(wrecks, 'wreck', 'entity');
+  group(others, 'place', 'entity');
+  const actors = [];
+  for (const actor of state.render?.combatActors?.entities?.values?.() ?? []) {
+    if (local(actor)) actors.push(actor);
+  }
+  group(actors, 'ship', 'actor');
+  function scenery(rows, kind, tag) {
+    for (const row of rows || []) if (local(row)) inspect(row, kind, [tag]);
+  }
+  scenery(state.world?.dressing?.rows, 'dressing', 'dressing');
+  scenery(state.world?.asteroidField?.rocks, 'rock', 'asteroid-field');
+  scenery(state.world?.farActors?.rows, 'ship', 'far-actor');
+  return byKey;
 }
 
 /**
  * The closed visual cast for `sectorId` (an Adventure sector) or a Swarm run (`options.isSurvival`
- * or `state.run.kind === 'survival'`): every file the manifest rows of that level stack name, plus
- * the live entities, dressing rows, field rocks and far actors the world holds. The static part is
- * state-tolerant: a null state still gives the whole closed list.
+ * or `state.run.kind === 'survival'`). Static content comes from the sector's level stack (the
+ * same place the release cook writes); the ordered live overlay holds the player, both tow ends,
+ * fitted parts, restored cargo, mission wrecks and locally spawned actors. `items` is their
+ * deduplicated union keyed on the actual release file and slot, with required surface variants
+ * merged onto that one item.
  */
 export function collectSectorCastSpecs(state, sectorId = null, options = {}) {
   const sid = String(sectorId || state?.world?.currentSectorId || state?.world?.activeSector?.id || '');
   const isSurvival = options.isSurvival === true || state?.run?.kind === 'survival';
-  const byKey = new Map();
-  const approach = isSurvival ? null : options.approach;
+  const includeAmbientShips = options.includeAmbientShips !== false;
+  const includeMode = options.includeMode !== false;
+  const approach = isSurvival ? null : (options.approach || null);
 
-  // 1. The manifest's closed list for this level stack.
-  if (options.includeAmbientShips !== false) {
-    const stack = isSurvival
-      ? levelStackFor({ mode: 'swarm', arenaId: options.arenaId || state?.run?.arenaId || null })
-      : levelStackFor({ mode: 'adventure', sectorId: sid || null });
-    for (const level of stack) {
-      for (const row of level.rows) {
-        // Shipyard inventories, all possible encounters and the unrolled
-        // dressing pool are alternatives. During departure, take their actual
-        // live selections below. Retain the authored raid, law and station kits.
-        if (approach && level.tier === 'sector'
-          && (row.family === 'dock-preview' || row.family === 'sector-ambient'
-            || row.family === 'traffic-role' || String(row.id).startsWith('dressing:'))) continue;
-        addCastRow(byKey, row);
-      }
-    }
-  }
+  const stack = !includeAmbientShips ? [] : options.stack || (isSurvival
+    ? levelStackFor({ mode: 'swarm', arenaId: options.arenaId || state?.run?.arenaId || null })
+    : sectorStack({ mode: 'adventure', sectorId: sid, presetId: options.presetId }));
+  const staticEntries = buildStaticCastEntries(stack, { includeMode, approach });
+  const overlayEntries = buildOverlayEntries(state, sid, { approach, resolvePackage: options.resolvePackage });
+  const union = new Map();
+  for (const entry of staticEntries.values()) mergeCastEntry(union, entry);
+  for (const entry of overlayEntries.values()) mergeCastEntry(union, entry);
 
-  // 2. What the live world holds: entities, dressing rows, field rocks, shelved far actors.
-  const live = (rows, kind, tag) => {
-    for (const entity of rows || []) {
-      if (!entity || entity.alive === false) continue;
-      const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
-      const pilot = entity.isPlayer || (state?.playerId != null && entity.id === state.playerId);
-      if (!pilot && sid && home && String(home) !== sid) continue;
-      if (!pilot && approach && !approach(entity)) continue;
-      if (approach && options.resolvePackage && entity.type !== 'ship') {
-        const spec = options.resolvePackage(entity);
-        if (spec?.file) {
-          addCastItem(byKey, spec.file, entity.type === 'wreck' ? 'wreck' : kind, tag, spec.slot);
-          continue;
-        }
-      }
-      if (approach || !addRestoredWreck(byKey, entity, options.resolvePackage)) {
-        inspectObjectIntoCast(byKey, entity, kind, tag);
-      }
-    }
-  };
-  live(state?.entityList ?? state?.entities?.values?.(), 'place', 'entity');
-  if (approach) live(state?.render?.combatActors?.entities?.values?.(), 'ship', 'actor');
-  live(state?.world?.dressing?.rows, 'dressing', 'dressing');
-  live(state?.world?.asteroidField?.rocks, 'rock', 'asteroid-field');
-  live(state?.world?.farActors?.rows, 'ship', 'far-actor');
-
-  const items = [...byKey.values()]
-    .map((entry) => Object.freeze({
-      key: entry.key, ref: entry.ref, kind: entry.kind, priority: entry.priority, sources: Object.freeze([...entry.sources].sort()),
-      ...(entry.slot ? { slot: entry.slot } : null),
-    }))
-    .sort((a, b) => a.priority - b.priority || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  return Object.freeze({ schema: 'spaceface.sectorCast.v1', sectorId: sid || null, isSurvival, items: Object.freeze(items) });
+  const staticItems = Object.freeze(sortedCastEntries(staticEntries).map(freezeCastEntry));
+  const overlayItems = Object.freeze([...overlayEntries.values()].map(freezeCastEntry));
+  const items = Object.freeze(sortedCastEntries(union).map(freezeCastEntry));
+  return Object.freeze({
+    schema: 'spaceface.sectorCast.v1',
+    sectorId: sid || null,
+    isSurvival,
+    static: staticItems,
+    overlay: overlayItems,
+    items,
+  });
 }
 
 export function sectorCastSummary(cast) {
   const byKind = {};
   for (const item of cast?.items || []) byKind[item.kind] = (byKind[item.kind] || 0) + 1;
-  return Object.freeze({ sectorId: cast?.sectorId || null, total: cast?.items?.length || 0, byKind: Object.freeze(byKind) });
+  return Object.freeze({
+    sectorId: cast?.sectorId || null,
+    total: cast?.items?.length || 0,
+    staticTotal: cast?.static?.length || 0,
+    overlayTotal: cast?.overlay?.length || 0,
+    byKind: Object.freeze(byKind),
+  });
 }
 
 /** Items present in `targetCast` that are not already in `residentKeySet`. */
@@ -454,7 +573,7 @@ export function createSectorArchetypeBank(options = {}) {
   const getPresetId = typeof options.getPresetId === 'function' ? options.getPresetId : () => 'medium';
   const isVeiled = typeof options.isVeiled === 'function' ? options.isVeiled : () => false;
   const wallet = options.wallet || createFrameWallet();
-  const stackFor = typeof options.stackFor === 'function' ? options.stackFor : levelStackFor;
+  const stackFor = typeof options.stackFor === 'function' ? options.stackFor : sectorStack;
   const neighborsOf = typeof options.neighborsOf === 'function'
     ? options.neighborsOf
     : (sid) => (SECTOR_BY_ID.get(sid)?.neighbors || []);
@@ -473,19 +592,46 @@ export function createSectorArchetypeBank(options = {}) {
       : stackFor({ mode: 'adventure', sectorId: sid, presetId });
   }
 
+  function sectorItemsFor(sid, stack, loadOptions = {}) {
+    if (loadOptions.isSurvival === true) return stackCastItems(stack, { includeMode: true });
+    return collectSectorCastSpecs(loadOptions.state || null, sid, {
+      resolvePackage: options.resolvePackage || null,
+      stack,
+      includeMode: false,
+    }).items;
+  }
+
+  function syncEntryItems(entry, items) {
+    if (entry.items.length === items.length && entry.items.every((item, i) =>
+      item.key === items[i].key && item.wreck === items[i].wreck)) return;
+    entry.items = items;
+    entry.bytes = items.length * FILE_BYTES_ESTIMATE;
+    if (entry.plan) {
+      planTable.cancelPlan(entry.plan);
+      entry.plan = null;
+    }
+  }
+
   function entryForSector(sid, loadOptions = {}) {
     const known = entryIdBySector.get(sid);
     const cached = known && sectorLoads.get(known);
     // The arena hash excludes the mode rows. The title has no selected player,
     // and the same room can be launched again with a different player recipe.
     const selected = loadOptions.isSurvival && loadOptions.playerShipId || null;
-    if (cached && (!selected || cached.playerShipId === selected)) return cached;
     const stack = loadStackFor(sid, loadOptions);
     const sectorTier = stack.find((level) => level.tier === 'sector') || stack[stack.length - 1];
     const manifestId = (sectorTier && sectorTier.manifestId) || `sector:${sid}`;
+    if (cached && (!selected || cached.playerShipId === selected) && cached.manifestId === manifestId) {
+      // A live Adventure cast (fitted loadout, tow ends, restored wrecks and actors) can grow or
+      // shrink between leases: refresh the one union, keep the same entry and plan keys honest.
+      if (!loadOptions.isSurvival && loadOptions.state) syncEntryItems(cached, sectorItemsFor(sid, stack, loadOptions));
+      ensurePlan(cached);
+      entryIdBySector.set(sid, manifestId);
+      return cached;
+    }
     let entry = sectorLoads.get(manifestId);
     if (!entry) {
-      const items = stackCastItems(stack, { includeMode: loadOptions.isSurvival === true });
+      const items = sectorItemsFor(sid, stack, loadOptions);
       entry = {
         sectorId: sid,
         manifestId,
@@ -510,11 +656,12 @@ export function createSectorArchetypeBank(options = {}) {
         playerShipId: selected,
       };
       sectorLoads.set(manifestId, entry);
-    } else if (selected && entry.playerShipId !== selected) {
-      entry.items = stackCastItems(stack, { includeMode: true });
-      entry.bytes = entry.items.length * FILE_BYTES_ESTIMATE;
+    } else if (entry.survival !== (loadOptions.isSurvival === true) || (selected && entry.playerShipId !== selected)) {
+      entry.survival = loadOptions.isSurvival === true;
+      syncEntryItems(entry, sectorItemsFor(sid, stack, loadOptions));
       entry.playerShipId = selected;
-      planTable.cancelPlan(entry.plan);
+    } else if (!entry.survival && loadOptions.state) {
+      syncEntryItems(entry, sectorItemsFor(sid, stack, loadOptions));
     }
     ensurePlan(entry);
     entryIdBySector.set(sid, manifestId);
@@ -766,27 +913,9 @@ export function createSectorArchetypeBank(options = {}) {
   function prefetchSector(sectorId, { owner = 'charge', state = null, loadItem = null, concurrency = 2, isSurvival = false, arenaId = null, playerShipId = null } = {}) {
     const sid = String(sectorId || '');
     if (!sid) return null;
-    const entry = entryForSector(sid, { isSurvival, arenaId, playerShipId });
-    if (!isSurvival && owner === 'arrival' && options.resolvePackage && state?.world?.currentSectorId === sid) {
-      const restored = new Map();
-      for (const entity of indexedTypeScan(state, 'wrecks')) {
-        const home = entity.homeSectorId || entity.data?.homeSectorId || entity.data?.sectorId;
-        if (!home || home === sid) addRestoredWreck(restored, entity, options.resolvePackage);
-      }
-      if (restored.size || entry.baseItems) {
-        const base = entry.baseItems ?? entry.items;
-        for (const item of base) restored.delete(item.key);
-        const keys = [...restored.keys()].sort().join('|');
-        if (keys !== (entry.restoredKeys || '')) {
-          entry.restoredKeys = keys;
-          entry.baseItems = base;
-          entry.items = restored.size ? base.concat([...restored.values()]) : base;
-          entry.bytes = entry.items.length * FILE_BYTES_ESTIMATE;
-          planTable.cancelPlan(entry.plan);
-          ensurePlan(entry);
-        }
-      }
-    }
+    // The entry carries the one union for this place: its static stack plus the ordered live
+    // overlay (player, tow ends, fitted loadout, restored cargo, wrecks, locally spawned actors).
+    const entry = entryForSector(sid, { isSurvival, arenaId, playerShipId, state });
     takeLease(owner, entry);
     const run = startRun(entry, { state, loadItem, concurrency });
     enforceLoaderBudget();

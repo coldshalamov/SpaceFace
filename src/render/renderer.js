@@ -18294,8 +18294,7 @@ export const render = {
       const report = current.report;
       if (state.mode === 'loading' && !this._nextAdventureSector && !report.pending && !report.superseded
           && report.prepared === report.requested && isActive()
-          && adventureSectorRequests(state, sectorId).every(({ url, slot }) =>
-            current.prepared.has(authoredPartCacheKey(url, slot)))) {
+          && adventureSectorRequests(state, sectorId).every(spec => current.prepared.has(spec.key))) {
         Object.assign(current, { world, serial, generation });
         return current.ready;
       }

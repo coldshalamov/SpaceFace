@@ -4,9 +4,13 @@ import * as THREE from 'three';
 import { createSimulation } from '../src/core/sim.js';
 import { world } from '../src/systems/world.js';
 import { levelStackFor, enemyHullFiles } from '../src/render/contentManifest.js';
-import { resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
+import { collectSectorCastSpecs, resolveSectorCastItemLoadSpec } from '../src/render/sectorArchetypeBank.js';
+import { authoredPrewarmRequestsForEntities } from '../src/render/partsLibrary.js';
+import { packagedDecodeFileForEntity } from '../src/render/load/warmShared.js';
+import { createAttachmentService } from '../src/combat/attachments.js';
+import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { render } from '../src/render/renderer.js';
-import { prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
+import { adventureRequestKey, adventureSectorRequests, prepareAdventureSector } from '../src/render/instanceLayer/sectorResidency.js';
 
 test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station cast until Helios is ready', async () => {
   const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
@@ -88,4 +92,192 @@ test('Ceres leases the spawn, traffic, patrol, encounter, salvage and station ca
   assert.equal(encounters.length, 6);
   assert.ok(encounters.slice(0, 3).every(root => root.userData.solsticeDisposed));
   assert.ok(encounters.slice(3).every(root => !root.userData.solsticeDisposed));
+});
+
+function recordingLease({ geometry, material, pendingLoad = false } = {}) {
+  const calls = [];
+  const released = [];
+  let active = true;
+  let finishLoad = null;
+  const hold = pendingLoad ? new Promise(resolve => { finishLoad = resolve; }) : null;
+  return {
+    calls,
+    released,
+    finish: (value = null) => finishLoad?.(value),
+    lease: {
+      isActive: () => active,
+      load: async (url, options = {}) => {
+        calls.push({ url, slot: options.slot || null });
+        if (hold) { await hold; return null; }
+        return {
+          bounds: { size: [1, 1, 1] },
+          primitives: [{ geometry, material, name: url }],
+        };
+      },
+      release: (reason = 'released') => { active = false; released.push(reason); },
+    },
+  };
+}
+
+function expectUniqueRequests(calls, label) {
+  const keys = calls.map(({ url, slot }) => `${url}::${slot}`);
+  assert.equal(new Set(keys).size, keys.length, `${label}: each actual file and slot loads once`);
+}
+
+test('Continue loads the exact saved fitted loadout once and reuses the completed lease', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  const pilot = sim.spawn({
+    type: 'ship', pos: { x: 0, z: 0 },
+    data: { defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s', 'mod_mining_laser_s'] },
+  });
+  pilot.isPlayer = true;
+  state.playerId = pilot.id;
+  state.run = { kind: 'adventure' };
+  state.mode = 'loading';
+  const owner = { state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const { lease, calls } = recordingLease({ geometry, material });
+  const report = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(report.superseded, false);
+  assert.equal(report.prepared, report.requested);
+  expectUniqueRequests(calls, 'Continue');
+  const fitted = authoredPrewarmRequestsForEntities([pilot], {
+    includeSpawnableArchetypes: false, includePlayer: true,
+  });
+  assert.ok(fitted.length >= 2, 'the saved loadout names its hull and fitted variant');
+  for (const request of fitted) {
+    const hits = calls.filter(({ url, slot }) => url === request.url && slot === request.slot);
+    assert.equal(hits.length, 1, `fitted variant ${request.url}::${request.slot} loads exactly once`);
+  }
+  // The accepted Continue lease covers every request of the same union.
+  assert.ok(adventureSectorRequests(state, 'sector_helios_prime')
+    .every((spec) => owner._adventureSector.prepared.has(adventureRequestKey(spec))));
+  owner._adventureSector.ready = Promise.resolve(report);
+  owner.renderer = {};
+  owner._renderGraph = {};
+  state.render.admissionRunGeneration = 2;
+  const before = calls.length;
+  const reused = render._prepareAdventureSector.call(owner, () => true);
+  assert.equal(reused, owner._adventureSector.ready,
+    'Continue with the whole cast resident reuses its completed lease');
+  await reused;
+  assert.equal(calls.length, before, 'the Continue reuse asks for no prepared file again');
+});
+
+test('a towed load carries both ends and their fitted variants once', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  const pilot = sim.spawn({
+    type: 'ship', pos: { x: 0, z: 0 },
+    data: { defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s', 'mod_mining_laser_s'] },
+  });
+  pilot.isPlayer = true;
+  state.playerId = pilot.id;
+  state.run = { kind: 'adventure' };
+  const cargo = sim.spawn({
+    type: 'payload', pos: { x: 24, z: 0 },
+    data: { payloadType: 'jettisoned_cargo' },
+  });
+  cargo.homeSectorId = 'sector_ceres_belt';
+  ensureCombatState(state);
+  const service = createAttachmentService({ state, catalog: createCombatCatalog(), bus: sim.bus,
+    helpers: { combatPhysics: { createAttachment: input => ({ id: input.attachmentId }) } } });
+  const line = service.create({ defId: 'tether_standard', ownerId: pilot.id, targetId: cargo.id,
+    sourceWorld: { ...pilot.pos }, targetWorld: { ...cargo.pos }, restLength: 24 });
+  assert.ok(line.ok, line.reason);
+  const travel = collectSectorCastSpecs(state, 'sector_tethys_junction');
+  assert.ok(travel.overlay.some(item => item.sources.includes('tow')), 'charge reads the active line before the HUD mirror');
+  assert.ok(travel.overlay.every(item => item.sources.includes('tow') || item.sources.includes('player')
+    || item.sources.includes('hull-fracture')), 'only travelling bodies prefetch');
+  const cast = collectSectorCastSpecs(state, 'sector_helios_prime', { includeMode: false });
+  assert.ok(cast.overlay.some((item) => item.sources.includes('player')));
+  assert.ok(cast.overlay.some((item) => item.sources.includes('tow')), 'the far tow end is in the overlay');
+  const owner = { state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const { lease, calls } = recordingLease({ geometry, material });
+  const report = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(report.prepared, report.requested);
+  expectUniqueRequests(calls, 'towed load');
+  for (const entity of [pilot, cargo]) {
+    const expected = authoredPrewarmRequestsForEntities([entity], {
+      includeSpawnableArchetypes: false, includePlayer: true,
+    });
+    assert.ok(expected.length > 0, `${entity.type} names its own files`);
+    for (const request of expected) {
+      const hits = calls.filter(({ url, slot }) => url === request.url && slot === request.slot);
+      assert.equal(hits.length, 1, `${entity.type} variant ${request.url}::${request.slot} loads once`);
+    }
+  }
+});
+
+test('a mission wreck loads its own hulk once and keeps the wreck surface layout', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_helios_prime');
+  state.run = { kind: 'adventure' };
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: 40, z: 0 },
+    data: { markerId: 'mission-helios-wreck', hulkOfDefId: 'ship_mule', hulkVisual: { defId: 'ship_mule' } },
+  });
+  const owner = { state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const { lease, calls } = recordingLease({ geometry, material });
+  let wreckLayoutsPrepared = 0;
+  const report = await prepareAdventureSector(owner, 'sector_helios_prime', {
+    lease, yieldToMain: async () => {},
+    prepare: async (_, subjects) => {
+      if (subjects.some((root) => root.userData?.hulkDeadBody)) wreckLayoutsPrepared += 1;
+    },
+  });
+  assert.equal(report.prepared, report.requested);
+  expectUniqueRequests(calls, 'mission wreck');
+  const wreckRequests = adventureSectorRequests(state, 'sector_helios_prime')
+    .filter((spec) => spec.wreck === true);
+  assert.ok(wreckRequests.length > 0, 'the wreck union requires the dead hull surface variant');
+  const { file, slot } = packagedDecodeFileForEntity(wreck);
+  const wreckSpec = resolveSectorCastItemLoadSpec({ ref: file, slot });
+  assert.equal(wreckSpec.slot, 'place');
+  assert.ok(wreckSpec, 'the wreck resolves its own packaged file');
+  const wreckHits = calls.filter(({ url, slot }) => url === wreckSpec.url && slot === wreckSpec.slot);
+  assert.equal(wreckHits.length, 1, 'the wreck hull file is staged on the selected lease exactly once');
+  assert.ok(wreckLayoutsPrepared > 0, 'the wreck layout surface variant is built, not only the live hull');
+  assert.ok(wreck && state.entities.get(wreck.id) === wreck);
+});
+
+test('a diverted approach releases its staged lease and prepares the real destination once', async () => {
+  const sim = createSimulation({ seed: 4242, systems: [world], updateOrder: [] });
+  const { state } = sim;
+  sim.registry.get('world').enterSector('sector_ceres_belt');
+  state.run = { kind: 'adventure' };
+  const owner = { state, scene: new THREE.Scene() };
+  const geometry = new THREE.BoxGeometry();
+  const material = new THREE.MeshStandardMaterial();
+  const approach = recordingLease({ geometry, material, pendingLoad: true });
+  const approachReady = prepareAdventureSector(owner, 'sector_helios_prime', {
+    approach: true, lease: approach.lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(owner._nextAdventureSector.report.sectorId, 'sector_helios_prime');
+  const destination = recordingLease({ geometry, material });
+  const report = await prepareAdventureSector(owner, 'sector_ceres_belt', {
+    lease: destination.lease, yieldToMain: async () => {}, prepare: async () => {},
+  });
+  assert.equal(report.prepared, report.requested);
+  assert.ok(approach.released.includes('sector-diverted'),
+    'the abandoned approach lease is released as diverted');
+  expectUniqueRequests(destination.calls, 'diverted destination');
+  assert.ok(destination.calls.length > 0);
+  approach.finish(null);
+  const abandoned = await approachReady;
+  assert.equal(abandoned.superseded, true, 'the diverted approach cannot publish over the live destination');
+  assert.equal(owner._adventureSector.report.sectorId, 'sector_ceres_belt');
 });

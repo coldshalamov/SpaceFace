@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
-import { assertPlaceBudget, assertSwarmClosure } from '../scripts/build-archetype-table.mjs';
+import { assertPlaceBudget, assertSectorClosure, assertSwarmClosure } from '../scripts/build-archetype-table.mjs';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { SECTORS } from '../src/data/sectors.js';
 import { SWARM_CHARACTER_SHEET, SWARM_BROOD_CHARACTER } from '../src/data/swarmCharacter.js';
 import { SWARM_ROSTER } from '../src/data/swarmMode.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -83,9 +84,43 @@ test('title covers the plate, both doors, spray mark and the actual dwell fetche
   assert.equal(title.textures['assets/ui/generated/title/hangar-x3.webp'], 1920 * 1080 * 4);
 });
 
+test('each Adventure sector has a closed place built from its own level stack and preset budget', () => {
+  const index = read('archetypes.index.json');
+  for (const sector of SECTORS) {
+    const entry = index.places.find(p => p.id === sector.id);
+    assert.ok(entry, `${sector.id}: the index must list the sector place`);
+    assert.equal(entry.file, `places/${sector.id}.json`);
+    const place = room(sector.id);
+    assert.equal(place.id, sector.id);
+    const stack = levelStackFor({ mode: 'adventure', sectorId: sector.id });
+    assert.deepEqual(place.levels, stack.map(level => level.levelId),
+      `${sector.id}: the place names its full level stack`);
+    for (const level of stack) {
+      for (const row of level.rows) {
+        const record = place.records[row.key];
+        assert.ok(record, `${sector.id} missing ${row.key}`);
+        if (level.tier === 'pack') assert.ok(place.packs[level.levelId].includes(row.key));
+        for (const file of row.files) assert.ok(record.packages.includes(lookupAsset(file).key), file);
+      }
+    }
+    for (const preset of Object.keys(PRESET_NEED_SETS)) {
+      assert.equal(place.bytesByPreset[preset], entry.bytesByPreset[preset]);
+      assert.ok(place.bytesByPreset[preset] <= PRESET_NEED_SETS[preset].byteBudgetMB * 1048576,
+        `${sector.id} fits the ${preset} preset budget`);
+    }
+    assertSectorClosure(place);
+  }
+  const broken = room('sector_tethys_junction');
+  const removed = Object.keys(broken.records).find(key => key.startsWith('sector-place|place_station_'));
+  assert.ok(removed, 'Tethys place names a station row');
+  delete broken.records[removed];
+  assert.throws(() => assertSectorClosure(broken), /missing sector row/);
+});
+
 test('each preset budgets unique geometry and texture bytes and rejects an overrun', () => {
   const index = read('archetypes.index.json');
-  assert.deepEqual(index.places.map(p => p.id).sort(), ['title', ...COMBAT_LAB_ARENAS.map(a => a.id)].sort());
+  assert.deepEqual(index.places.map(p => p.id).sort(),
+    ['title', ...COMBAT_LAB_ARENAS.map(a => a.id), ...SECTORS.map(s => s.id)].sort());
   for (const entry of index.places) {
     const place = read(entry.file);
     assert.deepEqual(place.bytesByPreset, entry.bytesByPreset);
