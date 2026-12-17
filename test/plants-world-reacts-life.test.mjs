@@ -11,6 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { veteranSeatPlant, PLANTS_VETERAN_SEAT_EVENT } from '../src/systems/plants/veteranSeatPlant.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { traffic } from '../src/systems/traffic.js';
@@ -98,6 +99,7 @@ import {
 import {
   PLANTS_WAKE_SCATTER_EVENT,
   PLANTS_WAKE_OWE_EVENT,
+  WAKE_TUNING,
   yourWakePlant,
 } from '../src/systems/plants/yourWake.js';
 
@@ -1814,4 +1816,93 @@ test('PL-140 a new game clears the cooldown ledger; collect keys judge on the fr
   assert.equal(paid.length, 2, 'the fresh collect was judged, not blocked by the stale stamp');
   assert.equal(host._cooldowns.get('collect:cmdty_ice_shard'), 1, 'the fresh stamp is on the new clock');
   host.destroy();
+});
+
+test('PL-329 wave cleanup leaves the new occupant of a retired seat id alone', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers, bus } = sim;
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', seed: 42 };
+  sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, data: { roomKind: 'gate' } });
+  const plant = Object.create(veteranSeatPlant);
+  plant.init({ state, helpers, bus });
+  t.after(() => plant.destroy());
+  let seatId;
+  bus.on(PLANTS_VETERAN_SEAT_EVENT, event => { seatId = event.seatId; });
+  bus.emit('run:transitioned', { phase: 'draft' });
+  assert.ok(state.entities.has(seatId));
+  helpers.removeEntity(seatId, { immediate: true });
+  const replacement = sim.spawn({ type: 'ship', pos: { x: 15, z: 0 } });
+  assert.equal(replacement.id, seatId);
+  bus.emit('run:waveStarted', {});
+  assert.equal(state.entities.get(seatId), replacement);
+  assert.equal(replacement.alive, true);
+});
+
+test('PL-174 route change and id reuse keep the next witness in stable Map order', t => {
+  const sim = createSimulation({ systems: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers } = sim;
+  const bus = createBus();
+  const chalk = [];
+  const faded = [];
+  bus.on(PLANTS_WITNESS_CHALK_EVENT, (p) => chalk.push(p));
+  bus.on(PLANTS_WITNESS_FADED_EVENT, (p) => faded.push(p));
+  state.mode = 'flight';
+  state.simTime = 10;
+  if (state.world) state.world.currentSectorId = 'sector_route_a';
+  const player = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, hull: 100, data: {} });
+  state.playerId = player.id;
+  const station = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, hull: 100, data: { stationId: 'st_route' } });
+  const filler = sim.spawn({ type: 'asteroid', pos: { x: 900, z: 900 }, hull: 100 });
+  const w1 = sim.spawn({ type: 'ship', pos: { x: 40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  const w2 = sim.spawn({ type: 'ship', pos: { x: -40, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  const host = { bus, state, helpers, ...witnessOps };
+  host._initWitness();
+
+  // Removing the unrelated filler swap-pops state.entityList; Map order still puts w1 first.
+  helpers.removeEntity(filler.id, { immediate: true });
+  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 999, victimAnchor: { x: 0, z: 0 } });
+  assert.equal(chalk.length, 1);
+  assert.equal(chalk[0].witnessId, w1.id, 'the earlier Map-order witness wins the tie');
+  assert.equal(chalk[0].stationId, 'st_route');
+
+  // Route change fades the chalk; a fresh occupant reuses w1's id on the next route.
+  bus.emit('sector:exit', { sectorId: 'sector_route_a' });
+  assert.equal(faded.length, 1, 'the route change fades the old chalk');
+  if (state.world) state.world.currentSectorId = 'sector_route_b';
+  state.simTime += 5;
+  helpers.removeEntity(w1.id, { immediate: true });
+  const nextWitness = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 }, hull: 100, data: { trafficRole: 'courier' } });
+  assert.equal(nextWitness.id, w1.id, 'fixture exercises id reuse');
+  assert.notEqual(nextWitness, w1);
+  bus.emit('law:incidentOpened', { attackerId: player.id, victimId: 1000, victimAnchor: { x: 0, z: 0 } });
+  assert.equal(chalk.length, 2);
+  assert.equal(chalk[1].witnessId, nextWitness.id, 'the live occupant behind the reused id is the next witness');
+  assert.equal(chalk[1].stationId, 'st_route');
+});
+
+test('PL-194 an unrelated removal does not clear an active crew cooldown', () => {
+  const bus = createBus();
+  const scatterEvents = [];
+  bus.on(PLANTS_WAKE_SCATTER_EVENT, (p) => scatterEvents.push(p));
+  const player = makePlayer({ vx: 180 });
+  const crew = makeShip('crew', { x: 60, z: 0, data: { working: true, trafficRole: 'miner' } });
+  const ore = makeCargo('ore', { x: 70, z: 0 });
+  const other = makeShip('other', { x: 500, z: 0, data: { trafficRole: 'hauler' } });
+  const state = makeState({ simTime: 0, entities: new Map([['p1', player], ['crew', crew], ['ore', ore], ['other', other]]) });
+  makeHost(bus, state, {}, null);
+  yourWakePlant.init({ bus, state, helpers: { voice: { say: () => {} } } });
+
+  yourWakePlant.update();
+  assert.equal(scatterEvents.length, 1, 'the first pass scatters the crew');
+  state.entities.delete('other');
+  const fresh = makeShip('other2', { x: 520, z: 0, data: { trafficRole: 'hauler' } });
+  state.entities.set('other2', fresh);
+  yourWakePlant.update();
+  assert.equal(scatterEvents.length, 1, 'the crew cooldown survives a neighbor swap-pop');
+  state.simTime = WAKE_TUNING.crewCooldownS + 1;
+  yourWakePlant.update();
+  assert.equal(scatterEvents.length, 2, 'the crew scatters again once the cooldown really elapses');
+  yourWakePlant.destroy();
 });

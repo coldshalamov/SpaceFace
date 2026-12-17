@@ -14,6 +14,7 @@
 // - The skiff is moved only in this module's update, on its own entity.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_RAT_RUN_EVENT = 'plants:ratRun';
 
@@ -110,7 +111,8 @@ export const ratRunPlant = {
     this._runT += 0.5;
 
     const skiff = this._skiffId != null ? s.entities.get(this._skiffId) : null;
-    if (!skiff || !player || !player.pos) { this._endRun(false, now); return; }
+    if (!skiff || skiff.alive === false || skiff.data?.storyPropKind !== 'rib_street_skiff'
+      || !player || !player.pos) { this._endRun(false, now); return; }
 
     // steer the skiff corner to corner, flat out
     const target = this._route[Math.min(this._cornerIdx, this._route.length - 1)];
@@ -156,21 +158,7 @@ export const ratRunPlant = {
   // ---- internals ----
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === RAT_RUN_TUNING.stationId) return e;
-      }
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === RAT_RUN_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, RAT_RUN_TUNING.stationId, true);
   },
 
   _startRun(dayIndex, station) {
@@ -285,8 +273,8 @@ export const ratRunPlant = {
   _despawnRunProps() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity !== 'function') return;
-    if (this._skiffId != null) { removeEntity(this._skiffId); this._skiffId = null; }
-    for (const id of this._plateIds) removeEntity(id);
+    if (this._skiffId != null) { removePlantProp(this, this._skiffId, RAT_RUN_TUNING.plId); this._skiffId = null; }
+    for (const id of this._plateIds) removePlantProp(this, id, RAT_RUN_TUNING.plId);
     this._plateIds = [];
   },
 
@@ -319,10 +307,10 @@ export const ratRunPlant = {
   _cleanup() {
     this._despawnRunProps();
     const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function' && this._chalkId != null) removeEntity(this._chalkId);
+    if (typeof removeEntity === 'function' && this._chalkId != null) removePlantProp(this, this._chalkId, RAT_RUN_TUNING.plId);
     this._chalkId = null;
     for (const id of this._ownedIds) {
-      if (typeof removeEntity === 'function') removeEntity(id);
+      if (typeof removeEntity === 'function') removePlantProp(this, id, RAT_RUN_TUNING.plId);
     }
     this._ownedIds = new Set();
     this._running = false;

@@ -17,6 +17,7 @@
 //   Lark and the answerer are this module's own spawned props.
 
 import { hash32 } from '../../core/rng.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_TWICE_EVENT = 'plants:twice';
 
@@ -35,6 +36,7 @@ export const TWICE_TUNING = Object.freeze({
   attemptCooldownS: 3,
   memoryCap: 6,             // who answers, mapped (bounded ledger)
 });
+
 
 /** Pure: is Lark mid-pass (lights-off) at `simTime`? */
 export function larkLightsOff(simTime, periodS = TWICE_TUNING.larkPeriodS, windowS = TWICE_TUNING.passWindowS) {
@@ -96,20 +98,22 @@ export const twicePlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== TWICE_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._accum += dt;
     if (this._accum < 0.5) return;   // 2 Hz — Lark's pace
     this._accum = 0;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     this._ensureLark(anchor, now);
     const lark = this._larkId != null ? s.entities.get(this._larkId) : null;
-    if (lark) {
+    if (lark && lark.alive !== false && plantOwnsBody(s, lark) && lark.data?.storyPropKind === 'lark_runner') {
       if (lark.data && Number.isFinite(lark.data.plants142SecondFlashAt) && now >= lark.data.plants142SecondFlashAt) {
         // scheduled second flash lands here
         lark.data.plants142SecondFlashAt = null;
       }
       const answerer = this._answererId != null ? s.entities.get(this._answererId) : null;
-      if (answerer && answerer.data && Number.isFinite(answerer.data.plants142SecondFlashAt)
+      if (answerer && answerer.alive !== false && plantOwnsBody(s, answerer)
+        && answerer.data?.storyPropKind === 'twice_answerer'
+        && Number.isFinite(answerer.data.plants142SecondFlashAt)
         && now >= answerer.data.plants142SecondFlashAt) {
         answerer.data.lampsFlashing = true;
         answerer.data.lampFlashUntil = now + TWICE_TUNING.answererFlashS;
@@ -140,40 +144,22 @@ export const twicePlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === TWICE_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === TWICE_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, TWICE_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === TWICE_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, TWICE_TUNING.stationId, true);
   },
 
   _ensureLark(anchor, now) {
     if (this._larkId != null) {
       const lark = this.state.entities && this.state.entities.get(this._larkId);
-      if (lark && lark.alive !== false) return this._paceLark(anchor, now);
+      if (lark && lark.alive !== false && plantOwnsBody(this.state, lark)
+        && lark.data?.storyPropKind === 'lark_runner') return this._paceLark(anchor, now);
       this._larkId = null;
     }
-    if (!this.helpers || typeof this.helpers.spawnEntity !== 'function') return;
-    const spawnEntity = this.helpers.spawnEntity;
-    const ent = spawnEntity({
+    const ent = this._spawn({
       type: 'beacon',
       pos: { x: anchor.pos.x, z: anchor.pos.z },
       vel: { x: 0, z: 0 },
@@ -191,7 +177,6 @@ export const twicePlant = {
     });
     if (ent && ent.id != null) {
       this._larkId = ent.id;
-      this._ownedIds.add(ent.id);
       this._paceLark(anchor, now);
     }
   },
@@ -199,7 +184,8 @@ export const twicePlant = {
   _paceLark(anchor, now) {
     const s = this.state;
     const lark = this._larkId != null ? s.entities.get(this._larkId) : null;
-    if (!lark) return;
+    if (!lark || lark.alive === false || !plantOwnsBody(s, lark)
+      || lark.data?.storyPropKind !== 'lark_runner') return;
     const h = Number.isFinite(hash32(s.meta && s.meta.seed, TWICE_TUNING.sectorId, 'pl142-lane'))
       ? hash32(s.meta && s.meta.seed, TWICE_TUNING.sectorId, 'pl142-lane') : 0;
     const bearing = (h % 6283) / 1000;
@@ -217,8 +203,10 @@ export const twicePlant = {
     if ((s.world && s.world.currentSectorId) !== TWICE_TUNING.sectorId) return;
     if (p.ownerId !== s.playerId) return;   // your flash, not the lane's
     const anchor = this._poi() || this._station();
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     const lark = this._larkId != null ? s.entities.get(this._larkId) : null;
-    if (!anchor || !lark || !lark.pos) return;
+    if (!lark || lark.alive === false || !plantOwnsBody(s, lark)
+      || lark.data?.storyPropKind !== 'lark_runner' || !lark.pos) return;
     const origin = p.origin || p.pos;
     const player = s.entities && s.entities.get(s.playerId);
     const from = origin || (player && player.pos);
@@ -273,14 +261,13 @@ export const twicePlant = {
     const s = this.state;
     if (this._answererId != null) {
       const e = s.entities && s.entities.get(this._answererId);
-      if (e && e.alive !== false) return e;
+      if (e && e.alive !== false && plantOwnsBody(s, e)
+        && e.data?.storyPropKind === 'twice_answerer') return e;
       this._answererId = null;
     }
-    const spawnEntity = this.helpers && this.helpers.spawnEntity;
-    if (typeof spawnEntity !== 'function') return null;
     const pos = answererPos(anchor.pos, s.meta && s.meta.seed, TWICE_TUNING.sectorId);
     const n = this._answers.size + 1;
-    const ent = spawnEntity({
+    const ent = this._spawn({
       type: 'beacon',
       pos,
       vel: { x: 0, z: 0 },
@@ -299,7 +286,6 @@ export const twicePlant = {
     });
     if (ent && ent.id != null) {
       this._answererId = ent.id;
-      this._ownedIds.add(ent.id);
     }
     return ent || null;
   },
@@ -318,10 +304,7 @@ export const twicePlant = {
   },
 
   _cleanup() {
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
-    }
+    for (const id of this._ownedIds) removePlantProp(this, id, TWICE_TUNING.plId);
     this._ownedIds = new Set();
     this._larkId = null;
     this._answererId = null;

@@ -14,6 +14,7 @@
 //   flash seam, then goes back — it has never lit, any run.
 
 import { hash32 } from '../../core/rng.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_DARK_WINDOW_EVENT = 'plants:theWindowThatDoesnt';
 
@@ -29,6 +30,7 @@ export const DARK_WINDOW_TUNING = Object.freeze({
   lookLitS: 5,
   memoryCap: 8,             // the row, plus slack
 });
+
 
 /** Pure: which relief run is this? */
 export function reliefIndex(simTime, periodS = DARK_WINDOW_TUNING.reliefPeriodS) {
@@ -86,7 +88,7 @@ export const theWindowThatDoesntPlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== DARK_WINDOW_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._accum += dt;
     if (this._accum < 1) return;   // 1 Hz — relief runs are slow
     this._accum = 0;
@@ -109,7 +111,8 @@ export const theWindowThatDoesntPlant = {
       const darkId = this._windowIds[darkIdx];
       const dark = darkId != null ? s.entities.get(darkId) : null;
       const anyLit = this._litCount > 0;
-      if (dark && anyLit) {
+      if (dark && dark.alive !== false && plantOwnsBody(s, dark)
+        && dark.data?.storyPropKind === 'scar_window' && anyLit) {
         const d = Math.hypot(player.pos.x - dark.pos.x, player.pos.z - dark.pos.z);
         if (d <= DARK_WINDOW_TUNING.lookRangeWu) {
           this._lookDone = true;
@@ -128,7 +131,8 @@ export const theWindowThatDoesntPlant = {
       const darkIdx = darkWindowIndex(s.meta && s.meta.seed, DARK_WINDOW_TUNING.sectorId);
       const darkId = this._windowIds[darkIdx];
       const dark = darkId != null ? s.entities.get(darkId) : null;
-      if (dark && dark.data) {
+      if (dark && dark.alive !== false && plantOwnsBody(s, dark)
+        && dark.data?.storyPropKind === 'scar_window') {
         dark.data.lampsFlashing = false;
         dark.data.swarmFloorPad = { label: `WINDOW ${darkIdx + 1}` };
       }
@@ -150,29 +154,12 @@ export const theWindowThatDoesntPlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === DARK_WINDOW_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === DARK_WINDOW_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, DARK_WINDOW_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === DARK_WINDOW_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, DARK_WINDOW_TUNING.stationId, true);
   },
 
   _ensureRow(anchor) {
@@ -216,7 +203,8 @@ export const theWindowThatDoesntPlant = {
     const idx = order[this._litCount];
     const winId = this._windowIds[idx];
     const win = winId != null ? s.entities.get(winId) : null;
-    if (!win || !win.data) return;
+    if (!win || win.alive === false || !plantOwnsBody(s, win)
+      || win.data?.storyPropKind !== 'scar_window') return;
     this._litCount += 1;
     win.data.lampsFlashing = true;
     win.data.lampFlashUntil = now + DARK_WINDOW_TUNING.lookLitS * 6;   // Wick's light holds
@@ -250,7 +238,7 @@ export const theWindowThatDoesntPlant = {
   _despawnOwned() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity !== 'function') return;
-    for (const id of this._ownedIds) removeEntity(id);
+    for (const id of this._ownedIds) removePlantProp(this, id, DARK_WINDOW_TUNING.plId);
     this._ownedIds = new Set();
     this._windowIds = [];
     this._litCount = 0;

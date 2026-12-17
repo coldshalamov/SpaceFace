@@ -22,6 +22,8 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_VETERAN_TAP_EVENT = 'plants:veteranTap';
 
@@ -35,7 +37,6 @@ export const VETERAN_TAP_TUNING = Object.freeze({
   hintRangeWu: 130,          // "take the hint" = you went and looked
   droneTtlS: 240,            // despawn deadline even if the round never starts
   pileRangeWu: 900,          // scrounge pile = nearest loose floor pickup within this
-  scanCap: 64,
   droneRadiusWu: 10,
   droneHull: 200,
   tapCueGain: 0.45,
@@ -103,7 +104,8 @@ export const veteranTapPlant = {
     const now = this._now();
     if (now >= this._expiresAt) return this._despawn('ttl');
     const drone = this._entity(this._droneId);
-    if (!drone || drone.alive === false) return this._despawn('gone');
+    if (!drone || drone.alive === false || !plantOwnsBody(this.state, drone)
+      || drone.data?.plants?.[VETERAN_TAP_TUNING.plId]?.role !== 'veteran_drone') return this._despawn('gone');
     // The two lamp taps, on schedule, each with a tick cue at your shoulder.
     while (this._nextTap < this._tapTimes.length && this._tapTimes[this._nextTap] <= now) {
       this._nextTap += 1;
@@ -219,7 +221,7 @@ export const veteranTapPlant = {
 
   _despawn() {
     if (this._droneId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._droneId);
+      removePlantProp(this, this._droneId, VETERAN_TAP_TUNING.plId);
     }
     this._droneId = null;
   },
@@ -299,40 +301,36 @@ export const veteranTapPlant = {
     });
   },
 
-  /** The nearest gate solid to the pilot within the scan cap (min distance, not first found). */
+  /** The nearest gate solid to the pilot (min distance, not first found). */
   _findGate(playerPos) {
-    if (!playerPos) return null;
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
+    if (!playerPos || !this.state) return null;
     let best = null;
     let bestSq = Infinity;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= VETERAN_TAP_TUNING.scanCap) break;
-      scanned += 1;
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.roomKind !== 'gate') continue; // room solids stamp roomKind (survivalArena.js:2236)
+    const rows = queryLane(this.state, 'stations', this._gateScratch || (this._gateScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (!e || e.alive === false || !e.pos || !e.data || !plantOwnsBody(this.state, e)) continue;
+      if (e.data.roomKind !== 'gate') continue; // room solids stamp roomKind (survivalArena.js:2236)
       const dx = e.pos.x - playerPos.x;
       const dz = e.pos.z - playerPos.z;
       const distSq = dx * dx + dz * dz;
       if (distSq < bestSq) { best = e; bestSq = distSq; }
     }
+    rows.length = 0;
     return best;
   },
 
   _findPile(pos) {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
+    if (!this.state) return null;
     const candidates = [];
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= VETERAN_TAP_TUNING.scanCap * 2) break;
-      scanned += 1;
-      if (!e || e.type !== 'pickup' || e.alive === false) continue;
-      candidates.push(e);
+    const rows = queryLane(this.state, 'pickups', this._pickupScratch || (this._pickupScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
       if (candidates.length >= 8) break;
+      const e = rows[i];
+      if (!e || e.type !== 'pickup' || e.alive === false || !plantOwnsBody(this.state, e)) continue;
+      candidates.push(e);
     }
+    rows.length = 0;
     const pile = nearestPile(candidates, pos);
     return pile;
   },

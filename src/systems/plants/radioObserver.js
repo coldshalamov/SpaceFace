@@ -33,7 +33,10 @@ export const RADIO_MARK_TOWNS_EVENT = 'plants:radio:markAllTowns';
 export const RADIO_CERES_BELL_TWICE_EVENT = 'plants:radio:ceresBellTwice';
 
 import { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt } from '../radioCalendar.js';
+import { queryLane, queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 export { RADIO_TOWN_STATION_IDS, RADIO_DAY_LENGTH_S, radioDayIndexAt };
+
 
 export const RADIO_TUNING = Object.freeze({
   townsForTheLine: 5,
@@ -151,11 +154,6 @@ export const radioObserverPlant = {
     return Number.isFinite(s && s.simTime) ? s.simTime : 0;
   },
 
-  _entities(s) {
-    if (s && s.entities && typeof s.entities.values === 'function') return [...s.entities.values()];
-    return Array.isArray(s && s.entityList) ? s.entityList : [];
-  },
-
   _emit(event, payload) {
     if (this.bus && typeof this.bus.emit === 'function') this.bus.emit(event, payload);
   },
@@ -168,10 +166,13 @@ export const radioObserverPlant = {
       if (now - seenAt > RADIO_TUNING.tugTargetStaleS) map.delete(id);
     }
     const s = this.state;
+    if (!s) return;
     const inFlightTug = (e) => e && e.alive !== false && e.data
       && e.data.trafficRole === 'tug' && e.data.assistingShipId != null;
-    for (const e of this._entities(s)) {
-      if (!inFlightTug(e)) continue;
+    const tugs = queryLane(s, 'ships', this._tugScratch || (this._tugScratch = []), 'map');
+    for (let i = 0; i < tugs.length; i++) {
+      const e = tugs[i];
+      if (!plantOwnsBody(s, e) || !inFlightTug(e)) continue;
       const targetId = e.data.assistingShipId;
       if (map.size >= RADIO_TUNING.tugTargetCap && !map.has(targetId)) {
         const oldest = map.keys().next().value;
@@ -179,6 +180,7 @@ export const radioObserverPlant = {
       }
       map.set(targetId, now);
     }
+    tugs.length = 0;
   },
 
   // The Ceres Bell prop (plants/pl245TheBellsHush.js stamps data.plantsPl245Bell).
@@ -186,18 +188,17 @@ export const radioObserverPlant = {
     const s = this.state;
     const sectorId = s && s.world && s.world.currentSectorId;
     if (sectorId !== RADIO_TUNING.bellSectorId) { this._bellId = null; return; }
-    if (this._bellId != null) {
-      const bell = s.entities && typeof s.entities.get === 'function'
-        ? s.entities.get(this._bellId) : null;
-      if (bell && bell.alive !== false && bell.data && bell.data.plantsPl245Bell === true) return;
-      this._bellId = null;
-    }
-    for (const e of this._entities(s)) {
-      if (e && e.alive !== false && e.data && e.data.plantsPl245Bell === true) {
+    if (this._liveBell(s)) return;
+    const list = queryTypes(s, 'beacon', this._bellScratch ??= [], 'map');
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e && e.alive !== false && plantOwnsBody(s, e) && e.data && e.data.plantsPl245Bell === true) {
         this._bellId = e.id;
+        list.length = 0;
         return;
       }
     }
+    list.length = 0;
   },
 
   _onKilled(payload) {
@@ -212,7 +213,13 @@ export const radioObserverPlant = {
     }
     // PL-135 — the Bell destroyed by the player's guns is cracked all the same.
     if (payload.id != null && payload.id === this._bellId) {
-      if (payload.killerId != null && payload.killerId === playerId
+      const entities = s.entities;
+      const bell = entities && typeof entities.get === 'function'
+        ? entities.get(payload.id)
+        : Array.isArray(entities) ? entities.find((e) => e && e.id === payload.id) || null : null;
+      // entity:killed lands after the body is marked dead, so identity (not alive) is the test.
+      const stillBell = !bell || (bell.data && bell.data.plantsPl245Bell === true);
+      if (payload.killerId != null && payload.killerId === playerId && stillBell
         && this._now() - this._lastBellCrackAtS >= RADIO_TUNING.bellCrackCooldownS) {
         this._lastBellCrackAtS = this._now();
         this._emit(RADIO_BELL_CRACKED_EVENT, { bellId: payload.id, how: 'destroyed', t: this._now() });
@@ -221,9 +228,24 @@ export const radioObserverPlant = {
     }
   },
 
+  _liveBell(s) {
+    if (this._bellId == null) return null;
+    const entities = s && s.entities;
+    const bell = entities && typeof entities.get === 'function'
+      ? entities.get(this._bellId)
+      : Array.isArray(entities) ? entities.find((e) => e && e.id === this._bellId) || null : null;
+    if (!bell || bell.alive === false || !plantOwnsBody(s, bell)
+      || !bell.data || bell.data.plantsPl245Bell !== true) {
+      this._bellId = null;
+      return null;
+    }
+    return bell;
+  },
+
   _onImpact(payload) {
     const s = this.state;
     if (!s || !payload || this._bellId == null) return;
+    if (!this._liveBell(s)) return;
     const aId = payload.aId;
     const bId = payload.bId;
     const bell = this._bellId;

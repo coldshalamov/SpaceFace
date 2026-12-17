@@ -22,7 +22,7 @@
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
-import { plantStations } from '../plantEntityViews.js';
+import { plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_ONE_YANK_DROP_EVENT = 'plants:oneYankDrop';
 export const PLANTS_ONE_YANK_PULL_EVENT = 'plants:oneYankPull';
@@ -153,18 +153,10 @@ export const oneYankOps = {
     return null;
   },
 
-  _oneYankEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   _oneYankDrop(state, now) {
     const stations = plantStations(state);
     const market = stations.find((s) => s && s.alive !== false && s.type === 'station' && s.pos
+      && plantOwnsBody(state, s)
       && !(s.data && (s.data.isGate || s.data.isWormhole)));
     if (!market) return;
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -283,15 +275,14 @@ export const oneYankOps = {
     let stackedEarly = 0;
     for (const podId of row.podIds) {
       const pod = this._oneYankEntityById(podId);
-      if (!pod || !pod.pos) continue;
+      if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
+        || !(pod.data && pod.data.oneYankFalling)) continue;
       const sd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);
       if (sd <= ONE_YANK_TUNING.stackRadiusWu) stackedEarly += 1;
     }
     if (stackedEarly >= row.podIds.length) {
       row.yanked = true;
-      const station = stations && Array.isArray(stations)
-        ? stations.find((s) => s && ((s.data && s.data.stationId) || s.id) === row.stationId)
-        : null;
+      const station = row.stationId != null ? plantStationById(state, row.stationId, true) : null;
       if (station) {
         const sdata = station.data || (station.data = {});
         sdata.dockLampsFlashing = true;
@@ -335,7 +326,8 @@ export const oneYankOps = {
     // One practiced yank: pods within reach of the stack point snap toward it.
     for (const podId of row.podIds) {
       const pod = this._oneYankEntityById(podId);
-      if (!pod || pod.alive === false || !pod.pos || !(pod.data && pod.data.oneYankFalling)) continue;
+      if (!pod || pod.alive === false || !pod.pos || !plantOwnsBody(state, pod)
+        || !(pod.data && pod.data.oneYankFalling)) continue;
       const pd = Math.hypot(finite(pod.pos.x) - row.stackX, finite(pod.pos.z) - row.stackZ);
       if (pd > ONE_YANK_TUNING.pullRadiusWu) continue;
       const pull = yankPull(pod.pos, { x: row.stackX, z: row.stackZ }, ONE_YANK_TUNING.stackRadiusWu * 0.5);

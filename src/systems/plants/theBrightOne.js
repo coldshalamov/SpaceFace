@@ -18,6 +18,7 @@
 //   src/data.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_BRIGHT_ONE_EVENT = 'plants:theBrightOne';
 
@@ -120,21 +121,7 @@ export const theBrightOnePlant = {
   // ---- internals ----
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === BRIGHT_ONE_TUNING.stationId) return e;
-      }
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === BRIGHT_ONE_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, BRIGHT_ONE_TUNING.stationId, true);
   },
 
   _bearing(station) {
@@ -219,12 +206,12 @@ export const theBrightOnePlant = {
     const uz = Math.sin(b);
     const progress = towProgress(now);
     const tow = this._towId != null ? s.entities.get(this._towId) : null;
-    if (tow) {
+    if (tow && tow.alive !== false && tow.data?.storyPropKind === 'funeral_tow') {
       tow.pos.x = station.pos.x + ux * BRIGHT_ONE_TUNING.towCrossWu * progress;
       tow.pos.z = station.pos.z + uz * BRIGHT_ONE_TUNING.towCrossWu * progress;
     }
     const stranger = this._strangerId != null ? s.entities.get(this._strangerId) : null;
-    if (stranger) {
+    if (stranger && stranger.alive !== false && stranger.data?.storyPropKind === 'bright_stranger') {
       stranger.pos.x = station.pos.x - ux * BRIGHT_ONE_TUNING.towCrossWu * progress;
       stranger.pos.z = station.pos.z - uz * BRIGHT_ONE_TUNING.towCrossWu * progress;
       if (stranger.data) {
@@ -234,7 +221,8 @@ export const theBrightOnePlant = {
     }
     // the street stays dim while the tow passes
     const plate = this._plateId != null ? s.entities.get(this._plateId) : null;
-    if (plate && plate.data && plate.data.swarmFloorPad && plate.data.swarmFloorPad.label !== '') {
+    if (plate && plate.alive !== false && plate.data?.storyPropKind === 'rib_street_dim'
+      && plate.data.swarmFloorPad && plate.data.swarmFloorPad.label !== '') {
       plate.data.swarmFloorPad = { label: '' };
     }
   },
@@ -244,7 +232,7 @@ export const theBrightOnePlant = {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     for (const key of ['_towId', '_strangerId', '_plateId']) {
       const id = this[key];
-      if (id != null && typeof removeEntity === 'function') removeEntity(id);
+      if (id != null && typeof removeEntity === 'function') removePlantProp(this, id, BRIGHT_ONE_TUNING.plId);
       this[key] = null;
     }
     if (this._flashedOnce) {
@@ -255,7 +243,7 @@ export const theBrightOnePlant = {
       }
       this.bus.emit(PLANTS_BRIGHT_ONE_EVENT, { kind: 'flashedOnce', t: now });
     }
-    if (this._rememberId != null && typeof removeEntity === 'function') removeEntity(this._rememberId);
+    if (this._rememberId != null && typeof removeEntity === 'function') removePlantProp(this, this._rememberId, BRIGHT_ONE_TUNING.plId);
     this._rememberId = null;
   },
 
@@ -267,7 +255,7 @@ export const theBrightOnePlant = {
     if (!towPassing(Number.isFinite(s.simTime) ? s.simTime : 0)) return;
     const station = this._station();
     const tow = this._towId != null ? s.entities.get(this._towId) : null;
-    if (!station || !tow || !tow.pos) return;
+    if (!station || !tow || tow.alive === false || tow.data?.storyPropKind !== 'funeral_tow' || !tow.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
     const from = p.origin || (player && player.pos);
     if (!from) return;
@@ -296,7 +284,7 @@ export const theBrightOnePlant = {
 
   _chalkRemember(station) {
     const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (this._rememberId != null && typeof removeEntity === 'function') removeEntity(this._rememberId);
+    if (this._rememberId != null && typeof removeEntity === 'function') removePlantProp(this, this._rememberId, BRIGHT_ONE_TUNING.plId);
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
     const ent = spawnEntity({
@@ -353,10 +341,7 @@ export const theBrightOnePlant = {
   },
 
   _cleanup() {
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
-    }
+    for (const id of this._ownedIds) removePlantProp(this, id, BRIGHT_ONE_TUNING.plId);
     this._ownedIds = new Set();
     this._towId = null;
     this._strangerId = null;

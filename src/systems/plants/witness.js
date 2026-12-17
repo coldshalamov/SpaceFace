@@ -14,7 +14,7 @@
 // - Cooldowns per board key. All session state lives on `this`, never module-level.
 
 import { hash32 } from '../../core/rng.js';
-import { plantStationById, plantStations } from '../plantEntityViews.js';
+import { plantMapOrder, plantOwnsBody, plantStationById, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_WITNESS_CHALK_EVENT = 'plants:witnessChalk';
 export const PLANTS_WITNESS_CORRECTED_EVENT = 'plants:witnessCorrected';
@@ -101,15 +101,6 @@ export const witnessOps = {
     return this._witnessMemory;
   },
 
-  _witnessEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   /** law:incidentOpened receipt ({attackerId, victimId, victimAnchor:{x,z}, ...}): a civilian saw it. */
   _onWitnessIncident(payload) {
     if (!payload || !this.state || (this.state.mode && this.state.mode !== 'flight')) return;
@@ -127,13 +118,16 @@ export const witnessOps = {
     if (!row || row.corrected) return;
     row.lastAt = now;
 
-    // Nearest witnessing civilian, bounded scan.
+    // Nearest witnessing civilian, bounded scan in stable Map order.
     let witness = null;
     let witnessD = Infinity;
     let scanned = 0;
-    for (const ent of this._witnessEntities()) {
+    const entities = plantMapOrder(this.state);
+    for (let i = 0; i < entities.length; i++) {
       if (scanned >= WITNESS_TUNING.scanCap) break;
       scanned += 1;
+      const ent = entities[i];
+      if (!plantOwnsBody(this.state, ent)) continue;
       if (!isWitnessCandidate(ent, this.state)) continue;
       const d = Math.hypot(finite(ent.pos.x) - finite(pos.x), finite(ent.pos.z) - finite(pos.z));
       if (d <= WITNESS_TUNING.witnessRangeWu && d < witnessD) {
@@ -148,7 +142,8 @@ export const witnessOps = {
     let boardStation = null;
     let boardD = Infinity;
     for (const station of stations) {
-      if (!station || station.alive === false || !station.pos) continue;
+      if (!station || station.alive === false || !station.pos || !plantOwnsBody(this.state, station)) continue;
+      if (station.type !== 'station') continue;
       const sd = station.data || {};
       if (sd.isGate || sd.isWormhole) continue;
       const d = Math.hypot(finite(station.pos.x) - finite(pos.x), finite(station.pos.z) - finite(pos.z));
@@ -163,6 +158,8 @@ export const witnessOps = {
     const wrong = wrongDescriptionFor(witness.id, player);
     row.boardStationId = (boardStation.data && boardStation.data.stationId) || boardStation.id;
     row.witnessId = witness.id;
+    row.witness = witness;
+    row.generation = witness.occupantGeneration;
     row.colour = wrong.colour;
     row.tag = wrong.tag;
     row.chalkedAt = now;
@@ -197,6 +194,9 @@ export const witnessOps = {
     if (!row || row.corrected || row.witnessId == null) return;
     if (row.witnessId !== payload.shipId) return;
     if (row.boardStationId !== payload.stationId) return;
+    const witness = this._witnessEntityById(row.witnessId);
+    if (witness !== row.witness || witness?.occupantGeneration !== row.generation
+      || !isWitnessCandidate(witness, this.state)) return;
     row.lastAt = now;
 
     // Corrected: the true colour and tag go up.
@@ -241,6 +241,6 @@ export const witnessOps = {
   },
 
   _witnessStationById(id) {
-    return id == null ? null : plantStationById(this.state, id);
+    return id == null ? null : plantStationById(this.state, id, true);
   },
 };

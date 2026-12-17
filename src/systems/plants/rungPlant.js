@@ -15,6 +15,7 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
+import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_RUNG_EVENT = 'plants:rung';
 
@@ -86,13 +87,13 @@ export const rungPlant = {
   },
 
   _findGong() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= RUNG_TUNING.gongScanCap) return null;
-      scanned += 1;
-      if (!e || e.alive === false || !e.pos || !e.data) continue;
+    const s = this.state;
+    if (!s) return null;
+    const ents = plantMapOrder(s);
+    const cap = Math.min(RUNG_TUNING.gongScanCap, ents.length);
+    for (let i = 0; i < cap; i++) {
+      const e = ents[i];
+      if (!e || e.alive === false || !e.pos || !e.data || !plantOwnsBody(s, e)) continue;
       if (e.data[RUNG_TUNING.gongFlag] !== true && e.data.kind !== 'gong') continue;
       return e;
     }

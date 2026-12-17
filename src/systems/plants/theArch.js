@@ -15,6 +15,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_ARCH_EVENT = 'plants:theArch';
 
@@ -31,6 +32,7 @@ export const ARCH_TUNING = Object.freeze({
   rearWu: 200,
   memoryCap: 4,               // crossing receipts
 });
+
 
 /** Pure: exhale is the first half of the seeded breath cycle. */
 export function exhaleOpen(simTime, phase, periodS = ARCH_TUNING.breathPeriodS) {
@@ -101,7 +103,7 @@ export const theArchPlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== ARCH_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._ensureProps(anchor);
     this._accum += dt;
     if (this._accum < 0.5) return;   // 2 Hz — a slow breath, a fast thread
@@ -118,8 +120,12 @@ export const theArchPlant = {
     const b = { x: anchor.pos.x + gap, z: anchor.pos.z };
     const port = this._portId != null ? s.entities.get(this._portId) : null;
     const star = this._starId != null ? s.entities.get(this._starId) : null;
-    if (port) { port.pos.x = a.x; port.pos.z = a.z; }
-    if (star) { star.pos.x = b.x; star.pos.z = b.z; }
+    const livePort = port && port.alive !== false && plantOwnsBody(s, port)
+      && port.data?.storyPropKind === 'arch_mouth_port' ? port : null;
+    const liveStar = star && star.alive !== false && plantOwnsBody(s, star)
+      && star.data?.storyPropKind === 'arch_mouth_starboard' ? star : null;
+    if (livePort) { livePort.pos.x = a.x; livePort.pos.z = a.z; }
+    if (liveStar) { liveStar.pos.x = b.x; liveStar.pos.z = b.z; }
 
     const distToArch = Math.min(
       Math.hypot(player.pos.x - a.x, player.pos.z - a.z),
@@ -163,29 +169,12 @@ export const theArchPlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === ARCH_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === ARCH_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, ARCH_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === ARCH_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, ARCH_TUNING.stationId, true);
   },
 
   _ensureProps(anchor) {
@@ -252,10 +241,7 @@ export const theArchPlant = {
   },
 
   _cleanup() {
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
-    }
+    for (const id of this._ownedIds) removePlantProp(this, id, ARCH_TUNING.plId);
     this._ownedIds = new Set();
     this._portId = null;
     this._starId = null;

@@ -14,6 +14,8 @@
 // - Cooldowns per crew key. All session state lives on `this`, never module-level.
 
 import { hash32 } from '../../core/rng.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_WAKE_SCATTER_EVENT = 'plants:wakeScatter';
 export const PLANTS_WAKE_OWE_EVENT = 'plants:wakeOwe';
@@ -114,15 +116,6 @@ export const yourWakePlant = {
     this._wakeCursor = 0;
   },
 
-  _wakeEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   _wakeEntityById(id) {
     if (id == null) return null;
     const entities = this.state && this.state.entities;
@@ -149,12 +142,13 @@ export const yourWakePlant = {
     if (this._wakePass.startAt < 0) this._wakePass.startAt = now;
     this._wakePass.lastBoostAt = now;
 
-    const ents = this._wakeEntities();
+    const ents = plantMapOrder(this.state);
     const budget = Math.min(WAKE_TUNING.scanBudget, ents.length);
+    let cargo;
     for (let i = 0; i < budget; i += 1) {
       const idx = (this._wakeCursor + i) % ents.length;
       const ent = ents[idx];
-      if (!isWorkingCrew(ent, this.state)) continue;
+      if (!ent || !plantOwnsBody(this.state, ent) || !isWorkingCrew(ent, this.state)) continue;
       const cd = Math.hypot(finite(ent.pos.x) - finite(player.pos.x), finite(ent.pos.z) - finite(player.pos.z));
       if (cd > WAKE_TUNING.wakeRadiusWu) continue;
 
@@ -166,9 +160,12 @@ export const yourWakePlant = {
       row.scatters += 1;
 
       // Their work scatters: pods drift along the wake.
+      cargo ??= queryTypes(this.state, 'cargo', this._cargoScratch ??= [], 'map');
       let pushed = 0;
-      for (const other of ents) {
-        if (!other || other.alive === false || other.type !== 'cargo' || !other.pos) continue;
+      for (let j = 0; j < cargo.length; j += 1) {
+        const other = cargo[j];
+        if (!other || other.alive === false || other.type !== 'cargo' || !other.pos
+          || !plantOwnsBody(this.state, other)) continue;
         const pd = Math.hypot(finite(other.pos.x) - finite(ent.pos.x), finite(other.pos.z) - finite(ent.pos.z));
         if (pd > WAKE_TUNING.pileRadiusWu) continue;
         other.vel = other.vel || { x: 0, z: 0 };
@@ -216,6 +213,7 @@ export const yourWakePlant = {
         }
       }
     }
+    if (cargo) cargo.length = 0;
     this._wakeCursor = (this._wakeCursor + budget) % Math.max(1, ents.length);
   },
 

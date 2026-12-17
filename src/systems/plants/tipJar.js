@@ -23,7 +23,8 @@
 
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_275_TIP_EVENT = 'plants:pl275:tip';
 export const PL_275_WASH_EVENT = 'plants:pl275:wash';
@@ -106,7 +107,7 @@ export function createTipJar() {
     },
 
     _drop() {
-      if (this._jarId != null) this.helpers?.removeEntity?.(this._jarId);
+      if (this._get(this._jarId)?.data?.plantsPl275Jar) this.helpers?.removeEntity?.(this._jarId);
       this._jarId = null;
       this._jarPoint = null;
       this._tips = 0;
@@ -152,7 +153,12 @@ export function createTipJar() {
 
     _ensureJar(station) {
       const spawn = this.helpers?.spawnEntity;
-      if (typeof spawn !== 'function' || this._jarId != null) return;
+      if (typeof spawn !== 'function') return;
+      if (this._jarId != null) {
+        const jar = this._get(this._jarId);
+        if (jar && jar.alive !== false && plantOwnsBody(this.state, jar) && jar.data?.plantsPl275Jar === true) return;
+        this._jarId = null;
+      }
       const point = jarPointFor(station);
       this._jarPoint = point;
       const jar = spawn({
@@ -182,7 +188,7 @@ export function createTipJar() {
       if (!s || !p || this._jarId == null) return;
       const jar = [p.aId, p.bId]
         .map((id) => (id != null ? this._get(id) : null))
-        .find((e) => e && e.data && e.data.plantsPl275Jar === true);
+        .find((e) => e && e.alive !== false && plantOwnsBody(s, e) && e.data && e.data.plantsPl275Jar === true);
       if (!jar) return;
       if ((Number(p.impulse) || 0) < TIP_JAR_TUNING.washImpulseGate) return;
       if (this._tips <= 0) return;
@@ -197,7 +203,8 @@ export function createTipJar() {
       const flags = this._flags();
       if (flags) flags.plantsPl275Stingy = true;
       const jarEnt = this._get(this._jarId);
-      if (jarEnt?.data) jarEnt.data.swarmFloorPad = { label: 'TIP JAR \u2014 LIGHT' };
+      if (jarEnt?.alive !== false && plantOwnsBody(s, jarEnt)
+        && jarEnt?.data?.plantsPl275Jar === true) jarEnt.data.swarmFloorPad = { label: 'TIP JAR \u2014 LIGHT' };
       this._cue('ui_deny', 0.5);
       this._popup(`plants:pl275:fished:${Math.round(now)}`, TIP_JAR_TUNING.sender,
         'Coins back out of a tip jar. The whole berth watched.');
@@ -236,7 +243,7 @@ export function createTipJar() {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
       if (s.world?.currentSectorId !== TIP_JAR_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, TIP_JAR_TUNING.stationId);
+      const station = stationOf(s, TIP_JAR_TUNING.stationId, true);
       if (!station?.pos) { this._drop(); return; }
       const now = this._now();
       const t = TIP_JAR_TUNING;
@@ -246,7 +253,8 @@ export function createTipJar() {
       // A pod drifting inside the tip range for depositS drops into the jar.
       if (this._pendingPod != null) {
         const pod = this._get(this._pendingPod);
-        if (!pod || pod.alive === false || !pod.pos
+        if (!pod || pod.alive === false || !pod.pos || pod.type !== 'payload'
+            || !pod.data?.commodityId || !plantOwnsBody(s, pod)
             || Math.hypot(pod.pos.x - this._jarPoint.x, pod.pos.z - this._jarPoint.z) > t.tipRangeWu * 1.4) {
           this._pendingPod = null;   // drifted out: not a tip
           this._pendingSince = null;
@@ -257,14 +265,17 @@ export function createTipJar() {
           this._tips += 1;
           this._armedDay = jarDayOf(now);
           const jarEnt = this._get(this._jarId);
-          if (jarEnt?.data) jarEnt.data.swarmFloorPad = { label: `TIP JAR (${this._tips})` };
+          if (jarEnt?.alive !== false && plantOwnsBody(s, jarEnt)
+            && jarEnt?.data?.plantsPl275Jar === true) jarEnt.data.swarmFloorPad = { label: `TIP JAR (${this._tips})` };
           this._cue('confirm', 0.4);
           this._emit(PL_275_TIP_EVENT, { tips: this._tips, armedDay: this._armedDay, t: now });
         }
       }
-      if (this._pendingPod == null && s.entities && typeof s.entities.values === 'function') {
-        for (const e of s.entities.values()) {
-          if (!e || e.alive === false || e.type !== 'payload' || !e.pos) continue;
+      if (this._pendingPod == null) {
+        const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), 'map');
+        for (let i = 0; i < pods.length; i++) {
+          const e = pods[i];
+          if (!e || e.alive === false || e.type !== 'payload' || !e.pos || !plantOwnsBody(s, e)) continue;
           const d = e.data || {};
           if (!d.commodityId) continue;                    // jettisoned cargo pods only
           if (Math.hypot(e.pos.x - this._jarPoint.x, e.pos.z - this._jarPoint.z) <= t.tipRangeWu) {
@@ -273,6 +284,7 @@ export function createTipJar() {
             break;
           }
         }
+        pods.length = 0;
       }
     },
   };

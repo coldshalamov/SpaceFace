@@ -14,6 +14,9 @@
 //   flash (no steering), and the tug spawns as its own holding hull, so nothing is leased here.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
+import { queryLane, queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
+
 export const PLANTS_WRONG_WAY_FLASH_EVENT = 'plants:wrongWayFlash';
 export const PLANTS_WRONG_WAY_AMBER_EVENT = 'plants:wrongWayAmber';
 export const PLANTS_WRONG_WAY_TUG_EVENT = 'plants:wrongWayTug';
@@ -134,23 +137,20 @@ export const wrongWayOps = {
     return this._wrongWayMemory;
   },
 
-  _wrongWayEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   /** Tick-gated beacon scan: once per sim tick, never once per hull. */
   _wrongWayScanBeacons(state) {
     const tick = Number.isInteger(state && state.tick) ? state.tick : 0;
     if (tick === this._wrongWayLastScanTick) return this._wrongWayBeacons;
     this._wrongWayLastScanTick = tick;
-    this._wrongWayBeacons = this._wrongWayEntities().filter(
-      (e) => e && e.alive !== false && e.type === 'beacon' && e.pos && !(e.data && (e.data.isGate || e.data.isWormhole)),
-    );
+    const rows = queryTypes(state, 'beacon', this._wrongWayBeaconScratch || (this._wrongWayBeaconScratch = []), 'map');
+    let keep = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (e && e.alive !== false && e.type === 'beacon' && e.pos && plantOwnsBody(state, e)
+        && !(e.data && (e.data.isGate || e.data.isWormhole))) rows[keep++] = e;
+    }
+    rows.length = keep;
+    this._wrongWayBeacons = rows;
     return this._wrongWayBeacons;
   },
 
@@ -194,6 +194,7 @@ export const wrongWayOps = {
     // it — no invented amber field.
     const beaconRangeSq = WRONG_WAY_TUNING.beaconRangeWu * WRONG_WAY_TUNING.beaconRangeWu;
     for (const ent of this._wrongWayScanBeacons(state)) {
+      if (!plantOwnsBody(state, ent)) continue;
       const dx = ent.pos.x - player.pos.x;
       const dz = ent.pos.z - player.pos.z;
       if (dx * dx + dz * dz <= beaconRangeSq) {
@@ -282,12 +283,16 @@ export const wrongWayOps = {
       }
       // Find any oncoming hull: still against the flow.
       let stillAgainst = false;
-      for (const ent of this._wrongWayEntities()) {
+      const ships = queryLane(state, 'ships', this._wrongWayShipScratch || (this._wrongWayShipScratch = []), 'map');
+      for (let i = 0; i < ships.length; i++) {
+        const ent = ships[i];
+        if (!ent || ent.alive === false || !plantOwnsBody(state, ent)) continue;
         if (isOncomingHauler(ent, null, state, player) && predictHeadOn(player, ent)) {
           stillAgainst = true;
           break;
         }
       }
+      ships.length = 0;
       if (!stillAgainst) {
         if (row.withFlowSince < 0) row.withFlowSince = now;
         else if (now - row.withFlowSince >= WRONG_WAY_TUNING.withFlowDecayS) {
@@ -302,9 +307,11 @@ export const wrongWayOps = {
 
   _standDownTug(row, now, reason) {
     const tug = row.tugEntityId != null ? this._entityById(row.tugEntityId) : null;
-    if (tug && tug.data) tug.data.holdingNoseOn = false;
+    const own = tug && tug.alive !== false && plantOwnsBody(this.state, tug)
+      && tug.data && tug.data.plantsWrongWayTug === true ? tug : null;
+    if (own) own.data.holdingNoseOn = false;
     const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (tug && typeof removeEntity === 'function') removeEntity(row.tugEntityId);
+    if (own && typeof removeEntity === 'function') removeEntity(row.tugEntityId);
     if (this.bus && typeof this.bus.emit === 'function') {
       this.bus.emit('plants:wrongWayStandDown', { tugId: row.tugEntityId, reason, t: now });
     }

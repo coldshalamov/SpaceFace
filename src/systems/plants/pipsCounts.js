@@ -14,6 +14,7 @@
 //   (cleared on sector:exit) — no writes to the pod owner's state.
 
 import { hash32 } from '../../core/rng.js';
+import { plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_PIPS_EVENT = 'plants:pipsCounts';
 
@@ -145,21 +146,7 @@ export const pipsCountsPlant = {
   // ---- internals ----
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === PIPS_TUNING.stationId) return e;
-      }
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === PIPS_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, PIPS_TUNING.stationId, true);
   },
 
   _ensureProps(line) {
@@ -207,7 +194,7 @@ export const pipsCountsPlant = {
   _pacePips(point) {
     if (this._pipsId == null) return;
     const pips = this.state.entities && this.state.entities.get(this._pipsId);
-    if (pips && pips.alive !== false) {
+    if (pips && pips.alive !== false && plantOwnsBody(this.state, pips) && pips.data?.storyPropKind === 'pips_pacer') {
       pips.pos.x = point.x;
       pips.pos.z = point.z;
     }
@@ -255,7 +242,7 @@ export const pipsCountsPlant = {
   _despawnOwned() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity !== 'function') return;
-    for (const id of this._ownedIds) removeEntity(id);
+    for (const id of this._ownedIds) removePlantProp(this, id, PIPS_TUNING.plId);
     this._ownedIds = new Set();
     this._pipsId = null;
     this._propsBuilt = false;

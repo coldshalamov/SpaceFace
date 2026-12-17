@@ -14,6 +14,8 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_REVERSED_ROBBERY_EVENT = 'plants:reversedRobbery';
 
@@ -22,7 +24,6 @@ export const REVERSED_ROBBERY_TUNING = Object.freeze({
   reaverArchetypeId: 'reaver_pirate',
   thrownCauses: Object.freeze([KillCause.SHIP_COLLISION, KillCause.TERRAIN_COLLISION]),
   gateMouthRadiusWu: 260,      // the gate mouth the Reaver is lined into
-  gateScanCap: 64,
   spillPickups: 3,             // yours, and two other pilots'
   scrapCredits: 35,            // per pickup, wallet 'run'
   pickupTtlS: 20,
@@ -124,16 +125,16 @@ export const reversedRobberyPlant = {
   },
 
   _collectGates() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return [];
+    const s = this.state;
+    if (!s) return [];
     const gates = [];
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= REVERSED_ROBBERY_TUNING.gateScanCap) break;
-      scanned += 1;
-      if (e && e.alive !== false && e.data && e.data.roomKind === 'gate') gates.push(e);
+    const rows = queryLane(s, 'stations', this._gateScratch || (this._gateScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (e && e.alive !== false && plantOwnsBody(s, e) && e.data && e.data.roomKind === 'gate') gates.push(e);
       if (gates.length >= 8) break;
     }
+    rows.length = 0;
     return gates;
   },
 

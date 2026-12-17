@@ -18,6 +18,8 @@
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { isSwarmBossWave } from '../../data/swarmMode.js';
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_OPEN_DOOR_EVENT = 'plants:openDoor';
 
@@ -82,7 +84,8 @@ export const openDoorPlant = {
     if (!this._used && distSq <= OPEN_DOOR_TUNING.useRangeWu * OPEN_DOOR_TUNING.useRangeWu) {
       this._used = true;
       const door = this._entity(this._doorId);
-      if (door) {
+      if (door && door.alive !== false && plantOwnsBody(this.state, door)
+        && door.data?.plants?.[OPEN_DOOR_TUNING.plId]?.role === 'open_door') {
         door.data.lampsFlashing = true;
         door.data.lampFlashUntil = now + 1.2;
       }
@@ -153,10 +156,10 @@ export const openDoorPlant = {
   _closeWindow() {
     const wasOpen = this._doorId != null;
     if (this._doorId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._doorId);
+      removePlantProp(this, this._doorId, OPEN_DOOR_TUNING.plId);
     }
     if (this._arrowId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._arrowId);
+      removePlantProp(this, this._arrowId, OPEN_DOOR_TUNING.plId);
     }
     this._doorId = null;
     this._arrowId = null;
@@ -246,18 +249,19 @@ export const openDoorPlant = {
   },
 
   _findGates() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return [];
+    const s = this.state;
+    if (!s) return [];
     const gates = [];
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= OPEN_DOOR_TUNING.scanCap * 4 || gates.length >= OPEN_DOOR_TUNING.scanCap) break;
-      scanned += 1;
+    const rows = queryLane(s, 'stations', this._gateScratch || (this._gateScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
+      if (gates.length >= OPEN_DOOR_TUNING.scanCap) break;
+      const e = rows[i];
       const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
+      if (!e || e.alive === false || !e.pos || !d || !plantOwnsBody(s, e)) continue;
       if (d.roomKind !== 'gate') continue;
       gates.push(e);
     }
+    rows.length = 0;
     return gates;
   },
 };

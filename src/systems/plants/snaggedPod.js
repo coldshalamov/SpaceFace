@@ -15,6 +15,8 @@
 // - Cooldowns per pod key. All session state lives on `this`, never module-level.
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_SNAGGED_POD_EVENT = 'plants:snaggedPodHung';
 export const PLANTS_SNAGGED_RETURNED_EVENT = 'plants:snaggedPodReturned';
@@ -126,15 +128,6 @@ export const snaggedPodPlant = {
     this._snaggedNextSpawnAt = 0;
   },
 
-  _snaggedEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   _snaggedEntityById(id) {
     if (id == null) return null;
     const entities = this.state && this.state.entities;
@@ -147,6 +140,8 @@ export const snaggedPodPlant = {
   _snaggedSpawnPod(host, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return null;
+    if (!host || host.alive === false || !plantOwnsBody(this.state, host)
+      || !isSnaggedHostEligible(host, null, this.state)) return null;
     const side = (hash32(now | 0, 'snagSide', String(host.id)) & 1) ? 1 : -1;
     const hx = finite(host.vel && host.vel.x);
     const hz = finite(host.vel && host.vel.z);
@@ -197,14 +192,19 @@ export const snaggedPodPlant = {
     }
     if (live >= SNAGGED_TUNING.activePodCap) return;
 
-    for (const ent of this._snaggedEntities()) {
+    const ships = queryLane(this.state, 'ships', this._snaggedShipScratch || (this._snaggedShipScratch = []), 'map');
+    for (let i = 0; i < ships.length; i++) {
+      const ent = ships[i];
+      if (!ent || ent.alive === false || !plantOwnsBody(this.state, ent)) continue;
       if (!isSnaggedHostEligible(ent, null, this.state)) continue;
       const last = this._snaggedHostCooldown.get(ent.id);
       if (Number.isFinite(last) && now - last < SNAGGED_TUNING.thanksCooldownS * 2) continue;
       this._snaggedHostCooldown.set(ent.id, now);
       this._snaggedSpawnPod(ent, now);
+      ships.length = 0;
       return; // one per window
     }
+    ships.length = 0;
   },
 
   /** physics:impact receipt: the player bumping a snagged pod. */
@@ -214,11 +214,13 @@ export const snaggedPodPlant = {
     const pod = this._snaggedEntityById(payload.aId) && payload.aId != null && this._snaggedMemory.has(payload.aId)
       ? this._snaggedEntityById(payload.aId)
       : this._snaggedEntityById(payload.bId);
-    if (!pod) return;
+    if (!pod || pod.alive === false || pod.data?.snaggedPod !== true
+      || !plantOwnsBody(this.state, pod)) return;
     const row = this._snaggedMemory.get(pod.id);
     if (!row || row.phase !== 'hung') return;
+    if (pod.data.snaggedTo != null && pod.data.snaggedTo !== row.hostId) return;
     const host = this._snaggedEntityById(row.hostId);
-    if (!host || host.alive === false) return;
+    if (!host || host.alive === false || !plantOwnsBody(this.state, host)) return;
 
     const now = finite(this.state.simTime, 0);
     row.lastBumpAt = now;

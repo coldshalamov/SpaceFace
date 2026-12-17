@@ -15,6 +15,9 @@
 //   system (single writer); this plant records and announces the held beat and stamps
 //   the wreck — it does not edit tether code.
 
+import { queryLane } from '../../core/entityQuery.js';
+import { plantPoiById, plantOwnsBody, plantStationById } from '../plantEntityViews.js';
+
 export const PLANTS_RUTHS_KNOCK_EVENT = 'plants:ruthsKnock';
 
 export const RUTHS_TUNING = Object.freeze({
@@ -29,6 +32,7 @@ export const RUTHS_TUNING = Object.freeze({
   lineCatchRangeWu: 140,    // a throw landing this close Lines that wreck
   memoryCap: 12,            // wreck ledger entries
 });
+
 
 /** Pure: is `pos` in the garden's reach of `gardenPos`? */
 export function inGarden(pos, gardenPos, rangeWu = RUTHS_TUNING.gardenRangeWu) {
@@ -83,30 +87,15 @@ export const ruthsKnockPlant = {
 
   _garden() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === RUTHS_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === RUTHS_TUNING.poiId) return e;
-      }
-    }
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const l of lists) {
-      if (!l) continue;
-      for (const e of l) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === RUTHS_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, RUTHS_TUNING.poiId, this._poiScratch ??= [])
+      || plantStationById(s, RUTHS_TUNING.stationId, true);
   },
 
   _wreck(id) {
     const s = this.state;
     const e = s.entities && s.entities.get(id);
-    return e && e.alive !== false && e.type === 'wreck' ? e : null;
+    return e && e.alive !== false && plantOwnsBody(s, e) && e.type === 'wreck' ? e : null;
   },
 
   _rememberKnock(wreckId, now) {
@@ -126,7 +115,7 @@ export const ruthsKnockPlant = {
     const bId = p.bId != null ? p.bId : p.otherId;
     if (aId == null || bId == null) return;
     const garden = this._garden();
-    if (!garden) return;
+    if (!garden || !plantOwnsBody(s, garden) || !garden.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
     if (!player) return;
     // one side is your hull, the other a wreck, both in the garden's reach
@@ -156,19 +145,21 @@ export const ruthsKnockPlant = {
     if ((s.world && s.world.currentSectorId) !== RUTHS_TUNING.sectorId) return;
     if (s && s.mode && s.mode !== 'flight') return;
     const garden = this._garden();
-    if (!garden) return;
+    if (!garden || !plantOwnsBody(s, garden) || !garden.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
     if (!player || !player.pos || !inGarden(player.pos, garden.pos)) return;
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
     // the wreck you Line: the aim target, or the wreck your anchor lands beside
     let wreck = p.aimTargetId != null ? this._wreck(p.aimTargetId) : null;
     if (!wreck && player.pos) {
-      const list = Array.isArray(s.entityList) ? s.entityList : [];
-      for (const e of list) {
-        if (e && e.alive !== false && e.type === 'wreck' && e.pos
+      const wrecks = queryLane(s, 'wrecks', this._wreckScratch || (this._wreckScratch = []), 'map');
+      for (let i = 0; i < wrecks.length; i++) {
+        const e = wrecks[i];
+        if (e && e.alive !== false && e.type === 'wreck' && e.pos && plantOwnsBody(s, e)
           && Math.hypot(player.pos.x - e.pos.x, player.pos.z - e.pos.z) <= RUTHS_TUNING.lineCatchRangeWu
           && inGarden(e.pos, garden.pos)) { wreck = e; break; }
       }
+      wrecks.length = 0;
     }
     if (!wreck || !inGarden(wreck.pos, garden.pos)) return;
     const verdict = lineVerdict(this._knocks.get(wreck.id), now);

@@ -14,6 +14,7 @@
 //   src/data).
 
 import { hash32 } from '../../core/rng.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_THREE_COUNT_EVENT = 'plants:threeCount';
 
@@ -30,6 +31,7 @@ export const THREE_COUNT_TUNING = Object.freeze({
   crossCooldownS: 8,
   memoryCap: 8,             // beam keys
 });
+
 
 /** Pure: the count state after holding `heldS` beside the rock. */
 export function countState(heldS, tuning = THREE_COUNT_TUNING) {
@@ -96,7 +98,7 @@ export const threeCountPlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== THREE_COUNT_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._ensureProps(anchor);
     this._accum += dt;
     if (this._accum < 0.5) return;   // 2 Hz — the beam is slow
@@ -171,29 +173,12 @@ export const threeCountPlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === THREE_COUNT_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === THREE_COUNT_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, THREE_COUNT_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === THREE_COUNT_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, THREE_COUNT_TUNING.stationId, true);
   },
 
   _line(anchor) {
@@ -253,7 +238,8 @@ export const threeCountPlant = {
   _setMark(label) {
     if (this._markId == null) return;
     const mark = this.state.entities && this.state.entities.get(this._markId);
-    if (mark && mark.data) mark.data.swarmFloorPad = { label };
+    if (mark && mark.alive !== false && plantOwnsBody(this.state, mark)
+      && mark.data?.storyPropKind === 'sabine_mark') mark.data.swarmFloorPad = { label };
   },
 
   _spawn(spec) {
@@ -279,10 +265,7 @@ export const threeCountPlant = {
   },
 
   _cleanup() {
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
-    }
+    for (const id of this._ownedIds) removePlantProp(this, id, THREE_COUNT_TUNING.plId);
     this._ownedIds = new Set();
     this._sabineId = null;
     this._markId = null;

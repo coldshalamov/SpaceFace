@@ -14,6 +14,7 @@
 //   mid-reading marks her past it for the rest of the session.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_SENNA_EVENT = 'plants:sennaReads';
 
@@ -145,21 +146,7 @@ export const sennaReadsPlant = {
   // ---- internals ----
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === SENNA_TUNING.stationId) return e;
-      }
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === SENNA_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, SENNA_TUNING.stationId, true);
   },
 
   _finishReading(key, now) {
@@ -253,7 +240,7 @@ export const sennaReadsPlant = {
   _despawnOwned() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity !== 'function') return;
-    for (const id of this._ownedIds) removeEntity(id);
+    for (const id of this._ownedIds) removePlantProp(this, id, SENNA_TUNING.plId);
     this._ownedIds = new Set();
   },
 };

@@ -17,6 +17,7 @@
 
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_TWO_ROPES_EVENT = 'plants:twoRopes';
 
@@ -34,6 +35,7 @@ export const TWO_ROPES_TUNING = Object.freeze({
   quietS: 600,             // let go early: the Well is quiet for a day
   memoryCap: 4,            // active hauls
 });
+
 
 /** Pure: does a throw inside `delayS` of the groan, within `rangeWu` of the catch, add a rope? */
 export function addsSecondRope(sinceGroanS, distToCatchWu, tuning = TWO_ROPES_TUNING) {
@@ -90,7 +92,7 @@ export const twoRopesPlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== TWO_ROPES_TUNING.sectorId) return;
     const anchor = this._poi(s) || this._station(s);
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._ensureProps(anchor);
     const now = Number.isFinite(s.simTime) ? s.simTime : 0;
 
@@ -112,7 +114,11 @@ export const twoRopesPlant = {
       const winch = this._colmId != null ? s.entities.get(this._colmId) : null;
       const catchEnt = this._catchId != null ? s.entities.get(this._catchId) : null;
       const player = s.entities && s.entities.get(s.playerId);
-      if (!winch || !catchEnt || !player) { this._abortHaul('letGo', now); return; }
+      if (!winch || winch.alive === false || !plantOwnsBody(s, winch)
+        || winch.data?.storyPropKind !== 'colm_winch'
+        || !catchEnt || catchEnt.alive === false || !plantOwnsBody(s, catchEnt)
+        || catchEnt.data?.storyPropKind !== 'colm_catch'
+        || !player) { this._abortHaul('letGo', now); return; }
       const d = Math.hypot(winch.pos.x - catchEnt.pos.x, winch.pos.z - catchEnt.pos.z);
       // Let go early: you leave the winch water before the catch comes up.
       if (Math.hypot(player.pos.x - winch.pos.x, player.pos.z - winch.pos.z) > TWO_ROPES_TUNING.assistRangeWu * 1.4) {
@@ -143,28 +149,12 @@ export const twoRopesPlant = {
   // ---- internals ----
 
   _poi(s = this.state) {
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === TWO_ROPES_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === TWO_ROPES_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, TWO_ROPES_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station(s = this.state) {
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === TWO_ROPES_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(s, TWO_ROPES_TUNING.stationId, true);
   },
 
   _ensureProps(anchor) {
@@ -224,7 +214,8 @@ export const twoRopesPlant = {
     if (now < this._quietUntil) return;
     const catchEnt = this._catchId != null ? s.entities.get(this._catchId) : null;
     const player = s.entities && s.entities.get(s.playerId);
-    if (!catchEnt || !player || !player.pos) return;
+    if (!catchEnt || catchEnt.alive === false || !plantOwnsBody(s, catchEnt)
+      || catchEnt.data?.storyPropKind !== 'colm_catch' || !player || !player.pos) return;
     const sinceGroan = now - this._groanAt;
     const dist = Math.hypot(player.pos.x - catchEnt.pos.x, player.pos.z - catchEnt.pos.z);
     if (!addsSecondRope(sinceGroan, dist, TWO_ROPES_TUNING)) return;
@@ -280,10 +271,7 @@ export const twoRopesPlant = {
   },
 
   _cleanup() {
-    const removeEntity = this.helpers && this.helpers.removeEntity;
-    if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
-    }
+    for (const id of this._ownedIds) removePlantProp(this, id, TWO_ROPES_TUNING.plId);
     this._ownedIds = new Set();
     this._colmId = null;
     this._catchId = null;

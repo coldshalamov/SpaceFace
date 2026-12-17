@@ -560,6 +560,37 @@ test('the observer stays bounded and clears on newGame and destroy', () => {
 });
 
 
+test('PL-135 route change and id reuse keep the bell scan live and its crack cooldown intact', () => {
+  const h = makeHarness(47, 'sector_ceres_belt');
+  const cracks = [];
+  h.bus.on(RADIO_BELL_CRACKED_EVENT, (p) => cracks.push(p));
+  const bell = { id: 'bell_1', type: 'beacon', alive: true, data: { plantsPl245Bell: true } };
+  h.state.entities.set('bell_1', bell);
+  h.state.entities.set('player', { id: 'player', type: 'ship', alive: true, data: {} });
+  h.observer.update(0.5, h.state);
+  h.bus.emit('physics:impact', { aId: 'bell_1', bId: 'player' });
+  assert.equal(cracks.length, 1, 'the first impact cracks the bell');
+
+  // A route change away and back, with a fresh occupant reusing the bell id.
+  h.state.simTime = 1;
+  h.bus.emit('sector:exit', { sectorId: 'sector_ceres_belt' });
+  h.state.world.currentSectorId = 'sector_helios_prime';
+  h.observer.update(0.5, h.state);
+  h.state.world.currentSectorId = 'sector_ceres_belt';
+  h.state.entities.delete('bell_1');
+  h.state.entities.set('bell_1', { id: 'bell_1', type: 'beacon', alive: true, data: { plantsPl245Bell: true } });
+  h.state.simTime = 3;
+  h.observer.update(0.5, h.state); // scans the live reused-id bell
+  h.bus.emit('physics:impact', { aId: 'bell_1', bId: 'player' });
+  assert.equal(cracks.length, 1, 'the existing crack cooldown still holds after the route change and id reuse');
+  h.state.simTime = 10;
+  h.bus.emit('physics:impact', { aId: 'bell_1', bId: 'player' });
+  assert.equal(cracks.length, 2, 'past the cooldown the live reused-id bell cracks again');
+  assert.equal(cracks[1].bellId, 'bell_1');
+  h.observer.destroy();
+  h.system.destroy();
+});
+
 test('PL-240 fires for the real inventory and under-paint stamp fields', () => {
   for (const field of ['plantsPl104StockNumber', 'plantsPl125UnderPaint']) {
     const h = makeHarness();

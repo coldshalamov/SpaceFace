@@ -12,6 +12,7 @@
 //   station_ashcache as fallback; never edits src/data.
 
 import { hash32 } from '../../core/rng.js';
+import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_OLD_TRAIL_EVENT = 'plants:theOldTrail';
 
@@ -30,6 +31,7 @@ export const OLD_TRAIL_TUNING = Object.freeze({
   ownLineCap: 4,            // memoryCap: your line's markers
   memoryCap: 16,            // all trail props this module may hold
 });
+
 
 /** Pure: the seeded trail line: marker positions off the anchor. */
 export function trailLine(anchorPos, seed, sectorId, count = OLD_TRAIL_TUNING.markers, legWu = OLD_TRAIL_TUNING.legWu) {
@@ -92,7 +94,7 @@ export const theOldTrailPlant = {
     if (!s || !this.bus) return;
     if ((s.world && s.world.currentSectorId) !== OLD_TRAIL_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     this._accum += dt;
     if (this._accum < 1) return;   // 1 Hz — ash drift pace
     this._accum = 0;
@@ -103,6 +105,7 @@ export const theOldTrailPlant = {
 
     if (!this._throughDone) {
       const anchor2 = this._poi() || this._station();
+      if (!anchor2 || !plantOwnsBody(s, anchor2) || !anchor2.pos) return;
       const line = trailLine(anchor2.pos, s.meta && s.meta.seed, OLD_TRAIL_TUNING.sectorId);
       for (let i = 0; i < line.pts.length; i++) {
         const d = Math.hypot(player.pos.x - line.pts[i].x, player.pos.z - line.pts[i].z);
@@ -130,29 +133,12 @@ export const theOldTrailPlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === OLD_TRAIL_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === OLD_TRAIL_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, OLD_TRAIL_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === OLD_TRAIL_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, OLD_TRAIL_TUNING.stationId, true);
   },
 
   _ensureProps(anchor, now) {
@@ -237,7 +223,8 @@ export const theOldTrailPlant = {
     }
     // the lamp finds the follower
     const lamp = this._lampId != null ? s.entities.get(this._lampId) : null;
-    if (lamp && lamp.data) {
+    if (lamp && lamp.alive !== false && plantOwnsBody(s, lamp)
+      && lamp.data?.storyPropKind === 'old_trail_lamp') {
       lamp.data.lampsFlashing = true;
       lamp.data.lampFlashUntil = now + 5;
     }
@@ -251,7 +238,7 @@ export const theOldTrailPlant = {
     if (!s || !this.bus || !p) return;
     if ((s.world && s.world.currentSectorId) !== OLD_TRAIL_TUNING.sectorId) return;
     const anchor = this._poi() || this._station();
-    if (!anchor) return;
+    if (!anchor || !plantOwnsBody(s, anchor) || !anchor.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
     const from = p.pos || (player && player.pos);
     if (!from) return;
@@ -328,7 +315,7 @@ export const theOldTrailPlant = {
   _despawnOwned() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity !== 'function') return;
-    for (const id of this._ownedIds) removeEntity(id);
+    for (const id of this._ownedIds) removePlantProp(this, id, OLD_TRAIL_TUNING.plId);
     this._ownedIds = new Set();
     this._markerIds = [];
     this._lampId = null;

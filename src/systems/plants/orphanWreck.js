@@ -21,7 +21,7 @@
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
-import { plantStations } from '../plantEntityViews.js';
+import { plantOwnsBody, plantStations } from '../plantEntityViews.js';
 
 export const PLANTS_ORPHAN_SPAWN_EVENT = 'plants:orphanWreckSpawn';
 export const PLANTS_ORPHAN_FILE_EVENT = 'plants:orphanFileAround';
@@ -123,15 +123,6 @@ export const orphanWreckOps = {
     return this._orphanTowMemory;
   },
 
-  _orphanEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   _orphanEntityById(id) {
     if (id == null) return null;
     const entities = this.state && this.state.entities;
@@ -194,7 +185,8 @@ export const orphanWreckOps = {
       return;
     }
     const wreck = this._orphanEntityById(this._orphanRow.wreckId);
-    if (!wreck || wreck.alive === false) {
+    if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
+      || wreck.data?.orphanWreck !== true) {
       this._orphanRow = null;
       return;
     }
@@ -229,7 +221,8 @@ export const orphanWreckOps = {
       const towFresh = Number.isFinite(this._orphanRow.towLatchedAt)
         && now - this._orphanRow.towLatchedAt <= ORPHAN_TUNING.towGraceS;
       if (towFresh) for (const station of stations) {
-        if (!station || station.alive === false || !station.pos) continue;
+        if (!station || station.alive === false || !station.pos || station.type !== 'station'
+          || !plantOwnsBody(state, station)) continue;
         const sd = station.data || {};
         if (sd.isGate || sd.isWormhole) continue;
         const d = Math.hypot(finite(wreck.pos.x) - finite(station.pos.x), finite(wreck.pos.z) - finite(station.pos.z));
@@ -257,7 +250,7 @@ export const orphanWreckOps = {
     // After the owners appear, the claim is settled and the wreck leaves the lane.
     if (this._orphanRow.claimedAt >= 0 && now - this._orphanRow.claimedAt >= ORPHAN_TUNING.claimGraceS) {
       const removeEntity = this.helpers && this.helpers.removeEntity;
-      if (typeof removeEntity === 'function') removeEntity(this._orphanRow.wreckId);
+      if (typeof removeEntity === 'function' && this.state?.entities?.get?.(this._orphanRow.wreckId)?.data?.orphanWreck) removeEntity(this._orphanRow.wreckId);
       this._orphanRow = null;
     }
   },
@@ -274,7 +267,8 @@ export const orphanWreckOps = {
     if (!row) return false;
     if (!isOrphanFiler(e, rec, state)) return false;
     const wreck = this._orphanEntityById(row.wreckId);
-    if (!wreck || !wreck.pos) return false;
+    if (!wreck || wreck.alive === false || !plantOwnsBody(state, wreck)
+      || wreck.data?.orphanWreck !== true || !wreck.pos) return false;
 
     const now = finite(state.simTime, 0);
     const d = Math.hypot(finite(e.pos.x) - finite(wreck.pos.x), finite(e.pos.z) - finite(wreck.pos.z));

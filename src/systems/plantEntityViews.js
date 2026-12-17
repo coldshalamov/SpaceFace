@@ -10,7 +10,7 @@ const mapOrderByState = new WeakMap();
 // swap-pops on removal, so using that array would change who gets a cue first.
 export function plantMapOrder(state) {
   const entities = state?.entities;
-  if (!entities) return EMPTY;
+  if (!entities) return state?.entityList || EMPTY;
   if (Array.isArray(entities)) return entities;
   if (typeof entities.values !== 'function') return EMPTY;
   const version = entityIndexVersion(state);
@@ -38,6 +38,40 @@ export function plantOwnsBody(state, body) {
 export function isPlantPort(state, entity) {
   return entity?.type === 'station' && !entity.data?.isGate && !entity.data?.isWormhole
     && plantOwnsBody(state, entity);
+}
+
+// The sector publishes the actor id. During materialization or in a standalone
+// plant, search the relevant types in the original list order.
+const POI_TYPES = Object.freeze(['fx', 'anomaly', 'derelict', 'beacon', 'wreck']);
+export function plantPoiById(state, poiId, scratch) {
+  if (!state || !poiId) return null;
+  const rows = state.world?.activeSector?.pois;
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      if (row?.poiId !== poiId || row.id == null) continue;
+      const body = state.entities?.get?.(row.id);
+      if (body?.data?.poiId === poiId && plantOwnsBody(state, body)) return body;
+    }
+  }
+  const list = entityIndexFresh(state) ? queryTypes(state, POI_TYPES, scratch, 'list')
+    : state.entityList || EMPTY;
+  let found = null;
+  for (const body of list) {
+    if (body?.data?.poiId === poiId && plantOwnsBody(state, body)) { found = body; break; }
+  }
+  scratch.length = 0;
+  if (!found && list !== scratch && state.entities?.values) {
+    for (const body of state.entities.values()) {
+      if (body?.data?.poiId === poiId && plantOwnsBody(state, body)) return body;
+    }
+  }
+  return found;
+}
+
+// A scene can outlive its props. Recycled ids no longer belong to it.
+export function removePlantProp(plant, id, plId) {
+  const body = plant.state?.entities?.get?.(id);
+  if (body?.data?.plants?.[plId]) plant.helpers?.removeEntity?.(id);
 }
 
 function isStation(state, entity, stationId, portOnly) {

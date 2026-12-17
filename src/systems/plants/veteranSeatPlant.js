@@ -19,6 +19,7 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { hash32 } from '../../core/rng.js';
+import { plantOwnsBody, plantRoomSolid, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_VETERAN_SEAT_EVENT = 'plants:veteranSeat';
 
@@ -35,7 +36,6 @@ export const VETERAN_SEAT_TUNING = Object.freeze({
   seatOffsetWu: 130,
   seatRadiusWu: 10,
   seatHull: 400,
-  scanCap: 64,
   memoryCap: 8,
 });
 
@@ -81,7 +81,8 @@ export const veteranSeatPlant = {
     const now = this._now();
     if (now >= this._expiresAt) return this._despawn();
     const seat = this._entity(this._seatId);
-    if (!seat || seat.alive === false) return this._despawn();
+    if (!seat || seat.alive === false || !plantOwnsBody(this.state, seat)
+      || seat.data?.plants?.[VETERAN_SEAT_TUNING.plId]?.role !== 'champion_seat') return this._despawn();
     const player = this._player();
     if (!player || !player.pos) return;
     const dx = player.pos.x - this._seatPos.x;
@@ -158,7 +159,7 @@ export const veteranSeatPlant = {
 
   _despawn() {
     if (this._seatId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._seatId);
+      removePlantProp(this, this._seatId, VETERAN_SEAT_TUNING.plId);
     }
     this._seatId = null;
   },
@@ -247,18 +248,7 @@ export const veteranSeatPlant = {
   },
 
   _findGate() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= VETERAN_SEAT_TUNING.scanCap) return null;
-      scanned += 1;
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.roomKind !== 'gate') continue;
-      return e;
-    }
-    return null;
+    return plantRoomSolid(this.state, 'gate', this._gateScratch || (this._gateScratch = []));
   },
 };
 

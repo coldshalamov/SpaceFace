@@ -15,6 +15,7 @@
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
+import { plantMapOrder, plantOwnsBody, removePlantProp } from '../plantEntityViews.js';
 
 export const PLANTS_SWEEPER_ROUTE_EVENT = 'plants:sweeperRoute';
 
@@ -53,15 +54,20 @@ export function sweeperRoute(center, hazards, tuning = SWEEPER_ROUTE_TUNING) {
   return waypoints;
 }
 
-/** Pure: hazard candidates from an entity snapshot (bounded kinds). */
+/** Pure: hazard candidates from a live state or an entity snapshot (bounded kinds). */
 export function hazardPositionsFrom(entities, tuning = SWEEPER_ROUTE_TUNING) {
-  if (!entities || typeof entities.values !== 'function') return [];
   const hazards = [];
+  if (!entities) return hazards;
+  const isState = !!(entities.entities || entities.entityList);
+  const source = isState ? entities : { entities };
+  const list = plantMapOrder(source);
   let scanned = 0;
-  for (const e of entities.values()) {
+  for (let i = 0; i < list.length; i++) {
     if (scanned >= tuning.hazardScanCap) break;
     scanned += 1;
+    const e = list[i];
     if (!e || e.alive === false || !e.pos || !e.data) continue;
+    if (isState && !plantOwnsBody(entities, e)) continue;
     if (!tuning.hazardKinds.includes(e.data.kind)) continue;
     hazards.push({ x: e.pos.x, z: e.pos.z });
     if (hazards.length >= 8) break;
@@ -120,7 +126,8 @@ export const sweeperRoutePlant = {
     this._traveled += step;
     const at = routeProgress(this._route, this._traveled);
     const sweeper = this._entity(this._sweeperId);
-    if (!sweeper || sweeper.alive === false) return this._despawn('gone');
+    if (!sweeper || sweeper.alive === false || !plantOwnsBody(s, sweeper)
+      || sweeper.data?.plants?.[SWEEPER_ROUTE_TUNING.plId]?.role !== 'sweeper') return this._despawn('gone');
     if (!at) return this._despawn('no_route');
     sweeper.pos.x = at.x;
     sweeper.pos.z = at.z;
@@ -158,7 +165,7 @@ export const sweeperRoutePlant = {
 
   _despawn(reason) {
     if (this._sweeperId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
-      this.helpers.removeEntity(this._sweeperId);
+      removePlantProp(this, this._sweeperId, SWEEPER_ROUTE_TUNING.plId);
     }
     this._sweeperId = null;
     this._route = null;
@@ -173,7 +180,7 @@ export const sweeperRoutePlant = {
     if (this._sweeperId != null) return; // one sweeper per window
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
     if (typeof spawnEntity !== 'function') return;
-    const hazards = hazardPositionsFrom(this.state.entities, SWEEPER_ROUTE_TUNING);
+    const hazards = hazardPositionsFrom(this.state, SWEEPER_ROUTE_TUNING);
     const route = sweeperRoute(swarmArenaCenter(this.state), hazards, SWEEPER_ROUTE_TUNING);
     const start = route[0];
     const spawned = spawnEntity({

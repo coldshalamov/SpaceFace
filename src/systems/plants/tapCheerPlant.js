@@ -19,6 +19,8 @@
 // - Bounded Maps (share seconds, cheered set) with memoryCap; per-run reset on run:ended.
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
+import { queryLane, queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_TAP_CHEER_EVENT = 'plants:tapCheer';
 
@@ -84,10 +86,12 @@ export const tapCheerPlant = {
     const strangers = this._strangerBodies();
     for (const device of devices) {
       if (device.id == null || this._cheered.has(device.id)) continue;
+      if (!plantOwnsBody(this.state, device) || device.alive === false || !device.data?.swarmFortify) continue;
       const radius = deviceShareRadius(device);
       if (!(radius > 0)) continue;
       let shared = false;
       for (const body of strangers) {
+        if (!body || body.alive === false || !body.pos || !plantOwnsBody(this.state, body)) continue;
         const dx = body.pos.x - device.pos.x;
         const dz = body.pos.z - device.pos.z;
         if (dx * dx + dz * dz <= radius * radius) {
@@ -192,33 +196,33 @@ export const tapCheerPlant = {
   },
 
   _playerDevices() {
-    const entities = this.state && this.state.entities;
     const out = [];
-    if (!entities || typeof entities.values !== 'function') return out;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= TAP_CHEER_TUNING.deviceScanCap * 8 || out.length >= TAP_CHEER_TUNING.deviceScanCap) break;
-      scanned += 1;
-      if (!e || e.alive === false || e.type !== 'beacon' || !e.pos) continue;
+    if (!this.state) return out;
+    const rows = queryTypes(this.state, 'beacon', this._deviceScratch || (this._deviceScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
+      if (out.length >= TAP_CHEER_TUNING.deviceScanCap) break;
+      const e = rows[i];
+      if (!e || e.alive === false || e.type !== 'beacon' || !e.pos || !plantOwnsBody(this.state, e)) continue;
       const d = e.data;
       if (!d || !d.swarmFortify || e.ownerId !== this.state.playerId) continue;
       out.push(e);
     }
+    rows.length = 0;
     return out;
   },
 
   _strangerBodies() {
-    const entities = this.state && this.state.entities;
     const out = [];
-    if (!entities || typeof entities.values !== 'function') return out;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= TAP_CHEER_TUNING.strangerScanCap * 4 || out.length >= TAP_CHEER_TUNING.strangerScanCap) break;
-      scanned += 1;
-      if (!e || e.alive === false || e.type !== 'ship' || !e.pos) continue;
+    if (!this.state) return out;
+    const rows = queryLane(this.state, 'ships', this._strangerScratch || (this._strangerScratch = []), 'map');
+    for (let i = 0; i < rows.length; i++) {
+      if (out.length >= TAP_CHEER_TUNING.strangerScanCap) break;
+      const e = rows[i];
+      if (!e || e.alive === false || e.type !== 'ship' || !e.pos || !plantOwnsBody(this.state, e)) continue;
       if (e.id === this.state.playerId) continue; // a stranger is anybody else out there
       out.push(e);
     }
+    rows.length = 0;
     return out;
   },
 };

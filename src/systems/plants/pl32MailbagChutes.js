@@ -2,6 +2,8 @@
 // Take a bag and try. The chute keeps score, and it remembers your best.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL32_SCORED_EVENT = 'plants:pl32:scored';
 
@@ -40,6 +42,7 @@ export const pl32MailbagChutes = {
     this._bagIds = [];
     this._nextBagAt = 0;
     this._scoredIds = new Set();
+    this._bagScratch = [];
   },
 
   update(dt, state) {
@@ -61,7 +64,7 @@ export const pl32MailbagChutes = {
     if (now >= this._nextBagAt && typeof this.helpers?.spawnEntity === 'function') {
       this._bagIds = this._bagIds.filter((id) => {
         const b = state.entities.get(id);
-        return b && b.alive !== false;
+        return b && b.alive !== false && b.data?.pl32Mailbag === true;
       });
       if (this._bagIds.length < T.maxLooseBags) {
         const bag = this.helpers.spawnEntity({
@@ -76,10 +79,11 @@ export const pl32MailbagChutes = {
     }
 
     // The chute scores any player-thrown bag that lands in it — by where it left your hand.
-    if (!state.entities || typeof state.entities.values !== 'function') return;
     const world = (state.world = state.world && typeof state.world === 'object' ? state.world : {});
-    for (const e of state.entities.values()) {
-      if (!e || e.alive === false || !e.pos || !e.data) continue;
+    const bags = queryTypes(state, 'debris', this._bagScratch || (this._bagScratch = []), 'map');
+    for (let i = 0; i < bags.length; i++) {
+      const e = bags[i];
+      if (!e || e.alive === false || !e.pos || !e.data || !plantOwnsBody(state, e)) continue;
       if (e.data.pl32Mailbag !== true) continue;
       if (this._scoredIds.has(e.id)) continue;
       if (Math.hypot(e.pos.x - T.chutePos.x, e.pos.z - T.chutePos.z) > T.chuteRadiusWu) continue;
@@ -99,6 +103,7 @@ export const pl32MailbagChutes = {
         this.bus.emit('toast', { text: `Mailbag in — ${dist} m. Chute best: ${best} m.`, kind: 'good', ttl: 3.4 });
       }
     }
+    bags.length = 0;
   },
 
   destroy() {

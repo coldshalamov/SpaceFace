@@ -16,6 +16,8 @@
 //   the minute, swept when the hold expires (the pl259/pl267 chalk expiry discipline).
 
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantPoiById, plantOwnsBody, plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_RED_MINUTE_EVENT = 'plants:eunomiaRedMinute';
 
@@ -31,6 +33,7 @@ export const RED_MINUTE_TUNING = Object.freeze({
   flareOffsetWu: 90,
   memoryCap: 16,           // cutters marked per minute
 });
+
 
 /** Pure: is `simTime` inside the red minute for a seeded phase? */
 export function redMinuteWindow(simTime, phase, periodS = RED_MINUTE_TUNING.periodS, minuteS = RED_MINUTE_TUNING.minuteS) {
@@ -136,29 +139,12 @@ export const redMinutePlant = {
 
   _poi() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === RED_MINUTE_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === RED_MINUTE_TUNING.poiId) return e;
-      }
-    }
-    return null;
+    if (!s) return null;
+    return plantPoiById(s, RED_MINUTE_TUNING.poiId, this._poiScratch ??= []);
   },
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === RED_MINUTE_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, RED_MINUTE_TUNING.stationId, true);
   },
 
   _within(pos, center, rangeWu) {
@@ -169,21 +155,16 @@ export const redMinutePlant = {
   _cutters(anchor) {
     const s = this.state;
     const out = [];
-    // coreSystem puts every hull in entityList AND entities: count each cutter once.
-    const seenIds = new Set();
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    const push = (e) => {
-      if (out.length >= RED_MINUTE_TUNING.memoryCap) return;
-      if (!e || e.id == null || seenIds.has(e.id)) return;
+    const ships = queryLane(s, 'ships', this._cutterScratch || (this._cutterScratch = []), 'map');
+    for (let i = 0; i < ships.length; i++) {
+      if (out.length >= RED_MINUTE_TUNING.memoryCap) break;
+      const e = ships[i];
+      if (e.id == null || !plantOwnsBody(s, e)) continue;
       if (isCutter(e, s.playerId) && e.pos && this._within(e.pos, anchor.pos, RED_MINUTE_TUNING.gravesRangeWu)) {
-        seenIds.add(e.id);
         out.push(e);
       }
-    };
-    for (const e of list) push(e);
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) push(e);
     }
+    ships.length = 0;
     return out;
   },
 
@@ -283,7 +264,9 @@ export const redMinutePlant = {
   _cleanup() {
     const removeEntity = this.helpers && this.helpers.removeEntity;
     if (typeof removeEntity === 'function') {
-      for (const id of this._ownedIds) removeEntity(id);
+      for (const id of this._ownedIds) {
+        if (this.state?.entities?.get?.(id)?.data?.storyPropKind === 'seal_flare') removeEntity(id);
+      }
     }
     this._ownedIds = new Set();
     if (this._heldPads) {

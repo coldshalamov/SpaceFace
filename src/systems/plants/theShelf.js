@@ -16,6 +16,8 @@
 
 import { BOLUS_SECTOR_ID, BOLUS_WALL_X, bolusIrisOpen } from '../../data/theBolus.js';
 import { insertDressingRow } from '../../world/dressingTable.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_SHELF_EVENT = 'plants:theShelf';
 
@@ -95,29 +97,21 @@ export const theShelfPlant = {
   _watchShelf(now) {
     const s = this.state;
     if (this._ledger.size >= SHELF_TUNING.memoryCap) return;
-    const seen = [];
-    const seenIds = new Set();
-    const consider = (e) => {
-      if (!e || e.alive === false || !e.pos) return;
-      if (!againstTheWall(e.pos, SHELF_TUNING.wallX, SHELF_TUNING.shelfWidthWu)) return;
-      if (Math.abs(e.pos.x - SHELF_TUNING.wallX) > SHELF_TUNING.scanRadiusWu) return;
-      if (e.id === s.playerId) return;
-      if (e.data && e.data.plants && e.data.plants[SHELF_TUNING.plId]) return;   // never shelf my own props
-      if (this._ledger.has(e.id) || seenIds.has(e.id)) return;
-      if (e.type !== 'payload' && e.type !== 'pickup') return;
-      seenIds.add(e.id);
-      seen.push(e);
-    };
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) consider(e);
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) consider(e);
-    }
-    for (const e of seen) {
+    const items = queryTypes(s, ['payload', 'pickup'], this._shelfScratch || (this._shelfScratch = []), 'map');
+    for (let i = 0; i < items.length; i++) {
       if (this._ledger.size >= SHELF_TUNING.memoryCap) break;
-      this._ledger.set(e.id, { leftAt: now, keptAt: null, cycles: 0 });
+      const e = items[i];
+      if (!e || e.alive === false || !e.pos || !plantOwnsBody(s, e)) continue;
+      if (!againstTheWall(e.pos, SHELF_TUNING.wallX, SHELF_TUNING.shelfWidthWu)) continue;
+      if (Math.abs(e.pos.x - SHELF_TUNING.wallX) > SHELF_TUNING.scanRadiusWu) continue;
+      if (e.id === s.playerId) continue;
+      if (e.data && e.data.plants && e.data.plants[SHELF_TUNING.plId]) continue;   // never shelf my own props
+      if (this._ledger.has(e.id)) continue;
+      if (e.type !== 'payload' && e.type !== 'pickup') continue;
+      this._ledger.set(e.id, { body: e, life: e.occupantGeneration, leftAt: now, keptAt: null, cycles: 0 });
       this.bus.emit(PLANTS_SHELF_EVENT, { kind: 'leftOnInhale', entityId: e.id, t: now });
     }
+    items.length = 0;
   },
 
   _onExhaleEdge(now) {
@@ -125,7 +119,8 @@ export const theShelfPlant = {
     let keptCount = 0;
     for (const [id, rec] of this._ledger) {
       const e = s.entities && s.entities.get(id);
-      if (!e || e.alive === false) { this._ledger.delete(id); continue; }
+      if (!e || rec.body !== e || rec.life !== e.occupantGeneration || !plantOwnsBody(s, e)
+        || (e.type !== 'payload' && e.type !== 'pickup')) { this._ledger.delete(id); continue; }
       if (rec.keptAt == null) {
         // On the exhale it sits flush in the wall, kept.
         e.pos.x = SHELF_TUNING.wallX;
