@@ -27,3 +27,7 @@ html.sf-reduce-motion #boot-overlay[data-boot-visual-state] .boot-video[data-boo
 @media (forced-colors: active) {
   #boot-overlay .boot-video[data-boot-native] { opacity: .15; }
 }
+
+/* LOAD-17: a failed launch stops the film (the presenter stops playback); the frame it rests on
+   dims under the failure plate so the plate is the one thing lit. */
+#boot-overlay[data-startup-failure] .boot-video[data-boot-native] { animation:none; opacity:.4; }
