@@ -109,6 +109,11 @@ export function selectionIsRecycled(state, entity) {
   const m = ensureBound(state);
   if (m.id == null || entity.id !== m.id) return false;
   if (m.stale) return true;
+  // A fresh presentation mirror can first bind after this id was recycled.
+  // The accepted aim still names the original life in the worker reply.
+  const lead = state.player?.aimLead;
+  if (lead?.targetId === entity.id && lead.targetGeneration && entity.occupantGeneration
+      && lead.targetGeneration !== entity.occupantGeneration) return true;
   if (m.gen === 0) return false;
   const g = tokenOf(entity);
   return g !== 0 && g !== m.gen;

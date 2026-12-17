@@ -322,6 +322,7 @@ export function createTargetReticle({
   function noteDamage(p) {
     const me = stateRef && stateRef.playerId;
     if (!p || me == null || p.attackerId !== me || p.targetId === me) return;
+    if (p.applied === 0 && !(p.shieldDamage > 0)) return;
     noteHit(p.shieldHit && p.shieldDamage > 0 ? 'shield' : 'hull');
   }
   function noteKilled(p) {

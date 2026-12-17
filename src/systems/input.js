@@ -88,6 +88,7 @@ import {
 } from './powerVerbs.js';
 import { applyAimAssist, coneAimAssistTarget } from '../combat/aimAssist.js';
 import { isSelectableHostile } from '../combat/targetSelect.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 // Deterministic pure-flight gate shared with autoTargetAssist. Reads state and the lane's
 // modal latch only; page visibility and window focus are page facts and stay on the page
@@ -609,9 +610,10 @@ export function applyFlightKeyEvent(host, event = {}) {
     return true;
   }
   // Tab and Shift-Tab lock even while a cast is open (the freeze is when you pick the ace); Backspace
-  // in a cast is its cancel, handled above.
+  // in a cast is its cancel, handled above. Keep Tab/Backspace out of modals and non-flight screens.
   if (pressed && (code === 'Tab' || code === 'Backspace')) {
-    pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'), event.selectFrame);
+    if (shouldNeutralizeFlightInput(host.state, modalInputActive())) return false;
+    pushSelectEdge(host, code === 'Backspace' ? 'clear' : (event.shiftKey === true ? 'shiftTab' : 'tab'), event);
     return true;
   }
   const action = actionForCode(host.state, code);
@@ -886,6 +888,8 @@ export function domKeyEvent(host, d = {}) {
     shiftKey: d.shiftKey === true,
     selectFrame: d.selectFrame,
     cursorWorld: d.cursorWorld,
+    seen: d.seen,
+    seenGenerations: d.seenGenerations,
     blocked: d.blocked === true,
     tetherAttachment: d.tetherAttachment,
     tetherPreview: d.tetherPreview,
@@ -1083,17 +1087,32 @@ function publishTelekinesisEdges(host, state) {
 // Tab picks a hostile, Shift-Tab an object, Backspace and a leash break drop the lock.
 const SELECT_EDGE_CAP = 16;
 
-function pushSelectEdge(host, kind, selectFrame) {
+function pushSelectEdge(host, kind, opts = {}) {
   const pending = host._selPending || (host._selPending = []);
   if (pending.length >= SELECT_EDGE_CAP) return;
-  // Before the pointer has ever been projected the cursor is unknown, not the world origin: the
-  // edge then carries no point and Tab aims its pick along the nose.
-  const lane = host._laneCursorProjection;
-  const known = !!(host.helpers?.raycastToPlane && host._ndc)
-    || !!(lane && Number.isFinite(lane.x) && Number.isFinite(lane.z));
-  const at = known ? telekinesisCursor(host) : null;
+  const { selectFrame, cursorWorld, seen, seenGenerations } = opts;
+  // Prefer the press-time displayed world point when supplied. Before the pointer has ever been
+  // projected the cursor is unknown, not the world origin: the edge carries no point and Tab aims
+  // its pick along the nose.
+  let at = null;
+  if (cursorWorld && Number.isFinite(cursorWorld.x) && Number.isFinite(cursorWorld.z)) {
+    at = cursorWorld;
+  } else {
+    const lane = host._laneCursorProjection;
+    const known = !!(host.helpers?.raycastToPlane && host._ndc && host._screen?.active === true)
+      || !!(lane && Number.isFinite(lane.x) && Number.isFinite(lane.z));
+    at = known ? telekinesisCursor(host) : null;
+  }
   const edge = { kind, x: at ? at.x : null, z: at ? at.z : null };
+  if (cursorWorld && 'pickId' in cursorWorld) {
+    edge.pickId = cursorWorld.pickId ?? null;
+    edge.pickGeneration = cursorWorld.pickGeneration ?? null;
+  }
   if (kind === 'tab' && selectFrame) edge.selectFrame = selectFrame;
+  if (Array.isArray(seen)) {
+    edge.seen = seen;
+    if (Array.isArray(seenGenerations)) edge.seenGenerations = seenGenerations;
+  }
   pending.push(edge);
 }
 
@@ -1123,7 +1142,8 @@ function stampSeenHostiles(host, state, edges) {
     if (!edge || edge.kind !== 'tab' || edge.coneDeg != null || edge.seen !== undefined) continue;
     if (seen === undefined) seen = seenHostileIds(host, state, edge.selectFrame);
     if (!seen) return;
-    edge.seen = seen;
+    edge.seen = seen.ids;
+    edge.seenGenerations = seen.gens;
   }
 }
 
@@ -1136,7 +1156,9 @@ function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
   const shot = host._seenShot || (host._seenShot = {});
   const { width, height } = rawViewportSize();
   const ids = [];
+  const gens = [];
   const fringe = [];
+  const fringeGens = [];
   for (const e of state.entities.values()) {
     if (!isSelectableHostile(state, player, e)) continue;
     at.x = e.pos.x; at.y = 0; at.z = e.pos.z;
@@ -1144,10 +1166,16 @@ function seenHostileIds(host, state, frame = frameInsetNdcRect()) {
     if (s?.onScreen !== true) continue;
     const x = Number.isFinite(s.ndcX) ? s.ndcX : 2 * s.x / width - 1;
     const y = Number.isFinite(s.ndcY) ? s.ndcY : 1 - 2 * s.y / height;
-    if (x < frame.left || x > frame.right || y < frame.bottom || y > frame.top) fringe.push(e.id);
-    else ids.push(e.id);
+    const gen = occupantGenerationOf(e) ?? null;
+    if (x < frame.left || x > frame.right || y < frame.bottom || y > frame.top) {
+      fringe.push(e.id);
+      fringeGens.push(gen);
+    } else {
+      ids.push(e.id);
+      gens.push(gen);
+    }
   }
-  return ids.length ? ids : fringe;
+  return ids.length ? { ids, gens } : { ids: fringe, gens: fringeGens };
 }
 
 /** A blur, pause or screen over an open cast ends it: the sim sees a cancel, nothing fires. */
@@ -1177,7 +1205,7 @@ function seatCursorWorld(host, d) {
 
 export function domMouseDownEvent(host, d = {}) {
   if (!host) return;
-  seatCursorWorld(host, d);
+  if (d.offCanvas !== true && d.modalBlocked !== true) seatCursorWorld(host, d);
   domPointerMoveEvent(host, d);
   if (d.offCanvas === true || d.uiCommand === true || d.modalBlocked === true) {
     host._m0 = false; host._m1 = false; host._lineMouseDown = null;
@@ -1251,7 +1279,7 @@ function cancelMouseGesture(host) {
 
 export function domMouseUpEvent(host, d = {}) {
   if (!host) return;
-  seatCursorWorld(host, d);
+  if (d.offCanvas !== true && d.modalBlocked !== true) seatCursorWorld(host, d);
   if (d.button === 0) {
     if (host._tkLeftDown) {
       host._tkLeftDown = false;
@@ -1480,7 +1508,14 @@ export const input = {
         }
         if (d.select === true && Number.isFinite(d.x) && Number.isFinite(d.z)) {
           const pending = this._selPending || (this._selPending = []);
-          if (pending.length < SELECT_EDGE_CAP) pending.push({ kind: 'pick', x: d.x, z: d.z });
+          if (pending.length < SELECT_EDGE_CAP) {
+            const edge = { kind: 'pick', x: d.x, z: d.z };
+            if ('pickId' in d) {
+              edge.pickId = d.pickId ?? null;
+              edge.pickGeneration = d.pickGeneration ?? null;
+            }
+            pending.push(edge);
+          }
           break;
         }
         // A flick on the held body is not a throw (owner ruling 2026-12-13): the Rope tap lets go
@@ -2296,9 +2331,12 @@ export const input = {
       acts.gyreSnare = !autopark && gyreHeldThroughModal;
       const masslineHeldThroughModal = this._held(state, 'tether')
         || !!(gp && gp.isConnected() && gp.actions.massline && gp.actions.massline.held);
+      // Selection edges publish before neutralization; keep Tab/Shift-Tab out of modals, screens,
+      // docked menus and autopark so overlays never cycle flight targets behind the player's back.
+      if (Array.isArray(inp.selectEdges)) inp.selectEdges.length = 0;
+      if (Array.isArray(this._selPending)) this._selPending.length = 0;
       if (autopark) {
-        // These edge lists publish before neutralization. Only the Rope can act under the veil.
-        inp.selectEdges.length = 0;
+        // Only the Rope can act under the autopark veil.
         inp.telekinesisEdges.length = 0;
         this._sampleRope(dt, state, gp, masslineGrammar);
       } else {
@@ -2670,7 +2708,9 @@ export const input = {
       // A newer cursor projection can arrive in the same worker batch as a press.
       // Only that first shot uses the press point. Held fire follows subsequent pictures.
       const pressedAt = fireEdge?.pressed && !inp.autoFire ? fireEdge.cursorWorld : null;
-      const hit = pressedAt || (keepBearing ? aimWorld : projectMouseAim(this));
+      const pressedWorldActive = !!(pressedAt && pressedAt.active !== false
+        && Number.isFinite(pressedAt.x) && Number.isFinite(pressedAt.z));
+      const hit = pressedWorldActive ? pressedAt : (keepBearing ? aimWorld : projectMouseAim(this));
       const aimNdc = keepBearing ? inp.mouseNdc : this._ndc;
       const w = hit && Number.isFinite(hit.x) && Number.isFinite(hit.z) ? hit : { x: 0, z: 0 };
       aimWorld.x = w.x; aimWorld.z = w.z;
@@ -2680,7 +2720,7 @@ export const input = {
       pointerScreen.x = this._screen.x;
       pointerScreen.y = this._screen.y;
       pointerScreen.active = this._screen.active;
-      inp.aimIntentActive = pointerAim && pointerScreen.active === true;
+      inp.aimIntentActive = (pointerAim && pointerScreen.active === true) || pressedWorldActive;
       if (pointerAim || (!touchActive && !gp?.isConnected())) {
         inp.tetherPointer = sampleMouseTetherPointer(this, state);
       }

@@ -545,7 +545,8 @@ export function projectHudContact(state, truth, out) {
   out.engaged = engaged?.alive ? engaged : null;
   out.subjectIsEngaged = !out.selection && !!out.engaged;
   out.subject = out.selection || out.engaged;
-  out.subjectId = out.subjectIsEngaged ? gunId : selectedId;
+  out.subjectId = out.subject ? out.subject.id : (out.subjectIsEngaged ? gunId : selectedId);
+  out.subjectGeneration = out.subject ? (occupantGenerationOf(out.subject) ?? null) : null;
   return out;
 }
 
@@ -1123,10 +1124,12 @@ export function createTargetPanel(ctx) {
     lostAt = null;
     el.classList.remove('sf-target--lost');
     el.removeAttribute('aria-disabled');
+    el.setAttribute('role', 'button');
     el.setAttribute('tabindex', '0');
     el._sfAriaLabel = null;
   }
   let lastTargetId = null;
+  let lastTargetGen = null;
   let lastName = null;
   let lastClass = null;
   let lastFactionId = null;
@@ -1160,7 +1163,7 @@ export function createTargetPanel(ctx) {
       finishLoss();
       wasSelection = false;
       setPanelDisplay('none');
-      lastTargetId = lastEngagedKey = lastObjectKey = null;
+      lastTargetId = lastTargetGen = lastEngagedKey = lastObjectKey = null;
       if (detailScan) { detailScan = false; applyDetailState(); }
       return;
     }
@@ -1175,12 +1178,15 @@ export function createTargetPanel(ctx) {
         const words = lastName + ' · Lost · ' + key + ' to retarget';
         setText(elName, words);
         el.classList.add('sf-target--lost');
+        el.setAttribute('role', 'status');
         el.setAttribute('aria-label', words);
         el.setAttribute('aria-disabled', 'true');
         el.setAttribute('tabindex', '-1');
+        if (elComponent.style.display !== 'none') elComponent.style.display = 'none';
+        lastComponentKey = null;
       }
       wasSelection = false;
-      lastTargetId = lastEngagedKey = lastObjectKey = null;
+      lastTargetId = lastTargetGen = lastEngagedKey = lastObjectKey = null;
       if (detailScan) { detailScan = false; applyDetailState(); }
       if (lostAt != null && now >= lostAt && now - lostAt < 1.6) return;
       finishLoss();
@@ -1213,9 +1219,12 @@ export function createTargetPanel(ctx) {
 
     const nextName = targetDisplayName(t, { state });
     const nextClass = entityClass(t, state);
-    const targetChanged = tid !== lastTargetId || nextName !== lastName || nextClass !== lastClass || t.factionId !== lastFactionId;
+    const tgen = occupantGenerationOf(t) ?? null;
+    const targetChanged = tid !== lastTargetId || tgen !== lastTargetGen || nextName !== lastName || nextClass !== lastClass || t.factionId !== lastFactionId;
     if (targetChanged) {
       lastTargetId = tid;
+      lastTargetGen = tgen;
+      lastIdentityKey = lastBountyKey = lastTriKey = lastComponentKey = lastIntelKey = lastConditionKey = lastObjectKey = null;
       lastName = nextName;
       lastClass = nextClass;
       lastFactionId = t.factionId || null;
@@ -1324,7 +1333,9 @@ export function createTargetPanel(ctx) {
     const comps = isWorldSiteWorkTarget(t) ? [] : listSelectableComponents(state, t);
     if (comps.length) {
       const sel = state.ui && state.ui.componentSelection;
-      const selHere = sel && sel.targetId === t.id ? sel : null;
+      const selHere = sel && sel.targetId === t.id
+        && (sel.occupantGeneration == null || tgen == null || sel.occupantGeneration === tgen)
+        ? sel : null;
       const selLabel = selHere ? ((comps.find((c) => c.componentId === selHere.componentId) || {}).label || null) : null;
       const compKey = `${tid}:${comps.length}:${selLabel || ''}`;
       if (compKey !== lastComponentKey) {

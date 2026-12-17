@@ -12,6 +12,7 @@ import { primaryProjectileMount, solveMountLead } from './aimAssist.js';
 import { modelTruthShotOrigin } from '../data/modelTruth.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 function finite(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
@@ -75,12 +76,13 @@ function pointerPoint(state, player, out) {
  * @returns {{x:number,z:number,targetId:*,kind:('hostile'|'object'|null),lead:boolean}}
  */
 export function resolveAimPoint(state, out = null) {
-  const dest = out || { x: 0, z: 0, targetId: null, kind: null, lead: false };
+  const dest = out || { x: 0, z: 0, targetId: null, targetGeneration: null, kind: null, lead: false };
   const player = playerOf(state);
   const body = lockedBody(state);
   if (body && player && player.pos) {
     const kind = lockedKind(state, body);
     dest.targetId = body.id;
+    dest.targetGeneration = occupantGenerationOf(body) ?? null;
     dest.kind = kind;
     dest.lead = false;
     dest.x = body.pos.x;
@@ -98,37 +100,91 @@ export function resolveAimPoint(state, out = null) {
     return dest;
   }
   dest.targetId = null;
+  dest.targetGeneration = null;
   dest.kind = null;
   dest.lead = false;
   pointerPoint(state, player, dest);
   return dest;
 }
 
-const _lead = { x: 0, z: 0, targetId: null, kind: null, lead: false };
+const _lead = { x: 0, z: 0, targetId: null, targetGeneration: null, kind: null, lead: false };
+
+function ensureAimLeadRecord(player) {
+  let rec = player.aimLead;
+  if (!rec || typeof rec !== 'object') {
+    rec = player.aimLead = {
+      targetId: null,
+      targetGeneration: null,
+      kind: null,
+      targetX: null,
+      targetZ: null,
+      aimX: 0,
+      aimZ: 0,
+      dx: 0,
+      dz: 0,
+      valid: false,
+    };
+  }
+  return rec;
+}
+
+/** Clear the mirrored aim/target record on mode, dock or save transitions. */
+export function resetAimLead(state) {
+  const player = state && state.player;
+  if (!player || !player.aimLead || typeof player.aimLead !== 'object') return null;
+  const rec = player.aimLead;
+  rec.targetId = null;
+  rec.targetGeneration = null;
+  rec.kind = null;
+  rec.targetX = null;
+  rec.targetZ = null;
+  rec.aimX = 0;
+  rec.aimZ = 0;
+  rec.dx = 0;
+  rec.dz = 0;
+  rec.valid = false;
+  return rec;
+}
 
 /**
- * Publish the sim's one lead as `state.player.aimLead` = { targetId, dx, dz, valid }: the offset
- * from the locked hostile's position to where a round fired now meets it, plus the target id. The
- * mirror carries it (a record far under 1 KB) so the HUD, the radar and the reticle draw the lead
- * the guns actually use, on the presented hull, instead of each solving their own. Unsaved: the
- * save writer drops it and the next tick rebuilds it. Deterministic: a pure function of the state.
- * Called once per sim tick by the telekinesis system, which already runs every flight tick.
+ * Publish the sim's accepted target identity, target position, aim position and lead offset as
+ * `state.player.aimLead`. The mirror carries it (a record far under 1 KB) so the HUD, the radar
+ * and the reticle read the exact target and aim the guns use — pinned to the occupant generation
+ * across incoming replies — instead of each solving their own. Unsaved: the save writer drops it
+ * and the next tick rebuilds it. Deterministic: a pure function of the state.
  */
 export function publishAimLead(state) {
   const player = state && state.player;
   if (!player) return null;
-  let rec = player.aimLead;
-  if (!rec || typeof rec !== 'object') rec = player.aimLead = { targetId: null, dx: 0, dz: 0, valid: false };
+  const rec = ensureAimLeadRecord(player);
   const aim = resolveAimPoint(state, _lead);
-  const body = aim.kind === 'hostile' && aim.lead ? lockedBody(state) : null;
+  const body = lockedBody(state);
+  rec.aimX = aim.x;
+  rec.aimZ = aim.z;
   if (body) {
     rec.targetId = body.id;
-    rec.dx = aim.x - body.pos.x;
-    rec.dz = aim.z - body.pos.z;
-    rec.valid = true;
+    rec.targetGeneration = occupantGenerationOf(body) ?? null;
+    rec.kind = aim.kind;
+    rec.targetX = body.pos.x;
+    rec.targetZ = body.pos.z;
+    if (aim.kind === 'hostile' && aim.lead) {
+      rec.dx = aim.x - body.pos.x;
+      rec.dz = aim.z - body.pos.z;
+      rec.valid = true;
+    } else {
+      rec.dx = 0;
+      rec.dz = 0;
+      rec.valid = false;
+    }
   } else {
-    rec.targetId = aim.kind === 'hostile' || aim.kind === 'object' ? aim.targetId : null;
-    rec.dx = 0; rec.dz = 0; rec.valid = false;
+    rec.targetId = null;
+    rec.targetGeneration = null;
+    rec.kind = null;
+    rec.targetX = null;
+    rec.targetZ = null;
+    rec.dx = 0;
+    rec.dz = 0;
+    rec.valid = false;
   }
   return rec;
 }

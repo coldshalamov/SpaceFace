@@ -85,3 +85,203 @@ test('real Shift-Tab and Backspace reach the production worker and the main mirr
   assert.equal(main.player.targetId??null,null,'and the main mirror agrees');
  }finally{input?.dispose();lane?.close();host.shutdown();globalThis.document=oldDoc;globalThis.window=oldWin;}
 });
+
+test('Tab stays out of text entry and modals, pins lock identity through death/reuse, cycles while holding fire, and keeps steering pointer-independent', async () => {
+  const { createSimulation, SIM_DT } = await import('../src/core/sim.js');
+  const { input: inputSys } = await import('../src/systems/input.js');
+  const { autoTargetAssist } = await import('../src/systems/autoTargetAssist.js');
+  const { weapons } = await import('../src/systems/weapons.js');
+  const { flightKeyDownDescriptor, flightKeyUpDescriptor, flightMouseDownDescriptor, flightPointerDescriptor } = await import('../src/core/inputCapture.js');
+  const { isPointerControlTarget } = await import('../src/data/inputCapturePredicates.js');
+  const { lockedBody } = await import('../src/combat/aimPoint.js');
+  const { projectHudContact, createTargetPanel } = await import('../src/ui/targetPanel.js');
+  const { createTargetTruth, projectTargetTruth } = await import('../src/combat/targetTruth.js');
+  const { occupantGenerationOf } = await import('../src/core/entity.js');
+  const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../src/systems/ships.js');
+  const { NEW_GAME } = await import('../src/data/newGameDefaults.js');
+
+  const sim = createSimulation({ seed: 4242, systems: [inputSys, autoTargetAssist, weapons] });
+  const { state, registry } = sim;
+  const controls = registry.get('input');
+  const assist = registry.get('autoTargetAssist');
+  const wpn = registry.get('weapons');
+  const step = () => {
+    state.tick += 1;
+    state.simTime += SIM_DT;
+    controls.update(SIM_DT, state);
+    assist.update(SIM_DT, state);
+    wpn.update(SIM_DT, state);
+  };
+  try {
+    state.mode = 'flight';
+    state.ui = state.ui || {};
+    state.ui.screenStack = [];
+    const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+      isPlayer: true, pos: { x: 0, z: 0 }, rot: 0,
+      fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules),
+    }));
+    state.playerId = player.id;
+    const foeA = sim.spawn({
+      type: 'ship', team: 1, alive: true, pos: { x: 140, z: 0 }, vel: { x: 0, z: 40 }, radius: 12, hull: 100, hullMax: 100,
+      data: { ai: { archetype: 'pirate' }, combat: { targetId: player.id }, intent: { fire: true }, callsign: 'Viper-A' },
+    });
+    const foeB = sim.spawn({
+      type: 'ship', team: 1, alive: true, pos: { x: 180, z: 90 }, vel: { x: -20, z: 0 }, radius: 12, hull: 100, hullMax: 100,
+      data: { ai: { archetype: 'pirate' }, combat: {}, intent: {}, callsign: 'Viper-B' },
+    });
+
+    // 1. Tab stays away from text entry (<input>) and modals (screenStack).
+    const fakeInputEl = {
+      tagName: 'INPUT', type: 'text', isContentEditable: false,
+      closest: (sel) => (sel.includes('input') ? fakeInputEl : null),
+    };
+    controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'Tab', key: 'Tab', target: fakeInputEl, timeStamp: 10 }));
+    step();
+    controls.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'Tab' }));
+    assert.equal(state.player.targetId, null, 'Tab in text entry never locks a target');
+
+    state.ui.screenStack = [{ id: 'settings' }];
+    controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'Tab', key: 'Tab', timeStamp: 20 }));
+    step();
+    controls.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'Tab' }));
+    assert.equal(state.player.targetId, null, 'Tab while a modal/screen is open never locks a target');
+    state.ui.screenStack = [];
+
+    // 2. Lock foeA via Tab: aimLead publishes accepted target & aim positions + occupantGeneration immediately.
+    const tab = flightKeyDownDescriptor(state, { code: 'Tab', key: 'Tab', timeStamp: 30 }, () => ({
+      active: true, x: foeA.pos.x, z: foeA.pos.z, pickId: foeA.id, pickGeneration: occupantGenerationOf(foeA),
+    }));
+    assert.equal(tab.cursorWorld.pickGeneration, occupantGenerationOf(foeA));
+    controls.ingestLaneDomEvent(tab);
+    step();
+    controls.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'Tab' }));
+    assert.equal(state.player.targetId, foeA.id);
+    const genA = occupantGenerationOf(foeA);
+    assert.ok(genA > 0, 'real enemy carries occupantGeneration');
+    assert.equal(state.player.aimLead.targetId, foeA.id);
+    assert.equal(state.player.aimLead.targetGeneration, genA);
+    assert.equal(state.player.aimLead.targetX, foeA.pos.x);
+    assert.equal(state.player.aimLead.targetZ, foeA.pos.z);
+    assert.equal(state.player.aimLead.valid, true);
+    assert.ok(Math.abs((state.player.aimLead.targetZ + state.player.aimLead.dz) - state.player.aimLead.aimZ) < 1e-6);
+
+    // 3. Incoming reply mismatch: if an entity map already holds a replacement hull at the same numeric id
+    //    while the mirrored aimLead still pins genA, lockedBody and projectHudContact refuse the impostor.
+    const impostor = {
+      id: foeA.id, type: 'ship', team: 1, alive: true, pos: { x: 140, z: 0 }, vel: { x: 0, z: 0 }, radius: 12,
+      hull: 100, hullMax: 100, data: { ai: { archetype: 'pirate' }, combat: {}, intent: {}, callsign: 'Impostor' },
+    };
+    Object.defineProperty(impostor, 'occupantGeneration', { value: genA + 500, writable: true, configurable: true, enumerable: false });
+    const mirror = {
+      mode: 'flight', simTime: state.simTime, tick: state.tick, playerId: player.id,
+      player: { ...state.player, aimLead: { ...state.player.aimLead } },
+      entities: new Map([[player.id, player], [foeA.id, impostor]]),
+      entityList: [player, impostor],
+      input: { aimWorld: { x: 50, z: -30 } },
+    };
+    assert.equal(lockedBody(mirror), null, 'lockedBody refuses a reused id whose generation mismatches pinned aimLead');
+    const { selectTab } = await import('../src/combat/targetSelect.js');
+    assert.equal(selectTab(mirror, tab.cursorWorld, null).id, null, 'the press cannot follow a replacement');
+    assert.equal(selectTab(mirror, null, null, [foeA.id], [genA]).id, null, 'sensor fallback rejects a recycled life');
+    assert.equal(resolveSelectionSigil(mirror), null, 'the reticle drops the replaced hull');
+    const contact = projectHudContact(mirror, projectTargetTruth(mirror, createTargetTruth()), {});
+    assert.equal(contact.subject, null, 'projectHudContact refuses the reused id on a mirrored state');
+
+    // 4. Holding an action (fire + thrust) across foeA death + id reuse: never follows reused id, Tab cycles to real foeB.
+    controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'KeyW', key: 'w', timeStamp: 40 }));
+    controls.ingestLaneDomEvent(flightMouseDownDescriptor({ button: 0, timeStamp: 41 }, null,
+      { clientX: 640, clientY: 360 }, state, () => ({ x: 140, z: 0, active: true })));
+    step();
+    assert.equal(state.input.fire, true, 'fire is held');
+    assert.ok(state.input.moveZ > 0, 'forward thrust is held');
+
+    // Replace foeA's numeric id in place (simulating death + immediate id reuse) while fire + W stay held.
+    state.entities.set(foeA.id, impostor);
+    const idxA = state.entityList.indexOf(foeA);
+    if (idxA >= 0) state.entityList[idxA] = impostor;
+    // Move foeB far from pointer so handoff declines and the lock releases instead of following impostor.
+    foeB.pos.x = 620; foeB.pos.z = 520;
+    step();
+    assert.notEqual(state.player.targetId, impostor.id, 'lock never follows a reused numeric id after death');
+    assert.equal(state.player.targetId, null, 'with no other hostile inside handoff range, lock releases cleanly');
+    assert.equal(state.input.fire, true, 'holding fire survives target death/release');
+    assert.ok(state.input.moveZ > 0, 'holding thrust survives target death/release');
+
+    // Now bring foeB into fight range and remove impostor, press Tab while still holding fire + W.
+    state.entities.delete(impostor.id);
+    state.entityList = state.entityList.filter((e) => e !== impostor);
+    foeB.pos.x = 180; foeB.pos.z = 40;
+    controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'Tab', key: 'Tab', timeStamp: 60 }));
+    step();
+    controls.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'Tab' }));
+    assert.equal(state.player.targetId, foeB.id, 'Tab cycles to the real live enemy while holding fire and thrust');
+    assert.equal(state.player.aimLead.targetId, foeB.id);
+    assert.equal(state.player.aimLead.targetGeneration, occupantGenerationOf(foeB));
+    assert.equal(state.input.fire, true);
+
+    // 5. Steering stays completely independent of pointer movement.
+    controls.ingestLaneDomEvent(flightKeyUpDescriptor({ code: 'KeyW' }));
+    const rotBefore = player.rot;
+    for (const [cx, cy] of [[100, 100], [1180, 120], [1180, 700], [80, 680]]) {
+      controls.ingestLaneDomEvent(flightPointerDescriptor({ type: 'mousemove', clientX: cx, clientY: cy }, null, state));
+      step();
+      assert.equal(state.input.turnIntent, 0, `moving pointer to (${cx},${cy}) never steers turnIntent`);
+      assert.equal(state.input.moveX, 0, `moving pointer to (${cx},${cy}) never injects lateral moveX`);
+      assert.equal(state.input.moveZ, 0, `moving pointer to (${cx},${cy}) never injects thrust moveZ`);
+      assert.equal(player.rot, rotBefore);
+    }
+
+    // 6. targetPanel distinguishes interactive live card from passive lost fade overlay.
+    const oldDoc = globalThis.document;
+    const makeNode = (tag = 'div', cls = '') => {
+      const attrs = new Map();
+      const classes = new Set(cls ? cls.split(' ') : []);
+      const node = {
+        tagName: tag.toUpperCase(),
+        dataset: {},
+        style: { display: '' },
+        textContent: '',
+        firstChild: null,
+        _innerHTML: '',
+        set innerHTML(v) { this._innerHTML = v; this.firstChild = v ? {} : null; },
+        get innerHTML() { return this._innerHTML; },
+        classList: {
+          add: (c) => classes.add(c),
+          remove: (c) => classes.delete(c),
+          toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+          contains: (c) => classes.has(c),
+        },
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        getAttribute: (k) => attrs.get(k) ?? null,
+        removeAttribute: (k) => attrs.delete(k),
+        addEventListener() {},
+        blur() {},
+        querySelector: () => makeNode(),
+        closest(sel) {
+          if (sel.includes('[role="button"]') && attrs.get('role') === 'button') return this;
+          if (sel === '#hud') return this;
+          return null;
+        },
+      };
+      return node;
+    };
+    const root = makeNode('div', 'sf-hud');
+    root.appendChild = (c) => { root.child = c; return c; };
+    globalThis.document = { createElement: (t) => makeNode(t) };
+    try {
+      const panel = createTargetPanel({ state, bus: sim.bus });
+      panel.update({ slow: true });
+      assert.equal(isPointerControlTarget(panel.el), true, 'live target disclosure card is an interactive control');
+      // Kill foeB so the panel enters its passive sf-target--lost fade.
+      foeB.alive = false;
+      step();
+      panel.update({ slow: true });
+      assert.equal(panel.el.classList.contains('sf-target--lost'), true, 'lost target enters fade state');
+      assert.equal(isPointerControlTarget(panel.el), false, 'fading lost-target overlay is passive so gun fire passes through');
+    } finally {
+      globalThis.document = oldDoc;
+    }
+  } finally {
+    sim.dispose();
+  }
+});

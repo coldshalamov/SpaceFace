@@ -34,6 +34,7 @@ import { crossfireDisciplineFor } from '../ai/temperament.js';
 import { ironKrakenCoreDamageMultiplier } from './ironKraken.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
+import { occupantGenerationOf } from '../core/entity.js';
 // PORT-PRO-FIVE TOWJAW: the active fight's bridge redirects shots into its real armor
 // plates and exposed mechanisms; every unrelated hit passes through unchanged.
 import { interceptTowjawDamage } from '../features/towjaw/damageBridge.js';
@@ -203,7 +204,20 @@ export function createDamageRouter(context, statusService, options = {}) {
   const ROUTE_SCRATCH = [{}, {}, {}, {}, {}, {}];
 
   function routeDamage(input) {
+    const initialTargetId = input && input.targetId;
+    const initialTarget = entity(initialTargetId);
+    if (initialTarget && input && input.targetGeneration != null) {
+      const liveGen = occupantGenerationOf(initialTarget);
+      if (liveGen != null && liveGen !== input.targetGeneration) {
+        const stalePacket = normalizeDamagePacket(input.packet, catalog.damageModel.channelOrder);
+        return rejected('target_replaced', input, stalePacket);
+      }
+    }
     input = interceptTowjawDamage(state, input);
+    if (input && input.targetId !== initialTargetId && input.targetGeneration != null) {
+      const redirected = entity(input.targetId);
+      input = { ...input, targetGeneration: redirected ? (occupantGenerationOf(redirected) ?? null) : null };
+    }
     const attacker = entity(input && input.attackerId);
     const aimed = entity(input && input.targetId);
     const screen = wardScreenTarget(state, attacker, aimed, input && input.origin);
@@ -229,7 +243,9 @@ export function createDamageRouter(context, statusService, options = {}) {
             impulse: guard ? null : normalized.impulse,
           });
           const origin = input.origin && typeof input.origin === 'object' ? input.origin : {};
-          const guard = routeDamage({ ...input, targetId: screen.id, wardFromId: aimed.id,
+          const guard = routeDamage({ ...input, targetId: screen.id,
+            targetGeneration: occupantGenerationOf(screen) ?? null,
+            wardFromId: aimed.id,
             packet: scaled(share, true),
             origin: { ...origin, swarmWardRedirected: true, wardedId: aimed.id } });
           const remainder = routeDamage({ ...input, packet: scaled(1 - share),
@@ -243,7 +259,9 @@ export function createDamageRouter(context, statusService, options = {}) {
           return remainder;
         }
         // A zero-damage packet cannot bypass the finite guard pool or carry conditions for free.
-      } else input = { ...input, targetId: screen.id, wardFromId: aimed && aimed.id };
+      } else input = { ...input, targetId: screen.id,
+        targetGeneration: occupantGenerationOf(screen) ?? null,
+        wardFromId: aimed && aimed.id };
     }
     const packet = normalizeDamagePacket(input && input.packet, catalog.damageModel.channelOrder);
     const target = entity(input && input.targetId);
@@ -348,6 +366,12 @@ export function createDamageRouter(context, statusService, options = {}) {
     const rawTotal = sumChannels(packet.channels);
 
     if (!target || !target.alive) return rejected('target_missing', input, packet);
+    if (input && input.targetGeneration != null) {
+      const liveGen = occupantGenerationOf(target);
+      if (liveGen != null && liveGen !== input.targetGeneration) {
+        return rejected('target_replaced', input, packet);
+      }
+    }
     if (!packet.flags.ignoreInvulnerability && playerDockProtected(state, target)) return rejected('target_docked', input, packet);
     // Physical contact is independent of hull damage, IFF and invulnerable hit points.
     const impulseResult = applyImpulse(target, attacker, packet, input, origin);
@@ -783,7 +807,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       dp.origin = origin;
       dp.weaponId = weaponId;
       const collisionPresentation = packet && packet.source && packet.source.collisionPresentation;
-      dp.targetGeneration = collisionPresentation?.targetGeneration ?? null;
+      dp.targetGeneration = collisionPresentation?.targetGeneration ?? occupantGenerationOf(target) ?? null;
       dp.tick = input?.hitTick ?? collisionPresentation?.tick ?? null;
       dp.impactorId = collisionPresentation && collisionPresentation.otherId != null
         ? collisionPresentation.otherId : null;
