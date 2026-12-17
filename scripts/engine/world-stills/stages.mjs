@@ -9,8 +9,8 @@
 //
 // Pure: no DOM, no three. The imports are authored nest data (its anchor), so the still photographs the real
 // visit position instead of a hand-copied point, and the hazard owner's spawn spec for display totems.
-import { nestPosition } from '/src/data/nestVisit.js';
-import { hazardTotemSpawnSpec } from '/src/systems/hazardTotems.js';
+import { nestPosition } from '../../../src/data/nestVisit.js';
+import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
