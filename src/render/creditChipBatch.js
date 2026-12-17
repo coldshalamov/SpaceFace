@@ -41,3 +41,36 @@ export function composeGhostMatrix(pose, origin) {
   _ghostQuat.setFromEuler(_ghostEuler);
   return _ghostMatrix.compose(_ghostPos, _ghostQuat, _ghostScale.setScalar(scale));
 }
+
+// A swept chip has no source mesh to fall back to during admission. Keep
+// the borrowed parts attached across passes and reuse their dense slots
+// as the flight compacts. No spare owns a material, geometry or reward.
+export function syncChipGhostSpares(scene, range, ghosts, first, origin) {
+  const count = ghosts.length - first;
+  const spares = range.spares ||= [];
+  for (let i = 0; i < count; i++) {
+    let part = spares[i];
+    if (!part) {
+      part = new THREE.Mesh(range.geometry, range.material);
+      part.matrixAutoUpdate = false;
+      part.userData.borrowedGeometryMaterial = true;
+      part.renderOrder = range.order;
+      part.receiveShadow = range.receive;
+      part.castShadow = range.cast;
+      spares.push(part);
+      scene.add(part);
+    }
+    part.matrix.multiplyMatrices(composeGhostMatrix(ghosts[first + i], origin), range.localMatrix);
+    part.matrixWorld.copy(part.matrix);
+    part.visible = true;
+  }
+  for (let i = count; i < spares.length; i++) spares[i].visible = false;
+}
+
+export function releaseChipGhostSpares(range) {
+  for (const part of range.spares) {
+    part.visible = false;
+    part.removeFromParent();
+  }
+  range.spares = null;
+}

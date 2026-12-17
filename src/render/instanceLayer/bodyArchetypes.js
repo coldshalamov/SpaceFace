@@ -13,7 +13,9 @@ import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
 import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
 import { instanceLampPhase } from '../lampBus.js';
-import { composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES } from '../creditChipBatch.js';
+import {
+  composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES, releaseChipGhostSpares, syncChipGhostSpares,
+} from '../creditChipBatch.js';
 import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
 import { syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
 
@@ -221,7 +223,10 @@ function classify(row) {
     return 'unique';
   }
   row.pulse = direct.pickupPulseSource || null;
-  if (!row.pulse && leaf.onBeforeRender !== native.onBeforeRender) return 'unique';
+  if (row.pulse) {
+    if (!leaf.samplePickupPulse) return 'unique';
+    row.samplePulse = leaf.samplePickupPulse;
+  } else if (leaf.onBeforeRender !== native.onBeforeRender) return 'unique';
   row.source = row.pulse || direct;
   return row.moving ? 'moving' : 'rigid';
 }
@@ -259,9 +264,14 @@ function drawable(row) {
       || !row.source.visible || row.source.transparent || row.source.transmission > 0
       || leaf.userData.spacefaceInstanceProxy || (!adopted && leaf.userData.asteroidInstanceAdopted)
       || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
+  // The flight matrix walk defers invisible leaves, including those hidden
+  // by a carrier. Sample any turn first and finish only the deferred leaf.
+  // Its parent already has the current world pose.
+  if (row.pulse) row.pulseIntensity = row.samplePulse();
+  if (adopted && leaf.matrixWorldNeedsUpdate) leaf.updateMatrixWorld();
   // Three chooses the winding once per draw. Mirrored or singular pieces
   // retain their own draw, including the frame a fracture changes parent.
-  row.poseChanged = !!row.pulse || crowdPoseChanged(row);
+  row.poseChanged = crowdPoseChanged(row);
   if (row.poseChanged && !(leaf.matrixWorld.determinant() > 0)) return false;
   if (leaf === actor.root) return true;
   for (let node = leaf.parent; node !== actor.root; node = node.parent) {
@@ -331,7 +341,6 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   const active = [];
   const visibleActors = new Set();
   const directHits = [];
-  const looseParts = [];
   const buckets = new Array(partCount).fill(null);
   const stats = { chips: 0, instances: 0, drawCalls: 0, skipped: 0, capacity: 0 };
   let disposed = false;
@@ -690,8 +699,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     visibleActors.add(actor);
   }
 
-  // Direct hits and overflow ghosts are temporary. Retained instance seats,
-  // including the source graph's picking and socket owners, outlive the pass.
+  // Only direct hits belong to a single pass. Instance seats and any
+  // borrowed parts of a live collection sweep survive finish().
   function keepHitVisible(row) {
     if (row.flash && row.leaf.material === row.source) {
       row.leaf.material = row.flash.privateFinish(row.source);
@@ -704,13 +713,12 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       if (row.leaf.material === row.flash?.clone) row.leaf.material = row.source;
     }
     directHits.length = 0;
-    for (const part of looseParts) part.removeFromParent();
-    looseParts.length = 0;
   }
 
   function end() {
     finish();
     for (const range of active) {
+      if (range.spares) releaseChipGhostSpares(range);
       while (range.rows.length) unseat(range.rows[range.rows.length - 1]);
       range.publish(0);
       range.active = false;
@@ -768,31 +776,17 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     if (chipCapacity !== Infinity) stats.capacity = chipCapacity;
     const flying = Math.min(ghostCount, chipCapacity);
-    // A context rebuild can overlap the 40-chip sweep. A ghost has no
-    // remaining entity to show while its instanced program is unavailable.
-    // Borrow the same admitted native draw as a unique row for that gap.
-    if (flying < ghostCount) for (const range of buckets) {
-      if (!range) continue;
-      const spare = range.spare ||= [];
-      for (let i = flying; i < ghostCount; i++) {
-        const part = spare[i] ||= new THREE.Mesh(range.geometry, range.material);
-        part.matrixAutoUpdate = false;
-        part.userData.borrowedGeometryMaterial = true;
-        part.matrix.multiplyMatrices(composeGhostMatrix(ghosts[i], origin), range.localMatrix);
-        part.matrixWorld.copy(part.matrix);
-        part.renderOrder = range.order;
-        part.receiveShadow = range.receive;
-        part.castShadow = range.cast;
-        looseParts.push(part);
-        scene.add(part);
-        stats.drawCalls++;
-      }
-    }
     let kept = 0;
     for (const range of active) {
       const rows = range.rows;
       const count = rows.length;
       const carrier = range.chip && buckets.includes(range);
+      if (carrier && flying < ghostCount) {
+        syncChipGhostSpares(scene, range, ghosts, flying, origin);
+        stats.drawCalls += ghostCount - flying;
+      } else if (range.spares) {
+        releaseChipGhostSpares(range);
+      }
       if (!count && !(carrier && ghostCount)) {
         range.publish(0);
         range.active = false;
@@ -816,19 +810,6 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       const mesh = range.mesh;
       for (let i = 0; i < written; i++) {
         const row = rows[i], leaf = row.leaf;
-        if (range.pulse) {
-          leaf.onBeforeRender();
-          // SwarmDropCartridge turns its lens and body in this callback.
-          if (leaf === row.actor.root.userData.gem) leaf.updateWorldMatrix(false, false);
-          row.poseChanged = crowdPoseChanged(row);
-          const lens = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
-          const gain = Math.fround(1 + lens.emissiveIntensity / range.pulse.emissiveIntensity);
-          if (row.revision !== range.revision || mesh.instanceColor.getZ(i) !== gain) {
-            mesh.instanceColor.setXYZ(i, 1, -1, gain);
-            range.finishStart = Math.min(range.finishStart, i);
-            range.finishEnd = i + 1;
-          }
-        }
         writeCrowdPart(mesh, i, row);
         if (!row.submitted) setCarrierOwned(row, true);
         else if (row.adopt && leaf.visible) leaf.visible = false;

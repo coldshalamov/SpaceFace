@@ -177,7 +177,16 @@ export function crowdPoseChanged(row) {
 export function writeCrowdPart(mesh, slot, row) {
   const range = row.range;
   const stream = mesh[surfaceStream];
-  if (stream && writeSurface(stream.values, slot, row)) {
+  if (range.pulse) {
+    // The illustrated surface decodes (1, -1, 1 + emissive gain). The
+    // shared finish stays at its authored strength, even on a handoff.
+    const gain = Math.fround(1 + row.pulseIntensity / range.pulse.emissiveIntensity);
+    if (row.revision !== range.revision || mesh.instanceColor.getZ(slot) !== gain) {
+      mesh.instanceColor.setXYZ(slot, 1, -1, gain);
+      range.finishStart = Math.min(range.finishStart, slot);
+      range.finishEnd = slot + 1;
+    }
+  } else if (stream && writeSurface(stream.values, slot, row)) {
     range.finishStart = Math.min(range.finishStart, slot);
     range.finishEnd = slot + 1;
   }

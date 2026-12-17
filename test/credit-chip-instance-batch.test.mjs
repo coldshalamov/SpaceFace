@@ -15,7 +15,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { combatSpawnableExemplarSpecs, createVisualFactory, invalidateVisualFactoryCaches } from '../src/render/visualFactory.js';
+import { combatSpawnableExemplarSpecs, createVisualFactory, invalidateVisualFactoryCaches, setFactoryPresentationNow } from '../src/render/visualFactory.js';
 import { warmPaths } from '../src/render/load/warmPaths.js';
 import { SWARM_DROP_DEFS } from '../src/data/swarmDrops.js';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
@@ -219,7 +219,9 @@ test('the batch grows past its initial capacity and keeps every chip', () => {
   invalidateVisualFactoryCaches();
 });
 
-test('repeated pickups share their authored parts and preserve individual pulse, pose and picking', () => {
+test('repeated pickups share their authored parts and preserve individual pulse, pose and picking', t => {
+  setFactoryPresentationNow(1);
+  t.after(() => setFactoryPresentationNow(null));
   const scene = new THREE.Scene();
   const factory = createVisualFactory();
   const tracker = createPickupMotionTracker();
@@ -239,7 +241,18 @@ test('repeated pickups share their authored parts and preserve individual pulse,
     { kind: 'swarm_drop', dropId: 'magnet' },
   ];
   const roots = definitions.flatMap((d, i) => [make(10 + i * 2, d), make(11 + i * 2, d)]);
-  for (const root of roots) pool.warm(root);
+  // Capture a real direct draw for each finish. No retained submission
+  // may run that draw hook, even for the two bars sharing a private cross.
+  for (const root of roots) {
+    root.updateWorldMatrix(true, true);
+    root.traverse(leaf => {
+      const direct = Array.isArray(leaf.material) ? leaf.material[1] : leaf.material;
+      if (!direct?.pickupPulseSource) return;
+      leaf.onBeforeRender();
+      leaf.onBeforeRender = () => assert.fail('retained pickups must not call a direct draw hook');
+    });
+    pool.warm(root);
+  }
   assert.equal(admitted.length, 2, 'scrap and grouped cartridge keep distinct shared finishes');
   const stats = pool.sync(roots);
   assert.equal(stats.chips, 0);

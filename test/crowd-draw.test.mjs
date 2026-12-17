@@ -14,6 +14,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
 import { stageLoadSession, getLoadSession } from '../src/core/loadSession.js';
+import { createSimulation } from '../src/core/sim.js';
+import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
+import { createRunState } from '../src/core/runState.js';
+import { mining } from '../src/systems/mining.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { swarmDrops } from '../src/systems/swarmDrops.js';
 import { adventureTrafficVisualReserveRows } from '../src/runtime/adventureTrafficRecipes.js';
 import {
   COMBAT_DRAW_PACKET_SCHEMA, createCombatDrawPacketReader, createCombatDrawPacketWriter,
@@ -37,7 +43,7 @@ import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
 import { CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
-import { createVisualFactory } from '../src/render/visualFactory.js';
+import { createVisualFactory, setFactoryPresentationNow } from '../src/render/visualFactory.js';
 import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
 
 const sector = 'sector_helios_prime';
@@ -287,6 +293,121 @@ test('structural chip bursts keep the old range, then fly every claimed chip ove
   assert.deepEqual(recovery.parts, sweeping.parts);
   for (const mesh of waiting) mesh.userData.sfAdmittedOnce = true;
   assert.deepEqual(draw(), sweeping);
+});
+
+test('a paid sweep survives interrupted admission while a collected drop gives up its seat', t => {
+  const sim = createSimulation({ seed: 42, systems: [mining, survivalRewards, swarmDrops], updateOrder: [] });
+  t.after(() => { sim.dispose(); setFactoryPresentationNow(null); });
+  const { bus } = sim;
+  sim.state.mode = 'flight';
+  sim.state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 42 });
+  sim.state.run.phase = 'active';
+  const pilot = sim.spawn({ type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 8 });
+  sim.state.playerId = pilot.id;
+  const factory = createVisualFactory();
+  const flight = createScrapClearFlight();
+  const waiting = [];
+  let rebuilding = false;
+  const { owner, state, scene, bind, draw } = liveScene(t, mesh => {
+    mesh.userData.sfPoolAdmissionLatched = true;
+    if (rebuilding && mesh.userData.creditChipInstances) waiting.push(mesh);
+    else mesh.userData.sfAdmittedOnce = true;
+  });
+  const crowd = owner._crowdDraw;
+  state.run = sim.state.run;
+  // Use flight's matrix pass. The vendored scene walk defers invisible leaves,
+  // including the direct meshes hidden behind a live instance.
+  scene.matrixAutoUpdate = scene.matrixWorldAutoUpdate = false;
+  setFactoryPresentationNow(3);
+  function retire(id) {
+    const root = owner._meshes.get(id);
+    owner._unbindPresentationMesh(id, root, true);
+    owner._presentationWorld.retire(id);
+    owner._meshes.delete(id);
+    state.entities.delete(id);
+    root.removeFromParent();
+  }
+  const collected = [];
+  bus.on('swarm:dropCollected', p => collected.push(p.id));
+  bus.on('swarm:scrapSwept', p => {
+    flight.beginWaveClearSweep(p.wave, p.chips, pilot.pos, { paidReason: p.reason });
+    for (const chip of p.chips) retire(chip.entityId);
+  });
+  bus.on('entity:spawned', ({ entity }) => {
+    if (entity.type !== 'pickup') return;
+    const root = factory.build(entity);
+    root.position.set(entity.pos.x, 0, entity.pos.z);
+    bind(entity, root);
+    crowd.warm(root);
+  });
+  const magnet = x => bus.emit('swarm:dropRequested', { dropId: 'magnet', pos: { x, z: -5 } });
+  magnet(10);
+  magnet(20);
+  const [first, second] = state.entities.values();
+  const firstRoot = owner._meshes.get(first.id);
+  const tracker = createPickupMotionTracker();
+  tracker.updatePickupMotion(first, firstRoot, 3, 1 / 60, null, { reducedMotion: true });
+  for (const x of [40, 80]) bus.emit('swarm:bonusChip', { credits: 10, pos: { x, z: 8 } });
+  assert.equal(draw().parts.length, 10, 'two cartridges and two four-part chips');
+  const chip = [...owner._meshes.values()].find(root => root.userData.pickupVisual === 'credit_chip');
+  assert.ok(crowd.hasAdmittedChip(chip));
+  firstRoot.position.x += 3;
+  chip.position.x += 3;
+  draw();
+  const cartridge = scene.children.find(node => node.isInstancedMesh && Array.isArray(node.material));
+  assert.equal(cartridge.instanceMatrix.array[12], Math.fround(firstRoot.position.x), 'reduced motion still follows the moving drop');
+  for (const range of crowd.buckets) {
+    assert.equal(range.mesh.instanceMatrix.array[12], Math.fround(chip.position.x), 'every minted part follows the chip');
+  }
+  const rewards = sim.registry.get('survivalRewards');
+  assert.equal(rewards.sweepChips(), 20);
+  assert.equal(rewards.sweepChips(), 0);
+  assert.equal(flight.step(0.1, pilot.pos), 2);
+  owner._scrapGhosts = flight.ghosts();
+  const sweeping = draw();
+  assert.equal(sweeping.parts.length, 10);
+
+  rebuilding = true;
+  crowd.contextLost();
+  assert.deepEqual(draw().parts, sweeping.parts);
+  const spares = scene.children.filter(node => node.isMesh && !node.isInstancedMesh);
+  assert.equal(spares.length, 8, 'finish keeps both complete ghosts attached');
+  let detached = 0;
+  for (const part of spares) part.addEventListener('removed', () => detached++);
+  const pose = spares[0].matrixWorld.clone();
+  const drops = scene.children.find(node => node.isInstancedMesh && Array.isArray(node.material));
+  const gain = drops.instanceColor.getZ(1);
+  const receipt = sim.registry.get('mining')._collectPickupViaEvent(first, pilot);
+  assert.equal(receipt.accepted, 1);
+  bus.emit('pickup:collected', { pickupId: first.id, collectorId: pilot.id, amount: 1 });
+  assert.deepEqual(collected, [first.id]);
+  assert.equal(first.alive, false);
+  retire(first.id);
+  magnet(30);
+  flight.step(0.1, pilot.pos);
+  assert.equal(draw().parts.length, 10, 'no stale reward joins the replacement');
+  assert.equal(firstRoot.parent, null);
+  assert.equal(drops.count, 2);
+  assert.equal(drops.instanceMatrix.array[12], second.pos.x);
+  assert.equal(drops.instanceColor.getZ(0), gain, 'the surviving drop keeps its own pulse at seat zero');
+  assert.equal(drops.instanceMatrix.array[16 + 12], 30);
+  assert.ok(!pose.equals(spares[0].matrixWorld), 'the retained part follows the moving ghost');
+  assert.equal(waiting.length, 4);
+  for (const mesh of waiting.slice(0, 3)) mesh.userData.sfAdmittedOnce = true;
+  assert.equal(flight.step(0.3, pilot.pos), 1);
+  const last = draw();
+  assert.equal(last.parts.length, 6);
+  assert.equal(spares.filter(part => part.visible).length, 4, 'the old tail hides when the sweep compacts');
+  assert.equal(detached, 0, 'no scene churn during the gap, even with three parts admitted');
+  waiting[3].userData.sfAdmittedOnce = true;
+  assert.deepEqual(draw().parts, last.parts, 'handoff preserves the remaining reward exactly once');
+  assert.equal(detached, 8);
+  assert.ok(spares.every(part => !part.parent));
+
+  crowd.contextLost();
+  assert.equal(draw().parts.length, 6);
+  crowd.dispose();
+  assert.deepEqual(scene.children, [...owner._meshes.values()], 'teardown releases pending draws and borrowed parts');
 });
 
 test('two hull batches and a repeated fitting share materials by carrier kind while keeping their own paint', t => {

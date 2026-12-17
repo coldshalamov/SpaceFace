@@ -4054,6 +4054,28 @@ function pickupPulseMaterial(base) {
   return material;
 }
 
+// The direct draw owns a private finish. A retained draw samples the same
+// animation into its own seat without touching either finish. Only the
+// cartridge turns here; pickup motion supplies its wobble and frozen pose.
+function bindPickupPulse(root, leaf, material, phase, { steady, rate, depth, spin = 0 }) {
+  function sample() {
+    const t = nowSec();
+    if (spin && root.userData.swarmDropMotionReduced !== true) {
+      const yaw = t * spin + phase;
+      if (leaf.rotation.y !== yaw) {
+        leaf.rotation.y = yaw;
+        // The parent is already posed. Finish this turn and clear the
+        // deferred matrix flag before the carrier reads the leaf.
+        leaf.updateMatrixWorld();
+      }
+    }
+    return root.userData.pickupFlashReduced === true
+      ? steady : steady * (1 + depth * Math.sin(t * rate + phase));
+  }
+  leaf.samplePickupPulse = sample;
+  leaf.onBeforeRender = () => { material.emissiveIntensity = sample(); };
+}
+
 function buildSwarmRepairCell(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
@@ -4138,15 +4160,9 @@ function buildSwarmRepairCell(e) {
   g.userData.animated = true;
   // Heal pulse: lit band and crown cross breathe on the same phase, steady under reducedFlash.
   const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
-  litBandMesh.onBeforeRender = () => {
-    litBand.emissiveIntensity = g.userData.pickupFlashReduced === true
-      ? 2.6 : 2.6 * (1 + 0.35 * Math.sin(nowSec() * 2.6 + ph));
-  };
+  bindPickupPulse(g, litBandMesh, litBand, ph, { steady: 2.6, rate: 2.6, depth: 0.35 });
   for (const bar of [barA, barB]) {
-    bar.onBeforeRender = () => {
-      cross.emissiveIntensity = g.userData.pickupFlashReduced === true
-        ? 2.4 : 2.4 * (1 + 0.55 * Math.sin(nowSec() * 2.6 + ph));
-    };
+    bindPickupPulse(g, bar, cross, ph, { steady: 2.4, rate: 2.6, depth: 0.55 });
   }
   return g;
 }
@@ -4231,10 +4247,7 @@ function buildPowerChargeCell(e) {
   g.userData.animated = true;
 
   const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
-  core.onBeforeRender = () => {
-    coreMat.emissiveIntensity = g.userData.pickupFlashReduced === true
-      ? 2.8 : 2.8 * (1 + 0.32 * Math.sin(nowSec() * 2.8 + ph));
-  };
+  bindPickupPulse(g, core, coreMat, ph, { steady: 2.8, rate: 2.8, depth: 0.32 });
   return g;
 }
 
@@ -4291,15 +4304,7 @@ function buildSwarmDrop(e) {
   g.userData.visualLanguage = 'swarm-drop';
   g.userData.pickupRole = null;
   const ph = (hashId(e && e.id) % 100) / 100 * Math.PI * 2;
-  body.onBeforeRender = () => {
-    const t = nowSec();
-    lens.emissiveIntensity = g.userData.pickupFlashReduced === true
-      ? 1.8
-      : 1.8 * (1 + 0.3 * Math.sin(t * 3.1 + ph));
-    // The pickup tracker owns the frozen pose under reduced motion; do not overwrite it at draw.
-    if (g.userData.swarmDropMotionReduced === true) return;
-    body.rotation.y = t * 1.6 + ph;
-  };
+  bindPickupPulse(g, body, lens, ph, { steady: 1.8, rate: 3.1, depth: 0.3, spin: 1.6 });
   return g;
 }
 
@@ -4396,11 +4401,7 @@ function buildPickup(e) {
   g.userData.pickupRole = shapeName === 'raw_ore' ? PICKUP_ROLE.ORE
     : (pickupRoleForEntity(e) || null);
   const ph = (hashId(e.id) % 100) / 100 * Math.PI * 2;
-  gem.onBeforeRender = () => {
-    const t = nowSec();
-    const glint = g.userData.pickupFlashReduced === true ? 1 : 1 + 0.42 * Math.sin(t * 3 + ph);
-    gem.material.emissiveIntensity = baseEmissive * worth.glintHeat * glint;
-  };
+  bindPickupPulse(g, gem, gem.material, ph, { steady: baseEmissive * worth.glintHeat, rate: 3, depth: 0.42 });
   return g;
 }
 
