@@ -158,6 +158,7 @@ function hullWindow(run, wave, plan) {
 // The bounded cook and the rolling roster own these actual graphs. Keep the
 // lookup on the graph so discarding a speculative warm discards its fits too.
 const hullWitnesses = new WeakMap();
+const PLAYER_HULL_WITNESS = Symbol('playerHullWitness');
 
 // A roster family still decoding when its window closes is left to live
 // growth; it never holds loading or a wave. The cook passes what is left of
@@ -189,16 +190,21 @@ function settleWithin(work, end, isActive) {
 
 export const warmPaths = {
   _noteHullWitness(owner, root, spec, ready) {
-    if (spec.type !== 'ship' || !spec.data?.lootTableId || spec.isPlayer) return;
+    if (spec.type !== 'ship') return;
+    if (!spec.isPlayer && !spec.data?.lootTableId) return;
     let fits = hullWitnesses.get(owner);
     if (!fits) hullWitnesses.set(owner, fits = new Map());
+    // Only a settled chain has its whole fitted graph to read.
+    const witness = { root, ready, settled: !ready };
+    if (ready) Promise.resolve(ready).finally(() => { witness.settled = true; }).catch(() => null);
+    if (spec.isPlayer) {
+      fits.set(PLAYER_HULL_WITNESS, witness);
+      return;
+    }
     const id = spec.data.lootTableId;
     // A dressing from the enemy definition is already part of its default
     // recipe. Only a law override needs a second witness for the same id.
     const kind = spec.data.bossDressing?.law && spec.data.bossDressing.kind;
-    // Only a settled chain has its whole fitted graph to read.
-    const witness = { root, ready, settled: !ready };
-    if (ready) Promise.resolve(ready).finally(() => { witness.settled = true; }).catch(() => null);
     fits.set(kind ? id + ':' + kind : id, witness);
   },
 
@@ -257,12 +263,23 @@ export const warmPaths = {
       const witness = witnesses.get(key);
       if (witness && !witness.settled) pending.push(witness.ready);
     }
+    const hasLivePlayer = state.playerId != null && !!this._meshes?.get(state.playerId);
+    const playerWitness = !hasLivePlayer ? witnesses.get(PLAYER_HULL_WITNESS) : null;
+    if (playerWitness && !playerWitness.settled) pending.push(playerWitness.ready);
     if (pending.length) await settleWithin(Promise.allSettled(pending), waitEnd, current);
     // Untinted stand-ins would not match the stored-light fittings in play.
     const foundry = this._foundrySet;
     if (foundry?.ready && !(await settleWithin(foundry.ready, waitEnd, current))) return;
     if (!current()) return;
     const entries = [];
+    if (playerWitness?.settled && !(state.playerId != null && this._meshes?.get(state.playerId))) {
+      entries.push({
+        root: playerWitness.root,
+        count: 1,
+        player: true,
+        allowCast: this._shadowDepthEnabled?.() === true,
+      });
+    }
     for (const [key, { count }] of fits) {
       const witness = witnesses.get(key);
       if (witness?.settled) entries.push({ root: witness.root, count });

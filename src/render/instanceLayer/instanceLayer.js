@@ -169,11 +169,11 @@ export function writeCrowdPart(mesh, slot, row) {
     if (row.revision !== range.revision || mesh.instanceColor.getZ(slot) !== gain) {
       mesh.instanceColor.setXYZ(slot, 1, -1, gain);
       range.finishStart = Math.min(range.finishStart, slot);
-      range.finishEnd = slot + 1;
+      range.finishEnd = Math.max(range.finishEnd, slot + 1);
     }
   } else if (stream && writeSurface(stream.values, slot, row)) {
     range.finishStart = Math.min(range.finishStart, slot);
-    range.finishEnd = slot + 1;
+    range.finishEnd = Math.max(range.finishEnd, slot + 1);
   }
   // A swap-delete or carrier replacement invalidates the old seat even
   // when the actor's matrix itself did not move.
@@ -185,7 +185,7 @@ export function writeCrowdPart(mesh, slot, row) {
   if (!reseated && !row.poseChanged) return;
   row.revision = range.revision;
   range.poseStart = Math.min(range.poseStart, slot);
-  range.poseEnd = slot + 1;
+  range.poseEnd = Math.max(range.poseEnd, slot + 1);
   if (mesh.isBatchedMesh) {
     row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
   } else mesh.setMatrixAt(slot, row.leaf.matrixWorld);
@@ -201,7 +201,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
     publishMatrices: null, publishColors: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
-    pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
+    pulse: options.pulse, chip: options.chip, surface: !!surfaces, localMatrix: options.localMatrix,
     lastUse: 0, refs: 0, pins: 0, retryAt: 0, active: false, revision: 0,
     poseStart: Infinity, poseEnd: 0, finishStart: Infinity, finishEnd: 0,
   };
@@ -360,10 +360,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     if (mesh.count !== count) {
       mesh.userData.instanceCountChanged = true;
       mesh.count = count;
-      if (mesh.isBatchedMesh) {
-        for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
-        stream.count = count;
-      }
+    }
+    if (mesh.isBatchedMesh && stream.count !== count) {
+      for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
+      stream.count = count;
     }
     if (mesh.visible !== (count > 0)) mesh.visible = count > 0;
     if (count && range.finishStart < range.finishEnd) {

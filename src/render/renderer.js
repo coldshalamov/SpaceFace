@@ -433,6 +433,7 @@ import { drainDeferredEnterMaterializers, drainDeferredEnterSlice, dropDeadDefer
 import { installGlInstrumentation } from './glInstrumentation.js';
 import { installDomInstrumentation } from '../ui/domInstrumentation.js';
 import {
+  invalidateShadowCasterPolicy,
   shadowCasterPolicyDirty,
   shadowCasterPolicyDirtySeq,
   noteRealtimeShadowCasterPose,
@@ -8676,6 +8677,7 @@ function isRigidOpaqueKestrelPlayerSource(owner, source) {
 }
 
 export function isRigidOpaqueDefaultCohortSource(owner, source) {
+  if (owner?._crowdDraw?.shares?.(source)) return false;
   return (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
       && isRigidOpaqueKestrelPlayerSource(owner, source))
     || rigidOpaqueAshlineSourceRoot(owner, source) != null
@@ -9166,15 +9168,13 @@ export const render = {
     // write skip. With the compose off, the per-frame walk only rewrites subtrees whose nodes
     // actually re-posed this frame.
     scene.matrixAutoUpdate = false;
-    // The live route uses the retained rigid candidate only for the exact Kestrel player cohort
-    // below. `?rigidOpaqueBatch=1` remains the broad diagnostic probe for the existing bench;
-    // both paths retain direct source draws until the exact pipeline + residency callback below
-    // resolves successfully. A supported GPU therefore gets the bounded default without making
-    // the bench flag part of the player route.
+    // Fitted player and traffic hulls now ride the retained crowd ranges (_crowdDraw).
+    // Only the explicit `?rigidOpaqueBatch=1` bench probe arms the legacy controller
+    // until DRAW-10 removes the bench machinery.
     const rigidOpaqueBatchBenchRequested = !!(query && query.get('rigidOpaqueBatch') === '1');
     this._ashlineHullBatchEnabled = true;
-    this._rigidOpaqueBatchDefaultCohort = !rigidOpaqueBatchBenchRequested;
-    this._rigidOpaqueBatchProbeEnabled = this._opaqueBatchSupported === true;
+    this._rigidOpaqueBatchDefaultCohort = false;
+    this._rigidOpaqueBatchProbeEnabled = rigidOpaqueBatchBenchRequested && this._opaqueBatchSupported === true;
     this._rigidOpaqueBatchScene = scene;
     this._rigidOpaqueBatchRootsScratch = [];
     this._rigidOpaqueBatchController = null;
@@ -9183,17 +9183,13 @@ export const render = {
       this._rigidOpaqueBatchProbeEnabled ? 'idle' : 'disabled',
     );
     state.render.rigidOpaqueBatch = this._rigidOpaqueBatchLastDiagnostics;
-    // Ship admissions read this to decide whether a USE_BATCHING twin is worth minting —
-    // without BatchedMesh support a twin would pay a program link for a cohort that can
-    // never form.
-    state.render.rigidOpaqueBatchTwinCohort = this._rigidOpaqueBatchProbeEnabled === true;
+    state.render.rigidOpaqueBatchTwinCohort = false;
     state.render.setRigidOpaqueBatchForBench = (enabled) => this.setRigidOpaqueBatchForBench(enabled);
     state.render.getRigidOpaqueBatchDiagnosticsForBench = () => this.getRigidOpaqueBatchDiagnosticsForBench();
     state.render.setAshlineHullBatchForBench = (enabled) => this.setAshlineHullBatchForBench(enabled);
     state.render.getAshlineHullBatchDiagnosticsForBench = () => this.getAshlineHullBatchDiagnosticsForBench();
     if (this._rigidOpaqueBatchProbeEnabled) {
-      if (rigidOpaqueBatchBenchRequested) this.setRigidOpaqueBatchForBench(true);
-      else this._enableRigidOpaqueBatch(true);
+      this.setRigidOpaqueBatchForBench(true);
     }
     const dynamicBuffers = createDynamicBufferCoordinator(scene);
     this._dynamicBuffers = dynamicBuffers;
@@ -13311,9 +13307,8 @@ export const render = {
                   }));
                 }
               }
-              // Batch-specimen variants of the authored/prepared leaves — the first live
-              // wreck's USE_BATCHING link was one of the +1 s stragglers.
-              if (openingWarmActive()) {
+              // Legacy bench-only batch specimens: ordinary launches use _crowdDraw carriers.
+              if (this._rigidOpaqueBatchProbeEnabled === true && openingWarmActive()) {
                 openingWarm.push(this._runRigidOpaqueBatchSpecimenWarm([
                   ...preparedOpeningRoots,
                   ...firstFlightBuiltRoots.map((built) => built.root),
@@ -17519,6 +17514,7 @@ export const render = {
           isResidencyOwnerActive: () => warm.building === true,
         }), `ship:${spec.id}${attempt > 0 ? `:r${attempt}` : ''}`);
         const kick = kickSpec(0);
+        this._noteHullWitness(warm.root, ship, spec, kick);
         kick.then((result) => {
           entry.result = result;
           const lateStatus = result && typeof result === 'object' ? result.status : result;
@@ -17532,6 +17528,8 @@ export const render = {
         // bounded pass with the claim math skipped (enemyId stays null).
         (warm.retriableKicks || (warm.retriableKicks = []))
           .push({ entry, enemyId: null, kick: kickSpec });
+      } else {
+        this._noteHullWitness(warm.root, ship, spec);
       }
     } catch (error) {
       stormWarn('early-crucible-warm-player-top-up-failed', '[render] early crucible warm player top-up failed', error);
@@ -20286,7 +20284,7 @@ export const render = {
     syncPooledPresentationIdentity(mesh, entity.id, this);
     if (crowdBodyType(entity.type)) {
       this._crowdDraw?.bind(mesh, this.state.world, entity.id, mesh.userData.presentationOccupantGeneration,
-        entity.type, this.state.run);
+        entity.type, this.state.run, { player: entity.isPlayer === true || entity.id === this.state.playerId });
     }
     entity.mesh = mesh;
     if (entity.view) entity.view.root = mesh;
@@ -22773,6 +22771,41 @@ export const render = {
       }
       assertActive();
       seat(m);
+      let crowdTicket = null;
+      let releaseFoundryTint = null;
+      if (this._crowdDraw?.prepareHulls && (e.type === 'ship' || e.type === 'freighter' || e.type === 'drone')) {
+        const isPlayer = e.isPlayer === true || e.id === state.playerId;
+        const shadowOptions = e.type === 'ship' ? this._shadowPolicyOptions(e, m) : null;
+        if (shadowOptions) {
+          invalidateShadowCasterPolicy(m);
+          syncShadowCasterPolicy(m, m.userData?.lod?.level ?? null, shadowOptions);
+        }
+        // Keep a Swarm replacement tinted across bind so its actor takes range.refs
+        // on the Foundry-tinted carrier before crowdTicket releases.
+        if (survivalRunHoldsArena(state)) {
+          releaseFoundryTint = this._foundrySet?.tintExemplars?.([m]) ?? null;
+        }
+        crowdTicket = this._crowdDraw.prepareHulls([{
+          root: m,
+          type: e.type,
+          count: 1,
+          player: isPlayer,
+          ...(shadowOptions ? { allowCast: shadowOptions.allowCast } : {}),
+        }], {
+          isActive,
+          yieldToMain: yieldToBrowser,
+        });
+        try {
+          await crowdTicket.ready;
+          assertActive();
+        } catch (error) {
+          crowdTicket.release();
+          crowdTicket = null;
+          releaseFoundryTint?.();
+          releaseFoundryTint = null;
+          throw error;
+        }
+      }
       const previousView = e.view;
       const previousAdmission = e.presentationAdmission;
       try {
@@ -22791,13 +22824,18 @@ export const render = {
         applyBoundMeshVisibility(m, old ? old.visible : true);
         noteBodyDrawn(id, m.visible !== false, e.occupantGeneration);
         record.committed = true;
+        releaseFoundryTint = null;
       } catch (error) {
+        releaseFoundryTint?.();
+        releaseFoundryTint = null;
         m.visible = false;
         this._unbindPresentationMesh(id, m);
         e.mesh = old; e.view = previousView; e.presentationAdmission = previousAdmission;
         if (old) { this._meshes.set(id, old); this._bindPresentationMesh(e, old); }
         else this._meshes.delete(id);
         throw error;
+      } finally {
+        crowdTicket?.release();
       }
       this._meshesVersion += 1;
       if (old) {
