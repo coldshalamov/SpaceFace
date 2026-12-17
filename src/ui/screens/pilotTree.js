@@ -385,6 +385,7 @@ export const pilotTreeScreen = {
   },
 
   onShow(ctx) {
+    this._sky?.setActive?.(true);
     if (this._els?.back) this._els.back.textContent = menuBackLabel(this._root);
     if (ctx) this._ctx = ctx;
     const view = this._view();
@@ -408,7 +409,7 @@ export const pilotTreeScreen = {
     if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focus)); else focus();
   },
 
-  onHide() { cue('close'); },
+  onHide() { this._sky?.setActive?.(false); cue('close'); },
 
   dispose() {
     if (this._fontLoadHandler && typeof document !== 'undefined' && document.fonts) {

@@ -437,6 +437,7 @@ export const techTreeScreen = {
   },
 
   onShow(ctx) {
+    this._sky?.setActive?.(true);
     if (ctx) this._ctx = ctx;
     // The reading is never empty: the dial opens on the first node the player can research now.
     if (!this._selectedId || !this._nodes().some((n) => n.id === this._selectedId)) {
@@ -467,7 +468,7 @@ export const techTreeScreen = {
     if (typeof requestAnimationFrame === 'function') requestUiFrame(() => requestUiFrame(focus)); else focus();
   },
 
-  onHide() { cue('close'); this._curveReset && this._curveReset(); /* cached DOM retained */ },
+  onHide() { this._sky?.setActive?.(false); cue('close'); this._curveReset && this._curveReset(); /* cached DOM retained */ },
 
   dispose() {
     if (this._rungsObserver) { this._rungsObserver.disconnect(); this._rungsObserver = null; }

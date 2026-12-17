@@ -67,7 +67,7 @@ test('headless/unsupported hosts keep the original movie untouched',()=>{
 
 function coldRemixFixture({ parallel = true } = {}) {
   resetUiFrameClockForTests();
-  const observed = [], retired = [];
+  const observed = [], retired = [], timings = [];
   const parallelStatus = 0x91b1, linkStatus = 0x8b82;
   let complete = false, canvases = 0;
   const noOp = () => {};
@@ -83,6 +83,8 @@ function coldRemixFixture({ parallel = true } = {}) {
       observed.push(key === parallelStatus ? 'poll' : 'link-status');
       return key === parallelStatus ? complete : true;
     },
+    getUniformLocation: (_, key) => key,
+    uniform4f: (loc, ...values) => { if (loc === 'timing') timings.push(values); },
     checkFramebufferStatus: () => 1,
     drawArrays: () => observed.push('draw'),
     deleteProgram: () => observed.push('delete-program'),
@@ -96,7 +98,7 @@ function coldRemixFixture({ parallel = true } = {}) {
   const env = { setTimeout: (fn) => retired.push(fn) };
   const ctl = attachIntroSignalRemix(video, { document, env });
   const next = (timestamp) => pumpUiFrame(timestamp);
-  return { observed, retired, canvas, video, ctl, next, finish: () => { complete = true; } };
+  return { observed, retired, timings, canvas, video, ctl, next, finish: () => { complete = true; } };
 }
 
 test('cold remix leaves the movie visible while its program links asynchronously', () => {
@@ -118,6 +120,40 @@ test('cold remix leaves the movie visible while its program links asynchronously
   assert.equal(uiFrameClockBusy(), false);
   assert.deepEqual(observed.slice(-2), ['delete-program', 'remove']);
   assert.equal(retired.length, 0);
+});
+
+test('title remix advances by the host UI delta, resets on re-entry and discards hidden time', () => {
+  const { ctl, next, finish, timings } = coldRemixFixture();
+  finish();
+  ctl.resume();
+  assert.equal(uiFrameClockBusy(), true, 'one subscription is active for the running title film');
+  ctl.resume();
+  next(100); // first frame of the subscription: reset delta, elapsed stays 0
+  assert.equal(ctl.inspect().frameCount, 1);
+  assert.equal(timings.at(-1)[0], 0, 'a new subscription does not consume the pre-subscribe delta');
+  next(200); // host uiDt 0.1 s
+  assert.equal(ctl.inspect().frameCount, 2, 'a ready film paints once per due host frame');
+  assert.ok(Math.abs(timings.at(-1)[0] - 0.1) < 1e-9, 'elapsed follows the host uiDt, not wall time');
+  assert.equal(timings.length, 2, 'one draw callback per host frame, never a second');
+
+  ctl.pause();
+  assert.equal(uiFrameClockBusy(), false, 'pause cancels the subscription');
+  const pausedFrames = ctl.inspect().frameCount;
+  next(5200); // host timestamp passes the whole pause; nothing runs while paused
+  assert.equal(ctl.inspect().frameCount, pausedFrames, 'no callback survives pause');
+
+  ctl.resume();
+  assert.equal(uiFrameClockBusy(), true, 'resume reinstates exactly one subscription');
+  next(6000); // host uiDt is the clamped hidden gap; the first resumed frame discards it
+  assert.equal(ctl.inspect().frameCount, pausedFrames + 1);
+  assert.ok(Math.abs(timings.at(-1)[0] - 0.1) < 1e-9, 'hidden time is discarded on restore');
+  next(6016);
+  assert.equal(timings.length, 3, 'resume preserves the film frame cap');
+  next(6034);
+  assert.ok(Math.abs(timings.at(-1)[0] - 0.134) < 1e-9, 'normal UI motion resumes from the preserved elapsed time');
+  assert.equal(timings.length, 4, 'resume did not create a duplicate update callback');
+  ctl.destroy();
+  assert.equal(uiFrameClockBusy(), false);
 });
 
 test('closing the title before link completion removes the layer and retires its program later', () => {

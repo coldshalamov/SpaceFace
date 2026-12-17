@@ -515,7 +515,7 @@ test('an open drawer stands the lens down and re-reads on a slow cadence', () =>
   assert.match(arm, /if \(drawerTab !== null\) return;/, 'law §6.6: the lens hides while a drawer is open');
   const open = slice(SCREEN_SRC, '    function openDrawer(tab) {', '\n    function closeDrawer');
   assert.match(open, /hideLens\(\);/);
-  const frame = slice(SCREEN_SRC, '    function frame(now) {', '\n    // ---------- lifecycle');
+  const frame = slice(SCREEN_SRC, '    function frame(_, dt) {', '\n    // ---------- lifecycle');
   assert.match(frame, /if \(drawerTab !== null && drawerElapsed >= 0\.5\) refreshDrawer\(\);/,
     'content refreshes on a slow bookkeeping cadence, off the screen clock');
 });
@@ -535,7 +535,7 @@ test('site zoom is armed only where there is status to read, and released by the
   assert.match(release, /if \(toWork && renderer3d\) renderer3d\.setZoomRegister\('work'\)/);
 
   // Armed immediately after begin(), which resets the register to work.
-  const start = slice(SCREEN_SRC, '      renderer3d.begin({ motionReduce,', '\n      last = performance.now();');
+  const start = slice(SCREEN_SRC, '      renderer3d.begin({ motionReduce,', '\n      sceneTimeS = 0;');
   assert.match(start, /armSiteZoom\(\);/);
 
   // Released to WORK by a drive/build key or a board pointer-down; Z and the wheel hand the

@@ -6,7 +6,7 @@
 //
 // Reduced motion follows the game setting (html.sf-reduce-motion), not the OS query: see tokens.js.
 
-import { onUiFrame } from '../uiFrameClock.js';
+import { onUiAnimation } from '../uiFrameClock.js';
 
 export const SPRINGS = Object.freeze({
   swing: Object.freeze({ k: 170, c: 16 }),   // the Hand, radial selection, carousels (slight overshoot)
@@ -18,10 +18,10 @@ export function reducedMotion() {
   return globalThis.document?.documentElement?.classList.contains('sf-reduce-motion') === true;
 }
 
-/** Run `listener(now)` every presented frame until it returns false or the returned function is called.
+/** Run `listener(now, uiDt)` every presented frame until it returns false or the returned function is called.
  * The one UI frame clock (src/ui/uiFrameClock.js) drives it from uiRoot.frame, never a private rAF. */
 export function onFrame(listener) {
-  return onUiFrame(listener);
+  return onUiAnimation(listener);
 }
 
 /**
@@ -34,13 +34,11 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
   let v = 0;
   let target = value;
   let off = null;
-  let last = null;
 
   const emit = () => { if (typeof onUpdate === 'function') onUpdate(x); };
 
-  function step(now) {
-    const dt = last == null ? 1 / 60 : Math.min(0.05, Math.max(0, (now - last) / 1000));
-    last = now;
+  function step(_, uiDt) {
+    const dt = Math.min(0.05, uiDt);
     const steps = Math.max(1, Math.ceil(dt / (1 / 240)));
     const h = dt / steps;
     for (let i = 0; i < steps; i += 1) {
@@ -50,7 +48,7 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
     }
     const scale = Math.max(1, Math.abs(target));
     if (Math.abs(v) < precision * scale * 4 && Math.abs(x - target) < precision * scale) {
-      x = target; v = 0; emit(); off = null; last = null;
+      x = target; v = 0; emit(); off = null;
       return false;
     }
     emit();
@@ -68,13 +66,13 @@ export function createSpring({ value = 0, preset = 'settle', onUpdate, precision
       target = next;
       if (instant || reducedMotion() || typeof requestAnimationFrame !== 'function') {
         if (off) { off(); off = null; }
-        x = target; v = 0; last = null; emit();
+        x = target; v = 0; emit();
         return;
       }
       if (!off) off = onFrame(step);
     },
     kick(velocity) { v += velocity; if (!off) off = onFrame(step); },
-    stop() { if (off) { off(); off = null; } last = null; },
+    stop() { if (off) { off(); off = null; } },
   };
 }
 

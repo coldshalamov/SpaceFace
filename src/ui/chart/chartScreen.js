@@ -92,7 +92,7 @@ import { counted } from '../numberFormat.js';
 import { createJournalStrip } from '../kit/journalStrip.js';
 import { flightObjectiveWords } from '../hud.js';
 import { objectiveText } from '../sim/missionRecap.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { onUiAnimation, uiAnimationNow, uiFrameNow } from '../uiFrameClock.js';
 import {
   sectorTokenUrl, retrySectorTokens, factionCrestUrl,
 } from './chartInstruments.js';
@@ -4274,7 +4274,6 @@ export const chartScreen = {
   _frameBothButton: null,
   _frameReason: null,
   _framingHandler: null,
-  _lastTime: 0,
   _view: null,
   _clickTargets: [],
   _lastLabelLayout: [],
@@ -4379,8 +4378,7 @@ export const chartScreen = {
    */
   _chromeLabelRects(w, h) {
     if (!HAS_DOC || !this._root || !this._canvas || typeof this._canvas.getBoundingClientRect !== 'function') return [];
-    const now = (typeof performance !== 'undefined' && performance && typeof performance.now === 'function')
-      ? performance.now() : 0;
+    const now = uiFrameNow();
     const cache = this._chromeRectCache;
     if (cache && cache.w === w && cache.h === h && now - cache.at < 250) return cache.rects;
     const frame = this._canvas.getBoundingClientRect();
@@ -5406,7 +5404,7 @@ export const chartScreen = {
 
     // Cancel any prior animation frame before (re)starting so top-map re-show cannot stack rAF loops.
     if (this._animFrame != null) {
-      cancelUiFrame(this._animFrame);
+      this._animFrame();
       this._animFrame = null;
     }
 
@@ -5427,7 +5425,6 @@ export const chartScreen = {
     if (!focused && this._root && typeof this._root.focus === 'function') {
       try { this._root.focus({ preventScroll: true }); } catch (_) { this._root.focus(); }
     }
-    this._lastTime = (typeof performance !== 'undefined' ? performance.now() : Date.now());
     this._lastDrawTime = 0;
 
     // J4: the restored tab and layer set exist as fields by now; push them into the DOM. Done here,
@@ -5468,7 +5465,7 @@ export const chartScreen = {
     this._lock = null;
     if (this._engageButton && this._engageButton.classList) this._engageButton.classList.remove('is-locking');
     if (this._animFrame != null) {
-      cancelUiFrame(this._animFrame);
+      this._animFrame();
     }
     this._animFrame = null;
     this._unsubscribeKills();
@@ -5805,7 +5802,7 @@ _syncReduceMotion() {
   },
 
   _nowMs() {
-    return (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    return uiAnimationNow();
   },
 
 _animationActive(now = this._nowMs()) {
@@ -5837,16 +5834,15 @@ _animationActive(now = this._nowMs()) {
     return !!(nav.waypoint || (nav.route && nav.route.legs && nav.route.legs.length) || this._selectedTarget);
   },
 
-_stepAnimation(now) {
-    const dtSec = Math.max(0, (now - this._lastTime) / 1000);
-    this._lastTime = now;
-    this._animT = (this._animT || 0) + dtSec;
+_stepAnimation(now, dtSec = 0) {
+    const dt = Number.isFinite(dtSec) && dtSec > 0 ? dtSec : 0;
+    this._animT = (this._animT || 0) + dt;
     let changed = this._drawPending === true || this._inspectorPending === true || this._labelFading === true;
     this._drawPending = false;
     if (this._wheelZoom) {
       // ease the banked wheel turn out: most of it in the first ~100 ms, settled by ~250 ms
       const wz = this._wheelZoom;
-      const alpha = Math.min(1, 1 - Math.exp(-dtSec / WHEEL_GLIDE_S));
+      const alpha = Math.min(1, 1 - Math.exp(-dt / WHEEL_GLIDE_S));
       let step = wz.remaining * alpha;
       if (Math.abs(wz.remaining - step) < 0.003) step = wz.remaining;
       this._applyWheelZoom(wz.anchor, step);
@@ -5855,7 +5851,7 @@ _stepAnimation(now) {
       changed = true;
     }
     if (Math.abs(this._zoom - this._targetZoom) > 0.0005) {
-      const alpha = 1 - Math.exp(-dtSec / 0.10);
+      const alpha = 1 - Math.exp(-dt / 0.10);
       this._zoom += (this._targetZoom - this._zoom) * Math.min(1, alpha);
       changed = true;
     }
@@ -5863,8 +5859,8 @@ _stepAnimation(now) {
       let live = 0;
       for (let i = 0; i < this._scanRings.length; i += 1) {
         const ring = this._scanRings[i];
-        // Wall-clock milliseconds, not frames: the ring is one 400 ms fade at any refresh rate.
-        ring.t += dtSec * 1000;
+        // UI seconds, not frames: the ring is one 400 ms fade at any refresh rate.
+        ring.t += dt * 1000;
         ring.r = (ring.t / ring.maxT) * ring.maxR;
         if (ring.t < ring.maxT) this._scanRings[live++] = ring;
       }
@@ -5872,7 +5868,7 @@ _stepAnimation(now) {
       changed = true;
     }
     if (this._iris) {
-      this._iris.t += Math.max(16, dtSec * 1000);
+      this._iris.t += dt * 1000;
       if (this._iris.t >= this._iris.maxT) this._iris = null;
       changed = true;
     }
@@ -5890,7 +5886,7 @@ _stepAnimation(now) {
     const localLevel = levelForZoom(this._zoom) === 'local';
     const liveContacts = localLevel && (this._localLiveContacts || 0) > 0;
     if (localLevel && (liveContacts || (!this._reduceMotion && now < (this._scanSweepUntil || 0)))) {
-      this._scanPhase = (this._scanPhase || 0) + (dtSec * (liveContacts ? 0.65 : 1.25));
+      this._scanPhase = (this._scanPhase || 0) + (dt * (liveContacts ? 0.65 : 1.25));
       changed = true;
     }
     // Ambient life (packets on the lanes, the fix breathing) paints every frame, like the minimap:
@@ -5916,17 +5912,11 @@ _stepAnimation(now) {
       this._scanSweepUntil = Math.max(this._scanSweepUntil || 0, now + 1200);
     }
     if (this._animFrame != null) return;
-    this._lastTime = now;
-    const frame = () => {
-      if (!chartScreen._visible) {
-        chartScreen._animFrame = null;
-        return;
-      }
-      const keepAlive = chartScreen._stepAnimation(chartScreen._nowMs());
-      if (keepAlive) chartScreen._animFrame = requestUiFrame(frame);
-      else chartScreen._animFrame = null;
-    };
-    this._animFrame = requestUiFrame(frame);
+    this._animFrame = onUiAnimation((_, dt) => {
+      if (this._visible && this._stepAnimation(this._nowMs(), dt)) return true;
+      this._animFrame = null;
+      return false;
+    });
   },
 
   onKey(event, ctx) {

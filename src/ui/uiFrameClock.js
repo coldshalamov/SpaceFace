@@ -98,6 +98,23 @@ const listeners = new Set();
 const once = new Map();
 let nextId = 1;
 let lastPumpAt = null;
+let animationTimeMs = 0;
+let interrupted = false;
+
+/** UI time for absolute animation deadlines, excluding suspended frames. */
+export function uiAnimationNow() {
+  return animationTimeMs;
+}
+
+/** Subscribe for one visible session. Never spend time from before entry or across resume. */
+export function onUiAnimation(listener) {
+  let entering = true;
+  return onUiFrame((now, uiDt) => {
+    const dt = entering || interrupted ? 0 : uiDt;
+    entering = false;
+    return listener(now, dt);
+  });
+}
 
 /** Run `listener(now, uiDt)` every browser frame until it returns false or the returned off() runs. */
 export function onUiFrame(listener) {
@@ -138,6 +155,10 @@ export function pumpUiFrame(now) {
   const uiDt = Number.isFinite(now) && lastPumpAt !== null && now >= lastPumpAt
     ? Math.min(0.1, (now - lastPumpAt) * 0.001)
     : 0;
+  // Keep the clamped host delta for services such as audio. All screen motion
+  // shares the same suspension boundary, including when visibility events are absent.
+  interrupted = lastPumpAt == null || now - lastPumpAt > 250;
+  if (!interrupted) animationTimeMs += uiDt * 1000;
   if (Number.isFinite(now)) lastPumpAt = now;
   const active = listeners.size ? Array.from(listeners) : null;
   if (once.size) {
@@ -162,4 +183,6 @@ export function resetUiFrameClockForTests() {
   listeners.clear();
   once.clear();
   lastPumpAt = null;
+  animationTimeMs = 0;
+  interrupted = false;
 }

@@ -7,7 +7,7 @@
  */
 import { createSignalTableaux } from './loadingSignalTableaux.js';
 import { retireWhenProgramsReady } from './previewContextRetire.js';
-import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
+import { onUiAnimation } from './uiFrameClock.js';
 
 export const SIGNAL_REMIX = Object.freeze({
   loopSeconds: 18, sourceSeconds: 32, maxWidth: 1280, maxHeight: 720,
@@ -177,15 +177,15 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
     if (completionStatus == null) throw new Error('Parallel signal shader compilation unavailable');
   } catch (error) { try { onError(error); } catch {} return null; }
   let disposed = false, failed = false, running = false, reducedMotion = false, reducedFlash = false;
-  let raf = null, startTime = null, elapsed = 0, nextPaint = 0, lastSculpture = -Infinity;
+  let stopFrames = null, elapsed = 0, nextPaint = 0, lastSculpture = -Infinity;
   let width = 0, height = 0, index = 0, frameCount = 0, sculptureCount = 0;
   const savedRate = video.playbackRate;
   const textures = [], fbos = [], shaders = [];
   let program = null, vao = null, tableaux = null;
   let linkComplete = false, ready = false, retirementStarted = false;
   const cancel = () => {
-    if (raf != null) cancelUiFrame(raf);
-    raf = null;
+    stopFrames?.();
+    stopFrames = null;
   };
   function release() {
     if (tableaux) tableaux.dispose();
@@ -340,23 +340,14 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
       return true;
     } catch (error) { fail(error); return false; }
   }
-  function schedule() {
-    if (!running || disposed || failed || reducedMotion) return;
-    raf = requestUiFrame(tick);
-  }
-  function tick(now, uiDt) {
-    raf = null;
-    if (!running || disposed || failed) return;
-    if (!prepareProgram()) { schedule(); return; }
-    const timestamp = Number.isFinite(now) ? now : 0;
-    if (startTime == null) startTime = timestamp - elapsed * 1000;
-    elapsed = Math.max(0, (timestamp - startTime) / 1000);
-    if (timestamp + .1 >= nextPaint) {
-      const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 30;
+  function tick(_, dt) {
+    if (!running || disposed || failed) return false;
+    if (!prepareProgram()) return;
+    elapsed += dt;
+    if (elapsed + 0.0001 >= nextPaint) {
       draw(elapsed, video.currentTime, dt);
-      nextPaint = Math.max(nextPaint + 1000 / SIGNAL_REMIX.fps, timestamp);
+      nextPaint = Math.max(nextPaint + 1 / SIGNAL_REMIX.fps, elapsed);
     }
-    schedule();
   }
   function setRate() {
     if (disposed || failed || frameCount === 0) return;
@@ -370,10 +361,10 @@ export function attachIntroSignalRemix(video, { document = video?.ownerDocument,
     canvas,
     resume() {
       if (disposed || failed || running) return;
-      running = !reducedMotion; startTime = null; nextPaint = 0;
-      if (reducedMotion) draw(12); else schedule();
+      running = !reducedMotion; nextPaint = elapsed;
+      if (reducedMotion) draw(12); else stopFrames = onUiAnimation(tick);
     },
-    pause() { running = false; cancel(); startTime = null; },
+    pause() { running = false; cancel(); },
     preferences({ motion = false, flash = false } = {}) {
       const changed = motion !== reducedMotion || flash !== reducedFlash;
       reducedMotion = motion; reducedFlash = flash;

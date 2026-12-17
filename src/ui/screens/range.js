@@ -52,7 +52,7 @@ import {
 } from '../../data/rangeRails.js';
 import { HELIOS_PRACTICE_YARD } from '../../data/heliosPracticeYard.js';
 import { pluralWord } from '../numberFormat.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { requestUiFrame, onUiAnimation } from '../uiFrameClock.js';
 
 
 // THE RANGE (F4). Field Hardware EDGE: the drill box on the sky; the teaching voice as one
@@ -2723,8 +2723,7 @@ export const rangeScreen = {
   _ctx: null,
   _root: null,
   _active: false,
-  _rafId: 0,
-  _lastTs: 0,
+  _stopFrames: null,
   _accumS: 0,
   _subject: null,
   _enteredFromShip: false,
@@ -3198,17 +3197,18 @@ export const rangeScreen = {
       }
     };
 
-    this._renderFrame = (now) => {
-      this._rafId = 0;
-      if (!this._active) return;
-      const dt = clamp((now - this._lastTs) / 1000, 0, MAX_FRAME_S);
-      this._lastTs = now;
+    this._renderFrame = (_, uiDt) => {
+      if (!this._active) return false;
+      const dt = Math.min(MAX_FRAME_S, uiDt);
       const stepped = this._advanceFrameSimulation(dt);
       this._render();
       // If this high-refresh frame did not advance fixed simulation time, keep the run status
       // current without repeating the full chrome/beam/rail synchronization.
       if (!stepped) this._syncRun();
-      if (!this._shouldPark()) this._rafId = requestUiFrame(this._renderFrame);
+      if (this._shouldPark()) {
+        this._stopFrames = null;
+        return false;
+      }
     };
   },
 
@@ -3219,7 +3219,6 @@ export const rangeScreen = {
     const state = this._ctx.state;
     this._active = true;
     this._accumS = 0;
-    this._lastTs = performance.now();
     this._controlMap = controlMapForState(state);
     this._reducedMotion = prefersReducedMotion({
       motionReduce: !!(state.settings && state.settings.video && state.settings.video.motionReduce),
@@ -3299,10 +3298,8 @@ export const rangeScreen = {
     this._deployRepulsorQueued = false;
     this._toggleConeQueued = false;
     this._toggleSkimQueued = false;
-    if (this._rafId) {
-      cancelUiFrame(this._rafId);
-      this._rafId = 0;
-    }
+    this._stopFrames?.();
+    this._stopFrames = null;
     if (typeof window !== 'undefined') {
       window.removeEventListener('keydown', this._onKeyDown, true);
       window.removeEventListener('keyup', this._onKeyUp, true);
@@ -4182,8 +4179,7 @@ export const rangeScreen = {
 
   _wakeLoop() {
     if (!this._active) return;
-    if (this._rafId) return;
-    this._rafId = requestUiFrame(this._renderFrame);
+    this._stopFrames ??= onUiAnimation(this._renderFrame);
   },
 
   _shouldPark() {

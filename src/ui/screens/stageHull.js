@@ -7,7 +7,7 @@ import { NEW_GAME } from '../../data/newGameDefaults.js';
 import { createShipPreviewMount, dockInteriorIdForArchetype } from '../shipPreviewMount.js';
 import { el, reducedMotion } from '../kit/index.js';
 import { hullPosterUrl } from '../hullPosters.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { onUiAnimation } from '../uiFrameClock.js';
 
 // The title's drift: ≈ 3.4° per second. The sheet says the hull turns very slowly, never spins.
 const DRIFT_RAD_PER_S = 0.06;
@@ -40,7 +40,7 @@ export function createStageHull(stageEl, {
   let mount = null;
   let framed = false;
   let readyFired = false;
-  let driftRaf = 0;
+  let stopRotation = null;
   let ctxRef = null;
   let released = false;
   let shownSignature = null;
@@ -140,8 +140,8 @@ export function createStageHull(stageEl, {
   }
 
   function stopDrift() {
-    if (driftRaf) cancelUiFrame(driftRaf);
-    driftRaf = 0;
+    stopRotation?.();
+    stopRotation = null;
   }
   function startDrift() {
     stopDrift();
@@ -150,39 +150,34 @@ export function createStageHull(stageEl, {
       try { mount.frame(); } catch (_) {}
       return;
     }
-    let last = null;
     let pendingRad = 0;
-    let lastRender = null;
+    let renderAcc = 0;
+    let drawn = false;
     // W141-F2: the drift is the only aux GL surface ticking at display rate for the whole
     // stage dwell. The angle is dt-driven, so accumulating it and drawing at ≤30 Hz keeps
     // the identical yaw rate and picture while halving the preview's presented renders —
     // the same cap introSignalRemix already runs.
-    const DRIFT_RENDER_MS = 1000 / 30;
-    const tick = (nowMs) => {
-      if (!mount) { driftRaf = 0; return; }
+    const DRIFT_RENDER_S = 1 / 30;
+    stopRotation = onUiAnimation((_, dt) => {
+      if (!mount || motionReduced(ctxRef)) return false;
       // The Launch path replaces the screen stack without always routing through onHide, which used
       // to leave this drift running for the whole flight — a second WebGL context re-rendered every
       // frame behind the world. A stage that has left layout cannot be seen, so stop; activate()
       // starts a fresh drift if the screen comes back.
       if (!canvas.isConnected || canvas.clientWidth < 1 || canvas.clientHeight < 1) {
-        driftRaf = 0;
         try { mount.setActive(false); } catch (_) {}
-        return;
+        return false;
       }
-      const now = Number.isFinite(nowMs) ? nowMs : performance.now();
-      const dt = last == null ? 0 : Math.min(0.1, Math.max(0, (now - last) / 1000));
-      last = now;
-      if (motionReduced(ctxRef)) { driftRaf = 0; return; }
       pendingRad += dt * DRIFT_RAD_PER_S;
-      if (lastRender == null || now - lastRender >= DRIFT_RENDER_MS) {
-        lastRender = now;
+      renderAcc += dt;
+      if (!drawn || renderAcc >= DRIFT_RENDER_S) {
+        drawn = true;
+        renderAcc = 0;
         const rad = pendingRad;
         pendingRad = 0;
         try { mount.rotateBy(rad); } catch (_) {}
       }
-      driftRaf = requestUiFrame(tick);
-    };
-    driftRaf = requestUiFrame(tick);
+    });
   }
 
   function activate(ctx) {

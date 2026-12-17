@@ -841,9 +841,10 @@ export function createDriftField(host, { count = 90 } = {}) {
   });
   // Budget: the motes are slow (a few pixels a second), so the field draws at 20 Hz into a backing store
   // at half the layout size; the drawing is cheap enough to leave the menu its frame rate on an iGPU.
-  const HZ_MS = 50;
+  const HZ_S = 0.05;
   const SCALE = 0.5;
-  let w = 0; let h = 0; let scroll = 0; let off = null; let last = 0; let lastDraw = 0;
+  let w = 0; let h = 0; let scroll = 0; let off = null;
+  let acc = 0;
   const size = () => {
     w = Math.max(1, host.offsetWidth || 0); h = Math.max(1, host.offsetHeight || 0);
     canvas.width = Math.max(1, Math.round(w * SCALE)); canvas.height = Math.max(1, Math.round(h * SCALE));
@@ -861,10 +862,11 @@ export function createDriftField(host, { count = 90 } = {}) {
     }
     ctx.globalAlpha = 1;
   };
-  const step = (now) => {
-    if (lastDraw && now - lastDraw < HZ_MS) return true;
-    const dt = last ? Math.min(0.2, (now - last) / 1000) : 0;
-    last = now; lastDraw = now;
+  const step = (_, uiDt) => {
+    acc += uiDt;
+    if (acc < HZ_S) return true;
+    const dt = Math.min(0.2, acc);
+    acc = 0;
     for (const m of motes) { m.x += (m.vx * dt) / Math.max(1, w); m.y += (m.vy * dt) / Math.max(1, h); }
     draw();
     return true;
@@ -877,12 +879,12 @@ export function createDriftField(host, { count = 90 } = {}) {
       size();
       draw();
       if (off || reducedMotion() || typeof requestAnimationFrame !== 'function') return;
-      last = 0; lastDraw = 0;
+      acc = 0;
       off = onFrame(step);
     },
-    stop() { if (off) { off(); off = null; } },
+    stop() { if (off) { off(); off = null; } acc = 0; },
     setScroll(y) { scroll = Number(y) || 0; if (!off) draw(); },
-    dispose() { if (off) { off(); off = null; } ro?.disconnect?.(); },
+    dispose() { if (off) { off(); off = null; } acc = 0; ro?.disconnect?.(); },
   };
 }
 

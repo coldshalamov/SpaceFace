@@ -1,5 +1,5 @@
 import { BOOT_MEDIA, createBootMediaPlayback } from './bootMediaPlayback.js';
-import { onUiFrame } from './uiFrameClock.js';
+import { onUiAnimation } from './uiFrameClock.js';
 import { formatLoadingClock } from './loadingClockFormat.js';
 
 const owners = new WeakMap();
@@ -31,7 +31,7 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
   const reduced = () => !!document.documentElement?.classList?.contains('sf-reduce-motion');
   const quiet = () => !!document.documentElement?.classList?.contains('sf-reduce-flash');
   let disposed = false, wanted = false, pageHidden = false, art = null, artPending = null;
-  let clock = null, clockStart = null, progress = { progress: 0 };
+  let clock = null, elapsedMs = 0, progress = { progress: 0 };
   const onScreen = () => !document.hidden && !pageHidden && wanted;
   const loadArtwork = options.loadArtwork || (() => import('./loadingTerminalArt.js'));
   function syncArt() { if (art) { if (onScreen() && !reduced() && media.inspect().status === 'fallback') art.start(); else art.stop(); } }
@@ -112,10 +112,11 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
     const el = overlay.querySelector?.('[data-loading-clock]');
     // the clock is off the screen (doc 20): no 4-a-second text writes into an element nobody sees
     if (!el || (typeof el.getClientRects === 'function' && el.getClientRects().length === 0)) return;
-    let displayed = -1;
-    clock = onUiFrame((now) => {
-      clockStart ??= now;
-      const seconds = Math.floor(Math.max(0, now - clockStart) / 1000);
+    let displayed = Math.floor(elapsedMs / 1000);
+    el.textContent = formatLoadingClock(displayed);
+    clock = onUiAnimation((_, dt) => {
+      elapsedMs += dt * 1000;
+      const seconds = Math.floor(elapsedMs / 1000);
       if (seconds === displayed) return;
       displayed = seconds;
       el.textContent = formatLoadingClock(seconds);
@@ -134,7 +135,7 @@ export function getBootVisualizer(document = globalThis.document, options = {}) 
     ready: media.ready,
     playbackReady: media.playbackReady,
     start(options) { if (disposed) return media.ready; wanted = true; media.start(options); if (media.inspect().failed) fallback(); refresh(); return media.ready; },
-    stop() { wanted = false; media.stop(); art?.stop(); stopClock(); },
+    stop() { wanted = false; media.stop(); art?.stop(); stopClock(); elapsedMs = 0; },
     // The boot film is decoration: any key/click dismisses it. Scoped to the
     // boot veil by bootEntry's listener — later loading movies reuse this owner
     // without the skip arm.

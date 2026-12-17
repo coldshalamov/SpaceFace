@@ -26,7 +26,7 @@
 // SPACEFACE_SIGNAL_TABLEAUX_INTEGRATION_4_CONTINUUM
 import { createSignalTableaux } from './loadingSignalTableaux.js';
 import { formatLoadingClock } from './loadingClockFormat.js';
-import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
+import { onUiAnimation } from './uiFrameClock.js';
 
 /**
  * The 2D fallback engine. `host` abstracts the host thread:
@@ -145,7 +145,7 @@ function createEngine(host) {
   // ─────────────────────────────────────────────────────────────────────────
   let ctx = null;
   let W = 640, H = 380;
-  let running = false, rafId = null;
+  let running = false;
   let T = 0;
   let progress = 0.05, progressShown = 0.05;
   let gx = 0, gy = 0, gxT = 0, gyT = 0, lastPointerAt = -10;
@@ -530,12 +530,10 @@ function createEngine(host) {
     }
   }
 
-  function frame(now, uiDt) {
-    rafId = null;
+  function frame(dt) {
     if (!running) return;
     if ((reduced || labFreeze) && !needsPaint) return;
     const t0 = Date.now();
-    const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 60;
     if (!labFreeze && !reduced) T += dt;
 
     progressShown += (progress - progressShown) * Math.min(1, dt * 3);
@@ -603,7 +601,6 @@ function createEngine(host) {
     frameCostAvg = frameCostAvg * 0.92 + (Date.now() - t0) * 0.08;
     frameCounter++;
     needsPaint = false;
-    if (!reduced && !labFreeze) rafId = host.raf(frame);
   }
 
   function init(msg) {
@@ -618,11 +615,10 @@ function createEngine(host) {
     buildOverlays();
     ctx.fillStyle = PALETTES[0].bg;
     ctx.fillRect(0, 0, W, H);
-    running = true;
-    rafId = host.raf(frame);
   }
 
   return {
+    frame,
     receive(msg) {
       if (!msg) return;
       switch (msg.type) {
@@ -638,11 +634,9 @@ function createEngine(host) {
           // fall through: a normal stop retains the resources needed for resume
         case 'stop':
           running = false;
-          if (rafId != null) host.cancel(rafId);
-          rafId = null;
           break;
         case 'start':
-          if (!running && ctx) { running = true; needsPaint = true; rafId = host.raf(frame); }
+          if (!running && ctx) { running = true; needsPaint = true; }
           break;
         case 'lab':
           if (msg.act !== undefined) labAct = Number.isInteger(Number(msg.act)) ? clamp(Number(msg.act), -1, 4) : -1;
@@ -651,7 +645,6 @@ function createEngine(host) {
           if (msg.reduced !== undefined) reduced = !!msg.reduced;
           if(msg.clear){lum.fill(0);decay.fill(0);decaySnap.fill(0);emittedKey.fill(-2);lastAct=-1;if(tableau)tableau.resetHistory();}
           needsPaint = true;
-          if (running && rafId == null) rafId = host.raf(frame);
           break;
       }
     },
@@ -1223,7 +1216,7 @@ function createEngineGL(host) {
   let uniformScene=null, uniformPost=null, uniformBloom=null, attribScene=-1, attribPost=-1, attribBloom=-1;
   let hdrOK = false;
   let dead = false;
-  let running = false, rafId = null;
+  let running = false;
   let T = 0;
   let progress = 0.05, progressShown = 0.05;
   let gx = 0, gy = 0, gxT = 0, gyT = 0, lastPointerAt = -10;
@@ -1304,7 +1297,6 @@ function createEngineGL(host) {
   function onContextLost(event){
     if(event && event.preventDefault)event.preventDefault();
     running=false;dead=true;
-    if(rafId!=null)host.cancel(rafId);rafId=null;
     destroyResources();
     try{if(host.post)host.post({type:'glRuntimeError',message:'context-lost'});}catch{}
   }
@@ -1371,8 +1363,6 @@ function createEngineGL(host) {
     if (!allocBloom(rw, rh)) blackBloom();
     clearHistory();
     gl.viewport(0, 0, W, H);
-    running = true;
-    rafId = host.raf(frame);
   }
 
   const SIM_PIXELS = 1280 * 720;
@@ -1444,12 +1434,10 @@ function createEngineGL(host) {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
   }
 
-  function frame(now, uiDt) {
-    rafId = null;
+  function frame(dt) {
     if (!running || dead) return;
     if ((reduced || labFreeze) && !needsPaint) return;
     const t0 = Date.now();
-    const dt = Number.isFinite(uiDt) && uiDt > 0 ? uiDt : 1 / 60;
     if (!labFreeze && !reduced) T += dt;
     progressShown += (progress - progressShown) * Math.min(1, dt * 3);
     if (T - lastPointerAt > 4) {
@@ -1604,10 +1592,10 @@ function createEngineGL(host) {
     frameCostAvg = frameCostAvg * 0.92 + (Date.now() - t0) * 0.08;
     frameCounter++;
     needsPaint = false;
-    if (!reduced && !labFreeze) rafId = host.raf(frame);
   }
 
   return {
+    frame,
     receive(msg) {
       if (!msg || (dead && msg.type !== 'destroy')) return;
       switch (msg.type) {
@@ -1630,11 +1618,9 @@ function createEngineGL(host) {
           // fall through: a normal stop retains the resources needed for resume
         case 'stop':
           running = false;
-          if (rafId != null) host.cancel(rafId);
-          rafId = null;
           break;
         case 'start':
-          if (!running && gl && !dead) { running = true; needsPaint = true; rafId = host.raf(frame); }
+          if (!running && gl && !dead) { running = true; needsPaint = true; }
           break;
         case 'lab':
           if (msg.act !== undefined) labAct = Number.isInteger(Number(msg.act)) ? clamp(Number(msg.act), -1, 4) : -1;
@@ -1643,7 +1629,6 @@ function createEngineGL(host) {
           if (msg.reduced !== undefined) reduced = !!msg.reduced;
           if(msg.clear)clearHistory();
           needsPaint = true;
-          if (running && rafId == null) rafId = host.raf(frame);
           break;
       }
     },
@@ -1672,9 +1657,10 @@ export function createTerminalArtwork({
   if (canvas.__sfTerminalArt) return canvas.__sfTerminalArt;
 
   let mainEngine = null;
-  let mainRafId = null;
+  let stopFrames = null;
   let running = false;
-  let startTime = 0;
+  let elapsedS = 0;
+  let lastDomS = -Infinity;
   let currentProgress = 0.05;
   let currentStageId = 'loading';
   // The presenter streams smoothed progress every frame; only forward to the engine when the
@@ -1697,9 +1683,6 @@ export function createTerminalArtwork({
     const nx = ((e.clientX - rect.left) / rect.width) * 2.0 - 1.0;
     const ny = ((e.clientY - rect.top) / rect.height) * 2.0 - 1.0;
     if (mainEngine) mainEngine.receive({ type: 'pointer', x: nx, y: ny });
-  }
-  if (overlay && typeof overlay.addEventListener === 'function') {
-    overlay.addEventListener('pointermove', onPointerMove, { passive: true });
   }
 
   const nativeDpr = Number(globalThis.devicePixelRatio) || 1;
@@ -1748,8 +1731,6 @@ export function createTerminalArtwork({
         } catch {}
         if (target === canvas) { canvas.width = w; canvas.height = h; }
         const hostMain = {
-          raf: (fn) => requestUiFrame(fn),
-          cancel: (id) => cancelUiFrame(id),
           document: doc,
           engine2D: createEngine,
           tableaux: createSignalTableaux,
@@ -1771,20 +1752,19 @@ export function createTerminalArtwork({
     }
   }
 
-  let lastDomTime = 0;
   let statusTimer = null;
   // DOM writes below allocate (innerHTML rebuilds, string repeat); skip any write whose
   // rendered output would be identical to the last one so the loading tick stays cheap.
   let lastPctText = '';
 
-  function updateTelemetry(time) {
-    if (time - lastDomTime < 90) return;
-    lastDomTime = time;
+  function updateTelemetry(elapsed) {
+    if (elapsed - lastDomS < 0.09) return;
+    lastDomS = elapsed;
     if (!overlay || typeof overlay.querySelector !== 'function') return;
 
     const clockEl = overlay.querySelector('[data-loading-clock]');
     if (clockEl) {
-      clockEl.textContent = formatLoadingClock((time - startTime) / 1000);
+      clockEl.textContent = formatLoadingClock(elapsed);
     }
 
     const pctEl = overlay.querySelector('[data-loading-pct]');
@@ -1797,11 +1777,11 @@ export function createTerminalArtwork({
     }
   }
 
-  function telemetryLoop(ts) {
-    if (!running) return;
-    if (!startTime) startTime = ts;
-    updateTelemetry(ts);
-    mainRafId = requestUiFrame(telemetryLoop);
+  // One visible owner advances both the artwork and its optional lab overlay.
+  function paint(_, dt) {
+    elapsedS += dt;
+    if (overlay) updateTelemetry(elapsedS);
+    mainEngine?.frame?.(dt);
   }
 
   const instance = {
@@ -1819,19 +1799,22 @@ export function createTerminalArtwork({
     start() {
       if (running) return;
       running = true;
-      startTime = 0;
+      elapsedS = 0;
+      lastDomS = -Infinity;
+      lastPctText = '';
+      // Display the committed entry reading immediately, before any animated trailing track.
+      updateTelemetry(elapsedS);
       if (mainEngine) mainEngine.receive({ type: 'start' });
-      mainRafId = requestUiFrame(telemetryLoop);
+      overlay?.addEventListener?.('pointermove', onPointerMove, { passive: true });
+      stopFrames = onUiAnimation(paint);
     },
     stop() {
       running = false;
       if (overlay && typeof overlay.removeEventListener === 'function') {
         overlay.removeEventListener('pointermove', onPointerMove);
       }
-      if (mainRafId != null) {
-        cancelUiFrame(mainRafId);
-        mainRafId = null;
-      }
+      stopFrames?.();
+      stopFrames = null;
       if (mainEngine) mainEngine.receive({ type: 'stop' });
     },
     updateProgress(stage = {}) {

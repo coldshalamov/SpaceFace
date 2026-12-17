@@ -50,7 +50,7 @@ import { findStarterBay, miningNextStep } from './progressionGuide.js';
 import { findFactoryBay, findFactoryRoute } from './networkRoute.js';
 import { firstTunnelControl } from './miningEntryFeedback.js';
 import { pluralWord } from '../numberFormat.js';
-import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
+import { requestUiFrame, cancelUiFrame, onUiAnimation } from '../uiFrameClock.js';
 
 
 // PQ-130.06 — the cursor lens (law §6.4) landed and the context bay is gone (law §10). Timings
@@ -974,8 +974,9 @@ export const asteroidScreen = {
     });
     const boardReady = () => boardPublication.ready()
       && (!renderer3d?.readiness || renderer3d.readiness().ready);
-    let rafId = 0;
-    let last = 0;
+    let stopFrames = null;
+    let focusFrame = 0;
+    let sceneTimeS = 0;
     let hudElapsed = 0;
     let inspElapsed = 0;           // seconds since the lens last rebuilt (handlers force it to 10)
     let hover = null;              // { col, row }
@@ -1010,6 +1011,7 @@ export const asteroidScreen = {
       motionReduce: !!(state.settings && state.settings.video && state.settings.video.motionReduce),
     });
     const hudCache = {};
+    let arcSnapPending = true;
     const unsubs = [];
 
     const asteroidId = () => (state.drill ? state.drill.asteroidId : null);
@@ -3097,6 +3099,10 @@ export const asteroidScreen = {
       if (hudCache[key] === sig) return;
       hudCache[key] = sig;
       const off = (ARC_LEN * (1 - v / 100)).toFixed(2);
+      // Only the ghost trails. Keep it still through the initial paint and
+      // restore its transition on the first subsequent change, without a layout flush.
+      refs.value.style.transition = 'none';
+      refs.ghost.style.transition = arcSnapPending || motionReduce ? 'none' : '';
       refs.value.style.strokeDashoffset = off;
       refs.ghost.style.strokeDashoffset = off;
       const p = arcPoint(v / 100);
@@ -3140,6 +3146,7 @@ export const asteroidScreen = {
       setText(hudEls.energy, 'e', `${energy}%`);
       setArc(hudEls.energyArc, 'eb', energy, d.energyDepleted || energy < 25 ? 'bad' : '');
       setCn(hudEls.energy, 'ecn', d.energyDepleted || energy < 25 ? 'aw-gauge-val bad' : 'aw-gauge-val');
+      arcSnapPending = false;
 
       // claim-survey assay chip + claim chip (PQ-024): cold progress is volatile knowledge and
       // must be visible BEFORE the player commits; committed/producing read the durable record.
@@ -3290,10 +3297,7 @@ export const asteroidScreen = {
     // ---------- frame loop ----------
     // The 3D scene is continuously lit (emissive pulses, headlight, camera settle), so it renders
     // every frame while the screen is up.
-    function frame(now) {
-      rafId = requestUiFrame(frame);
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
+    function frame(_, dt) {
       const drill = boardPublication.read();
       if (!drill) {
         controller.cancel();
@@ -3334,7 +3338,8 @@ export const asteroidScreen = {
       // A refused seat has no preview cost. Ask for the full preview on the
       // first frame it opens so the return warning arrives with the mint ghost.
       const board = readBoard(drill, inspect || (lens.visible && lensRefusal !== null));
-      renderer3d.render(dt, now / 1000, board);
+      sceneTimeS += dt;
+      renderer3d.render(dt, sceneTimeS, board);
       if (inspect || (lens.visible && lensRefusal !== (board.placement?.reason ?? null))) {
         if (ready) renderLens(board);
         else hideLens();
@@ -3438,6 +3443,7 @@ export const asteroidScreen = {
       // simply there, the way it was when you left. Only a Core landing DURING a session animates.
       paletteSettleAllowed = false;
       palette.setMotionReduce(motionReduce);
+      arcSnapPending = true;
       updateHud();
       paletteSettleAllowed = true;
       const s = site();
@@ -3445,10 +3451,11 @@ export const asteroidScreen = {
         showBanner('unanchored', 'Unanchored — stake a machine before leaving', 'warn');
       }
 
-      last = performance.now();
-      cancelUiFrame(rafId);
-      rafId = requestUiFrame(frame);
-      requestUiFrame(() => canvas.focus({ preventScroll: true }));
+      sceneTimeS = 0;
+      stopFrames?.();
+      stopFrames = onUiAnimation(frame);
+      cancelUiFrame(focusFrame);
+      focusFrame = requestUiFrame(() => canvas.focus({ preventScroll: true }));
       this._active = true;
     };
 
@@ -3465,7 +3472,9 @@ export const asteroidScreen = {
       currentSiteId = null;
       if (!screen._active) return;
       screen._active = false;
-      cancelUiFrame(rafId);
+      stopFrames?.();
+      stopFrames = null;
+      cancelUiFrame(focusFrame);
       controller.cancel();
       delete wrap.dataset.session;
       guideToggle.hidden = true; // the cold screen teaches nothing (F6)

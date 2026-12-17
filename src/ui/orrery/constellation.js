@@ -638,7 +638,7 @@ export function solveLabels(items, { discs = [], segs = [], rects = [], points =
  */
 export function createConstellation(host, { onPick = null, measure = null, wrap = null, avoid = null, outward = false } = {}) {
   const doc = host && host.ownerDocument ? host.ownerDocument : globalThis.document;
-  const inert = { el: host, set() {}, choose() {}, focusChosen() {}, sweepInto() {}, relayout() {}, arrive() {}, button: () => null, dispose() {} };
+  const inert = { el: host, set() {}, choose() {}, focusChosen() {}, sweepInto() {}, relayout() {}, arrive() {}, setActive() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
   ensureStyle(doc, STYLE_ID, CSS);
@@ -727,7 +727,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   let ro = null;
   let reach = 0;
   let bearing = 0;
-  let arriveTimer = 0;
+  let arriveTimer = 0, aimTimer = 0;
+  let active = true;
   let pendingArrive = false;
   /** a label shown over its neighbours (a peek) steps them back: id -> ids it covers */
   let covers = new Map();
@@ -801,10 +802,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   function glide(vx, vy) {
     stopGlide();
     if (reducedMotion() || Math.hypot(vx, vy) < 60) return;
-    let last = null;
-    glideOff = onFrame((now) => {
-      const dt = last == null ? 1 / 60 : Math.min(0.05, (now - last) / 1000);
-      last = now;
+    glideOff = onFrame((_, uiDt) => {
+      const dt = Math.min(0.05, uiDt);
       view.x += vx * dt;
       view.y += vy * dt;
       const k = Math.exp(-4.2 * dt);
@@ -1011,7 +1010,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   }
 
   const schedule = () => {
-    if (frame) return;
+    if (!active || frame) return;
     frame = requestUiFrame(() => { frame = 0; layout(); });
   };
   if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => schedule()); ro.observe(host); }
@@ -1651,6 +1650,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   }
 
   function aim({ instant = false } = {}) {
+    if (!active) return;
     if (!geo) return;
     const s = chosen && geo.stars[chosen];
     if (!s) { if (reticle) reticle.setAttribute('opacity', '0'); length.set(0, { instant: true }); return; }
@@ -1740,7 +1740,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     if (target) {
       angle.set(0, { instant: true });
       length.set(18, { instant: true });
-      setTimeout(() => aim(), 420);
+      clearTimeout(aimTimer);
+      aimTimer = setTimeout(() => aim(), 420);
     }
   }
 
@@ -1820,13 +1821,22 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
     onView(cb) { onViewCb = cb; },
     recentre() { stopGlide(); view.x = 0; view.y = 0; view.z = 1; applyView(); },
     zoomBy(k) { if (geo) zoomAt(geo.W / 2, geo.H / 2, view.z * k); },
-    dispose() {
+    setActive(value) {
+      active = value;
+      if (active) return;
       stopGlide();
       angle.stop();
       length.stop();
+      clearTimeout(aimTimer);
       clearTimeout(arriveTimer);
-      if (ro) { try { ro.disconnect(); } catch (_) { /* gone */ } }
+      pendingArrive = false;
+      host.classList.remove('is-arriving');
       if (frame) cancelUiFrame(frame);
+      frame = 0;
+    },
+    dispose() {
+      this.setActive(false);
+      if (ro) { try { ro.disconnect(); } catch (_) { /* gone */ } }
     },
   };
 }
