@@ -3,8 +3,7 @@
 
 import { Masks } from '../core/entity.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { runLifetime, runSession } from './runSession.js';
-import { fields as fieldOwner } from './fields.js';
+import { runLifetime } from './runSession.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
 import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
@@ -176,8 +175,8 @@ export const swarmFortify = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this.registry = ctx.registry || null;
-    this.runSessionOwner = this.registry?.get?.('runSession') || runSession;
-    this.fieldOwner = this.registry?.get?.('fields') || fieldOwner;
+    this.runSessionOwner = this.registry?.get?.('runSession');
+    this.fieldOwner = this.registry?.get?.('fields');
     this.effects = createSwarmFortifyEffects({
       state: this.state,
       bus: this.bus,
@@ -440,6 +439,7 @@ export const swarmFortify = {
     }
     const lifetime = runLifetime(this.state && this.state.run);
     const runtime = fortifyRuntime(lifetime, true);
+    if (!this.runSessionOwner) return this._resolve({ requestId, accepted: false, reason: 'run_session_unavailable' });
     const prior = this.runSessionOwner.purchaseReceipt(requestId);
     const cached = prior || runtime?.commandReceipts.get(requestId) || null;
     if (cached) {
@@ -459,6 +459,9 @@ export const swarmFortify = {
     const device = swarmFortifyDevice(request.deviceId);
     const socket = swarmFortifySocket(request.socketId);
     if (!device || !socket) return fail('unknown_build_option');
+    if (device.pulse && (!this.fieldOwner?.registerAnchoredField || !this.fieldOwner.setAnchorArmed)) {
+      return fail('field_owner_unavailable');
+    }
     const facing = device.facings === true
       ? (request.facing == null ? swarmFortifyFacing('square') : swarmFortifyFacing(request.facing))
       : null;
@@ -503,7 +506,7 @@ export const swarmFortify = {
         return { ok: false, reason: this.state.run === run ? 'spawn_failed' : 'run_changed_during_purchase' };
       }
       if (device.pulse) {
-        const registered = this.fieldOwner.registerAnchoredField?.(this.state, entities[0]);
+        const registered = this.fieldOwner.registerAnchoredField(this.state, entities[0]);
         const armed = registered && this.fieldOwner.setAnchorArmed(this.state, entities[0].id, false, this.state.tick);
         if (!armed) {
           for (const entity of entities) this._removeEntity(entity, 'field_owner_unavailable');
@@ -564,6 +567,7 @@ export const swarmFortify = {
     }
     const lifetime = runLifetime(this.state && this.state.run);
     const runtime = fortifyRuntime(lifetime, true);
+    if (!this.runSessionOwner) return this._resolve({ requestId, accepted: false, repaired: false, reason: 'run_session_unavailable' });
     const cached = this.runSessionOwner.purchaseReceipt(requestId) || runtime?.commandReceipts.get(requestId) || null;
     if (cached) return this._resolve({ ...cached });
     if (runtime && requestId <= runtime.commandHighWatermark) {
@@ -681,6 +685,7 @@ export const swarmFortify = {
     const runtime = fortifyRuntime(lifetime, true);
     const cachedCommand = runtime?.commandReceipts.get(requestId) || null;
     if (cachedCommand) return this._resolve({ ...cachedCommand });
+    if (!this.runSessionOwner) return this._resolve({ requestId, accepted: false, serviced: false, reason: 'run_session_unavailable' });
     const cachedPurchase = this.runSessionOwner.purchaseReceipt(requestId);
     if (cachedPurchase) {
       if (cachedPurchase.reason === 'swarm_fortify_reload:kinetic_turret'
@@ -787,7 +792,7 @@ export const swarmFortify = {
 
   _removeEntity(entity, reason) {
     this.effects?.remove?.(entity?.id);
-    if (entity && entity.id != null) this.fieldOwner.unregisterAnchoredFields(this.state, entity.id, reason);
+    if (entity && entity.id != null) this.fieldOwner?.unregisterAnchoredFields?.(this.state, entity.id, reason);
     const remove = this.helpers && this.helpers.removeEntity;
     if (typeof remove === 'function') return remove(entity.id, { immediate: true, reason });
     return false;
@@ -892,7 +897,7 @@ export const swarmFortify = {
     const record = runtime?.structures.get(entity.id);
     if (record && record.entity === entity) {
       this.effects?.remove?.(entity.id);
-      this.fieldOwner.unregisterAnchoredFields(this.state, entity.id, 'fortify_destroyed');
+      this.fieldOwner?.unregisterAnchoredFields?.(this.state, entity.id, 'fortify_destroyed');
       runtime.structures.delete(entity.id);
       this._removeStructureRow(runtime, record);
       const run = this.state?.run;

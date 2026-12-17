@@ -3,14 +3,45 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
+import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
+import { createDomainDiffer, applyDomainPathUpdate } from '../src/sim/runtime/simReadModel.js';
+import { contractAccessHeading } from '../src/ui/station/screens/factions.js';
+import { refitFootLines } from '../src/ui/screens/crucibleDraft.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
 import { getSystemCapability, isNodeSafeSystemId } from '../src/runtime/authoritativeSystemManifest.js';
 
 import { createPromptDeck } from '../src/ui/promptDeck.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
-import { world } from '../src/systems/world.js';
 
 const context = lane => ({ state: createGameState(), bus: createBus(), helpers: {}, simLane: lane });
+
+test('station contract access includes mining history and refit names the live run destination', t => {
+  const table = getNodeSystemFactoryTable();
+  const runtime = createAuthoritativeRuntime({ seed: 4242,
+    systems: ['missions', 'fieldDepletion', 'survivalRun'].map(id => table.get(id)) });
+  t.after(() => runtime.dispose());
+  const { state, bus } = runtime;
+  const board = runtime.getSystem('missions');
+  assert.notEqual(board, table.get('missions'));
+  state.mode = 'flight';
+  board._logCompletion('cargo_delivery', 120, true);
+  bus.emit('asteroid:destroyed', { fieldId: 'field_helios', yieldU: 5 });
+  state.ui.docked = true;
+  const domains = new Map();
+  for (const update of createDomainDiffer().diff(state, 0).updates) applyDomainPathUpdate(domains, update);
+  const page = Object.fromEntries(domains);
+  assert.equal(page.fieldDepletion, undefined);
+  assert.equal(state.missions.offerHistoryScore, undefined, 'the projection never alters the save');
+  assert.equal(contractAccessHeading(page), 'Contract access · Working spacer');
+  const runOwner = runtime.getSystem('survivalRun');
+  assert.notEqual(runOwner, table.get('survivalRun'));
+  for (const wave of [10, 30]) {
+    const run = { phase: 'refit', kind: 'survival', ruleset: 'scored', wave };
+    const lines = refitFootLines(run);
+    assert.equal(lines.finishes, runOwner._refitNext(run) === 'victory');
+    assert.equal(lines.primary, wave === 30 ? 'Take the win' : 'Launch wave 11');
+  }
+});
 
 test('worker Adventure puts rescue and law decisions on the mounted deck and waits for payment replies', () => {
   const ctx = context('worker'), { bus, state } = ctx;
@@ -24,11 +55,14 @@ test('worker Adventure puts rescue and law decisions on the mounted deck and wai
   state.input.moveZ = 1;
   const sent = [];
   for (const event of ['world:stuckTowAccept', 'warrant:acceptPayment', 'toast']) bus.on(event, () => sent.push(event));
+  // Only the offer crosses to the deck. Its reply is an outgoing command, not a local tow.
+  const sim = createAuthoritativeRuntime({ state, systems: [getNodeSystemFactoryTable().get('world')] });
+  sim.bus.on('world:stuckTowOffer', offer => bus.emit('world:stuckTowOffer', structuredClone(offer)));
   globalThis.document = doc;
   const deck = createPromptDeck({ document: doc, state, bus });
   try {
     for (const owner of owners) owner.init(ctx);
-    const sector = Object.assign(Object.create(world), { bus, state });
+    const sector = sim.getSystem('world');
     for (let i = 0; i < 20; i++) sector._updateStuckWatch(0.5, state);
     doc.dispatch('keydown', { key: '6', code: 'Digit6' });
     assert.deepEqual(sent, ['world:stuckTowAccept']);
@@ -40,6 +74,7 @@ test('worker Adventure puts rescue and law decisions on the mounted deck and wai
     assert.equal(state.ui.warrantOfferPrompt, undefined);
   } finally {
     for (const owner of owners) owner?.destroy?.();
+    sim.dispose();
     deck.destroy();
     globalThis.document = previous;
   }

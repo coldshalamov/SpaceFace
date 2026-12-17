@@ -30,7 +30,7 @@ import {
 } from './uniqueWreckEncounterScripts.js';
 import { markEntityGhost } from './scanner.js';
 import { weirAmbush } from './encounterScripts/weirAmbush.js';
-import { mines as minesSystem, MINE_TELEGRAPH_CUE, mineCorridorLayout } from './mines.js';
+import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from './mines.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../ai/doctrine.js';
 import { isPdScreenActor } from '../ai/pdScreen.js';
 import { buildEncounterCausality } from '../world/encounterCausality.js';
@@ -141,9 +141,8 @@ function seedMinefieldWake(d, live, state, player) {
   const place = (opts) => {
     const helpers = d.helpers || (state && state._helpers) || null;
     if (helpers && typeof helpers.placeMine === 'function') return helpers.placeMine(opts);
-    if (minesSystem && minesSystem.state === state && typeof minesSystem.placeMine === 'function') {
-      return minesSystem.placeMine(opts);
-    }
+    const mines = d.registry?.get?.('mines');
+    if (typeof mines?.placeMine === 'function') return mines.placeMine(opts);
     if (typeof d.emit === 'function') d.emit('mines:placeRequest', opts);
     return null;
   };

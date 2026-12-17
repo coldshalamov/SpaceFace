@@ -67,6 +67,21 @@ import { POWERED_CONVEYOR_RULESET, POWERED_CONVEYOR_DEMO_TICKS } from '../data/s
 
 export const SURVIVAL_RUN_WAVE_COUNT = SURVIVAL_ARC_LENGTH;
 export const SURVIVAL_REFIT_EVERY = 10;
+
+export function isLastSurvivalWave(run) {
+  const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
+  // C01-01 — the Pit is finite: clearing round thirty wins the run. C01-03 — a run that
+  // Kept going has no last wave: the old endless course plays on until it ends the pilot.
+  if (isSwarmRuleset(run && run.ruleset)) {
+    return wave >= SWARM_WAVE_MAX && !isSwarmDeepRun(run);
+  }
+  if (isEndlessRuleset(run && run.ruleset)) return wave >= SURVIVAL_ENDLESS_WAVE_MAX;
+  if (isBossCircuitRuleset(run && run.ruleset)) return wave >= SURVIVAL_BOSS_CIRCUIT_LENGTH;
+  // PQ-133.04 R4: a block run's whole point is the ten-wave ending — wave ten is victory.
+  if (isBlockRuleset(run && run.ruleset)) return wave >= SURVIVAL_TEMPLATE_BLOCK;
+  return wave >= SURVIVAL_RUN_WAVE_COUNT;
+}
+
 /** Does this Swarm wave end at the shop? Every fifth round — and every round of a Circuit, whose
  *  authored route is chosen at the stop (its stages and nodes live in survivalCircuit.js). */
 export function swarmShopsThisWave(run) {
@@ -1116,7 +1131,7 @@ export const survivalRun = {
   _requestCleanupExit(run) {
     // C01-01 — clearing the Pit's last round IS the win: no armory and no bench stand between
     // the Forge Regent's fall and the results screen.
-    if (isSwarmRuleset(run && run.ruleset) && this._isLastWave(run)) {
+    if (isSwarmRuleset(run && run.ruleset) && isLastSurvivalWave(run)) {
       this._requestTransition('cleanup', 'victory', REASON_ACT_COMPLETE);
       return;
     }
@@ -1132,7 +1147,7 @@ export const survivalRun = {
       this._requestTransition('cleanup', 'refit', REASON_REFIT_OPEN);
       return;
     }
-    if (this._isLastWave(run)) {
+    if (isLastSurvivalWave(run)) {
       this._requestTransition('cleanup', 'victory', REASON_ACT_COMPLETE);
       return;
     }
@@ -1140,40 +1155,26 @@ export const survivalRun = {
   },
 
   _draftNext(run) {
-    if (this._isLastWave(run)) return 'victory';
+    if (isLastSurvivalWave(run)) return 'victory';
     // The bench comes after the card on a swarm refit wave — see _requestCleanupExit.
     if (isSwarmRuleset(run && run.ruleset) && this._isRefitWave(run)) return 'refit';
     return 'wave_intro';
   },
 
   _draftReason(run) {
-    if (this._isLastWave(run)) return REASON_ACT_COMPLETE;
+    if (isLastSurvivalWave(run)) return REASON_ACT_COMPLETE;
     if (isSwarmRuleset(run && run.ruleset) && this._isRefitWave(run)) return REASON_REFIT_OPEN;
     return REASON_PICK_DONE;
   },
 
   _refitNext(run) {
-    if (this._isLastWave(run)) return 'victory';
+    if (isLastSurvivalWave(run)) return 'victory';
     return 'wave_intro';
   },
 
   _refitReason(run) {
-    if (this._isLastWave(run)) return REASON_ACT_COMPLETE;
+    if (isLastSurvivalWave(run)) return REASON_ACT_COMPLETE;
     return REASON_REFIT_DONE;
-  },
-
-  _isLastWave(run) {
-    const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
-    // C01-01 — the Pit is finite: clearing round thirty wins the run. C01-03 — a run that
-    // Kept going has no last wave: the old endless course plays on until it ends the pilot.
-    if (isSwarmRuleset(run && run.ruleset)) {
-      return wave >= SWARM_WAVE_MAX && !isSwarmDeepRun(run);
-    }
-    if (isEndlessRuleset(run && run.ruleset)) return wave >= SURVIVAL_ENDLESS_WAVE_MAX;
-    if (isBossCircuitRuleset(run && run.ruleset)) return wave >= SURVIVAL_BOSS_CIRCUIT_LENGTH;
-    // PQ-133.04 R4: a block run's whole point is the ten-wave ending — wave ten is victory.
-    if (isBlockRuleset(run && run.ruleset)) return wave >= SURVIVAL_TEMPLATE_BLOCK;
-    return wave >= SURVIVAL_RUN_WAVE_COUNT;
   },
 
   _isRefitWave(run) {

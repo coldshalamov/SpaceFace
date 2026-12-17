@@ -8,6 +8,5 @@ export function createShipbreakingYardSystemEntries() {
   return [['shipbreakingYard', createShipbreakingYard()]];
 }
 
-export { shipbreakingYard } from './runtime.js';
 export * from './manifest.js';
 export * from './save.js';

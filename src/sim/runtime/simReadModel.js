@@ -1,4 +1,5 @@
 import { powerGrip } from '../../systems/powerVerbs.js';
+import { playerHistoryScore } from '../../data/missions.js';
 import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceresNinthMouthMirror.js';
 import { projectIlexGreenhouse } from '../../data/ilexGreenhouse.js';
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
@@ -1352,6 +1353,7 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 1 && segs[0] === 'planet.center') return { project: 'planetCenter', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'factionPresence.servicesByStation') return { project: 'dockedFactionService', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'economyContracts.massScale.slips') return { project: 'heliosWeightSlip', hotPresentation: true };
+  if (segs.length === 1 && segs[0] === 'missions') return { project: 'contractHistory' };
   if (segs.length === 1 && segs[0] === 'stationServices') return { project: 'stationYard' };
   if (segs.length === 1 && segs[0] === 'drill') return { project: 'drillPresentation', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'lineProgression') return { project: 'lineProgression', hotPresentation: true };
@@ -1583,6 +1585,10 @@ function projectLastShiftLocalRecord(source) {
 
 function projectDomainLeaf(rule, v, state) {
   if (rule?.project === 'lastShiftLocalReport') return projectLastShiftLocalRecord(v);
+  // The standing desk needs the board's score, including worked fields that never cross the wire.
+  if (rule?.project === 'contractHistory' && v && state.ui?.docked) {
+    return { ...v, offerHistoryScore: playerHistoryScore(state) };
+  }
   if (rule?.project === 'stationYard') {
     const stationId = state?.ui?.docked === true && state.ui.dockedStationId;
     const player = v?.player;

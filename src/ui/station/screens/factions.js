@@ -22,8 +22,7 @@ import {
   factionContractLadderRows,
   factionHistoryLines,
 } from '../../factionStanding.js';
-import { missions } from '../../../systems/missions.js';
-import { offerHistoryTierLabel } from '../../../data/missions.js';
+import { offerHistoryTierLabel, playerHistoryScore } from '../../../data/missions.js';
 import { escapeHtml } from '../../comms.js';
 import { entitySpanHtml } from '../../entityResolver.js';
 import { icon } from '../icons.js';
@@ -134,10 +133,9 @@ export function contractRungScaleState(row, rep) {
 
 /** History-tier name the contracts desk already weights. Score 0 is 'First contracts'. */
 export function contractHistoryTierLabel(state) {
-  if (!state || typeof missions._playerHistoryScore !== 'function') return '';
-  let score = 0;
-  try { score = missions._playerHistoryScore.call({ state }); } catch (_) { return ''; }
-  const label = offerHistoryTierLabel(score);
+  if (!state) return '';
+  const score = state.missions?.offerHistoryScore;
+  const label = offerHistoryTierLabel(Number.isFinite(score) ? score : playerHistoryScore(state));
   return typeof label === 'string' ? label : '';
 }
 

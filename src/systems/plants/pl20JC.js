@@ -3,7 +3,6 @@
 // J.C. + you. Get to the third site before she does and the tag is yours to leave.
 // Invariants: plaques are real physical props; the upgrade fires once off a real completion
 // receipt or the world stamp; nothing here writes a wallet or a hull.
-import { barkDirector } from '../barkDirector.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL20_SEEN_EVENT = 'plants:pl20:markSeen';
@@ -64,6 +63,7 @@ export const pl20JC = {
   init(ctx) {
     this.destroy();
     this.state = ctx.state;
+    this.registry = ctx.registry;
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
@@ -120,9 +120,8 @@ export const pl20JC = {
         speakerKey: `juno-rival:${p.stationId || 'town'}`,
         event: `juno-rival:${p.offerId}`,
       };
-      const admit = barkDirector && typeof barkDirector._admitBark === 'function'
-        ? (req) => barkDirector._admitBark(req, voice, s)
-        : (req) => voice.say(req);
+      const director = this.registry?.get?.('barkDirector');
+      const admit = (req) => director?._admitBark ? director._admitBark(req, voice) : voice.say(req);
       try { admit(request); } catch { /* flavour voice never breaks the hail */ }
     }
   },
@@ -210,6 +209,7 @@ export const pl20JC = {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
     this.state = null;
+    this.registry = null;
     this.bus = null;
     if (this._markIds) this._markIds.clear();
     if (this._seenThisSector) this._seenThisSector.clear();

@@ -22,7 +22,6 @@ import {
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
 import { makeShipEntitySpec } from '../../systems/ships.js';
-import { stuntGrammar } from '../../systems/stuntGrammar.js';
 import { createAuthoritativeRuntime } from '../../runtime/createAuthoritativeRuntime.js';
 import { getNodeSystemFactoryTable } from '../../runtime/nodeSystemFactoryTable.js';
 import { createInputTapeDriver } from './inputTape.js';
@@ -1185,17 +1184,8 @@ export function formatBeatMarkdownTable(runs) {
   return rows.join('\n');
 }
 
-function productionNodeLookup() {
-  const table = getNodeSystemFactoryTable({ tacticalAI: true });
-  // Production init/update name stuntGrammar; the Node factory table does not yet
-  // materialize it. Fill the gap here so the instrument boots the shipping order
-  // instead of dropping to a focused system list.
-  if (!table.get('stuntGrammar')) table.set('stuntGrammar', stuntGrammar);
-  return table;
-}
-
 async function bootCeresPocket(seed, options = {}) {
-  const systemLookup = productionNodeLookup();
+  const systemLookup = getNodeSystemFactoryTable({ tacticalAI: true });
   const runtime = createAuthoritativeRuntime({
     profileId: 'production',
     nodeSafeOnly: true,

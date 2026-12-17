@@ -8,6 +8,10 @@ import { createPresentationRegistry } from '../src/runtime/presentationRegistry.
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { generateSystemBindings } from '../scripts/generate-system-bindings.mjs';
 import { createSimulation } from '../src/core/sim.js';
+import { createRunState } from '../src/core/runState.js';
+import { capitalBossOrder, shapeCapitalBossManeuverRequest } from '../src/ai/capitalBossOrders.js';
+import { requireCapitalBossEncounter } from '../src/data/encounters/capital-boss.js';
+import { SWARM_BROOD_KILL_XP } from '../src/systems/swarmBrood.js';
 import { createSimTestChannel, createSimTransitionHost } from '../src/testing/simTestHost.js';
 import { buildSimInitPayload } from '../src/runtime/simWorkerChannel.js';
 import { plantOrder } from '../scripts/lib/plantOrder.mjs';
@@ -151,6 +155,91 @@ test('the worker initializes the filtered production order and steps the same in
   } finally {
     runtime.dispose();
   }
+});
+
+test('the live capital score dispatches orders and calls its own mission wing port', t => {
+  const definition = getNodeSystemFactoryTable().get('capitalBossEncounters');
+  const wing = [];
+  const missions = {
+    name: 'missions',
+    init({ helpers }) {
+      this.spawnOwnedCapitalBossActor = (mission, spec) => {
+        const entity = helpers.spawnEntity(spec);
+        wing.push(entity.id);
+        return entity;
+      };
+    },
+  };
+  const sim = createSimulation({ seed: 4242, systems: [missions, definition],
+    helpers: { routeCombatDamage() {} } });
+  const { state, bus, registry } = sim;
+  const owner = registry.get('capitalBossEncounters');
+  t.after(() => { owner.destroy(); sim.dispose(); });
+  assert.notEqual(owner, definition);
+  assert.notEqual(owner.start, definition.start);
+  assert.equal(missions.spawnOwnedCapitalBossActor, undefined);
+  const encounterId = 'capital_boss_foreman', fightId = 'contract:foreman';
+  state.mode = 'flight';
+  state.world.currentSectorId = 'sector_helios_prime';
+  state.missions.active.push({ id: fightId, status: 'active', destSectorId: state.world.currentSectorId });
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 100, hullMax: 100 });
+  state.playerId = player.id;
+  const boss = sim.spawn({ type: 'ship', team: 1, pos: { x: 300, z: 0 }, hull: 50, hullMax: 100 });
+  bus.emit('capitalBoss:start', { encounterId, fightId, bossId: boss.id, targetId: player.id });
+  const request = shapeCapitalBossManeuverRequest({ entityId: boss.id, forceLocal: { forward: 1 } }, state);
+  assert.equal(request.brake, true);
+  assert.equal(request.forceLocal.forward, 0);
+  sim.runTicks(requireCapitalBossEncounter(encounterId).score.introTicks + 2);
+  assert.equal(wing.length, 2);
+  for (const id of wing) {
+    const order = capitalBossOrder(state, id);
+    assert.equal(order.fightId, fightId);
+    assert.equal(order.scoreOwnsAttacks, false);
+  }
+});
+
+test('ship and Brood kills pay the chain built by this simulation', t => {
+  const table = getNodeSystemFactoryTable();
+  const systems = ['survivalRewards', 'swarmArena', 'swarmChain'].map(id => table.get(id));
+  const state = createGameState(4242);
+  state.mode = 'flight';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 });
+  state.run.phase = 'active';
+  state.run.wave = 2;
+  const sim = createSimulation({ state, systems, updateOrder: [] });
+  const { bus, registry } = sim;
+  t.after(() => {
+    for (const system of [...registry.systems].reverse()) system.destroy?.();
+    sim.dispose();
+  });
+  const chain = registry.get('swarmChain');
+  assert.notEqual(chain, table.get('swarmChain'));
+  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 100, hullMax: 100 });
+  state.playerId = player.id;
+  const xp = [], chips = [];
+  let broodCount = 0, broodXp = 0;
+  bus.on('loot:drop', p => chips.push(p.items[0].credits));
+  bus.on('run:awardRequested', p => {
+    if (p.reason === 'kill') xp.push(p.xp);
+    if (p.reason === 'brood') broodXp += p.xp;
+  });
+  bus.on('swarm:broodKills', p => { broodCount += p.count; });
+  bus.emit('run:wavePlanned', { wave: 2, plan: {} });
+  bus.emit('run:waveStarted', { wave: 2 });
+  for (let i = 0; i < 11; i++) {
+    const ship = sim.spawn({ type: 'ship', team: 1, pos: { x: 40, z: 0 },
+      data: { level: 1, runWave: 2, runCohort: 'survival' } });
+    ship.alive = false;
+    bus.emit('entity:killed', { id: ship.id, killerId: player.id, type: 'ship', pos: ship.pos });
+  }
+  assert.equal(chain.chainState().chain, 11);
+  assert.equal(xp[0], 3);
+  assert.equal(xp[10], 6);
+  assert.ok(chips[0] > 0);
+  assert.equal(chips[10], 2 * chips[0]);
+  bus.emit('bombs:detonated', { ownerId: player.id, pos: player.pos, radius: 5000 });
+  assert.ok(broodCount > 0);
+  assert.equal(broodXp, Math.round(broodCount * SWARM_BROOD_KILL_XP * chain.livePayMultiplier()));
 });
 
 test('Adventure, Swarm and returning to Adventure each bind the boss and their complete plant roster', async t => {

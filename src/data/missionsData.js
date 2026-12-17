@@ -2756,6 +2756,33 @@ export const OFFER_HISTORY_MIX = Object.freeze({
   }),
 });
 
+/**
+ * Durable career score for offer history. Pure read of save-backed state (no wall time, no rng):
+ * completed contracts, sectors visited, executed trades, fields worked, and story progress.
+ * Bounded so one long mining session cannot inflate the board past its band.
+ */
+export function playerHistoryScore(state) {
+  const missions = state.missions || {};
+  const completed = Array.isArray(missions.completedLog) ? missions.completedLog.length : 0;
+  const discovery = (state.world && state.world.discovery) || {};
+  let sectorsVisited = 0;
+  for (const sectorId of Object.keys(discovery)) {
+    const rec = discovery[sectorId];
+    if (rec && Number(rec.visitedCount) > 0) sectorsVisited++;
+  }
+  const trades = state.player && Array.isArray(state.player.tradeLedger)
+    ? state.player.tradeLedger.length : 0;
+  const fieldsWorked = Object.values((state.fieldDepletion && state.fieldDepletion.fields) || {})
+    .filter((rec) => rec && Number(rec.destroyedCount) > 0).length;
+  const storyBeat = (state.story && Number(state.story.beatIndex)) || 0;
+  return Math.min(60,
+    Math.min(24, completed * 2)
+    + Math.min(6, sectorsVisited)
+    + Math.min(8, Math.floor(trades / 5))
+    + Math.min(12, fieldsWorked)
+    + Math.min(10, storyBeat));
+}
+
 /** The desk label for a history score. Score 0 is 'First contracts'. */
 export function offerHistoryTierLabel(score) {
   const id = offerHistoryTierFor(score);
@@ -2763,7 +2790,7 @@ export function offerHistoryTierLabel(score) {
   return tier.label;
 }
 
-/** Pure score→tier band. The score itself is computed by the owning system from durable state. */
+/** Pure score→tier band. */
 export function offerHistoryTierFor(score) {
   const s = Number(score);
   const value = Number.isFinite(s) ? Math.max(0, s) : 0;

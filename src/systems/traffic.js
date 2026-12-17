@@ -126,7 +126,7 @@ import {
 import {
   resolveTownCallsign, shipCallsignKey, TOWN_CALLSIGN_HAIL_WINDOW,
 } from '../data/townCallsigns.js';
-import { barkDirector, barkSectorFightLive } from './barkDirector.js';
+import { barkSectorFightLive } from './barkDirector.js';
 import { SECTORS } from '../data/sectors.js';
 import {
   APERTURE_GLOBAL_POS,
@@ -4433,9 +4433,8 @@ export const traffic = {
       }
       // Through the real director admission (600 s line memory, speaker gap, telegraph
       // lull, mode tag), not raw voice.say — the per-role 30 s cap above stays in front.
-      const admit = barkDirector && typeof barkDirector._admitBark === 'function'
-        ? (req) => barkDirector._admitBark(req, voice, state)
-        : (req) => voice.say(req);
+      const director = this._registry?.get?.('barkDirector');
+      const admit = (req) => director?._admitBark ? director._admitBark(req, voice) : voice.say(req);
       const admitLine = (text, speakerName = null) => admit({
         channel: 'bark',
         text,

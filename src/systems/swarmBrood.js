@@ -150,7 +150,7 @@ import {
   swarmBroodPlan,
   swarmBroodSacReserve,
 } from '../data/swarmBrood.js';
-import { swarmChain, swarmKillPayMultiplier } from './swarmChain.js';
+import { swarmKillPayMultiplier } from './swarmChain.js';
 import { circleHitRadius, corridorHalfWidth } from '../combat/telegraphFootprint.js';
 import {
   SWARM_BROOD_LATE_FAMILIES,
@@ -4223,7 +4223,8 @@ export function createBroodEngine(deps = {}) {
       }
       // B28: player-credited brood kills pay run XP on the same gate as their Scrap — the
       // chain multiplier steps them exactly like an ordinary room kill's XP.
-      const chainMult = canPay && swarmChain.state === state ? swarmChain.livePayMultiplier() : 1;
+      const chain = canPay ? deps.registry?.get?.('swarmChain') : null;
+      const chainMult = chain && chain.state === state ? chain.livePayMultiplier() : 1;
       const killXp = canPay ? Math.round(creditedCount[c] * SWARM_BROOD_KILL_XP * swarmKillPayMultiplier(chainMult, 1)) : 0;
       if (canPay && (killCredits[c] > 0 || killScore[c] > 0 || killXp > 0)) {
         bus.emit('run:awardRequested', {

@@ -179,7 +179,7 @@ test('Swarm build validates phase and geometry, places a collidable field-backed
       return true;
     },
   };
-  swarmFortify.init({ state, bus, helpers });
+  swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
   bus.emit('run:wavePlanned', { wave: 1 });
   const receipts = [];
   const readModels = [];
@@ -268,7 +268,7 @@ test('a synchronous spawn listener that ends or changes the run rolls the body b
       return true;
     },
   };
-  swarmFortify.init({ state, bus, helpers });
+  swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
   bus.emit('run:wavePlanned', { wave: 1 });
   const runToken = swarmFortify.getReadModel().runToken;
   bus.on('entity:spawned', ({ entity }) => {
@@ -313,7 +313,7 @@ test('missing or partially throwing spawn helpers never debit or leave an orphan
       return true;
     },
   };
-  swarmFortify.init({ state, bus, helpers });
+  swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
   bus.emit('run:wavePlanned', { wave: 1 });
   const runToken = swarmFortify.getReadModel().runToken;
   const receipts = [];
@@ -385,7 +385,7 @@ test('Repulsor Pylon cadence protects its team-zero pilot and arms the field wit
   };
   try {
     fieldOwner.init({ state, bus, helpers: {} });
-    swarmFortify.init({ state, bus, helpers });
+    swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession], ['fields', fieldOwner]]) });
     bus.emit('run:wavePlanned', { wave: 1 });
     const runToken = swarmFortify.getReadModel().runToken;
     const beforeVelocity = { ...player.vel };
@@ -579,7 +579,7 @@ test('repair commands use the combat hull owner, charge once, and return the upd
     },
   };
   try {
-    swarmFortify.init({ state, bus, helpers });
+    swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
     bus.emit('run:wavePlanned', { wave: 1 });
     const runToken = swarmFortify.getReadModel().runToken;
     const built = swarmFortify.build({ requestId: 1, runToken, deviceId: 'gravity_beacon', socketId: 'front-near' });
@@ -634,7 +634,7 @@ test('siege orders follow the authored wave gate and choose the weakest reachabl
     },
   };
   try {
-    swarmFortify.init({ state, bus, helpers });
+    swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
     bus.emit('run:wavePlanned', { wave: 1 });
     const runToken = swarmFortify.getReadModel().runToken;
     const first = swarmFortify.build({ requestId: 1, runToken, deviceId: 'gravity_beacon', socketId: 'front-near' });

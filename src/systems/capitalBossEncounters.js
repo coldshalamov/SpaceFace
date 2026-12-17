@@ -105,7 +105,7 @@ export function observeCapitalBody(entity,capabilityView=null,previousPos=null) 
  *   spawnWing(command,record,ctx) -> IDs, synchronously (max two, no retry/reward side effects).
  * No transform, hull, wallet, subsystem, or AI data write occurs here.
  */
-export function createCapitalBossEncounters({observe,spawnWing}={}) {
+export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   if(typeof observe!=='function'||typeof spawnWing!=='function')
     throw new TypeError('Capital bosses require explicit observation and mission-owned wing spawning');
   let ctx=null;const unsubs=[];
@@ -596,7 +596,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
     const bossName = c.type === 'started' ? bossOf(ctx.state.entities.get(r.bossId))?.name : null;
     ctx.bus.emit(`capitalBoss:${c.type}`, bossName ? { ...c, name: bossName } : c);
   };
-  const system={
+  Object.assign(system,{
     name:'capitalBossEncounters',
     scanSwarmMawIntake(dt, trackedSling = null) {
       const { state, helpers } = ctx;
@@ -1284,7 +1284,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}) {
       }
       ctx = null;
     },
-  };
+  });
   return system;
 }
 /** Select encounter-specific distance hysteresis without changing time while absent/docked. */

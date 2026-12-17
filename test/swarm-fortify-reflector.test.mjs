@@ -112,7 +112,7 @@ function fixture({ credits = 400 } = {}) {
       };
     },
   };
-  swarmFortify.init({ state, bus, helpers });
+  swarmFortify.init({ state, bus, helpers, registry: new Map([['runSession', runSession]]) });
   bus.emit('run:wavePlanned', { wave: 1 });
   const receipts = [];
   const readModels = [];

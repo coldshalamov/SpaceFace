@@ -3,7 +3,6 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { attachmentBindsOccupant } from '../../combat/attachments.js';
 import { physicsBodyNativeReady, writePhysicsControl, syncDerivedPhysicsMass } from '../../core/physicsAuthority.js';
 import { addCargo, removeCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
-import { stationServices } from '../../systems/stationServices.js';
 
 // This module owns only these finite bodies and their berth controls. Flight, Rapier,
 // the combat attachment service, the cargo writer and the save envelope remain authoritative.
@@ -14,6 +13,11 @@ export const TENDER_PHYSICAL = Object.freeze({
   towRange: 150, secureSpeed: 8, rescueDistance: 60, rescueRadius: 55,
   awayShelterRange: 900, rackRange: 95,
 });
+
+export function tenderServiceOwner(ctx) {
+  const yard = ctx.registry?.get?.('stationServices');
+  return typeof yard?._applyJobDelta === 'function' ? yard : null;
+}
 
 const CRATES = Object.freeze([
   Object.freeze({ key: 'initial', name: 'Morrowlight emergency locker', offset: [170, 80], scrap: 6, electronics: 3, fuel: 2 }),
@@ -432,6 +436,8 @@ export function createTenderPhysical(ctx) {
   function patchFromRecovery(row, bodyId, generation, sourceId, tenderGeneration) {
     if (transferStates.has(state)) return refusal('transfer_busy');
     const q = podPatchQuote(row, bodyId, generation, sourceId, tenderGeneration); if (!q.ok) return q;
+    const yard = tenderServiceOwner(ctx);
+    if (!yard) return refusal('repair_not_delivered');
     const home = byIdentity(row, TENDER_BODY_ID), e = state.entities.get(bodyId), r = recordFor(row, sourceId);
     const m = e.data.cargoManifest, line = m.lines.find(l => l.commodityId === 'cmdty_scrap_metal');
     const rackLine = m.totalQty === 1 && physical(row).rackId === r.id ? attachments().get(r.rackAttachmentId) : null;
@@ -440,7 +446,7 @@ export function createTenderPhysical(ctx) {
       // This delivery writer is synchronous and callback-free. Commit both
       // physical owners and their save records before emitting any receipt.
       const job = { type: 'repair', deliveredHull: 0, deliveredArmor: 0, meta: { shares: { hull: 1, armor: 0 } } };
-      stationServices._applyJobDelta({ ...state, playerId: home.id }, job, q.amount);
+      yard._applyJobDelta({ ...state, playerId: home.id }, job, q.amount);
       if (!(job.deliveredHull > 0)) return refusal('repair_not_delivered');
       line.qty--; m.totalQty--; r.manifest = clone(m);
       const mass = crateMass(m); e.mass = mass;
@@ -628,8 +634,12 @@ export function createTenderPhysical(ctx) {
       // the original body as disabled wreckage; this is not a respawn or a paid repair.
       // The existing service writer supplies the one-point survival floor; this adapter
       // never writes hull. A removed entity is refused by the identity gate above.
-      if (e.hull < 1) stationServices._applyJobDelta({ entities: state.entities, playerId: e.id },
-        { type: 'repair', meta: { shares: { hull: 1, armor: 0 } } }, 1 - e.hull);
+      if (e.hull < 1) {
+        const yard = tenderServiceOwner(ctx);
+        if (!yard) return false;
+        yard._applyJobDelta({ entities: state.entities, playerId: e.id },
+          { type: 'repair', meta: { shares: { hull: 1, armor: 0 } } }, 1 - e.hull);
+      }
       e.flags.invuln = true;
       const changed = !p.disabled; p.disabled = true;
       if (changed) bus.emit('salvageTender:disabled', { bodyId: e.id, worldRecordId: TENDER_BODY_ID });

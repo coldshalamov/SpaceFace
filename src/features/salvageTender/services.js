@@ -1,9 +1,11 @@
 // Adapter to existing single writers. No wallet, cargo-cache or hull writer lives here.
 import { addCargo, removeCargo, sellableCargoQuantity } from '../../systems/cargo.js';
-import { stationServices } from '../../systems/stationServices.js';
 import { TENDER_CONFIG as C } from './model.js';
+import { tenderServiceOwner } from './physical.js';
 
 const serviceBindings = new WeakMap();
+const yardUnavailable = 'The repair and refuel service is unavailable.';
+
 function ownedVessel(state) { return state.player?.ownedShips?.[state.player.activeShipIndex || 0]?.vesselId || ''; }
 /** Called only after the save owner has restored/remapped the actual player hull. */
 export function rebindTenderService(ctx, row) {
@@ -89,6 +91,7 @@ export function tenderServiceQuote(state, row, type) {
 
 export function bookTenderService(ctx, row, type, priority = 'balanced') {
   if (!['balanced', 'hull', 'armor'].includes(priority)) return { ok: false, reason: 'Unknown repair priority.' };
+  if (!tenderServiceOwner(ctx)) return { ok: false, reason: yardUnavailable };
   const q = tenderServiceQuote(ctx.state, row, type);
   if (!q.ok) return q;
   const player = ctx.state.entities.get(ctx.state.playerId);
@@ -158,6 +161,8 @@ export function stepTenderService(ctx, row, dt, gate) {
     return null;
   }
   if (!(dt > 0) || !Number.isFinite(dt)) return null;
+  const yard = tenderServiceOwner(ctx);
+  if (!yard) { job.paused = true; job.pauseReason = yardUnavailable; return null; }
   const amount = Math.min(job.remaining, job.rate * dt);
   // Reject unusable work before priority shares divide by the delivery amount.
   if (!(amount > 0) || !Number.isFinite(amount)) return null;
@@ -179,7 +184,7 @@ export function stepTenderService(ctx, row, dt, gate) {
     } else shares = missing > 0 ? { hull: hull / missing, armor: armor / missing } : { hull: 0, armor: 0 };
   }
   const delivery = { ...job, type: job.type === 'refuel' ? 'refuel' : 'repair', meta: { shares } };
-  stationServices._applyJobDelta(state, delivery, amount);
+  yard._applyJobDelta(state, delivery, amount);
   const gained = Math.max(0, delivery.deliveredHull + delivery.deliveredArmor + delivery.deliveredFuel - before);
   job.deliveredHull = delivery.deliveredHull; job.deliveredArmor = delivery.deliveredArmor; job.deliveredFuel = delivery.deliveredFuel;
   job.delivered = Math.min(job.requested, job.delivered + gained);
@@ -217,10 +222,12 @@ export function repairTenderHull(ctx, row, body) {
   const missing = Math.max(0, body.hullMax - body.hull);
   if (!(missing > 0)) return { ok: false, reason: 'Morrowlight’s hull is intact.' };
   if (sellableCargoQuantity(ctx.state, 'cmdty_scrap_metal') < 1) return { ok: false, reason: 'Bring one unsealed scrap metal for a 30-point hull patch.' };
+  const yard = tenderServiceOwner(ctx);
+  if (!yard) return { ok: false, reason: yardUnavailable };
   if (removeCargo(ctx.state, 'cmdty_scrap_metal', 1) !== 1) return { ok: false, reason: 'The scrap changed.' };
   const job = { type: 'repair', deliveredHull: 0, deliveredArmor: 0, meta: { shares: { hull: 1, armor: 0 } } };
   // Same yard writer, bound to the actual barge; no docking or wallet state is faked.
-  stationServices._applyJobDelta({ ...ctx.state, playerId: body.id }, job, Math.min(30, missing));
+  yard._applyJobDelta({ ...ctx.state, playerId: body.id }, job, Math.min(30, missing));
   row.revision++;
   return { ok: true, restoredHull: job.deliveredHull };
 }

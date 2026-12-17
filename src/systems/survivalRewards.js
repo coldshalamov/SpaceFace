@@ -10,7 +10,7 @@ import { CREDIT_CHIP_KIND } from '../data/killRewards.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { bankActive, resetRound, settleCrash } from './stuntCombo.js';
 import { circuitRoundFor } from './survivalCircuit.js';
-import { swarmChain, swarmKillPayMultiplier } from './swarmChain.js';
+import { swarmKillPayMultiplier } from './swarmChain.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { SWARM_MULTI_WINDOW_S } from '../data/swarmJuice.js';
@@ -162,6 +162,7 @@ export const survivalRewards = {
   name: 'survivalRewards',
   init(ctx) {
     this.destroy(); this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers;
+    this.registry = ctx.registry;
     this._unsubs = []; this._plan = null; this._planWave = 0;
     this._recentChips = [];
     this._ensure();
@@ -273,8 +274,8 @@ export const survivalRewards = {
     // one already showing — swarmChain steps this kill afterwards. Room pay (2.5×) stacks with
     // that tier only up to ×6. A boss's 5× scrap and flat XP sit outside that cap. Adventure
     // and a chain owned by some other state pay ×1.
-    const chainMult = swarm && playerOwned && swarmChain.state === this.state
-      ? swarmChain.livePayMultiplier(payload.simTime) : 1;
+    const chain = swarm && playerOwned ? this.registry?.get?.('swarmChain') : null;
+    const chainMult = chain?.state === this.state ? chain.livePayMultiplier(payload.simTime) : 1;
     const payMult = swarmKillPayMultiplier(chainMult, roomKill ? SWARM_ROOM_KILL_PAY : 1);
     const xp = Math.round(killXpFor(victim.data?.level) * payMult) + (bossKill ? SWARM_BOSS_KILL_XP : 0);
     const score = playerOwned ? threat.baseScore : 0;

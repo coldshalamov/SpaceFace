@@ -26,7 +26,7 @@ import { sectorFieldOreWeights } from '../data/mining.js';
 import { towClassMassFor } from './shipCapabilities.js';
 import { customsWeirForSector } from '../world/customsWeir.js';
 import { ALL_STATIONS, BRANCH_INTRO_BY_FACTION, BULK_HAUL_FEE, BULK_HAUL_MIN_MASS_U, BULK_HAUL_PAY_MULT, BULK_HAUL_TYPE, CONTRABAND_CMDTYS, LEGAL_TRADE_CMDTYS, MINEABLE_CMDTYS, ONBOARDING_CHOICE_LOOPS, ONBOARDING_CHOICE_SOURCE, POSTED_BOARD_SOURCE, SECTOR_BY_ID, SET_PIECE_DISPOSITION_OBJECTIVES, SIZE_TIER, STATION_INFO, TYPE_BY_ID, TYPE_ORDER, campaign47aOutcomeKey, campaign47aRouteKind, cargoFootprint, clamp, completedEndgamePull, isCapitalBossMission, isCompetingStarvedRow, isFingerprintBoardSource, missionOfferMinRep, mulberryLocal, passengerIdentityFor, round, sectorDistanceWu, setPieceUpfrontCost, stampAuthoredTwist, stampCapitalBossTwist, stationInfoFor, withClauseBriefSuffix } from './missionShared.js';
-import { AUTHORED_SET_PIECES, AUTHORED_SET_PIECE_SOURCE, AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, CAPITAL_BOSSES, CAPITAL_BOSS_SOURCE, CAPITAL_BOSS_TYPE, MEGA_HEISTS, MEGA_HEIST_SOURCE, MISSION_TUNING, MISSION_TYPE_PHYSICAL_VERB, ONE_LOAD_CARGO_TYPES, PHYSICAL_MISSION_VARIANTS, RANK_CONTRACT_BY_FACTION, RANK_CONTRACT_SOURCE, SET_PIECE_MISSIONS, STORY_BRANCH_INTRO_TAG, buildAuthoredSetPieceOffer, buildCapitalBossOffer, buildMegaHeistOffer, hasContractsDesk, missionStandingGateForMinRep, offerHistoryMultiplier, offerHistoryTierFor, physicalMissionVariantFor, withBountyHeadMoney } from '../data/missions.js';
+import { AUTHORED_SET_PIECES, AUTHORED_SET_PIECE_SOURCE, AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS, CAPITAL_BOSSES, CAPITAL_BOSS_SOURCE, CAPITAL_BOSS_TYPE, MEGA_HEISTS, MEGA_HEIST_SOURCE, MISSION_TUNING, MISSION_TYPE_PHYSICAL_VERB, ONE_LOAD_CARGO_TYPES, PHYSICAL_MISSION_VARIANTS, RANK_CONTRACT_BY_FACTION, RANK_CONTRACT_SOURCE, SET_PIECE_MISSIONS, STORY_BRANCH_INTRO_TAG, buildAuthoredSetPieceOffer, buildCapitalBossOffer, buildMegaHeistOffer, hasContractsDesk, missionStandingGateForMinRep, offerHistoryMultiplier, offerHistoryTierFor, physicalMissionVariantFor, playerHistoryScore, withBountyHeadMoney } from '../data/missions.js';
 import { LANDMARK_QUEST_SOURCE, validateLandmarkQuestOffer } from '../data/landmarkMissions.js';
 import { SET_PIECE_MISSION_SOURCE, buildSetPieceMissionOffers } from './setPieceMissionOffers.js';
 import { SET_PIECE_FOLLOW_ON_SOURCE } from '../data/sandboxSetPieceFollowOns.js';
@@ -1419,34 +1419,6 @@ export const missionBoardOps = {
     return changed;
   },
 
-  /**
-   * Durable career score for offer history. Pure read of save-backed state (no wall time, no rng):
-   * completed contracts, sectors visited, executed trades, fields worked, and story progress.
-   * Bounded so one long mining session cannot inflate the board past its band.
-   */
-  _playerHistoryScore() {
-    const state = this.state;
-    const missions = state.missions || {};
-    const completed = Array.isArray(missions.completedLog) ? missions.completedLog.length : 0;
-    const discovery = (state.world && state.world.discovery) || {};
-    let sectorsVisited = 0;
-    for (const sectorId of Object.keys(discovery)) {
-      const rec = discovery[sectorId];
-      if (rec && Number(rec.visitedCount) > 0) sectorsVisited++;
-    }
-    const trades = state.player && Array.isArray(state.player.tradeLedger)
-      ? state.player.tradeLedger.length : 0;
-    const fieldsWorked = Object.values((state.fieldDepletion && state.fieldDepletion.fields) || {})
-      .filter((rec) => rec && Number(rec.destroyedCount) > 0).length;
-    const storyBeat = (state.story && Number(state.story.beatIndex)) || 0;
-    return Math.min(60,
-      Math.min(24, completed * 2)
-      + Math.min(6, sectorsVisited)
-      + Math.min(8, Math.floor(trades / 5))
-      + Math.min(12, fieldsWorked)
-      + Math.min(10, storyBeat));
-  },
-
   /** Deterministically generate S offers for a station at an epoch (seeded, no Math.random). */
   _generateOffers(info, epoch) {
     const helpers = this.helpers;
@@ -1464,7 +1436,7 @@ export const missionBoardOps = {
     const repBoost = 1 + Math.max(0, rep) / 100;
     // Career overlay: the same board stops serving starter-tier repeats forever as the player's
     // durable history accumulates (completed contracts, sectors visited, trades, fields worked).
-    const historyTier = offerHistoryTierFor(this._playerHistoryScore());
+    const historyTier = offerHistoryTierFor(playerHistoryScore(this.state));
 
     const offers = [];
     for (let i = 0; i < S; i++) {

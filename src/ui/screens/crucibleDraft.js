@@ -60,7 +60,7 @@ import {
   CIRCUIT_SERVICES,
   CIRCUIT_STAGE_COUNT,
 } from '../../systems/survivalCircuit.js';
-import { survivalRun } from '../../systems/survivalRun.js';
+import { isLastSurvivalWave } from '../../systems/survivalRun.js';
 import { el, settle, cue, attachHoldVerb, bindHoldActivation, card as kitCard, pill as kitPill } from '../kit/index.js';
 export { bindHoldActivation } from '../kit/holdVerb.js';
 import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
@@ -963,8 +963,7 @@ export function extractionPreviewLines(run) {
  * The close key goes where the run machine sends it, not where its label says: on the arc's last
  * wave (the Gauntlet's wave 30) a closed refit is VICTORY. That key used to read "Launch next
  * round" beside "Continue — keep going", so the key promising a round ended the run, and the one
- * that did launch wave 31 sounded like its twin. The destination is asked of survivalRun itself,
- * so these words and the phase machine cannot disagree.
+ * that did launch wave 31 sounded like its twin. The label and phase machine use the same last-wave rule.
  *
  * On that last wave Extract is withdrawn: it would end the same run as "extracted", which is the
  * win with a worse name. Extraction stays legal on the bus; it is just not offered as a third way
@@ -980,8 +979,7 @@ export function refitFootLines(run, { holdKey = '' } = {}) {
       extract: '', extractNote: '', bank: '', bankNote: '',
     };
   }
-  let finishes = false;
-  try { finishes = r.phase === 'refit' && survivalRun._isLastWave(r) === true; } catch { finishes = false; }
+  const finishes = r.phase === 'refit' && isLastSurvivalWave(r);
   const swarm = r.ruleset === 'swarm';
   const unit = swarm ? 'round' : 'wave';
   const extractOk = !finishes && canExtract(r);

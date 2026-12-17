@@ -44,7 +44,7 @@ function boot(seed = SEED) {
   state.entityList.push(player);
   state.playerId = player.id;
   state.nextEntityId = 2;
-  const ctx = { state, bus, helpers: {} };
+  const ctx = { state, bus, helpers: {}, registry: new Map() };
   runSession.init(ctx);
   survivalRewards.init(ctx);
   return { state, bus, emitted, ctx };
@@ -100,9 +100,14 @@ function holdChain(chain, simTime) {
   swarmChain._warned = false;
 }
 
+function initChain(ctx) {
+  swarmChain.init(ctx);
+  ctx.registry.set('swarmChain', swarmChain);
+}
+
 function freshSwarm() {
   const harness = boot();
-  swarmChain.init(harness.ctx);
+  initChain(harness.ctx);
   beginSurvival(harness);
   return harness;
 }
@@ -187,7 +192,7 @@ test('a kill at the ×3 tier pays 3× base Scrap and XP; ×1 and a lapsed chain 
 
 test('a non-Swarm kill ignores a live chain', () => {
   const harness = boot();
-  swarmChain.init(harness.ctx);
+  initChain(harness.ctx);
   beginSurvival(harness, { ruleset: 'scored' });
   holdChain(25, harness.state.simTime);
   const mark = harness.emitted.length;
@@ -197,7 +202,7 @@ test('a non-Swarm kill ignores a live chain', () => {
   assert.equal(harness.state.run.xp, killXpFor(1));
 
   const adventure = boot(9);
-  swarmChain.init(adventure.ctx);
+  initChain(adventure.ctx);
   holdChain(80, 0);
   killIt(adventure, spawnFodder(adventure));
   assert.equal(adventure.state.run.kind, 'adventure');
@@ -216,7 +221,7 @@ function easyPlans() {
 
 function playEasy(mode, { setup, plans }) {
   const harness = boot(SEED);
-  if (mode !== 'base') swarmChain.init(harness.ctx);
+  if (mode !== 'base') initChain(harness.ctx);
   beginSurvival(harness, setup);
   const marks = {};
   for (let wave = 1; wave <= 10; wave++) {

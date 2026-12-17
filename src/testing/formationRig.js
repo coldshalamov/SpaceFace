@@ -15,7 +15,7 @@
 
 import { wrapAngle } from '../ai/contracts.js';
 import { ManeuverPlanner } from '../ai/maneuver.js';
-import { core } from '../core/coreSystem.js';
+import { createSimulation } from '../core/sim.js';
 import { createGameState } from '../core/gameState.js';
 import { physics } from '../core/physics.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, readPhysicsTelemetry } from '../core/physicsAuthority.js';
@@ -111,26 +111,30 @@ export async function createFormationRig(config = {}) {
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   if (!state.combat) state.combat = {};
   if (!state.combat.entities) state.combat.entities = {};
-  const bus = createBus();
-  const helpers = {};
-  const ctx = { state, bus, helpers, registry: { get() { return null; } } };
-  const sys = {
-    core: Object.create(core),
-    physics: Object.create(physics),
-    flight: Object.create(flightV3),
-    aiPorts: Object.create(aiPorts),
-  };
-  sys.core.init(ctx);
-  sys.physics.init(ctx);
-  sys.aiPorts.init(ctx);
-  sys.flight.init(ctx);
-  const rebuildSpatialHash = () => state.spatialHash.rebuild(state.entityList);
-
   const squadId = config.squadId || 'formation_rig_wing';
   const formation = config.formation || 'line';
   const spacing = config.spacing ?? 72;
   const bound = config.bound ?? 170;
   const doctrine = config.doctrine || 'official';
+  const tacticalDefinition = createTacticalAISystem({
+    seed: state.meta.seed,
+    config: {
+      squad: { formationBound: bound, formationSpacing: spacing, minTacticTicks: 60, ...(config.tactical && config.tactical.squad) },
+      maneuver: { stationaryLimitTicks: 180, formationRejoinFraction: 0.8, arrivalRadius: 18, ...(config.tactical && config.tactical.maneuver) },
+      ...(config.tacticalExtra || {}),
+    },
+    actionPortFactory: () => noopActionPort(),
+  });
+  // Keep the diagnostic step order below, but initialize every port in the same sim registry.
+  const sim = createSimulation({ state, bus: createBus(),
+    systems: [physics, aiPorts, flightV3, tacticalDefinition], updateOrder: [] });
+  const { bus, helpers, registry } = sim;
+  const sys = {
+    core: registry.get('core'), physics: registry.get('physics'),
+    flight: registry.get('flight'), aiPorts: registry.get('aiPorts'),
+  };
+  const tactical = registry.get('tacticalAI');
+  const rebuildSpatialHash = () => state.spatialHash.rebuild(state.entityList);
 
   const memberSpecs = config.members || [];
   const ids = [];
@@ -186,17 +190,6 @@ export async function createFormationRig(config = {}) {
   if (!sys.physics._sg02 || state.physicsRuntime.diagnostics.sg02Ready !== true) {
     throw new Error('formation rig: SG-02 dynamic owner did not initialize');
   }
-
-  const tactical = createTacticalAISystem({
-    seed: state.meta.seed,
-    config: {
-      squad: { formationBound: bound, formationSpacing: spacing, minTacticTicks: 60, ...(config.tactical && config.tactical.squad) },
-      maneuver: { stationaryLimitTicks: 180, formationRejoinFraction: 0.8, arrivalRadius: 18, ...(config.tactical && config.tactical.maneuver) },
-      ...(config.tacticalExtra || {}),
-    },
-    actionPortFactory: () => noopActionPort(),
-  });
-  tactical.init(ctx);
 
   // Diagnostic pilot: the same planner class every hull uses, with the squad-frame director off so
   // it only chases the scripted waypoint. Its request goes through the same aiManeuver port.
@@ -340,9 +333,9 @@ export async function createFormationRig(config = {}) {
     },
     summarize(options) { return recorder.summarize(options); },
     dispose() {
-      if (sys.physics && typeof sys.physics._disableSg02DynamicAuthority === 'function') {
-        sys.physics._disableSg02DynamicAuthority();
-      }
+      tactical.destroy();
+      sys.physics._disableSg02DynamicAuthority?.();
+      sim.dispose();
     },
   };
 

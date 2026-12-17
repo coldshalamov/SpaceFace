@@ -60,13 +60,10 @@ function makeSaveHarness(sim, systems = {}) {
 }
 
 function bootWorld({ withBossSystem = true } = {}) {
-  // Each runtime gets its own system instance wired with the PRODUCTION ports (a fresh instance
-  // per sim mirrors how forks and registries own one lifecycle each).
-  const bossSystem = withBossSystem ? createProductionCapitalBossEncounters() : null;
   const systems = [
     missions,
     combat,
-    ...(bossSystem ? [bossSystem] : []),
+    ...(withBossSystem ? [createProductionCapitalBossEncounters()] : []),
   ];
   const sim = createSimulation({ seed: SEED, systems, updateOrder: [] });
   const { state } = sim;
@@ -76,7 +73,8 @@ function bootWorld({ withBossSystem = true } = {}) {
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 8, mass: 24,
   });
   state.playerId = player.id;
-  return { sim, state, player, missionsSys: sim.registry.get('missions'), bossSystem };
+  return { sim, state, player, missionsSys: sim.registry.get('missions'),
+    bossSystem: sim.registry.get('capitalBossEncounters') };
 }
 
 function acceptCapital(h) {

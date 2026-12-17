@@ -974,6 +974,7 @@ export const swarmArena = {
     // through the same bus every other swarm consumer listens on.
     this._brood = createBroodEngine({
       bus: this.bus,
+      registry: this.registry,
       getState: () => this.state,
       fortifyArrival: () => {
         const owner = this.registry && this.registry.get ? this.registry.get('swarmFortify') : null;

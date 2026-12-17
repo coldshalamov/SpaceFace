@@ -26,7 +26,6 @@ import { spawnCapitalBossWing } from '../missions/capitalBossSpawn.js';
 import { requireCapitalBossEncounter } from '../data/encounters/capital-boss.js';
 import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullFracture.js';
 import { makeEnemySpawnSpec } from './combat.js';
-import { missions } from './missions.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { swarmLevel } from '../data/swarmMode.js';
 import { WAVE_30_SYSTEM_EVENT } from '../data/survivalActs.js';
@@ -521,8 +520,19 @@ function withBossArmorPlates(system) {
   return system;
 }
 
-/** Production port construction, shared by the registry singleton and per-runtime instances. */
+/** A focused fixture can initialize the factory result directly. The sim host forks it first,
+ * so bind all score clocks, listeners and callbacks to the receiver of init in that case. */
 export function createProductionCapitalBossEncounters() {
+  const definition = installProductionCapitalBossEncounters({});
+  const init = definition.init;
+  definition.init = function (ctx) {
+    if (this === definition) return init.call(this, ctx);
+    return installProductionCapitalBossEncounters(this).init(ctx);
+  };
+  return definition;
+}
+
+function installProductionCapitalBossEncounters(owner) {
   return withBossArmorPlates(withSwarmBossRites(withLastArgument(createCapitalBossEncounters({
     observe(record, state, helpers) {
       if (isLastArgumentFight(record)) return observeLastArgument(record, state, helpers);
@@ -651,14 +661,11 @@ export function createProductionCapitalBossEncounters() {
       }
       const mission = missionById(state, record.fightId);
       if (!mission) throw new Error('Wing request reached an unresolved mission/boss');
+      const missions = ctx.registry?.get?.('missions');
       mission.params ??= {};
       // The wing ledger is mission-owned durable state, serialized with mission params. The score
       // requests each wing at most once; the ledger (not the score) is what survives a reload.
       const ledger = (mission.params.capitalWingLedger ??= {});
-      // Resolve the REGISTERED missions owner (the same instance that owns budget/placement/stamp)
-      // rather than assuming the import-time singleton — sim forks and the registry both qualify.
-      const owner = (ctx.registry && typeof ctx.registry.get === 'function'
-        && ctx.registry.get('missions')) || missions;
       return spawnCapitalBossWing({
         command,
         record,
@@ -666,13 +673,14 @@ export function createProductionCapitalBossEncounters() {
         level: sectorLevelForMission(state, mission),
         ledger,
         makeEnemySpawnSpec,
-        spawnEntity: (spec) => owner.spawnOwnedCapitalBossActor(mission, spec),
+        // A focused host without missions denies the spawn through the ordinary wing ledger.
+        spawnEntity: (spec) => missions?.spawnOwnedCapitalBossActor?.(mission, spec) ?? null,
       });
     },
-  }))));
+  }, owner))));
 }
 
-/** The production singleton registered by the browser registry and the Node factory table. */
+/** Registry definition. Each sim binds its own score and ports during init. */
 export const capitalBossEncounters = createProductionCapitalBossEncounters();
 
 export default capitalBossEncounters;

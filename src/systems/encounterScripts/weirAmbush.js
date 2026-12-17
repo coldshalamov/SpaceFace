@@ -26,7 +26,7 @@ import { occupantGenerationOf } from '../../core/entity.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
 import { customsWeirForSector } from '../../world/customsWeir.js';
 import { SECTOR_GLOBAL_ORIGINS } from '../../data/sectorCoordinates.js';
-import { mines as minesSystem, MINE_TELEGRAPH_CUE, mineCorridorLayout } from '../mines.js';
+import { MINE_TELEGRAPH_CUE, mineCorridorLayout } from '../mines.js';
 
 // ── tuning ────────────────────────────────────────────────────────────────────────────────
 const APPROACH_S = 2;               // hail beat before the offer deck opens
@@ -235,9 +235,8 @@ function seedThiefFence(d, live, state, lead, hulk) {
   const place = (opts) => {
     const helpers = d.helpers || (state && state._helpers) || null;
     if (helpers && typeof helpers.placeMine === 'function') return helpers.placeMine(opts);
-    if (minesSystem && minesSystem.state === state && typeof minesSystem.placeMine === 'function') {
-      return minesSystem.placeMine(opts);
-    }
+    const mines = d.registry?.get?.('mines');
+    if (typeof mines?.placeMine === 'function') return mines.placeMine(opts);
     if (typeof d.emit === 'function') d.emit('mines:placeRequest', opts);
     return null;
   };

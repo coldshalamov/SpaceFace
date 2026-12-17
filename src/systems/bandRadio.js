@@ -39,7 +39,6 @@ import {
   resolveTownRadioTownNearEntities, radioLedgerRecentTexts,
   TOWN_RADIO_EVENT_KINDS, TOWN_RADIO_RANGE_WU as TOWN_RADIO_RANGE_WU_DATA,
 } from '../data/townRadioVoice.js';
-import { barkDirector } from './barkDirector.js';
 
 export const BAND_STATE_VERSION = 1;
 export const BAND_PRIORITY = 5;
@@ -1202,9 +1201,8 @@ export const bandRadio = {
     const factionId = line.factionId || (town && town.factionId) || null;
     const voiceId = `townRadio:${line.townId}:${kind}:${own.sequence}`;
     const stationEntityId = townCtx && townCtx.entityId != null ? townCtx.entityId : null;
-    const admit = barkDirector && typeof barkDirector._admitBark === 'function'
-      ? (req) => barkDirector._admitBark(req, voice, this.state)
-      : (req) => voice.say(req);
+    const director = this.registry?.get?.('barkDirector');
+    const admit = (req) => director?._admitBark ? director._admitBark(req, voice) : voice.say(req);
     const accepted = admit({
       channel: 'bark',
       text: line.text,

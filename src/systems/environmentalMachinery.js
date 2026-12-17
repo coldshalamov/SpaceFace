@@ -91,7 +91,6 @@ import {
   switchyardAheadDistance,
   SWITCHYARD_TUGS,
 } from '../data/environmentalMachinery.js';
-import { barkDirector } from './barkDirector.js';
 import { makeShipEntitySpec } from './ships.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { getDressingRow } from '../world/dressingTable.js';
@@ -2503,9 +2502,8 @@ export const environmentalMachinery = {
           },
         };
         try {
-          const admit = barkDirector && typeof barkDirector._admitBark === 'function'
-            ? (req) => barkDirector._admitBark(req, voice, state)
-            : (req) => voice.say(req);
+          const director = this.registry?.get?.('barkDirector');
+          const admit = (req) => director?._admitBark ? director._admitBark(req, voice) : voice.say(req);
           admit(request);
         } catch (_) { /* flavour voice never breaks the derail */ }
       }

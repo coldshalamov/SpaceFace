@@ -1,13 +1,8 @@
-// Node-safe production seams. Shared owners import these explicitly during
-// collection; this candidate does not patch their registry or save envelope.
-import { rigWorkshop, createRigWorkshopSystem } from './runtime.js';
-
-export { rigWorkshop, createRigWorkshopSystem };
+export { createRigWorkshopSystem } from './runtime.js';
 export const RIG_WORKSHOP_SYSTEM_ID = 'rigWorkshop';
 export const RIG_WORKSHOP_SAVE_KEY = 'rigWorkshop';
 export const RIG_WORKSHOP_MIRROR_KEYS = Object.freeze(['rigWorkshop']);
 export const RIG_WORKSHOP_MAIN_TO_SIM_EVENTS = Object.freeze(['rigWorkshop:choose']);
-export const RIG_WORKSHOP_REGISTRY_ENTRY = Object.freeze([RIG_WORKSHOP_SYSTEM_ID, rigWorkshop]);
 
 function owner(registry) { return registry?.get?.(RIG_WORKSHOP_SYSTEM_ID) || null; }
 
