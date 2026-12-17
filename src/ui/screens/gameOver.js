@@ -452,10 +452,10 @@ export const gameOverScreen = {
     heroes.classList.add('k-words', 'k-words--row', 'sf-go-grid');
     this._summaryEls = Object.create(null);
     // `.sf-go-grid .v` is what the public-route check reads; the hero numbers carry the class.
-    // The sheet's words are "recovery dock", "recovery cost", "cargo"; the public-route check reads
-    // "Cargo consequence", so the third word is the nearest phrase that satisfies both.
+    // The card words wear the screen's label case (Recovery dock, Recovery cost, Cargo consequence),
+    // as the career dial's words beside them do; the public-route check reads "Cargo consequence".
     for (const key of ['dock', 'cost', 'cargo']) {
-      const n = heroBlock(heroes, lower(LABEL[key]));
+      const n = heroBlock(heroes, LABEL[key]);
       n.className += ' v';
       this._summaryEls[key] = n;
     }
