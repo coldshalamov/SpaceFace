@@ -14,8 +14,10 @@ import {
   inspectFlight, isRetailFlightReady, resolveStaticFile, summarizeWorldPicture,
 } from '../scripts/check-retail-boot.mjs';
 import { formatSwarmRoundKicker } from '../src/ui/swarmHudLayer.js';
+import { PLAYER_JOURNEY_ROWS, validatePlayerJourneyReport } from '../scripts/lib/playerJourney.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-retail-boot.mjs', import.meta.url));
+const PLAYER_PROBE = fileURLToPath(new URL('../scripts/probe-player-build.mjs', import.meta.url));
 
 function run(...args) {
   return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: 'utf8', timeout: 30_000 });
@@ -260,4 +262,32 @@ test('a game-cancelled asset load is a note; a cancelled chunk, a 404, or any ot
   assert.equal(isCancelledAssetRequest({ type: 'error', text: `HTTP 404 ${base}/assets/x.glb` }), false);
   assert.equal(isCancelledAssetRequest({ type: 'pageerror', text: `Request failed ${base}/assets/x.glb: net::ERR_ABORTED` }), false);
   assert.equal(isCancelledAssetRequest(null), false);
+});
+
+test('the release smoke judges the shared player journey rows, not a private list', () => {
+  const webRoot = '/fixture/build/web';
+  const report = {
+    ok: true, scope: 'player-route', webRoot, sourceRoot: false,
+    chromiumHardware: true, chromiumSoftware: false,
+    results: PLAYER_JOURNEY_ROWS.map(name => ({ name, pass: true })),
+  };
+  const judged = validatePlayerJourneyReport(report, { webRoot });
+  assert.deepEqual(judged.rows, [...PLAYER_JOURNEY_ROWS]);
+  for (const name of ['SWARM_FOCUS', 'SWARM_GRAPHICS_RECOVERY', 'SWARM_AGAIN_FRESH', 'TITLE_RETURN', 'SWARM_RESUME']) {
+    assert.ok(PLAYER_JOURNEY_ROWS.includes(name), name);
+  }
+  assert.throws(() => validatePlayerJourneyReport({ ...report, results: report.results.slice(0, -1) }, { webRoot }),
+    /Missing or duplicate player check ADVENTURE_CONTROL/);
+  assert.throws(() => validatePlayerJourneyReport({ ...report, webRoot: 'build/show-other' }, { webRoot }),
+    /Invalid player-bundle report or wrong retail root/);
+});
+
+test('the player runner prints usage and refuses bad arguments without launching or writing output', () => {
+  const help = spawnSync(process.execPath, [PLAYER_PROBE, '--help'], { encoding: 'utf8', timeout: 20_000 });
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /Usage: node scripts\/probe-player-build\.mjs/);
+  const refused = spawnSync(process.execPath, [PLAYER_PROBE, '--swarm-launch-only'], { encoding: 'utf8', timeout: 20_000 });
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.stderr, /--swarm-launch-only requires --route-only/);
+  assert.doesNotMatch(refused.stderr, /game-lock spawned|spawning game-lock/);
 });

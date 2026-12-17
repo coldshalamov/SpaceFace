@@ -9,6 +9,7 @@ import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { DELETES_CLEAR_GUIDANCE, verifyCandidateDeletes } from '../lib/landingDeletes.mjs';
+import { validatePlayerJourneyReport } from '../lib/playerJourney.mjs';
 import { selectOwnerCases } from '../test-kit/ownerCases.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -212,24 +213,14 @@ async function replay({ cleanRoot, run }) {
   return verifyQuick(await run(npmQuick()), envelope);
 }
 
-const PLAYER_ROWS = [
-  'CHROMIUM_HARDWARE', 'TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS',
-  ...['SWARM', 'SWARM_AGAIN', 'ADVENTURE'].flatMap(door => ['FLIGHT', 'THRUST', 'CONTROL'].map(key => door + '_' + key)),
-];
-
+// The short player journey's row contract lives in scripts/lib/playerJourney.mjs:
+// the probe produces those rows in one integrated session and this gate judges them.
 async function playerBundle({ cleanRoot, bundle, boot }) {
   const label = 'gate-' + randomUUID();
   await boot('scripts/probe-player-build.mjs', [`--root=${bundle.webRoot}`, `--label=${label}`, '--chromium-hardware']);
   const report = json(join(cleanRoot, '.devshots/play-route', label, 'report.json'));
-  if (report.ok !== true || report.webRoot !== bundle.webRoot || report.sourceRoot !== false
-      || report.chromiumHardware !== true || report.chromiumSoftware !== false
-      || report.scope !== 'player-route' || !Array.isArray(report.results) || report.results.some(row => row.pass !== true)) {
-    throw new Error('Invalid player-bundle report or wrong retail root');
-  }
-  for (const name of PLAYER_ROWS) {
-    if (report.results.filter(row => row.name === name).length !== 1) throw new Error(`Missing or duplicate player check ${name}`);
-  }
-  return { rows: report.results.map(row => row.name) };
+  const journey = validatePlayerJourneyReport(report, { webRoot: bundle.webRoot });
+  return { rows: journey.rows, releaseEvidence: journey.releaseEvidence };
 }
 
 // Keep one disposable, verified build. It is never an rc-* or the selected Play tree.
@@ -341,7 +332,7 @@ const stages = {
   lockset:         { depth: 'landing', ms: 300_000, check: null },
   deletes:         { depth: 'landing', ms: 300_000, check: deletesStage },
   retail:          { depth: 'release', ms: 360_000, check: retail },
-  'player-bundle': { depth: 'release', ms: 540_000, check: playerBundle },
+  'player-bundle': { depth: 'release', ms: 780_000, check: playerBundle },
   'bundle-digest': { depth: 'release', ms: 90_000, check: async ({ bundle }) => { await bundle.verify(); return {}; } },
   cleanup:         { depth: 'landing', ms: 180_000 },
   finalize:        { depth: 'landing', ms: 30_000 },

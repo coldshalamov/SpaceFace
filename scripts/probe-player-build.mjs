@@ -25,6 +25,10 @@ import { consumePageConditionValue, installCspSafePlaywrightPolling, withPlaywri
 import { isolatedEvidencePlayerWebRootEnv } from './lib/playerWebRoot.mjs';
 import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
+import {
+  evaluateContextRecovery, evaluateFlightResume, evaluateFocusChange, evaluateSecondEntryFreshness,
+  findVisibleUiConflicts, planStartupRecovery, readPlayerJourneyUiState, summarizeReleaseEvidence,
+} from './lib/playerJourney.mjs';
 import { fitFreeStartingGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
@@ -67,6 +71,7 @@ const { values } = parseArgs({ args, options: {
 } });
 if (values.help) {
   console.log('Usage: node scripts/probe-player-build.mjs [--root=build/web] [--port=8377] [--label=run] [--route-only [--small-viewport]] [--electron | --chromium-software | --chromium-hardware]');
+  console.log('  The default release smoke runs one integrated short player journey: title, Swarm (pause, resume, focus loss, lost graphics context, retire, Again), title return, Adventure (pause).');
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --adventure-only checks the cold Adventure chooser, launch, flight, thrust and pause.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
@@ -253,7 +258,7 @@ async function checkAdventureDoor() {
   await checkFlight('ADVENTURE', '05-adventure-flight-a.png', '06-adventure-flight-b.png', beforeAdventureLaunch);
   await captureScreen('07-adventure-pause.png');
 }
-const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1 + menuCycles) * 200000 : 600000;
+const probeBudgetMs = routeOnly ? 295000 + (againCycles - 1 + menuCycles) * 200000 : 720000;
 const T = (ms) => {
   const left = Math.floor(probeBudgetMs - (performance.now() - startedAt));
   if (left <= 0) throw new Error('Play route exceeded its time budget');
@@ -311,6 +316,8 @@ const liveFootageAblation = flightCadence ? {
 } : undefined;
 // One row per player-bundle thrust check: the sampled speed and control witness while W was held.
 const controlTraces = [];
+// Player-visible overlay conflicts observed on the journey checkpoints, kept for the release evidence.
+const journeyEvidence = { conflicts: [] };
 const consoleErrors = [];
 // The game's own startup and render warnings ([SpaceFace]/[boot]/[startup]/[render]/[load]) carry the loading verdict a
 // player bundle cannot expose any other way (no debug hook): a stalled launch names its blocker here.
@@ -523,19 +530,57 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
   const domReadyMark = openingEvidence ? `spaceface:player-build:${door}:dom-ready` : null;
   let flightVeilWaitMs = null;
   try {
-    const deadline = waitingSince + T(180000);
+    let deadline = waitingSince + T(180000);
     const waitForDoor = (mark) => page.waitForFunction(waitForPlayerBuildFlightDom, mark,
       { timeout: Math.max(1, deadline - performance.now()) }).then(consumePageConditionValue);
-    let observation = await waitForDoor(door === 'SWARM' || door === 'SWARM_MENU'
-      ? { allowArmory: true, mark: domReadyMark } : domReadyMark);
-    if (observation?.openingArmory) {
+    const doorMark = door === 'SWARM' || door === 'SWARM_MENU'
+      ? { allowArmory: true, mark: domReadyMark } : domReadyMark;
+    // A retry can reopen the starting shelf too. It is never a flight admission.
+    const waitForLaunch = async () => {
+      const opening = await waitForDoor(doorMark);
+      if (!opening?.openingArmory) return opening;
       const draft = page.locator('#screens [data-screen="crucibleDraft"][aria-modal="true"]');
       const launch = draft.getByRole('button', { name: /^Launch round 1\b/ });
       await launch.waitFor({ state: 'visible', timeout: T(15000) });
       const fit = await fitFreeStartingGun(page);
       trace('Starting equipment: ' + (fit?.defId || 'existing loadout'));
       await launch.click({ timeout: T(15000) });
-      observation = await waitForDoor(domReadyMark);
+      return waitForDoor(domReadyMark);
+    };
+    let observation = await waitForLaunch();
+    // A launch can land on the game's startup-failure pane (a missing admission or failed
+    // load stage). The ordinary default journey takes the player's Retry once, then refuses.
+    if (observation?.startupFailure && verifyFlightAdapter) {
+      const failure = observation.startupFailure;
+      const plan = planStartupRecovery({ failure });
+      trace(`${door} startup failure (${plan.reason}): ${failure.message || 'no technical detail'}`);
+      let clicked = false;
+      if (plan.action === 'retry') {
+        const retry = page.locator('#boot-overlay [data-startup-failure="true"]')
+          .getByRole('button', { name: 'Retry', exact: true }).first();
+        try {
+          if (await retry.count() > 0) { await retry.click({ timeout: T(5000) }); clicked = true; }
+        } catch (error) {
+          trace(`Retry click failed: ${String(error?.message || error).slice(0, 160)}`);
+        }
+      }
+      if (clicked) {
+        const retrySince = performance.now();
+        deadline = retrySince + T(180000);
+        observation = await waitForLaunch();
+        const retrySeconds = ((performance.now() - retrySince) / 1000).toFixed(1);
+        if (observation?.startupFailure) {
+          const again = planStartupRecovery({ failure, recoveryAttempted: true });
+          const detail = `${again.reason} (${observation.startupFailure.stage || 'startup'}/${observation.startupFailure.code || 'GAME_START_FAILED'})`;
+          record('STARTUP_RECOVERY', false, detail);
+          throw new Error(`Loading interrupted after Retry: ${detail}`);
+        }
+        record('STARTUP_RECOVERY', true,
+          `Retry recovered ${door} from ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'} in ${retrySeconds} s`);
+      } else {
+        record('STARTUP_RECOVERY', false,
+          `startup failure without a usable Retry button: ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'}`);
+      }
     }
     if (observation?.startupFailure) {
       const { code, stage, message } = observation.startupFailure;
@@ -803,10 +848,225 @@ function describeThrustTrace(thrust) {
     + ` || page: ${events || 'no events'}`;
 }
 
+function recordUiObservation(label, state) {
+  for (const conflict of findVisibleUiConflicts(state)) journeyEvidence.conflicts.push(`${label}: ${conflict}`);
+}
+
+async function measureJourneyThrust(label, before) {
+  await page.evaluate(armControlWitness).catch(() => null);
+  await page.keyboard.down('KeyW');
+  const pressedAtMs = await page.evaluate(() => performance.now()).catch(() => null);
+  try {
+    return await watchThrust(label, before, pressedAtMs);
+  } finally {
+    await page.keyboard.up('KeyW').catch(() => {});
+  }
+}
+
+async function recordSecondEntryFreshness() {
+  await page.waitForFunction(() => !document.getElementById('sf-world-hold') && !document.getElementById('sf-focus-pause'),
+    null, { timeout: T(3000) }).catch(() => {});
+  const state = await page.evaluate(readPlayerJourneyUiState);
+  recordUiObservation('swarm-again-reveal', state);
+  const verdict = evaluateSecondEntryFreshness(state);
+  record('SWARM_AGAIN_FRESH', verdict.pass, verdict.detail);
+}
+
+// A kill can deal a hand between the screenshot and Escape. Wait on both
+// visible outcomes so the probe still exercises an actual pause after taking it.
+async function openPauseInFlight(door) {
+  const pause = page.locator('[data-screen="pause"]:visible').first();
+  const offer = page.locator('button.pc__card[data-index="0"]:visible').first();
+  const swarm = door.startsWith('SWARM');
+  const deadline = performance.now() + T(15000);
+  const timeout = () => Math.max(1, deadline - performance.now());
+  // A press can land on a surface that is still opening (a hand dealt by a kill takes Esc as
+  // "later"). Press again if nothing answered in 3 s, and report how many presses it took.
+  let escPresses = 0;
+  let promptDismissed = false;
+  const promptCount = () => page.locator('.sf-prompt:visible').count().catch(() => 0);
+  for (let pick = 0; pick <= 8; pick++) {
+    if (!swarm || !await offer.isVisible()) {
+      const answer = swarm ? pause.or(offer).first() : pause;
+      escPresses = 0;
+      promptDismissed = false;
+      for (;;) {
+        const promptsBefore = await promptCount();
+        await page.keyboard.press('Escape');
+        escPresses++;
+        try { await answer.waitFor({ timeout: Math.min(3000, timeout()) }); break; }
+        catch (error) {
+          if (timeout() <= 1) throw error;
+          // An offer with a cancel choice (Madame Kiln's wager) takes Esc as its Pass by design: a first
+          // press that visibly closed a prompt is the game answering, not a swallowed key.
+          if (escPresses === 1 && promptsBefore > 0 && await promptCount() < promptsBefore) promptDismissed = true;
+        }
+      }
+      if (await pause.isVisible()) break;
+    }
+    if (pick === 8) throw new Error('Swarm hand still open after eight picks');
+    if (!pick && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
+    const card = await offer.elementHandle({ timeout: timeout() });
+    await card.click({ timeout: timeout() });
+    await card.waitForElementState('hidden', { timeout: timeout() });
+  }
+  return { escPresses, promptDismissed };
+}
+
+async function exerciseJourneyContextRecovery() {
+  stage = 'Swarm graphics context recovery';
+  const startedAt = performance.now();
+  const start = await page.evaluate(() => {
+    const canvas = document.getElementById('gl-canvas');
+    const gl = canvas?.getContext?.('webgl2') || canvas?.getContext?.('webgl');
+    const extension = gl?.getExtension?.('WEBGL_lose_context');
+    if (!canvas || !gl || !extension) {
+      return { available: false, reason: !canvas ? 'canvas missing' : !gl ? 'webgl context unavailable' : 'WEBGL_lose_context unavailable' };
+    }
+    const events = { lost: false, restored: false };
+    window.__sfProbeContextLoss = events;
+    canvas.addEventListener('webglcontextlost', () => { events.lost = true; }, { once: true });
+    canvas.addEventListener('webglcontextrestored', () => { events.restored = true; }, { once: true });
+    try {
+      extension.loseContext();
+      let attempts = 0;
+      const restore = () => {
+        if (events.restored || attempts >= 5) return;
+        attempts++;
+        try { extension.restoreContext(); } catch { /* the next tick tries again */ }
+        setTimeout(restore, 400);
+      };
+      setTimeout(restore, 300);
+    } catch (error) {
+      return { available: false, reason: String(error?.message || error).slice(0, 160) };
+    }
+    return { available: true };
+  });
+  let recovered = { lost: false, restored: false, contextLost: true };
+  if (start.available) {
+    const deadline = performance.now() + T(90000);
+    while (performance.now() < deadline) {
+      recovered = await page.evaluate(() => {
+        const canvas = document.getElementById('gl-canvas');
+        const gl = canvas?.getContext?.('webgl2') || canvas?.getContext?.('webgl');
+        const events = window.__sfProbeContextLoss ?? {};
+        return { lost: events.lost === true, restored: events.restored === true,
+          contextLost: gl?.isContextLost?.() === true };
+      });
+      if (recovered.lost && recovered.restored && recovered.contextLost === false) break;
+      await page.waitForTimeout(250);
+    }
+    if (recovered.restored && recovered.contextLost === false) {
+      await page.waitForFunction(() => {
+        const hold = document.getElementById('sf-world-hold');
+        const screens = document.getElementById('screens');
+        const hud = document.getElementById('hud');
+        const overlay = document.getElementById('boot-overlay');
+        return !hold && Boolean(screens) && screens.getAttribute('aria-hidden') === 'true'
+          && Boolean(hud) && hud.getAttribute('aria-hidden') !== 'true'
+          && (!overlay || overlay.classList.contains('hidden') || getComputedStyle(overlay).display === 'none');
+      }, null, { timeout: T(60000) }).catch(() => {});
+    }
+  }
+  const ui = await page.evaluate(readPlayerJourneyUiState);
+  recordUiObservation('swarm-context-recovered', ui);
+  const before = await page.evaluate(readFlightState);
+  let thrust = null;
+  let frame = null;
+  const pictureErrors = [];
+  if (start.available && recovered.lost && recovered.restored && recovered.contextLost === false && ui.screensHidden) {
+    const shot = (name) => capture(name, true).catch((error) => {
+      pictureErrors.push(`${name}: ${String(error?.message || error).split('\n')[0]}`);
+      return null;
+    });
+    const first = await shot('08-swarm-recovered-a.png');
+    thrust = await measureJourneyThrust('SWARM_GRAPHICS_RECOVERY', before);
+    const second = await shot('08-swarm-recovered-b.png');
+    if (first && second) {
+      try { frame = inspectPlayRouteFrames(first, second); }
+      catch (error) { pictureErrors.push(String(error?.message || error).split('\n')[0]); }
+    }
+  }
+  const verdict = evaluateContextRecovery({
+    extensionAvailable: start.available, reason: start.reason,
+    lost: recovered.lost, restored: recovered.restored, contextLost: recovered.contextLost,
+    worldHoldVisible: ui.worldHoldVisible, screensHidden: ui.screensHidden,
+    speedBefore: before.speed, speedAfter: thrust?.after?.speed ?? null, thrustOnLine: thrust?.onLine === true,
+    frameNonblank: frame?.nonblank === true, frameMoving: frame?.moving === true,
+    elapsedMs: Math.round(performance.now() - startedAt), pictureErrors,
+  });
+  record('SWARM_GRAPHICS_RECOVERY', verdict.pass, verdict.detail);
+  await page.evaluate(() => { delete window.__sfProbeContextLoss; }).catch(() => {});
+}
+
+// The short player journey's recovery half, after the first Swarm pause sheet is captured:
+// resume with Esc, lose and regain focus through the visible plate, then lose and restore the
+// graphics context. Ends in live flight so the run can retire normally.
+async function runSwarmJourneyRecovery() {
+  stage = 'Swarm pause resume';
+  let resumedUi = { pauseVisible: true, screensHidden: false };
+  const resumeDeadline = performance.now() + T(15000);
+  await page.keyboard.press('Escape');
+  while (performance.now() < resumeDeadline) {
+    resumedUi = await page.evaluate(readPlayerJourneyUiState);
+    if (!resumedUi.pauseVisible && resumedUi.screensHidden) break;
+    await page.waitForTimeout(150);
+  }
+  recordUiObservation('swarm-resume', resumedUi);
+  const beforeResume = await page.evaluate(readFlightState);
+  const resumeThrust = await measureJourneyThrust('SWARM_RESUME', beforeResume);
+  const resumeVerdict = evaluateFlightResume({
+    pauseVisible: resumedUi.pauseVisible, screensHidden: resumedUi.screensHidden,
+    speedBefore: beforeResume.speed, speedAfter: resumeThrust.after.speed, thrustOnLine: resumeThrust.onLine,
+  });
+  record('SWARM_RESUME', resumeVerdict.pass, resumeVerdict.detail);
+
+  stage = 'Swarm focus change';
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const blurDeadline = performance.now() + T(8000);
+  let loss = { plateVisible: false, text: '' };
+  while (performance.now() < blurDeadline) {
+    loss = await page.evaluate(() => {
+      const plate = document.getElementById('sf-focus-pause');
+      return { plateVisible: Boolean(plate),
+        text: String(plate?.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 120) };
+    });
+    if (loss.plateVisible) break;
+    await page.waitForTimeout(150);
+  }
+  const heldBefore = await page.evaluate(readFlightState);
+  await page.waitForTimeout(300);
+  const heldAfter = await page.evaluate(readFlightState);
+  const heldSpeedSteady = Number.isFinite(heldBefore.speed) && heldBefore.speed === heldAfter.speed;
+  if (loss.plateVisible) await page.mouse.click(Math.round(viewport.width / 2), Math.round(viewport.height / 2));
+  let focusUi = { focusPlateVisible: true, screensHidden: false };
+  const clearDeadline = performance.now() + T(10000);
+  while (performance.now() < clearDeadline) {
+    focusUi = await page.evaluate(readPlayerJourneyUiState);
+    if (!focusUi.focusPlateVisible && focusUi.screensHidden) break;
+    await page.waitForTimeout(150);
+  }
+  recordUiObservation('swarm-focus-return', focusUi);
+  const beforeFocus = await page.evaluate(readFlightState);
+  const focusThrust = await measureJourneyThrust('SWARM_FOCUS', beforeFocus);
+  const focusVerdict = evaluateFocusChange({
+    plateVisibleOnLoss: loss.plateVisible, plateText: loss.text, heldSpeedSteady,
+    plateVisibleAfterInput: focusUi.focusPlateVisible, screensHiddenAfterInput: focusUi.screensHidden,
+    speedBefore: beforeFocus.speed, speedAfter: focusThrust.after.speed, thrustOnLine: focusThrust.onLine,
+  });
+  record('SWARM_FOCUS', focusVerdict.pass, focusVerdict.detail);
+
+  await exerciseJourneyContextRecovery();
+}
+
 async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   await observeFlightOpening(door, beforeLaunch);
+  if (door === 'SWARM_AGAIN') await recordSecondEntryFreshness();
   if (matureSwarmCadence) await engageSwarm();
   const start = await page.evaluate(readFlightState);
+  if (door === 'SWARM' || door === 'ADVENTURE') {
+    recordUiObservation(door.toLowerCase() + '-reveal', await page.evaluate(readPlayerJourneyUiState));
+  }
   if (swarmArena && door === 'SWARM') await recordSwarmArenaFlight(start);
   const wait = cadenceBudgetMs ?? (routeOnly ? 20000 : 3000);
   const frameVariant = sfx && sfx !== 'footage0';
@@ -878,6 +1138,8 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       throw new Error(door + ' native D3D11 was not confirmed: ' + (gpu?.renderer ?? 'unavailable'));
     }
     record(door + '_CHROMIUM_HARDWARE', true, gpu.renderer);
+    // The canonical row the release gate and cost ledgers read is emitted once, on the first door.
+    if (door === 'SWARM') record('CHROMIUM_HARDWARE', true, gpu.renderer);
   }
   await page.mouse.move(routeOnly ? (viewport.width / 2 + 8) : 520, routeOnly ? (viewport.height / 2 + 2) : 290);
   if (!sourceRoot) await page.evaluate(armControlWitness).catch(() => null);
@@ -928,41 +1190,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   }
   // A kill can deal a hand between the screenshot and Escape. Wait on both
   // visible outcomes so the probe still exercises an actual pause after taking it.
-  const pause = page.locator('[data-screen="pause"]:visible').first();
-  const offer = page.locator('button.pc__card[data-index="0"]:visible').first();
-  const swarm = door.startsWith('SWARM');
-  const deadline = performance.now() + T(15000);
-  const timeout = () => Math.max(1, deadline - performance.now());
-  // A press can land on a surface that is still opening (a hand dealt by a kill takes Esc as
-  // "later"). Press again if nothing answered in 3 s, and report how many presses it took.
-  let escPresses = 0;
-  let promptDismissed = false;
-  const promptCount = () => page.locator('.sf-prompt:visible').count().catch(() => 0);
-  for (let pick = 0; pick <= 8; pick++) {
-    if (!swarm || !await offer.isVisible()) {
-      const answer = swarm ? pause.or(offer).first() : pause;
-      escPresses = 0;
-      promptDismissed = false;
-      for (;;) {
-        const promptsBefore = await promptCount();
-        await page.keyboard.press('Escape');
-        escPresses++;
-        try { await answer.waitFor({ timeout: Math.min(3000, timeout()) }); break; }
-        catch (error) {
-          if (timeout() <= 1) throw error;
-          // An offer with a cancel choice (Madame Kiln's wager) takes Esc as its Pass by design: a first
-          // press that visibly closed a prompt is the game answering, not a swallowed key.
-          if (escPresses === 1 && promptsBefore > 0 && await promptCount() < promptsBefore) promptDismissed = true;
-        }
-      }
-      if (await pause.isVisible()) break;
-    }
-    if (pick === 8) throw new Error('Swarm hand still open after eight picks');
-    if (!pick && routeOnly && door === 'SWARM') await captureScreen('03b-swarm-hand.png');
-    const card = await offer.elementHandle({ timeout: timeout() });
-    await card.click({ timeout: timeout() });
-    await card.waitForElementState('hidden', { timeout: timeout() });
-  }
+  const { escPresses, promptDismissed } = await openPauseInFlight(door);
   record(`${door}_CONTROL`, escPresses === 1 || (escPresses === 2 && promptDismissed),
     `Esc pause opened in flight after ${escPresses} press${escPresses === 1 ? '' : 'es'}${promptDismissed ? ' (the first closed an offer on screen, as its Pass)' : ''}`);
 }
@@ -1776,7 +2004,12 @@ try {
       await checkFlight('SWARM', '02-swarm-flight-a.png', '03-swarm-flight-b.png', beforeSwarmLaunch);
       await captureScreen('04-swarm-pause.png');
 
-      // --- Run over -> Again, the replay door a real player uses after a run ends ---
+      // Only the hardware player-bundle release probes focus and context loss. Native
+      // desktop focus belongs to the shell, which ignores window blur once attached.
+      if (verifyFlightAdapter) {
+        await runSwarmJourneyRecovery();
+        await openPauseInFlight('SWARM');
+      }
       stage = 'Swarm retire';
       await retireSwarm();
       record('SWARM_RUN_OVER', true, 'retiring the run reaches the Run over plate with Again');
@@ -1786,17 +2019,16 @@ try {
         const beforeSwarmAgain = await observeBeforeLaunch();
         await page.locator('button[data-action="again"]:visible').first().click({ timeout: T(15000) });
         await checkFlight('SWARM_AGAIN', '04c-again-flight-a.png', '04d-again-flight-b.png', beforeSwarmAgain);
+        // checkFlight leaves the pause sheet open. Retire the retry through the same controls.
+        stage = 'Swarm retire after Again';
+        await retireSwarm();
       }
-
       if (!swarmArena) {
-        // The short gate exercises a return to the menu. The release smoke keeps its cold Adventure boot.
-        stage = 'Adventure launch';
-        if (routeOnly) {
-          await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
-        } else {
-          await page.reload({ waitUntil: 'domcontentloaded', timeout: T(60000) });
-        }
+        stage = 'Title return';
+        await page.locator('.sf-runover button[data-action="menu"]:visible').first().click({ timeout: T(15000) });
         await title.waitFor({ timeout: T(30000) });
+        recordUiObservation('title-return', await page.evaluate(readPlayerJourneyUiState));
+        record('TITLE_RETURN', true, 'Run over Menu returned to the visible title in the same session');
         await checkAdventureDoor();
       }
     }
@@ -1872,7 +2104,7 @@ async function refreshLoadTimedOutStages() {
 function writeReport(ok) {
   const destination = path.join(OUT, 'report.json');
   const temporary = `${destination}.tmp`;
-  writeFileSync(temporary, JSON.stringify({
+  const report = {
     ok, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
     hostDigest: releaseHost?.hostDigest,
     frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
@@ -1890,7 +2122,10 @@ function writeReport(ok) {
       : matureSwarmCadence ? 'swarm-cadence' : 'player-route',
     consoleErrors, consoleWarnings, loadReport: { timedOutStages: loadTimedOutStages },
     pageErrors, failedRequests, httpErrors, serverLog,
-  }, null, 2) + '\n');
+  };
+  // Record visible conflicts, first-use stalls and remaining stage costs beside the release decision.
+  report.releaseEvidence = summarizeReleaseEvidence(report, { conflicts: journeyEvidence.conflicts });
+  writeFileSync(temporary, JSON.stringify(report, null, 2) + '\n');
   renameSync(temporary, destination);
 }
 const failed = results.filter((r) => !r.pass);

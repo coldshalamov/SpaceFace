@@ -682,7 +682,7 @@ function landingFixture(t) {
     'assets/ships/release/render-packages/_shared/images', 'assets/ui/generated/title', 'assets/ui/brand',
     'docs', 'scripts/engine']) mkdirSync(join(root, dir), { recursive: true });
   for (const file of ['scripts/fleet/gate.mjs', 'scripts/release-candidate.mjs', 'scripts/lib/landingDeletes.mjs',
-    'scripts/test-kit/ownerCases.mjs']) {
+    'scripts/lib/playerJourney.mjs', 'scripts/test-kit/ownerCases.mjs']) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     copyFileSync(new URL('../' + file, import.meta.url), join(root, file));
   }
@@ -790,6 +790,7 @@ function landingFixture(t) {
     import { join } from 'node:path';
     import assert from 'node:assert/strict';
     import { inheritedOwnerHoldsLock, GAME_LOCK_PATH } from './lib/gameLockOwnership.mjs';
+    import { PLAYER_JOURNEY_ROWS } from './lib/playerJourney.mjs';
     assert.ok(inheritedOwnerHoldsLock());
     assert.equal(process.env.SPACEFACE_EVIDENCE_HARDWARE_GPU, '1');
     assert.ok(process.argv.includes('--chromium-hardware'));
@@ -798,10 +799,7 @@ function landingFixture(t) {
     assert.equal(readFileSync(join(webRoot, 'index.html'), 'utf8'), 'committed');
     const dir = join('.devshots/play-route', process.argv[3].slice('--label='.length));
     mkdirSync(dir, { recursive: true });
-    const rows = ['CHROMIUM_HARDWARE', 'TITLE', 'NO_DEV_HOOKS', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS'];
-    for (const door of ['SWARM', 'SWARM_AGAIN', 'ADVENTURE']) {
-      rows.push(door + '_FLIGHT', door + '_THRUST', door + '_CONTROL');
-    }
+    const rows = [...PLAYER_JOURNEY_ROWS];
     if (process.env.GATE_FIXTURE === 'partial') rows.pop();
     writeFileSync(join(dir, 'report.json'), JSON.stringify({
       ok: true, scope: 'player-route', webRoot, sourceRoot: false, chromiumHardware: true, chromiumSoftware: false,
