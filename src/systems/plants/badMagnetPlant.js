@@ -15,6 +15,7 @@
 // - One pull receipt per magnet drop collected; bounded Maps (memoryCap).
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
+import { plantMapOrder } from '../plantEntityViews.js';
 
 export const PLANTS_BAD_MAGNET_EVENT = 'plants:badMagnet';
 
@@ -120,20 +121,22 @@ export const badMagnetPlant = {
     let barrel = null;
     if (origin) {
       const entities = this.state.entities;
-      if (entities && typeof entities.values === 'function') {
-        const candidates = [];
-        let scanned = 0;
-        for (const e of entities.values()) {
-          if (scanned >= BAD_MAGNET_TUNING.barrelScanCap) break;
-          scanned += 1;
-          if (!isLiveBarrel(e)) continue;
-          candidates.push(e);
-          if (candidates.length >= 8) break;
-        }
-        barrel = nearestBarrel(candidates, origin, BAD_MAGNET_TUNING.barrelRangeWu);
+      const list = plantMapOrder(this.state);
+      const candidates = [];
+      let scanned = 0;
+      for (let i = 0; i < list.length; i++) {
+        if (scanned >= BAD_MAGNET_TUNING.barrelScanCap) break;
+        scanned += 1;
+        const e = list[i];
+        if (!isLiveBarrel(e)) continue;
+        const live = entities && typeof entities.get === 'function' ? entities.get(e.id) : null;
+        if (live && live !== e) continue;
+        candidates.push(e);
+        if (candidates.length >= 8) break;
       }
+      barrel = nearestBarrel(candidates, origin, BAD_MAGNET_TUNING.barrelRangeWu);
     }
-    if (!barrel) return; // honestly inert until a barrel body exists
+    if (!barrel || !isLiveBarrel(barrel)) return; // honestly inert until a barrel body exists
     this._handledDrops.set(key, true);
     while (this._handledDrops.size >= BAD_MAGNET_TUNING.memoryCap) {
       this._handledDrops.delete(this._handledDrops.keys().next().value);

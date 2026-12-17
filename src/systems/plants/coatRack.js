@@ -25,7 +25,33 @@
 
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
+import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
+import { queryStepRadius } from '../../core/spatialQuery.js';
+
+function rackDeposit(state, point, radius, nearby, types, ordered) {
+  const indexed = entityIndexFresh(state);
+  const rows = indexed ? queryStepRadius(state, point, radius, nearby) : state.entities.values();
+  let count = 0;
+  for (const e of rows) {
+    if (!e?.pos || !e.data?.masslineTetherable || e.data.plantsPl282Coat || !plantOwnsBody(state, e)) continue;
+    if (Math.hypot(e.pos.x - point.x, e.pos.z - point.z) > radius) continue;
+    if (!indexed) return e;
+    nearby[count++] = e;
+  }
+  nearby.length = count;
+  let first = nearby[0];
+  if (count > 1) {
+    // Spatial hits are in id order. Break ties in the original spawn order.
+    for (const e of nearby) if (!types.includes(e.type)) types.push(e.type);
+    queryTypes(state, types, ordered, 'map');
+    first = ordered.find(e => nearby.includes(e));
+    ordered.length = 0;
+    types.length = 0;
+  }
+  nearby.length = 0;
+  return first;
+}
 
 export const PL_282_DEPOSIT_EVENT = 'plants:pl282:deposit';
 export const PL_282_SWAP_EVENT = 'plants:pl282:swap';
@@ -103,6 +129,9 @@ export function createCoatRack() {
       this._lastTakeAt = null;
       this._chalked = false;
       this._pickedOver = false;
+      this._depositScratch = [];
+      this._depositTypes = [];
+      this._depositOrder = [];
       const on = (event, fn) => {
         const off = this.bus?.on?.(event, fn);
         if (typeof off === 'function') this._unsubs.push(off);
@@ -218,7 +247,7 @@ export function createCoatRack() {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
       if (s.world?.currentSectorId !== COAT_RACK_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, COAT_RACK_TUNING.stationId);
+      const station = plantStationById(s, COAT_RACK_TUNING.stationId, true);
       if (!station?.pos) { this._drop(); return; }
       const now = this._now();
       const t = COAT_RACK_TUNING;
@@ -271,15 +300,11 @@ export function createCoatRack() {
       }
 
       // Deposits: tow a tetherable prop into the drop range and hold it there.
-      if (this._depositedId == null && s.entities && typeof s.entities.values === 'function') {
-        for (const e of s.entities.values()) {
-          if (!e || e.alive === false || !e.pos) continue;
-          const d = e.data || {};
-          if (!d.masslineTetherable || d.plantsPl282Coat === true) continue;
-          if (Math.hypot(e.pos.x - this._rackPoint.x, e.pos.z - this._rackPoint.z) > t.dropRangeWu) continue;
+      if (this._depositedId == null && s.entities) {
+        const e = rackDeposit(s, this._rackPoint, t.dropRangeWu, this._depositScratch, this._depositTypes, this._depositOrder);
+        if (e) {
           this._depositedId = e.id;
           this._depositedSince = now;
-          break;
         }
       } else if (this._depositedId != null && this._swapDueAt == null) {
         const dep = this._get(this._depositedId);
@@ -287,7 +312,7 @@ export function createCoatRack() {
         if (!near) {
           this._depositedId = null;                        // towed away: not a deposit
           this._depositedSince = null;
-        } else if (now - (this._depositedSince || now) >= t.leaveS) {
+        } else if (now - (this._depositedSince ?? now) >= t.leaveS) {
           this._takes = 0;                                 // honest trade resets the count
           this._swapDueAt = now + t.shiftS;
           this._cue('sfx_vent_chime', 0.35, 1.0);

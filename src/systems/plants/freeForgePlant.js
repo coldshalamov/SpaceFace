@@ -28,6 +28,7 @@
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
+import { plantRoomSolid } from '../plantEntityViews.js';
 
 export const PLANTS_FREE_FORGE_EVENT = 'plants:freeForge';
 
@@ -38,7 +39,6 @@ export const FREE_FORGE_TUNING = Object.freeze({
   refundPickups: 4,
   refundTtlS: 30,
   refundEjectWuS: 22,
-  furnaceScanCap: 32,
   memoryCap: 8,               // already-refunded receipts kept (bounded ledger)
 });
 
@@ -72,6 +72,7 @@ export const freeForgePlant = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
+    this._furnaceScratch = [];
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
@@ -148,18 +149,7 @@ export const freeForgePlant = {
   },
 
   _furnace() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= FREE_FORGE_TUNING.furnaceScanCap * 4) return null;
-      scanned += 1;
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.roomKind !== 'furnace') continue; // the room solid the Forge fiction lives on
-      return e;
-    }
-    return null;
+    return plantRoomSolid(this.state, 'furnace', this._furnaceScratch);
   },
 
   _onDropCollected(payload) {

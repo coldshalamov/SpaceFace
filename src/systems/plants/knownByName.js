@@ -14,6 +14,8 @@
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { isPlantPort, plantStations } from '../plantEntityViews.js';
+import { queryTypes } from '../../core/entityQuery.js';
 
 export const PLANTS_KNOWN_ROOM_EVENT = 'plants:knownByNameRoom';
 export const PLANTS_KNOWN_MUTTER_EVENT = 'plants:knownByNameMutter';
@@ -52,10 +54,11 @@ export function townNamedYou(station, playerId) {
  * Decision helper (pure): does a chalked board prop near this position name the player? Reads
  * the physical board props PL-228/PL-229 spawn (data.plantsBoardName {forPlayer, name}).
  */
-export function boardChalkNamesYou(entities, pos, playerId, tuning = KNOWN_BY_NAME_TUNING) {
-  if (!entities || !pos || !playerId) return false;
+export function boardChalkNamesYou(source, pos, playerId, tuning = KNOWN_BY_NAME_TUNING) {
+  if (!source || !pos || !playerId) return false;
   let scanned = 0;
-  const push = (e) => {
+  let found = false;
+  const check = (e) => {
     if (scanned >= tuning.boardScanBudget || !e || e.alive === false || !e.pos) return;
     scanned += 1;
     const stamp = e.data && e.data.plantsBoardName;
@@ -63,9 +66,10 @@ export function boardChalkNamesYou(entities, pos, playerId, tuning = KNOWN_BY_NA
     const d = Math.hypot(finite(e.pos.x) - finite(pos.x), finite(e.pos.z) - finite(pos.z));
     if (d <= tuning.namedRangeWu) found = true;
   };
-  let found = false;
-  if (typeof entities.values === 'function') { for (const e of entities.values()) { push(e); if (found) break; } }
-  else if (Array.isArray(entities)) { for (const e of entities) { push(e); if (found) break; } }
+  for (const e of source.values()) {
+    check(e);
+    if (found || scanned >= tuning.boardScanBudget) break;
+  }
   return found;
 }
 
@@ -101,6 +105,7 @@ export const knownByNameOps = {
   _initKnownByName(ctx = {}) {
     this._knownMemory = new Map();
     this._knownLastScanTick = -1;
+    this._boardScanScratch = [];
     this._knownBoardNamed = false;
   },
 
@@ -128,9 +133,9 @@ export const knownByNameOps = {
     // A town nearby that has named you? Two sources of truth agree: the chalk writers'
     // station stamp, or their physical board props (tick-gated prop scan).
     let named = false;
-    const stationList = Array.isArray(stations) && stations.length ? stations : (Array.isArray(state.stations) ? state.stations : []);
+    const stationList = Array.isArray(stations) && stations.length ? stations : plantStations(state);
     for (const station of stationList) {
-      if (!station || !station.pos) continue;
+      if (!station?.pos || !isPlantPort(state, station)) continue;
       if (!townNamedYou(station, state.playerId)) continue;
       const d = Math.hypot(finite(player.pos.x) - finite(station.pos.x), finite(player.pos.z) - finite(station.pos.z));
       if (d <= KNOWN_BY_NAME_TUNING.namedRangeWu) { named = true; break; }
@@ -139,7 +144,9 @@ export const knownByNameOps = {
       const tick = Number.isInteger(state.tick) ? state.tick : 0;
       if (tick !== this._knownLastScanTick) {
         this._knownLastScanTick = tick;
-        this._knownBoardNamed = boardChalkNamesYou(state.entities, player.pos, state.playerId);
+        const boards = queryTypes(state, 'beacon', this._boardScanScratch || (this._boardScanScratch = []), 'map');
+        this._knownBoardNamed = boardChalkNamesYou(boards, player.pos, state.playerId);
+        boards.length = 0;
       }
       named = this._knownBoardNamed === true;
     }

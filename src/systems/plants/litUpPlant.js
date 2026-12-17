@@ -18,8 +18,13 @@
 // - Bounded Maps capped by tuning.memoryCap; per-entity reveal cooldown; per-wave reveal budget.
 // - Never writes state.run.
 
+import { plantOwnsBody } from '../plantEntityViews.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { SWARM_COURSE } from '../../data/swarmCourse.js';
+import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
+
+const LIT_UP_LANE_QUERY_TYPES = Object.freeze(['station', 'asteroid', 'wreck', 'prop', 'debris', 'beacon']);
+const LIT_UP_REVEAL_QUERY_TYPES = Object.freeze(['ship', 'drone', 'debris', 'pickup']);
 
 export const PLANTS_LIT_UP_EVENT = 'plants:litUp';
 
@@ -48,16 +53,34 @@ export function lightsOutWaveFor(course = SWARM_COURSE, tuning = LIT_UP_TUNING) 
  * — that corridor is authored:true — falling back to the plant-invented center corridor along
  * +x, which honestly reads authored:false. Returns {x, z, dirX, dirZ, authored}.
  */
-export function laneCorridorFrom(state, tuning = LIT_UP_TUNING) {
+function corridorFromEntity(e) {
+  const d = e && e.data;
+  if (!e || e.alive === false || !e.pos || !d) return null;
+  if (d.kind !== 'conveyor' && d.kind !== 'lane') return null;
+  const len = Math.hypot(d.laneDirX || 1, d.laneDirZ || 0) || 1;
+  return { x: e.pos.x, z: e.pos.z, dirX: (d.laneDirX || 1) / len, dirZ: (d.laneDirZ || 0) / len, authored: true };
+}
+
+export function laneCorridorFrom(state, tuning = LIT_UP_TUNING, scratch = []) {
   const entities = state && state.entities;
   if (entities && typeof entities.values === 'function') {
-    for (const e of entities.values()) {
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.kind !== 'conveyor' && d.kind !== 'lane') continue;
-      const len = Math.hypot(d.laneDirX || 1, d.laneDirZ || 0) || 1;
-      return { x: e.pos.x, z: e.pos.z, dirX: (d.laneDirX || 1) / len, dirZ: (d.laneDirZ || 0) / len, authored: true };
+    if (!entityIndexFresh(state)) {
+      // Unindexed fixtures may omit entity.type on a lane solid: keep the full-walk fallback.
+      for (const e of entities.values()) {
+        const corridor = corridorFromEntity(e);
+        if (corridor) return corridor;
+      }
+      return { x: 0, z: 0, dirX: 1, dirZ: 0, authored: false };
     }
+    const lane = queryTypes(state, LIT_UP_LANE_QUERY_TYPES, scratch, 'map');
+    for (let i = 0; i < lane.length; i++) {
+      const corridor = corridorFromEntity(lane[i]);
+      if (corridor) {
+        scratch.length = 0;
+        return corridor;
+      }
+    }
+    scratch.length = 0;
   }
   return { x: 0, z: 0, dirX: 1, dirZ: 0, authored: false };
 }
@@ -91,6 +114,8 @@ export const litUpPlant = {
   init(ctx) {
     this.destroy();
     this.state = ctx.state;
+    this._corridorScratch = [];
+    this._revealScratch = [];
     this.bus = ctx.bus || null;
     this._unsubs = [];
     this._cooldowns = new Map(); // entity id -> simTime of last reveal
@@ -151,13 +176,19 @@ export const litUpPlant = {
   _scan(s, run) {
     if (this._revealsThisWave >= LIT_UP_TUNING.revealBudgetPerWave) return;
     const now = finite(s.simTime, 0);
-    const corridor = laneCorridorFrom(s, LIT_UP_TUNING);
+    const corridor = laneCorridorFrom(s, LIT_UP_TUNING, this._corridorScratch);
     const entities = s.entities;
-    if (!entities || typeof entities.values !== 'function') return;
+    if (!entities) return;
+    const fresh = entityIndexFresh(s);
+    const candidates = fresh
+      ? queryTypes(s, LIT_UP_REVEAL_QUERY_TYPES, this._revealScratch, 'map')
+      : (typeof entities.values === 'function' ? Array.from(entities.values()) : []);
     const halfWidth = LIT_UP_TUNING.laneHalfWidthWu;
-    for (const e of entities.values()) {
-      if (this._revealsThisWave >= LIT_UP_TUNING.revealBudgetPerWave) return;
+    for (let i = 0; i < candidates.length; i++) {
+      if (this._revealsThisWave >= LIT_UP_TUNING.revealBudgetPerWave) break;
+      const e = candidates[i];
       if (!isRevealCandidate(e, LIT_UP_TUNING)) continue;
+      if (!plantOwnsBody(s, e)) continue;
       const last = this._cooldowns.get(e.id);
       if (Number.isFinite(last) && now - last < LIT_UP_TUNING.revealCooldownS) continue;
       if (distanceToCorridor(e.pos, corridor) > halfWidth) continue;
@@ -173,5 +204,6 @@ export const litUpPlant = {
         wave: run.wave, t: now,
       });
     }
+    if (fresh) this._revealScratch.length = 0;
   },
 };

@@ -11,6 +11,8 @@
 // - Reads the player's hold manifest (state.player.cargo.items) read-only; writes nothing
 //   to the cargo owner.
 
+import { plantStationById } from '../plantEntityViews.js';
+
 export const PLANTS_MAGPIE_EVENT = 'plants:magpieReads';
 
 export const MAGPIE_TUNING = Object.freeze({
@@ -114,21 +116,7 @@ export const magpieReadsPlant = {
   // ---- internals ----
 
   _station() {
-    const s = this.state;
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const list of lists) {
-      if (!list) continue;
-      for (const e of list) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === MAGPIE_TUNING.stationId) return e;
-      }
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === MAGPIE_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(this.state, MAGPIE_TUNING.stationId, true);
   },
 
   _readHold(now, distWu) {

@@ -18,6 +18,7 @@
 // - Bounded state; one mount per window; per-run reset on run:ended.
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
+import { plantRoomSolid } from '../plantEntityViews.js';
 
 export const PLANTS_LOANER_GUN_EVENT = 'plants:loanerGun';
 
@@ -32,7 +33,6 @@ export const LOANER_GUN_TUNING = Object.freeze({
   mountOffsetWu: 44,          // a crack off the gate post
   mountRadiusWu: 12,
   mountHull: 600,
-  scanCap: 64,
   voiceLine: 'Ledger says square. Rare.',
   voiceId: 'plants:pl324:settled',
   memoryCap: 8,
@@ -67,6 +67,7 @@ export const loanerGunPlant = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
+    this._gateScratch = [];
     this._resetRun();
     this._defaulted = false;
     this._stoppedReported = false;
@@ -240,18 +241,7 @@ export const loanerGunPlant = {
   },
 
   _findGate() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= LOANER_GUN_TUNING.scanCap) return null;
-      scanned += 1;
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.roomKind !== 'gate') continue;
-      return e;
-    }
-    return null;
+    return plantRoomSolid(this.state, 'gate', this._gateScratch);
   },
 };
 

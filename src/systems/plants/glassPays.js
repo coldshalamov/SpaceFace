@@ -14,8 +14,12 @@
 //   wallet write. The rift-wall ring is judged from real physics:impact receipts.
 
 import { hash32 } from '../../core/rng.js';
+import { entityIndexFresh, queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
 
 export const PLANTS_GLASS_EVENT = 'plants:glassPays';
+
+const POI_TYPES = Object.freeze(['fx', 'anomaly', 'derelict']);
 
 export const GLASS_TUNING = Object.freeze({
   plId: 'pl140',
@@ -60,6 +64,7 @@ export const glassPaysPlant = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
+    this._poiScratch = [];
     this._cooldowns = new Map();   // key -> simTime (bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
@@ -90,24 +95,30 @@ export const glassPaysPlant = {
 
   _anchor() {
     const s = this.state;
-    const list = Array.isArray(s.entityList) ? s.entityList : [];
-    for (const e of list) {
-      if (e && e.alive !== false && e.data && e.data.poiId === GLASS_TUNING.poiId) return e;
-    }
-    if (s.entities && typeof s.entities.values === 'function') {
-      for (const e of s.entities.values()) {
-        if (e && e.alive !== false && e.data && e.data.poiId === GLASS_TUNING.poiId) return e;
+    if (!s) return null;
+    // world.js publishes the actor id with the sector's POI. A removed
+    // marker cannot stand in for the station or another occupant.
+    const rows = s.world?.activeSector?.pois;
+    if (Array.isArray(rows)) {
+      for (const row of rows) {
+        if (row?.poiId !== GLASS_TUNING.poiId || row.id == null) continue;
+        const body = s.entities?.get?.(row.id);
+        if (body?.alive !== false && body?.data?.poiId === row.poiId) return body;
+      }
+    } else {
+      const list = entityIndexFresh(s)
+        ? queryTypes(s, POI_TYPES, this._poiScratch, 'list')
+        : s.entityList || [];
+      const anchor = list.find(e => e?.data?.poiId === GLASS_TUNING.poiId && plantOwnsBody(s, e));
+      if (list === this._poiScratch) list.length = 0;
+      if (anchor) return anchor;
+      if (!entityIndexFresh(s)) {
+        for (const body of s.entities?.values?.() || []) {
+          if (body?.alive !== false && body?.data?.poiId === GLASS_TUNING.poiId) return body;
+        }
       }
     }
-    const idx = s.entityIndex && Array.isArray(s.entityIndex.stations) ? s.entityIndex.stations : null;
-    const lists = [idx, Array.isArray(s.entityList) ? s.entityList : null];
-    for (const l of lists) {
-      if (!l) continue;
-      for (const e of l) {
-        if (e && e.type === 'station' && e.alive !== false && e.data && e.data.stationId === GLASS_TUNING.stationId) return e;
-      }
-    }
-    return null;
+    return plantStationById(s, GLASS_TUNING.stationId, true);
   },
 
   _cooldownOk(key, now) {
@@ -129,7 +140,7 @@ export const glassPaysPlant = {
     const commodityId = p.commodityId || (p.payload && p.payload.commodityId);
     if (!isShardCommodity(commodityId)) return;
     const anchor = this._anchor();
-    if (!anchor) return;
+    if (!anchor || !anchor.pos) return;
     const player = s.entities && s.entities.get(s.playerId);
     const pos = player && player.pos ? player.pos : null;
     if (!pos || Math.hypot(pos.x - anchor.pos.x, pos.z - anchor.pos.z) > GLASS_TUNING.pulseRangeWu) return;
@@ -167,7 +178,7 @@ export const glassPaysPlant = {
     if (!shard) return;
     if (wall.type !== 'asteroid' && wall.type !== 'station' && wall.type !== 'wreck') return;
     const anchor = this._anchor();
-    if (!anchor || !shard.pos) return;
+    if (!anchor || !anchor.pos || !shard.pos) return;
     if (Math.hypot(shard.pos.x - anchor.pos.x, shard.pos.z - anchor.pos.z) > GLASS_TUNING.pulseRangeWu) return;
     const impulse = Number(p.impulseMag != null ? p.impulseMag : p.impulse);
     if (!Number.isFinite(impulse) || impulse < GLASS_TUNING.ringImpulseMin) return;

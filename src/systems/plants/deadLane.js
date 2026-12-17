@@ -19,6 +19,8 @@
 
 import { hash32 } from '../../core/rng.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantMapOrder } from '../plantEntityViews.js';
 
 export const PLANTS_DEAD_LANE_DARK_EVENT = 'plants:deadLaneDark';
 export const PLANTS_DEAD_LANE_HORN_EVENT = 'plants:deadLaneHorn';
@@ -102,6 +104,7 @@ export const deadLanePlant = {
     this._deadLaneScheduled = false;
     this._deadLaneThanksUntil = -Infinity;
     this._deadLaneCursor = 0;
+    this._beaconScratch = [];
     if (this.bus && typeof this.bus.on === 'function') {
       this._deadLaneOff = [
         this.bus.on('sector:enter', () => this._deadLaneReset()),
@@ -131,15 +134,6 @@ export const deadLanePlant = {
     return towTargetIdOf(this.state, this._deadLaneTowMemoryMap(), now);
   },
 
-  _deadLaneEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   _deadLaneDarkBeacons() {
     const out = [];
     for (const id of this._deadLaneBeacons.keys()) {
@@ -160,10 +154,15 @@ export const deadLanePlant = {
 
   _darkenLane(now) {
     const sectorId = (this.state.world && this.state.world.currentSectorId) || 's';
+    const entities = this.state.entities;
+    const beacons = queryTypes(this.state, 'beacon', this._beaconScratch || (this._beaconScratch = []), 'map');
     let darkened = 0;
-    for (const ent of this._deadLaneEntities()) {
+    for (let i = 0; i < beacons.length; i++) {
       if (darkened >= DEAD_LANE_TUNING.darkBeaconCap) break;
+      const ent = beacons[i];
       if (!isDarkableBeacon(ent)) continue;
+      const live = entities && typeof entities.get === 'function' ? entities.get(ent.id) : null;
+      if (live && live !== ent) continue;
       // Deterministic subset: hash-gate each beacon against the sector seed.
       if ((hash32(sectorId, 'deadLane', String(ent.id)) & 3) !== 0) continue;
       ent.data = ent.data || {};
@@ -174,6 +173,7 @@ export const deadLanePlant = {
         this.bus.emit(PLANTS_DEAD_LANE_DARK_EVENT, { beaconId: ent.id, t: now });
       }
     }
+    if (this._beaconScratch) this._beaconScratch.length = 0;
   },
 
   update() {
@@ -228,7 +228,8 @@ export const deadLanePlant = {
     }
 
     // Bounded hull walk: locals lean on their horns through the dark; thanks horns after a relight.
-    const ents = this._deadLaneEntities();
+    const liveEntities = this.state.entities;
+    const ents = plantMapOrder(this.state);
     const budget = Math.min(DEAD_LANE_TUNING.scanBudget, ents.length);
     const thanked = now < this._deadLaneThanksUntil;
     const hornCooldown = thanked ? DEAD_LANE_TUNING.thanksHornCooldownS : DEAD_LANE_TUNING.hornCooldownS;
@@ -236,6 +237,8 @@ export const deadLanePlant = {
       const idx = (this._deadLaneCursor + i) % ents.length;
       const ent = ents[idx];
       if (!ent || ent.alive === false || ent.type !== 'ship') continue;
+      const liveEnt = liveEntities && typeof liveEntities.get === 'function' ? liveEntities.get(ent.id) : null;
+      if (liveEnt && liveEnt !== ent) continue;
       if (ent.id === this.state.playerId) continue;
       const data = ent.data || {};
       if (data.playerOwned || data.isGate || data.isWormhole) continue;

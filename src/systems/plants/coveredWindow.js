@@ -26,7 +26,8 @@
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
+import { plantStationById } from '../plantEntityViews.js';
+import { queryLane } from '../../core/entityQuery.js';
 
 export const PL_289_PLATED_EVENT = 'plants:pl289:plated';
 export const PL_289_THANKS_EVENT = 'plants:pl289:thanks';
@@ -106,6 +107,7 @@ export function createCoveredWindow() {
       this._napS = 0;
       this._napping = false;
       this._platedNight = -1;
+      this._trashScratch = [];
       _initTrash(this);
       this._trashed = false;
       this._thanked = false;
@@ -257,7 +259,7 @@ export function createCoveredWindow() {
       const s = state || this.state;
       if (!s || s.mode !== 'flight') return;
       if (s.world?.currentSectorId !== COVERED_WINDOW_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, COVERED_WINDOW_TUNING.stationId);
+      const station = plantStationById(s, COVERED_WINDOW_TUNING.stationId, true);
       if (!station?.pos) { this._drop(); return; }
       const now = this._now();
       const t = COVERED_WINDOW_TUNING;
@@ -339,9 +341,13 @@ export function createCoveredWindow() {
           this._popup(`plants:pl289:trash:${Math.round(now)}`, t.sender, TRASH_LINE);
           this._emit(PL_289_TRASH_EVENT, { night: night2, t: now });
         }
-      } else if (s.entities && typeof s.entities.values === 'function') {
-        for (const e of s.entities.values()) {
-          if (!e || e.alive === false || e.type !== 'payload' || !e.pos) continue;
+      } else if (s.entities) {
+        const pods = queryLane(s, 'payloads', this._trashScratch || (this._trashScratch = []), 'map');
+        for (let i = 0; i < pods.length; i += 1) {
+          const e = pods[i];
+          if (!e || e.alive === false || !e.pos) continue;
+          const live = typeof s.entities.get === 'function' ? s.entities.get(e.id) : null;
+          if (live && live !== e) continue;
           const d = e.data || {};
           if (!d.commodityId) continue;                      // jettisoned cargo pods only
           if (Math.hypot(e.pos.x - this._berthPoint.x, e.pos.z - this._berthPoint.z) <= 30) {
@@ -350,6 +356,7 @@ export function createCoveredWindow() {
             break;
           }
         }
+        if (this._trashScratch) this._trashScratch.length = 0;
       }
     },
   };

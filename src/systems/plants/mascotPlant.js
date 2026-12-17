@@ -20,6 +20,7 @@
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
+import { queryTypes } from '../../core/entityQuery.js';
 
 export const PLANTS_MASCOT_EVENT = 'plants:mascot';
 
@@ -76,6 +77,7 @@ export const mascotPlant = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
+    this._perchScratch = [];
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
@@ -298,17 +300,25 @@ export const mascotPlant = {
     return found;
   },
 
-  /** Walk the full entity map: only the player's fortify devices match, and there are few. */
+  /** The player's placed fortify beacons, from the live beacon lane. */
   _scanForPerch() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    for (const e of entities.values()) {
+    const s = this.state;
+    if (!s) return null;
+    const entities = s.entities;
+    const beacons = queryTypes(s, 'beacon', this._perchScratch || (this._perchScratch = []), 'map');
+    let found = null;
+    for (let i = 0; i < beacons.length; i++) {
+      const e = beacons[i];
       if (!e || e.alive === false || e.type !== 'beacon' || !e.pos) continue;
+      const live = entities && typeof entities.get === 'function' ? entities.get(e.id) : null;
+      if (live && live !== e) continue;
       const d = e.data;
-      if (!d || !d.swarmFortify || e.ownerId !== this.state.playerId) continue;
-      return e;
+      if (!d || !d.swarmFortify || e.ownerId !== s.playerId) continue;
+      found = e;
+      break;
     }
-    return null;
+    if (this._perchScratch) this._perchScratch.length = 0;
+    return found;
   },
 };
 

@@ -15,6 +15,7 @@
 // - Cooldowns per string key. All session state lives on `this`, never module-level.
 
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { queryTypes } from '../../core/entityQuery.js';
 
 export const PLANTS_MANNERS_YIELD_EVENT = 'plants:mannersYield';
 export const PLANTS_MANNERS_FLASH_ACROSS_EVENT = 'plants:mannersFlashAcross';
@@ -110,6 +111,7 @@ export const freightMannersOps = {
     this._mannersHulls = new Map();
     this._mannersLastScanTick = -1;
     this._mannersBeacons = [];
+    this._mannersBeaconScratch = [];
   },
 
   _mannersMemoryMap() {
@@ -117,21 +119,13 @@ export const freightMannersOps = {
     return this._mannersMemory;
   },
 
-  _mannersEntities() {
-    const entities = this.state && this.state.entities;
-    if (!entities) return [];
-    const out = [];
-    if (typeof entities.values === 'function') { for (const e of entities.values()) out.push(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) out.push(e); }
-    return out;
-  },
-
   /** Tick-gated beacon scan (bounded once per sim tick, not per hull). */
   _mannersScanBeacons(state) {
     const tick = Number.isInteger(state && state.tick) ? state.tick : 0;
     if (tick === this._mannersLastScanTick) return this._mannersBeacons;
     this._mannersLastScanTick = tick;
-    this._mannersBeacons = this._mannersEntities().filter((e) => e && e.type === 'beacon' && e.alive !== false);
+    this._mannersBeacons = queryTypes(state, 'beacon',
+      this._mannersBeaconScratch || (this._mannersBeaconScratch = []), 'map');
     return this._mannersBeacons;
   },
 

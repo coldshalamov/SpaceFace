@@ -14,6 +14,7 @@
 // - The dings always finish before the arena's warning window expires.
 
 import { isSwarmRuleset } from '../survivalSwarm.js';
+import { queryTypes } from '../../core/entityQuery.js';
 
 export const PLANTS_DING_EVENT = 'plants:ding';
 
@@ -56,6 +57,7 @@ export const dingPlant = {
     this._unsubs = [];
     this._schedule = [];
     this._nextIndex = 0;
+    this._pylonScratch = [];
     this._serials = new Map();   // warning serial -> true (bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
@@ -115,12 +117,17 @@ export const dingPlant = {
   },
 
   _pylonAt(ding) {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
+    const s = this.state;
+    if (!s) return null;
+    const entities = s.entities;
+    const pylons = queryTypes(s, 'station', this._pylonScratch || (this._pylonScratch = []), 'map');
     let best = null;
     let bestSq = Infinity;
-    for (const e of entities.values()) {
+    for (let i = 0; i < pylons.length; i++) {
+      const e = pylons[i];
       if (!e || e.alive === false || !e.pos || !e.data) continue;
+      const live = entities && typeof entities.get === 'function' ? entities.get(e.id) : null;
+      if (live && live !== e) continue;
       // Room-solid pylon toys stamp data.roomToyId ('relay_<i>'); the entity id is
       // 'survival-room-w<wave>-<toyId>' (survivalArena.js:2169), never a bare relay_*.
       const toyId = e.data.roomToyId;
@@ -133,6 +140,7 @@ export const dingPlant = {
         bestSq = distSq;
       }
     }
+    if (this._pylonScratch) this._pylonScratch.length = 0;
     return best;
   },
 

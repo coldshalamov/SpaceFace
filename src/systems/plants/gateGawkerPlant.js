@@ -15,13 +15,13 @@
 // - Bounded state; one gawker per between-round window; bob boosts capped.
 
 import { liveSwarmRunInProgress } from '../../core/runState.js';
+import { plantRoomSolid } from '../plantEntityViews.js';
 
 export const PLANTS_GATE_GAWKER_EVENT = 'plants:gateGawker';
 
 export const GATE_GAWKER_TUNING = Object.freeze({
   plId: 'pl164',
   betweenRoundPhases: Object.freeze(['cleanup', 'refit', 'draft']),
-  gateScanCap: 64,             // bounded scan for a gate solid
   gawkerRadiusWu: 12,
   gawkerHull: 320,
   bobPeriodS: 2.2,
@@ -62,6 +62,7 @@ export const gateGawkerPlant = {
     this._bobBoost = 0;
     this._lastBoostAt = 0;
     this._lastPhase = -1;
+    this._gateScratch = [];
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -165,18 +166,7 @@ export const gateGawkerPlant = {
   },
 
   _findGate() {
-    const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.values !== 'function') return null;
-    let scanned = 0;
-    for (const e of entities.values()) {
-      if (scanned >= GATE_GAWKER_TUNING.gateScanCap) return null;
-      scanned += 1;
-      const d = e && e.data;
-      if (!e || e.alive === false || !e.pos || !d) continue;
-      if (d.roomKind !== 'gate') continue; // room solids stamp roomKind (survivalArena.js:2210)
-      return e;
-    }
-    return null;
+    return plantRoomSolid(this.state, 'gate', this._gateScratch);
   },
 
   _onPurchase(receipt) {

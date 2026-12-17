@@ -9,6 +9,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { hash32 } from '../src/core/rng.js';
 import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
@@ -80,6 +81,14 @@ import {
   DEAD_STICK_EVENT, DEAD_STICK_TUNING, DEAD_STICK_WAVE_OFF_LINE,
   DEAD_STICK_CALLSIGN, isEscortingDeadStick, deadStickPlant,
 } from '../src/systems/plants/deadStickPlant.js';
+import {
+  PLANTS_BAD_MAGNET_EVENT, badMagnetPlant,
+} from '../src/systems/plants/badMagnetPlant.js';
+import {
+  GLASS_TUNING, glassPaysPlant,
+} from '../src/systems/plants/glassPays.js';
+import { createCoatRack, rackPointFor, COAT_RACK_TUNING, PL_282_DEPOSIT_EVENT } from '../src/systems/plants/coatRack.js';
+import { plantStationById } from '../src/systems/plantEntityViews.js';
 
 // ---- harness --------------------------------------------------------------------------------
 
@@ -1414,6 +1423,111 @@ test('PL-249: escort predicate is pure; no roll no glider', () => {
   assert.equal(isEscortingDeadStick(DEAD_STICK_TUNING.escortRangeWu + 1), false);
   const { rec } = pl249Setup(seedWithRoll('pl249', false, DEAD_STICK_TUNING.spawnChancePct));
   assert.equal(rec.spawns.length, 0);
+});
+
+// ---- indexed actor lookups ------------------------------------------------------------------
+
+test('indexed actor lookups keep the same eligible body after an unrelated death', t => {
+  const sim = createSimulation({ seed: 9, systems: [badMagnetPlant] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.run = { kind: 'survival', ruleset: 'swarm', seed: 9, arenaId: 'helios_core', phase: 'active', wave: 2 };
+  state.playerId = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6 }).id;
+  const unrelated = sim.spawn({ type: 'ship', pos: { x: 20, z: 0 }, radius: 6 });
+  const first = sim.spawn({ type: 'debris', pos: { x: 300, z: 0 }, radius: 3, data: { kind: 'barrel' } });
+  const second = sim.spawn({ type: 'debris', pos: { x: -300, z: 0 }, radius: 3, data: { barrel: true } });
+  const pulled = [];
+  bus.on(PLANTS_BAD_MAGNET_EVENT, p => { if (p.kind === 'barrel_pulled') pulled.push(p.barrelId); });
+  const drop = id => bus.emit('swarm:dropCollected', { id, dropId: 'magnet', name: 'Magnet', wave: 2 });
+  drop(90);
+  assert.deepEqual(pulled, [second.id], 'the last equally close barrel wins in Map order');
+  assert.ok(sim.helpers.removeEntity(unrelated.id, { immediate: true }));
+  assert.ok(state.entityList.indexOf(second) < state.entityList.indexOf(first), 'the removal reversed list order');
+  drop(91);
+  assert.deepEqual(pulled, [second.id, second.id], 'a swap-pop cannot change the winner');
+  assert.equal(second.data.lampsFlashing, true);
+});
+
+test('station consumers keep array-only fixtures and live keyed reads working', t => {
+  const station = {
+    id: 'station_haumea_rift', type: 'station', alive: true, pos: { x: 0, z: 0 },
+    radius: 60, data: { stationId: 'station_haumea_rift' },
+  };
+  const player = {
+    id: 'p1', alive: true, type: 'ship', pos: { x: 10, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+  };
+  const state = makeState({
+    simTime: 1000,
+    world: { currentSectorId: GLASS_TUNING.sectorId },
+    meta: { seed: 7 },
+  });
+  state.entities.set('p1', player);
+  state.entityList = [player];
+  state.entityIndex = { stations: [station] };
+  assert.equal(plantStationById(state, GLASS_TUNING.stationId), station,
+    'an unmarked array-only station bucket still answers keyed reads');
+  const { rec, bus, helpers } = makeHarness(state);
+  glassPaysPlant.init({ state, bus, helpers });
+  bus.emit('pickup:collected', { commodityId: 'cmdty_ice_shard' });
+  assert.equal(eventsOf(rec, 'economy:grantCredits').length, 1, 'the live station anchor pays the shard');
+  glassPaysPlant.destroy();
+
+  const emptyStations = makeState({
+    simTime: 1000,
+    world: { currentSectorId: GLASS_TUNING.sectorId },
+    meta: { seed: 7 },
+  });
+  emptyStations.stations = [];
+  emptyStations.entities.set('p1', player);
+  emptyStations.entities.set(station.id, station);
+  emptyStations.entityList = [player, station];
+  assert.equal(plantStationById(emptyStations, GLASS_TUNING.stationId), station,
+    'an empty legacy stations array falls back to the live list');
+
+  const sim = createSimulation({ seed: 7, systems: [glassPaysPlant] });
+  t.after(() => sim.dispose());
+  const fresh = sim.state;
+  fresh.mode = 'flight';
+  fresh.simTime = 1000;
+  fresh.world.currentSectorId = GLASS_TUNING.sectorId;
+  fresh.playerId = sim.spawn({ type: 'ship', pos: { x: 10, z: 0 }, radius: 6 }).id;
+  const poi = sim.spawn({ type: 'fx', pos: { x: 0, z: 0 }, radius: 1, data: { poiId: GLASS_TUNING.poiId } });
+  fresh.world.activeSector = { pois: [{ id: poi.id, poiId: GLASS_TUNING.poiId }] };
+  const port = sim.spawn({ type: 'station', pos: { x: 5000, z: 0 }, radius: 60, data: station.data });
+  assert.ok(plantStationById(fresh, GLASS_TUNING.stationId) === port);
+  const payments = [];
+  sim.bus.on('economy:grantCredits', p => payments.push(p));
+  sim.bus.emit('pickup:collected', { commodityId: 'cmdty_ice_shard' });
+  assert.equal(payments.length, 1, 'only the indexed fissure is within reach');
+  assert.ok(sim.helpers.removeEntity(poi.id, { immediate: true }));
+  fresh.simTime += GLASS_TUNING.cooldownS + 1;
+  sim.bus.emit('pickup:collected', { commodityId: 'cmdty_ice_shard' });
+  assert.equal(payments.length, 1, 'the retired marker no longer pays');
+});
+
+test('PL-282 the rack claims the first eligible spare in range after an unrelated removal', t => {
+  const rack = createCoatRack();
+  const sim = createSimulation({ seed: 14, systems: [rack] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  state.mode = 'flight';
+  state.world.currentSectorId = COAT_RACK_TUNING.sectorId;
+  state.playerId = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6 }).id;
+  const station = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, radius: 60,
+    data: { stationId: COAT_RACK_TUNING.stationId } });
+  const point = rackPointFor(station);
+  const unrelated = sim.spawn({ type: 'debris', pos: { x: 500, z: 500 }, radius: 1 });
+  const spare = type => sim.spawn({ type, pos: { ...point }, radius: 1, data: { masslineTetherable: true } });
+  const first = spare('payload');
+  spare('wreck');
+  assert.ok(sim.helpers.removeEntity(unrelated.id, { immediate: true }));
+  const deposits = [];
+  bus.on(PL_282_DEPOSIT_EVENT, p => deposits.push(p.depositedId));
+  sim.step();
+  state.simTime += COAT_RACK_TUNING.leaveS + 1;
+  sim.step();
+  assert.deepEqual(deposits, [first.id]);
 });
 
 // ---- determinism ----------------------------------------------------------------------------

@@ -26,6 +26,8 @@
 
 import { makeShipEntitySpec } from '../ships.js';
 import { hash32 } from '../../core/rng.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { isPlantPort, plantStations } from '../plantEntityViews.js';
 
 export const CARRIED_WORD_EVENT = 'plants:carriedWord';
 export const CARRIED_WORD_GOSSIP_EVENT = 'plants:carriedWordGossip';
@@ -90,6 +92,7 @@ export const carriedWordPlant = {
     this._unsubs = [];
     this._owned = new Map();
     this._memory = new Map();
+    this._podScratch = [];
     this._accum = 0;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -167,10 +170,11 @@ export const carriedWordPlant = {
 
   _nearestStationDist(pos) {
     const s = this.state;
-    const list = (s.entityIndex && Array.isArray(s.entityIndex.stations)) ? s.entityIndex.stations : [];
+    const list = plantStations(s);
     let best = Infinity;
-    for (const st of list) {
-      if (!st || st.alive === false || st.type !== 'station' || !st.pos) continue;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (!st?.pos || !isPlantPort(s, st)) continue;
       const dist = this._dist(st.pos, pos);
       if (dist < best) best = dist;
     }
@@ -260,17 +264,21 @@ export const carriedWordPlant = {
     const s = this.state;
     if (!s) return null;
     const entities = s.entities;
-    const iter = entities && typeof entities.values === 'function' ? entities.values()
-      : Array.isArray(s.entityList) ? s.entityList : [];
+    const order = entities && typeof entities.values === 'function' ? 'map' : 'list';
+    const pods = queryLane(s, 'payloads', this._podScratch || (this._podScratch = []), order);
     let best = null;
     let bestD = Infinity;
-    for (const ent of iter) {
+    for (let i = 0; i < pods.length; i++) {
+      const ent = pods[i];
       const d = ent && ent.data;
       if (!ent || ent.alive === false || !d || d.jettisonedCargo !== true) continue;
       if (!ent.pos) continue;
+      const live = entities && typeof entities.get === 'function' ? entities.get(ent.id) : null;
+      if (live && live !== ent) continue;
       const dist = this._dist(ent.pos, pos);
       if (dist < bestD) { bestD = dist; best = ent; }
     }
+    if (this._podScratch) this._podScratch.length = 0;
     return best;
   },
 

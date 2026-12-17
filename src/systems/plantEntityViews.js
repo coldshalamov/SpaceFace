@@ -1,10 +1,11 @@
 import { entityIndexVersion } from '../world/livingWorldViews.js';
-import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
 
 const EMPTY = Object.freeze([]);
 const mapOrderByState = new WeakMap();
 
-// The two bounded plant cursors use Map insertion order. The core entityList
+// Bounded plant cursors use Map insertion order. The core entityList
 // swap-pops on removal, so using that array would change who gets a cue first.
 export function plantMapOrder(state) {
   const entities = state?.entities;
@@ -25,19 +26,48 @@ export function plantMapOrder(state) {
   return list;
 }
 
-function isStation(entity, stationId) {
-  return entity && entity.alive !== false && entity.type === 'station'
-    && (entity.data?.stationId || entity.id) === stationId;
+// An indexed game owns every body by id. Legacy stations-only inputs can
+// lack the map entry, but a different occupant always invalidates the row.
+export function plantOwnsBody(state, body) {
+  if (!body || body.alive === false) return false;
+  const current = state.entities?.get?.(body.id);
+  return current === body || (current == null && !entityIndexMarked(state.entityIndex));
 }
 
-export function plantStationById(state, stationId) {
+export function isPlantPort(state, entity) {
+  return entity?.type === 'station' && !entity.data?.isGate && !entity.data?.isWormhole
+    && plantOwnsBody(state, entity);
+}
+
+function isStation(state, entity, stationId, portOnly) {
+  return entity?.type === 'station' && (entity.data?.stationId || entity.id) === stationId
+    && (portOnly ? isPlantPort(state, entity) : plantOwnsBody(state, entity));
+}
+
+export function plantStationById(state, stationId, portOnly = false) {
   const index = state?.entityIndex;
-  if (entityIndexReady(state)) {
+  if (entityIndexFresh(state)) {
     const indexed = index.byStationId?.get?.(stationId);
-    if (isStation(indexed, stationId)) return indexed;
+    if (isStation(state, indexed, stationId, portOnly)) return indexed;
   }
   // A dead first row can coexist with a second live row until the sweep.
-  return plantStations(state).find(entity => isStation(entity, stationId)) || null;
+  const stations = plantStations(state);
+  for (const station of stations) {
+    if (isStation(state, station, stationId, portOnly)) return station;
+  }
+  return null;
+}
+
+export function plantRoomSolid(state, kind, scratch) {
+  const solids = queryTypes(state, 'station', scratch, 'map');
+  for (const body of solids) {
+    if (body.pos && body.data?.roomKind === kind && plantOwnsBody(state, body)) {
+      solids.length = 0;
+      return body;
+    }
+  }
+  solids.length = 0;
+  return null;
 }
 
 /**
@@ -46,12 +76,16 @@ export function plantStationById(state, stationId) {
  */
 export function plantStations(state) {
   const index = state?.entityIndex;
-  if (entityIndexReady(state) && Array.isArray(index.stations)) return index.stations;
-  // During a sector change the previous station lane can still exist until the rebuild.
-  if (Array.isArray(state?.stations)) return state.stations;
+  if (entityIndexFresh(state) && Array.isArray(index.stations)) return index.stations;
+  if (!entityIndexMarked(index)) {
+    if (Array.isArray(index?.stations) && index.stations.length) return index.stations;
+    if (Array.isArray(state?.stations) && state.stations.length) return state.stations;
+  }
+  // Ignore a previous sector's buckets while the index is rebuilding.
   const out = [];
-  for (const entity of state?.entityList || state?.entities?.values?.() || EMPTY) {
-    if (entity && entity.alive !== false && entity.type === 'station') out.push(entity);
+  const rows = state?.entityList?.length ? state.entityList : state?.entities?.values?.() || EMPTY;
+  for (const entity of rows) {
+    if (entity?.type === 'station' && plantOwnsBody(state, entity)) out.push(entity);
   }
   return out;
 }
