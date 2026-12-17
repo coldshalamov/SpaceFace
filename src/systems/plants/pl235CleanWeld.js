@@ -17,6 +17,7 @@
 // - Impacts are canonical physics receipts; the module never writes hull values.
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_235_NOTICED_EVENT = 'plants:pl235:noticed';
 export const PL_235_SAID_NOTHING_EVENT = 'plants:pl235:saidNothing';
@@ -109,21 +110,12 @@ export const pl235CleanWeld = {
   },
 
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === CLEAN_WELD_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, CLEAN_WELD_TUNING.stationId, true);
   },
 
   _ensureHull(s, now) {
     const spawn = this.helpers?.spawnEntity;
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s), this._despawn);
     if (typeof spawn !== 'function' || !station?.pos) return null;
     if (this._hullId != null) return this._entity(s, this._hullId);
     const pos = hullMooring(station.pos);

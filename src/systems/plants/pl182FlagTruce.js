@@ -24,6 +24,7 @@ import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_182_TRUCE_EVENT = 'plants:pl182:truceHeld';
 export const PL_182_BROKEN_EVENT = 'plants:pl182:truceBroken';
@@ -59,7 +60,6 @@ export function createPl182FlagTruce() {
       this._unsubs = [];
       this._accum = 0;
       this._posts = { 0: null, 1: null };   // flag post entity ids by side slot
-      this._postStationKey = null;
       this._painters = { 0: [], 1: [] };
       this._painterShift = -1;
       this._truceAnnounced = -1;
@@ -84,23 +84,29 @@ export function createPl182FlagTruce() {
     },
 
     _reset() {
-      const rm = this.helpers && this.helpers.removeEntity;
-      this._posts = this._posts || { 0: null, 1: null };
-      this._painters = this._painters || { 0: [], 1: [] };
-      if (typeof rm === 'function') {
-        for (const slot of [0, 1]) {
-          if (this._posts[slot] != null) rm(this._posts[slot]);
-          for (const id of this._painters[slot]) rm(id);
-          this._posts[slot] = null;
-          this._painters[slot] = [];
+      this._dropFlags();
+      const rm = this.helpers?.removeEntity;
+      if (this._broken && typeof rm === 'function') {
+        for (const id of this._broken.watcherIds) {
+          if (this._get(id)?.data?.plantsPl182Watcher) rm(id);
         }
-        if (this._broken) for (const id of this._broken.watcherIds) rm(id);
+      }
+      this._broken = null;
+      this._accum = 0;
+    },
+
+    // Crossing the midpoint between the two ports moves the flags and
+    // painters. It must not cancel a shadow already following the player.
+    _dropFlags() {
+      this._anchor = null;
+      for (const slot of [0, 1]) {
+        const id = this._posts?.[slot];
+        if (id != null && this._get(id)?.data?.plantsPl182Post) this.helpers?.removeEntity?.(id);
+        if (this._painters) this._clearPainters(slot);
       }
       this._posts = { 0: null, 1: null };
       this._painters = { 0: [], 1: [] };
-      this._broken = null;
       this._painterShift = -1;
-      this._accum = 0;
     },
 
     _now() {
@@ -131,45 +137,19 @@ export function createPl182FlagTruce() {
       const player = state && state.entities && typeof state.entities.get === 'function'
         ? state.entities.get(state.playerId) : null;
       if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? this._anchorRows(idx)
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
       let best = null;
       let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if (!FLAG_TRUCE_TUNING.sideStationIds.includes((st.data && st.data.stationId) || st.id)) continue;
+      for (const id of FLAG_TRUCE_TUNING.sideStationIds) {
+        const st = plantStationById(state, id, true);
+        if (!st || !st.pos) continue;
         const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
         if (d2 < bestD2) { bestD2 = d2; best = st; }
       }
       return best;
     },
 
-    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
-    // lane changes: its array, epoch or stations version moves on every push, removal and
-    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
-    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const rows = [];
-      for (const st of lane) {
-        if (st && FLAG_TRUCE_TUNING.sideStationIds.includes((st.data && st.data.stationId) || st.id)) rows.push(st);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
-    },
-
     _ensurePosts(station) {
-      const key = (station.data && station.data.stationId) || station.id;
-      if (this._postStationKey === key && this._posts[0] != null && this._posts[1] != null) return;
+      if (this._posts[0] != null && this._posts[1] != null) return;
       const spawn = this.helpers && this.helpers.spawnEntity;
       if (typeof spawn !== 'function') return;
       const labels = { 0: 'REACH FLAG', 1: 'OUTPOST FLAG' };
@@ -197,7 +177,6 @@ export function createPl182FlagTruce() {
         });
         if (ent && ent.id != null) this._posts[slot] = ent.id;
       }
-      this._postStationKey = (this._posts[0] != null && this._posts[1] != null) ? key : null;
     },
 
     _spawnPainters(slot, station) {
@@ -232,7 +211,7 @@ export function createPl182FlagTruce() {
       if (!s || s.mode !== 'flight') return;
       const now = this._now();
       const t = FLAG_TRUCE_TUNING;
-      const station = this._station(s);
+      const station = syncPlantAnchor(this, this._station(s), this._dropFlags);
       if (!station) { this._accum = 0; return; }
       this._ensurePosts(station);
       if (this._posts[0] == null || this._posts[1] == null) return;
@@ -284,7 +263,9 @@ export function createPl182FlagTruce() {
 
     _clearPainters(slot) {
       const rm = this.helpers && this.helpers.removeEntity;
-      if (typeof rm === 'function') for (const id of this._painters[slot]) rm(id);
+      if (typeof rm === 'function') {
+        for (const id of this._painters[slot]) if (this._get(id)?.data?.plantsPl182Painter) rm(id);
+      }
       this._painters[slot] = [];
     },
 

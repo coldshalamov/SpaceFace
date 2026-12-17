@@ -22,7 +22,7 @@
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
-import { plantStationById } from '../plantEntityViews.js';
+import { plantBodiesInRadius, plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_214_READ_EVENT = 'plants:pl214:read';
 export const PL_214_EMPTY_EVENT = 'plants:pl214:empty';
@@ -132,11 +132,11 @@ export const pl214PyrrhaBox = {
   },
 
   _station(s) {
-    return plantStationById(s, PYRRHA_BOX_TUNING.stationId);
+    return plantStationById(s, PYRRHA_BOX_TUNING.stationId, true);
   },
 
   _ensureBench(s) {
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s), this._clear);
     if (!station?.pos) return null;
     const pos = padPosition(station.pos);
     if (this._rowId == null) {
@@ -202,16 +202,15 @@ export const pl214PyrrhaBox = {
 
     // What is in her lift radius: real boxes only (never the player, never the bench post).
     let box = null;
-    const entities = s.entities;
-    if (typeof entities?.values === 'function') {
-      for (const e of entities.values()) {
-        if (!e || e.alive === false || e === player) continue;
-        if (e.id === this._postId) continue;
-        if (!isABox(e) || !e.pos) continue;
-        const d = Math.hypot(e.pos.x - bench.x, e.pos.z - bench.z);
-        if (d <= t.liftRadiusWu) { box = e; break; }
-      }
+    const boxes = plantBodiesInRadius(s, bench, t.liftRadiusWu, this._boxScratch ??= []);
+    for (let i = 0; i < boxes.length; i++) {
+      const e = boxes[i];
+      if (e === player || e.id === this._postId) continue;
+      if (!plantOwnsBody(s, e) || !isABox(e) || !e.pos) continue;
+      box = e;
+      break;
     }
+    boxes.length = 0;
 
     if (box) {
       this._emptyHoldS = 0;

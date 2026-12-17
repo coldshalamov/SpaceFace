@@ -17,13 +17,15 @@
 //   real audio channel; no fake hull damage is written (hull damage is combat/dock owned).
 // - "Deliver it roasted" is dock:docked with a hot pod still in range: the receiving log
 //   records it (event + flag). The quench is the only way a pod reads clean.
-// - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
+// - The saved pod owns heat and quenching. Only warning cooldowns are local.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { FURNACE_INTAKE } from '../../data/furnace.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_181_HEATED_EVENT = 'plants:pl181:heated';
 export const PL_181_QUENCHED_EVENT = 'plants:pl181:quenched';
@@ -69,8 +71,7 @@ export function createPl181HotCargo() {
       this._unsubs = [];
       this._accum = 0;
       this._fallId = null;
-      this._fallStationKey = null;
-      this._hot = new Map();          // entityId -> { heatedAt, lastCookLine, lastCookCue }
+      this._warnings = new WeakMap();
       this._lastRoasted = -Infinity;
       this._roastedDeliveries = 0;
       const on = (event, fn) => {
@@ -92,11 +93,12 @@ export function createPl181HotCargo() {
     },
 
     _reset() {
-      if (this._fallId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      this._anchor = null;
+      if (this._fallId != null && this._get(this._fallId)?.data?.plantsPl181Fall && typeof this.helpers?.removeEntity === 'function') {
         this.helpers.removeEntity(this._fallId);
       }
       this._fallId = null;
-      if (this._hot && typeof this._hot.clear === 'function') this._hot.clear();
+      this._warnings = new WeakMap();
       this._accum = 0;
     },
 
@@ -125,27 +127,11 @@ export function createPl181HotCargo() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? idx.stations
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-      let best = null;
-      let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if ((st.data && st.data.stationId || st.id) !== HOT_CARGO_TUNING.anchorStationId) continue;
-        const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = st; }
-      }
-      return best;
+      return plantStationById(state, HOT_CARGO_TUNING.anchorStationId, true);
     },
 
     _ensureFall(station) {
-      const key = (station.data && station.data.stationId) || station.id;
-      if (this._fallStationKey === key && this._fallId != null) return;
+      if (this._fallId != null && this._get(this._fallId)?.data?.plantsPl181Fall) return;
       const spawn = this.helpers && this.helpers.spawnEntity;
       if (typeof spawn !== 'function') return;
       const point = coolantPointFor(station, HOT_CARGO_TUNING);
@@ -168,7 +154,6 @@ export function createPl181HotCargo() {
         },
       });
       this._fallId = ent && ent.id != null ? ent.id : null;
-      this._fallStationKey = this._fallId != null ? key : null;
     },
 
     update(dt, state) {
@@ -181,7 +166,7 @@ export function createPl181HotCargo() {
       if (this._accum < 1) return;             // 1 Hz — heat and water move slow
       this._accum = 0;
 
-      const station = this._station(s);
+      const station = syncPlantAnchor(this, this._station(s), this._reset);
       if (station) this._ensureFall(station);
       const fall = this._fallId != null ? this._get(this._fallId) : null;
       const fallPos = fall && fall.alive !== false ? fall.pos : null;
@@ -189,35 +174,31 @@ export function createPl181HotCargo() {
       const player = this._get(s.playerId);
       const playerPos = player && player.pos ? player.pos : null;
 
-      const ents = s.entityList && Array.isArray(s.entityList)
-        ? s.entityList
-        : [...(s.entities && typeof s.entities.values === 'function' ? s.entities.values() : [])];
+      const order = Array.isArray(s.entityList) ? 'list' : 'map';
+      const ents = queryTypes(s, ['payload', 'debris'], this._cargoScratch || (this._cargoScratch = []), order);
 
-      for (const e of ents) {
-        if (!e || e.alive === false || !e.pos) continue;
-        if (e.type !== 'payload' && e.type !== 'debris') continue;
-        let rec = this._hot.get(e.id);
+      for (let i = 0; i < ents.length; i++) {
+        const e = ents[i];
+        if (!e.pos || !plantOwnsBody(s, e)) continue;
+        if (e.data?.payloadType !== 'jettisoned_cargo' || e.data.plantsPl181Quenched) continue;
 
         // The slag ring outside the furnace lip heats any pod that crosses it.
-        if (!rec && e.data && e.data.payloadType === 'jettisoned_cargo' && inSlagRing(e.pos, t)) {
-          e.data = e.data || {};
+        if (!isHotPod(e) && inSlagRing(e.pos, t)) {
           e.data.plantsPl181Hot = true;
           e.data.swarmFloorPad = { label: 'HOT — COOKS WHOEVER CARRIES IT' };
-          this._hot.set(e.id, { heatedAt: now, lastCookLine: -Infinity, lastCookCue: -Infinity });
           this._cue('warning', { x: e.pos.x, z: e.pos.z }, 0.55);
           this._emit(PL_181_HEATED_EVENT, { entityId: e.id, t: now });
-          rec = this._hot.get(e.id);
         }
-        if (!rec || e.data == null) continue;
+        if (!isHotPod(e)) continue;
 
         // The coolant fall quenches on the instant — if the pod makes the crossing.
-        if (fallPos && e.data.plantsPl181Hot === true && e.data.plantsPl181Quenched !== true) {
+        if (fallPos) {
           const d = Math.hypot(e.pos.x - fallPos.x, e.pos.z - fallPos.z);
           if (d <= t.coolantRingRadiusWu) {
             e.data.plantsPl181Quenched = true;
             e.data.plantsPl181Hot = false;
             e.data.swarmFloorPad = { label: 'QUENCHED' };
-            this._hot.delete(e.id);
+            this._warnings.delete(e);
             this._popup(`plants:pl181:quench:${e.id}`, 'VESTA YARD',
               'Through the fall — quenched on the instant. The crossing was the whole trick.');
             this._cue('confirm', { x: e.pos.x, z: e.pos.z }, 0.5);
@@ -227,9 +208,14 @@ export function createPl181HotCargo() {
         }
 
         // Carrying a hot pod cooks: timed, honest warnings on the audio channel.
-        if (e.data.plantsPl181Hot === true && playerPos) {
+        if (playerPos) {
           const d = Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z);
           if (d <= t.carryRangeWu) {
+            let rec = this._warnings.get(e);
+            if (!rec || rec.generation !== e.occupantGeneration) {
+              rec = { generation: e.occupantGeneration, lastCookLine: -Infinity, lastCookCue: -Infinity };
+              this._warnings.set(e, rec);
+            }
             if (now - rec.lastCookLine >= t.cookTickS * 4) {
               rec.lastCookLine = now;
               this._popup(`plants:pl181:cook:${e.id}`, 'TWO TOWNS',
@@ -242,6 +228,7 @@ export function createPl181HotCargo() {
           }
         }
       }
+      ents.length = 0;
     },
 
     /** Deliver it roasted: dock with a hot pod still in carry range and the receiving
@@ -253,14 +240,16 @@ export function createPl181HotCargo() {
       const player = this._get(this.state.playerId);
       if (!player || !player.pos) return;
       let roasted = false;
-      for (const [id] of this._hot) {
-        const e = this._get(id);
-        if (!e || !e.pos) continue;
+      const order = Array.isArray(this.state.entityList) ? 'list' : 'map';
+      const cargo = queryTypes(this.state, ['payload', 'debris'], this._dockScratch ??= [], order);
+      for (const e of cargo) {
+        if (!e.pos || !isHotPod(e) || !plantOwnsBody(this.state, e)) continue;
         if (Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z) <= t.carryRangeWu) {
           roasted = true;
           break;
         }
       }
+      cargo.length = 0;
       if (!roasted || now - this._lastRoasted < t.roastedCooldownS) return;
       this._lastRoasted = now;
       this._roastedDeliveries = Math.min(999, this._roastedDeliveries + 1);

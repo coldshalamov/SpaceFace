@@ -12,6 +12,10 @@ import { pl19BellsTwin, PL19_RUNG_EVENT, PL19_LIT_EVENT, PL135_CRACKED_EVENT, PL
 import { pl20JC, PL20_SEEN_EVENT, PL20_UPDATED_EVENT, PL20_FIRST_EVENT, PL20_MARKS } from '../src/systems/plants/pl20JC.js';
 import { deriveBandEventKeys } from '../src/systems/bandRadio.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
+import { pl181HotCargo, PL_181_HEATED_EVENT, PL_181_QUENCHED_EVENT, coolantPointFor } from '../src/systems/plants/pl181HotCargo.js';
+import { FURNACE_INTAKE } from '../src/data/furnace.js';
+import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { spawnJettisonedCargoPod } from '../src/systems/lootShards.js';
 
 function makeBus() {
   const handlers = new Map();
@@ -408,4 +412,44 @@ test('PL-20: reach the third site before Juno and the tag is yours', () => {
   assert.equal(h2.bus.find(PL20_FIRST_EVENT).length, 0);
   h2.inst.destroy();
   h.inst.destroy();
+});
+
+test('PL-181: Continue keeps a hot pod in transit and quenches it exactly once', (t) => {
+  const { sim, state, save } = checkpointFlight(t, [pl181HotCargo]);
+  state.world.currentSectorId = 'sector_vesta_forge';
+  const plant = sim.registry.get(pl181HotCargo.name);
+  const forge = () => sim.spawn({
+    type: 'station', pos: { x: 0, z: 0 }, radius: 60, mass: 1e6,
+    data: { stationId: 'station_forge', dockRadius: 72 },
+  });
+  forge();
+  const pod = spawnJettisonedCargoPod(state, {
+    commodityId: 'ore', amount: 3, unitMass: 1, ownerId: state.playerId,
+    pos: { x: FURNACE_INTAKE.mouth.x + 130, z: FURNACE_INTAKE.mouth.z },
+  }, { spawnEntity: spec => sim.spawn(spec) });
+  const heated = [], quenched = [];
+  sim.bus.on(PL_181_HEATED_EVENT, e => heated.push(e.entityId));
+  sim.bus.on(PL_181_QUENCHED_EVENT, e => quenched.push(e.entityId));
+  plant.update(1, state);
+  assert.deepEqual(heated, [pod.id]);
+  pod.pos.x += 150;
+  const reload = () => {
+    save._restore(JSON.parse(JSON.stringify(save.serializeData())), 'crossing');
+    const pods = state.entityList.filter(e => e.alive && e.data?.jettisonedCargo);
+    assert.equal(pods.length, 1, 'one jettisoned pod returns');
+    assert.equal(pods[0].data.amount, 3);
+    return pods[0];
+  };
+  const restored = reload();
+  assert.equal(restored.data.plantsPl181Hot, true);
+  const station = state.entityList.find(e => e.alive && e.data?.stationId === 'station_forge') || forge();
+  Object.assign(restored.pos, coolantPointFor(station));
+  plant.update(1, state);
+  assert.deepEqual(quenched, [restored.id]);
+  const delivered = reload();
+  assert.equal(delivered.data.plantsPl181Quenched, true);
+  Object.assign(delivered.pos, { x: FURNACE_INTAKE.mouth.x + 130, z: FURNACE_INTAKE.mouth.z });
+  plant.update(1, state);
+  assert.equal(heated.length, 1, 'a quenched pod cannot earn another crossing');
+  assert.equal(quenched.length, 1);
 });

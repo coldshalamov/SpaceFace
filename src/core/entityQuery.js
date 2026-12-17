@@ -702,6 +702,18 @@ function gatherMatches(state, mode, sources, pred, out) {
   return false;
 }
 
+// Spatial and other bounded indexes can supply candidates in a different order
+// from the Map. Reuse its insertion stamps and the same stale-index fallback.
+export function queryMapCandidates(state, candidates, predicate, out) {
+  if (!candidates) return walkInto(state, ORDER_MAP, predicate, out);
+  sourceScratch.push(candidates);
+  const served = gatherMatches(state, ORDER_MAP, sourceScratch, predicate, out);
+  sourceScratch.length = 0;
+  if (!served) return walkInto(state, ORDER_MAP, predicate, out);
+  if (verifyQueries) verifyAgainstWalk(state, ORDER_MAP, predicate, out, 'queryMapCandidates');
+  return out;
+}
+
 export function queryLane(state, lane, out = [], order) {
   const pred = LANE_PREDICATES[lane];
   if (!pred) {

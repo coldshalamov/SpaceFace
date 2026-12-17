@@ -21,7 +21,7 @@
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
-import { plantStationById } from '../plantEntityViews.js';
+import { plantBodiesInRadius, plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_247_SCANDAL_EVENT = 'plants:pl247:scandal';
 export const PL_247_WEIGHED_EVENT = 'plants:pl247:weighed';
@@ -132,7 +132,7 @@ export const pl247TheScandal = {
   },
 
   _station(s) {
-    return plantStationById(s, SCANDAL_TUNING.stationId);
+    return plantStationById(s, SCANDAL_TUNING.stationId, true);
   },
 
   _entity(s, id) {
@@ -140,7 +140,7 @@ export const pl247TheScandal = {
   },
 
   _ensureScale(s) {
-    const station = this._station(s);
+    const station = syncPlantAnchor(this, this._station(s), this._clear);
     if (!station?.pos) return null;
     const pos = scalePadPosition(station.pos);
     if (this._rowId == null) {
@@ -214,16 +214,16 @@ export const pl247TheScandal = {
     this._acc = 0;
 
     const entities = s.entities;
-    if (arguing || typeof entities?.values !== 'function') return;
+    if (arguing || !entities) return;
 
     // A wreck argues once per placement: only when it comes back OFF and ON the pad again
     // does the yard stop for it twice. Bounded ledger, dropped when the body leaves the pad.
     const inRadius = new Set();
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || !e.pos) continue;
-      if (e.id === this._postId || e.type === 'station' || e === (typeof entities.get === 'function' ? entities.get(s.playerId) : null)) continue;
-      const d = Math.hypot(e.pos.x - pad.x, e.pos.z - pad.z);
-      if (d > t.weighRadiusWu) continue;
+    const bodies = plantBodiesInRadius(s, pad, t.weighRadiusWu, this._scaleScratch ??= []);
+    for (let i = 0; i < bodies.length; i++) {
+      const e = bodies[i];
+      if (!e.pos || !plantOwnsBody(s, e)) continue;
+      if (e.id === this._postId || e.type === 'station' || e.id === s.playerId) continue;
       inRadius.add(e.id);
 
       if (isWreckBody(e, t)) {
@@ -248,6 +248,7 @@ export const pl247TheScandal = {
           text: CLERK_LINE, ttl: 7, persist: false,
         });
         this.bus?.emit('audio:cue', { id: 'warning', position: { x: pad.x, z: pad.z }, gain: 0.5, rate: 0.8 });
+        bodies.length = 0;
         return;   // one scandal at a time
       }
 
@@ -265,6 +266,7 @@ export const pl247TheScandal = {
         this.bus?.emit('audio:cue', { id: 'confirm', position: { x: pad.x, z: pad.z }, gain: 0.25, rate: 1.2 });
       }
     }
+    bodies.length = 0;
     for (const id of this._scandalIds.keys()) {
       if (!inRadius.has(id)) this._scandalIds.delete(id);
     }

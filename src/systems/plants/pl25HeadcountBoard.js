@@ -3,6 +3,7 @@
 // until it clears.
 
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { plantBodiesInRadius, plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL25_HUNG_EVENT = 'plants:pl25:boardHung';
 export const PL25_RESUMED_EVENT = 'plants:pl25:boardResumed';
@@ -52,12 +53,16 @@ export const pl25HeadcountBoard = {
 
     // Is the mouth plugged? Player parked in it, or any heavy loose body sitting in it.
     let plugged = Math.hypot(player.pos.x - T.mouthPos.x, player.pos.z - T.mouthPos.z) <= T.mouthRadiusWu;
-    if (!plugged && state.entities && typeof state.entities.values === 'function') {
-      for (const e of state.entities.values()) {
-        if (!e || e.alive === false || !e.pos || e.id === state.playerId) continue;
+    if (!plugged && state.entities) {
+      const bodies = plantBodiesInRadius(state, T.mouthPos, T.mouthRadiusWu, this._mouthScratch ??= []);
+      for (let i = 0; i < bodies.length; i++) {
+        const e = bodies[i];
+        if (!e.pos || !plantOwnsBody(state, e) || e.id === state.playerId) continue;
         if (Number(e.mass) < 40) continue;
-        if (Math.hypot(e.pos.x - T.mouthPos.x, e.pos.z - T.mouthPos.z) <= T.mouthRadiusWu) { plugged = true; break; }
+        plugged = true;
+        break;
       }
+      bodies.length = 0;
     }
 
     if (plugged) {

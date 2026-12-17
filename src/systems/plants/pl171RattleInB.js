@@ -19,6 +19,7 @@
 // - Reads only: hull fraction, station entity data (stationId/dockRadius/sectorId).
 
 import { hash32 } from '../../core/rng.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PL_171_RATTLE_EVENT = 'plants:pl171:rattle';
 export const PL_171_PATCHED_EVENT = 'plants:pl171:patched';
@@ -107,16 +108,7 @@ export const pl171Rattle = {
 
   /** The shrine station entity, if spawned, by its catalog stationId (never a gate). */
   _station(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === RATTLE_IN_B_TUNING.stationId) return e;
-    }
-    return null;
+    return plantStationById(s, RATTLE_IN_B_TUNING.stationId, true);
   },
 
   _voice(id, text, ttl = 5) {

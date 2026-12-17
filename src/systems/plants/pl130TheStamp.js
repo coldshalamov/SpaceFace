@@ -18,19 +18,13 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities/dressing rows.
 
-import { entityIndexMarked } from '../../core/entityIndexRead.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
-import { plantStationById } from '../plantEntityViews.js';
-
-// plantStationById's own row test (plantEntityViews.js), for the cached lane rows.
-function isAnchorStation(entity, stationId) {
-  return entity && entity.alive !== false && entity.type === 'station'
-    && (entity.data?.stationId || entity.id) === stationId;
-}
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_130_STAMPED_EVENT = 'plants:pl130:stamped';
 export const PL_130_HELD_EVENT = 'plants:pl130:held';
@@ -71,7 +65,6 @@ export function createPl130TheStamp() {
       this._unsubs = [];
       this._accum = 0;
       this._plate = null;
-      this._plateStationKey = null;
       this._lastPlateIndex = -1;
       this._stampedIds = new Map();  // entityId -> simTime, bounded by memoryCap
       this._placeRowId = null;
@@ -93,7 +86,8 @@ export function createPl130TheStamp() {
     },
 
     _reset() {
-      if (this._plate != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      this._anchor = null;
+      if (this._plate != null && this._get(this._plate)?.data?.plantsPl130Plate && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._plate);
       }
       this._plate = null;
@@ -131,48 +125,11 @@ export function createPl130TheStamp() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      // The ready index answers as plantStationById does: the byStationId row when it is a live
-      // station, else the first live row in lane order. That second step reads the anchor's
-      // cached lane rows instead of scanning every station each tick (the Forge is usually in
-      // another sector, so the byStationId miss is the common case). plantStationById keeps
-      // the no-index fallbacks.
-      const id = THE_STAMP_TUNING.anchorStationId;
-      const index = state.entityIndex;
-      if (entityIndexMarked(index) && index.ready === true && Array.isArray(index.stations)) {
-        const indexed = index.byStationId?.get?.(id);
-        if (isAnchorStation(indexed, id)) return indexed;
-        return this._anchorRows(index).find((entity) => isAnchorStation(entity, id)) || null;
-      }
-      return plantStationById(state, id);
-    },
-
-    // The anchor's candidate rows, in lane order, from one pass over the stations lane that is
-    // kept until the lane changes: its array, epoch or stations version moves on every push,
-    // removal and rebuild. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const id = THE_STAMP_TUNING.anchorStationId;
-      const rows = [];
-      for (const entity of lane) {
-        if (entity && (entity.data?.stationId || entity.id) === id) rows.push(entity);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
+      return plantStationById(state, THE_STAMP_TUNING.anchorStationId, true);
     },
 
     _ensurePlate(station) {
-      const key = (station.data && station.data.stationId) || station.id;
-      if (this._plateStationKey === key && this._plate != null) return;
+      if (this._plate != null && this._get(this._plate)?.data?.plantsPl130Plate) return;
       const point = hammerPointFor(station, THE_STAMP_TUNING);
       // One authored place for the hammer: the everyday-kit gantry, solid, on the dressing
       // table like the Scale 4 worksite — never a hand-sized ball collider.
@@ -215,7 +172,6 @@ export function createPl130TheStamp() {
         });
         this._plate = ent && ent.id != null ? ent.id : null;
       }
-      this._plateStationKey = key;
       this._lastPlateIndex = Math.floor(this._now() / THE_STAMP_TUNING.platePeriodS);
     },
 
@@ -225,7 +181,7 @@ export function createPl130TheStamp() {
       const now = this._now();
       const t = THE_STAMP_TUNING;
 
-      const station = this._station(s);
+      const station = syncPlantAnchor(this, this._station(s), this._reset);
       if (!station) { this._accum = 0; return; }
       this._ensurePlate(station);
       if (this._plate == null) return;
@@ -246,17 +202,17 @@ export function createPl130TheStamp() {
       const playerPresent = playerD <= t.playerRingRadiusWu;
 
       // Anything part-like under the ring at the hit: payloads and loose debris only.
-      const ents = s.entityList && Array.isArray(s.entityList)
-        ? s.entityList
-        : [...(s.entities && typeof s.entities.values === 'function' ? s.entities.values() : [])];
-      for (const e of ents) {
-        if (!e || e.alive === false || !e.pos) continue;
-        if (e.type !== 'payload' && e.type !== 'debris') continue;
+      const order = Array.isArray(s.entityList) ? 'list' : 'map';
+      const ents = queryTypes(s, ['payload', 'debris'], this._partScratch || (this._partScratch = []), order);
+      for (let i = 0; i < ents.length; i++) {
+        const e = ents[i];
+        if (!e.pos || !plantOwnsBody(s, e)) continue;
         if (e === plate) continue;
         const d = Math.hypot(e.pos.x - plate.pos.x, e.pos.z - plate.pos.z);
         if (d > t.stampRingRadiusWu) continue;
         if (playerPresent) this._stampPart(e, now, plate.pos);
       }
+      ents.length = 0;
     },
 
     _stampPart(part, now, platePos) {

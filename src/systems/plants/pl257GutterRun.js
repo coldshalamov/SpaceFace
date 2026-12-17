@@ -23,6 +23,8 @@
 import { hash32 } from '../../core/rng.js';
 import { isNightAt } from '../plantNight.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
+import { queryTypes } from '../../core/entityQuery.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PLANTS_GUTTER_EVENT = 'plants:pl257:gutter';
 export const PLANTS_GUTTER_STRIPPED_EVENT = 'plants:pl257:stripped';
@@ -109,13 +111,14 @@ export const gutterRunOps = {
     let count = 0;
     const entities = state.entities;
     if (!entities || !player) return 0;
-    const scan = (e) => {
-      if (!e || e.alive === false || e.type !== 'debris' || !e.pos) return;
+    const debris = queryTypes(state, 'debris', this._gutterDebrisScratch || (this._gutterDebrisScratch = []), 'map');
+    for (let i = 0; i < debris.length; i++) {
+      const e = debris[i];
+      if (!e.pos || !plantOwnsBody(state, e)) continue;
       const d = Math.hypot(finite(e.pos.x) - finite(player.pos.x), finite(e.pos.z) - finite(player.pos.z));
       if (d <= GUTTER_RUN_TUNING.debrisScanWu) count += 1;
-    };
-    if (typeof entities.values === 'function') { for (const e of entities.values()) scan(e); }
-    else if (Array.isArray(entities)) { for (const e of entities) scan(e); }
+    }
+    debris.length = 0;
     this._gutterDebrisNear = count;
     return count;
   },

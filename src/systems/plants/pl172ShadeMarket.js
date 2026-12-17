@@ -21,6 +21,7 @@
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PL_172_RIDE_EVENT = 'plants:pl172:riding';
 export const PL_172_RENT_EVENT = 'plants:pl172:rent';
@@ -116,16 +117,8 @@ export const pl172ShadeMarket = {
   },
 
   _scarCenter(s) {
-    const entities = s?.entities;
-    if (!entities) return null;
-    const list = typeof entities.values === 'function' ? [...entities.values()] : (Array.isArray(entities) ? entities : []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station') continue;
-      const data = e.data || {};
-      if (data.isGate === true || data.isWormhole === true) continue;
-      if (data.stationId === SHADE_MARKET_TUNING.stationId) return e.pos;
-    }
-    return null;
+    const station = plantStationById(s, SHADE_MARKET_TUNING.stationId, true);
+    return station && station.pos ? station.pos : null;
   },
 
   _spawnStall(s, pos, rot, index) {

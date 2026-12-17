@@ -20,6 +20,7 @@
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
+import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_180_CHALKED_EVENT = 'plants:pl180:chalked';
 export const PL_180_BEATEN_EVENT = 'plants:pl180:beaten';
@@ -62,7 +63,6 @@ export function createPl180ChalkThief() {
       this.helpers = ctx.helpers || {};
       this._unsubs = [];
       this._boardId = null;
-      this._boardStationKey = null;
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
       this._playerBestS = null;
       this._thiefBestS = null;
@@ -86,11 +86,11 @@ export function createPl180ChalkThief() {
     },
 
     _resetSession(opts) {
-      if (opts?.removeEntities !== false && this._boardId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      this._anchor = null;
+      if (opts?.removeEntities !== false && this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
       this._boardId = null;
-      this._boardStationKey = null;
       this._orbit = { acc: 0, startAt: null, inside: false, lastAng: null };
     },
 
@@ -119,48 +119,11 @@ export function createPl180ChalkThief() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? this._anchorRows(idx)
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-      let best = null;
-      let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if ((st.data && st.data.stationId || st.id) !== CHALK_THIEF_TUNING.anchorStationId) continue;
-        const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = st; }
-      }
-      return best;
-    },
-
-    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
-    // lane changes: its array, epoch or stations version moves on every push, removal and
-    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
-    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const rows = [];
-      for (const st of lane) {
-        if (st && (st.data && st.data.stationId || st.id) === CHALK_THIEF_TUNING.anchorStationId) rows.push(st);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
+      return plantStationById(state, CHALK_THIEF_TUNING.anchorStationId, true);
     },
 
     _ensureBoard(station) {
-      const key = (station.data && station.data.stationId) || station.id;
-      if (this._boardStationKey === key && this._boardId != null) return;
+      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl180Board) return;
       const spawn = this.helpers && this.helpers.spawnEntity;
       if (typeof spawn !== 'function') return;
       const point = boardPointFor(station, CHALK_THIEF_TUNING);
@@ -183,7 +146,6 @@ export function createPl180ChalkThief() {
         },
       });
       this._boardId = ent && ent.id != null ? ent.id : null;
-      this._boardStationKey = this._boardId != null ? key : null;
       this._syncBoard();
     },
 
@@ -204,7 +166,7 @@ export function createPl180ChalkThief() {
       if (!s || s.mode !== 'flight') return;
       const now = this._now();
       const t = CHALK_THIEF_TUNING;
-      const station = this._station(s);
+      const station = syncPlantAnchor(this, this._station(s), this._resetSession);
       if (!station) return;
       this._ensureBoard(station);
       if (this._boardId == null) return;

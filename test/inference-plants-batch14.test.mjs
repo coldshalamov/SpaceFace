@@ -24,6 +24,23 @@ import { pl99BackInFive, PL99_SEEN_EVENT, PL99_FISHING_EVENT, PL99_TUNING as T99
 import { pl100TheSeedling, PL100_PLANTED_EVENT, PL100_TUNING as T100 } from '../src/systems/plants/pl100TheSeedling.js';
 import { plantsRuntime, PLANT_COUNT } from '../src/systems/plants/plantsRuntime.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
+import { pl106PartsSled, PARTS_SLED_TUNING } from '../src/systems/plants/pl106PartsSled.js';
+import { pl107EmptySlot, EMPTY_SLOT_TUNING } from '../src/systems/plants/pl107EmptySlot.js';
+import { pl128TheSurge, SURGE_TUNING } from '../src/systems/plants/pl128TheSurge.js';
+import { pl130TheStamp, THE_STAMP_TUNING } from '../src/systems/plants/pl130TheStamp.js';
+import { pl171Rattle, RATTLE_IN_B_TUNING } from '../src/systems/plants/pl171RattleInB.js';
+import { pl172ShadeMarket, SHADE_MARKET_TUNING } from '../src/systems/plants/pl172ShadeMarket.js';
+import { pl178SlingshotHour, SLINGSHOT_TUNING } from '../src/systems/plants/pl178SlingshotHour.js';
+import { pl180ChalkThief, CHALK_THIEF_TUNING } from '../src/systems/plants/pl180ChalkThief.js';
+import { pl181HotCargo, HOT_CARGO_TUNING } from '../src/systems/plants/pl181HotCargo.js';
+import { pl182FlagTruce, FLAG_TRUCE_TUNING } from '../src/systems/plants/pl182FlagTruce.js';
+import { pl183TheWeather, WEATHER_TUNING } from '../src/systems/plants/pl183TheWeather.js';
+import { pl199TheJug, THE_JUG_TUNING } from '../src/systems/plants/pl199TheJug.js';
+import { pl214PyrrhaBox, PYRRHA_BOX_TUNING, PL_214_READ_EVENT, padPosition } from '../src/systems/plants/pl214PyrrhaBox.js';
+import { pl235CleanWeld, CLEAN_WELD_TUNING } from '../src/systems/plants/pl235CleanWeld.js';
+import { pl247TheScandal, SCANDAL_TUNING } from '../src/systems/plants/pl247TheScandal.js';
+import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { pl80ScaleCheater, PL80_CLEARED_EVENT, PL80_TUNING } from '../src/systems/plants/pl80ScaleCheater.js';
 
 // The newest impulse a plant queued for a body on the live seam (physicsAuthority). The live
 // game has no helpers.queuePhysicsImpulse: a stub for it passes tests and never moves a hull.
@@ -581,4 +598,125 @@ test('PL-100: seedling 100 towed home takes root on your rock', () => {
   assert.equal(h.state.world.pl100SeedlingPlanted, true);
   assert.ok(h.bus.find('toast').some((e) => e.payload.text === 'Seedling 100 takes root on your rock. Harmless, and yours.'));
   h.inst.destroy();
+});
+
+// ─── indexed station and challenge lookups (SIM-29b producer/consumer check) ───
+test('station challenges anchor to the live station by key, follow a new life and keep array-only fixtures', () => {
+  const anchors = [
+    [pl106PartsSled, PARTS_SLED_TUNING.anchorStationId],
+    [pl107EmptySlot, EMPTY_SLOT_TUNING.anchorStationId],
+    [pl128TheSurge, SURGE_TUNING.anchorStationId],
+    [pl130TheStamp, THE_STAMP_TUNING.anchorStationId],
+    [pl171Rattle, RATTLE_IN_B_TUNING.stationId],
+    [pl172ShadeMarket, SHADE_MARKET_TUNING.stationId],
+    [pl178SlingshotHour, SLINGSHOT_TUNING.anchorStationId],
+    [pl180ChalkThief, CHALK_THIEF_TUNING.anchorStationId],
+    [pl181HotCargo, HOT_CARGO_TUNING.anchorStationId],
+    [pl182FlagTruce, FLAG_TRUCE_TUNING.sideStationIds[0]],
+    [pl183TheWeather, WEATHER_TUNING.anchorStationId],
+    [pl199TheJug, THE_JUG_TUNING.anchorStationId],
+    [pl214PyrrhaBox, PYRRHA_BOX_TUNING.stationId],
+    [pl235CleanWeld, CLEAN_WELD_TUNING.stationId],
+    [pl247TheScandal, SCANDAL_TUNING.stationId],
+  ];
+  const stationOf = (plant, state) => (plant._station ? plant._station(state) : plant._scarCenter(state));
+  for (const [plant, stationId] of anchors) {
+    const player = { id: 1, alive: true, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {} };
+    const dead = { id: 'st_dead', alive: false, type: 'station', pos: { x: 1, z: 1 }, data: { stationId } };
+    const gate = { id: 'st_gate', alive: true, type: 'station', pos: { x: 2, z: 2 }, data: { stationId, isGate: true } };
+    const worm = { id: 'st_worm', alive: true, type: 'station', pos: { x: 3, z: 3 }, data: { stationId, isWormhole: true } };
+    const live = { id: 'st_live', alive: true, type: 'station', pos: { x: 40, z: 50 }, data: { stationId } };
+    const state = {
+      mode: 'flight', playerId: 1, world: { currentSectorId: 'sector_test' },
+      entities: new Map([[1, player], [dead.id, dead], [gate.id, gate], [worm.id, worm], [live.id, live]]),
+    };
+    const got = stationOf(plant, state);
+    assert.ok(got === live || got === live.pos, `${plant.name} anchors the live station by key`);
+
+    // Replace a station with its new life: the dead row stops answering and the fresh row wins.
+    live.alive = false;
+    const next = { ...live, id: 'st_next', alive: true, pos: { x: 80, z: 90 } };
+    state.entities.set(next.id, next);
+    const gotNext = stationOf(plant, state);
+    assert.ok(gotNext === next || gotNext === next.pos, `${plant.name} follows the station's new life`);
+
+    const blocked = {
+      mode: 'flight', playerId: 1, entities: new Map([[1, player], [dead.id, dead], [gate.id, gate], [worm.id, worm]]),
+    };
+    assert.equal(stationOf(plant, blocked), null, `${plant.name} excludes gates, wormholes and dead rows`);
+
+    // Array-only legacy fixtures keep working.
+    const rows = [dead, gate, worm, next];
+    rows.get = (id) => (id === 1 ? player : undefined);
+    const gotArray = stationOf(plant, { mode: 'flight', playerId: 1, entities: rows });
+    assert.ok(gotArray === next || gotArray === next.pos,
+      `${plant.name} keeps array-only fixtures working`);
+  }
+});
+
+test('Pyrrha reads the first tow in insertion order and moves her bench to the replacement port', t => {
+  const { sim, state } = checkpointFlight(t, [pl214PyrrhaBox]);
+  state.world.currentSectorId = PYRRHA_BOX_TUNING.sectorId;
+  const plant = sim.registry.get(pl214PyrrhaBox.name);
+  const port = x => sim.spawn({
+    type: 'station', pos: { x, z: 0 }, mass: 1000, radius: 10,
+    data: { stationId: PYRRHA_BOX_TUNING.stationId },
+  });
+  const original = port(0);
+  const bench = padPosition(original.pos);
+  const first = sim.spawn({ type: 'mine', id: 91, pos: bench, data: { masslineTetherable: true } });
+  const second = sim.spawn({ type: 'payload', id: 50, pos: bench });
+  assert.ok(first.id > second.id);
+  const readings = [];
+  sim.bus.on(PL_214_READ_EVENT, event => readings.push(event.boxId));
+  plant.update(1, state);
+  assert.deepEqual(readings, [first.id]);
+  original.alive = false;
+  const next = port(1500);
+  plant.update(1, state);
+  const posts = state.entityList.filter(e => e.alive && e.data?.pl214BenchPost);
+  assert.equal(posts.length, 1);
+  const at = padPosition(next.pos);
+  assert.equal(posts[0].pos.x, at.x);
+  assert.equal(posts[0].pos.z, at.z);
+});
+
+test('PL-80: Continue keeps the displaced Scale hull and pays only once', t => {
+  const { sim, state, save } = checkpointFlight(t, [pl80ScaleCheater]);
+  state.world.currentSectorId = 'sector_nereid_shoal';
+  const plant = sim.registry.get(pl80ScaleCheater.name);
+  const pad = PL80_TUNING.scalePos;
+  const rewards = [], cleared = [];
+  sim.bus.on('economy:grantCredits', event => rewards.push(event.amount));
+  sim.bus.on(PL80_CLEARED_EVENT, event => cleared.push(event.cheaterId));
+  Object.assign(state.entities.get(state.playerId).pos, { x: pad.x + 100, z: pad.z });
+  const findOne = tag => {
+    const rows = state.entityList.filter(e => e.alive && e.data?.[tag]);
+    assert.equal(rows.length, 1, tag);
+    return rows[0];
+  };
+  const reload = () => {
+    save._restore(JSON.parse(JSON.stringify(save.serializeData())), 'scale');
+    plant.update(0.2, state);
+    return findOne('pl80Cheater');
+  };
+
+  const beforeChallenge = JSON.parse(JSON.stringify(save.serializeData()));
+  plant.update(0.2, state);
+  const hull = findOne('pl80Cheater');
+  sim.bus.emit('physics:impact', { aId: state.playerId, bId: hull.id, preSolveClosingSpeed: 16 });
+  hull.pos.x = pad.x + 120;
+  const restored = reload();
+  assert.equal(restored.pos.x, pad.x + 120);
+  assert.deepEqual(cleared, [restored.id]);
+  assert.equal(findOne('pl80Scale').data.readingTipped, false);
+  assert.equal(reload().pos.x, pad.x + 120);
+  assert.equal(findOne('pl80Scale').data.readingTipped, false);
+  assert.equal(cleared.length, 1);
+  assert.deepEqual(rewards, [PL80_TUNING.rewardCr]);
+
+  save._restore(beforeChallenge, 'pre-challenge');
+  plant.update(0.2, state);
+  assert.equal(findOne('pl80Scale').data.readingTipped, true, 'an older save can still start the challenge');
+  assert.equal(findOne('pl80Cheater').pos.x, pad.x + 20);
 });

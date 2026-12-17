@@ -3,6 +3,7 @@
 
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
+import { plantBodiesInRadius, plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL47_DISTURBED_EVENT = 'plants:pl47:disturbed';
 
@@ -32,9 +33,7 @@ export const pl47HotContainer = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     this._unsubs = [];
-    this._spawned = false;
-    this._hotId = null;
-    this._disturbed = false;
+    this._reset();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const on = (event, fn) => {
       const off = this.bus.on(event, fn);
@@ -52,6 +51,7 @@ export const pl47HotContainer = {
   },
 
   _reset() {
+    this._convoy = [];
     this._spawned = false;
     this._hotId = null;
     this._disturbed = false;
@@ -83,27 +83,29 @@ export const pl47HotContainer = {
           scanLabel: 'HOT CONTAINER', nonHostile: true,
         },
       });
-      if (hot && hot.id != null) this._hotId = hot.id;
+      if (hot?.id != null) {
+        this._hotId = hot.id;
+        this._convoy.push(hot.id);
+      }
       // The rest of the convoy, keeping its berth.
       for (const offset of [-T.berthWu, T.berthWu]) {
-        this.helpers.spawnEntity({
+        const escort = this.helpers.spawnEntity({
           type: 'ship', team: 0, mass: 95, radius: 12,
           pos: { x: ANCHOR.x, z: ANCHOR.z + offset }, vel: { x: T.convoySpeedWuS, z: 0 },
           data: { pl47ConvoyShip: true, nonHostile: true, scanLabel: 'CONVOY' },
         });
+        if (escort?.id != null) this._convoy.push(escort.id);
       }
       return;
     }
 
-    // The convoy passes.
-    if (state.entities && typeof state.entities.values === 'function') {
-      for (const e of state.entities.values()) {
-        if (!e || e.alive === false || !e.pos || !e.vel || !e.data) continue;
-        if (e.data.pl47HotContainer === true || e.data.pl47ConvoyShip === true) {
-          e.pos.x += e.vel.x * dt;
-          e.pos.z += e.vel.z * dt;
-        }
-      }
+    // The three owned bodies are already in insertion order.
+    for (const id of this._convoy) {
+      const e = state.entities.get(id);
+      if (!e?.pos || !e.vel || !e.data || e.alive === false) continue;
+      if (e.data.pl47HotContainer !== true && e.data.pl47ConvoyShip !== true) continue;
+      e.pos.x += e.vel.x * dt;
+      e.pos.z += e.vel.z * dt;
     }
   },
 
@@ -129,16 +131,19 @@ export const pl47HotContainer = {
     const hot = this._hot(s);
     if (hot && hot.pos) {
       // The vent burst shoves every loose body nearby — including you.
-      for (const e of s.entities.values()) {
-        if (!e || e.alive === false || !e.pos || e.id === this._hotId) continue;
+      const bodies = plantBodiesInRadius(s, hot.pos, PL47_TUNING.impulseRangeWu, this._ventScratch ??= []);
+      for (let i = 0; i < bodies.length; i++) {
+        const e = bodies[i];
+        if (!e.pos || e.id === this._hotId || !plantOwnsBody(s, e)) continue;
         // Stations and other fixed bodies stay put; shots, effects and loot are not hulls.
         if (e.type === 'projectile' || e.type === 'fx' || e.type === 'pickup' || !isDynamicPhysicsBodyEntity(e)) continue;
         const dx = e.pos.x - hot.pos.x;
         const dz = e.pos.z - hot.pos.z;
         const d = Math.hypot(dx, dz);
-        if (d > PL47_TUNING.impulseRangeWu || d === 0) continue;
+        if (d === 0) continue;
         queuePhysicsImpulse(e, { x: (dx / d) * 90, z: (dz / d) * 90 }, { source: 'plants:pl47:ventBurst' });
       }
+      bodies.length = 0;
     }
     if (this.bus) {
       this.bus.emit(PL47_DISTURBED_EVENT, { containerId: this._hotId, t: now });

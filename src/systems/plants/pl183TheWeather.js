@@ -22,6 +22,8 @@
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_183_RECHALKED_EVENT = 'plants:pl183:rechalked';
 export const PL_183_ANSWERED_EVENT = 'plants:pl183:answered';
@@ -87,7 +89,6 @@ export function createPl183TheWeather() {
       this._unsubs = [];
       this._accum = 0;
       this._boardId = null;
-      this._boardStationKey = null;
       this._line = null;
       this._passes = new Map();      // callsign -> { count, lastPassAt, weather }  (bounded)
       this._lastChange = null;       // { callsign, weather, passIndex, at, answered }
@@ -109,11 +110,11 @@ export function createPl183TheWeather() {
     },
 
     _reset() {
-      if (this._boardId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
+      this._anchor = null;
+      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl183Board && this.helpers && typeof this.helpers.removeEntity === 'function') {
         this.helpers.removeEntity(this._boardId);
       }
       this._boardId = null;
-      this._boardStationKey = null;
       if (this._passes && typeof this._passes.clear === 'function') this._passes.clear();
       this._lastChange = null;
       this._accum = 0;
@@ -155,48 +156,11 @@ export function createPl183TheWeather() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? this._anchorRows(idx)
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-      let best = null;
-      let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if ((st.data && st.data.stationId || st.id) !== WEATHER_TUNING.anchorStationId) continue;
-        const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = st; }
-      }
-      return best;
-    },
-
-    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
-    // lane changes: its array, epoch or stations version moves on every push, removal and
-    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
-    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const rows = [];
-      for (const st of lane) {
-        if (st && (st.data && st.data.stationId || st.id) === WEATHER_TUNING.anchorStationId) rows.push(st);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
+      return plantStationById(state, WEATHER_TUNING.anchorStationId, true);
     },
 
     _ensureBoard(station) {
-      const key = (station.data && station.data.stationId) || station.id;
-      if (this._boardStationKey === key && this._boardId != null) return;
+      if (this._boardId != null && this._get(this._boardId)?.data?.plantsPl183Board) return;
       const spawn = this.helpers && this.helpers.spawnEntity;
       if (typeof spawn !== 'function') return;
       const point = boardPointFor(station, WEATHER_TUNING);
@@ -219,7 +183,6 @@ export function createPl183TheWeather() {
         },
       });
       this._boardId = ent && ent.id != null ? ent.id : null;
-      this._boardStationKey = this._boardId != null ? key : null;
       this._line = doorLineFor(station, WEATHER_TUNING);
     },
 
@@ -239,7 +202,7 @@ export function createPl183TheWeather() {
       if (!s || s.mode !== 'flight') return;
       const now = this._now();
       const t = WEATHER_TUNING;
-      const station = this._station(s);
+      const station = syncPlantAnchor(this, this._station(s), this._reset);
       if (!station) { this._accum = 0; return; }
       this._ensureBoard(station);
       if (this._boardId == null || !this._line) return;
@@ -250,13 +213,13 @@ export function createPl183TheWeather() {
 
       // Passing through the Door: NPC hulls cross the corridor inside the patrol ring.
       const reach = dockRadiusOf(station) * t.doorRadiusMult;
-      const ents = s.entityList && Array.isArray(s.entityList)
-        ? s.entityList
-        : [...(s.entities && typeof s.entities.values === 'function' ? s.entities.values() : [])];
+      const order = Array.isArray(s.entityList) ? 'list' : 'map';
+      const ships = queryLane(s, 'ships', this._shipScratch || (this._shipScratch = []), order);
       const player = this._get(s.playerId);
-      for (const e of ents) {
-        if (!e || e.alive === false || !e.pos) continue;
-        if (e.type !== 'ship' || e.id === s.playerId) continue;
+      for (let i = 0; i < ships.length; i++) {
+        const e = ships[i];
+        if (!e.pos || !plantOwnsBody(s, e)) continue;
+        if (e.id === s.playerId) continue;
         const rel = corridorSideOf(e.pos, this._line);
         if (Math.abs(rel.across) > t.corridorHalfWidthWu) continue;
         if (Math.abs(rel.along) > reach) continue;
@@ -282,6 +245,7 @@ export function createPl183TheWeather() {
           this._emit(PL_183_RECHALKED_EVENT, { callsign, weather, passIndex: rec.count, t: now });
         }
       }
+      ships.length = 0;
 
       // Ask him why it changed: stand at the board inside the answer window.
       if (this._lastChange && !this._lastChange.answered && player && player.pos) {

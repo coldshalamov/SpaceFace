@@ -25,6 +25,7 @@ import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
+import { plantStationById } from '../plantEntityViews.js';
 
 export const PL_128_SURGE_EVENT = 'plants:pl128:surge';
 export const PL_128_PARTED_EVENT = 'plants:pl128:parted';
@@ -133,43 +134,7 @@ export function createPl128TheSurge() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? this._anchorRows(idx)
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-      let best = null;
-      let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if ((st.data && st.data.stationId || st.id) !== SURGE_TUNING.anchorStationId) continue;
-        const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = st; }
-      }
-      return best;
-    },
-
-    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
-    // lane changes: its array, epoch or stations version moves on every push, removal and
-    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
-    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const rows = [];
-      for (const st of lane) {
-        if (st && (st.data && st.data.stationId || st.id) === SURGE_TUNING.anchorStationId) rows.push(st);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
+      return plantStationById(state, SURGE_TUNING.anchorStationId, true);
     },
 
     _startSurge(station, now) {

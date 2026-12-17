@@ -23,6 +23,8 @@ import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
+import { queryLane } from '../../core/entityQuery.js';
+import { plantOwnsBody, plantStationById } from '../plantEntityViews.js';
 
 export const PL_199_JUG_EVENT = 'plants:pl199:jug';
 export const PL_199_DRUNK_EVENT = 'plants:pl199:drunk';
@@ -137,43 +139,7 @@ export function createPl199TheJug() {
     },
 
     _station(state) {
-      const player = state && state.entities && typeof state.entities.get === 'function'
-        ? state.entities.get(state.playerId) : null;
-      if (!player || !player.pos) return null;
-      const idx = state.entityIndex;
-      const list = (idx && Array.isArray(idx.stations) && idx.stations.length)
-        ? this._anchorRows(idx)
-        : (Array.isArray(state.entityList) ? state.entityList : [...(state.entities ? state.entities.values() : [])]);
-      let best = null;
-      let bestD2 = Infinity;
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        if ((st.data && st.data.stationId || st.id) !== THE_JUG_TUNING.anchorStationId) continue;
-        const d2 = (st.pos.x - player.pos.x) ** 2 + (st.pos.z - player.pos.z) ** 2;
-        if (d2 < bestD2) { bestD2 = d2; best = st; }
-      }
-      return best;
-    },
-
-    // The anchor's candidate rows, from one pass over the stations lane that is kept until the
-    // lane changes: its array, epoch or stations version moves on every push, removal and
-    // rebuild. _station() still checks alive, type and id on each row and keeps the nearest,
-    // so it answers exactly as the full scan did. A lane without version counters is walked whole.
-    _anchorRows(idx) {
-      const lane = idx.stations;
-      const versions = idx.laneVersions;
-      if (!versions || typeof versions !== 'object') return lane;
-      const version = versions.stations;
-      const c = this._anchorCache;
-      if (c && c.lane === lane && c.versions === versions && c.version === version && c.epoch === idx.laneEpoch) {
-        return c.rows;
-      }
-      const rows = [];
-      for (const st of lane) {
-        if (st && (st.data && st.data.stationId || st.id) === THE_JUG_TUNING.anchorStationId) rows.push(st);
-      }
-      this._anchorCache = { lane, versions, version, epoch: idx.laneEpoch, rows };
-      return rows;
+      return plantStationById(state, THE_JUG_TUNING.anchorStationId, true);
     },
 
     _spawnJug(station, now, dayIndex) {
@@ -269,13 +235,13 @@ export function createPl199TheJug() {
 
         // Steer it to a hull in worse shape.
         const playerFrac = hullFractionOf(player);
-        const ents = s.entityList && Array.isArray(s.entityList)
-          ? s.entityList
-          : [...(s.entities && typeof s.entities.values === 'function' ? s.entities.values() : [])];
+        const order = Array.isArray(s.entityList) ? 'list' : 'map';
+        const ships = queryLane(s, 'ships', this._shipScratch || (this._shipScratch = []), order);
         let worst = null;
         let worstFrac = playerFrac != null ? playerFrac : 1;
-        for (const e of ents) {
-          if (!e || e.alive === false || !e.pos || e.type !== 'ship' || e.id === s.playerId) continue;
+        for (let i = 0; i < ships.length; i++) {
+          const e = ships[i];
+          if (!e.pos || !plantOwnsBody(s, e) || e.id === s.playerId) continue;
           const frac = hullFractionOf(e);
           if (frac == null || frac >= worstFrac) continue;
           const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
@@ -283,6 +249,7 @@ export function createPl199TheJug() {
           worst = e;
           worstFrac = frac;
         }
+        ships.length = 0;
         if (worst) {
           const d = Math.hypot(jug.pos.x - worst.pos.x, jug.pos.z - worst.pos.z);
           if (d <= t.handoffRangeWu) {

@@ -1,6 +1,7 @@
 import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
+import { entityIndexFresh, queryMapCandidates, queryTypes } from '../core/entityQuery.js';
+import { queryStepRadius } from '../core/spatialQuery.js';
 
 const EMPTY = Object.freeze([]);
 const mapOrderByState = new WeakMap();
@@ -60,13 +61,24 @@ export function plantStationById(state, stationId, portOnly = false) {
 
 // A station's replacement can share its stationId, and a pooled body can
 // even share its object. Retire the old encounter before placing its props.
-export function syncPlantAnchor(plant, station) {
+export function syncPlantAnchor(plant, station, retire = plant._drop) {
   if (plant._anchor && (plant._anchor !== station || plant._anchorGeneration !== station?.occupantGeneration)) {
-    plant._drop();
+    retire.call(plant);
   }
   plant._anchor = station;
   plant._anchorGeneration = station?.occupantGeneration;
   return station;
+}
+
+// Challenges that accept arbitrary cargo need a local query, not a list of
+// today's body types. A stale index or a Map-only fixture takes the same test.
+const radiusCandidates = [];
+export function plantBodiesInRadius(state, center, radius, out) {
+  const rows = entityIndexFresh(state) ? queryStepRadius(state, center, radius + 1e-6, radiusCandidates) : null;
+  queryMapCandidates(state, rows, body => body.pos &&
+    Math.hypot(body.pos.x - center.x, body.pos.z - center.z) <= radius, out);
+  radiusCandidates.length = 0;
+  return out;
 }
 
 export function plantRoomSolid(state, kind, scratch) {
