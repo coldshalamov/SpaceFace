@@ -394,3 +394,47 @@ test('wrapped history preserves exact commands, releases overwritten events and 
   assert.equal(history.newest(), null);
   assert.deepEqual(history.toTape(), { events: [], frames: [] });
 });
+
+test('a lane input snapshot records the reply run identity and resolved sequence', async t => {
+  const { createBus } = await import('../src/core/eventBus.js');
+  const { createSimLaneRuntime } = await import('../src/core/simLaneMain.js');
+  const { buildSimInitParts } = await import('../src/runtime/simWorkerChannel.js');
+  const { createLeanWorkerHarness } = await import('../scripts/test-kit/leanWorkerHarness.mjs');
+  const observed = [];
+  const posts = [];
+  let receive = null;
+  const state = {
+    mode: 'flight', timeScale: 1, tick: 0, simTime: 0, entities: new Map(), entityList: [],
+    settings: { controls: { mouse: {} } }, meta: { seed: 1 }, ui: { screenStack: [] }, render: {}, input: {},
+  };
+  const parts = buildSimInitParts({ sab: false });
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus: createBus(), clockMode: 'worker-local', helpers: {},
+    flags: { lane: 'worker', warnings: [], sab: false, sabEnvelope: false },
+    onInputCommandSnapshot(reader, token) {
+      const record = createInputCommandSnapshotRecord();
+      reader.copyTo(token, record);
+      observed.push({
+        sequence: record.sequence, targetTick: record.targetTick,
+        lifecycleGeneration: record.lifecycleGeneration, moveX: record.axes.moveX,
+      });
+    },
+    channelFactory: () => ({
+      simInitParts: parts, terminate() {},
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+    }),
+  });
+  t.after(() => lane.close());
+  const worker = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: worker.ready });
+  const input = commandInput();
+  input._activitySeq = 7;
+  worker.publish({
+    commandSequence: 1, stateTick: 4, simTime: 4 / 60, lifecycleGeneration: 5,
+    inputPublishes: [{ actualTick: 4, inputSeq: 7, inputWallMs: 12, input }], inputPublishCount: 1,
+  }, { deliver: receive });
+  assert.deepEqual(observed, [{
+    sequence: 1, targetTick: 4, lifecycleGeneration: 5, moveX: 0.75,
+  }]);
+});

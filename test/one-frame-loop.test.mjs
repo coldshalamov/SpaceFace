@@ -75,3 +75,135 @@ test('the UI frame clock clamps its shared uiDt to 0.1 s and resets with the tes
   assert.deepEqual(after, [0], 'a reset host has no previous frame to subtract');
   clock.resetUiFrameClockForTests();
 });
+
+test('input is sampled on every browser callback before the frame cap decides to present', async () => {
+  const { createPresentationRunner } = await import('../src/core/loop.js');
+  const queued = [];
+  let now = 0;
+  const events = [];
+  const state = {
+    mode: 'flight', timeScale: 1, accumulator: 0, tick: 0, simTime: 0, input: { actions: {} },
+    settings: { video: { vsync: false, frameCap: 30 } }, render: { displayHz: 60 }, ui: { screenStack: [] },
+  };
+  const simulation = {
+    clockOwner: 'worker-local', fixedDt: 1 / 60,
+    prepareWithoutAdvance() {
+      events.push('sample');
+      return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 };
+    },
+    consumeLatestCompletedTick() { return 0; },
+    interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {}, setClockActive() {}, close() {},
+    getDiagnostics() { return {}; },
+  };
+  const ui = { sampleInput() { events.push('ui'); } };
+  const runner = createPresentationRunner(state, {
+    renderUpdate() { events.push('present'); },
+    get(name) { return name === 'ui' ? ui : null; },
+  }, simulation, {
+    requestFrame(callback) { queued.push(callback); return queued.length; },
+    cancelFrame() { queued.length = 0; },
+    nowMs: () => now, visibilityTarget: null, focusTarget: null, lifecyclePort: null,
+  });
+  try {
+    for (let i = 0; i < 12; i++) {
+      now += 1000 / 60;
+      queued.shift()(now);
+    }
+    assert.equal(events.filter(event => event === 'ui').length, 12);
+    assert.equal(events.filter(event => event === 'sample').length, 12);
+    const presents = events.filter(event => event === 'present').length;
+    assert.ok(presents >= 5 && presents < 12, `the cap must skip some presents (got ${presents})`);
+    for (let i = 0; i < events.length; i++) {
+      if (events[i] === 'present') assert.equal(events[i - 1], 'sample', 'a present follows the pre-cap sample');
+    }
+  } finally { runner.close(); }
+});
+
+test('presentation focus loss and input resume ride the central input router', async () => {
+  const { createPresentationRunner } = await import('../src/core/loop.js');
+  const target = new EventTarget();
+  const state = {
+    mode: 'flight', timeScale: 1, accumulator: 0, tick: 0, simTime: 0, input: { actions: {} },
+    settings: { gameplay: { pauseOnFocusLoss: true }, audio: { muteOnFocusLoss: false }, video: { vsync: false, frameCap: 0 } },
+    render: { displayHz: 60 }, ui: { screenStack: [] },
+  };
+  const simulation = {
+    clockOwner: 'worker-local', fixedDt: 1 / 60,
+    prepareWithoutAdvance() { return { steps: 0, shedBacklog: false, shedSteps: 0, accumulator: 0 }; },
+    consumeLatestCompletedTick() { return 0; }, interpolationAlpha() { return 0; },
+    setLifecycleGeneration() {}, setClockActive() {}, close() {}, getDiagnostics() { return {}; },
+  };
+  const runner = createPresentationRunner(state, { renderUpdate() {}, get() { return null; } }, simulation, {
+    requestFrame() { return 1; }, cancelFrame() {}, nowMs: () => 0,
+    visibilityTarget: null, focusTarget: target, lifecyclePort: null,
+  });
+  try {
+    target.dispatchEvent(new Event('blur'));
+    assert.equal(state.timeScale, 0, 'window blur holds the clock');
+    target.dispatchEvent(new Event('pointerdown'));
+    assert.equal(state.timeScale, 1, 'active pointer input clears the focus hold');
+    target.dispatchEvent(new Event('blur'));
+    target.dispatchEvent(new Event('keydown'));
+    assert.equal(state.timeScale, 1, 'active keyboard input clears the focus hold');
+    target.dispatchEvent(new Event('blur'));
+    target.dispatchEvent(new Event('touchstart'));
+    assert.equal(state.timeScale, 1, 'active touch input clears the focus hold');
+    target.dispatchEvent(new Event('blur'));
+    target.dispatchEvent(new Event('focus'));
+    assert.equal(state.timeScale, 1, 'window focus clears the focus hold');
+  } finally { runner.close(); }
+});
+
+test('the lane touch deck has no frame callback of its own', async () => {
+  const { createLaneTouchSurface } = await import('../src/systems/mobile/laneTouchSurface.js');
+  const { createGameState } = await import('../src/core/gameState.js');
+  const { installSimCommandSink } = await import('../src/core/simLaneCommands.js');
+  class FakeEventTarget {
+    constructor() { this.listeners = new Map(); }
+    addEventListener(type, fn) {
+      if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+      this.listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) { this.listeners.get(type)?.delete(fn); }
+  }
+  const names = ['window', 'document', 'innerWidth', 'innerHeight', 'addEventListener', 'removeEventListener'];
+  const prev = {};
+  for (const name of names) prev[name] = { present: Object.hasOwn(globalThis, name), value: globalThis[name] };
+  const win = new FakeEventTarget();
+  win.innerWidth = 1280; win.innerHeight = 800;
+  let rafCalls = 0, cancelCalls = 0;
+  win.requestAnimationFrame = () => { rafCalls++; return 1; };
+  win.cancelAnimationFrame = () => { cancelCalls++; };
+  const doc = new FakeEventTarget();
+  doc.body = { classList: { contains: () => false } };
+  doc.getElementById = () => null;
+  globalThis.window = win; globalThis.document = doc;
+  globalThis.innerWidth = 1280; globalThis.innerHeight = 800;
+  globalThis.addEventListener = win.addEventListener.bind(win);
+  globalThis.removeEventListener = win.removeEventListener.bind(win);
+  const state = createGameState(11);
+  state.mode = 'flight';
+  state.ui.screenStack = [];
+  state.settings.controls.touch = { enabled: false };
+  const removeSink = installSimCommandSink(() => {});
+  let surface = null;
+  try {
+    surface = createLaneTouchSurface({ state, helpers: {
+      mobileSeams: { mountView() { return { root: {}, render() {}, destroy() {}, cancelAll() {} }; } },
+    } });
+    assert.equal(typeof surface.tick, 'function');
+    assert.equal(rafCalls, 0, 'constructing the deck schedules no private frame');
+    surface.tick();
+    surface.tick();
+    assert.equal(rafCalls, 0, 'sampling the deck schedules no private frame');
+    assert.equal(cancelCalls, 0);
+  } finally {
+    surface?.dispose();
+    removeSink();
+    for (const [name, entry] of Object.entries(prev)) {
+      if (entry.present) globalThis[name] = entry.value;
+      else delete globalThis[name];
+    }
+  }
+});

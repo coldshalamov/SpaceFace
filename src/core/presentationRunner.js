@@ -24,6 +24,7 @@ import { getTitleDwellRunner } from './titleDwellRunner.js';
 import { beginPacedFrame, idlePacedFrames } from './pacedSlice.js';
 import { pumpUiFrame } from '../ui/uiFrameClock.js';
 import { loadOwnsFrame } from './loadSession.js';
+import { observeInputLifecycle } from './inputCapture.js';
 
 // Consecutive failing frames before the loop calls the picture dead. 30 is half a second at 60 Hz:
 // long enough that a single hitch, a context blip or one bad entity cannot trip it, short enough
@@ -198,7 +199,8 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     || globalThis.requestAnimationFrame?.bind(globalThis);
   const cancelFrame = deps.frameHost?.cancelFrame || deps.cancelFrame
     || globalThis.cancelAnimationFrame?.bind(globalThis);
-  const visibilityTarget = Object.prototype.hasOwnProperty.call(deps, 'visibilityTarget')
+  const hasVisibilityTarget = Object.prototype.hasOwnProperty.call(deps, 'visibilityTarget');
+  const visibilityTarget = hasVisibilityTarget
     ? deps.visibilityTarget
     : globalThis.document;
   const focusTarget = Object.prototype.hasOwnProperty.call(deps, 'focusTarget')
@@ -207,9 +209,6 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   const lifecyclePort = Object.prototype.hasOwnProperty.call(deps, 'lifecyclePort')
     ? deps.lifecyclePort
     : globalThis.window?.spacefaceLifecycle;
-  const inputResumeTarget = Object.prototype.hasOwnProperty.call(deps, 'inputResumeTarget')
-    ? deps.inputResumeTarget
-    : globalThis.window;
   const nowMs = deps.nowMs
     || (() => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
@@ -292,6 +291,7 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
   };
   syncEmitSliceSuspension();
   let unsubscribeLifecycle = null;
+  let unsubscribeInputLifecycle = null;
   let lifecycleGeneration = 0;
   const lineMarkHud = registry.get?.('masslineHud');
   let lineMarkRender = null;
@@ -639,28 +639,13 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
         recordTeardownError('cancelFrame', error, errors);
       }
     }
-    if (visibilityTarget && typeof visibilityTarget.removeEventListener === 'function') {
+    const inputUnsubscribe = unsubscribeInputLifecycle;
+    unsubscribeInputLifecycle = null;
+    if (inputUnsubscribe) {
       try {
-        visibilityTarget.removeEventListener('visibilitychange', onVisibilityChange);
+        inputUnsubscribe();
       } catch (error) {
-        recordTeardownError('removeVisibilityListener', error, errors);
-      }
-    }
-    if (focusTarget && typeof focusTarget.removeEventListener === 'function') {
-      try {
-        focusTarget.removeEventListener('blur', onWindowBlur);
-        focusTarget.removeEventListener('focus', onWindowFocus);
-      } catch (error) {
-        recordTeardownError('removeFocusListener', error, errors);
-      }
-    }
-    if (inputResumeTarget && typeof inputResumeTarget.removeEventListener === 'function') {
-      try {
-        inputResumeTarget.removeEventListener('pointerdown', onInputResume, true);
-        inputResumeTarget.removeEventListener('keydown', onInputResume, true);
-        inputResumeTarget.removeEventListener('touchstart', onInputResume, true);
-      } catch (error) {
-        recordTeardownError('removeInputResumeListener', error, errors);
+        recordTeardownError('unsubscribeInputLifecycle', error, errors);
       }
     }
     const unsubscribe = unsubscribeLifecycle;
@@ -2022,18 +2007,9 @@ export function createPresentationRunner(state, registry, simulationRunner, deps
     schedule();
   }
 
-  if (visibilityTarget && typeof visibilityTarget.addEventListener === 'function') {
-    visibilityTarget.addEventListener('visibilitychange', onVisibilityChange);
-  }
-  if (focusTarget && typeof focusTarget.addEventListener === 'function') {
-    focusTarget.addEventListener('blur', onWindowBlur);
-    focusTarget.addEventListener('focus', onWindowFocus);
-  }
-  if (inputResumeTarget && typeof inputResumeTarget.addEventListener === 'function') {
-    inputResumeTarget.addEventListener('pointerdown', onInputResume, true);
-    inputResumeTarget.addEventListener('keydown', onInputResume, true);
-    inputResumeTarget.addEventListener('touchstart', onInputResume, { capture: true, passive: true });
-  }
+  unsubscribeInputLifecycle = observeInputLifecycle({
+    onVisibilityChange, onWindowBlur, onWindowFocus, onInputResume,
+  }, focusTarget, visibilityTarget);
   if (lifecyclePort && typeof lifecyclePort.subscribe === 'function') {
     const unsubscribe = lifecyclePort.subscribe(onShellLifecycle);
     if (typeof unsubscribe === 'function') unsubscribeLifecycle = unsubscribe;

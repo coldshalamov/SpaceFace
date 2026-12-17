@@ -408,8 +408,21 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
     if (blocked) consume(event);
     return blocked;
   }
+  const lifecycleObservers = new Set();
+  function notifyLifecycle(method) {
+    for (const observer of lifecycleObservers) {
+      observer[method]();
+    }
+  }
   const capture = {
     flight: null,
+    observeLifecycle(listener) {
+      lifecycleObservers.add(listener);
+      return () => {
+        if (!lifecycleObservers.delete(listener)) return;
+        capture.release();
+      };
+    },
     register(handler) {
       if (!handler.shortcut && !handler.getScreenId) capture.flight?.cancel('input-context-changed');
       stack.push(handler);
@@ -430,7 +443,7 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
       return () => { if (fences.delete(fence)) capture.release(); };
     },
     release() {
-      if (stack.length || capture.flight || fences.size) return;
+      if (stack.length || capture.flight || fences.size || lifecycleObservers.size) return;
       for (const off of cleanup) off();
       captures.delete(target);
     },
@@ -460,6 +473,7 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
     return false;
   }
   function beginKey(e) {
+    notifyLifecycle('onInputResume');
     if (swallow(e, 'swallowKeydown')) return false;
     keyOwners.set(e, focus);
     if (top()?.onKeyCapture?.(e) === true) consume(e);
@@ -505,8 +519,14 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
     top()?.onBlur?.();
     capture.flight?.cancel(reason);
   }
-  listen(win, 'blur', () => loseFocus('window-blur'));
-  listen(win, 'focus', () => top()?.onFocus?.());
+  listen(win, 'blur', () => {
+    loseFocus('window-blur');
+    notifyLifecycle('onWindowBlur');
+  });
+  listen(win, 'focus', () => {
+    top()?.onFocus?.();
+    notifyLifecycle('onWindowFocus');
+  });
   listen(win, 'resize', () => {
     capture.flight?.onResize?.();
     top()?.onResize?.();
@@ -514,6 +534,7 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
   listen(doc, 'visibilitychange', () => {
     if (doc.visibilityState === 'hidden') loseFocus('visibility-hidden');
     else if (doc.hasFocus?.() !== false) top()?.onFocus?.();
+    notifyLifecycle('onVisibilityChange');
   });
   listen(doc, 'pointerlockchange', () => {
     if (!doc.pointerLockElement) capture.flight?.cancel('pointerlock-released');
@@ -539,7 +560,16 @@ function inputCapture(win, doc = win?.document ?? globalThis.document) {
   listen(win, 'mouseup', e => {
     if (!isTouchPointer(e)) capture.flight?.mouseUp(e);
   }, true);
+  for (const type of ['pointerdown', 'touchstart']) {
+    listen(win, type, () => notifyLifecycle('onInputResume'), { capture: true, passive: true });
+  }
   return capture;
+}
+
+/** Observe focus, visibility and active-input edges from the central router. */
+export function observeInputLifecycle(listener, win, doc) {
+  if (!win?.addEventListener && !doc?.addEventListener) return () => {};
+  return inputCapture(win, doc).observeLifecycle(listener);
 }
 
 /**

@@ -1,10 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import scenarioContract from '../src/data/scenarios/47a.scenario.json' with { type: 'json' };
 import { createInputRing } from '../src/core/inputRing.js';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createBus } from '../src/core/eventBus.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
+import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
+import { createLeanWorkerHarness } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 
 test('a level run reduces to the latest samples on each side of an edge, including target identity', () => {
   const input = createInputRing();
@@ -105,4 +109,158 @@ test('a held worker reply cannot eat quick analog trigger taps, touch edges or f
   assert.deepEqual(samples.map(d => d.frame.pads[0].buttons[7].value), [0, 0.65, 0.19, 0.83, 0]);
   assert.deepEqual(hand.filter(d => d.edge && d.type === 'touchFrame').map(d => !!d.frame.fireReleased), [false,true]);
   assert.equal(hand.filter(d => d.type === 'blur').length, 1);
+});
+
+test('the worker accepts each flight edge once and only from the active run', () => {
+  let run = 2;
+  const page = createSimCommandRing(() => run);
+  const worker = createInputRing(() => run);
+  page.pushControl({ type: 'keydown', code: 'KeyW' });
+  page.pushSettings('controls', { invertY: true });
+  const [press, settings] = page.drain();
+  worker.push(press);
+  worker.push(settings);
+  assert.equal(press.run, 2);
+  assert.equal(worker.discardFlightInput(), 1);
+  run++;
+  page.pushControl({ type: 'keydown', code: 'KeyD' });
+  const [newPress] = page.drain();
+  worker.push(press);
+  worker.push(newPress);
+  worker.push(newPress);
+  assert.deepEqual(worker.drain(), [settings, newPress]);
+  worker.push(newPress);
+  assert.deepEqual(worker.drain(), []);
+});
+
+function transportParts(shared) {
+  if (shared) return buildSimInitParts({ sab: true });
+  const isolation = Object.getOwnPropertyDescriptor(globalThis, 'crossOriginIsolated');
+  Object.defineProperty(globalThis, 'crossOriginIsolated', { configurable: true, value: false });
+  try { return buildSimInitParts({ sab: false }); } finally {
+    if (isolation) Object.defineProperty(globalThis, 'crossOriginIsolated', isolation);
+    else delete globalThis.crossOriginIsolated;
+  }
+}
+
+function liveTransportLane(t, shared) {
+  const parts = transportParts(shared);
+  const posts = [];
+  let receive = null;
+  const state = {
+    mode: 'flight', timeScale: 1, tick: 0, simTime: 0, entities: new Map(), entityList: [],
+    settings: { controls: { mouse: {} } }, meta: { seed: 1 }, ui: { screenStack: [] }, render: {}, input: {},
+  };
+  const lane = createSimLaneRuntime({
+    state, registry: {}, bus: createBus(), clockMode: 'worker-local', helpers: {},
+    flags: { lane: 'worker', warnings: [], sab: shared, sabEnvelope: shared },
+    channelFactory: () => ({
+      simInitParts: parts, terminate() {},
+      post(message) { posts.push(message); },
+      onMessage(handler) { receive = handler; },
+    }),
+  });
+  t.after(() => lane.close());
+  const worker = createLeanWorkerHarness({ init: posts[0], host: null });
+  receive({ kind: 'ready', seq: posts[0].seq, leanTransport: worker.ready });
+  lane.runner.setClockActive(true);
+  return {
+    lane, state, posts, receive, worker,
+    commands: () => posts.filter(message => message.kind === 'clockCommand'),
+  };
+}
+
+test('a pad tap between two draws survives a pending worker reply', t => {
+  const before = Object.getOwnPropertyDescriptor(navigator, 'getGamepads');
+  const buttons = Array.from({ length: 17 }, () => ({ value: 0, pressed: false }));
+  const pad = { connected: true, index: 0, id: 'test', mapping: 'standard', axes: [0,0,0,0], buttons };
+  Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+  t.after(() => { if (before) Object.defineProperty(navigator, 'getGamepads', before); else delete navigator.getGamepads; });
+  const f = liveTransportLane(t, false);
+  f.state.timeScale = 0;
+  f.lane.runner.prepareWithoutAdvance();
+  for (const value of [1, 0]) {
+    buttons[7].value = value;
+    buttons[7].pressed = !!value;
+    f.lane.runner.prepareWithoutAdvance();
+  }
+  assert.equal(f.commands().length, 1);
+  const { commandSequence } = f.commands()[0];
+  f.worker.publish({ commandSequence, stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  f.lane.runner.prepareWithoutAdvance();
+  const samples = f.commands().flatMap(x => x.commands).map(x => x.p?.d).filter(d => d?.type === 'gamepadFrame');
+  assert.deepEqual(samples.map(d => d.frame.pads[0].buttons[7].value), [0, 1, 0]);
+});
+
+for (const shared of [false, true]) {
+  test(`down and up survive back pressure and a pose through the ${shared ? 'shared' : 'transfer'} transport`, async t => {
+    const f = liveTransportLane(t, shared);
+    f.state.timeScale = 0;
+    laneDomEvent({ type: 'mousedown', button: 0, timeStamp: 1 });
+    assert.equal(f.commands().length, 1);
+    laneDomEvent({ type: 'cursorProjection', x: 9, z: -4 });
+    laneDomEvent({ type: 'mouseup', button: 0, timeStamp: 2 });
+    assert.equal(f.commands().length, 1, 'the release waits under the in-flight command');
+    assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true);
+    const first = f.commands()[0];
+    f.worker.publish({
+      commandSequence: first.commandSequence,
+      stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+      clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+    }, { deliver: f.receive });
+    assert.equal(f.commands().length, 2, 'the reply releases the held pose and release together');
+    assert.equal(f.lane.getDiagnostics().workerClockCommandInFlight, true, 'the released batch is now in flight');
+    const wire = f.commands().flatMap(message => message.commands);
+    assert.deepEqual(wire.map(env => env.p.d.type), ['mousedown', 'cursorProjection', 'mouseup']);
+    for (const env of wire) {
+      assert.equal(env.run, 0);
+      assert.ok(env.seq > 0);
+    }
+    for (let i = 1; i < wire.length; i++) assert.ok(wire[i].seq > wire[i - 1].seq);
+
+    const sim = createSimHost();
+    t.after(() => { try { sim.shutdown(); } catch (_) { /* teardown */ } });
+    const init = await sim.init({ profile: 'production', seed: 4242, bridgeAll: true, scenarioContract });
+    const { state, runtime } = sim.host;
+    state.mode = 'flight';
+    state.playerId = runtime.spawn({
+      type: 'ship', isPlayer: true, team: 0, pos: { x: 0, z: 0 }, radius: 4, mass: 12, hull: 100, hullMax: 100,
+    }).id;
+    let tick = 0;
+    const step = (steps, commands, generation = 0) => sim.tick({
+      tick: ++tick, steps, ackJournalEnd: init.initRebuild?.end ?? 0, commands, generation,
+    });
+    await step(1, [wire[0]]);
+    assert.equal(state.input.fire, true, 'the down edge reached the simulation');
+    await step(1, [wire[1]]);
+    assert.equal(state.input.fire, true, 'the intervening pose kept the hold');
+    await step(1, [wire[2]]);
+    assert.equal(state.input.fire, false, 'the release arrived after the pose');
+    const frames = sim.host.inputHistory.toFrames().slice(-3);
+    assert.deepEqual(frames.map(frame => frame.input.fire), [true, true, false]);
+    assert.ok(frames.every(frame => frame.tick > 0));
+  });
+}
+
+test('a run boundary discards queued flight edges and stamps the new run', t => {
+  const f = liveTransportLane(t, true);
+  f.state.timeScale = 0;
+  laneDomEvent({ type: 'mousedown', button: 0, timeStamp: 1 });
+  laneDomEvent({ type: 'cursorProjection', x: 4, z: 2 });
+  assert.equal(f.commands().length, 1);
+  f.lane.runner.setLifecycleGeneration(1, { discardFlightInput: true });
+  laneDomEvent({ type: 'keydown', code: 'KeyW', timeStamp: 3 });
+  const first = f.commands()[0];
+  f.worker.publish({
+    commandSequence: first.commandSequence,
+    stateTick: 0, simTime: 0, lifecycleGeneration: 0,
+    clockDiagnostics: { appliedCommandSequence: first.commandSequence, steps: 0 },
+  }, { deliver: f.receive });
+  const all = f.commands().flatMap(message => message.commands);
+  assert.deepEqual(all.map(env => env.p.d.type), ['mousedown', 'keydown']);
+  assert.equal(all[0].run, 0);
+  assert.equal(all[1].run, 1);
+  assert.ok(all[1].seq > all[0].seq, 'one ordered command sequence spans runs');
 });

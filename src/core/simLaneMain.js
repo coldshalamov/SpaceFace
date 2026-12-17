@@ -699,6 +699,7 @@ function buildLane({
   }
 
   function notePresentedAction(record, tick, submittedAtMs) {
+    if (record.context !== lifecycleGeneration) return;
     if (record.status === 'applied' && record.tick <= tick && Number.isFinite(record.capturedAt)) {
       state.hitchRecorder?.noteInputToPhoton(submittedAtMs - record.capturedAt);
     }
@@ -1673,7 +1674,7 @@ function buildLane({
   
 
   // ---- envelope queue (descriptor → wire via the shared ring) --------------------
-  const envelopeRing = createSimCommandRing();
+  const envelopeRing = createSimCommandRing(() => host.lifecycleGeneration);
   const cursorScreen = { x: null, y: null, has: false };
   if (state.render) {
     state.render.flightPointer = cursorScreen;
@@ -1768,7 +1769,7 @@ function buildLane({
       const frame = domSurface?.releaseHeldControls?.();
       if (frame) envelopeRing.pushControl({ type: 'touchFrame', frame });
     }
-    flushDirectives({ projectCursor: true });
+    if (!samplingFrameControls) flushDirectives({ projectCursor: true });
     if (sample.tetherPreview?.submittedPicture === true) {
       registry?.get?.('masslineHud')?.acknowledgeLinePress?.(sample);
     }
@@ -1898,12 +1899,12 @@ function buildLane({
 
   
   
-  function applyLaneInputPublishes(inputPublishes, inputPublishCount) {
+  function applyLaneInputPublishes(inputPublishes, inputPublishCount, generation = lifecycleGeneration) {
     boundaryCaptureCount += inputPublishCount ?? inputPublishes?.length ?? 0;
     if (inputSnapshots && Array.isArray(inputPublishes)) {
       for (const pub of inputPublishes) {
         const slotSeq = ++nextInputSequence;
-        inputSnapshots.publish(slotSeq, pub.actualTick, lifecycleGeneration, pub.input);
+        inputSnapshots.publish(slotSeq, pub.actualTick, generation, pub.input);
         const observerError = inputSnapshots.consume(slotSeq, snapshotObserver);
         if (observerError) snapshotObserverErrors++;
       }
@@ -2088,7 +2089,7 @@ function buildLane({
     return {
       lifecycleGeneration: () => lifecycleGeneration,
       applyOpen(d) {
-        applyLaneInputPublishes(d.inputPublishes, d.inputPublishCount);
+        applyLaneInputPublishes(d.inputPublishes, d.inputPublishCount, d.lifecycleGeneration);
       },
       applySpawnInfo(info, lg, ag) {
         leanSpawnScratch[0] = info;
@@ -2728,7 +2729,9 @@ function buildLane({
   function flushDirectives({ projectCursor = false, frame = false } = {}) {
     if (laneClosed || !ready) return;
     if (frame) {
-      // A frame's samples survive an in-flight command: the next flush that can post takes them.
+      // Sample before back pressure can defer the post. Each button transition
+      // seals the previous axes even when several callbacks share a reply.
+      appendGamepadFrame();
       frameSamplePending = true;
     }
     if (projectCursor) cursorProjectionPending = true;
@@ -2751,9 +2754,6 @@ function buildLane({
       // A real DOM input boundary must refresh the worker's projection even
       // when an earlier lifecycle/input reset retained identical coordinates.
       const hasDomInput = envelopeRing.hasControls;
-      // A gamepad is polled once per presented frame; an input edge between frames does not
-      // re-sample it (unchanged samples never ship anyway).
-      if (frameSamplePending) appendGamepadFrame();
       appendCursorProjection(hasDomInput);
       cursorProjectionPending = false;
     }
@@ -2838,6 +2838,7 @@ function buildLane({
 
   let coalescedPointerEvents = 0;
   let frameSamplePending = false;
+  let samplingFrameControls = false;
 
   function installLaneDomSurface(st) {
     let lastKeyRepeatShipAtMs = -Infinity;
@@ -2987,6 +2988,8 @@ function buildLane({
       advanceResult.shedSteps = 0;
       advanceResult.accumulator = Number.isFinite(state.accumulator)
         ? Math.max(0, state.accumulator) : 0;
+      samplingFrameControls = true;
+      try { domSurface?.tick?.(); } finally { samplingFrameControls = false; }
       const controlsFirst = workerClockRequested && state.mode === 'flight' && state.timeScale > 0;
       if (controlsFirst) {
         // Publish the page's sampled controls before decoding or

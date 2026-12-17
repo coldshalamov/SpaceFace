@@ -32,7 +32,7 @@ function round4(v) { return Math.round((Number(v) || 0) * 1e4) / 1e4; }
 export function createLaneTouchSurface({ state, bus, helpers }) {
   if (typeof window === 'undefined' || typeof document === 'undefined'
     || !window || typeof window.addEventListener !== 'function') {
-    return { dispose() {} };
+    return { tick() {}, dispose() {} };
   }
   // A release is an edge, not a held action in a stream of touch snapshots.
   const ctx = { state, bus, helpers, sendTouchThrow: (command) => laneDomEvent(command) };
@@ -41,7 +41,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     touch = createTouch(ctx);
   } catch (error) {
     try { console.warn('[simLane] mobile touch surface failed to construct:', (error && error.message) || error); } catch (_) {}
-    return { dispose() {} };
+    return { tick() {}, dispose() {} };
   }
   try { touch.autoDetect(); } catch (_) {}
   const onResize = () => { try { touch.autoDetect(); } catch (_) {} };
@@ -56,7 +56,7 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     : null;
 
   const stub = createStubInputHost(state);
-  let raf = 0, lastMs = 0, lastJson = '', lastVerbs = '';
+  let lastMs = 0, lastJson = '', lastVerbs = '';
   let wasActive = false, destroyed = false;
 
   function serialize() {
@@ -106,9 +106,10 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     }
   }
 
-  function drive() {
+  // The presenting frame calls this once per display callback, before the
+  // frame cap gates the draw. There is no private touch frame loop.
+  function tick(nowMs = perfNow()) {
     if (destroyed) return;
-    const nowMs = perfNow();
     // Gesture clocks are wall-time — the model's flick/tap windows are human
     // timeouts, not sim ticks. Capped so a stalled frame can't mint one giant dt.
     const dt = lastMs ? Math.min((nowMs - lastMs) / 1000, 0.1) : 1 / 60;
@@ -122,11 +123,10 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     } catch (error) {
       try { console.warn('[simLane] mobile touch frame dropped:', (error && error.message) || error); } catch (_) {}
     }
-    raf = window.requestAnimationFrame(drive);
   }
-  raf = window.requestAnimationFrame(drive);
 
   return {
+    tick,
     releaseHeldControls() {
       if (!touch.active) return null;
       touch._clearTouchState();
@@ -138,7 +138,6 @@ export function createLaneTouchSurface({ state, bus, helpers }) {
     },
     dispose() {
       destroyed = true;
-      if (raf) { try { window.cancelAnimationFrame(raf); } catch (_) {} raf = 0; }
       window.removeEventListener('resize', onResize);
       if (typeof offSettings === 'function') offSettings();
       if (wasActive) {

@@ -595,7 +595,7 @@ function newSession(domOpts = {}) {
     ctx,
     deck: liveDeck,
     // One frame of the game: the deck draws and ships its frame, then the sim's input step runs.
-    tick(dt = 1 / 60) { dom.runFrames(); state.tick += 1; input.update(dt, state); },
+    tick(dt = 1 / 60) { liveDeck.tick(); dom.runFrames(); state.tick += 1; input.update(dt, state); },
   };
 }
 

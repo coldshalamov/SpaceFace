@@ -136,7 +136,7 @@ function createHarness({
     nowMs: clock.nowMs,
     visibilityTarget: visibility,
     lifecyclePort,
-    inputResumeTarget,
+    focusTarget: inputResumeTarget,
   });
   return {
     clock,

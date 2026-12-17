@@ -189,17 +189,13 @@ test('a focus pause without DOM blur releases an active touch gesture until a fr
 
 test('native blur and the main touch deck release let the worker consume the next touch edge', () => {
   const { dom, state, host, step, assertNeutralCommitted } = makeFixture({ lane: 'worker' });
-  let drive;
-  dom.windowTarget.requestAnimationFrame = (fn) => { drive = fn; return 1; };
-  dom.windowTarget.cancelAnimationFrame = () => { drive = null; };
-  const frame = () => { drive(); step(); };
-
   let model;
   state.settings.controls.touch = { enabled: true };
   const removeSink = installSimCommandSink(({ d }) => host.ingestLaneDomEvent(d));
   const surface = createLaneTouchSurface({ state, helpers: {
     mobileSeams: { mountView(options) { model = options.model; return mobileView(options); } },
   } });
+  const frame = () => { surface.tick(); step(); };
   try {
     assert.equal(model.begin(1, 'fire', 700, 400, 100), true);
     assert.equal(model.toggleBoost(), true);

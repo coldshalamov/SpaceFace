@@ -34,17 +34,28 @@ export function foldPointerSample(prior, next) {
     movementY: (a?.movementY || 0) + (b?.movementY || 0) };
 }
 
-export function createInputRing() {
+function flightInput(env) {
+  return env.t === 'dom' || env.t === 'input' || env.t === 'camera';
+}
+
+export function createInputRing(currentRun) {
   const samples = new Map();
   let ordered = [];
   let folded = 0;
   let hasControls = false;
+  let lastInputSequence = 0;
   function seal() {
     if (!samples.size) return;
     for (const sample of samples.values()) ordered.push(sample);
     samples.clear();
   }
   function push(env) {
+    // Only the page issues sequence numbers. A delayed delivery must not
+    // switch the worker to another run or repeat an already consumed edge.
+    if (currentRun && flightInput(env)) {
+      if ((env.run ?? 0) !== currentRun() || env.seq <= lastInputSequence) return;
+      if (Number.isSafeInteger(env.seq)) lastInputSequence = env.seq;
+    }
     if (env.t === 'dom') hasControls = true;
     const key = sampleKey(env);
     if (key === null) {
@@ -72,7 +83,7 @@ export function createInputRing() {
     seal();
     let kept = 0;
     for (const env of ordered) {
-      if (env.t !== 'dom' && env.t !== 'input' && env.t !== 'camera') ordered[kept++] = env;
+      if (!flightInput(env)) ordered[kept++] = env;
     }
     const rejected = ordered.length - kept;
     ordered.length = kept;

@@ -39,9 +39,6 @@ function installDom() {
 
 test('idle touch deck: one inert frame, then no per-frame stringify; enabling and disabling still ship', () => {
   const dom = installDom();
-  let tick;
-  dom.win.requestAnimationFrame = (fn) => { tick = fn; return 1; };
-  dom.win.cancelAnimationFrame = () => { tick = null; };
   const state = createGameState(1);
   state.mode = 'flight';
   state.ui.screenStack = [];
@@ -59,24 +56,24 @@ test('idle touch deck: one inert frame, then no per-frame stringify; enabling an
     surface = createLaneTouchSurface({ state, helpers: {
       mobileSeams: { mountView({ model, reset }) { return { root: {}, render() {}, destroy() {}, cancelAll() { model.reset(); reset(); } }; } },
     } });
-    for (let i = 0; i < 30; i += 1) tick();
+    for (let i = 0; i < 30; i += 1) surface.tick();
     assert.ok(stringifies <= 1, `inactive frames stringified ${stringifies} times`);
     assert.equal(sent.length, 0, 'an inert deck ships nothing');
 
     state.settings.controls.touch = { enabled: true };
     dom.win.dispatch('resize');
-    tick();
+    surface.tick();
     assert.equal(sent.length >= 1 && sent[sent.length - 1].active === true, true, 'enabling ships an active frame');
     assert.ok(stringifies >= 2, 'the full path ran again once the deck was on');
 
     state.settings.controls.touch = { enabled: false };
     dom.win.dispatch('resize');
     const before = sent.length;
-    tick();
+    surface.tick();
     assert.equal(sent.length, before + 1, 'the deactivation frame ships once');
     assert.equal(sent[sent.length - 1].active, false);
     const after = stringifies;
-    for (let i = 0; i < 10; i += 1) tick();
+    for (let i = 0; i < 10; i += 1) surface.tick();
     assert.equal(stringifies, after, 'idle again: no more frames built');
     assert.equal(sent.length, before + 1);
   } finally {

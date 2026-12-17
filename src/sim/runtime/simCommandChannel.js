@@ -77,7 +77,7 @@ export const SIM_COMMAND_TYPES = Object.freeze({
   CAMERA: 'camera',
 });
 
-export function createSimCommandRing() {
+export function createSimCommandRing(currentRun) {
   const pending = createInputRing();
   let foldBuffer = [];
   let seq = 0;
@@ -89,6 +89,7 @@ export function createSimCommandRing() {
       enqueued += 1;
       pending.push({
         seq,
+        run: currentRun?.() ?? 0,
         t: type,
         p: p === undefined ? null : p,
         wallMs: Number.isFinite(meta.wallMs) ? meta.wallMs : 0,

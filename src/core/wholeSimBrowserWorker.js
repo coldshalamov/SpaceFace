@@ -590,7 +590,7 @@ const localClock = {
   pendingCommandSequence: 0,
   // Highest main-lane command batch that completed successfully.
   appliedCommandSequence: 0,
-  pendingCommands: createInputRing(),
+  pendingCommands: createInputRing(() => localClock.lifecycleGeneration),
   lastHeartbeatAtMs: 0,
   // Latest production time stamped by the main thread, in epoch milliseconds.
   // Unlike lastHeartbeatAtMs (worker message-processing time), this tells a
