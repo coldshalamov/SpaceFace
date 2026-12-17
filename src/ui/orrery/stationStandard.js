@@ -862,8 +862,19 @@ ${P} .sx-mkt__stage :is(span, label, summary, small, button) { font-family:${UI}
 ${P} .sx-mkt__stage :is(.k-hero__n, .orr-counter, .orr-counter *, .orr-mkt-totalsuf, .sx-qty__in, .orr-mkt-holdarc__t b, .sx-mkt-instrument__y, .sx-mkt-instrument__avg, .k-row__num) {
   font-family:${NUM} !important; font-variation-settings:normal !important; letter-spacing:0 !important; }
 ${P} .sx-mkt .sx-mkt-cat-inline { text-transform:uppercase !important; letter-spacing:.06em !important; color:${ICE} !important; font-weight:700 !important; }
+/* one hero per order: the lit gold figure is the order's total beside Buy (it moves with the quantity);
+   the unit price over the goods' name is a quiet bone reading at title size, not a second gold hero */
 ${P} .sx-mkt .sx-mkt__hero .k-hero__n { font-family:${NUM} !important; font-variation-settings:normal !important; font-weight:600 !important;
-  font-size:46px !important; letter-spacing:0 !important; line-height:1 !important; color:#f3d178 !important;
+  font-size:30px !important; letter-spacing:0 !important; line-height:1 !important; color:rgb(${BONE} / .92) !important;
+  text-shadow:none; }
+/* a short window keeps the unit price's word (the orrery sheet put it to sleep for the old 44px numeral),
+   so the quiet 33 beside the goods' name still says what it is */
+@media (max-height:880px) and (min-height:501px) {
+  ${P} .sx-mkt .sx-mkt__hero .k-hero__w { display:block !important; max-width:104px; margin:5px 0 0 auto !important;
+    font-size:12px !important; line-height:1.25 !important; letter-spacing:.02em !important; text-transform:none !important; color:rgb(${BONE} / .62) !important; }
+}
+${P} .sx-mkt__stage .so-trade-total > strong { font-family:${NUM} !important; font-variation-settings:normal !important; font-weight:600 !important;
+  font-size:44px !important; letter-spacing:0 !important; line-height:1.05 !important; color:#f3d178 !important;
   text-shadow:0 0 18px rgb(224 181 94 / .22); }
 ${P} .sx-mkt .sx-mkt__hero .k-hero__w { font-family:${UI} !important; font-size:13px !important; letter-spacing:.04em !important; text-transform:uppercase !important; color:${ICE} !important; }
 ${P} .sx-mkt .sx-mkt-drivers__v { font-family:${UI} !important; font-size:14px !important; font-weight:600 !important; }
