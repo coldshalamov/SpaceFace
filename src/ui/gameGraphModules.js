@@ -1537,7 +1537,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../features/shipbreakingYard/render.js",
   "../features/shipbreakingYard/browser.js",
   "../features/salvageTender/prompts.js",
-  "../systems/stationServices.js",
   "../features/salvageTender/physical.js",
   "../features/salvageTender/model.js",
   "../features/salvageTender/readModel.js",
