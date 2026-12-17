@@ -41,7 +41,7 @@ import { onPodEjected, sweepStalePodHunts, tickPodHunts } from '../ai/podHunt.js
 import { clearIneligibleAIFiringIntents } from './aiPorts.js';
 import { rememberMoralDebt } from './moralMemory.js';
 import { playerWreckMarker } from './aftermathWrecks.js';
-import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { queryLane } from '../core/entityQuery.js';
 import { fenceForStation } from '../data/fences.js';
 import { localizeText } from '../localization/sourceText.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -59,6 +59,14 @@ const STRIP_POOL = Object.freeze({
 const STRIP_BASE_CREDITS = 260;
 const STRIP_REP_DELTA = -8;
 const SURVIVOR_POD_SCHEMA = 'spaceface.survivorPod.v1';
+const _podCountScratch = [];
+const _podCapScratch = [];
+const _podLiveScratch = [];
+const _podTickScratch = [];
+const _podRecoverScratch = [];
+const _podFenceStationScratch = [];
+const _podRescueHullScratch = [];
+const _podReconcileShipScratch = [];
 
 // ── Causal eject dials ─────────────────────────────────────────────────────────────────────────
 export const CAUSAL_SURVIVOR_PAYLOAD_TYPE = 'survivor_pod';
@@ -386,26 +394,22 @@ export function shouldEjectCausalSurvivorPod(state, victim) {
   return roll < CAUSAL_EJECT_CHANCE_PCT;
 }
 
-function payloadScanList(state) {
-  const index = entityIndexObject(state);
-  if (index && Array.isArray(index.payloads)) return index.payloads;
-  if (Array.isArray(state && state.entityList)) return state.entityList;
-  return null;
+function payloadScanList(state, out) {
+  if (!state) return null;
+  const order = Array.isArray(state.entityList) ? 'list'
+    : (state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+  return queryLane(state, 'payloads', out, order);
 }
 
 export function countLiveCausalSurvivorPods(state) {
+  if (!state) return 0;
   let n = 0;
-  const list = payloadScanList(state);
+  const list = payloadScanList(state, _podCountScratch);
   if (Array.isArray(list)) {
     for (let i = 0; i < list.length; i++) {
       if (isCausalSurvivorPod(list[i])) n += 1;
     }
-    return n;
-  }
-  if (state && state.entities && typeof state.entities.values === 'function') {
-    for (const e of state.entities.values()) {
-      if (isCausalSurvivorPod(e)) n += 1;
-    }
+    _podCountScratch.length = 0;
   }
   return n;
 }
@@ -448,15 +452,12 @@ export function enforceCausalSurvivorPodCap(
     throw new Error('survivor pod cap requires canonical helpers.removeEntity');
   }
   const found = [];
-  const list = payloadScanList(state);
+  const list = payloadScanList(state, _podCapScratch);
   if (Array.isArray(list)) {
     for (let i = 0; i < list.length; i++) {
       if (isCausalSurvivorPod(list[i])) found.push(list[i]);
     }
-  } else if (state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (isCausalSurvivorPod(entity)) found.push(entity);
-    }
+    _podCapScratch.length = 0;
   }
   if (found.length <= max) return 0;
   found.sort((a, b) => (a.id | 0) - (b.id | 0));
@@ -501,7 +502,8 @@ function podBuyerAt(station) {
 
 function fenceStationAt(state, entity) {
   if (!state || !entity || !entity.pos) return null;
-  const list = indexedTypeScan(state, 'stations');
+  const list = queryLane(state, 'stations', _podFenceStationScratch, 'list');
+  let found = null;
   for (let i = 0; i < list.length; i++) {
     const station = list[i];
     if (!station || !station.pos) continue;
@@ -510,9 +512,10 @@ function fenceStationAt(state, entity) {
     const dx = entity.pos.x - station.pos.x;
     const dz = entity.pos.z - station.pos.z;
     const radius = Math.max(CAUSAL_HANDOFF_RANGE_WU, Number(station.radius) || 40) + CAUSAL_HANDOFF_RANGE_WU;
-    if (dx * dx + dz * dz <= radius * radius) return buyer;
+    if (dx * dx + dz * dz <= radius * radius) { found = buyer; break; }
   }
-  return null;
+  _podFenceStationScratch.length = 0;
+  return found;
 }
 
 function playerLatchedTo(state, targetId) {
@@ -539,7 +542,8 @@ function distance2(a, b) {
 function findRescueHullNear(state, pos, radius) {
   if (!state || !pos) return null;
   const r2 = radius * radius;
-  const list = indexedShipLikeScan(state);
+  const list = queryLane(state, 'shipLike', _podRescueHullScratch, 'list');
+  let found = null;
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (!e || e.alive === false || e.type !== 'ship' || !e.pos) continue;
@@ -558,9 +562,10 @@ function findRescueHullNear(state, pos, radius) {
       || data.violenceAlarmed || trafficRec.violenceAlarmed) continue;
     if ((trafficRec && trafficRec.carryingSurvivor) || data.carryingSurvivor
       || data.civilianReaction === 'transporting_survivor') continue;
-    if (distance2(e.pos, pos) <= r2) return e;
+    if (distance2(e.pos, pos) <= r2) { found = e; break; }
   }
-  return null;
+  _podRescueHullScratch.length = 0;
+  return found;
 }
 
 function causalPublic(entity, rec) {
@@ -909,11 +914,13 @@ export const survivorPod = {
   },
 
   _livePlayerWreckPod(state) {
-    const list = payloadScanList(state) || [];
+    const list = payloadScanList(state, _podLiveScratch) || [];
+    let found = null;
     for (let i = 0; i < list.length; i++) {
-      if (isPlayerWreckPod(list[i])) return list[i];
+      if (isPlayerWreckPod(list[i])) { found = list[i]; break; }
     }
-    return null;
+    _podLiveScratch.length = 0;
+    return found;
   },
 
   _readoptPlayerWreckPod(state) {
@@ -1178,7 +1185,7 @@ export const survivorPod = {
   _tickCausal(state, own) {
     if (!own || !own.causal) return;
     // Re-adopt pods restored via flags.persistent after save:loaded wiped coordinator state.
-    const list = payloadScanList(state) || [];
+    const list = payloadScanList(state, _podTickScratch) || [];
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       if (!entity || entity.type !== 'payload' || !entity.data
@@ -1306,6 +1313,7 @@ export const survivorPod = {
         });
       }
     }
+    _podTickScratch.length = 0;
   },
 
   // Pending custody uses the existing saved causal receipt collection. It is deliberately not a
@@ -1392,8 +1400,13 @@ export const survivorPod = {
   _recoverCustody(state, own, row) {
     if (!row || row.outcome !== 'recovery_pending' || row.sectorId !== state.world?.currentSectorId
       || !row.lastPos || !Number.isFinite(row.lastPos.x) || !Number.isFinite(row.lastPos.z)) return false;
-    const existing = (payloadScanList(state) || []).find(e => isCausalSurvivorPod(e)
-      && e.data?.survivorPodCausal?.memoryId === row.id);
+    const existingPods = payloadScanList(state, _podRecoverScratch) || [];
+    let existing = null;
+    for (let pi = 0; pi < existingPods.length; pi++) {
+      const e = existingPods[pi];
+      if (isCausalSurvivorPod(e) && e.data?.survivorPodCausal?.memoryId === row.id) { existing = e; break; }
+    }
+    _podRecoverScratch.length = 0;
     const captainPodKey = row.survivor?.captainPodKey;
     if (existing) {
       if (!existing.data.captainPodKey && typeof captainPodKey === 'string' && captainPodKey)
@@ -1435,8 +1448,13 @@ export const survivorPod = {
         || (row.carrierGeneration != null && hull.occupantGeneration !== row.carrierGeneration)) {
         // Residency can rematerialize the same durable hull under a new occupant generation.
         // Rebind only an unambiguous world identity, never a reused numeric slot or a twin.
-        const matches = indexedShipLikeScan(state).filter(e => e?.alive !== false
-          && e?.data?.worldRecordId === row.carrierWorldRecordId);
+        const candidates = queryLane(state, 'shipLike', _podReconcileShipScratch, 'list');
+        const matches = [];
+        for (let mi = 0; mi < candidates.length; mi++) {
+          const e = candidates[mi];
+          if (e?.alive !== false && e?.data?.worldRecordId === row.carrierWorldRecordId) matches.push(e);
+        }
+        _podReconcileShipScratch.length = 0;
         hull = matches.length === 1 ? matches[0] : null;
         if (matches.length > 1) continue;
       }

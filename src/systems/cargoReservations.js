@@ -1,5 +1,6 @@
 // Cargo reservations shared by the inventory owner and detached mirrors.
-import { entityIndexLane } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
+import { entityIndexReady } from '../core/entityIndexRead.js';
 
 export function isPersistentCargo(state, commodityId) {
   const locked = state && state.story && state.story.persistentCargo;
@@ -89,9 +90,15 @@ function readMirroredSeals(pod) {
   return seals;
 }
 
+const _cargoPodScratch = [];
+const _restorePodScratch = [];
 function outboardUnits(state, mission, first = false) {
   const bound = outboard.get(mission);
-  const pods = bound || (state?.render?.scene && (entityIndexLane(state, 'payloads') ?? state.entities?.values()));
+  if (!bound && !state?.render?.scene) return first ? null : 0;
+  const pods = bound || (entityIndexFresh(state)
+    ? queryLane(state, 'payloads', _cargoPodScratch, 'list')
+    : queryLane(state, 'payloads', _cargoPodScratch,
+      state?.entities && typeof state.entities.values === 'function' ? 'map' : 'list'));
   if (!pods) return first ? null : 0;
   let units = 0;
   for (const pod of pods) {
@@ -100,10 +107,14 @@ function outboardUnits(state, mission, first = false) {
     if (!Array.isArray(seals)) continue;
     for (const seal of seals) {
       if (seal.missionId !== mission.id || !seal.qty) continue;
-      if (first) return pod;
+      if (first) {
+        if (pods === _cargoPodScratch) _cargoPodScratch.length = 0;
+        return pod;
+      }
       units += seal.qty;
     }
   }
+  if (pods === _cargoPodScratch) _cargoPodScratch.length = 0;
   return first ? null : units;
 }
 export function droppedContractPod(state, mission) {
@@ -167,9 +178,10 @@ export function restoreDroppedFreight(state) {
     if (contractSeals === undefined) legacy.push(pod);
     else bindSeals(state, pod, Array.isArray(contractSeals) ? contractSeals : []);
   };
-  const payloads = entityIndexLane(state, 'payloads');
-  if (payloads) {
-    for (const pod of payloads) inspect(pod);
+  if (entityIndexReady(state)) {
+    const payloads = queryLane(state, 'payloads', _restorePodScratch, 'list');
+    for (let i = 0; i < payloads.length; i++) inspect(payloads[i]);
+    _restorePodScratch.length = 0;
   } else if (state.sessionEntityIdRemap) {
     for (const id of state.sessionEntityIdRemap.values()) inspect(state.entities.get(id));
   }

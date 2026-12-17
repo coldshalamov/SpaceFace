@@ -5,7 +5,7 @@ import { readOrchardSaveSection } from '../data/anvilOrchard.js';
 import { validateCeresWorkfleetOperation, ceresWorkfleetContactRetained, CERES_WORKFLEET_REQUEST_STREAM, CERES_WORKFLEET_JOB_ID } from './ceresWorkfleet.js';
 import { ceresPlayerWinchReceiverLine } from './ceresPlayerWinching.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
 const CERES_NPC_AUTHORITY=Symbol('ceres-site-operation');
 // Asteroid sites — durable machine-design surface grown inside drilled asteroids.
 // Design: design/ASTEROID_SITES_BRIEF.md. Owns ONLY state.sites (plus the documented
@@ -84,7 +84,7 @@ import {
   normalizeSurveyRecord,
 } from './siteSurvey.js';
 import { getDressingRow, insertDressingRow } from '../world/dressingTable.js';
-import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
+import { worldRecordCandidates } from '../world/livingWorldViews.js';
 import { handleWarmHeatAction, invalidateWarmHeatOffer, reconcileWarmHeatTerminalSource, WARM_HEAT_INTERACTION } from './alienEcology.js';
 import { WARM_FREIGHTER_HOST } from '../data/warmFreighter.js';
 import { handleFoundryProtocolAction, offerFoundryProtocol } from './machineWork.js';
@@ -123,6 +123,22 @@ import {
 
 
 const WORLD_SITE_PAYLOAD_CAPTURE_TICKS = 15;
+const _siteComponentScratch = [];
+function uniqueSiteComponent(state, siteId, recordId, stamp, value) {
+  let match = null;
+  for (const body of worldRecordCandidates(state, recordId, _siteComponentScratch)) {
+    const data = body?.data;
+    if (body?.alive === false || data?.worldRecordId !== recordId || data.worldSiteId !== siteId
+        || data[stamp] !== value) continue;
+    if (match) return null;
+    match = body;
+  }
+  _siteComponentScratch.length = 0;
+  return match;
+}
+const _siteBeaconScratch = [];
+const _siteStationScratch = [];
+const _siteRockScratch = [];
 
 const { COLS, ROWS } = DRILL_CONST;
 
@@ -1425,57 +1441,12 @@ export const asteroidSites = {
     const payloadDef = manifest.payloads.find((payload) => payload.id === operation.payloadId);
     const receiverDef = manifest.receivers.find((receiver) => receiver.id === operation.receiverId);
     if (!payloadDef || !receiverDef) return null;
-    // Called every beam tick — two worldRecordId lookups, not an O(entities) walk. When the
-    // byWorldRecordId index holds both holders, re-verify the site stamps on the hits and
-    // accept the indexed entity; transient duplicate holders (respawn repair windows) resolve
-    // to the index's holder, per the helper's documented contract. An unready index or a
-    // verification miss falls through to the old walk, which keeps the uniqueness guard.
-    const receiverWorldRecordId = `${manifest.worldObjectId}/component/${receiverDef.componentId}`;
-    const index = this.state.entityIndex;
-    const byWorldRecord = entityIndexMarked(index) && index.ready === true
-      && index.byWorldRecordId instanceof Map ? index.byWorldRecordId : null;
-    // The map holds the FIRST carrier — provably the only candidate only when the
-    // count is exactly one; a multi-carrier id falls back to the walk so a later
-    // carrier satisfying the compound predicate is not missed.
-    const wrCounts = index && index.byWorldRecordIdCount instanceof Map
-      ? index.byWorldRecordIdCount : null;
-    let payloadEntity = null;
-    let receiverEntity = null;
-    if (byWorldRecord && wrCounts
-      && wrCounts.get(payloadDef.worldObjectId) === 1
-      && wrCounts.get(receiverWorldRecordId) === 1) {
-      const payloadHit = indexedWorldRecordEntity(this.state, payloadDef.worldObjectId);
-      const receiverHit = indexedWorldRecordEntity(this.state, receiverWorldRecordId);
-      if (payloadHit && payloadHit.data && payloadHit.data.worldSiteId === manifest.id
-        && payloadHit.data.worldSitePayloadId === payloadDef.id) payloadEntity = payloadHit;
-      if (receiverHit && receiverHit.data && receiverHit.data.worldSiteId === manifest.id
-        && receiverHit.data.worldSiteComponentId === receiverDef.componentId) receiverEntity = receiverHit;
-      if (!payloadEntity || !receiverEntity) return null;
-      return {
-        payloadId: payloadDef.id,
-        payloadWorldObjectId: payloadDef.worldObjectId,
-        receiverId: receiverDef.id,
-        payloadPos: { x: payloadEntity.pos.x, z: payloadEntity.pos.z },
-        receiverPos: { x: receiverEntity.pos.x, z: receiverEntity.pos.z },
-      };
-    }
-    const payloadEntities = [];
-    const receiverEntities = [];
-    const idx = this.state.entityIndex;
-    const siteBucket = idx && idx.ready === true && idx.byWorldSiteId instanceof Map
-      && idx._indexedIds && idx._indexedIds.size === this.state.entities.size
-      ? idx.byWorldSiteId.get(manifest.id) : null;
-    const candidates = siteBucket || this.state.entities.values();
-    for (const entity of candidates) {
-      if (!entity || entity.alive === false || !entity.data || entity.data.worldSiteId !== manifest.id) continue;
-      if (entity.data.worldRecordId === payloadDef.worldObjectId
-        && entity.data.worldSitePayloadId === payloadDef.id) payloadEntities.push(entity);
-      if (entity.data.worldSiteComponentId === receiverDef.componentId
-        && entity.data.worldRecordId === receiverWorldRecordId) receiverEntities.push(entity);
-    }
-    if (payloadEntities.length !== 1 || receiverEntities.length !== 1) return null;
-    payloadEntity = payloadEntities[0];
-    receiverEntity = receiverEntities[0];
+    // The same world-record index supplies live shots and restored delivery evidence.
+    const payloadEntity = uniqueSiteComponent(this.state, manifest.id, payloadDef.worldObjectId,
+      'worldSitePayloadId', payloadDef.id);
+    const receiverEntity = uniqueSiteComponent(this.state, manifest.id,
+      `${manifest.worldObjectId}/component/${receiverDef.componentId}`, 'worldSiteComponentId', receiverDef.componentId);
+    if (!payloadEntity || !receiverEntity) return null;
     return {
       payloadId: payloadDef.id,
       payloadWorldObjectId: payloadDef.worldObjectId,
@@ -3045,10 +3016,11 @@ export const asteroidSites = {
   },
 
   _bankPlateEntityFor(machineId) {
-    const list = this.state && this.state.entityList;
-    if (!Array.isArray(list)) return null;
-    return list.find((e) => e && e.alive !== false
-      && e.data && e.data.siteBankPlate && e.data.siteBankPlate.machineId === machineId) || null;
+    if (!this.state) return null;
+    const found = queryTypes(this.state, 'beacon', _siteBeaconScratch)
+      .find(e => e.data?.siteBankPlate?.machineId === machineId) || null;
+    _siteBeaconScratch.length = 0;
+    return found;
   },
 
   _removeBankPlateEntity(machineId) {
@@ -4564,11 +4536,9 @@ export const asteroidSites = {
 
   _shuttleStationPos(state, station, origin, seedKey) {
     if (station && state.entities && typeof state.entities.forEach === 'function') {
-      let found = null;
-      state.entities.forEach((ent) => {
-        if (found || !ent || ent.alive === false) return;
-        if (ent.type === 'station' && ent.data && ent.data.stationId === station.id && ent.pos) found = ent;
-      });
+      const found = queryLane(state, 'stations', _siteStationScratch, 'map')
+        .find(e => e.data?.stationId === station.id && e.pos);
+      _siteStationScratch.length = 0;
       if (found) return { x: found.pos.x, z: found.pos.z };
     }
     const ang = ((hash32(seedKey, 'shuttle-lane') % 628) / 100);
@@ -4587,12 +4557,19 @@ export const asteroidSites = {
 
   _shuttleEntity(site, flight) {
     const state = this.state;
-    if (!state || !state.entities || typeof state.entities.forEach !== 'function' || !flight) return null;
+    if (!state || !flight) return null;
+    const matches = (ent) => ent && ent.data && ent.data.kind === 'site_shuttle'
+      && ent.data.flightId === flight.flightId && ent.data.siteId === site.id;
+    const index = state.entityIndex;
+    if (entityIndexFresh(state) && Array.isArray(index.drones)) {
+      // Includes dead rows not yet swept: a just-killed shuttle body still owns its flight.
+      for (let i = 0; i < index.drones.length; i++) if (matches(index.drones[i])) return index.drones[i];
+      return null;
+    }
+    if (!state.entities || typeof state.entities.forEach !== 'function') return null;
     let found = null;
     state.entities.forEach((ent) => {
-      if (found || !ent || !ent.data) return;
-      if (ent.data.kind === 'site_shuttle' && ent.data.flightId === flight.flightId
-        && ent.data.siteId === site.id) found = ent;
+      if (!found && matches(ent)) found = ent;
     });
     return found;
   },
@@ -4745,14 +4722,17 @@ export const asteroidSites = {
     if (!state.entities || typeof state.entities.forEach !== 'function') return null;
     let best = null;
     let bestDist = Infinity;
-    state.entities.forEach((ent) => {
-      if (!ent || ent.alive === false || ent.type !== 'asteroid' || ent.id === site.asteroidId) return;
-      if (ent.data && ent.data.siteId) return;
-      if (this._robotRockRemaining(ent) <= 0) return;
-      if (!ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) return;
+    const rocks = queryTypes(state, 'asteroid', _siteRockScratch, 'map');
+    for (let i = 0; i < rocks.length; i++) {
+      const ent = rocks[i];
+      if (!ent || ent.alive === false || ent.id === site.asteroidId) continue;
+      if (ent.data && ent.data.siteId) continue;
+      if (this._robotRockRemaining(ent) <= 0) continue;
+      if (!ent.pos || !Number.isFinite(ent.pos.x) || !Number.isFinite(ent.pos.z)) continue;
       const dist = Math.hypot(ent.pos.x - rockEnt.pos.x, ent.pos.z - rockEnt.pos.z);
       if (dist <= EXCAVATION_ROBOT.rangeWu && dist < bestDist) { best = ent; bestDist = dist; }
-    });
+    }
+    _siteRockScratch.length = 0;
     return best;
   },
 

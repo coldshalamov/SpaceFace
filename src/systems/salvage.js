@@ -35,8 +35,7 @@ function spokenCommodity(id) {
 }
 import { WRECK_ECOLOGY_DAY_S, isPlayerWreckMarker, playerWreckMarker } from './aftermathWrecks.js';
 import { addSalvage } from './cargo.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
-import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
 import { getFarActor } from '../world/farActorTable.js';
 import { REACTOR_TOW_CLEAR_CUE } from '../presentation/combatActionCues.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeFingerprint } from '../data/tallyThree.js';
@@ -86,6 +85,11 @@ const SORT_CLAMP_DEF_ID = 'attachment_salvage_clamp';
 const SORT_DELIVER_MAX_SPEED = 25;  // wu/s relative to the static cradle — a docked tow, not a fly-through
 const SORT_IMPACT_DAMAGE = 0.15;    // integrity per debris impact; floor(qty × integrity) is what pays
 const SORT_CORE_OFFSET = 2;         // center gap between wreck skin and core skin at spawn
+const SALVAGE_CARRIER_TYPES = Object.freeze(['wreck', 'payload', 'fx']);
+const _salvagePointScratch = [];
+const _salvageClaimScratch = [];
+const _salvageRetireScratch = [];
+const _salvageWreckScratch = [];
 
 // A communicator's contract names real cargo: whatever the offer asks the player to haul must be
 // physically in the wreck for the job to close, so haul-type templates fold their authored
@@ -333,28 +337,33 @@ export const salvage = {
       return entity && entity.alive !== false && data && data.salvagePointId === wantedPointId
         && accepts(entity) && (!wantedSourceKey || data.salvageSourceKey === wantedSourceKey) ? entity : null;
     };
-    const index = this.state && this.state.entityIndex;
-    const indexReady = entityIndexReady(this.state);
-    let scanLists = indexReady
-      ? [index.wrecks, index.payloads, index.fx].filter((list) => Array.isArray(list))
-      : [];
-    // No-arg bucket: indexedTypeScan falls back to the fat entityList (single pass).
-    if (scanLists.length === 0) scanLists = [indexedTypeScan(this.state)];
+    const indexReady = entityIndexFresh(this.state);
+    const findIn = (list) => {
+      for (let i = 0; i < list.length; i++) {
+        const hit = consider(list[i]);
+        if (hit) return hit;
+      }
+      return null;
+    };
+    let hit = null;
+    if (indexReady) {
+      for (const lane of ['wrecks', 'payloads', 'fx']) {
+        const rows = queryLane(this.state, lane, _salvagePointScratch, 'list');
+        hit = findIn(rows);
+        _salvagePointScratch.length = 0;
+        if (hit) break;
+      }
+    } else {
+      const rows = queryTypes(this.state, SALVAGE_CARRIER_TYPES, _salvagePointScratch, 'list');
+      hit = findIn(rows);
+      _salvagePointScratch.length = 0;
+    }
     // A resident sector can have a dormant wreck awaiting promotion. Reserve its id on
     // re-entry too, without giving live-only callers (scans and cutters) a dormant row.
     const far = this.state.world?.farActors?.rows;
-    if (hostOnly && far?.length) scanLists.push(far);
-    for (const list of scanLists) {
-      for (let i = 0; i < list.length; i++) {
-        const hit = consider(list[i]);
-        if (hit) {
-          noteSalvagePointScanVisits(this, visited);
-          return hit;
-        }
-      }
-    }
+    if (!hit && hostOnly && far?.length) hit = findIn(far);
     noteSalvagePointScanVisits(this, visited);
-    return null;
+    return hit || null;
   },
 
   _claimSource(request = {}) {
@@ -384,10 +393,11 @@ export const salvage = {
   // ledger's claimId is stale by definition — the ledger is the authority — so the sweep runs
   // on every return path, not only the matched-claim one.
   _clearSourceClaimStamps(sourceKey, claimantId, salvagePointId = null) {
-    const entities = this.state.entities;
-    if (!sourceKey || !claimantId || !entities || typeof entities.values !== 'function') return 0;
+    if (!sourceKey || !claimantId || !this.state || !this.state.entities) return 0;
     let cleared = 0;
-    for (const entity of entities.values()) {
+    const rows = queryTypes(this.state, SALVAGE_CARRIER_TYPES, _salvageClaimScratch, 'map');
+    for (let i = 0; i < rows.length; i++) {
+      const entity = rows[i];
       const data = entity && entity.data;
       if (!entity || !data || data.salvageSourceKey !== sourceKey
         || data.salvorClaimedBy !== claimantId
@@ -395,6 +405,7 @@ export const salvage = {
       delete data.salvorClaimedBy;
       cleared += 1;
     }
+    _salvageClaimScratch.length = 0;
     return cleared;
   },
 
@@ -477,15 +488,17 @@ export const salvage = {
   },
 
   _retireSourceEntity(record, sourceKey) {
-    const entities = this.state.entities;
-    if (entities && typeof entities.values === 'function') {
-      for (const entity of entities.values()) {
+    if (this.state && this.state.entities) {
+      const rows = queryTypes(this.state, SALVAGE_CARRIER_TYPES, _salvageRetireScratch, 'map');
+      for (let i = 0; i < rows.length; i++) {
+        const entity = rows[i];
         const data = entity && entity.data;
         if (entity && data && data.salvagePointId === record.salvagePointId && data.salvageSourceKey === sourceKey) {
           entity.alive = false;
           break;
         }
       }
+      _salvageRetireScratch.length = 0;
     }
     const point = this._ensureState().points.find((entry) => entry && entry.id === record.salvagePointId
       && entry.sourceKey === sourceKey);
@@ -633,7 +646,7 @@ export const salvage = {
     const marker = playerWreckMarker(this.state);
     if (!marker || (sectorId && marker.sectorId !== sectorId)) return null;
     let entityId = null;
-    const list = indexedTypeScan(this.state, 'wrecks');
+    const list = queryLane(this.state, 'wrecks', _salvageWreckScratch, 'list');
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       if (entity && entity.alive !== false && entity.data && entity.data.markerId === marker.markerId) {
@@ -641,6 +654,7 @@ export const salvage = {
         break;
       }
     }
+    _salvageWreckScratch.length = 0;
     return this._bindPlayerWreckPoint(marker, entityId);
   },
 

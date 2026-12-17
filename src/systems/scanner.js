@@ -1,4 +1,4 @@
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+
 import { ANVIL_RENDEZVOUS, ANVIL_CANCEL_RENDEZVOUS, ANVIL_RETURN_GAS } from '../world/anvilSpillRecovery.js';
 import { LANTERN_WARD_REPAIR_ACTION, isLanternWardNessa } from '../data/lanternWardHail.js';
 // Scanner pulse system (GDD 2.0 §7.4).
@@ -86,6 +86,10 @@ import {
   resolveEntitySelection,
 } from '../ui/sim/stableSelection.js';
 import { counted } from '../core/numberFormat.js';
+import { queryLane } from '../core/entityQuery.js';
+
+const _nonCollidingWreckScratch = [];
+const _nearestStationScratch = [];
 
 
 /**
@@ -531,10 +535,9 @@ function appendNonCollidingScanTargets(state, origin, radius, out) {
     seen.add(entity.id);
     out.push(entity);
   };
-  const index = state.entityIndex;
-  if (entityIndexMarked(index) && Array.isArray(index.wrecks)) {
-    for (let i = 0; i < index.wrecks.length; i++) consider(index.wrecks[i]);
-  }
+  const wreckRows = queryLane(state, 'wrecks', _nonCollidingWreckScratch, 'list');
+  for (let i = 0; i < wreckRows.length; i++) consider(wreckRows[i]);
+  _nonCollidingWreckScratch.length = 0;
   const pois = state.world && state.world.activeSector && state.world.activeSector.pois;
   const entities = state.entities;
   if (Array.isArray(pois) && entities && typeof entities.get === 'function') {
@@ -2245,17 +2248,20 @@ export const scanner = {
   },
 
   _nearestStationPosTo(entity) {
-    const entities = this.state && this.state.entities;
-    if (!entities || !entity || !entity.pos) return null;
+    const state = this.state;
+    if (!state || !state.entities || !entity || !entity.pos) return null;
     let best = null;
     let bestD2 = Infinity;
-    for (const e of entities.values()) {
-      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
+    const rows = queryLane(state, 'stations', _nearestStationScratch, 'map');
+    for (let i = 0; i < rows.length; i++) {
+      const e = rows[i];
+      if (!e || e.alive === false || !e.pos) continue;
       const dx = e.pos.x - entity.pos.x;
       const dz = e.pos.z - entity.pos.z;
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
+    _nearestStationScratch.length = 0;
     return best ? { x: best.pos.x, z: best.pos.z } : null;
   },
 

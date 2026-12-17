@@ -27,7 +27,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
 import { queryNearbyEntities, hasActiveSpatialHash } from '../core/spatialQuery.js';
-import { entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
 import { tickProgram, assignTemplate, clearTemplate, assignReaction, clearReaction, resolveStationDisplayName, resolveProgram, validateProgram, hasProgram, TEMPLATES } from './alphabet.js';
@@ -41,7 +41,6 @@ import {
   shipmentQty,
   shipmentUsed,
 } from './cargoCustody.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { addCargo, removeCargo, sellableCargoQuantity, slotFitFor } from './cargo.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import {
@@ -819,10 +818,9 @@ export const automation = {
     const radius = 600;
     const r2 = radius * radius;
     const scratch = this._threatScratch || (this._threatScratch = []);
-    const fallback = (this.state.entityIndex && (this.state.entityIndex.shipLike || this.state.entityIndex.ships))
-      || this.state.entityList
-      || (this.state.entities && typeof this.state.entities.values === 'function' ? this.state.entities.values() : null);
-    const candidates = queryNearbyEntities(this.state, pos, radius, scratch, fallback);
+    const candidates = hasActiveSpatialHash(this.state.spatialHash)
+      ? queryNearbyEntities(this.state, pos, radius, scratch)
+      : queryLane(this.state, 'shipLike', scratch, Array.isArray(this.state.entityList) ? 'list' : 'map');
     for (const e of candidates) {
       if (!e || e.alive === false) continue;
       if (e.id === this.state.playerId) continue;
@@ -1146,8 +1144,13 @@ export const automation = {
 
   _nearestAsteroid(pos, range) {
     ensureAutomationRuntime(this);
-    const fallback = (this.state.entityIndex && this.state.entityIndex.asteroids) || this.state.entityList;
-    if (!fallback || !pos) return null;
+    if (!this.state || !pos) return null;
+    const fallbackScratch = this._asteroidFallback || (this._asteroidFallback = []);
+    const order = Array.isArray(this.state.entityList) ? 'list'
+      : (this.state.entities && typeof this.state.entities.values === 'function' ? 'map' : 'list');
+    const fallback = hasActiveSpatialHash(this.state.spatialHash)
+      ? null
+      : queryLane(this.state, 'asteroids', fallbackScratch, order);
     const list = queryNearbyEntities(
       this.state,
       pos,
@@ -1165,6 +1168,7 @@ export const automation = {
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD2) { bestD2 = d2; best = e; }
     }
+    fallbackScratch.length = 0;
     return best;
   },
 
@@ -1328,7 +1332,7 @@ export const automation = {
         if (row && row.alive !== false) this._presenceBucketPush(bucket, row);
       }
     }
-    for (const entity of indexedTypeScan(this.state, 'fx').slice()) {
+    for (const entity of queryLane(this.state, 'fx', [], 'list')) {
       yield;
       if (entity && entity.type === 'fx') this._presenceBucketPush(bucket, entity);
     }
@@ -1362,9 +1366,12 @@ export const automation = {
     if (table && Array.isArray(table.rows)) {
       for (const row of table.rows) this._presenceBucketPush(bucket, row);
     }
-    for (const entity of indexedTypeScan(this.state, 'fx')) {
+    const fx = queryLane(this.state, 'fx', this._presenceBucketFxScratch || (this._presenceBucketFxScratch = []), 'list');
+    for (let i = 0; i < fx.length; i++) {
+      const entity = fx[i];
       if (entity && entity.type === 'fx') this._presenceBucketPush(bucket, entity);
     }
+    fx.length = 0;
     return bucket;
   },
 
@@ -1388,11 +1395,12 @@ export const automation = {
     } else {
       forEachDressingRow(this.state, push);
       // Pre-dressing leftovers stay type fx on the table; skip ships/stations/shots.
-      const list = indexedTypeScan(this.state, 'fx');
+      const list = queryLane(this.state, 'fx', this._collectPresenceFxScratch || (this._collectPresenceFxScratch = []), 'list');
       for (let i = 0; i < list.length; i++) {
         const entity = list[i];
         if (entity && entity.type === 'fx') push(entity);
       }
+      list.length = 0;
     }
     return live;
   },
@@ -1663,16 +1671,19 @@ export const automation = {
 
   _droneRecoveryStation(g, drone) {
     let nearest = null, distance = Infinity;
-    for (const station of this.state.entities?.values() || []) {
+    const stations = queryLane(this.state, 'stations', this._recoveryStationScratch || (this._recoveryStationScratch = []), 'map');
+    for (let i = 0; i < stations.length; i++) {
+      const station = stations[i];
       const id = station.data?.stationId;
-      if (station.alive === false || station.type !== 'station' || !STATION_SECTOR.has(id)
+      if (station.alive === false || !STATION_SECTOR.has(id)
           || !recoveryPosition(station.pos)) continue;
-      if (id === g.recovery.stationId) return station;
+      if (id === g.recovery.stationId) { stations.length = 0; return station; }
       const d = Math.hypot(station.pos.x - drone.pos.x, station.pos.z - drone.pos.z);
       if (d < distance || (d === distance && String(id) < String(nearest?.data.stationId))) {
         nearest = station; distance = d;
       }
     }
+    stations.length = 0;
     if (nearest && g.recovery.stationId !== nearest.data.stationId) {
       g.recovery.stationId = nearest.data.stationId;
       g.recovery.delivered = false;
@@ -4121,21 +4132,13 @@ function dockedDroneRepairRate(state) {
   return rate;
 }
 
-const DRONE_DETOUR_BUCKETS = Object.freeze(['stations', 'asteroids', 'wrecks', 'ships']);
+const DRONE_DETOUR_TYPES = Object.freeze(['station', 'asteroid', 'wreck', 'ship']);
 const droneDetourScratch = [];
 
 function visitDroneDetourObstacles(state, fn) {
-  const index = state && state.entityIndex;
-  if (entityIndexReady(state)) {
-    for (let b = 0; b < DRONE_DETOUR_BUCKETS.length; b++) {
-      const list = index[DRONE_DETOUR_BUCKETS[b]];
-      if (!list) continue;
-      for (let i = 0; i < list.length; i++) fn(list[i]);
-    }
-    return;
-  }
-  const list = state.entityList || [];
-  for (let i = 0; i < list.length; i++) fn(list[i]);
+  const rows = queryTypes(state, DRONE_DETOUR_TYPES, droneDetourScratch, 'list');
+  for (let i = 0; i < rows.length; i++) fn(rows[i]);
+  droneDetourScratch.length = 0;
 }
 
 function resolveDroneDetour(state, drone, target, targetEntity, arrivalRadius) {

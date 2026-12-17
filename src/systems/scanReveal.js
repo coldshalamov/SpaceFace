@@ -14,7 +14,7 @@ import {
   buildShipScanReveal, buildWreckScanReveal, debrisCacheFor, sameScanReveal,
   spawnDebrisCachePods,
 } from '../data/scanReveal.js';
-import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { queryLane } from '../core/entityQuery.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTORS } from '../data/sectors.js';
 import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
@@ -52,6 +52,13 @@ const INVESTIGATED_CAP = SURVEY_MEMORY_CAP;
 const CARTOGRAPHY_BOUNTY_CR = 150;
 const CARTOGRAPHY_COLD_MULT = 2;
 const CARTOGRAPHY_MILESTONE_CR = Object.freeze({ 3: 200, 6: 450, 10: 800 });
+const _scanShipScratch = [];
+const _capabilityWreckScratch = [];
+const _scanWreckScratch = [];
+const _liveTugScratch = [];
+const _revealedWreckScratch = [];
+const _revealedShipScratch = [];
+const _nearbyCapabilityScratch = [];
 
 export const scanReveal = {
   name: 'scanReveal',
@@ -74,8 +81,9 @@ export const scanReveal = {
     const origin = payload && payload.pos;
     if (!state || !origin) return;
     const playerId = state.playerId;
-    const list = indexedShipLikeScan(state);
-    for (const entity of list) {
+    const list = queryLane(state, 'shipLike', _scanShipScratch, 'list');
+    for (let li = 0; li < list.length; li++) {
+      const entity = list[li];
       if (!entity || entity.id === playerId) continue;
       const data = entity.data || (entity.data = {});
       const reveal = buildShipScanReveal(entity, state, {
@@ -95,6 +103,7 @@ export const scanReveal = {
       data.scanRevealed = reveal;
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('scan:shipRevealed', reveal);
     }
+    _scanShipScratch.length = 0;
     this._scanWrecks(state, origin);
     this._emitCapabilityVerdicts(state, origin);
   },
@@ -112,10 +121,13 @@ export const scanReveal = {
     // that legitimately sees a wreck at 2,600 u must also see its door.
     const revealRadius = SCAN_REVEAL_CLASS_RADIUS * sensorRadiusMultForScan(state);
     const doors = [];
-    for (const entity of state.entities.values()) {
-      if (!entity || entity.type !== 'wreck' || entity.alive === false || !entity.pos) continue;
+    const wreckRows = queryLane(state, 'wrecks', _capabilityWreckScratch, 'map');
+    for (let i = 0; i < wreckRows.length; i++) {
+      const entity = wreckRows[i];
+      if (!entity || entity.alive === false || !entity.pos) continue;
       if (distXZ(point, entity.pos) <= revealRadius) doors.push(entity);
     }
+    _capabilityWreckScratch.length = 0;
     // Deterministic order: nearest first, ties by entity id — never Map insertion order.
     doors.sort((a, b) => distXZ(point, a.pos) - distXZ(point, b.pos)
       || String(a.id ?? '').localeCompare(String(b.id ?? '')));
@@ -144,9 +156,12 @@ export const scanReveal = {
     const now = state.simTime || 0;
     const lossCache = new Map();
     const wrecks = [];
-    for (const entity of indexedTypeScan(state, 'wrecks')) {
+    const wreckRows = queryLane(state, 'wrecks', _scanWreckScratch, 'list');
+    for (let i = 0; i < wreckRows.length; i++) {
+      const entity = wreckRows[i];
       if (entity && entity.type === 'wreck' && entity.alive !== false && entity.pos) wrecks.push(entity);
     }
+    _scanWreckScratch.length = 0;
     for (const entity of wrecks) {
       const data = entity.data || (entity.data = {});
       const lossId = data.worldSiteStructural === true ? null : data.provenance && data.provenance.lossId;
@@ -982,10 +997,14 @@ function tugRecord(state) {
 
 function liveTugs(state) {
   const found = [];
-  for (const entity of state && state.entityList || []) {
+  if (!state) return found;
+  const rows = queryLane(state, 'wrecks', _liveTugScratch, 'list');
+  for (let i = 0; i < rows.length; i++) {
+    const entity = rows[i];
     if (!entity || entity.alive === false) continue;
     if (entity.data && entity.data.oneOffId === 'oneoff_abandoned_tug') found.push(entity);
   }
+  _liveTugScratch.length = 0;
   return found;
 }
 
@@ -1451,10 +1470,15 @@ function revealedBeyondPulse(state, origin) {
       ...(discovery.trackable === false ? { trackable: false } : {}),
     });
   };
-  for (const entity of indexedTypeScan(state, 'wrecks')) consider(entity, 'salvage');
-  for (const entity of indexedShipLikeScan(state)) {
+  const wreckRows = queryLane(state, 'wrecks', _revealedWreckScratch, 'list');
+  for (let i = 0; i < wreckRows.length; i++) consider(wreckRows[i], 'salvage');
+  _revealedWreckScratch.length = 0;
+  const shipRows = queryLane(state, 'shipLike', _revealedShipScratch, 'list');
+  for (let i = 0; i < shipRows.length; i++) {
+    const entity = shipRows[i];
     if (entity && entity.id !== state.playerId) consider(entity, 'ship');
   }
+  _revealedShipScratch.length = 0;
   return out;
 }
 
@@ -1493,8 +1517,10 @@ function nearbyCapabilityPart(state, origin) {
   let bestPart = null;
   let bestDist = Infinity;
   let bestId = '';
-  for (const entity of state.entities.values()) {
-    if (!entity || entity.type !== 'wreck' || entity.alive === false || !entity.pos) continue;
+  const wreckRows = queryLane(state, 'wrecks', _nearbyCapabilityScratch, 'map');
+  for (let i = 0; i < wreckRows.length; i++) {
+    const entity = wreckRows[i];
+    if (!entity || entity.alive === false || !entity.pos) continue;
     const dist = distXZ(point, entity.pos);
     if (dist > revealRadius) continue;
     const idKey = String(entity.id ?? '');
@@ -1504,6 +1530,7 @@ function nearbyCapabilityPart(state, origin) {
       best = entity; bestDist = dist; bestId = idKey; bestPart = part;
     }
   }
+  _nearbyCapabilityScratch.length = 0;
   if (!best || !bestPart) return null;
   // The verdict rides an unrelated lesson row's detail, so it must name its own subject —
   // "The Disputed Keg: the fit opens it — ready" is truthful whichever row carries it —

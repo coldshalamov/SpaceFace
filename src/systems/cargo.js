@@ -43,6 +43,7 @@ import {
 } from '../data/cargoSlots.js';
 import { isPersistentCargo, isUnsellableCargo, reservedCargoQuantity, sellableCargoQuantity,
   markDroppedFreight, recoverDroppedFreight, restoreDroppedFreight } from './cargoReservations.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 export {
   isPersistentCargo, isUnsellableCargo, releasableContractUnits,
   reservedCargoQty, reservedCargoQuantity, sellableCargoQty, sellableCargoQuantity,
@@ -96,8 +97,21 @@ function uniqueFreightOriginal(state, entity) {
     || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration < 1
     || state.entities?.get(entity.id) !== entity || !finiteFreightPose(entity)) return false;
   const id = entity.data?.worldRecordId;
-  return !id || ![...new Set([...(state.entityList || []), ...state.entities.values()])]
-    .some(other => other !== entity && other.alive !== false && other.data?.worldRecordId === id);
+  if (!id) return true;
+  const index = state.entityIndex;
+  if (entityIndexFresh(state) && index._indexedIds.size === state.entities.size
+    && index.byWorldRecordId instanceof Map
+    && index.byWorldRecordIdCount instanceof Map
+    && (index.byWorldRecordIdCount.get(id) || 0) === 1
+    && index.byWorldRecordId.get(id) === entity) return true;
+  // During a repair, either view may still contain a second live carrier of any type.
+  for (const other of state.entityList || []) {
+    if (other !== entity && other.alive !== false && other.data?.worldRecordId === id) return false;
+  }
+  for (const other of state.entities.values()) {
+    if (other !== entity && other.alive !== false && other.data?.worldRecordId === id) return false;
+  }
+  return true;
 }
 
 function breakwaterFreightContext(owner, request) {

@@ -31,14 +31,15 @@ import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
 import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
-import { entityIndexMarked, entityIndexLane, entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
 import { queryEntities, rowDistance, CORE_FLAGS } from '../core/coreQuery.js';
 import { collectDirtyIds, markDirty, DIRTY } from '../core/dirtyJournal.js';
 import { queuePhysicsImpulse, isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
-import { bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
+import { bumpCollidesFlipEpoch, worldRecordCandidates } from '../world/livingWorldViews.js';
 import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import {
@@ -164,6 +165,13 @@ const BEAM_REFUSAL_TEXT = Object.freeze({
   'orchard-pod-missing': 'The retained Orchard pod is missing',
   'orchard-handoff-refused': 'The Orchard pod is still mechanically secured',
 });
+
+const MINING_MINEABLE_TYPES = Object.freeze(['asteroid', 'wreck']);
+const _miningOrchardPodScratch = [];
+const _miningPickupLaneScratch = [];
+const _miningPayloadLaneScratch = [];
+const _miningStationScratch = [];
+const _miningClaimantScratch = [];
 
 const PICKUP_RADIUS = 2.2;      // wu collectible radius
 const PICKUP_COLLECT_PAD = 14;  // ship-radius pad for scoop contact (generous so flybys don't miss)
@@ -642,13 +650,15 @@ export const mining = {
     }
 
     let pod = null;
-    for (const candidate of state.entities.values()) {
+    let duplicatePod = false;
+    for (const candidate of worldRecordCandidates(state, slot.lotId, _miningOrchardPodScratch)) {
       if (candidate && candidate.data && candidate.data.worldRecordId === slot.lotId) {
-        if (pod) return deny('orchard-pod-missing');
+        if (pod) { duplicatePod = true; break; }
         pod = candidate;
       }
     }
-    if (!pod || !isOrchardPod(pod) || pod.data.amount !== lot.units
+    _miningOrchardPodScratch.length = 0;
+    if (duplicatePod || !pod || !isOrchardPod(pod) || pod.data.amount !== lot.units
       || pod.data.commodityId !== ANVIL_ORCHARD.commodityId) return deny('orchard-pod-missing');
 
     const owner = physics && physics._sg02;
@@ -1600,9 +1610,8 @@ export const mining = {
 
   // ---- pickups: spawn + magnet pull + collection ----------------------------
   _npcPickupLane() {
-    const index = this.state && this.state.entityIndex;
-    return entityIndexMarked(index) && Array.isArray(index.pickups)
-      ? index.pickups : (this.state && this.state.entityList) || [];
+    if (!this.state) return [];
+    return queryLane(this.state, 'pickups', this._npcPickupScratch || (this._npcPickupScratch = []), 'list');
   },
 
   _npcSpillLiveCount() {
@@ -2452,30 +2461,24 @@ export const mining = {
     let victimEntityId = null;
     let crewName = 'Salvor crew';
     const index = state.entityIndex;
-    // The worldRecordId carrier is provably unique at count === 1 — its liveness
-    // alone answers the first stamp. Any other shape (dead, absent, multi-carrier,
-    // or a salvorClaimId-only crew) falls through to the walk.
-    const wrCarrier = entityIndexMarked(index)
-      && index.ready === true
-      && index.byWorldRecordId instanceof Map
-      && index.byWorldRecordIdCount instanceof Map
-      && index.byWorldRecordIdCount.get(claimantId) === 1
-      ? index.byWorldRecordId.get(claimantId) : null;
-    if (wrCarrier && wrCarrier.alive !== false) {
+    const wrCarrier = entityIndexFresh(state) && index.byWorldRecordIdCount?.get(claimantId) === 1
+      ? index.byWorldRecordId?.get(claimantId) : null;
+    if (wrCarrier && wrCarrier.alive !== false && state.entities.get(wrCarrier.id) === wrCarrier
+        && wrCarrier.data?.worldRecordId === claimantId) {
       victimEntityId = wrCarrier.id;
-      crewName = (wrCarrier.data && (wrCarrier.data.callsign || wrCarrier.data.shipName || wrCarrier.data.name)) || crewName;
+      crewName = wrCarrier.data.callsign || wrCarrier.data.shipName || wrCarrier.data.name || crewName;
     } else {
-      const list = state.entityList;
-      if (Array.isArray(list)) {
-        for (const e of list) {
-          if (e && e.alive !== false && e.data
-            && (e.data.worldRecordId === claimantId || e.data.salvorClaimId === claimantId)) {
-            victimEntityId = e.id;
-            crewName = e.data.callsign || e.data.shipName || e.data.name || crewName;
-            break;
-          }
+      const list = queryLane(state, 'shipLike', _miningClaimantScratch);
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e && e.alive !== false && e.data
+          && (e.data.worldRecordId === claimantId || e.data.salvorClaimId === claimantId)) {
+          victimEntityId = e.id;
+          crewName = e.data.callsign || e.data.shipName || e.data.name || crewName;
+          break;
         }
       }
+      _miningClaimantScratch.length = 0;
     }
     const reportId = `claimjump:${wreck.id}:${claimantId}`;
     let receipt = null;
@@ -3009,11 +3012,9 @@ export const mining = {
     const player = state && state.entities && state.entities.get ? state.entities.get(state.playerId) : null;
     if (!player || !Array.isArray(state.entityList)) return 0;
     let banked = 0;
-    const idx = state.entityIndex;
-    const pickupsFresh = idx && idx.ready === true && Array.isArray(idx.pickups)
-      && idx._sourceList === state.entityList && idx._sourceLength === state.entityList.length;
-    // Snapshot the lane: collection can despawn the pickup (index splice) mid-walk.
-    const candidates = pickupsFresh ? idx.pickups.slice() : state.entityList;
+    const scratch = this._bankPickupScratch || (this._bankPickupScratch = []);
+    // queryLane fills the scratch snapshot: collection can despawn the pickup mid-walk.
+    const candidates = queryLane(state, 'pickups', scratch, entityIndexFresh(state) ? 'map' : 'list');
     for (let i = 0; i < candidates.length && banked < 256; i++) {
       const e = candidates[i];
       if (!e || e.alive === false || e.type !== 'pickup' || !e.data || e.data.combatLoot !== true) continue;
@@ -3021,6 +3022,7 @@ export const mining = {
       this._collectPickupViaEvent(e, player);
       banked++;
     }
+    scratch.length = 0;
     return banked;
   },
 
@@ -3286,36 +3288,47 @@ function appendPickupCandidates(rows, out, center, range, scoop, beam) {
   }
 }
 
-function appendIndexedPickupDomain(index, out, center, range, scoop, beam) {
-  // Snapshot before callbacks can mutate the index. Preserve custody order.
-  appendPickupCandidates(index.pickups, out, center, range, scoop, beam);
-  appendPickupCandidates(index.payloads, out, center, range, scoop, beam);
+function appendIndexedPickupDomain(state, out, center, range, scoop, beam) {
+  // The index preserves pickup admission order across swap-removal from
+  // entityList. Copy the eligible rows straight into the caller's snapshot
+  // before the first collection can despawn anything or spend hold space.
+  if (entityIndexFresh(state)) {
+    appendPickupCandidates(state.entityIndex.pickups, out, center, range, scoop, beam);
+    appendPickupCandidates(state.entityIndex.payloads, out, center, range, scoop, beam);
+    return out;
+  }
+  const pickups = queryLane(state, 'pickups', _miningPickupLaneScratch, 'list');
+  appendPickupCandidates(pickups, out, center, range, scoop, beam);
+  const payloads = queryLane(state, 'payloads', _miningPayloadLaneScratch, 'list');
+  appendPickupCandidates(payloads, out, center, range, scoop, beam);
+  _miningPickupLaneScratch.length = 0;
+  _miningPayloadLaneScratch.length = 0;
   return out;
 }
 
 function pickupsNearPlayer(state, player, radius, out, scoop, beam) {
   const index = state && state.entityIndex;
-  // The maintained pickup/payload domain is authoritative once the index is ready: the caller
+  // The maintained pickup/payload domain is authoritative once the index is fresh: the caller
   // re-filters every candidate by live distance, so reading the domain skips the per-tick
   // broadphase query entirely (it also sees non-colliding embargoed cargo the hash cannot).
-  if (entityIndexMarked(index) && index.ready === true
+  if (entityIndexFresh(state)
       && (Array.isArray(index.pickups) || Array.isArray(index.payloads))) {
     out.length = 0;
-    return appendIndexedPickupDomain(index, out, player.pos, radius, scoop, beam);
+    return appendIndexedPickupDomain(state, out, player.pos, radius, scoop, beam);
   }
   if (hasActiveSpatialHash(state && state.spatialHash)) {
     return queryNearbyEntities(state, player && player.pos, radius, out);
   }
   if (index && (index.pickups || index.payloads)) {
     out.length = 0;
-    return appendIndexedPickupDomain(index, out, player.pos, radius, scoop, beam);
+    return appendIndexedPickupDomain(state, out, player.pos, radius, scoop, beam);
   }
   return queryNearbyEntities(state, player && player.pos, radius, out, state && state.entityList);
 }
 
 function hasAuthoritativeEmptyPickupIndex(state) {
   const index = state && state.entityIndex;
-  return !!(entityIndexMarked(index) && index.ready &&
+  return !!(entityIndexFresh(state) &&
     Array.isArray(index.pickups) && index.pickups.length === 0 &&
     (!Array.isArray(index.payloads) || index.payloads.length === 0));
 }
@@ -3328,8 +3341,10 @@ function clearScratch(out) {
 const miningFieldScratch = [];
 
 function mineablesNearShip(state, ship, radius, out) {
-  const nearby = queryNearbyEntities(state, ship.pos, radius, out,
-    (state.entityIndex && state.entityIndex.mineables) || state.entityList);
+  const index = entityIndexFresh(state) ? state.entityIndex : null;
+  const hashActive = hasActiveSpatialHash(state?.spatialHash);
+  const nearby = hashActive ? queryNearbyEntities(state, ship.pos, radius, out)
+    : index?.mineables ?? queryTypes(state, MINING_MINEABLE_TYPES, out);
   const wreckHits = queryEntities(
     state,
     ship.pos.x,
@@ -3341,14 +3356,9 @@ function mineablesNearShip(state, ship, radius, out) {
   const fieldHits = queryAsteroidField(state, ship.pos, radius, miningFieldScratch);
   // F12: jettisoned cargo pods live on the payloads index, not `mineables` — the beam acquires
   // them to split them, so they ride the same spatial gather without joining that index.
-  const podHits = queryNearbyEntities(
-    state,
-    ship.pos,
-    radius,
-    miningPodScratch,
-    (state.entityIndex && state.entityIndex.payloads) || state.entityList || [],
-  );
-  if (!wreckHits.length && !fieldHits.length && !podHits.length) return nearby;
+  // An active hash already returned nearby pods in the first query.
+  const podHits = hashActive ? null : index?.payloads ?? queryLane(state, 'payloads', _miningPayloadLaneScratch);
+  if (!wreckHits.length && !fieldHits.length && !podHits?.length) return nearby;
   const merged = nearby === out ? nearby : nearby.slice();
   const seen = miningMineableSeen;
   seen.clear();
@@ -3368,17 +3378,17 @@ function mineablesNearShip(state, ship, radius, out) {
     seen.add(e.id);
     merged.push(e);
   }
-  for (let i = 0; i < podHits.length; i++) {
+  for (let i = 0; i < (podHits?.length ?? 0); i++) {
     const e = podHits[i];
     if (!e || seen.has(e.id)) continue;
     seen.add(e.id);
     merged.push(e);
   }
+  _miningPayloadLaneScratch.length = 0;
   return merged;
 }
 
 const miningCombatScratch = [];
-const miningPodScratch = [];
 const miningMineableSeen = new Set();
 
 function isOrchardFrameClaim(entity) {
@@ -3415,19 +3425,17 @@ function repairableHullForBeam(entity, state) {
 // entity-list fallback keeps headless fixtures working. Drones keep their own index domain, so
 // the free scan sees ships; a tethered drone is still weldable through activeMineableTetherTarget.
 function repairShipsNearShip(state, ship, radius, out) {
-  const ships = entityIndexLane(state, 'ships');
-  if (ships) {
-    out.length = 0;
-    const r2 = radius * radius;
-    for (let i = 0; i < ships.length; i++) {
-      const e = ships[i];
-      if (!e || !e.pos) continue;
-      const dx = e.pos.x - ship.pos.x, dz = e.pos.z - ship.pos.z;
-      if (dx * dx + dz * dz <= r2) out.push(e);
-    }
-    return out;
+  const ships = queryLane(state, 'ships', out, 'list');
+  const r2 = radius * radius;
+  let n = 0;
+  for (let i = 0; i < ships.length; i++) {
+    const e = ships[i];
+    if (!e || !e.pos) continue;
+    const dx = e.pos.x - ship.pos.x, dz = e.pos.z - ship.pos.z;
+    if (dx * dx + dz * dz <= r2) ships[n++] = e;
   }
-  return queryNearbyEntities(state, ship.pos, radius, out, (state && state.entityList) || []);
+  ships.length = n;
+  return ships;
 }
 
 function activeMineableTetherTarget(state, ship, range) {
@@ -3697,11 +3705,10 @@ function isBulkHaulChunk(e) {
 function isRefineryStation(state, stationId) {
   if (!state || !stationId) return false;
   const index = state.entityIndex;
-  let entity = index && index.byStationId && index.byStationId.get(stationId);
+  let entity = entityIndexFresh(state) && index && index.byStationId instanceof Map
+    ? index.byStationId.get(stationId) : null;
   if (!(entity && entity.alive !== false && entity.type === 'station')) {
-    const stations = (entityIndexMarked(index) && Array.isArray(index.stations))
-      ? index.stations
-      : (state.entityList || []);
+    const stations = queryLane(state, 'stations', _miningStationScratch, 'list');
     entity = null;
     for (let i = 0; i < stations.length; i++) {
       const candidate = stations[i];
@@ -3711,6 +3718,7 @@ function isRefineryStation(state, stationId) {
         break;
       }
     }
+    _miningStationScratch.length = 0;
   }
   const data = entity && entity.data;
   if (data && (data.stationTypeId === 'refinery' || data.type === 'refinery' || data.kind === 'refinery')) return true;

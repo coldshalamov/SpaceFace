@@ -1,4 +1,5 @@
 import { entityIndexReady } from '../core/entityIndexRead.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { entityFieldDescriptor } from '../core/entity.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
 import { consumePlayerOrchardFeedReceipt, readPlayerOrchardFeed } from './planetRuntime.js';
@@ -141,6 +142,16 @@ const APERTURE_PLUG_SCRATCH = [];
 const APERTURE_OCCUPANT_SCRATCH = [];
 const KILL_COLLATERAL_SCRATCH = [];
 const EMPTY_LIST = [];
+const _machineryAnvilSurveyScratch = [];
+const _machineryAnvilVisitScratch = [];
+const _machineryOrchardFrameScratch = [];
+const _machineryOrchardPodFrameScratch = [];
+const _machineryApertureScratch = [];
+const _machineryHullBlockerScratch = [];
+const _machinerySwitchyardBodyScratch = [];
+const _machinerySwitchyardShipScratch = [];
+const APERTURE_OCCUPANT_TYPES = Object.freeze(['ship', 'wreck', 'asteroid']);
+const SWITCHYARD_BODY_TYPES = Object.freeze(['payload', 'ship']);
 const KILL_MACHINE_SHUTDOWN_WORDS = Object.freeze({
   operator_died: 'stopped; its operator is down.',
   player_shutdown: 'switched off.',
@@ -834,8 +845,15 @@ export const environmentalMachinery = {
       const mouthId = this._mouthIds.get(machine.id);
       const mouth = getDressingRow(state, mouthId);
       const dressing = active?.dressing?.find(row => row.id === mouthId && row.environmentalMachineryId === machine.id);
-      const anvil = (state.entityList || []).find(entity => entity.alive !== false
-        && entity.data?.killMachineAnvilId === machine.anvil.id && entity.data?.killMachineId === machine.id);
+      const anvilRows = queryLane(state, 'asteroids', _machineryAnvilSurveyScratch, 'list');
+      let anvil = null;
+      for (let i = 0; i < anvilRows.length; i++) {
+        const entity = anvilRows[i];
+        if (entity && entity.alive !== false
+          && entity.data?.killMachineAnvilId === machine.anvil.id
+          && entity.data?.killMachineId === machine.id) { anvil = entity; break; }
+      }
+      _machineryAnvilSurveyScratch.length = 0;
       if (!dressing || !mouth || mouth !== visit.mouth || mouth.alive === false
         || mouth.data?.placeId !== machine.placeId || mouth.data?.sectorId !== machine.sectorId
         || !anvil || anvil !== visit.anvil
@@ -937,13 +955,23 @@ export const environmentalMachinery = {
         const fieldOwner = this._fieldsSystem();
         const sameVisit = previous?.active === state.world?.activeSector && previous?.epoch === state.world?.enterSerial
           && previous?.fieldOwner === fieldOwner && previous?.kernel === fieldOwner?._kernel;
+        let anvil = (sameVisit && previous.anvil) || null;
+        if (!anvil) {
+          const anvilRows = queryLane(state, 'asteroids', _machineryAnvilVisitScratch, 'list');
+          for (let i = 0; i < anvilRows.length; i++) {
+            const entity = anvilRows[i];
+            if (entity && entity.alive !== false
+              && entity.data?.killMachineAnvilId === machine.anvil.id
+              && entity.data?.killMachineId === machine.id) { anvil = entity; break; }
+          }
+          _machineryAnvilVisitScratch.length = 0;
+        }
         this._fissureVisit = {
           active: state.world?.activeSector, epoch: state.world?.enterSerial, tick: state.tick, atS: simTimeOf(state),
           fieldOwner, kernel: fieldOwner?._kernel, generation: sameVisit ? previous.generation : {},
           // Retain admitted object identity across ticks; reused numeric IDs are not admission.
           mouth: (sameVisit && previous.mouth) || getDressingRow(state, this._mouthIds.get(machine.id)) || null,
-          anvil: (sameVisit && previous.anvil) || (state.entityList || []).find(entity => entity.alive !== false
-            && entity.data?.killMachineAnvilId === machine.anvil.id && entity.data?.killMachineId === machine.id) || null,
+          anvil,
         };
       }
     }
@@ -1075,22 +1103,16 @@ export const environmentalMachinery = {
     const last = this._apertureLastOccupant;
     if (last && isApertureOccupant(last) && apertureOccupantIsLive(state, last)) return true;
     this._apertureLastOccupant = null;
-    const index = state && state.entityIndex;
-    const ready = entityIndexReady(state);
-    const buckets = ready
-      ? [index.ships, index.wrecks, index.asteroids]
-      : [(state && state.entityList) || EMPTY_LIST];
-    for (let b = 0; b < buckets.length; b++) {
-      const list = buckets[b];
-      if (!list) continue;
-      for (let i = 0; i < list.length; i++) {
-        const entity = list[i];
-        if (isApertureOccupant(entity)) {
-          this._apertureLastOccupant = entity;
-          return true;
-        }
+    const rows = queryTypes(state, APERTURE_OCCUPANT_TYPES, _machineryApertureScratch, 'list');
+    for (let i = 0; i < rows.length; i++) {
+      const entity = rows[i];
+      if (isApertureOccupant(entity)) {
+        this._apertureLastOccupant = entity;
+        _machineryApertureScratch.length = 0;
+        return true;
       }
     }
+    _machineryApertureScratch.length = 0;
     return false;
   },
 
@@ -1883,16 +1905,19 @@ export const environmentalMachinery = {
   },
 
   _rockStreamHullBlocker(state, pos, radius) {
-    for (const entity of state && state.entityList || []) {
+    const rows = queryLane(state, 'shipLike', _machineryHullBlockerScratch, 'list');
+    let blocker = null;
+    for (let i = 0; i < rows.length; i++) {
+      const entity = rows[i];
       if (!entity || entity.alive === false) continue;
-      if (entity.type !== 'ship' && entity.type !== 'drone') continue;
       if (!entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) continue;
       const reach = radius + (Number(entity.radius) || 0) + 4;
       const dx = entity.pos.x - pos.x;
       const dz = entity.pos.z - pos.z;
-      if (dx * dx + dz * dz < reach * reach) return entity;
+      if (dx * dx + dz * dz < reach * reach) { blocker = entity; break; }
     }
-    return null;
+    _machineryHullBlockerScratch.length = 0;
+    return blocker;
   },
 
   _upsertRockStreamField(front, row, strength) {
@@ -2000,15 +2025,16 @@ export const environmentalMachinery = {
     if (entities && typeof entities.get === 'function' && residentId != null) frame = entities.get(residentId);
     if (!frame || frame.alive === false || !isOrchardFrame(frame)) {
       frame = null;
-      if (entities && typeof entities.values === 'function') {
-        for (const candidate of entities.values()) {
-          if (candidate?.alive !== false && isOrchardFrame(candidate)
-            && candidate.data?.worldRecordId === ORCHARD_G.worldRecordId) {
-            frame = candidate;
-            break;
-          }
+      const frameRows = queryLane(state, 'wrecks', _machineryOrchardFrameScratch, 'map');
+      for (let i = 0; i < frameRows.length; i++) {
+        const candidate = frameRows[i];
+        if (candidate?.alive !== false && isOrchardFrame(candidate)
+          && candidate.data?.worldRecordId === ORCHARD_G.worldRecordId) {
+          frame = candidate;
+          break;
         }
       }
+      _machineryOrchardFrameScratch.length = 0;
     }
     const exactFrame = frame && frame.data?.worldRecordId === ORCHARD_G.worldRecordId;
     if (exactFrame && phase?.phase === 'calm') {
@@ -2101,10 +2127,13 @@ export const environmentalMachinery = {
     let frame = state?.entities?.get?.(state?.planet?.orchardFrameId);
     if (!frame || frame.alive === false || !isOrchardFrame(frame)) {
       frame = null;
-      for (const candidate of state?.entities?.values?.() || []) {
+      const frameRows = queryLane(state, 'wrecks', _machineryOrchardPodFrameScratch, 'map');
+      for (let i = 0; i < frameRows.length; i++) {
+        const candidate = frameRows[i];
         if (candidate?.alive !== false && isOrchardFrame(candidate)
           && candidate.data?.worldRecordId === ORCHARD_G.worldRecordId) { frame = candidate; break; }
       }
+      _machineryOrchardPodFrameScratch.length = 0;
     }
     if (!frame) return false;
     let facade;
@@ -2308,18 +2337,21 @@ export const environmentalMachinery = {
     const live = tracked.get(key);
     if (live && live.alive !== false) return live;
     tracked.delete(key);
-    const list = this.state && this.state.entityList;
-    if (Array.isArray(list)) {
-      for (const entity of list) {
-        if (!entity || entity.alive === false) continue;
-        if (entity.data && (entity.data.switchyardCarId === key || entity.data.switchyardCrewId === key
-          || entity.data.switchyardTugId === key)) {
-          tracked.set(key, entity);
-          return entity;
-        }
+    if (!this.state) return null;
+    const list = queryTypes(this.state, SWITCHYARD_BODY_TYPES, _machinerySwitchyardBodyScratch, 'list');
+    let found = null;
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
+      if (!entity || entity.alive === false) continue;
+      if (entity.data && (entity.data.switchyardCarId === key || entity.data.switchyardCrewId === key
+        || entity.data.switchyardTugId === key)) {
+        tracked.set(key, entity);
+        found = entity;
+        break;
       }
     }
-    return null;
+    _machinerySwitchyardBodyScratch.length = 0;
+    return found;
   },
 
   _ensureSwitchyardCar(state, record, spec, simTime) {
@@ -2649,10 +2681,11 @@ export const environmentalMachinery = {
     // Ordinary ships whose course crosses a stop line take the same hold.
     let held = 0;
     const geo = SWITCHYARD_TUGS[0];
-    const list = state && state.entityList;
-    if (geo && Array.isArray(list)) {
-      for (const entity of list) {
-        if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos || !entity.data) continue;
+    if (geo) {
+      const list = queryLane(state, 'ships', _machinerySwitchyardShipScratch, 'list');
+      for (let i = 0; i < list.length; i++) {
+        const entity = list[i];
+        if (!entity || entity.alive === false || !entity.pos || !entity.data) continue;
         if (entity.id === state.playerId) continue;
         const d = entity.data;
         if (d.switchyardCrewId || d.switchyardTugId || d.switchyardCarId) continue;
@@ -2669,6 +2702,7 @@ export const environmentalMachinery = {
           delete d.switchyardHold;
         }
       }
+      _machinerySwitchyardShipScratch.length = 0;
     }
     this._switchyardHeldCount = held;
     return mainBlocked;

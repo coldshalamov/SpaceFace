@@ -57,6 +57,7 @@ import { missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js
 import { addCargo, removeCargo, removeSalvageBayCargo, reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';
 import { boundCommittedIntents, ensureCommittedIntents } from './cargoCustody.js';
 import { outpostCommodity } from './outpostOperations.js';
+import { queryLane } from '../core/entityQuery.js';
 import {
   ECONOMY_EVENT_TYPES, EVENT_CELL_S, EVENT_PROFILES, DENT_DEV_LO, DENT_DEV_HI,
   marketMidAt, marketAvgMidAt, eventSpreadAt, eventsAffecting,
@@ -117,6 +118,7 @@ import { contaminationSaleMult } from '../data/alienEcology.js'; // AE-077/078 b
 const BASE_EQ_DEFAULT = BALANCE.market.baseEqDefault;
 const ROLE_FACTOR = BALANCE.market.roleFactor;
 const SIZE_FACTOR = { S: 0.5, M: 1, L: 2 };
+const _economyStationScratch = [];
 const PRICE_MULT_LO = BALANCE.market.priceLo, PRICE_MULT_HI = BALANCE.market.priceHi;
 const SPREAD_BASE = BALANCE.market.spread;
 const SPREAD_LO = 0.04, SPREAD_HI = 0.40;
@@ -3872,14 +3874,15 @@ export const economy = {
     };
     let stationId = null;
     let bestD2 = reach2;
-    const list = typeof entities.values === 'function' ? entities.values() : (state.entityList || []);
+    const order = state.entities?.values ? 'map' : 'list';
     const stations = [];
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
+    for (const e of queryLane(state, 'stations', _economyStationScratch, order)) {
+      if (!e.pos) continue;
       const id = (e.data && e.data.stationId) || e.stationId;
       if (!id || !stationInfo(state, id)) continue;
       stations.push({ e, id });
     }
+    _economyStationScratch.length = 0;
     // The docked berth counts only while its live entity sits inside chute reach of the pod —
     // a remembered berth after undock, or a dock record with no station body left in the
     // world, must not credit a pod slung anywhere at all.
@@ -4758,10 +4761,9 @@ export const economy = {
     if (!vp) return null;
     let best = null;
     let bestD2 = STATION_STRIKE_REACH_WU * STATION_STRIKE_REACH_WU;
-    const list = (state.entities && typeof state.entities.values === 'function')
-      ? state.entities.values() : (state.entityList || []);
-    for (const e of list) {
-      if (!e || e.alive === false || e.type !== 'station' || !e.pos) continue;
+    const order = state.entities?.values ? 'map' : 'list';
+    for (const e of queryLane(state, 'stations', _economyStationScratch, order)) {
+      if (!e.pos) continue;
       const id = (e.data && e.data.stationId) || e.stationId;
       if (!id || !stationInfo(state, id)) continue;
       const dx = e.pos.x - vp.x;
@@ -4769,6 +4771,7 @@ export const economy = {
       const d2 = dx * dx + dz * dz;
       if (d2 < bestD2 || (d2 === bestD2 && best && id < best)) { best = id; bestD2 = d2; }
     }
+    _economyStationScratch.length = 0;
     return best;
   },
 

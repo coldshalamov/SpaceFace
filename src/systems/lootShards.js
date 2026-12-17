@@ -61,9 +61,8 @@ import { gardenGrowthRadius } from '../data/understoryReceiver.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { rollKillRewardItems } from '../data/killRewards.js';
-import { forEachJobInteractable, indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
-import { entityIndexFresh, queryTagged, registerEntityTag } from '../core/entityQuery.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { forEachJobInteractable, entityIndexLaneVersion, entityIndexVersion } from '../world/livingWorldViews.js';
+import { entityIndexFresh, queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
 // Catch-net census members are jettisoned-cargo pods (payloads) and outlaw nets (shipLike)
 // — latch those lanes so combat projectile churn can't wake the empty latch every tick.
@@ -128,6 +127,14 @@ const _thrownFuseScratch = [];
 const _catchNetScratch = [];
 const _catchPodScratch = [];
 const _catchGateScratch = [];
+const _payloadCapScratch = [];
+const _payloadLootMagnetScratch = [];
+const _payloadFuseScratch = [];
+const _payloadSuperdenseScratch = [];
+const _spillPickupScratch = [];
+const _spillPayloadScratch = [];
+const _catchNetPayloadScratch = [];
+const _catchNetShipScratch = [];
 
 // Catch-net census gate. Both stamps are written only in spawn literals (world.js's outlaw
 // barge, spawnPayloadEntity's payloadType), so a tag lane per marker holds every candidate.
@@ -227,10 +234,11 @@ export function isCivilianManifestPayload(entity) {
     && entity.data.payloadType === CIVILIAN_MANIFEST_PAYLOAD_TYPE);
 }
 
-function payloadScanList(state) {
-  const index = state && state.entityIndex;
-  if (entityIndexMarked(index) && Array.isArray(index.payloads)) return index.payloads;
-  return state && state.entityList;
+function payloadScanList(state, out) {
+  if (!state) return null;
+  const order = Array.isArray(state.entityList) ? 'list'
+    : (state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+  return queryLane(state, 'payloads', out, order);
 }
 
 export function isJettisonedCargoPod(entity) {
@@ -409,14 +417,14 @@ function applyRadialPublishedImpulse(host, origin, skipId, magnitude, radius, re
   const physics = host.helpers && host.helpers.combatPhysics;
   if (!physics || typeof physics.applyImpulse !== 'function' || !origin) return 0;
   const state = host.state;
+  const index = state && state.entityIndex;
   const nearby = queryNearbyEntities(
     state,
     origin,
     radius,
     _nearbyScratch,
-    (state && entityIndexMarked(state.entityIndex)
-      && Array.isArray(state.entityIndex.collidables))
-      ? state.entityIndex.collidables
+    (entityIndexFresh(state) && index && Array.isArray(index.collidables))
+      ? index.collidables
       : (state && state.entityList),
   );
   let applied = 0;
@@ -649,16 +657,13 @@ function cargoCapPriority(entity) {
 function enforceCargoCap(state, removeEntity, max, matches, reason, spawned) {
   if (!state || !Number.isFinite(max) || max < 0) return 0;
   const found = [];
-  const list = payloadScanList(state);
+  const list = payloadScanList(state, _payloadCapScratch);
   if (Array.isArray(list)) {
     for (let i = 0; i < list.length; i++) {
       if (matches(list[i])) found.push(list[i]);
     }
-  } else if (state.entities && typeof state.entities.values === 'function') {
-    for (const entity of state.entities.values()) {
-      if (matches(entity)) found.push(entity);
-    }
   }
+  if (list === _payloadCapScratch) _payloadCapScratch.length = 0;
   if (found.length <= max) return 0;
   // Unstamped saves sort before tick zero. Among same-tick peers, evict
   // existing bodies by id before considering the drop that triggered the cap.
@@ -802,7 +807,7 @@ export const lootShards = {
     if (!(range > 0) || !player || player.alive === false || !player.pos) return;
     const physics = this.helpers && this.helpers.combatPhysics;
     if (!physics || typeof physics.applyImpulse !== 'function') return;
-    const list = payloadScanList(state);
+    const list = payloadScanList(state, _payloadLootMagnetScratch);
     if (!Array.isArray(list)) return;
     const r2 = range * range;
     for (let i = 0; i < list.length; i++) {
@@ -826,6 +831,7 @@ export const lootShards = {
       });
       this._noteMagnetCapture(pod, state);
     }
+    if (list === _payloadLootMagnetScratch) _payloadLootMagnetScratch.length = 0;
   },
 
   // One readable event per pod id per sector window (not per tick, not per ring-entry):
@@ -867,11 +873,11 @@ export const lootShards = {
       return;
     }
     const index = state.entityIndex;
+    const indexedFresh = entityIndexFresh(state);
     // Prior empty-payloads early-out: no payload bucket means no pods to catch.
     // Preserve it (nets authored as payloads today). Latch covers the residual when
     // non-jettisoned payloads exist but neither nets nor flying pods do.
-    if (entityIndexMarked(index) && Array.isArray(index.payloads)
-      && index.payloads.length === 0) {
+    if (indexedFresh && Array.isArray(index.payloads) && index.payloads.length === 0) {
       const membership = catchNetsMembershipVersion(state);
       if (membership != null) {
         this._catchNetsQuiet = { membership, armedTick: state.tick | 0 };
@@ -883,12 +889,11 @@ export const lootShards = {
     const pods = _catchPodScratch;
     nets.length = 0;
     pods.length = 0;
-    const indexed = !!(entityIndexMarked(index) && index.ready === true
-      && Array.isArray(index.payloads) && Array.isArray(index.shipLike));
+    const indexed = indexedFresh;
     // Tag gate: when either bag would come back empty, settle exactly as the census would
     // without walking the two lanes. Only a tick with a net AND a flying pod runs the census,
     // which keeps the lanes' visit order for the catch loop.
-    if (indexed && entityIndexFresh(state)) {
+    if (indexed) {
       const netFound = anyCensusNet(state);
       const podFound = anyCensusPod(state);
       if (!netFound || !podFound) {
@@ -897,15 +902,21 @@ export const lootShards = {
       }
     }
     if (indexed) {
-      for (const entity of indexedTypeScan(state, 'payloads')) {
+      const payloadRows = queryLane(state, 'payloads', _catchNetPayloadScratch, 'list');
+      for (let i = 0; i < payloadRows.length; i++) {
+        const entity = payloadRows[i];
         if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
         else if (isJettisonedCargoPod(entity) && entity.pos && entity.data && !entity.data.caughtByNet) {
           pods.push(entity);
         }
       }
-      for (const entity of indexedShipLikeScan(state)) {
+      _catchNetPayloadScratch.length = 0;
+      const shipRows = queryLane(state, 'shipLike', _catchNetShipScratch, 'list');
+      for (let i = 0; i < shipRows.length; i++) {
+        const entity = shipRows[i];
         if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
       }
+      _catchNetShipScratch.length = 0;
     } else {
       forEachJobInteractable(state, (entity) => {
         if (isOutlawCatchNet(entity) && entity.pos) nets.push(entity);
@@ -1002,7 +1013,7 @@ export const lootShards = {
     if (!state || state.mode !== 'flight') return;
     const now = simNow(state);
     const playerId = state.playerId;
-    const list = payloadScanList(state);
+    const list = payloadScanList(state, _payloadFuseScratch);
     if (!Array.isArray(list)) return;
     for (let i = 0; i < list.length; i++) {
       const pod = list[i];
@@ -1011,14 +1022,14 @@ export const lootShards = {
       const klass = volatileClassOf(pod.data) || volatileClassOf(pod.data.volatileClass);
       if (!klass || klass.slam !== 'radial_impulse') continue;
       const thrownAt = Number(pod.data.thrownAt) || 0;
+      const index = state.entityIndex;
       const nearby = queryNearbyEntities(
         state,
         pod.pos,
         THROWN_EXPLOSIVE_PROXIMITY,
         _thrownFuseScratch,
-        (entityIndexMarked(state.entityIndex)
-          && Array.isArray(state.entityIndex.shipLike))
-          ? state.entityIndex.shipLike
+        (entityIndexFresh(state) && index && Array.isArray(index.shipLike))
+          ? index.shipLike
           : state.entityList,
       );
       let victim = null;
@@ -1037,6 +1048,7 @@ export const lootShards = {
       if (!victim) continue;
       this._detonateThrownExplosive(pod, klass);
     }
+    _payloadFuseScratch.length = 0;
   },
 
   _detonateThrownExplosive(pod, klass) {
@@ -1190,10 +1202,7 @@ export const lootShards = {
     if (!snapshot || snapshot.length === 0) return;
     const physics = this.helpers && this.helpers.combatPhysics;
     if (!physics || typeof physics.applyImpulse !== 'function') return;
-    const index = state.entityIndex;
-    const list = entityIndexMarked(index) && Array.isArray(index.payloads)
-      ? index.payloads
-      : state.entityList;
+    const list = payloadScanList(state, _payloadSuperdenseScratch);
     if (!Array.isArray(list)) return;
     const now = simNow(state);
     for (let i = 0; i < list.length; i++) {
@@ -1220,6 +1229,7 @@ export const lootShards = {
         tick: state.tick,
       });
     }
+    if (list === _payloadSuperdenseScratch) _payloadSuperdenseScratch.length = 0;
   },
 
   _onKilled(payload) {
@@ -1464,10 +1474,11 @@ export const lootShards = {
       isCivilian: true,
     });
     if (!identity) return 0;
-    const index = state.entityIndex;
-    const lists = entityIndexMarked(index)
-      ? [index.pickups, index.payloads]
-      : [state.entityList];
+    const fresh = entityIndexFresh(state);
+    const lists = fresh
+      ? [queryLane(state, 'pickups', _spillPickupScratch, 'list'),
+        queryLane(state, 'payloads', _spillPayloadScratch, 'list')]
+      : [state.entityList || []];
     let stamped = 0;
     for (let l = 0; l < lists.length; l++) {
       const list = lists[l];
@@ -1490,6 +1501,10 @@ export const lootShards = {
         stampManifestVolatilePresentation(data);
         stamped += 1;
       }
+    }
+    if (fresh) {
+      _spillPickupScratch.length = 0;
+      _spillPayloadScratch.length = 0;
     }
     return stamped;
   },

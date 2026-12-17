@@ -17,6 +17,7 @@ import { machineCapability, round3 } from './siteProduction.js';
 import { storeTotal } from './siteLogistics.js';
 import { builderRaidWearScale } from '../data/pilotWork.js';
 import { SECTOR_BY_ID, dangerIndex } from '../data/sectors.js';
+import { queryTypes } from '../core/entityQuery.js';
 
 export const DEFAULT_EMPIRE_WEATHER_ID = 'calm_drift';
 export const MAX_ACTIVE_CHARTERS = 3;
@@ -289,14 +290,18 @@ function resolveEntityPos(state, asteroidId, fallbackAnchor) {
   return null;
 }
 
+const _beltRockScratch = [];
+
 function findNearestHarvestRock(site, state, rangeWu) {
   if (!state?.entities?.values) return null;
   const origin = resolveEntityPos(state, site.asteroidId, site.anchor);
   if (!origin) return null;
   let best = null;
   let bestDist = Infinity;
-  for (const ent of state.entities.values()) {
-    if (!ent || ent.alive === false || ent.type !== 'asteroid' || ent.id === site.asteroidId) continue;
+  const rocks = queryTypes(state, 'asteroid', _beltRockScratch, 'map');
+  for (let i = 0; i < rocks.length; i++) {
+    const ent = rocks[i];
+    if (!ent || ent.alive === false || ent.id === site.asteroidId) continue;
     if (ent.data?.siteId) continue; // Only harvest unclaimed wild belt rocks
     const pos = ent.pos;
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) continue;
@@ -306,6 +311,7 @@ function findNearestHarvestRock(site, state, rangeWu) {
       best = ent;
     }
   }
+  _beltRockScratch.length = 0;
   return best;
 }
 

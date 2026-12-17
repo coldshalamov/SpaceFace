@@ -85,7 +85,16 @@ import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { collidesFlipEpoch } from '../world/livingWorldViews.js';
 import { physicsPartitionEpoch } from '../world/activityRuntime.js';
 import { NEREID_ANNEX, reconcileNereidFreightAnnex } from '../world/nereidFreightAnnex.js';
-import { entityIndexMarked, entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
+
+// The world publishes markers and retired refinery shells as fx. Restored
+// POIs and solid anchors must keep the same identity for freight and labels.
+const CLAIM_POI_QUERY_TYPES = Object.freeze(['fx', 'poi', 'asteroid', 'station']);
+const _claimPoiScratch = [];
+const _claimStationScratch = [];
+const _claimLabelScratch = [];
+const _claimShellScratch = [];
 
 export const REFINABLE_ORE_IDS = CLAIM_REFINERY_INPUT_IDS.slice(); // still includes cmdty_ore_iron
 export const RELAY_FEED_EVERY_S = 30;   // refinery → same-sector relay forward cadence (s of simTime)
@@ -638,7 +647,13 @@ export const claims = {
     if (!Number.isInteger(qty) || qty <= 0 || qty > droneCap) return refuse('Invalid freight quantity');
     if (def.id === 'spec_bastion') return refuse('Bastion accepts no freight');
     if (direction === 'unload' && def.id === 'spec_refinery' && !CLAIM_INPUT_SET.has(good)) return refuse('Refinery accepts recipe feedstock only');
-    const poi = Array.from(this.state.entities.values()).find((e) => e.alive !== false && e.data?.poiId === body.poiId);
+    const poiRows = queryTypes(this.state, CLAIM_POI_QUERY_TYPES, _claimPoiScratch, 'map');
+    let poi = null;
+    for (let i = 0; i < poiRows.length; i++) {
+      const e = poiRows[i];
+      if (e.alive !== false && e.data?.poiId === body.poiId) { poi = e; break; }
+    }
+    _claimPoiScratch.length = 0;
     const radius = Math.max(60, (Number(poi?.radius) || 0) + 24);
     const arrived = (g.entityIds || []).some((id) => {
       const e = this.state.entities.get(id);
@@ -2071,26 +2086,33 @@ export const claims = {
 
   _nearestStationId(body) {
     let best = null, bestD = Infinity;
-    const stations = (this.state.entityIndex && this.state.entityIndex.dockStations) || this.state.entityList;
-    for (const e of stations) {
-      if (!e.alive || e.type !== 'station' || (e.data && e.data.isGate)) continue;
+    const stations = queryLane(this.state, 'stations', _claimStationScratch, 'list');
+    for (let i = 0; i < stations.length; i++) {
+      const e = stations[i];
+      if (!e.alive || (e.data && (e.data.isGate || e.data.dockless === true))) continue;
       const d = (e.pos.x - body.x) ** 2 + (e.pos.z - body.z) ** 2;
       if (d < bestD) { bestD = d; best = e; }
     }
+    _claimStationScratch.length = 0;
     return best && best.data && best.data.stationId;
   },
 
   _stationEntity(stationId) {
     if (!stationId) return null;
-    const byStationId = this.state.entityIndex && this.state.entityIndex.byStationId;
-    const indexed = byStationId && byStationId.get(stationId);
-    if (indexed && indexed.alive !== false && indexed.type === 'station') return indexed;
-    const stations = (this.state.entityIndex && this.state.entityIndex.stations) || this.state.entityList || [];
-    for (const entity of stations) {
-      if (entity && entity.alive !== false && entity.type === 'station'
-        && entity.data && entity.data.stationId === stationId) return entity;
+    const index = this.state.entityIndex;
+    if (entityIndexFresh(this.state) && index.byStationId instanceof Map) {
+      const indexed = index.byStationId.get(stationId);
+      if (indexed && indexed.alive !== false && indexed.type === 'station') return indexed;
     }
-    return null;
+    const stations = queryLane(this.state, 'stations', _claimStationScratch, 'list');
+    let found = null;
+    for (let i = 0; i < stations.length; i++) {
+      const entity = stations[i];
+      if (entity && entity.alive !== false
+        && entity.data && entity.data.stationId === stationId) { found = entity; break; }
+    }
+    _claimStationScratch.length = 0;
+    return found;
   },
 
   // Where this relay ships to: the teleporter-linked station if one exists, else a destination
@@ -2255,14 +2277,10 @@ export const claims = {
     const throughline = infrastructure
       ? ` · THROUGHLINE ${infrastructure.operational ? 'ONLINE' : String(infrastructure.stage || 'OFFLINE').toUpperCase()}`
       : '';
-    const index = this.state && this.state.entityIndex;
-    const lists = entityIndexReady(this.state)
-      ? [index.asteroids, index.stations]
-      : [this.state.entityList || []];
-    for (let l = 0; l < lists.length; l++) {
-      const list = lists[l];
-      if (!list) continue;
-      for (const e of list) {
+    if (!this.state) return;
+    const list = queryTypes(this.state, CLAIM_POI_QUERY_TYPES, _claimLabelScratch, 'list');
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
       if (!e || !e.alive || !e.data || e.data.poiId !== body.poiId) continue;
       if (!e.data.claimBaseName) e.data.claimBaseName = e.data.name || body.name;
       e.data.name = (def ? e.data.claimBaseName + ' — ' + def.name : e.data.claimBaseName) + throughline;
@@ -2275,8 +2293,8 @@ export const claims = {
       e.data.claimTravelInfrastructureId = infrastructure ? infrastructure.id : null;
       e.data.claimTravelInfrastructureOperational = infrastructure ? infrastructure.operational === true : false;
       e.data.claimSensorPostActive = Array.isArray(body.modules) && body.modules.includes('mod_sensor_post');
-      }
     }
+    _claimLabelScratch.length = 0;
   },
 
   _applyAllPoiLabels() {
@@ -2335,7 +2353,14 @@ export const claims = {
     if (!spawn) return;
     for (const body of state.claims.bodies || []) {
       if (!body.retiredOutpostShell || body.sectorId !== state.world?.currentSectorId) continue;
-      if ([...state.entities.values()].some(entity => entity.alive !== false && entity.data?.retiredRefineryClaimId === body.id)) continue;
+      const shells = queryTypes(state, 'fx', _claimShellScratch, 'map');
+      let exists = false;
+      for (let i = 0; i < shells.length; i++) {
+        const entity = shells[i];
+        if (entity.alive !== false && entity.data?.retiredRefineryClaimId === body.id) { exists = true; break; }
+      }
+      _claimShellScratch.length = 0;
+      if (exists) continue;
       spawn({ type: 'fx', pos: { x: body.x, z: body.z }, radius: 28, mass: 0, collides: false, ttl: Infinity,
         data: { role: 'retired_refinery_claim', retiredRefineryClaimId: body.id,
           poiId: body.poiId, poiType: 'colony', name: body.name, claimOwned: true, claimSpecId: 'spec_refinery',

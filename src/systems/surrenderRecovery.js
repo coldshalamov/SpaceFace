@@ -8,7 +8,8 @@
 // and encounter state remain with their canonical owners through events.
 import { protectedStationAt } from '../ai/engagementAuthority.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
-import { entityIndexVersion, entityIndexLaneVersion, forEachLivingWorldActor, indexedTypeScan } from '../world/livingWorldViews.js';
+import { entityIndexVersion, entityIndexLaneVersion, forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { isHostileToPlayer } from './scanner.js';
 import { ensureMoralMemory, pendingMoralDebt, rememberMoralDebt, settleMoralDebt } from './moralMemory.js';
 import { promotedPilotIdentity, promotedPilotIdFor } from '../data/pilotCallsigns.js';
@@ -56,6 +57,9 @@ export function hasRecoveryTowConsent(state, entity) {
 
 /** Membership lanes for the adoption walk — results read ship/drone members only. */
 const READOPT_LANES = ['shipLike'];
+const RECOVERY_SQUAD_TYPES = Object.freeze(['ship', 'drone']);
+const _recoveryDestinationScratch = [];
+const _squadRescuerScratch = [];
 
 export const surrenderRecovery = {
   name: 'surrenderRecovery',
@@ -1632,20 +1636,27 @@ function lawfulRecoveryDestination(state, entity, {
   maxTravelWU = Infinity,
 } = {}) {
   if (!state || !entity || !entity.pos) return null;
-  const stations = indexedTypeScan(state, 'stations');
+  const stations = queryLane(state, 'stations', _recoveryDestinationScratch, 'list');
   const seen = new Set();
   const candidates = [];
 
-  for (const probe of stations) {
+  for (let si = 0; si < stations.length; si++) {
+    const probe = stations[si];
     if (!probe || probe.alive === false || probe.type !== 'station' || !probe.pos) continue;
     if (currentSectorId && boundedIdentity(probe.data && probe.data.sectorId) !== currentSectorId) continue;
     const jurisdiction = protectedStationAt(state, probe);
     if (!jurisdiction || !jurisdiction.stationId || seen.has(jurisdiction.stationId)) continue;
     if (requiredStationId && String(jurisdiction.stationId) !== requiredStationId) continue;
-    const anchor = jurisdiction.entityId != null
-      ? entityFor(state, jurisdiction.entityId)
-      : stations.find((station) => station && String(station.data && station.data.stationId
-        || station.stationId || station.id) === String(jurisdiction.stationId));
+    let anchor = null;
+    if (jurisdiction.entityId != null) {
+      anchor = entityFor(state, jurisdiction.entityId);
+    } else {
+      for (let k = 0; k < stations.length; k++) {
+        const station = stations[k];
+        if (station && String(station.data && station.data.stationId
+          || station.stationId || station.id) === String(jurisdiction.stationId)) { anchor = station; break; }
+      }
+    }
     if (!anchor || anchor.alive === false || !anchor.pos) continue;
     seen.add(jurisdiction.stationId);
     const dx = Number(entity.pos.x) - Number(anchor.pos.x);
@@ -1659,6 +1670,7 @@ function lawfulRecoveryDestination(state, entity, {
       travelWU,
     });
   }
+  _recoveryDestinationScratch.length = 0;
 
   candidates.sort((a, b) => a.travelWU - b.travelWU || a.stationId.localeCompare(b.stationId));
   return candidates[0] || null;
@@ -1669,10 +1681,11 @@ function lawfulRecoveryDestination(state, entity, {
 function pickSquadRescuer(state, prisoner, squadId, lines) {
   if (!state || !prisoner || !squadId) return null;
   let best = null;
-  const list = state.entityList || (state.entities ? Array.from(state.entities.values()) : []);
-  for (const entity of list) {
+  const order = Array.isArray(state.entityList) ? 'list' : (state.entities ? 'map' : 'list');
+  const list = queryTypes(state, RECOVERY_SQUAD_TYPES, _squadRescuerScratch, order);
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
     if (!entity || entity.id === prisoner.id || entity.alive === false) continue;
-    if (entity.type !== 'ship' && entity.type !== 'drone') continue;
     if (!entity.pos) continue;
     const data = entity.data || {};
     const ai = data.ai || {};
@@ -1685,6 +1698,7 @@ function pickSquadRescuer(state, prisoner, squadId, lines) {
     if (dx * dx + dz * dz > SQUAD_RESCUE_WAKE_WU * SQUAD_RESCUE_WAKE_WU) continue;
     if (!best || entity.id < best.id) best = entity;
   }
+  _squadRescuerScratch.length = 0;
   return best;
 }
 

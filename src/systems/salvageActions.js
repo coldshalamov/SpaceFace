@@ -13,8 +13,8 @@ import {
   restrictedSalvageForWreck,
   salvagePoolForWreck,
 } from '../data/salvageLegality.js';
-import { entityIndexVersion, entityIndexLaneVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
-import { entityIndexReady } from '../core/entityIndexRead.js';
+import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexFresh, queryLane } from '../core/entityQuery.js';
 import { hash32 } from '../core/rng.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 
@@ -55,6 +55,16 @@ const SALVAGE_UNSTABLE_QUIET_RESCAN_TICKS = 30;
 /** Membership lanes for the quiet latch — the census discovers wrecks (unstable reactors)
  * and pickups (hot cores); ship/asteroid/projectile churn can't change the result. */
 const SALVAGE_UNSTABLE_QUIET_LANES = ['wrecks', 'pickups'];
+const _salvageActionsUpdateWreckScratch = [];
+const _salvageActionsUpdatePickupScratch = [];
+const _salvageActionsCookerShipScratch = [];
+const _salvageActionsReleaseShipScratch = [];
+const _salvageActionsDetonateShipScratch = [];
+const _salvageActionsDetonateWreckScratch = [];
+const _salvageActionsSweepPickupScratch = [];
+const _salvageActionsBurstShipScratch = [];
+const _salvageActionsBurstWreckScratch = [];
+const _salvageActionsBurstPickupScratch = [];
 
 function publishSalvageUnstableQuiet(state, latched) {
   if (!state) return;
@@ -309,19 +319,16 @@ export const salvageActions = {
       return;
     }
 
-    const index = state.entityIndex;
-    const useWrecks = entityIndexReady(state) && Array.isArray(index.wrecks);
-    const list = useWrecks
-      ? indexedTypeScan(state, 'wrecks')
-      : (state.entities && typeof state.entities.values === 'function'
-        ? state.entities.values()
-        : null);
+    const order = entityIndexFresh(state) ? 'list'
+      : (state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+    const list = queryLane(state, 'wrecks', _salvageActionsUpdateWreckScratch, order);
     if (!list) return;
 
     let liveUnstable = 0;
     const cookers = [];
     const now = state.simTime || 0;
-    for (const entity of list) {
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
       if (!isWreck(entity) || entity.alive === false) continue;
       const unstable = entity.data && entity.data.unstableReactor;
       if (!unstable || unstable.vented || unstable.burst) continue;
@@ -344,12 +351,15 @@ export const salvageActions = {
         cookers.push({ id: `wreck:${entity.id}`, x: entity.pos.x, z: entity.pos.z, until: unstable.dueAt, ent: entity });
       }
     }
+    _salvageActionsUpdateWreckScratch.length = 0;
 
     // INF-U13 v2: fuse sweep after the wreck census; hot cores hold the latch open.
     const hotCores = this._sweepCoreFuses(state, state.simTime || 0);
     // INF-U19 v3: a hot ejected core inside its own warning window clears ships too.
     if (hotCores > 0) {
-      for (const entity of indexedTypeScan(state, 'pickups')) {
+      const pickups = queryLane(state, 'pickups', _salvageActionsUpdatePickupScratch, 'list');
+      for (let i = 0; i < pickups.length; i++) {
+        const entity = pickups[i];
         if (!entity || entity.alive === false || entity.type !== 'pickup' || !entity.pos) continue;
         const data = entity.data;
         if (!data || data.ventedCore !== true) continue;
@@ -358,6 +368,7 @@ export const salvageActions = {
           cookers.push({ id: `core:${entity.id}`, x: entity.pos.x, z: entity.pos.z, until: data.cooledAt, ent: entity, core: true });
         }
       }
+      _salvageActionsUpdatePickupScratch.length = 0;
     }
     if (cookers.length) this._clearCookers(state, cookers, now);
     else this._releaseCookerFlight(state);
@@ -388,7 +399,9 @@ export const salvageActions = {
   // nearest cooker. Runs only on ticks with a live cooker, so quiet flight
   // never pays the ship walk.
   _clearCookers(state, cookers, now) {
-    for (const ship of indexedShipLikeScan(state)) {
+    const ships = queryLane(state, 'shipLike', _salvageActionsCookerShipScratch, 'list');
+    for (let i = 0; i < ships.length; i++) {
+      const ship = ships[i];
       if (!ship || ship.alive === false || !ship.pos) continue;
       if (ship.type !== 'ship' && ship.type !== 'drone') continue;
       if (ship.id === state.playerId) continue;
@@ -425,6 +438,7 @@ export const salvageActions = {
       ai._cookerFlee = { id: best.id, until: (Number.isFinite(best.until) ? best.until : now) + 1.5 };
       this._panicDrop(state, ship, best, now);
     }
+    _salvageActionsCookerShipScratch.length = 0;
   },
 
   // Hostiles hold their attack runs and burn with the wreck; the bounty chase,
@@ -439,7 +453,9 @@ export const salvageActions = {
   },
 
   _releaseCookerFlight(state) {
-    for (const ship of indexedShipLikeScan(state)) {
+    const ships = queryLane(state, 'shipLike', _salvageActionsReleaseShipScratch, 'list');
+    for (let i = 0; i < ships.length; i++) {
+      const ship = ships[i];
       if (!ship || !ship.data) continue;
       const ai = ship.data.ai;
       if ((ship.data.intent && ship.data.intent.mode === 'salvage_cooker_flee')
@@ -447,6 +463,7 @@ export const salvageActions = {
         this._releaseCookerShip(ship);
       }
     }
+    _salvageActionsReleaseShipScratch.length = 0;
   },
 
   _releaseCookerShip(ship) {
@@ -587,7 +604,9 @@ export const salvageActions = {
     const pos = entity.pos ? { x: entity.pos.x, z: entity.pos.z } : { x: 0, z: 0 };
     const combat = this._registry && this._registry.get && this._registry.get('combat');
     const hits = [];
-    for (const victim of indexedShipLikeScan(state)) {
+    const victims = queryLane(state, 'shipLike', _salvageActionsDetonateShipScratch, 'list');
+    for (let vi = 0; vi < victims.length; vi++) {
+      const victim = victims[vi];
       if (!victim || victim.alive === false || victim.id === entity.id) continue;
       if (victim.type !== 'ship' && victim.type !== 'drone') continue;
       if (!victim.pos) continue;
@@ -608,8 +627,11 @@ export const salvageActions = {
       else if (this._bus && this._bus.emit) this._bus.emit('combat:hit', payload);
       hits.push(victim.id);
     }
+    _salvageActionsDetonateShipScratch.length = 0;
     let chained = 0;
-    for (const other of indexedTypeScan(state, 'wrecks')) {
+    const wrecks = queryLane(state, 'wrecks', _salvageActionsDetonateWreckScratch, 'list');
+    for (let wi = 0; wi < wrecks.length; wi++) {
+      const other = wrecks[wi];
       if (!isWreck(other) || other.alive === false) continue;
       const sib = other.data && other.data.unstableReactor;
       if (!sib || sib.vented || sib.burst || !other.pos) continue;
@@ -619,6 +641,7 @@ export const salvageActions = {
       sib.triggeredBy = ownerId;
       chained++;
     }
+    _salvageActionsDetonateWreckScratch.length = 0;
     entity.alive = false;
     if (this._bus && this._bus.emit) {
       this._bus.emit('salvage:coreDetonated', {
@@ -638,11 +661,14 @@ export const salvageActions = {
   _sweepCoreFuses(state, now) {
     let hot = 0;
     const index = state.entityIndex;
-    const usePickups = entityIndexReady(state) && Array.isArray(index.pickups);
-    const list = usePickups
-      ? indexedTypeScan(state, 'pickups')
-      : (this._hotCoresLive === true && state.entityList) || [];
-    for (const entity of list) {
+    const usePickups = entityIndexFresh(state) && Array.isArray(index.pickups);
+    if (!usePickups && this._hotCoresLive !== true) {
+      this._hotCoresLive = false;
+      return 0;
+    }
+    const list = queryLane(state, 'pickups', _salvageActionsSweepPickupScratch, 'list');
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
       if (!entity || entity.alive === false || entity.type !== 'pickup') continue;
       const data = entity.data;
       if (!data || data.ventedCore !== true) continue;
@@ -665,6 +691,7 @@ export const salvageActions = {
         }
       }
     }
+    _salvageActionsSweepPickupScratch.length = 0;
     this._hotCoresLive = hot > 0;
     return hot;
   },
@@ -678,7 +705,9 @@ export const salvageActions = {
     // just the player. Same combat.onHit path as before, per victim.
     const combat = this._registry && this._registry.get && this._registry.get('combat');
     const hits = [];
-    for (const victim of indexedShipLikeScan(state)) {
+    const victims = queryLane(state, 'shipLike', _salvageActionsBurstShipScratch, 'list');
+    for (let vi = 0; vi < victims.length; vi++) {
+      const victim = victims[vi];
       if (!victim || victim.alive === false || victim.id === entity.id) continue;
       if (victim.type !== 'ship' && victim.type !== 'drone') continue;
       if (!victim.pos) continue;
@@ -699,11 +728,14 @@ export const salvageActions = {
       else if (this._bus && this._bus.emit) this._bus.emit('combat:hit', payload);
       hits.push(victim.id);
     }
+    _salvageActionsBurstShipScratch.length = 0;
     // INF-U7 v2: the fireball lights sibling reactors. Chain with a short delay so
     // the room pops in sequence, not one frame — each still bursts radially.
     const now = state.simTime || 0;
     let chained = 0;
-    for (const other of indexedTypeScan(state, 'wrecks')) {
+    const wrecks = queryLane(state, 'wrecks', _salvageActionsBurstWreckScratch, 'list');
+    for (let wi = 0; wi < wrecks.length; wi++) {
+      const other = wrecks[wi];
       if (!isWreck(other) || other.alive === false || other.id === entity.id) continue;
       const sib = other.data && other.data.unstableReactor;
       if (!sib || sib.vented || sib.burst || !other.pos) continue;
@@ -713,10 +745,13 @@ export const salvageActions = {
       sib.triggeredBy = ownerId;
       chained++;
     }
+    _salvageActionsBurstWreckScratch.length = 0;
     // INF-U13 v3: the fireball also pops hot ejected cores in the blast — venting
     // next to a cooking row is a way to lose the prize. Depth-1: core pops chain
     // siblings through dueAt only, never re-enter the core scan.
-    for (const other of indexedTypeScan(state, 'pickups')) {
+    const pickups = queryLane(state, 'pickups', _salvageActionsBurstPickupScratch, 'list');
+    for (let pi = 0; pi < pickups.length; pi++) {
+      const other = pickups[pi];
       if (!other || other.alive === false || other.id === entity.id) continue;
       if (other.type !== 'pickup' || !other.data || other.data.ventedCore !== true) continue;
       const cooledAt = other.data.cooledAt;
@@ -725,6 +760,7 @@ export const salvageActions = {
       if (dist > REACTOR_BURST_RADIUS + (other.radius || 0)) continue;
       this._detonateCore(other, ownerId, state, now);
     }
+    _salvageActionsBurstPickupScratch.length = 0;
     entity.alive = false;
     if (this._bus && this._bus.emit) {
       this._bus.emit('salvage:reactorBurst', {
