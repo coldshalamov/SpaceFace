@@ -158,3 +158,119 @@ export function swarmTapLabel(mod, price) {
   const title = String(mod.plainName || mod.name || 'Mod').toUpperCase();
   return `${title} · ${price}`;
 }
+
+// ── One ordered read of the Swarm modifier ledger ─────────────────────────────────────────
+//
+// Every consumer of a swarm_tap record derives its state here: owned bottles in purchase order,
+// purchase count, remaining offers and the folded multiplier bag. The ledger array is replaced
+// by runSession on each reward, so caching on its identity cannot go stale; an appended or
+// removed record is seen on the next read.
+
+export const SWARM_MOD_MULT_KEYS = Object.freeze([
+  'knockMult', 'rofMult', 'heatMult', 'tetherLenMult', 'reelRateMult',
+  'boostDurMult', 'boostDrainMult', 'massMult', 'accelMult', 'turnMult',
+  'hullMaxMult', 'ramDealtMult', 'ramTakenMult', 'topSpeedMult',
+  'powerRadiusMult', 'powerCdMult',
+]);
+export const SWARM_MOD_PEAK_KEYS = Object.freeze(['magnetPickupRange', 'mineMagnetRange', 'hotCoreBurnPerS']);
+
+export const EMPTY_SWARM_MODS = Object.freeze({
+  count: 0, ids: Object.freeze([]), forged: new Map(),
+  knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
+  boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
+  hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
+  powerRadiusMult: 1, powerCdMult: 1,
+  magnetPickupRange: 0, mineMagnetRange: 0, hotCoreBurnPerS: 0,
+});
+
+const EMPTY_TAP_LEDGER = Object.freeze({
+  records: Object.freeze([]), definitions: Object.freeze([]), ids: Object.freeze([]),
+  offerIds: new Set(), count: 0,
+});
+const TAP_LEDGER_CACHE = new WeakMap();
+
+/** One ordered read of the run's swarm_tap records: purchase order, stable content ids, count. */
+export function swarmTapLedger(run) {
+  const ledger = run && Array.isArray(run.modifiers) ? run.modifiers : null;
+  if (!ledger) return EMPTY_TAP_LEDGER;
+  const cached = TAP_LEDGER_CACHE.get(run);
+  if (cached && cached.ledger === ledger) return cached.value;
+  const records = [];
+  const definitions = [];
+  const ids = [];
+  const offerIds = new Set();
+  let count = 0;
+  for (let i = 0; i < ledger.length; i++) {
+    const rec = ledger[i];
+    if (!rec || typeof rec !== 'object' || rec.kind !== SWARM_TAP_RECORD_KIND) continue;
+    count += 1;
+    records.push(rec);
+    if (typeof rec.offerId === 'string') offerIds.add(rec.offerId);
+    const def = swarmTapModById(rec.offerId);
+    if (!def || ids.includes(def.id)) continue;
+    ids.push(def.id);
+    definitions.push(def);
+  }
+  const value = Object.freeze({
+    records: Object.freeze(records),
+    definitions: Object.freeze(definitions),
+    ids: Object.freeze(ids),
+    offerIds,
+    count,
+  });
+  TAP_LEDGER_CACHE.set(run, { ledger, value });
+  return value;
+}
+
+/** The folded multiplier bag for a run's ledger (the read sites below consume only this). */
+export function aggregateSwarmModifiers(run) {
+  const agg = {
+    count: 0, ids: [], forged: new Map(),
+    knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
+    boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
+    hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
+    powerRadiusMult: 1, powerCdMult: 1,
+    magnetPickupRange: 0, mineMagnetRange: 0, hotCoreBurnPerS: 0,
+  };
+  const ledger = run && Array.isArray(run.modifiers) ? run.modifiers : [];
+  const taps = swarmTapLedger(run);
+  for (const def of taps.definitions) {
+    agg.ids.push(def.id);
+    agg.count = agg.ids.length;
+    for (const side of [def.give, def.take]) {
+      for (const [key, value] of Object.entries(side || {})) {
+        if (!Number.isFinite(value)) continue;
+        if (SWARM_MOD_PEAK_KEYS.includes(key)) agg[key] = Math.max(agg[key], value);
+        else if (SWARM_MOD_MULT_KEYS.includes(key)) agg[key] *= value;
+      }
+    }
+  }
+  for (const rec of ledger) {
+    if (!rec || typeof rec !== 'object'
+      || rec.kind !== SWARM_FORGE_RECORD_KIND || typeof rec.defId !== 'string') continue;
+    agg.forged.set(rec.defId, {
+      form: typeof rec.form === 'string' && rec.form ? rec.form : swarmForgeFormName(rec.defId, null),
+      pierce: swarmForgePierceRank(rec.defId),
+      dmgMult: SWARM_FORGE_DMG_MULT,
+      impulseMult: SWARM_FORGE_IMPULSE_MULT,
+    });
+  }
+  return Object.freeze(agg);
+}
+
+/** Owned tap definitions in purchase order (stable content ids, no duplicates). */
+export function swarmOwnedTapModDefinitions(run) {
+  return swarmTapLedger(run).definitions;
+}
+
+/** Tap count on the run ledger, including any malformed-but-typed record the till sold. */
+export function swarmTapPurchaseCount(run) {
+  return swarmTapLedger(run).count;
+}
+
+/** Taps the run has not bought yet, in catalog order (excluding the caller's ids). */
+export function swarmAvailableTapMods(run, excludeIds = []) {
+  const owned = swarmTapLedger(run).offerIds;
+  const excluded = new Set(excludeIds);
+  return SWARM_TAP_MODS.filter((mod) => !owned.has(mod.id) && !excluded.has(mod.id));
+}

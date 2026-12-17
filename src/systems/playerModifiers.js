@@ -28,15 +28,14 @@ import { buildSlotList } from './ships.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import {
+  EMPTY_SWARM_MODS,
   SWARM_FORGE_DMG_MULT,
   SWARM_FORGE_IMPULSE_MULT,
-  SWARM_FORGE_RECORD_KIND,
-  SWARM_TAP_MODS,
-  SWARM_TAP_RECORD_KIND,
   SWARM_TAP_MAX_PURCHASES,
-  swarmTapModById,
-  swarmForgeFormName,
-  swarmForgePierceRank,
+  aggregateSwarmModifiers,
+  swarmAvailableTapMods,
+  swarmOwnedTapModDefinitions,
+  swarmTapPurchaseCount,
 } from '../data/swarmMods.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { registerPropulsionScaler, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
@@ -52,58 +51,8 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 export { liveSwarmRun };
 
 // ---- the aggregate ----------------------------------------------------------
-
-const AGG_MULT_KEYS = [
-  'knockMult', 'rofMult', 'heatMult', 'tetherLenMult', 'reelRateMult',
-  'boostDurMult', 'boostDrainMult', 'massMult', 'accelMult', 'turnMult',
-  'hullMaxMult', 'ramDealtMult', 'ramTakenMult', 'topSpeedMult',
-  'powerRadiusMult', 'powerCdMult',
-];
-const AGG_PEAK_KEYS = ['magnetPickupRange', 'mineMagnetRange', 'hotCoreBurnPerS'];
-
-const EMPTY_MODS = Object.freeze({
-  count: 0, ids: Object.freeze([]), forged: new Map(),
-  knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
-  boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
-  hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
-  powerRadiusMult: 1, powerCdMult: 1,
-  magnetPickupRange: 0, mineMagnetRange: 0, hotCoreBurnPerS: 0,
-});
-
-function aggregateModifiers(run) {
-  const agg = {
-    count: 0, ids: [], forged: new Map(),
-    knockMult: 1, rofMult: 1, heatMult: 1, tetherLenMult: 1, reelRateMult: 1,
-    boostDurMult: 1, boostDrainMult: 1, massMult: 1, accelMult: 1, turnMult: 1,
-    hullMaxMult: 1, ramDealtMult: 1, ramTakenMult: 1, topSpeedMult: 1,
-    powerRadiusMult: 1, powerCdMult: 1,
-    magnetPickupRange: 0, mineMagnetRange: 0, hotCoreBurnPerS: 0,
-  };
-  for (const rec of run.modifiers || []) {
-    if (!rec || typeof rec !== 'object') continue;
-    if (rec.kind === SWARM_TAP_RECORD_KIND) {
-      const def = swarmTapModById(rec.offerId);
-      if (!def || agg.ids.includes(def.id)) continue;
-      agg.ids.push(def.id);
-      agg.count = agg.ids.length;
-      for (const side of [def.give, def.take]) {
-        for (const [key, value] of Object.entries(side || {})) {
-          if (!Number.isFinite(value)) continue;
-          if (AGG_PEAK_KEYS.includes(key)) agg[key] = Math.max(agg[key], value);
-          else if (AGG_MULT_KEYS.includes(key)) agg[key] *= value;
-        }
-      }
-    } else if (rec.kind === SWARM_FORGE_RECORD_KIND && typeof rec.defId === 'string') {
-      agg.forged.set(rec.defId, {
-        form: typeof rec.form === 'string' && rec.form ? rec.form : swarmForgeFormName(rec.defId, null),
-        pierce: swarmForgePierceRank(rec.defId),
-        dmgMult: SWARM_FORGE_DMG_MULT,
-        impulseMult: SWARM_FORGE_IMPULSE_MULT,
-      });
-    }
-  }
-  return Object.freeze(agg);
-}
+// The ordered read and fold live with the modifier catalog (src/data/swarmMods.js) so the
+// live owners, HUD and tests all consume one stable-id application of the run ledger.
 
 // run.modifiers is cloned by the wallet on every commit, so identity changes the
 // moment a purchase lands — the aggregate caches on the array, never on a tick.
@@ -112,10 +61,10 @@ const AGG_CACHE = new WeakMap();
 /** The folded multiplier bag for the live swarm run (or the all-1 empty bag). */
 export function swarmPlayerMods(state) {
   const run = liveSwarmRun(state);
-  if (!run || !Array.isArray(run.modifiers)) return EMPTY_MODS;
+  if (!run || !Array.isArray(run.modifiers)) return EMPTY_SWARM_MODS;
   let hit = AGG_CACHE.get(run);
   if (!hit || hit.modifiers !== run.modifiers) {
-    hit = { modifiers: run.modifiers, agg: aggregateModifiers(run) };
+    hit = { modifiers: run.modifiers, agg: aggregateSwarmModifiers(run) };
     AGG_CACHE.set(run, hit);
   }
   return hit.agg;
@@ -123,23 +72,12 @@ export function swarmPlayerMods(state) {
 
 /** Mods not yet owned on this run — the pool a tap may draw from. */
 export function swarmTapAvailable(run, excludeIds = []) {
-  const mods = Array.isArray(run && run.modifiers) ? run.modifiers : [];
-  const owned = new Set();
-  for (const rec of mods) {
-    if (rec && rec.kind === SWARM_TAP_RECORD_KIND && typeof rec.offerId === 'string') {
-      owned.add(rec.offerId);
-    }
-  }
-  const excluded = new Set(excludeIds);
-  return SWARM_TAP_MODS.filter((mod) => !owned.has(mod.id) && !excluded.has(mod.id));
+  return swarmAvailableTapMods(run, excludeIds);
 }
 
 /** How many tap purchases this run has committed — the price step index. */
 export function swarmTapCount(run) {
-  const mods = Array.isArray(run && run.modifiers) ? run.modifiers : [];
-  let n = 0;
-  for (const rec of mods) if (rec && rec.kind === SWARM_TAP_RECORD_KIND) n += 1;
-  return n;
+  return swarmTapPurchaseCount(run);
 }
 
 /** Whether the till will sell another mod at all this run. */
@@ -151,14 +89,7 @@ export function swarmTapsSoldOut(run) {
 export function swarmOwnedTapMods(state) {
   const run = liveSwarmRun(state);
   if (!run || !Array.isArray(run.modifiers)) return [];
-  const out = [];
-  for (const rec of run.modifiers) {
-    if (rec && rec.kind === SWARM_TAP_RECORD_KIND) {
-      const def = swarmTapModById(rec.offerId);
-      if (def && !out.includes(def)) out.push(def);
-    }
-  }
-  return out;
+  return swarmOwnedTapModDefinitions(run).slice();
 }
 
 // ---- forge reads ------------------------------------------------------------

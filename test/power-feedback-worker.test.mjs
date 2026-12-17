@@ -6,6 +6,8 @@ import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { vfx } from '../src/render/vfx.js';
 import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
 import { SPARK_SHAPE } from '../src/render/vfx/kit/sparkField.js';
+import { hitFactPipeline, powerOutcome } from '../src/systems/powerVerbs.js';
+import { createHitFactPipeline, defineAbilityModifier } from '../src/data/runModifiers.js';
 
 function fixture(t) {
   const ship = { id: 1, alive: true, type: 'ship', radius: 10, pos: { x: 0, z: 0 }, rot: 0 };
@@ -37,7 +39,7 @@ function fixture(t) {
     state.fields.active.push(field);
   }
   step(60);
-  return { state, fx, actor, deliver, step, deploy };
+  return { state, fx, actor, bus, deliver, step, deploy };
 }
 
 test('one worker outcome strokes the chosen life along the accepted impulse, even in a crowd', t => {
@@ -149,4 +151,41 @@ test('Plow keeps packet-only cargo arcs and its launch wake until the receipt ex
   assert.equal(fx.stats.plowTrailBodies, 1);
   step(240);
   assert.equal(fx.stats.plowTrailBodies, 0);
+});
+
+test('one power hit fact strokes the worker once; resetting or removing the card clears its feedback', t => {
+  const { state, fx, actor, deliver } = fixture(t);
+  const captureBus = createBus();
+  const receipts = [];
+  captureBus.on('presentation:powerOutcome', (payload) => receipts.push(payload));
+  const contacts = [{ targetId: actor.id, targetGeneration: actor.occupantGeneration,
+    dx: 3, dz: 4, effect: 'impulse', x: actor.pos.x, z: actor.pos.z }];
+  const before = fx.sparks.emitted;
+  powerOutcome(captureBus, state, 'bomb', 'hit', { contacts });
+  powerOutcome(captureBus, state, 'bomb', 'hit', { contacts });
+  assert.equal(receipts.length, 1, 'the same power hit fact publishes one receipt');
+  deliver('presentation:powerOutcome', receipts[0]);
+  const stroked = fx.sparks.emitted - before;
+  assert.ok(stroked > 0, 'the accepted outcome stroked its chosen life');
+  hitFactPipeline(state).reset();
+  powerOutcome(captureBus, state, 'bomb', 'hit', { contacts });
+  assert.equal(receipts.length, 2, 'starting over gives the fact a fresh ledger');
+  deliver('presentation:powerOutcome', receipts[1]);
+  assert.equal(fx.sparks.emitted - before, stroked * 2, 'the fresh fact strokes once, not twice');
+
+  const cards = createHitFactPipeline();
+  let feedback = 0;
+  const chosen = defineAbilityModifier({
+    id: 'chosen_card', kind: 'ability', order: 1,
+    apply: () => { feedback += 1; return 'applied'; },
+  });
+  cards.queue({ kind: 'power', tick: 60, actorId: 1, targetId: actor.id, effect: 'hit' },
+    { owner: 'test' });
+  cards.flush([], { owner: 'test', isCurrent: true });
+  assert.equal(feedback, 0, 'a removed card emits no feedback for its queued fact');
+  cards.queue({ kind: 'power', tick: 60, actorId: 1, targetId: actor.id, effect: 'hit' },
+    { owner: 'test' });
+  cards.flush([chosen], { owner: 'test', isCurrent: true });
+  assert.equal(feedback, 1, 'the active card applies its feedback once');
+  cards.reset();
 });

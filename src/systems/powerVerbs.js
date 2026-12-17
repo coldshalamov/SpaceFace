@@ -21,6 +21,7 @@
 import { swarmCallinCount } from '../data/swarmDraft.js';
 import { MASSLINE_COMBOS } from '../data/impulseCharges.js';
 import { pilotHas } from '../data/pilotTree.js';
+import { createHitFactPipeline, defineAbilityModifier } from '../data/runModifiers.js';
 // OVH-01c2: re-exported so the power owners (fields, impulseCharges) read the pilot record through this seam.
 export { pilotHas };
 
@@ -37,13 +38,49 @@ import { POWER_VERBS, powerVerbFor } from '../data/powerVerbBindings.js';
  * persistent tool must toggle without a sustained grip; neither belongs to the aiming setting.
  * Input and held-key presentation share this policy so a working tool cannot look like a preview.
  */
-export const POWER_INTERACTIONS = Object.freeze({
-  pull: 'aimed',
-  shove: 'pulse',
-  pin: 'aimed',
-  bomb: 'aimed',
-  rig: 'toggle',
+/**
+ * The five powers in one authored table: rail order, firing interaction and preview tint.
+ * Every reader (release policy, preview, input presentation, ability pipeline) asks this table
+ * instead of keeping its own parallel lookup; legacy action names resolve to the same row.
+ */
+const POWER_ABILITY_META = Object.freeze({
+  pull: Object.freeze({ interaction: 'aimed', tint: 'amber' }),
+  shove: Object.freeze({ interaction: 'pulse', tint: 'red' }),
+  pin: Object.freeze({ interaction: 'aimed', tint: 'blue' }),
+  bomb: Object.freeze({ interaction: 'aimed', tint: 'orange' }),
+  rig: Object.freeze({ interaction: 'toggle', tint: 'white' }),
 });
+export const POWER_ABILITIES = Object.freeze(POWER_VERBS.map((id, index) => Object.freeze({
+  id,
+  kind: 'power',
+  order: index + 1,
+  interaction: POWER_ABILITY_META[id].interaction,
+  tint: POWER_ABILITY_META[id].tint,
+})));
+export const POWER_INTERACTIONS = Object.freeze(Object.fromEntries(
+  POWER_ABILITIES.map((ability) => [ability.id, ability.interaction]),
+));
+export const POWER_TINTS = Object.freeze(Object.fromEntries(
+  POWER_ABILITIES.map((ability) => [ability.id, ability.tint]),
+));
+export function powerAbilityFor(power) {
+  const id = powerVerbFor(power);
+  for (const ability of POWER_ABILITIES) if (ability.id === id) return ability;
+  return null;
+}
+
+// One transient pipeline per simulation state, shared by every ability/modifier owner. It owns
+// no saved state: only the pending hit facts and the once-per-fact ledger.
+const HIT_FACT_PIPELINES = new WeakMap();
+export function hitFactPipeline(state) {
+  if (!state || typeof state !== 'object') return createHitFactPipeline();
+  let pipeline = HIT_FACT_PIPELINES.get(state);
+  if (!pipeline) {
+    pipeline = createHitFactPipeline();
+    HIT_FACT_PIPELINES.set(state, pipeline);
+  }
+  return pipeline;
+}
 
 /**
  * Every power acts on press, at the cursor (director ruling 2026-11-20: one input rule for all
@@ -57,7 +94,7 @@ export function powersFireOnPress(state) {
 
 /** Only aimed powers create a release-to-use grip, including their saved legacy action names. */
 export function powerUsesReleasePreview(state, power) {
-  return POWER_INTERACTIONS[powerVerbFor(power)] === 'aimed' && !powersFireOnPress(state);
+  return powerAbilityFor(power)?.interaction === 'aimed' && !powersFireOnPress(state);
 }
 
 // The held-key preview's read seam (row 493): which power the pilot is gripping right now, keyed
@@ -113,6 +150,20 @@ export function visiblePowerTargets(rows, center, selected) {
   return rows;
 }
 
+const POWER_OUTCOME_DEFINITIONS = Object.freeze(POWER_ABILITIES.map((ability) => defineAbilityModifier({
+  id: ability.id,
+  kind: 'power',
+  order: ability.order,
+  stackKey: ability.id,
+  maxStacks: 1,
+  kinds: ['power'],
+  when: (fact) => fact.power === ability.id,
+  apply: (fact, ctx) => {
+    ctx.publishOutcome();
+    return `${fact.power}:${fact.effect}`;
+  },
+})));
+
 // A press can move a crowd. One ordered receipt carries a bounded set of silhouettes,
 // prioritising the chosen life. Domain events still own deploy sounds and sustained effects.
 export function powerOutcome(bus, state, power, result, { contacts = [], target = null,
@@ -123,12 +174,27 @@ export function powerOutcome(bus, state, power, result, { contacts = [], target 
   const focus = result === 'immune' && target ? powerContact(target) : shown[0] ?? (target && powerContact(target));
   const point = focus ?? center;
   const accepted = !['cooldown', 'immune', 'miss', 'empty', 'full', 'busy'].includes(result);
-  bus.emit('presentation:powerOutcome', {
+  const payload = {
     tick: state.tick, ownerId: state.playerId, power, result, accepted, readyAt,
     targetId: focus?.targetId ?? null, targetGeneration: focus?.targetGeneration ?? null,
     pos: point ? { x: point.x, z: point.z } : null, count, contacts: shown,
+  };
+  // The same outcome fact applies once through the ability/modifier pipeline: a duplicate
+  // notification cannot stroke the same receipt or deny cue twice, and a new run clears it.
+  const powerId = powerVerbFor(power) || power;
+  const tick = Number.isInteger(state.tick) ? state.tick : 0;
+  const fact = {
+    kind: 'power', tick, actorId: state.playerId, sourceId: powerId,
+    targetId: payload.targetId, targetGeneration: payload.targetGeneration,
+    x: payload.pos?.x, z: payload.pos?.z, effect: result, power: powerId,
+    key: `power:${powerId}:${tick}:${result}:${payload.targetId ?? '-'}:${payload.targetGeneration ?? '-'}:${count}:${payload.pos?.x ?? '-'}:${payload.pos?.z ?? '-'}`,
+  };
+  hitFactPipeline(state).apply(fact, POWER_OUTCOME_DEFINITIONS, {
+    publishOutcome() {
+      bus.emit('presentation:powerOutcome', payload);
+      if (!accepted && result !== 'miss' && result !== 'busy') bus.emit('audio:cue', { id: 'ui_deny' });
+    },
   });
-  if (!accepted && result !== 'miss' && result !== 'busy') bus.emit('audio:cue', { id: 'ui_deny' });
 }
 
 // Contact only. A wreck or crate can take a plate while on the player's line.

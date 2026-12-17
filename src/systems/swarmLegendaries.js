@@ -32,27 +32,65 @@ import { schedulePhysicalBlast } from '../combat/physicalEffects.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { validateRunStateForTick } from '../core/runState.js';
+import { captureHitFact, defineAbilityModifier } from '../data/runModifiers.js';
 import { ownedSwarmLegendaryIds } from '../data/swarmDraft.js';
 
 export { drawSwarmLegendaryForHand, swarmLegendaryByOfferId } from '../data/swarmDraft.js';
 import { runLifetime } from './runSession.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
+import { hitFactPipeline } from './powerVerbs.js';
 
-// RunSession replaces the modifier array on each reward. Wallet-only changes
-// share the array, so collisions and the next fixed step can reuse its order.
-const ownedByLedger = new WeakMap();
+// One ordered read of the run's legendary modifier ledger, cached per ledger array. The
+// runtime and its event receipts ask this lookup instead of re-walking run.modifiers on every
+// tick and contact. RunSession replaces the array on each reward, and a length/last-record
+// identity check catches an in-place append, so a reward, removal, load or restart is seen
+// immediately.
+const OWNED_BY_LEDGER = new WeakMap();
 const noLegendaries = Object.freeze([]);
 
-function activeSwarmLegendaries(run) {
+export function activeSwarmLegendaries(run) {
   const ledger = run?.modifiers;
-  if (!Array.isArray(ledger) || !ledger.length) return noLegendaries;
-  let ids = ownedByLedger.get(ledger);
-  if (!ids) {
-    ids = ownedSwarmLegendaryIds(run);
-    ownedByLedger.set(ledger, ids);
-  }
+  if (!Array.isArray(ledger) || ledger.length === 0) return noLegendaries;
+  const last = ledger[ledger.length - 1];
+  const cached = OWNED_BY_LEDGER.get(ledger);
+  if (cached && cached.length === ledger.length && cached.last === last) return cached.ids;
+  const ids = Object.freeze(ownedSwarmLegendaryIds(run));
+  OWNED_BY_LEDGER.set(ledger, { length: ledger.length, last, ids });
   return ids;
 }
+
+const THROWN_TAG_RE = /^(massline|rope|tether|sling|whip|bridle|twin_bridle|monofilament|snarl|tow_flail|flail)/;
+
+// The room legendaries as ordered hit-fact definitions. Authored order preserves the
+// established tick order: Second Sun reads the death before Domino clears it, then thrown-hull
+// blasts, then pierce-cover reflects. The live owned set gates application; a queued fact whose
+// card was removed before the fixed tick applies nothing and emits no cue.
+const LEGENDARY_HIT_DEFINITIONS = Object.freeze([
+  defineAbilityModifier({
+    id: 'second_sun', kind: 'legendary', sourceId: 'second_sun', order: 10,
+    stackKey: 'second_sun', maxStacks: 1, kinds: ['death'],
+    apply: (fact, ctx) => ctx.secondSun(fact),
+  }),
+  defineAbilityModifier({
+    id: 'domino', kind: 'legendary', sourceId: 'domino', order: 20,
+    stackKey: 'domino', maxStacks: 1, kinds: ['death'],
+    apply: (fact, ctx) => ctx.domino(fact),
+  }),
+  defineAbilityModifier({
+    id: 'volatile_hulls', kind: 'legendary', sourceId: 'volatile_hulls', order: 30,
+    stackKey: 'volatile_hulls', maxStacks: 1, kinds: ['tow'],
+    when: (fact, ctx) => fact.otherId != null && fact.actorId === ctx.state.playerId
+      && !!fact.tag && THROWN_TAG_RE.test(fact.tag),
+    apply: (fact, ctx) => ctx.volatileHulls(fact),
+  }),
+  defineAbilityModifier({
+    id: 'bumper_walls', kind: 'legendary', sourceId: 'bumper_walls', order: 40,
+    stackKey: 'bumper_walls', maxStacks: 1, kinds: ['tow'],
+    when: (fact) => fact.targetHostile === true && fact.otherType === 'asteroid'
+      && fact.targetId != null,
+    apply: (fact, ctx) => ctx.bumperWalls(fact),
+  }),
+]);
 
 /** How far one Domino shove reaches, in world units. */
 export const DOMINO_RADIUS_WU = 120;
@@ -120,7 +158,9 @@ export function createSwarmLegendaryDirector(ctx) {
       this._helpers = ctx && ctx.helpers;
       this._registry = ctx && ctx.registry;
       this._unsubs = [];
-      this._pending = [];
+      this._pipeline = hitFactPipeline(this._state);
+      this._pipeline.clearPending('swarmLegendaries');
+      this._epoch = 0;
       this._seenBrood = new Set();
       this._deathLedger = createRewardDeathLedger();
       this._scratch = [];
@@ -128,15 +168,14 @@ export function createSwarmLegendaryDirector(ctx) {
       this._lifetime = null;
       this._heart = false;
       this._lastCueAt = -Infinity;
+      // Contact memory / cooldown state belongs to the current round; reset clears it.
+      this._volatileSeen = new Set();
+      this._bumperCooldown = new Map();
       if (this._bus && typeof this._bus.on === 'function') {
         this._unsubs.push(this._bus.on('entity:killed', (p) => this._onEntityKilled(p)));
         // SEED-SW-08/11 — the contact receipts feed the throw economy (volatile hulls) and the
         // cover (bumper walls). Queue-only: the physical effect resolves on the fixed tick.
         this._unsubs.push(this._bus.on('combat:collisionConsequence', (p) => this._onCollisionConsequence(p)));
-        this._volatileSeen = new Set();
-        this._bumperCooldown = new Map();
-        this._volatileBlasts = [];
-        this._bumperReflects = [];
         this._unsubs.push(this._bus.on('swarm:broodDeathPositions', (p) => this._onBroodDeathPositions(p)));
         this._unsubs.push(this._bus.on('run:waveCleared', () => this.teardown('wave_cleared')));
         this._unsubs.push(this._bus.on('run:started', () => this.teardown('run_started')));
@@ -175,7 +214,7 @@ export function createSwarmLegendaryDirector(ctx) {
         this._lifetime = lifetime;
       }
       if (!run || run.phase !== 'active' || st.mode !== 'flight') {
-        this._pending.length = 0;
+        this._facts().clearPending('swarmLegendaries');
         this._releaseHeart();
         return;
       }
@@ -189,15 +228,26 @@ export function createSwarmLegendaryDirector(ctx) {
       }
       const owned = activeSwarmLegendaries(run);
       this._maintainHeart(st, owned.includes('graviton_heart'));
-      // Second sun reads the death ledger before Domino's pass empties it.
-      this._applySecondSun(st, owned.includes('second_sun'));
-      this._applyDomino(st, run, owned.includes('domino'));
-      this._volatileAndBumper(st, owned);
+      if (!this._facts().pendingCount('swarmLegendaries')) return;
+      // One ordered application over every queued death/contact fact. Definition-major order
+      // preserves the room's established effect order: Second Sun reads deaths before Domino
+      // shoves, then thrown-hull blasts, then cover reflects.
+      const definitions = LEGENDARY_HIT_DEFINITIONS.filter((def) => owned.includes(def.id));
+      this._facts().flush(definitions, {
+        owner: 'swarmLegendaries',
+        definitionMajor: true,
+        state: st,
+        isCurrent: (entry) => entry.meta.lifetime === lifetime && entry.meta.wave === wave,
+        secondSun: (fact) => this._secondSun(st, fact),
+        domino: (fact) => this._domino(st, fact),
+        volatileHulls: (fact) => this._volatileHulls(st, fact),
+        bumperWalls: (fact) => this._bumperWalls(st, fact),
+      });
     },
 
     /** Wave teardown: the room forgets its effects but the run keeps what it bought. */
     teardown(reason) {
-      this._pending.length = 0;
+      this._facts().clearPending('swarmLegendaries');
       this._resetRound();
       this._releaseHeart();
       this._lastTeardown = reason;
@@ -207,7 +257,7 @@ export function createSwarmLegendaryDirector(ctx) {
     legendaryState() {
       return {
         heart: this._heart,
-        pending: this._pending.length,
+        pending: this._facts().pendingCount('swarmLegendaries'),
         wave: this._wave,
         lifetime: this._lifetime,
       };
@@ -236,13 +286,15 @@ export function createSwarmLegendaryDirector(ctx) {
       if (!this._deathLedger.claim(victim)) return;
       const pos = this._deathPos(victim, payload);
       if (!pos) return;
-      this._pending.push({
-        kind: 'ship',
-        key: `ship:${id}`,
-        pos,
-        lifetime: runLifetime(run),
-        wave: Number.isInteger(run.wave) ? run.wave : 0,
-      });
+      const lifetime = runLifetime(run);
+      const wave = Number.isInteger(run.wave) ? run.wave : 0;
+      this._facts().queue(captureHitFact({
+        kind: 'death', tick: Number.isInteger(state.tick) ? state.tick : 0,
+        actorId: state.playerId, sourceId: `ship:${id}`, targetId: id,
+        targetGeneration: victim?.occupantGeneration ?? null,
+        x: pos.x, z: pos.z, effect: 'credited-death',
+        key: this._factKey('death', 'ship', id, victim?.occupantGeneration ?? '-'),
+      }), { owner: 'swarmLegendaries', lifetime, wave, deathKind: 'ship', deathKey: `ship:${id}`, pos });
     },
 
     /** The Brood tier reported where bodies died. One shove per credited body, per wave. */
@@ -259,13 +311,12 @@ export function createSwarmLegendaryDirector(ctx) {
         const pos = death.pos;
         if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) continue;
         this._seenBrood.add(death.key);
-        this._pending.push({
-          kind: 'brood',
-          key: `brood:${death.key}`,
-          pos: { x: pos.x, z: pos.z },
-          lifetime,
-          wave,
-        });
+        this._facts().queue(captureHitFact({
+          kind: 'death', tick: Number.isInteger(state.tick) ? state.tick : 0,
+          actorId: state.playerId, sourceId: `brood:${death.key}`,
+          x: pos.x, z: pos.z, effect: 'credited-death',
+          key: this._factKey('death', 'brood', death.key),
+        }), { owner: 'swarmLegendaries', lifetime, wave, deathKind: 'brood', deathKey: `brood:${death.key}`, pos });
       }
     },
 
@@ -317,54 +368,45 @@ export function createSwarmLegendaryDirector(ctx) {
     },
 
     /**
-     * Domino: every queued credited death pushes the bodies around it outward.
+     * Domino: one queued credited death pushes the bodies around it outward.
      *
      * Ships go through the physics owner (an impulse sized on the recipient's own mass, delivered
      * with the combat physics port and the player's provenance). The Brood tier is not an entity
      * population — the arena's public seam takes the request and the engine that owns those
      * buffers applies it.
      */
-    _applyDomino(state, run, owned) {
-      const pending = this._pending;
-      if (!owned) {
-        pending.length = 0;
-        return;
-      }
-      if (pending.length === 0) return;
-      const lifetime = runLifetime(run);
-      const wave = Number.isInteger(run.wave) ? run.wave : 0;
+    _domino(state, fact) {
+      const center = { x: fact.x, z: fact.z };
+      if (!Number.isFinite(center.x) || !Number.isFinite(center.z)) return null;
       const helpers = this._helpers;
       const port = helpers && helpers.combatPhysics;
       const arena = this._arena();
       let shoved = 0;
-      for (const death of pending) {
-        if (death.lifetime !== lifetime || death.wave !== wave) continue; // a stale room
-        // Domino reads room-wide: EVERY credited death shoves both populations — the
-        // Brood flock through its own owner and the entity bodies through the physics
-        // port — so a flock kill beside a ship still moves the ship and vice versa.
-        if (arena && typeof arena.applyLegendaryShove === 'function') {
-          arena.applyLegendaryShove({ center: death.pos });
-          shoved += 1;
-        }
-        const bodies = queryPhysicalBodies(state, death.pos, DOMINO_RADIUS_WU, helpers, this._scratch, {
-          includeAnchored: false,
-        });
-        for (const body of bodies) {
-          if (!body || body.id === state.playerId || body.alive === false) continue;
-          const dv = dominoDeltaVelocity(death.pos, body.pos);
-          if (!dv.x && !dv.z) continue;
-          const spec = resolvePhysicsBodySpec(body);
-          const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
-          const accepted = deliverPhysicalImpulse(state, body, { x: dv.x * mass, z: dv.z * mass }, {
-            actorId: state.playerId,
-            kind: 'swarm_legendary_domino',
-            tag: 'swarm_legendary_domino',
-          }, { port });
-          if (accepted !== false) shoved += 1;
-        }
+      // Domino reads room-wide: EVERY credited death shoves both populations — the
+      // Brood flock through its own owner and the entity bodies through the physics
+      // port — so a flock kill beside a ship still moves the ship and vice versa.
+      if (arena && typeof arena.applyLegendaryShove === 'function') {
+        arena.applyLegendaryShove({ center });
+        shoved += 1;
       }
-      pending.length = 0;
+      const bodies = queryPhysicalBodies(state, center, DOMINO_RADIUS_WU, helpers, this._scratch, {
+        includeAnchored: false,
+      });
+      for (const body of bodies) {
+        if (!body || body.id === state.playerId || body.alive === false) continue;
+        const dv = dominoDeltaVelocity(center, body.pos);
+        if (!dv.x && !dv.z) continue;
+        const spec = resolvePhysicsBodySpec(body);
+        const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
+        const accepted = deliverPhysicalImpulse(state, body, { x: dv.x * mass, z: dv.z * mass }, {
+          actorId: state.playerId,
+          kind: 'swarm_legendary_domino',
+          tag: 'swarm_legendary_domino',
+        }, { port });
+        if (accepted !== false) shoved += 1;
+      }
       if (shoved > 0) this._cueDomino(state);
+      return shoved;
     },
 
     _cueDomino(state) {
@@ -381,7 +423,7 @@ export function createSwarmLegendaryDirector(ctx) {
      * receipt) detonates on its FIRST solid impact: once per thrown body, the blast snaps its
      * recipients at the contact, and the packet goes through the combat seam with the player's
      * name on it. Unthrown wrecks and gun kills never detonate; nothing physical runs inside
-     * the receipt callback — the queue resolves here on the fixed tick.
+     * the receipt callback — the captured fact resolves on the fixed tick.
      * SW-11 BUMPER WALLS — a hostile body that met arena cover is thrown back into the room,
      * once per body per cooldown. The player's own contacts never enter this branch.
      */
@@ -393,138 +435,147 @@ export function createSwarmLegendaryDirector(ctx) {
       const run = this._liveRun(state);
       if (run?.phase !== 'active' || state.mode !== 'flight') return;
       const owned = activeSwarmLegendaries(run);
-      if (owned.includes('volatile_hulls') && actorId === state.playerId
-        && /^(massline|rope|tether|sling|whip|bridle|twin_bridle|monofilament|snarl|tow_flail|flail)/.test(tag)
-        && receipt.otherId != null && !this._volatileSeen.has(receipt.otherId)) {
-        this._volatileSeen.add(receipt.otherId);
-        const point = receipt.pos || state.entities?.get(receipt.targetId)?.pos || state.entities?.get(receipt.otherId)?.pos;
-        if (point) this._volatileBlasts.push({ x: point.x, z: point.z });
-      }
-      if (owned.includes('bumper_walls') && receipt.targetHostile === true
-        && receipt.otherType === 'asteroid' && receipt.targetId != null) {
-        const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
-        if (now >= (this._bumperCooldown.get(receipt.targetId) || 0)) {
-          this._bumperCooldown.set(receipt.targetId, now + BUMPER_COOLDOWN_S);
-          this._bumperReflects.push({
-            targetId: receipt.targetId, otherId: receipt.otherId,
-            targetGeneration: receipt.targetGeneration, otherGeneration: receipt.otherGeneration,
-          });
-        }
-      }
-      if (this._volatileSeen.size > 256) this._volatileSeen.clear();
-      if (this._bumperCooldown.size > 256) this._bumperCooldown.clear();
+      const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
+      const point = receipt.pos || state.entities?.get(receipt.targetId)?.pos || state.entities?.get(receipt.otherId)?.pos;
+      const volatile = owned.includes('volatile_hulls') && actorId === state.playerId
+        && THROWN_TAG_RE.test(tag) && receipt.otherId != null && !this._volatileSeen.has(receipt.otherId)
+        && !!point;
+      const bumper = owned.includes('bumper_walls') && receipt.targetHostile === true
+        && receipt.otherType === 'asteroid' && receipt.targetId != null
+        && now >= (this._bumperCooldown.get(receipt.targetId) || 0);
+      if (!volatile && !bumper) return;
+      const wave = Number.isInteger(run.wave) ? run.wave : 0;
+      this._facts().queue(captureHitFact({
+        kind: 'tow', tick: Number.isInteger(state.tick) ? state.tick : 0,
+        actorId: actorId ?? null, sourceId: 'collision',
+        targetId: receipt.targetId ?? null, targetGeneration: receipt.targetGeneration ?? null,
+        otherId: receipt.otherId ?? null, otherGeneration: receipt.otherGeneration ?? null,
+        otherType: receipt.otherType ?? null, targetHostile: receipt.targetHostile === true,
+        tag, x: point?.x, z: point?.z, effect: 'collision',
+        key: this._factKey('tow', receipt.targetId ?? '-', receipt.otherId ?? '-',
+          receipt.targetGeneration ?? '-', receipt.otherGeneration ?? '-', tag),
+      }), { owner: 'swarmLegendaries', lifetime: runLifetime(run), wave, effect: 'collision' });
     },
 
-    _volatileAndBumper(state, owned) {
+    _volatileHulls(state, fact) {
+      if (fact.otherId == null) return null;
+      if (this._volatileSeen.has(fact.otherId)) return null;
+      const center = fact.x != null && fact.z != null
+        ? { x: fact.x, z: fact.z }
+        : (state.entities?.get(fact.targetId)?.pos || state.entities?.get(fact.otherId)?.pos);
+      if (!center) return null;
+      this._volatileSeen.add(fact.otherId);
+      if (this._volatileSeen.size > 256) this._volatileSeen.clear();
       const helpers = this._helpers;
       const port = helpers && helpers.combatPhysics;
+      schedulePhysicalBlast(state, {
+        center,
+        radius: VOLATILE_RADIUS_WU,
+        helpers,
+        onBody: (body) => {
+          if (!body || body.id === state.playerId) return;
+          const route = helpers && helpers.routeCombatDamage;
+          if (typeof route === 'function') {
+            route({
+              attackerId: state.playerId,
+              targetId: body.id,
+              packet: { channels: { kinetic: VOLATILE_DAMAGE }, statuses: [], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
+              origin: { kind: 'weapon', id: 'swarm_volatile_hulls' },
+            });
+          }
+          let dx = body.pos.x - center.x;
+          let dz = body.pos.z - center.z;
+          let d = Math.hypot(dx, dz);
+          if (d < 1e-3) { dx = 0; dz = 1; d = 1; }
+          const spec = resolvePhysicsBodySpec(body);
+          const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
+          deliverPhysicalImpulse(state, body, { x: (dx / d) * VOLATILE_MAX_DV_WU_S * mass, z: (dz / d) * VOLATILE_MAX_DV_WU_S * mass }, {
+            actorId: state.playerId, kind: 'swarm_legendary_volatile', tag: 'swarm_legendary_volatile',
+          }, { port });
+        },
+      });
+      return center;
+    },
+
+    _bumperWalls(state, fact) {
+      if (fact.targetId == null) return null;
+      const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
+      if (now < (this._bumperCooldown.get(fact.targetId) || 0)) return null;
+      this._bumperCooldown.set(fact.targetId, now + BUMPER_COOLDOWN_S);
+      if (this._bumperCooldown.size > 256) this._bumperCooldown.clear();
       const get = (id) => (state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null);
-      // A queued contact effect belongs to the legendary that earned it. Once the ledger no
-      // longer holds that legendary (removed, or a new run started), drop the queue before it
-      // can deal its damage or play its feedback.
-      if (!owned.includes('volatile_hulls')) {
-        this._volatileBlasts.length = 0;
-        this._volatileSeen.clear();
-      }
-      if (!owned.includes('bumper_walls')) {
-        this._bumperReflects.length = 0;
-        this._bumperCooldown.clear();
-      }
-      while (this._volatileBlasts.length) {
-        const center = this._volatileBlasts.shift();
-        schedulePhysicalBlast(state, {
-          center,
-          radius: VOLATILE_RADIUS_WU,
-          helpers,
-          onBody: (body) => {
-            if (!body || body.id === state.playerId) return;
-            const route = helpers && helpers.routeCombatDamage;
-            if (typeof route === 'function') {
-              route({
-                attackerId: state.playerId,
-                targetId: body.id,
-                packet: { channels: { kinetic: VOLATILE_DAMAGE }, statuses: [], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
-                origin: { kind: 'weapon', id: 'swarm_volatile_hulls' },
-              });
-            }
-            let dx = body.pos.x - center.x;
-            let dz = body.pos.z - center.z;
-            let d = Math.hypot(dx, dz);
-            if (d < 1e-3) { dx = 0; dz = 1; d = 1; }
-            const spec = resolvePhysicsBodySpec(body);
-            const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
-            deliverPhysicalImpulse(state, body, { x: (dx / d) * VOLATILE_MAX_DV_WU_S * mass, z: (dz / d) * VOLATILE_MAX_DV_WU_S * mass }, {
-              actorId: state.playerId, kind: 'swarm_legendary_volatile', tag: 'swarm_legendary_volatile',
-            }, { port });
-          },
-        });
-      }
-      while (this._bumperReflects.length) {
-        const reflect = this._bumperReflects.shift();
-        const target = get(reflect.targetId);
-        const cover = get(reflect.otherId);
-        if (reflect.targetGeneration != null && target?.occupantGeneration !== reflect.targetGeneration) continue;
-        if (reflect.otherGeneration != null && cover?.occupantGeneration !== reflect.otherGeneration) continue;
-        if (!target || !target.pos || target.alive === false) continue;
-        let dx = target.pos.x - (cover && cover.pos ? cover.pos.x : target.pos.x);
-        let dz = target.pos.z - (cover && cover.pos ? cover.pos.z : target.pos.z);
-        let d = Math.hypot(dx, dz);
-        if (d < 1e-3) { dx = 0; dz = 1; d = 1; }
-        const spec = resolvePhysicsBodySpec(target);
-        const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
-        deliverPhysicalImpulse(state, target, { x: (dx / d) * BUMPER_MAX_DV_WU_S * mass, z: (dz / d) * BUMPER_MAX_DV_WU_S * mass }, {
-          kind: 'swarm_legendary_bumper', tag: 'swarm_legendary_bumper',
-        }, { port });
-      }
+      const target = get(fact.targetId);
+      const cover = get(fact.otherId);
+      if (fact.targetGeneration != null && target?.occupantGeneration !== fact.targetGeneration) return null;
+      if (fact.otherGeneration != null && cover?.occupantGeneration !== fact.otherGeneration) return null;
+      if (!target || !target.pos || target.alive === false) return null;
+      let dx = target.pos.x - (cover && cover.pos ? cover.pos.x : target.pos.x);
+      let dz = target.pos.z - (cover && cover.pos ? cover.pos.z : target.pos.z);
+      let d = Math.hypot(dx, dz);
+      if (d < 1e-3) { dx = 0; dz = 1; d = 1; }
+      const spec = resolvePhysicsBodySpec(target);
+      const mass = spec && Number.isFinite(spec.mass) ? spec.mass : 1;
+      const helpers = this._helpers;
+      const port = helpers && helpers.combatPhysics;
+      deliverPhysicalImpulse(state, target, { x: (dx / d) * BUMPER_MAX_DV_WU_S * mass, z: (dz / d) * BUMPER_MAX_DV_WU_S * mass }, {
+        kind: 'swarm_legendary_bumper', tag: 'swarm_legendary_bumper',
+      }, { port });
+      return target.id;
     },
 
     /**
-     * SW-12 SECOND SUN — every credited death ignites what stood close to it: a short burn
+     * SW-12 SECOND SUN — a credited death ignites what stood close to it: a short burn
      * packet routed through the combat seam, resolved here on the fixed tick (never inside a
      * death callback). `chain_reactor`'s chain-25 gate is its own perk and stays untouched.
      */
-    _applySecondSun(state, owned) {
-      if (!owned || !this._pending.length) return;
+    _secondSun(state, fact) {
       const route = this._helpers && this._helpers.routeCombatDamage;
-      if (typeof route !== 'function') return;
-      const lifetime = runLifetime(state.run);
-      const wave = Number.isInteger(state.run.wave) ? state.run.wave : 0;
-      const deaths = this._pending.filter((death) => death.lifetime === lifetime && death.wave === wave);
-      if (!deaths.length) return;
-      for (const death of deaths) {
-        const near = queryPhysicalBodies(state, death.pos, SECOND_SUN_RADIUS_WU, this._helpers, this._scratch, {
-          includeAnchored: false,
+      if (typeof route !== 'function') return null;
+      const center = { x: fact.x, z: fact.z };
+      if (!Number.isFinite(center.x) || !Number.isFinite(center.z)) return null;
+      const near = queryPhysicalBodies(state, center, SECOND_SUN_RADIUS_WU, this._helpers, this._scratch, {
+        includeAnchored: false,
+      });
+      for (const body of near) {
+        if (!body || body.id === state.playerId || body.alive === false) continue;
+        route({
+          attackerId: state.playerId,
+          targetId: body.id,
+          packet: { channels: { thermal: SECOND_SUN_BURN }, statuses: [{ id: 'burn', stacks: 1 }], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
+          origin: { kind: 'weapon', id: 'swarm_second_sun' },
         });
-        for (const body of near) {
-          if (!body || body.id === state.playerId || body.alive === false) continue;
-          route({
-            attackerId: state.playerId,
-            targetId: body.id,
-            packet: { channels: { thermal: SECOND_SUN_BURN }, statuses: [{ id: 'burn', stacks: 1 }], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
-            origin: { kind: 'weapon', id: 'swarm_second_sun' },
-          });
-        }
       }
+      return near.length;
     },
 
     // ---- plumbing ---------------------------------------------------------------------------
 
     _resetRound() {
-      // NOTE: `_pending` is deliberately NOT cleared here. Each queued death carries its own
-      // (lifetime, wave) stamp — _applyDomino skips stale entries and empties the list after
-      // every pass, and teardown() clears it explicitly. A kill reported between a run/wave
-      // boundary and this director's first tick would otherwise be silently dropped.
+      // NOTE: queued facts are deliberately NOT cleared here. Each queued fact carries its own
+      // (lifetime, wave) stamp — flush skips stale entries and drains them, and teardown()
+      // clears the owned queue explicitly. A kill reported between a run/wave boundary and
+      // this director's first tick would otherwise be silently dropped.
+      this._epoch = (this._epoch || 0) + 1;
       this._seenBrood.clear();
       if (this._deathLedger) this._deathLedger.clear();
-      // Per-round contact memory and queued effects belong to the round that made them. A
-      // cleared wave, a new run, a load or a restart starts with no stale suppression or
-      // queued blast, and Domino's first new cue is audible again.
+      // Per-round contact memory belongs to the round that made it. A cleared wave, a new run,
+      // a load or a restart starts with no stale suppression, and Domino's first new cue is
+      // audible again.
       if (this._volatileSeen) this._volatileSeen.clear();
       if (this._bumperCooldown) this._bumperCooldown.clear();
-      if (this._volatileBlasts) this._volatileBlasts.length = 0;
-      if (this._bumperReflects) this._bumperReflects.length = 0;
       this._lastCueAt = -Infinity;
       this._wave = -1;
+    },
+
+    _facts() {
+      if (!this._pipeline) this._pipeline = hitFactPipeline(this._state);
+      return this._pipeline;
+    },
+
+    _factKey(kind, ...parts) {
+      const tick = Number.isInteger(this._state?.tick) ? this._state.tick : 0;
+      const wave = Number.isInteger(this._state?.run?.wave) ? this._state.run.wave : 0;
+      return `legendary:${kind}:${wave}:${tick}:${this._epoch || 0}:${parts.join(':')}`;
     },
 
     _releaseHeart() {
