@@ -4,8 +4,9 @@
 // the loader, never recursively cloned by this cache, and never mutate the
 // published package record.
 
+import { MATERIAL_ABI_VERSION } from './materialAbi.js';
+
 export const FLIGHT_RENDER_PACKAGE_SCHEMA = 'spaceface.flightRenderPackage.v1';
-export const MATERIAL_ABI_VERSION = 1;
 
 const FINGERPRINT_FIELDS = Object.freeze([
   'sourceVersions',

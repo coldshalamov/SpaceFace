@@ -25,8 +25,9 @@
 // detach/refill stays safe.
 import * as THREE from 'three';
 import {
-  createSurfaceMaterial, SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
+  SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
 } from './instanceAppearance.js';
+import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
 import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
@@ -87,11 +88,11 @@ function hullCarrierBytes(surfaces, capacity) {
 
 // Count carriers, including a growing range's pending replacement. A late
 // release after context loss must never evict the new context's entry.
-function retainSurfaceMaterial(cache, key, source) {
+function retainSurfaceMaterial(cache, { key, material: { source, role } }) {
   let entry = cache.get(key);
   if (!entry) {
     entry = {
-      material: createSurfaceMaterial(source),
+      material: createSurfaceMaterial(source, role),
       refs: 0,
       release() {
         if (--entry.refs) return;
@@ -105,9 +106,10 @@ function retainSurfaceMaterial(cache, key, source) {
   return entry;
 }
 
-function createSurfaceCarrier(geometries, finish, capacity) {
+function createSurfaceCarrier(geometries, carrier, cache, capacity) {
+  const finish = retainSurfaceMaterial(cache, carrier);
   const values = new Float32Array(capacity * SURFACE_STRIDE);
-  if (geometries.length === 1) {
+  if (!carrier.batched) {
     const geometry = shallowKeyGeometry(geometries[0]);
     const buffer = new THREE.InstancedInterleavedBuffer(values, SURFACE_STRIDE).setUsage(THREE.DynamicDrawUsage);
     SURFACE_ATTRIBUTES.forEach((name, i) => {
@@ -209,7 +211,8 @@ export function writeCrowdPart(mesh, slot, row) {
 export function createCrowdRange(scene, geometry, material, label, options) {
   const surfaces = options.surfaces;
   const cache = surfaces && (options.surfaceMaterials ?? new Map());
-  const key = surfaces && (surfaces.length === 1 ? 'instance:' : 'batch:') + options.surfaceKey;
+  const carrier = surfaces && (options.carrier
+    ?? surfaceCarrier(createSurfaceResolver()(material, geometry), surfaces.length > 1));
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
     publishMatrices: null, publishColors: null, rows: [],
@@ -238,7 +241,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
 
   function allocate(capacity) {
     const mesh = surfaces
-      ? createSurfaceCarrier(surfaces, retainSurfaceMaterial(cache, key, material), capacity)
+      ? createSurfaceCarrier(surfaces, carrier, cache, capacity)
       : new THREE.InstancedMesh(geometry, material, capacity);
     mesh.name = label;
     mesh.count = 0;

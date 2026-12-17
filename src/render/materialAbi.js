@@ -33,6 +33,9 @@ const AUTHORED_TO_ABI = Object.freeze({
   accent: MATERIAL_ABI_ROLE.PAINTED_METAL,
   mechanical: MATERIAL_ABI_ROLE.BARE_MECHANICAL,
   glass: MATERIAL_ABI_ROLE.GLASS,
+  canopy: MATERIAL_ABI_ROLE.GLASS,
+  canopy_glass: MATERIAL_ABI_ROLE.GLASS,
+  sensor_lens: MATERIAL_ABI_ROLE.GLASS,
   drive: MATERIAL_ABI_ROLE.EMISSIVE_DRIVE,
   signal: MATERIAL_ABI_ROLE.EMISSIVE_DRIVE,
   geology: MATERIAL_ABI_ROLE.TERRAIN_PLACE,
@@ -44,7 +47,8 @@ export function materialAbiRoleFromLibrary(role) {
 }
 
 export function materialAbiRoleFromAuthored(role) {
-  return AUTHORED_TO_ABI[role] || MATERIAL_ABI_ROLE.OPAQUE_HULL;
+  const name = String(role || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return AUTHORED_TO_ABI[name] || MATERIAL_ABI_ROLE.OPAQUE_HULL;
 }
 
 function materialClass(material) {

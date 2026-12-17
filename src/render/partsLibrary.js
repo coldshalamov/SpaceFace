@@ -192,9 +192,10 @@ import {
 import { shouldStartHeavyAdmissionEventually } from './admissionSliceBudget.js';
 import {
   computeLoadoutFingerprint,
-  MATERIAL_ABI_VERSION,
   createFlightRenderPackageCache,
 } from './flightRenderPackage.js';
+import { MATERIAL_ABI_VERSION } from './materialAbi.js';
+import { authoredBindingKey, cloneSurfaceSource, supportsSurface, vertexLayoutKey } from './materials/registry.js';
 import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
 import { cookFlightProduct, cookFlightProductSteps } from './flightProductCooker.js';
 import {
@@ -12800,7 +12801,6 @@ export function resolveComposedShipRecipe(entity, library, options = {}) {
     mountedChildren: closure?.mountedChildren,
     sockets: closure?.sockets,
     livery: closure?.livery,
-    materialAbiVersion: MATERIAL_ABI_VERSION,
     sourceVersions: entity.data && entity.data.defId,
   });
   const templateKey = flightRootTemplateKey({
@@ -16791,7 +16791,7 @@ function dedicatedBatchKey(primitive) {
   return [
     'dedicated',
     materialBatchSignature(primitive.material),
-    geometryBatchSignature(primitive.geometry),
+    vertexLayoutKey(primitive.geometry),
     tags.lod || 'always',
     tags.canopy ? 'canopy' : '',
     authoredSurfaceTintRole(tags, primitive.material),
@@ -16810,34 +16810,12 @@ function pooledBatchKey(primitive) {
   const tags = primitive.tags || {};
   return [
     materialBatchSignature(primitive.material),
-    geometryBatchSignature(primitive.geometry),
+    vertexLayoutKey(primitive.geometry),
     tags.lod || 'always',
     authoredSurfaceTintRole(tags, primitive.material),
     tags.damageRole || '',
     tags.instance === false ? 'unique' : 'pooled',
   ].join('|');
-}
-
-function geometryBatchSignature(geometry) {
-  if (!geometry) return 'no-geometry';
-  const attrs = geometry.attributes || {};
-  const attrSig = Object.keys(attrs).sort().map((name) => {
-    const attr = attrs[name];
-    const array = attr && attr.array;
-    return [
-      name,
-      attr && attr.itemSize,
-      attr && attr.normalized ? 1 : 0,
-      attr && attr.isInterleavedBufferAttribute ? 'interleaved' : 'plain',
-      array && array.constructor && array.constructor.name || 'array',
-    ].join(':');
-  }).join(',');
-  const index = geometry.index;
-  const indexArray = index && index.array;
-  const indexSig = index
-    ? `index:${index.itemSize || 1}:${indexArray && indexArray.constructor && indexArray.constructor.name || 'array'}`
-    : 'index:none';
-  return `${indexSig}|${attrSig}`;
 }
 
 function matrixBatchSignature(matrix) {
@@ -16848,15 +16826,7 @@ function matrixBatchSignature(matrix) {
 function materialBatchSignature(material) {
   if (!material) return 'material:none';
   return [
-    material.type || 'Material',
-    material.transparent ? 1 : 0,
-    material.depthWrite === false ? 0 : 1,
-    material.depthTest === false ? 0 : 1,
-    material.side == null ? THREE.FrontSide : material.side,
-    material.blending == null ? THREE.NormalBlending : material.blending,
-    material.vertexColors ? 1 : 0,
-    fixedSig(material.alphaTest, 3),
-    fixedSig(material.opacity, 3),
+    authoredBindingKey(material),
     colorSig(material.color),
     fixedSig(material.roughness, 3),
     fixedSig(material.metalness, 3),
@@ -16865,37 +16835,7 @@ function materialBatchSignature(material) {
     fixedSig(material.transmission, 3),
     fixedSig(material.clearcoat, 3),
     fixedSig(material.clearcoatRoughness, 3),
-    vector2Sig(material.normalScale),
-    textureBatchSignature(material.map),
-    textureBatchSignature(material.normalMap),
-    textureBatchSignature(material.aoMap),
-    textureBatchSignature(material.roughnessMap),
-    textureBatchSignature(material.metalnessMap),
-    textureBatchSignature(material.emissiveMap),
-    textureBatchSignature(material.alphaMap),
   ].join('|');
-}
-
-function textureBatchSignature(texture) {
-  if (!texture) return 'tex:none';
-  const image = texture.image || (texture.source && texture.source.data) || null;
-  const sourceKey = texture.source && texture.source.uuid
-    || texture.userData && texture.userData.spacefaceSourceKey
-    || image && (image.currentSrc || image.src || image.uuid)
-    || texture.uuid;
-  return [
-    sourceKey || 'tex',
-    texture.colorSpace || '',
-    texture.flipY ? 1 : 0,
-    texture.channel || 0,
-    texture.wrapS || 0,
-    texture.wrapT || 0,
-    texture.minFilter || 0,
-    texture.magFilter || 0,
-    textureMatrixSig(texture),
-    image && Number.isFinite(image.width) ? image.width : 0,
-    image && Number.isFinite(image.height) ? image.height : 0,
-  ].join(':');
 }
 
 function colorSig(color) {
@@ -16904,19 +16844,6 @@ function colorSig(color) {
 
 function fixedSig(value, places) {
   return Number.isFinite(value) ? Number(value).toFixed(places) : 'none';
-}
-
-function vector2Sig(value) {
-  return value && Number.isFinite(value.x) && Number.isFinite(value.y)
-    ? `${value.x.toFixed(3)},${value.y.toFixed(3)}`
-    : 'none';
-}
-
-function textureMatrixSig(texture) {
-  if (!texture || !texture.matrix) return 'matrix:none';
-  if (texture.matrixAutoUpdate && typeof texture.updateMatrix === 'function') texture.updateMatrix();
-  const elements = texture.matrix.elements || [];
-  return Array.prototype.map.call(elements, (value) => Number.isFinite(value) ? Number(value).toFixed(4) : 'x').join(',');
 }
 
 function createStaticBatchCollector(parent, bindings, options = {}) {
@@ -20437,7 +20364,7 @@ export function sharedMaterialFor(base, tags, palette) {
   const key = `${materialShareSignature(base, tags)}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : rescueRockSurface ? 'rescue-rock' : ''}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
-    const clonedBase = cloneMaterialPreservingShaderHooks(base);
+    const clonedBase = cloneSurfaceSource(base);
     const geology = base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''));
     if (swarmPebbleHotSlag && geology) installSwarmPebbleHotSlag(clonedBase);
     else if (rescueRockSurface && geology) installRescueRockSurface(clonedBase);
@@ -20454,7 +20381,6 @@ export function sharedMaterialFor(base, tags, palette) {
     hostileWarmTrim(material, base, palette);
     installHullFinish(material, base, palette);
     material.name = authoredMaterialName(base, tags, role, tint, false);
-    const programFamily = authoredMaterialProgramFamily(base, tags, role, false);
     const tintToken = hullMaterialSuffix(tint);
     const canonical = resolveCanonicalHullMaterial(material, tintToken, decalToken);
     if (canonical !== material) {
@@ -20466,7 +20392,6 @@ export function sharedMaterialFor(base, tags, palette) {
       ...(material.userData || {}),
       spacefaceSharedAsset: true,
       spacefaceBatchKey: key,
-      spacefaceProgramFamily: programFamily,
       spacefacePaletteTint: tintToken,
       spacefaceHullTint: role === 'hull' ? tintToken : undefined,
     };
@@ -20554,7 +20479,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
   if (!material) {
     material = applyAppearanceFinish(
       boundAuthoredEmission(
-        applyAuthoredSurfaceTint(cloneMaterialPreservingShaderHooks(base), tint, role, explicitTint), base, role,
+        applyAuthoredSurfaceTint(cloneSurfaceSource(base), tint, role, explicitTint), base, role,
       ), palette, role,
     );
     hostileWarmTrim(material, base, palette);
@@ -20562,7 +20487,6 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
     material.name = authoredMaterialName(base, tags, role, tint, true);
     material.userData = {
       ...(material.userData || {}),
-      spacefaceProgramFamily: authoredMaterialProgramFamily(base, tags, role, true),
       spacefacePaletteTint: hullMaterialSuffix(tint),
     };
     stampSharedMaterialRole(material, sharedMaterialRoleFromAuthored(tags, base));
@@ -20820,7 +20744,7 @@ function findCanonicalTexturedHullMaterial(tint, decalToken) {
   const targetTint = hullMaterialSuffix(tint);
   const targetDecal = decalToken || 'none';
   for (const material of sharedMaterialVariants.values()) {
-    if (!isTexturedSharedHullName(material.name)) continue;
+    if (!isTexturedSharedHullName(material.name) || !supportsSurface(material)) continue;
     if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) continue;
     if (hullMaterialSuffix(material) !== targetTint) continue;
     // Two hulls wearing the same coat but different decals are different paint jobs; never
@@ -20834,7 +20758,7 @@ function findCanonicalTexturedHullMaterial(tint, decalToken) {
 function resolveCanonicalHullMaterial(material, tintToken, decalToken) {
   if (!material) return material;
   const name = String(material.name || '');
-  if (!isMaplessSharedHullName(name)) return material;
+  if (!isMaplessSharedHullName(name) || !supportsSurface(material)) return material;
   if (material.userData && (material.userData.sfHostile || material.userData.spacefaceStationSurface)) return material;
   const tint = tintToken || hullMaterialSuffix(material);
   return findCanonicalTexturedHullMaterial(tint, decalToken) || material;
@@ -20847,7 +20771,7 @@ function reconcileMaplessHullMaterialAliases(palette) {
   for (const [key, material] of sharedMaterialVariants.entries()) {
     if (material === canonical) continue;
     const name = String(material.name || '');
-    if (!isMaplessSharedHullName(name)) continue;
+    if (!isMaplessSharedHullName(name) || !supportsSurface(material)) continue;
     if (hullDecalToken(material) !== hullDecalToken(canonical)) continue;
     sharedMaterialVariants.set(key, canonical);
   }
@@ -20872,7 +20796,7 @@ function* canonicalizeMaplessHullMaterials(root, palette) {
           const material = materials[i];
           if (!material || material === canonical) continue;
           const name = String(material.name || '');
-          if (!isMaplessSharedHullName(name)) continue;
+          if (!isMaplessSharedHullName(name) || !supportsSurface(material)) continue;
           materials[i] = canonical;
           changed = true;
         }
@@ -20904,14 +20828,7 @@ function materialShareSignature(material, tags = {}) {
   // it has to be in the key.
   const triplanar = String(material.userData && material.userData.spacefaceTriplanarRock || '');
   return [
-    material.type || 'Material',
-    material.transparent ? 1 : 0,
-    material.depthWrite === false ? 0 : 1,
-    material.side == null ? THREE.FrontSide : material.side,
-    material.blending == null ? THREE.NormalBlending : material.blending,
-    material.vertexColors ? 1 : 0,
-    fixedSig(material.alphaTest, 2),
-    fixedSig(material.opacity, 2),
+    authoredBindingKey(material),
     tintable ? `color:tintable:${role}` : colorSig(material.color),
     triplanar ? `triplanar:${triplanar}` : '',
     fixedSig(material.roughness, 2),
@@ -20921,14 +20838,6 @@ function materialShareSignature(material, tags = {}) {
     fixedSig(material.transmission, 2),
     fixedSig(material.clearcoat, 2),
     fixedSig(material.clearcoatRoughness, 2),
-    vector2Sig(material.normalScale),
-    textureBatchSignature(material.map),
-    textureBatchSignature(material.normalMap),
-    textureBatchSignature(material.aoMap),
-    textureBatchSignature(material.roughnessMap),
-    textureBatchSignature(material.metalnessMap),
-    textureBatchSignature(material.emissiveMap),
-    textureBatchSignature(material.alphaMap),
   ].join('|');
 }
 

@@ -9,10 +9,8 @@ import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
-import { bindSurfaceRow, createSurfaceMaterial, surfaceKey } from './instanceAppearance.js';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
-import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../programCanon.js';
-import { retainedFoundryBodyLightOwnerKey } from '../arenaSets/foundryStoredLightMaterial.js';
+import { bindSurfaceRow } from './instanceAppearance.js';
+import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
 import { instanceLampPhase } from '../lampBus.js';
 import {
   composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES, releaseChipGhostSpares, syncChipGhostSpares,
@@ -51,26 +49,18 @@ function categoryOf(type) {
   }
 }
 
-// Compile compatible finishes once per fitting. Keep LODs, shadow lanes,
-// vertex layouts and arbitrary shader/texture contracts separate.
-function fittingSurface(row) {
+// Pickup pulses and adopted hardware already have their own exact streams.
+function fittingSurface(row, resolveSurface) {
   const { source, actor, geometry, leaf } = row;
   if (!source || row.pulse || actor.hardware || actor.pickup || Array.isArray(row.material)
-      || !geometry.attributes.position || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity
       || leaf.userData.asteroidInstanceAdopted || actor.type === 'asteroid') return null;
-  return surfaceKey(source);
+  return resolveSurface(source, geometry);
 }
 
-function fittingKey(row, key) {
-  const { actor, geometry, leaf } = row;
-  const attributes = geometry.attributes;
-  const layout = Object.keys(attributes).sort().map(name => {
-    const a = attributes[name];
-    return name + ':' + a.itemSize + ':' + (+a.normalized) + ':' + a.array.constructor.name;
-  });
-  const lod = /^LOD[0-9]+/i.exec(leaf.name)?.[0] || '';
-  return actor.category + ':' + lod + ':' + (+row.cast) + (+row.receive) + ':' + row.order
-    + ':' + row.mask + ':' + (+!!geometry.index) + ':' + layout.join(',') + ':' + key;
+function fittingKey(row, surface) {
+  const lod = /^LOD[0-9]+/i.exec(row.leaf.name)?.[0] || '';
+  return row.actor.category + ':' + lod + ':' + (+row.cast) + (+row.receive) + ':' + row.order
+    + ':' + row.mask + ':' + surface.key;
 }
 
 // The first duplicate can arrive well after the opening picture. Compile
@@ -86,63 +76,59 @@ export function crowdProgramLayouts(roots, options) {
 export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new Set(), nodesPerSlice = 64 } = {}) {
   const draws = [];
   const untinted = [];
-  const lastGeometry = new Map();
+  const owned = new Set();
+  const packageCopies = packages ? owned : null;
+  let resolveSurface = createSurfaceResolver(packageCopies);
   let delivered = false;
   function dispose() {
-    for (const draw of draws) {
-      if (!draw.isBatchedMesh) draw.material.dispose();
-      draw.dispose?.();
-    }
+    for (const draw of draws) draw.dispose?.();
+    for (const material of owned) material.dispose();
+    owned.clear();
   }
-  function mint(draw) {
-    const material = createSurfaceMaterial(draw.material);
-    const single = new THREE.InstancedMesh(draw.geometry, material, 0);
-    const batch = new THREE.BatchedMesh(1, 0, 0, material);
-    // compile() reads the attribute layout. Never addGeometry or copy a
-    // station's vertices just to bind its multi-draw program.
-    batch.geometry.attributes = { ...draw.geometry.attributes };
-    draws.push(single, batch);
+  function mint(surface, geometry, rawPackage = false) {
+    const single = surfaceCarrier(surface, false);
+    const batch = surfaceCarrier(surface, true);
+    if (seen.has(single.program) && seen.has(batch.program)) return;
+    const { source, role, hall } = surface.material;
+    if (rawPackage) draws.push(new THREE.Mesh(geometry, source));
+    const material = createSurfaceMaterial(source, role);
+    owned.add(material);
+    for (const layout of [single, batch]) {
+      if (seen.has(layout.program)) continue;
+      seen.add(layout.program);
+      if (layout.batched) {
+        // compile() needs only the vertex layout, never a station's vertex bytes.
+        const draw = new THREE.BatchedMesh(1, 0, 0, material);
+        draw.geometry.attributes = { ...geometry.attributes };
+        draws.push(draw);
+      } else draws.push(new THREE.InstancedMesh(geometry, material, 0));
+    }
+    if (foundry && hall === undefined) untinted.push(new THREE.Mesh(geometry, source));
   }
-  const visit = leaf => {
-    const source = leaf.material;
-    if (!leaf.isMesh || leaf.isInstancedMesh || leaf.isBatchedMesh || leaf.isSkinnedMesh
-        || !leaf.geometry?.attributes.position || !source?.isMeshStandardMaterial) return;
-    // Repeated copies of the same rigid mesh have identical shader axes.
-    // A yield can publish new attributes or paint, so only shortcut within a slice.
-    if (lastGeometry.get(source) === leaf.geometry) return;
-    lastGeometry.set(source, leaf.geometry);
-    if (surfaceKey(source) === null) return;
-    const key = canonicalProgramSpecimenSignature(source, leaf);
-    if (seen.has(key)) return;
-    seen.add(key);
-    let draw = leaf;
-    if (packages) {
-      // The sector lease holds raw package materials. Apply the same policy
-      // as prepareAuthoredVisualPipelines without changing the borrowed kit.
-      draw = new THREE.Mesh(leaf.geometry, cloneMaterialPreservingShaderHooks(source));
-      canonicalizeAuthoredProgramState(draw);
-      draws.push(draw);
-    }
-    mint(draw);
-    if (foundry && retainedFoundryBodyLightOwnerKey(source.onBeforeCompile) === undefined) {
-      untinted.push(new THREE.Mesh(draw.geometry, draw.material));
-    }
-  };
   try {
-    const stack = Array.from(roots).reverse();
+    const stack = [];
     let visited = 0, start = 0;
-    while (stack.length) {
-      const leaf = stack.pop();
-      if (!leaf) continue;
-      visit(leaf);
-      const children = leaf.children;
-      for (let i = (children?.length || 0) - 1; i >= 0; --i) stack.push(children[i]);
-      // Copying a shader hook and building a pair costs more than visiting a node.
-      if (++visited >= nodesPerSlice || draws.length - start >= 8) {
-        visited = 0;
-        start = draws.length;
-        lastGeometry.clear();
-        if (stack.length || untinted.length) yield;
+    for (const root of roots) {
+      if (!root) continue;
+      const actor = bodyProfile(root, root.userData.kind);
+      stack.push(root);
+      while (stack.length) {
+        const leaf = stack.pop();
+        if (leaf.isMesh) {
+          const row = { actor, leaf };
+          classify(row);
+          const surface = fittingSurface(row, resolveSurface);
+          if (surface) mint(surface, row.geometry, packages);
+        }
+        const children = leaf.children;
+        for (let i = (children?.length || 0) - 1; i >= 0; --i) stack.push(children[i]);
+        // A yield can publish new attributes or paint. Reuse only within a slice.
+        if (++visited >= nodesPerSlice || draws.length - start >= 8) {
+          visited = 0;
+          start = draws.length;
+          yield;
+          resolveSurface = createSurfaceResolver(packageCopies);
+        }
       }
     }
     // Release Foundry's borrowed tint before every suspension, including cancellation.
@@ -151,7 +137,11 @@ export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new 
       const release = foundry?.tintExemplars?.(group);
       if (!release) break;
       try {
-        for (const draw of group) mint(draw);
+        const resolveTint = createSurfaceResolver();
+        for (const draw of group) {
+          const surface = resolveTint(draw.material, draw.geometry);
+          if (surface) mint(surface, draw.geometry);
+        }
       } finally {
         release();
       }
@@ -187,6 +177,10 @@ function hardwareRoot(root) {
     || language === 'route-nav-buoy';
 }
 
+function bodyProfile(root, type) {
+  return { root, type, category: categoryOf(type), pickup: type === 'pickup', hardware: hardwareRoot(root) };
+}
+
 // Exact, borrowed resources. Even equal program keys can have different
 // paint, scorch, lamp and shader uniforms. Never merge by defId or program.
 function classify(row) {
@@ -204,7 +198,8 @@ function classify(row) {
   row.after = leaf.onAfterRender;
   row.pulse = null;
   row.source = null;
-  if (!leaf.isMesh || !geometry?.isBufferGeometry || !material || leaf.isInstancedMesh || leaf.isBatchedMesh
+  if (actor.root.userData.previewMaterialsPrepared || !leaf.isMesh || !geometry?.isBufferGeometry || !material
+      || leaf.isInstancedMesh || leaf.isBatchedMesh
       || leaf.isSkinnedMesh || leaf.morphTargetInfluences || leaf.customDepthMaterial || leaf.customDistanceMaterial
       || data.spacefaceInstanceProxy || data.spacefaceRenderPackagePooled || data.spacefaceStaticBatchProxy
       || data.vfxOwner || data.blink || data.thrusterMaterial || data.shieldBubble
@@ -363,7 +358,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range = createCrowdRange(scene, geometry, grouped ? material.map(m => m.pickupPulseSource || m) : source, label, {
         cast, receive, order, pulse, chip, mask: row.mask, pickup: actor.pickup, onMeshCreated,
         budget: actor.category === 'hull' ? budget : null,
-        surfaces: fitting?.geometries, surfaceKey: fitting?.surfaceKey, surfaceMaterials, category: actor.category,
+        surfaces: fitting?.geometries, carrier: fitting?.carrier, surfaceMaterials, category: actor.category,
         localMatrix: chip ? leaf.matrix.clone() : null,
       });
       range.key = key;
@@ -416,6 +411,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       root.addEventListener('removed', actor.invalidate);
     }
     const fittings = new Map();
+    const resolveSurface = createSurfaceResolver();
     const visit = (node, moving) => {
       // A formerly bare mesh can itself become a socket parent.
       if (!demand) {
@@ -440,13 +436,13 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           const seat = byLeaf.get(node);
           if (seat?.submitted) row.mask = seat.mask;
         }
-        const surface = fittingSurface(row);
+        const surface = fittingSurface(row, resolveSurface);
         if (surface === null) resolve(row, null, demand);
         else {
           const key = fittingKey(row, surface);
           let fitting = fittings.get(key);
           if (!fitting) {
-            fitting = { key, surfaceKey: surface, geometries: [], rows: [], paints: new Set() };
+            fitting = { key, surface, geometries: [], rows: [], paints: new Set() };
             fittings.set(key, fitting);
           }
           row.part = fitting.geometries.indexOf(row.geometry);
@@ -469,6 +465,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     };
     visit(root, false);
     for (const fitting of fittings.values()) {
+      fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
       fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
       for (const row of fitting.rows) resolve(row, fitting, demand);
     }
@@ -524,7 +521,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           if (!root || categoryOf(type) !== 'hull' || !(count > 0)) continue;
           const untint = foundry?.tintExemplars?.([root]);
           try {
-            const actor = { root, type, category: 'hull', count };
+            const actor = { ...bodyProfile(root, type), count };
             const rows = new Map();
             // A detached forecast has no position yet. A mounted life and
             // an explicit refit already carry their exact applied policy.
@@ -618,9 +615,9 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (old) release(root);
     const previous = byId.get(id);
     const actor = {
-      root, world, run, id, generation, type, category: categoryOf(type), serial: world?.enterSerial, rows: [], groups: [],
-      pickup: type === 'pickup', chip: root.userData.pickupVisual === 'credit_chip',
-      hardware: hardwareRoot(root), invalidate: () => {
+      ...bodyProfile(root, type), world, run, id, generation, serial: world?.enterSerial, rows: [], groups: [],
+      chip: root.userData.pickupVisual === 'credit_chip',
+      invalidate: () => {
         if (actor.dirty) return;
         // Fractures can reparent a leaf into another actor before the next
         // sync. Return its original layer before the new owner sees it.

@@ -3,7 +3,9 @@
 // (the same identity performanceSceneMetrics uses via spacefaceProgramFamily / material.name).
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { runMaterialSharingContractProbe } from '../src/render/partsLibrary.js';
+import { runMaterialSharingContractProbe, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { computeLoadoutFingerprint } from '../src/render/flightRenderPackage.js';
+import { MATERIAL_ABI_VERSION } from '../src/render/materialAbi.js';
 import { build47aScenarioProp } from '../src/render/scenarioProps47a.js';
 
 function materialKey(material) {
@@ -38,6 +40,31 @@ assert.equal(probe.mechanicalProgramFamilyShared, true, 'mechanical color varian
 assert.equal(probe.maplessHullCanonicalized, true, 'mapless hull still canonicalizes into textured');
 assert.equal(probe.authoredHullRoleStamped, true, 'authored hulls stamp the shared hull role');
 assert.equal(probe.authoredPaintSharesProgramFamily, true, 'a new paint must not mint a program family');
+
+const map = new THREE.Texture();
+const palette = { hull: '#657987' };
+const authored = texture => sharedMaterialFor(new THREE.MeshStandardMaterial({ map: texture }), {}, palette);
+const hull = authored(map);
+assert.equal(hull.userData.spacefaceMaterialAbiVersion, MATERIAL_ABI_VERSION);
+assert.equal(computeLoadoutFingerprint({}), computeLoadoutFingerprint({
+  materialAbiVersion: hull.userData.spacefaceMaterialAbiVersion,
+}));
+assert.notEqual(computeLoadoutFingerprint({}), computeLoadoutFingerprint({ materialAbiVersion: MATERIAL_ABI_VERSION + 1 }));
+const moved = map.clone(), filtered = map.clone();
+moved.repeat.y += 0.00001;
+filtered.anisotropy = 2;
+for (const changed of [moved, filtered]) {
+  const bound = authored(changed);
+  assert.notEqual(bound, hull, 'the parts library preserves the authored sampler before crowd admission');
+  assert.equal(bound.map, changed);
+  assert.equal(bound.userData.spacefaceProgramFamily, hull.userData.spacefaceProgramFamily);
+}
+const cutout = sharedMaterialFor(new THREE.MeshStandardMaterial({ alphaTest: 0.4 }), {}, palette);
+assert.equal(cutout.alphaTest, 0.4, 'a matching tint cannot alias a mapless cutout to the opaque hull');
+const special = new THREE.MeshStandardMaterial({ map });
+special.onBeforeCompile = shader => { shader.uniforms.privateLamp = { value: 1 }; };
+assert.equal(sharedMaterialFor(special, {}, palette).onBeforeCompile, special.onBeforeCompile,
+  'a private shader survives the authored material pool');
 
 // --- Scenario props: many semantic names, few program families ---
 const refs = [

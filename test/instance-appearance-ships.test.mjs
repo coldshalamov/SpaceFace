@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx } from '../src/render/vfx.js';
-import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createCrowdDraw, crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { canonicalizeAuthoredProgramState, canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
+import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { warmHullHitFlash, syncHullHitFlash, hullHitFlashBook, HULL_COOLING_S }
   from '../src/render/hullHitFlash.js';
 
@@ -12,6 +14,88 @@ function hull(base) {
   root.add(new THREE.Mesh(geo, base), new THREE.Mesh(geo, base));
   return root;
 }
+
+test('package warmup matches the live authored shader after admission and leaves the kit alone', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const material = new THREE.MeshStandardMaterial();
+  material.defines.SF_HULL = 1;
+  installIllustratedSurface(material);
+  const root = hull(material);
+  const warm = crowdProgramLayouts([root], { packages: true });
+  t.after(() => { warm.dispose(); crowd.dispose(); });
+  assert.equal(material.map, null);
+  assert.equal(material.dithering, false);
+  const specimen = warm.draws.find(draw => draw.isInstancedMesh);
+  assert.equal(specimen.material.defines.SF_HULL, 1);
+  assert.notEqual(specimen.material, material);
+  canonicalizeAuthoredProgramState(root);
+  scene.add(root);
+  crowd.bind(root, null, 30, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 2);
+  const live = scene.children.find(draw => draw.isInstancedMesh);
+  assert.equal(canonicalProgramSpecimenSignature(live.material, live),
+    canonicalProgramSpecimenSignature(specimen.material, specimen));
+  assert.equal(live.material.userData.spacefaceProgramFamily, specimen.material.userData.spacefaceProgramFamily);
+});
+
+test('UV transforms, samplers, pipeline state and vertex formats keep their own live carriers', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const root = new THREE.Group(), geometry = new THREE.BoxGeometry();
+  const packed = geometry.clone();
+  packed.setAttribute('uv', new THREE.Uint16BufferAttribute(new Uint16Array(geometry.attributes.uv.count * 2), 2, true));
+  const map = new THREE.Texture(), shifted = map.clone(), filtered = map.clone();
+  shifted.offset.x = 0.00001;
+  filtered.anisotropy = 4;
+  for (const [tex, shape, depthWrite] of [
+    [map, geometry, true], [shifted, geometry, true], [filtered, geometry, true],
+    [map, geometry, false], [map, packed, true],
+  ]) {
+    const paint = new THREE.MeshStandardMaterial({ map: tex, depthWrite });
+    root.add(new THREE.Mesh(shape, paint), new THREE.Mesh(shape, paint));
+  }
+  const warm = crowdProgramLayouts([root]);
+  t.after(() => { warm.dispose(); crowd.dispose(); });
+  assert.equal(warm.draws.filter(draw => draw.isInstancedMesh).length, 2,
+    'two vertex formats, with no shader variants for sampler or depth-write changes');
+  scene.add(root);
+  crowd.bind(root, null, 31, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 10);
+  const live = scene.children.filter(draw => draw.isInstancedMesh);
+  assert.equal(new Set(live.map(draw => draw.material)).size, 5);
+  for (let i = 0; i < live.length; i++) {
+    const original = root.children[i * 2];
+    assert.equal(live[i].material.map, original.material.map);
+    assert.equal(live[i].material.depthWrite, original.material.depthWrite);
+    assert.equal(live[i].geometry.attributes.uv, original.geometry.attributes.uv);
+  }
+});
+
+test('cutouts, glass and private shader or draw hooks never borrow another fitting’s finish', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  const root = new THREE.Group(), geometry = new THREE.BoxGeometry();
+  const hook = new THREE.MeshStandardMaterial();
+  hook.onBeforeCompile = shader => { shader.uniforms.privateGlow = { value: 1 }; };
+  const callback = new THREE.MeshStandardMaterial();
+  installIllustratedSurface(callback);
+  callback.onBeforeRender = () => {};
+  const exact = [
+    new THREE.MeshStandardMaterial({ alphaTest: 0.5 }),
+    new THREE.MeshStandardMaterial({ alphaMap: new THREE.Texture() }),
+    new THREE.MeshPhysicalMaterial({ transmission: 0.8, transparent: true }),
+    hook, callback,
+  ];
+  for (const material of exact) root.add(new THREE.Mesh(geometry, material));
+  const warm = crowdProgramLayouts([root]);
+  t.after(() => { warm.dispose(); crowd.dispose(); });
+  assert.equal(warm.draws.length, 0);
+  scene.add(root);
+  crowd.bind(root, null, 32, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 0);
+  root.children.forEach((leaf, i) => {
+    assert.equal(leaf.material, exact[i]);
+    assert.equal(leaf.layers.mask, 1);
+  });
+});
 
 test('late admission in a lost context cannot retire the new surface material', async t => {
   const scene = new THREE.Scene(), carriers = [];

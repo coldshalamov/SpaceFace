@@ -7,6 +7,7 @@ import { instanceLampPhase } from '../src/render/lampBus.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_BODY_LIGHT_PROGRAM } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { createProjectileMotionTracker } from '../src/render/projectileMotionPresentation.js';
+import { canonicalProgramSpecimenSignature } from '../src/render/programCanon.js';
 import { SURFACE_STRIDE } from '../src/render/instanceLayer/instanceAppearance.js';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
@@ -429,6 +430,11 @@ test('two hull batches and a repeated fitting share materials by carrier kind wh
     bind({ id: i + 10, type: 'ship', occupantGeneration: 1, pos: root.position, data: {} }, root);
     ships.push(root);
   }
+  const warm = crowdProgramLayouts(ships);
+  t.after(() => warm.dispose());
+  const signature = mesh => canonicalProgramSpecimenSignature(mesh.material, mesh);
+  const warmed = new Set(warm.draws.map(signature));
+  assert.equal(warmed.size, 2, 'both paints use one instanced and one multi-draw program');
   const holds = getLoadSession(state).holds;
   holds.graphPublicationFrozen = true;
   const direct = draw();
@@ -442,11 +448,17 @@ test('two hull batches and a repeated fitting share materials by carrier kind wh
   assert.equal(a.material, b.material);
   assert.notEqual(a.material, single.material);
   assert.notEqual(a._finishTexture, b._finishTexture);
-  const warm = crowdProgramLayouts(ships);
-  t.after(() => warm.dispose());
   for (const carrier of [a, b, single]) {
-    const specimen = warm.draws.find(m => m.type === carrier.type && !!m.isBatchedMesh === !!carrier.isBatchedMesh);
-    assert.equal(carrier.material.customProgramCacheKey(), specimen.material.customProgramCacheKey());
+    assert.ok(warmed.has(signature(carrier)), 'the exact live carrier program was warm before the first draw');
+  }
+  for (const [slot, ship] of ships.entries()) {
+    const paint = ship.children[0].material;
+    const expected = [...paint.color.toArray(), paint.roughness,
+      ...paint.emissive.toArray().map(x => x * paint.emissiveIntensity), paint.metalness].map(Math.fround);
+    const packed = single.geometry.attributes.sfBodyPaint.data.array;
+    assert.deepEqual([...packed.slice(slot * SURFACE_STRIDE, slot * SURFACE_STRIDE + 8)], expected);
+    const batch = slot === 0 ? a : b;
+    assert.deepEqual([...batch._finishTexture.image.data.slice(0, 8)], expected);
   }
   let materials = 0, palettes = 0;
   a.material.addEventListener('dispose', () => materials++);

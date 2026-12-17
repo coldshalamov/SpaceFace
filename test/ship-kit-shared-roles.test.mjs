@@ -3,6 +3,9 @@ import test from 'node:test';
 
 import { resolve as resolveLibraryMaterial, _resetForTest } from '../src/render/materialLibrary.js';
 import { SHARED_MATERIAL_ROLE } from '../src/render/sharedMaterialRoles.js';
+import { MATERIAL_ABI_VERSION, MATERIAL_ABI_ROLE } from '../src/render/materialAbi.js';
+import { crowdProgramLayouts } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { BoxGeometry, Mesh } from 'three';
 import { buildKestrelHero } from '../src/render/ships/kestrelHero.js';
 import { buildMeridianTrader } from '../src/render/ships/meridianTrader.js';
 import { buildDriftBarge } from '../src/render/ships/driftBarge.js';
@@ -90,7 +93,7 @@ test('kit-built hull paints share one shader family and keep their own maps', ()
   assert.equal(rust.userData.spacefaceBatchKey, undefined);
 });
 
-test('library body and glass join the shared role handful', () => {
+test('library body and glass join the shared role handful', t => {
   const pal = { hull: '#315f83', accent: '#4ecbe0', emissive: '#4ecbe0' };
   const body = resolveLibraryMaterial('bodyPrimary', pal);
   const glass = resolveLibraryMaterial('glass', pal);
@@ -99,6 +102,16 @@ test('library body and glass join the shared role handful', () => {
   assert.ok(SHARED_ROLES.has(glass.userData.spacefaceSharedMaterialRole), 'glass must carry a shared role');
   assert.equal(body.userData.spacefaceSharedMaterialRole, SHARED_MATERIAL_ROLE.HULL);
   assert.equal(glass.userData.spacefaceSharedMaterialRole, SHARED_MATERIAL_ROLE.GLASS);
+  assert.equal(body.userData.spacefaceMaterialAbi, MATERIAL_ABI_ROLE.OPAQUE_HULL);
+  assert.equal(glass.userData.spacefaceMaterialAbi, MATERIAL_ABI_ROLE.GLASS);
+  const geometry = new BoxGeometry();
+  const warm = crowdProgramLayouts([new Mesh(geometry, body), new Mesh(geometry, glass)]);
+  t.after(() => { warm.dispose(); geometry.dispose(); });
+  assert.equal(warm.draws.length, 2, 'only the opaque library body needs the two crowd layouts');
+  for (const { material } of warm.draws) {
+    assert.equal(material.userData.spacefaceMaterialAbiVersion, MATERIAL_ABI_VERSION);
+    assert.equal(material.userData.spacefaceProgramFamily, body.userData.spacefaceProgramFamily);
+  }
   assert.equal(body.userData.spacefaceBatchKey, undefined);
   assert.equal(glass.userData.spacefaceBatchKey, undefined);
 });
