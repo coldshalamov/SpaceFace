@@ -292,6 +292,8 @@ ${W} text.orr-power__syslabel:last-of-type { transform:translateX(-26px); }
 ${W} text.orr-power__syslabel.is-fitted { fill:rgb(248 244 234); }
 ${W} text.orr-power__syslabel.is-stock { fill:rgb(${BONE} / .82); }
 ${W} text.orr-power__syslabel.is-lit { fill:var(--dp-hand, #f2b950); }
+/* THE SHIP's column already counts the systems row by row; the dial's hub count is the station's */
+${W} .orr-power__hub { display:none; }
 /* the numeral and its word centre on the dial, not the widened ink box (the dial sits at 47.3%);
    the word rides BELOW the bottom system words — they share the dial's lower band otherwise */
 ${W} .sx-sw-circuit__core .k-hero__n { position:absolute; left:0; right:5.4%; top:69px; text-align:center; line-height:1 !important;
