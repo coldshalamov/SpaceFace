@@ -53,7 +53,7 @@ const takeNeon = () => { const k = ['neon2', 'neon1'].find((a) => room[a] > 0); 
 export const backendFor = (id, pick = {}) => {
   const neon = takeNeon();
   if ((pick.files || []).some((p) => LOOKS.test(p))) return neon || 'deepseek2'; // looks work waits for room on Neon; deepseek2 is the stand-in
-  if ((pick.job?.budgetMin || 75) <= 60) return 'muse11';
+  if ((pick.job?.budgetMin || 75) <= 60) return n++ % 2 ? 'ember11c' : 'muse11';
   return (n++ % 3 === 0 && neon) || SPREAD[n % SPREAD.length];
 };
 
