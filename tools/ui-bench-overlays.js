@@ -152,6 +152,19 @@ function runPlatePart(selector) {
   return node && !node.hidden && !node.closest('[hidden]') ? node : null;
 }
 
+// A round's event card (the slam, the clear tally) seats one row under the run plate, which never leaves
+// its seat (DEMO-SWARM-UX-2). The shot frames the plate's top-centre lane and says whether the card is
+// actually drawn there, not merely whether the announcer column exists.
+function runPlateEvent(B, cardSelector, what) {
+  const lane = runPlatePart('.sf-swhud__centre');
+  const card = document.querySelector(`#hud ${cardSelector}`);
+  const up = !!card && !card.hidden && !card.closest('[hidden]') && card.getClientRects().length > 0;
+  if (lane) B.el(lane);
+  if (!lane) return 'run plate missing';
+  return up ? `${what} up under the run plate (${card.textContent.replace(/\s+/g, ' ').trim()})`
+    : `${what} did not show under the run plate`;
+}
+
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
@@ -177,9 +190,7 @@ const slamKind = (wave, zone = null) => async (B) => {
   // it, so the shot photographs the card instead of the chain row that follows it.
   advance(B, 0.6);
   hud.update(0.4, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'round slam up' : 'announcer column missing';
+  return runPlateEvent(B, '.sf-sj__slam', 'round slam');
 };
 for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
 KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 }));
@@ -192,9 +203,7 @@ KINDS.set('swarm-clear', async (B) => {
   ] });
   advance(B, 0.5);
   hud.update(0.5, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'round clear card up' : 'announcer column missing';
+  return runPlateEvent(B, '.sf-sj__tally', 'round clear tally');
 });
 
 KINDS.set('swarm-boss', async (B) => {
