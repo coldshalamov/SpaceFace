@@ -61,7 +61,7 @@ ${screens} {${MENU_PRINT_TOKENS}
     clip-path:polygon(0 50%, 38% 0, 60% 0, 30% 39%, 100% 39%, 100% 61%, 30% 61%, 60% 100%, 38% 100%) !important; }
   ${screens} .k-foot .sf-back::after {
     background:none !important; box-shadow:none !important; border-radius:2px !important;
-    font:500 12px/1 var(--menu-code) !important; color:var(--menu-faint) !important; }
+    font:500 14px/1 var(--menu-code) !important; color:var(--menu-faint) !important; }
   ${screens} .k-foot .sf-back:is(:hover, :focus-visible) { color:var(--menu-yellow) !important; }
   ${screens} .k-foot .sf-back:focus-visible { outline:2px solid currentColor !important; outline-offset:2px !important; }
   /* Give the reading surfaces the same material as the live settings preview. */
@@ -75,7 +75,7 @@ ${screens} {${MENU_PRINT_TOKENS}
   #screens > .con-pilot .con-read + .con-read { border-left:1px solid var(--menu-rule) !important; }
   #screens > .con-pilot .con-read__n { font-family:var(--menu-code) !important; color:var(--menu-yellow) !important; }
   #screens > .con-pilot :is(.con-dossier__kicker,.con-caps), #screens > .orr-statistics .orr-statistics__hero-label {
-    font:500 clamp(13px,1.68vh,18px)/1.2 var(--menu-code) !important; color:var(--menu-yellow) !important; }
+    font:500 clamp(14px,1.68vh,18px)/1.2 var(--menu-code) !important; color:var(--menu-yellow) !important; }
   #screens > .con-pilot .con-dossier__name { color:var(--menu-bone) !important; text-shadow:none !important; }
   #screens > .con-pilot .con-dossier__state[data-state="researched"] { color:var(--menu-yellow) !important; }
   #screens > .orr-statistics .orr-statistics__career::before { display:none !important; }

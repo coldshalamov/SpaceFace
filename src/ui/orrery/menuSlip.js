@@ -47,9 +47,12 @@ body ${C}.sf-confirm--danger .sf-confirm__head { color:var(--slip-red); }
 body ${C} .sf-confirm__head::before { content:""; flex:none; width:28px; height:28px; margin:0;
   background:var(--sf-pop-seal) center / contain no-repeat; }
 body ${C}.sf-confirm--danger .sf-confirm__head::before { background-image:var(--sf-pop-interlock); }
-body ${C} .sf-confirm__head::after { content:""; flex:1; height:8px; background:${menuHatch('currentColor')}; }
+/* the rule prints from the flag word outward as the dialog rises: once per open, never on focus */
+body ${C} .sf-confirm__head::after { content:""; flex:1; height:8px; background:${menuHatch('currentColor')}; transform-origin:left center; }
+html:not(.sf-reduce-motion) body ${C} .sf-confirm__head::after { animation:sf-slip-rule 280ms var(--dp-ease-settle, ease-out) 60ms both; }
+@keyframes sf-slip-rule { from { transform:scaleX(0); } to { transform:scaleX(1); } }
 body ${C} .sf-confirm__flag {
-  margin:0; padding:0; font:500 13px/1.3 var(--menu-code); letter-spacing:.08em; text-transform:uppercase;
+  margin:0; padding:0; font:500 14px/1.3 var(--menu-code); letter-spacing:.08em; text-transform:uppercase;
   color:inherit; }
 body ${C} .sf-confirm__title {
   margin:24px 28px 0; font:800 calc(clamp(28px, 3.6vh, 38px) * var(--sf-text-scale, 1))/1.1 var(--menu-stamp); font-variation-settings:normal;
@@ -88,14 +91,14 @@ body ${C} .sf-swarm-card__threat {
   display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; text-align:left;
   padding:12px; gap:6px; border-color:var(--slip-hair); background:rgb(236 230 216 / .035); }
 body ${C} .sf-swarm-card__threat-head { display:flex; gap:8px; font-weight:650; }
-body ${C} .sf-swarm-card__threat-sub { font:400 13px/1.4 var(--menu-type); color:var(--slip-copy); }
+body ${C} .sf-swarm-card__threat-sub { font:400 14px/1.4 var(--menu-type); color:var(--slip-copy); }
 body ${C} .sf-swarm-card__threat-head::before {
   content:""; flex:none; width:13px; height:13px; margin-top:2px; border-radius:2px; border:1px solid currentColor; }
 body ${C} .sf-swarm-card__threat[aria-checked="true"] {
   color:var(--menu-yellow); border-color:rgb(247 184 61 / .72); background:rgb(247 184 61 / .08); }
 body ${C} .sf-swarm-card__threat[aria-checked="true"] .sf-swarm-card__threat-head::before {
   content:"✓"; background:var(--menu-yellow); border-color:var(--menu-yellow); color:var(--menu-ink);
-  text-align:center; font:bold 13px/1 sans-serif; }
+  text-align:center; font:bold 14px/1 sans-serif; }
 body ${C} .sf-swarm-card__threat:is(:hover, :focus-visible) { border-color:var(--menu-yellow); }
 body ${C}:has(.sf-swarm-card__body) { width:min(100%, 704px); }
 body ${C} .sf-confirm__keys { flex:none; }
@@ -139,7 +142,7 @@ body ${C} .sf-confirm__keys--choices .sf-confirm__key:is(:hover, :focus-visible)
 /* the Esc legend is a printed keycap: the code face in a hairline, the colour of its key */
 body ${C} .sf-confirm__kbd {
   display:inline-grid; place-items:center; box-sizing:border-box; min-width:2em; min-height:1.55em; padding:.12em .5em;
-  font:500 12px/1 var(--menu-code); letter-spacing:0; text-transform:uppercase; text-shadow:none;
+  font:500 14px/1 var(--menu-code); letter-spacing:0; text-transform:uppercase; text-shadow:none;
   color:inherit; background:none; border:1px solid currentColor; border-radius:3px; box-shadow:none; opacity:.82; }
 body ${C} .sf-confirm__key:is(:hover, :focus-visible) .sf-confirm__kbd { color:inherit; background:none; }
 /* the hold ring reads on ink and on paint alike: bone for what is done, a grey rule for what is left */
@@ -215,6 +218,8 @@ body .sf-find .sf-find__row {
 body .sf-find .sf-find__row::before {
   content:""; position:absolute; left:33px; top:50%; width:6px; height:6px; margin-top:-3px; border-radius:50%;
   background:var(--menu-yellow); box-shadow:0 0 6px 1px rgb(247 184 61 / .45); transform:scale(0); transition:none; }
+/* the bead seats the way the beam draws: one overshoot, the same beat */
+html:not(.sf-reduce-motion) body .sf-find .sf-find__row::before { transition:transform 200ms var(--dp-ease-snap, ease); }
 body .sf-find .sf-find__row::after {
   content:""; position:absolute; left:18px; top:50%; width:16px; height:2px; margin-top:-1px;
   background:linear-gradient(90deg, var(--menu-yellow), var(--menu-yellow) 3px, rgb(247 184 61 / .55) 3px);
@@ -224,18 +229,18 @@ body .sf-find :is(.sf-find__row--sel, .sf-find__row:hover, .sf-find__row:focus-v
 body .sf-find :is(.sf-find__row--sel, .sf-find__row:hover, .sf-find__row:focus-visible)::before { transform:scale(1); }
 body .sf-find :is(.sf-find__row--sel, .sf-find__row:hover, .sf-find__row:focus-visible)::after { transform:scaleX(1); }
 body .sf-find .sf-find__kind {
-  font:500 13px/1.3 var(--menu-code); letter-spacing:0; text-transform:none; color:rgb(223 238 255 / .82); }
+  font:500 14px/1.3 var(--menu-code); letter-spacing:0; text-transform:none; color:rgb(223 238 255 / .82); }
 body .sf-find :is(.sf-find__row--sel, .sf-find__row:hover, .sf-find__row:focus-visible) .sf-find__kind { color:var(--dp-phos, #dfeeff); }
 body .sf-find .sf-find__name { font:600 15px/1.3 var(--menu-type); letter-spacing:0; white-space:normal; overflow-wrap:anywhere; }
-body .sf-find .sf-find__detail { font:400 13px/1.3 var(--menu-type); letter-spacing:0; color:rgb(245 239 223 / .62); white-space:normal; overflow-wrap:anywhere; }
+body .sf-find .sf-find__detail { font:400 14px/1.3 var(--menu-type); letter-spacing:0; color:rgb(245 239 223 / .62); white-space:normal; overflow-wrap:anywhere; }
 body .sf-find .sf-find__empty { padding:18px 22px 18px 50px; font:450 15px/1.5 var(--menu-type); letter-spacing:0; color:rgb(245 239 223 / .68); }
 body .sf-find .sf-find__pane .sf-find__hint {
   display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; padding:12px 22px 13px 24px;
   border-top:1px solid var(--slip-hair); background:none;
-  font:450 13px/1.3 var(--menu-type); letter-spacing:0; text-transform:none; color:rgb(245 239 223 / .7); }
+  font:450 14px/1.3 var(--menu-type); letter-spacing:0; text-transform:none; color:rgb(245 239 223 / .7); }
 body .sf-find .sf-find__kbd {
   display:inline-grid; place-items:center; box-sizing:border-box; min-height:24px; padding:3px 7px;
-  font:500 12px/1 var(--menu-code); letter-spacing:0;
+  font:500 14px/1 var(--menu-code); letter-spacing:0;
   color:var(--menu-bone); background:none; border:1px solid var(--slip-hair-hi); border-radius:3px; }
 body .sf-find .sf-find__hint > span { margin-right:10px; }
 @media (max-width: 540px) {
@@ -255,13 +260,13 @@ body .sf-drawerlayer > .sf-drawer--entity {
   border:1px solid var(--slip-hair); border-top:2px solid var(--dp-phos, #dfeeff); border-radius:3px;
   background:var(--slip-ink); box-shadow:var(--slip-drop); color:var(--menu-bone); font-family:var(--menu-type); }
 body .sf-drawer--entity .sf-drawer__kicker {
-  gap:12px; color:var(--menu-yellow); font:500 13px/1.3 var(--menu-code); letter-spacing:0; text-transform:none; }
+  gap:12px; color:var(--menu-yellow); font:500 14px/1.3 var(--menu-code); letter-spacing:0; text-transform:none; }
 body .sf-drawer--entity .sf-drawer__kicker::before { width:28px; height:28px; }
 body .sf-drawer--entity .sf-drawer__title {
   font:800 clamp(30px, 2.6vw, 42px)/1.04 var(--menu-stamp); font-variation-settings:normal;
   letter-spacing:.005em; text-transform:none; color:var(--menu-bone); }
 body .sf-drawer--entity :is(.sf-tile__k, .sf-deck__label, .sf-drawer__details-summary) {
-  font:500 13px/1.3 var(--menu-code); letter-spacing:0 !important; text-transform:none !important; color:rgb(245 239 223 / .66); }
+  font:500 14px/1.3 var(--menu-code); letter-spacing:0 !important; text-transform:none !important; color:rgb(245 239 223 / .66); }
 body .sf-drawer--entity :is(.sf-tile__k, .sf-deck__label) { min-height:0; }
 body .sf-drawer--entity .sf-tile__v { font:500 16px/1.3 var(--menu-type); letter-spacing:0; color:var(--menu-bone); }
 body .sf-drawer--entity .sf-tile--data .sf-tile__v { font:500 22px/1.15 var(--menu-code); letter-spacing:0; }
