@@ -3313,7 +3313,14 @@
     /* the slam title's spray shadow outranks the juice layer's forced-colours none
        by specificity; remove it at matching specificity here */
     .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
+    .sf-award-light { display:none; }
   }
+  /* FX-51 award light: one small bone diamond with an amber core, carried from the accepted pickup to
+     the hold line. Transform and opacity only; it rests at the origin, invisible. */
+  #hud > .sf-award-light { position:fixed; left:-4px; top:-4px; width:8px; height:8px; z-index:1; opacity:0;
+    pointer-events:none; transform:translate(-100px,-100px) rotate(45deg); will-change:auto;
+    background:radial-gradient(circle, #ffe3a8 0 35%, rgb(255 200 110 / .85) 36% 60%, rgb(255 200 110 / 0) 62%);
+    border:1px solid rgb(246 236 214 / .9); box-shadow:0 0 6px rgb(255 205 120 / .55); }
   
 /* The mobile information lanes are viewport seats, not a translated desktop alert stack. */
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts { transform:none!important; }

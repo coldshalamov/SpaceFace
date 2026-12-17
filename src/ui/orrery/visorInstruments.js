@@ -68,10 +68,19 @@ export const VISOR_INSTRUMENTS_CSS = `
   text-transform:uppercase; letter-spacing:.05em;
 }
 .orr-cluster__weight:not(:empty) { background:var(--backing); padding-inline:5px; }
-.orr-cluster__strain { display:block; margin:3px auto 0; width:78%; height:5px;
-  background:#142838; outline:1px solid #03080c; transform:skewX(-30deg); }
-.orr-cluster__pulse { display:block; height:100%; background:currentColor; transform-origin:0 50%; }
+/* The cable gauge. The bed narrows toward the limit, the notch rides the load's leading edge and the
+   fixed bar at the right end is the true limit: the notch closing on it reads without colour. */
+.orr-cluster__strain { position:relative; display:block; margin:3px auto 0; width:78%; height:9px;
+  transform:skewX(-30deg); overflow:hidden; }
+.orr-cluster__strain > i { position:absolute; inset:0; display:block; }
+.orr-cluster__strain-bed { background:#142838; outline:1px solid #03080c; outline-offset:-1px; }
+.orr-cluster__strain-peak { background:repeating-linear-gradient(90deg, rgb(169 237 244 / .55) 0 2px, transparent 2px 4px); transform:translateX(-100%); }
+.orr-cluster__pulse { background:currentColor; transform-origin:0 50%; transform:scaleX(0); }
+.orr-cluster__strain-notch { transform:translateX(-100%); }
+.orr-cluster__strain-notch::after { content:""; position:absolute; top:0; bottom:0; right:-1px; width:3px; background:#f4fbff; box-shadow:0 0 0 1px #03080c; }
+.orr-cluster__strain > .orr-cluster__strain-limit { left:auto; width:2px; background:#5d7f8c; }
 .orr-cluster--visor .orr-cluster__payload.is-strained { color:var(--dp-danger-hot,#ff947e); }
+.orr-cluster--visor .orr-cluster__payload.is-strained .orr-cluster__strain-limit { width:4px; background:#fff1e8; }
 .orr-cluster--visor.is-strained .orr-cluster__key[data-power="line"] { --orr-power-col:#ff7356; }
 
 .orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
@@ -157,13 +166,19 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:#ffcf75; box-shadow:0 0 0 1px #291d18;
 }
 .orr-visor__reading.is-hot[data-meter="heat"] .orr-visor__meter::before { background:#fff6de; }
-.orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
+.orr-visor__meter-fill, .orr-visor__meter-ghost, .orr-visor__meter-trail { position:absolute; inset:0; transform:translateX(-100%); }
+/* The amount commits on the frame it changes; only the trail behind it moves. */
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
-  background:var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), var(--visor-fill);
-  transition:transform 180ms var(--dp-ease-out, ease-out); }
+  background:var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), var(--visor-fill); }
+/* A loss leaves a short hatched trail between the new amount and the old one, then the trail closes. */
+.orr-visor__meter-trail { background:repeating-linear-gradient(90deg, rgb(255 236 214 / .78) 0 2px, rgb(255 236 214 / .28) 2px 4px); }
+.orr-visor__reading.has-critical .orr-visor__meter-trail { background:repeating-linear-gradient(90deg, rgb(255 148 126 / .9) 0 2px, rgb(255 148 126 / .3) 2px 4px); }
 .orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
 .orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
   background:linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .95)); }
+/* The shield shed: the struck side of the envelope throws its light off first, the far side after. */
+.orr-visor__shed { fill:none; stroke:#e9fbff; stroke-width:4.4; stroke-linecap:round; opacity:0; pointer-events:none; }
+.orr-visor__shed.is-far { stroke-width:2.2; }
 /* Escapement teeth: twenty notches cut across every bar. */
 .orr-visor__meter::after { content:""; position:absolute; z-index:1; inset:0; pointer-events:none;
   background:repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), rgb(3 8 12 / .8) calc(5% - 1.5px) 5%);
@@ -178,7 +193,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster__key[data-power="bomb"] { flex-grow:1.25; }
 .orr-cluster__key[data-power="line"] { border-left:1px solid #446273; }
-.orr-cluster__key :is(.orr-cluster__icon,.orr-cluster__cdwipe,.orr-cluster__cdnum,.orr-cluster__shine,.orr-cluster__ring) {
+.orr-cluster__key :is(.orr-cluster__icon,.orr-cluster__cdwipe,.orr-cluster__cdnum,.orr-cluster__shine,.orr-cluster__ring,.orr-cluster__seat) {
   position:absolute; top:2px; left:50%; margin-left:calc(var(--socket) / -2);
   width:var(--socket); height:var(--socket); pointer-events:none;
 }
@@ -199,6 +214,13 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__key:is(.is-empty,.is-locked) .orr-cluster__ring::after {
   content:""; position:absolute; inset:50% 0 auto; height:2px; background:#ff9574; transform:rotate(-45deg);
 }
+/* Unavailable, or a press the target refused: the socket's rim opens a notch at twelve. Shape, not hue. */
+.orr-cluster__key:is(.is-empty,.is-locked,.is-refused) .orr-cluster__ring {
+  border:2px solid #8b9da5;
+  -webkit-mask:conic-gradient(from -24deg, transparent 0 48deg, #000 48deg); mask:conic-gradient(from -24deg, transparent 0 48deg, #000 48deg);
+}
+.orr-cluster__key.is-refused .orr-cluster__ring { border-color:#ffb08f; }
+.orr-cluster__key.is-refused .orr-cluster__icon { color:#9fb0b8; }
 .orr-cluster__key.is-cooldown .orr-cluster__icon { color:#658193; }
 .orr-cluster__shine { border-radius:50%; overflow:hidden; }
 .orr-cluster--visor .orr-cluster__shine::before { content:""; position:absolute; inset:-4px; opacity:0; transform:translateX(-110%);
@@ -228,6 +250,14 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor .orr-cluster__cdwipe > i:last-child::before { transform-origin:100% 50%;
   transform:rotate(clamp(0deg, calc((1 - var(--cd-rem, 0)) * 360deg - 180deg), 180deg)); }
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdwipe { display:block; }
+/* Escapement teeth: eight cuts across the sweep, so the wait is counted in teeth, not a smooth fill. */
+.orr-cluster--visor .orr-cluster__cdwipe::after { content:""; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  background:repeating-conic-gradient(from -2deg, rgb(190 244 250 / .85) 0 4deg, transparent 4deg 45deg);
+  -webkit-mask:radial-gradient(closest-side, transparent 64%, #000 66%); mask:radial-gradient(closest-side, transparent 64%, #000 66%); }
+/* The last tooth, seated once at twelve when the power comes back (animated from script, then gone). */
+.orr-cluster--visor .orr-cluster__seat { opacity:0; transform-origin:50% 50%; }
+.orr-cluster--visor .orr-cluster__seat::before { content:""; position:absolute; left:calc(50% - 4px); top:-3px;
+  border:4px solid transparent; border-top:7px solid var(--orr-power-col, #ffd98c); border-bottom:0; }
 .orr-cluster--visor .orr-cluster__cdnum {
   display:none;
   place-items:center; pointer-events:none;
@@ -344,10 +374,76 @@ export function createVisorReadouts(instrument, shipId, heatLabel, heatValue) {
   let heatShown = -1, glintPulse, ghostPulse, wasHot = false;
   const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
 
+  // Hull and shield trails: the integrity model already ages a trail behind each loss on the game
+  // clock it is fed (and snaps it under reduced motion), so the bars only seat that value.
+  const trailFor = (kind) => {
+    const fill = condition.querySelector(`.sf-integrity__bar-fill--${kind}`);
+    if (!fill || !fill.parentNode) return null;
+    const trail = el('span', 'orr-visor__meter-trail');
+    fill.parentNode.insertBefore(trail, fill);
+    return { el: trail, shown: -1 };
+  };
+  const trails = { hull: trailFor('hull'), shield: trailFor('shield') };
+  const seatTrail = (t, fraction, value) => {
+    if (!t) return;
+    const lead = Number.isFinite(fraction) && fraction > value ? fraction : value;
+    const pct = Math.round(Math.max(0, Math.min(1, Number(lead) || 0)) * 1000) / 10;
+    if (pct === t.shown) return;
+    t.shown = pct;
+    t.el.style.transform = heatSeat(pct);
+  };
+
+  // The shed: one copy of each side of the shield envelope, read once from the mounted art.
+  const NS = 'http://www.w3.org/2000/svg';
+  const art = condition.querySelector('.sf-integrity__art');
+  const envelopes = condition.querySelectorAll('.sf-integrity__envelope');
+  const shed = [];
+  if (art && envelopes.length >= 2 && typeof document.createElementNS === 'function') {
+    for (let i = 0; i < 2; i++) {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('class', 'orr-visor__shed');
+      path.setAttribute('d', envelopes[i].getAttribute('d') || '');
+      path.setAttribute('aria-hidden', 'true');
+      art.appendChild(path);
+      shed.push(path);
+    }
+  }
+  const shedRuns = [null, null];
+
   return {
     el: root,
     updateCondition(entity, dt, motionReduced, flashReduced) {
-      updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
+      const m = updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
+      if (!m) return;
+      seatTrail(trails.hull, m.hullAvailable ? m.hullTrail : 0, m.hullAvailable ? m.hull : 0);
+      seatTrail(trails.shield, m.shieldAvailable ? m.shieldTrail : 0, m.shieldAvailable ? m.shield : 0);
+    },
+    /**
+     * A shield hit from a known side: the struck half of the envelope sheds its light outward first
+     * and the far half answers a beat later, so the loss travels away from where it landed. Shape and
+     * order carry the side; colour does not. Reduced motion shows nothing (the bar already moved);
+     * reduced flash keeps the order but drops the bright peak.
+     */
+    strike(side, { motionReduced = false, flashReduced = false } = {}) {
+      if (shed.length < 2 || motionReduced || reducedMotion()) return false;
+      if (side !== 'left' && side !== 'right') return false;
+      const near = side === 'left' ? 0 : 1;
+      const far = 1 - near;
+      const out = side === 'left' ? -1 : 1;
+      const peak = flashReduced ? .42 : .95;
+      for (const i of [near, far]) {
+        const path = shed[i];
+        if (typeof path.animate !== 'function') return false;
+        shedRuns[i]?.cancel();
+        path.classList.toggle('is-far', i === far);
+        const dir = i === near ? out : -out;
+        shedRuns[i] = path.animate([
+          { opacity: i === near ? peak : 0, transform: 'translateX(0)' },
+          { opacity: i === near ? peak * .7 : peak * .45, transform: `translateX(${dir * 1.5}px)`, offset: .35 },
+          { opacity: 0, transform: `translateX(${dir * 5}px)` },
+        ], { duration: i === near ? 300 : 260, delay: i === near ? 0 : 90, easing: 'cubic-bezier(.2, .7, .3, 1)' });
+      }
+      return true;
     },
     setHeat(fraction, locked = false, quiet = false) {
       const pct = Math.round(Math.max(0, Math.min(1, Number(fraction) || 0)) * 1000) / 10;

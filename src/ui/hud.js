@@ -158,7 +158,10 @@ import {
   receiptLaneRect,
   resolveVoiceSeat,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
+  awardLightAdmitted,
+  createAwardLight,
 } from './hudAttention.js';
+import { isAdventureFlight } from './attentionGlass.js';
 import { getStage } from './stage.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
@@ -2708,6 +2711,34 @@ export function createHud(ctx, alerts) {
   elCargoBar.setAttribute('role', 'status');
   elCargoBar.setAttribute('aria-label', 'Cargo hold worth');
   leftContext.appendChild(elCargoBar);
+
+  // FX-51: an accepted pickup sends one restrained light to the hold line that now counts it.
+  // Simultaneous pickups share one light; a fight, a fresh hit or an urgent warning sends none.
+  const awardLight = createAwardLight(root);
+  hudUnsubscribers.push(() => awardLight.dispose());
+  const awardScreen = { x: 0, y: 0, onScreen: false };
+  on('pickup:collected', (p) => {
+    if (!p || p.collectorId !== state.playerId || !p.pos || !isAdventureFlight(state)) return;
+    const w2s = helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen : null;
+    const at = w2s ? w2s({ x: Number(p.pos.x) || 0, y: 0, z: Number(p.pos.z) || 0 }, awardScreen) : null;
+    if (!at || at.onScreen === false) return;
+    awardLight.note(at.x, at.y, typeof performance !== 'undefined' ? performance.now() : Date.now());
+  }, { presentation: true });
+  function flushAwardLight() {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const simNow = Number(state.simTime);
+    const admitted = awardLightAdmitted({
+      attention: root.getAttribute('data-hud-attention') || 'calm',
+      hullHitAgoS: Number.isFinite(simNow) && Number.isFinite(lastPlayerHullHitAt) ? simNow - lastPlayerHullHitAt : Infinity,
+      urgentWarning: urgentLaw(),
+      motionReduced: getMotionReduced() || state.settings?.video?.motionReduce === true,
+    });
+    // Cached geometry only: the hold line once it shows, else the column it is about to take.
+    const target = (!elCargoBar.hidden && geometry.rect(elCargoBar)) || geometry.rect(leftContext);
+    awardLight.flush(nowMs, target, {
+      admitted, flashReduced: getFlashReduced() || state.settings?.video?.flashReduce === true,
+    });
+  }
 
   let lastCargoBarText = '';
   function updateFlightCargoBar() {
@@ -5782,6 +5813,7 @@ export function createHud(ctx, alerts) {
     syncSwarmHudClass(isSwarmHudActive(state));
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
     killFeed.tick(frameDt);
+    if (awardLight.pending) flushAwardLight();
     // Budgeted cadence: the 5 Hz and 30 Hz families fire only on frames that follow a
     // metronome run (armed at the end of the previous frame), so their real rate is the jobs'
     // own — bounded at any frame rate instead of collapsing to every frame. The dt handed to

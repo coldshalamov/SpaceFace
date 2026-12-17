@@ -143,6 +143,18 @@ export function currentPowerSlot(slots, restSlot = '6') {
   return best;
 }
 
+/** Teeth on each power's escapement: a cooldown advances one tooth at a time. */
+export const ESCAPEMENT_TEETH = 8;
+/** The shaded share of the escapement still to run, rounded up to whole teeth (1 → all eight). */
+export function escapementRemaining(progress) {
+  const done = Math.max(0, Math.min(1, Number(progress) || 0));
+  const teeth = Math.ceil((1 - done) * ESCAPEMENT_TEETH - 1e-6);
+  return teeth > 0 ? teeth / ESCAPEMENT_TEETH : 0;
+}
+// The cable gauge narrows by this share at the limit; its peak falls this much per game second.
+const STRAIN_NARROWING = .55;
+const STRAIN_PEAK_FALL_PER_S = .9;
+
 export function createFlightCluster({ shipId = 'ship_kestrel', name = null, classLine = null, groups = [],
   restSlot = '6', onActivateSocket = null, onOpenMore = null } = {}) {
   ensureStyle(globalThis.document, STYLE_ID, CSS);
@@ -157,10 +169,19 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const readouts = createVisorReadouts(ratchet.el, shipId, heatLabel, heatVal);
   const payload = el('div', 'orr-cluster__payload');
   const weightEl = el('span', 'orr-cluster__weight');
+  // The cable gauge: a bed that narrows as the load climbs, a hatched peak that trails a falling
+  // load, the load itself, a notch riding its leading edge and a fixed mark at the true limit.
   const strainTrack = el('span', 'orr-cluster__strain');
+  const strainBed = el('i', 'orr-cluster__strain-bed');
+  const strainPeak = el('i', 'orr-cluster__strain-peak');
   const strainFill = el('i', 'orr-cluster__pulse');
-  strainTrack.appendChild(strainFill);
+  const strainNotch = el('i', 'orr-cluster__strain-notch');
+  const strainLimit = el('i', 'orr-cluster__strain-limit');
+  strainTrack.append(strainBed, strainPeak, strainFill, strainNotch, strainLimit);
+  strainTrack.setAttribute('aria-hidden', 'true');
   payload.append(weightEl, strainTrack);
+  let strainPeakValue = 0;
+  let strainShown = '';
   payload.hidden = true;
   readouts.el.appendChild(payload);
 
@@ -241,6 +262,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
     const cdWipe = el('span', 'orr-cluster__cdwipe');
     cdWipe.append(el('i'), el('i'));
+    // The escapement's last tooth: seated once, at twelve, on the frame the power comes back.
+    const seat = el('span', 'orr-cluster__seat');
     const shine = el('span', 'orr-cluster__shine');
     const cdNum = el('span', 'orr-cluster__cdnum');
     const tag = el('span', 'orr-label orr-cluster__keytag');
@@ -248,24 +271,34 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     const keyNode = el('b');
     const count = el('span', 'orr-cluster__count');
     tag.append(labelNode, keyNode);
-    k.append(ring, ic, cdWipe, shine, cdNum, tag, count);
+    k.append(ring, ic, cdWipe, seat, shine, cdNum, tag, count);
     const orbitPips = power === 'telekinesis' ? el('span', 'orr-cluster__orbitpips') : null;
     if (orbitPips) {
       orbitPips.setAttribute('aria-hidden', 'true');
       for (let i = 0; i < 6; i++) { const tick = el('i'); tick.style.display = 'none'; orbitPips.appendChild(tick); }
       k.appendChild(orbitPips);
     }
-    return { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine,
+    return { el: k, count, orbitPips, orbitSig: '', label, iconEl: ic, cdWipe, cdNum, shine, seat, seatRun: null, shineRun: null,
       pressed: false, arsenalId: '', labelNode, keyNode, slot, power };
   };
 
-  const readyBeat = (sk) => {
-    if (reducedMotion() || !sk.shine || typeof sk.shine.animate !== 'function') return;
+  // The one readiness response: the escapement seats its last tooth at twelve and stops. Under
+  // reduced flash the shine sweep (the bright peak) is dropped and the tooth still seats; under
+  // reduced motion the socket simply is ready. Never repeats while the power sits ready.
+  const readyBeat = (sk, motionReduced, flashReduced) => {
+    if (motionReduced || reducedMotion() || !sk.seat || typeof sk.seat.animate !== 'function') return;
     try {
-      sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
-        { duration: 300, easing: 'ease-out', pseudoElement: '::before' });
-      sk.iconEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: .4 }, { transform: 'scale(1)' }],
-        { duration: 180, easing: 'ease-out' });
+      sk.seatRun?.cancel();
+      sk.seatRun = sk.seat.animate([
+        { transform: `rotate(${-360 / ESCAPEMENT_TEETH}deg)`, opacity: 1 },
+        { transform: 'rotate(0deg)', opacity: 1, offset: .55 },
+        { transform: 'rotate(0deg)', opacity: 0 },
+      ], { duration: 260, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
+      if (!flashReduced && sk.shine && typeof sk.shine.animate === 'function') {
+        sk.shineRun?.cancel();
+        sk.shineRun = sk.shine.animate([{ transform: 'translateX(-110%)', opacity: 1 }, { transform: 'translateX(110%)', opacity: 1 }],
+          { duration: 300, easing: 'ease-out', pseudoElement: '::before' });
+      }
     } catch (_) { /* a host without pseudo-element animation keeps the plain state change */ }
   };
 
@@ -315,7 +348,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   const rail = groups.flatMap(group => group.slots).filter(slot => !['0', '7', '8'].includes(String(slot.id)));
   const keyText = key => key === '—' ? '' : String(key || '').replace(/^Tap\s+/i, '');
 
-  function paintOrdnance(slots, quiet) {
+  function paintOrdnance(slots, motionReduced, flashReduced) {
     const current = currentPowerSlot(slots, String(restSlot));
     let live = false;
     let plow = false;
@@ -358,7 +391,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
         setClass(sk.iconEl, 'has-arsenal', authored);
         setAttr(sk.iconEl, 'data-glyph-source', authored ? 'authored' : 'family');
       }
-      if (!quiet && sk.state === 'cooldown' && state === 'ready') readyBeat(sk);
+      if (sk.state === 'cooldown' && state === 'ready') readyBeat(sk, motionReduced, flashReduced);
       if (sk.state && sk.state !== state) setClass(sk.el, `is-${sk.state}`, false);
       sk.state = state;
       setClass(sk.el, `is-${state}`, true);
@@ -368,11 +401,16 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
       setClass(sk.el, 'is-detonate', detonate);
       setClass(sk.el, 'is-held', held);
       setClass(sk.el, 'is-firing', firing);
+      // A refused press (immune target, nothing to take, busy) opens the socket's notch; the
+      // caption above the rail already says why.
+      setClass(sk.el, 'is-refused', st.refused === true);
       const engaged = state === 'armed' || active || running || detonate || firing || held;
       setAttr(sk.el, 'aria-pressed', engaged ? 'true' : 'false');
       if (engaged || state === 'cooldown' || st.live || st.orbitPlates?.length) live = true;
       if (id === '5') plow = running;
-      const rem = state === 'cooldown' ? Math.max(0, Math.min(1, 1 - (Number(st.cooldown) || 0))) : 0;
+      // The escapement advances a whole tooth at a time from the real cooldown fraction, so the
+      // sweep writes once per tooth instead of once per read.
+      const rem = state === 'cooldown' ? escapementRemaining(st.cooldown) : 0;
       setCssVar(sk.cdWipe, '--cd-rem', rem.toFixed(3));
       const seconds = state === 'cooldown' && st.cooldownSec > 0 ? `${Math.ceil(st.cooldownSec)}s` : '';
       setText(sk.cdNum, seconds);
@@ -436,7 +474,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     const quiet = motionReduced || flashReduced;
     readouts.setHeat(heatF, heatLocked, quiet);
     ratchet.update({ line: d.line, boost: d.boost, boosting: d.boosting === true, drive: d.driveActive === true });
-    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, quiet);
+    if (d.ordnance && d.ordnance !== lastOrdnance) paintOrdnance(d.ordnance, motionReduced, flashReduced);
     if (moreKeyEl && typeof d.moreKey === 'string' && d.moreKey) {
       setText(moreKeyEl, d.moreKey);
       setAttr(moreBtn, 'aria-label', `More actions, key ${d.moreKey}`);
@@ -457,7 +495,24 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     if (tethered) {
       const weight = d.quietTelemetry ? '' : d.tether.weight;
       setText(weightEl, strained ? 'Strain' : weightReadoutText(weight));
-      setStyle(strainFill, 'transform', `scaleX(${load.toFixed(2)})`);
+      // The peak holds a falling load for a moment on the game clock (dt is zero while paused) and
+      // snaps under reduced motion. The load, its notch and the narrowing commit on this frame.
+      const step = Number.isFinite(dt) && dt > 0 && dt <= .25 ? dt : 0;
+      strainPeakValue = motionReduced || load >= strainPeakValue || dt > .25
+        ? load : Math.max(load, strainPeakValue - step * STRAIN_PEAK_FALL_PER_S);
+      const q = (n) => Math.round(n * 100) / 100;
+      const sig = `${q(load)}|${q(strainPeakValue)}`;
+      if (sig !== strainShown) {
+        strainShown = sig;
+        const narrow = (1 - STRAIN_NARROWING * load).toFixed(2);
+        setStyle(strainBed, 'transform', `scaleY(${narrow})`);
+        setStyle(strainPeak, 'transform', `translateX(${((q(strainPeakValue) - 1) * 100).toFixed(0)}%) scaleY(${narrow})`);
+        setStyle(strainFill, 'transform', `scaleX(${load.toFixed(2)}) scaleY(${narrow})`);
+        setStyle(strainNotch, 'transform', `translateX(${((q(load) - 1) * 100).toFixed(0)}%)`);
+      }
+    } else if (strainShown) {
+      strainShown = '';
+      strainPeakValue = 0;
     }
     const decision = nextFlightDecision(d, { swarm: d.swarm === true });
     setText(nextEl, decision);
@@ -466,6 +521,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
 
   function arrive() {
     ratchet.arrive();
+  }
+
+  function strike(side, options) {
+    return readouts.strike(side, options);
   }
 
   // Keep the ship identity accessible without a second status dial.
@@ -483,6 +542,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     el: root,
     update,
     arrive,
+    strike,
     setRingLegend,
     setPowerCaption,
     dispose() {
