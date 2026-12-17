@@ -124,8 +124,7 @@ function createLegendKey(documentRef) {
           )).join('')}
         </div>
       </div>`).join(''),
-    '<div class="gm-parity-key__detail" role="status"></div>',
-    '<div class="gm-parity-key__note">Hover a symbol for its meaning.</div>',
+    '<div class="gm-parity-key__detail" role="status">Select a symbol for its meaning.</div>',
   ].join('');
   // Hover/focus a row -> its meaning speaks in the detail line (plain words, not shape talk).
   const meaningById = new Map();
@@ -342,7 +341,7 @@ function injectStyle(documentRef) {
   color:var(--dp-ink-mute,#96948e);
   font-family:var(--dp-face-etch,"Archivo",system-ui,sans-serif);
   font-variation-settings:"wght" 720, "wdth" 74;
-  font-size:12px;
+  font-size:14px;
   letter-spacing:.14em;
   text-transform:uppercase;
 }
@@ -358,21 +357,29 @@ function injectStyle(documentRef) {
   min-height:16px;
   margin-top:8px;
   color:var(--dp-ink,#e8e2d4);
-  font-size:12px;
+  font-size:14px;
   line-height:1.35;
 }
-#sf-galaxymap .gm-parity-key__note {
-  margin-top:4px;
-  color:var(--dp-ink-mute,#96948e);
-  font-size:12px;
-  line-height:1.3;
+/* At 720p two separate grids leave a half-empty row in each group and crowd
+   the active goal out of the inspector. Keep the groups in DOM reading order. */
+@media (max-height:820px) {
+  #sf-galaxymap .gm-parity-key {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:3px 10px;
+    padding-top:6px;
+  }
+  #sf-galaxymap .gm-parity-key__group,
+  #sf-galaxymap .gm-parity-key__grid { display:contents; }
+  #sf-galaxymap .gm-parity-key__title,
+  #sf-galaxymap .gm-parity-key__detail { grid-column:1 / -1; margin:0; }
 }
 #sf-galaxymap .gm-parity-key__item {
   display:flex;
   align-items:center;
   min-width:0;
   gap:7px;
-  font-size:12px;
+  font-size:14px;
   line-height:1.25;
   letter-spacing:.035em;
   white-space:nowrap;

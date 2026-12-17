@@ -363,7 +363,7 @@ export const HELD_RANKS_CSS = `
 /* In the pause brief the strip is one line below the stats, left with the column it belongs to.
    The brief plate is narrow, so the line sets tighter there and stays one line. */
 .sf-pause-brief .sf-held-ranks { justify-content:flex-start; gap:4px 10px; }
-.sf-pause-brief .sf-held-ranks__name, .sf-pause-brief .sf-held-ranks__rank { font-size:12px; }
+.sf-pause-brief .sf-held-ranks__name, .sf-pause-brief .sf-held-ranks__rank { font-size:14px; }
 .sf-pause-brief .sf-held-ranks__item { gap:5px; }
 .sf-pause-brief .sf-held-ranks__pip { width:7px; height:6px; }
 @media (forced-colors: active) { .sf-held-ranks__pip[data-held="1"] { background:Highlight; border-color:Highlight; } }
