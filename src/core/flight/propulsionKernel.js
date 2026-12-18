@@ -29,6 +29,7 @@
 //      as `input.travelDrive` and only ever SHAPES the governor's cap. The kernel stays pure —
 //      the latch, its timers and its bindings live with the input owner.
 
+import { orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
 import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
 
@@ -467,7 +468,8 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   const localVelocity = body.localVelocity;
 
   const manualLocal = manualThrustLocal(input, limits, profile, stepResult.telemetry.manualLocal);
-  const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
+  const orbit = input.orbitDrive;
+  const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
 
   const assist = reactionAssistAcceleration(body, axes, input, profile, false,
     input.brake || boostMult === 1 ? controlLimits : null);
@@ -476,6 +478,20 @@ function stepReaction(body, input, profile, runtime, environment, dt) {
   combined.lateral = clamp(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
 
   const accel = localToWorld(combined, axes, _reactionAcceleration);
+  if (orbit) {
+    // Drive the relative tangent, leaving centripetal force to the actual
+    // joint. An anchor in translation must not steal the pilot's thrust.
+    // Ease off as the line's rotation approaches the hull's tracking rate.
+    const headroom = orbitDriveHeadroom(orbit, profile, input.boost);
+    const drive = Math.min(manualLocal.forward, headroom / .38);
+    const alignment = Math.max(0, Math.cos(orbit.headingError));
+    const thrust = drive * alignment;
+    const tangent = orbit.tangent;
+    const outward = clamp(-orbit.radialSpeed * .8, -limits.strafe, limits.strafe);
+    const lateral = clamp(manualLocal.lateral - orbit.direction * outward, -limits.strafe, limits.strafe);
+    accel.x = Math.cos(tangent) * thrust - Math.sin(tangent) * lateral;
+    accel.z = Math.sin(tangent) * thrust + Math.cos(tangent) * lateral;
+  }
   const environmental = environmentalDragAcceleration(body, environment, stepResult.telemetry.environmentalAcceleration);
   accel.x = finite(accel.x) + finite(environmental.x);
   accel.z = finite(accel.z) + finite(environmental.z);
@@ -554,8 +570,13 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   if (!(governedSpeed > 0)) return null;
 
   const boostMult = input.boost ? positive(profile.boostSpeedMult, 1.55) : 1;
-  const baseCap = commandFraction * governedSpeed * boostMult;
+  const rated = commandFraction * governedSpeed * boostMult;
   const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
+  // Powered boost has a diminishing reserve past rated speed. Earned
+  // momentum never becomes a wall that makes a paid burn produce zero.
+  const reserve = input.poweredBoost && input.boost
+    ? rated * .48 / (1 + Math.pow(Math.max(0, speed / rated - .7) * 2, 2)) : 0;
+  const baseCap = reserve ? Math.max(rated, speed + reserve) : rated;
   const step = Math.max(0, finite(dt, 0));
   // Travel drive (D5). A third axis, orthogonal to the assist regime and to who is holding the
   // stick: it raises the *cap* along a ramp and never touches thruster authority, so assisted /
@@ -1624,6 +1645,8 @@ function normalizeInput(input = {}, out = null, subs = null) {
   // Aim-steered (pad twin-stick): thrust never slows the turn (listed here so the rebuilt
   // packet keeps it).
   o.aimSteered = input.aimSteered === true;
+  o.orbitDrive = input.orbitDrive || null;
+  o.poweredBoost = input.poweredBoost === true;
   o.orbitYawRate = Number.isFinite(input.orbitYawRate) ? input.orbitYawRate : null;
   return o;
 }

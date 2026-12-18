@@ -41,7 +41,7 @@ import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propuls
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
-import { orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
+import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { createPursuitSlot, stepPursuitSlotAssist } from '../core/flight/pursuitSlotAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
@@ -481,8 +481,17 @@ export const flightV3 = {
       && typeof state.entities.get === 'function'
       ? state.entities.get(tether.targetId)
       : null;
+    let orbitAssist = null;
     let boosting = input.boost;
     if (isPlayer) {
+      orbitAssist = stepAnchorRelativeOrbitAssist({
+        host: body, anchor: orbitAnchor, tether, input, profile,
+        strength: state.settings?.gameplay?.orbitAssistStrength,
+        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
+          || !playerFlightControlsActive(state, entity),
+      });
+      if (orbitAssist.active) input = orbitAssist.input;
+
       const autoBoost = !!(autopilot && autopilot.active);
       // Veil Step (mod_veil_step → derived.phaseBlink) replaces the thruster boost.
       // Shift throws a shadow ahead and the release puts the hull there. The
@@ -509,6 +518,9 @@ export const flightV3 = {
       const requestedTravelBurn = state && state.input && state.input.travelDrive
         && state.input.travelDrive.state === 'engaged';
       boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
+        swing: orbitAssist.active ? orbitAssist.telemetry : null,
+        swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
+          ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
         suppressRegen: requestedTravelBurn || veilBusy,
       });
@@ -574,23 +586,18 @@ export const flightV3 = {
       if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
     }
 
-    let orbitAssist = null;
     let orbitSwingScale = 1;
     let pursuitSlot = null;
     if (isPlayer) {
       this._liveSwingCommit(entity, state, rawInput, input);
-      orbitAssist = stepAnchorRelativeOrbitAssist({
-        host: body, anchor: orbitAnchor, tether, input, profile,
-        strength: state.settings?.gameplay?.orbitAssistStrength,
-        controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-          || !playerFlightControlsActive(state, entity),
-      });
       if (orbitAssist.active) {
-        input = orbitAssist.input;
         orbitSwingScale = orbitSwingThrottleScale(
           orbitAssist.telemetry, commandedTranslationSpeed(input, profile),
         );
-        input.throttle *= orbitSwingScale;
+        // The orbit governor works in the anchor's frame. Scaling the stick
+        // here also scaled the speed limit, starving short swings twice.
+        if (profile.family === DRIVE_FAMILIES.REACTION) input.orbitDrive = orbitAssist.telemetry;
+        else input.throttle *= orbitSwingScale;
       }
       // Only a held moving lock in manual flight qualifies for the opt-in chase assist.
       // The module returns ONE bounded additive impulse from thrust the hull already has —
@@ -634,6 +641,8 @@ export const flightV3 = {
         input = { ...input, anchoredOrbit: true };
       }
     }
+    input.poweredBoost = isPlayer && boosting && !gridHeld && !saucer && !heroManeuverActive
+      && !autopilot?.active && !input.brake && input.throttle > 0 && input.travelDrive?.state !== 'engaged';
     _stepArgs.dt = dt;
     _stepArgs.body = body;
     _stepArgs.input = input;
@@ -819,7 +828,7 @@ export const flightV3 = {
       // Holding past this point is just boost. The pre-kick event carries the 80 ms anticipation
       // beat to presentation (FOV/plume/audio) only when the press can actually produce thrust —
       // an empty capacitor stays silent rather than mimicking the success cue.
-      const dashed = this._triggerDash(e, boost, state);
+      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
         // The dash already spent the tank under the sustain floor. Disarm now, or regen
@@ -867,7 +876,7 @@ export const flightV3 = {
     const burnerFitted = boost.burnDurS > 0;
     let boosting = false;
     if (boostHeld && boost.max > 0) {
-      if (boost._boostArmed && boost.energy > 1) {
+      if (boost._boostArmed && boost.energy > 1 && opts.swingRoom !== 0) {
         // With a burner fitted, boost only exists inside a lit window; light it when the
         // cooldown has elapsed. Without one the capacitor governs alone, exactly as before.
         if (burnerFitted && boost._burnT <= 0 && boost._burnCdT <= 0) boost._burnT = boost.burnDurS;
@@ -899,13 +908,13 @@ export const flightV3 = {
         this.bus.emit('toast', { text: `Afterburner cooling — ${left}s`, kind: 'warn', ttl: 1.6 });
       }
     }
-    if (!boosting && !opts.suppressRegen) {
+    if (!boosting && !opts.suppressRegen && !(boostHeld && opts.swingRoom === 0)) {
       boost.energy = Math.min(boost.max, boost.energy + boost.regenRate * boostCapRegenScale(state, e) * dt);
     }
     return boosting;
   },
 
-  _triggerDash(e, boost, state, impulseScale = 1) {
+  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
       // The press already happened. Don't play the success kick; say which gate held.
@@ -948,6 +957,15 @@ export const flightV3 = {
         swung = true;
         swingSign = sign;
       }
+    }
+    // Keep a dash on a powered arc within the nose's tracking speed.
+    // Spend no dash charge if the line is already turning that fast.
+    if (Number.isFinite(swing?.tangent)) {
+      dirX = Math.cos(swing.tangent);
+      dirZ = Math.sin(swing.tangent);
+      const available = (.95 * swing.yawCeiling - swing.direction * swing.orbitalYawRate) * swing.radius;
+      imp = Math.min(imp, swingRoom, Math.max(0, available));
+      if (swung) swingSign = swing.direction;
     }
     const mass = positive(e.physicsBody && e.physicsBody.mass, positive(e.mass, 1));
     // Rapier authority path: queue the impulse (mass-scaled so delta-v is `imp` units/s),
@@ -1453,6 +1471,8 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
   o.orbitYawRate = undefined;
+  o.orbitDrive = null;
+  o.poweredBoost = false;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
   o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;
   o.manualReverse = false;

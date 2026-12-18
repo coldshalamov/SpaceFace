@@ -44,10 +44,12 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
 
   if (!scale) return inactive('assist-off');
   if (!tether?.active || tether.targetId == null) return inactive('not-tethered');
-  if (tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
+  const heldTurn = Math.sign(finite(input.turn) || finite(flightIntent?.lateral));
+  // A brief loss of tension during a turn must not hand yaw back to free flight.
+  const winding = heldTurn && tether.phase === 'slack' && tether.restLength > 0;
+  if (!winding && tether.phase !== 'capture' && tether.phase !== 'loaded' && tether.phase !== 'overload') {
     return inactive('line-slack');
   }
-  const heldTurn = Math.sign(finite(input.turn) || finite(flightIntent?.lateral));
   if (options.controlsBlocked || input.brake || (input.aimSteered && heldTurn)) {
     return inactive('manual-override');
   }
@@ -96,11 +98,19 @@ export function stepAnchorRelativeOrbitAssist(options = {}) {
     active: true,
     input: { ...input, turn, orbitYawRate: desiredYawRate },
     telemetry: {
-      reason: 'engaged', strength, direction, radius, armShare, radialSpeed, tangentialSpeed,
+      reason: 'engaged', strength, direction, tangent, radius, armShare, radialSpeed, tangentialSpeed,
       desiredHeading, headingError, tilt, orbitalYawRate, alignmentYawRate, desiredYawRate,
       hullMaxYawRate, yawCeiling, maxYawRate: yawCeiling, saturated: request !== desiredYawRate,
     },
   };
+}
+
+// Speed still available along the chosen tangent in the anchor frame.
+export function orbitDriveHeadroom(orbit, profile, boost) {
+  const tracking = (boost ? .95 : .8) * orbit.yawCeiling * orbit.radius;
+  const cruise = positive(profile.combatSpeed, 195);
+  const limit = Math.min(tracking, cruise * 1.55 * (boost ? positive(profile.boostSpeedMult, 1.55) : 1));
+  return Math.max(0, limit - orbit.direction * orbit.orbitalYawRate * orbit.radius);
 }
 
 function normalizeStrength(value) {

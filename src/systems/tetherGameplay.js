@@ -128,8 +128,8 @@ const NPC_ACE_BRIDLE_CUT_PHASES = new Set([
   'engine_flare', 'strike', 'commit', 'control', 'anchor_hold', 'broadside_fire', 'screen_hold', 'fire_window',
 ]);
 const STRAIN_EVENT_INTERVAL_S = 0.2;
-// Detach boost (owner 2026-12-13): a small fixed velocity gain, never a teleport.
-const LINE_DETACH_BOOST_DV = 55;
+// Release adds at most 85 m/s, rising with actual orbital angular speed.
+const LINE_DETACH_BOOST_DV = 85;
 const LINE_DETACH_MIN_SPEED = 8;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
@@ -2219,17 +2219,19 @@ export const tetherGameplay = {
     return { lineActionReceipt: { sequence: receipt.sequence, tick: receipt.tick, phase } };
   },
 
-  // Letting go of the Line launches the pilot a little along the way it was already going (its facing
-  // when nearly stopped), like swinging off a web. Modest and capped; the body on the line keeps its own
-  // momentum untouched. Owner ruling 2026-12-13.
-  _launchOffLine(player) {
-    const vx = finite(player.vel && player.vel.x);
-    const vz = finite(player.vel && player.vel.z);
+  // Use the relative orbit, not hull yaw or cruise speed. Release along
+  // the actual flight path, without rotating the ship or kicking its load.
+  _launchOffLine(player, anchor) {
+    const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
+    const vx = finite(player.vel?.x), vz = finite(player.vel?.z);
     const speed = Math.hypot(vx, vz);
-    const bearing = speed > LINE_DETACH_MIN_SPEED ? Math.atan2(vz, vx) : finite(player.rot);
-    const mass = positive(player.physicsBody && player.physicsBody.mass, positive(player.mass, 1));
-    queuePhysicsImpulse(player, { x: mass * Math.cos(bearing) * LINE_DETACH_BOOST_DV, y: 0,
-      z: mass * Math.sin(bearing) * LINE_DETACH_BOOST_DV });
+    if (!(speed > LINE_DETACH_MIN_SPEED)) return;
+    const cross = x * (vz - finite(anchor.vel?.z)) - z * (vx - finite(anchor.vel?.x));
+    const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
+    const dv = Math.min(speed * .35, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    if (!(dv > 0)) return;
+    const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
+    queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
   },
 
   /** Let go of the player's line the way F does (the Combat Lab's Let go button). */
@@ -2273,7 +2275,8 @@ export const tetherGameplay = {
       }
       return false;
     }
-    this._launchOffLine(player);
+    const phase = state.player.tether?.phase;
+    if (phase === 'loaded' || phase === 'overload') this._launchOffLine(player, state.entities.get(targetId));
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
@@ -2283,8 +2286,10 @@ export const tetherGameplay = {
     this._cancelDrillApproach('tether_cut');
     this._lastLineControlDenial = null;
     this._lastCutDenial = null;
-    this._noRelatchUntil = now + RELATCH_COOLDOWN_S;
-    this._noRelatchTargetId = targetId;
+    // F is edge triggered. A second deliberate press can catch the same
+    // body immediately. Involuntary breaks retain their recovery window.
+    this._noRelatchUntil = now;
+    this._noRelatchTargetId = null;
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     const def = attachmentDef(combatKernel(this), TETHER_DEF_ID);

@@ -17440,7 +17440,7 @@ function presentedLineSocket(state, entity, remote, source, pose, cable) {
       const generation = source ? a.ownerGeneration : a.targetGeneration;
       if (generation != null && generation !== entity.occupantGeneration) return null;
     }
-    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal);
+    const local = visualLineMount(entity, source ? a?.sourceAnchorLocal : a?.targetAnchorLocal, source && !remote);
     x = local?.x; y = local?.y; z = local?.z;
   }
   if (cable?.wasActive) {
@@ -17488,7 +17488,7 @@ export function writeTetherVisualEndpoints(source, target, remote, out, alpha = 
     az = sourceZ + sourceDz * scale;
   } else {
     const radius = Number.isFinite(source.radius) && source.radius > 0 ? source.radius : 6;
-    const offset = cable ? -radius : radius;
+    const offset = radius;
     ax = sourceX + Math.cos(a.rot) * offset;
     az = sourceZ + Math.sin(a.rot) * offset;
   }

@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { bowFairlead } from '../src/runtime/combatLineFrames.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
@@ -167,4 +169,66 @@ test('untethered flight replay keeps the pre-change trajectory', async (t) => {
     trace.push([player.pos.x, player.pos.z, player.vel.x, player.vel.z, player.rot, player.angVel]);
   }
   assert.equal(createHash('sha256').update(JSON.stringify(trace)).digest('hex'), 'c0a5be30face8165f39d29610cffcfdcc6e9cbd1cb908691927bb4fec300811e');
+});
+
+test('every fitted hull leads the visible player line forward', () => {
+  const census = JSON.parse(readFileSync(new URL('../src/data/modelTruthCensus.json', import.meta.url)));
+  const hulls = Object.values(census.rows).filter(row => row.family?.endsWith('-hull'));
+  assert.ok(hulls.length >= 89);
+  for (const row of hulls) {
+    const point = bowFairlead(row, { radius: 10 });
+    assert.ok(point.x > Math.abs(point.z) && Number.isFinite(point.y), JSON.stringify(point));
+  }
+});
+
+for (const radius of [60, 120]) test('boost winds up and F launches along the flight path at ' + radius + ' m', async t => {
+  const { sim, player, key } = await flightFixture(t, { radius });
+  const speed = () => Math.hypot(player.vel.x, player.vel.z);
+  key('KeyW', true);
+  key('KeyD', true);
+  for (let i = 0; i < 240; i++) sim.step(SIM_DT);
+  const cruise = speed();
+  key('ShiftLeft', true);
+  for (let i = 0; i < 90; i++) sim.step(SIM_DT);
+  const boosted = speed();
+  const v = { ...player.vel };
+  for (const code of ['KeyW','KeyD','ShiftLeft']) key(code, false);
+  key('KeyF', true);
+  for (let i = 0; i < 3; i++) sim.step(SIM_DT);
+  t.diagnostic('cruise, boost, launch (m/s) ' + [cruise, boosted, speed()].map(Math.round).join(' → '));
+  assert.equal(sim.state.player.tether.active, false);
+  assert.ok(boosted > cruise * 1.1);
+  assert.ok(speed() > boosted + 10);
+  assert.ok((v.x * player.vel.x + v.z * player.vel.z) / (boosted * speed()) > .98);
+});
+
+test('straight powered boost continues accelerating past rated speed', async t => {
+  const { sim, player, key, profile } = await flightFixture(t, { tethered: false, speed: 400 });
+  key('KeyW', true);
+  key('ShiftLeft', true);
+  for (let i = 0; i < 12; i++) sim.step(SIM_DT);
+  const initial = player.vel.z;
+  for (let i = 0; i < 40; i++) sim.step(SIM_DT);
+  assert.ok(initial > profile.combatSpeed * profile.boostSpeedMult);
+  assert.ok(player.vel.z > initial + 5);
+});
+
+test('F catches at the centre, cuts and immediately catches the same enemy again', async t => {
+  const { sim, player, anchor, key } = await flightFixture(t, { tethered: false, enemy: true, speed: 0 });
+  const press = () => {
+    key('KeyF', true);
+    sim.step(SIM_DT);
+    key('KeyF', false);
+    sim.step(SIM_DT);
+  };
+  press();
+  const line = sim.state.player.tether;
+  assert.equal(line.targetId, anchor.id);
+  const joint = sim.registry.get('actions').kernel.attachments.get(line.attachmentId);
+  assert.equal(Math.hypot(joint.sourceAnchorLocal.x, joint.sourceAnchorLocal.z), 0);
+  press();
+  assert.equal(line.active, false);
+  assert.ok(Math.hypot(player.vel.x, player.vel.z) < 1);
+  press();
+  assert.equal(line.targetId, anchor.id);
 });
