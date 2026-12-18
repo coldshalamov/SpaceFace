@@ -61,6 +61,13 @@ ${T} .sx-fac .sx-fac-reading {
   min-width:0;
 }
 ${T} .sx-fac .sx-fac-reading::before { content:none; display:none; }
+/* the orbit and the reading hung from the top edge and left the lower third of the plate empty at
+   every desktop size; they sit together in the middle of the stage, and a reading taller than the
+   stage still starts at the top and scrolls (safe). */
+@media (min-width:901px) and (min-height:641px) {
+  ${D} .sx-fac .sx-fac__stage { align-content:safe center !important; align-items:center !important; }
+  ${D} .sx-fac .sx-fac__stage > .sx-fac-reading { align-self:center; }
+}
 @media (min-width:901px) and (min-height:641px) {
   ${T} .sx-fac > .sx-fac__rail {
     box-sizing:border-box !important;

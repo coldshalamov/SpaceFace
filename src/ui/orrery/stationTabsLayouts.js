@@ -1024,6 +1024,13 @@ ${T} .sx-fac-rung-next { max-width:64ch; }
   ${T} .orr-fac-orbit .orr-crest:is(.is-chosen, :hover, :focus-visible) .orr-crest__words { display:flex !important; }
   ${T} .sx-fac-rung-next__more, ${T} .sx-fac-intent { display:none !important; }
 }
+/* A laptop window (≥1100 × 660–800): the reading ended under the Relations word and left the lower half of
+   the plate empty, while the Next move line (what to do for this power) was hidden "for room". It has the
+   room: the next move and its caption come back under the scale. */
+@media (min-width:1100px) and (min-height:660px) and (max-height:800px) {
+  ${T} .sx-fac-intent { display:block !important; }
+  ${T} .sx-fac-intent > .k-caps { display:block !important; }
+}
 
 /* ================================ ROUND 5: FACTIONS ========================================= */
 /* one figure, at the size of a reading: the standing; its tier above it; nothing captions it */
