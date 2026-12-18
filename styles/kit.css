@@ -1243,7 +1243,7 @@ html.sf-reduce-flash .dp-stroke--tab.dp-stroke--steady { background: currentColo
   100% { clip-path: inset(0 0 0 0); opacity: 1; }
 }
 @keyframes dp-mech-retract { to { clip-path: inset(0 0 100% 0); opacity: 0; } }
-html:not(.sf-reduce-motion) #screens > .screen.sf-screen--visible :is(.dp-frame__body, .sf-runover__plate > .sf-runover__rows) {
+html:not(.sf-reduce-motion) #screens > .screen.sf-screen--visible :is(.dp-frame__body, .sf-runover__scroll > .sf-runover__rows) {
   animation: dp-mech-seat 140ms cubic-bezier(.25,.7,.3,1);
 }
 html:not(.sf-reduce-motion) #screens > .screen.sf-screen--exiting :is(.dp-frame__body) {
