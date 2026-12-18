@@ -13,6 +13,8 @@ const BONE = '236 230 216';
 const READ = `html:root ${T.slice(5)} .sx-ledger .sx-ledger__right .sx-ledger__read.fh-plate:not([hidden])`;
 // one class deeper than stationTabsLayouts.js's desktop eligibility rules (D … .sx-ledger__right > .dust-em)
 const EM = `html:root:not([data-sf-mobile="1"]) ${T.slice(5)} .sx-ledger .sx-ledger__right > .dust-em`;
+// the right column itself, one class deeper than stationTabsLayouts.js's desktop rules (D … .sx-ledger > .sx-ledger__right)
+const RIGHT = `html:root:not([data-sf-mobile="1"]) ${T.slice(5)} .sx-ledger.sx-ledger > .sx-ledger__right`;
 
 const CSS = `
 /* ui-polish-403: the ledger reading wears the promise-scale hairline card (1px bone ~18% / radius 10 /
@@ -58,6 +60,18 @@ ${READ}::before { content:none !important; display:none !important; }
   ${EM} .dust-em__fig { text-align:left; }
   ${EM} .dust-em__foot { grid-column:1 / -1; margin-top:8px; }
 }
+/* Desktop (1101+ wide × 461+ tall, where the tape and the purse stand side by side): the right column is one framed
+   set beside the case board. The tape and the purse start on the board title's line (they rode 4px into the berth
+   header), stand the same height with an even gap between them (a stray gap:0 had them butting edge to edge, the
+   purse floating 57px lower at 1920), and the column keeps the board's 16px inset from the berth's right edge, so the
+   purse and the story card end on one line instead of the purse's rim doubling the berth's. */
+@media (min-width:1101px) and (min-height:461px) {
+  ${RIGHT} { padding:14px 16px 0 0; box-sizing:border-box; column-gap:16px !important; row-gap:12px !important; }
+  ${RIGHT} > .orr-ledger-tape { margin-top:0 !important; }
+  ${RIGHT} > .sx-ledger__row > .orr-ledger-purse { align-self:stretch !important; height:auto !important; }
+  ${EM} { margin-right:0; margin-top:0; }
+}
+@media (min-width:1441px) and (min-height:721px) { ${RIGHT} { column-gap:24px !important; row-gap:14px !important; } }
 `;
 
 export function injectOrreryStationLedger(doc = globalThis.document) {
