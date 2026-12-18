@@ -2599,21 +2599,10 @@ export function createHud(ctx, alerts) {
   // Seed the left margin's published bottom (the mission tracker mounts into the column, and its
   // ResizeObserver re-publishes through the geometry owner's onChange).
   publishLeftReserve();
-  // FH2-HEAVY-HOLD: the live stop distance, shown only when it no longer fits before the
-  // nearest gate or rock, as two rows ("Stop … m" over "rock … m"). It takes the Line Ratchet's
-  // hub while it shows: flightCluster.js seats the red plate inside the teeth, clear of the key
-  // row, and hides the hub's class reading under it. Painted by the readouts job
-  // (updateHeavyHoldWarning); hidden whenever the stop fits.
+  // Reserve the space below the heat track for a closing hazard.
   const heavyStopEl = document.createElement('div');
   heavyStopEl.className = 'sf-heavy-stop';
   heavyStopEl.hidden = true;
-  heavyStopEl.style.fontFamily = 'var(--dp-face-label, inherit)';
-  heavyStopEl.style.fontSize = 'max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1)))';
-  heavyStopEl.style.fontWeight = '600';
-  heavyStopEl.style.color = '#ff8a70';
-  heavyStopEl.style.whiteSpace = 'pre';
-  heavyStopEl.style.textAlign = 'center';
-  heavyStopEl.style.textShadow = '0 0 1px rgb(3 4 7 / .95), 0 0 3px rgb(3 4 7 / .85), 0 0 9px rgb(3 4 7 / .6)';
   const heavyStopSeat = (orreryCluster && orreryCluster.host
     ? orreryCluster.host.querySelector('.orr-cluster')
     : null) || root;
@@ -5263,8 +5252,7 @@ export function createHud(ctx, alerts) {
   function updateHeavyHoldWarning(p) {
     if (!heavyStopEl) return;
     const line = p ? heavyHoldWarningLine(state, p) : null;
-    // one row per distance: the plate sits inside the ratchet's hub, which is taller than wide
-    setText(heavyStopEl, line ? line.replace(' · ', '\n') : '');
+    setText(heavyStopEl, line || '');
     setHidden(heavyStopEl, !line);
   }
 
@@ -5478,7 +5466,7 @@ export function createHud(ctx, alerts) {
         setText(mtDeliveryPlace, station ? destination + ' · ' + guidance.goal.travel.distanceText : destination);
         setTextSwap(mtDeliveryStep, action.slice(split + marker.length).replace(/\.$/, ''));
       }
-      const actionLine = words.action;
+      const actionLine = words.action.replace(/\. · /g, ' — ');
       const keyed = resolveTrackerActionKey(state, actionLine);
       setTextSwap(mtActionText, keyed ? keyed.text : actionLine);
       setText(mtActionKey, keyed ? keyed.key : '');
