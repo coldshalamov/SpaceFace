@@ -193,9 +193,8 @@ export const creditsScreen = {
       ariaLabel: 'Credits sections',
       onPick: (action) => this._select(action),
     });
-    for (const b of sectionWords.querySelectorAll('.k-word')) {
-      b.classList.add('fh-key', 'fh-key--legend');
-    }
+    // the section ladder and Back are the archive's own words (as on Codex and Mission Log), not first-hour key
+    // plates: a legend key's bracket fill was the only focus sign and the credits ladder paints it out
     hang.appendChild(sectionWords);
     // how far through the reel: an arc of light under the ladder (decoration; the reel is the content)
     let progress = null;
@@ -221,7 +220,6 @@ export const creditsScreen = {
       },
     });
     back.querySelector('.k-word')?.classList.add('sf-back');
-    for (const b of back.querySelectorAll('.k-word')) b.classList.add('fh-key', 'fh-key--primary');
     foot.appendChild(back);
     rootEl.appendChild(foot);
 

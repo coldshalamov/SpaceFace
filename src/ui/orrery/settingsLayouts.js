@@ -575,6 +575,8 @@ ${C} .k-hang > .k-words:is(:focus-within, :hover) .k-word[aria-current="true"]::
 ${C} .k-hang > .k-words .k-word { white-space:normal !important; line-height:1.35 !important; padding-top:7px !important; padding-bottom:7px !important;
   color:rgb(${BONE} / .78) !important; }
 ${C} .k-hang > .k-words .k-word[aria-current="true"] { color:rgb(${HOT}) !important; }
+/* the chosen rung is already lit, so a Tab stop on it needs its own sign: a bone ring round the word */
+${C} .k-hang > .k-words .k-word:focus-visible { outline:2px solid rgb(${BONE} / .85) !important; outline-offset:2px !important; border-radius:2px; }
 ${C} .k-hang > li::before { color:rgb(${BONE} / .78) !important; }
 ${C} .k-hang > li:has(> .k-word[aria-current="true"])::before { color:rgb(${HOT}) !important; }
 ${C} .orr-cr-progress { display:grid; grid-template-columns:84px auto; align-items:center; column-gap:16px; margin:30px 0 0 6px; pointer-events:none; }
@@ -647,6 +649,7 @@ ${C} .orr-cr-end::before { content:""; width:28px; height:1px; background:rgb(${
 /* Scroll Reveal: each line rises out of the dark as the reel brings it up */
 ${C} .orr-cr-line { opacity:0; transform:translateY(16px); transition:opacity 640ms var(--dp-ease-out, ease-out), transform 760ms var(--dp-ease-out, ease-out); }
 ${C} .orr-cr-line.is-in { opacity:1; transform:none; }
+${C} .orr-cr-line.is-focus-in { transition:none !important; filter:none !important; }
 ${C} .orr-cr-head.orr-cr-line { filter:blur(3px); transition:opacity 640ms var(--dp-ease-out, ease-out), transform 760ms var(--dp-ease-out, ease-out), filter 640ms linear; }
 ${C} .orr-cr-head.orr-cr-line.is-in { filter:none; }
 html.sf-reduce-motion ${C} .orr-cr-line { opacity:1 !important; transform:none !important; filter:none !important; transition:none !important; }
@@ -1040,7 +1043,20 @@ export function revealReel(root, lines) {
     }
   }, { root, threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
   for (const n of all) io.observe(n);
-  return { dispose() { io.disconnect(); } };
+  // a keyboard player reaches a control (Read the licence) before the line has risen into view: the line
+  // shows the moment focus lands in it, so Tab never stops on something invisible
+  const onFocusIn = (ev) => {
+    const t = ev && ev.target;
+    if (!t) return;
+    for (const n of all) {
+      if (n.classList.contains('is-in') || !(n === t || (typeof n.contains === 'function' && n.contains(t)))) continue;
+      io.unobserve(n);
+      // no rise for a focused line: the control has to be usable the instant it holds focus
+      n.classList.add('is-in', 'is-focus-in');
+    }
+  };
+  if (typeof root.addEventListener === 'function') root.addEventListener('focusin', onFocusIn);
+  return { dispose() { io.disconnect(); if (typeof root.removeEventListener === 'function') root.removeEventListener('focusin', onFocusIn); } };
 }
 
 const SPOT_CSS = `
