@@ -94,7 +94,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `salvageTender` | `features/salvageTender/runtime.js` | 7 | 0 | `salvageTender:reset`×2, `salvageTender:close`×1, `salvageTender:cue`×1 |
 | `convoyRaid` | `features/convoyRaid/runtime.js` | 0 | 0 | — |
 | `towjaw` | `features/towjaw/runtime.js` | 0 | 5 | — |
-| `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 1 | `lane:facadeMiss`×1 |
+| `derelictExpedition` | `runtime/laneSystemFacades.js` | 1 | 2 | `lane:facadeMiss`×1 |
 | `kineticCatalysts` | `features/kineticCatalysts/runtime.js` | 0 | 0 | — |
 | `physics` | `core/physics.js` | 13 | 5 | `dock:range`×3, `gate:range`×2, `physics:impact`×2 |
 | `reactiveMatter` | `systems/reactiveMatter.js` | 0 | 3 | — |

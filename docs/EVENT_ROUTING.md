@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2252 events · 8074 routing sites.
+> 2252 events · 8075 routing sites.
 
 ## By event (alphabetical)
 
@@ -1694,7 +1694,7 @@
 | `signal:surveyFiled` | `systems/v2FlavorRuntime.js` | `systems/scanner.js` |
 | `signal:track` | — | `systems/scanner.js` |
 | `signal:tracked` | `systems/scanner.js` ×2 | `systems/presentationOrchestrator.js`, `ui/signalInvestigationPrompt.js` |
-| `sim:laneFailed` | — | `core/gameStartRecovery.js`, `main.js` |
+| `sim:laneFailed` | — | `core/gameStartRecovery.js`, `main.js`, `runtime/laneSystemFacades.js` |
 | `sim:pause` | `ui/screenManager.js` | `audio/audioSystem.js`, `audio/bombAudio.js`, `audio/fieldAudio.js`, `audio/worldFeelSeams.js`, `render/feel.js`, `systems/heliosCuttingCourtesy.js`, `systems/input.js`, `ui/masslineHud.js` |
 | `sim:resume` | `core/simLaneMain.js`, `ui/screenManager.js` | `audio/audioSystem.js`, `ui/masslineHud.js`, `ui/screenManager.js` |
 | `site:anchored` | `systems/asteroidSites.js` | — |
@@ -2459,7 +2459,7 @@
 - `ship:boostStop` — 3 subscriber(s)
 - `signal:investigate` — 1 subscriber(s)
 - `signal:track` — 1 subscriber(s)
-- `sim:laneFailed` — 2 subscriber(s)
+- `sim:laneFailed` — 3 subscriber(s)
 - `story:stuntIncidentRecorded` — 1 subscriber(s)
 - `story:stuntIncidentUpdated` — 1 subscriber(s)
 - `stunt:trickAmended` — 5 subscriber(s)
