@@ -9495,6 +9495,9 @@ _draw() {
     const apron = rectOf('.gm-navfoot');
     const ribbon = rectOf('#gm-route-ribbon');
     const lever = rectOf('.gm-rail');
+    // The header plate holds the lever, the weather line and the tracked-job strip under it: the
+    // field starts below the whole plate, or a name drawn under the strip prints beneath the glass.
+    const head = rectOf('.gm-head');
     // No chrome laid out (a headless fixture, or the frame before layout): the whole canvas.
     if (!rail && !insp && !lever) return fallback;
     // The wide chart's lens rail is a dock that opens OVER the map: the field is fitted to its grid
@@ -9512,6 +9515,9 @@ _draw() {
     // Before the first frame fills the foot its tape has no height yet: reserve what it will take.
     else if (!apron) bottom = Math.min(bottom, h - Math.max(150, h * 0.17));
     if (ribbon && ribbon.top > h * 0.5 && ribbon.left < (left + right) / 2) bottom = Math.min(bottom, ribbon.top - 14);
+    // ...where that still leaves a working field (a short phone keeps the lever's line instead)
+    if (head && head.top < h * 0.25 && head.bottom < h * 0.5 && head.width > w * 0.5
+      && bottom - (head.bottom + 12) > 160) top = Math.max(top, head.bottom + 12);
     let rect = { x: left, y: top, width: right - left, height: bottom - top };
     if (!(rect.width > 220 && rect.height > 160)) rect = fallback;
     let veilRight = null;
