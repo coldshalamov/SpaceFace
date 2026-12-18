@@ -1242,6 +1242,62 @@ async function makePresenter(f, stall = {}) {
   return createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5, stall });
 }
 
+test('only a new Adventure or Swarm picture releases a short, non-interactive launch wave', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const pilot = { name: 'Pilot', shipId: 'ship_kestrel' };
+  const swarm = { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm' } };
+  for (const [opts, reduction, expected] of [
+    [pilot, '', true], [swarm, '', true], [null, '', false],
+    [{ crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'scored' } }, '', false],
+    [pilot, 'sf-reduce-motion', false], [swarm, 'sf-reduce-flash', false],
+  ]) {
+    const f = fixture();
+    const { doc, bus, state } = f;
+    Object.assign(doc.defaultView, { requestAnimationFrame: privateFrame, innerWidth: 320, innerHeight: 180 });
+    doc.documentElement = new FakeElement();
+    if (reduction) doc.documentElement.classList.add(reduction);
+    doc.body = new FakeElement('body');
+    const presenter = await makePresenter(f);
+    let drew = false;
+    try {
+      const info = { render: { frame: 10 } };
+      state.render.renderer = { info };
+      getLoadSession(state.render).paint.tracked = true;
+      bus.emit(opts ? 'game:new' : 'game:load', opts || {});
+      bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
+      state.mode = 'flight';
+      bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+      const create = doc.createElement;
+      doc.createElement = tag => {
+        const node = create(tag);
+        node.remove = () => node.parentNode?.removeChild(node);
+        node.getContext = () => ({
+          createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+          putImageData: frame => { drew ||= frame.data.some(Boolean); },
+        });
+        return node;
+      };
+      info.render.frame++;
+      pumpUiFrame(0);
+      assert.equal(doc.body.querySelector('canvas'), null);
+      getLoadSession(state.render).paint.firstPlayableFrameAt = 100;
+      for (let i = 1; i <= PREROLL_SMOOTH_FRAMES + 1; i++) pumpUiFrame(i * 16);
+      t.mock.timers.tick(250);
+      pumpUiFrame(300);
+      pumpUiFrame(450);
+      assert.equal(f.overlay.dataset.firstPlayableFrameAt, '100');
+      assert.equal(drew, expected, JSON.stringify([opts, reduction]));
+      if (expected) assert.match(doc.body.querySelector('canvas').style.cssText, /pointer-events:none/);
+      if (opts === swarm) bus.emit('game:exitToMenu');
+      else pumpUiFrame(1700);
+      assert.equal(doc.body.querySelector('canvas'), null);
+    } finally {
+      presenter.destroy();
+      globalThis.document = f.priorDocument;
+    }
+  }
+});
+
 test('a first world frame that never comes is a stall: no 20 s ceiling, one startup failure after 90 s of no progress', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture();

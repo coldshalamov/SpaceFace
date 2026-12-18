@@ -8,6 +8,7 @@ import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
+import { playLaunchWave } from './launchWave.js';
 import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
 import {
   FLIGHT_CARD_FOOTER,
@@ -405,6 +406,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // own caption. The backdrop is the owner's boot film under every loading screen; null = the cold
   // boot (same film, no launch slate).
   let scene = null;
+  let stopLaunchWave;
+  function clearLaunchWave() {
+    stopLaunchWave?.();
+    stopLaunchWave = null;
+  }
   let sceneLine = '';
   let sceneNodes = null;
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
@@ -927,6 +933,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     return LAUNCH_STAGE;
   }
   function show(stage = launchStage(), source = 'progress') {
+    clearLaunchWave();
     // A new load must never inherit a held sim from the previous reveal's fade.
     if (pendingRelease) releaseHoldNow();
     if (disposed || startupFailure) return;
@@ -1294,6 +1301,10 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
             // The overlay belongs to this document and this launch. Retail checks can read
             // the revealed picture time without enabling the development startup journal.
             overlay.dataset.firstPlayableFrameAt = String(firstPictureAt);
+            if (!continueAdmission && destinationRoute !== 'restore'
+                && (scene === 'adventure' || (scene === 'swarm' && launchStage() === FOUNDRY_STAGE))) {
+              stopLaunchWave = playLaunchWave(document, scene);
+            }
           }
           // The ring reached completion above, before its finish animation.
           hide({ completed: false, releaseAfterReveal: !armoryPresented, revealedRestore });
@@ -1501,6 +1512,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.on('run:ended', () => { endedRunWaiting = true; finishOpeningArmoryReview(false); }),
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
+      if (mode !== 'flight') clearLaunchWave();
       if (mode === 'loading') {
         launchLoadingEdge = true;
         if (openingArmoryReview?.mounted) return;
@@ -1527,6 +1539,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     bus.on('game:new', resetForNewSession),
     bus.on('game:load', resetForNewSession),
     bus.on('game:exitToMenu', () => {
+      clearLaunchWave();
       endedRunWaiting = false; againLaunch = false; launchLoadingEdge = true;
       finishOpeningArmoryReview(false);
       newGamePending = false;
@@ -1611,6 +1624,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
   return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
+    clearLaunchWave();
     finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
