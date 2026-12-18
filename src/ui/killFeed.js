@@ -221,7 +221,7 @@ export function formatKillFeedEntry(payload, state) {
 export function killFeedSentence(entry) {
   if (!entry || !entry.victim) return '';
   if (typeof entry.deathLine === 'string' && entry.deathLine) return entry.deathLine;
-  const victim = entry.victim;
+  const victim = entry.victim === 'Ship' ? 'ship' : entry.victim;
   const you = entry.playerCaused === true;
   const cause = entry.cause;
   if (cause === 'Wall crush') return you ? `You smashed the ${victim} into the wall` : `The ${victim} smashed into the wall`;
@@ -233,6 +233,7 @@ export function killFeedSentence(entry) {
   if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
   if (cause === 'Thrown' || cause === 'Massline' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
   if (cause === 'Beam' || cause === 'Railgun') return you ? `You burned the ${victim} down` : `The ${victim} burned down`;
+  if (victim === 'ship') return you ? 'Ship destroyed' : 'A ship was destroyed';
   return you ? `You killed the ${victim}` : `The ${victim} died`;
 }
 
@@ -243,8 +244,8 @@ const FEED_CSS = `
    about 52px tall): the feed starts under it instead of printing its top row over the score. */
 body.sf-swarm-flight .sf-killfeed { top:calc(98px + var(--sf-safe-inset-top, 0px)); }
 .sf-killfeed__row { display:flex; align-items:baseline; gap:7px; padding:3px 9px;
-  background:color-mix(in srgb, var(--dp-ink-dim, #10181f) 55%, transparent);
-  border-radius:2px; font-size:12px; letter-spacing:0.02em; line-height:1.3;
+  background:linear-gradient(90deg,transparent,#060e19db 18%); padding-left:24px;
+  font:520 var(--sf-hud-fs-label,14px)/1.3 var(--visor-font,"Archivo",sans-serif); text-shadow:0 1px 3px #020509;
   opacity:0; transform:translateX(10px); transition:opacity 180ms ease-out, transform 180ms ease-out; }
 .sf-killfeed__row.is-live { opacity:0.92; transform:translateX(0); }
 .sf-killfeed__row.is-fading { opacity:0; transform:translateX(6px); transition:opacity 320ms ease-in, transform 320ms ease-in; }

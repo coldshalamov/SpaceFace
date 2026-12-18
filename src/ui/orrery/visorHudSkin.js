@@ -495,8 +495,8 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-title {
   border:0; margin-bottom:5px; letter-spacing:.14em; text-transform:uppercase; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker :is(.sf-mt-obj,.sf-mt-compact-action) {
-  color:var(--visor-copy) !important; font-family:var(--visor-font); font-size:clamp(max(19px,var(--sf-hud-fs-lead)), 1.4vw, 27px) !important; font-weight:530 !important;
-  line-height:1.24 !important; letter-spacing:0 !important; word-spacing:normal !important;
+  color:var(--visor-copy) !important; font-family:var(--visor-font); font-size:max(var(--sf-hud-fs-lead),clamp(17px,1.19vw,23px)) !important; font-weight:510 !important; text-wrap:pretty;
+  line-height:1.33 !important; letter-spacing:0 !important; word-spacing:normal !important;
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 ${S} #hud .sf-mt-compact-action .sf-mt-key {
@@ -781,12 +781,10 @@ html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-sw
 /* Flight receipts use the instrument glass with a state-colored edge and expiry rail. */
 ${S} #hud .sf-toast, ${S} #sf-stage-feed .sf-toast {
   --sf-toast-accent:var(--visor-ice);
-  background:var(--visor-flight-glass) !important;
-  border:1px solid var(--visor-flight-glass-rim) !important;
-  border-left:3px solid var(--sf-toast-accent) !important;
-  border-radius:2px !important; clip-path:none !important;
-  padding:9px 14px 10px 11px !important; gap:10px !important; min-height:33px;
-  box-shadow:var(--visor-glass-lift) !important;
+  background:linear-gradient(90deg,transparent,rgb(3 9 15 / .88) 14% 86%,transparent) !important;
+  border:0 !important; border-radius:0 !important; clip-path:none !important;
+  padding:6px 26px !important; gap:7px !important; min-height:32px;
+  font:520 var(--sf-hud-fs-label,14px)/1.35 var(--visor-font); box-shadow:none !important;
   color:var(--visor-copy) !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
 }
 ${S} #hud .sf-toast--warn, ${S} #sf-stage-feed .sf-toast--warn,
@@ -801,8 +799,8 @@ ${S} #hud .sf-toast__icon, ${S} #sf-stage-feed .sf-toast__icon {
   color:var(--sf-toast-accent) !important;
 }
 ${S} #hud .sf-toast__decay, ${S} #sf-stage-feed .sf-toast__decay {
-  bottom:0; height:2px; opacity:1;
-  background:color-mix(in srgb, var(--sf-toast-accent) 72%, transparent);
+  bottom:2px; height:1px; opacity:.65;
+  background:linear-gradient(90deg,transparent,var(--sf-toast-accent),transparent);
 }
 ${S} #hud .sf-toast:focus-visible, ${S} #sf-stage-feed .sf-toast:focus-visible { outline:2px solid var(--visor-ice); outline-offset:2px; }
 /* The speaker card is the printed slip's (ui.css, on menuSlip.js's tokens): the slip owns its field. */
