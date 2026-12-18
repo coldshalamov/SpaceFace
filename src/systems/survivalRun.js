@@ -335,7 +335,7 @@ export const survivalRun = {
       if (typeof fitted === 'string' && fitted) loadout.push({ slotIndex: i, defId: fitted });
     }
     try {
-      writeSwarmResume({
+      return writeSwarmResume({
         wave: (Number.isInteger(run.wave) ? run.wave : 0) + 1,
         seed: run.seed,
         arenaId: run.arenaId,
@@ -368,7 +368,7 @@ export const survivalRun = {
           telemetry: run.telemetry,
         },
       });
-    } catch { /* the slot is best-effort — a store failure must never stall a transition */ }
+    } catch { return false; }
   },
 
   // A quit during combat must replay the round from its break. Capturing
@@ -377,12 +377,14 @@ export const survivalRun = {
     const run = liveSurvivalRun(this.state);
     if (!run || !isSwarmRuleset(run.ruleset) || run.phase === 'victory' || run.phase === 'ended') return;
     if (run.phase === 'draft' || run.phase === 'refit') return this._writeSwarmResume(run);
-    this._keepCheckpoint(run);
+    return this._keepCheckpoint(run);
   },
 
   _keepCheckpoint(run) {
     const checkpoint = swarmResumeFor();
-    if (checkpoint && checkpoint.seed === run.seed) writeSwarmResume(checkpoint);
+    if (checkpoint && checkpoint.seed === run.seed) {
+      try { return writeSwarmResume(checkpoint); } catch { return false; }
+    }
   },
 
   _onRunEnded({ reason, outcome } = {}) {

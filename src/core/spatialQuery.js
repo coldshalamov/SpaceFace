@@ -287,6 +287,15 @@ export function syncStepSpatialQuery(state, stepS = 0) {
   if (query.shots.rows.length) refitBounds(query.shots, 0);
 }
 
+// Permanent placement must see post-physics snaps, even on normally fixed
+// cover. Refit once per placement search, outside the per-tick physics path.
+export function syncPlacementSpatialQuery(state) {
+  const query = stepSpatialQuery(state);
+  query.counts.refits++;
+  refitBounds(query, 0);
+  refitBounds(query.cover, 0);
+}
+
 function refitBounds(query, stepS) {
   resetBounds(query);
   const { rows, x, z, originX, originZ } = query;

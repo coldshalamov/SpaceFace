@@ -473,10 +473,14 @@ export const save = {
     // Seal the exit tick before waiting for any older write. The writer preserves disk order.
     const exit = eligible && (queued?.options.reason === 'exit_to_menu'
       ? queued.promise : this.requestExitAutosave({ paced: true }));
-    this.registry?.get?.('survivalRun')?.checkpointForQuit?.();
+    const checkpoint = this.registry?.get?.('survivalRun')?.checkpointForQuit?.();
     if (activePaced && !(await activePaced)) return { ok: false, reason: 'pending-save-failed' };
     if (eligible && !(await exit)) return { ok: false, reason: 'exit-save-failed' };
-    return this.drainProfileWrites();
+    const profile = await this.drainProfileWrites();
+    // A rejected Swarm checkpoint never reached the profile's write queue.
+    // No checkpoint due (including the opening round) returns undefined.
+    if (checkpoint === false && profile?.ok) return { ok: false, reason: 'pending-save-failed' };
+    return profile;
   },
 
   // The lane drains commands before stepping. A save requested anywhere in that
