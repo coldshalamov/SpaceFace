@@ -985,13 +985,21 @@ html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card { positio
   grid-template-rows:repeat(6, auto) minmax(18px, 1fr) auto; column-gap:clamp(28px, 3.6vw, 72px); align-content:stretch; align-items:start; min-height:100%; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card > * { grid-column:1; min-width:0; margin-left:0 !important; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side { grid-column:2 !important; grid-row:1 / span 7; display:flex; flex-direction:column; align-items:center; }
-html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side > .sf-mlog-btns { margin:74px 0 0 !important; }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side > .sf-mlog-btns { margin:62px 0 0 !important; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row { flex-direction:column; align-items:center; gap:14px; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li { align-items:center; }
 /* centered under the dial: a verb's sub-line (LOCAL MAP) sits under its verb, not 14px right of it,
    and the story-spine note is a quiet sentence-case caption instead of three tracked caps lines */
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li > .k-word-sub { margin-left:0 !important; text-align:center; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li > .sf-mlog-story-note.sf-mlog-story-note.sf-mlog-story-note { font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif !important; font-variation-settings:normal !important; text-transform:none !important; letter-spacing:0 !important; font-weight:400 !important; font-style:italic !important; font-size:13px !important; line-height:1.4 !important; color:rgb(236 230 216 / .72) !important; max-width:22ch; text-wrap:balance; margin-top:6px !important; }
+/* the contract's verbs under the dial are one plate, not three loose items on the backdrop: a smoked,
+   hairline-ruled panel whose verbs share one width, with the last slot (the story note, or Abandon) under a rule */
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side > .sf-mlog-btns { box-sizing:border-box; width:min(100%, 260px); padding:14px 16px 12px; background:rgb(8 8 10 / .58); border:1px solid rgb(236 230 216 / .14); border-radius:3px; box-shadow:inset 0 1px 0 rgb(236 230 216 / .07), 0 10px 30px rgb(0 0 0 / .35); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px); }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row { align-items:stretch; gap:10px; }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li { align-items:stretch; }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li > .k-word { width:100%; box-sizing:border-box; justify-content:center; text-align:center; }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li:last-child:not(:first-child) { margin-top:2px; padding-top:10px; border-top:1px solid rgb(236 230 216 / .12); align-items:center; }
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-side .sf-mlog-btns > .k-words--row > li > .sf-mlog-story-note.sf-mlog-story-note.sf-mlog-story-note { margin-top:0 !important; text-align:center; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card > .ml-route-host { grid-column:1 !important; align-self:start; margin-top:clamp(30px, 4.8vh, 58px); }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card.is-empty > .sf-mlog-empty { grid-row:2; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-kicker { font-family:var(--dp-face-label, "Archivo") !important; font-stretch:112% !important; font-variation-settings:"wdth" 112, "wght" 650 !important; font-weight:650 !important; text-transform:uppercase !important; font-style:normal !important; margin:2px 0 0 !important; font-size: 12px !important; letter-spacing:.06em !important; color:rgb(236 230 216 / .86) !important; }
@@ -1129,6 +1137,9 @@ html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms > .k-row > .k-row__name .k-bad { color:var(--dp-danger, #ff5038) !important; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms :is(a, .sf-entity-link, [data-entity]) { color:rgb(248 244 234) !important; text-decoration:none !important; box-shadow:none !important; background-image:none !important; border-bottom:0 !important; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-card .sf-mlog-terms :is(a, .sf-entity-link, [data-entity]):is(:hover, :focus-visible) { text-decoration:underline 1px rgb(236 230 216 / .6) !important; text-underline-offset:4px; outline:none !important; }
+/* a place name reached by Tab wears a bone ring, not only the hover underline (a sector name that is already
+   underlined showed no change at all when focused); a dark collar under the ring holds 3:1 on the lit route lane */
+html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog :is(a, .sf-entity-link, [data-entity]):focus-visible:focus-visible:focus-visible { outline:2px solid rgb(236 230 216 / .9) !important; outline-offset:2px; border-radius:2px; box-shadow:0 0 0 6px rgb(8 8 10 / .88) !important; }
 /* the verbs: Track is the one Lamp Key while untracked; tracked, it is a bone state; Abandon reddens only when reached */
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-btns { margin:26px 0 0 !important; }
 html body #screens > .k-screen.sf-mlog.orr-mlog.orr-mlog .sf-mlog-btns > .k-words--row { display:flex !important; flex-wrap:wrap; align-items:center; gap:14px 34px; margin:0 !important; padding:0 !important; list-style:none; }
