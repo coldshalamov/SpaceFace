@@ -2179,6 +2179,8 @@ ${PAO} .sx-cc__news .sx-cc__news-go {
   background:linear-gradient(var(--dp-sheet) 0 0) !important;
   box-shadow:none !important; color:var(--dp-ink) !important;
 }
+/* its label is a child span, which the plate's every-descendant ink rule above would print dark on the dark key */
+${PAO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked) * { color:var(--dp-ink) !important; }
 ${PAO} .sx-cc__service .sx-cc-svc__primary.is-ready {
   border:1px solid var(--dp-sheet) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
@@ -2295,6 +2297,8 @@ ${PMO} .sx-cc__news .sx-cc__news-go {
   background:linear-gradient(var(--dp-sheet) 0 0) !important;
   box-shadow:none !important; color:var(--dp-ink) !important;
 }
+/* its label is a child span, which the plate's every-descendant ink rule above would print dark on the dark key */
+${PMO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked) * { color:var(--dp-ink) !important; }
 ${PAO} .sx-cc__teach-x,
 ${PMO} .sx-cc__teach-x {
   border:1px solid var(--dp-sheet) !important;
