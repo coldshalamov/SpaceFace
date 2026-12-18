@@ -29,9 +29,10 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uGpTime')) return 'ballistic';
   if (has('uShellTime')) return 'shield';
   if (has('uShellArc')) return 'plume';
-  // Contact skids and force sheets use the same unlit projection and
-  // output paths as trails and targets, with room in each vertex layout.
-  if (has('uTrailScroll') || v.includes('attribute vec4 aSkid;')) return 'trail';
+  // Skid marks need their own vertex layout. Combining their seven attributes
+  // with trail inputs, position and the instance matrix overflows 16 locations.
+  if (v.includes('attribute vec4 aSkid;')) return null;
+  if (has('uTrailScroll')) return 'trail';
   // Backdrops and their stellar layers share the sky projection. Only the
   // stars add custom attributes, leaving the combined layout at six.
   // The wormhole uses the same sky quad and already-bound L1 nebula sampler.

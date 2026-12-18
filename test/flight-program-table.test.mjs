@@ -19,6 +19,23 @@ test('only the engine trail program requires its history buffer', async () => {
   trail.dispose();
 });
 
+test('instanced trails and contact marks each fit the WebGL2 vertex input layout', async () => {
+  const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
+  const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);
+  for (const field of ['aTrailColor', 'aSkid']) {
+    const source = sources.find(v => v?.includes(field));
+    assert.ok(source, field + ' must ship in the flight table');
+    // Count the Three.js inputs actually used by these layouts. Each matrix
+    // column consumes a location. WebGL2 guarantees 16 locations.
+    let slots = Number(/\buv\b/.test(source)) + Number(/\bposition\b/.test(source))
+      + 4 * Number(/\binstanceMatrix\b/.test(source));
+    for (const [, type] of source.matchAll(/\battribute\s+(\w+)\s+\w+/g)) {
+      slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
+    }
+    assert.ok(slots <= 16, field + ' overflows the instanced layout');
+  }
+});
+
 test('plasma trails share a declared array sized for the longest authored spine', async () => {
   const { createPlasmaRibbonMaterial, STATION_COUNT } = await import('../src/render/thruster/ribbon/plasmaRibbons.js');
   const { buildEffects } = await import('../scripts/engine/flight-programs.mjs');
