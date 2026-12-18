@@ -430,6 +430,8 @@ function buildOpticDiamondMaterial() {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + position)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSfPrismLocal = position;');
+    // The shared flight shader wraps each insertion in its own material branch.
+    // Apply both veil factors together, before the emissive map multiplies the result.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + position)
       .replace('#include <map_fragment>', [
@@ -438,9 +440,6 @@ function buildOpticDiamondMaterial() {
         'float sfGrowth = fract(dot(sfP, vec3(3.8, 2.1, -3.1)) + dot(sfP, sfP) * 0.32);',
         'float sfVeil = smoothstep(0.08, 0.22, sfGrowth) * (1.0 - smoothstep(0.27, 0.65, sfGrowth));',
         'diffuseColor.rgb *= mix(vec3(0.60, 0.77, 0.91), vec3(1.18, 1.24, 1.21), sfVeil);',
-      ].join('\n'))
-      .replace('#include <emissivemap_fragment>', [
-        '#include <emissivemap_fragment>',
         'totalEmissiveRadiance *= mix(0.64, 1.32, sfVeil);',
       ].join('\n'));
   };

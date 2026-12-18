@@ -119,7 +119,7 @@ export function readPlayerJourneyUiState() {
     pauseVisible: visibleBox(document.querySelector('[data-screen="pause"]')),
     runOverVisible: visibleBox(document.querySelector('.sf-runover')),
     focusPlateVisible: Boolean(document.getElementById('sf-focus-pause')),
-    worldHoldVisible: Boolean(document.getElementById('sf-world-hold')),
+    worldHoldVisible: Boolean(document.getElementById('sf-world-hold') || document.getElementById('runtime-reconnecting')),
     bootOverlayVisible: Boolean(overlay) && !overlay.classList.contains('hidden') && getComputedStyle(overlay).display !== 'none',
   };
 }

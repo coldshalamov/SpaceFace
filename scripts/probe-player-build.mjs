@@ -958,7 +958,8 @@ async function exerciseJourneyContextRecovery() {
     }
     if (recovered.restored && recovered.contextLost === false) {
       await page.waitForFunction(() => {
-        const hold = document.getElementById('sf-world-hold');
+        // WebGL reports restoration before the game releases its modal input lock.
+        const hold = document.getElementById('sf-world-hold') || document.getElementById('runtime-reconnecting');
         const screens = document.getElementById('screens');
         const hud = document.getElementById('hud');
         const overlay = document.getElementById('boot-overlay');
