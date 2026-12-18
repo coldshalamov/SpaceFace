@@ -33,8 +33,10 @@ for o in sc.objects:
         o.hide_render = True
         o.hide_set(True)
     # markings, accents, dirt and grime are paint on the model, not its form: the drawing leaves them out
-    # (after the framing, which must match render_hull.py's plan view exactly)
-    elif o.type == 'MESH' and (re.search(r'decal|marking|dirt|grime|accent', o.name, re.I)
+    # (after the framing, which must match render_hull.py's plan view exactly). So is the Kestrel's stencil
+    # lettering (ENGINE / FUEL, a 2 cm ivory plate named LOD0_Armor_ivory): drawn as outlines the two words
+    # overprint into a smudge on the shipyard's hull (bench rig-adventure 1280x720).
+    elif o.type == 'MESH' and (re.search(r'decal|marking|dirt|grime|accent|ivory', o.name, re.I)
                                or (o.data.materials and all(m and re.search(r'marking|warning|accent|dirt|decal', m.name, re.I)
                                                             for m in o.data.materials))):
         paint.append(o)

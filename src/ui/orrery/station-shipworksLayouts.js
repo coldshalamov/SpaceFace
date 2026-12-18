@@ -69,6 +69,57 @@ ${W} .sx-rig-fit__best .k-row__sub { display:block; margin-top:2px; font-size:12
 ${W} .sx-rig-fit__complete { font-size:12px; color:rgb(${BONE} / .62); margin:0; line-height:1.3; }
 ${W} .sx-rig-fit__open { margin-top:8px; }
 ${W}.orr-sw--jig > .sx-sw__side > .sx-sw-circuit > .sx-rig-fit { display:block !important; }
+
+/* A short stage shrinks the fit dial and stands its words down (the shared sheet); the same systems then
+   read as a legend under it, in the arc's order: lit where a module is fitted (the stock drive counts),
+   dim where the slot stands empty, the Hand's amber on the system being fitted. */
+${W} .sx-sw-circuit__legend { display:none; }
+@media (max-height:800px) {
+  ${W} .sx-sw-circuit__legend { display:flex; flex-wrap:wrap; gap:3px 14px; margin:6px 0 0 !important; padding:0; list-style:none;
+    font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:12px; letter-spacing:.12em; text-transform:uppercase; }
+  ${W} .sx-sw-circuit__legend > li { display:flex; align-items:baseline; gap:5px; color:rgb(${BONE} / .48); }
+  ${W} .sx-sw-circuit__legend > li.is-lit { color:rgb(248 244 234); }
+  ${W} .sx-sw-circuit__legend > li.is-selected { color:var(--dp-hand, #f2b950); }
+  ${W} .sx-sw-circuit__legend > li > .k-38 { font-size:12px; letter-spacing:.04em; text-transform:none; color:rgb(${BONE} / .5); }
+}
+
+/* Rename: the name's own field is an underline with a pencil at its end (the tab sheet draws the line;
+   the flat sheet leaves it out of its boxed inputs). The line warms under the pointer and lights amber
+   in focus; the placeholder reads as an invitation, not as a greyed value. */
+${W} .sx-sw__nameplate .sx-sw__nameEdit { padding-right:24px !important;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%23f2b950' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.1 2.3l2.6 2.6-8.2 8.2-3.2.6.6-3.2z'/%3E%3Cpath d='M9.8 3.6l2.6 2.6'/%3E%3C/svg%3E") no-repeat right 2px center / 16px 16px !important; }
+${W} .sx-sw__nameplate .sx-sw__nameEdit::placeholder { color:rgb(${BONE} / .82) !important; opacity:1 !important; }
+${W} .sx-sw__nameplate .sx-sw__nameEdit:is(:focus, :focus-visible)::placeholder { color:var(--dp-hand-dim, #8a6b3a) !important; }
+
+/* ---- the parts list is an index ---------------------------------------------------------------- */
+/* A row prints one line per thing: thumb and name, what the part is, its sheet deltas, its risk, its key.
+   The sentences it used to print in full ride in .sx-modrow__long (out of sight, still in the row for
+   readers), and the side plate prints them for the row the pointer is on or focus is in. The instrument's
+   head (identity, dial, legend) stands down for that moment and keeps its height, so nothing moves under
+   the pointer; the ranks above and the rack below stay where they are, and the head is back the moment
+   the pointer leaves the list. A reading taller than the head's room takes the ranks' and the rack's too. */
+${W} .sx-modrow__long { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; border:0; }
+${W} .sx-reading { display:block; }
+${W} .sx-sw-circuit { position:relative; }
+${W} .sx-sw-reading { display:none; position:absolute; left:0; right:0; top:var(--sw-reading-top, 0px); bottom:var(--sw-reading-bottom, 0px); overflow:hidden; }
+${W} .sx-sw-circuit.is-reading > .sx-sw-reading { display:block; }
+${W} .sx-sw-circuit.is-reading > :not(.sx-sw-reading):not(.sx-rig-fit):not(.sx-sw-rack) { visibility:hidden !important; }
+${W} .sx-sw-circuit.is-reading-all > :not(.sx-sw-reading) { visibility:hidden !important; }
+${W} .sx-sw-circuit.is-reading-all > .sx-sw-reading { top:0; bottom:0; }
+${W} .sx-sw-reading__name { margin:0 0 7px; font-size:14.5px; font-weight:650; line-height:1.25; color:rgb(248 244 234); }
+${W} .sx-sw-reading .sx-reading { margin:0 0 6px; }
+${W} .sx-sw-reading .sx-reading--copy { font-size:13px; line-height:1.32; color:rgb(${BONE} / .9); }
+${W} .sx-sw-reading .sx-reading--figures { font-size:12px; line-height:1.32; color:rgb(${BONE} / .66); font-variant-numeric:tabular-nums; }
+${W} .sx-sw-reading .sx-reading--note { font-size:12px; line-height:1.32; color:rgb(${BONE} / .62); }
+${W} .sx-sw-reading .sx-reading--is-refusal,
+${W} .sx-sw-reading .sx-reading--is-advice { color:var(--dp-hand, #f2b950); }
+/* the row being read wears the flat system's chosen mark: a gold edge on its rail over a flat gold tint */
+${W} .sx-chooser__list .sx-modrow.is-reading { background:rgb(242 185 80 / .09) !important; box-shadow:inset 2px 0 0 var(--dp-hand, #f2b950) !important; }
+${W} .sx-chooser__list .sx-modrow.is-reading .sx-modrow__name { color:#fffaf0 !important; }
+${W} .sx-chooser__list .sx-modrow.is-reading::before { background:var(--dp-hand, #f2b950) !important; box-shadow:0 0 8px rgb(242 185 80 / .55) !important; }
+/* a slot's callout says its part's whole name: a second line, never an ellipsis */
+${W} .orr-sw-node .orr-sw-node__name { white-space:normal !important; overflow:visible !important; text-overflow:clip !important;
+  overflow-wrap:anywhere; line-height:1.15 !important; }
 `;
 
 export function injectOrreryStationShipworks(doc) {

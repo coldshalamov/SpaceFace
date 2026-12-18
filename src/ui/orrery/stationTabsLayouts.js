@@ -1878,7 +1878,9 @@ ${T} .sx-ind-process__items .sx-ind-row:is(.is-materials, .is-blocked) .sx-ind-r
 /* the why-line carries the state light: a locked rung reads "idle hardware" (the lamp driven down,
    ORRERY §3.3) so LOCKED names itself as a distinct state — fresh-eyes 2026-11-15 read the old
    uniform grey murk as one undifferentiated disabled mass */
-${T} .sx-ind-process__items .sx-ind-row.is-blocked .sx-ind-row__why { color:var(--dp-lamp-dim, #8a6b3a) !important; }
+/* the lamp driven up to 4.5:1 on the rung's dark ground: the old --dp-lamp-dim measured 3.85:1 (bench
+   station-industry, both sizes) */
+${T} .sx-ind-process__items .sx-ind-row.is-blocked .sx-ind-row__why { color:rgb(242 185 80 / .74) !important; }
 ${T} .sx-ind-process__items .sx-ind-row.is-materials .sx-ind-row__why { color:rgb(${BONE} / .62) !important; }
 /* the ladder's light cursor rides the one spine: a 3px bar at 60% with an end tick */
 ${T} .sx-ind__list .orr-extent { display:block !important; }

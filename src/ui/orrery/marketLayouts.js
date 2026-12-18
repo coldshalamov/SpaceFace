@@ -95,6 +95,8 @@ export function qtyFromDialPoint(svgEl, clientX, clientY, limit) {
 const M = 'html body #screens > .sx-berth.orr-station .sx-mkt.orr-market';
 /* desktop only (phones carry data-sf-mobile and their own sheet) */
 const MD = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station .sx-mkt.orr-market';
+// one more :root and #screens than the station flat sheet carries, for a rule that must win there
+const MX = 'html:root:root:root:root:root:root:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station .sx-mkt.orr-market';
 /* phone only: the station berth holding the Market (outranks the phone sheet's #screens#screens#screens) */
 const MP = 'html:root[data-sf-mobile="1"] body #screens#screens#screens > .screen.orr-station:has(.sx-mkt.orr-market)';
 const BONE = '236 230 216';
@@ -337,12 +339,27 @@ ${M} .sx-mkt-chain__dock { color:rgb(${BONE} / .72) !important; }
 ${M} .sx-mkt-instrument__y { color:rgb(${BONE} / .6) !important; }
 ${M} .sx-mkt-instrument__avg { color:rgb(${BONE} / .6) !important; }
 
-/* ---- the trade: a dial of light round the amount, the total rolling, the verb a Lamp Key ------ */
+/* ---- the trade: one ticket — the amount in a dial of light, the two prices it trades at, the total
+   rolling, the verb a Lamp Key. The ticket is a plate (the flat sheet's PLATE list), so its parts read as
+   one control and not as loose keys beside the brief ------------------------------------------- */
 ${M} .sx-mkt__console, ${M} .sx-mkt__trade { ${PLAIN} padding:0 !important; }
 ${M} .sx-mkt__console::before, ${M} .sx-mkt__console::after, ${M} .sx-trade::before, ${M} .sx-trade::after { display:none !important; }
-${M} .sx-trade { ${PLAIN} padding:0 !important; display:grid !important;
+${M} .sx-trade { ${PLAIN} padding:12px 14px !important; border:1px solid transparent !important; display:grid !important;
   grid-template-columns:212px minmax(0, 1fr); grid-template-rows:1fr auto auto auto auto 1fr;
   grid-template-areas:"dial ." "dial total" "dial note" "dial verb" "dial breakdown" "dial ."; column-gap:32px; row-gap:6px; align-items:center; }
+/* Station Standard lays the stepper out as its first column (stationStandard.js, max-content wide): the
+   ticket keeps that column but closes the gap so the two verbs fit on one line beside it, and on a tall
+   stage the stepper sits level with the middle of what it changes */
+${MX} .sx-trade { column-gap:16px !important; }
+${MX} .sx-trade__words { flex-wrap:nowrap !important; }
+@media (min-height:881px) { ${MX} .sx-trade > .sx-qty { align-self:center !important; } }
+/* the ticket's head: the dock's Buy here / Sell here for this lot, the same cells the brief draws; the
+   side being traded wears the flat system's chosen mark (stationFlatLayouts.js) */
+${M} .sx-trade__prices { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0 0 10px !important; }
+${MX} .sx-trade__prices .sx-mkt-brief__cell { padding:12px 13px !important; }
+${MX} .sx-trade__prices .sx-mkt-brief__cell dd { font-size:14px !important; }
+/* the brief keeps two readings: on a wide card they hold a cell's own measure instead of stretching */
+${MX} .sx-mkt-brief__grid { grid-template-columns:repeat(auto-fit, minmax(clamp(calc(25% - 6px), (370px - 100%) * 999, calc(50% - 6px)), 157px)) !important; }
 ${M} .sx-trade > .sx-qty { grid-area:dial; position:relative; display:block !important; width:212px; height:236px; ${PLAIN} padding:0 !important; }
 ${M} .sx-qty .orr-qdial { position:absolute; left:6px; top:0; width:200px; height:200px; overflow:visible; cursor:grab; touch-action:none; }
 ${M} .sx-qty.is-turning .orr-qdial { cursor:grabbing; }
@@ -407,12 +424,8 @@ ${M} .sx-trade__words li:has([data-go]) { order:-1; }
 ${M} .sx-trade__go.orr-lampkey { min-height:46px !important; font-size:16px !important; padding:0 26px 0 20px !important; color:var(--dp-fin-lamp-ink, #1c1406) !important;
   background:none !important; background-image:none !important; text-shadow:none !important; border:0 !important; box-shadow:none !important; border-radius:0 !important; }
 ${M} .sx-trade__go.orr-lampkey:is(:hover, :focus-visible, :active) { color:var(--dp-fin-lamp-ink, #1c1406) !important; background-image:none !important; text-shadow:none !important; }
-/* The station flat sheet paints every station primary's word neutral #141414, and its PRIMARY list
-   names .orr-lampkey, so the word on the gold band read as grey on lamp (bench GREY ON LAMP) instead
-   of the dark ink the finish layer's other gold keys wear (--dp-fin-lamp-ink, tokens.js). This rule
-   carries one more #screens and :root than that sheet's, so it wins at !important; disabled keeps
-   the flat sheet's muted word on its dark well, so only the lit key is re-inked. */
-html:root:root:root:root:root:root:root:root:root body #screens#screens#screens#screens#screens#screens#screens > .sx-berth.orr-station .sx-mkt.orr-market .sx-trade__go.orr-lampkey:not(:disabled, [aria-disabled="true"]) { color:var(--dp-fin-lamp-ink, #1c1406) !important; }
+/* the lit key's word is the flat sheet's own (--dp-fin-lamp-ink on every station primary); disabled keeps
+   the flat sheet's muted word on its dark well */
 ${M} .sx-trade__go.orr-lampkey:disabled { color:rgb(${BONE} / .76) !important; }
 /* the verb morphs between BUY and SELL */
 ${M} .orr-lampkey__word.orr-mkt-morph { display:inline-block; animation:orr-mkt-morph-in .3s var(--dp-ease-out, ease-out); }
@@ -483,8 +496,9 @@ html body #screens > .sx-berth.orr-station .sx-receipt__delta { color:var(--dp-i
   ${M} .sx-mkt__analysis { grid-column:1; grid-row:1; min-height:0; }
   ${M} .sx-mkt__console { grid-column:2; grid-row:1 / span 2; align-self:start; }
   ${M} .sx-mkt__decision { grid-column:1 !important; grid-row:2 !important; margin-top:8px; align-self:start; }
-  ${M} .sx-trade { grid-template-columns:minmax(0, 1fr) !important; grid-template-areas:"dial" "total" "note" "verb" "breakdown" !important; justify-items:center; row-gap:4px; }
-  ${M} .so-trade-total { align-items:center; display:grid !important; grid-template-columns:auto auto !important; justify-content:center; align-items:center; column-gap:14px; }
+  ${M} .sx-trade { grid-template-columns:minmax(0, 1fr) !important; grid-template-areas:"dial" "total" "note" "verb" "breakdown" !important; justify-items:center; row-gap:4px; padding:12px !important; }
+  ${M} .so-trade-total { align-items:center; display:grid !important; grid-template-columns:auto auto !important; justify-content:center; align-items:center; column-gap:14px; width:100% !important; }
+  ${M} .so-trade-total > .sx-trade__prices { grid-column:1 / -1; width:100%; }
   ${M} .so-trade-total > span { grid-column:1 / -1; text-align:center; }
   ${M} .so-trade-total > strong { grid-column:1; white-space:nowrap !important; }
   ${M} .orr-mkt-holdarc { grid-column:1 / -1; margin-top:0 !important; }

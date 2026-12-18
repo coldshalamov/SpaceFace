@@ -105,6 +105,14 @@ ${T} .sx-bar__hang[data-overflow="1"] { -webkit-mask-image:linear-gradient(180de
    shorthand — the fold must land on empty column at scroll end (RC-49) */
 html:root:root:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station.orr-station .sx-bar__hang[data-overflow="1"] { padding-bottom:32px !important; }
 ${T} .sx-bar__hang[data-overflow="0"] { -webkit-mask-image:none !important; mask-image:none !important; }
+/* A tall stage carries the scene: the portrait grows with the window and fills its own column (the talk grid
+   gives it minmax(240px, .95fr); station.css caps it at 340px). The source is 1024px, the voice arc and the
+   reply dial are seated from the portrait's own box, and the face keeps its seat beside the first replies.
+   A short stage keeps the 340px cap: there the words need the width. */
+@media (min-width: 901px) and (min-height: 900px) {
+  html:root:root:root:root:root body #screens#screens#screens#screens#screens > .sx-berth.orr-station.orr-station .sx-bar .sx-talk > .sx-talk__head > .sx-talk__avatar {
+    max-width:min(100%, 62vh, 600px) !important; align-self:start !important; }
+}
 `;
 
 export function injectOrreryStationBar(doc = globalThis.document) {

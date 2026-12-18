@@ -118,11 +118,12 @@ function ensureBarStyle() {
     `html.sf-reduce-motion ${P} .sx-bar .sx-bar-offer{animation:none}` +
     // B6: the reply you are on is the bar's one filled key (the station's gold primary). It is the
     // same key the station uses for Undock and Buy, so "say this to them" is the loudest thing on
-    // the screen after the shell's own verb — not three equal rows beside an Inspect column.
-    `${ASK}{background:#f2b950!important;border-color:#f2b950!important;color:#141414!important;` +
+    // the screen after the shell's own verb — not three equal rows beside an Inspect column. Its word wears
+    // the finish layer's warm lamp ink like every other station primary (a neutral on the lamp reads GREY ON LAMP).
+    `${ASK}{background:#f2b950!important;border-color:#f2b950!important;color:var(--dp-fin-lamp-ink,#1a1104)!important;` +
     'box-shadow:inset 3px 0 0 #ffcf5c, 0 4px 14px rgb(0 0 0 / .45)!important}' +
     `${ASK}::before{background:#141414!important;border-color:#141414!important;color:#ffd98c!important}` +
-    `${ASK}:is(:hover,:focus-visible){background:#ffcf5c!important;border-color:#ffcf5c!important;color:#141414!important}` +
+    `${ASK}:is(:hover,:focus-visible){background:#ffcf5c!important;border-color:#ffcf5c!important;color:var(--dp-fin-lamp-ink,#1a1104)!important}` +
     `${ASK}:is(:hover,:focus-visible)::before{background:#141414!important;border-color:#141414!important;color:#ffcf5c!important}` +
     `${ASK}:focus-visible{outline:2px solid #fff!important;outline-offset:2px!important}`;
   document.head.appendChild(style);

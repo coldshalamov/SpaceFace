@@ -33,6 +33,11 @@ const GOLD = '#f2b950';
 const GOLD_HOT = '#ffcf5c';
 const GOLD_TINT = 'rgb(242 185 80 / .14)';
 const GOLD_TEXT = '#ffd98c';
+// the station's paint motion, named once (layout motion — a drawer, a press, a door — keeps the deckplate's own
+// --dp-d-* and --dp-ease-* tokens): a key's colour and edge answer in 140ms, a list row's ground in 120ms
+const D_KEY = '140ms';
+const D_ROW = '120ms';
+const E_KEY = 'ease-out';
 
 // everything that can be a key, a cap, a field or a row
 const CTRL = ':is(button, .k-word, .k-row, kbd, input, select, .orr-extent--foot)';
@@ -44,7 +49,7 @@ const PRIMARY = ':is(.fh-key--primary, .k-word--primary, .orr-lampkey, .sx-btn-p
 const BOXED = ':is(.fh-key, .sx-dock__back, .sx-tile, .sxb-launch, .sx-sw-verb, .sx-cc-svc__item)';
 // the plates the tabs draw inside the shell (cards, reading panels, side columns, the verbs strip)
 const PLATE = ':is(.sx-sw__rail, .sx-sw__nameplate, .sx-sw__stats, .sx-sw__side, .sx-sw-verbs, .orr-sw-node, .sx-fab, .sx-fac-reading, .orr-fac-orbit,'
-  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt-brief, .sx-mkt__specimen,'
+  + ' .sx-talk__id, .st-panel, .orr-ledger-tape, .orr-ledger-purse, .dust-em, .st-ledger-empty, .st-ledger-board-head, .sx-mkt-brief, .sx-mkt__specimen, .sx-trade,'
   + ' .orr-ct-route, .sx-dossier, .sx-cc__service, .sx-cc__purse, .sx-cc__hero, .sx-cc-door)';
 
 const CSS = `
@@ -62,7 +67,7 @@ ${S} ${CTRL}::after { background-image:none !important; }
 ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED} {
   background:var(--dp-fin-key-face), ${KEY} !important; border:1px solid ${LINE} !important; border-radius:8px !important;
   color:${INK} !important; box-shadow:var(--dp-fin-key) !important;
-  transition:color 140ms ease-out, border-color 140ms ease-out, background-color 140ms ease-out,
+  transition:color ${D_KEY} ${E_KEY}, border-color ${D_KEY} ${E_KEY}, background-color ${D_KEY} ${E_KEY},
     transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} :is(button, .k-word):not(${PRIMARY}):not(${ON}):not(.k-row)${BOXED}:not(:disabled):is(:hover, :focus-visible) {
   background:var(--dp-fin-key-face), ${KEY_HOT} !important; border-color:rgb(255 255 255 / .28) !important;
@@ -76,11 +81,13 @@ ${S} :is(button, .k-word):not(${PRIMARY}):not(.k-row):is(${ON}) {
   background:var(--dp-fin-sheen), ${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
   color:${GOLD_TEXT} !important;
   box-shadow:0 0 0 1px rgb(242 185 80 / .32), inset 0 1px 0 rgb(255 236 196 / .22), 0 4px 12px rgb(0 0 0 / .35) !important; }
-/* the one filled key: top-lit gold, outdented bevel, static warm cast, hover lift & press */
+/* the one filled key: top-lit gold, outdented bevel, static warm cast, hover lift & press. Its word wears the
+   finish layer's warm ink, not a neutral grey on the lamp (the bar's reply key and the board's Accept read
+   GREY ON LAMP until this followed the Lamp Key) */
 ${S} :is(button, .k-word)${PRIMARY} {
   background:var(--dp-fin-lit), ${GOLD} !important; border:1px solid ${GOLD} !important; border-radius:8px !important;
-  color:#141414 !important; box-shadow:var(--dp-fin-key), 0 8px 20px rgb(242 185 80 / .22) !important;
-  transition:background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+  color:var(--dp-fin-lamp-ink, #1c1406) !important; box-shadow:var(--dp-fin-key), 0 8px 20px rgb(242 185 80 / .22) !important;
+  transition:background-color ${D_KEY} ${E_KEY}, transform var(--dp-d-press, 80ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} :is(button, .k-word)${PRIMARY}:not(:disabled):is(:hover, :focus-visible) {
   background:var(--dp-fin-lit), ${GOLD_HOT} !important; transform:translateY(-1px); }
 ${S} :is(button, .k-word)${PRIMARY}:not(:disabled):active {
@@ -111,7 +118,7 @@ ${S} .k-row:is(.is-active, .is-selected, [aria-selected="true"], [aria-current="
   outline:1px solid ${GOLD} !important; outline-offset:-1px !important;
   box-shadow:inset 0 1px 0 rgb(255 236 196 / .18) !important; }
 ${S} .k-row:not(.k-row--static):not(.is-active):not(.is-selected):is(:hover, :focus-visible) { background:rgb(255 255 255 / .05) !important; }
-${S} .k-row { background-image:none !important; transition:background-color 120ms ease-out; }
+${S} .k-row { background-image:none !important; transition:background-color ${D_ROW} ${E_KEY}; }
 /* a switched-on key inside a chosen row stays a dark key with a gold word (gold on gold is a doubled edge) */
 ${S} .k-row:is(.is-active, .is-selected) :is(button, .k-word)${ON} {
   background:var(--dp-fin-key-face), ${KEY} !important; border-color:${LINE} !important; color:${GOLD_TEXT} !important;
@@ -160,9 +167,14 @@ ${S} :is(button, .k-word)${PRIMARY}::before, ${S} :is(button, .k-word)${PRIMARY}
 ${S} :is(button, .k-word, .fh-legend, .k-caps, .k-62, dt, th, .sx-cc__eyebrow, .sx-dh__station, .sx-dh__credits-k,
   .sxb-launch__label, .sxb-launch__state, .orr-sw-node__state, .orr-sw-node__num, .sx-cc-door, .sx-cc-door__title, .sx-cc-door__title > span) {
   text-transform:none !important; letter-spacing:0 !important; }
-/* a label is one muted tone; the old ice cyan was a third accent */
-${S} :is(.fh-legend, .k-caps, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b) {
+/* a label is one muted tone; the old ice cyan was a third accent. The trade ticket's price cells ink their
+   own label (the lit one goes warm with its edge), so they stand outside this rule */
+${S} :is(.fh-legend, .k-caps, .k-62, dt, th, .orr-sw-node__num, .sfs__name, .sfs__role, .sfs__class, .sx-cc__eyebrow):not(.k-word):not(button):not(.sx-tile__label):not(.sx-dh__station):not(.sx-dh__credits-k):not(h1, h2, h3, h4, h5, h6, [class*="__name"], [class*="-name"], strong, b):not(.sx-trade__prices dt) {
   color:${MUTE} !important; }
+${S} .sx-trade__prices dt { color:${MUTE} !important; }
+${S} .sx-trade__prices dd { color:${INK} !important; }
+${S} .sx-trade__prices > .is-live dt { color:${GOLD_TEXT} !important; }
+${S} .sx-trade__prices > .is-live dd { color:#fff1d6 !important; }
 /* the jobs dossier's risk and standing scales are two more rows of its terms list: their SVG words kept the
    tracked capitals the HTML labels above lost, so "RISK / STANDING" read as a second list over "Time /
    Collateral / Next" (bench 1920x1080). The words are sentence case at the source; this drops the tracking. */
@@ -177,14 +189,17 @@ ${S} ${PLATE}::before, ${S} ${PLATE}::after { background-image:none !important; 
 ${S} .st-panel { background:transparent !important; border:0 !important; box-shadow:none !important; }
 ${S} .sx-fac-reading, ${S} .sx-talk__id, ${S} .orr-fac-orbit, ${S} .sx-fab { border-radius:10px !important; }
 
-/* a thumb & search input: recessed dark well with crisp edge */
+/* a thumb: recessed dark well with crisp edge */
 ${S} .sf-thumb { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sf-thumb__img { filter:none !important; }
 ${S} img.sx-sw__poster { filter:none !important; }
-${S} input.k-input { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important;
+/* an input: the same well. The ship's name field is not one: it is renamed in place on an underline under
+   the display-size name (the tab sheet draws it), and a dark empty well there read as a disabled input
+   (bench rig-adventure 1280x720) */
+${S} input.k-input:not(.sx-sw__nameEdit) { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:8px !important;
   box-shadow:var(--dp-fin-well) !important; }
-${S} input.k-input:focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
+${S} input.k-input:not(.sx-sw__nameEdit):focus { border-color:${GOLD} !important; box-shadow:var(--dp-fin-well), 0 0 0 1px rgb(242 185 80 / .32) !important; }
 
 /* ==== jobs ==================================================================================== */
 /* the standing gauge's box grew with its drawing (contracts.js): 96px, 70px on a short window */
@@ -198,6 +213,9 @@ ${S} .sx-mkt-row.is-active td { background:${GOLD_TINT} !important; }
 ${S} .sx-mkt-row.is-active td:first-child { box-shadow:inset 2px 0 0 ${GOLD} !important; }
 ${S} .sx-mkt-brief__cell { background:#0c0d10 !important; background-image:none !important; border:1px solid ${LINE} !important; border-radius:6px !important;
   box-shadow:var(--dp-fin-well) !important; }
+/* the trade ticket's two price cells: the side being traded wears the chosen mark (a 1px gold edge on a flat
+   gold tint), so the price the key acts on is the lit one */
+${S} .sx-trade__prices > .is-live { background:${GOLD_TINT} !important; border-color:${GOLD} !important; box-shadow:none !important; }
 /* the price tape is a ticker: its items dissolve at the rim instead of being cut mid-word */
 ${S} .orr-mkt-tape { background-image:none !important;
   -webkit-mask-image:linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent);
@@ -218,7 +236,7 @@ ${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !impor
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:10px !important; }
 ${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important;
-  transition:border-color 140ms ease-out, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
+  transition:border-color ${D_KEY} ${E_KEY}, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
 ${S} .sx-cc-door:active { transform:translateY(1px); }
 ${S} .sx-cc-door.is-attention { border-top:2px solid ${GOLD} !important; }
