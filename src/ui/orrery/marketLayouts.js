@@ -379,9 +379,10 @@ ${M} .sx-qty .sx-qty__words li { margin:0 !important; }
 ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max) { ${PLAIN} ${LABEL} min-height:0 !important; min-width:0 !important; height:auto !important; padding:3px 2px !important;
   font-size:12px !important; letter-spacing:.18em !important; color:rgb(${BONE} / .75) !important; }
 ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max)::before, ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max)::after { display:none !important; }
-${M} .sx-qty .sx-qty__b[data-q="-1"]::before { content:"‹  " !important; display:inline !important; position:static !important; width:auto !important;
+/* the key is a flex box, so a space inside the chevron's content is trimmed: the gap is a margin */
+${M} .sx-qty .sx-qty__b[data-q="-1"]::before { content:"‹" !important; margin-right:6px !important; display:inline !important; position:static !important; width:auto !important;
   height:auto !important; background:none !important; transform:none !important; }
-${M} .sx-qty .sx-qty__b[data-q="1"]::after { content:"  ›" !important; display:inline !important; position:static !important; width:auto !important;
+${M} .sx-qty .sx-qty__b[data-q="1"]::after { content:"›" !important; margin-left:6px !important; display:inline !important; position:static !important; width:auto !important;
   height:auto !important; background:none !important; transform:none !important; }
 ${M} .sx-qty :is(.sx-qty__b, .sx-qty__max):is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
 ${M} .so-trade-total { grid-area:total; display:flex !important; flex-direction:column; gap:6px; ${PLAIN} padding:0 !important; }
