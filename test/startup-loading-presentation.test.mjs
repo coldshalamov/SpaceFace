@@ -260,7 +260,8 @@ test('canonical game shell and transition wire the shared staged loading present
     'main wires the presenter with state so the flight handoff can wait for a real presented frame');
   assert.match(main, /reportProgress:\s*\(stage\)\s*=>[\s\S]{0,240}?bus\.emit\('game:loadingProgress'/,
     'the New Game transition must report its stage publishes through game:loadingProgress');
-  assert.match(main, /yieldForPresentation:\s*nextPaint/);
+  assert.match(main, /const yieldForPresentation = \(\) => afterPresent\(/);
+  assert.match(main, /yieldForPresentation,/);
   assert.match(newGame, /createStageHull.*'\.\/stageHull\.js'/,
     'New Game must show the authored starter hull via the shared kit-stage mount');
   assert.doesNotMatch(newGame, /\/evidence\//,

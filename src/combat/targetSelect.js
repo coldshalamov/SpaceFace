@@ -21,7 +21,7 @@ import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { isPirateDisengaged } from '../systems/pirateDisengage.js';
-import { bindSelection, concealedFromPlayer } from './targetIdentity.js';
+import { bindSelection, concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
 import { targetAssistScale } from './autoTargetMode.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -137,18 +137,58 @@ function liveCycle(cycle, kind, now) {
   return !!(cycle && cycle.kind === kind && Array.isArray(cycle.ids) && cycle.ids.length && now <= cycle.until);
 }
 
+function matchesLife(e, wanted) {
+  return !wanted || !generationOf(e) || generationOf(e) === wanted;
+}
+
+function pressContacts(state, kind, pointer) {
+  const rows = collectSelectable(state, kind);
+  if (pointer?.pickId == null || !pointer.pickGeneration) return rows;
+  return rows.filter(({ e }) => e.id !== pointer.pickId || matchesLife(e, pointer.pickGeneration));
+}
+
+function generationOf(e) {
+  const g = occupantGenerationOf(e);
+  return g == null || g === '' ? 0 : finite(g);
+}
+
 /**
- * Freeze the order, never the eligibility. Drop departures and append newcomers in rank order.
- * If the current pick left the picture, start fresh with the best remaining contact.
+ * Freeze the order, never the eligibility. Drop departures and replaced hull identities, and
+ * append newcomers in rank order. If the current pick left or was replaced by a reused id,
+ * start fresh with the best remaining contact.
  */
 function walkCycle(k, cycle, now, rows) {
-  const eligible = new Set(rows.map(({ e }) => e.id));
+  const byId = new Map();
+  for (let i = 0; i < rows.length; i++) byId.set(rows[i].e.id, rows[i].e);
+  const prevGens = Array.isArray(cycle.gens) ? cycle.gens : null;
+  const matchesSlot = (id, slot) => {
+    const e = byId.get(id);
+    if (!e) return false;
+    const wantGen = prevGens ? prevGens[slot] : 0;
+    if (wantGen != null && wantGen !== 0) {
+      const liveGen = generationOf(e);
+      if (liveGen !== 0 && liveGen !== wantGen) return false;
+    }
+    return true;
+  };
   const current = cycle.ids[cycle.index];
-  if (!eligible.has(current)) return null;
-  const ids = cycle.ids.filter((id) => eligible.delete(id));
-  for (const id of eligible) ids.push(id);
+  if (!matchesSlot(current, cycle.index)) return null;
+  const ids = [];
+  const gens = [];
+  for (let i = 0; i < cycle.ids.length; i++) {
+    const id = cycle.ids[i];
+    if (!matchesSlot(id, i)) continue;
+    const e = byId.get(id);
+    byId.delete(id);
+    ids.push(id);
+    gens.push(generationOf(e));
+  }
+  for (const [id, e] of byId) {
+    ids.push(id);
+    gens.push(generationOf(e));
+  }
   const index = (ids.indexOf(current) + 1) % ids.length;
-  return { id: ids[index], kind: k, cycle: { kind: k, ids, index, until: now + SELECT_CYCLE_WINDOW_S } };
+  return { id: ids[index], kind: k, cycle: { kind: k, ids, gens, index, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
 /**
@@ -168,14 +208,23 @@ function threatTier(state, e) {
  * nearest sensor contact so another press can't send the pilot chasing a more distant arrow.
  * `seen` is the list of hostile ids that were on the glass when the key went down (stamped on the
  * edge by the input system); null means the picture is unknown and every hostile counts as seen.
+ * Optional `seenGenerations` pins each seen id to the occupant generation observed at press time.
  */
-export function rankHostilesForTab(state, pointer, seen = null) {
-  const contacts = collectSelectable(state, 'hostile');
+export function rankHostilesForTab(state, pointer, seen = null, seenGenerations = null) {
+  const contacts = pressContacts(state, 'hostile', pointer);
   const player = playerOf(state);
   if (!contacts.length || !player || !player.pos) return contacts;
-  const seenIds = Array.isArray(seen) ? new Set(seen) : null;
-  const rows = seenIds ? contacts.filter(({ e }) => seenIds.has(e.id)) : contacts;
-  if (!rows.length) return [contacts[0]];
+  let rows = contacts;
+  if (Array.isArray(seen)) {
+    const seenMap = new Map(seen.map((id, i) => [id, seenGenerations?.[i]]));
+    rows = contacts.filter(({ e }) => seenMap.has(e.id) && matchesLife(e, seenMap.get(e.id)));
+    // The empty-frame fallback may use the closest off-screen contact, never
+    // a replacement for a ship whose pictured generation we just rejected.
+    if (!rows.length) {
+      const nearest = contacts.find(({ e }) => !seenMap.has(e.id));
+      return nearest ? [nearest] : [];
+    }
+  }
   const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
   let ux = Math.cos(finite(player.rot));
   let uz = Math.sin(finite(player.rot));
@@ -203,18 +252,19 @@ export function rankHostilesForTab(state, pointer, seen = null) {
  * in sensor range. The first press takes the top of rankHostilesForTab; presses within
  * SELECT_CYCLE_WINDOW_S walk the list frozen at that press, in that order, wrapping.
  */
-export function selectTab(state, pointer, cycle, seen = null) {
+export function selectTab(state, pointer, cycle, seen = null, seenGenerations = null) {
   const player = playerOf(state);
   const now = simNow(state);
   if (!player || !player.pos) return { id: null, kind: 'hostile', cycle: null };
-  const rows = rankHostilesForTab(state, pointer, seen);
+  const rows = rankHostilesForTab(state, pointer, seen, seenGenerations);
   if (liveCycle(cycle, 'hostile', now)) {
     const walked = walkCycle('hostile', cycle, now, rows);
     if (walked) return walked;
   }
   if (!rows.length) return { id: null, kind: 'hostile', cycle: null };
   const ids = rows.map((row) => row.e.id);
-  return { id: ids[0], kind: 'hostile', cycle: { kind: 'hostile', ids, index: 0, until: now + SELECT_CYCLE_WINDOW_S } };
+  const gens = rows.map((row) => generationOf(row.e));
+  return { id: ids[0], kind: 'hostile', cycle: { kind: 'hostile', ids, gens, index: 0, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
 /**
@@ -232,6 +282,17 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
   if (kind === 'pick') {
     if (!pointer || !Number.isFinite(pointer.x) || !Number.isFinite(pointer.z))
       return { id: null, kind: null, cycle: null };
+    const player = playerOf(state);
+    if (pointer.pickId != null && state?.entities?.get) {
+      const picked = state.entities.get(pointer.pickId);
+      const wantGen = pointer.pickGeneration != null ? finite(pointer.pickGeneration) : 0;
+      const liveGen = picked ? generationOf(picked) : 0;
+      if (!picked || picked.alive === false || (wantGen !== 0 && liveGen !== 0 && liveGen !== wantGen)) {
+        return { id: null, kind: null, cycle: null };
+      }
+      if (isSelectableHostile(state, player, picked)) return { id: picked.id, kind: 'hostile', cycle: null };
+      if (isSelectableObject(state, player, picked)) return { id: picked.id, kind: 'object', cycle: null };
+    }
     let best = null;
     for (const candidateKind of ['hostile', 'object']) {
       for (const row of collectSelectable(state, candidateKind)) {
@@ -246,12 +307,11 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
   const now = simNow(state);
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
 
+  const rows = pressContacts(state, k, pointer);
   if (liveCycle(cycle, k, now)) {
-    const walked = walkCycle(k, cycle, now, collectSelectable(state, k));
+    const walked = walkCycle(k, cycle, now, rows);
     if (walked) return walked;
   }
-
-  const rows = collectSelectable(state, k);
   if (!rows.length) return { id: null, kind: k, cycle: null };
   const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
   const ax = hasPointer ? pointer.x : player.pos.x;
@@ -286,7 +346,8 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
     if (best < 0) bestCost = Infinity;
   }
   const ids = rows.map((row) => row.e.id);
-  return { id: ids[best], kind: k, cycle: { kind: k, ids, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
+  const gens = rows.map((row) => generationOf(row.e));
+  return { id: ids[best], kind: k, cycle: { kind: k, ids, gens, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
 /**
@@ -295,21 +356,32 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
  * returns the pick `{ id, kind, cycle }` or null. The pick must be within HANDOFF_PLAYER_RANGE_WU
  * of the ship and HANDOFF_POINTER_RANGE_WU of the pointer; objects never hand off (the caller only
  * asks for this on a hostile lock). `pointerWorld` is the one sim aim point (aimPoint.js), or the
- * stick aim for a pad; when absent the pointer is the ship.
+ * stick aim for a pad; when absent the pointer is the ship. Never hands off onto a reused `deadId`.
  */
 export function handoffAfterKill(state, deadId, pointerWorld) {
   const player = playerOf(state);
   if (!player || !player.pos) return null;
-  const pick = selectNext(state, 'hostile', pointerWorld, null);
-  if (pick.id == null || pick.id === deadId) return null;
-  const e = state.entities && state.entities.get ? state.entities.get(pick.id) : null;
-  if (!e || !e.pos) return null;
-  if (bodyDistance(player, e) > HANDOFF_PLAYER_RANGE_WU) return null;
+  const rows = collectSelectable(state, 'hostile').filter(({ e }) => e.id !== deadId);
+  if (!rows.length) return null;
   const hasPointer = !!(pointerWorld && Number.isFinite(pointerWorld.x) && Number.isFinite(pointerWorld.z));
   const px = hasPointer ? pointerWorld.x : player.pos.x;
   const pz = hasPointer ? pointerWorld.z : player.pos.z;
+  let best = -1;
+  let bestCost = Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const e = rows[i].e;
+    const cost = Math.max(0, Math.hypot(e.pos.x - px, e.pos.z - pz) - Math.max(0, finite(e.radius)));
+    if (cost < bestCost) { bestCost = cost; best = i; }
+  }
+  if (best < 0) return null;
+  const e = rows[best].e;
+  if (!e || !e.pos) return null;
+  if (bodyDistance(player, e) > HANDOFF_PLAYER_RANGE_WU) return null;
   if (Math.hypot(e.pos.x - px, e.pos.z - pz) > HANDOFF_POINTER_RANGE_WU) return null;
-  return pick;
+  const now = simNow(state);
+  const ids = rows.map((row) => row.e.id);
+  const gens = rows.map((row) => generationOf(row.e));
+  return { id: e.id, kind: 'hostile', cycle: { kind: 'hostile', ids, gens, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -330,7 +402,8 @@ export function selectRopePivot(state, entity, ownerId) {
       || entity.alive === false || state.entities.get(entity.id) !== entity) return;
   const player = playerOf(state);
   const current = state.entities.get(state.player.targetId);
-  if (current && current !== entity && current.alive !== false && kindOfBody(state, player, current) === 'hostile') return;
+  if (current && current !== entity && current.alive !== false && !selectionIsRecycled(state, current)
+      && kindOfBody(state, player, current) === 'hostile') return;
   writeSelection(state, memoFor(state), entity.id, kindOfBody(state, player, entity), null);
 }
 
@@ -340,19 +413,54 @@ function kindOfBody(state, player, e) {
   return 'object';
 }
 
+function syncAimLeadIdentity(state, id, entity, kind) {
+  const rec = state?.player?.aimLead;
+  if (!rec || typeof rec !== 'object') return;
+  const nextGen = entity ? (occupantGenerationOf(entity) ?? null) : null;
+  const changed = rec.targetId !== id || rec.targetGeneration !== nextGen;
+  if (id == null) {
+    rec.targetId = null;
+    rec.targetGeneration = null;
+    rec.kind = null;
+    rec.targetX = null;
+    rec.targetZ = null;
+    rec.dx = 0;
+    rec.dz = 0;
+    rec.valid = false;
+    return;
+  }
+  rec.targetId = id;
+  rec.targetGeneration = nextGen;
+  rec.kind = kind;
+  rec.targetX = entity?.pos ? entity.pos.x : null;
+  rec.targetZ = entity?.pos ? entity.pos.z : null;
+  if (changed) {
+    rec.dx = 0;
+    rec.dz = 0;
+    rec.valid = false;
+  }
+}
+
 function writeSelection(state, memo, id, kind, cycle) {
   const p = state.player;
-  if (state.ui && state.ui.componentSelection && state.ui.componentSelection.targetId !== id) {
-    state.ui.componentSelection = null;
+  const e = id == null ? null : state.entities.get(id);
+  const nextGen = e ? generationOf(e) : 0;
+  if (state.ui && state.ui.componentSelection) {
+    const comp = state.ui.componentSelection;
+    const sameReplaced = (memo.id === id && memo.gen !== 0 && nextGen !== 0 && nextGen !== memo.gen)
+      || (comp.occupantGeneration != null && nextGen !== 0 && comp.occupantGeneration !== nextGen);
+    if (comp.targetId !== id || sameReplaced) {
+      state.ui.componentSelection = null;
+    }
   }
   p.targetId = id;
   p.targetKind = id == null ? null : kind;
   p.selectCycle = cycle || null;
   if (state.ui && state.ui.objectSelection != null) state.ui.objectSelection = null;
   bindSelection(state);
-  const e = id == null ? null : state.entities.get(id);
+  syncAimLeadIdentity(state, id, e, id == null ? null : kind);
   memo.id = id;
-  memo.gen = e ? finite(occupantGenerationOf(e)) : 0;
+  memo.gen = nextGen;
   memo.kind = id == null ? null : kind;
   memo.lockedByEdge = false;
   memo.since = state.tick | 0;
@@ -366,8 +474,12 @@ function writeSelection(state, memo, id, kind, cycle) {
  * different lock written by input in between is kept.
  */
 export function forgetSelection(state, deadId) {
+  if (deadId == null) return;
+  if (state?.player?.aimLead?.targetId === deadId) {
+    syncAimLeadIdentity(state, null, null, null);
+  }
   const memo = memoByState.get(state);
-  if (!memo || deadId == null || memo.id !== deadId) return;
+  if (!memo || memo.id !== deadId) return;
   memo.id = null;
   memo.gen = 0;
   memo.kind = null;
@@ -419,8 +531,9 @@ function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
     const coneDeg = Number.isFinite(edge.coneDeg) && edge.coneDeg > 0 ? edge.coneDeg : null;
     // What the pilot could see when the key went down (stamped by the input system).
     const seen = Array.isArray(edge.seen) ? edge.seen : null;
+    const seenGenerations = Array.isArray(edge.seenGenerations) ? edge.seenGenerations : null;
     const next = (from) => (want === 'hostile'
-      ? selectTab(state, pointer, from, seen)
+      ? selectTab(state, pointer, from, seen, seenGenerations)
       : selectNext(state, want, pointer, from));
     let pick = coneDeg != null ? selectNext(state, want, pointer, null, coneDeg) : next(cycle);
     if (pick.id == null) {
@@ -481,13 +594,13 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
   const id = state.player.targetId == null ? null : state.player.targetId;
   if (id != null) {
     const e = state.entities.get(id);
-    if (!e || e.alive === false) {
-      // The selected body died or was removed. A hostile hands the lock to the next hostile near
-      // the pointer (handoffAfterKill, same rule as the recycler); an object never does.
+    const liveGen = e ? generationOf(e) : 0;
+    const memoMismatch = !!(e && memo.id === id && memo.gen !== 0 && liveGen !== 0 && liveGen !== memo.gen);
+    const recycled = !!(e && (memoMismatch || selectionIsRecycled(state, e)));
+    if (!e || e.alive === false || recycled) {
+      // The selected body died, was removed, or its numeric id was recycled to a new occupant.
+      // Never follow a reused id: release it, and hand off only a known hostile onto another live hostile.
       const deadId = id;
-      // A known hostile hands off; an object or an unset kind (a UI-lane write the tick has not
-      // classified yet) clears without a hand-off. The hand-off starts no Tab cycle: the next Tab
-      // is a fresh pick from the pointer, not a walk of the hand-off's frozen list.
       const wasHostile = (memo.id === id ? memo.kind : state.player.targetKind) === 'hostile';
       writeSelection(state, memo, null, null, null);
       if (wasHostile) {
@@ -500,7 +613,7 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
       // Someone else wrote the selection (a saved lock, onboarding, the fold writer): adopt it.
       const kind = kindOfBody(state, player, e);
       memo.id = id;
-      memo.gen = finite(occupantGenerationOf(e));
+      memo.gen = liveGen;
       memo.kind = kind;
       memo.lockedByEdge = false;
       memo.since = state.tick | 0;

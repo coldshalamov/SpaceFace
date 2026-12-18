@@ -47,7 +47,11 @@ test('the live Rig strip requotes allied hardware, shortage and funded install w
   prices = shelf();
   focus();
   assert.ok(prices.byId.get(part.id).disabled);
-  assert.match(strip.textContent, /88,000 cr · Need 103 cr more.*Mass.*→.*Handling/);
+  // A separator is tied to the reading before it (a word joiner ahead of each dot), so no line can open
+  // on "· Handling"; the wording is read without it.
+  const words = () => strip.textContent.replace(/\u2060/g, '');
+  assert.match(words(), /88,000 cr · Need 103 cr more.*Mass.*→.*Handling/);
+  assert.equal(strip.textContent.split('·').length - 1, (strip.textContent.match(/ \u2060· /g) || []).length);
   state.player.credits += 103;
   assert.equal(prices.stale(), true);
   prices = shelf();

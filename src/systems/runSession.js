@@ -301,8 +301,12 @@ export const runSession = {
     this._unsubs.push(this.bus.on('run:modifierRecordRequested', (payload) => this.recordModifier(payload)));
     // OVH-01a2: the screen asks through intents; the owner answers (and refuses in words —
     // run:pilotCardRejected / run:pilotRerollRejected receipts ride every player-facing no).
-    this._unsubs.push(this.bus.on('run:pilotCardRequested', (payload) => this.choosePilotCard(this.state, payload && payload.index)));
-    this._unsubs.push(this.bus.on('run:pilotRerollRequested', () => this.rerollPilotOffer(this.state)));
+    this._unsubs.push(this.bus.on('run:pilotCardRequested', p => {
+      if (this._acceptsHandIntent(p)) this.choosePilotCard(this.state, p?.index);
+    }));
+    this._unsubs.push(this.bus.on('run:pilotRerollRequested', p => {
+      if (this._acceptsHandIntent(p)) this.rerollPilotOffer(this.state);
+    }));
     this._unsubs.push(this.bus.on('run:threatRequested', (payload) => this.setThreat(payload)));
     // Adventure's Pilot Tree (progression lead 2026-11-20): XP from the world's sources, a node
     // chosen from the full tree by id, and a respec at a station for a fee.
@@ -503,6 +507,7 @@ export const runSession = {
     }
     this._commitRun(next, 'run:started', {
       schemaVersion: next.schemaVersion,
+      runToken: next.retireToken,
       kind: next.kind,
       ruleset: next.ruleset,
       seed: next.seed,
@@ -520,12 +525,19 @@ export const runSession = {
     const nextPhase = request && request.nextPhase;
     if (run.phase !== expectedPhase) return;
     if (!canTransition(run.phase, nextPhase)) return;
+    if (request.runToken != null && request.runToken !== run.retireToken) return;
     const previousPhase = run.phase;
     const next = cloneRun(run);
     if (!next) return;
     next.phase = nextPhase;
+    // The win window keeps the build for Keep going. Record the actual ending
+    // here, without also sending run:ended and tearing down its resident arena.
+    if (nextPhase === 'victory') {
+      next.result = { outcome: 'victory', reason: toReason(request.reason), tick: toFiniteInt(request.tick, 0) };
+    } else if (nextPhase === 'inactive') next.result = null;
     this._commitRun(next, 'run:transitioned', {
       previousPhase,
+      runToken: next.retireToken,
       phase: next.phase,
       reason: request && request.reason != null ? request.reason : null,
       tick: request && request.tick != null ? request.tick : 0,
@@ -544,6 +556,7 @@ export const runSession = {
   end(request) {
     const run = this._liveRun();
     if (!run) return;
+    if (request?.runToken != null && request.runToken !== run.retireToken) return;
     if (run.phase === 'victory' || run.phase === 'ended') return;
     const outcome = request && request.outcome;
     if (!OUTCOME_SET.has(outcome)) return;
@@ -558,6 +571,9 @@ export const runSession = {
     this._commitRun(next, 'run:ended', {
       outcome,
       reason,
+      runToken: next.retireToken,
+      wave: next.wave,
+      tick,
       seed: next.seed,
       phase: next.phase,
     });
@@ -568,10 +584,8 @@ export const runSession = {
   // and dies with the run. A negative amount is rejected rather than clamped so a bad caller
   // shows up as a missing award instead of a silent drain.
   award(request) {
-    const run = this._liveRun();
+    const run = this._writableRun(request);
     if (!run) return false;
-    if (run.kind === 'adventure') return false;
-    if (run.phase === 'inactive') return false;
     const credits = toNonNegativeInt(request && request.credits);
     const xp = toNonNegativeInt(request && request.xp);
     const reason = toReason(request && request.reason);
@@ -642,9 +656,8 @@ export const runSession = {
 
   /** Spend from the run wallet. Refuses rather than going negative; the caller reads the result. */
   spend(request) {
-    const run = this._liveRun();
+    const run = this._writableRun(request);
     if (!run) return false;
-    if (run.kind === 'adventure') return false;
     const amount = toNonNegativeInt(request && request.credits);
     if (amount <= 0) return false;
     const reason = toReason(request && request.reason);
@@ -783,9 +796,8 @@ export const runSession = {
    * "how many are left", so bodies is what this counts.
    */
   setThreat(request) {
-    const run = this._liveRun();
+    const run = this._writableRun(request);
     if (!run) return false;
-    if (run.kind === 'adventure') return false;
     // Decide whether anything moves BEFORE taking a candidate: an unchanged request (the
     // common every-spawn repeat) costs no object and, once committed below, only primitives.
     let changed = false;
@@ -817,9 +829,8 @@ export const runSession = {
    * write into player.ownedShips[].fittings.
    */
   recordModifier(request) {
-    const run = this._liveRun();
+    const run = this._writableRun(request);
     if (!run) return false;
-    if (run.kind === 'adventure') return false;
     const record = request && request.record;
     if (!record || typeof record !== 'object' || Array.isArray(record)) return false;
     const next = forkRun(run);
@@ -1181,13 +1192,29 @@ export const runSession = {
   },
 
   /** A live, pilot-bearing run object, or null. Adventure and terminal runs never qualify. */
-  _pilotRun(state) {
-    if (!state) return null;
-    const run = state.run;
-    if (!run || typeof run !== 'object' || run.kind === 'adventure') return null;
+  _writableRun(request) {
+    const run = this._liveRun();
+    if (!run || run.kind === 'adventure') return null;
     if (run.phase === 'inactive' || run.phase === 'ended' || run.phase === 'victory') return null;
+    if (request?.runToken != null && request.runToken !== run.retireToken) return null;
+    return run;
+  },
+
+  _acceptsHandIntent(request) {
+    const run = this._writableRun(request);
+    if (!run || !isSwarmRuleset(run.ruleset)) return !!run;
+    // A redeal can use the very same three cards. Bind a queued press to the
+    // hand that was on screen, including its remaining picks and paid rerolls.
+    return run.phase === 'draft' && (request?.wave == null || request.wave === run.wave)
+      && (request?.banked == null || request.banked === run.pilot?.banked)
+      && (request?.rerolls == null || request.rerolls === run.pilot?.offer?.rerolls);
+  },
+
+  _pilotRun(state) {
+    if (state !== this.state) return null;
+    const run = this._writableRun();
+    if (!run) return null;
     if (!run.pilot || typeof run.pilot !== 'object' || Array.isArray(run.pilot)) return null;
-    if (!validateRunStateForTick(run, state.tick).ok) return null;
     return run;
   },
 
@@ -1411,8 +1438,8 @@ export const runSession = {
    */
   _onBossDown(payload) {
     if (!payload || payload.wave !== SWARM_BOSS_FIRST) return;
-    const run = this._liveRun();
-    if (!run || run.kind !== 'survival' || !isSwarmRuleset(run.ruleset)) return;
+    const run = this._writableRun(payload);
+    if (!run || run.wave !== payload.wave || !isSwarmRuleset(run.ruleset)) return;
     this._bossLegendaryPending = true;
   },
 

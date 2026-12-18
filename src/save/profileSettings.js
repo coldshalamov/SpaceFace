@@ -9,7 +9,10 @@
 // Normalisation has one home as well. Out-of-domain values are fixed by sanitizeRestoredSettings()
 // (saveSystem.js), which runs on every restore and on the first line of the snapshot, so these
 // pickers only copy in-domain values and drop what has no meaning.
+import { wallNowIso } from '../core/wallNow.js';
 import { normalizeGameSpeed } from '../core/timeEffects.js';
+import { SETTINGS_VERSION } from './settingsMigrations.js';
+import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 
 /** Ids the HUD glass preset may take. Parity with ui/hudAttention.js GLASS_PRESETS is tested. */
 export const GLASS_PRESET_IDS = Object.freeze(['clean', 'hauler', 'fighter']);
@@ -102,4 +105,71 @@ export function profileGameplaySnapshot(gameplay) {
     if (value !== undefined) out[key] = value;
   }
   return out;
+}
+
+function isUnsafeKey(key) {
+  return key === '__proto__' || key === 'constructor' || key === 'prototype';
+}
+
+function clonePlain(value) {
+  if (value == null || typeof value === 'string' || typeof value === 'boolean') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+  if (Array.isArray(value)) return value.map(clonePlain);
+  if (typeof value !== 'object') return undefined;
+  const out = {};
+  for (const key of Object.keys(value)) {
+    if (isUnsafeKey(key)) continue;
+    const cloned = clonePlain(value[key]);
+    if (cloned !== undefined) out[key] = cloned;
+  }
+  return out;
+}
+
+/** Build the profile-scoped settings snapshot on the page without importing saveSystem. */
+export function profileSettingsSnapshot(settings) {
+  const s = settings && typeof settings === 'object' ? settings : {};
+  const out = { version: SETTINGS_VERSION };
+  for (const key of PROFILE_ROOT_KEYS) {
+    if (key === 'glassPreset') out[key] = normalizeGlassPreset(s[key]);
+    else if (s[key] !== undefined) out[key] = clonePlain(s[key]);
+  }
+  for (const section of PROFILE_WHOLE_SECTIONS) {
+    const bag = s[section];
+    out[section] = bag && typeof bag === 'object' && !Array.isArray(bag) ? clonePlain(bag) : {};
+  }
+  out.gameplay = profileGameplaySnapshot(s.gameplay);
+  return out;
+}
+
+/** Canonical settings envelope written to the profile handle (`sf.settings.profile.v1`). */
+export function serializeProfileSettings(settings, { updatedAt } = {}) {
+  return {
+    version: 1,
+    updatedAt: typeof updatedAt === 'string' && updatedAt ? updatedAt : wallNowIso(),
+    settings: profileSettingsSnapshot(settings),
+  };
+}
+
+/** Synchronously update the hydrated profile handle and queue durable persistence. */
+export function writeProfileSettingsToStorage(storage, settings, options) {
+  if (!storage || typeof storage.setItem !== 'function') return false;
+  storage.setItem(STORAGE_KEYS.profileKey, JSON.stringify(serializeProfileSettings(settings, options)));
+  return true;
+}
+
+/** Mirror a `settings:changed` edit from `state.settings` into the worker lane writer. */
+export function syncSettingToLane(state, payload, writeSetting) {
+  if (!state || !payload || typeof payload !== 'object' || typeof writeSetting !== 'function') return false;
+  const { section, key } = payload;
+  if (typeof key === 'string' && key) {
+    const path = 'settings.' + (typeof section === 'string' && section ? `${section}.${key}` : key);
+    const live = typeof section === 'string' && section
+      ? state.settings?.[section]?.[key]
+      : state.settings?.[key];
+    return writeSetting(state, path, live !== undefined ? clonePlain(live) : clonePlain(payload.value));
+  }
+  if (typeof section === 'string' && section && state.settings?.[section] !== undefined) {
+    return writeSetting(state, `settings.${section}`, clonePlain(state.settings[section]));
+  }
+  return false;
 }

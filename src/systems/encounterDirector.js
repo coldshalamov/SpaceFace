@@ -55,6 +55,7 @@ import { hash32, mulberry32 } from '../core/rng.js';
 import { laneSetNavWaypoint } from '../core/simLaneCommands.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { bumpCollidesFlipEpoch, indexedShipLikeOrEntitiesScan, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
+import { queryLane } from '../core/entityQuery.js';
 import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { zonesForSector, zoneAt, zoneThreat } from '../data/sectorZones.js';
@@ -3377,7 +3378,9 @@ export const encounterDirector = {
     const entities = state.entities;
     if (!entities) return;
 
-    for (const ent of indexedShipLikeOrEntitiesScan(state)) {
+    const pursuitRows = queryLane(state, 'shipLike', this._pursuitShipScratch || (this._pursuitShipScratch = []), Array.isArray(state.entityList) ? 'list' : 'map');
+    for (let i = 0; i < pursuitRows.length; i++) {
+      const ent = pursuitRows[i];
       if (!ent || ent.alive === false || ent.id === state.playerId) continue;
       if (ent.type !== 'ship' && ent.type !== 'drone') continue;
       if (ent.team === 0 || ent.team === 2) continue;
@@ -3423,6 +3426,7 @@ export const encounterDirector = {
       }
     }
 
+    pursuitRows.length = 0;
     // Prune stale tracking rows
     for (const id of Object.keys(watch)) {
       const row = watch[id];
@@ -3687,10 +3691,10 @@ export const encounterDirector = {
   },
 
   _ceresActivityAmbushCohort() {
-    const list = indexedShipLikeScan(this.state);
+    const list = queryLane(this.state, 'ships', this._ceresCohortShipScratch || (this._ceresCohortShipScratch = []), 'list');
     const out = this._ceresAmbushCohortScratch || (this._ceresAmbushCohortScratch = []);
     out.length = 0;
-    if (!list || !list.length) return out;
+    if (!list || !list.length) { list.length = 0; return out; }
     for (let i = 0; i < list.length; i++) {
       const entity = list[i];
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
@@ -3703,6 +3707,7 @@ export const encounterDirector = {
         && data.worldRecordId.length > 0)) continue;
       out.push(entity);
     }
+    list.length = 0;
     return out;
   },
 
@@ -3901,15 +3906,19 @@ function ceresActivityAmbushAnchorGlobal() {
   return sectorLocalToGlobalForSector(ZONE_CERES_THROUGHLINE.center, CERES_ACTIVITY_SECTOR_ID);
 }
 
+const ceresHaulerScratch = [];
+
 function findCeresLoadedHauler(state) {
-  const list = indexedShipLikeScan(state);
+  const list = queryLane(state, 'ships', ceresHaulerScratch, 'list');
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     if (!entity || entity.alive === false || entity.type !== 'ship') continue;
     if (entity.data && entity.data.activityActorSlotId === CERES_ACTIVITY_AMBUSH_HAULER_SLOT) {
+      ceresHaulerScratch.length = 0;
       return entity;
     }
   }
+  ceresHaulerScratch.length = 0;
   return null;
 }
 

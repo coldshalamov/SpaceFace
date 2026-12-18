@@ -83,7 +83,15 @@ test('after the first observation, only the unlinked variant misses the draw, in
     return query(program, key);
   };
   const renderer = new THREE.WebGLRenderer({ canvas, context });
-  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const misses = [];
+  renderer.spacefaceProgramFactory = {
+    ...flightProgramFactory,
+    bind(p, existing, sourceKey) {
+      const result = flightProgramFactory.bind(p, existing, sourceKey);
+      if (!existing && p.flightProgramMiss) misses.push(p.flightProgramMiss);
+      return result;
+    },
+  };
   const render = { drawMisses: { lateCompile: 0 } };
   let revealed = false;
   installFlightGpuCounters(renderer, render, () => revealed);
@@ -116,6 +124,12 @@ test('after the first observation, only the unlinked variant misses the draw, in
   assert.equal(polls, 1, 'both new draws share one outstanding link');
   assert.equal(render.flightGpu.programLinks, 1);
   assert.equal(render.drawMisses.lateCompile, 1);
+  const effectKey = THREE.spacefaceProgramSourceKey(effect.material.vertexShader, effect.material.fragmentShader, false)
+    + JSON.stringify(Object.entries(effect.material.defines || {}).sort());
+  assert.ok(misses.some(miss => miss.kind === 'effect' && miss.shaderType === 'ShaderMaterial'
+    && miss.key === effectKey && miss.vertexShader === effect.material.vertexShader
+    && miss.fragmentShader === effect.material.fragmentShader),
+  'the revealed link is attributed to its exact missing recipe');
   assert.equal(renderer.renderLists.get(scene, 0).refused.has(effect), true);
   pending = false;
   await new Promise(resolve => setTimeout(resolve, 40));

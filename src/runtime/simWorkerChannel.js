@@ -169,6 +169,8 @@ class WorkerChannel {
   booted = false;
   earlyMessage = null;
   earlyError = null;
+  playerAttempt = null;
+  playerCommitted = false;
 
   constructor({ WorkerImpl = globalThis.Worker, url, adapter, saveHost, physicsModules } = {}) {
     this.saveHost = saveHost;
@@ -205,6 +207,34 @@ class WorkerChannel {
       this.terminate();
       throw error;
     }
+  }
+
+  attachPlayerAttempt(player) {
+    if (!player) return null;
+    if (this.playerAttempt && this.playerAttempt !== player) {
+      try { this.playerAttempt.cancel?.(); } catch { /* detached */ }
+    }
+    this.playerAttempt = player;
+    this.playerCommitted = false;
+    return player;
+  }
+
+  // The lane commits the profile attempt when its worker's init is ready. Queued
+  // startup effects publish once; a discarded attempt cancels and drops them.
+  commitPlayerAttempt() {
+    if (!this.playerAttempt) return false;
+    if (this.playerCommitted) return true;
+    this.playerCommitted = true;
+    const result = this.playerAttempt.commit?.();
+    return result !== false;
+  }
+
+  cancelPlayerAttempt(reason = 'worker-retired') {
+    const attempt = this.playerAttempt;
+    this.playerAttempt = null;
+    this.playerCommitted = false;
+    if (!attempt) return false;
+    try { return attempt.cancel?.(reason) !== false; } catch { return false; }
   }
 
   connectSaveWriter(onFailure) {
@@ -275,9 +305,12 @@ class WorkerChannel {
         } catch (error) {
           console.warn('[simLane] save writer unavailable', error);
         }
-        const player = this.saveHost.connectPlayer?.();
+        const connectPlayer = this.saveHost.connectAttempt ?? this.saveHost.connectPlayer;
+        const player = connectPlayer?.call(this.saveHost);
         if (player) {
-          msg = { ...msg, playerProfile: player };
+          this.attachPlayerAttempt(player);
+          // Post only the cloneable port and snapshot; the commit/cancel handles stay on the page.
+          msg = { ...msg, playerProfile: { port: player.port, rows: player.rows } };
           transfer = [...transfer, player.port];
         }
       }
@@ -379,6 +412,7 @@ class WorkerChannel {
   release(reason) {
     if (this.closed) return;
     this.closed = true;
+    this.cancelPlayerAttempt(reason || 'channel-released');
     this.detachBridge?.();
     this.detachBridge = null;
     this.earlyMessage = this.earlyError = null;
@@ -418,6 +452,7 @@ class WorkerChannel {
   terminate() {
     if (this.terminated) return;
     this.terminated = true;
+    this.cancelPlayerAttempt('worker-terminated');
     if (!this.closed) {
       // Direct termination of an adopted channel also settles its lane.
       for (const handler of this.errors) handler(new Error('sim worker channel is terminated'));

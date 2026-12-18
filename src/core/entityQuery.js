@@ -232,6 +232,11 @@ export function appendEntityTags(index, e) {
   if (mask) ENTITY_TAG_MASK.set(e, mask);
 }
 
+/** Tag membership mask stamped at append (0 = no tag lane holds this entity). */
+export function entityTagMaskOf(e) {
+  return (e && ENTITY_TAG_MASK.get(e)) | 0;
+}
+
 /** Called by coreSystem's single and batch removal paths. One lookup when the entity has no tag. */
 export function removeEntityTags(index, e) {
   if (TAG_LIST.length === 0) return;

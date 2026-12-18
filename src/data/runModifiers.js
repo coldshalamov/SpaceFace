@@ -247,3 +247,340 @@ export function runModifierRecord(args) {
   if (cleanConsumes) record.consumes = consumes.slice();
   return record;
 }
+
+// ── Ability and modifier pipeline over captured hit facts ──────────────────────────────────
+//
+// One ordered application for existing player abilities and run modifiers. Producers capture
+// the fact that actually happened (shot, tow, power, death or a fitted ability's own trigger)
+// as a frozen snapshot; the pipeline resolves the definitions owned right now in authored order,
+// applying each stable content id at most once per fact, honouring stack limits and exclusions.
+// A queued fact is resolved against current ownership when it applies, so unequipping a card
+// drops its effect and feedback; next round, new run, load and reset clear the fact ledger.
+
+export const HIT_FACT_SCHEMA_VERSION = 1;
+export const HIT_FACT_KINDS = Object.freeze(['shot', 'tow', 'power', 'death', 'ability']);
+const HIT_FACT_KIND_SET = new Set(HIT_FACT_KINDS);
+const DEFINED_MODIFIERS = new WeakSet();
+const ORDERED_SETS = new WeakMap();
+const EMPTY_APPLICATION = Object.freeze({
+  fact: null, applied: Object.freeze([]), results: Object.freeze([]),
+});
+const EMPTY_FLUSH = Object.freeze({ applied: Object.freeze([]), results: Object.freeze([]) });
+const MAX_FACT_CLAIMS = 1024;
+
+function idOrNull(value) {
+  if (typeof value === 'string') return value.trim() ? value.trim() : null;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function finiteOrNull(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function stringOrNull(value) {
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+function uniqueStrings(value) {
+  const list = Array.isArray(value) ? value : [];
+  const out = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (typeof item === 'string' && item.length > 0 && !out.includes(item)) out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Snapshot one hit fact. Invalid or unknown facts return null so callers fail closed.
+ * `key` is the producer's identity for the event: a duplicate notification of the same fact
+ * carries the same key and can only apply a definition once until the fact row is cleared.
+ */
+export function captureHitFact(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const kind = typeof input.kind === 'string' ? input.kind : '';
+  if (!HIT_FACT_KIND_SET.has(kind)) return null;
+  const tick = Number.isInteger(input.tick) && input.tick >= 0 ? input.tick : 0;
+  const actorId = idOrNull(input.actorId);
+  const sourceId = idOrNull(input.sourceId);
+  const targetId = idOrNull(input.targetId);
+  const otherId = idOrNull(input.otherId);
+  const targetGeneration = input.targetGeneration ?? null;
+  const otherGeneration = input.otherGeneration ?? null;
+  const x = finiteOrNull(input.x ?? input.pos?.x);
+  const z = finiteOrNull(input.z ?? input.pos?.z);
+  const dx = finiteOrNull(input.dx) ?? 0;
+  const dz = finiteOrNull(input.dz) ?? 0;
+  const tag = stringOrNull(input.tag);
+  const tags = uniqueStrings(input.tags);
+  if (tag && !tags.includes(tag)) tags.push(tag);
+  const effect = stringOrNull(input.effect);
+  const power = stringOrNull(input.power);
+  const otherType = stringOrNull(input.otherType);
+  const targetHostile = input.targetHostile === true;
+  const key = stringOrNull(input.key)
+    || [kind, tick, actorId ?? '-', sourceId ?? '-', targetId ?? '-', targetGeneration ?? '-',
+      otherId ?? '-', effect ?? '-', power ?? '-', x ?? '-', z ?? '-'].join('|');
+  return Object.freeze({
+    schemaVersion: HIT_FACT_SCHEMA_VERSION,
+    key,
+    kind,
+    tick,
+    actorId,
+    sourceId,
+    targetId,
+    targetGeneration: targetGeneration ?? null,
+    otherId,
+    otherGeneration: otherGeneration ?? null,
+    otherType,
+    targetHostile,
+    x,
+    z,
+    dx,
+    dz,
+    tag,
+    tags: Object.freeze(tags),
+    effect,
+    power,
+  });
+}
+
+/**
+ * Normalize one authored ability/modifier definition. Stable `id` is the content id; `stackKey`
+ * groups variants that share an authored stack budget; `maxStacks` caps how many definitions in
+ * that group may apply to one fact; `excludes` names ids excluded once this one applies and
+ * `excludesTags` refuses facts carrying those tags. `kinds`/`when`/`isActive` gate application.
+ */
+export function defineAbilityModifier(spec) {
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
+    throw new TypeError('ability modifier definition must be an object');
+  }
+  const id = typeof spec.id === 'string' ? spec.id.trim() : '';
+  if (!id) throw new TypeError('ability modifier definition needs a stable id');
+  const order = Number.isFinite(spec.order) ? Number(spec.order) : 0;
+  const maxStacks = Number.isInteger(spec.maxStacks) && spec.maxStacks > 0 ? spec.maxStacks : 1;
+  const kinds = spec.kinds == null
+    ? null
+    : Object.freeze(uniqueStrings(Array.isArray(spec.kinds) ? spec.kinds : [spec.kinds])
+      .filter((kind) => HIT_FACT_KIND_SET.has(kind)));
+  const frozen = Object.freeze({
+    id,
+    kind: typeof spec.kind === 'string' && spec.kind ? spec.kind : 'ability',
+    order,
+    stackKey: typeof spec.stackKey === 'string' && spec.stackKey ? spec.stackKey : id,
+    maxStacks,
+    excludes: Object.freeze(uniqueStrings(spec.excludes)),
+    excludesTags: Object.freeze(uniqueStrings(spec.excludesTags)),
+    kinds,
+    sourceId: idOrNull(spec.sourceId),
+    when: typeof spec.when === 'function' ? spec.when : null,
+    isActive: typeof spec.isActive === 'function' ? spec.isActive : null,
+    apply: typeof spec.apply === 'function' ? spec.apply : () => null,
+  });
+  DEFINED_MODIFIERS.add(frozen);
+  return frozen;
+}
+
+/** Definitions in one deterministic authored order: `order`, then the caller's list order. */
+export function orderedAbilityModifiers(definitions) {
+  const list = Array.isArray(definitions) ? definitions : [];
+  const cached = ORDERED_SETS.get(list);
+  if (cached) return cached;
+  const rows = [];
+  for (let i = 0; i < list.length; i++) {
+    const raw = list[i];
+    if (!raw || typeof raw !== 'object') continue;
+    const def = DEFINED_MODIFIERS.has(raw) ? raw : defineAbilityModifier(raw);
+    rows.push({ def, i });
+  }
+  rows.sort((a, b) => a.def.order - b.def.order || a.i - b.i);
+  const seen = new Set();
+  const out = [];
+  for (const row of rows) {
+    if (seen.has(row.def.id)) continue;
+    seen.add(row.def.id);
+    out.push(row.def);
+  }
+  Object.freeze(out);
+  if (Object.isFrozen(list) && list.every(def => DEFINED_MODIFIERS.has(def))) ORDERED_SETS.set(list, out);
+  return out;
+}
+
+/**
+ * Transient per-run pipeline: ordered facts in, once-per-fact applications out. Holds only the
+ * pending queue and the bounded claim ledger; callers own live state and pass definitions/context.
+ */
+export function createHitFactPipeline() {
+  const pending = [];
+  const claims = new Map();
+
+  function pruneClaims() {
+    while (claims.size > MAX_FACT_CLAIMS) claims.delete(claims.keys().next().value);
+  }
+
+  function resolveFact(factOrInput) {
+    return factOrInput && factOrInput.schemaVersion === HIT_FACT_SCHEMA_VERSION
+      && typeof factOrInput.key === 'string'
+      ? factOrInput
+      : captureHitFact(factOrInput);
+  }
+
+  function stackCountFor(claim, stackKey) {
+    let n = 0;
+    for (const meta of claim.values()) if (meta.stackKey === stackKey) n += 1;
+    return n;
+  }
+
+  function applyOne(fact, def, context) {
+    if (def.kinds && !def.kinds.includes(fact.kind)) return null;
+    if (def.excludesTags.length && def.excludesTags.some((tag) => fact.tags.includes(tag))) return null;
+    if (typeof context.isActive === 'function' && !context.isActive(def, fact)) return null;
+    if (def.isActive && !def.isActive(fact, context)) return null;
+    if (def.when && !def.when(fact, context)) return null;
+    let claimed = claims.get(fact.key) || null;
+    if (claimed && claimed.has(def.id)) return null;
+    if (claimed && stackCountFor(claimed, def.stackKey) >= def.maxStacks) return null;
+    if (claimed && def.excludes.some((id) => claimed.has(id))) return null;
+    if (claimed) {
+      for (const meta of claimed.values()) {
+        if (meta.excludes && meta.excludes.includes(def.id)) return null;
+      }
+    }
+    if (!claimed) {
+      claimed = new Map();
+      claims.set(fact.key, claimed);
+      pruneClaims();
+    }
+    claimed.set(def.id, { stackKey: def.stackKey, excludes: def.excludes });
+    const result = def.apply(fact, context);
+    return { id: def.id, kind: def.kind, stackKey: def.stackKey, result };
+  }
+
+  function apply(factOrInput, definitions, context = {}) {
+    const fact = resolveFact(factOrInput);
+    if (!fact) return EMPTY_APPLICATION;
+    const ordered = orderedAbilityModifiers(definitions);
+    const applied = [];
+    const results = [];
+    for (let i = 0; i < ordered.length; i++) {
+      const outcome = applyOne(fact, ordered[i], context);
+      if (!outcome) continue;
+      applied.push(outcome.id);
+      results.push(outcome);
+    }
+    return Object.freeze({
+      fact,
+      applied: Object.freeze(applied),
+      results: Object.freeze(results),
+    });
+  }
+
+  function queue(input, meta = null) {
+    const fact = resolveFact(input);
+    if (!fact) return null;
+    pending.push({
+      fact,
+      meta: meta && typeof meta === 'object' ? Object.freeze({ ...meta }) : Object.freeze({}),
+    });
+    return fact;
+  }
+
+  function drainOwned(owner) {
+    if (pending.length === 0) return [];
+    if (owner == null) return pending.splice(0, pending.length);
+    const entries = [];
+    // Keep other owners in order without shifting the entire queue on every hit.
+    let keep = 0;
+    for (const entry of pending) {
+      if (entry.meta.owner === owner) entries.push(entry);
+      else pending[keep++] = entry;
+    }
+    pending.length = keep;
+    return entries;
+  }
+
+  function flush(definitionsFor, context = {}) {
+    if (pending.length === 0) return EMPTY_FLUSH;
+    const owner = typeof context.owner === 'string' ? context.owner : null;
+    const entries = drainOwned(owner);
+    if (entries.length === 0) return EMPTY_FLUSH;
+    const current = typeof context.isCurrent === 'function'
+      ? entries.filter((entry) => context.isCurrent(entry, context))
+      : entries;
+    if (current.length === 0) return EMPTY_FLUSH;
+    const applied = [];
+    const results = [];
+    if (context.definitionMajor === true && typeof definitionsFor !== 'function') {
+      const ordered = orderedAbilityModifiers(definitionsFor);
+      for (let i = 0; i < ordered.length; i++) {
+        const def = ordered[i];
+        for (let j = 0; j < current.length; j++) {
+          const entry = current[j];
+          const outcome = applyOne(entry.fact, def, { ...context, meta: entry.meta });
+          if (!outcome) continue;
+          const result = { fact: entry.fact, ...outcome };
+          applied.push({ fact: entry.fact, id: outcome.id });
+          results.push(result);
+        }
+      }
+    } else {
+      for (let i = 0; i < current.length; i++) {
+        const entry = current[i];
+        const definitions = typeof definitionsFor === 'function'
+          ? definitionsFor(entry, context)
+          : definitionsFor;
+        if (!definitions || (Array.isArray(definitions) && definitions.length === 0)) continue;
+        const outcome = apply(entry.fact, definitions, { ...context, meta: entry.meta });
+        for (const id of outcome.applied) applied.push({ fact: outcome.fact, id });
+        for (const result of outcome.results) results.push({ fact: outcome.fact, ...result });
+      }
+    }
+    return Object.freeze({
+      applied: Object.freeze(applied),
+      results: Object.freeze(results),
+    });
+  }
+
+  function clearPending(owner = null) {
+    if (owner == null) {
+      pending.length = 0;
+      return;
+    }
+    for (let i = pending.length - 1; i >= 0; i--) {
+      if (pending[i].meta && pending[i].meta.owner === owner) pending.splice(i, 1);
+    }
+  }
+
+  function forget(factKey = null) {
+    if (factKey == null) claims.clear();
+    else claims.delete(factKey);
+  }
+
+  return Object.freeze({
+    apply,
+    queue,
+    flush,
+    clearPending,
+    forget,
+    reset() {
+      pending.length = 0;
+      claims.clear();
+    },
+    pendingCount(owner = null) {
+      if (owner == null) return pending.length;
+      let n = 0;
+      for (let i = 0; i < pending.length; i++) if (pending[i].meta?.owner === owner) n += 1;
+      return n;
+    },
+    claimedCount() {
+      return claims.size;
+    },
+    hasClaim(factKey, id) {
+      const claim = claims.get(factKey);
+      return !!claim && claim.has(id);
+    },
+    definitions: orderedAbilityModifiers,
+  });
+}

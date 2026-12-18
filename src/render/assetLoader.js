@@ -18,7 +18,7 @@ import {
   getAssetResidency,
 } from './residencyManager.js';
 import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
-import { pinTextureBankForSector } from './textureBank.js';
+import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
@@ -1321,6 +1321,7 @@ export async function getAuthoredAssetRuntimeInfo(renderer, { includeFailures = 
         pendingRequests: residency.pendingRequests,
       };
       info.sharedImageSources = { scope: 'javascript-context', ...imageSourceDedupeStats() };
+      info.textureBank = { scope: 'javascript-context', ...textureBankStats() };
     }
     return info;
   } catch (error) {

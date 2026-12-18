@@ -300,10 +300,13 @@ export function createFlightVisibility(owner, counters) {
       }
     }
   }
+  // Membership survives a missed pose. Only this frame's classifications may claim
+  // a colour submission, so the normal carry path can pick up a replacement root.
   function coverArrivals(draw) {
     const records = owner._entityFrame?.records;
     if (!records) return;
     for (let i = 0; i < records.length; ++i) {
+      if (records[i].seenFrame !== owner._entityFrame.frameId) continue;
       const { entity, mesh } = records[i];
       const data = mesh.userData;
       mesh.__sfCandidateFrame = stamp;
@@ -480,6 +483,7 @@ export function createFlightVisibility(owner, counters) {
     captured = false;
     pictures.begin(counts && Math.max(state.nextOccupantGeneration || 0, owner._presentationWorld?.nextOccupantGeneration || 0));
     for (let i = 0; i < records.length; ++i) {
+      if (records[i].seenFrame !== owner._entityFrame.frameId) continue;
       const { entity, mesh } = records[i];
       observe(entity, mesh);
       if (entity.type === 'asteroid') tableRoots.delete(entity.id);

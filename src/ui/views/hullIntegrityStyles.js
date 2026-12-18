@@ -108,7 +108,7 @@ export const HULL_INTEGRITY_CSS = `
 }
 .sf-integrity[data-hull="destroyed"] .sf-integrity__spar { opacity:.25; }
 .orr-visor__integrity.sf-integrity[data-hull="critical"] .sf-integrity__hull-readout .sf-integrity__label {
-  color:var(--dp-danger-hot, #ff8a70); font-size:12px; font-weight:750;
+  color:var(--dp-danger-hot, #ff8a70); font-size:14px; font-weight:750;
   line-height:1; letter-spacing:0; white-space:normal;
 }
 .sf-integrity[data-shield="offline"] .sf-integrity__shield-break { display:block; }

@@ -23,6 +23,26 @@ test('the table equals every key string a shipped build has written', () => {
     crucibleMetaKey: 'sf.save.crucible_meta',
     crucibleResumeKey: 'sf.save.crucible_resume',
     slotChars: 'A-Za-z0-9._-',
+    pagePrefsSlot: 'page-prefs',
+    pageKeys: {
+      lastDoor: 'sf.lastDoor',
+      swarmDoorPick: 'sf.swarm.doorPick.v1',
+      swarmLastStake: 'sf.swarm.lastStake.v1',
+      firstRunIntroSeen: 'sf.firstRunIntroSeen',
+      missionLogTraced: 'spaceface.missionLog.traced',
+      physicsVenues: 'sf.physicsVenues.v1',
+      rangeLicence: 'spaceface.rangeLicence.v1',
+      lineTechniques: 'spaceface.lineTechniques.v1',
+      telemetry: 'sf_telemetry_v1',
+    },
+    ephemeralTabKeys: {
+      startupRetry: 'spaceface.startup-retry-at',
+      startupJournal: 'sf:startup-journal:v1',
+      workerLastStop: 'spaceface.worker-last-stop',
+      workerRestart: 'spaceface.worker-restart',
+      domainProfile: 'sf.domainProfile',
+      cinematicSeen: 'sf.cinematicSeen',
+    },
   });
   assert.equal(PROFILE_SETTINGS_KEY, 'sf.settings.profile.v1');
   assert.equal(ACHIEVEMENTS_STORAGE_KEY, 'sf.save.achievements');

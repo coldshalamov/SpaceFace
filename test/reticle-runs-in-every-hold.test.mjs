@@ -79,6 +79,9 @@ test('hit ticks flash 130 ms, kill 240 ms, and a landed hit by the player lights
   reticle.noteDamage({ attackerId: 2, targetId: 9, shieldHit: true, shieldDamage: 4 });
   drive(reticle, fake.state, 1);
   assert.equal(reticle._debug.tick.kind, null, 'a hit by someone else does nothing');
+  reticle.noteDamage({ attackerId: 1, targetId: 9, applied: 0, shieldHit: false });
+  drive(reticle, fake.state, 1);
+  assert.equal(reticle._debug.tick.kind, null, 'zero damage does not flash a hull hit');
   reticle.noteDamage({ attackerId: 1, targetId: 9, shieldHit: true, shieldDamage: 4 });
   drive(reticle, fake.state, 1);
   assert.equal(reticle._debug.tick.kind, 'shield');

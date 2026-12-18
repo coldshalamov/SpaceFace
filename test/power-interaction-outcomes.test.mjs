@@ -7,6 +7,10 @@ import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
 import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { runSession } from '../src/systems/runSession.js';
+import { uniqueLootAbilities } from '../src/systems/uniqueLootAbilities.js';
+import { swarmLegendaryByOfferId, ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../src/data/swarmDraft.js';
+import { SWARM_TAP_RECORD_KIND } from '../src/data/swarmMods.js';
 import { createRunState } from '../src/core/runState.js';
 import { resolveAimPoint } from '../src/combat/aimPoint.js';
 import { tickSelection } from '../src/combat/targetSelect.js';
@@ -21,9 +25,14 @@ import { createBroodEngine } from '../src/systems/swarmBrood.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { createGamepad } from '../src/systems/gamepad.js';
 import { createLaneTouchReducer } from '../src/systems/mobile/laneTouchReducer.js';
-import { heldPower, powerUsesReleasePreview } from '../src/systems/powerVerbs.js';
-import { powerHeld, powerPreviewPlan } from '../src/data/powerPreview.js';
+import { heldPower, hitFactPipeline, POWER_ABILITIES, powerOutcome, powerUsesReleasePreview } from '../src/systems/powerVerbs.js';
+import { powerHeld, powerPreviewPlan, POWER_PREVIEW_TINT } from '../src/data/powerPreview.js';
+import { FIELD_DEFS } from '../src/data/fields.js';
+import { captureHitFact, createHitFactPipeline, defineAbilityModifier } from '../src/data/runModifiers.js';
 import { readOrdnanceModel } from '../src/ui/orrery/hudAdapter.js';
+import {
+  activeSwarmLegendaries, createSwarmLegendaryDirector, BUMPER_COOLDOWN_S, DOMINO_CUE_ID,
+} from '../src/systems/swarmLegendaries.js';
 
 function fieldTest(name, body) {
   test(name, () => {
@@ -586,4 +595,343 @@ test('a held Pull keeps the selected life in a dense preview and in its single i
   assert.equal(t.outcomes[0].targetId, target.id);
   assert.equal(t.outcomes[0].contacts.length, 24);
   assert.ok(t.outcomes[0].count > 24);
+});
+
+test('a legendary reflection follows the equipped card once and stops on removal or a new round', () => {
+  const bus = createBus();
+  const state = { tick: 0, simTime: 0, mode: 'flight', playerId: 1, entities: new Map(), entityList: [], combat: {} };
+  state.run = createRunState();
+  const session = Object.create(runSession);
+  session.init({ state, bus });
+  const card = swarmLegendaryByOfferId('legendary_bumper_walls');
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 7, arenaId: 'helios_core' });
+  bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 'test', tick: 0 });
+  bus.emit('run:modifierRecordRequested', {
+    record: { kind: SWARM_LEGENDARY_RECORD_KIND, offerId: card.offerId, legendaryId: card.id, name: card.name, wave: 1 },
+    draft: { wave: 1, offered: [card.offerId], picked: card.offerId }, wave: 1,
+  });
+  const run = state.run;
+  run.phase = 'active';
+  run.wave = 1;
+  const body = (id, type, pos) => ({
+    id, type, alive: true, team: id === 1 ? 0 : 1, pos, radius: 8, mass: 20,
+    physicsBody: { schemaVersion: 1, dynamic: true, mass: 20, radius: 8, shape: 'ball', revision: 0 },
+  });
+  const player = body(1, 'ship', { x: 0, z: 0 });
+  const target = body(2, 'ship', { x: 0, z: 0 });
+  const rock = { id: 3, type: 'asteroid', alive: true, pos: { x: 30, z: 10 }, radius: 6, mass: 8 };
+  for (const e of [player, target, rock]) { state.entities.set(e.id, e); state.entityList.push(e); }
+  const impulses = [];
+  const helpers = {
+    combatPhysics: { applyImpulse(input) { impulses.push(input); return true; } },
+    routeCombatDamage() { return null; },
+  };
+  const director = createSwarmLegendaryDirector({ state, bus, helpers, registry: { get() { return null; } } });
+  director.init();
+  const receipt = () => bus.emit('combat:collisionConsequence', {
+    targetHostile: true, otherType: 'asteroid', targetId: target.id, otherId: rock.id,
+    provenance: { actorId: 1, tag: 'massline_throw' },
+  });
+  assert.deepEqual(ownedSwarmLegendaryIds(run), ['bumper_walls'], 'one ordered read of the real run ledger');
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'the owned card reflects the contact once');
+  assert.ok(Math.abs(impulses[0].impulse.x) > 0);
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'a second receipt inside the cooldown stays once');
+
+  state.simTime += BUMPER_COOLDOWN_S;
+  receipt();
+  run.wave = 2;
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'a receipt from the old round does not fire in the new one');
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'the same body reflects again next round');
+
+  state.simTime += BUMPER_COOLDOWN_S;
+  receipt();
+  run.modifiers = [];
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'removing the card drops the queued effect');
+  assert.deepEqual(ownedSwarmLegendaryIds(run), []);
+  receipt();
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'and stops its feedback on later contacts');
+  director.destroy();
+  session.destroy();
+});
+
+test('a reused encounter recharges Pale Coil only after resolution', () => {
+  const sim = createSimulation({ seed: 517, systems: [uniqueLootAbilities] });
+  try {
+    const { state, bus } = sim;
+    const ship = sim.spawn({ type: 'ship', isPlayer: true, pos: { x: 0, z: 0 },
+      data: { fittings: ['unique_pale_coil_warp_drive'] } });
+    state.playerId = ship.id;
+    let blinks = 0, spent = 0;
+    bus.on('uniqueLoot:paleCoilBlink', () => blinks++);
+    bus.on('toast', p => { if (p.text === 'Pale Coil spent this fight') spent++; });
+    const encounter = { encounterId: 'test_repeat' };
+    const dash = () => bus.emit('ship:dash', { shipId: ship.id });
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    dash();
+    assert.deepEqual([blinks, spent], [1, 1]);
+    bus.emit('encounter:resolved', encounter);
+    bus.emit('encounter:spawned', encounter);
+    dash();
+    dash();
+    assert.deepEqual([blinks, spent], [2, 2]);
+  } finally { sim.dispose(); }
+});
+
+test('one ordered pipeline applies stable-id definitions once per captured hit fact and clears on reset', () => {
+  const calls = [];
+  const def = (id, order, extra = {}) => defineAbilityModifier({
+    id, kind: extra.kind || 'ability', order,
+    stackKey: extra.stackKey, maxStacks: extra.maxStacks,
+    excludes: extra.excludes, excludesTags: extra.excludesTags, kinds: extra.kinds,
+    apply: (fact, ctx) => { calls.push(`${id}:${fact.key}`); ctx?.seen?.push(id); return id; },
+  });
+  const first = def('first', 10, { kinds: ['shot'], excludes: ['blocked'] });
+  const blocked = def('blocked', 20, { kinds: ['shot'] });
+  const stackA = def('stack_a', 30, { kinds: ['shot'], stackKey: 'shared', maxStacks: 1 });
+  const stackB = def('stack_b', 40, { kinds: ['shot'], stackKey: 'shared', maxStacks: 1 });
+  const also = def('also', 50, { kinds: ['shot'] });
+  const muted = def('muted', 0, { kinds: ['shot'], excludesTags: ['quiet'] });
+  const definitions = [also, stackB, blocked, stackA, first];
+  const raw = { kind: 'shot', tick: 7, actorId: 1, sourceId: 9, targetId: 2,
+    targetGeneration: 5, x: 10, z: 20, effect: 'hit' };
+  const fact = captureHitFact(raw);
+  assert.ok(fact && Object.isFrozen(fact) && Object.isFrozen(fact.tags));
+  assert.equal(captureHitFact({ kind: 'nonsense' }), null);
+  const pipeline = createHitFactPipeline();
+  const seen = [];
+  const one = pipeline.apply(raw, definitions, { seen });
+  assert.deepEqual(one.applied, ['first', 'stack_a', 'also'], 'authored order, exclusion and stack cap apply');
+  assert.equal(one.fact.key, fact.key);
+  assert.deepEqual(seen, ['first', 'stack_a', 'also']);
+  assert.deepEqual(pipeline.apply(fact, definitions, { seen }).applied, [],
+    'the same fact cannot apply a definition twice');
+  assert.equal(pipeline.claimedCount(), 1);
+  const quiet = pipeline.apply({ ...raw, sourceId: 10, tags: ['quiet'] }, [muted, also], { seen });
+  assert.deepEqual(quiet.applied, ['also'], 'a definition may refuse a tagged fact');
+  const queued = pipeline.queue({ ...raw, sourceId: 11 }, { owner: 'test', wave: 1 });
+  assert.ok(queued);
+  const dropped = pipeline.flush(definitions, {
+    owner: 'test', isCurrent: (entry) => entry.meta.wave === 2,
+  });
+  assert.deepEqual(dropped.applied, [], 'a stale round drops the captured fact');
+  pipeline.queue({ ...raw, sourceId: 12 }, { owner: 'test', wave: 2 });
+  assert.deepEqual(pipeline.flush([], { owner: 'test' }).applied, [],
+    'removing every card leaves a queued fact with no effect or feedback');
+  pipeline.queue({ ...raw, sourceId: 13 }, { owner: 'test', wave: 2 });
+  const applied = pipeline.flush([also], { owner: 'test', definitionMajor: true });
+  assert.deepEqual(applied.applied.map((row) => row.id), ['also']);
+  pipeline.reset();
+  assert.equal(pipeline.pendingCount(), 0);
+  assert.equal(pipeline.claimedCount(), 0);
+  assert.deepEqual(pipeline.apply(fact, definitions).applied, ['first', 'stack_a', 'also'],
+    'a reset clears the once-per-fact ledger');
+});
+
+test('a fitted Choir-Bell deflects one shot fact once and removal or a new life removes the pulse feedback', () => {
+  const sim = createSimulation({ seed: 517, systems: [uniqueLootAbilities] });
+  try {
+    const { state, bus } = sim;
+    state.mode = 'flight';
+    const player = sim.spawn({
+      type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
+      radius: 8, mass: 20, data: { fittings: ['unique_choir_bell_aegis'] },
+    });
+    state.playerId = player.id;
+    let pulses = 0;
+    bus.on('uniqueLoot:choirBellPulse', () => pulses++);
+    const spawnMissile = () => sim.spawn({
+      type: 'projectile', team: 1, alive: true, ownerId: 9, pos: { x: -100, z: 0 },
+      vel: { x: 200, z: 0 }, radius: 2, mass: 1,
+      data: { kind: 'missile', ownerId: 9, targetId: player.id, encounterId: 'shot-fact' },
+    });
+    const spawnShot = () => {
+      const missile = spawnMissile();
+      bus.emit('entity:spawned', { entity: missile });
+      bus.emit('entity:spawned', { entity: missile }, { duplicate: true });
+      return missile;
+    };
+    bus.emit('encounter:spawned', { encounterId: 'shot-fact' });
+    const first = spawnShot();
+    assert.equal(first.data.choirBellDeflected, true);
+    assert.equal(pulses, 1, 'the same shot fact applies the fitted card once');
+    const second = spawnShot();
+    assert.equal(second.data.choirBellDeflected, undefined, 'the card is spent for the encounter');
+    assert.equal(pulses, 1);
+    bus.emit('encounter:resolved', { encounterId: 'shot-fact' });
+    bus.emit('encounter:spawned', { encounterId: 'shot-fact' });
+    const third = spawnShot();
+    assert.equal(third.data.choirBellDeflected, true, 'a resolved encounter starts a fresh fight');
+    assert.equal(pulses, 2);
+    player.data.fittings = [];
+    bus.emit('encounter:resolved', { encounterId: 'shot-fact' });
+    bus.emit('encounter:spawned', { encounterId: 'shot-fact' });
+    const unfitted = spawnShot();
+    assert.equal(unfitted.data.choirBellDeflected, undefined, 'removing the fitted card removes the effect');
+    assert.equal(pulses, 2, 'and its feedback');
+    player.data.fittings = ['unique_choir_bell_aegis'];
+    bus.emit('encounter:resolved', { encounterId: 'shot-fact' });
+    bus.emit('save:loaded');
+    bus.emit('encounter:spawned', { encounterId: 'shot-fact' });
+    const loaded = spawnShot();
+    assert.equal(loaded.data.choirBellDeflected, true, 'loading starts with a fresh fact ledger');
+    assert.equal(pulses, 3);
+  } finally { sim.dispose(); }
+});
+
+test('an equipped Domino applies one death fact once and removal or a new round drops its shove and cue', () => {
+  const bus = createBus();
+  const state = { tick: 0, simTime: 0, mode: 'flight', playerId: 1,
+    entities: new Map(), entityList: [], combat: {} };
+  state.run = createRunState();
+  const session = Object.create(runSession);
+  session.init({ state, bus });
+  const card = swarmLegendaryByOfferId('legendary_domino');
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 7, arenaId: 'helios_core' });
+  bus.emit('run:transitionRequested', {
+    expectedPhase: 'loadout', nextPhase: 'draft', reason: 'test', tick: 0,
+  });
+  const record = {
+    kind: SWARM_LEGENDARY_RECORD_KIND, offerId: card.offerId, legendaryId: card.id,
+    name: card.name, wave: 1,
+  };
+  bus.emit('run:modifierRecordRequested', {
+    record, draft: { wave: 1, offered: [card.offerId], picked: card.offerId }, wave: 1,
+  });
+  const run = state.run;
+  run.phase = 'active';
+  run.wave = 1;
+  const body = (id, pos, team = 1) => ({
+    id, type: 'ship', alive: true, team, pos, radius: 8, mass: 20, occupantGeneration: 1,
+    physicsBody: { schemaVersion: 1, dynamic: true, mass: 20, radius: 8, shape: 'ball', revision: 0 },
+    data: { runCohort: 'survival' },
+  });
+  const player = body(1, { x: 0, z: 0 }, 0);
+  const victim = body(2, { x: 100, z: 0 });
+  const neighbor = body(3, { x: 160, z: 0 });
+  for (const entity of [player, victim, neighbor]) {
+    state.entities.set(entity.id, entity);
+    state.entityList.push(entity);
+  }
+  const impulses = [];
+  const cues = [];
+  bus.on('audio:cue', (payload) => cues.push(payload));
+  const helpers = {
+    combatPhysics: { applyImpulse(input) { impulses.push(input); return true; } },
+    routeCombatDamage() { return null; },
+  };
+  const director = createSwarmLegendaryDirector({
+    state, bus, helpers, registry: { get() { return null; } },
+  });
+  director.init();
+  assert.deepEqual(activeSwarmLegendaries(run), ['domino']);
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, pos: victim.pos });
+  bus.emit('entity:killed', { id: victim.id, killerId: 1, pos: victim.pos });
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'one credited death pushes the room once');
+  assert.equal(cues.filter((cue) => cue.id === DOMINO_CUE_ID).length, 1, 'the cue follows the applied card once');
+
+  const victim2 = body(4, { x: 100, z: 0 });
+  state.entities.set(victim2.id, victim2);
+  state.entityList.push(victim2);
+  bus.emit('entity:killed', { id: victim2.id, killerId: 1, pos: victim2.pos });
+  run.modifiers = [];
+  state.simTime += 1;
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 1, 'removing the card drops its queued shove');
+  assert.equal(cues.filter((cue) => cue.id === DOMINO_CUE_ID).length, 1, 'and its cue');
+
+  run.modifiers = [record];
+  run.wave = 2;
+  state.simTime += 1;
+  const victim3 = body(5, { x: 100, z: 0 });
+  state.entities.set(victim3.id, victim3);
+  state.entityList.push(victim3);
+  bus.emit('entity:killed', { id: victim3.id, killerId: 1, pos: victim3.pos });
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'the next round re-arms the card');
+  assert.equal(cues.filter((cue) => cue.id === DOMINO_CUE_ID).length, 2, 'and its feedback');
+
+  const victim4 = body(6, { x: 100, z: 0 });
+  state.entities.set(victim4.id, victim4);
+  state.entityList.push(victim4);
+  bus.emit('entity:killed', { id: victim4.id, killerId: 1, pos: victim4.pos });
+  bus.emit('game:new');
+  director.update(1 / 60, state);
+  assert.equal(impulses.length, 2, 'starting over drops the queued fact');
+  assert.equal(cues.filter((cue) => cue.id === DOMINO_CUE_ID).length, 2, 'with no leftover feedback');
+  director.destroy();
+  session.destroy();
+});
+
+test('a real Wide Bore card widens live and previewed Pull once and removal or a new run removes it', () => {
+  const newRun = (modifiers) => Object.assign(
+    createRunState({ kind: 'survival', ruleset: 'swarm', seed: 5172026 }),
+    { phase: 'active', wave: 1, modifiers },
+  );
+  const wide = { kind: SWARM_TAP_RECORD_KIND, offerId: 'wide_bore', wave: 1 };
+  const t = boot({ powerFire: 'press' });
+  t.state.run = newRun([wide, { ...wide }]);
+  t.host.ingestLaneDomEvent({ type: 'cursorProjection', x: 140, z: 0 });
+  t.step();
+  const plan = powerPreviewPlan(t.state, 'pull');
+  assert.ok(plan && plan.radius > 0);
+  assert.ok(Math.abs(plan.radius - FIELD_DEFS.well.radius * 1.4) < 1e-9,
+    'a duplicated tap record applies its authored multiplier once');
+  t.key('Digit1', true);
+  t.step();
+  const wells = t.events.filter((event) => event.name === 'fields:deployed'
+    && event.payload.kind === 'well');
+  assert.equal(wells.length, 1);
+  assert.ok(Math.abs(wells[0].payload.radius - plan.radius) < 1e-9,
+    'the live release matches the once-scaled preview');
+
+  t.state.run.modifiers = [];
+  const removed = powerPreviewPlan(t.state, 'pull');
+  assert.ok(Math.abs(removed.radius - FIELD_DEFS.well.radius) < 1e-9,
+    'removing the card removes its scale from the preview');
+  if (t.state.fields.cooldowns) t.state.fields.cooldowns.well = 0;
+  t.key('Digit1', true);
+  t.step();
+  const wellsAfter = t.events.filter((event) => event.name === 'fields:deployed'
+    && event.payload.kind === 'well');
+  assert.equal(wellsAfter.length, 2);
+  assert.ok(Math.abs(wellsAfter[1].payload.radius - FIELD_DEFS.well.radius) < 1e-9,
+    'and from the live release');
+  t.state.run = newRun([]);
+  assert.ok(Math.abs(powerPreviewPlan(t.state, 'pull').radius - FIELD_DEFS.well.radius) < 1e-9,
+    'a new run reads the card-free ledger');
+});
+
+test('one power outcome fact publishes one receipt and deny cue; reset clears its fact row', () => {
+  assert.equal(POWER_ABILITIES.length, 5);
+  for (const ability of POWER_ABILITIES) {
+    assert.equal(POWER_PREVIEW_TINT[ability.id], ability.tint, 'preview tint reads the one power table');
+  }
+  const bus = createBus();
+  const emitted = [];
+  bus.on('presentation:powerOutcome', (payload) => emitted.push({ type: 'outcome', payload }));
+  bus.on('audio:cue', (payload) => emitted.push({ type: 'cue', payload }));
+  const state = { tick: 60, simTime: 1, playerId: 1, entities: new Map() };
+  powerOutcome(bus, state, 'shove', 'cooldown', { readyAt: 2, pos: { x: 1, z: 2 } });
+  powerOutcome(bus, state, 'shove', 'cooldown', { readyAt: 2, pos: { x: 1, z: 2 } });
+  assert.equal(emitted.filter((entry) => entry.type === 'outcome').length, 1,
+    'the duplicate power fact emits one outcome');
+  assert.equal(emitted.filter((entry) => entry.type === 'cue' && entry.payload.id === 'ui_deny').length, 1,
+    'and one deny cue');
+  hitFactPipeline(state).reset();
+  powerOutcome(bus, state, 'shove', 'cooldown', { readyAt: 2, pos: { x: 1, z: 2 } });
+  assert.equal(emitted.filter((entry) => entry.type === 'outcome').length, 2,
+    'resetting the run clears the old fact row');
 });

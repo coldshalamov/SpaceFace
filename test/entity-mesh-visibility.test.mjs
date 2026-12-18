@@ -196,3 +196,15 @@ test('bodyDrawn follows the submit verdict the renderer applies, not mesh bindin
   noteBodyDrawn(null, true);
   assert.equal(bodyDrawn(null), false, 'a null id never records a verdict');
 });
+
+test('a recycled entity ID cannot inherit the previous occupant drawn verdict', () => {
+  assert.equal(noteBodyDrawn(9201, true, 7), true);
+  assert.equal(bodyDrawn(9201, 7), true);
+  assert.equal(bodyDrawn(9201, 8), false, 'the next occupant generation starts undrawn');
+  assert.equal(bodyDrawn(9201), true, 'unscoped readers still see the bound id');
+  assert.equal(noteBodyDrawn(9201, true, 8), true);
+  assert.equal(bodyDrawn(9201, 8), true);
+  assert.equal(bodyDrawn(9201, 7), false);
+  assert.equal(noteBodyDrawn(9201, false, 8), false);
+  assert.equal(bodyDrawn(9201, 8), false);
+});

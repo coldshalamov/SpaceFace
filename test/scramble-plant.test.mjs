@@ -543,3 +543,41 @@ test('mass-teardown entity:destroyed does not shower pods', () => {
   assert.equal(after, before, 'no fresh pod spawned during save teardown');
   assert.equal(h.sys._getScrambleMemory().has(civ.id), false, 'stale row still cleaned');
 });
+
+test('swap-pop of the entity list keeps Map-order witness priority for a tied spill', () => {
+  const h = makeHarness();
+  const carrier = h.spawnShip({ x: 0, z: 0 }, 'Hauler One');
+  const pod = h.spawnPod({ x: 40, z: 0 }, 'cmdty_ore_iron', 4, carrier);
+  const civA = h.spawnShip({ x: 60, z: 0 }, 'Civ A');
+  const civB = h.spawnShip({ x: -60, z: 0 }, 'Civ B');
+
+  // A removal swap-pops the live list: the Map still holds spawn/insertion order.
+  h.state.entityList = [...h.state.entityList.filter((e) => e !== civA && e !== civB), civB, civA];
+
+  h.bus.emit('freight:cargoSpilled', h.spillPayload(carrier, [pod]));
+  const active = h.find(SCRAMBLE_PLANT_ACTIVE_EVENT);
+  assert.equal(active.length, 1);
+  assert.deepEqual(active[0].payload.thiefIds, [civA.id], 'the earlier Map-order witness claims the pod');
+
+  h.step();
+  assert.equal(civA.data.stolenCargo.commodityId, 'cmdty_ore_iron');
+  assert.equal(civB.data.stolenCargo, undefined);
+  assert.equal(h.find(SCRAMBLE_POD_GRABBED_EVENT).length, 1);
+});
+
+test('reload forgets the incident without repeating its hail or grabbed receipt', () => {
+  const h = makeHarness();
+  const carrier = h.spawnShip({ x: 0, z: 0 }, 'Hauler One');
+  const pod = h.spawnPod({ x: 40, z: 0 }, 'cmdty_ore_iron', 4, carrier);
+  h.spawnShip({ x: 55, z: 0 }, 'Civ A');
+
+  h.bus.emit('freight:cargoSpilled', h.spillPayload(carrier, [pod]));
+  h.step(); // grab
+  assert.equal(h.find(SCRAMBLE_HAIL_EVENT).length, 1);
+  assert.equal(h.find(SCRAMBLE_POD_GRABBED_EVENT).length, 1);
+
+  h.bus.emit('save:loaded', {});
+  h.step(3);
+  assert.equal(h.find(SCRAMBLE_HAIL_EVENT).length, 1, 'no repeated hail after reload');
+  assert.equal(h.find(SCRAMBLE_POD_GRABBED_EVENT).length, 1, 'no repeated grab award after reload');
+});

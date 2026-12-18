@@ -20,8 +20,10 @@ import { bootLedger } from '../core/loadSession.js';
 import { createBus } from '../core/eventBus.js';
 import { listCampaignSlots } from '../save/saveSlots.js';
 import { readTitleSettings } from '../save/store/playerProfile.js';
-import { createSaveFileStore } from '../save/store/saveFileStore.js';
+import { createSaveFileStore, openPageProfile, readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 import { importOnce } from '../save/store/importOnce.js';
+import { syncSettingToLane } from '../save/profileSettings.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { createTimeEffects } from '../core/timeEffects.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 import { bootstrapProfileSettingsBeforeRegistry } from '../core/graphicsProfileBootstrap.js';
@@ -190,7 +192,15 @@ export async function mountTitle({ document: doc = document, window: win = windo
   // The very first settings read and Continue list must see the imported files.
   try { await importOnce(files); }
   catch (error) { console.warn('[save] Legacy import incomplete, will retry on launch', error); }
-  bootstrapProfileSettingsBeforeRegistry(state, await readTitleSettings(files.profile()));
+  let legacyStorage = null;
+  try { legacyStorage = win.localStorage ?? null; } catch { /* private window */ }
+  const pageProfile = openPageProfile(files.profile(), {
+    legacyStorage,
+    origin: win.spacefaceShell ? 'electron' : win.location?.origin || 'browser',
+  });
+  const [titleSettings] = await Promise.all([readTitleSettings(files.profile()), pageProfile.ready]);
+  bootstrapProfileSettingsBeforeRegistry(state, titleSettings);
+  try { win.spacefaceShell?.onPrepareQuit?.(() => pageProfile.flush()); } catch { /* no shell */ }
   bootMark('title-state-created');
   await ensureLocaleReady(state.settings?.locale || startupLocale);
   setGameLocale(state.settings?.locale || startupLocale);
@@ -206,6 +216,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const save = { listSlots: () => listCampaignSlots(files) };
   const registry = { get: name => name === 'save' ? save : null };
   const ctx = { state, bus, three: null, registry, helpers: { prepareLocale: ensureLocaleReady }, timeEffects, simLane: 'worker',
+    pageProfile,
     // The doors are live from the first frame; a press on a screen that is not registered yet waits for it
     // behind the loading veil. uiRoot clears this once the game's screens are registered.
     gameStreaming: true };
@@ -236,7 +247,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   const startupReportControl = mountStartupReportControl({ document: doc, state, bus });
   const failurePresenter = createRuntimeFailurePresenter({ document: doc, getDiagnosticsState: () => state });
 
-  const content = createTitleContentLeg({ win, doc });
+  const content = createTitleContentLeg({ win, doc, profile: pageProfile });
   frameHost.setTitleInput(createTitleInput({ document: doc, window: win, ctx }));
 
   // The one dwell runner, and the game graph as its first lane.
@@ -261,7 +272,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   });
 
   const handoff = {
-    state, ctx, bus, runner, waves, timeEffects,
+    state, ctx, bus, runner, waves, timeEffects, pageProfile,
     stage: adoption.stage, screenManager: adoption.screenManager,
     loadingPresenter, failurePresenter, startupReportControl, workerRestart,
     adoption,
@@ -276,7 +287,12 @@ export async function mountTitle({ document: doc = document, window: win = windo
     takeSettingsEdits() { settingsLive = false; const list = [...settingsEdits.values()]; settingsEdits.clear(); return list; },
     /** Re-emit them now that the game's listeners exist. */
     replayIntents(list = []) { for (const { name, payload } of list) bus.emit(name, payload); },
-    replaySettingsEdits(list = []) { for (const payload of list) bus.emit('settings:changed', payload); },
+    replaySettingsEdits(list = [], writeSetting = null) {
+      for (const payload of list) {
+        syncSettingToLane(state, payload, writeSetting);
+        bus.emit('settings:changed', payload);
+      }
+    },
   };
 
   // Open the title: the main menu on the stack, the veil down, the dwell started.
@@ -310,7 +326,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
 
 // Both doors have one default player hull. Pull only those GLBs through the same relative URLs and
 // HTTP cache as fetchVerifiedRenderBytes. Never pull the arena, textures, metadata or a save here.
-export function createTitleContentLeg({ win, doc }) {
+export function createTitleContentLeg({ win, doc, profile } = {}) {
   let selected = null;
   let current = null;
   let stopped = false;
@@ -320,7 +336,7 @@ export function createTitleContentLeg({ win, doc }) {
     if (stopped || doc.hidden || !/^https?:$/.test(win.location?.protocol)
         || !win.fetch || connection?.saveData || /2g/.test(connection?.effectiveType)) return;
     let forecast = 'swarm';
-    try { if (win.localStorage.getItem('sf.lastDoor') === 'adventure') forecast = 'adventure'; } catch { /* private window */ }
+    if (readPageProfileItem(STORAGE_KEYS.pageKeys.lastDoor, profile) === 'adventure') forecast = 'adventure';
     const { lookupAsset } = await import('../render/assetIndex.js');
     const first = selected || forecast;
     let budget = 1024 * 1024;
@@ -352,7 +368,7 @@ export function createTitleContentLeg({ win, doc }) {
     start() { return pending ??= fetchHulls().catch(() => {}); },
     promote(door) {
       if (door !== 'swarm' && door !== 'adventure') return;
-      try { win.localStorage.setItem('sf.lastDoor', door); } catch { /* private window */ }
+      try { writePageProfileItem(STORAGE_KEYS.pageKeys.lastDoor, door, profile); } catch { /* optional */ }
       this.prefer(door);
     },
     /** Fetch this door's hull first from now on, without remembering it as the last door. */

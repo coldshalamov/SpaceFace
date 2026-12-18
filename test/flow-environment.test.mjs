@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FlowEnvironment } from '../src/render/forceLanguage/flowEnvironment.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 
 const body = (id, x, z, extra = {}) => ({ id, type: 'asteroid', alive: true, collides: true,
   pos: { x, z }, radius: 5, vel: { x: 0, z: 0 }, data: {}, ...extra });
@@ -25,19 +24,52 @@ test('nearest surfaces select only three alive solids with stable identity ties'
   assert.equal(JSON.stringify(bodies), before, 'presentation never mutates bodies');
 });
 
-test('spatial query uses world coordinates and catches a large body whose surface overlaps the field', () => {
+test('indexed view uses world coordinates and catches a large body whose surface overlaps the field without reading spatialHash', () => {
   const bodies = [body(2, 1150, -2000, { radius: 140 }), body(3, 1040, -2000)];
   const state = stateFor(bodies);
   state.world.frameOrigin = { x: 1000, z: -2000 };
-  state.spatialHash = new SpatialHash(64);
-  state.spatialHash.rebuild(bodies);
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
+    ships: [], asteroids: bodies, stations: [], wrecks: [] };
+  state.spatialHash = { diagnostics: { activeBuckets: 1 },
+    queryRadius() { throw new Error('FlowEnvironment must not read state.spatialHash'); } };
   const env = new FlowEnvironment();
   env.update(state, 0, 0, 20, null);
   assert.deepEqual(ids(env), [2]);
   assert.equal(env.records[0].x, 150); assert.equal(env.records[0].z, 0);
   const calls = env.queryCount;
   env.update(state, 0, 0, 20, null);
-  assert.equal(env.queryCount, calls, 'paused spatial selection sleeps');
+  assert.equal(env.queryCount, calls, 'paused selection sleeps');
+});
+
+test('moving and retiring a rock follows its presented body and drops it immediately', () => {
+  const near = body(10, 20, 0, { prevPos: { x: 12, z: 0 }, vel: { x: 10, z: 0 } });
+  const backup = body(11, 24, 0, { prevPos: { x: 24, z: 0 }, vel: { x: 0, z: 0 } });
+  const state = stateFor([near, backup]);
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
+    ships: [], asteroids: [near, backup], stations: [], wrecks: [] };
+  const env = new FlowEnvironment(), sample = {};
+
+  env.update(state, 0, 0, 40, null, 0.25);
+  assert.deepEqual(ids(env), [10, 11]);
+  assert.equal(env.records[0].x, 14, 'flow anchor interpolates to the presented rock');
+
+  // Move rock between cadence ticks: presented anchor follows immediately without waiting for reselection.
+  near.prevPos = { x: 20, z: 0 };
+  near.pos = { x: 28, z: 0 };
+  state.simTime = 0.02;
+  env.update(state, 0, 0, 40, null, 0.5);
+  assert.equal(env.records[0].id, 10);
+  assert.equal(env.records[0].x, 24, 'moved rock updates presented flow anchor in place');
+  env.samplePoint(19, 0, sample);
+  assert.ok(sample.contact > 0, 'flow displacement answers the moved presented surface');
+
+  // Retire the rock before cadence elapses: its influence disappears immediately.
+  near.alive = false;
+  state.entities.delete(near.id);
+  state.entityIndex.asteroids = [backup];
+  state.simTime = 0.03;
+  env.update(state, 0, 0, 40, null, 1);
+  assert.deepEqual(ids(env), [11], 'retired rock leaves flow immediately while live rocks remain');
 });
 
 test('cached selected anchors follow interpolation while selection stays cadenced', () => {
@@ -114,14 +146,6 @@ test('large fallback lists advance a complete scan window while type buckets kee
   assert.deepEqual(ids(env), []);
   state.simTime = 0.1; env.update(state, 0, 0, 30, null);
   assert.deepEqual(ids(env), [1300], 'second 1024-entry window reaches the next unscanned portion');
-
-  const spatialState = stateFor(entries), spatialEnv = new FlowEnvironment();
-  spatialState.spatialHash = { diagnostics: { activeBuckets: 1 },
-    queryRadius(_x, _z, _radius, out) { out.push(...entries); } };
-  spatialEnv.update(spatialState, 0, 0, 30, null);
-  assert.deepEqual(ids(spatialEnv), []);
-  spatialState.simTime = 0.1; spatialEnv.update(spatialState, 0, 0, 30, null);
-  assert.deepEqual(ids(spatialEnv), [1300], 'spatial results use the same full-window stride');
 
   const bucket = Array.from({ length: 512 }, (_, i) => body(i + 3000, 0, 0, { type: 'projectile' }));
   bucket[300] = body(3300, 10, 0);

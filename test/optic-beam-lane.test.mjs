@@ -15,6 +15,10 @@ import { normalizeActivity } from '../src/ai/doctrine.js';
 import { OPTIC_SPLINTER_RETURN_REASON, assessOpticSplinterReturn, planOpticBankShot } from '../src/ai/fireDiscipline.js';
 import { compileCeresPrismGallery } from '../src/data/opticStructures.js';
 import { createGameState } from '../src/core/gameState.js';
+import { createSimulation } from '../src/core/sim.js';
+import { OPTIC_RAY_RADIUS } from '../src/combat/opticField.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
 import { applyAIFiringIntent, opticLaneBodies } from '../src/systems/aiFireIntent.js';
 
 const SEED = 4242;
@@ -124,6 +128,46 @@ function firingDecision(entityId, targetId) {
     combatDoctrine: { fireWindow: true },
   };
 }
+
+test('a held beam stops at the first optic skin and reaches the hull once cover moves', () => {
+  const sim = createSimulation({ seed: SEED, systems: [weapons, combat] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const player = sim.spawn({
+      type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 6, mass: 12, rot: 0,
+      hull: 400, hullMax: 400, cap: 4000, capMax: 4000, capRegen: 500, collides: true,
+      data: { weapons: [{ defId: 'wpn_beam_laser_m', slotIndex: 0, heatPerSec: 0 }] },
+    });
+    state.playerId = player.id;
+    player.isPlayer = true;
+    const target = sim.spawn({
+      type: 'ship', team: 1, pos: { x: 170, z: 0 }, radius: 8, mass: 20,
+      hull: 300, hullMax: 300, collides: true, data: {},
+    });
+    const rock = sim.spawn({
+      type: 'asteroid', pos: { x: 110, z: 0 }, radius: 20, mass: 400, collides: true,
+      hull: 500, hullMax: 500, data: { typeId: 'ast_common_rock', opticMaterial: 'stone' },
+    });
+    const contacts = [];
+    sim.bus.on('optic:beamContact', event => contacts.push(event.targetId));
+    state.input.fire = true;
+    state.input.aimAngle = 0;
+    sim.step();
+    assert.deepEqual(contacts, [rock.id]);
+    const [beam] = state.combat.beams;
+    assert.ok(Math.abs(Math.hypot(beam.to.x - rock.pos.x, beam.to.z - rock.pos.z)
+      - rock.radius - OPTIC_RAY_RADIUS) < 1e-6, 'the visible endpoint is on the entry skin');
+    assert.ok(beam.to.x < rock.pos.x);
+    assert.equal(target.hull, target.hullMax);
+    rock.pos.z = 900;
+    sim.step();
+    assert.deepEqual(contacts, [rock.id]);
+    assert.ok(target.hull < target.hullMax, 'the next shot sees the uncovered hull');
+  } finally {
+    sim.dispose();
+  }
+});
 
 test('a beam aimed through a lattice is refused when the ring lands on the shooter', () => {
   const state = flightState();

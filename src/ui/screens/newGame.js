@@ -35,6 +35,8 @@ import { armCallbackAfterPresent } from '../../render/compilePresentSlice.js';
 import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { requestUiFrame } from '../uiFrameClock.js';
+import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
 // PQ-156.00: the catalog owns the three starter hulls; Hitch stays the default pick so a
 // Launch with no interaction emits the exact legacy ship_kestrel payload.
@@ -161,17 +163,18 @@ function nav(ctx, method, arg) {
 }
 
 // First-run splash (spec2/03 §3): after START, a single full-screen line on black, 2.5s, then B0.
-// Fires only once per profile (localStorage flag), so returning players skip straight into flight.
+// Fires only once per profile (page profile key), so returning players skip straight into flight.
 // It is a cinematic, not a screen: its rules live in styles/ui.css beside the Continue veil.
 const FIRST_RUN_LINE = 'Helios System · Third Shift Arrival';
-const FIRST_RUN_FLAG = 'sf.firstRunIntroSeen';
+const FIRST_RUN_FLAG = STORAGE_KEYS.pageKeys.firstRunIntroSeen;
 function showFirstRunSplash(ctx) {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
-  if (localStorage.getItem(FIRST_RUN_FLAG)) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const profile = ctx?.pageProfile;
+  if (readPageProfileItem(FIRST_RUN_FLAG, profile)) {
     if (ctx && ctx.bus) ctx.bus.emit('ui:firstRunSplash:done', { skipped: true });
     return; // already seen — no splash
   }
-  localStorage.setItem(FIRST_RUN_FLAG, '1');
+  try { writePageProfileItem(FIRST_RUN_FLAG, '1', profile); } catch { /* optional */ }
   if (ctx && ctx.bus) ctx.bus.emit('ui:firstRunSplash:active', { line: FIRST_RUN_LINE });
   const splash = document.createElement('div');
   splash.className = 'sf-firstrun-splash';

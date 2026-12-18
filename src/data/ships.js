@@ -58,6 +58,56 @@ export const SHIPS = [
     yawControl: { rateMult: 1.75, accelMult: 3.20, brakeMult: 5.50 },
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['S'], mining: ['S'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'kestrel',
+      assetId: 'sf.render.kestrel',
+      runtimeAssetId: 'SF_K0_KESTREL_BORROWED_TIME_V4',
+      file: 'wholeships/kestrel.glb',
+      lod1: 'wholeships/kestrel_lod1.glb',
+      lod2: 'wholeships/kestrel_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'wedge_s',
+      lengthM: 28,
+      widthM: 14,
+      heightM: 6,
+      wingSpan: 0.8,
+      engineCount: 1,
+      engineSize: 'M',
+      detailLevel: 1,
+      panelCount: 8,
+      antennaCount: 1
+    },
+    roleSpec: {
+      roleLabel: 'Starter Scout',
+      flightClass: 'scout',
+      shortWhy: 'Forgiving first hull — enough hold, drill, and a gun to try every loop.',
+      careerFit: {
+        hauler: 0.55,
+        hunter: 0.55,
+        prospector: 0.7
+      },
+      primaryCareers: ['prospector', 'hauler', 'hunter'],
+      opMassBias: 0.98,
+      handlingBias: 1.04,
+      thrustBias: 1.06,
+      turnBias: 1.04,
+      strengths: ['forgiving start', 'mixed slots', 'low mass'],
+      weaknesses: ['low peak power', 'thin shields'],
+      upgradeAdjacency: ['ship_pelican', 'ship_wasp', 'ship_mule'],
+      counterRoles: ['interceptor', 'gunship'],
+      identityLine: 'Light scout that teaches every verb without punishing mistakes.',
+      path: {
+        id: 'path_field_skiff',
+        signatureVerb: 'Mine, tow, or fight without changing hulls.',
+        counterplay: 'Cut the tether and boost away before a specialist can pin the light frame.',
+        kit: [
+          { defId: 'wpn_pulse_laser_s', count: 1 },
+          { defId: 'mod_mining_laser_s', count: 1 },
+          { defId: 'mod_winch_hd', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'scout',
       proportions: { length: 1.72, halfWidth: 0.42, height: 0.43 },
@@ -83,6 +133,56 @@ export const SHIPS = [
     boost: { max: 140, drainRate: 44, regenRate: 16, dashImpulse: 80, dashCooldown: 3.0 },  // miners barely boost — sturdy, not nimble
     slots: { weapon: ['S'], shield: ['S'], engine: ['M'], cargo: ['M'], mining: ['M','M'], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'pelican-production-v1',
+      assetId: 'sf.render.pelican-production-v1',
+      runtimeAssetId: 'SF_PELICAN_PRODUCTION_V1',
+      file: 'wholeships/pelican_production_v1.glb',
+      lod1: 'wholeships/pelican_production_v1_lod1.glb',
+      lod2: 'wholeships/pelican_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'wide_body_s',
+      lengthM: 32,
+      widthM: 18,
+      heightM: 8,
+      wingSpan: 0.6,
+      engineCount: 2,
+      engineSize: 'M',
+      detailLevel: 1,
+      panelCount: 10,
+      antennaCount: 1
+    },
+    roleSpec: {
+      roleLabel: 'Prospect Miner',
+      flightClass: 'miner',
+      shortWhy: 'Doubles mining hardpoints and grows the hold for sustained belt work.',
+      careerFit: {
+        hauler: 0.35,
+        hunter: 0.15,
+        prospector: 0.95
+      },
+      primaryCareers: ['prospector'],
+      opMassBias: 1.04,
+      handlingBias: 0.96,
+      thrustBias: 0.97,
+      turnBias: 0.95,
+      strengths: ['mining slots', 'ore hold', 'steady drill work'],
+      weaknesses: ['thin combat loadout', 'modest dash'],
+      upgradeAdjacency: ['ship_ironback', 'ship_drifter'],
+      counterRoles: ['interceptor', 'fighter'],
+      identityLine: 'Belt workhorse — two mining mounts and room for the haul home.',
+      path: {
+        id: 'path_belt_prospector',
+        signatureVerb: 'Run twin extraction heads and stay in the belt longer.',
+        counterplay: 'Use the winch to manage mass, then retreat instead of accepting a dogfight.',
+        kit: [
+          { defId: 'mod_mining_laser_s', count: 2 },
+          { defId: 'mod_cargo_pod_m', count: 1 },
+          { defId: 'mod_drill_amp', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'miner',
       proportions: { length: 1.72, halfWidth: 0.37, height: 0.54 },
@@ -110,6 +210,56 @@ export const SHIPS = [
     // twin fixed guns: one straight-front, one slightly off for a wider gimbal envelope
     slots: { weapon: ['S', { size:'S', facing:'front' }], shield: ['M'], engine: ['M'], cargo: [], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'wasp',
+      assetId: 'sf.render.wasp',
+      runtimeAssetId: 'SF_WASP_PRODUCTION_V1',
+      file: 'wholeships/wasp_production_v1.glb',
+      lod1: 'wholeships/wasp_production_v1_lod1.glb',
+      lod2: 'wholeships/wasp_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'dart_s',
+      lengthM: 24,
+      widthM: 16,
+      heightM: 5,
+      wingSpan: 1.2,
+      engineCount: 1,
+      engineSize: 'M',
+      detailLevel: 2,
+      panelCount: 6,
+      antennaCount: 2
+    },
+    roleSpec: {
+      roleLabel: 'Light Fighter',
+      flightClass: 'fighter',
+      shortWhy: 'Trades cargo for twin guns, shield room, and chase speed.',
+      careerFit: {
+        hauler: 0.1,
+        hunter: 0.95,
+        prospector: 0.15
+      },
+      primaryCareers: ['hunter'],
+      opMassBias: 0.96,
+      handlingBias: 1.06,
+      thrustBias: 1.05,
+      turnBias: 1.08,
+      strengths: ['twin hardpoints', 'agility', 'shield focus'],
+      weaknesses: ['tiny hold', 'no mining'],
+      upgradeAdjacency: ['ship_hornet', 'ship_drifter'],
+      counterRoles: ['corvette', 'gunship', 'mining_barge'],
+      identityLine: 'Knife-range hunter — wins the first pass or dies trying.',
+      path: {
+        id: 'path_light_interdictor',
+        signatureVerb: 'Commit twin light guns and an impulse charge on one fast pass.',
+        counterplay: 'Disengage before heavier arcs settle; the hull wins initiative, not attrition.',
+        kit: [
+          { defId: 'wpn_pulse_laser_s', count: 1 },
+          { defId: 'wpn_autocannon_s', count: 1 },
+          { defId: 'mod_charge_rack', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'fighter',
       proportions: { length: 1.72, halfWidth: 0.64, height: 0.21 },
@@ -137,6 +287,56 @@ export const SHIPS = [
     // juggernaut: one bow gun and deep utility room; the hull itself is the weapon
     slots: { weapon: ['S'], shield: ['M'], engine: ['M'], cargo: ['M'], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'mule-production-v1',
+      assetId: 'sf.render.mule-production-v1',
+      runtimeAssetId: 'SF_MULE_PRODUCTION_V1',
+      file: 'wholeships/mule_production_v1.glb',
+      lod1: 'wholeships/mule_production_v1_lod1.glb',
+      lod2: 'wholeships/mule_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'box_m',
+      lengthM: 40,
+      widthM: 20,
+      heightM: 14,
+      wingSpan: 0.4,
+      engineCount: 2,
+      engineSize: 'M',
+      detailLevel: 1,
+      panelCount: 14,
+      antennaCount: 1
+    },
+    roleSpec: {
+      roleLabel: 'Juggernaut',
+      flightClass: 'capital',
+      shortWhy: 'Starter-heavy armor and mass: the hull that wins by arriving through the hit.',
+      careerFit: {
+        hauler: 0.55,
+        hunter: 0.75,
+        prospector: 0.2
+      },
+      primaryCareers: ['hunter', 'hauler'],
+      opMassBias: 1.08,
+      handlingBias: 0.9,
+      thrustBias: 1.02,
+      turnBias: 0.88,
+      strengths: ['armor mass', 'ram dash', 'tow authority'],
+      weaknesses: ['slow turns', 'one light gun', 'long dash cooldown'],
+      upgradeAdjacency: ['ship_bastion', 'ship_atlas'],
+      counterRoles: ['interceptor', 'fighter'],
+      identityLine: 'The wall that moves — ram first, tow what is left.',
+      path: {
+        id: 'path_low_profile_runner',
+        signatureVerb: 'Move valuable cargo behind a rear deterrent and market read.',
+        counterplay: 'Point the rear mount at pursuit and leave; never turn a freight run into a duel.',
+        kit: [
+          { defId: 'wpn_flak_turret_s', count: 1 },
+          { defId: 'mod_smuggler_hold', count: 1 },
+          { defId: 'mod_market_data_s', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'frigate',
       proportions: { length: 1.72, halfWidth: 0.48, height: 0.46 },
@@ -161,6 +361,57 @@ export const SHIPS = [
     // multirole: one front + one rear = defend itself coming and going
     slots: { weapon: ['M', { size:'M', facing:'rear' }], shield: ['M'], engine: ['M'], cargo: ['M','M'], mining: ['M'], utility: ['M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'drifter-production-v1',
+      assetId: 'sf.render.drifter-production-v1',
+      runtimeAssetId: 'SF_DRIFTER_PRODUCTION_V1',
+      file: 'wholeships/drifter_production_v1.glb',
+      lod1: 'wholeships/drifter_production_v1_lod1.glb',
+      lod2: 'wholeships/drifter_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'wedge_m',
+      lengthM: 44,
+      widthM: 22,
+      heightM: 10,
+      wingSpan: 0.9,
+      engineCount: 2,
+      engineSize: 'M',
+      detailLevel: 2,
+      panelCount: 12,
+      antennaCount: 2
+    },
+    roleSpec: {
+      roleLabel: 'Multirole Cruiser',
+      flightClass: 'scout',
+      shortWhy: 'Front and rear mounts plus mixed utility — pivot careers without a full rebuy.',
+      careerFit: {
+        hauler: 0.65,
+        hunter: 0.6,
+        prospector: 0.7
+      },
+      primaryCareers: ['prospector', 'hauler', 'hunter'],
+      opMassBias: 1,
+      handlingBias: 1,
+      thrustBias: 1,
+      turnBias: 1,
+      strengths: ['flexible slots', 'front+rear guns', 'career pivot'],
+      weaknesses: ['master of none', 'mid-tier price wall'],
+      upgradeAdjacency: ['ship_bastion', 'ship_ranger', 'ship_atlas'],
+      counterRoles: ['interceptor', 'specialist barges'],
+      identityLine: 'The career hinge — outfitting decides the fantasy this week.',
+      path: {
+        id: 'path_control_multirole',
+        signatureVerb: 'Survey, extract, haul, and reposition targets in one field fit.',
+        counterplay: 'Scout the contact first, then use the mixed fit to choose engagement or escape.',
+        kit: [
+          { defId: 'mod_mining_beam_m', count: 1 },
+          { defId: 'mod_cargo_pod_m', count: 1 },
+          { defId: 'mod_survey_suite', count: 1 },
+          { defId: 'mod_winch_hd', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'multirole',
       proportions: { length: 1.72, halfWidth: 0.33, height: 0.31 },
@@ -184,6 +435,57 @@ export const SHIPS = [
     // interceptor: 2 front + 1 turret for all-aspect coverage on the attack run
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M'], engine: ['L'], cargo: [], mining: [], utility: ['S','S'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'hornet-production-v1',
+      assetId: 'sf.render.hornet-production-v1',
+      runtimeAssetId: 'SF_HORNET_PRODUCTION_V1',
+      file: 'wholeships/hornet_production_v1.glb',
+      lod1: 'wholeships/hornet_production_v1_lod1.glb',
+      lod2: 'wholeships/hornet_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'dart_m',
+      lengthM: 36,
+      widthM: 24,
+      heightM: 8,
+      wingSpan: 1.4,
+      engineCount: 1,
+      engineSize: 'L',
+      detailLevel: 3,
+      panelCount: 8,
+      antennaCount: 3
+    },
+    roleSpec: {
+      roleLabel: 'Interceptor',
+      flightClass: 'fighter',
+      shortWhy: 'Three-aspect fire and best-in-class dash for closing bounties fast.',
+      careerFit: {
+        hauler: 0.05,
+        hunter: 1,
+        prospector: 0.1
+      },
+      primaryCareers: ['hunter'],
+      opMassBias: 0.94,
+      handlingBias: 1.1,
+      thrustBias: 1.08,
+      turnBias: 1.12,
+      strengths: ['burst speed', 'turret coverage', 'duel burst'],
+      weaknesses: ['no cargo', 'no mining', 'thin margins if pinned'],
+      upgradeAdjacency: ['ship_bastion', 'ship_warden'],
+      counterRoles: ['corvette', 'battlecruiser', 'flagship'],
+      identityLine: 'Pursuit specialist — spend boost, land the pass, leave.',
+      path: {
+        id: 'path_pursuit_striker',
+        signatureVerb: 'Stack three attack arcs with charge-and-ram tools for decisive flybys.',
+        counterplay: 'Break contact after the pass; planted capitals punish a second orbit.',
+        kit: [
+          { defId: 'wpn_pulse_laser_m', count: 2 },
+          { defId: 'wpn_autocannon_m', count: 1 },
+          { defId: 'mod_charge_rack', count: 1 },
+          { defId: 'mod_ram_plate', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'fighter',
       proportions: { length: 1.72, halfWidth: 0.77, height: 0.25 },
@@ -209,6 +511,56 @@ export const SHIPS = [
     // slow barge: a turret so it can swat pests while its drill works
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M','M'], engine: ['M'], cargo: ['M','M','M'], mining: ['L','L','L','L'], utility: ['M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'ironback-production-v1',
+      assetId: 'sf.render.ironback-production-v1',
+      runtimeAssetId: 'SF_IRONBACK_PRODUCTION_V1',
+      file: 'wholeships/ironback_production_v1.glb',
+      lod1: 'wholeships/ironback_production_v1_lod1.glb',
+      lod2: 'wholeships/ironback_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'barge_m',
+      lengthM: 56,
+      widthM: 32,
+      heightM: 18,
+      wingSpan: 0.3,
+      engineCount: 2,
+      engineSize: 'M',
+      detailLevel: 1,
+      panelCount: 20,
+      antennaCount: 1
+    },
+    roleSpec: {
+      roleLabel: 'Mining Barge',
+      flightClass: 'miner',
+      shortWhy: 'Quad mining arrays and a brick hold — industrial extraction platform.',
+      careerFit: {
+        hauler: 0.4,
+        hunter: 0.05,
+        prospector: 1
+      },
+      primaryCareers: ['prospector'],
+      opMassBias: 1.12,
+      handlingBias: 0.9,
+      thrustBias: 0.92,
+      turnBias: 0.88,
+      strengths: ['mining throughput', 'hull mass', 'ore capacity'],
+      weaknesses: ['brick handling', 'weak dash', 'one turret'],
+      upgradeAdjacency: ['ship_atlas', 'ship_ranger'],
+      counterRoles: ['interceptor', 'fighter', 'gunship'],
+      identityLine: 'Industrial slab — the field empties before the barge does.',
+      path: {
+        id: 'path_industrial_stripmine',
+        signatureVerb: 'Work four seams at capital scale while the winch controls fragments.',
+        counterplay: 'Anchor the worksite and reel mass inward; do not chase raiders in a barge.',
+        kit: [
+          { defId: 'mod_mining_beam_m', count: 4 },
+          { defId: 'mod_drill_amp', count: 1 },
+          { defId: 'mod_winch_hd', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'miner',
       proportions: { length: 1.72, halfWidth: 0.29, height: 0.33 },
@@ -234,6 +586,57 @@ export const SHIPS = [
     // working hull: one dorsal ring covers the yard; the deep utility bay is the point
     slots: { weapon: [{ size:'M', facing:'turret' }], shield: ['M'], engine: ['M'], cargo: ['S'], mining: [], utility: ['M','M','M'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'yard-tug',
+      assetId: 'sf.render.yard-tug',
+      runtimeAssetId: 'SF_WHOLESHIP_YARD_TUG',
+      file: 'wholeships/yard_tug.glb',
+      lod1: null,
+      lod2: null
+    },
+    visualRecipe: {
+      hullProfile: 'box_m',
+      lengthM: 38,
+      widthM: 26,
+      heightM: 15,
+      wingSpan: 0.2,
+      engineCount: 2,
+      engineSize: 'L',
+      detailLevel: 1,
+      panelCount: 16,
+      antennaCount: 2
+    },
+    roleSpec: {
+      roleLabel: 'Working Tug',
+      flightClass: 'hauler',
+      shortWhy: 'A torch drive bolted to a pusher frame — the hull whose job is moving mass that outweighs it.',
+      careerFit: {
+        hauler: 0.85,
+        hunter: 0.35,
+        prospector: 0.55
+      },
+      primaryCareers: ['hauler'],
+      opMassBias: 1.06,
+      handlingBias: 0.9,
+      thrustBias: 1.02,
+      turnBias: 0.82,
+      strengths: ['tow authority', 'massline bay depth', 'planted frame'],
+      weaknesses: ['dead in a turn fight', 'token hold', 'no mining'],
+      upgradeAdjacency: ['ship_atlas', 'ship_ironback'],
+      counterRoles: ['interceptor', 'fighter'],
+      identityLine: 'Everything else is what it pulls.',
+      path: {
+        id: 'path_yard_recovery',
+        signatureVerb: 'Couple, reel, and put a derelict under way that outweighs the hull.',
+        counterplay: 'Never solo a chase — the ring gun only covers the work; cut the line and burn axial.',
+        kit: [
+          { defId: 'mod_frame_coupler_m', count: 1 },
+          { defId: 'mod_tether_capacitor', count: 1 },
+          { defId: 'mod_winch_hd', count: 1 },
+          { defId: 'wpn_flak_turret_s', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'freighter',
       proportions: { length: 1.72, halfWidth: 0.26, height: 0.38 },
@@ -258,6 +661,57 @@ export const SHIPS = [
     // corvette: 2 front + 1 broadside gun each side
     slots: { weapon: ['L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'right' }], shield: ['L','L'], engine: ['L'], cargo: ['M'], mining: [], utility: ['M','M','M'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'bastion-production-v1',
+      assetId: 'sf.render.bastion-production-v1',
+      runtimeAssetId: 'SF_BASTION_PRODUCTION_V1',
+      file: 'wholeships/bastion_production_v1.glb',
+      lod1: 'wholeships/bastion_production_v1_lod1.glb',
+      lod2: 'wholeships/bastion_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'wedge_l',
+      lengthM: 60,
+      widthM: 28,
+      heightM: 14,
+      wingSpan: 0.8,
+      engineCount: 2,
+      engineSize: 'L',
+      detailLevel: 3,
+      panelCount: 16,
+      antennaCount: 3
+    },
+    roleSpec: {
+      roleLabel: 'Corvette',
+      flightClass: 'capital',
+      shortWhy: 'Broadside warship for harder combat contracts and faction pressure.',
+      careerFit: {
+        hauler: 0.15,
+        hunter: 0.9,
+        prospector: 0.15
+      },
+      primaryCareers: ['hunter'],
+      opMassBias: 1.02,
+      handlingBias: 0.98,
+      thrustBias: 0.98,
+      turnBias: 0.96,
+      strengths: ['broadside battery', 'shield depth', 'warship slots'],
+      weaknesses: ['low cargo', 'no mining', 'capital inertia'],
+      upgradeAdjacency: ['ship_warden', 'ship_colossus'],
+      counterRoles: ['interceptor', 'explorer'],
+      identityLine: 'Patrol-grade brawler — owns mid-range trades, not chases.',
+      path: {
+        id: 'path_broadside_anchor',
+        signatureVerb: 'Plant a four-gun broadside and hold the contract lane.',
+        counterplay: 'Chaff the opening salvo and deny pursuit instead of chasing agile targets.',
+        kit: [
+          { defId: 'wpn_heavy_beam_l', count: 2 },
+          { defId: 'wpn_torpedo_l', count: 2 },
+          { defId: 'mod_targeting_computer_m', count: 1 },
+          { defId: 'mod_chaff_dispenser_m', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'frigate',
       proportions: { length: 1.72, halfWidth: 0.35, height: 0.41 },
@@ -285,6 +739,56 @@ export const SHIPS = [
     // ponderous hauler: front + rear PD guns — survive, don't win fights
     slots: { weapon: ['M', { size:'M', facing:'rear' }], shield: ['L','L'], engine: ['L'], cargo: ['L','L','L','L','L','L'], mining: [], utility: ['M','M','M'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'atlas-production-v1',
+      assetId: 'sf.render.atlas-production-v1',
+      runtimeAssetId: 'SF_ATLAS_PRODUCTION_V1',
+      file: 'wholeships/atlas_production_v1.glb',
+      lod1: 'wholeships/atlas_production_v1_lod1.glb',
+      lod2: 'wholeships/atlas_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'barge_l',
+      lengthM: 80,
+      widthM: 40,
+      heightM: 22,
+      wingSpan: 0.3,
+      engineCount: 4,
+      engineSize: 'L',
+      detailLevel: 2,
+      panelCount: 28,
+      antennaCount: 2
+    },
+    roleSpec: {
+      roleLabel: 'Heavy Hauler',
+      flightClass: 'hauler',
+      shortWhy: 'Six large cargo slots for bulk logistics that fund the mid-late game.',
+      careerFit: {
+        hauler: 1,
+        hunter: 0.05,
+        prospector: 0.25
+      },
+      primaryCareers: ['hauler'],
+      opMassBias: 1.15,
+      handlingBias: 0.88,
+      thrustBias: 0.9,
+      turnBias: 0.85,
+      strengths: ['bulk hold', 'escape dash pool', 'route tank'],
+      weaknesses: ['ponderous turns', 'light guns', 'huge target mass'],
+      upgradeAdjacency: ['ship_colossus', 'ship_leviathan'],
+      counterRoles: ['interceptor', 'gunship', 'fighter'],
+      identityLine: 'The credit pump — loaded it wallows; empty it still escapes.',
+      path: {
+        id: 'path_bulk_logistics',
+        signatureVerb: 'Move six capital cargo loads and recover freight with a massline.',
+        counterplay: 'Trade turn rate for route planning, tether control, and an early escape decision.',
+        kit: [
+          { defId: 'mod_cargo_expander_l', count: 6 },
+          { defId: 'mod_massline_spool_m', count: 1 },
+          { defId: 'mod_market_data_s', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'freighter',
       proportions: { length: 1.72, halfWidth: 0.28, height: 0.33 },
@@ -308,6 +812,57 @@ export const SHIPS = [
     // explorer: twin front + a turret for self-defense deep in hostile space
     slots: { weapon: ['M', 'M', { size:'M', facing:'turret' }], shield: ['M','M'], engine: ['L'], cargo: ['M','M'], mining: [], utility: ['L','L','L','L'], thruster: ['M'] },
     thrusterId: 'mod_thruster_stock_m',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'ranger-production-v1',
+      assetId: 'sf.render.ranger-production-v1',
+      runtimeAssetId: 'SF_RANGER_PRODUCTION_V1',
+      file: 'wholeships/ranger_production_v1.glb',
+      lod1: 'wholeships/ranger_production_v1_lod1.glb',
+      lod2: 'wholeships/ranger_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'elongated_m',
+      lengthM: 52,
+      widthM: 20,
+      heightM: 10,
+      wingSpan: 1.1,
+      engineCount: 2,
+      engineSize: 'L',
+      detailLevel: 3,
+      panelCount: 14,
+      antennaCount: 4
+    },
+    roleSpec: {
+      roleLabel: 'Deep Explorer',
+      flightClass: 'scout',
+      shortWhy: 'Utility-heavy scout for recon, salvage, and long-range survey work.',
+      careerFit: {
+        hauler: 0.45,
+        hunter: 0.4,
+        prospector: 0.75
+      },
+      primaryCareers: ['prospector', 'hunter'],
+      opMassBias: 0.97,
+      handlingBias: 1.06,
+      thrustBias: 1.04,
+      turnBias: 1.05,
+      strengths: ['utility density', 'endurance energy', 'self-defense turrets'],
+      weaknesses: ['not a pure gun platform', 'mid cargo'],
+      upgradeAdjacency: ['ship_warden', 'ship_colossus'],
+      counterRoles: ['interceptor', 'corvette'],
+      identityLine: 'Sensor nose first — read the lane, then decide to fight or leave.',
+      path: {
+        id: 'path_deep_recon',
+        signatureVerb: 'Detect first, jump around danger, and jam the contact that closes.',
+        counterplay: 'Win with information and range; a pinned explorer loses its main advantage.',
+        kit: [
+          { defId: 'mod_sensor_array_l', count: 1 },
+          { defId: 'mod_jump_drive_m', count: 1 },
+          { defId: 'mod_survey_suite', count: 1 },
+          { defId: 'mod_ecm_jammer_l', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'multirole',
       proportions: { length: 1.72, halfWidth: 0.37, height: 0.33 },
@@ -334,6 +889,57 @@ export const SHIPS = [
     // gunship: 2 front heavies + 1 broadside each side = a weapons platform
     slots: { weapon: ['L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'right' }], shield: ['L','L','L'], engine: ['L'], cargo: ['M'], mining: [], utility: ['L','L','L','L'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'warden-production-v1',
+      assetId: 'sf.render.warden-production-v1',
+      runtimeAssetId: 'SF_WARDEN_PRODUCTION_V1',
+      file: 'wholeships/warden_production_v1.glb',
+      lod1: 'wholeships/warden_production_v1_lod1.glb',
+      lod2: 'wholeships/warden_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'wedge_xl',
+      lengthM: 90,
+      widthM: 40,
+      heightM: 20,
+      wingSpan: 0.7,
+      engineCount: 3,
+      engineSize: 'L',
+      detailLevel: 4,
+      panelCount: 24,
+      antennaCount: 4
+    },
+    roleSpec: {
+      roleLabel: 'Gunship',
+      flightClass: 'capital',
+      shortWhy: 'Weapons platform that holds a lane — more agile than a battlecruiser.',
+      careerFit: {
+        hauler: 0.1,
+        hunter: 0.95,
+        prospector: 0.1
+      },
+      primaryCareers: ['hunter'],
+      opMassBias: 1.03,
+      handlingBias: 1,
+      thrustBias: 0.97,
+      turnBias: 0.98,
+      strengths: ['weapon focus', 'shield banks', 'lane control'],
+      weaknesses: ['low cargo', 'no mining', 'commits to the face'],
+      upgradeAdjacency: ['ship_colossus', 'ship_leviathan'],
+      counterRoles: ['interceptor', 'explorer'],
+      identityLine: 'Wall of guns that advances — not a freighter, not a scout.',
+      path: {
+        id: 'path_lane_gunship',
+        signatureVerb: 'Alternate heavy beams and torpedoes while fire control owns the lane.',
+        counterplay: 'Jam priority threats and keep the firing face forward; flanks defeat the gun wall.',
+        kit: [
+          { defId: 'wpn_heavy_beam_l', count: 2 },
+          { defId: 'wpn_torpedo_l', count: 2 },
+          { defId: 'mod_targeting_computer_m', count: 1 },
+          { defId: 'mod_ecm_jammer_l', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'frigate',
       proportions: { length: 1.72, halfWidth: 0.26, height: 0.45 },
@@ -359,6 +965,57 @@ export const SHIPS = [
     // battlecruiser: 3 front + broadside batteries both sides
     slots: { weapon: ['L', 'L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'right' }], shield: ['L','L','L','L'], engine: ['L'], cargo: ['L','L'], mining: [], utility: ['L','L','L','L','L'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'colossus-production-v1',
+      assetId: 'sf.render.colossus-production-v1',
+      runtimeAssetId: 'SF_COLOSSUS_PRODUCTION_V1',
+      file: 'wholeships/colossus_production_v1.glb',
+      lod1: 'wholeships/colossus_production_v1_lod1.glb',
+      lod2: 'wholeships/colossus_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'capital_m',
+      lengthM: 120,
+      widthM: 55,
+      heightM: 28,
+      wingSpan: 0.5,
+      engineCount: 4,
+      engineSize: 'L',
+      detailLevel: 4,
+      panelCount: 36,
+      antennaCount: 5
+    },
+    roleSpec: {
+      roleLabel: 'Battlecruiser',
+      flightClass: 'capital',
+      shortWhy: 'Capital wedge with deeper tank and broadside mass for late combat.',
+      careerFit: {
+        hauler: 0.25,
+        hunter: 0.9,
+        prospector: 0.15
+      },
+      primaryCareers: ['hunter'],
+      opMassBias: 1.08,
+      handlingBias: 0.92,
+      thrustBias: 0.93,
+      turnBias: 0.8,
+      strengths: ['EHP depth', 'five-mount battery', 'capital cargo'],
+      weaknesses: ['slow recovery', 'price wall', 'hard to disengage'],
+      upgradeAdjacency: ['ship_leviathan'],
+      counterRoles: ['interceptor', 'swarm fighters'],
+      identityLine: 'Center-mass capital — owns the fight if it gets to plant its feet.',
+      path: {
+        id: 'path_capital_center',
+        signatureVerb: 'Plant five capital mounts and absorb the fight around a protected center.',
+        counterplay: 'Use chaff before the focus volley; mass makes late disengagement expensive.',
+        kit: [
+          { defId: 'wpn_heavy_beam_l', count: 3 },
+          { defId: 'wpn_torpedo_l', count: 2 },
+          { defId: 'mod_targeting_computer_m', count: 1 },
+          { defId: 'mod_chaff_dispenser_m', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'capital',
       proportions: { length: 1.72, halfWidth: 0.42, height: 0.39 },
@@ -385,6 +1042,59 @@ export const SHIPS = [
     // flagship: 3 front + 2 broadside each side — a broadside duel monster
     slots: { weapon: ['L', 'L', 'L', { size:'L', facing:'left' }, { size:'L', facing:'left' }, { size:'L', facing:'right' }, { size:'L', facing:'right' }], shield: ['L','L','L','L','L'], engine: ['L'], cargo: ['L','L','L'], mining: [], utility: ['L','L','L','L','L','L','L','L'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'leviathan-production-v1',
+      assetId: 'sf.render.leviathan-production-v1',
+      runtimeAssetId: 'SF_LEVIATHAN_PRODUCTION_V1',
+      file: 'wholeships/leviathan_production_v1.glb',
+      lod1: 'wholeships/leviathan_production_v1_lod1.glb',
+      lod2: 'wholeships/leviathan_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      hullProfile: 'capital_xl',
+      lengthM: 200,
+      widthM: 90,
+      heightM: 45,
+      wingSpan: 0.4,
+      engineCount: 6,
+      engineSize: 'L',
+      detailLevel: 5,
+      panelCount: 60,
+      antennaCount: 8
+    },
+    roleSpec: {
+      roleLabel: 'Flagship',
+      flightClass: 'capital',
+      shortWhy: 'End-game command hull — unmatched slot depth and combat presence.',
+      careerFit: {
+        hauler: 0.35,
+        hunter: 0.95,
+        prospector: 0.2
+      },
+      primaryCareers: ['hunter', 'hauler'],
+      opMassBias: 1.1,
+      handlingBias: 0.88,
+      thrustBias: 0.9,
+      turnBias: 0.86,
+      strengths: ['seven mounts', 'command tank', 'utility depth'],
+      weaknesses: ['highest mass', 'slowest recovery', 'flagship price'],
+      upgradeAdjacency: [],
+      counterRoles: ['massed interceptors', 'kite explorers'],
+      identityLine: 'The fight bends around it — escorts first, then the core.',
+      path: {
+        id: 'path_command_flagship',
+        signatureVerb: 'Coordinate seven capital arcs and use the massline to shape the battlefield.',
+        counterplay: 'Protect the slow core with escorts, ECM, and deliberate target order.',
+        kit: [
+          { defId: 'wpn_siege_lance_l', count: 1 },
+          { defId: 'wpn_heavy_beam_l', count: 4 },
+          { defId: 'wpn_torpedo_l', count: 2 },
+          { defId: 'mod_massline_spool_l', count: 1 },
+          { defId: 'mod_targeting_computer_m', count: 1 },
+          { defId: 'mod_ecm_jammer_l', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'capital',
       proportions: { length: 1.72, halfWidth: 0.47, height: 0.49 },
@@ -416,6 +1126,52 @@ export const SHIPS = [
     // facing — the turret is the saucer's native arc.
     slots: { weapon: ['L', 'L', { size: 'L', facing: 'turret' }], shield: ['L', 'L', 'L'], engine: ['L'], cargo: ['M'], mining: [], utility: ['M', 'M', 'M', 'M'], thruster: ['L'] },
     thrusterId: 'mod_thruster_stock_l',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
+    package: {
+      key: 'saucer-production-v1',
+      assetId: 'sf.render.saucer-production-v1',
+      runtimeAssetId: 'SF_SAUCER_PRODUCTION_V1',
+      file: 'wholeships/saucer_production_v1.glb',
+      lod1: 'wholeships/saucer_production_v1_lod1.glb',
+      lod2: 'wholeships/saucer_production_v1_lod2.glb'
+    },
+    visualRecipe: {
+      engineCount: 2,
+      wingSpan: 0.8,
+      panelCount: 12,
+      detailLevel: 2,
+      antennaCount: 1
+    },
+    roleSpec: {
+      roleLabel: 'Inertialess Disc',
+      flightClass: 'exotic',
+      shortWhy: 'The inertialess field drive — right-angle turns, dime stops, and 520 mass that drags whatever it touches.',
+      careerFit: {
+        hauler: 0.6,
+        hunter: 0.75,
+        prospector: 0.35
+      },
+      primaryCareers: ['hunter', 'hauler'],
+      opMassBias: 1.2,
+      handlingBias: 1.15,
+      thrustBias: 0.85,
+      turnBias: 1.2,
+      strengths: ['best-in-class authority per tonne', 'turret-mounted S arc', 'tow mass far above its class'],
+      weaknesses: ['boost pool drains under sustained pressure', 'exotic tech gate and price', 'capacitor-bound drive'],
+      upgradeAdjacency: [],
+      counterRoles: ['sustained focus fire', 'capacitor pressure'],
+      identityLine: 'It does not obey your momentum. It obeys you.',
+      path: {
+        id: 'path_inertialess_disc',
+        signatureVerb: 'Stop on a dime, turn on the spot, and tow what outweighs the escorts.',
+        counterplay: 'Sustained fire bleeds the 360 boost pool; a saucer that cannot dash is heavy prey.',
+        kit: [
+          { defId: 'wpn_gravity_well_m', count: 1 },
+          { defId: 'wpn_momentum_sink_s', count: 1 },
+          { defId: 'mod_massline_spool_m', count: 1 },
+          { defId: 'mod_frame_coupler_m', count: 1 }
+        ]
+      }
+    },
     visuals: {
       family: 'capital',
       proportions: { length: 1.0, halfWidth: 1.0, height: 0.35 },
@@ -430,10 +1186,150 @@ export const SHIPS = [
   },
 ];
 
+/**
+ * The one hull registry lookup. Every consumer that resolves a player hull reads this map or
+ * `shipDefinitionFor`; do not build another copy from SHIPS.
+ */
+export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
+
+const PER_INSTANCE_FIELDS = Object.freeze([
+  'fittings', 'weapons', 'apparatus', 'alive', 'entityId', 'pos', 'rot', 'data', 'entity',
+]);
+
+// The authored record itself supplies the immutable defaults that are copied into a spawn.
+export function shipDefinitionFor(defId) {
+  const ship = SHIP_BY_ID.get(defId);
+  if (!ship) throw new Error(`Unknown ship definition ${JSON.stringify(defId)}`);
+  const pkg = ship.package;
+  if (!ship.visuals || !ship.roleSpec || !ship.visualRecipe
+      || !pkg || typeof pkg.key !== 'string' || !pkg.key
+      || typeof pkg.file !== 'string' || !pkg.file
+      || typeof pkg.runtimeAssetId !== 'string' || !pkg.runtimeAssetId
+      || typeof ship.roleSpec.path?.id !== 'string'
+      || !Array.isArray(ship.roleSpec.path?.kit)) {
+    throw new Error(`Incomplete ship definition ${ship.id}`);
+  }
+  return ship;
+}
+
+// The compiler may receive a path relative to a working directory. Basenames
+// must therefore be unambiguous across the whole player fleet.
+const SHIP_BY_PACKAGE_BASENAME = new Map();
+for (const ship of SHIPS) {
+  const pkg = ship.package;
+  for (const file of [pkg.file, pkg.lod1, pkg.lod2]) {
+    if (!file) continue;
+    const base = file.split('/').pop();
+    if (SHIP_BY_PACKAGE_BASENAME.has(base)) throw new Error('Duplicate ship package basename ' + base);
+    SHIP_BY_PACKAGE_BASENAME.set(base, ship);
+  }
+}
+
+export function shipDefinitionForPackageFile(uri) {
+  const base = String(uri || '').split(/[\\/]/).pop();
+  return SHIP_BY_PACKAGE_BASENAME.get(base) || null;
+}
+
+/** Validate the static catalogue before any of it reaches flight. */
+export function validateShipDefinitions(ships = SHIPS) {
+  const errors = [];
+  const ids = new Set();
+  const packageKeys = new Set();
+  const packageAssetIds = new Set();
+  const packageFiles = new Set();
+  const roleIds = new Set();
+  for (const ship of ships) {
+    const id = ship && ship.id;
+    if (typeof id !== 'string' || !id) { errors.push('ship record missing id'); continue; }
+    if (ids.has(id)) errors.push(`duplicate ship id ${id}`);
+    ids.add(id);
+    if (typeof ship.name !== 'string' || ship.name.length < 2) errors.push(`${id} missing name`);
+    if (typeof ship.role !== 'string' || !ship.role) errors.push(`${id} missing role`);
+    if (!Number.isFinite(ship.tier)) errors.push(`${id} missing tier`);
+    for (const field of PER_INSTANCE_FIELDS) {
+      if (Object.hasOwn(ship, field)) errors.push(`${id} static catalogue carries per-instance field ${field}`);
+    }
+
+    const visuals = ship.visuals;
+    if (!visuals || typeof visuals !== 'object') errors.push(`${id} missing fitted visual recipe`);
+    else {
+      if (typeof visuals.family !== 'string' || !visuals.family) errors.push(`${id} visual recipe missing family`);
+      if (!visuals.proportions || typeof visuals.proportions !== 'object') errors.push(`${id} visual recipe missing proportions`);
+      if (!Array.isArray(visuals.tiers) || visuals.tiers.length === 0) errors.push(`${id} visual recipe missing tiers`);
+      for (const [index, tier] of (visuals.tiers || []).entries()) {
+        if (!tier || typeof tier.name !== 'string' || !tier.hints || typeof tier.hints !== 'object') {
+          errors.push(`${id} visual tier ${index} is incomplete`);
+        }
+      }
+    }
+
+    const recipe = ship.visualRecipe;
+    if (!recipe || typeof recipe !== 'object') errors.push(`${id} missing procedural render recipe`);
+    else {
+      for (const field of ['wingSpan', 'engineCount', 'panelCount', 'detailLevel', 'antennaCount']) {
+        if (!Number.isFinite(recipe[field])) errors.push(`${id} render recipe missing ${field}`);
+      }
+    }
+
+    const pkg = ship.package;
+    if (!pkg || typeof pkg !== 'object') errors.push(`${id} missing cooked package binding`);
+    else {
+      for (const field of ['key', 'assetId', 'runtimeAssetId', 'file']) {
+        if (typeof pkg[field] !== 'string' || !pkg[field]) errors.push(`${id} package missing ${field}`);
+      }
+      const hasLod1 = typeof pkg.lod1 === 'string' && pkg.lod1.length > 0;
+      const hasLod2 = typeof pkg.lod2 === 'string' && pkg.lod2.length > 0;
+      if (hasLod1 !== hasLod2) errors.push(`${id} package must declare both lod1 and lod2 or neither`);
+      if (packageKeys.has(pkg.key)) errors.push(`duplicate package key ${pkg.key}`);
+      if (packageAssetIds.has(pkg.assetId)) errors.push(`duplicate package assetId ${pkg.assetId}`);
+      if (packageFiles.has(pkg.file)) errors.push(`duplicate package file ${pkg.file}`);
+      packageKeys.add(pkg.key);
+      packageAssetIds.add(pkg.assetId);
+      packageFiles.add(pkg.file);
+      for (const file of [pkg.lod1, pkg.lod2]) {
+        if (file) { if (packageFiles.has(file)) errors.push(`duplicate package file ${file}`); packageFiles.add(file); }
+      }
+    }
+
+    const role = ship.roleSpec;
+    if (!role || typeof role !== 'object') errors.push(`${id} missing role definition`);
+    else {
+      for (const field of ['roleLabel', 'flightClass', 'shortWhy', 'identityLine']) {
+        if (typeof role[field] !== 'string' || !role[field]) errors.push(`${id} role missing ${field}`);
+      }
+      for (const career of ['hauler', 'hunter', 'prospector']) {
+        const score = role.careerFit && role.careerFit[career];
+        if (!(Number.isFinite(score) && score >= 0 && score <= 1)) errors.push(`${id} role careerFit.${career} out of range`);
+      }
+      for (const bias of ['opMassBias', 'handlingBias', 'thrustBias', 'turnBias']) {
+        const value = role[bias];
+        if (!(Number.isFinite(value) && value >= 0.8 && value <= 1.2)) errors.push(`${id} role ${bias} outside safe band`);
+      }
+      for (const list of ['primaryCareers', 'strengths', 'weaknesses', 'upgradeAdjacency', 'counterRoles']) {
+        if (!Array.isArray(role[list])) errors.push(`${id} role missing ${list}`);
+      }
+      const path = role.path;
+      if (!path || typeof path !== 'object' || !path.id || !path.signatureVerb || !path.counterplay
+          || !Array.isArray(path.kit) || path.kit.length < 2) {
+        errors.push(`${id} role path is incomplete`);
+      } else {
+        if (roleIds.has(path.id)) errors.push(`duplicate role path id ${path.id}`);
+        roleIds.add(path.id);
+        for (const item of path.kit) {
+          if (!item || typeof item.defId !== 'string' || !(Number.isInteger(item.count) && item.count > 0)) {
+            errors.push(`${id} role path has an invalid kit entry`);
+          }
+        }
+      }
+    }
+  }
+  return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors), shipCount: ids.size });
+}
+
 // Save metadata keeps hull IDs. Prefer the authored name and retain a readable fallback for older IDs.
 export function shipDisplayName(id) {
   if (!id) return '';
-  const ship = SHIPS.find((entry) => entry.id === id);
+  const ship = SHIP_BY_ID.get(id);
   if (ship) return ship.name;
   return String(id).replace(/^ship_/, '').split(/[\s_]+/).filter(Boolean)
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');

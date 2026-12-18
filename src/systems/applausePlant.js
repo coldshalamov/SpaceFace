@@ -3,6 +3,8 @@
 // The old traffic-mixin copy of the applause reaction is gone; pl08Applause owns the
 // surviving lamp flash and its station-side event.
 
+import { plantStations } from './plantEntityViews.js';
+
 export const APPLAUSE_PLANT_TUNING = Object.freeze({
   maxSightRangeWu: 1500,       // packet PL-08: a station within 1500 WU of the kill
 });
@@ -13,24 +15,13 @@ export const APPLAUSE_PLANT_TUNING = Object.freeze({
 export function findStationsInSight(state, pos, maxRange = APPLAUSE_PLANT_TUNING.maxSightRangeWu) {
   if (!state || !pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return [];
 
-  const candidates = [];
-  const entities = state.entities;
-
-  if (entities) {
-    if (typeof entities.values === 'function') {
-      for (const e of entities.values()) {
-        candidates.push(e);
-      }
-    } else if (Array.isArray(entities)) {
-      for (const e of entities) {
-        candidates.push(e);
-      }
-    }
-  }
-
-  // Also check state.stations if present
-  if (Array.isArray(state.stations)) {
-    for (const s of state.stations) {
+  const indexed = plantStations(state);
+  const legacy = Array.isArray(state.stations) && state.stations.length ? state.stations : null;
+  let candidates = indexed;
+  if (legacy) {
+    candidates = [];
+    for (const e of indexed) candidates.push(e);
+    for (const s of legacy) {
       if (!candidates.includes(s)) candidates.push(s);
     }
   }

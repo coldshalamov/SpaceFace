@@ -1640,6 +1640,16 @@ export function mergeCrucibleProfiles(primary, secondary) {
     daily: { ...chB.daily, ...chA.daily },
     weekly: { ...chB.weekly, ...chA.weekly },
   };
+  // First-hour additive counters are monotonic proof of use: preserve the higher side
+  // instead of letting the empty-profile default reset a counter another shell advanced.
+  out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
+  const verbsA = asObject(a.verbsDone) || {};
+  const verbsB = asObject(b.verbsDone) || {};
+  const verbsDone = {};
+  for (const key of new Set([...Object.keys(verbsA), ...Object.keys(verbsB)])) {
+    verbsDone[key] = mergeInt(verbsA[key], verbsB[key]);
+  }
+  out.verbsDone = verbsDone;
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {
@@ -2172,6 +2182,15 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   // earns no unlocks. evaluateUnlocks also refuses a practice-shaped result on its own; this
   // gate is the one that can see the run-side flag.
   const bank = applyBank(loaded.hangar, bankInput);
+  // A delivered purse also spent its progression. Replaying the same terminal
+  // receipt must not file a second record, consume the next tape or grant unlocks.
+  if (bank.duplicate && bankInput?.runId != null) {
+    return {
+      profile: loaded,
+      result: { bankedBounty: 0, hangarBounty: bank.hangarBounty, cashOut: bank.cashOut },
+      unlocksEarned: [],
+    };
+  }
   const evaluated = isPractice
     ? { unlocks: { ...(asObject(loaded.unlocks) || {}) }, newly: [] }
     : evaluateUnlocks(loaded, {
@@ -2337,7 +2356,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     hangar: bank.hangar,
     lineMeta: lineMetaEval.lineMeta,
   };
-  saveCrucibleMeta(next, storage);
+  if (!saveCrucibleMeta(next, storage)) return null;
   consumeQueuedDailyDateKey();
   // INF-040: the streak rides home on the result so the review surface can answer repeated
   // destructive overconfidence with advice — assisted flight, never a wager. There is no

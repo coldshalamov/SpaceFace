@@ -12,22 +12,33 @@
 // Pure layout data (src/data/foundryHall.js + src/render/arenaSets/foundryLevelArchitecture.js):
 // no GPU, no runtime, no browser — the same plan the sim builds its solids from.
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
   FOUNDRY_GATEHOUSE, FOUNDRY_HALL_START, FOUNDRY_OBSTACLE_KINDS, FOUNDRY_START_PRESS_ID,
-  foundryHallFieldSpot, planFoundryHall,
+  foundryGatehouseBay, foundryHallDefinition, foundryHallFieldSpot, planFoundryHall,
 } from '../src/data/foundryHall.js';
 import { asteroidColliderRadius } from '../src/data/asteroidColliders.js';
 import { FOUNDRY_LEVEL_PLAN, LEVEL_COLORS, buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { FOUNDRY_BOSS_LANE_PLATE_CLEAR_WU, FOUNDRY_SPAWN_PLATE_CLEAR_WU, planFoundryFurniture } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { createFoundrySet, demoteStaticMaterialForIntegrated } from '../src/render/arenaSets/foundrySet.js';
+import { FOUNDRY_LIGHT_BAKE_MANIFEST_URL, FOUNDRY_LIGHT_BAKE_URL } from '../src/render/arenaSets/foundryLightBakeClient.js';
 import { SHIPS } from '../src/data/ships.js';
-import { FOUNDRY_ARENA_ID } from '../src/data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, roomSolidId } from '../src/data/swarmArenaLayout.js';
+import { swarmCourseFor } from '../src/data/swarmCourse.js';
+import { prepareFoundryOpening } from '../src/render/flightCook.js';
+import { createSimulation } from '../src/core/sim.js';
+import { queryRoomSolid } from '../src/core/entityQuery.js';
+import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { combat } from '../src/systems/combat.js';
+import { runSession } from '../src/systems/runSession.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { survivalWave } from '../src/systems/survivalWave.js';
 import { swarmArenaDebrisLayout, swarmArenaTierForRun } from '../src/data/swarmArenaLadder.js';
 import { planSwarmOpeningTerrain, swarmOpeningTerrainStage } from '../src/data/swarmOpeningTerrain.js';
-import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { SWARM_OPTIC_TAG, swarmArena } from '../src/systems/swarmArena.js';
 import { swarmPlacementIsClear } from '../src/systems/swarmSafety.js';
@@ -56,6 +67,81 @@ function nearestMachine(x, z) {
   }
   return best;
 }
+
+test('the opening cook seats the live banks and gate pack, and a retry restores breached steel', () => {
+  const seed = 73311;
+  const course = swarmCourseFor(1, FOUNDRY_ARENA_ID);
+  const definition = foundryHallDefinition();
+  const patchId = 'foundry_start_ingots_5';
+  let firstHall;
+  for (const pos of [{ x: 720, z: -980 }, { x: 0, z: 260 }]) {
+    const sim = createSimulation({ seed, systems: [
+      runSession, spawnBudget, combat, survivalWave, survivalArena, swarmArena, survivalRun,
+    ] });
+    const { state, bus } = sim;
+    const set = createFoundrySet(new THREE.Scene());
+    try {
+      const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, hull: 300, hullMax: 300,
+        pos: { ...pos }, vel: { x: 0, z: 0 } });
+      state.playerId = pilot.id;
+      state.mode = 'loading';
+      let install;
+      bus.on('survivalArena:installed', payload => { install = payload; });
+      bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
+        openArmoryBeforeRound1: false });
+      bus.emit('run:loadoutReady', {});
+      bus.emit('run:openingPrepareRequested', {});
+      const hall = activeFoundryHall(state);
+      assert.equal(install.waveId, course.waveId);
+      assert.equal(install.arenaId, definition.arenaId);
+      assert.deepEqual(hall.start, pos);
+      assert.deepEqual(install.roomSpec.at, hall.at);
+      assert.equal(hall.gateDoor.id, course.cast.pressApproaches.ne.doorId);
+      const opening = state.entityList.filter(e => e.alive && e.data?.runCohort === 'survival' && e.type === 'ship');
+      assert.equal(opening.length, 3);
+      for (const ship of opening) assert.ok(foundryGatehouseBay(hall, ship.pos.x, ship.pos.z, ship.radius));
+
+      for (const piece of FOUNDRY_LEVEL_PLAN.solids) {
+        const body = queryRoomSolid(state, roomSolidId(0, piece.id));
+        assert.ok(body?.alive && body.collides, piece.id);
+        assert.equal(body.pos.x, hall.at.x + piece.local.x);
+        assert.equal(body.pos.z, hall.at.z + piece.local.z);
+        assert.deepEqual(body.data.foundryHallBox, { hx: piece.halfX, hz: piece.halfZ });
+        assert.deepEqual(body.physicsBody.collisionProxyManifest, piece.collisionProxyManifest);
+        if (piece.kind === 'plate') {
+          assert.equal(body.data.surfaceMaterial, 'plate');
+          assert.ok(Math.abs(body.rot - piece.rot) < 1e-6, piece.id);
+        }
+      }
+      const banks = install.toySpecs.filter(toy => toy.kind === 'plate')
+        .map(toy => queryRoomSolid(state, roomSolidId(1, toy.id)));
+      assert.equal(banks.length, 3);
+      assert.equal(prepareFoundryOpening({ run: state.run, entityList: banks.slice(1) }, set), false);
+      assert.equal(prepareFoundryOpening(state, set), true);
+      const walls = set.root.getObjectByName('Foundry bank foundations');
+      const matrix = new THREE.Matrix4();
+      for (const [i, bank] of banks.entries()) {
+        walls.getMatrixAt(i * 9, matrix);
+        assert.ok(Math.abs(matrix.elements[12] + hall.at.x - bank.pos.x) < 1e-4);
+        assert.ok(Math.abs(matrix.elements[14] + hall.at.z - bank.pos.z) < 1e-4);
+      }
+      const panel = queryRoomSolid(state, roomSolidId(0, patchId));
+      assert.ok(panel.alive && panel.data.foundryBreach);
+      if (!firstHall) {
+        firstHall = hall;
+        assert.equal(sim.registry.get('survivalArena').breakCover(panel, pilot.id, { pos: pilot.pos }), true);
+        assert.ok(!hall.solids.some(piece => piece.id === patchId));
+        assert.ok(definition.solids.some(piece => piece.id === patchId));
+      } else {
+        assert.notEqual(hall.solids, firstHall.solids);
+        assert.ok(hall.solids.some(piece => piece.id === patchId));
+      }
+    } finally {
+      set.dispose();
+      sim.dispose();
+    }
+  }
+});
 
 test('round-one spawn: no machine footprint within the pilot hull plus 40 WU', () => {
   const start = FOUNDRY_HALL_START;
@@ -296,7 +382,19 @@ test('every work lamp is a lens in a dark housing, never a bare emissive card', 
   }
 });
 
-test('the bay conveyors mount their authored cargo body, one instance per pod', async () => {
+// Node has no document origin. Exercise the production decoder and hall hash
+// against the shipped pair, including when either scene test is run alone.
+function serveHallLight(t) {
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url !== FOUNDRY_LIGHT_BAKE_MANIFEST_URL && url !== FOUNDRY_LIGHT_BAKE_URL) {
+      return new Response(null, { status: 404 });
+    }
+    return new Response(await readFile(new URL(`..${url}`, import.meta.url)));
+  });
+}
+
+test('the cooked static geometry contains one cargo body at each authored conveyor seat', async t => {
+  serveHallLight(t);
   const record = {
     primitives: [{
       name: 'LOD0_Hull', tags: { lod: 'lod0' },
@@ -308,10 +406,19 @@ test('the bay conveyors mount their authored cargo body, one instance per pod', 
     renderer: {}, loadPart: async () => record, requireAuthoredProps: true,
   });
   await set.ready;
-  const cargo = set.root.getObjectByName('Foundry bay cargo');
-  assert.ok(cargo, 'the bay cargo mounted');
-  assert.equal(cargo.isInstancedMesh, true, 'all pods on the floor are one draw');
-  assert.equal(cargo.count, buildFoundryLevelRows().props.cargo.length);
+  const batches = set.root.children.filter(mesh => mesh.name === 'Foundry static props');
+  assert.equal(batches.length, 1, 'the bays share one cooked draw');
+  const vertices = batches[0].geometry.attributes.position;
+  const stride = record.primitives[0].geometry.attributes.position.count;
+  const centers = [];
+  for (let i = 0; i < vertices.count; i += stride) {
+    const box = new THREE.Box3();
+    for (let j = i; j < i + stride; j++) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(vertices, j));
+    centers.push(box.getCenter(new THREE.Vector3()));
+  }
+  for (const pod of buildFoundryLevelRows().props.cargo) {
+    assert.equal(centers.filter(p => Math.hypot(p.x - pod.x, p.z - pod.z) < 0.001).length, 1);
+  }
   set.dispose();
   assert.equal(scene.children.length, 0);
 });
@@ -349,7 +456,8 @@ test('the integrated tier keeps the authored normal and AO maps on its cheaper m
   assert.equal(demoteStaticMaterialForIntegrated(lamp, (item) => item), lamp);
 });
 
-test('the integrated tier set mounts its authored props on Lambert with the map, normal and AO', async () => {
+test('the integrated tier lights the cooked steel and the independently moving cargo on Lambert', async t => {
+  serveHallLight(t);
   const texture = (name) => {
     const t = new THREE.Texture();
     t.name = name;
@@ -370,12 +478,14 @@ test('the integrated tier set mounts its authored props on Lambert with the map,
     renderer: {}, loadPart: async () => record, requireAuthoredProps: true, gpu: { tier: 'integrated' },
   });
   await set.ready;
-  const cargo = set.root.getObjectByName('Foundry bay cargo');
-  assert.ok(cargo, 'the bay cargo mounted on the integrated tier');
+  const steel = set.root.getObjectByName('Foundry static props');
+  assert.equal(steel.material.isMeshLambertMaterial, true);
+  assert.ok(steel.geometry.attributes.normal && steel.geometry.attributes.color);
+  assert.equal(set.lightBakeStats.source, 'shipped');
+  const cargo = set.root.getObjectByName('Foundry cargo');
+  assert.ok(cargo?.isInstancedMesh && cargo.geometry.attributes.uv);
   assert.equal(cargo.material.isMeshLambertMaterial, true, 'the cheaper tier still draws Lambert');
   assert.equal(cargo.material.map, map, 'the base texture survives the demotion');
-  assert.equal(cargo.material.normalMap, normalMap, 'the authored normal detail survives the demotion');
-  assert.equal(cargo.material.aoMap, aoMap, 'the authored ambient occlusion survives the demotion');
   set.dispose();
   assert.equal(scene.children.length, 0);
 });

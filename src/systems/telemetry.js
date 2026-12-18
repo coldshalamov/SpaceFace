@@ -3,9 +3,9 @@
 // per-SESSION aggregates: trade volume by side/commodity, credits earned/spent (via the SOLE money
 // channel `credits:changed`), kills, deaths-by-cause, ore mined by type, missions by type+outcome,
 // onboarding-funnel milestone timestamps, verbs used, and a death/lifespan log. Aggregates are persisted to
-// localStorage under a versioned, append-only-per-session key with a hard cap on stored sessions
-// (oldest rotated out). All storage access is wrapped in try/catch so private-mode / quota / SSR
-// (no window) all degrade to in-memory only.
+// the page profile record under a versioned, append-only-per-session entry with a hard cap on stored
+// sessions (oldest rotated out). Storage access is wrapped in try/catch so quota / SSR (no profile
+// handle) all degrade to in-memory only; no browser localStorage is used.
 //
 // Design correctness (see design/EVENT_TAXONOMY.md):
 //   - "first mine" keys off `mining:yield` (player ore release), NOT `economy:tradeCompleted` — a
@@ -36,8 +36,10 @@ import {
   CONTINUOUS_TELEGRAPH_KINDS,
 } from '../ui/threatHalo.js';
 import { projectStorySoFar } from './shipLedger.js';
+import { pageProfile } from '../save/store/saveFileStore.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
-const STORAGE_KEY = 'sf_telemetry_v1';
+const STORAGE_KEY = STORAGE_KEYS.pageKeys.telemetry;
 const SCHEMA_VERSION = 1;
 const RING_CAP = 2000;        // recent-event ring buffer cap (no unbounded growth)
 const TELEGRAPH_LOG_CAP = 256; // recent ai:telegraph cues held for death pairing (PQ-161.01)
@@ -58,14 +60,11 @@ function now() {
   return Date.now();
 }
 
-function safeLocalStorage() {
+function profileStore() {
   try {
-    if (!hasWindow || !window.localStorage) return null;
-    // Touch it — Safari private mode throws on access/setItem.
-    const probe = '__sf_tlm_probe__';
-    window.localStorage.setItem(probe, '1');
-    window.localStorage.removeItem(probe);
-    return window.localStorage;
+    const store = pageProfile();
+    return store && typeof store.getItem === 'function' && typeof store.setItem === 'function'
+      ? store : null;
   } catch (_err) {
     return null;
   }
@@ -132,7 +131,7 @@ export function createTelemetry(bus, state, options) {
     throw new Error('[telemetry] createTelemetry(bus, state): a bus with .on() is required');
   }
 
-  const store = safeLocalStorage();
+  const store = profileStore();
   const unsubs = [];
   const ring = [];               // bounded ring buffer of recent meaningful events
   let ringSeq = 0;
@@ -931,7 +930,7 @@ export function createTelemetry(bus, state, options) {
   }
 
   // Reset: clear the LIVE session aggregates + ring (does NOT wipe persisted history; pass true to also
-  // clear localStorage). A fresh session id is minted so the next persist() appends cleanly.
+  // clear the stored sessions). A fresh session id is minted so the next persist() appends cleanly.
   function reset(clearStored) {
     session = emptyAggregates();
     ring.length = 0;

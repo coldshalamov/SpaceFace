@@ -1,14 +1,10 @@
-// SF-266 — seam markers used to walk every asteroid in the universe each beat.
-// With a live spatial hash the candidate set is the draw disc's colliders (a conservative
-// cell-level superset; shouldDrawTableVfx re-filters exactly), iterated by stable id so the
-// emitted markers stay deterministic — identical picture at a cost that scales with what is
-// near, not with how big the universe is. Without a live hash the lane keeps the indexed
-// type scan, unchanged.
+// SF-266 / FND-SIM-13b — seam markers read the page's retained asteroid index (no second grid on
+// the page): the candidate list is the index bucket itself, and _updateSeamMarkers filters it to
+// the live table disc and to rocks the page still holds, so a retired rock's markers vanish at once.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { vfx, createSeamMarkerPipelineMesh } from '../src/render/vfx.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 
 const DRAW_WU = 300;
 const player = { id: 1, type: 'ship', alive: true, collides: true, pos: { x: 0, z: 0 }, radius: 6 };
@@ -21,10 +17,8 @@ function rock(id, x, z, seams = 2) {
   };
 }
 
-function host(entities, { hash = true } = {}) {
+function host(entities) {
   const h = Object.create(vfx);
-  const spatialHash = hash ? new SpatialHash(64) : null;
-  if (spatialHash) spatialHash.rebuild(entities);
   const { mesh, capacity } = createSeamMarkerPipelineMesh();
   h.state = {
     simTime: 4,
@@ -35,7 +29,8 @@ function host(entities, { hash = true } = {}) {
       __spacefaceEntityIndexV1: true, ready: true,
       asteroids: entities.filter((e) => e.type === 'asteroid'),
     },
-    spatialHash,
+    // A page-side hash must never be read: querying it throws.
+    spatialHash: { queryRadius() { throw new Error('seam markers must not query a page hash'); } },
     camera: { zoom: 144, fov: 50, aspect: 16 / 9, tilt: 60 },
     world: { frameOrigin: { x: 0, z: 0 } },
   };
@@ -55,17 +50,7 @@ function host(entities, { hash = true } = {}) {
   return h;
 }
 
-function meshMatrices(mesh, count) {
-  const m = new THREE.Matrix4();
-  const rows = [];
-  for (let i = 0; i < count; i++) {
-    mesh.getMatrixAt(i, m);
-    rows.push(Array.from(m.elements).map((v) => Math.round(v * 1000) / 1000).join(','));
-  }
-  return rows;
-}
-
-test('spatial candidates cover the same seam set as the universe scan', () => {
+test('candidates are the retained asteroid index; only live in-disc seams draw', () => {
   const nearA = rock(10, 40, 0);
   const nearB = rock(11, -120, 60);
   const farC = rock(12, 3000, 0);          // far beyond the draw disc
@@ -73,47 +58,23 @@ test('spatial candidates cover the same seam set as the universe scan', () => {
   deadSeam.alive = false;
   const nonSeam = rock(14, 30, 0, 0);      // no seams — skipped by the row filter
   const ship = { id: 15, type: 'ship', alive: true, collides: true, pos: { x: 50, z: 0 }, radius: 6, data: {} };
-  const entities = [player, nearA, ship, nearB, deadSeam, nonSeam, farC];
+  const h = host([player, nearA, ship, nearB, deadSeam, nonSeam, farC]);
 
-  const withHash = host(entities, { hash: true });
-  const withoutHash = host(entities, { hash: false });
-
-  const candidates = withHash._seamMarkerCandidates(withHash.state, player, DRAW_WU);
-  // Candidates are a conservative superset: the two live in-disc rocks must be present,
-  // the deep-space rock must not appear, and iteration order is stable by id.
-  assert.ok(candidates.includes(nearA) && candidates.includes(nearB));
-  assert.ok(!candidates.includes(farC), 'a rock far outside the disc must not be a candidate');
-  const ids = candidates.map((e) => e.id);
-  assert.deepEqual([...ids].sort((a, b) => a - b), ids, 'candidate order is sorted by entity id');
-
-  // End-to-end parity: identical marker matrices through both lanes.
-  withHash._updateSeamMarkers(1 / 20);
-  withoutHash._updateSeamMarkers(1 / 20);
-  const meshA = withHash._seamMarkers.mesh;
-  const meshB = withoutHash._seamMarkers.mesh;
-  assert.equal(meshA.count, meshB.count, 'spatial path must emit the same marker count');
-  assert.equal(meshA.count, 4, 'two seam-bearing rocks x two seams');
-  assert.deepEqual(meshMatrices(meshA, meshA.count), meshMatrices(meshB, meshB.count),
-    'spatial candidate iteration must produce the same markers in the same order');
-  meshA.dispose();
-  meshB.dispose();
-});
-
-test('a sparse universe stops paying the asteroid walk while near markers stay exact', () => {
-  const entities = [player, rock(10, 30, 0)];
-  for (let i = 0; i < 400; i++) entities.push(rock(100 + i, 5000 + i * 50, i * 40));
-  const h = host(entities);
-  const candidates = h._seamMarkerCandidates(h.state, player, DRAW_WU);
-  assert.equal(candidates.filter((e) => e.type === 'asteroid' && e.data && e.data.seams).length, 1,
-    'distant rocks are not candidates');
+  assert.equal(h._seamMarkerCandidates(h.state), h.state.entityIndex.asteroids,
+    'the candidate list is the page index bucket itself');
   h._updateSeamMarkers(1 / 20);
-  assert.equal(h._seamMarkers.mesh.count, 2);
+  assert.equal(h._seamMarkers.mesh.count, 4, 'two seam-bearing in-disc rocks x two seams');
   h._seamMarkers.mesh.dispose();
 });
 
-test('without a live hash the lane uses the indexed type scan verbatim', () => {
-  const entities = [player, rock(10, 30, 0), rock(11, 9000, 0)];
-  const h = host(entities, { hash: false });
-  const list = h._seamMarkerCandidates(h.state, player, DRAW_WU);
-  assert.equal(list, h.state.entityIndex.asteroids, 'fallback returns the index bucket itself');
+test('a retired rock still sitting in a stale bucket loses its markers immediately', () => {
+  const near = rock(10, 30, 0);
+  const retired = rock(11, -30, 0);
+  const h = host([player, near, retired]);
+  h._updateSeamMarkers(1 / 20);
+  assert.equal(h._seamMarkers.mesh.count, 4);
+  h.state.entities.delete(retired.id);      // retired this tick; the index bucket refreshes later
+  h._updateSeamMarkers(1 / 20);
+  assert.equal(h._seamMarkers.mesh.count, 2, 'only the live rock keeps its seam markers');
+  h._seamMarkers.mesh.dispose();
 });

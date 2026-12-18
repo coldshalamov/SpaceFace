@@ -100,14 +100,17 @@ import {
   forEachFieldRock,
   forEachJobInteractable,
   forEachLivingWorldActor,
-  indexedShipLikeScan,
   indexedTypeScan,
   entityIndexVersion,
   entityIndexLaneVersion,
 } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
-import { queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
+import { queryLane, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
+
+const lawSeatScratch = [];
+const lawWeirPodScratch = [];
+const lawConePodScratch = [];
 
 
 export const LAW_SECURITY_VERSION = 2;
@@ -1789,7 +1792,9 @@ export const lawSecurity = {
     incident.challengeWindowS = policy.challengeWindowS * patrolResponse;
     own.incidents[key] = incident;
     if (attacker && attacker.id === state.playerId) {
-      for (const other of state.entityList || []) reopenLawFireForNewCause(other, incident.id);
+      const responders = queryLane(state, 'shipLike', lawSeatScratch, 'list');
+      for (let i = 0; i < responders.length; i++) reopenLawFireForNewCause(responders[i], incident.id);
+      lawSeatScratch.length = 0;
     }
     // The citation quotes the reason and target this receipt stores. A generic
     // distress line let two incidents read as the same event, and a numeric
@@ -4383,7 +4388,7 @@ export const lawSecurity = {
     }
     // Pods are only ever payload-type rows — the ready index's payloads bucket carries them
     // in spawn order (same order entityList walks), so the seen/dedupe ordering is identical.
-    const list = indexed ? index.payloads : (state.entityList || []);
+    const list = indexed ? queryLane(state, 'payloads', lawWeirPodScratch, 'list') : (state.entityList || []);
     const seen = new Set();
     for (let i = 0; i < list.length; i++) {
       const pod = list[i];
@@ -4406,6 +4411,7 @@ export const lawSecurity = {
       if (next < weir.dwellS) continue;
       this._emitPodCustomsScan({ weirId: weir.id, factionId: 'faction_scn' }, pod, 'customs_weir');
     }
+    lawWeirPodScratch.length = 0;
     for (const key of dwell.keys()) {
       if (!seen.has(key) || !String(key).startsWith(`${weir.id}:`)) dwell.delete(key);
     }
@@ -4479,10 +4485,12 @@ export const lawSecurity = {
     // index keep the full job-interactable census.
     const indexLive = !!entityIndexLane(state, 'payloads');
     if (indexLive) {
-      for (let i = 0; i < index.payloads.length; i++) {
-        const entity = index.payloads[i];
+      const conePods = queryLane(state, 'payloads', lawConePodScratch, 'list');
+      for (let i = 0; i < conePods.length; i++) {
+        const entity = conePods[i];
         if (entity && entity.pos && isJettisonedCargoPod(entity)) pods.push(entity);
       }
+      lawConePodScratch.length = 0;
     } else {
       forEachJobInteractable(state, (entity) => {
         if (entity.pos && isJettisonedCargoPod(entity)) pods.push(entity);
@@ -5822,7 +5830,9 @@ export const lawSecurity = {
     // IDs/generations may rebind, so only the current owner's exact tracked stamp can survive.
     const tracked = state?.lawSecurity?.heatChallenges;
     if (!state?.entities || typeof state.entities.values !== 'function') return;
-    for (const hull of state.entities.values()) {
+    const hulls = queryLane(state, 'shipLike', lawSeatScratch, 'map');
+    for (let i = 0; i < hulls.length; i++) {
+      const hull = hulls[i];
       const stamp = hull?.data?.heatChallenge;
       if (!stamp || !lawHeatChallengeCopy(stamp.tier) || !Number.isInteger(stamp.episodeId)
           || !Number.isFinite(stamp.since) || !Number.isFinite(stamp.standoffWu)) continue;
@@ -5832,6 +5842,7 @@ export const lawSecurity = {
       delete hull.data.heatChallenge;
       // Only traffic can return a matched saved borrow. An unrelated/new intent is unchanged.
     }
+    lawSeatScratch.length = 0;
   },
 
   _syncWantedCheckpoint(state) {
@@ -7049,9 +7060,11 @@ export const lawSecurity = {
       }
     }
     const priceCr = hold.priceCr;
-    for (const other of state.entityList || []) {
-      applyAcceptedSurrenderStandDown(other, { playerId: state.playerId, causeId: hold.causeId });
+    const standDownRows = queryLane(state, 'shipLike', lawSeatScratch, 'list');
+    for (let i = 0; i < standDownRows.length; i++) {
+      applyAcceptedSurrenderStandDown(standDownRows[i], { playerId: state.playerId, causeId: hold.causeId });
     }
+    lawSeatScratch.length = 0;
     const obligation = noted && noted.obligation || null;
     // NXI-055 — describe the stand-down by its accepted disposition. Custody with an open bill
     // is a suspended stop, not a settled one, and it is never global exoneration: the heat
@@ -7599,14 +7612,17 @@ function isEligibleHeliosInspectionPatrol(state, patrol, player, station) {
 function inspectionPatrolByWorldRecord(state, worldRecordId) {
   if (!durableInspectionWorldRecordId(worldRecordId)) return null;
   let match = null;
-  for (const entity of indexedShipLikeScan(state)) {
+  const ships = queryLane(state, 'ships', lawSeatScratch, 'list');
+  for (let i = 0; i < ships.length; i++) {
+    const entity = ships[i];
     if (!entity || entity.alive === false || entity.type !== 'ship'
       || entity.data?.worldRecordId !== worldRecordId) continue;
     // A duplicate stable record is a corrupted/ambiguous rebind, never permission to inspect an
     // arbitrary numeric entity. Wait for the small restore pass and then terminate cleanly.
-    if (match) return null;
+    if (match) { lawSeatScratch.length = 0; return null; }
     match = entity;
   }
+  lawSeatScratch.length = 0;
   return match;
 }
 
@@ -9006,12 +9022,15 @@ function lawfulBerthNear(state, pos, radius) {
   const limitSq = Math.max(0, Number(radius) || 0) ** 2;
   let best = null;
   let bestD2 = Infinity;
-  for (const entity of state.entities.values()) {
+  const stations = queryLane(state, 'stations', lawSeatScratch, 'map');
+  for (let i = 0; i < stations.length; i++) {
+    const entity = stations[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (entity.type !== 'station' || !isLawful(entity)) continue;
     const d2 = distance2(entity.pos, anchor);
     if (d2 <= limitSq && d2 < bestD2) { best = entity; bestD2 = d2; }
   }
+  lawSeatScratch.length = 0;
   return best;
 }
 
@@ -9025,7 +9044,9 @@ function nearestLawfulStation(state, pos) {
   if (!state || !anchor || !state.entities || typeof state.entities.values !== 'function') return null;
   let best = null;
   let bestD2 = Infinity;
-  for (const entity of state.entities.values()) {
+  const stations = queryLane(state, 'stations', lawSeatScratch, 'map');
+  for (let i = 0; i < stations.length; i++) {
+    const entity = stations[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (entity.type !== 'station' || !isLawful(entity)) continue;
     const stationId = entity.data && (entity.data.stationId || entity.data.worldRecordId);
@@ -9039,6 +9060,7 @@ function nearestLawfulStation(state, pos) {
       bestD2 = d2;
     }
   }
+  lawSeatScratch.length = 0;
   return best;
 }
 

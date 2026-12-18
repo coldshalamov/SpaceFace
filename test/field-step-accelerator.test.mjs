@@ -7,6 +7,7 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { sampleFieldAcceleration } from '../src/core/fields/fieldKernel.js';
 import { fieldBodyProfile } from '../src/core/fields/fieldReadModel.js';
 import { fields as fieldOwner } from '../src/systems/fields.js';
+import { activityClassificationCurrent, ensureActivityClassified } from '../src/world/activityRuntime.js';
 
 test('wired overlapping wells use grid membership and deliver one impulse per body', () => {
   const sim = createSimulation({ seed: 'field-accelerator-batching', bus: createBus(), systems: [fieldOwner] });
@@ -46,7 +47,7 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
     ownerId: 'owner-b',
   });
 
-  state.spatialHash.diagnostics.activeBuckets = 1;
+  state.spatialHash.rebuild(state.entityList);
   state.spatialHash.queryRadius = () => {
     assert.fail('field membership must use the step grid');
   };
@@ -73,6 +74,48 @@ test('wired overlapping wells use grid membership and deliver one impulse per bo
     (fieldsSys.readAcceptedFieldOwnerIds(body) || []).sort(),
     ['owner-a', 'owner-b'],
   );
+});
+
+test('classified fields catch loose debris with an empty hash and leave dormant terrain asleep', t => {
+  const classify = { name: 'classify', update(dt, state) { ensureActivityClassified(state); } };
+  // Weapons run after tactical AI classifies the world and before the field pass.
+  const fire = { name: 'fire', update(dt, state) {
+    if (state.tick === 2) sim.helpers.spawnGunBolt({
+      pos: { x: 50, y: 0, z: 0 }, vel: { x: 800, y: 0, z: 0 }, radius: 1, ttl: 2,
+      ownerId: state.playerId, data: { kind: 'bullet' },
+    });
+  } };
+  const sim = createSimulation({ seed: 51, systems: [classify, fire, fieldOwner] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 10, collides: true });
+  state.playerId = pilot.id;
+  const spawn = (type, x, collides, data = {}) => sim.spawn({
+    type, pos: { x, z: 0 }, radius: 3, collides, data,
+    physicsBody: { dynamic: true, mass: 40, radius: 3, inertiaY: 90 },
+  });
+  const debris = spawn('debris', 10018, false);
+  const chunk = spawn('asteroid', 10020, false, { majorDebris: true });
+  const cargo = spawn('payload', 10022, false);
+  const dormant = spawn('asteroid', 10024, true);
+  const fields = sim.registry.get('fields');
+  fields.registerExternal({ id: 'debris-well', kind: 'well', center: { x: 10000, z: 0 },
+    radius: 64, strength: 90, ownerId: 'salvor' });
+  sim.step();
+  assert.ok(activityClassificationCurrent(state));
+  assert.equal(state.spatialHash.diagnostics.activeBuckets, 0);
+  assert.equal(dormant._physicsPartition, 0);
+  for (const body of [debris, chunk, cargo]) {
+    assert.ok(fields.readAcceptedFieldAcceleration(body)?.ax < 0, body.type);
+    assert.equal(consumePhysicsCommand(body).impulses.length, 1);
+  }
+  assert.equal(fields.readAcceptedFieldAcceleration(dormant), null);
+  sim.step();
+  assert.equal(state.entityIndex.projectiles.length, 1);
+  assert.equal(activityClassificationCurrent(state), false, 'the shot changed membership after classification');
+  assert.equal(fields.readAcceptedFieldAcceleration(dormant), null, 'firing must not wake unrelated terrain');
+  assert.equal(fields.readAcceptedFieldAcceleration(debris)?.tick, state.tick);
 });
 
 test('wired fast radial sampling matches the kernel profile for a physical mission fx body', () => {

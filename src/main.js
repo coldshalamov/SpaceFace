@@ -14,6 +14,8 @@ import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
 import { getPageSaveHost } from './save/pageSaveHost.js';
 import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
+import { openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
+import { writeProfileSettingsToStorage } from './save/profileSettings.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
 
@@ -22,7 +24,7 @@ import { SWARM_RULESET } from './data/swarmRuleset.js';
 import { createPresentationRuntimeCloser } from './core/presentationRunner.js';
 import { createScreenAwake } from './core/screenAwake.js';
 import { createLeaveGuard } from './core/leaveGuard.js';
-import { createStorageHealth } from './save/storageHealth.js';
+import { createStorageHealth, isQuotaFailure, reportStorageQuotaFailure } from './save/storageHealth.js';
 import { canonicalStringify } from './core/simSnapshot.js';
 import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCaptureRuntime.js';
 
@@ -236,8 +238,19 @@ async function bootBody(handoff = null) {
     // Belt: a rejection surfacing before the real await below still counts as handled (a boot
     // error thrown earlier would otherwise leave it as an unhandled rejection).
     contractPromise.catch(() => {});
+    let pageProfileStore = handoff?.pageProfile ?? activePageProfile();
+    if (pageProfileStore && pageSaveHost) {
+      pageProfileStore.bindHandle(pageSaveHost.profile(), CREDITS.version);
+    } else if (!pageProfileStore && pageSaveHost) {
+      let legacy = null;
+      try { legacy = globalThis.localStorage; } catch { /* private browsing */ }
+      pageProfileStore = openPageProfile(pageSaveHost.profile(), {
+        gameVersion: CREDITS.version,
+        legacyStorage: legacy,
+      });
+    }
     // Synchronous model measurements and localized copy are available before any system starts.
-    const [census] = await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready]);
+    const [census] = await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready, pageProfileStore?.ready]);
     bootMark('runtime-data');
     const seed = (Date.now() & 0x7fffffff) >>> 0;
     // Under the title chunk the state object already exists and the title is showing from it: the
@@ -262,19 +275,29 @@ async function bootBody(handoff = null) {
     const runTransitionGuard = createRunTransitionGuard();
     timeEffects.set('runtime:boot-menu', { scale: 0 });
     const bus = handoff ? handoff.bus : createBus();
+    const storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
+    const reportProfileWriteError = (source, fallbackText) => (error, info) => {
+      if (isQuotaFailure(error) || info?.quota) {
+        reportStorageQuotaFailure({ bus, health: storageHealth, error, source, slot: info?.slot ?? source });
+        return;
+      }
+      bus.emit('toast', { text: fallbackText, kind: 'warn', ttl: 5000 });
+    };
     if (player) {
-      player.onWriteError = () => bus.emit('toast', {
-        text: 'Could not save your profile or Swarm progress.', kind: 'warn', ttl: 5000,
-      });
+      player.onWriteError = reportProfileWriteError('profile', 'Could not save your profile or Swarm progress.');
     }
-    if (racingProfile) racingProfile.onWriteError = () => bus.emit('toast', {
-      text: 'Could not save the latest circuit result on this device.', kind: 'warn', ttl: 5,
-    });
+    const priorPageError = pageProfileStore?.lastError ?? null;
+    if (pageProfileStore) {
+      pageProfileStore.onWriteError = reportProfileWriteError('page', 'Could not save your local preferences on this device.');
+    }
+    if (racingProfile) {
+      racingProfile.onWriteError = reportProfileWriteError('racing', 'Could not save the latest circuit result on this device.');
+    }
     // Arm the error boundary here, not via window.SF (stripped from retail bundles). Its line reaches
     // the player through the presentation-only receipt route, never a bus `toast` that sim listeners hear.
     attachErrorBoundary({ getState: () => state });
-    // Startup journal (boot milestones into localStorage): dev-only evidence,
-    // never written by a player bundle.
+    // Startup journal (ephemeral tab-local boot milestones in sessionStorage): dev-only evidence,
+    // never persisted to the profile or written by a player bundle.
     const startupJournal = SF_DEBUG ? installStartupJournal({ bus, state }) : null;
     // Boot progress only paints the loading veil when the player has raised it (a press before the
     // game was ready); under the title chunk the title is showing and nothing may cover it.
@@ -344,6 +367,7 @@ async function bootBody(handoff = null) {
       helpers,
       timeEffects,
       simLane: 'worker',
+      pageProfile: pageProfileStore,
     };
     // One ctx too: the title's screen manager and its screens already hold it.
     const ctx = handoff ? Object.assign(handoff.ctx, ctxFields) : ctxFields;
@@ -377,7 +401,7 @@ async function bootBody(handoff = null) {
     });
     const simLaneRuntime = ctx.simLaneRuntime = simulation.lane;
     ctx.presentationJournal = simLaneRuntime.journal;
-    ctx.storageHealth = createStorageHealth({ nav: globalThis.navigator, bus, shell: window.spacefaceShell });
+    ctx.storageHealth = storageHealth;
     const bootInitMetrics = await registry.initAsync({
       budgetMs: PACED_FRAME_BUDGET_MS,
       onProgress({ completed, total }) {
@@ -387,7 +411,8 @@ async function bootBody(handoff = null) {
         });
       },
     });
-    if (player?.failures.size) player.onWriteError();
+    if (player?.failures.size) player.onWriteError(player.failures.values().next().value);
+    if (priorPageError) pageProfileStore.onWriteError(priorPageError);
     bootMark('registry-init-done', `${bootInitMetrics?.initialized?.length ?? '?'} systems`);
     // The shell's normal close waits for the existing exit-save owner and player records.
     window.spacefaceShell?.onPrepareQuit?.(async () => {
@@ -399,6 +424,8 @@ async function bootBody(handoff = null) {
       if (noLane) {
         const profileResult = await player.flush();
         if (!profileResult.ok) return profileResult;
+        const pageResult = await ctx.pageProfile?.flush();
+        if (pageResult?.ok === false) return pageResult;
         await pageSaveHost.drain();
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
@@ -409,6 +436,8 @@ async function bootBody(handoff = null) {
       if (result?.ok !== true) return result;
       const racingResult = await racingProfile?.flush();
       if (racingResult?.ok === false) return racingResult;
+      const pageResult = await ctx.pageProfile?.flush();
+      if (pageResult?.ok === false) return pageResult;
       return ctx.achievements?.prepareForQuit?.() ?? player.flush();
     });
     SF_DEBUG_ONLY: if (SF_DEBUG) window.__SF_BOOT_INIT__ = bootInitMetrics;
@@ -593,7 +622,13 @@ async function bootBody(handoff = null) {
     }
     // Apply accessibility settings (colorblind palette, motion/flash, UI scale) on boot + on change/load.
     applyAccessibility(state.settings);
-    bus.on('settings:changed', () => applyAccessibility(state.settings));
+    bus.on('settings:changed', (payload) => {
+      applyAccessibility(state.settings);
+      if (player && (!payload || payload.persist !== false)) {
+        try { writeProfileSettingsToStorage(player, state.settings); }
+        catch (error) { player.onWriteError?.(error, { slot: 'settings', quota: isQuotaFailure(error) }); }
+      }
+    });
     bus.on('save:loaded', () => applyAccessibility(state.settings));
     bus.on('save:restoring', () => configureRacingCorridorSession(state, false));
     bus.on('game:started', () => bootMark('game-started'));
@@ -1111,7 +1146,7 @@ async function bootBody(handoff = null) {
     }
     // A press made before the game could answer (Continue, New Game) is answered now that every
     // listener exists; screen presses were never lost: mainMenu waits for the screen to register.
-    if (handoff) handoff.replaySettingsEdits(handoff.takeSettingsEdits());
+    if (handoff) handoff.replaySettingsEdits(handoff.takeSettingsEdits(), laneWriteSetting);
     publishChosenGraphicsProfile(state, bus, {
       videoBeforeFirstRunChoice,
       onProfileRestored(settings) {
@@ -1250,8 +1285,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
       const bootResult = await runNewGameSimBoot({
         state, helpers, bus, registry, opts: opts || {}, newGamePlus,
         isCurrent,
-        nextPaint: yieldForPresentation,
-        nextFrameTick: yieldForPresentation,
+        yieldForPresentation,
         onPhysicsPrep: (prep) => { physicsPrep = prep; },
       });
       if (!bootResult || bootResult.aborted) return;
@@ -1978,6 +2012,7 @@ const player = pageSaveHost && openPlayerProfile(pageSaveHost, CREDITS.version, 
 if (player) {
   pageSaveHost.playerReady = player.ready;
   pageSaveHost.connectPlayer = player.connectPlayer;
+  pageSaveHost.connectAttempt = player.connectAttempt;
 }
 const racingProfile = (() => {
   if (typeof window === 'undefined') return null;

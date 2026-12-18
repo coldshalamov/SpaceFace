@@ -10,6 +10,7 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { hash32 } from '../core/rng.js';
 import { ZONE_TETHYS_TALLY } from '../data/authoredPlaces.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
+import { queryLane } from '../core/entityQuery.js';
 import { ACTIVITY_POCKETS } from '../data/sectorActivityPockets.js';
 
 const PLAYER_RANGE = 2200;
@@ -222,12 +223,20 @@ function hullStatus(runtime, hull) {
   return null;
 }
 
+const gossipShipScratch = [];
+
 function gossipCandidates(runtime, speaker) {
   const state = runtime && runtime.state;
   const entities = state && state.entities;
   if (!entities || typeof entities.values !== 'function') return [];
   const out = [];
-  for (const hull of entities.values()) {
+  // Live states read the ship lane (Map order, as the walk did); Map-only fixtures keep
+  // their walk so typeless hulls they forge still count as gossip subjects.
+  const rows = Array.isArray(state.entityList)
+    ? queryLane(state, 'ships', gossipShipScratch, 'map')
+    : [...entities.values()];
+  for (let i = 0; i < rows.length; i++) {
+    const hull = rows[i];
     if (!hull || hull.alive === false) continue;
     if (speaker && hull.id === speaker.id) continue;
     if (state.playerId != null && hull.id === state.playerId) continue;
@@ -235,6 +244,7 @@ function gossipCandidates(runtime, speaker) {
     if (!hullName(hull) || !hullStatus(runtime, hull)) continue;
     out.push(hull);
   }
+  gossipShipScratch.length = 0;
   out.sort((a, b) => String(a.id).localeCompare(String(b.id)));
   return out;
 }

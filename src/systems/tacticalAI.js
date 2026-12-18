@@ -47,7 +47,7 @@ import { recipeIdFromEntity } from '../ai/squadFrame.js';
 import { cohortRecipeFromEntity } from '../ai/fodderCohort.js';
 import { activityClassificationCurrent, ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
-import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan, entityIndexVersion } from '../world/livingWorldViews.js';
+import { indexedShipLikeScan, entityIndexVersion } from '../world/livingWorldViews.js';
 import { createCombatEffects, applySpecialistTools } from '../ai/core/effects.js';
 import { BODY_LAUNCH, bodyLaunchStep, bodyLauncherWeaponId,
   isBodyLauncherEnemy } from '../ai/specialistPlans.js';
@@ -75,7 +75,7 @@ import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
 import { bindPlayerAwareness, updatePlayerAwareness } from '../ai/playerAwareness.js';
 import { updateAdventureSenses, bindAdventureSensesHostility } from '../ai/adventureSenses.js';
 bindAdventureSensesHostility(isHostileForAI);
-import { queryTagged, queryVersion, tagVersionKey } from '../core/entityQuery.js';
+import { queryLane, queryTagged, queryTypes, queryVersion, tagVersionKey } from '../core/entityQuery.js';
 import { COUNTERPLAY_CAST, placeCounterplayAdventure, clearCounterplayAdventure } from '../ai/counterplay/adventure.js';
 
 // Set when this module body runs. The doctrine arena must stay false.
@@ -84,6 +84,14 @@ globalThis.__SF_TACTICAL_AI_EVALUATED__ = true;
 const OWNERSHIP_REFRESH_TICKS = 3;
 const INCOMING_MASS_CUE_TICKS = 24;
 const massWarnings = new WeakMap();
+const _incomingMassScratch = [];
+const _launcherShipScratch = [];
+const INCOMING_MASS_TYPES = Object.freeze([
+  'ship', 'drone', 'station', 'asteroid', 'wreck', 'debris', 'payload', 'prop', 'planet',
+  'gate', 'container', 'fauna', 'mine', 'vectormine', 'charge', 'bomb', 'massSeed',
+  'masslineSnareAnchor', 'beacon', 'derelict', 'rock',
+]);
+const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const INCOMING_MASS_MIN_SPEED_SQ = MOVING_BODY_MIN_SPEED * MOVING_BODY_MIN_SPEED;
 
 /** Runs even while the NPC think brain is quiet: a thrown body can still reach the player. */
@@ -93,12 +101,16 @@ export function emitIncomingMassCue(state, bus) {
     massWarnings.delete(state);
     return;
   }
-  // Only physics bodies can be thrown. Keep the map fallback for an unready index.
-  const rows = entityIndexLane(state, 'physicsBodies');
+  // Only physics bodies can be thrown. Keep the map fallback for an unready index:
+  // the fallback now queries the thrown-body domain in map order instead of walking
+  // every entity (projectiles, pickups and transient FX never warn either way).
+  const rows = entityIndexLane(state, 'physicsBodies')
+    || queryTypes(state, INCOMING_MASS_TYPES, _incomingMassScratch, 'map');
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
-  for (const body of rows || state.entities.values()) {
+  for (const body of rows) {
     if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
+      || !_sameOccupant(state, body)
       || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= INCOMING_MASS_MIN_SPEED_SQ)) continue;
     const type = body.type;
     if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
@@ -142,10 +154,13 @@ export function stepHostileBodyLaunches(state, bus, runtime, doctrineRuntime, ca
     if (enemy !== rt.actor || !isBodyLauncherEnemy(enemy) || !isHostileForAI(state, enemy, player)) runtime.delete(id);
   }
   // F1(a) — a body launcher is a ship (isBodyLauncherEnemy is ship-only), so the enemy walk
-  // rides the shipLike lane the index already maintains; the fallback keeps the map walk and
-  // the same predicate, so both paths admit exactly the same hulls.
-  for (const enemy of indexedShipLikeOrEntitiesScan(state)) {
-    if (!enemy || enemy.alive === false || enemy.id === player.id || !isBodyLauncherEnemy(enemy)
+  // rides the shipLike lane the index already maintains; the fallback queries the same
+  // ship-like domain (map order, as the old entities walk) with the same predicate.
+  const launcherRows = entityIndexLane(state, 'shipLike')
+    || queryLane(state, 'shipLike', _launcherShipScratch,
+      state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+  for (const enemy of launcherRows) {
+    if (!enemy || enemy.alive === false || enemy.id === player.id || !_sameOccupant(state, enemy) || !isBodyLauncherEnemy(enemy)
       || !isHostileForAI(state, enemy, player)
       || (cast ? cast.excluded.has(enemy) : isCounterplayOwned(enemy, state))) continue;
     let rt = runtime.get(enemy.id);

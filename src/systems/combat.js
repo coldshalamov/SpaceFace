@@ -9,8 +9,7 @@ import { hash32 } from '../core/rng.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { friendlyFireRefuses, scalarHitToDamagePacket } from '../combat/damage.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
-import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
+import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { opticBeamHit, opticMaterialOf, planArcWireContact } from '../combat/opticField.js';
 import { activeWebChords, noteArcWireShot } from '../combat/tetherWebs.js';
 import { markDirty, isDirty, hasDirty, DIRTY } from '../core/dirtyJournal.js';
@@ -410,7 +409,7 @@ export const combat = {
     this.kernel = getCombatKernel(ctx, { onKill: (target, killerId, lethal) => this.kill(target, killerId, lethal) });
     this._pendingPlayerRecovery = null;
     this._recoveryInFlight = false;
-    this._beamCandidateScratch = [];
+    this._beamDiscScratch = [];
     this._beamQueryCenter = { x: 0, z: 0 };
     this._combatQuiet = null;
     this._diag = {
@@ -1572,14 +1571,22 @@ export const combat = {
       const beamFlags = beam.damagePacket ? beam.damagePacket.flags : null;
       const physics = this.helpers?.combatPhysics;
       let bestT = Infinity, bestE = null, bestHit = null;
-      const damageables = beamDamageCandidates(this, state, beam, dx, dz);
-      for (const e of damageables) {
-        if (!e.alive) continue;
+      // One live gather per emitted ray. Beam objects can be reused with new
+      // endpoints, so only share this result within the current iteration.
+      const center = this._beamQueryCenter;
+      center.x = ax + dx * 0.5;
+      center.z = az + dz * 0.5;
+      const radius = Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD;
+      const disc = queryNearbyEntities(state, center, radius, this._beamDiscScratch);
+      this._diag.beamSpatialQueries++;
+      for (const e of disc) {
+        if (!e?.alive || !e.pos || state.entities.get(e.id) !== e) continue;
         // A shield pylon endpoint is a destructible body (packet 06): a beam can hit it like a hull.
         // A station part (fh2-u-station-parts: the anchored fuel tank) rides the same admission.
         if (e.type !== 'ship' && e.type !== 'station' && e.type !== 'drone'
-          && !(e.data && e.data.shieldPylonEndpoint === true)
-          && !(e.data && e.data.stationPartId)) continue;
+          && !(e.type === 'fieldEmitter' && e.data?.shieldPylonEndpoint === true)
+          && !e.data?.stationPartId) continue;
+        this._diag.beamCandidates++;
         if (e.id === beam.ownerId) continue;
         if (e.id === state.playerId && this.playerIsDockProtected()) continue;
         if (friendlyFireRefuses(state, owner, e, beamOrigin, beamFlags)) continue; // no friendly fire
@@ -1588,7 +1595,7 @@ export const combat = {
       }
       // Compact field rocks participate in the same first-skin race before promotion. Choosing
       // from a budget-limited set of live bodies lets crowded rays shoot through foreground cover.
-      const envBlockers = beamEnvironmentCandidates(this, state, beam, dx, dz, len2);
+      const envBlockers = beamEnvironmentCandidates(this, state, beam, dx, dz, len2, radius, disc);
       for (const e of envBlockers) {
         if (!e.alive) continue;
         if (e.id === beam.ownerId) continue;
@@ -1610,8 +1617,7 @@ export const combat = {
           opticT = bestT;
           opticE = bestE;
         }
-        const optics = beamOpticCandidates(this, state, beam, dx, dz);
-        for (const e of optics) {
+        for (const e of disc) {
           if (!e || e === bestE || e.alive === false || e.id === beam.ownerId) continue;
           if (!opticMaterialOf(e)) continue;
           const hit = opticBeamHit(beam, e, physics);
@@ -1724,47 +1730,11 @@ export const combat = {
 // Scratch origin for the beam sweep's friendly-fire admission read (consumed synchronously).
 const BEAM_ADMISSION_ORIGIN = { kind: 'weapon', id: null, weaponId: null };
 
-function beamDamageCandidates(host, state, beam, dx, dz) {
-  ensureCombatRuntime(host);
-  const center = host._beamQueryCenter;
-  center.x = (beam.from.x + beam.to.x) * 0.5;
-  center.z = (beam.from.z + beam.to.z) * 0.5;
-  const queryRadius = Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD;
-  const tableHits = queryEntities(
-    state,
-    center.x,
-    center.z,
-    queryRadius,
-    host._beamTableScratch || (host._beamTableScratch = []),
-    CORE_FLAGS.SHIP | CORE_FLAGS.PYLON | CORE_FLAGS.PART,
-  );
-  // Stations are outside the ship lane but remain valid beam targets.
-  const stations = state.entityIndex && state.entityIndex.stations;
-  if (stations && stations.length) {
-    const r2 = queryRadius * queryRadius;
-    for (let i = 0; i < stations.length; i++) {
-      const s = stations[i];
-      if (!s || s.alive === false || !s.pos) continue;
-      const sx = s.pos.x - center.x;
-      const sz = s.pos.z - center.z;
-      if (sx * sx + sz * sz > r2) continue;
-      tableHits.push(s);
-    }
-  }
-  tableHits.sort((a, b) => a.id - b.id);
-  host._diag.beamSpatialQueries++;
-  host._diag.beamCandidates += tableHits.length;
-  return tableHits;
-}
-
-function beamEnvironmentCandidates(host, state, beam, dx, dz, len2) {
-  ensureCombatRuntime(host);
-  const center = host._beamQueryCenter;
-  center.x = (beam.from.x + beam.to.x) * 0.5;
-  center.z = (beam.from.z + beam.to.z) * 0.5;
+function beamEnvironmentCandidates(host, state, beam, dx, dz, len2, radius, disc) {
   const ax = beam.from.x, az = beam.from.z;
-  return queryPhysicalBodies(state, center, Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD,
+  return queryPhysicalBodies(state, host._beamQueryCenter, radius,
     host.helpers, host._beamEnvScratch, {
+      liveCandidates: disc,
       includeAnchored: false,
       promote: false,
       contains(e) {
@@ -1784,45 +1754,13 @@ function beamEnvironmentCandidates(host, state, beam, dx, dz, len2) {
 function admitBeamTarget(host, state, target) {
   const scratch = host._beamAdmissionScratch || (host._beamAdmissionScratch = []);
   return queryPhysicalBodies(state, target.pos, 0.01, host.helpers, scratch, {
+    liveCandidates: host._beamDiscScratch,
     includeAnchored: false,
     contains: candidate => candidate.id === target.id,
   })[0] || null;
 }
 
-// The active-hash path of queryNearbyEntities walks the shared collider buckets — the
-// fallback lane is only consulted when no hash is live, so the hull sweep and the optic
-// sweep were paying the identical disc scan twice per energy beam. Keyed on the beam
-// object: one fill per beam serves whichever consumer reaches it first.
-function beamSharedDisc(host, state, beam, dx, dz) {
-  if (host._beamDiscBeam !== beam) {
-    host._beamDiscBeam = beam;
-    const center = host._beamQueryCenter;
-    center.x = (beam.from.x + beam.to.x) * 0.5;
-    center.z = (beam.from.z + beam.to.z) * 0.5;
-    const queryRadius = Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD;
-    host._beamDiscScratch.length = 0;
-    state.spatialHash.queryRadius(center.x, center.z, queryRadius, host._beamDiscScratch);
-  }
-  return host._beamDiscScratch;
-}
-
-// Optic terrain rides `collidables` (rocks are colliders, never damageables): same query
-// shape as the hull sweep, filtered by opticMaterialOf at the hit test. Runs only for
-// energy beams — a kinetic ray ignores the grammar exactly like a kinetic round does.
-function beamOpticCandidates(host, state, beam, dx, dz) {
-  ensureCombatRuntime(host);
-  const fallback = (state.entityIndex && state.entityIndex.collidables) || state.entityList;
-  if (hasActiveSpatialHash(state.spatialHash)) return beamSharedDisc(host, state, beam, dx, dz);
-  const center = host._beamQueryCenter;
-  center.x = (beam.from.x + beam.to.x) * 0.5;
-  center.z = (beam.from.z + beam.to.z) * 0.5;
-  const queryRadius = Math.hypot(dx, dz) * 0.5 + BEAM_QUERY_RADIUS_PAD;
-  return queryNearbyEntities(state, center, queryRadius, host._opticBeamScratch, fallback);
-}
-
 function ensureCombatRuntime(host) {
-  if (!host._beamCandidateScratch) host._beamCandidateScratch = [];
-  if (!host._opticBeamScratch) host._opticBeamScratch = [];
   if (!host._beamEnvScratch) host._beamEnvScratch = [];
   if (!host._beamDiscScratch) host._beamDiscScratch = [];
   if (!host._beamQueryCenter) host._beamQueryCenter = { x: 0, z: 0 };

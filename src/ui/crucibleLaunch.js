@@ -30,6 +30,7 @@ import {
   rememberedSwarmArenaId, rememberedSwarmStakeId, storedSwarmStakeId, SWARM_DOOR_PICK_KEY, SWARM_LAST_STAKE_KEY,
   rememberedSwarmPilot,
 } from '../data/swarmDoorRound.js';
+import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 
 /**
  * The door's default room — where a run lands when nothing else was picked. The door row
@@ -478,7 +479,7 @@ const DOOR_PICK_KEY = SWARM_DOOR_PICK_KEY;
  */
 export function lastSwarmDoorPick() {
   let raw = null;
-  try { raw = JSON.parse(globalThis.localStorage && globalThis.localStorage.getItem(DOOR_PICK_KEY) || 'null'); } catch { raw = null; }
+  try { raw = JSON.parse(readPageProfileItem(DOOR_PICK_KEY) || 'null'); } catch { raw = null; }
   const pick = raw && typeof raw === 'object' ? raw : {};
   const arenaId = rememberedSwarmArenaId(pick);
   const hull = typeof pick.hullId === 'string' ? SHIPS.find((ship) => ship && ship.id === pick.hullId) : null;
@@ -489,13 +490,12 @@ export function lastSwarmDoorPick() {
 }
 export function rememberSwarmDoorPick({ arenaId = null, hullId = null, gunDefId = null, pilotId } = {}) {
   try {
-    if (!globalThis.localStorage) return;
     const prior = lastSwarmDoorPick();
     const next = { ...prior, arenaId: arenaId || prior.arenaId, hullId: hullId || prior.hullId };
     const pilot = pilotId && rememberedSwarmPilot({ pilotId });
     if (pilot) next.pilotId = pilot.id;
     if (hullId && gunDefId) next.guns[hullId] = gunDefId;
-    globalThis.localStorage.setItem(DOOR_PICK_KEY, JSON.stringify(next));
+    writePageProfileItem(DOOR_PICK_KEY, JSON.stringify(next));
   } catch { /* optional */ }
 }
 /** The starting gun the door shows for a hull: the one last flown on it, else the default. */
@@ -557,7 +557,7 @@ export function lastSwarmStakeUsed() {
   return storedSwarmStakeId();
 }
 export function rememberSwarmStake(stakeId) {
-  try { if (globalThis.localStorage && stakeId) globalThis.localStorage.setItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }
+  try { if (stakeId) writePageProfileItem(LAST_STAKE_KEY, normalizeSwarmStake(stakeId)); } catch { /* optional */ }
 }
 /** First-timers start on Exhibition (the roomy purse); after that, the stake last used. */
 export function defaultSwarmStakeId() { return rememberedSwarmStakeId(); }

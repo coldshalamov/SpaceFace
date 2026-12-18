@@ -109,12 +109,10 @@ import {
   shouldDrawTableVfx,
   TABLE_LOOT_MAGNET_CAP_WU,
   tableLookAtDelta,
-  tableLookAtOrigin,
   tableNpcTrailTier,
   tableVfxDrawWuFromState,
   projectileOnReadableFrame,
 } from './tabletopPolicy.js';
-import { hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { applyFlashAccessibility, resolveVfxAccessibilityProfile, clampFlashToScreenCap, motionReducedFromSettings } from './vfxAccessibility.js';
 import { EVENT_LIGHT_DECAY, EVENT_LIGHT_GAIN, presetFor, scalePreset } from './vfxColorLightDirector.js';
 import { AMBIENT_FIXTURE_KEYS, makeAmbientFixtureReads, selectAmbientFixtures } from './ambientFixtures.js';
@@ -611,17 +609,6 @@ export function initNpcJobContactScratch(slot) {
     }
   };
   return slot;
-}
-
-// SF-266 — deterministic order for spatial-hash candidate lists. EntityList/index order is
-// not guaranteed inside a radius result, so seam-marker iteration sorts by stable id.
-// The query opts stay a frozen constant: a literal in the 20 Hz beat would allocate.
-const SEAM_MARKER_QUERY_OPTS = Object.freeze({ countDiagnostics: false });
-function compareSeamCandidateIds(left, right) {
-  const a = left && left.id, b = right && right.id;
-  if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
-  const sa = String(a), sb = String(b);
-  return sa < sb ? -1 : sa > sb ? 1 : 0;
 }
 
 // Release-side counterpart: a recycled slot drops its target and sampled surface without
@@ -10062,6 +10049,8 @@ export const vfx = {
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
       const e = list[i];
       if (!e || !e.alive || e.type !== 'asteroid') continue;
+      if (state.entities && typeof state.entities.get === 'function' && e.id != null
+        && state.entities.get(e.id) !== e) continue;
       const seams = e.data && e.data.seams;
       if (!seams || !seams.length) continue;
       // Glass cull uses the live look-at (frame-local focus + frameOrigin).
@@ -12949,6 +12938,8 @@ export const vfx = {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || !e.alive || e.type !== 'asteroid') continue;
+      if (state.entities && typeof state.entities.get === 'function' && e.id != null
+        && state.entities.get(e.id) !== e) continue;
       const seams = e.data && e.data.seams;
       if (!seams || !seams.length) continue;
       const dx = e.pos.x - px;
@@ -12984,22 +12975,10 @@ export const vfx = {
     if (!commitDynamicBufferOwner(sm.dynamicBufferOwner, 0) && sm.mesh.count) sm.mesh.count = 0;
   },
 
-  // SF-266 — seam markers only ever draw inside the live table disc, but the candidate walk
-  // used to visit every asteroid in the universe each beat. With a live spatial hash the
-  // disc's colliders are the candidate set: queryRadius returns a conservative cell-level
-  // superset, the loop's shouldDrawTableVfx predicate re-filters exactly, and iteration is
-  // sorted by entity id so the emitted markers stay deterministic. Without a live hash the
-  // lane falls back to the indexed type scan, unchanged.
-  _seamMarkerCandidates(state, player, drawWu) {
-    const hash = state && state.spatialHash;
-    if (!hasActiveSpatialHash(hash)) return indexedTypeScan(state, 'asteroids');
-    const candidates = this._seamMarkerCandidateList || (this._seamMarkerCandidateList = []);
-    candidates.length = 0;
-    const origin = tableLookAtOrigin(state, player.pos,
-      this._seamMarkerOrigin || (this._seamMarkerOrigin = { x: 0, z: 0 }));
-    hash.queryRadius(origin.x, origin.z, drawWu, candidates, SEAM_MARKER_QUERY_OPTS);
-    candidates.sort(compareSeamCandidateIds);
-    return candidates;
+  // Seam markers read the page's retained asteroid view; _updateSeamMarkers filters
+  // to the live table disc (shouldDrawTableVfx) without keeping a second grid on the page.
+  _seamMarkerCandidates(state) {
+    return indexedTypeScan(state, 'asteroids');
   },
 
   _energyMaterialsEnabled() {

@@ -15,10 +15,34 @@ import {
 import {
   clearSwarmResume,
   loadCrucibleMeta,
+  mergeCrucibleProfiles,
   swarmResumeFor,
   useCrucibleMetaStorage,
   writeSwarmResume,
 } from '../src/systems/survivalRecords.js';
+import {
+  ACHIEVEMENTS_STORAGE_KEY,
+  installAchievements,
+  loadAchievementBag,
+  mergeAchievementBags,
+  parseAchievementBag,
+  useAchievementStorage,
+} from '../src/systems/achievements.js';
+import { openPlayerProfile, installPlayerProfile } from '../src/save/store/playerProfile.js';
+import {
+  installRacingProfile,
+  racingSnapshot,
+  racingStorage,
+  stageRacingSnapshot,
+} from '../src/save/store/racingStorage.js';
+import { openRacingProfile } from '../src/save/store/racingProfile.js';
+import { rememberRaceRecord, raceRecordKey, readRaceRecords } from '../src/systems/racingSteer.js';
+import {
+  clearRacingGhostByKey,
+  listRacingGhosts,
+  observeRacingGhost,
+} from '../src/systems/racingGhosts.js';
+import { campaignStore } from './helpers/campaignStore.mjs';
 
 const SEED = 4242;
 const ARENA = 'helios_core';
@@ -222,4 +246,187 @@ test('a non-swarm run writes no slot', () => {
   for (let i = 0; i < 400; i++) survivalRun.update(DT);
   assert.equal(swarmResumeFor(loadCrucibleMeta(storage)), null);
   dropRig();
+});
+
+function raceParams(courseId = 'course') {
+  return { courseId, racingContractId: 'trial', raceStartSimS: 0,
+    gates: [{ x: 0, z: 0 }, { x: 10, z: 0 }], laps: 1 };
+}
+
+// Finish one short clean circuit on a racing storage and return its ghost key.
+function finishTestRace(storage, elapsed = 0.1, courseId = 'course') {
+  const params = raceParams(courseId);
+  const player = { alive: true, pos: { x: 0, z: 0 }, rot: 0, mass: 10 };
+  const state = { simTime: 0, playerId: 1, entities: new Map([[1, player]]) };
+  observeRacingGhost(params, player, state, { storage, events: [{ lap: 0, gateIndex: 0, elapsedS: 0 }] });
+  player.pos.x = 10;
+  state.simTime = elapsed;
+  params.raceClean = true;
+  const { tape } = observeRacingGhost(params, player, state, { storage, finish: true,
+    events: [{ lap: 0, gateIndex: 1, elapsedS: elapsed, finished: true }] });
+  const key = raceRecordKey(params, tape.meta.category);
+  rememberRaceRecord(storage, key, elapsed);
+  return { key, ghostKey: tape.meta.key };
+}
+
+const unlockRaw = (ids, docks) => JSON.stringify({
+  fmt: 'spaceface-achievements',
+  schemaVersion: 1,
+  savedAt: '2026-06-01T00:00:00.000Z',
+  updatedAt: '2026-06-01T00:00:00.000Z',
+  data: {
+    schemaVersion: 1,
+    unlocked: Object.fromEntries(ids.map(id => [id, { at: '2026-06-01T00:00:00.000Z', via: 'dock:docked' }])),
+    counters: { docks },
+  },
+});
+
+test('candidate profile awards and ghosts stay off disk until commit; duplicate delivery keeps one record', async t => {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test', {
+    achievements: mergeAchievementBags,
+    crucible: mergeCrucibleProfiles,
+  });
+  await profile.ready;
+  const racing = openRacingProfile(store.profile(), 'test');
+  await racing.ready;
+
+  // Attempt one forces a legitimate startup award and a racing finish, then is cancelled.
+  const cancelled = profile.connectAttempt();
+  t.after(() => { cancelled.cancel(); cancelled.port.close(); });
+  const cancelledView = installPlayerProfile({ port: cancelled.port, rows: cancelled.rows });
+  cancelledView.setItem(ACHIEVEMENTS_STORAGE_KEY, unlockRaw(['berth_assigned'], 1));
+  stageRacingSnapshot(racingSnapshot(racing), (key, value, base) =>
+    cancelled.port.postMessage({ type: 'race', key, value, base }));
+  finishTestRace(racingStorage(), 0.2, 'cancelled_course');
+  await cancelledView.flush();
+  assert.ok(cancelled.pendingEffects >= 2, 'candidate effects wait in the attempt queue');
+  cancelled.cancel();
+  assert.equal(cancelled.cancelled, true);
+  assert.ok((await profile.flush()).ok);
+  assert.ok((await racing.flush()).ok);
+  assert.equal(profile.getItem(ACHIEVEMENTS_STORAGE_KEY), null, 'cancelled award never reached the profile');
+  assert.equal(await store.profile().read('achievements'), null, 'cancelled award never reached disk');
+  assert.equal(await store.profile().read('racing'), null, 'cancelled ghost never reached disk');
+
+  // Attempt two queues the same award twice, then commits; only one record survives.
+  const committed = profile.connectAttempt();
+  t.after(() => { committed.cancel(); committed.port.close(); });
+  const committedView = installPlayerProfile({ port: committed.port, rows: committed.rows });
+  const award = unlockRaw(['berth_assigned'], 1);
+  committedView.setItem(ACHIEVEMENTS_STORAGE_KEY, award);
+  committed.port.postMessage({ type: 'record', field: 'achievements', raw: award });
+  committed.port.postMessage({ type: 'record', field: 'achievements', raw: award });
+  const sent = [];
+  stageRacingSnapshot(racingSnapshot(racing), (key, value, base) => {
+    sent.push({ type: 'race', key, value, base });
+    committed.port.postMessage({ type: 'race', key, value, base });
+  });
+  finishTestRace(racingStorage(), 0.1, 'committed_course');
+  for (const message of sent) committed.port.postMessage(message);
+  await committedView.flush();
+  assert.ok(committed.pendingEffects >= 2, 'queued candidate effects did not apply before commit');
+  await profile.flush();
+  await racing.flush();
+  assert.equal(await store.profile().read('achievements'), null, 'candidate writes stay off disk before commit');
+  assert.equal(await store.profile().read('racing'), null, 'candidate racing stays off disk before commit');
+  installRacingProfile(racing);
+  assert.equal(committed.commit(), true);
+  assert.equal(committed.committed, true);
+  assert.equal(committed.commit(), true, 'commit is idempotent and publishes once');
+  await profile.flush();
+  await racing.flush();
+  const committedBag = parseAchievementBag(profile.getItem(ACHIEVEMENTS_STORAGE_KEY));
+  assert.ok(committedBag.unlocked.berth_assigned);
+  assert.equal(committedBag.counters.docks, 1, 'duplicate delivery produced one record');
+  const persisted = await store.profile().read('achievements');
+  assert.ok(persisted, 'committed award reached disk');
+  const persistedBag = parseAchievementBag(new TextDecoder().decode(persisted.payload));
+  assert.ok(persistedBag.unlocked.berth_assigned);
+  assert.equal(persistedBag.counters.docks, 1);
+  assert.equal(Object.keys(readRaceRecords(racing)).length, 1);
+  assert.equal(listRacingGhosts(racing).length, 1, 'committed ghost reached the racing scope');
+
+  // Live awards after commit write as earned and survive closing the attempt.
+  committedView.setItem(ACHIEVEMENTS_STORAGE_KEY, unlockRaw(['berth_assigned', 'made_contact'], 2));
+  commitLiveRace(committed.port, racing, 0.22, 'live_course');
+  await committedView.flush();
+  assert.ok((await profile.flush()).ok);
+  assert.ok((await racing.flush()).ok);
+  committed.cancel(); // closes the worker connection like worker shutdown
+  assert.ok((await profile.flush()).ok);
+  assert.ok((await racing.flush()).ok);
+  const reopened = openRacingProfile(store.profile(), 'test');
+  await reopened.ready;
+  assert.deepEqual(listRacingGhosts(reopened).map(row => row.courseId).sort(),
+    ['committed_course', 'live_course']);
+  assert.equal(Object.keys(readRaceRecords(reopened)).length, 2);
+  const fresh = openPlayerProfile(store, 'test');
+  await fresh.ready;
+  const finalBag = parseAchievementBag(fresh.getItem(ACHIEVEMENTS_STORAGE_KEY));
+  assert.ok(finalBag.unlocked.made_contact, 'live achievement survives close');
+  assert.equal(finalBag.counters.docks, 2);
+});
+
+function commitLiveRace(port, racing, elapsed, courseId) {
+  const snapshot = racingSnapshot(racing);
+  installRacingProfile(racing); // the page owns the committed racing rows
+  stageRacingSnapshot(snapshot, (key, value, base) => port.postMessage({ type: 'race', key, value, base }));
+  finishTestRace(racingStorage(), elapsed, courseId);
+  installRacingProfile(racing);
+}
+
+test('a ghost deleted on the page since prewarm is not resurrected by a committed worker result', async t => {
+  const { store } = await campaignStore(t);
+  const profile = openPlayerProfile(store, 'test', { achievements: mergeAchievementBags });
+  await profile.ready;
+  const racing = openRacingProfile(store.profile(), 'test');
+  await racing.ready;
+  const first = finishTestRace(racing, 0.2, 'prewarm_course');
+  assert.ok((await racing.flush()).ok);
+  const prewarmed = racingSnapshot(racing);
+  installRacingProfile(racing);
+  const attempt = profile.connectAttempt();
+  t.after(() => { attempt.cancel(); attempt.port.close(); });
+  const view = installPlayerProfile({ port: attempt.port, rows: attempt.rows });
+  assert.ok(view);
+
+  // The board deletes the ghost while the worker attempt still holds the prewarm snapshot.
+  assert.ok(clearRacingGhostByKey(racing, first.ghostKey).ok);
+  assert.ok((await racing.flush()).ok);
+  assert.deepEqual(listRacingGhosts(racing), []);
+
+  stageRacingSnapshot(prewarmed, (key, value, base) => attempt.port.postMessage({ type: 'race', key, value, base }));
+  finishTestRace(racingStorage(), 0.24, 'after_delete_course');
+  installRacingProfile(racing);
+  await view.flush();
+  assert.equal(attempt.commit(), true);
+  await racing.flush();
+  assert.deepEqual(listRacingGhosts(racing).map(row => row.courseId), ['after_delete_course'],
+    'deleted prewarm ghost stays deleted while the new ghost lands');
+  const reopened = openRacingProfile(store.profile(), 'test');
+  await reopened.ready;
+  assert.deepEqual(listRacingGhosts(reopened).map(row => row.courseId), ['after_delete_course']);
+  assert.equal(Object.keys(readRaceRecords(reopened)).length, 2, 'old and new clean records both remain');
+});
+
+test('restore-time historical events do not award achievements, while live play after restore does', () => {
+  const storage = memoryStorage();
+  useAchievementStorage(storage);
+  const bus = createBus();
+  const state = createGameState(71);
+  const ledger = installAchievements({ bus, state, storage });
+  try {
+    bus.emit('save:restoring', { slot: 'auto' });
+    bus.emit('dock:docked', { stationId: 'station_helios' });
+    bus.emit('credits:changed', { delta: 500 });
+    assert.equal(loadAchievementBag(storage).counters.docks || 0, 0, 'restored history is not replayed as a counter');
+    assert.equal(ledger.isUnlocked('berth_assigned'), false, 'restored history does not unlock an achievement');
+    bus.emit('save:restoreCommitted', {});
+    bus.emit('dock:docked', { stationId: 'station_helios' });
+    assert.equal(ledger.isUnlocked('berth_assigned'), true, 'live play after the restore awards normally');
+  } finally {
+    ledger.dispose({ flush: false });
+    useAchievementStorage(null);
+  }
 });

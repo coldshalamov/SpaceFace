@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { flyBatch, flyProjectiles, projectileFlightBackend, quantizedYaw } from '../src/core/projectileFlight.js';
+import { flyBatch, flyProjectiles, projectileFlightBackend, quantizedYaw, bindBoltColumns, freeProjectileSlot } from '../src/core/projectileFlight.js';
+import { ProjectileStore } from '../src/core/projectileStore.js';
 import { loadCrowdCore, preloadLaneCore } from '../src/core/crowdCore/loader.js';
 
 const fr = Math.fround;
@@ -64,4 +65,40 @@ test('flyProjectiles gives the same answer on the wasm backend as on the JS refe
   for (let i = 0; i < js.length; i++) {
     assert.ok(Object.is(js[i].pos.x, wasm[i].pos.x) && Object.is(js[i].pos.z, wasm[i].pos.z) && Object.is(js[i].rot, wasm[i].rot), `bullet ${i}`);
   }
+});
+
+test('an adopted ordered span flies bullets and ordnance and cleans only unbound rows', () => {
+  const store = new ProjectileStore();
+  const make = (id, kind, x) => ({
+    id, type: 'projectile', alive: true, pos: { x, z: 0 }, prevPos: { x, z: 0 },
+    vel: { x: 120, z: 0 }, rot: 0, radius: 1, ttl: 5, collides: true, team: 1,
+    ownerId: 10, flags: {}, data: { kind, damage: kind === 'bullet' ? 4 : 8 },
+  });
+  const bullet = make(1, 'bullet', 0);
+  const missile = make(2, 'missile', 30);
+  bindBoltColumns(bullet, 0, store);
+  bindBoltColumns(missile, 0, store);
+  const ctx = { steps: 1, substeps: 6, h: H, ox: 0, oz: 0, store,
+    consumeCommand: () => null, consumeContinuation: () => null, massOf: () => 1 };
+  flyProjectiles(null, ctx);
+  assert.equal(store.columnBound[bullet._slot], true);
+  assert.ok(bullet.pos.x > 0);
+  assert.ok(missile.pos.x > 30);
+  assert.ok(missile._slot !== undefined && !store.columnBound[missile._slot]);
+  assert.ok(store.unbound.has(missile));
+  assert.ok(!store.unbound.has(bullet));
+  const bulletSlot = bullet._slot;
+  const bulletX = bullet.pos.x;
+  const missileSlot = missile._slot;
+  missile.alive = false;
+  flyProjectiles(null, ctx);
+  assert.equal(store.unbound.has(missile), false);
+  assert.equal(store.entities[missileSlot], undefined);
+  assert.equal(store.entities[bulletSlot], bullet, 'unbound cleanup leaves the bullet row alone');
+  assert.ok(bullet.pos.x > bulletX);
+  const seen = [];
+  store.visitOrdered(entity => seen.push(entity));
+  assert.deepEqual(seen, [bullet]);
+  freeProjectileSlot(bullet, store);
+  store.release();
 });

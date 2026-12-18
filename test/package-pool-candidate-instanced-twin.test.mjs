@@ -14,6 +14,7 @@ import {
   prepareAuthoredVisualPipelines,
   settlePackagePoolCandidateInstancedTwins,
 } from '../src/render/partsLibrary.js';
+import { runAuthoredInstanceFeedTransitionProbe } from '../src/render/authoredInstancePoolProbes.js';
 
 function geometryWith() {
   const geometry = new THREE.BufferGeometry();
@@ -121,4 +122,16 @@ test('pooled members mount one direct twin per (geometry, material) pair', () =>
   }
   settlePackagePoolCandidateInstancedTwins(root, holder);
   assert.equal(holder.parent, null);
+});
+
+test('releasing several slots in one chunk keeps surviving proxy identities and repacks once', () => {
+  const result = runAuthoredInstanceFeedTransitionProbe();
+  assert.equal(result.initial.slotsStable, true, 'allocated proxies keep their logical slots');
+  assert.deepEqual(result.release.cDrawBefore, [6, 7]);
+  assert.deepEqual(result.release.cDrawAfter, [3, 4], 'survivors compact into the freed prefix once');
+  assert.equal(result.release.releaseMatrixWrites, 2,
+    'one deferred pack writes each surviving row exactly once');
+  assert.equal(result.release.proxySlotsStable, true, 'stable proxy identity survives the release');
+  assert.equal(result.release.count, 5);
+  assert.equal(result.release.submitted, 5);
 });

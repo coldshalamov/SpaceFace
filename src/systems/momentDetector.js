@@ -6,6 +6,9 @@
 import { createTimeEffects } from '../core/timeEffects.js';
 import { stuntAssistProfile } from '../combat/stuntRunRules.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryMapCandidates } from '../core/entityQuery.js';
+
+const _framingSafeScratch = [];
 
 // --- Moment detector (PQ-146.03) -----------------------------------------------------------
 // Rates `stunt:trickDetected` receipts (rarity x momentum x collateral) and exposes one stable
@@ -227,11 +230,20 @@ export const momentDetector = {
     // post-spawn flips run both directions (spent/retire T→F; decorate/recollect F→T — the
     // latter re-keyed via syncEntityCollisionIndexMembership) and T→F husks can linger in the
     // bucket, so the live flag test here is load-bearing, not redundant.
-    const source=entityIndexLane(this.state,'collidables')||this.state.entities.values();
-    for(const e of source)if(e?.pos&&e.collides!==false&&e.alive!==false){
-      const p=this.helpers.worldToScreen(e.pos,_btScreenA);
-      if(p?.onScreen&&(p.x<w*.08||p.x>w*.92||p.y<h*.08||p.y>h*.92))return false;
+    const source = queryMapCandidates(
+      this.state,
+      entityIndexLane(this.state, 'collidables'),
+      (e) => !!(e && e.pos && e.collides !== false && e.alive !== false),
+      _framingSafeScratch,
+    );
+    for (let i = 0; i < source.length; i++) {
+      const p = this.helpers.worldToScreen(source[i].pos, _btScreenA);
+      if (p?.onScreen && (p.x < w * .08 || p.x > w * .92 || p.y < h * .08 || p.y > h * .92)) {
+        _framingSafeScratch.length = 0;
+        return false;
+      }
     }
+    _framingSafeScratch.length = 0;
     return true;
   },
 

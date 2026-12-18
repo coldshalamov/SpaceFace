@@ -1,11 +1,13 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
-import { bindBoltColumns, freeProjectileSlot, makeGunBoltView, projectileStoreFor, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
+import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltView, projectileStoreFor, projectileStoreOf, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
 import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
-import { buildStepSpatialQuery, hasActiveSpatialHash, recordStepSpatialSpawn } from './spatialQuery.js';
+import {
+  buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters, recordStepSpatialSpawn,
+} from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
 import { beginDirtyTick, markDirty, isDirty, collectDirtyIds, ensureDirtyJournal, DIRTY } from './dirtyJournal.js';
@@ -17,7 +19,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
-  syncEntityTagsInIndex, entityListPosition, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  syncEntityTagsInIndex, entityListPosition, entityTagMaskOf, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
@@ -302,7 +304,7 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     copiedEntities.set(entity.id,entity);
     for(const n of nodes)if(n.kind==='array')for(let i=0;i<n.copy.length;i++)if(n.copy[i]===projected)n.copy[i]=entity;
   }else{
-    appendEntityIndex(copiedIndex,entity);
+    appendEntityIndex(copiedIndex,entity,entity.type === 'projectile' && entity.data?.kind === 'bullet');
     if(!inputs())return null;
     copiedEntities.set(entity.id,entity);copiedList.push(entity);
     markEntityIndexSourceSynced(copiedIndex,copiedList);
@@ -382,24 +384,65 @@ function snapshotMovers(state, admitPose = null) {
   for (let mi = 0; mi < movables.length; mi++) {
     const e = movables[mi];
     if (!e || !e.alive) continue;
-    const pos = e.pos;
-    const x = pos.x, z = pos.z;
-    if (admitPose) admitPose(e, x, z);
-    const noInterp = !!(e.flags && e.flags.noInterp);
-    const vel = e.vel;
-    const vx = vel ? (+vel.x || 0) : 0;
-    const vz = vel ? (+vel.z || 0) : 0;
-    const prev = e.prevPos;
-    const poseStill = !!(prev && prev.x === x && prev.z === z && e.prevRot === e.rot);
-    if (e.physicsSleeping === true && !noInterp) {
-      const swy = +e.angVel || 0;
-      if (vx * vx + vz * vz <= 1e-8 && swy * swy <= 1e-8 && poseStill) continue;
+    snapshotMover(state, e, admitPose);
+  }
+  const store = projectileStoreFor(state);
+  if (store.boundCount) store.visitOrdered((e, slot) => {
+    if (slot >= 0) snapshotMover(state, e, admitPose);
+  });
+}
+
+function snapshotMover(state, e, admitPose) {
+  const pos = e.pos;
+  const x = pos.x, z = pos.z;
+  if (admitPose) admitPose(e, x, z);
+  const noInterp = !!(e.flags && e.flags.noInterp);
+  const vel = e.vel;
+  const vx = vel ? (+vel.x || 0) : 0;
+  const vz = vel ? (+vel.z || 0) : 0;
+  const prev = e.prevPos;
+  const poseStill = !!(prev && prev.x === x && prev.z === z && e.prevRot === e.rot);
+  if (e.physicsSleeping === true && !noInterp) {
+    const swy = +e.angVel || 0;
+    if (vx * vx + vz * vz <= 1e-8 && swy * swy <= 1e-8 && poseStill) return;
+  }
+  prev.copy(pos);
+  e.prevRot = e.rot;
+  e.prevBank = e.bank;
+  e.prevPitch = e.pitch;
+  if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
+}
+
+function advanceLifetime(state, e, store, slot, dt) {
+  if (!e.alive) return;
+  const life = slot >= 0 ? store.life[slot] : e.ttl;
+  if (life !== Infinity) {
+    const remaining = life - dt;
+    if (slot >= 0) store.life[slot] = remaining;
+    else e.ttl = remaining;
+    if (remaining <= 0) e.alive = false;
+  }
+  if (e.alive && e.data?.despawnAt != null && state.simTime >= e.data.despawnAt) {
+    const release = e.data.despawnAtReason;
+    if (release?.at === e.data.despawnAt && typeof release.reason === 'string') {
+      deferredRemovalReasons.set(e, release.reason);
     }
-    prev.copy(pos);
-    e.prevRot = e.rot;
-    e.prevBank = e.bank;
-    e.prevPitch = e.pitch;
-    if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
+    e.alive = false;
+  }
+  if (!e.alive) {
+    if (e.type === 'projectile') store.retire(e);
+    markDirty(state, e.id, DIRTY.MEMBERSHIP);
+  }
+}
+
+function markMovedPose(state, e, transforms) {
+  // A body can start moving even when no expiry clock is running.
+  // Column writes are stamped; replaced and plain vectors still compare.
+  if (!isDirty(state, e.id, DIRTY.POSE)) {
+    const pos = e.pos, prev = e.prevPos;
+    const moved = pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
+      && (pos.x !== prev.x || pos.z !== prev.z);
+    if ((moved || (e.prevRot != null && e.rot !== e.prevRot)) && e.alive) markDirty(state, e.id, DIRTY.POSE);
   }
 }
 
@@ -611,28 +654,7 @@ export const core = {
     // Multi-corpse removal for sweep/despawn bursts; indices are list positions, applied
     // highest-first exactly like the callers' reverse walks.
     const removeEntitiesAtIndices = (indices, opts) => this._removeEntitiesAtIndices(indices, state, opts);
-    const queryRadius = (pos, r, out = []) => {
-      out.length = 0;
-      const hash = state.spatialHash;
-      if (hasActiveSpatialHash(hash)) {
-        hash.queryRadius(pos.x, pos.z, r, out);
-      } else {
-        const source = (state.entityIndex && state.entityIndex.collidables) || state.entityList;
-        for (const e of source) {
-          if (e && e.alive && e.collides) out.push(e);
-        }
-      }
-      const r2 = r * r;
-      let write = 0;
-      for (let i = 0; i < out.length; i++) {
-        const e = out[i];
-        if (!e || !e.alive || !e.collides || !e.pos) continue;
-        const dx = e.pos.x - pos.x, dz = e.pos.z - pos.z;
-        if (dx * dx + dz * dz <= r2) out[write++] = e;
-      }
-      out.length = write;
-      return out;
-    };
+    const queryRadius = (pos, r, out) => queryCollidableCenters(state, pos, r, out);
     const player = () => state.entities.get(state.playerId) || null;
     const initialIndex = ensureEntityIndex(state);
     if (!projectileStoreFor(state).adopted) restoreProjectileStore(state, initialIndex.projectiles);
@@ -1046,41 +1068,21 @@ export const core = {
     const clocks = index.movables;
     const runClocks = !shortLivedClockLanesEmpty(index) || hasMoverDeadline(clocks);
     const store = runClocks ? projectileStoreFor(state) : null;
+    if (runClocks && store.boundCount > 0) {
+      // Bound shots own one lifetime boundary here, directly from their live slots.
+      // Expiry hands the same entity to the ordinary removal path below, which frees
+      // its slot in corpse order; this pass never frees rows itself.
+      store.visitOrdered((e, slot) => {
+        if (slot < 0) return;
+        advanceLifetime(state, e, store, slot, dt);
+        markMovedPose(state, e, transforms);
+      });
+    }
     for (let i = 0; i < clocks.length; i++) {
       const e = clocks[i];
       if (!e || e.id === state.playerId) continue;
-      if (runClocks) {
-        const slot = e._slot;
-        const bolt = store.columnBound[slot] && store.entities[slot] === e;
-        const life = bolt ? store.life[slot] : e.ttl;
-        if (e.alive && life !== Infinity) {
-          const remaining = life - dt;
-          if (bolt) store.life[slot] = remaining;
-          else e.ttl = remaining;
-          if (remaining <= 0) {
-            e.alive = false;
-            if (e.type === 'projectile') store.retire(e);
-            markDirty(state, e.id, DIRTY.MEMBERSHIP);
-          }
-        }
-        if (e.alive && e.data && e.data.despawnAt != null && state.simTime >= e.data.despawnAt) {
-          const release = e.data.despawnAtReason;
-          if (release?.at === e.data.despawnAt && typeof release.reason === 'string') {
-            deferredRemovalReasons.set(e, release.reason);
-          }
-          e.alive = false;
-          if (e.type === 'projectile') store.retire(e);
-          markDirty(state, e.id, DIRTY.MEMBERSHIP);
-        }
-      }
-      // A body can start moving even when no expiry clock is running.
-      // Column writes are stamped; replaced and plain vectors still compare.
-      if (!isDirty(state, e.id, DIRTY.POSE)) {
-        const pos = e.pos, prev = e.prevPos;
-        const moved = pos && prev && !ColumnVec3.poseUnwritten(transforms, pos, prev)
-          && (pos.x !== prev.x || pos.z !== prev.z);
-        if ((moved || (e.prevRot != null && e.rot !== e.prevRot)) && e.alive) markDirty(state, e.id, DIRTY.POSE);
-      }
+      if (runClocks) advanceLifetime(state, e, store, -1, dt);
+      markMovedPose(state, e, transforms);
     }
     const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
     collectDeathIndices(state, index.unbound, corpseIndices);
@@ -1118,6 +1120,7 @@ export const core = {
     if (state.spatialHash && typeof state.spatialHash.flushPerfCounters === 'function') {
       state.spatialHash.flushPerfCounters(state.perfRuntime);
     }
+    flushStepSpatialCounters(state, state.perfRuntime);
     this.bus.flush();
   },
 };
@@ -1483,14 +1486,14 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   set(index.spatialPassive,!collides&&!movable);
   set(index.physicsBodies,physical);
   set(index.physicsStatics,physical&&!dynamic);set(index.physicsDynamics,physical&&dynamic);
-  set(index.movables,movable);
+  set(index.movables,movable&&!isBoundShotEntity(entity));
   const prevMask = ENTITY_INDEX_MASK.get(entity);
   if (prevMask !== undefined) {
     let addMask = 0;
     if (collides) addMask |= IDX_M_COLLIDABLE | (movable ? IDX_M_SPATIAL_DYNAMIC : IDX_M_SPATIAL_STATIC);
     else if (!movable) addMask |= IDX_M_SPATIAL_PASSIVE;
     if (physical) addMask |= IDX_M_PHYSICS | (dynamic ? IDX_M_PHYSICS_DYNAMIC : IDX_M_PHYSICS_STATIC);
-    if (movable) addMask |= IDX_M_MOVABLE;
+    if (movable && !isBoundShotEntity(entity)) addMask |= IDX_M_MOVABLE;
     ENTITY_INDEX_MASK.set(entity, prevMask | addMask);
   }
   if(membershipChanged){index.version++;index.classifiableVersion++;}
@@ -1499,7 +1502,54 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   return true;
 }
 
-function appendEntityIndex(index, e) {
+// One mask for every plain bullet this append admits: the exact buckets below
+// and nothing else. Removal specialises on this mask (plus the absence of the
+// bucket stamps the generic path would have written), so a shot that gained a
+// body, a sector home or a world record after spawn falls back to generic.
+const PLAIN_BULLET_MASK = IDX_M_COLLIDABLE | IDX_M_SPATIAL_DYNAMIC
+  | IDX_M_PHYSICS | IDX_M_PHYSICS_DYNAMIC | IDX_M_PROJECTILE;
+
+function isPlainBulletIndexShot(e, bindingShot) {
+  if (e.type !== 'projectile' || e.data?.kind !== 'bullet' || e.collides !== true) return false;
+  if (!(Number.isFinite(e.radius) && e.radius > 0) || e.physicsBody != null) return false;
+  if (!bindingShot && !isPlainBoundBullet(e)) return false;
+  const d = e.data;
+  return e.homeSectorId == null && d.homeSectorId == null && d.sectorId == null
+    && d.worldRecordId == null && d.roomSolidId == null && d.worldSiteId == null
+    && d.capitalBossActorKey == null && d.capitalBossWingKey == null
+    && d.activityObjectSlotId == null && d.activityActorSlotId == null
+    && !d.machine && d.flavorTargetRef == null && d.flavorSourceId == null
+    && d.role !== 'world_site_root';
+}
+
+// The plain-bullet append: only the memberships a bound shot actually joins
+// (collidables/spatial-dynamics for the fallback hash and radius queries, the
+// physics lanes, the projectiles lane and its type set) and only their
+// versions. No sector bucket, no data-keyed buckets, no radar or mover
+// evaluation — a volley no longer invalidates sector-latched rosters.
+function appendPlainBulletIndex(index, e) {
+  index.collidables.push(e);
+  bumpLaneVersion(index, 'collidables');
+  index.spatialDynamics.push(e);
+  index.spatialDynamicsVersion++;
+  index.physicsBodies.push(e);
+  index.physicsDynamics.push(e);
+  index.projectiles.push(e);
+  bumpLaneVersion(index, 'projectiles');
+  addEntityTypeMember(index, e);
+  e._indexType = 'projectile';
+  appendEntityTags(index, e);
+  ENTITY_INDEX_MASK.set(e, PLAIN_BULLET_MASK);
+  index.version++;
+}
+
+function isPlainBulletMaskCorpse(e, m) {
+  return m === PLAIN_BULLET_MASK && e._indexType === 'projectile'
+    && e._indexSectorKey === undefined && e._wrIndexStamp === undefined
+    && e._indexActivityObjectSlotId === undefined && e._indexActivityActorSlotId === undefined;
+}
+
+function appendEntityIndex(index, e, bindingShot = false) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
   if (!hasBoundLife(e)) index.unbound.add(e);
   if (!e.alive) return;
@@ -1509,6 +1559,7 @@ function appendEntityIndex(index, e) {
   }
   let mask = 0;
   if (!Number.isFinite(e.id)) index._numericSpatialIds = false;
+  if (isPlainBulletIndexShot(e, bindingShot)) { appendPlainBulletIndex(index, e); return; }
   const movable = isMovableEntity(e);
   if (e.collides) {
     index.collidables.push(e);
@@ -1537,8 +1588,12 @@ function appendEntityIndex(index, e) {
     }
   }
   if (movable) {
-    index.movables.push(e);
-    mask |= IDX_M_MOVABLE;
+    // Bound shots ride their store rows; the mixed mover lane only carries
+    // body-driven ordnance and ordinary movers.
+    if (!bindingShot && !isBoundShotEntity(e)) {
+      index.movables.push(e);
+      mask |= IDX_M_MOVABLE;
+    }
   } else if (!e.collides) {
     index.spatialPassive.push(e);
     mask |= IDX_M_SPATIAL_PASSIVE;
@@ -1753,6 +1808,18 @@ function removeEntityIndex(index, e) {
   const mask = ENTITY_INDEX_MASK.get(e);
   const m = mask !== undefined ? mask : IDX_MASK_ALL;
   ENTITY_INDEX_MASK.delete(e);
+  if (isPlainBulletMaskCorpse(e, m)) {
+    if (removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
+    if (removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
+    removeFromIndexArray(index.physicsBodies, e);
+    removeFromIndexArray(index.physicsDynamics, e);
+    if (removeFromIndexArray(index.projectiles, e)) bumpLaneVersion(index, 'projectiles');
+    removeEntityTypeMember(index, e, 'projectile');
+    if (entityTagMaskOf(e)) removeEntityTags(index, e);
+    e._indexType = undefined;
+    index.version++;
+    return;
+  }
   if ((m & IDX_M_COLLIDABLE) && removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
   const removedSpatialStatic = (m & IDX_M_SPATIAL_STATIC) ? removeFromIndexArray(index.spatialStatics, e) : false;
   if ((m & IDX_M_SPATIAL_DYNAMIC) && removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
@@ -1963,11 +2030,13 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   const next = e.type;
   e.type = prev;
   const wasMovable = isMovableEntity(e);
+  const wasInMovables = wasMovable && !isBoundShotEntity(e);
   const wasPhysicsSynced = shouldSyncPhysicsBodyEntity(e);
   const wasPhysicsDynamic = wasPhysicsSynced && isDynamicPhysicsBodyEntity(e);
   const wasRadar = radarLaneForEntity(e);
   e.type = next;
   const isMovable = isMovableEntity(e);
+  const isInMovables = isMovable && !isBoundShotEntity(e);
   const isPhysicsSynced = shouldSyncPhysicsBodyEntity(e);
   const isPhysicsDynamic = isPhysicsSynced && isDynamicPhysicsBodyEntity(e);
   const isRadar = radarLaneForEntity(e);
@@ -1975,13 +2044,13 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   appendTypedLaneMembership(index, e);
   // Counter-only lanes sit outside the switch — mirror the append-time bumps for the new type.
   if (e.type === 'freighter') bumpLaneVersion(index, 'freighters');
-  if (wasMovable !== isMovable) {
-    if (isMovable) index.movables.push(e);
+  if (wasInMovables !== isInMovables) {
+    if (isInMovables) index.movables.push(e);
     else removeFromIndexArray(index.movables, e);
-    if (!e.collides) {
-      if (isMovable) removeFromIndexArray(index.spatialPassive, e);
-      else index.spatialPassive.push(e);
-    }
+  }
+  if (wasMovable !== isMovable && !e.collides) {
+    if (isMovable) removeFromIndexArray(index.spatialPassive, e);
+    else index.spatialPassive.push(e);
   }
   if (wasRadar !== isRadar) {
     if (wasRadar === 'asteroids') removeFromIndexArray(index.radarAsteroids, e);
@@ -2026,7 +2095,7 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   const prevMask = ENTITY_INDEX_MASK.get(e);
   if (prevMask !== undefined) {
     let addMask = typedLaneMaskBit(e.type);
-    if (isMovable) addMask |= IDX_M_MOVABLE;
+    if (isInMovables) addMask |= IDX_M_MOVABLE;
     if (isRadar === 'asteroids') addMask |= IDX_M_RADAR_ASTEROID;
     else if (isRadar === 'contacts') addMask |= IDX_M_RADAR_CONTACT;
     if (e.collides) addMask |= IDX_M_COLLIDABLE | (isMovable ? IDX_M_SPATIAL_DYNAMIC : IDX_M_SPATIAL_STATIC);
@@ -2165,6 +2234,7 @@ function removeEntitiesFromIndex(index, corpses) {
   // Corpses whose id is no longer indexed were already stripped once — same early-return
   // removeEntityIndex applies per entity, so they must not be filtered a second time.
   const removed = new Set();
+  const plainShots = new Set();
   let indexed = 0;
   let classifiableIndexed = 0;
   let unionMask = 0;
@@ -2178,6 +2248,7 @@ function removeEntitiesFromIndex(index, corpses) {
     const em = ENTITY_INDEX_MASK.get(e);
     unionMask |= (em !== undefined ? em : IDX_MASK_ALL);
     ENTITY_INDEX_MASK.delete(e);
+    if (isPlainBulletMaskCorpse(e, em !== undefined ? em : IDX_MASK_ALL)) plainShots.add(e);
     // Same stamp rule as removeEntityIndex, read before the stamps clear below.
     const stampedType = e._indexType !== undefined ? e._indexType : e.type;
     if (stampedType !== 'projectile') classifiableIndexed++;
@@ -2233,6 +2304,13 @@ function removeEntitiesFromIndex(index, corpses) {
     // Counter/remap lanes key on the stamped type the entity was indexed under — the live
     // type can have flipped (syncEntityTypeLaneMembership leaves the stamp as truth).
     const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
+    if (plainShots.has(e)) {
+      // Plain shots joined no data-keyed bucket at append; their bucket filters
+      // above already dropped their lane rows with their own version bumps.
+      removeEntityTypeMember(index, e, 'projectile');
+      if (entityTagMaskOf(e)) removeEntityTags(index, e);
+      continue;
+    }
     removeEntityTypeMember(index, e, stampedType);
     removeEntityTags(index, e);
     if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
@@ -2319,6 +2397,7 @@ function removeEntitiesFromIndex(index, corpses) {
   for (let i = 0; i < corpses.length; i++) {
     const e = corpses[i];
     if (!e || !removed.has(e)) continue;
+    if (plainShots.has(e)) { e._indexType = undefined; continue; }
     const worldRecordId = e.data && e.data.worldRecordId;
     const countedId = e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
     if (countedId != null && index.byWorldRecordIdCount instanceof Map) {
@@ -2433,6 +2512,11 @@ function refreshVolatileEntityIndex(index, stateOrTick = 0) {
   }
   index._volatileReady = true;
   return true;
+}
+
+// A rehydrated body can be a bullet without a bound flight row.
+function isBoundShotEntity(e) {
+  return e?.type === 'projectile' && projectileStoreOf(e)?.boundSlot(e) >= 0;
 }
 
 function isMovableEntity(e) {

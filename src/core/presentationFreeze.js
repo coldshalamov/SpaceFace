@@ -1,3 +1,5 @@
+import { loadOwnsFrame } from './loadSession.js';
+
 /**
  * When the player is in a menu, the flight scene stays resident but must not keep
  * submitting. Dock already did this; map/station/pause use the same screen-stack
@@ -27,16 +29,20 @@ export function shouldPresentPausedPhotoFrame(state) {
   return Array.isArray(stack) && stack[stack.length - 1] === 'pause';
 }
 
-function hasFlightFreeze(state) {
+function flightFreezeReason(state) {
   const ui = state && state.ui;
-  if (ui && ui.docked === true) return true;
-  if (ui && ui.agentFeedbackActive === true) return true;
+  if (ui && ui.docked === true) return 'docking';
+  if (ui && ui.agentFeedbackActive === true) return 'agent-feedback';
   const stack = ui && ui.screenStack;
-  if (Array.isArray(stack) && stack.length > 0) return true;
+  if (Array.isArray(stack) && stack.length > 0) return 'modal';
   // Intentional sector arrival cooks the live next scene before the first
   // Ceres present. Keep bloom off that working set until the cook returns.
-  if (state && state.render && state.render.loadSession?.holds?.sectorShellAdmission === true) return true;
-  return false;
+  if (state && state.render && state.render.loadSession?.holds?.sectorShellAdmission === true) return 'sector-shell';
+  return null;
+}
+
+function hasFlightFreeze(state) {
+  return flightFreezeReason(state) !== null;
 }
 
 /** One service contract shared by the browser, worker, and headless sim frozen paths. */
@@ -122,4 +128,84 @@ export function canvasIsProtectedDuringFreeze(state) {
   if (!state) return true;
   if (state.mode === 'loading') return true;
   return !!(state.render && state.render.loadSession?.holds?.sectorShellAdmission === true);
+}
+
+// ---- One world-run state ----------------------------------------------------------------
+// Every owner that can legitimately stop the world publishes into this one record:
+// pause mode and the time-effects pace, the freeze owners (docking, agent feedback,
+// modal screens, sector-shell admission), visibility, loading and recovery. The lane
+// supervisor reads `expectsProgress` from it; WorldFrame and the picture hold read
+// `state`, `pictureStale`, `frameHeld` and `pictureEligible`. Stale-picture detection is
+// part of the same record: a running world with no fresh picture is a worker that stopped
+// advancing, never a legitimate hold. `pace` is the intentional simulation pace and is
+// always separate from wall time; the picture deadline is measured in world time at that
+// pace.
+const WORLD_PICTURE_HOLD_MS = 200;
+const WORLD_PACE_MIN = 0.05;
+
+export function readWorldRunState(state, owners = {}, out = null) {
+  const run = out && typeof out === 'object' ? out : {};
+  const render = state?.render;
+  const recovery = render?.contextRecovery;
+  const pace = Number.isFinite(state?.timeScale) ? state.timeScale : 0;
+  const hidden = owners.hidden === true;
+  const restoring = owners.restoring === true;
+  const clockActive = owners.clockActive !== false;
+  const operation = owners.operation === true;
+  const restore = render?.continueAdmission;
+  const admissionHeld = !!(restore && restore.admission === (render?.admissionRunGeneration ?? 0)
+    && !restore.started);
+
+  let stateName = 'running';
+  let reason = 'flight';
+  if (!state) { stateName = 'held'; reason = 'missing-state'; }
+  else if (state.mode === 'paused') { stateName = 'paused'; reason = 'pause-mode'; }
+  else if (state.mode !== 'flight') { stateName = 'held'; reason = state.mode === 'loading' ? 'loading' : 'mode'; }
+  else if (restoring) { stateName = 'held'; reason = 'restoring'; }
+  else if (hidden) { stateName = 'held'; reason = 'visibility'; }
+  else {
+    const freeze = flightFreezeReason(state);
+    if (freeze) { stateName = 'held'; reason = freeze; }
+    else if (loadOwnsFrame(state)) { stateName = 'held'; reason = 'loading'; }
+    else if (render?.loadSession?.veil?.holdsSim === true) { stateName = 'held'; reason = 'loading-veil'; }
+    else if (recovery?.pending === true || recovery?.simPaused === true) { stateName = 'held'; reason = 'recovery'; }
+    else if (!(pace > 0)) { stateName = 'held'; reason = 'pace'; }
+    else if (!clockActive) { stateName = 'held'; reason = 'clock-inactive'; }
+    else if (operation) { stateName = 'held'; reason = 'operation'; }
+    else if (admissionHeld) { stateName = 'held'; reason = 'admission'; }
+  }
+
+  const admissionProgress = admissionHeld && restore.uncoveredFrame > 0;
+  const expectsProgress = owners.explicitStep === true || stateName === 'running'
+    || (stateName === 'held' && reason === 'admission' && admissionProgress);
+  const requiresPicture = stateName === 'running';
+  const pictureEligible = stateName === 'running' && !shouldSkipFlightDraw(state);
+
+  let pictureStale = false;
+  const picture = owners.picture;
+  if (picture && picture.clock) {
+    if (requiresPicture) {
+      const clock = picture.clock;
+      if (clock.requiredSince == null) clock.requiredSince = picture.now;
+      const packetAt = Number.isFinite(picture.packetAt) ? picture.packetAt : null;
+      const legacyAt = Number.isFinite(picture.legacyAt) ? picture.legacyAt : null;
+      const sourceAt = packetAt ?? legacyAt ?? clock.requiredSince;
+      const scale = Math.min(1, Math.max(WORLD_PACE_MIN, pace));
+      pictureStale = (picture.now - Math.max(clock.requiredSince, sourceAt)) * scale > WORLD_PICTURE_HOLD_MS;
+    } else {
+      picture.clock.requiredSince = null;
+    }
+  } else if (owners.pictureStale === true && requiresPicture) {
+    pictureStale = true;
+  }
+
+  run.state = stateName;
+  run.reason = reason;
+  run.pace = pace;
+  run.expectsProgress = expectsProgress;
+  run.requiresPicture = requiresPicture;
+  run.pictureEligible = pictureEligible;
+  run.pictureStale = pictureStale;
+  run.frameHeld = stateName !== 'running' || pictureStale;
+  return run;
 }

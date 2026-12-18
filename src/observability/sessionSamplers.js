@@ -19,7 +19,7 @@ const CANONICAL_ROOT_KEYS = Object.freeze([
 ]);
 
 const OMIT_CANONICAL_KEYS = new Set([
-  'rng', 'spatialHash', 'mesh', 'view', 'obj', 'prevPos', 'prevRot', 'render', 'audio',
+  'rng', 'mesh', 'view', 'obj', 'prevPos', 'prevRot', 'render', 'audio',
   'observatory', 'observatoryHooks', '_observatory',
 ]);
 

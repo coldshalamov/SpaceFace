@@ -92,10 +92,11 @@ import {
   stepCrusher,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
-import { FOUNDRY_ARENA_ID, gateBearing } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
+import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
-  alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryFurniture, planFoundryToys, point,
+  alongBearing, foundryCraneTrolleyZ, planArenaFurnitureFrame, planFoundryToys, point,
   planPoweredConveyor, stepPoweredConveyor,
 } from '../data/foundryArenaPlan.js';
 import {
@@ -143,14 +144,6 @@ const CRUSH_RECEIPT_COOLDOWN_TICKS = 30;
 const _pressTrapSeenScratch = new Set();
 
 
-/** Axis-aligned half extents of a Foundry level piece (machines carry them; wall plates derive them). */
-function foundryHallBoxOf(toy) {
-  if (Number.isFinite(toy.halfX) && Number.isFinite(toy.halfZ)) return { hx: toy.halfX, hz: toy.halfZ };
-  const w = Number(toy.halfWidth) || Number(toy.radius) || 0;
-  const d = Number(toy.halfDepth) || w;
-  const alongX = !toy.normal || Math.abs(toy.normal.z) > 0.5;
-  return alongX ? { hx: w, hz: d } : { hx: d, hz: w };
-}
 function finiteOf(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }
@@ -407,25 +400,11 @@ function planArenaInstallBody({
   };
   const phase = typeof arenaPhase === 'string' ? arenaPhase : 'idle';
   const empty = { phase, note: 'inert room', fields: [], mines: [], cover: false };
-  if (!isLawArena(arenaId) && phase === 'idle') {
-    // PQ-133.04 R3: Foundry idle is no longer empty — wave one installs the authored bank room
-    // (three reflective plates plus gate posts marking the arrival lane). Every other non-law
-    // arena keeps the honest nothing.
-    if (arenaId === FOUNDRY_ARENA_ID) {
-      return decorateBossRoom(finalizeInstall({
-        phase,
-        note: 'three bank plates around the quiet room, and the arrival gate marked',
-        fields: [],
-        mines: [],
-        cover: false,
-        toys: planFoundryFurniture({ arenaPhase: phase, at, wave, seed, laneGate, hall, machines }),
-      }), bossRoom);
-    }
-    return empty;
-  }
-  if (isLawArena(arenaId) && !SURVIVAL_ARENA_PHASES.includes(phase)) return empty;
-
-  const { spin, lean, lane, across } = planArenaFurnitureFrame({ seed, wave, laneGate });
+  if (!SURVIVAL_ARENA_PHASES.includes(phase)) return empty;
+  if (phase === 'idle' && arenaId !== FOUNDRY_ARENA_ID && !isLawArena(arenaId)) return empty;
+  const { spin, lean, lane, across } = planArenaFurnitureFrame({
+    seed, wave, laneGate, arenaPhase: arenaId === FOUNDRY_ARENA_ID ? phase : null,
+  });
 
   // Lagrange Rift owns its zero-g law (the core well and the shelf limb pull) in its level
   // file. Cryo keeps the shipped thermal module until its Cloud packet replaces it.
@@ -449,6 +428,10 @@ function planArenaInstallBody({
   }
 
   switch (phase) {
+    case 'idle':
+      out.note = 'three bank plates around the quiet room, and the arrival gate marked';
+      break;
+
     // A slow shutter dropping on one wall: everything — hulls, shots, loose cargo — leans that way,
     // so the fight drifts off centre instead of orbiting a fixed point.
     case 'shutter_slow':
@@ -1412,6 +1395,10 @@ export const survivalArena = {
 
   _onWavePlanned(payload) {
     const currentRun = liveSurvivalRun(this.state);
+    const plan = payload?.plan;
+    const wave = Number.isInteger(payload?.wave) ? payload.wave : currentRun?.wave;
+    const course = plannedSwarmCourse(currentRun, payload);
+    if (plan?.waveId != null && !course) return;
     if (payload?.plan?.systemEvent?.id === 'foundry_plate_theft') {
       if (!currentRun || !['wave_intro', 'active'].includes(currentRun.phase)
         || payload.wave !== currentRun.wave) return;
@@ -1428,11 +1415,9 @@ export const survivalArena = {
     const state = this.state;
     const run = liveSurvivalRun(state);
     if (!run) return;
-    const plan = payload && payload.plan;
     if (!plan || plan.ok === false) return;
     const phase = plan.arenaPhase;
     if (typeof phase !== 'string' || phase.length === 0) return;
-    const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run.wave;
     const seed = Number.isInteger(run.seed) ? run.seed : 1;
     // FOUNDRY-HALL-1: a Foundry Swarm run is one fixed, closed hall. It is placed the first
     // time a round is planned and every later round is installed in the same room.
@@ -1456,7 +1441,7 @@ export const survivalArena = {
       anchor: roomAnchor,
       laneGate,
       hall,
-      machines: plan.roomMachines || null,
+      machines: plan.roomMachines ?? course?.room.machines ?? null,
       bossRoom: plan.swarm && plan.swarm.bossRoom ? plan.swarm.bossRoom : null,
       // The seeded event card — an event round pre-places the objects the event needs, so the
       // mid-wave spend lands on a room already shaped for it (the inevitability is placement).
@@ -1573,6 +1558,7 @@ export const survivalArena = {
     this._emit('survivalArena:installed', {
       wave,
       arenaId: run.arenaId,
+      ...(plan.waveId ? { waveId: plan.waveId } : {}),
       lawId: this._lawId,
       arenaPhase: install.phase,
       note: install.note,
@@ -2290,7 +2276,7 @@ export const survivalArena = {
     this._reclaimCraneLoad(crane, toy);
     const stock = { x: toy.pos.x, z: toy.pos.z + toy.stockZ };
     const body = this._spawnRoomSolid({ ...FOUNDRY_BILLET, pos: stock, craneClearance: toy.clearance },
-      `survival-room-w${this._wave}-billet-${++crane.serial}`, { clearPilot: false });
+      roomSolidId(this._wave, `billet-${++crane.serial}`), { clearPilot: false });
     if (!body) { crane.nextAt = now + 1; return; }
     this._roomIds.push(body.id);
     this._roomSolids.set(FOUNDRY_BILLET.id, body);
@@ -2743,13 +2729,14 @@ export const survivalArena = {
     const record = { hall, ids: [], solids: new Map(), patches: new Map(), hits: new Map() };
     this._hall = record;
     for (const toy of hall.solids) {
-      const entity = this._spawnRoomSolid(toy, `survival-room-w0-${toy.id}`, { clearPilot: false, hall });
+      const entity = this._spawnRoomSolid(toy, roomSolidId(0, toy.id), { clearPilot: false, hall });
       if (!entity || entity.id == null) continue;
       record.ids.push(entity.id);
       record.solids.set(String(toy.id), entity);
       if (toy.breach) record.patches.set(entity.id, entity);
     }
     this._emit('survivalArena:hallBuilt', {
+      arenaId: hall.arenaId,
       at: { x: hall.at.x, z: hall.at.z }, solids: record.ids.length,
       doors: hall.doors.map((door) => ({ id: door.id, gate: door.gate, pos: { x: door.pos.x, z: door.pos.z } })),
     });
@@ -2975,7 +2962,7 @@ export const survivalArena = {
       if (!toy || toy.solid !== true) continue;
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
-      const entity = this._spawnRoomSolid(toy, `survival-room-w${w}-${toy.id}`,
+      const entity = this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
         { machineDormant: deferredMachine });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
@@ -2999,10 +2986,10 @@ export const survivalArena = {
     if (!state) return null;
     if (queryRoomSolid(state, solidId)) return null;
     const dynamic = toy.dynamic === true;
-    const plate = toy.kind === 'plate' ? foundryPlateShape(toy) : null;
+    const plate = toy.kind === 'plate' ? (hall ? toy : foundryPlateShape(toy)) : null;
     const radius = plate ? plate.radius : Math.max(4, Number.isFinite(toy.radius) ? toy.radius : 16);
-    const furnitureProxy = plate || toy.packagedPropFile || toy.collisionProxyManifest
-      ? null : foundryFurnitureProxy({ kind: toy.kind, radius });
+    const proxy = toy.collisionProxyManifest ?? (plate ? foundryPlateProxy(plate)
+      : toy.packagedPropFile ? null : foundryFurnitureProxy({ kind: toy.kind, radius }));
     const lawRadius = plate ? plate.referenceRadius : radius;
     // FB-022: a toy may author its own mass (prop class); shutters keep SHUTTER_MASS.
     // A welded patch carries the two end plates. Its anchored contact
@@ -3041,9 +3028,7 @@ export const survivalArena = {
         ccd: false,
         material: 'station',
         revision: 0,
-        ...(plate ? { collisionProxyManifest: foundryPlateProxy(plate) } : {}),
-        ...(furnitureProxy ? { collisionProxyManifest: furnitureProxy } : {}),
-        ...(toy.collisionProxyManifest ? { collisionProxyManifest: toy.collisionProxyManifest } : {}),
+        ...(proxy ? { collisionProxyManifest: proxy } : {}),
       },
       data: {
         roomOwner: ARENA_ROOM_OWNER,
@@ -3069,7 +3054,7 @@ export const survivalArena = {
         ...(hall && toy.hallPiece ? { foundryHallPiece: toy.hallPiece, foundryHallSide: toy.side,
           // The piece's axis-aligned footprint, so steering avoids its real surface instead of a
           // circumscribed disc (a long wall or press as a disc sealed every lane in a bay).
-          foundryHallBox: foundryHallBoxOf(toy) } : {}),
+          foundryHallBox: { hx: toy.halfX, hz: toy.halfZ } } : {}),
         ...(toy.levelBox ? { levelSolidBox: { ...toy.levelBox } } : {}),
         ...(toy.setpieceId ? { spaceSetpieceId: toy.setpieceId } : {}),
         propRole: typeof toy.propRole === 'string' ? toy.propRole : null,

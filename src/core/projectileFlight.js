@@ -95,6 +95,7 @@ export function releaseProjectileStore(state) {
     const entity = store.entities[i];
     if (entity) freeProjectileSlot(entity, store);
   }
+  store.unbound.clear();
   store.restore([], true);
   store.release();
   worldStores.delete(state);
@@ -115,6 +116,15 @@ const dataStores = new WeakMap();
 const dataSlots = new WeakMap();
 export function projectileStoreOf(entity) {
   return (entity && boltStores.get(entity)) || null;
+}
+
+// True only for a live store row owned by this module: the plain-bullet lane
+// core's index and the activity owner specialise on. A caller that hands a
+// shot a body, a new kind or a recycled row stops matching, so the generic
+// paths take it from there.
+export function isPlainBoundBullet(entity) {
+  const store = entity && boltStores.get(entity);
+  return !!store && store.isBoundPlainBullet(entity);
 }
 
 // A contact authorizes synchronous continuation only in its issuing world.
@@ -281,49 +291,60 @@ export function projectileRadius(entity) {
 
 function resolveFlightStore(list, ctx) {
   if (ctx.store) return ctx.store;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
-    if (e && e.type === 'projectile') {
-      const owner = boltStores.get(e);
-      if (owner) return (ctx.store = owner);
+  if (Array.isArray(list)) {
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      if (e && e.type === 'projectile') {
+        const owner = boltStores.get(e);
+        if (owner) return (ctx.store = owner);
+      }
     }
   }
   return (ctx.store = new ProjectileStore());
 }
 
-/** Fly the live projectile list in persistent slots, publishing the result to each entity. */
+// Standalone harnesses can hold rows without ever admitting to the active span.
+// Core worlds are adopted and always walk the sparse active sequence instead.
+function cleanupUnboundFlightRows(store, ctx) {
+  if (!store.unbound.size) return;
+  const state = ctx.state || null;
+  for (const gone of store.unbound) {
+    const slot = gone && gone._slot;
+    if (!gone || slot == null || store.entities[slot] !== gone || store.columnBound[slot]) {
+      store.unbound.delete(gone);
+      continue;
+    }
+    const live = gone.alive !== false && gone.type === 'projectile'
+      && gone.physicsBody !== false && gone.vel != null
+      && (!state || !state.entities || typeof state.entities.get !== 'function'
+        || state.entities.get(gone.id) === gone);
+    if (live) continue;
+    store.free(slot);
+    // A live body with physics disabled still owns a visible streak.
+    if (gone.alive === false || (gone.physicsBody !== false && gone.vel)) store.retire(gone);
+    if (boltStores.get(gone) === store) boltStores.delete(gone);
+  }
+}
+
+/** Fly the live ordered projectile span and publish the result to each entity. */
 export function flyProjectiles(list, ctx) {
   const store = resolveFlightStore(list, ctx);
   const { steps, substeps, h, ox, oz } = ctx;
-  // Bound bullets are freed at despawn. Only legacy bodies can disappear from the index
-  // without releasing their slots. Do not run two extra passes over an all-bullet fight.
+  // Bound bullets are freed at despawn. Only legacy special ordnance can vanish
+  // without releasing its row, so clean only the tracked unbound set.
   const seen = ++store.epoch;
   store.ox = ox; store.oz = oz;
-  if (store.high > store.boundCount + store.freeCount) {
-    for (const e of list) {
-      const slot = e._slot;
-      if (e.alive && e.type === 'projectile' && e.physicsBody !== false && e.vel && store.entities[slot] === e) store.seen[slot] = seen;
-    }
-    for (let i = store.high - 1; i >= 0; i--) {
-      if (store.entities[i] && store.seen[i] !== seen && !store.columnBound[i]) {
-        const gone = store.entities[i];
-        store.free(i);
-        // A live body with physics disabled still owns a visible streak.
-        if (gone.alive === false || (gone.physicsBody !== false && gone.vel)) store.retire(gone);
-        if (boltStores.get(gone) === store) boltStores.delete(gone);
-      }
-    }
-  }
-  store.ensureColumns(store.high);
-  for (const e of list) {
-    if (!e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) continue;
+  cleanupUnboundFlightRows(store, ctx);
+  const prepare = (e, boundSlot) => {
+    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
     const pos = e.pos, vel = e.vel;
     const lx = (+pos.x || 0) - ox, lz = (+pos.z || 0) - oz;
-    let slot = e._slot;
-    let rebuild = slot === undefined || store.entities[slot] !== e;
+    let slot = boundSlot >= 0 ? boundSlot : e._slot;
+    let rebuild = slot == null || store.entities[slot] !== e;
     if (rebuild) {
       slot = store.alloc(e);
       boltStores.set(e, store);
+      if (!store.columnBound[slot]) store.unbound.add(e);
     }
     else if (!store.flightReady[slot]) rebuild = true;
     else {
@@ -364,14 +385,22 @@ export function flyProjectiles(list, ctx) {
       store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);
       store.rot[slot] = quantizedYaw(wrapAngle(cont.yaw));
     }
-  }
+  };
+  const lane = Array.isArray(list) ? list : null;
+  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
+  if (useOrdered) store.visitOrdered(prepare);
+  else if (lane) for (const e of lane) prepare(e, -1);
   if (!store.high) return;
+  store.ensureColumns(store.high);
   if (store.lane) store.lane.run(store.high, steps, substeps, h);
   else (ctx.fly || flyBatch)(store.x, store.z, store.vx, store.vz, store.high, steps, substeps, h);
-  for (const e of list) {
-    if (!e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) continue;
-    const slot = e._slot;
+  const writeBack = (e, boundSlot) => {
+    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
+    const slot = boundSlot >= 0 ? boundSlot : e._slot;
+    if (slot == null || store.entities[slot] !== e) return;
     e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
     e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
-  }
+  };
+  if (useOrdered) store.visitOrdered(writeBack);
+  else if (lane) for (const e of lane) writeBack(e, -1);
 }

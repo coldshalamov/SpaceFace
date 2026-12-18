@@ -21,6 +21,9 @@ import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import { fields } from '../src/systems/fields.js';
+import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
+import { createCombatCatalog, ensureCombatant, ensureCombatState } from '../src/combat/runtime.js';
+import { createStatusService } from '../src/combat/statuses.js';
 import { physics } from '../src/core/physics.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { applyFrameOrigin } from '../src/core/coordinates.js';
@@ -88,6 +91,41 @@ function pressDeploy(t, action, aim) {
 }
 function speed(e) { return Math.hypot(e.vel.x, e.vel.z); }
 
+
+test('physical effects and spread reach the collision skin of loose cargo across a cell boundary', () => {
+  const { sim, state, player, helpers, bus } = boot();
+  try {
+    player.pos.x = 100;
+    const cargoAt = (x, z) => sim.spawn({
+      type: 'pickup', pos: { x, z }, radius: 2, collides: false, hull: 100, hullMax: 100,
+      physicsBody: { schemaVersion: 1, radius: 21, mass: 4, inertiaY: 4, dynamic: true, material: 'debris' },
+      data: { kind: 'cargo', amount: 1 },
+    });
+    const edge = cargoAt(163, 0);
+    const outside = cargoAt(163, 8);
+    const catalog = createCombatCatalog();
+    ensureCombatState(state);
+    const statuses = createStatusService({ state, bus, catalog });
+    const source = ensureCombatant(state, player, catalog);
+    assert.ok(statuses.schedule(player, source,
+      { id: 'status_burning', stacks: 1, durationTicks: 60 }, { attackerId: 999 }).ok);
+    for (let tick = 0; tick < 6; tick++) {
+      sim.step();
+      statuses.advance(player, source, () => ({ ok: true }));
+    }
+    assert.deepEqual(state.combat.trace.events.filter(e => e.kind === 'status.spread')
+      .map(e => e.targetId), [edge.id]);
+    const fresh = cargoAt(120, 0);
+    const recipients = collisionRadii => queryPhysicalBodies(state, player.pos, 42, helpers, [],
+      { excludeId: player.id, collisionRadii }).map(e => e.id);
+    assert.deepEqual(recipients(false), [fresh.id], 'the default query keeps the visual radius');
+    assert.deepEqual(recipients(true), [fresh.id, edge.id],
+      'a same-step spawn and an overlapping skin count once, the square corner misses');
+    assert.ok(outside.alive);
+  } finally {
+    sim.dispose();
+  }
+});
 
 test('a teleported tow, a refitted hull and a reused id reach Rapier before the next solve', async () => {
   const t = await bootPhysics();

@@ -1399,7 +1399,7 @@ test('the share band is one aligned row per item: caption, single-line field, sa
 test('a round-30 swarm win reads the Run Over plate and offers exactly Keep going and Take the win', () => {
   // Superseded by design/overhaul/04_SWARM.md section 8: the win reads on the six-line plate
   // (Kiln's line, best moment, the figures big, the build) instead of the full ledger.
-  const { root, lines, buttons, emitted } = mountResults({
+  const win = {
     outcome: 'victory', ruleset: 'swarm', seed: 4242, wave: 30, deepestWave: 30,
     wavesCleared: 30, kills: 412, score: 9100, credits: 540, xp: 2400, level: 12, bestChain: 31,
     picks: ['Volume', 'Pierce', 'Screen', 'Pull', 'Shove', 'Pin', 'Plow']
@@ -1407,7 +1407,8 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
     rematch: { prior: { collisions: 4 }, line: 'Same sea, attempt 2: the room hit your hull 4 times last run — 2 this time.' },
     headline: 'The Pit is yours. Thirty rounds, every champion down.',
     defeat: null, damageTrail: [],
-  });
+  };
+  const { root, lines, buttons, emitted } = mountResults(win);
   const text = lines.join('\n');
   assert.equal(lines[0], 'The Pit is yours');
   assert.ok(lines.includes('Still standing.'), 'one short line, said to the pilot; the round is the figure');
@@ -1430,10 +1431,10 @@ test('a round-30 swarm win reads the Run Over plate and offers exactly Keep goin
   const keep = buttons.find((b) => b.dataset.action === 'keep-going');
   keep.listeners.click[0]();
   assert.deepEqual(emitted.map((e) => e.event), ['ui:popScreen', 'run:swarmDeepRequested']);
-  const beforeTake = emitted.length;
-  const take = buttons.find((b) => b.dataset.action === 'take-win');
-  take.listeners.click[0]();
-  const takeExit = emitted.slice(beforeTake);
+  buttons.find(b => b.dataset.action === 'take-win').listeners.click[0]();
+  assert.equal(emitted.length, 2, 'a queued Take the win cannot also exit after Keep going');
+  const { buttons: fresh, emitted: takeExit } = mountResults(win);
+  fresh.find(b => b.dataset.action === 'take-win').listeners.click[0]();
   assert.deepEqual(takeExit.map((e) => e.event),
     ['game:over:dismissed', 'game:exitToMenu', 'ui:closeAll', 'ui:pushScreen', 'ui:pushScreen'],
     'Take the win leaves through the ordinary hangar exit');

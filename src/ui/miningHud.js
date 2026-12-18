@@ -165,7 +165,7 @@ export const MINING_HUD_CSS = `
 .sf-mining-haul {
   position:absolute; left:0; top:0; translate:-50% 41px; text-align:center;
   padding:4px 8px; background:rgb(6 12 20 / .89); color:var(--dp-lamp,#f2b950);
-  border-left:2px solid currentColor; white-space:pre; font:600 13px/1.4 var(--mono,monospace);
+  border-left:2px solid currentColor; white-space:pre; font:600 14px/1.4 var(--mono,monospace);
 }
 .sf-mining-haul[data-hauling="true"] { color:var(--dp-phos,#dfeeff); }
 .sf-mining-mark {

@@ -1,4 +1,7 @@
-export const RANGE_LICENCE_KEY = 'spaceface.rangeLicence.v1';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
+
+export const RANGE_LICENCE_KEY = STORAGE_KEYS.pageKeys.rangeLicence;
 export const RANGE_LICENCE_MEDALS = Object.freeze(['Unlicensed', 'Bronze', 'Silver', 'Gold']);
 
 export function normalizeRangeLicence(raw) {
@@ -11,7 +14,7 @@ export function normalizeRangeLicence(raw) {
 }
 
 export function readRangeLicence(storage) {
-  try { return normalizeRangeLicence(JSON.parse((storage ?? globalThis.localStorage)?.getItem(RANGE_LICENCE_KEY) || 'null')); }
+  try { return normalizeRangeLicence(JSON.parse(readPageProfileItem(RANGE_LICENCE_KEY, storage) || 'null')); }
   catch { return normalizeRangeLicence(null); }
 }
 
@@ -27,7 +30,7 @@ export function awardRangeLicence(profile, id, elapsedS, targetS = 30) {
 
 export function storeRangeLicence(profile, storage) {
   const normalized = normalizeRangeLicence(profile);
-  try { (storage ?? globalThis.localStorage)?.setItem(RANGE_LICENCE_KEY, JSON.stringify(normalized)); } catch { /* optional local record */ }
+  try { writePageProfileItem(RANGE_LICENCE_KEY, JSON.stringify(normalized), storage); } catch { /* optional local record */ }
   return normalized;
 }
 

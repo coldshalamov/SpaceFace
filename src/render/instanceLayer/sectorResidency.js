@@ -69,7 +69,9 @@ async function admit(owner, subjects, isActive, pace, finishes) {
     seen.add(draw.material);
     layouts.push(new InstancedMesh(draw.geometry, draw.material, 0));
   });
-  const crowd = finishes && crowdProgramLayouts(subjects, { packages: true, seen: finishes });
+  const crowd = finishes && crowdProgramLayouts(subjects, {
+    packages: true, seen: finishes, lease: owner._crowdDraw?.surfaceLease,
+  });
   if (crowd) layouts.push(...crowd.draws);
   let result;
   try {

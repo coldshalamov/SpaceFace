@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createSg02CombatPhysicsPort, createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
+import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, writePhysicsControl } from '../src/core/physicsAuthority.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { ColumnVec3, TransformTable } from '../src/core/transformTable.js';
 import { markFieldRockAtRest } from '../src/systems/spawnClearance.js';
 
@@ -32,6 +33,7 @@ test('resting ore stays queryable and wakes on the contact solve even without im
     assert.equal(collider, target.collider);
     const port = createSg02CombatPhysicsPort(owner);
     assert.ok(port.applyImpulse({ entityId: a.id, impulse: { x: a.mass * 90, z: 0 } }));
+    assert.equal(a.physicsSleeping, false, 'the combat port publishes an explicit wake before sync');
     for (let tick = 1; tick <= 10 && target.body.isSleeping(); tick++) owner.step(dt, tick, summary);
     assert.equal(target.body.isSleeping(), false);
     assert.equal(target._postStepReadTick, owner.tick);
@@ -41,6 +43,63 @@ test('resting ore stays queryable and wakes on the contact solve even without im
     assert.equal(b.vel.x, target.body.linvel().x);
     assert.equal(b.pos.x, target.body.translation().x);
     assert.ok(b.vel.x > 0);
+  } finally { owner.dispose(); }
+});
+
+test('a planned sweep wakes the struck ore before solving and leaves a near miss asleep', async () => {
+  const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
+  try {
+    const shot = ore(1, 0), target = ore(2, 14), miss = ore(3, 19);
+    miss.pos.z = 7;
+    sync(owner, [shot, target, miss]);
+    assert.equal(owner.step(dt, 0, summary).dynamicSleeping, 3);
+    const bodyRecords = owner.exportBodyRecords();
+    for (const reload of [false, true]) {
+      if (reload) owner.rebuildWorldFromEntities([shot, target, miss], { bodyRecords, bodyRecordsTick: 1 });
+      const solve = owner.world.step;
+      let before;
+      owner.world.step = function (...args) {
+        before = [shot, target, miss].map(e => owner.records.get(e.id).body.isSleeping());
+        return solve.apply(this, args);
+      };
+      // Continuous force becomes motion only inside the native solver.
+      writePhysicsControl(shot, { force: { x: shot.mass * 600 / dt, z: 0 } });
+      owner.step(dt, 1, summary);
+      assert.deepEqual(before, [false, false, true]);
+      assert.ok(shot.pos.x > 0);
+      assert.equal(target.physicsSleeping, false);
+    }
+  } finally { owner.dispose(); }
+});
+
+test('orbit grip lifts a floor sleeper, release restores gravity and the settled load stays put', async () => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    owner.setFloorLaw({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 } });
+    const rock = ore(1);
+    sync(owner, [rock]);
+    const rec = owner.records.get(rock.id);
+    function settle() {
+      for (let i = 0; i < 400 && !owner._bodyTable.resting(rec._row); i++) owner.step(dt);
+      assert.equal(rec.body.isSleeping(), true);
+    }
+    settle();
+    const deck = rock.pos.y;
+    rock.data.orbitHeld = true;
+    sync(owner, [rock]);
+    owner.step(dt);
+    assert.ok(rock.pos.y > deck);
+    for (let i = 0; i < 180; i++) owner.step(dt);
+    assert.equal(rock.physicsSleeping, false);
+    const raised = rock.pos.y;
+    delete rock.data.orbitHeld;
+    owner.step(dt);
+    assert.ok(rock.pos.y < raised && rock.vel.y < 0);
+    settle();
+    const rest = { ...rock.pos };
+    for (let i = 0; i < 10; i++) owner.step(dt);
+    assert.deepEqual(rock.pos, rest);
+    assert.deepEqual([rock.vel.x, rock.vel.y, rock.vel.z, rock.angVel], [0, 0, 0, 0]);
   } finally { owner.dispose(); }
 });
 
@@ -56,6 +115,45 @@ test('a sharp kick from rest enables the normal CCD gate for that very solve', a
     owner.step(dt, 1, summary);
     assert.equal(rec.body.isCcdEnabled(), true);
     assert.ok(body.vel.x > 390);
+  } finally { owner.dispose(); }
+});
+
+test('shared holds and legacy reels follow the live endpoints through replacement and withdrawal', async () => {
+  const owner = await createSg02DynamicBodyOwner();
+  try {
+    const oreA = ore(1), load = ore(2), oreB = ore(3);
+    const bodies = [oreA, load, oreB];
+    sync(owner, bodies);
+    owner.step(dt);
+    const old = owner.records.get(load.id);
+    assert.ok(owner.createAttachment({ attachmentId: 'legacy', ownerId: oreA.id, targetId: load.id,
+      restLength: 60, spring: { canonicalizeReplay: true } }));
+    assert.ok(owner.createAttachment({ attachmentId: 'modern', ownerId: oreB.id, targetId: load.id,
+      restLength: 60, reelRevision: 4 }));
+    assert.equal(owner._sleepReeled.size, 0);
+    for (const restLength of [55, 50]) owner.setAttachmentReel({ attachmentId: 'legacy', restLength });
+    assert.equal(owner._sleepReeled.has(old), true);
+    load.physicsBody.radius = load.radius = 5;
+    load.physicsBody.revision++;
+    sync(owner, bodies);
+    const current = owner.records.get(load.id);
+    assert.notEqual(current, old);
+    assert.equal(owner._sleepHeld.has(old), false);
+    assert.equal(owner._sleepReeled.has(old), false);
+    assert.equal(owner._sleepReeled.has(current), true);
+    const spec = oreA.physicsBody;
+    oreA.physicsBody = false;
+    sync(owner, bodies);
+    assert.equal(owner._sleepReeled.size, 0);
+    assert.equal(owner._sleepHeld.has(current), true);
+    oreA.physicsBody = spec;
+    sync(owner, bodies);
+    assert.equal(owner._sleepReeled.has(current), true);
+    assert.ok(owner.cutAttachment({ attachmentId: 'legacy' }));
+    assert.equal(owner._sleepReeled.size, 0);
+    assert.equal(owner._sleepHeld.has(current), true);
+    assert.ok(owner.cutAttachment({ attachmentId: 'modern' }));
+    assert.equal(owner._sleepHeld.size, 0);
   } finally { owner.dispose(); }
 });
 

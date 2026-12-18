@@ -581,23 +581,24 @@ ${S} #hud .sf-objarrow__goal > :last-child { flex:none; white-space:pre; }
   }
   ${S} .fb-pill-btn:is(:hover,:focus-visible) { border-color:var(--visor-ice); color:#ffffff; }
 }
+/* ---- the flight prompt card: the same smoked glass as the rest of the flight HUD -------------------------
+   The card, the Dock alert, a receipt, the speaker, the comm backlog, the confirm and the why-tip are all the
+   one flight material: one hairline rim, one top light, one lift, 8px corners on cards and 5px on the keys
+   inside them. Accent edges keep their meaning: amber is an action or a voice, ice is information, red is
+   danger. A choice is a quiet key on the glass; the one under the pointer carries the 1px gold edge on the
+   gold tint. A decision is read and chosen over whatever the world is doing behind it, so the card takes the
+   popup weight of the same smoke: at the card weight the world printed through its choices (bench
+   popup-rig-bench: a lit yard under the last row) and on a phone so did the radar's contact names (bench
+   844x390, the convoy clearance). */
 ${S} #sf-prompt-deck .sf-prompt {
-  --visor-prompt-edge:var(--visor-rule);
-  position:relative; isolation:isolate; padding:13px 15px 15px; border:0; border-radius:0; border-image:none;
-  background:none; box-shadow:none; color:var(--visor-copy); font-variation-settings:normal;
+  position:relative; isolation:isolate; padding:13px 15px 15px;
+  border:1px solid var(--visor-flight-glass-rim); border-radius:8px; background:var(--sf-pop-glass);
+  box-shadow:var(--visor-glass-lift); color:var(--visor-copy); font-variation-settings:normal;
+  text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
-${S} #sf-prompt-deck .sf-prompt::before, ${S} #sf-prompt-deck .sf-prompt::after {
-  content:""; position:absolute; inset:0; pointer-events:none;
-}
-${S} #sf-prompt-deck .sf-prompt::before {
-  z-index:-1; background:var(--visor-prompt-edge); clip-path:var(--visor-panel-rim);
-}
-${S} #sf-prompt-deck .sf-prompt::after {
-  z-index:-2; clip-path:var(--visor-panel-cut); background:var(--visor-glass);
-}
-${S} #sf-prompt-deck .sf-prompt--warn { --visor-prompt-edge:rgb(245 208 133 / .62); }
-${S} #sf-prompt-deck .sf-prompt--danger { --visor-prompt-edge:var(--dp-danger-hot); }
-${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-ice); border-bottom-color:rgb(172 213 230 / .25);
+${S} #sf-prompt-deck .sf-prompt--warn { border-color:#f2b950; }
+${S} #sf-prompt-deck .sf-prompt--danger { border-color:#ff7b6e; }
+${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-flight-muted); border-bottom-color:var(--visor-flight-glass-rim);
   font:400 clamp(var(--sf-hud-fs-label),1.075vw,18px)/1.15 var(--visor-font); letter-spacing:.012em; gap:14px; padding:0 0 6px 4px; margin-bottom:8px; }
 /* The yard sends a sentence (or remapped controls) as its flag. Give it its own line
    so the sender can't collapse into a one-letter column above the actual ticket. */
@@ -613,10 +614,6 @@ ${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__sender
 ${S} #sf-prompt-deck [data-deck-id="salvage-tender:decision"] .sf-prompt__flag {
   flex:0 0 100%; min-width:0; text-align:right;
 }
-${S} #sf-prompt-deck .sf-prompt__head::after {
-  content:""; position:absolute; z-index:1; pointer-events:none; top:0; left:0; width:47px; height:18px;
-  background:var(--visor-ice); clip-path:polygon(0 85%,31% 0,100% 0,100% 2px,34% 2px,0 100%);
-}
 ${S} #sf-prompt-deck [data-deck-id="black-flag:opportunity"] .sf-prompt__head::before {
   background:var(--visor-ice); width:36px; height:26px;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='24' viewBox='0 0 30 24'%3E%3Cpath d='M6 3Q-1 12 6 21M10 7Q6 12 10 17M20 7Q24 12 20 17M24 3Q31 12 24 21' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'/%3E%3Ccircle cx='15' cy='12' r='2.7'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -631,43 +628,36 @@ ${S} #sf-prompt-deck .sf-prompt__choices { margin-top:17px; gap:4px; }
   ${S} #sf-prompt-deck .sf-prompt__detail { margin-inline:9px 0; letter-spacing:-.18px; }
 }
 ${S} #sf-prompt-deck .sf-prompt__choice {
-  --visor-choice-edge:rgb(172 213 230 / .19);
   display:grid; grid-template-columns:auto minmax(0,1fr); text-align:left; gap:18px; align-items:center;
-  position:relative; isolation:isolate; min-height:41px; padding:4px 18px; border:0; border-radius:0;
-  background:rgb(21 41 54 / .18); box-shadow:none; color:var(--visor-copy);
-  font:500 clamp(var(--sf-hud-fs-label), 1.135vw, 19px)/1.18 var(--visor-font); clip-path:var(--visor-chip-cut);
+  position:relative; isolation:isolate; min-height:41px; padding:4px 18px;
+  border:1px solid var(--visor-flight-glass-rim); border-radius:5px; background:rgb(214 236 246 / .045);
+  box-shadow:none; clip-path:none; color:var(--visor-copy);
+  font:500 clamp(var(--sf-hud-fs-label), 1.135vw, 19px)/1.18 var(--visor-font);
 }
 @media (min-width:1100px) and (max-height:760px) {
   ${S} #sf-prompt-deck [data-deck-id="shipbreaking-yard:decision"] .sf-prompt__choice {
     min-height:36px; padding-block:3px;
   }
 }
-${S} #sf-prompt-deck .sf-prompt__choice::before {
-  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
-  background:var(--visor-choice-edge); clip-path:var(--visor-chip-rim);
-}
 ${S} #sf-prompt-deck .sf-prompt__choice span { white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
 ${S} #sf-prompt-deck .sf-prompt__choice b {
-  min-width:32px; min-height:27px; border:1px solid var(--visor-rule); border-radius:4px; background:rgb(12 22 30 / .56);
+  min-width:32px; min-height:27px; border:1px solid rgb(214 234 244 / .3); border-radius:4px;
+  background:var(--dp-fin-key-face), rgb(var(--visor-smoke) / .7); box-shadow:var(--dp-fin-key); color:var(--visor-copy);
   font:700 clamp(var(--sf-hud-fs-label),1.21vw,20px)/1.12 var(--visor-font);
 }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) {
-  --visor-choice-edge:#f9e5b1;
-  background:linear-gradient(90deg,rgb(245 209 145 / .18),rgb(224 181 94 / .10));
-  color:#fff7e6; box-shadow:inset 0 0 10px rgb(237 195 127 / .32), inset 0 0 2px #ffe7ac99;
+  background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; box-shadow:none;
 }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after {
   content:""; position:absolute; right:15px; top:50%; width:11px; height:6px;
-  border:solid #fff1cf; border-width:0 0 2px 2px; transform:translate(2px,-70%) rotate(-45deg); opacity:0;
+  border:solid #ffd98c; border-width:0 0 2px 2px; transform:translate(2px,-70%) rotate(-45deg); opacity:0;
   transition:opacity 120ms ease, transform 120ms ease;
 }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight)::after { opacity:1; transform:translate(0,-70%) rotate(-45deg); }
 ${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) span { padding-inline-end:15px; font-weight:620; }
-${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(224 181 94 / .23); }
-${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b {
-  border-color:#ded4b9; background:#202a2e; color:#fff6db;
-}
-${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:1px solid #fff1cf; outline-offset:2px; }
+${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(242 185 80 / .2); }
+${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:rgb(var(--visor-smoke) / .7); color:#ffd98c; }
+${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 @media (max-width:1100px) {
   ${S} #sf-prompt-deck .sf-prompt__choice { gap:10px; padding-inline:10px; }
   ${S} #sf-prompt-deck .sf-prompt__choice b { min-width:24px; min-height:21px; }
@@ -856,32 +846,10 @@ html.sf-reduce-motion ${S} :is(#alerts,#sf-stage-banner) .sf-alert::before,
 html.sf-reduce-motion ${S} #hud > .sf-leftcontext > .sf-mission-tracker [data-swap] { animation:none !important; }
 
 /* ---- the flight popups: the same smoked glass as the rest of the flight HUD -------------------------------
-   The prompt card, the Dock alert, a receipt, the speaker, the comm backlog, the confirm and the why-tip are
-   all the one flight material: the card weight of the smoke (--visor-glass), one hairline rim, one top light,
-   one lift, 8px corners on cards and 5px on the keys inside them. Accent edges keep their meaning: amber is
-   an action or a voice, ice is information, red is danger. A choice is a quiet key on the glass; the one under
-   the pointer carries the 1px gold edge on the gold tint. */
-${S} #sf-prompt-deck .sf-prompt { border:1px solid var(--visor-flight-glass-rim); border-radius:8px; background:var(--visor-glass);
-  box-shadow:var(--visor-glass-lift); color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)); }
-${S} #sf-prompt-deck .sf-prompt::before, ${S} #sf-prompt-deck .sf-prompt::after { content:none; display:none; }
-/* on a phone the deck shares its corner with the radar and the hull readings, so a card stands over them and
-   takes the popup weight of the same smoke: at the card weight the radar's contact names and percentages
-   printed through its choices (bench 844x390, the convoy clearance) */
-:root[data-sf-mobile="1"] ${S} #sf-prompt-deck .sf-prompt { background:var(--sf-pop-glass); }
-${S} #sf-prompt-deck .sf-prompt--warn { border-color:#f2b950; }
-${S} #sf-prompt-deck .sf-prompt--danger { border-color:#ff7b6e; }
-${S} #sf-prompt-deck .sf-prompt__head { color:var(--visor-flight-muted); border-bottom-color:var(--visor-flight-glass-rim); }
-${S} #sf-prompt-deck .sf-prompt__head::after { content:none; display:none; }
-${S} #sf-prompt-deck .sf-prompt__choice { border:1px solid var(--visor-flight-glass-rim); border-radius:5px; background:rgb(214 236 246 / .045); clip-path:none; color:var(--visor-copy); }
-${S} #sf-prompt-deck .sf-prompt__choice::before { content:none; display:none; }
-${S} #sf-prompt-deck .sf-prompt__choice b { border:1px solid rgb(214 234 244 / .3); border-radius:4px; background:var(--dp-fin-key-face), rgb(var(--visor-smoke) / .7);
-  box-shadow:var(--dp-fin-key); color:var(--visor-copy); }
-${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) {
-  background:rgb(242 185 80 / .14); border-color:#f2b950; color:#ffd98c; box-shadow:none; }
-${S} #sf-prompt-deck .sf-prompt__choice:active:not(:disabled) { background:rgb(242 185 80 / .2); }
-${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled):is(:hover,:focus-visible,.is-highlight) b { border-color:#f2b950; background:rgb(var(--visor-smoke) / .7); color:#ffd98c; }
-${S} #sf-prompt-deck .sf-prompt__choice:focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
-${S} #sf-prompt-deck .sf-prompt__choice:not(:disabled)::after { border-color:#ffd98c; }
+   The Dock alert, a receipt, the speaker, the comm backlog, the confirm and the why-tip take the one flight
+   material the prompt card above sets: one hairline rim, one top light, one lift, 8px corners on cards and 5px
+   on the keys inside them. Accent edges keep their meaning: amber is an action or a voice, ice is information,
+   red is danger. */
 ${S} .sf-alert.sf-alert--dock {
   border:1px solid rgb(242 185 80 / .58) !important; border-radius:6px !important;
   background:var(--visor-flight-glass) !important;

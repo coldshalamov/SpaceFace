@@ -38,6 +38,85 @@ import {
   stableJsonStringify,
   stableJsonValue,
 } from '../../src/contracts/renderPackage.js';
+import { shipDefinitionForPackageFile } from '../../src/data/ships.js';
+
+const REQUIRED_SOCKET_PREFIXES_BY_SLOT_TYPE = Object.freeze({
+  weapon: 'SOCKET_Weapon_',
+  engine: 'SOCKET_Engine_',
+});
+
+function declaredRuntimeAssetId(document) {
+  const root = document.getRoot();
+  const scene = root.getDefaultScene() || root.listScenes()[0];
+  const extrasOf = (value) => {
+    if (!value) return {};
+    if (typeof value.getExtras === 'function') return value.getExtras() || {};
+    return value.extras && typeof value.extras === 'object' ? value.extras : {};
+  };
+  const sceneExtras = extrasOf(scene);
+  const assetExtras = extrasOf(typeof root.getAsset === 'function' ? root.getAsset() : null);
+  const metadata = [
+    sceneExtras.spacefaceAsset,
+    sceneExtras.spaceface,
+    assetExtras.spacefaceAsset,
+    assetExtras.spaceface,
+    assetExtras,
+  ].find((value) => value && typeof value === 'object');
+  return metadata && typeof metadata.assetId === 'string' ? metadata.assetId : null;
+}
+
+/**
+ * Validate one compiled player-hull package against its single ship definition. A hull's slots
+ * require their socket anchors, every anchor/group/geometry record must point at a compiled node,
+ * and the source's runtime asset identity must be the definition's (not a second catalogue).
+ */
+export function validateShipPackageAgainstDefinition(metadata, definition) {
+  if (!definition || typeof definition !== 'object') throw new Error('Missing ship definition for package');
+  const errors = [];
+  const nodes = Array.isArray(metadata?.nodes) ? metadata.nodes : [];
+  const nodeIds = new Set(nodes.map((node) => node && node.id).filter(Boolean));
+  const anchors = Array.isArray(metadata?.anchors) ? metadata.anchors : [];
+  for (const [index, node] of nodes.entries()) {
+    if (node && node.parentId != null && !nodeIds.has(node.parentId)) {
+      errors.push(`node ${node.id || index} references missing parent ${node.parentId}`);
+    }
+  }
+  for (const [index, anchor] of anchors.entries()) {
+    if (!anchor || !nodeIds.has(anchor.parentNodeId)) {
+      errors.push(`anchor ${anchor?.id || index} references missing node ${anchor?.parentNodeId}`);
+    }
+  }
+  for (const [collection, records] of [
+    ['dynamicGroup', metadata?.dynamicGroups],
+    ['geometry', metadata?.geometry],
+    ['lod', metadata?.lods],
+    ['hlod', metadata?.hlods],
+    ['collision', metadata?.collisions],
+  ]) {
+    if (!Array.isArray(records)) continue;
+    for (const [index, record] of records.entries()) {
+      if (!record || !nodeIds.has(record.nodeId)) {
+        errors.push(`${collection} ${record?.id || index} references missing node ${record?.nodeId}`);
+      }
+    }
+  }
+  const socketNames = anchors
+    .map((anchor) => (anchor && typeof anchor.nodeName === 'string' ? anchor.nodeName : ''))
+    .filter(Boolean);
+  const slots = definition.slots || {};
+  for (const [slotType, prefix] of Object.entries(REQUIRED_SOCKET_PREFIXES_BY_SLOT_TYPE)) {
+    if (!(Array.isArray(slots[slotType]) && slots[slotType].length > 0)) continue;
+    if (!socketNames.some((name) => name.startsWith(prefix))) {
+      errors.push(`${definition.id} has ${slotType} slots but package is missing a ${prefix}* socket`);
+    }
+  }
+  if (errors.length > 0) {
+    throw new Error(
+      `Ship package ${metadata?.assetId || '(unnamed)'} does not match ship definition ${definition.id}: ${errors.join('; ')}`,
+    );
+  }
+  return true;
+}
 
 function omitZeroAreaStaticTriangles(document) {
   for (const mesh of document.getRoot().listMeshes()) {
@@ -114,6 +193,7 @@ export async function compileRenderPackage(options = {}) {
   const io = await createIo();
   const document = await io.readBinary(new Uint8Array(sourceBytes));
   document.setLogger(new Logger(Logger.Verbosity.SILENT));
+  const sourceRuntimeAssetId = declaredRuntimeAssetId(document);
   normalizeFinWedgeRuntimeDefaults(document, assetId);
   compactUniformNormalTextures(document, { preserveKtx2Hashes: options.externalizeKtx2Hashes });
   compactUniformOrmTextures(document, { preserveKtx2Hashes: options.externalizeKtx2Hashes });
@@ -258,6 +338,19 @@ export async function compileRenderPackage(options = {}) {
     ...metadataWithoutHash,
     contentHash,
   });
+  if (metadata.kind === 'ship') {
+    const definition = shipDefinitionForPackageFile(options.sourceUri || metadata.provenance.sourceGlb.uri)
+      || shipDefinitionForPackageFile(sourceGlbPath);
+    if (definition) {
+      if (sourceRuntimeAssetId && sourceRuntimeAssetId !== definition.package.runtimeAssetId) {
+        throw new Error(
+          `Ship package ${assetId} declares runtime asset ${sourceRuntimeAssetId}, `
+          + `but ship definition ${definition.id} names ${definition.package.runtimeAssetId}.`,
+        );
+      }
+      validateShipPackageAgainstDefinition(metadata, definition);
+    }
+  }
   assertValidRenderPackage(metadata, { file: metadataPath });
 
   const metadataBytes = Buffer.from(`${stableJsonStringify(metadata, 2)}\n`);

@@ -3,6 +3,7 @@ import { RACE_LEVELS, RACING_CIRCUITS, medalForCourseTime, practiceContractForLe
 import { RACING_PERSONALITIES } from '../ai/racingDriver.js';
 import { NEW_GAME_STARTERS } from '../data/newGameDefaults.js';
 import { RACING_COSMETICS, racingCosmeticFor, racingCosmeticUnlocked } from '../data/racingCosmetics.js';
+import { racingStorage } from '../save/store/racingStorage.js';
 
 export const RACING_RIVALS = RACING_PERSONALITIES;
 
@@ -28,7 +29,7 @@ const knownLevel = value => RACING_CIRCUITS.some(row => row.id === value);
 const knownDifficulty = value => RACING_DIFFICULTIES.some(row => row.id === value);
 let cup = null, nextCupId = 1, continuationRead = false;
 const validDifficulty = value => RACING_DIFFICULTIES.some(row => row.id === value) ? value : 'club';
-const defaultStorage = () => { try { return globalThis.localStorage || null; } catch { return null; } };
+const defaultStorage = () => { try { return racingStorage() || null; } catch { return null; } };
 const knownStarter = value => NEW_GAME_STARTERS.some(row => row.id === value);
 export function normalizeRaceOptions(options = {}) {
   return { raceMode: RACING_MODES.some(row => row.id === options.raceMode) ? options.raceMode : 'time-trial',

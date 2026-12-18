@@ -1,5 +1,8 @@
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { solveMountLead } from '../combat/aimAssist.js';
+import { lockedBody } from '../combat/aimPoint.js';
+import { tetheredGunTarget } from '../combat/autoTargetMode.js';
+import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import {
   entityIndexLane, entityIndexObject, entityIndexReady, entityIndexVersion,
 } from '../core/entityIndexRead.js';
@@ -50,6 +53,7 @@ import {
   signedHitSide,
 } from '../combat/impulseKernel.js';
 import { isHostileToPlayer } from './scanner.js';
+import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { cloakHidesEntityFrom } from './cloak.js';
 import { towedLureSignature } from '../ai/towedLure.js';
 import { temperamentFor } from '../ai/temperament.js';
@@ -57,7 +61,6 @@ import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
 import {
   aimTrueProjectileVelocity, solveTetherLeadSolution, solutionToleranceRad, orbitalConstraintState,
-  masslineOwnsGuns,
 } from '../combat/tetherFireControl.js';
 import { presentationAllowsPlayerFacingAction } from '../core/presentationAdmission.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
@@ -355,18 +358,26 @@ function rockKickDef(weaponId) {
   return ROCK_KICK_DEFS.get(weaponId) || null;
 }
 
-// The hostile ship/drone the player's Massline currently owns the guns for, or null. One rule,
-// shared with combat/autoTargetMode via masslineOwnsGuns, so the fire path, the missile lock and the
-// reticle lead cannot end up pointing at three different ships. Module-level (not a method) so the
-// solution helpers stay callable against a minimal { helpers } host.
-function masslineGunTarget(helpers, player, state) {
-  const tether = state.player && state.player.tether;
-  if (!tether || tether.targetId == null || !helpers) return null;
-  const target = helpers.getEntity(tether.targetId);
-  if (!target) return null;
-  return masslineOwnsGuns(tether, target, isHostileToPlayer(target, player.team, state))
-    ? target
-    : null;
+function targetGenerationMatches(payload, target) {
+  if (!target || payload?.targetGeneration == null) return true;
+  const gen = occupantGenerationOf(target);
+  return gen == null || gen === payload.targetGeneration;
+}
+
+function validAutoAimTarget(state, helpers, player) {
+  const autoAim = state.input && state.input.autoAim;
+  if (!autoAim || autoAim.targetId == null) return null;
+  const autoTarget = helpers.getEntity(autoAim.targetId);
+  if (!autoTarget || autoTarget.alive === false || !autoTarget.pos) {
+    state.input.autoAim = null;
+    return null;
+  }
+  const hostile = isHostileForAI(state, autoTarget, player) || isHostileToPlayer(autoTarget, player.team, state);
+  if (!targetGenerationMatches(autoAim, autoTarget) || selectionIsRecycled(state, autoTarget) || !hostile) {
+    state.input.autoAim = null;
+    return null;
+  }
+  return autoTarget;
 }
 
 const CAUSAL_META_BY_SPEC = new WeakMap();
@@ -986,11 +997,7 @@ export const weapons = {
       // `input.autoAim` is written ONLY by combat/autoTargetMode.tickAutoTarget, so a cursor aim the
       // player set by hand is never re-led behind their back.
       if (!forcedTarget) {
-        const autoAim = state.input && state.input.autoAim;
-        if (autoAim && autoAim.targetId != null) {
-          const autoTarget = this.helpers.getEntity(autoAim.targetId);
-          if (autoTarget && autoTarget.alive && autoTarget.pos) forcedTarget = autoTarget;
-        }
+        forcedTarget = validAutoAimTarget(state, this.helpers, player);
       }
       if (!(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
       const aimAngle = tetherGate
@@ -999,10 +1006,11 @@ export const weapons = {
       // Transient mirror of WHAT THE GUNS ARE ACTUALLY SHOOTING AT, written by the system that owns
       // firing (single-owner rule: HUD reads, we write). It differs from state.player.targetId
       // exactly when the Massline has claimed the guns, which is precisely the case a target panel
-      // must not describe wrongly. Recomputed every tick.
+      // must not describe wrongly. Recomputed every tick; never mirrors a dead or recycled id.
+      const liveSelected = lockedBody(state);
       state.player.gunTargetId = forcedTarget && forcedTarget.id != null
         ? forcedTarget.id
-        : (state.player.targetId != null ? state.player.targetId : null);
+        : (liveSelected ? liveSelected.id : null);
       this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
     } else {
       if (player && !(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
@@ -1077,12 +1085,9 @@ export const weapons = {
       const tetherGate = this._tetherFireSolution(player, state);
       if (tetherGate) forcedTarget = tetherGate.target;
       if (!forcedTarget) {
-        const autoAim = state.input && state.input.autoAim;
-        if (autoAim && autoAim.targetId != null) {
-          const autoTarget = this.helpers.getEntity(autoAim.targetId);
-          if (autoTarget && autoTarget.alive && autoTarget.pos) forcedTarget = autoTarget;
-        }
+        forcedTarget = validAutoAimTarget(state, this.helpers, player);
       }
+      const liveSelected = lockedBody(state);
       // Quiet idle: no trigger / forced target / tether gate → skip mount service.
       // Cooldown/heat already advanced in _tickPlayerWeaponsOnly.
       if (firing || forcedTarget || tetherGate) {
@@ -1091,15 +1096,13 @@ export const weapons = {
           : (Number.isFinite(state.input.aimAngle) ? state.input.aimAngle : player.rot);
         state.player.gunTargetId = forcedTarget && forcedTarget.id != null
           ? forcedTarget.id
-          : (state.player.targetId != null ? state.player.targetId : null);
+          : (liveSelected ? liveSelected.id : null);
         this._serviceShip(player, firing, /*isPlayer*/ true, dt, state, aimAngle, forcedTarget, tetherGate);
       } else if (state.player) {
         // Review fix: mirror the normal path's per-tick mirror — a non-firing
-        // player holding a selected target must keep gunTargetId == targetId;
-        // nulling it blanks the target panel while latched.
-        state.player.gunTargetId = state.player.targetId != null
-          ? state.player.targetId
-          : null;
+        // player holding a live selected target must keep gunTargetId == targetId;
+        // nulling it blanks the target panel while latched. Never mirrors a dead/recycled id.
+        state.player.gunTargetId = liveSelected ? liveSelected.id : null;
       }
     } else {
       if (player && !(state.input && state.input.fire)) this._releasePlayerOrdnanceNotices(player);
@@ -1591,7 +1594,7 @@ export const weapons = {
   // answer now yields a LINEAR solution rather than null — so a straight tow still keeps the guns
   // on the hostile you are holding instead of handing them back to whatever ship is nearest.
   _tetherFireSolution(player, state, projSpeed = null) {
-    const target = masslineGunTarget(this.helpers, player, state);
+    const target = tetheredGunTarget(state);
     if (!target) return null;
     const tetherPhase = (state.player && state.player.tether && state.player.tether.phase) || 'slack';
     const orbit = orbitalConstraintState(player, target);
@@ -1675,7 +1678,10 @@ export const weapons = {
         continue;
       }
       liveMounts += 1;
-      if (!this._mountRoleOpen(e, w, def, state, forceTarget, fireGate)) {
+      const liveForceTarget = forceTarget && forceTarget.alive !== false && forceTarget.pos ? forceTarget : null;
+      const liveFireGate = fireGate && fireGate.target && fireGate.target.alive !== false && fireGate.target.pos
+        ? fireGate : null;
+      if (!this._mountRoleOpen(e, w, def, state, liveForceTarget, liveFireGate)) {
         // A sustained emergent ray opened by this mount would leak into world.ray forever if the
         // role gate simply skips its service — _serviceEmergent's !firing branch is the only
         // clearer. No authored flagged mount is emergent today; this is insurance against one.
@@ -1694,11 +1700,11 @@ export const weapons = {
       // deployable that later detonates into a radial impulse; the weapon spends cap/heat here.
       const deploy = (w.tracking || def.tracking) === 'deploy';
       if (continuous) {
-        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, forceTarget, fireGate, misfireChance);
+        capLeft = this._serviceBeam(e, w, def, firing, capLeft, dt, state, aimAngle, liveForceTarget, liveFireGate, misfireChance);
       } else if (deploy) {
         if (firing) capLeft = this._serviceDeployWeapon(e, w, def, isPlayer, capLeft, state, aimAngle, misfireChance);
       } else if (firing) {
-        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, forceTarget, fireGate, misfireChance);
+        capLeft = this._serviceProjectileWeapon(e, w, def, isPlayer, capLeft, dt, state, aimAngle, liveForceTarget, liveFireGate, misfireChance);
       }
     }
     // write the drained capacitor back (cap pool is ours to spend; regen is combat's, §0.6 note)
@@ -2260,7 +2266,8 @@ export const weapons = {
       // Loose bodies can carry fire too. This narrowly opts this cone into the existing
       // environment route; invulnerability and friendly-fire admission remain authoritative.
       if (isEnvironmentalBody(body)) packet.flags = { ...packet.flags, allowAnyTarget: true };
-      kernel.routeDamage({ attackerId: e.id, targetId: body.id, packet,
+      kernel.routeDamage({ attackerId: e.id, targetId: body.id,
+        targetGeneration: occupantGenerationOf(body), packet,
         origin: { kind: 'weapon', weaponId: w.defId, sourceEntityId: e.id } });
     }
   },
@@ -2620,6 +2627,7 @@ export const weapons = {
     const target = payload.targetId != null && this.helpers && this.helpers.getEntity
       ? this.helpers.getEntity(payload.targetId)
       : (state.entities && state.entities.get && state.entities.get(payload.targetId));
+    if (target && !targetGenerationMatches(payload, target)) return;
     const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
     const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
     const chain = live.spec && live.spec.propagation && live.spec.propagation.chain;
@@ -3060,6 +3068,7 @@ export const weapons = {
           this.helpers.routeCombatDamage({
             attackerId: rec.ownerId ?? null,
             targetId: body.id,
+            targetGeneration: occupantGenerationOf(body),
             packet: { ...scalarHitToDamagePacket({
               damage: dmg * fall, damageType: 'explosive', pos,
               source: { kind: 'weapon_splash', weaponId: rec.weaponId },
@@ -3295,8 +3304,9 @@ export const weapons = {
     const combat = e.data && e.data.combat;
     let id = combat && combat.targetId != null ? combat.targetId : null;
     if (id == null && e.id === this.state.playerId) {
-      const tethered = masslineGunTarget(this.helpers, e, this.state);
-      id = tethered ? tethered.id : this.state.player.targetId;
+      const tethered = tetheredGunTarget(this.state);
+      if (tethered) return tethered.alive ? tethered : null;
+      return lockedBody(this.state);
     }
     if (id == null) return null;
     const t = this.helpers.getEntity(id);
@@ -3622,7 +3632,7 @@ export function applyProjectilePhysicalContact(host, payload) {
   if (!state || !payload || payload.physicalDelivered) return;
   const projectile = projectileAtContact(state, payload);
   const target = state.entities?.get(payload.targetId);
-  if (!projectile || !target || target.alive === false) return;
+  if (!projectile || !target || target.alive === false || !targetGenerationMatches(payload, target)) return;
   const stamp = `${state.tick}:${target.id}`;
   if (PHYSICAL_CONTACTS.get(projectile) === stamp) {
     payload.physicalDelivered = true;
@@ -3736,6 +3746,7 @@ export function applyProjectilePhysicalContact(host, payload) {
   // Reflected and split contacts still transfer heat/status once through their independent owner.
   if (opticMaterialOf(target) && packet && host.helpers?.routeCombatDamage) {
     host.helpers.routeCombatDamage({ attackerId: payload.ownerId ?? projectile.ownerId, targetId: target.id,
+      targetGeneration: occupantGenerationOf(target),
       packet: { ...packet, channels: {}, impulse: null }, origin: { kind: 'weapon', id: data.weaponId } });
   }
   const radius = Number(data.splashRadius) || 0;
@@ -3754,6 +3765,7 @@ export function applyProjectilePhysicalContact(host, payload) {
         { actorId: payload.ownerId ?? projectile.ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
         { scaleEnvironment: false });
       host.helpers?.routeCombatDamage?.({ attackerId: payload.ownerId ?? projectile.ownerId, targetId: body.id,
+        targetGeneration: occupantGenerationOf(body),
         packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
         origin: { kind: 'weapon', id: data.weaponId } });
     },
@@ -3788,6 +3800,7 @@ function detonateInterceptedSplash(host, payload) {
         { actorId: ownerId, weaponId: data.weaponId, tag: 'weapon_splash', appliedTick: state.tick },
         { scaleEnvironment: false });
       host.helpers?.routeCombatDamage?.({ attackerId: ownerId, targetId: body.id,
+        targetGeneration: occupantGenerationOf(body),
         packet: scalarHitToDamagePacket({ damage: damage * fall, damageType: data.damageType || 'explosive', pos: center, source: { kind: 'weapon_splash', weaponId: data.weaponId } }),
         origin: { kind: 'weapon', id: data.weaponId } });
     },
@@ -3830,7 +3843,8 @@ function handleOpticProjectileHit(host, payload) {
   if (!entities || typeof entities.get !== 'function') return false;
   const projectile = projectileAtContact(state, payload);
   const target = entities.get(payload.targetId);
-  if (!projectile || projectile.alive === false || projectile.type !== 'projectile' || !opticMaterialOf(target)) return false;
+  if (!projectile || projectile.alive === false || projectile.type !== 'projectile'
+      || !targetGenerationMatches(payload, target) || !opticMaterialOf(target)) return false;
   if (!host._opticFamilies) host._opticFamilies = new Map();
   const book = opticBookFor(host._opticFamilies, opticFamilyIdOf(projectile));
   trackOpticProjectile(host, book, projectile);
@@ -3895,7 +3909,7 @@ function handleOpticBeamContact(host, req) {
   const entities = state.entities;
   if (!entities || typeof entities.get !== 'function') return;
   const target = entities.get(req.targetId);
-  if (!target || target.alive === false || !opticMaterialOf(target)) return;
+  if (!target || target.alive === false || !targetGenerationMatches(req, target) || !opticMaterialOf(target)) return;
   const owner = beam.ownerId != null ? entities.get(beam.ownerId) : null;
   const pseudo = opticBeamBolt(beam, { pos: req.pos }, owner);
   pseudo.data.attackSource = { id: beam.ownerId,
@@ -3906,7 +3920,7 @@ function handleOpticBeamContact(host, req) {
   if (host._beamActiveMeta.get(beam.beamKey)?.opticFamilyId === book.familyId) book.beamHeld = true;
   const bus = host.bus;
   const impulse = req.beam?.damagePacket?.impulse;
-  if (impulse && host.helpers?.routeCombatDamage) host.helpers.routeCombatDamage({ attackerId: req.beam.ownerId, targetId: target.id, packet: { ...req.beam.damagePacket, channels: {}, hit: { pos: req.pos, approach: { x: req.beam.to.x - req.beam.from.x, z: req.beam.to.z - req.beam.from.z } } }, origin: { kind: 'weapon', id: req.beam.weaponId } });
+  if (impulse && host.helpers?.routeCombatDamage) host.helpers.routeCombatDamage({ attackerId: req.beam.ownerId, targetId: target.id, targetGeneration: occupantGenerationOf(target), packet: { ...req.beam.damagePacket, channels: {}, hit: { pos: req.pos, approach: { x: req.beam.to.x - req.beam.from.x, z: req.beam.to.z - req.beam.from.z } } }, origin: { kind: 'weapon', id: req.beam.weaponId } });
   const plan = settleOpticContact(pseudo, target, {
     pos: req.pos,
     normal: req.normal,
@@ -4079,6 +4093,7 @@ function applyAttackHopDamage(host, projectile, spec, hop) {
   helpers.routeCombatDamage({
     attackerId: projectile.ownerId,
     targetId: hop.target.id,
+    targetGeneration: occupantGenerationOf(hop.target),
     packet,
     origin: { kind: 'weapon', id: projectile.data && projectile.data.weaponId },
   });

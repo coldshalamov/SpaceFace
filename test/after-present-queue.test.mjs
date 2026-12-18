@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  afterPresent, beginPacedFrame, idlePacedFrames, createFrameTaskScheduler,
-  notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, yieldForLoadWork,
+  afterPresent, beginPacedFrame, createAfterPresentDispatcher, idlePacedFrames,
+  createFrameTaskScheduler, notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS,
+  yieldForLoadWork,
 } from '../src/core/pacedSlice.js';
 import { scheduleGltfCompile, scheduleGltfParse, regradeGltfParse } from '../src/render/decodeTasks.js';
 
@@ -101,4 +102,85 @@ test('a resumed cook pays for its continuation, and a nested paint wait always c
   await frame();
   await cook;
   assert.deepEqual(calls, ['cook', 'finish', 'nested']);
+});
+
+test('many retired owners settle without burning the start cap or flipping overdue fairness', async t => {
+  const { frame } = host(t);
+  const retired = Array.from({ length: 6 }, () => afterPresent({
+    isCurrent: () => false,
+    run: () => assert.fail('retired task must not run'),
+  }));
+  const live = [];
+  const first = afterPresent({ run: () => live.push('first') });
+  const second = afterPresent({ run: () => live.push('second') });
+  await frame();
+  assert.deepEqual(await Promise.all(retired), Array(6).fill(null));
+  await Promise.all([first, second]);
+  assert.deepEqual(live, ['first', 'second']);
+
+  const order = [];
+  const open1 = afterPresent({ required: true, run: () => order.push('open1') });
+  const staleWarm = afterPresent({ isCurrent: () => false, run: () => assert.fail('stale warm') });
+  const liveWarm = afterPresent({ run: () => order.push('liveWarm') });
+  const open2 = afterPresent({ required: true, run: () => order.push('open2') });
+  await frame({ cost: 14, elapsed: 500 });
+  assert.deepEqual(order, ['open1']);
+  await frame({ cost: 14 });
+  assert.equal(await staleWarm, null);
+  assert.deepEqual(order, ['open1', 'liveWarm'], 'a retired warm cannot consume the background fairness turn');
+  await frame({ cost: 14 });
+  await Promise.all([open1, liveWarm, open2]);
+  assert.deepEqual(order, ['open1', 'liveWarm', 'open2']);
+});
+
+test('createAfterPresentDispatcher disarms on retired isCurrent and allows re-arming inside run', async t => {
+  const { frame } = host(t);
+  let active = false;
+  const runs = [];
+  const dispatch = createAfterPresentDispatcher(() => {
+    runs.push(runs.length + 1);
+    if (runs.length === 1) assert.equal(dispatch(), true, 're-arming inside run succeeds');
+  }, { isCurrent: () => active });
+  assert.equal(dispatch(), true);
+  assert.equal(dispatch(), false, 'coalesces duplicate arms');
+  await frame();
+  assert.deepEqual(runs, []);
+  active = true;
+  assert.equal(dispatch(), true, 'retired isCurrent disarms instead of wedging');
+  await frame();
+  assert.deepEqual(runs, [1]);
+  await frame();
+  assert.deepEqual(runs, [1, 2]);
+});
+
+test('idlePacedFrames clears stale idle spend before arming the hidden-canvas wake', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(idlePacedFrames);
+  idlePacedFrames();
+  notePacedFrameSpend(PACED_FRAME_BUDGET_MS);
+  let ran = false;
+  const pending = afterPresent({ required: true, run: () => { ran = true; } });
+  idlePacedFrames();
+  t.mock.timers.tick(0);
+  await pending;
+  assert.equal(ran, true);
+});
+
+test('a full queue prunes retired tasks before rejecting fresh work', async t => {
+  const { frame } = host(t);
+  let retired = false;
+  const old = Array.from({ length: 508 }, () => afterPresent({
+    isCurrent: () => !retired,
+    run: () => assert.fail('retired load work must not run'),
+  }));
+  retired = true;
+  let ran = 0;
+  const warm = afterPresent({ run: () => { ran++; } });
+  const opening = afterPresent({ required: true, run: () => { ran++; } });
+  assert.deepEqual(await Promise.all(old), Array(508).fill(null));
+  await frame();
+  await Promise.all([warm, opening]);
+  assert.equal(ran, 2);
 });

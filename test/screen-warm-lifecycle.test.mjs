@@ -2,7 +2,7 @@
 // - releaseScreen must clear the painted stamp so a re-queued screen warms again.
 // - catchUpFarRecord must stamp table.version when a within-cell advance crosses the
 //   memoized collect disc's rim (the only motion class the version memo cannot see).
-// - endRenderEntityFrame skips the byId eviction walk when no id can be stale.
+// - A hidden life stays bound until the renderer releases its mesh.
 // - hoistDeadlineGlassMeshBuilds performs a stable partition with identical ordering.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -18,6 +18,7 @@ import {
   createRenderEntityFrame,
   beginRenderEntityFrame,
   classifyRenderEntity,
+  detachRenderEntity,
   endRenderEntityFrame,
 } from '../src/render/renderEntityFrame.js';
 import { hoistDeadlineGlassMeshBuilds } from '../src/render/renderer.js';
@@ -174,17 +175,18 @@ test('within-cell catch-up outside the disc does not bump', () => {
   assert.equal(table.version, v0, 'outside→outside motion stays quiet');
 });
 
-// ── endRenderEntityFrame eviction gate ───────────────────────────────────────
+// ── Render frame lifecycle ───────────────────────────────────────
 
 function ent(id) { return { id, alive: true, type: 'ship' }; }
 function mesh() { return { position: { x: 0, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 }, userData: {} }; }
 
-test('endRenderEntityFrame evicts stale ids only when the map outgrew the frame', () => {
+test('a missing classification is not a release, and a stale release cannot evict the replacement', () => {
   const frame = createRenderEntityFrame();
   beginRenderEntityFrame(frame);
   classifyRenderEntity(frame, ent(1), mesh());
   classifyRenderEntity(frame, ent(2), mesh());
-  classifyRenderEntity(frame, ent(3), mesh());
+  const old = mesh();
+  classifyRenderEntity(frame, ent(3), old);
   endRenderEntityFrame(frame);
   assert.equal(frame.byId.size, 3);
 
@@ -192,8 +194,12 @@ test('endRenderEntityFrame evicts stale ids only when the map outgrew the frame'
   classifyRenderEntity(frame, ent(1), mesh());
   classifyRenderEntity(frame, ent(2), mesh());
   endRenderEntityFrame(frame);
-  assert.equal(frame.byId.size, 2, 'unseen id 3 evicted when the gate opens');
-  assert.equal(frame.byId.has(3), false);
+  assert.equal(frame.byId.get(3).mesh, old);
+  const replacement = mesh();
+  classifyRenderEntity(frame, ent(3), replacement);
+  assert.equal(detachRenderEntity(frame, 3, old), false);
+  assert.equal(frame.byId.get(3).mesh, replacement);
+  assert.equal(detachRenderEntity(frame, 3, replacement), true);
 
   beginRenderEntityFrame(frame);
   classifyRenderEntity(frame, ent(1), mesh());

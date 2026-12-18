@@ -1618,7 +1618,8 @@ export const mining = {
     for (let i = 0; i < lane.length; i++) {
       const e = lane[i];
       if (e && e.type === 'pickup' && e.alive !== false && e.data && e.data.npcMiningSource
-        && e.data.npcMiningSource.minerWorldRecordId != null) n += 1;
+        && e.data.npcMiningSource.minerWorldRecordId != null
+        && e.data.npcMiningSource.podSplit !== true) n += 1;
     }
     return n;
   },
@@ -1670,7 +1671,10 @@ export const mining = {
       type: 'pickup',
       pos: { x: srcEnt.pos.x + Math.cos(ang) * r, z: srcEnt.pos.z + Math.sin(ang) * r },
       vel: { x: Math.cos(ang) * speed, z: Math.sin(ang) * speed },
-      radius: PICKUP_RADIUS, mass: 0.1, collides: true,
+      radius: PICKUP_RADIUS, mass: 0.1,
+      // Titled spills are taken only through the miner's own deliberate contact gate, never the
+      // physics pickup vacuum that runs before cargo can state whether the hold accepted them.
+      collides: !opts?.titledSpill,
       ...(opts?.npcMiningSource ? { flags: { persistent: true } } : {}),
       data: {
         kind: 'ore', commodityId, amount,
@@ -1683,6 +1687,19 @@ export const mining = {
           worldSitePayloadId: srcEnt.data.worldSitePayloadId,
         } : {}),
         ...(opts?.npcMiningSource ? { npcMiningSource: { ...opts.npcMiningSource } } : {}),
+        // Beamed-open titled freight keeps its owner: the spill is not free ore. Claimed so the
+        // magnet leaves it for the pilot to choose, and titled in the same shape the law's
+        // chip-theft door reads, so a witnessed scoop is still the owner's theft.
+        ...(opts?.titledSpill ? {
+          ownerId: opts.titledSpill.ownerId,
+          claimedCargo: true,
+          ...(opts.titledSpill.lawTitled ? {
+            npcMiningSource: { minerWorldRecordId: String(opts.titledSpill.ownerId), podSplit: true },
+          } : {}),
+          ...(opts.titledSpill.ownerName != null ? { ownerName: opts.titledSpill.ownerName } : {}),
+          ...(opts.titledSpill.cargoIdentity ? { cargoIdentity: { ...opts.titledSpill.cargoIdentity } } : {}),
+          ...(opts.titledSpill.legality ? { legality: opts.titledSpill.legality } : {}),
+        } : {}),
         ...(opts?.cutTicket ? { cutTicket: opts.cutTicket } : {}),
         ...(lotSource ? { richLotSource: lotSource } : {}),
         // fh2-u-ore-purity: separate from richLotSource so crew-pile merge and custody
@@ -2192,6 +2209,16 @@ export const mining = {
       const whole = Math.floor(Number(data.amount));
       if (whole > 0) spills.push([data.commodityId, whole]);
     }
+    // Titled cargo stays titled when the beam opens its pod (own jettison and already-adjudicated
+    // lots return null here, so ordinary pod splitting stays untitled loose ore).
+    const spillOwnerId = unclaimedCargoPodOwnerId(this.state, pod, this.registry);
+    const titledSpill = spillOwnerId == null ? null : {
+      ownerId: spillOwnerId,
+      ownerName: typeof data.ownerName === 'string' ? data.ownerName : null,
+      cargoIdentity: data.cargoIdentity && typeof data.cargoIdentity === 'object'
+        ? { ...data.cargoIdentity } : null,
+      legality: typeof data.legality === 'string' ? data.legality : null,
+    };
     // Consume the pod before spawning so no observer can see the split source alive twice.
     pod.alive = false;
     data.salvagePool = {};
@@ -2200,13 +2227,18 @@ export const mining = {
     // empty until the payload capture folds live spills back into remainingPool.
     this._syncWorldSiteRemainingPool(data);
     const retained = {};
+    let lawTitleStamped = false;
     for (const [commodityId, qty] of spills) {
       let remaining = qty;
       const bodies = Math.min(3, remaining);
       for (let i = 0; i < bodies; i++) {
         const share = i === bodies - 1 ? remaining : Math.ceil(remaining / (bodies - i));
         if (!(share > 0)) continue;
-        const released = this._spawnPickup(pod, commodityId, share, null, { tight: true });
+        const spillOpts = titledSpill
+          ? { ...titledSpill, lawTitled: !lawTitleStamped } : null;
+        const released = this._spawnPickup(pod, commodityId, share, null,
+          { tight: true, ...(spillOpts ? { titledSpill: spillOpts } : {}) });
+        if (released > 0) lawTitleStamped = true;
         remaining -= released;
         if (released < share) break;
       }
@@ -2944,6 +2976,11 @@ export const mining = {
       pickup.alive = false;
       return { accepted: 0, rejected: 0, legacyFullConsume: false, invalidAmount: true };
     }
+    // A titled pickup must not file theft when the hold refuses it: law listens before cargo and
+    // uses acceptedAmount when present as the acceptance truth.
+    const titledPickup = !!(pickup.data.claimedCargo === true || pickup.data.npcMiningSource);
+    const holdRefuses = titledPickup && pickup.data.commodityId
+      && finiteWholePickupAmount(slotFitFor(this.state, pickup.data.commodityId)) <= 0;
     const payload = {
       pickupId: pickup.id,
       collectorId: player.id,
@@ -2951,6 +2988,7 @@ export const mining = {
       amount: requested,
       commodityId: pickup.data.commodityId,
       pos: { x: pickup.pos.x, z: pickup.pos.z },
+      ...(holdRefuses ? { acceptedAmount: 0, rejectedAmount: requested } : {}),
       ...(isCreditChipPickup(pickup.data) ? {
         credits: requested,
         grantReason: pickup.data.grantReason || null,

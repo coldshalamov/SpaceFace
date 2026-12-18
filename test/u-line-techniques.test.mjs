@@ -20,6 +20,7 @@ import {
   readLearnedLineTechniques,
   swarmJuiceHud,
 } from '../src/ui/swarmJuiceHud.js';
+import { installPageProfile } from '../src/save/store/saveFileStore.js';
 
 function boot({ kind = 'survival', ruleset = 'swarm' } = {}) {
   const state = createGameState(9);
@@ -195,16 +196,14 @@ test('each detector stamps on its trace; a plain throw names nothing', (t) => {
 
 test('near-misses card once per run, and never again once learned', (t) => {
   const store = new Map();
-  const prevStorage = globalThis.localStorage;
-  globalThis.localStorage = {
+  const prevProfile = installPageProfile({
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => store.set(k, String(v)),
-  };
+  });
   const h = boot();
   t.after(() => {
     h.cleanup();
-    if (prevStorage === undefined) delete globalThis.localStorage;
-    else globalThis.localStorage = prevStorage;
+    installPageProfile(prevProfile, { clearMemory: true });
   });
 
   const slingNear = () => {

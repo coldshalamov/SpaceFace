@@ -10,12 +10,16 @@ import {
 } from '../packageCpuDetach.js';
 import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
 import { bindSurfaceRow, surfacePhase } from './instanceAppearance.js';
-import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
+import {
+  createSurfaceMaterialLease, createSurfaceResolver, registerSurfaceMaterialLease,
+  sceneAncestor, surfaceCarrier, surfaceMaterialLeaseForScene, unregisterSurfaceMaterialLease,
+} from '../materials/registry.js';
 import {
   composeGhostMatrix, creditChipPartLeaves, CREDIT_CHIP_PART_NAMES, releaseChipGhostSpares, syncChipGhostSpares,
 } from '../creditChipBatch.js';
 import { SCRAP_FLIGHT_CAP } from '../scrapClearFlight.js';
-import { syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
+import { shadowCasterBand, syncShadowCasterPolicy } from '../shadowCasterPolicy.js';
+import { hasBoundRigidMotionNode, motionGroupIdFor } from '../../contracts/motionBank.js';
 
 // A hull reservation is a head start, never a gate. Boot, a wave and a
 // sector arrival wait at most this long for carriers before live growth.
@@ -49,11 +53,75 @@ function categoryOf(type) {
 }
 
 // Pickup pulses and adopted hardware already have their own exact streams.
+function usesDirectStream(row) {
+  return !!(row.pulse || row.actor.hardware || row.actor.pickup);
+}
+
 function fittingSurface(row, resolveSurface) {
   const { source, actor, geometry, leaf } = row;
-  if (!source || row.pulse || actor.hardware || actor.pickup || Array.isArray(row.material)
+  if (!source || usesDirectStream(row) || Array.isArray(row.material)
       || leaf.userData.asteroidInstanceAdopted || actor.type === 'asteroid') return null;
   return resolveSurface(source, geometry);
+}
+
+function hasMorphAttributes(geometry) {
+  const morph = geometry?.morphAttributes;
+  if (!morph) return false;
+  for (const _ in morph) return true;
+  return false;
+}
+
+function hasShadowFlags(root) {
+  let found = false;
+  root.traverse(node => {
+    if (!found && node.isMesh && (node.castShadow || node.receiveShadow)) found = true;
+  });
+  return found;
+}
+
+function countMotionWriters(ancestors) {
+  let total = 0;
+  for (let i = 0; i < ancestors.length; ++i) {
+    const controllers = ancestors[i].userData?.authoredMotionControllers;
+    if (Array.isArray(controllers)) total += controllers.length;
+  }
+  return total;
+}
+
+function hasConflictingMotionWriters(root, node, motionGroupId) {
+  if (typeof motionGroupId !== 'string' || !motionGroupId) return false;
+  let owner = null;
+  for (let current = node; current; current = current.parent) {
+    const controllers = current.userData?.authoredMotionControllers;
+    if (Array.isArray(controllers)) {
+      for (const controller of controllers) {
+        if (!hasBoundRigidMotionNode(controller, node, motionGroupId)) continue;
+        if (owner && owner !== controller) return true;
+        owner = controller;
+      }
+    }
+    if (current === root) break;
+  }
+  return false;
+}
+
+function hullMotionGroup(node, inherited) {
+  const tags = node.userData?.spacefaceTags;
+  return motionGroupIdFor(node.name)
+    || (typeof tags?.motionGroup === 'string' ? tags.motionGroup : null)
+    || (tags?.motionGroup === true ? (inherited || true) : inherited);
+}
+
+function isHullDirectNode(node, root, motionGroupId) {
+  const data = node.userData || {};
+  const tags = data.spacefaceTags;
+  if (tags?.animated === true || tags?.fan || tags?.turret || tags?.drive === 'fan' || tags?.decal === true
+      || data.isTurret === true || data.fan === true || data.decal === true || data.plume === true) {
+    return true;
+  }
+  // Unowned animated pivots (weapon barrels, drills, custom procedural rigs) stay direct;
+  // rigid MOTION_* groups update their world matrix cleanly through the carrier.
+  return node !== root && data.animated === true && !motionGroupId;
 }
 
 function fittingKey(row, surface) {
@@ -72,29 +140,53 @@ export function crowdProgramLayouts(roots, options) {
   return step.value;
 }
 
-export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new Set(), nodesPerSlice = 64 } = {}) {
+export function* crowdProgramLayoutSteps(roots, {
+  foundry, packages, seen = new Set(), nodesPerSlice = 64, lease = null,
+} = {}) {
   const draws = [];
   const untinted = [];
   const owned = new Set();
   const packageCopies = packages ? owned : null;
+  // Warm specimens draw with the scene's actual carrier materials when the
+  // roots already live in a scene with a crowd draw; detached roots (package
+  // holders, stand-ins) fall back to a local lease flushed on dispose.
+  let activeLease = lease;
+  if (!activeLease) {
+    for (const root of roots) {
+      const scene = sceneAncestor(root);
+      if (!scene) continue;
+      activeLease = surfaceMaterialLeaseForScene(scene);
+      if (activeLease) break;
+    }
+  }
+  const localLease = !activeLease;
+  if (localLease) activeLease = createSurfaceMaterialLease();
+  const warmEntries = [];
   let resolveSurface = createSurfaceResolver(packageCopies);
   let delivered = false;
+  let disposed = false;
   function dispose() {
+    if (disposed) return;
+    disposed = true;
     for (const draw of draws) draw.dispose?.();
+    for (const entry of warmEntries) entry.releaseWarm();
+    warmEntries.length = 0;
     for (const material of owned) material.dispose();
     owned.clear();
+    if (localLease) activeLease.dispose();
   }
   function mint(surface, geometry, rawPackage = false) {
     const single = surfaceCarrier(surface, false);
     const batch = surfaceCarrier(surface, true);
     if (seen.has(single.program) && seen.has(batch.program)) return;
-    const { source, role, hall } = surface.material;
+    const { source, hall } = surface.material;
     if (rawPackage) draws.push(new THREE.Mesh(geometry, source));
-    const material = createSurfaceMaterial(source, role);
-    owned.add(material);
     for (const layout of [single, batch]) {
       if (seen.has(layout.program)) continue;
       seen.add(layout.program);
+      const entry = activeLease.acquire(layout, { warm: true });
+      warmEntries.push(entry);
+      const material = entry.material;
       if (layout.batched) {
         // compile() needs only the vertex layout, never a station's vertex bytes.
         const draw = new THREE.BatchedMesh(1, 0, 0, material);
@@ -110,11 +202,17 @@ export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new 
     for (const root of roots) {
       if (!root) continue;
       const actor = bodyProfile(root, root.userData.kind);
-      stack.push(root);
+      const hull = actor.category === 'hull';
+      stack.push(root, false, null);
       while (stack.length) {
+        const inheritedGroup = stack.pop();
+        const blocked = stack.pop();
         const leaf = stack.pop();
+        const data = leaf.userData || {};
+        const groupId = hull ? hullMotionGroup(leaf, inheritedGroup) : null;
+        const nodeBlocked = blocked || (hull && isHullDirectNode(leaf, root, groupId));
         if (leaf.isMesh) {
-          const row = { actor, leaf };
+          const row = { actor, leaf, blocked: nodeBlocked, motionGroup: groupId };
           classify(row);
           const surface = fittingSurface(row, resolveSurface);
           if (surface?.direct) {
@@ -130,7 +228,11 @@ export function* crowdProgramLayoutSteps(roots, { foundry, packages, seen = new 
           } else if (surface) mint(surface, row.geometry, packages);
         }
         const children = leaf.children;
-        for (let i = (children?.length || 0) - 1; i >= 0; --i) stack.push(children[i]);
+        for (let i = (children?.length || 0) - 1; i >= 0; --i) {
+          const child = children[i];
+          const childBlocked = nodeBlocked || (hull && (data.fan === child || data.turretHead === child));
+          stack.push(child, childBlocked, groupId);
+        }
         // A yield can publish new attributes or paint. Reuse only within a slice.
         if (++visited >= nodesPerSlice || draws.length - start >= 8) {
           visited = 0;
@@ -208,11 +310,14 @@ function classify(row) {
   row.pulse = null;
   row.source = null;
   row.direct = false;
-  if (actor.root.userData.previewMaterialsPrepared || !leaf.isMesh || !geometry?.isBufferGeometry || !material
+  if (row.blocked || actor.root.userData.previewMaterialsPrepared || !leaf.isMesh || !geometry?.isBufferGeometry || !material
       || leaf.isInstancedMesh || leaf.isBatchedMesh
-      || leaf.isSkinnedMesh || leaf.morphTargetInfluences || leaf.customDepthMaterial || leaf.customDistanceMaterial
+      || leaf.isSkinnedMesh || leaf.morphTargetInfluences || leaf.morphTargetDictionary || hasMorphAttributes(geometry)
+      || leaf.customDepthMaterial || leaf.customDistanceMaterial
       || data.spacefaceInstanceProxy || data.spacefaceRenderPackagePooled || data.spacefaceStaticBatchProxy
       || data.vfxOwner || data.blink || data.thrusterMaterial || data.shieldBubble
+      || (actor.category === 'hull' && isHullDirectNode(leaf, actor.root,
+        row.motionGroup !== undefined ? row.motionGroup : hullMotionGroup(leaf, null)))
       || leaf.onAfterRender !== native.onAfterRender || leaf.onBeforeShadow !== native.onBeforeShadow
       || leaf.onAfterShadow !== native.onAfterShadow) return 'unique';
 
@@ -347,7 +452,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   const byLeaf = new WeakMap();
   const byId = new Map();
   const ranges = new Map();
-  const surfaceMaterials = new Map();
+  const surfaceLease = createSurfaceMaterialLease();
+  registerSurfaceMaterialLease(scene, surfaceLease);
   const active = [];
   const visibleActors = new Set();
   const directHits = [];
@@ -372,7 +478,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range = createCrowdRange(scene, geometry, grouped ? material.map(m => m.pickupPulseSource || m) : source, label, {
         cast, receive, order, pulse, chip, mask: row.mask, pickup: actor.pickup, onMeshCreated,
         budget: actor.category === 'hull' ? budget : null,
-        surfaces: fitting?.geometries, carrier: fitting?.carrier, surfaceMaterials, category: actor.category,
+        surfaces: fitting?.geometries, carrier: fitting?.carrier, lease: surfaceLease, category: actor.category,
         localMatrix: chip ? leaf.matrix.clone() : null,
       });
       range.key = key;
@@ -425,18 +531,32 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     const fittings = new Map();
     const resolveSurface = createSurfaceResolver();
-    const visit = (node, moving) => {
+    const hull = actor.category === 'hull';
+    const motionAncestors = !demand && hull ? new Set() : null;
+    const visit = (node, moving, blocked, motionGroupId, hidden) => {
+      const nodeHidden = hidden || (node !== root && !node.visible);
       // A formerly bare mesh can itself become a socket parent.
       if (!demand) {
         actor.groups.push(node);
         node.addEventListener('childadded', actor.invalidate);
         node.addEventListener('childremoved', actor.invalidate);
       }
-      const data = node.userData;
-      moving ||= node !== root && (node.matrixAutoUpdate || data.animated || data.spacefaceTags?.motionGroup);
+      const data = node.userData || {};
+      const tags = data.spacefaceTags;
+      const groupId = hull ? hullMotionGroup(node, motionGroupId) : null;
+      const nodeBlocked = blocked || (hull && isHullDirectNode(node, root, groupId));
+      moving ||= node !== root && (node.matrixAutoUpdate || data.animated || tags?.motionGroup);
       if (node.isMesh || data.spacefaceInstanceProxy) {
+        if (motionAncestors && typeof groupId === 'string' && groupId) {
+          for (let current = node; current; current = current.parent) {
+            motionAncestors.add(current);
+            if (current === root) break;
+          }
+        }
         const chipIndex = actor.chip ? CREDIT_CHIP_PART_NAMES.indexOf(node.name) : -1;
-        const row = { actor, leaf: node, moving, range: null, chipIndex,
+        const row = { actor, leaf: node, moving, range: null, chipIndex, motionGroup: groupId,
+          hidden: nodeHidden,
+          blocked: nodeBlocked || (hull && hasConflictingMotionWriters(root, node, groupId)),
           index: -1, revision: -1, submitted: false, poseChanged: true,
           adopt: (actor.pickup || actor.hardware) && node !== root && !node.children.length };
         row.kind = classify(row);
@@ -449,39 +569,53 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           const seat = byLeaf.get(node);
           if (seat?.submitted) row.mask = seat.mask;
         }
-        const surface = fittingSurface(row, resolveSurface);
-        if (surface?.direct) row.direct = true;
-        if (surface === null || surface.direct) resolve(row, null, demand);
-        else {
-          const key = fittingKey(row, surface);
-          let fitting = fittings.get(key);
-          if (!fitting) {
-            fitting = { key, surface, geometries: [], rows: [], paints: new Set() };
-            fittings.set(key, fitting);
+        if (usesDirectStream(row)) {
+          if (!demand || !nodeHidden) resolve(row, null, demand);
+        } else {
+          const surface = fittingSurface(row, resolveSurface);
+          if (!surface || surface.direct) {
+            row.direct = true;
+          } else {
+            const key = fittingKey(row, surface);
+            let fitting = fittings.get(key);
+            if (!fitting) {
+              fitting = { key, surface, geometries: [], rows: [], paints: new Set() };
+              fittings.set(key, fitting);
+            }
+            row.part = fitting.geometries.indexOf(row.geometry);
+            // Rigid, childless copies share resource invalidation. The first
+            // occurrence checks each paint and draw range for the whole fitting.
+            // Every leaf still owns its mutable bindings, even on frozen poses.
+            const driven = moving || node.children.length !== 0;
+            row.checkRange = driven || row.part < 0;
+            row.checkVersion = driven || !fitting.paints.has(row.material);
+            if (row.part < 0) row.part = fitting.geometries.push(row.geometry) - 1;
+            if (!driven) fitting.paints.add(row.material);
+            fitting.rows.push(row);
           }
-          row.part = fitting.geometries.indexOf(row.geometry);
-          // Rigid, childless copies share resource invalidation. The first
-          // occurrence checks each paint and draw range for the whole fitting.
-          // Every leaf still owns its mutable bindings, even on frozen poses.
-          const driven = moving || node.children.length !== 0;
-          row.checkRange = driven || row.part < 0;
-          row.checkVersion = driven || !fitting.paints.has(row.material);
-          if (row.part < 0) row.part = fitting.geometries.push(row.geometry) - 1;
-          if (!driven) fitting.paints.add(row.material);
-          fitting.rows.push(row);
         }
         if (!demand) {
           actor.rows.push(row);
           byLeaf.set(node, row);
         }
       }
-      for (const child of node.children) visit(child, moving);
+      for (const child of node.children) {
+        const childBlocked = nodeBlocked || (hull && (data.fan === child || data.turretHead === child));
+        visit(child, moving, childBlocked, groupId, nodeHidden);
+      }
     };
-    visit(root, false);
+    visit(root, false, false, null, false);
+    if (motionAncestors) {
+      actor.motionAncestors = motionAncestors.size ? [...motionAncestors] : null;
+      actor.motionWriters = actor.motionAncestors ? countMotionWriters(actor.motionAncestors) : 0;
+    }
     for (const fitting of fittings.values()) {
+      if (demand && fitting.rows.every(row => row.hidden)) continue;
       fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
       fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
-      for (const row of fitting.rows) resolve(row, fitting, demand);
+      for (const row of fitting.rows) {
+        if (!demand || !row.hidden) resolve(row, fitting, demand);
+      }
     }
     actor.dirty = false;
   }
@@ -528,18 +662,28 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         }
         if (world) for (const actor of actors.values()) {
           if (actor.category === 'hull' && actor.world === world && actor.serial === world.enterSerial
-              && actor.run === run && !cast.has(actor.root)) cast.set(actor.root, { root: actor.root, type: actor.type });
+              && actor.run === run && !cast.has(actor.root)) {
+            cast.set(actor.root, { root: actor.root, type: actor.type, player: actor.player === true });
+          }
         }
-        for (const { root, type = 'ship', count = 1 } of cast.values()) {
+        for (const { root, type = 'ship', count = 1, allowCast, player } of cast.values()) {
           if (!current()) return;
           if (!root || categoryOf(type) !== 'hull' || !(count > 0)) continue;
           const untint = foundry?.tintExemplars?.([root]);
           try {
             const actor = { ...bodyProfile(root, type), count };
             const rows = new Map();
-            // A detached forecast has no position yet. A mounted life and
-            // an explicit refit already carry their exact applied policy.
-            if (world && type === 'ship' && !actors.has(root)) {
+            const mounted = actors.get(root);
+            const isPlayer = player === true || mounted?.player === true;
+            // Stage the exact shadow variant(s) the live policy can select:
+            // explicit callers and mounted player hulls keep their exact band;
+            // detached forecasts and mounted traffic hulls stage both bands so
+            // crossing the shadow box never drops out of its carrier.
+            if (typeof allowCast === 'boolean') {
+              actor.shadows = hullShadowBands(root);
+              actor.allowCast = allowCast;
+              compile(actor, rows);
+            } else if (world && type === 'ship' && !mounted) {
               actor.shadows = hullShadowBands(root);
               actor.allowCast = true;
               compile(actor, rows);
@@ -548,7 +692,19 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
               compile(actor, far);
               // The same part cannot occupy both bands at once.
               for (const [range, n] of far) rows.set(range, Math.max(rows.get(range) || 0, n));
-            } else compile(actor, rows);
+            } else {
+              compile(actor, rows);
+              if (world && type === 'ship' && mounted && !isPlayer
+                  && (shadowCasterBand(root) !== null || hasShadowFlags(root))) {
+                actor.shadows = hullShadowBands(root);
+                for (const castBand of [true, false]) {
+                  const band = new Map();
+                  actor.allowCast = castBand;
+                  compile(actor, band);
+                  for (const [range, n] of band) rows.set(range, Math.max(rows.get(range) || 0, n));
+                }
+              }
+            }
             for (const [range, n] of rows) {
               if (!demand.has(range)) range.pins++;
               demand.set(range, (demand.get(range) || 0) + n);
@@ -557,10 +713,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           if (yieldToMain) await yieldToMain();
         }
         if (!current()) return;
-        // Singles draw directly. A repeated part on a single boss still
-        // contributes every row, with one geometry copy per fitting.
+        // Stage compatible hull surfaces, including count-one fittings on unique
+        // player and traffic hulls, so live submission reuses the admitted carrier.
         for (const [range, count] of demand) {
-          if (count > 1) range.collectSources(count, geometries);
+          if (count >= 1) range.collectSources(count, geometries);
         }
         releaseCpu = retainPackageGeometryCpu(geometries);
         const detached = [...geometries].filter(isPackageGeometryDetached);
@@ -571,7 +727,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         }
         for (const [range, count] of demand) {
           if (!current()) return;
-          if (count <= 1) continue;
+          if (count < 1) continue;
           const admission = range.prepare(count);
           if (admission) work.push(Promise.resolve(admission).catch(() => null));
           if (yieldToMain) await yieldToMain();
@@ -579,7 +735,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         await Promise.all(work);
         if (!current()) return;
         for (const [range, count] of demand) {
-          if (count > 1 && !range.active) range.reserve(count);
+          if (count >= 1 && !range.active) range.reserve(count);
         }
       } finally {
         releaseCpu?.();
@@ -621,15 +777,17 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     forget(actor);
   }
 
-  function bind(root, world, id, generation, type, run) {
+  function bind(root, world, id, generation, type, run, options = null) {
     if (disposed) return;
+    const player = options?.player === true;
     const old = actors.get(root);
     if (old && old.id === id && old.generation === generation && old.world === world
-        && old.run === run && old.serial === world?.enterSerial && old.type === type) return old;
+        && old.run === run && old.serial === world?.enterSerial && old.type === type
+        && old.player === player) return old;
     if (old) release(root);
     const previous = byId.get(id);
     const actor = {
-      ...bodyProfile(root, type), world, run, id, generation, serial: world?.enterSerial, rows: [], groups: [],
+      ...bodyProfile(root, type), world, run, id, generation, player, serial: world?.enterSerial, rows: [], groups: [],
       chip: root.userData.pickupVisual === 'credit_chip',
       invalidate: () => {
         if (actor.dirty) return;
@@ -682,6 +840,9 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   }
 
   function selectActor(actor, checked) {
+    if (actor.motionAncestors && countMotionWriters(actor.motionAncestors) !== actor.motionWriters) {
+      actor.dirty = true;
+    }
     let rebound = actor.dirty;
     if (rebound) compile(actor);
     for (let i = 0; i < actor.rows.length; ++i) {
@@ -751,7 +912,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       let actor = actors.get(root);
       const pending = state && (data.pipelinesPending || data.geometryPending);
       if (state) {
-        if (!actor || record.viewCulled || actor.id !== record.entity?.id
+        if (!actor || record.viewCulled || record.entity?.alive === false || actor.id !== record.entity?.id
             || actor.world !== state.world || actor.serial !== state.world?.enterSerial || actor.run !== state.run
             || actor.generation !== (record.entity.occupantGeneration ?? null)
             || actor.id !== data.presentationEntityId || actor.generation !== data.presentationOccupantGeneration
@@ -806,7 +967,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       }
       range.lastUse = frame;
       active[kept++] = range;
-      const single = count === 1 && !range.warmDrop && !(rows[0].surface && range.mesh);
+      const single = count === 1 && !range.warmDrop && !(rows[0].surface && (range.mesh || range.pending));
       const available = carrier ? chipCapacity - flying : single ? 0 : range.reserve(count);
       const written = Math.min(count, available);
       // The previous carrier can still be live while a burst grows past its
@@ -857,8 +1018,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range.warmDrop = false;
       range.dispose();
     }
-    // An in-flight admission may still hold its old material until it settles.
-    surfaceMaterials.clear();
+    // Device replacement: forget every cached entry (warm holds included)
+    // without dropping live or pending owners. In-use entries are disposed
+    // when their last owner releases, after its pending admission settles.
+    surfaceLease.invalidate();
   }
 
   function reset() {
@@ -871,7 +1034,10 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     buckets.fill(null);
   }
 
-  return { bind, release, sync, finish, end, warm, prepareHulls, buckets, stats,
+  return { bind, release, sync, finish, end, warm, prepareHulls, buckets, stats, surfaceLease,
+    programLayouts(roots, options = {}) {
+      return crowdProgramLayoutSteps(roots, { ...options, lease: surfaceLease });
+    },
     hasAdmittedChip(root) {
       const actor = actors.get(root);
       if (!actor?.chip || actor.dirty || actor.rows.length !== partCount) return false;
@@ -892,11 +1058,13 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         }
       }
     },
-    shares(leaf) { return byLeaf.get(leaf)?.range?.refs > 1; },
+    shares(leaf) { return !!byLeaf.get(leaf)?.range; },
     contextLost() {
       end();
       disposeCarriers();
     },
-    dispose() { scenes.delete(scene); reset(); disposed = true; },
+    dispose() {
+      scenes.delete(scene); unregisterSurfaceMaterialLease(scene); reset(); surfaceLease.dispose(); disposed = true;
+    },
   };
 }

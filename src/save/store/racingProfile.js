@@ -175,6 +175,41 @@ export function openRacingProfile(profile, gameVersion, legacy) {
       reported = true;
       return { ok: false, reason: failure.message };
     },
+    // Worker rows are staged from a snapshot. Apply only the records/tape changes from
+    // that snapshot onto the page's latest rows so a ghost deleted since prewarm stays
+    // deleted and a faster result from another shell is never replaced by a stale copy.
+    applyRacingOp({ op, key, value, base } = {}) {
+      if (op !== 'set' || typeof value !== 'string'
+          || (key !== RACING_RECORD_STORAGE_KEY && key !== RACING_GHOST_STORAGE_KEY)) return false;
+      if (base === undefined) {
+        storage.setItem(key, value);
+        return true;
+      }
+      // An absent base key is a real baseline (empty rows), never a full overwrite.
+      const baseRaw = typeof base === 'string' ? base : null;
+      const single = raw => ({ getItem: name => name === key ? raw : null });
+      if (key === RACING_RECORD_STORAGE_KEY) {
+        const before = readRaceRecords(single(baseRaw));
+        const incoming = readRaceRecords(single(value));
+        for (const [recordKey, elapsed] of Object.entries(incoming)) {
+          if (before[recordKey] !== elapsed) rememberRaceRecord(storage, recordKey, elapsed);
+        }
+        return true;
+      }
+      const baseTapes = readRacingGhostTapes(single(baseRaw));
+      const incomingTapes = readRacingGhostTapes(single(value));
+      const baseDurations = new Map(baseTapes.map(tape => [tape.meta.key, tape.duration]));
+      const incomingByKey = new Map(incomingTapes.map(tape => [tape.meta.key, tape]));
+      for (const tape of readRacingGhostTapes(storage)) {
+        if (baseDurations.get(tape.meta.key) === tape.duration && !incomingByKey.has(tape.meta.key)) {
+          clearRacingGhostByKey(storage, tape.meta.key);
+        }
+      }
+      for (const tape of incomingTapes) {
+        if (baseDurations.get(tape.meta.key) !== tape.duration) rememberRacingGhost(storage, tape);
+      }
+      return true;
+    },
   };
   installRacingProfile(storage);
   // A failed read is not an empty file. The next write must reopen first.

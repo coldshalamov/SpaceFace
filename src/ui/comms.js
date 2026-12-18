@@ -986,6 +986,7 @@ export function createComms(ctx) {
     wrap.setAttribute('aria-label', title);
     wrap.innerHTML =
       '<div class="sf-endgame__panel sf-endgame__panel--c">' +
+      '<div class="sf-confirm__head"><span class="sf-confirm__flag">Decide</span></div>' +
       '<h2 class="sf-endgame__c-prompt">' + escapeHtml(title) + '</h2>' +
       '<p class="sf-endgame__c-hint">' + escapeHtml(hint) + '</p>' +
       '<div class="sf-endgame__c-actions"><button type="button" class="sf-endgame__c-no"></button><button type="button" class="sf-endgame__c-yes"></button></div></div>';

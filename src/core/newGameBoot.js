@@ -3,7 +3,7 @@
 // worker can replay the identical mutation sequence through the 'newGameBoot' rpc under the
 // lane sink while SIM_LANE=main keeps the same function on its own lane.
 //
-// Presentation affordances arrive injected — `nextPaint`/`nextFrame` resolve immediately under
+// Presentation affordances arrive injected — `yieldForPresentation` resolves immediately under
 // the worker (no compositor to pace against) and guard cancellation folds into `isCurrent`.
 // The surrounding transition choreography (loading veil, readiness gates, enterFlight, discard)
 // stays on the main lane; only the sim-mutation sequence moves.
@@ -232,7 +232,7 @@ export function newGameDoor(opts) {
 // awaitPhysicsPrep is set — the rpc handler uses that so its ack implies the backend is ready).
 export async function runNewGameSimBoot({
   state, helpers, bus, registry, opts = {}, newGamePlus = null,
-  isCurrent = () => true, nextPaint = async () => {}, nextFrameTick = async () => {},
+  isCurrent = () => true, yieldForPresentation = async () => {},
   onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null, onStage = null,
 }) {
   // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
@@ -244,8 +244,7 @@ export async function runNewGameSimBoot({
     if (!isCurrent()) return { aborted: true };
     if (++cleared % 16 === 0) {
       onStage?.('roster-cleared-chunk');
-      await nextPaint();
-      if (!isCurrent()) return { aborted: true };
+      if (await yieldForPresentation() === null || !isCurrent()) return { aborted: true };
     }
   }
   if (!isCurrent()) return { aborted: true };
@@ -263,8 +262,7 @@ export async function runNewGameSimBoot({
   onStage?.('run-reset');
   // Let the loading shell paint the "preparing" stage between the synchronous chunks —
   // the bar's smoothing loop only moves when the compositor gets a frame.
-  await nextPaint();
-  if (!isCurrent()) return { aborted: true };
+  if (await yieldForPresentation() === null || !isCurrent()) return { aborted: true };
 
   const swarmBoot = newGameDoor(opts) === 'swarm';
   const resetCompleted = resetFreshRunSystems(registry, {
@@ -307,8 +305,7 @@ export async function runNewGameSimBoot({
   onStage?.('starter-equipped');
   // Single-frame breath: a committed paint is reserved for the boundary just
   // before the scene bootstrap — this one only needs to yield.
-  await nextFrameTick();
-  if (!isCurrent()) return { aborted: true };
+  if (await yieldForPresentation() === null || !isCurrent()) return { aborted: true };
 
   if (newGamePlus) {
     const keepsakeId = newGamePlus.keepsake && newGamePlus.keepsake.defId;
@@ -340,13 +337,12 @@ export async function runNewGameSimBoot({
     }
   }
   if (!isCurrent()) return { aborted: true };
-  await nextPaint();
-  if (!isCurrent()) return { aborted: true };
+  if (await yieldForPresentation() === null || !isCurrent()) return { aborted: true };
 
   // Create the canonical player and starting sector before readiness waits. This gives the
   // renderer real entity boundaries to upgrade while the route remains frozen in loading.
   await runBootstrapScene(state, helpers, bus, registry, {
-    yield: () => { onStage?.('sector-built'); return nextFrameTick(); }, swarmBoot,
+    yield: () => { onStage?.('sector-built'); return yieldForPresentation(); }, swarmBoot,
   });
   if (!isCurrent()) return { aborted: true };
   onStage?.('scene-built');

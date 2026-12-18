@@ -7,6 +7,7 @@ import {
   mountCrucibleLabTelemetry,
   readCrucibleLabTelemetry,
 } from '../src/ui/screens/crucibleLabTelemetry.js';
+import { ensurePerfRuntime } from '../src/core/perfRuntime.js';
 
 // Literal key set so a silently dropped row fails even if the production export is edited in lockstep.
 const EXPECTED_KEYS = [
@@ -71,9 +72,6 @@ function statePlain(state) {
     },
     fields: state.fields,
     physicsRuntime: state.physicsRuntime,
-    spatialHash: state.spatialHash && {
-      diagnostics: state.spatialHash.diagnostics,
-    },
     spawnBudget: state.spawnBudget,
     mode: state.mode,
     playerId: state.playerId,
@@ -105,7 +103,9 @@ function makeCtx(overrides = {}) {
   const frameSample = overrides.frameSample || {
     frameDtMs: overrides.frameDtMs ?? 16.5,
     renderMs: overrides.renderMs ?? 4.25,
+    spatialQueries: overrides.spatialQueries ?? 12,
   };
+  const spatialCounters = { queries: overrides.spatialQueries ?? 12 };
   const entities = overrides.entities || new Map([[playerId, player]]);
   const state = {
     tick: overrides.tick ?? 120,
@@ -129,18 +129,16 @@ function makeCtx(overrides = {}) {
           rapierContacts: overrides.contacts ?? 6,
         },
       },
-    spatialHash: overrides.spatialHash === null
-      ? null
-      : {
-        diagnostics: {
-          queries: overrides.spatialQueries ?? 12,
-        },
-      },
     perfRuntime: overrides.perfRuntime === undefined
       ? {
         readFrameSample(out = {}) {
           out.frameDtMs = frameSample.frameDtMs;
           out.renderMs = frameSample.renderMs;
+          out.spatialQueries = spatialCounters.queries;
+          return out;
+        },
+        readSpatialCounters(out = {}) {
+          out.queries = spatialCounters.queries;
           return out;
         },
       }
@@ -154,7 +152,7 @@ function makeCtx(overrides = {}) {
     registry: overrides.registry === undefined ? { get() { return null; } } : overrides.registry,
     ...overrides.ctx,
   };
-  return { ctx, bus, budget, state, frameSample };
+  return { ctx, bus, budget, state, frameSample, spatialCounters };
 }
 
 function assertKeySet(snapshot) {
@@ -315,7 +313,7 @@ test('liveHostiles counts isHostileToPlayer entities, not spawn-budget slots', (
 test('every telemetry row moves when its source is mutated', () => {
   const player = makePlayer(1);
   const hostile = makeHostile(2);
-  const { ctx, budget, frameSample } = makeCtx({
+  const { ctx, budget, frameSample, spatialCounters } = makeCtx({
     tick: 10,
     playerId: 1,
     entities: new Map([[1, player]]),
@@ -342,7 +340,7 @@ test('every telemetry row moves when its source is mutated', () => {
     liveProjectiles() { ctx.state.entityIndex.projectiles.push({ id: 12 }); },
     activeFields() { ctx.state.fields.snapshot.push({ id: 'b' }); },
     contacts() { ctx.state.physicsRuntime.diagnostics.rapierContacts = 9; },
-    spatialQueries() { ctx.state.spatialHash.diagnostics.queries = 15; },
+    spatialQueries() { spatialCounters.queries = 15; },
     orbitNodes() { ctx.state.fields.telemetry.orbitNodes = 7; },
     spawnBudgetCurrent() { budget.setCurrent(9); },
     spawnBudgetMax() { budget.setMax(30); },
@@ -604,4 +602,34 @@ test('orbitNodes reads the published telemetry owner and nulls when the channel 
   ctx.state.fields.telemetry = {};
   const absent = readCrucibleLabTelemetry(ctx);
   assert.equal(absent.orbitNodes, null);
+});
+
+test('spatialQueries reads real published step-query counters from perfRuntime and ignores legacy state.spatialHash', () => {
+  const player = makePlayer(1);
+  const { ctx, state } = makeCtx({
+    playerId: 1,
+    entities: new Map([[1, player]]),
+    entityList: [player],
+    perfRuntime: null,
+  });
+  state.spatialHash = { diagnostics: { queries: 999 } };
+
+  assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, null,
+    'without perfRuntime, legacy state.spatialHash.diagnostics.queries is never read');
+
+  const perf = ensurePerfRuntime(state);
+  assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 0,
+    'fresh perfRuntime starts at zero and ignores legacy state.spatialHash');
+
+  perf.recordSpatialQuery({ builds: 1, rebuilds: 1, queries: 4, candidates: 19 });
+  assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 4,
+    'published step queries reach Combat Lab telemetry');
+
+  perf.recordSpatialQuery({ queries: 3, candidates: 11 });
+  assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 7,
+    'step queries accumulate across updates');
+
+  perf.reset();
+  assert.equal(readCrucibleLabTelemetry(ctx).spatialQueries, 0,
+    'perfRuntime reset clears published spatial query count');
 });

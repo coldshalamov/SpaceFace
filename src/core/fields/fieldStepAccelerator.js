@@ -1,9 +1,8 @@
 // Shared spatial membership, cached body profiles, and zero-allocation force pass
 // for src/systems/fields.js. Keeps field priority and force arithmetic in the kernel.
 
-import { hasActiveSpatialHash, queryStepCandidates, STEP_MASK } from '../spatialQuery.js';
+import { queryStepRadius } from '../spatialQuery.js';
 import { nowNs } from '../simStepProfiler.js';
-import { entityIndexMarked } from '../entityIndexRead.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
 import { fieldContainsPoint, fieldAffectsBody, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE } from './fieldReadModel.js';
@@ -16,13 +15,13 @@ import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot } from '../../combat/impulseKernel.js';
-import { deliverContinuousImpulseInto, queryPhysicalBodies } from '../../combat/physicalEffects.js';
+import { deliverContinuousImpulseInto } from '../../combat/physicalEffects.js';
 import { isFloorLawBody } from '../../data/arenaFloorLaw.js';
 
 const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload', 'cargo_pod']);
 const AMBIENT_TERRAIN_DRIFT_CAP_WU_S = 14;
 const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
-const LOOSE_GATHER_TYPES = new Set(['pickup', 'wreck', 'payload', 'mine']);
+const LOOSE_GATHER_TYPES = new Set(['pickup', 'wreck', 'payload', 'mine', 'debris', 'cargo_pod']);
 const NON_ENV_BODY_TYPES = new Set(['ship', 'drone', 'projectile', 'station', 'gate', 'planet', 'structure', 'fx']);
 const INERT_PASS_MATERIALS = new Set(['token', 'precursor_composite', 'mineral']);
 const MAX_DENSE_SLOT_ID = 65536;
@@ -147,18 +146,17 @@ function compareSlotsByDist(a, b) {
 }
 
 export function queryFieldBodies(state, center, radius, out) {
-  queryStepCandidates(state, center, radius, out, STEP_MASK.ENTITIES);
-  if (!hasActiveSpatialHash(state.spatialHash)) return out;
-  // Preserve the active-physics domain and the two legacy supplements. The grid
-  // replaces their spatial lookups, while the classifier still owns who can wake.
-  const indexed = entityIndexMarked(state.entityIndex);
+  queryStepRadius(state, center, radius, out);
+  // Use the partition published for this tick. A post-classification birth
+  // invalidates the roster version, but the other bodies retain their stamps.
+  if (state.activityRuntime?.classifiedTick !== (state.tick | 0)) return out;
   let write = 0;
   for (let i = 0; i < out.length; i++) {
     const body = out[i];
     if ((body.collides && body._physicsPartition !== 0)
       || LOOSE_GATHER_TYPES.has(body.type)
-      || (!indexed && body.data?.majorDebris)
-      || body.type === 'ship' || body.type === 'drone' || body.type === 'projectile' || body.type === 'wreck') {
+      || body.data?.majorDebris
+      || body.type === 'ship' || body.type === 'drone' || body.type === 'projectile') {
       out[write++] = body;
     }
   }
@@ -914,7 +912,7 @@ export function createFieldStepAccelerator() {
       }
     }
 
-    const raw = queryStepCandidates(state, field.center, env, rawScratch, STEP_MASK.ENTITIES);
+    const raw = queryFieldBodies(state, field.center, env, rawScratch);
     for (let i = 0; i < raw.length; i++) {
       const e = raw[i];
       const ex = e.pos.x;

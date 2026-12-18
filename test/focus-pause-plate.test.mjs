@@ -11,7 +11,17 @@ import {
   submitWorldHoldPicture, worldHoldPlateVisible, worldHoldPlateWillClearOnSubmit,
 } from '../src/render/focusPausePlate.js';
 import { syncFocusLossHold, readFocusLossPrefs } from '../src/core/focusLossHold.js';
-import { createFlightPictureWatchdog, currentWindowFlightPicture } from '../src/core/simLaneMain.js';
+import { readWorldRunState } from '../src/core/presentationFreeze.js';
+import { currentWindowFlightPicture } from '../src/core/simLaneMain.js';
+
+function pictureWatch(clock = { requiredSince: null }) {
+  return (at, required, packetAt = null, legacyAt = null, pace = 1) => {
+    const state = required
+      ? { mode: 'flight', timeScale: pace, ui: { screenStack: [] }, render: {} }
+      : { mode: 'paused', timeScale: 0, ui: { screenStack: [] }, render: {} };
+    return readWorldRunState(state, { picture: { clock, now: at, packetAt, legacyAt } }).pictureStale;
+  };
+}
 
 function stubElement(tag) {
   const el = {
@@ -93,7 +103,7 @@ test('pauseOnFocusLoss=false keeps the world running, so no plate is warranted',
 });
 
 test('flight picture watchdog follows the accepted player packet through graphics recovery', () => {
-  const held = createFlightPictureWatchdog();
+  const held = pictureWatch();
   assert.equal(held(100, true, 100, 100), false);
   assert.equal(held(400, true, 392, 100), false, 'a fresh committed picture clears despite an old legacy pose');
   assert.equal(held(600, true, 392, 600), true, 'a fresh legacy pose cannot conceal a stale committed picture');
@@ -108,7 +118,7 @@ test('flight picture watchdog follows the accepted player packet through graphic
 
 test('only the eligible window picture can supersede the fresh compatibility source', () => {
   const stale = { admissionGeneration: 4, lifecycleGeneration: 3, epoch: 8, gameplayCommit: 1, at: 100 };
-  const held = createFlightPictureWatchdog();
+  const held = pictureWatch();
   assert.equal(held(100, true, stale.at, 100), false);
   const current = (packet) => currentWindowFlightPicture(packet, 4, 3, 7);
   assert.equal(held(400, true, current(stale)?.at, 399), true, 'a stale current packet owns the cover');
@@ -174,7 +184,7 @@ test('a hold plate whose fresh draw never reaches the submit seam still leaves o
 });
 
 test('slow world time never raises the Loading plate over a live fight (a crawl makes ticks rarer, not the picture stale)', () => {
-  const held = createFlightPictureWatchdog();
+  const held = pictureWatch();
   assert.equal(held(0, true, 0, null, 0.15), false);
   // Telekinesis slows the world to a crawl: one picture every ~330 ms is current, not a stall.
   assert.equal(held(400, true, 100, null, 0.15), false, 'a 300 ms old picture at 15% time is live');

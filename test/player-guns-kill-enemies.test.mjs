@@ -205,3 +205,217 @@ test('Swarm, the Foundry: rounds fired from under the crane\'s hanging billet fl
   assert.ok(clearOfBillet > 0, 'the pilot\'s rounds fly out from under the hanging billet');
   assert.ok(tally.playerDamage > 0, `and reach the pack: damage by weapon ${JSON.stringify(tally.byWeapon)}`);
 });
+
+test('changing zoom quick press vs held fire, passive UI under pointer in both modes, occluder cover, and target death/reuse confirmation', async (t) => {
+  const { createSimulation, SIM_DT } = await import('../src/core/sim.js');
+  const { physics } = await import('../src/core/physics.js');
+  const { input: inputSys } = await import('../src/systems/input.js');
+  const { autoTargetAssist } = await import('../src/systems/autoTargetAssist.js');
+  const { weapons } = await import('../src/systems/weapons.js');
+  const { combat } = await import('../src/systems/combat.js');
+  const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../src/systems/ships.js');
+  const { NEW_GAME } = await import('../src/data/newGameDefaults.js');
+  const { SWARM_RULESET } = await import('../src/data/swarmRuleset.js');
+  const { flightMouseDownDescriptor, flightMouseUpDescriptor, flightPointerDescriptor, flightKeyDownDescriptor } = await import('../src/core/inputCapture.js');
+  const { isPointerControlTarget } = await import('../src/data/inputCapturePredicates.js');
+  const { occupantGenerationOf } = await import('../src/core/entity.js');
+  const { modelTruthShotOrigin } = await import('../src/data/modelTruth.js');
+  const { projectHudContact } = await import('../src/ui/targetPanel.js');
+  const { createTargetTruth, projectTargetTruth } = await import('../src/combat/targetTruth.js');
+
+  const sim = createSimulation({ seed: 4242, systems: [inputSys, autoTargetAssist, weapons, physics, combat] });
+  t.after(() => sim.dispose());
+  const { state, bus, registry } = sim;
+  state.mode = 'flight';
+  const player = sim.spawn(makeShipEntitySpec(NEW_GAME.shipId, {
+    isPlayer: true, pos: { x: 0, z: 0 }, rot: 0,
+    fittings: fittingsFromDefaultModules(NEW_GAME.shipId, NEW_GAME.fittedModules),
+  }));
+  state.playerId = player.id;
+  const gun = player.data.weapons.find((w) => w.defId === 'wpn_pulse_laser_s');
+  gun.projSpeed = 1200;
+  gun.spreadDeg = 0;
+  player.data.weapons = [gun];
+
+  const controls = registry.get('input');
+  const assist = registry.get('autoTargetAssist');
+  const wpn = registry.get('weapons');
+  const phys = registry.get('physics');
+  const cmbt = registry.get('combat');
+  const sweepCtx = {
+    fixedDt: SIM_DT, _frameOrigin: { x: 0, z: 0 },
+    world: { integrationParameters: { numSolverIterations: 4 } },
+  };
+  const step = () => {
+    state.tick += 1;
+    state.simTime += SIM_DT;
+    controls.update(SIM_DT, state);
+    assist.update(SIM_DT, state);
+    wpn.update(SIM_DT, state);
+    for (const e of state.entityList) {
+      if (e.alive && e.type === 'ship' && e.vel && (e.vel.x || e.vel.z)) {
+        e.pos.x += e.vel.x * SIM_DT;
+        e.pos.z += e.vel.z * SIM_DT;
+      }
+    }
+    phys._integrateProjectiles(state, sweepCtx, 1);
+    phys.sweepProjectiles(SIM_DT, state);
+    cmbt.update(SIM_DT, state);
+  };
+
+  // Passive HUD plate vs real interactive control, exercised in both Adventure and Swarm state shapes.
+  const passiveHudPlate = { closest: (sel) => (sel === '#hud' || sel === '#ui-root' ? passiveHudPlate : null) };
+  const realHudButton = { closest: (sel) => (sel.includes('button') || sel === '#hud' || sel === '#ui-root' ? realHudButton : null) };
+  assert.equal(isPointerControlTarget(passiveHudPlate), false, 'passive HUD plate is transparent to aim/fire');
+  assert.equal(isPointerControlTarget(realHudButton), true, 'real HUD button keeps its click');
+
+  const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }) };
+  const mouseDown = (ev, captureWorld) => {
+    const full = { type: 'mousedown', button: 0, ...ev };
+    const ptr = flightPointerDescriptor(full, canvas, state, captureWorld);
+    return flightMouseDownDescriptor(full, canvas, ptr, state, captureWorld ? () => captureWorld(full.clientX, full.clientY, true) : null);
+  };
+  const mouseUp = (ev, aimSample) => flightMouseUpDescriptor({ type: 'mouseup', button: 0, ...ev }, aimSample);
+
+  for (const modeLabel of ['adventure', 'swarm']) {
+    state.run = modeLabel === 'swarm'
+      ? { kind: 'survival', phase: 'active', ruleset: SWARM_RULESET, wave: 1 }
+      : { kind: 'adventure', phase: 'idle' };
+    // Interactive button click never fires.
+    const beforeBtnCount = state.entityIndex.projectiles.length;
+    const btnDesc = mouseDown({ target: realHudButton, clientX: 640, clientY: 360, timeStamp: 100 }, () => ({ x: 200, z: 0, active: true }));
+    assert.equal(btnDesc.uiCommand, true, `${modeLabel}: interactive button sets uiCommand`);
+    controls.ingestLaneDomEvent(btnDesc);
+    step();
+    controls.ingestLaneDomEvent(mouseUp({ target: realHudButton, clientX: 640, clientY: 360 }));
+    assert.equal(state.entityIndex.projectiles.length, beforeBtnCount, `${modeLabel}: clicking interactive button fires zero shots`);
+
+    // Quick press at zoom Z1 (press world P1) followed by release at zoom Z2 (world P2) in same batch:
+    // shot leaves toward P1 (the press-time displayed world point), even over a passive HUD plate.
+    gun._cooldown = 0;
+    const p1 = { x: 220, z: 120, active: true };
+    const p2 = { x: 220, z: -180, active: true };
+    const downOverPassive = mouseDown({ target: passiveHudPlate, clientX: 700, clientY: 300, timeStamp: 200 }, () => p1);
+    assert.equal(downOverPassive.uiCommand, false, `${modeLabel}: passive HUD plate never blocks fire`);
+    const upAfterZoom = mouseUp({ target: passiveHudPlate, clientX: 700, clientY: 300 }, () => p2);
+    controls.ingestLaneDomEvent(downOverPassive);
+    controls.ingestLaneDomEvent(upAfterZoom);
+    const muzzle = modelTruthShotOrigin(player, gun);
+    const beforeIds = new Set(state.entityIndex.projectiles.map((b) => b.id));
+    step();
+    const quickBolt = state.entityIndex.projectiles.find((b) => !beforeIds.has(b.id));
+    assert.ok(quickBolt, `${modeLabel}: quick press over passive HUD plate fires a bolt`);
+    const shotAngle = Math.atan2(quickBolt.vel.z, quickBolt.vel.x);
+    const wantP1 = Math.atan2(p1.z - muzzle.z, p1.x - muzzle.x);
+    assert.ok(Math.abs(shotAngle - wantP1) < 0.08, `${modeLabel}: quick press aims at press-time zoom point P1, not post-zoom P2`);
+    step(); // drain the quick-press mouseup edge before beginning the separate held-fire sequence
+
+    // Held fire while zoom shifts cursor projection from P1 -> P2: later shots track P2.
+    gun._cooldown = 0;
+    controls.ingestLaneDomEvent(mouseDown({ target: passiveHudPlate, clientX: 700, clientY: 300, timeStamp: 300 }, () => p1));
+    step();
+    // Zoom changes while button stays held -> new presented cursorProjection lands at P2.
+    controls.ingestLaneDomEvent({ type: 'cursorProjection', x: p2.x, z: p2.z });
+    gun._cooldown = 0;
+    const heldBeforeIds = new Set(state.entityIndex.projectiles.map((b) => b.id));
+    step();
+    const heldBolt = state.entityIndex.projectiles.find((b) => !heldBeforeIds.has(b.id));
+    assert.ok(heldBolt, `${modeLabel}: held fire spawns subsequent bolt`);
+    const heldAngle = Math.atan2(heldBolt.vel.z, heldBolt.vel.x);
+    const wantP2 = Math.atan2(p2.z - muzzle.z, p2.x - muzzle.x);
+    assert.ok(Math.abs(heldAngle - wantP2) < 0.08, `${modeLabel}: held fire follows updated zoom projection P2`);
+    controls.ingestLaneDomEvent(mouseUp({ target: passiveHudPlate, clientX: 700, clientY: 300 }));
+    step();
+  }
+
+  // Clear stray bolts before obstruction + moving-target confirmation test.
+  for (const b of [...state.entityIndex.projectiles]) b.alive = false;
+  step();
+
+  // Moving enemy beside an occluder: cover blocks obstructed shots (zero phantom confirmation on enemy),
+  // clear shot hits and emits accepted combat:damage carrying exact occupantGeneration.
+  const cover = sim.spawn({
+    type: 'asteroid', team: null, alive: true, pos: { x: 110, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 34, mass: 10000, collides: true, physicsBody: { dynamic: false, radius: 34 }, data: {},
+  });
+  const enemy = sim.spawn({
+    type: 'ship', team: 1, alive: true, pos: { x: 240, z: 0 }, vel: { x: 0, z: 0 },
+    radius: 12, hull: 120, hullMax: 120, shield: 0, shieldMax: 0, collides: true,
+    data: { ai: { archetype: 'pirate' }, combat: {}, intent: {}, callsign: 'Raider-Cover' },
+  });
+  const enemyGen = occupantGenerationOf(enemy);
+  const damageReceipts = [];
+  const hitReceipts = [];
+  bus.on('combat:damage', (p) => damageReceipts.push({ ...p }));
+  bus.on('projectile:hit', (p) => hitReceipts.push({ ...p }));
+
+  // 1) Obstructed shot: enemy behind cover receives ZERO damage confirmation.
+  gun._cooldown = 0;
+  controls.ingestLaneDomEvent(mouseDown({ target: passiveHudPlate, clientX: 800, clientY: 360, timeStamp: 400 },
+    () => ({ x: enemy.pos.x, z: enemy.pos.z, active: true })));
+  controls.ingestLaneDomEvent(mouseUp({ target: passiveHudPlate, clientX: 800, clientY: 360 }));
+  for (let i = 0; i < 14; i++) step();
+  assert.ok(hitReceipts.some((h) => h.targetId === cover.id), 'obstructed shot contacts the occluder');
+  assert.equal(damageReceipts.filter((d) => d.targetId === enemy.id).length, 0, 'occluded enemy gets zero phantom damage confirmation');
+  assert.equal(enemy.hull, 120, 'occluded enemy hull is untouched');
+
+  // 2) Move enemy out beside the occluder and give it lateral velocity; Tab-lock and verify aim,
+  //    target bracket projection, and fired shot agree before any settling animation.
+  enemy.pos.x = 210; enemy.pos.z = 110;
+  enemy.vel.x = 0; enemy.vel.z = 55;
+  gun._cooldown = 0;
+  controls.ingestLaneDomEvent(flightKeyDownDescriptor(state, { code: 'Tab', key: 'Tab', timeStamp: 500 }));
+  controls.ingestLaneDomEvent(mouseDown({ target: passiveHudPlate, clientX: 800, clientY: 200, timeStamp: 501 },
+    () => ({ x: -200, z: -200, active: true })));
+  controls.ingestLaneDomEvent(mouseUp({ target: passiveHudPlate, clientX: 800, clientY: 200 }));
+  const preShotIds = new Set(state.entityIndex.projectiles.map((b) => b.id));
+  step();
+  const clearBolt = state.entityIndex.projectiles.find((b) => !preShotIds.has(b.id));
+  assert.ok(clearBolt, 'clear shot launches against moving locked enemy');
+  const hudContact = projectHudContact(state, projectTargetTruth(state, createTargetTruth()), {});
+  assert.equal(state.player.targetId, enemy.id);
+  assert.equal(state.player.gunTargetId, enemy.id);
+  assert.equal(hudContact.subjectId, enemy.id);
+  assert.equal(hudContact.subjectGeneration, enemyGen);
+  assert.equal(state.player.aimLead.targetId, enemy.id);
+  assert.equal(state.player.aimLead.targetGeneration, enemyGen);
+  assert.equal(state.player.aimLead.valid, true);
+  // Check the bolt's flight line agrees with the published aimLead point immediately (before any animation).
+  const boltMuzzle = modelTruthShotOrigin(player, gun);
+  const boltDir = Math.atan2(clearBolt.vel.z, clearBolt.vel.x);
+  const leadDir = Math.atan2(state.player.aimLead.aimZ - boltMuzzle.z, state.player.aimLead.aimX - boltMuzzle.x);
+  assert.ok(Math.abs(boltDir - leadDir) < 0.08, `fired shot (${boltDir.toFixed(3)}) agrees with published aimLead (${leadDir.toFixed(3)})`);
+
+  for (let i = 0; i < 20 && damageReceipts.filter((d) => d.targetId === enemy.id).length === 0; i++) step();
+  const enemyDmg = damageReceipts.filter((d) => d.targetId === enemy.id && d.applied > 0);
+  assert.ok(enemyDmg.length >= 1, 'clear shot hits moving enemy and emits accepted combat:damage');
+  assert.equal(enemyDmg[0].targetGeneration, enemyGen, 'accepted combat:damage stamps exact victim occupantGeneration');
+  assert.ok(enemy.hull < 120, 'actual hull damage matches accepted confirmation');
+
+  // 3) Target death & id replacement: stale targetGeneration damage is rejected with zero confirmation on heir.
+  const heir = {
+    id: enemy.id, type: 'ship', team: 1, alive: true, pos: { x: 210, z: 110 }, vel: { x: 0, z: 0 },
+    radius: 12, hull: 120, hullMax: 120, shield: 0, shieldMax: 0, collides: true,
+    data: { ai: { archetype: 'pirate' }, combat: {}, intent: {}, callsign: 'Heir' },
+  };
+  Object.defineProperty(heir, 'occupantGeneration', { value: enemyGen + 99, writable: true, configurable: true, enumerable: false });
+  state.entities.set(enemy.id, heir);
+  const eIdx = state.entityList.indexOf(enemy);
+  if (eIdx >= 0) state.entityList[eIdx] = heir;
+  const dmgBeforeHeir = damageReceipts.length;
+  const staleRes = sim.helpers.routeCombatDamage({
+    attackerId: player.id,
+    targetId: heir.id,
+    targetGeneration: enemyGen,
+    packet: { channels: { kinetic: 50 }, flags: {} },
+    origin: { kind: 'weapon', id: 'wpn_pulse_laser_s' },
+  });
+  assert.equal(staleRes.ok, false, 'stale targetGeneration damage is rejected');
+  assert.equal(staleRes.reason, 'target_replaced');
+  assert.equal(heir.hull, 120, 'replacement hull takes zero damage from stale hit');
+  assert.equal(damageReceipts.length, dmgBeforeHeir, 'rejected stale hit emits zero combat:damage confirmation');
+  step();
+  assert.equal(state.player.targetId, null, 'lock releases on id replacement rather than following heir');
+  assert.equal(state.player.gunTargetId, null, 'gunTargetId releases rather than following heir');
+  assert.equal(state.player.aimLead.targetId, null, 'aimLead clears on id replacement');
+});

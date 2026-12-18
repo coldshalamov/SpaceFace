@@ -6,6 +6,7 @@ import { createBrowserChannel } from '../src/runtime/simWorkerChannel.js';
 import { installGameStartRecovery } from '../src/core/gameStartRecovery.js';
 import { laneRpc } from '../src/core/simLaneCommands.js';
 import { createLaneProgressPublisher } from '../src/runtime/laneSimulationService.js';
+import { clearWorldHoldPlate, worldHoldPlateVisible } from '../src/render/focusPausePlate.js';
 
 async function fixture(t, step = true) {
   let clock = 0;
@@ -196,4 +197,44 @@ test('ordinary lane teardown observes cancelled RPCs without hiding real RPC fai
   } finally {
     process.removeListener('unhandledRejection', onUnhandled);
   }
+});
+
+test('a stale picture is a running world whose worker stopped advancing, never a legitimate hold', async (t) => {
+  const f = await fixture(t, false);
+  const restoreDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: { createElement: () => ({ style: {}, remove() {} }), body: { appendChild() {} } },
+  });
+  t.after(() => {
+    clearWorldHoldPlate();
+    if (restoreDocument) Object.defineProperty(globalThis, 'document', restoreDocument);
+    else delete globalThis.document;
+  });
+
+  f.state.mode = 'flight';
+  f.lane.runner.setClockActive(true);
+  f.lane.runner.heartbeat();
+  f.lane.runner.prepareWithoutAdvance();
+  assert.equal(worldHoldPlateVisible(), false, 'a fresh world opens no hold plate');
+  assert.equal(f.lane.getDiagnostics().supervisor.phase, 'running');
+
+  f.advanceWall(200);
+  f.lane.runner.prepareWithoutAdvance();
+  assert.equal(worldHoldPlateVisible(), false, '200 ms in world time is still fresh');
+  f.advanceWall(1);
+  f.lane.runner.prepareWithoutAdvance();
+  assert.equal(worldHoldPlateVisible(), true, 'an old run picture raises the stale-picture plate');
+  const diagnostics = f.lane.getDiagnostics();
+  assert.equal(diagnostics.worldRun.state, 'running', 'a stale picture does not turn the world into a legitimate hold');
+  assert.equal(diagnostics.worldRun.pictureStale, true);
+  assert.equal(diagnostics.supervisor.phase, 'running', 'the supervisor still expects the worker to advance');
+
+  f.dispatch(1000);
+  f.dispatch(9000);
+  assert.equal(f.posts.at(-1).kind, 'lanePing', 'the silent worker is pinged despite the stale picture');
+  assert.equal(f.lane.runner.isClosed(), false);
+  f.dispatch(1000);
+  assert.equal(f.lane.runner.isClosed(), true, 'the silent worker fails instead of hiding behind the plate');
+  assert.match(f.lane.getDiagnostics().error, /flight made no progress/);
 });

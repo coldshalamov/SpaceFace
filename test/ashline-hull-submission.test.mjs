@@ -4,7 +4,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { bindInstanceMotion, loadMotionBank } from '../src/render/authoredMotion.js';
-import { render as renderSystem } from '../src/render/renderer.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
+import { isRigidOpaqueDefaultCohortSource, render as renderSystem } from '../src/render/renderer.js';
 import { createWorldObjectPicker } from '../src/render/worldObjectPicking.js';
 import { readGlbJson, sceneFromGlbJson } from '../scripts/lib/renderPackageRuntimeTable.mjs';
 
@@ -328,3 +331,93 @@ for (const family of ['ashline-dart-lod1', 'ashline-dart-lod2', 'ashline-rig-lod
     } finally { f.dispose(); }
   });
 }
+
+test('Ashline Rig and Dart seat count-one MOTION_HULL_CORE surfaces in crowd ranges without a second rigid cohort submission', async () => {
+  const f = await fixture();
+  let secondWriter;
+  try {
+    const crowd = createCrowdDraw(f.scene);
+    f.owner._crowdDraw = crowd;
+    f.owner._presentationWorld = createPresentationWorld();
+    f.owner._presentationHandleScratch = {};
+    f.owner._entityFrame = createRenderEntityFrame();
+    for (const record of f.records) {
+      const entity = f.state.entities.get(record.id);
+      f.owner._presentationWorld.allocateEntity(entity);
+      assert.equal(f.owner._bindPresentationMesh(entity, record.root), true);
+    }
+    const ticket = crowd.prepareHulls([], { world: f.state.world, run: f.state.run });
+    await ticket.ready;
+    const syncCrowd = () => {
+      f.scene.updateMatrixWorld(true);
+      beginRenderEntityFrame(f.owner._entityFrame);
+      for (const record of f.records) {
+        classifyRenderEntity(f.owner._entityFrame, f.state.entities.get(record.id), record.root);
+      }
+      return crowd.sync(f.owner._entityFrame.records, null, null, f.state);
+    };
+    const stats = syncCrowd();
+    assert.ok(stats.instances >= f.records.length * ROLES.length);
+    for (const record of f.records) {
+      assert.ok(record.cold.every(leaf => leaf.layers.mask === 0 && crowd.shares(leaf)),
+        'Ashline Rig/Dart cold surfaces seat in retained crowd ranges');
+      assert.ok(record.cold.every(leaf => isRigidOpaqueDefaultCohortSource(f.owner, leaf) === false),
+        'crowd-owned Ashline parts are refused by the default rigid cohort');
+    }
+    // Even if the legacy default rigid cohort is manually armed, it never claims crowd-owned Ashline parts.
+    f.owner._enableRigidOpaqueBatch(true);
+    await f.owner._syncRigidOpaqueBatchProbe();
+    assert.equal(batches(f.scene).length, 0, 'no legacy rigid batch forms alongside crowdDraw');
+    assert.equal(f.owner.getRigidOpaqueBatchDiagnosticsForBench().instances, 0);
+
+    // Native motion bank writes update the retained crowd carrier pose cleanly.
+    const record = f.records[0], source = record.cold[0];
+    const before = source.matrixWorld.clone();
+    record.motion.handleEvent('ship:boostStart', {}, 0);
+    record.motion.update(0.31);
+    syncCrowd();
+    assert.notDeepEqual(source.matrixWorld.elements, before.elements);
+    const carriers = f.scene.children.filter(node => node.isInstancedMesh || node.isBatchedMesh);
+    const mat = new THREE.Matrix4();
+    const matched = carriers.some(carrier => {
+      const n = carrier.isBatchedMesh ? carrier.maxInstanceCount : carrier.count;
+      for (let i = 0; i < n; i++) {
+        if (carrier.isBatchedMesh && !carrier.getVisibleAt(i)) continue;
+        carrier.getMatrixAt(i, mat);
+        if (mat.elements.every((v, axis) => Math.abs(v - source.matrixWorld.elements[axis]) < 1e-5)) return true;
+      }
+      return false;
+    });
+    assert.ok(matched, 'crowd carrier tracks the live native motion pose');
+
+    // Public picking returns the canonical live ship and authored leaf.
+    const point = source.getWorldPosition(new THREE.Vector3());
+    const camera = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 500);
+    camera.position.copy(point).add(new THREE.Vector3(0, 0, 50));
+    camera.lookAt(point);
+    camera.updateMatrixWorld(true);
+    const picker = createWorldObjectPicker({
+      state: f.state, getCamera: () => camera, getMeshes: () => f.owner._meshes,
+      getScene: () => f.scene, getViewport: () => ({ width: 800, height: 600 }),
+    });
+    const picked = picker.pick(400, 300);
+    assert.equal(picked?.entity.id, record.id);
+    assert.ok(record.root.getObjectById(picked.leaf.id));
+
+    // A second overlapping motion writer restores direct appearance.
+    const peer = f.records[1];
+    secondWriter = bindInstanceMotion(peer.packageRoot, peer.loaded, {
+      sourceAssetId: peer.sourceId, packageIdentity: peer.identity, residencyOwner: peer.root,
+    });
+    peer.root.userData.authoredMotionControllers.push(secondWriter);
+    syncCrowd();
+    assert.ok(peer.cold.every(leaf => leaf.layers.mask === 1),
+      'overlapping motion writers restore direct appearance on the crowd path');
+
+    ticket.release();
+    crowd.dispose();
+  } finally {
+    secondWriter?.dispose();
+    f.dispose();
+  }
+});

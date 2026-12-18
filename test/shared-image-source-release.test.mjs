@@ -16,8 +16,10 @@ import { createAssetResidencyRegistry } from '../src/render/residencyManager.js'
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import {
   claimSharedImageTexture,
+  imageSourceKeyAsync,
   resetImageSourceDedupeForTests,
   sharedImageSourceEntry,
+  sharedImageTextureFor,
   releaseSharedImageSource,
 } from '../src/render/imageSourceDedupe.js';
 import {
@@ -27,6 +29,19 @@ import {
   resetPackageDetachManifestsForTests,
 } from '../src/render/packageCpuDetach.js';
 import { textureGpuResident } from '../src/render/residencyManager.js';
+import {
+  bankTextureEntryFor,
+  clearBankTextureGpuResident,
+  detachBankTexture,
+  isBankTextureDetached,
+  isBankTextureGpuResident,
+  markBankTextureGpuResident,
+  pinTextureBankForSector,
+  refillBankTextures,
+  resetTextureBankForTests,
+  unpinTextureBankSector,
+} from '../src/render/textureBank.js';
+import { invalidateResidencyContextGeneration } from '../src/render/residencyManager.js';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 
@@ -178,13 +193,181 @@ test('a resident user without detach-manifest coverage keeps its payload (W140-D
   assert.equal(entry.releasedUsers.has(clone), false);
 });
 
-test('source pins: F3 release call sites exist verbatim', () => {
+function compressedHullScene(texture, paint, fill) {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+  geometry.setIndex([0, 1, 2]);
+  const material = new THREE.MeshStandardMaterial({ map: texture, color: paint });
+  material.name = 'HullMaterial';
+  const root = new THREE.Group();
+  const hull = new THREE.Mesh(geometry, material);
+  hull.name = 'Hull';
+  hull.userData = semanticLocator('Hull', ['fixture.body']);
+  root.add(hull);
+  if (fill !== undefined) {
+    texture.mipmaps[0].data.fill(fill);
+  }
+  return { scene: root, texture, material, geometry };
+}
+
+function deviceFixture() {
+  const state = { lost: false };
+  const records = new Map();
+  const gl = { isContextLost: () => state.lost };
+  const properties = {
+    get: (texture) => records.get(texture),
+    has: (texture) => records.has(texture),
+    set: (texture, record) => records.set(texture, record),
+  };
+  const renderer = { getContext: () => gl, properties, initTexture() {} };
+  return { state, gl, properties, records, renderer };
+}
+
+test('differently painted hulls sharing one image: release one, lose the device, survivor refills once and stale work cannot clear it', async () => {
+  resetImageSourceDedupeForTests();
+  resetTextureBankForTests();
+  resetPackageDetachManifestsForTests();
+
+  const imageBytes = new Uint8Array([9, 8, 7, 6, 5, 4, 3, 2]);
+  const key = await imageSourceKeyAsync(imageBytes, imageBytes.length, 'image/ktx2');
+  const redTexture = new THREE.CompressedTexture(
+    [{ data: new Uint8Array(128).fill(1), width: 4, height: 4 }], 4, 4, THREE.RGBAFormat);
+  redTexture.name = 'shared_hull_atlas';
+  redTexture.colorSpace = THREE.SRGBColorSpace;
+  redTexture.wrapS = THREE.ClampToEdgeWrapping;
+  redTexture.needsUpdate = true;
+  claimSharedImageTexture(key, redTexture);
+  const blueTexture = sharedImageTextureFor(key);
+  assert.ok(blueTexture && blueTexture !== redTexture);
+  blueTexture.name = 'shared_hull_atlas';
+  blueTexture.colorSpace = THREE.NoColorSpace;
+  blueTexture.wrapS = THREE.RepeatWrapping;
+  blueTexture.wrapT = THREE.RepeatWrapping;
+  blueTexture.needsUpdate = true;
+
+  const redScene = compressedHullScene(redTexture, 0xcc3333);
+  const blueScene = compressedHullScene(blueTexture, 0x3355cc);
+  const redLoader = freshLoader(async () => redScene);
+  const residency = createAssetResidencyRegistry();
+  let blueDecodeCalls = 0;
+  let resolveOldRefill = null;
+  const freshBlueScene = (fill) => {
+    const fresh = new THREE.CompressedTexture(
+      [{ data: new Uint8Array(128).fill(fill), width: 4, height: 4 }], 4, 4, THREE.RGBAFormat);
+    fresh.name = 'shared_hull_atlas';
+    return compressedHullScene(fresh, 0x3355cc);
+  };
+  const blueLoader = createRenderPackageLoader({
+    residency,
+    loadGlb: async () => {
+      blueDecodeCalls += 1;
+      if (blueDecodeCalls === 1) return blueScene;
+      if (blueDecodeCalls === 2) {
+        return await new Promise((resolve) => { resolveOldRefill = resolve; });
+      }
+      return freshBlueScene(3 + blueDecodeCalls);
+    },
+  });
+  const redLoaded = await redLoader.load(packageMetadata('hull.red'), { baseUrl: 'https://fixtures.test/red/' });
+  const blueLoaded = await blueLoader.load(packageMetadata('hull.blue'), { baseUrl: 'https://fixtures.test/blue/' });
+  assert.ok(redLoaded && blueLoaded);
+
+  const redEntry = bankTextureEntryFor(redTexture);
+  const blueEntry = bankTextureEntryFor(blueTexture);
+  assert.ok(redEntry && blueEntry);
+  assert.notEqual(redEntry, blueEntry, 'alternate colour/sampler views are distinct entries');
+  assert.notEqual(redEntry.bankKey, blueEntry.bankKey);
+  assert.equal(redEntry.source, blueEntry.source, 'both hulls share one immutable image source');
+  assert.equal(redEntry.contentKey, blueEntry.contentKey);
+
+  // Release one hull's payload while the survivor still holds the shared records.
+  assert.equal(releaseSharedImageSource(redTexture, (u) => u === redTexture, (u) => u === redTexture), false,
+    'canonical source data waits while the blue survivor is not resident');
+  assert.equal(isBankTextureDetached(redTexture), true, 'the released hull is detached');
+  assert.equal(redTexture.mipmaps.length, 0);
+  assert.equal(isBankTextureDetached(blueTexture), false, 'the survivor still holds its mip chain');
+  assert.ok(blueTexture.mipmaps.length > 0);
+
+  // Retire the released hull package/user; the survivor remains the sole live user.
+  redLoader.dispose('hull-red-released');
+  redTexture.dispose();
+  assert.equal(redEntry.evicted || redEntry.disposed, true);
+
+  // Upload proof on the old device, then detach the survivor's CPU payload.
+  const oldDevice = deviceFixture();
+  oldDevice.records.set(blueTexture, { __version: blueTexture.version, __webglTexture: { id: 'old-gpu' } });
+  assert.equal(markBankTextureGpuResident(blueTexture, oldDevice.renderer), true);
+  assert.equal(detachBankTexture(blueTexture, oldDevice.renderer), true, 'the survivor releases after upload');
+  assert.equal(blueTexture.mipmaps.length, 0);
+  const oldProofEpoch = bankTextureEntryFor(blueTexture).proofEpoch;
+  pinTextureBankForSector('sector_shared', [blueTexture]);
+
+  // Begin a refill on the old device; its immutable decode is still in flight when the device is lost.
+  const staleRefill = refillBankTextures([blueTexture]);
+  for (let i = 0; i < 100 && !resolveOldRefill; i++) await Promise.resolve();
+  assert.ok(resolveOldRefill, 'the old-generation refill started its decode');
+
+  oldDevice.state.lost = true;
+  invalidateResidencyContextGeneration();
+
+  // The restored device asks twice concurrently: one valid refill, one source decode.
+  const newRestoreA = refillBankTextures([blueTexture]);
+  const newRestoreB = refillBankTextures([blueTexture]);
+  const [restoredA, restoredB] = await Promise.all([newRestoreA, newRestoreB]);
+  assert.equal(blueDecodeCalls, 3, 'one fresh decode for the restored device, joined by the second asker');
+  assert.equal(restoredA.textures, 1);
+  assert.equal(restoredB.textures, 1);
+  assert.equal(isBankTextureDetached(blueTexture), false, 'survivor received one valid refill');
+  assert.equal(blueTexture.mipmaps.length, 1);
+  assert.equal(blueTexture.mipmaps[0].data[0], 6,
+    'the restored payload is the current-device donor');
+  assert.equal(blueTexture.colorSpace, THREE.NoColorSpace, 'alternate colour view preserved');
+  assert.equal(blueTexture.wrapS, THREE.RepeatWrapping, 'alternate sampler view preserved');
+  assert.equal(bankTextureEntryFor(blueTexture), blueEntry);
+  assert.equal(blueEntry.sectorPinCount, 1, 'pinned survivor survives refill');
+
+  // The obsolete old-generation decode arrives late and must not clear/overwrite the survivor.
+  resolveOldRefill(freshBlueScene(1));
+  const staleReceipt = await staleRefill;
+  assert.equal(staleReceipt.stale, true, 'obsolete refill rejected');
+  assert.equal(isBankTextureDetached(blueTexture), false);
+  assert.equal(blueTexture.mipmaps.length, 1);
+  assert.notEqual(blueTexture.mipmaps[0].data[0], 1, 'stale donor did not replace the valid refill');
+  assert.equal(blueEntry.sectorPinCount, 1);
+
+  // Stale device upload/detach work cannot clear the restored upload proof either.
+  const newDevice = deviceFixture();
+  newDevice.records.set(blueTexture, { __version: blueTexture.version, __webglTexture: { id: 'new-gpu' } });
+  assert.equal(markBankTextureGpuResident(blueTexture, newDevice.renderer), true);
+  assert.equal(isBankTextureGpuResident(blueTexture), true);
+  assert.equal(clearBankTextureGpuResident(blueTexture, { proofEpoch: oldProofEpoch }), false,
+    'stale token cannot clear newer upload proof');
+  assert.equal(isBankTextureGpuResident(blueTexture), true);
+  assert.equal(markBankTextureGpuResident(blueTexture, oldDevice.renderer), false,
+    'obsolete device upload rejected');
+  assert.equal(isBankTextureGpuResident(blueTexture), true);
+  assert.equal(detachBankTexture(blueTexture, oldDevice.renderer), false,
+    'obsolete device detach cannot clear the survivor');
+  assert.equal(blueTexture.mipmaps.length, 1);
+  assert.equal(isBankTextureDetached(blueTexture), false);
+  assert.equal(bankTextureEntryFor(blueTexture), blueEntry);
+
+  unpinTextureBankSector('sector_shared');
+  assert.equal(bankTextureEntryFor(blueTexture), blueEntry, 'unpinned live view stays owned by the bank');
+  blueLoader.dispose();
+  blueTexture.dispose();
+});
+
+test('source pins: detach and release decisions live in the bank, not manifests or dedupe', () => {
   const residency = readFileSync(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
-  assert.equal(
-    residency.match(/releaseSharedImageSource\(texture, \(user\) => textureGpuResident\(user, renderer\), packageTextureDetachCovers\);/g).length,
-    3, 'release attempt beside all three detachPackageTexture sites');
+  assert.doesNotMatch(residency, /releaseSharedImageSource/,
+    'residency routes release decisions through the bank');
+  assert.match(residency, /releaseSharedBankImageSource\(texture/);
   const detach = readFileSync(new URL('../src/render/packageCpuDetach.js', import.meta.url), 'utf8');
-  assert.match(detach, /sharedImageSourceEntry\(texture\)/);
-  assert.match(detach, /export function packageTextureDetachCovers\(texture\)/,
-    'the coverage predicate the residency lane passes exists');
+  assert.match(detach, /registerBankTexture\(texture/);
+  assert.match(detach, /applyBankManifestTextureDonors\(/);
+  const dedupe = readFileSync(new URL('../src/render/imageSourceDedupe.js', import.meta.url), 'utf8');
+  assert.match(dedupe, /imageBankApi\?\.releaseSharedImageSource/);
+  assert.doesNotMatch(dedupe, /if \(!allResident \|\| uncoveredSharesSource/,
+    'payload release decision was moved out of image deduplication');
 });

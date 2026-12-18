@@ -80,6 +80,13 @@ export function tetheredGunTarget(state) {
   const e = state.entities.get(tether.targetId);
   const player = state.entities.get(state.playerId);
   if (!e || !player) return null;
+  const generation = e.occupantGeneration;
+  if (generation && tether.targetGeneration && generation !== tether.targetGeneration) return null;
+  if (generation && tether.attachmentId != null && state.combat?.attachments) {
+    const attachments = state.combat.attachments;
+    const a = attachments.byId?.[tether.attachmentId] ?? attachments[tether.attachmentId];
+    if (a?.targetId === e.id && a.targetGeneration && generation !== a.targetGeneration) return null;
+  }
   return masslineOwnsGuns(tether, e, isHostileToPlayer(e, player.team, state)) ? e : null;
 }
 

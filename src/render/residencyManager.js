@@ -2888,15 +2888,18 @@ import { revealSubjectForCompile } from './compilePresentSlice.js';
 import { isRetiredRigidOpaqueBatch } from './rigidOpaqueBatch.js';
 import { createCookQueuePaceDebt, COOK_PACE_MAX_UNITS as PACE_MAX_UNITS } from './gpuQueuePace.js';
 import {
-  assertPackageTextureRefillReady,
   assertPackageGeometryRefillReady,
   detachedGeometryUploadPending,
-  detachedTextureUploadPending,
-  rehydrateDetachedTextures,
+  preparePackageGeometryForBinding,
   rehydrateDetachedGeometries,
   retainPackageGeometryCpu,
   retainPresentedTextureLeases,
 } from './packageCpuDetach.js';
+import {
+  assertBankTextureRefillReady,
+  bankTextureUploadPending,
+  refillBankTextures,
+} from './textureBank.js';
 
 /**
  * Prepare package payloads used by a paced shadow admission. The staged draw can
@@ -2951,17 +2954,17 @@ export async function prepareShadowDepthTextureLease(options = {}) {
       }
       assertPackageGeometryRefillReady(pendingGeometries, receipt);
     }
-    const pending = textures.filter((texture) => detachedTextureUploadPending(
+    const pending = textures.filter((texture) => bankTextureUploadPending(
       texture, renderer.properties));
     if (pending.length > 0) {
-      const receipt = await rehydrateDetachedTextures(pending, {
+      const receipt = await refillBankTextures(pending, {
         yieldToMain: typeof options.yieldToMain === 'function' ? options.yieldToMain : undefined,
       });
       if (!isCurrent()) {
         releaseOnce();
         return stale('shadow-depth-context-changed-during-texture-refill');
       }
-      assertPackageTextureRefillReady(pending, receipt);
+      assertBankTextureRefillReady(pending, receipt);
     }
     if (!isCurrent()) {
       releaseOnce();
@@ -8231,10 +8234,10 @@ async function reattachDetachedAdmissionResources(subjects, renderer, yieldToMai
   let geometries = resources.geometries;
   const properties = renderer.properties;
   if (typeof properties?.get === 'function') {
-    const pending = resources.textures.filter(texture => detachedTextureUploadPending(texture, properties));
+    const pending = resources.textures.filter(texture => bankTextureUploadPending(texture, properties));
     if (pending.length > 0) {
       try {
-        const receipt = await rehydrateDetachedTextures(pending, { yieldToMain });
+        const receipt = await refillBankTextures(pending, { yieldToMain });
         if (receipt?.errors?.length) {
           dedupWarn('gpu-admission.reattach-errors', '[render] admission texture reattach errors', JSON.stringify(receipt.errors));
         }
@@ -8249,10 +8252,9 @@ async function reattachDetachedAdmissionResources(subjects, renderer, yieldToMai
   const pending = geometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
   if (pending.length === 0) return;
   try {
-    const receipt = await rehydrateDetachedGeometries(pending, { yieldToMain });
-    if (receipt?.errors?.length) {
-      dedupWarn('gpu-admission.reattach-geo-errors', '[render] admission geometry reattach errors', JSON.stringify(receipt.errors));
-    }
+    // Hold the restored CPU bytes under a lease for the whole refill so a concurrent
+    // residency pass cannot retire the replacement source before this touch binds it.
+    return await preparePackageGeometryForBinding(pending, { yieldToMain });
   } catch (error) {
     dedupWarn('gpu-admission.reattach-geo', '[render] admission geometry reattach failed', error);
   }
@@ -9739,34 +9741,39 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
     : null;
   if (!beginBatch) {
     // Compile+touch interleave per unit, so the detach census runs before the first draw.
-    await reattachDetachedAdmissionResources(ordered, options.renderer, yieldToMain, isActive);
-    const results = await compileSubjectsAcrossPresents(
-      ordered,
-      async (subject) => {
-        const compiled = await countCompiled(compileOne ? compileOne(subject) : null);
-        if (compiled?.contextLost || compiled?.readinessTimedOut || compiled?.incomplete) {
-          if (strict) {
-            const error = new Error('opening GPU admission incomplete: readiness did not settle');
-            if (compiled.readinessTimedOut && !compiled.contextLost) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
+    const lease = await reattachDetachedAdmissionResources(ordered, options.renderer, yieldToMain, isActive);
+    let results;
+    try {
+      results = await compileSubjectsAcrossPresents(
+        ordered,
+        async (subject) => {
+          const compiled = await countCompiled(compileOne ? compileOne(subject) : null);
+          if (compiled?.contextLost || compiled?.readinessTimedOut || compiled?.incomplete) {
+            if (strict) {
+              const error = new Error('opening GPU admission incomplete: readiness did not settle');
+              if (compiled.readinessTimedOut && !compiled.contextLost) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
+              throw error;
+            }
+            return { compiled, touched: null };
+          }
+          const touched = touchOne ? await retryPendingExactTouch(() => touchOne(subject), {
+            renderer: options.renderer, isActive,
+            timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
+          }) : null;
+          if (strict && exactTouchFailed(touched)) {
+            const error = new Error(`opening GPU admission touch skipped: ${touched.reason || 'unknown reason'}`);
+            if (touched.readinessTimedOut && !touched.contextLost && !touched.cancelled) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
             throw error;
           }
-          return { compiled, touched: null };
-        }
-        const touched = touchOne ? await retryPendingExactTouch(() => touchOne(subject), {
-          renderer: options.renderer, isActive,
-          timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
-        }) : null;
-        if (strict && exactTouchFailed(touched)) {
-          const error = new Error(`opening GPU admission touch skipped: ${touched.reason || 'unknown reason'}`);
-          if (touched.readinessTimedOut && !touched.contextLost && !touched.cancelled) error.code = 'SF_PIPELINE_READINESS_TIMEOUT';
-          throw error;
-        }
-        if (touchOne) countTouched(firstDrawsDone + 1);
-        return { compiled, touched };
-      },
-      yieldToMain,
-      { budgetMs: 0 },
-    );
+          if (touchOne) countTouched(firstDrawsDone + 1);
+          return { compiled, touched };
+        },
+        yieldToMain,
+        { budgetMs: 0 },
+      );
+    } finally {
+      lease?.release();
+    }
     return {
       skipped: ordered.length === 0,
       incomplete: results.some(({ compiled, touched }) => compiled?.contextLost || compiled?.readinessTimedOut
@@ -10021,7 +10028,7 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
       }
     }
   }
-  await reattachDetachedAdmissionResources(draws, options.renderer, yieldToMain, isActive);
+  const touchLease = await reattachDetachedAdmissionResources(draws, options.renderer, yieldToMain, isActive);
   debt.clear();
   const touchStarted = now();
   // Optional grouped touch: `touchMany(subjects)` draws a whole group in one render. Same subjects
@@ -10041,72 +10048,76 @@ export async function admitOpeningUnitsAcrossSlices(options = {}) {
   // link/bufferData inside the first presented scene pass, which is the brick this admission
   // exists to remove. Every issued subject is drawn even over budget; subjects that were never
   // issued stay budget-gated, since their touch would pay a full blocking link under the shell.
-  if (touchMany && touchBatchSize > 1) {
-    const programAtTouch = typeof options.programAtTouch === 'function' ? options.programAtTouch : null;
-    for (let index = 0; index < draws.length;) {
-      // Never draw an unissued leaf. The first-picture pass also isolates
-      // cold leaves so a blocking link never holds up an entire group.
-      const ready = programAtTouch && readyOpeningTouchGroup(draws, index, programAtTouch(draws[index]), programAtTouch, touchBatchSize);
-      const group = ready?.leaves || draws.slice(index, index + (programAtTouch ? 1 : touchBatchSize));
-      // A throwing touch reports per-row and keeps the rest of the cohort drawing — every
-      // skipped issued subject would otherwise link inside the first presented scene pass.
-      let touched = null;
-      let touchError = null;
-      try {
-        const touch = () => ready ? touchMany(group, ready.programs) : touchMany(group);
-        touched = await retryPendingExactTouch(() => submitSerial
-          ? submitSerial(touch, submitAdmission) : touch(), {
-          renderer: options.renderer, isActive,
-          timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
+  try {
+    if (touchMany && touchBatchSize > 1) {
+      const programAtTouch = typeof options.programAtTouch === 'function' ? options.programAtTouch : null;
+      for (let index = 0; index < draws.length;) {
+        // Never draw an unissued leaf. The first-picture pass also isolates
+        // cold leaves so a blocking link never holds up an entire group.
+        const ready = programAtTouch && readyOpeningTouchGroup(draws, index, programAtTouch(draws[index]), programAtTouch, touchBatchSize);
+        const group = ready?.leaves || draws.slice(index, index + (programAtTouch ? 1 : touchBatchSize));
+        // A throwing touch reports per-row and keeps the rest of the cohort drawing — every
+        // skipped issued subject would otherwise link inside the first presented scene pass.
+        let touched = null;
+        let touchError = null;
+        try {
+          const touch = () => ready ? touchMany(group, ready.programs) : touchMany(group);
+          touched = await retryPendingExactTouch(() => submitSerial
+            ? submitSerial(touch, submitAdmission) : touch(), {
+            renderer: options.renderer, isActive,
+            timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
+          });
+          reportTouchResult(touched, `touch group ${index}`);
+        } catch (error) {
+          touchError = error;
+          if (strict) touchFailures.push(error);
+        }
+        for (let offset = 0; offset < group.length; offset++) {
+          const slot = compact ? drawSlots[index + offset] : index + offset;
+          results[slot] = { compiled: issueSettled[slot]?.value ?? null, touched, touchError };
+        }
+        index += group.length;
+        countTouched(index);
+        if (!submitSerial && paceQueue) await paceQueue();
+        if (!touchAlreadyPaced && yieldToMain && index < draws.length) await yieldToMain();
+      }
+      if (compact) countTouched(issueSettled.length);
+    } else {
+      for (let index = 0; index < ordered.length; index++) {
+        if (overBudget() && index >= issueSettled.length) break;
+        let touched = null;
+        let touchError = null;
+        const touchUnitStarted = now();
+        try {
+          const touch = () => (touchOne ? touchOne(ordered[index]) : null);
+          touched = await retryPendingExactTouch(() => submitSerial
+            ? submitSerial(touch, submitAdmission) : touch(), {
+            renderer: options.renderer, isActive,
+            timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
+          });
+          reportTouchResult(touched, `touch ${index}`);
+        } catch (error) {
+          touchError = error;
+          if (strict) touchFailures.push(error);
+        }
+        results.push({
+          compiled: issueSettled[index]?.value ?? null,
+          touched,
+          touchError,
         });
-        reportTouchResult(touched, `touch group ${index}`);
-      } catch (error) {
-        touchError = error;
-        if (strict) touchFailures.push(error);
+        countTouched(results.length);
+        if (!submitSerial && paceQueue) debt.note(now() - touchUnitStarted);
+        // Same bounded-backlog pacing as the issue loop (see PACE_BUDGET_MS).
+        if (!submitSerial && paceQueue && (debt.due()
+          || index === ordered.length - 1)) {
+          await paceQueue();
+          debt.clear();
+        }
+        if (!touchAlreadyPaced && yieldToMain && index < ordered.length - 1) await yieldToMain();
       }
-      for (let offset = 0; offset < group.length; offset++) {
-        const slot = compact ? drawSlots[index + offset] : index + offset;
-        results[slot] = { compiled: issueSettled[slot]?.value ?? null, touched, touchError };
-      }
-      index += group.length;
-      countTouched(index);
-      if (!submitSerial && paceQueue) await paceQueue();
-      if (!touchAlreadyPaced && yieldToMain && index < draws.length) await yieldToMain();
     }
-    if (compact) countTouched(issueSettled.length);
-  } else {
-    for (let index = 0; index < ordered.length; index++) {
-      if (overBudget() && index >= issueSettled.length) break;
-      let touched = null;
-      let touchError = null;
-      const touchUnitStarted = now();
-      try {
-        const touch = () => (touchOne ? touchOne(ordered[index]) : null);
-        touched = await retryPendingExactTouch(() => submitSerial
-          ? submitSerial(touch, submitAdmission) : touch(), {
-          renderer: options.renderer, isActive,
-          timeoutMs: deadlineMs > 0 ? Math.max(0, deadlineMs - (now() - started)) : 20000,
-        });
-        reportTouchResult(touched, `touch ${index}`);
-      } catch (error) {
-        touchError = error;
-        if (strict) touchFailures.push(error);
-      }
-      results.push({
-        compiled: issueSettled[index]?.value ?? null,
-        touched,
-        touchError,
-      });
-      countTouched(results.length);
-      if (!submitSerial && paceQueue) debt.note(now() - touchUnitStarted);
-      // Same bounded-backlog pacing as the issue loop (see PACE_BUDGET_MS).
-      if (!submitSerial && paceQueue && (debt.due()
-        || index === ordered.length - 1)) {
-        await paceQueue();
-        debt.clear();
-      }
-      if (!touchAlreadyPaced && yieldToMain && index < ordered.length - 1) await yieldToMain();
-    }
+  } finally {
+    touchLease?.release();
   }
   touchMs = now() - touchStarted;
   if (strict && touchFailures.length > 0) throw touchFailures[0];
@@ -10139,21 +10150,16 @@ import { makeGpuQueuePacer, makeGpuQueueSubmitter, submitFlightUpload } from './
 import { postTaskAtBackgroundPriorityBounded } from './compilePresentSlice.js';
 import {
   detachPackageGeometry,
-  detachPackageTexture,
-  detachStaticImageTextureIfResident,
-
-
-
   refillPresentedCompressedUploads,
-
-
-
-
-  isPackageTextureDetached,
   noteGeometryGpuResident,
-  packageTextureDetachCovers,
 } from './packageCpuDetach.js';
-import { releaseSharedImageSource } from './imageSourceDedupe.js';
+import {
+  bankTextureDetachCovers,
+  detachBankStaticImageTextureIfResident,
+  detachBankTexture,
+  isBankTextureDetached,
+  releaseSharedBankImageSource,
+} from './textureBank.js';
 import { pacedBootShellYield } from '../core/bootShellPacing.js';
 import { leanResourcesCurrent } from './leanDrawProof.js';
 import { wallNowMs as clockNow } from '../core/wallNow.js';
@@ -10237,12 +10243,12 @@ function currentTextureUploadVersions(renderer, gl = renderer?.getContext?.(), p
 /**
  * F3 residency predicate: whether this renderer holds a live upload stamp for `texture` — the
  * same `uploadVersions.get(texture) === texture.version` contract the loop enforces at :836.
- * releaseSharedImageSource consults it per dedupe user before freeing the canonical payload.
+ * releaseSharedBankImageSource consults it per dedupe user before freeing the canonical payload.
  */
 export function textureGpuResident(texture, renderer) {
   const map = currentTextureUploadVersions(renderer);
   if (!map || map.get(texture) !== texture.version) return false;
-  if (!isPackageTextureDetached(texture)) return true;
+  if (!isBankTextureDetached(texture)) return true;
   const properties = renderer && renderer.properties;
   if (!properties || typeof properties.get !== 'function') return true;
   const current = properties.get(texture);
@@ -11417,8 +11423,8 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
         const upload = contextProperties?.get?.(texture);
         if (!upload?.__webglTexture || upload.__version !== texture.version) continue;
       }
-      if (!detachPackageTexture(texture, renderer) && flipbook) detachStaticImageTextureIfResident(renderer, texture);
-      releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
+      if (!detachBankTexture(texture, renderer) && flipbook) detachBankStaticImageTextureIfResident(renderer, texture);
+      releaseSharedBankImageSource(texture, (user) => textureGpuResident(user, renderer), bankTextureDetachCovers);
     }
   };
   try {
@@ -11520,8 +11526,8 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       // dedupe siblings share its payload records, so retry the release — once this texture is
       // the entry's last live user the bytes can actually leave. F3 also attempts the shared
       // release: canonical source.data leaves once EVERY live user is stamped on this renderer.
-      detachPackageTexture(texture, renderer);
-      releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
+      detachBankTexture(texture, renderer);
+      releaseSharedBankImageSource(texture, (user) => textureGpuResident(user, renderer), bankTextureDetachCovers);
       residentTextures += 1;
       textureProgress.update(index + 1);
       // Resident rows skip the upload path's yield — a mostly-resident
@@ -11535,11 +11541,11 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       }
       continue;
     }
-    if (isPackageTextureDetached(texture)) {
+    if (isBankTextureDetached(texture)) {
       // A released mirror is only resident in the context that proved its upload. A fresh
       // context or invalidated version must refill the canonical package before submission.
-      const receipt = await rehydrateDetachedTextures([texture], { yieldToMain });
-      assertPackageTextureRefillReady([texture], receipt);
+      const receipt = await refillBankTextures([texture], { yieldToMain });
+      assertBankTextureRefillReady([texture], receipt);
     }
     if (!pendingUploads.length) {
       await yieldToMain();
@@ -11585,8 +11591,8 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
           // The GPU copy is proven: release the decoded CPU mirror (mipmaps/source.data) for
           // marked render-package textures. Context restore rehydrates them on demand. The same
           // stamp may complete a dedupe entry's all-resident set — attempt the shared release.
-          detachPackageTexture(texture, renderer);
-          releaseSharedImageSource(texture, (user) => textureGpuResident(user, renderer), packageTextureDetachCovers);
+          detachBankTexture(texture, renderer);
+          releaseSharedBankImageSource(texture, (user) => textureGpuResident(user, renderer), bankTextureDetachCovers);
         }
         if (!success || durationMs >= 4) {
           noteHitchTelemetryEvent('gpuTextureUpload', {

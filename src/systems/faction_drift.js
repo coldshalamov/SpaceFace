@@ -20,6 +20,9 @@ import { faction as DMC } from '../data/factions/dmc.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
+import { queryTypes } from '../core/entityQuery.js';
+
+const driftRockScratch = [];
 
 const PYLON = (DMC.custom && DMC.custom.claimPylon) || {};
 const CLAIM_RADIUS_WU = Math.max(1, Number(PYLON.claimRadiusWu) || 220);
@@ -95,7 +98,7 @@ function releaseAuthoredPin(state, drift, pin) {
   delete drift.claims[pin.id];
 }
 
-function refreshAuthoredPins(host, state, drift, now, entities) {
+function refreshAuthoredPins(host, state, drift, now) {
   const sectorId = state.world && state.world.currentSectorId;
   const player = state.entities && state.entities.get && state.entities.get(state.playerId);
   const flying = !state.mode || state.mode === 'flight';
@@ -129,7 +132,9 @@ function refreshAuthoredPins(host, state, drift, now, entities) {
       if (data.scanLabel !== label) data.scanLabel = label;
       rockIds.push(rock.id);
     };
-    for (const rock of entities) hold(rock);
+    const liveRocks = queryTypes(state, ['asteroid', 'rock'], driftRockScratch, 'list');
+    for (let i = 0; i < liveRocks.length; i++) hold(liveRocks[i]);
+    driftRockScratch.length = 0;
     // Belt rocks sit in the field shelf until a pilot is on top of them.
     // The claim has to be on that shelf, or the face the player flies through stays blank.
     const shelved = queryAsteroidField(state, where, CLAIM_RADIUS_WU);
@@ -194,6 +199,8 @@ export const factionDrift = {
     const entities = entityListOf(state);
     const livePylonIds = new Set();
 
+    // Pylon census keeps the fat-list walk: dead pylons still count as claim holders
+    // until their claim lifts below, and pylon props carry no queryable type lane.
     for (const pylon of entities) {
       if (!pylon || !pylon.pos || (pylon.data || {}).claimPylon !== true) continue;
       livePylonIds.add(pylon.id);
@@ -225,7 +232,9 @@ export const factionDrift = {
       // Find every stakeable rock in the radius; the freshest stake wins contested ground.
       const rockIds = [];
       const contested = [];
-      for (const rock of entities) {
+      const liveRocks = queryTypes(state, ['asteroid', 'rock'], driftRockScratch, 'list');
+      for (let i = 0; i < liveRocks.length; i++) {
+        const rock = liveRocks[i];
         if (rock === pylon || !isStakeableRock(rock)) continue;
         const dx = rock.pos.x - pylon.pos.x, dz = rock.pos.z - pylon.pos.z;
         if (dx * dx + dz * dz > CLAIM_RADIUS_WU * CLAIM_RADIUS_WU) continue;
@@ -236,6 +245,7 @@ export const factionDrift = {
         rd.claimedAtS = now;
         rockIds.push(rock.id);
       }
+      driftRockScratch.length = 0;
       drift.claims[pylon.id] = { rockIds, atS: now, ownerId: owner };
       this.bus && this.bus.emit('drift:claimStaked', {
         pylonId: pylon.id, ownerId: owner, rockIds, contested, t: now,
@@ -263,7 +273,7 @@ export const factionDrift = {
       delete drift.claims[pylonId];
     }
 
-    refreshAuthoredPins(this, state, drift, now, entities);
+    refreshAuthoredPins(this, state, drift, now);
   },
 };
 

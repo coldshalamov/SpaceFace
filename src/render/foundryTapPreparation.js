@@ -3,7 +3,8 @@
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
 import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
-import { detachPackageGeometry, detachedGeometryUploadPending, isPackageTextureDetached } from './packageCpuDetach.js';
+import { detachPackageGeometry, detachedGeometryUploadPending } from './packageCpuDetach.js';
+import { isBankTextureDetached as isPackageTextureDetached } from './textureBank.js';
 import { materialTextureFault } from './residencyManager.js';
 
 const proofsByRenderer = new WeakMap();

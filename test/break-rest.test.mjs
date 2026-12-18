@@ -84,6 +84,15 @@ test('a rope wakes settled fragments on attachment, before the next solver step'
     assert.ok(line);
     assert.equal(owner.records.get(b.id).body.isSleeping(), false);
     assert.equal(b.physicsSleeping, false);
+    assert.ok(owner.cutAttachment({ attachmentId: 'tow' }));
+    step(240);
+    assert.equal(b.physicsSleeping, true, 'the last release lets a slack pair settle again');
+    const atRest = { ...b.pos };
+    step(10);
+    assert.deepEqual({ ...b.pos }, atRest);
+    assert.deepEqual([b.vel.x, b.vel.z, b.angVel], [0, 0, 0]);
+    assert.ok(owner.createAttachment({ attachmentId: 'tow', defId: 'tether_standard',
+      ownerId: a.id, targetId: b.id, sourceWorld: a.pos, targetWorld: b.pos }));
     queuePhysicsImpulse(a, { x: a.mass * 6, z: 0 });
     step(10);
     assert.equal(owner.records.get(b.id).body.isSleeping(), false);

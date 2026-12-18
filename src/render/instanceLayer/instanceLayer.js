@@ -27,7 +27,7 @@ import * as THREE from 'three';
 import {
   SURFACE_ATTRIBUTES, SURFACE_STRIDE, writeSurface,
 } from './instanceAppearance.js';
-import { createSurfaceMaterial, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
+import { createSurfaceMaterialLease, createSurfaceResolver, surfaceCarrier } from '../materials/registry.js';
 import { installPlowRimMaterial, ROCK_APPEARANCE, markPlowRim, setRockHitFlash } from '../forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from '../openingSubmissionPlan.js';
 import { dedupWarn } from '../../core/warnDedup.js';
@@ -86,28 +86,11 @@ function hullCarrierBytes(surfaces, capacity) {
   return bytes + indices * (vertices > 65535 ? 4 : 2);
 }
 
-// Count carriers, including a growing range's pending replacement. A late
-// release after context loss must never evict the new context's entry.
-function retainSurfaceMaterial(cache, { key, material: { source, role } }) {
-  let entry = cache.get(key);
-  if (!entry) {
-    entry = {
-      material: createSurfaceMaterial(source, role),
-      refs: 0,
-      release() {
-        if (--entry.refs) return;
-        if (cache.get(key) === entry) cache.delete(key);
-        entry.material.dispose();
-      },
-    };
-    cache.set(key, entry);
-  }
-  entry.refs++;
-  return entry;
-}
-
-function createSurfaceCarrier(geometries, carrier, cache, capacity) {
-  const finish = retainSurfaceMaterial(cache, carrier);
+// The scene lease counts carriers, including a growing range's pending
+// replacement. A late release after context loss must never evict the new
+// context entry: invalidated entries are forgotten by the lease itself.
+function createSurfaceCarrier(geometries, carrier, lease, capacity) {
+  const finish = lease.acquire(carrier);
   const values = new Float32Array(capacity * SURFACE_STRIDE);
   if (!carrier.batched) {
     const geometry = shallowKeyGeometry(geometries[0]);
@@ -186,11 +169,11 @@ export function writeCrowdPart(mesh, slot, row) {
     if (row.revision !== range.revision || mesh.instanceColor.getZ(slot) !== gain) {
       mesh.instanceColor.setXYZ(slot, 1, -1, gain);
       range.finishStart = Math.min(range.finishStart, slot);
-      range.finishEnd = slot + 1;
+      range.finishEnd = Math.max(range.finishEnd, slot + 1);
     }
   } else if (stream && writeSurface(stream.values, slot, row)) {
     range.finishStart = Math.min(range.finishStart, slot);
-    range.finishEnd = slot + 1;
+    range.finishEnd = Math.max(range.finishEnd, slot + 1);
   }
   // A swap-delete or carrier replacement invalidates the old seat even
   // when the actor's matrix itself did not move.
@@ -202,7 +185,7 @@ export function writeCrowdPart(mesh, slot, row) {
   if (!reseated && !row.poseChanged) return;
   row.revision = range.revision;
   range.poseStart = Math.min(range.poseStart, slot);
-  range.poseEnd = slot + 1;
+  range.poseEnd = Math.max(range.poseEnd, slot + 1);
   if (mesh.isBatchedMesh) {
     row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
   } else mesh.setMatrixAt(slot, row.leaf.matrixWorld);
@@ -210,14 +193,15 @@ export function writeCrowdPart(mesh, slot, row) {
 
 export function createCrowdRange(scene, geometry, material, label, options) {
   const surfaces = options.surfaces;
-  const cache = surfaces && (options.surfaceMaterials ?? new Map());
+  const ownsLease = !!surfaces && !options.lease;
+  const lease = surfaces ? (options.lease || createSurfaceMaterialLease()) : null;
   const carrier = surfaces && (options.carrier
     ?? surfaceCarrier(createSurfaceResolver()(material, geometry), surfaces.length > 1));
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
     publishMatrices: null, publishColors: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
-    pulse: options.pulse, chip: options.chip, localMatrix: options.localMatrix,
+    pulse: options.pulse, chip: options.chip, surface: !!surfaces, localMatrix: options.localMatrix,
     lastUse: 0, refs: 0, pins: 0, retryAt: 0, active: false, revision: 0,
     poseStart: Infinity, poseEnd: 0, finishStart: Infinity, finishEnd: 0,
   };
@@ -241,7 +225,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
 
   function allocate(capacity) {
     const mesh = surfaces
-      ? createSurfaceCarrier(surfaces, carrier, cache, capacity)
+      ? createSurfaceCarrier(surfaces, carrier, lease, capacity)
       : new THREE.InstancedMesh(geometry, material, capacity);
     mesh.name = label;
     mesh.count = 0;
@@ -376,10 +360,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     if (mesh.count !== count) {
       mesh.userData.instanceCountChanged = true;
       mesh.count = count;
-      if (mesh.isBatchedMesh) {
-        for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
-        stream.count = count;
-      }
+    }
+    if (mesh.isBatchedMesh && stream.count !== count) {
+      for (let i = count; i < stream.count; i++) mesh.setVisibleAt(i, false);
+      stream.count = count;
     }
     if (mesh.visible !== (count > 0)) mesh.visible = count > 0;
     if (count && range.finishStart < range.finishEnd) {
@@ -402,6 +386,8 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     range.active = false;
     range.capacity = range.retryAt = 0;
     range.rows.length = 0;
+    // A range-local lease has no scene to retain idle entries for reuse.
+    if (ownsLease) lease.dispose();
   };
   return range;
 }

@@ -49,6 +49,8 @@ import { canonicalizeObjectSurfaceProgramKeys } from '../illustratedSurface.js';
 import { createSlicedYield, observePipelineAdmission } from '../pipelineReadiness.js';
 import { HULL_RESERVE_BUDGET_MS } from '../instanceLayer/bodyArchetypes.js';
 import { getLoadSession } from '../../core/loadSession.js';
+import { wallNowMs } from '../../core/wallNow.js';
+import { isSwarmRun } from '../../core/runState.js';
 import {
   afterPresent, notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS, yieldForLoadWork as yieldToBrowser,
 } from '../../core/pacedSlice.js';
@@ -156,6 +158,7 @@ function hullWindow(run, wave, plan) {
 // The bounded cook and the rolling roster own these actual graphs. Keep the
 // lookup on the graph so discarding a speculative warm discards its fits too.
 const hullWitnesses = new WeakMap();
+const PLAYER_HULL_WITNESS = Symbol('playerHullWitness');
 
 // A roster family still decoding when its window closes is left to live
 // growth; it never holds loading or a wave. The cook passes what is left of
@@ -177,26 +180,31 @@ function settleWithin(work, end, isActive) {
     Promise.resolve(work).then(() => finish(true), () => finish(true));
     // Even a spent window gives already-settled work one task to land.
     const watch = () => {
-      const left = end - performance.now();
+      const left = end - wallNowMs();
       if (left <= 0 || !isActive()) finish(false);
       else timer = setTimeout(watch, Math.min(250, left));
     };
-    timer = setTimeout(watch, Math.min(250, Math.max(0, end - performance.now())));
+    timer = setTimeout(watch, Math.min(250, Math.max(0, end - wallNowMs())));
   });
 }
 
 export const warmPaths = {
   _noteHullWitness(owner, root, spec, ready) {
-    if (spec.type !== 'ship' || !spec.data?.lootTableId || spec.isPlayer) return;
+    if (spec.type !== 'ship') return;
+    if (!spec.isPlayer && !spec.data?.lootTableId) return;
     let fits = hullWitnesses.get(owner);
     if (!fits) hullWitnesses.set(owner, fits = new Map());
+    // Only a settled chain has its whole fitted graph to read.
+    const witness = { root, ready, settled: !ready };
+    if (ready) Promise.resolve(ready).finally(() => { witness.settled = true; }).catch(() => null);
+    if (spec.isPlayer) {
+      fits.set(PLAYER_HULL_WITNESS, witness);
+      return;
+    }
     const id = spec.data.lootTableId;
     // A dressing from the enemy definition is already part of its default
     // recipe. Only a law override needs a second witness for the same id.
     const kind = spec.data.bossDressing?.law && spec.data.bossDressing.kind;
-    // Only a settled chain has its whole fitted graph to read.
-    const witness = { root, ready, settled: !ready };
-    if (ready) Promise.resolve(ready).finally(() => { witness.settled = true; }).catch(() => null);
     fits.set(kind ? id + ':' + kind : id, witness);
   },
 
@@ -222,7 +230,7 @@ export const warmPaths = {
     const current = () => this._hullWindow === window && this._crowdDraw === crowd
       && this.state === state && state.run === run && state.world === world && world?.enterSerial === serial
       && state.contextRestoreSeq === contextRestoreSeq && !this._contextLost && isActive();
-    const waitEnd = performance.now() + Math.max(0, waitMs);
+    const waitEnd = wallNowMs() + Math.max(0, waitMs);
     const announced = this._plannedHulls;
     const wave = announced?.wave ?? swarmRosterWarmWave(run) ?? 1;
     const fits = hullWindow(run, wave, announced?.plan);
@@ -255,12 +263,23 @@ export const warmPaths = {
       const witness = witnesses.get(key);
       if (witness && !witness.settled) pending.push(witness.ready);
     }
+    const hasLivePlayer = state.playerId != null && !!this._meshes?.get(state.playerId);
+    const playerWitness = !hasLivePlayer ? witnesses.get(PLAYER_HULL_WITNESS) : null;
+    if (playerWitness && !playerWitness.settled) pending.push(playerWitness.ready);
     if (pending.length) await settleWithin(Promise.allSettled(pending), waitEnd, current);
     // Untinted stand-ins would not match the stored-light fittings in play.
     const foundry = this._foundrySet;
     if (foundry?.ready && !(await settleWithin(foundry.ready, waitEnd, current))) return;
     if (!current()) return;
     const entries = [];
+    if (playerWitness?.settled && !(state.playerId != null && this._meshes?.get(state.playerId))) {
+      entries.push({
+        root: playerWitness.root,
+        count: 1,
+        player: true,
+        allowCast: this._shadowDepthEnabled?.() === true,
+      });
+    }
     for (const [key, { count }] of fits) {
       const witness = witnesses.get(key);
       if (witness?.settled) entries.push({ root: witness.root, count });
@@ -373,7 +392,7 @@ export const warmPaths = {
     // re-pin window is pure repeat work. 2 s preserves spaced re-arms whose real purpose is
     // re-pinning evicted warms while collapsing gesture-burst duplicates.
     const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}|${selectedArena ?? ''}`;
-    const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    const now = wallNowMs();
     const latch = this._embarkSpecLatch || (this._embarkSpecLatch = { sig: null, at: -Infinity });
     if (latch.sig === sig && now - latch.at < 2000) return;
     latch.sig = sig;
@@ -849,8 +868,6 @@ export const warmPaths = {
     // pace on the shared ledger exactly like the deferred lane, and finish()
     // joins warm.buildsReady inside a bounded wait ahead of the decode snapshot
     // so kicks minted during builds still land in the allSettled.
-    const buildNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
     const buildYieldStep = typeof options.yieldToMain === 'function'
       ? options.yieldToMain : yieldToBrowser;
     const buildExemplars = async () => {
@@ -860,16 +877,16 @@ export const warmPaths = {
       const context = state?.contextRestoreSeq;
       const canReuseOpeningStock = profile === 'crucible' && swarmScoped && waveBase === 1
         && state?.mode === 'loading' && run?.arenaId === FOUNDRY_ARENA_ID && run?.telemetry?.circuit == null;
-      const buildStartedAt = buildNow();
+      const buildStartedAt = wallNowMs();
       let buildSliceAt = buildStartedAt;
       let buildLastDebitAt = buildStartedAt;
       const paceIfDue = async () => {
         if (state?.mode === 'menu') await waitForBootInputIdle({ isActive: () => state?.mode === 'menu' });
-        const buildTick = buildNow();
+        const buildTick = wallNowMs();
         if (buildTick - buildSliceAt <= 4 && pacedFrameSpend() < PACED_FRAME_BUDGET_MS) return;
         notePacedFrameSpend(buildTick - buildLastDebitAt);
         await buildYieldStep();
-        buildSliceAt = buildNow();
+        buildSliceAt = wallNowMs();
         buildLastDebitAt = buildSliceAt;
       };
       try {
@@ -1077,7 +1094,7 @@ export const warmPaths = {
         teardownWarm();
         return false;
       } finally {
-        notePacedFrameSpend(buildNow() - buildLastDebitAt);
+        notePacedFrameSpend(wallNowMs() - buildLastDebitAt);
       }
       return true;
     };
@@ -1394,7 +1411,7 @@ export const warmPaths = {
     if (!scene || !state) return;
     // New Game and Continue never use the title's Swarm load: its lease goes (the decoded files
     // stay cached for the next Swarm door); a Swarm launch joins it.
-    if (!survivalRunHoldsArena(state) || state.run?.ruleset !== SWARM_RULESET) {
+    if (!survivalRunHoldsArena(state) || !isSwarmRun(state.run)) {
       this._cancelTitleSwarmLoad();
       this._menuSwarmSpec = null;
     }
@@ -1424,7 +1441,7 @@ export const warmPaths = {
         if (openingWarm && openingWarm.root) {
           this._earlyCrucibleWarm = openingWarm;
             }
-      } else if (state.run.ruleset !== SWARM_RULESET || (staged.courseWindow && !foundryCourse(state.run))) {
+      } else if (!isSwarmRun(state.run) || (staged.courseWindow && !foundryCourse(state.run))) {
         // Staged for the default ruleset's cast; another ruleset can field the whole roster.
         this._discardEarlyCrucibleWarm();
       } else if (staged.swarmScoped === true
@@ -1726,9 +1743,7 @@ export const warmPaths = {
     // ledger per root so sibling slicers see the spend mid-walk, and break to a
     // deferred continuation once the ledger is spent rather than paying every
     // root's subtree traverse inside one task.
-    const parkNow = (typeof performance !== 'undefined' && typeof performance.now === 'function')
-      ? () => performance.now() : () => Date.now();
-    const parkStartedAt = parkNow();
+    const parkStartedAt = wallNowMs();
     let lastDebitAt = parkStartedAt;
     for (const root of this._rosterPrewarmRoots || []) {
       // Still-building or still-censused roots keep their mount: a parked boundary fails
@@ -1759,7 +1774,7 @@ export const warmPaths = {
       } catch (error) {
         laneWarn(this, 'warmRootPark', '[render] bounded warm root park failed', root.name, error);
       }
-      const debitAt = parkNow();
+      const debitAt = wallNowMs();
       notePacedFrameSpend(debitAt - lastDebitAt);
       lastDebitAt = debitAt;
       // Roots are independent and the loop skips anything already detached, so a
@@ -1767,12 +1782,14 @@ export const warmPaths = {
       if (roots >= 1 && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) {
         if (this._warmRootParkContinuation !== true) {
           this._warmRootParkContinuation = true;
-          afterPresent().then(() => {
+          afterPresent({
+            isCurrent: () => this.state?.mode !== 'loading' && !this._rendererResourcesDisposed,
+          }).then((deadline) => {
             this._warmRootParkContinuation = false;
             // Same gate every synchronous call site carries: a mode flip inside
             // the macrotask gap (death -> reload, warp) must not detach roots a
             // live cook's coverage sweeps expect mounted.
-            if (this.state && this.state.mode === 'loading') return;
+            if (deadline === null || (this.state && this.state.mode === 'loading')) return;
             try { this._parkBoundedWarmRoots(); } catch (_) { /* parking is best-effort */ }
           }).catch(() => { this._warmRootParkContinuation = false; });
         }

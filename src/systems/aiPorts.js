@@ -2,7 +2,8 @@ import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpeciali
 import { SensorRows, sensorRow } from '../ai/core/worldView.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
+import { queryLane } from '../core/entityQuery.js';
 import { PHYSICS_MATERIALS } from '../data/physicsMaterials.js';
 import { mothlightGunCadence } from '../data/mothlight.js';
 import { swarmCharacterFor } from '../data/swarmCharacter.js';
@@ -32,7 +33,6 @@ import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolvePilotHelm } from '../ai/core/helm.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { queryStepRadius } from '../core/spatialQuery.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
@@ -72,6 +72,9 @@ const ENCOUNTER_COMMAND_TYPES = new Set(['phase', 'request_reinforcement', 'orde
 const DIRECTOR_PHASES = new Set(Object.values(DirectorPhase));
 const NORMALIZED_ROSTER_FLAG = '__spacefaceNormalizedAIRoster';
 const EMPTY_ATTACHMENTS = Object.freeze([]);
+const _cloakShipScratch = [];
+const _fireClearShipScratch = [];
+const _sameLiveOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
 const EMPTY_CAPABILITIES = Object.freeze([]);
 // A fading contact used to be inserted in body order inside the whole wing's
 // footprint on crowded maps, but inside the individual footprint on small maps.
@@ -586,8 +589,11 @@ export const aiPorts = {
         if (hasTracks) {
           // The observer ledger normally contains every seen ship. Only an
           // engaged cloak can need the padded footprint or a ghost sweep.
-          for (const ship of indexedShipLikeOrEntitiesScan(state)) {
-            if (ship.alive && ship.pos && hasActiveCloakRuntime(state, ship)) dressing.activeCloaks.push(ship);
+          const cloakRows = entityIndexLane(state, 'shipLike')
+            || queryLane(state, 'shipLike', _cloakShipScratch,
+              state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
+          for (const ship of cloakRows) {
+            if (ship && ship.alive && ship.pos && _sameLiveOccupant(state, ship) && hasActiveCloakRuntime(state, ship)) dressing.activeCloaks.push(ship);
           }
         }
         dressing.localFades = dressing.activeCloaks.length > 0 && !(entityIndexMarked(index)
@@ -890,7 +896,8 @@ export const aiPorts = {
 function clearIneligibleAIFiringSource(state, helpers, source, demoted = false) {
   let cleared = 0;
   for (const entity of source || EMPTY_ATTACHMENTS) {
-    if (!entity || entity.id === state.playerId || entity.type !== 'ship' || entity.alive === false) continue;
+    if (!entity || entity.id === state.playerId || entity.type !== 'ship' || entity.alive === false
+      || !_sameLiveOccupant(state, entity)) continue;
     const data = entity.data;
     const intent = (data && data.intent) || entity.intent;
     if (!intent || (!intent.fire && intent.fireGroup == null)) continue;
@@ -960,11 +967,8 @@ export function clearIneligibleAIFiringIntents(state, helpers = null) {
   const index = state.entityIndex;
   const source = entityIndexMarked(index) && Array.isArray(index.aiShips)
     ? index.aiShips
-    : (Array.isArray(state.entityList)
-      ? state.entityList
-      : (state.entities && typeof state.entities.values === 'function'
-        ? state.entities.values()
-        : EMPTY_ATTACHMENTS));
+    : queryLane(state, 'ships', _fireClearShipScratch,
+      Array.isArray(state.entityList) ? 'list' : 'map');
   return clearIneligibleAIFiringSource(state, helpers, source);
 }
 

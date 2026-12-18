@@ -178,7 +178,8 @@ wanted.sort();
 // Main wave drift: every static import of main.js should appear as a modulepreload somewhere
 // in the document (hand-maintained list — this check only reports, never rewrites it).
 const wantedSetForMain = new Set(wanted);
-const mainMissing = [...new Set(mainImports)].filter((href) => !existing.has(href) && !wantedSetForMain.has(href));
+const mainMissing = [...new Set(mainImports)].filter((href) => MODULE_EXT_RE.test(href)
+  && !existing.has(href) && !wantedSetForMain.has(href));
 const block = [
   `  ${BEGIN}`,
   ...wanted.map((href) => `  <link rel="modulepreload" fetchpriority="low" href="${href}" />`),

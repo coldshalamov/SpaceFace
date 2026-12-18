@@ -15,7 +15,7 @@ import {
   difficultyForWave,
   templateWaveOf,
 } from '../data/survivalActs.js';
-import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
+import { survivalArenaById } from '../data/survivalArenas.js';
 import {
   SURVIVAL_BOSS_CIRCUIT,
   SURVIVAL_GATE_GROUPS,
@@ -84,13 +84,6 @@ const WAVE_MIN = 1;
 const WAVE_MAX = 999;
 
 export const WAVE_PLAN_ERROR = 'invalid_input';
-
-const ARENA_IDS = new Set(COMBAT_LAB_ARENAS.map((arena) => arena.id));
-
-const RECIPE_BY_ARENA_WAVE = new Map();
-for (const recipe of SURVIVAL_WAVES) {
-  RECIPE_BY_ARENA_WAVE.set(`${recipe.arenaId}#${recipe.wave}`, recipe);
-}
 
 const HEAVY_ROLES = new Set(['anchor', 'elite']);
 const FODDER_ENEMIES = new Set(['wasp_swarmer', 'choir_zealot']);
@@ -451,7 +444,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     if (castIssues.length) return invalid(castIssues);
   }
   const biasedRoster = dominant && !heaviesOnly
-    ? biasSwarmRosterForBuild(cast ? swarmCastStreamFor(w) : swarmRosterFor(w), dominant)
+    ? biasSwarmRosterForBuild(cast ? swarmCastStreamFor(w, cast) : swarmRosterFor(w), dominant)
     : null;
   // SF-062 — the mass-and-gap round. A light-pursuer opening is ammunition first; the wall and
   // its late heavies turn one side of the room into a corridor the player navigates or breaks.
@@ -493,7 +486,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
       .filter((entry) => entry.enemyId !== newcomer.enemyId)
     : (fodderRoster || biasedRoster || undefined);
   let packages = cast
-    ? swarmCastPackages(w, bossOverride)
+    ? swarmCastPackages(w, bossOverride, cast)
     : act
       ? swarmActPackages(w, seed)
       : swarmOpeningPackages(w, rng, openingRoster, bossOverride, seed);
@@ -789,8 +782,13 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   const defendRound = !!circuitRound && circuitRound.kind === 'defend';
   const specialKind = circuitRound && ['defend', 'escort', 'nodes', 'hold', 'collect', 'commander', 'reach'].includes(circuitRound.kind)
     ? circuitRound.kind : null;
+  // Bind the phase and the machine list together. The generated ladder keeps
+  // its seeded twists, and the weekly law can still override the phase.
+  const room = course?.room ?? swarmArenaRoom(w);
+  const phase = act?.arenaPhase || course?.room.phase || swarmArenaPhase(w, seed);
   const plan = {
     id: `swarm:w${w}:${seed.toString(16)}`,
+    ...(course ? { arenaId: course.arenaId, waveId: course.waveId } : {}),
     mode: SWARM_RULESET,
     objective: {
       kind: swarm.boss ? 'boss' : (surviveRound ? 'survive' : (specialKind || 'resolve_hostiles')),
@@ -801,11 +799,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     },
     packages,
     schedule,
-    // An authored act round owns its room: the act table's phase wins over the cycle. A pact
-    // mutator that rewrites the room's law (shutter_alternating) wins over both — the same
-    // applyMutators the recipe path runs, and the authored blurb contracts every wave.
-    arenaPhase: applyMutators((act && act.arenaPhase) || swarmArenaPhase(w, seed), mutators),
-    roomMachines: course?.room?.machines ?? Object.freeze([...(swarmArenaRoom(w).machines || [])]),
+    arenaPhase: applyMutators(phase, mutators),
+    roomMachines: room.machines,
     rewards,
     draftExpectation: isSwarmRefitWave(w)
       ? { kind: 'refit', choices: null }
@@ -825,18 +820,11 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
 }
 
 function lookupRecipe(arenaId, wave, mode) {
-  if (mode === 'boss_circuit') {
-    if (!Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_BOSS_CIRCUIT.length) return null;
-    const step = SURVIVAL_BOSS_CIRCUIT[wave - 1];
-    if (!step) return null;
-    return RECIPE_BY_ARENA_WAVE.get(`${step.arenaId}#${step.templateWave}`) || null;
-  }
-  if (mode === 'endless') {
-    if (!Number.isInteger(wave) || wave < 1 || wave > WAVE_MAX) return null;
-    return RECIPE_BY_ARENA_WAVE.get(`${arenaId}#${templateWaveOf(wave)}`) || null;
-  }
-  if (!Number.isInteger(wave) || wave < 1 || wave > SURVIVAL_ARC_LENGTH) return null;
-  return RECIPE_BY_ARENA_WAVE.get(`${arenaId}#${templateWaveOf(wave)}`) || null;
+  const step = mode === 'boss_circuit' ? SURVIVAL_BOSS_CIRCUIT[wave - 1] : null;
+  if (mode === 'boss_circuit' ? !step : mode !== 'endless' && wave > SURVIVAL_ARC_LENGTH) return null;
+  const place = step?.arenaId ?? arenaId;
+  const template = step?.templateWave ?? templateWaveOf(wave);
+  return SURVIVAL_WAVES.find(row => row.arenaId === place && row.wave === template) ?? null;
 }
 
 function planFromRecipe({ recipe, seed, wave, act, difficulty, mutators, buildSummary, rng, mode }) {
@@ -1018,7 +1006,7 @@ function planWaveInner(input) {
   if (!isCombatLabSeed(seed)) {
     issues.push(issue('seed', 'seed must be an integer in 1..0xffffffff'));
   }
-  if (typeof arenaId !== 'string' || !ARENA_IDS.has(arenaId)) {
+  if (!survivalArenaById(arenaId)) {
     issues.push(issue('arenaId', 'unknown arenaId'));
   }
   if (!isCombatLabWave(wave)) {

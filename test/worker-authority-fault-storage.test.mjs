@@ -5,6 +5,8 @@ import { campaignStore } from './helpers/campaignStore.mjs';
 import { createSimHost } from '../src/runtime/laneSimulationService.js';
 import { SimWorkerHost } from '../src/runtime/simWorkerChannel.js';
 import { saveWriterHarness } from './helpers/save-worker-bundle.mjs';
+import { openPlayerProfile, installPlayerProfile } from '../src/save/store/playerProfile.js';
+import { ACHIEVEMENTS_STORAGE_KEY, mergeAchievementBags } from '../src/systems/achievements.js';
 
 test('worker shutdown retains committed durable writes and refuses the partial world', async t => {
   const receipts = [];
@@ -53,4 +55,52 @@ test('worker shutdown retains committed durable writes and refuses the partial w
   assert.equal(exitSave, 0);
   await host.drain();
   assert.equal(receipts.length, committed, 'a fault cannot publish a partial save');
+});
+
+test('speculative worker profile writes wait in the attempt queue until commit and discard on cancel', async t => {
+  const { store, request } = await campaignStore(t);
+  const { host } = saveWriterHarness(t, { transport: request });
+  const profile = openPlayerProfile(store, 'test', { achievements: mergeAchievementBags });
+  await profile.ready;
+  host.playerReady = profile.ready;
+  host.connectAttempt = profile.connectAttempt;
+  const page = new SimWorkerHost(host);
+  t.after(() => page.dispose());
+  function start() {
+    const init = Promise.withResolvers();
+    const channel = page.start({
+      WorkerImpl: class {
+        postMessage(msg, transfer) {
+          if (msg.kind === 'init') init.resolve(structuredClone(msg, { transfer }));
+        }
+        terminate() {}
+      },
+      initFields: { withPoseChannel: false },
+    });
+    channel.raw.onmessage({ data: { kind: 'boot' } });
+    return init.promise;
+  }
+  const award = JSON.stringify({
+    fmt: 'spaceface-achievements', schemaVersion: 1,
+    savedAt: '2026-06-01T00:00:00.000Z', updatedAt: '2026-06-01T00:00:00.000Z',
+    data: { schemaVersion: 1, unlocked: { berth_assigned: { at: '2026-06-01T00:00:00.000Z', via: 'dock:docked' } }, counters: { docks: 1 } },
+  });
+  const first = await start();
+  const cancelledView = installPlayerProfile(first.playerProfile);
+  t.after(() => { try { first.playerProfile.port.close(); } catch { /* cloned */ } });
+  cancelledView.setItem(ACHIEVEMENTS_STORAGE_KEY, award);
+  await cancelledView.flush();
+  page.dispose();
+  assert.ok((await profile.flush()).ok);
+  assert.equal(await store.profile().read('achievements'), null, 'cancelled worker attempt left no award on disk');
+
+  const second = await start();
+  const liveView = installPlayerProfile(second.playerProfile);
+  t.after(() => { try { second.playerProfile.port.close(); } catch { /* cloned */ } });
+  liveView.setItem(ACHIEVEMENTS_STORAGE_KEY, award);
+  await liveView.flush();
+  assert.equal(await store.profile().read('achievements'), null, 'candidate award stays off disk before commit');
+  assert.equal(page.current.commitPlayerAttempt(), true);
+  assert.ok((await profile.flush()).ok);
+  assert.ok(await store.profile().read('achievements'), 'committed worker attempt publishes its award once');
 });

@@ -10,7 +10,8 @@ import {
   tickAutoTarget,
 } from '../combat/autoTargetMode.js';
 import { tickSelection } from '../combat/targetSelect.js';
-import { publishAimLead } from '../combat/aimPoint.js';
+import { publishAimLead, resetAimLead } from '../combat/aimPoint.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { recordFirstHourVerb } from './survivalRecords.js';
 import { inPureFlightForLock } from './input.js';
 
@@ -50,6 +51,7 @@ export const autoTargetAssist = {
       inp.autoFire = false;
       if (inp.autoAim) inp.autoAim = null;
     }
+    resetAimLead(this.state);
     this._runtime = createAutoTargetRuntime();
     if (toast && wasEnabled && this.bus) {
       this.bus.emit('toast', { text: 'Auto-target OFF', kind: 'info', ttl: 2 });
@@ -71,17 +73,22 @@ export const autoTargetAssist = {
 
   update(dt, state) {
     const live = state || this.state;
+    const pureFlight = inPureFlightForLock(live);
     // One selection: Tab / Shift-Tab / break / clear edges, hostile auto-advance on death. Selection
     // is sim truth: it must not wait on window focus (an unfocused or automated page never locks),
-    // so it runs in flight before the pure-flight gate below.
+    // but modal/screen/dock/pause neutralization still keeps Tab out of overlays while dead/recycled
+    // locks continue to release cleanly.
     if (live && (!live.mode || live.mode === 'flight')) {
+      if (!pureFlight && Array.isArray(live.input?.selectEdges) && live.input.selectEdges.length) {
+        live.input.selectEdges.length = 0;
+      }
       // A Tab (or Shift-Tab) with nothing of its kind in sensor range is said on the HUD, never a
       // silent no-op: the bus carries the miss to the presenting lane (src/ui/hud.js).
       tickSelection(live, () => recordFirstHourVerb('tab'),
         (kind) => this.bus?.emit?.('target:noneInReach', { kind }));
       publishAimLead(live);
     }
-    if (!inPureFlightForLock(live)) {
+    if (!pureFlight) {
       if (live?.input?.autoAim) live.input.autoAim = null;
       this._runtime = createAutoTargetRuntime();
       return;
@@ -92,5 +99,13 @@ export const autoTargetAssist = {
       toggleAutoTarget(live, this.bus, this._runtime);
     }
     tickAutoTarget(live, dt, this.bus, this._runtime);
+    const autoAim = live?.input?.autoAim;
+    if (autoAim && autoAim.targetId != null) {
+      const target = live.entities?.get?.(autoAim.targetId) || null;
+      const gen = target ? (occupantGenerationOf(target) ?? null) : null;
+      Object.defineProperty(autoAim, 'targetGeneration', {
+        value: gen, writable: true, configurable: true, enumerable: false,
+      });
+    }
   },
 };

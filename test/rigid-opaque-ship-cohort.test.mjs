@@ -18,6 +18,9 @@ import {
   settleRigidOpaqueBatchSpecimenTwins,
 } from '../src/render/rigidOpaqueBatch.js';
 import { uniqueAdmissionUnits } from '../src/render/residencyManager.js';
+import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
+import { createPresentationWorld } from '../src/render/presentationWorld.js';
+import { beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame } from '../src/render/renderEntityFrame.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 import { swarmRosterShipExemplarSpecs } from '../src/render/partsLibrary.js';
 import { swarmEligibleEnemyIds } from '../src/data/swarmMode.js';
@@ -504,5 +507,45 @@ test('the specimen mint matches the live batch color texture axis', () => {
       if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
       else object.material?.dispose?.();
     });
+  }
+});
+
+test('crowd-bound traffic hulls keep animated and custom-hook leaves direct and retire the second rigid cohort submission', async () => {
+  const record = makeRoot(91);
+  const fixture = makeOwner([record]);
+  const crowd = createCrowdDraw(fixture.scene);
+  try {
+    const { owner, state, scene } = fixture;
+    owner._rigidOpaqueBatchController?.dispose();
+    owner._rigidOpaqueBatchController = null;
+    owner._crowdDraw = crowd;
+    owner._presentationWorld = createPresentationWorld();
+    owner._presentationHandleScratch = {};
+    owner._entityFrame = createRenderEntityFrame();
+    const entity = state.entities.get(91);
+    owner._presentationWorld.allocateEntity(entity);
+    assert.equal(owner._bindPresentationMesh(entity, record.root), true);
+
+    const ticket = crowd.prepareHulls([], { world: state.world, run: state.run });
+    await ticket.ready;
+    beginRenderEntityFrame(owner._entityFrame);
+    classifyRenderEntity(owner._entityFrame, entity, record.root);
+    const stats = crowd.sync(owner._entityFrame.records, null, null, state);
+    assert.equal(stats.instances, 5, 'four rigid hull leaves plus the MOTION_* panel seat in crowdDraw');
+    assert.ok(record.batched.every((source) => source.layers.mask === 0 && crowd.shares(source)));
+    assert.ok(record.excluded.every((source) => source.layers.mask === 1 && !crowd.shares(source)),
+      'tagged-animated, unattested-pivot, transparent, and custom-hook leaves stay direct in crowdDraw');
+    assert.ok(record.batched.every((source) => isRigidOpaqueDefaultCohortSource(owner, source) === false),
+      'crowd-owned traffic surfaces are refused by the default rigid cohort');
+
+    owner._enableRigidOpaqueBatch(true);
+    await owner._syncRigidOpaqueBatchProbe();
+    const diag = owner.getRigidOpaqueBatchDiagnosticsForBench();
+    assert.equal(diag.instances, 0, 'the default rigid cohort makes no second submission for crowd-owned traffic');
+    assert.equal(scene.children.filter((node) => node.userData?.spacefaceRigidOpaqueBatch).length, 0);
+    ticket.release();
+  } finally {
+    crowd.dispose();
+    fixture.dispose();
   }
 });

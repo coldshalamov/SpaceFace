@@ -37,7 +37,7 @@ import {
 import { createInputCommandSnapshotQueue } from './inputCommandSnapshot.js';
 import { readLocalTimeEffectsSnapshot, applyRemoteTimeEffectsSnapshot, setTimeEffectsGeneration } from './timeEffects.js';
 import { createSimLaneJournal } from './simLaneJournal.js';
-import { shouldSkipFullTickSystems } from './presentationFreeze.js';
+import { readWorldRunState } from './presentationFreeze.js';
 import { recordWorkerStop } from './blackBox.js';
 import { getWorldFrame } from '../render/worldFrame.js';
 import { presentedFrameId, presentedRaycast } from '../render/frameView.js';
@@ -49,7 +49,6 @@ import {
 } from './simPoseTable.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
-const WORLD_HOLD_PLATE_MS = 200;
 import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
@@ -60,6 +59,8 @@ import { laneFrameChanged, sampleGamepadFrame } from '../systems/gamepad.js';
 import { createPointerRay } from './pointerRay.js';
 import { getPromptDevice, getGamepadCaptureHandler } from '../ui/bindings.js';
 import { racingSnapshot } from '../save/store/racingStorage.js';
+import { syncSettingToLane } from '../save/profileSettings.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
 import {
   applyRenderVitals, createRenderTableReader, RENDER_ROW,
@@ -76,6 +77,7 @@ import {
   laneUiFold,
   laneViewport,
   laneBusEmit,
+  laneWriteSetting,
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
@@ -158,8 +160,9 @@ export function resolveSimLaneFlags(search) {
     warnings.push('simSab=1 requested but crossOriginIsolated/SharedArrayBuffer unavailable — transfer channel');
   }
   let requestedDomainProfile = params && params.get('domainProfile');
+  // Ephemeral diagnostic override written only by Electron isolated-evidence preload, never profile persistence.
   if (requestedDomainProfile == null && typeof localStorage !== 'undefined') {
-    try { requestedDomainProfile = localStorage.getItem('sf.domainProfile'); } catch (_) { /* storage gated */ }
+    try { requestedDomainProfile = localStorage.getItem(STORAGE_KEYS.ephemeralTabKeys.domainProfile); } catch (_) { /* storage gated */ }
   }
   requestedDomainProfile = typeof requestedDomainProfile === 'string'
     ? requestedDomainProfile.trim() : '';
@@ -180,23 +183,6 @@ export function resolveSimLaneFlags(search) {
 
 export function sampleLaneCameraFrame(state, aspect) {
   return laneCameraFramePayload(state?.camera, aspect);
-}
-
-export function createFlightPictureWatchdog() {
-  let requiredSince = null;
-  // `scale` is the world's time scale: a committed picture is one sim tick, and a world slowed to a
-  // crawl (the telekinesis window, a hit-stop) makes ticks that many times rarer, so a picture that is
-  // old in wall time is still current in world time. The plate is for a real stall, never for slow time.
-  return (now, required, packetAt, legacyAt, scale = 1) => {
-    if (!required) {
-      requiredSince = null;
-      return false;
-    }
-    requiredSince ??= now;
-    const sourceAt = packetAt ?? legacyAt ?? requiredSince;
-    const slow = Number.isFinite(scale) && scale > 0 ? Math.min(1, Math.max(0.05, scale)) : 1;
-    return now - Math.max(requiredSince, sourceAt) > WORLD_HOLD_PLATE_MS / slow;
-  };
 }
 
 export function currentWindowFlightPicture(observation, admission, lifecycle, retiredEpoch) {
@@ -857,10 +843,22 @@ function buildLane({
     state.masslineAcquisition = null;
     return true;
   }
-  const flightPictureStale = createFlightPictureWatchdog();
+  // Sample picture age only on a pose read. A status query or supervisor heartbeat
+  // must never reset the deadline or turn the stall plate into a legitimate pause.
+  const worldPicture = { clock: { requiredSince: null }, now: 0, packetAt: null, legacyAt: null };
+  const worldOwners = { hidden: false, restoring: false, pictureStale: false, picture: null };
+  const worldRun = {};
   function resetFlightPictureHold() {
-    flightPictureStale(0, false);
+    worldPicture.clock.requiredSince = null;
+    worldOwners.pictureStale = false;
     clearWorldHoldPlate();
+  }
+  function laneWorldRun(picture = null) {
+    worldOwners.clockActive = workerClockRequested;
+    worldOwners.operation = !!(pendingRestore || postedRpcs.size || queuedOperation);
+    worldOwners.explicitStep = workerClockCommandFlight?.explicitStep === true;
+    worldOwners.picture = picture;
+    return readWorldRunState(state, worldOwners, worldRun);
   }
   function peekPoseWrites() {
     if (rosterFromTable) return renderTableReader.peekPublish();
@@ -1077,7 +1075,7 @@ function buildLane({
     combatActorProjectionPending = false;
   }
 
-  function readPoseFeed(deferPoseProjection = false, beforeProjection = null) {
+  function readPoseFeed(deferPoseProjection = false) {
     poseFeed.advanced = false;
     if (laneClosed || !ready) {
       poseFeed.active = false;
@@ -1085,7 +1083,6 @@ function buildLane({
       poseProjectionDeferred = false;
       combatActorProjectionPending = false;
       resetFlightPictureHold();
-      beforeProjection?.(false);
       setActivePoseFeed(poseFeed);
       return;
     }
@@ -1144,41 +1141,30 @@ function buildLane({
         releaseWorkerClockCommand(snapshot.appliedCommandSequence);
       }
     }
-    const screenOpen = !!state.ui?.screenStack?.length;
-    const recovery = state.render?.contextRecovery;
-    const stagedRestore = held || (currentContinue()?.picture?.epoch === combatDrawObservation?.epoch
-      && combatDrawObservation?.gameplayCommit === 0);
-    const wantsPicture = workerClockRequested === true && state.mode === 'flight' && Number(state.timeScale) > 0
-      && !screenOpen && state.ui?.docked !== true && !stagedRestore
-      && recovery?.simPaused !== true && recovery?.pending !== true;
-    let hasLivePacket = false;
-    let hasFreshPacket = false;
-    if (wantsPicture) {
-      const timeOrigin = globalThis.performance?.timeOrigin;
-      const picture = currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
-        lifecycleGeneration, combatDrawRetiredEpoch);
-      const actor = combatActorView?.byId.get(picture?.playerId);
-      const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
-        && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
-        ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
-      // Use the table accepted for this frame whenever the committed picture has not yet
-      // established a live player actor. A picture can be valid before its player recipe/row
-      // arrives during authored-visual staging; treating that incomplete picture as a freshness
-      // source leaves the hold plate up forever while the worker is publishing fresh poses.
-      // Rejected transfers and unsampled shared writes still do not refresh the picture.
-      const legacyAt = poseFeed.active && !Number.isFinite(packetAt) ? snapshot.advancedAtMs : null;
-      hasLivePacket = Number.isFinite(packetAt);
-      hasFreshPacket = hasLivePacket && now - packetAt <= WORLD_HOLD_PLATE_MS;
-      prepareWorldHoldPicture(flightPictureStale(now, true, packetAt, legacyAt, Number(state.timeScale)));
-    } else {
-      resetFlightPictureHold();
-    }
-    beforeProjection?.(hasFreshPacket);
+    const timeOrigin = globalThis.performance?.timeOrigin;
+    const picture = currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
+      lifecycleGeneration, combatDrawRetiredEpoch);
+    const actor = combatActorView?.byId.get(picture?.playerId);
+    const packetAt = actor?.isPlayer === true && combatActorView.owns(actor.id, actor.occupantGeneration)
+      && picture && combatActorView.epoch === picture.epoch && Number.isFinite(timeOrigin)
+      ? picture.timeOrigin + picture.monotonicMs - timeOrigin : null;
+    // Use the table accepted for this frame whenever the committed picture has not yet
+    // established a live player actor. A picture can be valid before its player recipe/row
+    // arrives during authored-visual staging; treating that incomplete picture as a freshness
+    // source leaves the hold plate up forever while the worker is publishing fresh poses.
+    // Rejected transfers and unsampled shared writes still do not refresh the picture.
+    const hasLivePacket = Number.isFinite(packetAt);
+    worldPicture.now = now;
+    worldPicture.packetAt = packetAt;
+    worldPicture.legacyAt = poseFeed.active && !hasLivePacket ? snapshot.advancedAtMs : null;
+    const run = laneWorldRun(worldPicture);
+    worldOwners.pictureStale = run.pictureStale;
+    if (run.requiresPicture) prepareWorldHoldPicture(run.pictureStale);
+    else resetFlightPictureHold();
     // Input and receipt freshness advance on every callback. Interpolating and
     // writing the compatibility pose view belongs to the actual picture.
     poseProjectionDeferred = deferPoseProjection && hasLivePacket && !worldHoldPlateVisible()
-      && state.mode === 'flight' && state.timeScale > 0 && !state.ui?.screenStack?.length
-      && state.ui?.docked !== true && state.render?.contextRecovery?.pending !== true;
+      && run.requiresPicture;
     if (poseProjectionDeferred) poseFacadeRows = 0;
     else projectPoseFeed();
     setActivePoseFeed(poseFeed);
@@ -1271,12 +1257,9 @@ function buildLane({
       // RPC from ever shipping. Supervise that fence until dispatch resumes.
       const next = !ready ? null : pendingRestore
         ?? (postedRpcs.size ? postedRpcs.values().next().value : queuedOperation);
-      const admission = currentContinue();
-      const running = workerClockRequested && expectsFlightSteps() && state.timeScale > 0
-        && !state.render?.contextRecovery?.simPaused && !globalThis.document?.hidden
-        && (!admission || admission.started || admission.uncoveredFrame > 0);
+      const run = laneWorldRun();
       const mode = !ready ? 'starting' : next ? 'operation'
-        : running || workerClockCommandFlight?.explicitStep ? 'running' : 'held';
+        : run.expectsProgress ? 'running' : 'held';
       if (mode === phase && next === operation) return;
       cancel();
       phase = mode;
@@ -1485,6 +1468,7 @@ function buildLane({
           return;
         }
         startLeanTransport(msg);
+        channel.commitPlayerAttempt?.();
         ready = true;
         supervisor.sync();
         tracked.resolve?.(msg);
@@ -2081,6 +2065,11 @@ function buildLane({
           // picture can carry the burst, never a second XP or score claim.
           else if (ev.t === 'entity:killed' && ev.pictureCaptured === true && typeof bus.emitGameplayFact === 'function') {
             bus.emitGameplayFact(ev.t, p);
+          } else if (ev.t === 'settings:changed') {
+            // The worker's save owner already persisted worker-originated settings changes.
+            // Re-emitting them on the page must apply presentation only, never overwrite them
+            // with stale page-side settings.
+            bus.emit(ev.t, p && typeof p === 'object' ? { ...p, persist: false } : { persist: false });
           } else bus.emit(ev.t, p);
         } finally {
           suppressedForwardTypes.set(ev.t, previousSuppression);
@@ -2710,16 +2699,10 @@ function buildLane({
     };
   }
 
-  function expectsFlightSteps() {
-    return state.mode === 'flight' && !pendingRestore && !postedRpcs.size
-      && !shouldSkipFullTickSystems(state) && !state.render?.loadSession?.veil?.holdsSim;
-  }
-
   function freezeSample() {
     if (laneClosed || !ready) return;
-    const advancing = workerClockRequested === true && expectsFlightSteps()
-      && Number.isFinite(state.timeScale) && state.timeScale > 0;
     const now = nowMs();
+    const advancing = laneWorldRun().expectsProgress;
     const replyGapMs = lastAppliedAtMs >= 0 ? Math.max(0, now - lastAppliedAtMs) : 0;
     // NO-FREEZE: with the shared pose table the picture's freshness is the table's, not the
     // reply stream's. A lagging reply stream is recorded separately (replyLagEpisodes).
@@ -2982,6 +2965,11 @@ function buildLane({
           droppedEnvelopes++;
         } else {
           laneBusEmit(type, flat);
+          // Mirror page-originated settings edits into the sim state even when the emitting
+          // screen bypassed laneWriteSetting (touch overlay, racing view/ghost, photo FOV).
+          if (type === 'settings:changed' && flat && typeof flat === 'object' && flat.persist !== false) {
+            syncSettingToLane(state, flat, laneWriteSetting);
+          }
         }
       } catch (_) { droppedEnvelopes++; }
     } else if (!KNOWN_UNFORWARDED_BUS_EVENTS.has(type)) {
@@ -3058,9 +3046,9 @@ function buildLane({
     readPictureForPresentation() {
       if (laneClosed || !ready || !currentDrawAdmission()) return null;
       if (poseProjectionDeferred) projectPoseFeed();
-      if (state.mode !== 'flight' || !(state.timeScale > 0)
-          || (worldHoldPlateVisible() && !worldHoldPlateWillClearOnSubmit())
-          || state.render?.contextRecovery?.pending === true) return null;
+      const run = laneWorldRun();
+      if (!run.pictureEligible || run.pictureStale
+          || (worldHoldPlateVisible() && !worldHoldPlateWillClearOnSubmit())) return null;
       return currentWindowFlightPicture(combatDrawObservation, drawAdmissionGeneration(),
         lifecycleGeneration, combatDrawRetiredEpoch);
     },
@@ -3160,6 +3148,16 @@ function buildLane({
       }
       // The real cursor lives in the worker; only bounds-check on this side.
       return sequence;
+    },
+    readWorldRun() { return laneWorldRun(); },
+    setWorldRunOwners(owners) {
+      if (laneClosed || !owners || typeof owners !== 'object') return;
+      const hidden = owners.hidden === true;
+      const restoring = owners.restoring === true;
+      if (worldOwners.hidden === hidden && worldOwners.restoring === restoring) return;
+      worldOwners.hidden = hidden;
+      worldOwners.restoring = restoring;
+      supervisor.sync();
     },
     setLifecycleGeneration(value, { discardFlightInput = false } = {}) {
       const nextGeneration = Number.isSafeInteger(value) && value >= 0 ? value : lifecycleGeneration;
@@ -3268,6 +3266,7 @@ function buildLane({
         workerClockCommandWallMs: workerClockCommandFlight
           ? Math.max(0, nowMs() - workerClockCommandFlight.sentMs) : null,
         supervisor: supervisor.snapshot(),
+        worldRun: { ...laneWorldRun() },
         domainProfile: resolved.domainProfile || 'station',
         domainProfileRequested: resolved.domainProfileRequested,
         laneReady: ready,

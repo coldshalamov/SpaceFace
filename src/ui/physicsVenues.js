@@ -3,13 +3,16 @@ import { pluralWord } from './numberFormat.js';
 import { normalizeLedger } from '../gallery/orbital/score.js';
 import { normalizeLeagueMemory } from '../sports/kineticLeague/memory.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
+import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
+import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
+import { isQuotaFailure, reportStorageQuotaFailure } from '../save/storageHealth.js';
 
-const KEY = 'sf.physicsVenues.v1';
+const KEY = STORAGE_KEYS.pageKeys.physicsVenues;
 let pending = null;
 let launchSerial = 0;
-export function readPhysicsVenueRecords() {
+export function readPhysicsVenueRecords(storage) {
   let raw = {};
-  try { raw = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
+  try { raw = JSON.parse(readPageProfileItem(KEY, storage) || '{}'); } catch {}
   return { gallery: normalizeLedger(raw.gallery), league: normalizeLeagueMemory(raw.league) };
 }
 /** RC-41 — a venue launch asks only when it can lose a real flight. A menu boot,
@@ -36,7 +39,7 @@ export function installPhysicsVenueHooks(bus, getContext) {
     if (!pending?.ready || getContext?.()?.state?.mode !== 'flight') return;
     const launch = pending; pending = null;
     if (launch.token !== launchSerial) return;
-    bus.emit('physics-venues:records', readPhysicsVenueRecords());
+    bus.emit('physics-venues:records', readPhysicsVenueRecords(getContext?.()?.pageProfile));
     bus.emit(launch.kind === 'gallery' ? 'orbital-gallery:enter' : 'kinetic-league:enter',
       launch.kind === 'gallery' ? { scenarioId: launch.id } : { eventId: launch.id });
   };
@@ -50,11 +53,17 @@ export function installPhysicsVenueHooks(bus, getContext) {
   on('game:new', opts => { if (opts?.physicsVenueSession !== true) cancel(); });
   const record = (kind, payload) => {
     const ctx = getContext?.();
-    const records = readPhysicsVenueRecords();
+    const records = readPhysicsVenueRecords(ctx?.pageProfile);
     if (kind === 'gallery') records.gallery = normalizeLedger(payload?.ledger || ctx?.state?.orbitalGalleryLedger);
     else records.league = normalizeLeagueMemory(payload?.memory || ctx?.state?.kineticLeague);
-    try { localStorage.setItem(KEY, JSON.stringify(records)); }
-    catch { bus.emit('toast', { text: 'Result earned. This browser could not store your local record.', kind: 'info', ttl: 5 }); }
+    try { writePageProfileItem(KEY, JSON.stringify(records), ctx?.pageProfile); }
+    catch (error) {
+      if (isQuotaFailure(error)) {
+        reportStorageQuotaFailure({ bus, health: ctx?.storageHealth, error, source: 'physicsVenues', slot: STORAGE_KEYS.pagePrefsSlot });
+      } else {
+        bus.emit('toast', { text: 'Result earned. This browser could not store your local record.', kind: 'info', ttl: 5 });
+      }
+    }
   };
   on('orbital-gallery:finished', payload => record('gallery', payload));
   on('kinetic-league:finished', payload => record('league', payload));

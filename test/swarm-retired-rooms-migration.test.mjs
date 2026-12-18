@@ -50,6 +50,7 @@ import {
   queueSurvivalChallenge,
   takeQueuedChallenge,
 } from '../src/systems/survivalMutators.js';
+import { installPageProfile } from '../src/save/store/saveFileStore.js';
 
 const FIXTURE = JSON.parse(readFileSync(new URL('./fixtures/swarm-retired-rooms-old-saves.json', import.meta.url), 'utf8'));
 const LIVE_ROOMS = ['helios_core', 'lagrange_crucible', 'cryo_drift'];
@@ -154,8 +155,7 @@ test('old share codes naming a retired room or the Gauntlet are refused by name'
 });
 
 test('a door pick remembered in a retired room opens the Foundry round', () => {
-  const prior = globalThis.localStorage;
-  globalThis.localStorage = memoryStorage({ [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'the_hive', hullId: 'ship_hornet' }) });
+  const prior = installPageProfile(memoryStorage({ [SWARM_DOOR_PICK_KEY]: JSON.stringify({ arenaId: 'the_hive', hullId: 'ship_hornet' }) }));
   try {
     assert.equal(rememberedSwarmArenaId(), 'helios_core');
     const forecast = doorSwarmRoundForecast();
@@ -163,7 +163,7 @@ test('a door pick remembered in a retired room opens the Foundry round', () => {
     assert.equal(forecast.seed, 73311);
     assert.equal(forecast.deterministic, true);
   } finally {
-    if (prior === undefined) delete globalThis.localStorage; else globalThis.localStorage = prior;
+    installPageProfile(prior, { clearMemory: true });
   }
 });
 

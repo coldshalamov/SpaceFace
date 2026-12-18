@@ -63,6 +63,9 @@
 :is(#screens .sx-observatory, .sx-observatory) .sx-tile__seat { position: relative; display: inline-flex; width: 23px; height: 23px; align-items: center; justify-content: center; transform: translateY(var(--dock-lift,0px)) scale(var(--dock-scale,1)); transition: transform 160ms var(--so-ease); }
 :is(#screens .sx-observatory, .sx-observatory) .sx-tile__seat svg { display: block; width: 21px; height: 21px; }
 :is(#screens .sx-observatory, .sx-observatory) .so-dock-indicator { position: absolute; top: 0; left: 0; z-index: -1; pointer-events: none; }
+/* A ghost of the Hand's frame: it travels from the row that lost the Hand to the row that took it
+   (stationEffects.js). Size, corner and ink are set from the card it doubles; it is nothing at rest. */
+:is(#screens .sx-observatory, .sx-observatory) .so-rail-ghost { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; }
 :is(#screens .sx-observatory, .sx-observatory) .so-berth-status { color: var(--so-accent); display: flex; align-items: center; gap: 9px; padding: 0 10px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
 :is(#screens .sx-observatory, .sx-observatory) .so-berth-status svg { width: 15px; }
 /* Vitals ride the crown plate (station.css). Do not stretch them into a dashboard strip. */

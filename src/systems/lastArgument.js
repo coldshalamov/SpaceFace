@@ -6,10 +6,15 @@ import { observeCapitalBody, capitalBossInRange } from './capitalBossEncounters.
 import { authorizeAIEngagement } from '../ai/engagementAuthority.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { queryLane, queryTypes } from '../core/entityQuery.js';
 
 const hosts = new WeakMap();
 const seedOf = s => s.meta?.seed ?? 1;
-const entitiesOf = s => s.entityList || [...s.entities.values()];
+const _laShipScratch = [];
+const _laSolidScratch = [];
+const LA_SOLID_TYPES = Object.freeze(['ship', 'station', 'planet', 'gate', 'asteroid', 'wreck']);
+const _listOrder = (s) => Array.isArray(s?.entityList) ? 'list' : 'map';
+const _sameOccupant = (s, e) => { const cur = s?.entities?.get?.(e?.id); return !cur || cur === e; };
 const alive = e => e && e.alive !== false && e.hull > 0;
 export const isLastArgumentFight = record => record?.encounterId === C.scoreId;
 
@@ -32,8 +37,8 @@ export function observeLastArgument(record, state, helpers) {
   if (active) {
     // No blind scripted damage through a station/rock, no neutral-traffic collateral shortcut.
     // Include player wingmen only when the shared hostility owner authorizes the attack.
-    for (const e of entitiesOf(state)) {
-      if (!alive(e) || (e.id !== state.playerId && e.data?.isWingman !== true)) continue;
+    for (const e of queryLane(state, 'ships', _laShipScratch, _listOrder(state))) {
+      if (!alive(e) || !_sameOccupant(state, e) || (e.id !== state.playerId && e.data?.isWingman !== true)) continue;
       if (Math.hypot(e.pos.x-source.pos.x,e.pos.z-source.pos.z) > C.suspendRadius) continue;
       if (!witnessLineOfSight(state, source, e.pos, [e.id])) continue;
       if (!authorizeAIEngagement({ state, self: source, target: e,
@@ -49,13 +54,16 @@ export function chooseLastArgumentPlacement(state, ordinal = 0) {
   const player = state.entities.get(state.playerId);
   if (!player?.pos) return null;
   const phase = (lastArgumentHash(seedOf(state), ordinal, 'bearing') / 4294967296) * Math.PI * 2;
+  // One snapshot for all sixteen bearings: nothing between tries mutates the world,
+  // so the solids that refuse bearing 0 refuse it identically at every bearing.
+  const solids = queryTypes(state, LA_SOLID_TYPES, _laSolidScratch, _listOrder(state));
   for (let i=0; i<16; i++) {
     const angle = phase + i*Math.PI/8;
     const p = { x: player.pos.x + Math.cos(angle)*C.placementRadius,
       z: player.pos.z + Math.sin(angle)*C.placementRadius };
     let safe = true;
-    for (const e of entitiesOf(state)) {
-      if (e.alive === false || !e.pos || e.id === player.id || !['ship','station','planet','gate','asteroid','wreck'].includes(e.type)) continue;
+    for (const e of solids) {
+      if (e.alive === false || !e.pos || e.id === player.id || !_sameOccupant(state, e) || !LA_SOLID_TYPES.includes(e.type)) continue;
       const protectedPlace = ['station','planet','gate'].includes(e.type);
       const clearance = C.radius + Math.max(0, e.radius || 0) + (protectedPlace ? C.stationClearance : C.bodyClearance);
       if (Math.hypot(p.x-e.pos.x,p.z-e.pos.z) < clearance) { safe = false; break; }
@@ -76,10 +84,22 @@ export function withLastArgument(system) {
     const a = own().active; if (!a) return null;
     if (bound && ctx.state.entities.get(bound.entity.id) === bound.entity
         && bound.entity.occupantGeneration === bound.life && bound.entity.data?.lastArgumentKey === a.key) return bound.entity;
+    // Keyed fast path: the active record names its boss. A recycled occupant fails the
+    // key recheck and falls through to the ship-lane scan (save-restore remapping);
+    // a dead-but-present boss row is still found here, as the old walk found it.
+    const byId = a.bossId != null ? ctx.state.entities?.get?.(a.bossId) : null;
+    if (byId && isLastArgument(byId) && byId.data?.lastArgumentKey === a.key
+      && ctx.state.entities.get(byId.id) === byId) {
+      bound = { entity: byId, life: byId.occupantGeneration };
+      return byId;
+    }
     let found = null;
-    for (const e of entitiesOf(ctx.state)) if (isLastArgument(e) && e.data.lastArgumentKey === a.key) {
-      if (found) return null; // A duplicated identity is not permission to bind a different body.
-      found = e;
+    for (const e of queryLane(ctx.state, 'ships', _laShipScratch, _listOrder(ctx.state))) {
+      if (!_sameOccupant(ctx.state, e)) continue;
+      if (isLastArgument(e) && e.data?.lastArgumentKey === a.key) {
+        if (found) return null; // A duplicated identity is not permission to bind a different body.
+        found = e;
+      }
     }
     if (found) bound = { entity: found, life: found.occupantGeneration };
     return found;

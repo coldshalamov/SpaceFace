@@ -111,6 +111,17 @@ import * as kit from './ships/shipKit.js';
 import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from './hlod.js';
 import { attachLodState } from './lod.js';
 import { loadAuthoredPart } from './assetLoader.js';
+import {
+  isFlightStaticPackageObject,
+  isFlightStaticRenderPackageEligible,
+  materializeFlightStaticPackagePrimitivesSteps,
+  disposeDetachedPackagedGroupSteps,
+} from './renderPackageLoader.js';
+import {
+  isPackageGeometryDetached,
+  preparePackageGeometryForBinding,
+  retainPackageGeometryCpu,
+} from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
@@ -621,6 +632,7 @@ function optimizeStaticBatches(root) {
 
 function isBatchCandidate(obj) {
   if (!obj || !obj.isMesh || obj.isBatchedMesh || obj.isInstancedMesh) return false;
+  if (isFlightStaticPackageObject(obj)) return false;
   if (obj.userData?.contactShadowReceiver === true) return false;
   if (obj.onBeforeRender && obj.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return false;
   if (obj.children && obj.children.length) return false;
@@ -5001,53 +5013,68 @@ export function* instantiatePackagedPrimitivesSteps(record, parent, options = {}
       };
     }
   }
+  if (isFlightStaticRenderPackageEligible(record)) {
+    const materialized = yield* materializeFlightStaticPackagePrimitivesSteps(record, parent, {
+      includeAllLods,
+    });
+    if (materialized) return;
+  }
   const primitives = (record && record.primitives) || [];
   // Same-material opaque leaves collapse into one mesh (shared cached geometry per record):
   // a hulk fragment is ~50 leaves over ~12 materials. The flat route bakes every transform
   // and binds no pivots, so nothing addresses a leaf by name.
   const mergeable = includeAllLods ? null : new Map();
-  for (let i = 0; i < primitives.length; i++) {
-    if (i > 0 && (i % 128) === 0) yield;
-    const primitive = primitives[i];
-    if (!primitive || !primitive.geometry || !primitive.material) continue;
-    if (!includeAllLods && !isLod0Primitive(primitive)) continue;
-    if (primitive.matrix && primitive.matrix.isMatrix4) tmp.copy(primitive.matrix);
-    else if (Array.isArray(primitive.matrix) && primitive.matrix.length === 16) tmp.fromArray(primitive.matrix);
-    else tmp.identity();
-    // A mirrored leaf relies on three flipping the front face from the mesh matrix; baked vertices would not.
-    if (mergeable && tmp.determinant() > 0 && isMergeablePackagedPrimitive(primitive)) {
-      let list = mergeable.get(primitive.material);
-      if (!list) { list = []; mergeable.set(primitive.material, list); }
-      list.push({ primitive, matrix: tmp.clone() });
-      continue;
-    }
-    const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
-    mesh.name = primitive.name || 'PackagedPrimitive';
-    mesh.applyMatrix4(tmp);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
-  }
-  if (!mergeable) return;
-  for (const [material, list] of mergeable) {
-    yield;
-    const merged = list.length > 1 ? mergedPackagedGeometry(record, material, list) : null;
-    if (merged) {
-      const mesh = new THREE.Mesh(merged, material);
-      mesh.name = `${list[0].primitive.name || 'PackagedPrimitive'}+${list.length}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-      continue;
-    }
-    for (const { primitive, matrix } of list) {
+  const sourceGeometries = primitives.map((primitive) => primitive && primitive.geometry).filter(Boolean);
+  const detachedSource = sourceGeometries.some(isPackageGeometryDetached);
+  const releaseSourceCpu = retainPackageGeometryCpu(sourceGeometries);
+  try {
+    for (let i = 0; i < primitives.length; i++) {
+      if (i > 0 && (i % 128) === 0) yield;
+      const primitive = primitives[i];
+      if (!primitive || !primitive.geometry || !primitive.material) continue;
+      if (!includeAllLods && !isLod0Primitive(primitive)) continue;
+      if (primitive.matrix && primitive.matrix.isMatrix4) tmp.copy(primitive.matrix);
+      else if (Array.isArray(primitive.matrix) && primitive.matrix.length === 16) tmp.fromArray(primitive.matrix);
+      else tmp.identity();
+      // A mirrored leaf relies on three flipping the front face from the mesh matrix; baked vertices would not.
+      // A detached source has no CPU arrays to bake: keep the leaf on its shared geometry so the
+      // residency restore path refills it before any draw.
+      if (mergeable && !detachedSource && tmp.determinant() > 0 && isMergeablePackagedPrimitive(primitive)) {
+        let list = mergeable.get(primitive.material);
+        if (!list) { list = []; mergeable.set(primitive.material, list); }
+        list.push({ primitive, matrix: tmp.clone() });
+        continue;
+      }
       const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
       mesh.name = primitive.name || 'PackagedPrimitive';
-      mesh.applyMatrix4(matrix);
+      mesh.applyMatrix4(tmp);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       parent.add(mesh);
     }
+    if (!mergeable) return;
+    for (const [material, list] of mergeable) {
+      yield;
+      const merged = list.length > 1 && !detachedSource ? mergedPackagedGeometry(record, material, list) : null;
+      if (merged) {
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.name = `${list[0].primitive.name || 'PackagedPrimitive'}+${list.length}`;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+        continue;
+      }
+      for (const { primitive, matrix } of list) {
+        const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
+        mesh.name = primitive.name || 'PackagedPrimitive';
+        mesh.applyMatrix4(matrix);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        parent.add(mesh);
+      }
+    }
+  } finally {
+    releaseSourceCpu();
   }
 }
 
@@ -5456,51 +5483,12 @@ export function* deadenPackagedHulkSteps(group, options = {}) {
   return [...clones.values()];
 }
 
-// A detached packaged group the admission run still owns: its primitives were minted fresh for
-// this mount, so geometry and material instances die with it. Shared-asset geometries keep
-// their pool pin; texture maps ride the packaged cache and are left alone.
-function* disposeDetachedPackagedGroupSteps(group) {
-  const stack = [group];
-  let visited = 0;
-  while (stack.length) {
-    const object = stack.pop();
-    if (!object) continue;
-    if ((++visited % 128) === 0) yield;
-    if (object.geometry && typeof object.geometry.dispose === 'function'
-      && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
-      object.geometry.dispose();
-    }
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : object.material ? [object.material] : [];
-    for (const material of materials) {
-      if (material && typeof material.dispose === 'function') material.dispose();
-    }
-    const children = object.children || [];
-    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-  }
-}
-
 function disposeDetachedPackagedGroup(group) {
-  if (!group || typeof group.traverse !== 'function') return;
-  // The mid-commit abort legs (orphan/pipeline-fail/stale-run) used to tear the
-  // packaged subtree down atomically inside the commit continuation — the same
-  // presented-beat class the place/commit disposes already pace on the shared
-  // queue. Sync path stays as the no-queue fallback.
-  if (queuePacedDetachedTeardown(group, disposeDetachedPackagedGroupSteps(group))) return;
-  group.traverse((object) => {
-    if (!object) return;
-    if (object.geometry && typeof object.geometry.dispose === 'function'
-      && !(object.geometry.userData && object.geometry.userData.spacefaceSharedAsset)) {
-      object.geometry.dispose();
-    }
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : object.material ? [object.material] : [];
-    for (const material of materials) {
-      if (material && typeof material.dispose === 'function') material.dispose();
-    }
-  });
+  if (!group) return;
+  const steps = disposeDetachedPackagedGroupSteps(group);
+  if (!queuePacedDetachedTeardown(group, steps)) {
+    for (const _ of steps) { /* synchronous fallback */ }
+  }
 }
 
 function packagedBodyTemplateKey(relativeFile, entity) {
@@ -5744,130 +5732,153 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       // next stride (the commit exits through the same orphaned-before-swap path).
       const COMMIT_ORPHANED = Symbol('packaged-commit-orphaned');
       const driveLeg = async (iter) => {
-        for (;;) {
-          const legStep = iter.next();
-          if (legStep.done) return legStep.value;
-          notePacedFrameSpend(legNow() - legStarted);
-          await yieldToBrowser();
-          legStarted = legNow();
-          if (packagedCommitOrphaned()) return COMMIT_ORPHANED;
+        try {
+          for (;;) {
+            const legStep = iter.next();
+            if (legStep.done) return legStep.value;
+            notePacedFrameSpend(legNow() - legStarted);
+            await yieldToBrowser();
+            legStarted = legNow();
+            if (packagedCommitOrphaned()) return COMMIT_ORPHANED;
+          }
+        } finally {
+          // An interrupted generator may own a package instance or a CPU read lease.
+          iter.return?.();
         }
       };
+      const sourceGeometries = (record.primitives || [])
+        .map((primitive) => primitive && primitive.geometry)
+        .filter(Boolean);
+      let packageCpuLease = null;
+      try {
+        // A replacement binds only after the immutable package source has restored any CPU
+        // arrays an earlier residency pass retired; the lease keeps them until the packaged
+        // build finishes reading/binding them.
+        packageCpuLease = await preparePackageGeometryForBinding(sourceGeometries);
+      } catch (error) {
+        root.userData.authoredAssetState = 'unavailable';
+        restorePackagedBodyFallback(root, 'packaged-body-geometry-refill-failed');
+        console.warn('[visualFactory] packaged body geometry refill failed', error);
+        return { status: 'fallback-after-error' };
+      }
       // Banked packages (mining drone, fracture fragments) mount through the node graph so the
       // MOTION_* pivots the motion bank drives actually exist in the scene — the flat-primitive
       // path bakes every transform into world-space meshes and leaves the rig no nodes.
       const motionControllers = [];
-      if (record.motionBank && record.renderPackage
-          && typeof record.renderPackage.createInstanceSteps === 'function') {
-        const instance = await driveLeg(record.renderPackage.createInstanceSteps({
-          name: `RenderPackage_PackagedBody_${record.assetId || record.url}`,
-          // The package claim follows this render boundary's lifetime. `liveEntity` is a
-          // plain simulation record, so the renderer's detached-boundary sweep cannot release
-          // it when a drone/wreck is replaced during save restore or entity teardown.
-          residencyOwner: root,
-          residencyRole: 'live-boundary',
-        }));
-        if (instance === COMMIT_ORPHANED) {
-          disposeDetachedPackagedGroup(packaged);
-          return { status: 'orphaned-before-swap' };
-        }
-        const packageRoot = instance && instance.root;
-        if (packageRoot && packageRoot.isObject3D) {
-          packageRoot.userData = {
-            ...(packageRoot.userData || {}),
-            spacefaceRenderPackageDirect: true,
-            spacefacePartUrl: record.url,
+      try {
+        const direct = isFlightStaticRenderPackageEligible(record);
+        if (direct || (record.motionBank && record.renderPackage?.createInstanceSteps)) {
+          const options = {
+            name: `RenderPackage_PackagedBody_${record.assetId || record.url}`,
+            residencyOwner: root,
+            residencyRole: 'live-boundary',
           };
-          const tagsByName = new Map([
-            ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
-            ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
-          ]);
-          for (const node of instance.planNodes || []) {
-            // Template-hidden nodes (COLLISION_HULL, sockets) carry no primitive/marker tags —
-            // force-setting visible on them un-hides a default-material collision shell that
-            // swallows the authored surfaces. Same guard the flight path keeps at :10461.
-            if (node.visible === false) continue;
-            const tags = tagsByName.get(node.name) || {};
-            node.visible = !tags.lod || tags.lod === 'lod0';
-          }
-          packaged.add(packageRoot);
-          packaged.userData.renderPackageInstance = instance;
-          // bindInstanceMotion's name-map collect is a second O(subtree) walk — the
-          // stepped twin paces it under driveLeg rather than paying it atomically.
-          notePacedFrameSpend(legNow() - legStarted);
-          const controller = await driveLeg(bindInstanceMotionSteps(packageRoot, record.motionBank));
-          if (controller === COMMIT_ORPHANED) {
+          const instance = direct
+            ? record.renderPackage.createFlightInstance(options)
+            : await driveLeg(record.renderPackage.createInstanceSteps(options));
+          if (instance === COMMIT_ORPHANED) {
             disposeDetachedPackagedGroup(packaged);
             return { status: 'orphaned-before-swap' };
           }
-          if (controller) motionControllers.push(controller);
-        } else if (instance && typeof instance.dispose === 'function') {
-          instance.dispose();
+          const packageRoot = instance?.root;
+          if (packageRoot?.isObject3D) {
+            packageRoot.userData.spacefaceRenderPackageDirect = true;
+            packageRoot.userData.spacefacePartUrl = record.url;
+            if (direct) packageRoot.userData.spacefaceFlightStaticV3 = true;
+            const tagsByName = direct ? null : new Map([
+              ...(record.primitives || []).map(primitive => [primitive.name, primitive.tags]),
+              ...(record.markers || []).map(marker => [marker.name, marker.tags]),
+            ]);
+            for (const node of instance.planNodes || []) {
+              // Never unhide a template's collision shell.
+              if (node === packageRoot || node.visible === false) continue;
+              const tags = direct ? node.userData.spacefaceTags : tagsByName.get(node.name);
+              node.visible = !tags?.lod || tags.lod === 'lod0';
+              if (direct && node.isMesh) {
+                const materials = Array.isArray(node.material) ? node.material : [node.material];
+                node.castShadow = materials.some(m => m && !m.transparent && m.depthWrite !== false);
+                node.receiveShadow = materials.some(m => m && !m.transparent);
+              }
+            }
+            packaged.add(packageRoot);
+            packaged.userData.renderPackageInstance = instance;
+            if (record.motionBank) {
+              notePacedFrameSpend(legNow() - legStarted);
+              const controller = await driveLeg(bindInstanceMotionSteps(packageRoot, record.motionBank));
+              if (controller === COMMIT_ORPHANED) {
+                disposeDetachedPackagedGroup(packaged);
+                return { status: 'orphaned-before-swap' };
+              }
+              if (controller) motionControllers.push(controller);
+            }
+          } else instance?.dispose?.();
         }
-      }
-      notePacedFrameSpend(legNow() - legStarted);
-      await yieldToBrowser();
-      legStarted = legNow();
-      if (packagedCommitOrphaned()) {
-        disposeDetachedPackagedGroup(packaged);
-        return { status: 'orphaned-before-swap' };
-      }
-      if (!packaged.children.length) {
-        if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
+        notePacedFrameSpend(legNow() - legStarted);
+        await yieldToBrowser();
+        legStarted = legNow();
+        if (packagedCommitOrphaned()) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };
         }
-      }
-      if (!packaged.children.length) {
-        if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) {
-          return { status: 'stale-verdict-superseded' };
+        if (!packaged.children.length) {
+          if ((await driveLeg(instantiatePackagedPrimitivesSteps(record, packaged))) === COMMIT_ORPHANED) {
+            disposeDetachedPackagedGroup(packaged);
+            return { status: 'orphaned-before-swap' };
+          }
         }
-        root.userData.authoredAssetState = 'unavailable';
-        restorePackagedBodyFallback(root, 'packaged-body-empty');
-        return { status: 'unavailable' };
-      }
-      if (motionControllers.length) attachAuthoredMotionDriver(root, liveEntity, motionControllers);
-      // ANI-08: hull:fractured fires at spawn — long before this packaged body's async
-      // admission lands — so the controller registry was empty at dispatch. Re-fire the
-      // rupture here: the flap/mast kick starts as the fragment becomes visible.
-      if (motionControllers.length && entity && entity.data && entity.data.fracturePiece
-          && !ruptureClipAlreadyFired(entity, root)) {
-        stampRuptureClipFired(entity, root);
-        ruptureRefired = true;
-        const now = factoryPresentationNow() ?? 0;
-        for (const controller of motionControllers) {
-          controller.handleEvent?.('wreck:rupture', { pieceId: entity.id }, now);
+        if (!packaged.children.length) {
+          if (staleAuthoredRunVerdict(root, mintedAdmissionOptions)) {
+            return { status: 'stale-verdict-superseded' };
+          }
+          root.userData.authoredAssetState = 'unavailable';
+          restorePackagedBodyFallback(root, 'packaged-body-empty');
+          return { status: 'unavailable' };
         }
-      }
-      if (deadHulk) {
-        const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged, {
-          residualLife: !!(entity && entity.data && entity.data.fracturePiece),
-        }));
-        if (emberMats === COMMIT_ORPHANED) {
+        if (motionControllers.length) attachAuthoredMotionDriver(root, liveEntity, motionControllers);
+        // ANI-08: hull:fractured fires at spawn — long before this packaged body's async
+        // admission lands — so the controller registry was empty at dispatch. Re-fire the
+        // rupture here: the flap/mast kick starts as the fragment becomes visible.
+        if (motionControllers.length && entity && entity.data && entity.data.fracturePiece
+            && !ruptureClipAlreadyFired(entity, root)) {
+          stampRuptureClipFired(entity, root);
+          ruptureRefired = true;
+          const now = factoryPresentationNow() ?? 0;
+          for (const controller of motionControllers) {
+            controller.handleEvent?.('wreck:rupture', { pieceId: entity.id }, now);
+          }
+        }
+        if (deadHulk) {
+          const emberMats = await driveLeg(deadenPackagedHulkSteps(packaged, {
+            residualLife: !!(entity && entity.data && entity.data.fracturePiece),
+          }));
+          if (emberMats === COMMIT_ORPHANED) {
+            disposeDetachedPackagedGroup(packaged);
+            return { status: 'orphaned-before-swap' };
+          }
+          packaged.userData.hulkOfDefId = entity && entity.data && entity.data.hulkOfDefId || null;
+          if (emberMats.length) {
+            root.userData.hulkEmber = {
+              mats: emberMats,
+              killedAt: Number(entity && entity.data && entity.data.killedAt) || 0,
+            };
+          }
+        }
+        if ((await driveLeg(fitPackagedGroupSteps(packaged, fractureFragmentFitRadius(entity) || (entity && entity.radius)))) === COMMIT_ORPHANED) {
           disposeDetachedPackagedGroup(packaged);
           return { status: 'orphaned-before-swap' };
         }
-        packaged.userData.hulkOfDefId = entity && entity.data && entity.data.hulkOfDefId || null;
-        if (emberMats.length) {
-          root.userData.hulkEmber = {
-            mats: emberMats,
-            killedAt: Number(entity && entity.data && entity.data.killedAt) || 0,
-          };
+        if ((await driveLeg(freezeStaticChildMatricesSteps(packaged))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return { status: 'orphaned-before-swap' };
         }
-      }
-      if ((await driveLeg(fitPackagedGroupSteps(packaged, fractureFragmentFitRadius(entity) || (entity && entity.radius)))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return { status: 'orphaned-before-swap' };
-      }
-      if ((await driveLeg(freezeStaticChildMatricesSteps(packaged))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return { status: 'orphaned-before-swap' };
-      }
-      // Canonicalization only mutates the packaged subtree's materials and reads no
-      // parentage, so it can run pre-graft instead of inside the atomic mount tail.
-      if ((await driveLeg(canonicalizeObjectSurfaceProgramKeysSteps(packaged))) === COMMIT_ORPHANED) {
-        disposeDetachedPackagedGroup(packaged);
-        return { status: 'orphaned-before-swap' };
+        // Canonicalization only mutates the packaged subtree's materials and reads no
+        // parentage, so it can run pre-graft instead of inside the atomic mount tail.
+        if ((await driveLeg(canonicalizeObjectSurfaceProgramKeysSteps(packaged))) === COMMIT_ORPHANED) {
+          disposeDetachedPackagedGroup(packaged);
+          return { status: 'orphaned-before-swap' };
+        }
+      } finally {
+        packageCpuLease.release();
       }
       root.userData.authoredAssetState = 'compiling-pipelines';
       let prepared;

@@ -50,6 +50,37 @@ const SPRING_TUNES = Object.freeze({
   attachment_massline: Object.freeze({ K: 170, zeta: 0.90, captureS: 0.30 }),
 });
 
+// Each live line owns one hold at each endpoint. Old replay springs also own
+// a separate canonicalization claim from their first reel until they leave.
+function legacyReeled(line) {
+  return line.reelRevision > 0 && line.spring?.canonicalizeReplay === true;
+}
+
+function changeReel(owner, rec, delta) {
+  rec._legacyReels = (rec._legacyReels || 0) + delta;
+  if (rec._legacyReels) owner._sleepReeled.add(rec);
+  else owner._sleepReeled.delete(rec);
+}
+
+export function linkAttachment(owner, line) {
+  owner.attachments.set(line.id, line);
+  for (const rec of [line.owner, line.target]) {
+    (rec._lines ??= new Set()).add(line);
+    owner._sleepHeld.add(rec);
+    if (legacyReeled(line)) changeReel(owner, rec, 1);
+    wakeSleepingBody(owner, rec);
+  }
+}
+
+export function unlinkAttachment(owner, line) {
+  owner.attachments.delete(line.id);
+  for (const rec of [line.owner, line.target]) {
+    rec._lines.delete(line);
+    if (!rec._lines.size) owner._sleepHeld.delete(rec);
+    if (legacyReeled(line)) changeReel(owner, rec, -1);
+  }
+}
+
 export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
   if (!bodyOwner._bodyPlugins.custody.mutationReady(bodyOwner)) return false;
   const attachmentId = String(input.attachmentId || '');
@@ -64,7 +95,8 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     const spec = resolvePhysicsBodySpec(targetToAdmit);
     target = spec?.radius > 0 ? bodyOwner._syncRecord(targetToAdmit, spec, input.targetId, true) : null;
   }
-  if (!target || target.entity.physicsBody === false) return false;
+  if (!target || target.entity.physicsBody === false
+    || recordBelongsToPriorLife(owner, owner.entity) || recordBelongsToPriorLife(target, target.entity)) return false;
   const sourceWorld = bodyOwner._globalPointToFrameLocal(input.sourceWorld, bodyTranslation(owner.body));
   const targetWorld = bodyOwner._globalPointToFrameLocal(input.targetWorld, bodyTranslation(target.body));
   const sourceAnchorLocal = normalizeLocalAnchor(input.sourceAnchorLocal);
@@ -94,9 +126,7 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     springScratch: createSpringScratch(),
     createdTick: Math.max(0, Math.trunc(finite(input.tick))),
   };
-  bodyOwner.attachments.set(attachment.id, attachment);
-  wakeSleepingBody(bodyOwner, owner);
-  wakeSleepingBody(bodyOwner, target);
+  linkAttachment(bodyOwner, attachment);
   return { id: attachment.id, attachmentId: attachment.id, ownerId: attachment.ownerId, targetId: attachment.targetId };
 }
 
@@ -107,6 +137,10 @@ export function setAttachmentReel(bodyOwner, input = {}) {
   const requested = positive(input.restLength, attachment.restLength);
   if (requested < attachment.restLength && attachment.springState) attachment.springState.reelSlip = true;
   attachment.restLength = safeReelRestLength(attachment, requested, bodyOwner.fixedDt);
+  if (!attachment.reelRevision && attachment.spring.canonicalizeReplay === true) {
+    changeReel(bodyOwner, attachment.owner, 1);
+    changeReel(bodyOwner, attachment.target, 1);
+  }
   attachment.reelRevision = Math.max(
     Math.max(0, Math.trunc(finite(attachment.reelRevision))) + 1,
     Math.max(0, Math.trunc(finite(input.reelRevision))),
@@ -136,11 +170,14 @@ export function cutAttachment(bodyOwner, input = {}) {
     }
   }
   observeRelease(attachment.id, input.tick ?? bodyOwner.tick, loadBreak ? 'break' : reason);
-  bodyOwner.attachments.delete(attachment.id);
+  unlinkAttachment(bodyOwner, attachment);
   if (bodyOwner._floorLaw) {
     // A fling off the line keeps its ballistic arc.
-    if (attachment.target && attachment.target.floorBody === true) bodyOwner.floorPhysics.loftFloorBodyOnRelease(attachment.target, input.loftAim || null);
-    if (attachment.owner && attachment.owner.floorBody === true) bodyOwner.floorPhysics.loftFloorBodyOnRelease(attachment.owner, input.loftAim || null);
+    for (const rec of [attachment.target, attachment.owner]) {
+      if (rec.floorBody && !bodyOwner._sleepHeld.has(rec) && !rec.entity.data?.orbitHeld) {
+        bodyOwner.floorPhysics.loftFloorBodyOnRelease(rec, input.loftAim || null);
+      }
+    }
   }
   return true;
 }
@@ -212,14 +249,14 @@ export function getAttachmentTelemetry(bodyOwner, input = {}) {
 }
 
 export function parkRecordAttachments(bodyOwner, rec, preserveSpring = false) {
-  for (const attachment of bodyOwner.attachments.values()) {
-    if (attachment.owner !== rec && attachment.target !== rec) continue;
+  if (!rec._lines) return;
+  for (const attachment of rec._lines) {
     bodyOwner._suspendedAttachments.set(attachment.id, {
       attachment, withdrawn: new Set([rec.entity]), preserveSpring,
       owner: attachment.ownerEntity, ownerLife: attachment.ownerLife,
       target: attachment.targetEntity, targetLife: attachment.targetLife,
     });
-    bodyOwner.attachments.delete(attachment.id);
+    unlinkAttachment(bodyOwner, attachment);
   }
 }
 
@@ -246,7 +283,9 @@ export function resumeSuspendedAttachments(bodyOwner, liveIds, staticLiveIds = n
     const old = parked.attachment;
     if (parked.preserveSpring) {
       old.owner=owner;old.target=target;
-      bodyOwner.attachments.set(id,old);bodyOwner._suspendedAttachments.delete(id);continue;
+      linkAttachment(bodyOwner, old);
+      bodyOwner._suspendedAttachments.delete(id);
+      continue;
     }
     bodyOwner._suspendedAttachments.delete(id);
     let result;

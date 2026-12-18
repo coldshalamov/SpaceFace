@@ -363,7 +363,7 @@ export const HELD_RANKS_CSS = `
 /* In the pause brief the strip is one line below the stats, left with the column it belongs to.
    The brief plate is narrow, so the line sets tighter there and stays one line. */
 .sf-pause-brief .sf-held-ranks { justify-content:flex-start; gap:4px 10px; }
-.sf-pause-brief .sf-held-ranks__name, .sf-pause-brief .sf-held-ranks__rank { font-size:12px; }
+.sf-pause-brief .sf-held-ranks__name, .sf-pause-brief .sf-held-ranks__rank { font-size:14px; }
 .sf-pause-brief .sf-held-ranks__item { gap:5px; }
 .sf-pause-brief .sf-held-ranks__pip { width:7px; height:6px; }
 @media (forced-colors: active) { .sf-held-ranks__pip[data-held="1"] { background:Highlight; border-color:Highlight; } }
@@ -705,7 +705,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   function render(nowMs = now()) {
     if (closed) return false;
     const accepted = pending?.kind === 'card' && state.run?.pilot?.banked < current.banked;
-    if (accepted) {
+    // A Swarm draft resumes on the owner's answer. The next hand or the
+    // in-flight rank strip shows the earned rank without holding the sim.
+    if (accepted && !(run.ruleset === 'swarm' && run.phase === 'draft')) {
       const elapsed = nowMs - pending.at;
       const pip = nextPips[pending.index];
       if (elapsed >= PICK_PIP_FILL_MS && pip?.dataset.next) {
@@ -789,7 +791,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (closed || !current || !Number.isInteger(index) || index < 0 || index >= current.faces.length) return false;
     if (pending) return false;
     pending = { kind: 'card', at: now(), index };
-    // Answer the press immediately. The owner's accepted pick fills the pip during the hold.
+    // Answer the press immediately while waiting for the owner.
     for (let i = 0; i < cards.length; i += 1) {
       if (i === index) {
         cards[i].dataset.chosen = '1';
@@ -802,8 +804,13 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     // Swarm's committed rank / node receipt already plays the pick sound.
     if (state.run?.ruleset !== 'swarm') cue('confirm');
-    emit(PILOT_CARD_INTENT, { index });
+    emit(PILOT_CARD_INTENT, { index, ...handIdentity() });
     return true;
+  }
+
+  function handIdentity() {
+    return run?.ruleset === 'swarm' && run.retireToken != null
+      ? { runToken: run.retireToken, wave: run.wave, banked: current.banked, rerolls: current.rerolls } : {};
   }
 
   function doReroll() {
@@ -816,7 +823,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     }
     pending = { kind: 'reroll', at: now() };
     cue('move');
-    emit(PILOT_REROLL_INTENT, {});
+    emit(PILOT_REROLL_INTENT, handIdentity());
     return true;
   }
 
@@ -1047,7 +1054,7 @@ export function breathStop(run, stack) {
  * Cards never rise over a live fight: that path (and its setting) is deleted, so a legacy
  * `pilotPickAtOnce` value in an old profile does nothing.
  */
-export function createPilotBreathController({ state, bus, clearActive }) {
+export function createPilotBreathController({ state, bus }) {
   let breathKey = null;       // the draft this breath was already pushed for
   let latest = state;         // the state the run HUD last ticked with
   let breathPoll = null;
@@ -1087,11 +1094,10 @@ export function createPilotBreathController({ state, bus, clearActive }) {
   function tryBreath(st = latest) {
     const run = liveSurvival(st);
     if (run?.phase !== 'draft') return false;
-    if (run.ruleset === 'swarm' && run.wave === 1 && clearActive?.()) return false;
     const stack = screenStackOf(st);
     if (stack.includes(PILOT_CARDS_SCREEN_ID)) return true;
     if (!breathStop(run, stack)) return false;
-    const key = `${run.seed}:${run.wave}`;
+    const key = `${run.retireToken ?? run.seed}:${run.wave}`;
     if (breathKey === key) return true;
     if (!readPilotHand(st)) return false;
     breathKey = key;
@@ -1111,7 +1117,7 @@ export function createPilotBreathController({ state, bus, clearActive }) {
   }
   if (bus && typeof bus.on === 'function') {
     const listen = (event, fn) => { const off = bus.on(event, fn); if (typeof off === 'function') offs.push(off); };
-    listen('run:started', () => { breathKey = null; });
+    listen('run:started', () => { stopBreathPoll(); clearAdvance(); breathKey = null; });
     listen('run:ended', () => { stopBreathPoll(); clearAdvance(); });
     listen('run:draftOffered', () => { startBreathPoll(); });
     listen('ui:pushScreen', (p) => {

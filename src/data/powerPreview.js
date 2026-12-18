@@ -40,17 +40,17 @@ import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTrigge
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
   chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,
-  POWER_VERBS, bombUsesCharge, heldPower, playerImpulseCharges, powerUsesReleasePreview, resolveRigTarget,
+  POWER_ABILITIES, POWER_VERBS, POWER_TINTS, bombUsesCharge, heldPower, playerImpulseCharges,
+  powerUsesReleasePreview, resolveRigTarget,
 } from '../systems/powerVerbs.js';
+import { MASS_SEED_DEF } from './massSeed.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { readRailModel } from '../ui/powerRail.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { planGyreThrow, planCollectorRelease } from './throwForecast.js';
 
 /** Per-power preview tint (05 §7.2 — the same colour the rail and Cluster use). */
-export const POWER_PREVIEW_TINT = Object.freeze({
-  pull: 'amber', shove: 'red', pin: 'blue', bomb: 'orange', rig: 'white', gyre: 'white',
-});
+export const POWER_PREVIEW_TINT = Object.freeze({ ...POWER_TINTS, gyre: 'white' });
 
 /**
  * How far from the ship each power's shape can reach, from the owners' own definitions. Kept for
@@ -59,7 +59,7 @@ export const POWER_PREVIEW_TINT = Object.freeze({
 export const POWER_PREVIEW_RANGE = Object.freeze({
   pull: FIELD_DEFS.well.deployRange + FIELD_DEFS.well.radius,
   shove: FIELD_DEFS.repulsor.radius,
-  pin: 260 * 1.6 + FIELD_DEFS.seed.radius, // MASS_SEED_DEF travel (speed × time) + the lock ring
+  pin: MASS_SEED_DEF.travelSpeed * MASS_SEED_DEF.travelTimeS + FIELD_DEFS.seed.radius,
   bomb: IMPULSE_CHARGES.charge_standard.throwSpeed * 3 + IMPULSE_CHARGES.charge_standard.radius,
   rig: FIELD_DEFS.cone.originGap + FIELD_DEFS.cone.radius,
 });
@@ -87,10 +87,10 @@ export function powerHeld(state) {
   if (grip && powerUsesReleasePreview(state, grip)) return grip;
   const acts = state && state.input && state.input.actions;
   if (!acts) return null;
-  for (const p of POWER_VERBS) {
-    if (!powerUsesReleasePreview(state, p)) continue;
-    const a = acts[p];
-    if (a && (a.held === true || a === true)) return p;
+  for (const ability of POWER_ABILITIES) {
+    if (!powerUsesReleasePreview(state, ability.id)) continue;
+    const a = acts[ability.id];
+    if (a && (a.held === true || a === true)) return ability.id;
   }
   // Gyre Snare's armed release (packet 05): the lash is holding a clump and the key is down, so the
   // throw it would make is drawn. Not one of the five powers; it shares the preview presenter.

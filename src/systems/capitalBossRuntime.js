@@ -320,14 +320,14 @@ function spawnMawLoot({ state, helpers }, record, boss, halves) {
  * is: the system mutates, never forks. Three swarm-only beats ride the existing seams:
  *   - `capitalBoss:actChanged` → the act's own three-word callout through `swarm:announce`.
  *   - `entity:killed` on the champion → the death into ammunition chunks above.
- *   - the run's FIRST fallen champion → `run.swarmFirstBossDown`, the milestone the results
- *     plate turns into the IRON MAW DOWN variant, plus the push that mounts it.
+ *   - the run's first fallen champion → the run telemetry milestone.
  * All of it is gated on `swarm:` fight ids — contract bosses and Adventure never see it.
  */
 function withSwarmBossRites(system) {
   const original = { init: system.init, destroy: system.destroy };
   const unsubs = [];
   let context = null;
+  const announcedAct = new WeakMap();
   system.fractureSwarmBoss = function (boss) {
     const fights = context?.state.capitalBossEncounters?.fights;
     if (!fights) return;
@@ -344,6 +344,12 @@ function withSwarmBossRites(system) {
       else if (typeof ctx.bus.off === 'function') unsubs.push(() => ctx.bus.off(event, fn));
     };
 
+    listen('capitalBoss:detach', ({ fightId }) => {
+      const store = ctx.state.capitalBossEncounters;
+      if (store?.swarmWingLedgers) delete store.swarmWingLedgers[fightId];
+      if (store?.swarmBallastLedgers) delete store.swarmBallastLedgers[fightId];
+    });
+
     // A formation can shed throw-mass without a capital score record. Its
     // wreckage continues the same throw, just like a scored boss's scatter.
     listen('swarmBoss:chunks', ({ sourceId, ids }) => {
@@ -358,13 +364,17 @@ function withSwarmBossRites(system) {
       const state = context.state;
       const fights = state.capitalBossEncounters && state.capitalBossEncounters.fights;
       if (!fights) return;
-      // The change carries no fightId — correlate the live swarm record at that act.
-      const record = Object.values(fights).find((r) => r && !r.terminal
-        && r.mode === 'swarm' && r.actIndex === change.index);
-      if (!record) return;
+      // The score supplies its own key. Older unkeyed receipts are unambiguous
+      // only with one fight. Reused wave ids get a fresh record on replay.
+      const record = change.fightId != null ? fights[change.fightId]
+        : Object.keys(fights).length === 1 ? Object.values(fights)[0] : null;
+      if (record?.mode !== 'swarm' || record.terminal || record.actIndex !== change.index
+        || !survivalRunLive(state) || announcedAct.get(record) === change.index) return;
       const act = (requireCapitalBossEncounter(record.encounterId).score.acts || [])[change.index];
       if (!act || typeof act.callout !== 'string' || !act.callout) return;
-      ctx.bus.emit('swarm:announce', { kind: 'bossact', text: act.callout, count: 1 });
+      announcedAct.set(record, change.index);
+      ctx.bus.emit('swarm:announce', { kind: 'bossact', text: act.callout, count: 1,
+        fightId: record.fightId, wave: record.wave, runToken: state.run.retireToken, actIndex: change.index });
     });
 
     listen('entity:killed', (p) => {

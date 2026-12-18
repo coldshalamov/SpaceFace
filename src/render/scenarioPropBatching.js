@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
+import { isFlightStaticPackageObject } from './renderPackageLoader.js';
+import {
+  isPackageGeometryDetached,
+  retainPackageGeometryCpu,
+} from './packageCpuDetach.js';
 
 const BATCH_SPECS = Object.freeze([
   Object.freeze({ materialName: 'Spindle_Black_Clamp', batchName: 'Spindle_Clamp_Batch' }),
@@ -12,6 +17,9 @@ const ROOT_INVERSE = new THREE.Matrix4();
 
 function isOpaqueStaticMesh(mesh, materialName) {
   if (!mesh || !mesh.isMesh || !mesh.geometry || !mesh.material || Array.isArray(mesh.material)) return false;
+  // Flat flight-static package lanes are already merged offline and share immutable package
+  // geometry; collecting them into a runtime merge would clone and replace ready buffers.
+  if (isFlightStaticPackageObject(mesh)) return false;
   const material = mesh.material;
   if (materialName && material.name !== materialName) return false;
   return material.transparent !== true
@@ -183,31 +191,51 @@ export function batchPackagedPropOpaqueMeshes(root) {
 // same order; the applied flag only sets after the last merge.
 export function* batchPackagedPropOpaqueMeshesSteps(root) {
   if (!root || root.userData && root.userData.scenarioPackagedOpaqueBatchesApplied) return root;
+  if (root.userData && (root.userData.spacefaceFlightStaticV3 === true
+      || root.userData.spacefaceFlightRenderPackage?.route === 'flight-static-v3')) {
+    root.userData.scenarioPackagedOpaqueBatchesApplied = true;
+    return root;
+  }
   const groups = new Map();
   const stack = [root];
+  const leasedGeometries = new Set();
+  const leases = [];
+  const holdGeometryCpu = (geometry) => {
+    if (!geometry || leasedGeometries.has(geometry)) return;
+    leasedGeometries.add(geometry);
+    leases.push(retainPackageGeometryCpu([geometry]));
+  };
   let visited = 0;
-  while (stack.length > 0) {
-    const object = stack.pop();
-    if ((++visited % 512) === 0) yield;
-    if (isOpaqueStaticMesh(object, null)) {
-      const material = object.material;
-      const list = groups.get(material);
-      if (list) list.push(object);
-      else groups.set(material, [object]);
+  try {
+    while (stack.length > 0) {
+      const object = stack.pop();
+      if ((++visited % 512) === 0) yield;
+      if (isOpaqueStaticMesh(object, null)) {
+        holdGeometryCpu(object.geometry);
+        const material = object.material;
+        const list = groups.get(material);
+        if (list) list.push(object);
+        else groups.set(material, [object]);
+      }
+      const children = object.children;
+      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
-    const children = object.children;
-    if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    let index = 0;
+    for (const meshes of groups.values()) {
+      if (meshes.length < 2) continue;
+      // A CPU retirement between the collect yields leaves no vertex streams to bake; keep
+      // the leaves on their shared package geometry so residency can refill them first.
+      if (meshes.some((mesh) => isPackageGeometryDetached(mesh.geometry))) continue;
+      const name = meshes[0].material && meshes[0].material.name
+        ? `${meshes[0].material.name}_Packaged_Batch`
+        : `Packaged_Opaque_Batch_${index}`;
+      mergeOpaqueMeshes(root, meshes, name, { disposeSourceGeometry: false });
+      yield;
+      index += 1;
+    }
+    root.userData.scenarioPackagedOpaqueBatchesApplied = true;
+    return root;
+  } finally {
+    for (const release of leases) release();
   }
-  let index = 0;
-  for (const meshes of groups.values()) {
-    if (meshes.length < 2) continue;
-    const name = meshes[0].material && meshes[0].material.name
-      ? `${meshes[0].material.name}_Packaged_Batch`
-      : `Packaged_Opaque_Batch_${index}`;
-    mergeOpaqueMeshes(root, meshes, name, { disposeSourceGeometry: false });
-    yield;
-    index += 1;
-  }
-  root.userData.scenarioPackagedOpaqueBatchesApplied = true;
-  return root;
 }

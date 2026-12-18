@@ -9,7 +9,7 @@
 
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { reserveProjectileCapacity } from '../combat/projectileFlight.js';
-import { fittedModuleDefs, hasFittedModule } from '../core/fittedModules.js';
+import { fittedModuleDefs } from '../core/fittedModules.js';
 import { finiteWholePickupAmount } from '../core/pickupAcceptance.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
@@ -17,7 +17,9 @@ import { isUnstableReactorWreck } from '../data/entityInteractionProfiles.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
+import { defineAbilityModifier } from '../data/runModifiers.js';
 import { isMasslineLatchedPickup } from './mining.js';
+import { hitFactPipeline } from './powerVerbs.js';
 
 export const UNIQUE_LOOT_ABILITY_STATE_VERSION = 1;
 export const PALE_COIL_BLINK_DISTANCE = 240;
@@ -81,20 +83,120 @@ export function normalizeUniqueLootAbilityState(value) {
   return normalized;
 }
 
+const ABILITY_VERB_KEYS = Object.freeze(['microJumpBlink', 'reactiveMissileKnockback']);
+const FITTED_SNAPSHOT_CACHE = new WeakMap();
+const EMPTY_FITTED_SNAPSHOT = Object.freeze({
+  definitions: Object.freeze([]),
+  pipelineDefinitions: Object.freeze([]),
+  verbs: new Map(),
+  flags: new Map(),
+  hasNestbreaker: false,
+});
+
+function matchesFittings(previous, current) {
+  if (!previous || previous.length !== current.length) return false;
+  for (let i = 0; i < current.length; i++) if (previous[i] !== current[i]) return false;
+  return true;
+}
+
 /**
- * The live fitted module that declares `key` in its mods. The capability is the key, not the
- * item id: Pale-Coil blinks because it declares `microJumpBlink`, and the Choir-Bell knocks a
- * missile back because it declares `reactiveMissileKnockback`.
+ * One ordered pass over the live fitted definitions. Every unique-ability reader asks this
+ * snapshot instead of re-walking `fittedModuleDefs` on each tick, projectile or missile; an
+ * in-place refit also invalidates the saved slot ids on the next read.
  */
+function fittedAbilitySnapshot(state) {
+  if (!state || typeof state !== 'object') return EMPTY_FITTED_SNAPSHOT;
+  const fittings = livePlayer(state)?.data?.fittings;
+  if (!Array.isArray(fittings) || !fittings.length) return EMPTY_FITTED_SNAPSHOT;
+  const cached = FITTED_SNAPSHOT_CACHE.get(state);
+  if (cached && matchesFittings(cached.slots, fittings)) return cached.snapshot;
+  const definitions = fittedModuleDefs(state);
+  const verbs = new Map();
+  const flags = new Map();
+  let hasNestbreaker = false;
+  for (const definition of definitions) {
+    if (!definition || typeof definition !== 'object') continue;
+    if (definition.id === NESTBREAKER_ID) hasNestbreaker = true;
+    const mods = definition.mods;
+    if (!mods || typeof mods !== 'object') continue;
+    for (const key of ABILITY_VERB_KEYS) {
+      if (verbs.has(key)) continue;
+      const spec = mods[key];
+      if (!spec || typeof spec !== 'object' || Array.isArray(spec)) continue;
+      verbs.set(key, Object.freeze({
+        id: definition.id,
+        key,
+        usesPerEncounter: Math.max(1, Math.floor(Number(spec.usesPerEncounter) || 1)),
+      }));
+    }
+    if (!flags.has('tractorWholeWrecks') && mods.tractorWholeWrecks === true) {
+      flags.set('tractorWholeWrecks', definition);
+    }
+    if (!flags.has('hullRepairOOC') && Number.isFinite(mods.hullRepairOOC) && mods.hullRepairOOC > 0) {
+      flags.set('hullRepairOOC', definition);
+    }
+  }
+  const pipelineDefinitions = [];
+  const blink = verbs.get('microJumpBlink');
+  if (blink) {
+    pipelineDefinitions.push(defineAbilityModifier({
+      id: blink.id, kind: 'unique_ability', sourceId: blink.id,
+      order: 10, stackKey: 'microJumpBlink', maxStacks: 1, kinds: ['ability'],
+      when: (fact) => fact.effect === 'dash',
+      apply: (_fact, ctx) => ctx.blink(),
+    }));
+  }
+  const knockback = verbs.get('reactiveMissileKnockback');
+  if (knockback) {
+    pipelineDefinitions.push(defineAbilityModifier({
+      id: knockback.id, kind: 'unique_ability', sourceId: knockback.id,
+      order: 20, stackKey: 'reactiveMissileKnockback', maxStacks: 1, kinds: ['shot'],
+      when: (fact) => fact.effect === 'missile-arrival',
+      apply: (_fact, ctx) => ctx.deflect(),
+    }));
+  }
+  if (hasNestbreaker) {
+    pipelineDefinitions.push(defineAbilityModifier({
+      id: NESTBREAKER_ID, kind: 'unique_ability', sourceId: NESTBREAKER_ID,
+      order: 30, stackKey: 'nestbreakerSplit', maxStacks: 1, kinds: ['shot'],
+      when: (fact) => fact.effect === 'nestbreaker-spawn',
+      apply: (_fact, ctx) => ctx.split(),
+    }));
+  }
+  const tractor = flags.get('tractorWholeWrecks');
+  if (tractor) {
+    pipelineDefinitions.push(defineAbilityModifier({
+      id: tractor.id, kind: 'unique_ability', sourceId: tractor.id,
+      order: 40, stackKey: 'tractorWholeWrecks', maxStacks: 1, kinds: ['tow'],
+      when: (fact) => fact.effect === 'tideline-pull',
+      apply: (_fact, ctx) => ctx.pull(),
+    }));
+  }
+  const repair = flags.get('hullRepairOOC');
+  if (repair) {
+    pipelineDefinitions.push(defineAbilityModifier({
+      id: repair.id, kind: 'unique_ability', sourceId: repair.id,
+      order: 50, stackKey: 'hullRepairOOC', maxStacks: 1, kinds: ['ability'],
+      when: (fact) => fact.effect === 'knitbots-patch',
+      apply: (_fact, ctx) => ctx.repair(),
+    }));
+  }
+  const snapshot = Object.freeze({
+    definitions: Object.freeze(definitions),
+    pipelineDefinitions: Object.freeze(pipelineDefinitions),
+    verbs,
+    flags,
+    hasNestbreaker,
+  });
+  FITTED_SNAPSHOT_CACHE.set(state, { slots: fittings.slice(), snapshot });
+  return snapshot;
+}
+
 export function fittedVerbSpec(state, key) {
   if (typeof key !== 'string' || !key) return null;
-  for (const definition of fittedModuleDefs(state)) {
-    const spec = definition && definition.mods && definition.mods[key];
-    if (!spec || typeof spec !== 'object' || Array.isArray(spec)) continue;
-    const uses = Math.max(1, Math.floor(Number(spec.usesPerEncounter) || 1));
-    return { id: definition.id, key, usesPerEncounter: uses };
-  }
-  return null;
+  const found = fittedAbilitySnapshot(state).verbs.get(key);
+  if (!found) return null;
+  return { id: found.id, key, usesPerEncounter: found.usesPerEncounter };
 }
 
 /**
@@ -106,7 +208,7 @@ export function fittedVerbSpec(state, key) {
  */
 export function fittedUniqueEnergyPremium(state) {
   let total = 0;
-  for (const definition of fittedModuleDefs(state)) {
+  for (const definition of fittedAbilitySnapshot(state).definitions) {
     if (!definition?.unique || typeof definition.baseId !== 'string') continue;
     const base = EQUIPMENT_BY_ID.get(definition.baseId);
     if (!base) continue;
@@ -123,12 +225,7 @@ export function fittedUniqueEnergyPremium(state) {
  * (PQ-208.00: scripts/check-progression-verb-audit.mjs pins this flag name as consumer evidence.)
  */
 export function fittedWholeWreckTractor(state) {
-  for (const definition of fittedModuleDefs(state)) {
-    if (definition && definition.mods && definition.mods.tractorWholeWrecks === true) {
-      return definition;
-    }
-  }
-  return null;
+  return fittedAbilitySnapshot(state).flags.get('tractorWholeWrecks') || null;
 }
 
 export function isTidelineWholeWreckEligible(entity) {
@@ -164,33 +261,42 @@ export const uniqueLootAbilities = {
         this.state.player.uniqueLootAbilities = normalizeUniqueLootAbilityState(
           this.state.player.uniqueLootAbilities,
         );
+        hitFactPipeline(this.state).reset();
       }),
     ];
   },
 
   newGame() {
     if (this.state?.player) this.state.player.uniqueLootAbilities = createUniqueLootAbilityState();
+    if (this.state) hitFactPipeline(this.state).reset();
   },
 
   update(dt, state) {
     const player = livePlayer(state);
     if (!player || player.alive === false) return;
+    const snapshot = fittedAbilitySnapshot(state);
 
     // Restored missiles or a future target-acquisition path may not pass through entity:spawned
     // while their encounter is active. The marker makes this deterministic fallback idempotent.
-    const knockback = state.mode === 'flight' ? fittedVerbSpec(state, 'reactiveMissileKnockback') : null;
+    const knockback = state.mode === 'flight' ? snapshot.verbs.get('reactiveMissileKnockback') : null;
     if (knockback
       && newestEncounterWithUses(ensureAbilityState(state), 'choirBellUsed', knockback.usesPerEncounter)) {
       const projectiles = indexedTypeScan(state, 'projectiles');
       if (projectiles.length) {
-        for (const projectile of projectiles) this._tryChoirBellDeflection(projectile, player);
+        const pipeline = hitFactPipeline(state);
+        for (const projectile of projectiles) {
+          if (!isChoirBellCandidate(projectile, player)) continue;
+          pipeline.apply(missileArrivalFact(projectile, player, state), snapshot.pipelineDefinitions, {
+            deflect: () => this._tryChoirBellDeflection(projectile, player, knockback),
+          });
+        }
       }
     }
 
     if (state.mode === 'flight') {
-      this._updateTideline(dt, state, player);
+      this._updateTideline(dt, state, player, snapshot);
     }
-    this._updateKnitbots(dt, state, player);
+    this._updateKnitbots(dt, state, player, snapshot);
   },
 
   _onEncounterSpawned(payload) {
@@ -198,7 +304,8 @@ export const uniqueLootAbilities = {
     if (!encounterId) return;
     const abilityState = ensureAbilityState(this.state);
     let record = abilityState.encounters[encounterId];
-    if (!record) {
+    if (!record?.active) {
+      // An id may be reused after resolution. Only an active fight keeps its spent uses.
       record = {
         active: false,
         paleCoilUsed: false,
@@ -229,8 +336,22 @@ export const uniqueLootAbilities = {
   _onShipDash(payload) {
     const player = livePlayer(this.state);
     if (!player || payload?.shipId !== player.id) return;
-    const blink = fittedVerbSpec(this.state, 'microJumpBlink');
+    const snapshot = fittedAbilitySnapshot(this.state);
+    const blink = snapshot.verbs.get('microJumpBlink');
     if (!blink) return;
+    const tick = Number.isInteger(this.state.tick) ? this.state.tick : 0;
+    const serial = (this._dashSerial = (this._dashSerial || 0) + 1);
+    hitFactPipeline(this.state).apply({
+      kind: 'ability', tick, actorId: player.id, sourceId: 'ship:dash',
+      targetId: player.id, targetGeneration: player.occupantGeneration ?? null,
+      effect: 'dash', x: finite(player.pos?.x), z: finite(player.pos?.z),
+      key: `ability:dash:${player.id}:${tick}:${finite(this.state.simTime)}:${serial}`,
+    }, snapshot.pipelineDefinitions, {
+      blink: () => this._applyPaleCoilBlink(player, blink),
+    });
+  },
+
+  _applyPaleCoilBlink(player, blink) {
     const selected = newestEncounterWithUses(
       ensureAbilityState(this.state),
       'paleCoilUsed',
@@ -238,7 +359,7 @@ export const uniqueLootAbilities = {
     );
     if (!selected) {
       this._notePaleCoilSpent(blink);
-      return;
+      return null;
     }
 
     noteEncounterUse(selected.record, 'paleCoilUsed');
@@ -256,6 +377,7 @@ export const uniqueLootAbilities = {
       to: { x: player.pos.x, z: player.pos.z },
       distance: PALE_COIL_BLINK_DISTANCE,
     });
+    return selected.encounterId;
   },
 
   _notePaleCoilSpent(blink) {
@@ -274,20 +396,39 @@ export const uniqueLootAbilities = {
 
   _onEntitySpawned(payload) {
     const entity = payload?.entity;
-    if (!entity || entity.alive === false || entity.type !== 'projectile') return;
-    this._splitNestbreaker(entity);
+    if (!entity || entity.alive === false || entity.type !== 'projectile' || entity.data?.kind !== 'missile') return;
+    const snapshot = fittedAbilitySnapshot(this.state);
     const player = livePlayer(this.state);
-    if (player && fittedVerbSpec(this.state, 'reactiveMissileKnockback')) {
-      this._tryChoirBellDeflection(entity, player);
+    const data = entity.data;
+    if (snapshot.hasNestbreaker && data?.kind === 'missile' && data.weaponId === NESTBREAKER_ID
+      && data.nestbreakerSubmunition == null
+      && (data.ownerId ?? entity.ownerId) === this.state.playerId) {
+      const tick = Number.isInteger(this.state.tick) ? this.state.tick : 0;
+      hitFactPipeline(this.state).apply({
+        kind: 'shot', tick, actorId: data.ownerId ?? entity.ownerId,
+        sourceId: entity.id, effect: 'nestbreaker-spawn',
+        x: finite(entity.pos?.x), z: finite(entity.pos?.z),
+        key: `unique:nestbreaker:${entity.id}:${entity.occupantGeneration ?? '-'}:${tick}:${finite(this.state.simTime)}`,
+      }, snapshot.pipelineDefinitions, {
+        split: () => this._splitNestbreaker(entity, snapshot),
+      });
+    }
+    const knockback = player ? snapshot.verbs.get('reactiveMissileKnockback') : null;
+    if (knockback && isChoirBellCandidate(entity, player)) {
+      hitFactPipeline(this.state).apply(missileArrivalFact(entity, player, this.state),
+        snapshot.pipelineDefinitions, {
+          deflect: () => this._tryChoirBellDeflection(entity, player, knockback),
+        });
     }
   },
 
-  _splitNestbreaker(projectile) {
+  _splitNestbreaker(projectile, snapshot = null) {
     const data = projectile.data;
     if (!data || data.kind !== 'missile' || data.weaponId !== NESTBREAKER_ID) return;
     if (data.nestbreakerSubmunition != null) return;
     const ownerId = data.ownerId ?? projectile.ownerId;
-    if (ownerId !== this.state.playerId || !hasFittedModule(this.state, NESTBREAKER_ID)) return;
+    const fitted = snapshot || fittedAbilitySnapshot(this.state);
+    if (ownerId !== this.state.playerId || !fitted.hasNestbreaker) return;
     if (typeof this.helpers?.spawnEntity !== 'function') return;
 
     const speed = Math.hypot(finite(projectile.vel?.x), finite(projectile.vel?.z));
@@ -338,12 +479,12 @@ export const uniqueLootAbilities = {
     });
   },
 
-  _tryChoirBellDeflection(projectile, player) {
+  _tryChoirBellDeflection(projectile, player, spec = null) {
     const data = projectile?.data;
     if (!projectile || projectile.alive === false || projectile.type !== 'projectile') return false;
     if (!data || data.kind !== 'missile' || data.targetId !== player.id || data.choirBellDeflected) return false;
     const encounterId = missileEncounterId(projectile, this.state);
-    const knockback = fittedVerbSpec(this.state, 'reactiveMissileKnockback');
+    const knockback = spec || fittedVerbSpec(this.state, 'reactiveMissileKnockback');
     if (!knockback) return false;
     const record = encounterId && ensureAbilityState(this.state).encounters[encounterId];
     if (!record?.active) return false;
@@ -401,9 +542,11 @@ export const uniqueLootAbilities = {
     return true;
   },
 
-  _updateTideline(dt, state, player) {
+  _updateTideline(dt, state, player, snapshot = null) {
     // Capability gate, not item id (FB-054): anything declaring tractorWholeWrecks runs this.
-    if (!fittedWholeWreckTractor(state)) return;
+    const fitted = snapshot || fittedAbilitySnapshot(state);
+    const tractor = fitted.flags.get('tractorWholeWrecks');
+    if (!tractor) return;
     // Wreck-only unique: ordinary ore pickups are owned by mining.playerPickupMagnetRange once
     // the fitted tractor scoop outranges this unique's old pickup annulus.
     const nearby = queryNearbyEntities(
@@ -413,6 +556,9 @@ export const uniqueLootAbilities = {
       this._nearbyScratch,
       indexedTypeScan(state, 'wrecks'),
     );
+    const pipeline = hitFactPipeline(state);
+    const tick = Number.isInteger(state.tick) ? state.tick : 0;
+    const now = finite(state.simTime);
     for (const entity of nearby) {
       if (!entity || entity.alive === false || entity.id === player.id) continue;
       if (entity.type === 'pickup') continue;
@@ -422,26 +568,66 @@ export const uniqueLootAbilities = {
       const dz = finite(player.pos?.z) - finite(entity.pos?.z);
       const distance = Math.hypot(dx, dz);
       if (!(distance > 1e-6 && distance <= TIDELINE_MAGNET_RANGE)) continue;
-      queueTractorImpulse(entity, dx / distance, dz / distance, dt);
+      const dirX = dx / distance;
+      const dirZ = dz / distance;
+      pipeline.apply({
+        kind: 'tow', tick, actorId: player.id, sourceId: tractor.id,
+        targetId: entity.id, targetGeneration: entity.occupantGeneration ?? null,
+        x: finite(entity.pos?.x), z: finite(entity.pos?.z), dx: dirX, dz: dirZ,
+        effect: 'tideline-pull',
+        key: `ability:tideline:${entity.id}:${entity.occupantGeneration ?? '-'}:${tick}:${now}:${tractor.id}`,
+      }, fitted.pipelineDefinitions, {
+        pull: () => {
+          queueTractorImpulse(entity, dirX, dirZ, dt);
+          return entity.id;
+        },
+      });
     }
   },
 
-  _updateKnitbots(dt, state, player) {
+  _updateKnitbots(dt, state, player, snapshot = null) {
     const repairRate = player.data?.derived?.hullRepairOOC;
     if (typeof repairRate !== 'number' || !Number.isFinite(repairRate) || repairRate <= 0) return;
     if (!(Number.isFinite(player.hull) && Number.isFinite(player.hullMax) && player.hull < player.hullMax)) return;
+    const fitted = snapshot || fittedAbilitySnapshot(state);
+    // Real fitted entities always carry their fittings view: once the repair module is gone,
+    // a stale derived number cannot keep patching the hull. Isolated component fixtures that
+    // supply only the derived rate keep their authored repair check.
+    const hasFittingsView = Array.isArray(player.data?.fittings);
+    const repairModule = fitted.flags.get('hullRepairOOC') || null;
+    if (hasFittingsView && !repairModule) {
+      ensureAbilityState(state).knitbotsTold = false;
+      return;
+    }
     const sinceDamage = finite(state.simTime) - finite(player.lastDamageT, -1e9);
     const ability = ensureAbilityState(state);
     if (sinceDamage < KNITBOTS_OOC_DELAY_S) {
       ability.knitbotsTold = false;
       return;
     }
-    if (!ability.knitbotsTold && this.bus) {
-      ability.knitbotsTold = true;
-      this.bus.emit('toast', { text: 'Knitbots patching the hull', kind: 'info', ttl: 1.6 });
-    }
-    player.hull = Math.min(player.hullMax, player.hull + repairRate * dt);
-    if (player.hull >= player.hullMax) ability.knitbotsTold = false;
+    const definitions = repairModule ? fitted.pipelineDefinitions : [defineAbilityModifier({
+      id: 'hullRepairOOC', kind: 'unique_ability', order: 50,
+      stackKey: 'hullRepairOOC', maxStacks: 1, kinds: ['ability'],
+      when: (fact) => fact.effect === 'knitbots-patch',
+      apply: (_fact, ctx) => ctx.repair(),
+    })];
+    const tick = Number.isInteger(state.tick) ? state.tick : 0;
+    hitFactPipeline(state).apply({
+      kind: 'ability', tick, actorId: player.id,
+      sourceId: repairModule?.id || 'hullRepairOOC', targetId: player.id,
+      targetGeneration: player.occupantGeneration ?? null, effect: 'knitbots-patch',
+      key: `ability:knitbots:${player.id}:${tick}:${finite(state.simTime)}`,
+    }, definitions, {
+      repair: () => {
+        if (!ability.knitbotsTold && this.bus) {
+          ability.knitbotsTold = true;
+          this.bus.emit('toast', { text: 'Knitbots patching the hull', kind: 'info', ttl: 1.6 });
+        }
+        player.hull = Math.min(player.hullMax, player.hull + repairRate * dt);
+        if (player.hull >= player.hullMax) ability.knitbotsTold = false;
+        return player.hull;
+      },
+    });
     // Docked-drone repair (FB-054) lives in automation._parkDroneEntities — the group's
     // durability record is the repairable thing, owned by that system, not by this hull path.
   },
@@ -454,6 +640,7 @@ export const uniqueLootAbilities = {
     if (this.state?.player) {
       this.state.player.uniqueLootAbilities = normalizeUniqueLootAbilityState(data);
     }
+    if (this.state) hitFactPipeline(this.state).reset();
   },
 
   dispose() {
@@ -476,6 +663,27 @@ function ensureAbilityState(state) {
 
 function livePlayer(state) {
   return state?.entities?.get?.(state.playerId) || null;
+}
+
+function isChoirBellCandidate(projectile, player) {
+  if (!projectile || projectile.alive === false || projectile.type !== 'projectile') return false;
+  const data = projectile.data;
+  return !!(player && data && data.kind === 'missile' && data.targetId === player.id
+    && !data.choirBellDeflected);
+}
+
+function missileArrivalFact(projectile, player, state) {
+  const tick = Number.isInteger(state?.tick) ? state.tick : 0;
+  const data = projectile.data || {};
+  return {
+    kind: 'shot', tick, actorId: data.ownerId ?? projectile.ownerId,
+    sourceId: projectile.id, targetId: player.id,
+    targetGeneration: player.occupantGeneration ?? null,
+    effect: 'missile-arrival',
+    x: finite(projectile.pos?.x), z: finite(projectile.pos?.z),
+    dx: finite(projectile.vel?.x), dz: finite(projectile.vel?.z),
+    key: `unique:choir:${projectile.id}:${projectile.occupantGeneration ?? '-'}:${tick}:${finite(state?.simTime)}`,
+  };
 }
 
 function usesKey(flag) {

@@ -45,6 +45,7 @@ import {
   noteOrientationDetachedHold,
   packageDetachDiagnostics,
   packageGeometryUploadDiagnostics,
+  preparePackageGeometryForBinding,
   presentedDetachRehydrateInFlight,
   rehydrateDetachedGeometries,
   retainPackageGeometryCpu,
@@ -370,6 +371,37 @@ test('rehydrate refills released arrays from an ordinal-paired donor and bumps v
   }, 'an exact shape donor clears the admission gate normally');
   assert.equal(decoded.sharedBuffer.version, bufferVersionAfterDetach + 1,
     'the refilled shared buffer version bumps once so live records re-upload real bytes');
+  loader.dispose();
+});
+
+test('a replacement binding restores the immutable package source under an active CPU lease', async () => {
+  const decoded = decodedFixture();
+  let decodes = 0;
+  const loader = freshLoader(async () => {
+    decodes += 1;
+    return decodes === 1 ? decoded : decodedFixture();
+  });
+  await loader.load(packageMetadata('fixture.binding-restore'), { baseUrl: 'https://fixtures.test/' });
+  const geometry = decoded.geometry;
+  const renderer = stubRenderer();
+
+  const attached = await preparePackageGeometryForBinding([geometry]);
+  assert.equal(attached.refilled, false, 'an attached package needs no refill');
+  assert.equal(detachPackageGeometry(geometry, renderer), false,
+    'a binding lease is an outstanding CPU consumer');
+  attached.release();
+  assert.equal(detachPackageGeometry(geometry, renderer), true);
+  assert.equal(decodes, 1);
+
+  const binding = await preparePackageGeometryForBinding([geometry]);
+  assert.equal(binding.refilled, true, 'a detached package restores from the immutable source');
+  assert.equal(decodes, 2, 'the restore re-decodes the immutable package once');
+  assert.equal(isPackageGeometryDetached(geometry), false);
+  assert.ok(geometry.getAttribute('normal').array.byteLength > 0, 'restored normals are readable');
+  assert.equal(detachPackageGeometry(geometry, stubRenderer()), false,
+    'the replacement bind keeps its restored bytes leased until released');
+  binding.release();
+  assert.equal(detachPackageGeometry(geometry, renderer), true);
   loader.dispose();
 });
 

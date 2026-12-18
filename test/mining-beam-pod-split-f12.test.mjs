@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
 import { mulberry32 } from '../src/core/rng.js';
-import { SIM_DT } from '../src/core/sim.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { BEAMS } from '../src/data/mining.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../src/systems/lootShards.js';
+import { livePiecesFit, PHYSICAL_BREAKUP_LAW } from '../src/systems/hullFracture.js';
 import { mining as miningBase } from '../src/systems/mining.js';
 
 // §22 F12 — "the mining beam opens a pod". The same starter beam, aimed at a jettisoned cargo pod,
@@ -168,7 +169,9 @@ test('beam aimed at a rock still mines: ore arrives and the rock path gained no 
   const { state, bus, mining, events } = bootBeam([rock]);
   try {
     state.input.fireGroup = 2;
-    const tick = holdUntil({ state, mining }, () => events.yield.length > 0, 120);
+    // A whole unit leaves only after enough ore-HP is shaved: at the off-seam shell rate this
+    // 140-HP rock yields its first whole unit around 3.5 s (~212 ticks at 60 Hz).
+    const tick = holdUntil({ state, mining }, () => events.yield.length > 0, 600);
 
     assert.ok(events.yield.length > 0, `ore must still arrive (none after ${tick} ticks)`);
     assert.equal(events.start.length, 1);
@@ -179,6 +182,69 @@ test('beam aimed at a rock still mines: ore arrives and the rock path gained no 
   } finally {
     bus.clear();
   }
+});
+
+test('splitting a titled cargo pod keeps its owner and claim on the spilled ore', () => {
+  const pod = makePod({
+    ownerId: 'wr_hauler_owner',
+    ownerName: 'Mira Bluepack',
+    legality: 'legal',
+    cargoIdentity: { commodityId: 'cmdty_ore_iron', ownerId: 'wr_hauler_owner', ownerName: 'Mira Bluepack' },
+  });
+  const { state, bus, mining, player, events } = bootBeam([pod]);
+  try {
+    state.input.fireGroup = 2;
+    const budget = Math.ceil(100 / (MK1.dps * SIM_DT)) + 4;
+    holdUntil({ state, mining }, () => !pod.alive, budget);
+    assert.equal(pod.alive, false);
+    assert.equal(events.podSplit.length, 1);
+    const spilled = state.entityList.filter(
+      (e) => e.type === 'pickup' && e.data && e.data.commodityId === 'cmdty_ore_iron');
+    assert.ok(spilled.length >= 2);
+    for (const body of spilled) {
+      assert.equal(body.data.ownerId, 'wr_hauler_owner', 'the owner title follows the spilled lot');
+      assert.equal(body.data.claimedCargo, true, 'the magnet leaves titled freight for the pilot to choose');
+      assert.equal(body.data.legality, 'legal');
+      assert.equal(body.collides, false, 'physics cannot vacuum the titled spill before acceptance');
+    }
+    assert.equal(spilled.filter((body) => body.data.npcMiningSource?.minerWorldRecordId === 'wr_hauler_owner').length, 1,
+      'one shared law title per split pod, so one scoop cannot multiply the theft penalty');
+  } finally {
+    bus.clear();
+  }
+});
+
+test('mining more than a dozen rocks leaves loose ore on its own clock and keeps the structural fracture limit', (t) => {
+  const sim = createSimulation({ seed: 7311, systems: [miningBase], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.simTime = 10;
+  state.player.miningBeam = { tierId: 'beam_mk1', dps: 18, range: 220, directToCargo: false };
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 40 });
+  state.playerId = pilot.id;
+  const cutter = sim.registry.get('mining');
+  for (let i = 0; i < 14; i++) {
+    state.tick++;
+    const rock = sim.spawn({
+      type: 'asteroid', pos: { x: 200 + i * 80, z: 0 }, radius: 12, mass: 200,
+      hull: 40, hullMax: 40, collides: true,
+      data: { typeId: 'ast_common_rock', oreHP: 40, oreHPMax: 40, yieldU: 14 },
+    });
+    cutter.applyMining(rock.id, 4000, SIM_DT, pilot.id);
+    assert.equal(rock.alive, false, `rock ${i + 1} breaks`);
+  }
+  const looseOre = state.entityList.filter((e) => e.alive && e.type === 'pickup');
+  assert.ok(looseOre.length >= 14, 'each rock leaves loose ore behind');
+  for (const body of looseOre) {
+    assert.equal(body.data.despawnAt, state.simTime + 90, 'ore keeps its own 90 s pickup lifetime');
+  }
+  const chunks = state.entityList.filter((e) => e.alive && e.data?.isChunk === true);
+  assert.ok(chunks.length > 12 * 2, 'fourteen fractured rocks leave their chunks in flight');
+  assert.ok(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap),
+    'loose ore and mining chunks spend none of the structural fracture budget');
+  assert.equal(livePiecesFit(state, PHYSICAL_BREAKUP_LAW.livePieceCap + 1), false,
+    'the structural fracture limit itself is unchanged');
 });
 
 test('payloads that are not cargo pods stay out of the beam', () => {

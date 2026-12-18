@@ -8,10 +8,24 @@ import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { swarmArena, SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { mines } from '../src/systems/mines.js';
+import { mining } from '../src/systems/mining.js';
 import { ENEMY_BY_ID } from '../src/data/enemies.js';
 import { WEAPONS } from '../src/data/weapons.js';
-import { swarmRunRank, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
+import { swarmRunRank, swarmRankAttackStacks, SWARM_RANK_SHOT_ID } from '../src/data/swarmRanks.js';
 import { combat } from '../src/systems/combat.js';
+import { aiPorts } from '../src/systems/aiPorts.js';
+import { actions } from '../src/systems/actions.js';
+import { createTacticalAISystem, PRODUCTION_ENEMY_MIND_CONFIG } from '../src/systems/tacticalAI.js';
+import { capitalBossEncounters } from '../src/systems/capitalBossRuntime.js';
+import { runSession } from '../src/systems/runSession.js';
+import { survivalRewards } from '../src/systems/survivalRewards.js';
+import { survivalRun } from '../src/systems/survivalRun.js';
+import { survivalResults } from '../src/systems/survivalResults.js';
+import { resetCrucibleMetaForTests, loadCrucibleMeta, normalizeSwarmResume, settleCrucibleRun } from '../src/systems/survivalRecords.js';
+import { swarmJuice } from '../src/systems/swarmJuice.js';
+import { swarmBossTricks } from '../src/systems/swarmBossTricks.js';
+import { compileAttackSpec } from '../src/combat/attackSpec.js';
+import { describeVolley } from '../src/combat/attackPropagation.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
@@ -24,7 +38,8 @@ import { SWARM_COURSE_CAST, swarmCastFirstWaveFor, swarmCastIdsFor } from '../sr
 import { swarmCastDebutWaveFor } from '../src/data/swarmMode.js';
 import { SWARM_CHARACTER_SHEET } from '../src/data/swarmCharacter.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../src/data/swarmTeaching.js';
-import { planFoundryHall, FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
+import { foundryGatehouseBay, planFoundryHall, FOUNDRY_HALL_START } from '../src/data/foundryHall.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { planFoundryRockStockpiles } from '../src/data/foundryArenaPlan.js';
 import { planSwarmLessonObjects } from '../src/data/swarmOpeningTerrain.js';
 import {
@@ -37,13 +52,164 @@ const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['telekinesis', 'lock', 'rope', 'throw'];
 const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper'], 3: ['detonator_dart'], 4: ['bruiser_brawler'], 5: [] };
 
+test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
+  const seed = 99;
+  resetCrucibleMetaForTests();
+  const sim = createSimulation({ seed, systems: [
+    runSession, spawnBudget, combat, survivalWave, survivalRewards, survivalResults, mines, mining,
+    survivalArena, swarmArena, survivalRun, capitalBossEncounters, swarmBossTricks,
+    aiPorts, createTacticalAISystem({ seed, config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } }), actions, swarmJuice,
+  ] });
+  t.after(() => { sim.dispose(); resetCrucibleMetaForTests(); });
+  const { state, bus } = sim;
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, hull: 300, hullMax: 300,
+    pos: { x: 825, z: -350 }, vel: { x: 0, z: 0 } });
+  state.playerId = pilot.id;
+  const watch = event => {
+    const rows = [];
+    bus.on(event, p => rows.push(p));
+    return rows;
+  };
+  const starts = watch('run:waveStarted'), clears = watch('run:waveCleared');
+  const awards = watch('run:awarded'), choices = watch('run:pilotCardChosen');
+  const sweeps = watch('swarm:scrapSwept');
+  const changes = watch('capitalBoss:actChanged'), downs = watch('swarm:bossDown');
+  const warnings = watch('capitalBoss:telegraph'), cancels = watch('capitalBoss:telegraphEnd');
+  const phases = watch('ai:doctrinePhase'), results = watch('run:resultsReady');
+  const gun = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+  state.mode = 'loading';
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
+    openArmoryBeforeRound1: false });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', {});
+  state.mode = 'flight';
+  state.input.fire = true;
+  const enemies = () => state.entityList.filter(e => e.type === 'ship' && e.alive && e.data?.runCohort === 'survival');
+  const volley = () => describeVolley(compileAttackSpec({ weapon: gun, modifiers: swarmRankAttackStacks(state.run) }).spec).rootCount;
+  let bolts = volley();
+  assert.equal(bolts, 1);
+  const fought = new Set();
+  let struckRock = false;
+  for (let step = 0; step < 9000 && state.run.wave <= 6; step++) {
+    sim.step();
+    const { wave, phase, pilot: build } = state.run;
+    if (phase === 'ended') break;
+    if (phase === 'draft' && build.offer) {
+      const shot = build.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
+      if (!choices.length) assert.ok(shot >= 0);
+      bus.emit('run:pilotCardRequested', { index: shot >= 0 ? shot : 0 });
+      bolts = volley();
+      continue;
+    }
+    if (phase !== 'active') continue;
+    const pack = enemies();
+    if (!pack.length) continue;
+    fought.add(wave);
+    if (wave === 6) break;
+    if (wave === 1 && !struckRock) {
+      const attacking = new Set(phases.filter(p => p.fireWindow).map(p => p.entityId));
+      if (attacking.size < 2 && step < 600) continue;
+      assert.ok(attacking.size >= 2, 'two Wasps have committed in the opening pack');
+      const rock = state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]);
+      assert.ok(rock);
+      const victim = pack[0], before = victim.hull + victim.shield;
+      bus.emit('tether:whipImpact', { targetId: rock.id, victimId: victim.id,
+        rating: 'crushing', momentum: 12000, pos: victim.pos });
+      assert.ok(victim.hull + victim.shield < before, 'the Foundry rock damages a live attacker');
+      struckRock = true;
+      continue;
+    }
+    if (wave === 2) assert.ok(bolts > 1);
+    const victim = pack.find(e => e.data.boss) || pack[0];
+    if (wave === 5 && victim.data.boss && !warnings.length) continue;
+    for (let i = 0; i < bolts && victim.alive; i++) {
+      const hit = sim.registry.get('combat').onHit({ targetId: victim.id, ownerId: pilot.id, pos: victim.pos,
+        weaponId: gun.id, damagePacket: scalarHitToDamagePacket({ damage: gun.dmg, damageType: gun.damageType,
+          // The round-four lesson is a flank shot, outside the plated bow.
+          approach: wave === 4 ? { x: Math.cos(victim.rot), z: Math.sin(victim.rot) } : undefined }) });
+      assert.ok(hit.ok && hit.totalApplied > 0, `round ${wave} hit on ${victim.data.lootTableId}`);
+    }
+  }
+  assert.deepEqual([...fought], [1, 2, 3, 4, 5, 6]);
+  assert.ok(struckRock);
+  assert.deepEqual(starts.map(p => p.wave), [...fought]);
+  assert.deepEqual(clears.map(p => p.wave), ROUNDS);
+  assert.equal(choices[0].nodeId, SWARM_RANK_SHOT_ID);
+  assert.equal(starts[1].firstUpgradeId, choices[0].nodeId);
+  assert.ok(sweeps.length > 0);
+  for (const sweep of sweeps) {
+    assert.equal(sweep.runToken, state.run.retireToken);
+    const paid = awards.filter(p => p.wave === sweep.wave && p.reason === 'sweep:' + sweep.reason);
+    assert.equal(sweep.credits, paid.reduce((sum, p) => sum + p.credits, 0));
+    assert.ok(sweep.chips.every(chip => chip.credits > 0));
+  }
+  assert.equal(awards.filter(p => p.reason === 'wave_cleared').length, 5);
+  assert.ok(changes.length >= 2, 'ordinary hits change the Maw act');
+  assert.ok(cancels.some(p => p.castId === warnings[0].castId), 'act change closes its warning');
+  assert.deepEqual(downs.map(p => p.wave), [5]);
+  assert.equal(state.run.telemetry.firstBossDown.wave, 5);
+  const purse = state.run.credits;
+  assert.ok(purse > 0);
+  const attacker = enemies()[0];
+  for (let i = 0; i < 100 && pilot.alive && pilot.hull > 0; i++) {
+    const hit = sim.helpers.routeCombatDamage({ attackerId: attacker.id, targetId: pilot.id, origin: { kind: 'weapon' },
+      packet: scalarHitToDamagePacket({ damage: gun.dmg, damageType: 'kinetic' }) });
+    assert.ok(hit.totalApplied > 0);
+  }
+  sim.runTicks(40);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].bankedBounty, Math.floor(purse / 2));
+  const settled = loadCrucibleMeta();
+  assert.equal(settled.hangar.bounty, results[0].bankedBounty);
+  const repeat = settleCrucibleRun({ result: results[0], run: state.run });
+  assert.equal(repeat.result.bankedBounty, 0);
+  assert.deepEqual(loadCrucibleMeta(), settled, 'no second filing of the same result');
+  bus.emit('run:awardRequested', { credits: 50 });
+  assert.equal(state.run.credits, purse, 'the settled wallet is closed');
+});
+
+test('a pre-room-cut checkpoint keeps its build and seed and seats the Maw in the gatehouse', t => {
+  const resume = normalizeSwarmResume({
+    arenaId: 'the_hive', ruleset: 'scored', seed: 99, wave: 5, ship: { defId: 'ship_hornet' },
+    run: { wave: 4, credits: 135, pilot: { nodes: [SWARM_RANK_SHOT_ID] } },
+  });
+  assert.equal(resume.arenaId, 'helios_core');
+  const sim = createSimulation({ seed: resume.seed, systems: [
+    runSession, spawnBudget, combat, survivalWave, survivalArena, swarmArena, survivalRun, capitalBossEncounters,
+  ] });
+  t.after(() => sim.dispose());
+  const { state, bus } = sim;
+  const pilot = sim.spawn({ type: 'ship', team: 0, isPlayer: true, radius: 14, hull: 300, hullMax: 300,
+    pos: { x: -1900, z: -2200 }, vel: { x: 0, z: 0 } });
+  state.playerId = pilot.id;
+  state.mode = 'loading';
+  let install;
+  bus.on('survivalArena:installed', payload => { install = payload; });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: resume.ruleset, seed: resume.seed,
+    arenaId: resume.arenaId, resume, openArmoryBeforeRound1: false });
+  bus.emit('run:loadoutReady', {});
+  bus.emit('run:openingPrepareRequested', {});
+  assert.equal(state.run.wavePlanId, 'swarm:w5:63');
+  assert.deepEqual(state.run.pilot.nodes, [SWARM_RANK_SHOT_ID]);
+  assert.equal(state.run.credits, 135);
+  assert.equal(install.waveId, 'swarm:r5');
+  assert.equal(install.arenaPhase, 'boss');
+  assert.ok(install.toyIds.includes('foundry_furnace'));
+  const boss = state.entityList.find(e => e.alive && e.type === 'ship' && e.data?.boss);
+  assert.ok(boss && foundryGatehouseBay(activeFoundryHall(state), boss.pos.x, boss.pos.z, boss.radius));
+});
+
 test('the planner gives every arena a file, a clear flank, a lone Dart, a plated bow and its own champion', () => {
   for (const { id: arenaId } of COMBAT_LAB_ARENAS) {
     const rounds = ROUNDS.map(wave => planWave({ seed: 73311, arenaId, wave, mode: 'swarm' }));
     const [file, flank, volley, armor, boss] = rounds;
     for (const [i, plan] of rounds.entries()) {
       assert.ok(plan.schedule, arenaId + ' round ' + (i + 1));
-      assert.deepEqual(plan.roomMachines, swarmCourseFor(i + 1, arenaId).room.machines);
+      const round = swarmCourseFor(i + 1, arenaId);
+      assert.equal(plan.arenaId, arenaId);
+      assert.equal(plan.waveId, round.cast.plan.id);
+      assert.equal(plan.arenaPhase, round.room.phase);
+      assert.equal(plan.roomMachines, round.room.machines);
       if (arenaId !== FOUNDRY_ARENA_ID) assert.deepEqual(plan.roomMachines, [], 'no furnace in space');
     }
     assert.deepEqual(file.schedule.map(e => [e.enemyId, e.count, !!e.afterOpeningBeat]),
@@ -62,6 +228,22 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
     const dart = boss.schedule.find(e => e.staged && e.enemyId === 'detonator_dart');
     assert.ok(dart && dart.count === 1 && boss.schedule.every(e => e === dart || e.gateGroup !== dart.gateGroup));
   }
+});
+
+test('place references resolve only known areas and keep encounter ids independent of the run', () => {
+  assert.equal(swarmCourseFor(1, 'missing_room'), null);
+  assert.equal(planWave({ seed: 99, wave: 1, mode: 'swarm', arenaId: 'missing_room' }).ok, false);
+  const input = { arenaId: 'cryo_drift', mode: 'swarm', wave: 12 };
+  const a = planWave({ ...input, seed: 99 });
+  const b = planWave({ ...input, seed: 100 });
+  const round = swarmCourseFor(input.wave, input.arenaId);
+  assert.equal(a.waveId, 'swarm:r12');
+  assert.equal(b.waveId, a.waveId);
+  assert.notEqual(a.id, b.id);
+  assert.equal(a.roomMachines, round.room.machines);
+  assert.ok(Object.isFrozen(round.room.machines));
+  assert.notEqual(a.schedule[0], b.schedule[0]);
+  assert.match(round.twist, /front/);
 });
 
 test('the live round-four Bruiser presents its bow and pays off circling, deflections and throws', t => {

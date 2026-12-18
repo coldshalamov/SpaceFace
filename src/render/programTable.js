@@ -2,35 +2,126 @@ import {
   DataTexture, NeutralToneMapping, ShaderChunk, SRGBColorSpace,
 } from 'three';
 
-import { collection, effects, surfaces } from './flightPrograms.generated.js';
+import { collection, effects, surfaces, fingerprint as generatedFingerprint } from './flightPrograms.generated.js';
 import {
   lightFloats, specializeFlightLights, usesFlightLights, withFlightLights, writeLightBlock,
 } from './localLightShader.js';
+import { isMobileRenderContext } from './renderCapabilityProfile.js';
 
-const surfaceBySource = new Map();
-for (const surface of surfaces) {
-  for (const [mode, key] of surface.keys.entries()) surfaceBySource.set(key, { surface, mode });
+// Bump when the program-table ABI (recipe shape, family binding or generated
+// file layout) changes. The bake fingerprint folds this into its input hash.
+export const FLIGHT_PROGRAM_TABLE_ABI = 'spaceface.flightProgramTable.v2';
+export const FLIGHT_PROGRAM_FINGERPRINT = generatedFingerprint;
+
+// Capability inputs that participate in Three's program keys and source.
+// WebGL2 requires highp in both stages; the shipped phone limits are the
+// smaller texture/sample ceilings, absent extensions (multi-draw, parallel
+// link), and the phone light census (no desktop HeroRig spotlight).
+export const FLIGHT_CAPABILITY_PROFILES = Object.freeze({
+  desktop: Object.freeze({
+    id: 'desktop', precision: 'highp', maxAttributes: 16, maxTextures: 16, maxVertexTextures: 16,
+    maxTextureSize: 16384, maxCubemapSize: 16384, maxSamples: 4,
+    parallelShaderCompile: true, multiDraw: true, shadowMapEnabled: true,
+    numDirLights: 2, numPointLights: 2, numSpotLights: 2, numSpotLightShadows: 1, numHemiLights: 1,
+  }),
+  phone: Object.freeze({
+    id: 'phone', precision: 'highp', maxAttributes: 16, maxTextures: 16, maxVertexTextures: 16,
+    maxTextureSize: 4096, maxCubemapSize: 4096, maxSamples: 2,
+    parallelShaderCompile: false, multiDraw: false, shadowMapEnabled: true,
+    numDirLights: 2, numPointLights: 2, numSpotLights: 1, numSpotLightShadows: 1, numHemiLights: 1,
+  }),
+});
+
+export function resolveFlightCapabilityProfile(profile = null) {
+  if (profile == null) {
+    return isMobileRenderContext() ? FLIGHT_CAPABILITY_PROFILES.phone : FLIGHT_CAPABILITY_PROFILES.desktop;
+  }
+  if (typeof profile === 'string') return FLIGHT_CAPABILITY_PROFILES[profile] || FLIGHT_CAPABILITY_PROFILES.desktop;
+  if (profile && typeof profile === 'object') {
+    if (profile.capabilities && typeof profile.getContext === 'function') {
+      const caps = profile.capabilities;
+      const ext = profile.extensions;
+      const base = isMobileRenderContext() ? FLIGHT_CAPABILITY_PROFILES.phone : FLIGHT_CAPABILITY_PROFILES.desktop;
+      return Object.freeze({
+        ...base,
+        precision: caps.precision || base.precision,
+        maxAttributes: Number(caps.maxAttributes) || base.maxAttributes,
+        maxTextures: Number(caps.maxTextures) || base.maxTextures,
+        maxVertexTextures: Number(caps.maxVertexTextures) || base.maxVertexTextures,
+        maxTextureSize: Number(caps.maxTextureSize) || base.maxTextureSize,
+        maxCubemapSize: Number(caps.maxCubemapSize) || base.maxCubemapSize,
+        maxSamples: Number.isFinite(caps.maxSamples) ? caps.maxSamples : base.maxSamples,
+        parallelShaderCompile: typeof ext?.has === 'function' ? ext.has('KHR_parallel_shader_compile') : base.parallelShaderCompile,
+        multiDraw: typeof ext?.has === 'function' ? ext.has('WEBGL_multi_draw') : base.multiDraw,
+        shadowMapEnabled: profile.shadowMap ? profile.shadowMap.enabled !== false : base.shadowMapEnabled,
+        live: true,
+      });
+    }
+    const base = FLIGHT_CAPABILITY_PROFILES[profile.id] || FLIGHT_CAPABILITY_PROFILES.desktop;
+    return Object.freeze({ ...base, ...profile });
+  }
+  return FLIGHT_CAPABILITY_PROFILES.desktop;
+}
+export const flightCapabilityProfile = resolveFlightCapabilityProfile;
+
+function expandPluginChunks(code) {
+  return String(code || '').replace(/^[ \t]*#include +<((?:tile|soft)_\w+)>/gm,
+    (_, chunk) => ShaderChunk[chunk] ?? '');
 }
 
-const effectBySource = new Map();
-for (const effect of effects) {
-  for (const [mode, key] of effect.keys.entries()) effectBySource.set(key, { effect, mode });
+function normalizedDefines(p) {
+  const entries = Object.entries(p.defines || {});
+  if (p.shaderID === 'physical') {
+    return entries.filter(([k]) => k !== 'STANDARD' && k !== 'PHYSICAL').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  }
+  return entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
-// A sampler left on the default unit 0 can alias a depth or volume texture
-// even when its branch is inactive. Three allocates a distinct unit for each
-// bound uniform and supplies its own empty 3D texture for a null volume.
-const samplers = new Map([...effects, ...surfaces].map(family => [
-  family, [...(family.vertexShader + '\n' + family.fragmentShader)
-    .matchAll(/uniform\s+(sampler[23]D)\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
-]));
-function fillSamplers(uniforms, family) {
-  for (const [id, type] of samplers.get(family)) {
+function inlineSourceKey(p) {
+  return JSON.stringify([
+    expandPluginChunks(p.vertexShader),
+    expandPluginChunks(p.fragmentShader),
+    normalizedDefines(p),
+  ]);
+}
+
+function buildFamilyMaps(effectFamilies, surfaceFamilies, collection = []) {
+  const surfaceBySource = new Map();
+  for (const surface of surfaceFamilies) {
+    for (const [mode, key] of surface.keys.entries()) surfaceBySource.set(key, { surface, mode });
+  }
+  const effectBySource = new Map();
+  for (const effect of effectFamilies) {
+    for (const [mode, key] of effect.keys.entries()) effectBySource.set(key, { effect, mode });
+  }
+  // A sampler left on the default unit 0 can alias a depth or volume texture
+  // even when its branch is inactive. Three allocates a distinct unit for each
+  // bound uniform and supplies its own empty 3D texture for a null volume.
+  const samplers = new Map([...effectFamilies, ...surfaceFamilies].map(family => [
+    family, [...(family.vertexShader + '\n' + family.fragmentShader)
+      .matchAll(/uniform\s+(sampler[23]D)\s+(\w+)\s*;/g)].map(([, type, id]) => [id, type]),
+  ]));
+  const inlineBySource = new Map();
+  for (const entry of collection) {
+    if (!entry || entry.effect || entry.surface) continue;
+    if (typeof entry.vertexShader !== 'string' || typeof entry.fragmentShader !== 'string') continue;
+    const key = inlineSourceKey(entry);
+    let bucket = inlineBySource.get(key);
+    if (!bucket) inlineBySource.set(key, bucket = []);
+    bucket.push(entry);
+  }
+  return { surfaceBySource, effectBySource, inlineBySource, samplers };
+}
+
+const defaultFamilyMaps = buildFamilyMaps(effects, surfaces, collection);
+function fillSamplers(uniforms, family, maps = defaultFamilyMaps) {
+  for (const [id, type] of maps.samplers.get(family)) {
     uniforms[id] ??= { value: type === 'sampler2D' ? white : null };
   }
 }
 
-export const FLIGHT_PROGRAM_BUDGET = 48;
+// Three retains at most 64 idle programs (renderer idleProgramLimit); the declared table fits in it.
+export const FLIGHT_PROGRAM_BUDGET = 64;
 
 // WebGLPrograms maps both MeshStandardMaterial and MeshPhysicalMaterial to physical.
 const SURFACES = new Set(['basic', 'lambert', 'phong', 'physical', 'sprite']);
@@ -209,26 +300,105 @@ function sourceParameters(p) {
 // Authored hooks run once at material binding time. Identical resolved GLSL
 // shares the same source entry even when a hook used a different local name.
 // Uniform objects (including getters for live heat/damage) stay on the material.
-export function bindFlightProgram(p, existing, sourceKey) {
+function createBindFlightProgram(maps) {
+  function plainKey(p, sourceKey) {
+    return sourceKey(p.vertexShader, p.fragmentShader, false);
+  }
+  function recipeKey(p, sourceKey) {
+    return plainKey(p, sourceKey) + JSON.stringify(Object.entries(p.defines || {}).sort());
+  }
+  function matchInlineEntry(p, bucket) {
+    if (!bucket) return null;
+    for (const entry of bucket) {
+      if (p.shaderID === 'depth') {
+        if ((p.depthPacking || 0) !== (entry.depthPacking || 0)) continue;
+        if (!!p.batching !== !!entry.batching) continue;
+        if (!!p.map !== !!entry.map) continue;
+        if (!!p.alphaTest !== !!entry.alphaTest) continue;
+        if (p.doubleSided !== undefined && !!p.doubleSided !== !!entry.doubleSided) continue;
+        if (p.flipSided !== undefined && !!p.flipSided !== !!entry.flipSided) continue;
+        return entry;
+      }
+      if (p.batching !== undefined && !!p.batching !== !!entry.batching) continue;
+      if (!p.flightOutput && p.outputColorSpace && entry.outputColorSpace
+          && p.outputColorSpace !== entry.outputColorSpace) continue;
+      return entry;
+    }
+    return null;
+  }
+  function findInline(p) {
+    const direct = matchInlineEntry(p, maps.inlineBySource.get(inlineSourceKey(p)));
+    if (direct) return direct;
+    if (SURFACES.has(p.shaderID) && p.flightOutput && !String(p.fragmentShader || '').includes('sfFlightOutput')) {
+      const probe = { ...p };
+      expandSurface(probe);
+      return matchInlineEntry(probe, maps.inlineBySource.get(inlineSourceKey(probe)));
+    }
+    return null;
+  }
+  function missFor(kind, p, key) {
+    return Object.freeze({
+      kind, key, shaderID: p.shaderID || null, shaderType: p.shaderType || p.type || null,
+      outputColorSpace: p.outputColorSpace || null,
+      toneMapping: p.toneMapping ?? null,
+      layout: p.batching ? 'batched' : p.instancing ? 'instanced' : 'native',
+      defines: Object.freeze({ ...(p.defines || {}) }),
+      vertexShader: p.vertexShader, fragmentShader: p.fragmentShader,
+    });
+  }
+  function lookup(p, sourceKey) {
+    if (!sourceKey) return null;
+    const inlineKey = inlineSourceKey(p);
+    if (!p.shaderID) {
+      const key = recipeKey(p, sourceKey);
+      const entry = maps.effectBySource.get(key);
+      if (entry) return { kind: 'effect', family: entry.effect.name, mode: entry.mode, key };
+      if (findInline(p)) return { kind: 'inline', family: null, mode: 'inline', key: inlineKey };
+      return { kind: 'effect', missing: true, key };
+    }
+    if (SURFACES.has(p.shaderID)) {
+      const key = plainKey(p, sourceKey);
+      const entry = maps.surfaceBySource.get(key);
+      if (entry) return { kind: 'surface', family: entry.surface.name, mode: entry.mode, key };
+      if (findInline(p)) return { kind: 'inline', family: null, mode: 'inline', key: inlineKey };
+      return { kind: 'surface', missing: true, key };
+    }
+    if (findInline(p)) return { kind: 'inline', family: null, mode: 'inline', key: inlineKey };
+    return { kind: 'inline', missing: true, key: inlineKey };
+  }
+  function bindFlightProgram(p, existing, sourceKey) {
   if (p.flightStock) return;
   if (!p.shaderID && existing?.sfEffectOutput) {
     existing.sfEffectOutput.value = [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping];
     return;
   }
   if (!p.shaderID && !existing && sourceKey) {
-    const key = sourceKey(p.vertexShader, p.fragmentShader, false) + JSON.stringify(Object.entries(p.defines || {}).sort());
-    const entry = effectBySource.get(key);
+    const key = recipeKey(p, sourceKey);
+    const entry = maps.effectBySource.get(key);
+    const inline = !entry && !!findInline(p);
+    if (!entry && !inline && !p.flightProgramMiss && !p.flightEffect) {
+      p.flightProgramMiss = missFor('effect', p, key);
+    }
     if (entry) {
+      delete p.flightProgramMiss;
       p.flightEffect = entry.effect;
       p.uniforms = { ...p.uniforms, sfEffectMode: { value: entry.mode },
         sfEffectOutput: { value: [+(p.outputColorSpace === SRGBColorSpace), +!!p.toneMapping] } };
-      fillSamplers(p.uniforms, entry.effect);
-    }
+      fillSamplers(p.uniforms, entry.effect, maps);
+    } else if (inline) delete p.flightProgramMiss;
   }
+  let pendingSurfaceMiss = null;
   if (p.shaderID && !existing && sourceKey) {
-    const key = sourceKey(p.vertexShader, p.fragmentShader, false);
-    const entry = surfaceBySource.get(key);
+    const key = plainKey(p, sourceKey);
+    const entry = SURFACES.has(p.shaderID) ? maps.surfaceBySource.get(key) : null;
+    const inline = !entry && !!findInline(p);
+    if (inline) delete p.flightProgramMiss;
+    if (!entry && !inline && !p.flightProgramMiss && !p.flightSurface) {
+      if (SURFACES.has(p.shaderID)) pendingSurfaceMiss = missFor('surface', p, key);
+      else p.flightProgramMiss = missFor('inline', p, inlineSourceKey(p));
+    }
     if (entry) {
+      delete p.flightProgramMiss;
       const { surface, mode } = entry;
       if (surface.name === 'diffuse') {
         p.uniforms.sfDeckShadow = { value: p.fragmentShader.includes('getDefaultShadow') };
@@ -244,10 +414,13 @@ export function bindFlightProgram(p, existing, sourceKey) {
       p.vertexShader = surface.vertexShader;
       p.fragmentShader = surface.fragmentShader;
       p.flightSurface = surface.name;
-      fillSamplers(p.uniforms, surface);
+      fillSamplers(p.uniforms, surface, maps);
     }
   }
-  if (!p.flightOutput) return;
+  if (!p.flightOutput) {
+    if (pendingSurfaceMiss) p.flightProgramMiss = pendingSurfaceMiss;
+    return;
+  }
   // Changing a decal or a material's blend policy can now hit its old key.
   // Keep the uniform objects (and Three's upload list) valid on that hit.
   if (existing) {
@@ -271,7 +444,16 @@ export function bindFlightProgram(p, existing, sourceKey) {
     if (p.uniforms[key] && !p.uniforms[key].value) p.uniforms[key].value = key === 'normalMap' ? flatNormal : white;
   }
   expandSurface(p);
+  if (pendingSurfaceMiss) {
+    if (matchInlineEntry(p, maps.inlineBySource.get(inlineSourceKey(p)))) delete p.flightProgramMiss;
+    else p.flightProgramMiss = pendingSurfaceMiss;
+  }
+  }
+  return { bindFlightProgram, lookup };
 }
+
+const defaultBind = createBindFlightProgram(defaultFamilyMaps);
+export const bindFlightProgram = defaultBind.bindFlightProgram;
 
 // Both shader stages use this exact std140 layout. The renderer injects it
 // into its standard prefix, ahead of the tone-mapping helper functions.
@@ -669,37 +851,93 @@ export function flightBindings(roots, leavesOnly = false) {
   };
 }
 
-// All entries originate in live material hooks on the two opening routes.
-// Only the shader is shared. Textures, draw state and uniforms remain per owner.
-export function declaredPrograms() {
-  return collection.map(entry => {
-    const p = { envMapCubeUVHeight: null, ...entry, shaderName: 'flight', flightDeclared: true };
-    const family = entry.effect ? effects.find(f => f.name === entry.effect)
-      : entry.surface ? surfaces.find(f => f.name === entry.surface) : null;
-    if (family) {
-      p.vertexShader = family.vertexShader;
-      p.fragmentShader = family.fragmentShader;
-      if (entry.surface) expandSurface(p);
-    } else if (SURFACES.has(p.shaderID)) {
-      // Standalone recipes already contain the other folded material edits.
-      p.fragmentShader = specializeFlightLights(p.fragmentShader);
+function adaptDeclaredRecipe(p, profile) {
+  if (!profile) return p;
+  if (profile.precision && p.precision) p.precision = profile.precision;
+  // Batched meshes exist only where WEBGL_multi_draw does (renderer._opaqueBatchSupported), so a
+  // batched key always carries the extension. A live context without it never draws them.
+  if (p.batching && profile.live && profile.multiDraw === false) return null;
+  if (p.envMap && Number.isFinite(p.envMapCubeUVHeight) && Number.isFinite(profile.maxTextureSize)
+      && profile.maxTextureSize > 0 && profile.maxTextureSize < p.envMapCubeUVHeight) {
+    p.envMapCubeUVHeight = profile.maxTextureSize;
+  }
+  const hasLights = p.flightLightBlock || p.numDirLights > 0 || p.numPointLights > 0
+    || p.numSpotLights > 0 || p.numHemiLights > 0;
+  if (hasLights) {
+    if (p.numDirLights > 0 && Number.isFinite(profile.numDirLights)) p.numDirLights = profile.numDirLights;
+    if (p.numPointLights > 0 && Number.isFinite(profile.numPointLights)) p.numPointLights = profile.numPointLights;
+    if (p.numSpotLights > 0 && Number.isFinite(profile.numSpotLights)) p.numSpotLights = profile.numSpotLights;
+    if (p.numHemiLights > 0 && Number.isFinite(profile.numHemiLights)) p.numHemiLights = profile.numHemiLights;
+    if (p.shadowMapEnabled) {
+      if (profile.shadowMapEnabled === false) {
+        p.shadowMapEnabled = false;
+        p.numDirLightShadows = 0;
+        p.numPointLightShadows = 0;
+        p.numSpotLightShadows = 0;
+        p.numSpotLightShadowsWithMaps = 0;
+      } else if (p.numSpotLightShadows > 0 && Number.isFinite(profile.numSpotLightShadows)) {
+        p.numSpotLightShadows = Math.min(profile.numSpotLightShadows, p.numSpotLights || 0);
+      }
     }
-    return p;
+  }
+  return p;
+}
+
+// All entries originate in live material hooks on the shipped routes, baked
+// from the cooked places, fitted variants and registered procedural effects.
+// Only the shader is shared. Textures, draw state and uniforms remain per owner.
+export function createFlightProgramFactory(table = null) {
+  const families = table || { collection, effects, surfaces, fingerprint: generatedFingerprint };
+  const maps = buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || []);
+  const { bindFlightProgram, lookup } = createBindFlightProgram(maps);
+  function declaredPrograms(profile = null) {
+    const resolved = resolveFlightCapabilityProfile(profile);
+    return (families.collection || []).map(entry => {
+      const p = { envMapCubeUVHeight: null, ...entry, shaderName: 'flight', flightDeclared: true };
+      const family = entry.effect ? (families.effects || []).find(f => f.name === entry.effect)
+        : entry.surface ? (families.surfaces || []).find(f => f.name === entry.surface) : null;
+      if (family) {
+        p.vertexShader = family.vertexShader;
+        p.fragmentShader = family.fragmentShader;
+        if (entry.surface) expandSurface(p);
+      } else if (SURFACES.has(p.shaderID)) {
+        // Standalone recipes already contain the other folded material edits.
+        p.fragmentShader = specializeFlightLights(p.fragmentShader);
+      }
+      return adaptDeclaredRecipe(p, resolved);
+    }).filter(Boolean);
+  }
+  return Object.freeze({
+    declaredPrograms,
+    select: selectFlightProgram,
+    bind: bindFlightProgram,
+    lookup,
+    hasRecipe(p, sourceKey) {
+      const hit = lookup(p, sourceKey);
+      return !hit || !hit.missing;
+    },
+    frameFloats: 48,
+    framePrefix,
+    withoutFrameUniforms,
+    writeFrameBlock,
+    withFlightLights,
+    lightFloats,
+    writeLightBlock,
+    materialFloats: 64,
+    writeMaterialBlock,
+    sourceParameters,
+    abi: FLIGHT_PROGRAM_TABLE_ABI,
+    fingerprint: families.fingerprint ?? null,
+    capabilityProfiles: FLIGHT_CAPABILITY_PROFILES,
   });
 }
 
-export const flightProgramFactory = Object.freeze({
-  declaredPrograms,
-  select: selectFlightProgram,
-  bind: bindFlightProgram,
-  frameFloats: 48,
-  framePrefix,
-  withoutFrameUniforms,
-  writeFrameBlock,
-  withFlightLights,
-  lightFloats,
-  writeLightBlock,
-  materialFloats: 64,
-  writeMaterialBlock,
-  sourceParameters,
-});
+export const flightProgramFactory = createFlightProgramFactory();
+
+export function declaredPrograms(profile = null) {
+  return flightProgramFactory.declaredPrograms(profile);
+}
+
+export function flightProgramLookup(p, sourceKey) {
+  return flightProgramFactory.lookup(p, sourceKey);
+}

@@ -57,6 +57,26 @@ import {
 import {
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
+import { FOUNDRY_BANK_IDS } from '../data/foundryArenaPlan.js';
+import { FOUNDRY_ARENA_ID, roomSolidId } from '../data/swarmArenaLayout.js';
+import { swarmCourseFor } from '../data/swarmCourse.js';
+
+// The hall's static rows are already in the scene. Seat its bank foundations
+// before upload from the actual physics poses (including pilot clearance).
+// installBanks latches a wave, so never give it a partial worker publication.
+export function prepareFoundryOpening(state, set) {
+  const run = state.run;
+  if (!set || run?.ruleset !== 'swarm' || run.arenaId !== FOUNDRY_ARENA_ID) return false;
+  const course = swarmCourseFor(run.wave, run.arenaId);
+  if (!course || !state.entityList) return false;
+  const pending = new Set(FOUNDRY_BANK_IDS.map(id => roomSolidId(course.round, id)));
+  for (const body of state.entityList) {
+    if (body?.alive === false || body?.data?.roomKind !== 'plate' || !body.pos) continue;
+    pending.delete(body.data.roomSolidId);
+    if (!pending.size) return set.installBanks(state.entityList, course.round);
+  }
+  return false;
+}
 
 // Each collector keeps its own traversal cursor. Use the cook's existing
 // slice clock across collectors, and retire partial layouts on supersession.
@@ -84,7 +104,10 @@ export function createFlightCook(owner, {
     let crowd, restore;
     try {
       if (bodies?.length) {
-        crowd = await collectSteps(crowdProgramLayoutSteps(bodies, { foundry: owner._foundrySet }), yieldToMain, isActive);
+        crowd = await collectSteps(crowdProgramLayoutSteps(bodies, {
+          foundry: state.run?.arenaId === FOUNDRY_ARENA_ID ? owner._foundrySet : null,
+          lease: owner._crowdDraw?.surfaceLease,
+        }), yieldToMain, isActive);
         if (!isActive()) return { skipped: true, reason: 'superseded' };
       }
       restore = armAdmissionShadows({
@@ -221,6 +244,7 @@ export function createFlightCook(owner, {
     const started = performance.now();
     const pace = createSlicedYield(options.yieldToMain || yieldToBrowser, { sliceMs: 6 });
     const survival = survivalRunHoldsArena(state);
+    if (survival && prepareFoundryOpening(state, owner._foundrySet)) owner._shadowMapDirty = true;
     const warm = !options.skipCompile && (!options.holdLeftoverFx || options.warmFirstFlightFx);
     const ids = load.roster.liveSectorFirstFlightIds;
     const entities = ids?.size

@@ -39,6 +39,9 @@ export class ProjectileStore {
     this.crossings = [];
     this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
     this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
+    // Special ordnance rows have no bound columns. Keep their bookkeeping in
+    // its own set so stale-row cleanup walks ordnance, never every bullet.
+    this.unbound = new Set();
     // Ordered active projectiles: admission order, including body-driven
     // interactive missiles, independent of the recyclable row numbers. Retired
     // entries are tombstoned so a visit callback can retire or replace a slot
@@ -126,6 +129,13 @@ export class ProjectileStore {
   boundSlot(entity) {
     const slot = entity?._slot;
     return Number.isInteger(slot) && slot >= 0 && this.columnBound[slot] && this.entities[slot] === entity ? slot : -1;
+  }
+
+  // A plain bullet: a store-bound projectile row, not special ordnance. This
+  // is the store-owned shot lane core and activity specialise their churn on.
+  isBoundPlainBullet(entity) {
+    return entity?.type === 'projectile' && entity.data?.kind === 'bullet'
+      && this.boundSlot(entity) >= 0;
   }
 
   // Record a projectile in spawn order. A core spawn admits every projectile
@@ -219,12 +229,12 @@ export class ProjectileStore {
   // Visit the ordered active span. Each entry validates its occupant life and
   // bound row before the callback; a callback may retire or replace a slot, and
   // the next entry is still visited once. New admissions wait for the next scan.
-  visitOrdered(visit) {
-    const end = this.active.length;
+  visitOrdered(visit, includeNew = false) {
+    const end = includeNew ? Infinity : this.active.length;
     let visited = 0;
     this.activeVisiting++;
     try {
-      for (let i = 0; i < end; i++) {
+      for (let i = 0; i < end && i < this.active.length; i++) {
         const entity = this.active[i];
         if (!entity) continue;
         if (entity.alive === false || entity.type !== 'projectile'
@@ -247,9 +257,17 @@ export class ProjectileStore {
     return visited;
   }
 
+  // Visit the ordered active span including entries admitted by the callback
+  // (split and prism children join the same sweep). Tombstones stay in place
+  // until the scan finishes, so retirement never shifts an unvisited entry.
+  visitOrderedLive(visit) {
+    return this.visitOrdered(visit, true);
+  }
+
   free(slot) {
     const entity = this.entities[slot];
     if (!entity) return;
+    const wasBound = this.columnBound[slot];
     if (entity._slot === slot) delete entity._slot;
     this.entities[slot] = undefined;
     this.crossings[slot] = undefined;
@@ -258,7 +276,8 @@ export class ProjectileStore {
     this.team[slot] = undefined; this.owner[slot] = undefined; this.flags[slot] = undefined;
     this.styleData[slot] = undefined; this.styleKey[slot] = 0; this.styleRevision[slot] = 0;
     this.segmentFraction[slot] = 0;
-    if (this.columnBound[slot]) this.boundCount--;
+    if (wasBound) this.boundCount--;
+    else this.unbound.delete(entity);
     this.seen[slot] = 0;
     this.flightReady[slot] = false; this.columnBound[slot] = false;
     this.vx[slot] = 0; this.vz[slot] = 0;

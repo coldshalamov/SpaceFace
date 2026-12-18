@@ -24,6 +24,13 @@
 const SHARED_SOURCE_KEY = 'spacefaceSharedImageSourceKey';
 const SHARED_SOURCE_TRACKED = 'spacefaceSharedImageSourceTracked';
 
+// The texture bank installs the release/refill decision functions here. Dedupe owns only
+// canonical Source identity and user tracking; payload release/recovery belongs to the bank.
+let imageBankApi = null;
+export function setImageBankApi(api) {
+  imageBankApi = api && typeof api === 'object' ? api : null;
+}
+
 // packageCpuDetach releases a resident package texture's CPU payload (CompressedTexture.mipmaps,
 // Texture.source.data) right after the residency pass proves the GPU upload. A texture whose
 // payload is gone still LOOKS complete — dims survive on the compressed image stub — but
@@ -169,16 +176,28 @@ function keyMemoForBuffer(buffer) {
   return memo;
 }
 
+/**
+ * The content key for bytes whose SHA-256 the package loader already verified (build-time pin
+ * plus declared byte length). Formatted exactly like `imageSourceKeyAsync`'s SHA-256 keys so a
+ * verified external map and an embedded copy of the same bytes share one dedupe/bank identity
+ * with no second hashing pass. Returns null for unverified digests or lengths.
+ */
+export function verifiedImageSourceKey(sha256, byteLength, mimeType) {
+  const digest = String(sha256 || '').toLowerCase();
+  const length = Number(byteLength);
+  if (!/^[a-f0-9]{64}$/.test(digest) || !Number.isInteger(length) || length < 0) return null;
+  return `sha256:${digest}:${length}:${String(mimeType || '')}`;
+}
+
 /** Seed the same range key an embedded image of these verified bytes would compute. */
 export function rememberVerifiedImageSourceKey(bytes, sha256, mimeType) {
-  // Keep the source key compatible with embedded peers when this runtime uses the FNV fallback.
-  if (typeof globalThis.crypto?.subtle?.digest !== 'function') return;
   const view = asByteView(bytes);
   if (!view) return;
-  const length = view.byteLength;
+  const key = verifiedImageSourceKey(sha256, view.byteLength, mimeType);
+  if (!key) return;
   const mime = String(mimeType || '');
-  keyMemoForBuffer(view.buffer).set(`${view.byteOffset}:${length}:${mime}`,
-    Promise.resolve(`sha256:${sha256}:${length}:${mime}`));
+  keyMemoForBuffer(view.buffer).set(`${view.byteOffset}:${view.byteLength}:${mime}`,
+    Promise.resolve(key));
 }
 
 /**
@@ -230,6 +249,7 @@ function adoptUser(entry, key, texture) {
     : null;
   texture.dispose = function disposeSharedImageTexture() {
     releaseUser(entry, key, texture);
+    imageBankApi?.noteTextureDisposed?.(texture);
     if (originalDispose) return originalDispose();
     return undefined;
   };
@@ -247,7 +267,7 @@ export function claimSharedImageTexture(key, texture) {
   let entry = entries.get(key);
   if (!entry) {
     misses++;
-    entry = { owner: texture, users: new Set() };
+    entry = { key, owner: texture, users: new Set() };
     entries.set(key, entry);
     return adoptUser(entry, key, texture);
   }
@@ -282,7 +302,7 @@ export function adoptTextureImageSource(key, texture) {
   let entry = entries.get(key);
   if (!entry) {
     misses++;
-    entry = { owner: texture, users: new Set() };
+    entry = { key, owner: texture, users: new Set() };
     entries.set(key, entry);
     return adoptUser(entry, key, texture);
   }
@@ -442,21 +462,7 @@ export function sharedImageSourceEntry(texture) {
  * Texture.clone already shares them.
  */
 export function restoreSharedCompressedMips(texture) {
-  if (!texture || texture.isCompressedTexture !== true || texture.isCompressedArrayTexture === true) {
-    return false;
-  }
-  const own = texture.mipmaps;
-  if (Array.isArray(own) && own.length > 0 && own[0] && Number(own[0].width) > 0) return false;
-  const entry = sharedImageSourceEntry(texture);
-  if (!entry) return false;
-  for (const user of entry.users) {
-    if (!user || user === texture) continue;
-    const donor = user.mipmaps;
-    if (!Array.isArray(donor) || donor.length === 0 || !donor[0] || !(Number(donor[0].width) > 0)) continue;
-    texture.mipmaps = donor.slice();
-    return true;
-  }
-  return false;
+  return imageBankApi?.restoreSharedCompressedMips?.(texture) === true;
 }
 
 export function sharedImageSourceUsers(texture) {
@@ -486,71 +492,12 @@ export function sharedImageSourceUsers(texture) {
 }
 
 /**
- * F3: release the canonical shared payload once EVERY live user of the entry is GPU-resident
- * on the caller's renderer (`isResident(user)` — the residency pass answers with its upload
- * stamp). Two releases, deliberately split:
- *
- * - Canonical `entry.source.data` (adopted PNG/JPEG ImageBitmaps): gated on all-resident — one
- *   not-yet-uploaded user would still need the bytes for its own first upload.
- * - Per-user `texture.mipmaps` (shared KTX2 clone chains): eager per resident user. Clone()
- *   slices the mipmaps ARRAY but shares the records, so clearing one user's array frees the
- *   bytes only when the last sibling clears — and each clearing lands in `releasedUsers`, where
- *   the detach gate treats that texture as released (a second-renderer bind would otherwise
- *   read mipmaps[0] on the empty array).
- *
- * `isDetachCovered` (optional) answers whether a live detach manifest covers a user — the only
- * users whose releases the pending gate and rehydrate can see. An uncovered user (an adopted
- * texture outside `loaded.resources`, or a clone carrying a COPIED mark that fails the
- * manifest identity check) can never be rehydrated: emptying its mips or its shared source
- * would leave it one second-context bind away from reading emptied payloads unguarded
- * (W140-D2). Uncovered users therefore keep their payloads, and a live one still pointing at
- * the canonical source holds the canonical release off entirely.
- *
- * Returns true only when every user is resident (the canonical release condition). Safe to
- * call repeatedly: resident-user mip clearing is idempotent and the canonical release runs once.
+ * Release decision delegated to the texture bank: the bank owns shared payload release,
+ * upload proof and refill state per source/view entry, including per-view mip clearing and
+ * canonical source.data release once every live covered user is resident.
  */
 export function releaseSharedImageSource(texture, isResident, isDetachCovered) {
-  const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
-  const entry = key && entries.get(key);
-  if (!entry) return false;
-  const resident = typeof isResident === 'function' ? isResident : () => false;
-  const covered = typeof isDetachCovered === 'function' ? isDetachCovered : () => true;
-  if (!entry.releasedUsers) entry.releasedUsers = new Set();
-  const source = entry.source || (entry.owner && entry.owner.source);
-  let allResident = true;
-  let uncoveredSharesSource = false;
-  for (const user of entry.users) {
-    if (!resident(user)) { allResident = false; continue; }
-    if (!covered(user)) {
-      // Resident but gate-blind: its payload is unrecoverable once cleared.
-      if (source && user.source === source) uncoveredSharesSource = true;
-      continue;
-    }
-    // An exact-target draw is about to upload this user. Clearing the chain
-    // here is the release-after-refill throw (mipmaps[0].width).
-    if (textureUploadLeased(user)) {
-      allResident = false;
-      continue;
-    }
-    if (Array.isArray(user.mipmaps) && user.mipmaps.length > 0) {
-      user.mipmaps = [];
-      entry.releasedUsers.add(user);
-      bumpPackageDetachSerial();
-    }
-  }
-  if (!allResident || uncoveredSharesSource || entry.sourceReleased === true) return false;
-  // Compressed entries keep {width,height} dims in source.data — that stub IS the image and
-  // must survive; only uncompressed canonical payloads are released.
-  const payload = entry.owner && entry.owner.isCompressedTexture === true
-    ? null
-    : source && source.data;
-  if (payload) {
-    try { if (typeof payload.close === 'function') payload.close(); } catch (_) {}
-    source.data = null;
-  }
-  entry.sourceReleased = true;
-  bumpPackageDetachSerial();
-  return true;
+  return imageBankApi?.releaseSharedImageSource?.(texture, isResident, isDetachCovered) === true;
 }
 
 /** Test/diagnostic seam: undo a canonical release flag without refilling bytes. */

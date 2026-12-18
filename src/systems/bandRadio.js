@@ -15,7 +15,8 @@ import {
 import { coldBesideEntities, GHOST_LISTEN_RANGE_WU, isPlayerColdDark } from './cloak.js';
 import { localizeText } from '../localization/sourceText.js';
 import { entityIndexLaneVersion } from '../world/livingWorldViews.js';
-import { queryLane } from '../core/entityQuery.js';
+import { queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
+import { plantPoiById } from './plantEntityViews.js';
 import { conflictPressureForSector } from '../data/conflictZones.js';
 import { isCivilianEntity } from '../combat/stuntContracts.js';
 import {
@@ -107,6 +108,11 @@ const LIVE_LANDMARK_SOURCES = Object.freeze({
   }),
 });
 const LIVE_LANDMARK_SOURCE_ENTRIES = Object.freeze(Object.entries(LIVE_LANDMARK_SOURCES));
+// Flavor-ref carriers are spawn-time stamped, matching core's flavorCarriers counter lane.
+const LANDMARK_CARRIER_TAG = registerEntityTag('bandLandmarkCarrier',
+  (e) => !!(e && e.data && (e.data.flavorTargetRef != null || e.data.flavorSourceId != null)));
+const _landmarkCarrierScratch = [];
+const _shadowPoiScratch = [];
 // Version-latched carrier list: the 5 Hz sample only re-walks the entity Map when the indexed
 // set changes (or the sector changes) — between bumps it distance-checks the handful of
 // entities that can carry a live landmark source.
@@ -1034,7 +1040,7 @@ export const bandRadio = {
       _landmarkCarrierCache.sectorId = sectorId;
       return carriers;
     }
-    for (const entity of entities.values()) {
+    for (const entity of queryTagged(this.state, LANDMARK_CARRIER_TAG, _landmarkCarrierScratch, 'map')) {
       if (!entity || entity === player || entity.alive === false || !finitePoint(entity.pos)) continue;
       const data = entity.data && typeof entity.data === 'object' ? entity.data : {};
       const entitySectorId = stringOrNull(entity.sectorId) || stringOrNull(data.sectorId);
@@ -1044,6 +1050,7 @@ export const bandRadio = {
         carriers.push({ entity, sourceId, source });
       }
     }
+    _landmarkCarrierScratch.length = 0;
     _landmarkCarrierCache.version = entityIndexLaneVersion(this.state, LANDMARK_CARRIER_LANES);
     _landmarkCarrierCache.sectorId = sectorId;
     return carriers;
@@ -1763,15 +1770,13 @@ function displayName(entity) {
 }
 
 function shadowBody(state, poiId, sectorId) {
-  const entities = state && state.entities;
-  if (!entities || typeof entities.values !== 'function') return null;
-  for (const entity of entities.values()) {
-    if (!entity || entity.alive === false || !entity.data || entity.data.poiId !== poiId) continue;
-    const home = entity.homeSectorId || entity.data.homeSectorId || entity.data.sectorId;
-    if (home && home !== sectorId) continue;
-    return entity;
-  }
-  return null;
+  if (!state || !state.entities || typeof state.entities.values !== 'function') return null;
+  const entity = plantPoiById(state, poiId, _shadowPoiScratch);
+  if (!entity) return null;
+  const home = entity.homeSectorId || (entity.data && entity.data.homeSectorId)
+    || (entity.data && entity.data.sectorId);
+  if (home && home !== sectorId) return null;
+  return entity;
 }
 
 function setProximityValue(target, sourceId, strength) {

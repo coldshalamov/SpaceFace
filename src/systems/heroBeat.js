@@ -21,6 +21,7 @@
 // collisionConsequences/ploughFlight). The declared table clock keeps the manifest's
 // combat-flight scope; there is no per-tick work.
 import { hullClassForMass } from '../data/hullFractureSeams.js';
+import { queryLane } from '../core/entityQuery.js';
 
 /** The one rearm window for hero beats, in sim seconds. */
 export const HERO_BEAT_REARM_S = 0.8;
@@ -35,6 +36,7 @@ export const HERO_BEAT_CAUSES = Object.freeze({
 });
 
 const ZERO_NORMAL = Object.freeze({ x: 0, z: 0 });
+const _bossShipScratch = [];
 
 function simTimeOf(state) {
   if (Number.isFinite(state && state.simTime)) return state.simTime;
@@ -62,9 +64,17 @@ function playerPos(state) {
 function bossBody(state, wave) {
   const entities = state && state.entities;
   if (!entities || typeof entities.values !== 'function') return null;
+  const isSwarmBoss = (entity) => entity && entity.data && entity.data.boss
+    && entity.data.boss.kind === 'swarm' && entity.data.boss.wave === wave
+    && (!entities.get(entity.id) || entities.get(entity.id) === entity);
+  for (const entity of queryLane(state, 'shipLike', _bossShipScratch, 'map')) {
+    if (isSwarmBoss(entity) && entity.alive !== false) return entity;
+  }
+  // bossDown fires when the census reads zero alive: the champion body may still sit
+  // in the graph as a dead row, and its pos/mass name the beat (dead-row semantics,
+  // event-only lookup). A removed body simply yields the playerPos/200 fallback.
   for (const entity of entities.values()) {
-    if (entity && entity.data && entity.data.boss
-      && entity.data.boss.kind === 'swarm' && entity.data.boss.wave === wave) return entity;
+    if (isSwarmBoss(entity)) return entity;
   }
   return null;
 }

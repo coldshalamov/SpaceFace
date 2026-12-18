@@ -1,15 +1,14 @@
 import { appendCombatTrace } from './trace.js';
 import { cloneData, ensureCombatant, markCombatEnvironment } from './runtime.js';
 import { COMBAT_FLAMMABILITY, CRYO_LOCK_STATUS_ID } from '../data/combatDefs.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { isFixedRoomSolid, queryTypes } from '../core/entityQuery.js';
+import { isFixedRoomSolid } from '../core/entityQuery.js';
 import { SWARM_RANK_FLAME_ID, SWARM_RANK_MAX, swarmRunRank } from '../data/swarmRanks.js';
 import { INDUCTION_CRUCIBLE } from '../data/hazardTotems.js';
 
 const BURNING_ID = 'status_burning';
 const THROWN_FIRE_TICKS = 120;
-const LOOSE_BURN_QUERY_TYPES = Object.freeze(['pickup', 'payload', 'wreck', 'prop', 'crate']);
 
 // A relay spends the source's remaining burn. The status owner applies next
 // tick, so never hand out the extra tick (or a new full burn) on each bounce.
@@ -55,11 +54,7 @@ export function createStatusService(context) {
   let spreadCooldowns = new WeakMap();
   const spreadHistory = [];
   const spreadSources = [];
-  const spreadBurningRocks = [];
   const spreadCandidates = [];
-  const spreadQuery = [];
-  const spreadLaneScratch = [];
-  const spreadSeen = new Set();
   const trails = new Map();
   const trailSeen = new Set();
   const trailPseudo = { id: null, pos: { x: 0, z: 0 } };
@@ -139,14 +134,12 @@ export function createStatusService(context) {
     spreadTick = tick;
     while (spreadHistory.length && spreadHistory[0] <= tick - BURNING_SPREAD.windowTicks) spreadHistory.shift();
     spreadSources.length = 0;
-    spreadBurningRocks.length = 0;
     for (const id in table) {
       const runtime = table[id];
       const burn = runtime?.statuses?.[BURNING_ID];
       if (!burn || burn.expiresTick <= tick) continue;
       const body = state.entities.get(id) || state.entities.get(Number(id));
       if (isDestroyedBody(body) || !body.pos || !statusRuntimeMatchesBody(runtime, body)) continue;
-      if (body.type === 'asteroid') spreadBurningRocks.push(body);
       if (burn.appliedTick !== tick && !cryoBlocksBurn(runtime, tick)) spreadSources.push(body);
     }
     spreadSources.sort(compareEntityIds);
@@ -184,8 +177,7 @@ export function createStatusService(context) {
         });
       }
     }
-    spreadSources.length = spreadBurningRocks.length = spreadCandidates.length = spreadQuery.length = 0;
-    spreadSeen.clear();
+    spreadSources.length = spreadCandidates.length = 0;
   }
 
   // Rank of the player's Flame card when this burn is the player's own shot (0 for every other
@@ -288,35 +280,26 @@ export function createStatusService(context) {
         statusId: BURNING_ID, stacks: 1, applyTick: tick + 1,
       });
     }
-    spreadCandidates.length = spreadQuery.length = 0;
-    spreadSeen.clear();
+    spreadCandidates.length = 0;
   }
 
   function collectSpreadCandidates(source, reach) {
+    // The grid includes sensors and the larger collision skins of burning
+    // rocks. Its id order is also the order in which we spend the spread cap.
+    const spatial = hasStepSpatialQuery(state);
     spreadCandidates.length = 0;
-    spreadSeen.clear();
-    const add = (entity) => {
-      if (!entity || entity.id === source.id || spreadSeen.has(entity.id) || !entity.pos
-        || !isFlammableBody(state, entity)) return;
-      // An indexed id can outlive its occupant until the lifetime sweep; the map is truth.
-      if (state.entities.get(entity.id) !== entity) return;
-      spreadSeen.add(entity.id);
-      spreadCandidates.push(entity);
-    };
-    const nearby = queryNearbyEntities(state, source.pos, reach, spreadQuery,
-      state.entityList || Array.from(state.entities.values()));
-    for (const entity of nearby) add(entity);
-    // Rock collider radii deliberately exceed their visual/reference radius. The shared
-    // hash indexes the latter; supplement only this small active-burn set, never the belt.
-    for (const entity of spreadBurningRocks) add(entity);
-    if (hasActiveSpatialHash(state.spatialHash)) {
-      // Loose cargo/wrecks may be non-colliding and absent from the collision hash. Ask the
-      // shared type query for every eligible loose type; its shared fallback covers stale
-      // or unindexed states without a separate full-list pass.
-      const loose = queryTypes(state, LOOSE_BURN_QUERY_TYPES, spreadLaneScratch);
-      for (const entity of loose) add(entity);
+    const nearby = spatial
+      ? queryStepCandidates(state, source.pos, reach, spreadCandidates,
+        STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT)
+      : state.entities.values();
+    let write = 0;
+    for (const entity of nearby) {
+      if (!entity?.pos || entity.id === source.id || state.entities.get(entity.id) !== entity
+        || !isFlammableBody(state, entity)) continue;
+      spreadCandidates[write++] = entity;
     }
-    spreadCandidates.sort(compareEntityIds);
+    spreadCandidates.length = write;
+    if (!spatial) spreadCandidates.sort(compareEntityIds);
   }
 
   function schedule(targetEntity, runtime, application, source = {}) {

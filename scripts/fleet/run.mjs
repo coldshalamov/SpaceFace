@@ -99,13 +99,14 @@ const [packetId, backend] = args;
 // zcode lines get hours: a 5-hour usage window must not eat the packet's budget (owner 2026-12-08).
 // Ember failover (12-10): the free Ember 1.1 routes each carry their own rate limit. When one throttles, the run hands
 // the packet to the next untried route (fresh start that keeps the working-tree diff) instead of retrying in place.
-const EMBER_ROUTES = ['ember11', 'ember11b', 'muse11'];
+// The two OpenCode Go routes answer "Model unavailable" since 12-17, so the working routes (muse CLI, cursor-agent) come first.
+const EMBER_ROUTES = ['muse11', 'ember11c', 'ember11', 'ember11b'];
 const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').split('=')[1] || '';
 const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
 const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), isZcodeBackend(backend) ? 600 : 0);
 if (!packetId || !backend) {
-  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
+  console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
 const packetPath = join(PACKETS, `${packetId}.md`);
@@ -198,6 +199,8 @@ const OPENCODE_MODELS = {
   deepseek2: 'opencode-go/deepseek-v4.1-flash#max',
   hungerg: 'opencode-go/hungerg-free',
   hungerg2: 'opencode-go/hungerg-free',
+  // Claude Opus 5.5 through OpenCode's Anthropic provider (owner 12-17), run at medium effort for review and hard jobs.
+  opus55: 'anthropic/claude-opus-5-5#medium', // the 2.x CLI takes effort as a #suffix on the model, like the #max DeepSeek routes
   savant: 'opencode-go/subq-savant-1.4-free',
   // Muse Ember 1.1 on the owner's OpenCode Go account (owner 2026-12-09; probe answered 08:30). Fast and free; good for
   // tier 1-2 jobs with exact files, reviews and sweeps. Not for 3D look work (Sonnet only).
@@ -358,12 +361,13 @@ if (devin) {
   // Gemini 4 Hydrogen XHigh via agy (owner 2026-11-15: large separate budget). Reads images; good critic and investigator.
   cmd = AGY;
   cmdArgs = ['--print', prompt, '--model', 'gemini-4-hydrogen-xhigh', '--dangerously-skip-permissions', '--output-format', 'text'];
-} else if (backend === 'grok' || backend === 'grok46' || backend === 'dsx') {
+} else if (backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember11c') {
   // cursor-agent (owner 2026-11-15: two large separate buckets). grok = Grok 4.7 High; dsx = DeepSeek V4.1 Flash Max.
   // Launched through cmd.exe with the prompt in an env var: a quoted prompt as an argv word gets split on Windows.
   cmd = process.env.ComSpec || 'C:\\Windows\\System32\\cmd.exe';
   // grok46 = Grok 4.6 High (owner 2026-11-23: same bucket as 4.7; 4.7 is bigger, 4.6 may be more coherent).
-  const model = backend === 'grok' ? 'grok-4.7-high' : backend === 'grok46' ? 'cursor-grok-4.6-high' : 'deepseek-v41-flash-1017-max';
+  const model = backend === 'grok' ? 'grok-4.7-high' : backend === 'grok46' ? 'cursor-grok-4.6-high' : backend === 'ember11c' ? 'muse-ember-1.1' : 'deepseek-v41-flash-1017-max';
+  // ember11c (owner 12-17): Muse Ember 1.1 through cursor-agent, a third Ember route beside the muse CLI (muse11).
   cmdArgs = ['/d', '/s', '/c', `""${CURSOR}" -p --force --trust --output-format text --model ${model} --workspace "${REPO}" "%FLEET_PROMPT_LINE%""`];
   env.FLEET_PROMPT_LINE = prompt.replace(/\r?\n/g, ' ').replace(/"/g, "'");
 } else {
@@ -484,7 +488,7 @@ function launch(resume) {
   log.write(`
 [fleet] attempt ${attempt}${resume ? ' (resume)' : ''} at ${new Date().toISOString()}
 `);
-  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
+  const child = spawn(cmd, a, { cwd: REPO, env, windowsHide: true, windowsVerbatimArguments: backend === 'ember11c' || backend === 'grok' || backend === 'grok46' || backend === 'dsx' || backend === 'ember' || backend === 'wonder' || backend === 'muse11' });
   if (backend === 'codex' || backend === 'codexro' || backend === 'terra' || backend === 'astra') child.stdin.end(prompt); else child.stdin.end();
   const limitScanner = createEmberRateLimitScanner();
   const onData = (d, stderr = false) => {

@@ -73,7 +73,9 @@ import { fitLegacyMultiroleFins } from './modularMultiroleFinPlacement.js';
 import { fitLegacyMultiroleCockpit } from './modularMultiroleCockpitPlacement.js';
 import { attachSwarmSpecialistVisual } from './swarmSpecialistVisuals.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
-import { detachPackageTexture, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
+import { isPackageGeometryDetached, preparePackageGeometryForBinding, rehydrateDetachedGeometries, retainPackageGeometryCpu, LIVE_PACKAGE_CPU_PAYLOAD } from './packageCpuDetach.js';
+import { detachBankTexture as detachPackageTexture } from './textureBank.js';
+import { isFlightStaticRenderPackageEligible } from './renderPackageLoader.js';
 import { textureGpuResident } from './residencyManager.js';
 import { FACTION_PALETTES, HOSTILE_TRIM, TEAM_FALLBACK_PALETTES, WEAR_BY_CLASS, civilLiveryDecalId, paintDecalForPersonality, wearClassFor } from '../data/palettes.js';
 import { dyingHullTier } from '../combat/lifecycle.js';
@@ -177,10 +179,6 @@ import {
   isRigidOpaqueBatchableSurface,
 } from './rigidOpaqueBatchPolicy.js';
 import {
-  mountRigidOpaqueBatchSpecimenTwins,
-  settleRigidOpaqueBatchSpecimenTwins,
-} from './rigidOpaqueBatch.js';
-import {
   AUTHORED_UPGRADE_OPENING_LIMIT,
   authoredUpgradeConcurrencyLimit as resolveAuthoredUpgradeConcurrency,
   combatantAdmissionPriority,
@@ -280,7 +278,10 @@ export function collectFlightRootTemplateContextLossRoots() {
   }
   return [...roots];
 }
-import { applyInstanceChunkSubmitPolicy } from './instanceChunkSubmitPolicy.js';
+import {
+  applyInstanceChunkSubmitPolicy,
+  instanceChunkSubmitPolicyCurrent,
+} from './instanceChunkSubmitPolicy.js';
 import {
   rememberStaticBatchGeometry,
   ensureStaticBatchGeometryBounds,
@@ -643,26 +644,61 @@ export function authoredOwnerDrawn(scene, owner, stamp) {
 
 export function syncAuthoredInstancePools(scene, opts = {}) {
   const state = scene && sceneStates.get(scene);
-  return state ? syncSceneState(state, opts) : null;
+  if (!state) {
+    acknowledgeAuthoredFrameFeed(opts);
+    return null;
+  }
+  return syncSceneState(state, opts);
 }
 
-// A held pose can still change fittings, damage or membership. An arrival
-// can replace a departure without changing the number of visible hulls.
-export function authoredInstanceWorkDue(scene, records) {
+function acknowledgeAuthoredFrameFeed(opts) {
+  const frame = opts && opts.entityFrame;
+  const changes = opts && opts.authoredChanges instanceof Set
+    ? opts.authoredChanges
+    : (frame && frame.authoredChanges instanceof Set ? frame.authoredChanges : null);
+  const removals = opts && opts.authoredRemovals instanceof Set
+    ? opts.authoredRemovals
+    : (frame && frame.authoredRemovals instanceof Set ? frame.authoredRemovals : null);
+  changes?.clear();
+  removals?.clear();
+}
+
+// A held pose can still change fittings, damage or membership. Arrivals and retirements can
+// replace a hull without changing the visible count, and a damage transition can change a
+// pooled signal with no pose change at all.
+export function authoredInstanceWorkDue(scene, records, frame = null) {
   const state = scene && sceneStates.get(scene);
-  if (!records || (state?.pools.size && state.poolTopologyDirty)) return true;
+  const entityFrame = frame
+    || (records && !Array.isArray(records) && Array.isArray(records.authored) ? records : null);
+  if (!records && !entityFrame) return true;
+  if (entityFrame && entityFrame.authoredChanges instanceof Set
+      && entityFrame.authoredRemovals instanceof Set) {
+    if (entityFrame.authoredChanges.size || entityFrame.authoredRemovals.size
+        || (entityFrame.authoredAnimated instanceof Set && entityFrame.authoredAnimated.size
+          && state && state.pools.size)) {
+      return true;
+    }
+    if (state && (state.pendingOwnerSync?.size || state.censusDirtyChunks?.size
+        || (state.pools.size && state.poolTopologyDirty))) return true;
+    return false;
+  }
+  const list = Array.isArray(records) ? records : (entityFrame ? entityFrame.authored : null);
+  if (!Array.isArray(list)) return true;
+  if (!state) return list.some((record) => record && record.renderDirty);
+  if (state.pools.size && state.poolTopologyDirty) return true;
+  if (state.pendingOwnerSync?.size || state.censusDirtyChunks?.size) return true;
   let active = 0;
-  for (const record of records) {
-    const slots = state?.ownerSlots.get(record.mesh);
+  for (const record of list) {
+    const slots = state.ownerSlots.get(record && record.mesh);
     // This feed also updates rigid batches whose hulls have no pooled parts.
     if (!slots) {
-      if (record.renderDirty) return true;
+      if (record && record.renderDirty) return true;
       continue;
     }
     if (ownerChanged(state, record, slots, ownerHidden(record))) return true;
     active++;
   }
-  return active !== (state?.activeFrameOwners.size ?? 0);
+  return active !== state.activeFrameOwners.size;
 }
 
 /** Visit live slots owned by one boundary after pool sync. The index addresses the current
@@ -2990,7 +3026,21 @@ async function upgradeAuthoredCargoCapsuleBoundary(
 
   let authored;
   const capsuleBuildTrace = { root: null };
+  const sourceGeometries = (record.primitives || [])
+    .map((primitive) => primitive && primitive.geometry)
+    .filter(Boolean);
+  let packageCpuLease = null;
   try {
+    // Cancellation may win the admission race while the decoder still owns the
+    // refill. Release its lease as soon as it settles even if we already left.
+    const preparing = preparePackageGeometryForBinding(sourceGeometries);
+    try {
+      packageCpuLease = await waitForAuthoredAdmission(preparing, options);
+    } catch (error) {
+      preparing.then(lease => lease.release(), () => {});
+      throw error;
+    }
+    assertQueuedAuthoredAdmissionActive(options, 'after-capsule-cpu-refill');
     authored = await driveAuthoredBuildStepsAsync(
       buildAuthoredCargoCapsuleRootSteps(entity, record, scene, boundary, capsuleBuildTrace, {
         isolatePreparedBatchGeometry: options.deferBoundaryPublication === true,
@@ -3007,6 +3057,8 @@ async function upgradeAuthoredCargoCapsuleBoundary(
       error,
       options,
     );
+  } finally {
+    packageCpuLease?.release();
   }
   if (!authored) {
     // Stale verdict mid-build â€” the driver already disposed the partial; the
@@ -3295,7 +3347,9 @@ function* buildAuthoredCargoCapsuleRootSteps(
 
   const bindings = createBindings();
   const mutableMaterials = new Map();
-  const staticBatches = createStaticBatchCollector(root, bindings);
+  const staticBatches = isFlightStaticRenderPackageEligible(record)
+    ? null
+    : createStaticBatchCollector(root, bindings);
   const boundsSize = Array.isArray(record.bounds?.size) ? record.bounds.size : [1, 1, 1];
   const authoredEnvelope = Math.max(1e-6, ...boundsSize.map((value) => Number(value) || 0));
   const targetRadius = Math.max(1, Number(entity.radius) || 3);
@@ -3311,7 +3365,7 @@ function* buildAuthoredCargoCapsuleRootSteps(
     label: 'CargoCapsule',
   }, palette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   yield;
-  yield* staticBatches.flushSteps();
+  if (staticBatches) yield* staticBatches.flushSteps();
   // The static-batch cache deliberately aliases immutable geometry between live consumers. A
   // deferred cargo admission, however, has a private cleanup journal that must be able to retire
   // its staged drawables without disposing the cache entry still available to another capsule.
@@ -4810,11 +4864,15 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     && !isLatchActor(entity)
     && !isTallyThreeAssessor(entity);
   root.userData.staticPropPoolEligible = isInstancableStaticProp;
-  const staticBatches = createStaticBatchCollector(root, bindings, {
-    preserveIndexedGeometry: placeId === WRECK_CATHEDRAL_PLACE_ID
-      || placeId === CLAIM_RELAY_PLACE_ID,
-    separateMaterialsForInstancing: isInstancableStaticProp,
-  });
+  const flatBase = isFlightStaticRenderPackageEligible(record);
+  const flatOverlay = !options.overlayRecord || isFlightStaticRenderPackageEligible(options.overlayRecord);
+  const staticBatches = flatBase && flatOverlay
+    ? null
+    : createStaticBatchCollector(root, bindings, {
+      preserveIndexedGeometry: placeId === WRECK_CATHEDRAL_PLACE_ID
+        || placeId === CLAIM_RELAY_PLACE_ID,
+      separateMaterialsForInstancing: isInstancableStaticProp,
+    });
   const authoredLength = Math.max(record.bounds && record.bounds.size && record.bounds.size[0] || 1, 1e-6);
   // Key the census scale off the resolved record's file stem â€” claimSpecId/claimOwned picks
   // a different file than the entity id chain predicts, and the claim row's own radius
@@ -4900,7 +4958,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
     }, instancePalette, scene, ownerBoundary, bindings, mutableMaterials, staticBatches);
   }
   yield;
-  if (record.flightStaticV3 === true) {
+  if (isFlightStaticRenderPackageEligible(record)) {
     root.userData.spacefaceFlightStaticV3 = true;
     root.userData.flightRenderPackage = {
       schema: 'spaceface.flightRenderPackage.v1',
@@ -4913,7 +4971,7 @@ export function* buildPlacePropRootSteps(entity, record, scene, ownerBoundary, o
       dynamicNodes: 0,
     };
   }
-  yield* staticBatches.flushSteps();
+  if (staticBatches) yield* staticBatches.flushSteps();
   yield;
   reconcileMaplessHullMaterialAliases(palette);
   yield* canonicalizeMaplessHullMaterials(root, palette);
@@ -10393,26 +10451,6 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   const residentProgramLaneEarly = options.yieldBetweenGpuStages === true
     && canonicalProgramsLinked(root);
   if (residentProgramLaneEarly) options.yieldBetweenGpuStages = false;
-  // Ship cohort twin warm: a family that first appears mid-flight registers its canonical
-  // specimen here â€” after the opening cook's registry sweep has run â€” so without this
-  // twin its USE_BATCHING variant links inside the cohort's activation compile. One
-  // throwaway BatchedMesh per (material, geometry, lane) group rides this admission's
-  // own compile; the later batch prepare resolves to a program-cache hit. Mounts before
-  // the canonical specimens so those pins never enter the twin planner's walk.
-  const batchTwinMount = options.rigidOpaqueBatchTwinCohort === true
-    ? await pacePolicyWalk(() => mountRigidOpaqueBatchSpecimenTwins(root, options))
-    : null;
-  if (options.rigidOpaqueBatchTwinCohort === true) {
-    // Minted count is written even when zero so the live diagnostic can tell
-    // "flag never reached the admission" apart from "planner found no groups".
-    // options.renderer is the WebGLRenderer â€” its .state is WebGLState, not GameState.
-    const twinDiag = (options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState())?.render || null;
-    if (twinDiag) {
-      twinDiag.rigidOpaqueBatchTwinsMinted = (twinDiag.rigidOpaqueBatchTwinsMinted || 0)
-        + (batchTwinMount ? batchTwinMount.children.length : 0);
-      if (!batchTwinMount) twinDiag.rigidOpaqueBatchTwinEmpty = (twinDiag.rigidOpaqueBatchTwinEmpty || 0) + 1;
-    }
-  }
   // Retained program specimens ride this admission's own compile (cache-hit binds, no extra
   // links) and keep each covered program key alive after the boundary's materials release.
   const programSpecimenMount = await pacePolicyWalk(() => mountCanonicalProgramSpecimens(root));
@@ -10452,7 +10490,6 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   } finally {
     settleCanonicalProgramSpecimens(root, programSpecimenMount);
     settlePackagePoolCandidateInstancedTwins(root, poolCandidateTwinMount);
-    settleRigidOpaqueBatchSpecimenTwins(root, batchTwinMount, pipelines);
   }
   const compileMs = Math.max(0, monotonicNow() - compileStartedAtMs);
   assertAuthoredVisualPreparationActive(options, 'after-pipeline-compile');
@@ -10614,17 +10651,6 @@ async function prepareAuthoredShipVisualPipelines(authored, options = {}, phaseO
     ...options,
     deferFoundryColor: options.prepareFoundryInstance === true && authored.wholeShip === true
       && options.deferBoundaryPublication === true,
-    // The retained rigid-opaque cohort only claims ship roots: mint each batchable
-    // family's USE_BATCHING twin inside this compile so its activation is a cache hit.
-    // Skipped entirely where the renderer found no BatchedMesh support this session.
-    rigidOpaqueBatchTwinCohort: (() => {
-      // Cook-time ship admissions already get their USE_BATCHING keys from the roster
-      // specimen warm â€” minting twins inside them too only spends the scripted-hull
-      // readiness budget on links it does not need. Twins exist for mid-flight families.
-      const twinState = options.state || options.getAuthoredRuntimeState?.() || authoredRuntimeState();
-      return twinState?.render?.rigidOpaqueBatchTwinCohort === true
-        && twinState?.mode !== 'loading';
-    })(),
   }, (phase) => { rootPhase = phase; publishPhase(); })];
   // These side observers do not replace the promises owned by allSettled below.
   // A failed root remains distinct from a still-pending pool sibling.
@@ -16916,38 +16942,37 @@ function staticBatchLeafCacheKey(entry, tags) {
   return `${url}|${t.lod || 'always'}|${t.damageRole || ''}|${name}|${primElements ? Array.from(primElements).join(',') : ''}|${partElements ? Array.from(partElements).join(',') : ''}`;
 }
 
-function flushStaticBatch(parent, bindings, bucket, options = {}) {
-  const steps = flushStaticBatchSteps(parent, bindings, bucket, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
+function cloneStaticBatchEntry(entry, counters) {
+  const geometry = entry.primitive.geometry.clone();
+  counters?.countGeometryConstructed(1, 'static-batch-clone');
+  counters?.countGeometryTransform('static-batch');
+  promoteStaticPositionToFloat(geometry);
+  geometry.applyMatrix4(entry.primitive.matrix);
+  geometry.applyMatrix4(entry.partMatrix);
+  return geometry;
 }
 
-// Steps twin â€” a cold bucket pays a clone+applyMatrix4 per entry; yields pace
-// the leaf loop under the build's own budget.
 function* flushStaticBatchSteps(parent, bindings, bucket, options = {}) {
   const material = resolveCanonicalHullMaterial(bucket.material);
   const merged = yield* buildStaticBatchGeometrySteps(bucket, options);
   if (!merged) {
-    const tier1Geometry = tier1CausalCounters();
-    let visited = 0;
-    for (const entry of bucket.entries) {
-      if ((++visited % 64) === 0) yield;
-      // The transform-bound leaf is byte-identical across same-class boundaries; share the
-      // cached clone instead of re-uploading the same buffers at every live compose.
-      const leafKey = staticBatchLeafCacheKey(entry, bucket.tags);
-      let geometry = takeCachedStaticBatchGeometry(leafKey);
-      if (!geometry) {
-        geometry = entry.primitive.geometry.clone();
-        if (tier1Geometry) {
-          tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-          tier1Geometry.countGeometryTransform('static-batch');
+    const releaseCpu = retainPackageGeometryCpu(bucket.entries.map(entry => entry.primitive.geometry));
+    try {
+      const tier1Geometry = tier1CausalCounters();
+      let visited = 0;
+      for (const entry of bucket.entries) {
+        if ((++visited % 64) === 0) yield;
+        // The transform-bound leaf is byte-identical across same-class boundaries; share the
+        // cached clone instead of re-uploading the same buffers at every live compose.
+        const leafKey = staticBatchLeafCacheKey(entry, bucket.tags);
+        let geometry = takeCachedStaticBatchGeometry(leafKey);
+        if (!geometry) {
+          geometry = rememberStaticBatchGeometry(leafKey, cloneStaticBatchEntry(entry, tier1Geometry));
         }
-        promoteStaticPositionToFloat(geometry);
-        geometry.applyMatrix4(entry.primitive.matrix);
-        geometry.applyMatrix4(entry.partMatrix);
-        geometry = rememberStaticBatchGeometry(leafKey, geometry);
+        addStaticBatchMesh(parent, bindings, geometry, material, bucket.tags, [entry.record && entry.record.url], entry.primitive.name);
       }
-      addStaticBatchMesh(parent, bindings, geometry, material, bucket.tags, [entry.record && entry.record.url], entry.primitive.name);
+    } finally {
+      releaseCpu();
     }
     return;
   }
@@ -17036,49 +17061,38 @@ function* flushStaticBatchGroupSteps(parent, bindings, buckets, options = {}) {
   }
 }
 
-function buildStaticBatchGeometry(bucket, options = {}) {
-  const steps = buildStaticBatchGeometrySteps(bucket, options);
-  let step = steps.next();
-  while (!step.done) step = steps.next();
-  return step.value;
-}
-
-// Steps twin â€” the cold-miss path clones+transforms every entry and merges
-// whole buckets atomically; per-entry yields pace a fat bucket's upload prep.
+// Pace cold-bucket transforms across yields while the source lease protects the inputs.
 export function* buildStaticBatchGeometrySteps(bucket, options = {}) {
   const cacheKey = staticBatchGeometryCacheKey(bucket);
   const cached = takeCachedStaticBatchGeometry(cacheKey);
   if (cached) return cached;
-  const tier1Geometry = tier1CausalCounters();
-  const cloned = [];
-  let visited = 0;
-  for (const entry of bucket.entries) {
-    if ((++visited % 64) === 0) yield;
-    const geometry = entry.primitive.geometry.clone();
-    if (tier1Geometry) {
-      tier1Geometry.countGeometryConstructed(1, 'static-batch-clone');
-      tier1Geometry.countGeometryTransform('static-batch');
+  const releaseCpu = retainPackageGeometryCpu(bucket.entries.map(entry => entry.primitive.geometry));
+  try {
+    const tier1Geometry = tier1CausalCounters();
+    const cloned = [];
+    let visited = 0;
+    for (const entry of bucket.entries) {
+      if ((++visited % 64) === 0) yield;
+      cloned.push(cloneStaticBatchEntry(entry, tier1Geometry));
     }
-    promoteStaticPositionToFloat(geometry);
-    geometry.applyMatrix4(entry.primitive.matrix);
-    geometry.applyMatrix4(entry.partMatrix);
-    cloned.push(geometry);
-  }
-  const geometries = normalizeStaticBatchGeometries(cloned, options);
-  if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
-  let merged = mergeCompatibleGeometries(geometries);
-  if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(geometries.length, 'static-batch');
-  for (const geometry of geometries) {
-    if (geometry && typeof geometry.dispose === 'function') {
-      if (tier1Geometry) tier1Geometry.countResourcesDisposed(1, 'static-batch');
-      geometry.dispose();
+    const geometries = normalizeStaticBatchGeometries(cloned, options);
+    if (tier1Geometry) tier1Geometry.countGeometryNormalization(geometries.length, 'static-batch');
+    let merged = mergeCompatibleGeometries(geometries);
+    if (tier1Geometry && merged) tier1Geometry.countGeometryMerge(geometries.length, 'static-batch');
+    for (const geometry of geometries) {
+      if (geometry && typeof geometry.dispose === 'function') {
+        if (tier1Geometry) tier1Geometry.countResourcesDisposed(1, 'static-batch');
+        geometry.dispose();
+      }
     }
+    if (merged) {
+      merged = rememberStaticBatchGeometry(cacheKey, merged);
+      return merged;
+    }
+    return null;
+  } finally {
+    releaseCpu();
   }
-  if (merged) {
-    merged = rememberStaticBatchGeometry(cacheKey, merged);
-    return merged;
-  }
-  return null;
 }
 
 // KHR_mesh_quantization commonly stores POSITION as normalized Int16. BufferGeometry.applyMatrix4()
@@ -17489,8 +17503,11 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
   parent.add(partRoot);
 
   // A flight-static primitive already carries the immutable table's tags. Only a reconstructed
-  // hierarchy needs the name lookup and node factory.
-  const directFlight = record.flightStaticV3 === true && !placement.mirrorFinZ;
+  // hierarchy needs the name lookup and node factory. Mirrored placements and ineligible packages
+  // stay on their ordinary producer.
+  const directFlight = isFlightStaticRenderPackageEligible(record, {
+    mirrorFinZ: placement.mirrorFinZ === true,
+  });
   const tagsByName = directFlight ? null : new Map([
     ...(record.primitives || []).map((primitive) => [primitive.name, primitive.tags]),
     ...(record.markers || []).map((marker) => [marker.name, marker.tags]),
@@ -17505,15 +17522,15 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     })
     : (placement.mirrorFinZ ? ({ source }) => mirroredFinNode(source) : null);
   const mergePackageMeshes = staticBatches
-    && record.flightStaticV3 !== true
+    && !directFlight
     && (owner?.userData?.kind === 'place' || owner?.userData?.kind === 'station');
   const createPackageInstance = directFlight
     ? record.renderPackage.createFlightInstance?.bind(record.renderPackage)
-    : record.renderPackage.createInstance.bind(record.renderPackage);
+    : record.renderPackage.createInstance?.bind(record.renderPackage);
   if (typeof createPackageInstance !== 'function') {
     throw new Error(
       `Render package ${record.renderPackage.assetId || record.assetId} has no `
-      + `${record.flightStaticV3 === true ? 'flight-static' : 'ordinary'} instance route.`,
+      + `${directFlight ? 'flight-static' : 'ordinary'} instance route.`,
     );
   }
   yield;
@@ -17531,7 +17548,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     ...(packageRoot.userData || {}),
     spacefaceRenderPackageDirect: true,
     spacefacePartUrl: record.url,
-    ...(record.flightStaticV3 === true ? { spacefaceFlightStaticV3: true } : {}),
+    ...(directFlight ? { spacefaceFlightStaticV3: true } : {}),
   };
   partRoot.userData.renderPackageInstance = instance;
   partRoot.add(packageRoot);
@@ -18309,6 +18326,7 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
     chunk.mesh.count = packSubmittedInstances(chunk);
     chunk.mesh.visible = chunk.mesh.count > 0;
     commitInstanceChunkMatrix(chunk);
+    noteChunkStateChanged(chunk);
   } catch (error) {
     rollbackPackageSlotMatrices(chunk, matrixSnapshots, priorCount, priorVisible);
     throw error;
@@ -18332,6 +18350,8 @@ function activatePackageSlotsTransaction(chunk, slots, options = {}) {
       slot.activateProxy = null;
       // A frame can consume allocation dirt while the chunk is still detached.
       slot.ownerState.dirty = true;
+      const chunkState = chunk.sceneState || (chunk.scene && sceneStates.get(chunk.scene));
+      if (chunkState && slot.owner) chunkState.pendingOwnerSync.add(slot.owner);
     }
     return true;
   } catch (error) {
@@ -18369,6 +18389,7 @@ function rollbackPackageSlotMatrices(chunk, snapshots, priorCount, priorVisible)
   try {
     packSubmittedInstances(chunk);
     commitInstanceChunkMatrix(chunk);
+    noteChunkStateChanged(chunk);
   }
   catch { /* preserve the original activation failure */ }
 }
@@ -18568,7 +18589,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
   const poolIsNew = !pool;
   if (!pool) {
     pool = { chunks: [], geometry, material, label, key, scene, packageCount: 0,
-      status: proxy.userData?.spacefacePoolStatus };
+      status: proxy.userData?.spacefacePoolStatus, censusSubmitted: 0 };
   }
   let chunk = options.admittedChunk
     ?? pool.chunks.find((candidate) => candidate.free.length || candidate.next < INSTANCE_CHUNK_SIZE);
@@ -18620,6 +18641,7 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     ownerState.slots.add(slot);
     ownerState.dirty = true;
     slot.ownerState = ownerState;
+    state.pendingOwnerSync.add(owner);
     proxy.userData = {
       ...(proxy.userData || {}),
       spacefaceInstancePoolKey: key,
@@ -18687,6 +18709,8 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
   if (ownerState && !ownerState.slots.size) {
     state.ownerSlots.delete(owner);
     state.activeFrameOwners.delete(owner);
+    state.pendingOwnerSync?.delete(owner);
+    state.sunkOwners?.delete(owner);
   }
   chunk.free.push(index);
   try {
@@ -18775,9 +18799,12 @@ function createInstanceChunk(scene, pool, ordinal, options = {}) {
     dynamicBufferOwner,
     ordinal,
     scene,
+    sceneState: sceneStates.get(scene) || null,
     packageAdmission: null,
     matrixSerial: 0,
     submitPolicyMemo: null,
+    censusSubmitted: 0,
+    censusShadow: 0,
   };
   if (options.deferScenePublication === true) {
     chunk.packageAdmission = {
@@ -18927,6 +18954,11 @@ function finalizeRetiredInstanceChunk(state, pool, chunk, admission) {
   // forever â€” detached from the scene but holding its slots, mesh, and pool alive.
   chunk.retired = true;
   if (chunk.packageAdmission === admission) chunk.packageAdmission = null;
+  const chunkState = chunk.sceneState || (chunk.scene && sceneStates.get(chunk.scene));
+  if (chunkState) {
+    chunkState.censusDirtyChunks.delete(chunk);
+    chunkState.shadowCandidates.delete(chunk);
+  }
   state.affectedChunks.delete(chunk);
   state.retiringChunks.delete(chunk);
   chunk.slots.clear();
@@ -18975,14 +19007,25 @@ function commitInstanceChunkMatrix(chunk) {
 
 function syncSceneState(state, opts = {}) {
   const stats = resetPoolStats(state);
-  if (!state.pools.size) return stats;
+  if (!state.pools.size) {
+    state.activeFrameOwners.clear();
+    state.nextFrameOwners.clear();
+    state.pendingOwnerSync.clear();
+    state.censusDirtyChunks.clear();
+    state.shadowCandidates.clear();
+    state.sunkOwners.clear();
+    state.sinkChangedOwners.clear();
+    state.frameAuthoredSource = null;
+    state.frameAuthoredMode = null;
+    acknowledgeAuthoredFrameFeed(opts);
+    return stats;
+  }
   const context = buildInstanceCullContext(state, opts);
   readCachedPoolTopology(state, stats);
   if (context.frameBounded) {
     syncSceneStateFromFrame(state, context, stats);
   } else {
     syncSceneStateFallback(state, context, stats);
-    finalizePoolStats(state, stats);
   }
   stats.avgPoolOccupancy = stats.pools > 0 ? stats.pooledInstanceSlots / stats.pools : 0;
   return stats;
@@ -19001,13 +19044,59 @@ function ownerChanged(state, record, slots, hidden) {
     || slots.rim !== data.powerPlowRim || !state.activeFrameOwners.has(owner);
 }
 
+function syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+  hidden, stamp, shareProxyAncestors) {
+  if (!owner || !ownerState || (ownerState.syncStamp === stamp && ownerState.hidden === hidden)) {
+    return false;
+  }
+  ownerState.syncStamp = stamp;
+  const sharedAncestors = shareProxyAncestors && ownerState.slots.size > 1
+    ? (state.refreshedProxyAncestors ||= new Set()) : null;
+  try {
+    syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidden, sharedAncestors);
+  } finally {
+    sharedAncestors?.clear();
+  }
+  return true;
+}
+
 function syncSceneStateFromFrame(state, context, stats) {
   const affectedChunks = state.affectedChunks;
   affectedChunks.clear();
+  const shareProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths !== false;
+  const stamp = (state.syncStamp = (state.syncStamp || 0) + 1);
+  const feed = context.authoredChanges instanceof Set
+    && context.authoredRemovals instanceof Set;
+  if (!feed) {
+    syncSceneStateFromFrameLegacy(state, context, stats, affectedChunks, shareProxyAncestors);
+  } else if (state.frameAuthoredMode !== 'frame-feed'
+      || state.frameAuthoredSource !== context.entityFrame) {
+    // A new frame object (boot, reset or context restore) or the first bounded frame after
+    // an unbounded preview: align the retained owner set once, then consume the feed.
+    syncSceneStateFromFrameReconcile(state, context, stats, affectedChunks, shareProxyAncestors);
+    context.authoredChanges.clear();
+    context.authoredRemovals.clear();
+    state.pendingOwnerSync.clear();
+    state.frameAuthoredSource = context.entityFrame;
+    state.frameAuthoredMode = 'frame-feed';
+  } else {
+    consumeAuthoredFrameFeed(state, context, stats, affectedChunks, stamp, shareProxyAncestors);
+  }
+  for (const chunk of affectedChunks) finalizeInstanceChunk(chunk, true, stats, context);
+  applyInstanceChunkPolicies(state, context, stats);
+  if (state.poolTopologyDirty) {
+    // A release or allocation landed inside this sync after the topology snapshot was read.
+    // Recompute the submission/shadow census for this frame; topology refreshes next sync.
+    finalizePoolStats(state, stats);
+  } else {
+    flushCensusDirtyChunks(state);
+    copyPoolCensusToStats(state, stats);
+  }
+}
+
+function syncSceneStateFromFrameLegacy(state, context, stats, affectedChunks, shareProxyAncestors) {
   const nextOwners = state.nextFrameOwners;
   nextOwners.clear();
-  const shareProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths !== false;
-
   for (const record of context.authoredRecords) {
     const owner = record && record.mesh;
     const ownerState = owner && state.ownerSlots.get(owner);
@@ -19043,23 +19132,217 @@ function syncSceneStateFromFrame(state, context, stats) {
     const ownerState = state.ownerSlots.get(owner);
     if (ownerState) syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, true);
   }
-
-  for (const chunk of affectedChunks) finalizeInstanceChunk(chunk, true, stats, context);
   const previousOwners = state.activeFrameOwners;
   state.activeFrameOwners = nextOwners;
   state.nextFrameOwners = previousOwners;
   state.nextFrameOwners.clear();
-  // The topology counters describe the start of sync. Consolidation can change the
-  // final mesh flags, and an owner update can change the registered topology.
-  const countWithPolicy = !state.poolTopologyDirty;
-  applyInstanceChunkPolicies(state, context, countWithPolicy ? stats : null);
-  if (!countWithPolicy || state.poolTopologyDirty) finalizePoolStats(state, stats);
+  state.pendingOwnerSync.clear();
+  state.frameAuthoredSource = null;
+  state.frameAuthoredMode = 'frame-scan';
+}
+
+function syncSceneStateFromFrameReconcile(state, context, stats, affectedChunks, shareProxyAncestors) {
+  const nextOwners = state.nextFrameOwners;
+  nextOwners.clear();
+  const stamp = state.syncStamp;
+  for (const record of context.authoredRecords) {
+    const owner = record && record.mesh;
+    if (!owner) continue;
+    const hidden = ownerHidden(record);
+    if (!hidden) nextOwners.add(owner);
+    const ownerState = state.ownerSlots.get(owner);
+    if (!ownerState) continue;
+    const occluderSink = context.occluderSinks ? context.occluderSinks.get(owner) || 0 : 0;
+    const occluderMoved = occluderSink !== (ownerState.occluderSink || 0);
+    if (occluderMoved) ownerState.occluderSink = occluderSink;
+    const needsSync = occluderMoved || ownerChanged(state, record, ownerState, hidden)
+      || (context.cameraDirty && !hidden && ownerState.inView !== isOwnerInCullContext(owner, context));
+    if (!needsSync) {
+      stats.matrixReuses += ownerState.submittedCount;
+      continue;
+    }
+    syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+      hidden, stamp, shareProxyAncestors);
+  }
+  for (const owner of state.activeFrameOwners) {
+    if (nextOwners.has(owner)) continue;
+    const ownerState = state.ownerSlots.get(owner);
+    if (ownerState) {
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+        true, stamp, shareProxyAncestors);
+    }
+  }
+  const previousOwners = state.activeFrameOwners;
+  state.activeFrameOwners = nextOwners;
+  state.nextFrameOwners = previousOwners;
+  state.nextFrameOwners.clear();
+  state.sinkChangedOwners.clear();
+  state.sunkOwners.clear();
+  if (context.occluderSinks instanceof Map) {
+    for (const [owner, rawSink] of context.occluderSinks) {
+      if ((Number(rawSink) || 0) === 0 || !state.ownerSlots.has(owner)) continue;
+      state.sunkOwners.add(owner);
+    }
+  }
+}
+
+function consumeAuthoredFrameFeed(state, context, stats, affectedChunks, stamp, shareProxyAncestors) {
+  const changes = context.authoredChanges;
+  const removals = context.authoredRemovals;
+  const animated = context.authoredAnimated instanceof Set ? context.authoredAnimated : null;
+  const sinks = context.occluderSinks instanceof Map ? context.occluderSinks : null;
+  const sinkChanged = state.sinkChangedOwners;
+  const sunkOwners = state.sunkOwners;
+  sinkChanged.clear();
+
+  // Sightline-duck depths land before any owner matrix read, so an owner synced for any
+  // reason this frame already sees the dipped root.
+  if (sinks) {
+    for (const [owner, rawSink] of sinks) {
+      const ownerState = state.ownerSlots.get(owner);
+      if (!ownerState || !state.activeFrameOwners.has(owner)) continue;
+      const sink = Number(rawSink) || 0;
+      if ((ownerState.occluderSink || 0) !== sink) {
+        ownerState.occluderSink = sink;
+        if (sink !== 0) sunkOwners.add(owner);
+        else sunkOwners.delete(owner);
+        sinkChanged.add(owner);
+      } else if (sink !== 0) {
+        sunkOwners.add(owner);
+      }
+    }
+  }
+  if (sunkOwners.size) {
+    for (const owner of sunkOwners) {
+      const sink = sinks ? (Number(sinks.get(owner)) || 0) : 0;
+      if (sink !== 0) continue;
+      sunkOwners.delete(owner);
+      const ownerState = state.ownerSlots.get(owner);
+      if (ownerState && (ownerState.occluderSink || 0) !== 0) {
+        ownerState.occluderSink = 0;
+        if (state.activeFrameOwners.has(owner)) sinkChanged.add(owner);
+      }
+    }
+  }
+
+  // A record that left the authored set or was detached hides its owner once.
+  for (const mesh of removals) {
+    if (!mesh) continue;
+    const wasActive = state.activeFrameOwners.delete(mesh);
+    sunkOwners.delete(mesh);
+    state.pendingOwnerSync.delete(mesh);
+    if (!wasActive) continue;
+    const ownerState = state.ownerSlots.get(mesh);
+    if (ownerState) {
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
+        true, stamp, shareProxyAncestors);
+    }
+  }
+  removals.clear();
+
+  // Entering/changed authored owners: pose, LOD, rim or damage signal transitions.
+  for (const record of changes) {
+    if (!record || record.authored !== true || !record.mesh) continue;
+    const mesh = record.mesh;
+    if (!mesh.parent || ownerHidden(record)) {
+      const wasActive = state.activeFrameOwners.delete(mesh);
+      sunkOwners.delete(mesh);
+      if (wasActive) {
+        const ownerState = state.ownerSlots.get(mesh);
+        if (ownerState) {
+          syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
+            true, stamp, shareProxyAncestors);
+        }
+      }
+      continue;
+    }
+    state.activeFrameOwners.add(mesh);
+    const ownerState = state.ownerSlots.get(mesh);
+    if (!ownerState) continue;
+    syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
+      false, stamp, shareProxyAncestors);
+  }
+  changes.clear();
+
+  // Under a moving camera a parked owner's record stays clean while the pool's own
+  // frustum verdict can flip. Re-submit only the owners whose verdict actually moved.
+  if (context.cameraDirty) {
+    for (const owner of state.activeFrameOwners) {
+      const ownerState = state.ownerSlots.get(owner);
+      if (!ownerState || ownerState.hidden || !owner.parent) continue;
+      if (ownerState.inView === isOwnerInCullContext(owner, context)) continue;
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+        false, stamp, shareProxyAncestors);
+    }
+  }
+
+  // Damaged/critical owners animate their pooled lamp signal every frame.
+  if (animated) {
+    for (const record of animated) {
+      if (!record || record.authored !== true || !record.mesh) continue;
+      const mesh = record.mesh;
+      if (!state.activeFrameOwners.has(mesh)) continue;
+      const ownerState = state.ownerSlots.get(mesh);
+      if (!ownerState) continue;
+      if (ownerHidden(record)) {
+        state.activeFrameOwners.delete(mesh);
+        sunkOwners.delete(mesh);
+        syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
+          true, stamp, shareProxyAncestors);
+        continue;
+      }
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
+        false, stamp, shareProxyAncestors);
+    }
+  }
+
+  // Newly allocated or activated slots on an already-authored owner.
+  if (state.pendingOwnerSync.size) {
+    for (const owner of state.pendingOwnerSync) {
+      if (!state.activeFrameOwners.has(owner)) continue;
+      const ownerState = state.ownerSlots.get(owner);
+      if (!ownerState) continue;
+      if (!owner.parent) {
+        state.activeFrameOwners.delete(owner);
+        sunkOwners.delete(owner);
+        syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+          true, stamp, shareProxyAncestors);
+        continue;
+      }
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+        false, stamp, shareProxyAncestors);
+    }
+    state.pendingOwnerSync.clear();
+  }
+
+  if (sinkChanged.size) {
+    for (const owner of sinkChanged) {
+      if (!state.activeFrameOwners.has(owner)) continue;
+      const ownerState = state.ownerSlots.get(owner);
+      if (!ownerState) continue;
+      if (!owner.parent) {
+        state.activeFrameOwners.delete(owner);
+        sunkOwners.delete(owner);
+        syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+          true, stamp, shareProxyAncestors);
+        continue;
+      }
+      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
+        false, stamp, shareProxyAncestors);
+    }
+  }
+  sinkChanged.clear();
 }
 
 function syncSceneStateFallback(state, context, stats) {
   const affectedChunks = state.affectedChunks;
   affectedChunks.clear();
   state.activeFrameOwners.clear();
+  state.pendingOwnerSync.clear();
+  state.sinkChangedOwners.clear();
+  state.sunkOwners.clear();
+  state.frameAuthoredSource = null;
+  state.frameAuthoredMode = 'fallback';
   // An unbounded sync can be followed by a bounded frame. Track every
   // submitted owner so the next frame can hide omitted ships immediately.
   for (const [owner, ownerState] of state.ownerSlots) {
@@ -19069,11 +19352,20 @@ function syncSceneStateFallback(state, context, stats) {
   for (const pool of state.pools.values()) {
     for (const chunk of pool.chunks) finalizeInstanceChunk(chunk, affectedChunks.has(chunk), stats, context);
   }
+  const topology = state.poolTopology;
+  topology.submittedInstanceSlots = 0;
+  topology.visibleInstancePools = 0;
+  topology.offscreenInstancePools = 0;
+  topology.shadowCastingInstanceChunks = 0;
+  finalizePoolStats(state, topology);
+  rebuildChunkCensusSnapshots(state);
+  copyPoolCensusToStats(state, stats);
 }
 
 function syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidden, refreshedProxyAncestors = null) {
   stats.ownersVisited++;
   ownerState.hidden = hidden;
+  if (hidden) ownerState.occluderSink = 0;
   ownerState.damage = owner.userData.damageState;
   ownerState.rim = owner.userData.powerPlowRim;
   // The owning boundary, its draw record and its frustum verdict are common
@@ -19134,57 +19426,75 @@ function finalizeInstanceChunk(chunk, dirty, stats, context = null) {
     playerZ: context && context.playerZ,
     castRadiusSq: context && context.castRadiusSq,
     castRadius: context && context.castRadius,
+    light: context && context.light,
     refreshBounds: dirty || !!(context && context.cameraDirty),
   });
+  const state = chunk.sceneState || (chunk.scene && sceneStates.get(chunk.scene));
+  if (state) {
+    if (nextCount > 0) state.shadowCandidates.add(chunk);
+    else state.shadowCandidates.delete(chunk);
+    state.censusDirtyChunks.add(chunk);
+  }
 }
 
-function applyInstanceChunkPolicies(state, context, stats) {
+function applyInstanceChunkPolicies(state, context) {
   const options = {
     count: 0,
     playerX: context.playerX,
     playerZ: context.playerZ,
     castRadiusSq: context.castRadiusSq,
     castRadius: context.castRadius,
+    light: context.light,
     refreshBounds: false,
   };
-  // Preserve the ordered budget for the unretained policy. A large displacement
-  // can exhaust every chunk's slack at once; deferred chunks re-evaluate next frame.
-  options.recomputeBudget = { remaining: 32 };
   const retainedShadow = globalThis.__sfRfx?.retainedChunkShadow !== false;
-  const finalizedChunks = retainedShadow && state.affectedChunks.size > 0 ? state.affectedChunks : null;
-  let submittedSlots = 0;
-  let visiblePools = 0;
-  let shadowChunks = 0;
-  for (const pool of state.pools.values()) {
-    let poolSubmitted = 0;
-    for (const chunk of pool.chunks) {
-      const submitted = chunk.visibleIndices.size;
-      if (stats) poolSubmitted += submitted;
-      const mesh = chunk.mesh;
-      if (!mesh) continue;
-      options.count = mesh.count;
-      // Finalization applied the retained policy with this same player position
-      // and cast radius. Dormant chunks already have the required flags.
-      if (!finalizedChunks?.has(chunk) && !(retainedShadow && submitted === 0 && options.count === 0
-        && mesh.visible === false && mesh.castShadow === false && mesh.frustumCulled === false)) {
-        applyInstanceChunkSubmitPolicy(chunk, options);
+  if (!retainedShadow) {
+    // Legacy unretained seam keeps its ordered budget and full-pool pass for comparison.
+    options.recomputeBudget = { remaining: 32 };
+    for (const pool of state.pools.values()) {
+      for (const chunk of pool.chunks) {
+        const mesh = chunk.mesh;
+        if (!mesh) continue;
+        options.count = mesh.count;
+        if (applyInstanceChunkSubmitPolicy(chunk, options)) markChunkCensusDirty(chunk);
       }
-      if (stats && mesh.visible && mesh.castShadow) shadowChunks++;
     }
-    if (poolSubmitted > 0) visiblePools++;
-    submittedSlots += poolSubmitted;
+    return;
   }
-  if (stats) {
-    stats.submittedInstanceSlots = submittedSlots;
-    stats.visibleInstancePools = visiblePools;
-    stats.offscreenInstancePools = state.poolTopology.occupiedPools - visiblePools;
-    stats.shadowCastingInstanceChunks = shadowChunks;
+  // Only active shadow candidates are revisited. Dormant pools are not walked; a chunk
+  // joins through finalize/publish and leaves after its empty verdict is cleared or it
+  // retires. Player motion consumes each candidate's cast slack; a spent slack or a
+  // changed player/light/cast radius/matrix set invalidates that candidate's memo.
+  const finalizedChunks = state.affectedChunks.size > 0 ? state.affectedChunks : null;
+  const candidates = state.shadowCandidates;
+  for (const chunk of candidates) {
+    if (!chunk || chunk.retired || !chunk.mesh) {
+      candidates.delete(chunk);
+      continue;
+    }
+    if (finalizedChunks && finalizedChunks.has(chunk)) continue;
+    const submitted = chunk.visibleIndices ? chunk.visibleIndices.size : 0;
+    options.count = chunk.mesh.count;
+    if (submitted === 0) {
+      const mesh = chunk.mesh;
+      if (options.count === 0 && mesh.visible === false && mesh.castShadow === false
+          && mesh.frustumCulled === false) {
+        candidates.delete(chunk);
+        continue;
+      }
+      if (applyInstanceChunkSubmitPolicy(chunk, options)) markChunkCensusDirty(chunk);
+      candidates.delete(chunk);
+      continue;
+    }
+    if (instanceChunkSubmitPolicyCurrent(chunk, options)) continue;
+    if (applyInstanceChunkSubmitPolicy(chunk, options)) markChunkCensusDirty(chunk);
   }
 }
 
 function showChunkIndex(chunk, index) {
   chunk.visibleIndices.add(index);
   chunk.membershipDirty = true;
+  markChunkCensusDirty(chunk);
 }
 
 function hideChunkIndex(chunk, index) {
@@ -19193,6 +19503,7 @@ function hideChunkIndex(chunk, index) {
   chunk.slots.get(index).drawIndex = -1;
   chunk.membershipDirty = true;
   chunk.matrixSerial++; // Dropping only the tail needs no matrix write.
+  markChunkCensusDirty(chunk);
 }
 
 // Keep logical allocation and proxy identity stable, but never vertex-shade the holes in
@@ -19352,6 +19663,14 @@ function sceneState(scene) {
       activeFrameOwners: new Set(),
       nextFrameOwners: new Set(),
       affectedChunks: new Set(),
+      pendingOwnerSync: new Set(),
+      shadowCandidates: new Set(),
+      censusDirtyChunks: new Set(),
+      sunkOwners: new Set(),
+      sinkChangedOwners: new Set(),
+      frameAuthoredSource: null,
+      frameAuthoredMode: null,
+      syncStamp: 0,
       poolTopologyDirty: true,
       poolTopology: {},
       retiringChunks: new Set(),
@@ -19443,6 +19762,85 @@ function normalizeWaspDomeGlass(root, entity) {
   });
 }
 
+function markChunkCensusDirty(chunk) {
+  if (!chunk) return;
+  const state = chunk.sceneState || (chunk.scene && sceneStates.get(chunk.scene));
+  if (state) state.censusDirtyChunks.add(chunk);
+}
+
+function noteChunkStateChanged(chunk) {
+  const state = chunk && (chunk.sceneState || (chunk.scene && sceneStates.get(chunk.scene)));
+  if (!state) return;
+  state.censusDirtyChunks.add(chunk);
+  if (chunk.visibleIndices && chunk.visibleIndices.size > 0) state.shadowCandidates.add(chunk);
+  else if (chunk.mesh && (chunk.mesh.visible || chunk.mesh.castShadow || chunk.mesh.frustumCulled)) {
+    state.shadowCandidates.add(chunk);
+  }
+}
+
+function rebuildChunkCensusSnapshots(state) {
+  state.shadowCandidates.clear();
+  for (const pool of state.pools.values()) {
+    let poolSubmitted = 0;
+    for (const chunk of pool.chunks) {
+      const submitted = chunk.visibleIndices ? chunk.visibleIndices.size : 0;
+      chunk.censusSubmitted = submitted;
+      poolSubmitted += submitted;
+      chunk.censusShadow = chunk.mesh && chunk.mesh.visible && chunk.mesh.castShadow ? 1 : 0;
+      if (submitted > 0) state.shadowCandidates.add(chunk);
+      else if (chunk.mesh
+          && (chunk.mesh.visible || chunk.mesh.castShadow || chunk.mesh.frustumCulled)) {
+        state.shadowCandidates.add(chunk);
+      }
+    }
+    pool.censusSubmitted = poolSubmitted;
+  }
+  state.censusDirtyChunks.clear();
+}
+
+function flushCensusDirtyChunks(state) {
+  const topology = state.poolTopology;
+  for (const chunk of state.censusDirtyChunks) {
+    if (!chunk || chunk.retired) continue;
+    const submitted = chunk.visibleIndices ? chunk.visibleIndices.size : 0;
+    const previous = chunk.censusSubmitted || 0;
+    const delta = submitted - previous;
+    if (delta !== 0) {
+      topology.submittedInstanceSlots += delta;
+      const pool = chunk.pool;
+      if (pool) {
+        const previousPool = pool.censusSubmitted || 0;
+        const nextPool = previousPool + delta;
+        pool.censusSubmitted = nextPool;
+        if (previousPool === 0 && nextPool > 0) topology.visibleInstancePools++;
+        else if (previousPool > 0 && nextPool === 0) topology.visibleInstancePools--;
+      }
+      chunk.censusSubmitted = submitted;
+    }
+    const shadow = chunk.mesh && chunk.mesh.visible && chunk.mesh.castShadow ? 1 : 0;
+    if (shadow !== chunk.censusShadow) {
+      topology.shadowCastingInstanceChunks += shadow - (chunk.censusShadow || 0);
+      chunk.censusShadow = shadow;
+    }
+  }
+  topology.offscreenInstancePools = Math.max(0,
+    (topology.occupiedPools || 0) - (topology.visibleInstancePools || 0));
+  state.censusDirtyChunks.clear();
+}
+
+function copyPoolCensusToStats(state, stats) {
+  const topology = state.poolTopology;
+  stats.pools = topology.pools || 0;
+  stats.chunks = topology.chunks || 0;
+  stats.pooledInstanceSlots = topology.pooledInstanceSlots || 0;
+  stats.activeInstanceSlots = topology.activeInstanceSlots || 0;
+  stats.tinyPools = topology.tinyPools || 0;
+  stats.submittedInstanceSlots = topology.submittedInstanceSlots || 0;
+  stats.visibleInstancePools = topology.visibleInstancePools || 0;
+  stats.offscreenInstancePools = topology.offscreenInstancePools || 0;
+  stats.shadowCastingInstanceChunks = topology.shadowCastingInstanceChunks || 0;
+}
+
 function resetPoolStats(state) {
   const stats = state.stats || (state.stats = createPoolStats());
   stats.pools = 0;
@@ -19490,13 +19888,15 @@ function readCachedPoolTopology(state, stats) {
     topology.activeInstanceSlots = 0;
     topology.tinyPools = 0;
     topology.occupiedPools = primePoolStats(state, topology);
+    topology.submittedInstanceSlots = 0;
+    topology.visibleInstancePools = 0;
+    topology.offscreenInstancePools = 0;
+    topology.shadowCastingInstanceChunks = 0;
+    finalizePoolStats(state, topology);
     state.poolTopologyDirty = false;
+    rebuildChunkCensusSnapshots(state);
   }
-  stats.pools = topology.pools;
-  stats.chunks = topology.chunks;
-  stats.pooledInstanceSlots = topology.pooledInstanceSlots;
-  stats.activeInstanceSlots = topology.activeInstanceSlots;
-  stats.tinyPools = topology.tinyPools;
+  copyPoolCensusToStats(state, stats);
 }
 
 function finalizePoolStats(state, stats) {
@@ -19550,6 +19950,17 @@ function buildInstanceCullContext(state, opts) {
   const context = state.cullContext || (state.cullContext = createInstanceCullContext());
   context.frameBounded = frameBounded;
   context.authoredRecords = authoredRecords || EMPTY_ARRAY;
+  context.entityFrame = entityFrame || null;
+  context.authoredChanges = opts && opts.authoredChanges instanceof Set
+    ? opts.authoredChanges
+    : (entityFrame && entityFrame.authoredChanges instanceof Set ? entityFrame.authoredChanges : null);
+  context.authoredRemovals = opts && opts.authoredRemovals instanceof Set
+    ? opts.authoredRemovals
+    : (entityFrame && entityFrame.authoredRemovals instanceof Set ? entityFrame.authoredRemovals : null);
+  context.authoredAnimated = opts && opts.authoredAnimated instanceof Set
+    ? opts.authoredAnimated
+    : (entityFrame && entityFrame.authoredAnimated instanceof Set ? entityFrame.authoredAnimated : null);
+  context.light = opts ? opts.light : undefined;
   context.playerX = Number.isFinite(Number(opts && opts.playerX)) ? Number(opts.playerX) : 0;
   context.playerZ = Number.isFinite(Number(opts && opts.playerZ)) ? Number(opts.playerZ) : 0;
   context.castRadiusSq = Number.isFinite(Number(opts && opts.castRadiusSq))
@@ -19604,6 +20015,11 @@ function createInstanceCullContext() {
   return {
     frameBounded: false,
     authoredRecords: EMPTY_ARRAY,
+    entityFrame: null,
+    authoredChanges: null,
+    authoredRemovals: null,
+    authoredAnimated: null,
+    light: undefined,
     cameraDirty: true,
     camera: null,
     frustum: null,
@@ -19783,512 +20199,12 @@ function drainOwnerReleaseCallbacks(state, expectedEpoch = null) {
  * the same private allocator, release listeners, visibility logic, InstancedMesh attribute, and
  * fallback sync as live authored ships; only the two tiny geometry proxies are synthetic.
  */
-export function runAuthoredInstanceCameraDirtyMicrobench(options = {}) {
-  const ownerCount = Math.max(2, Math.floor(Number(options.ownerCount) || 80));
-  const frames = Math.max(10, Math.floor(Number(options.frames) || 2000));
-  const jitterWu = Number.isFinite(Number(options.jitterWu)) ? Number(options.jitterWu) : 0.05;
-  const exact = options.exactCameraDirty === true;
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const owners = [];
-  for (let i = 0; i < ownerCount; i++) {
-    const owner = new THREE.Group();
-    const proxy = new THREE.Object3D();
-    owner.position.set((i % 20) * 40, 0, Math.floor(i / 20) * 40);
-    owner.add(proxy);
-    scene.add(owner);
-    allocateInstance(scene, owner, proxy, geometry, material, 'CameraDirtyMicrobench');
-    owners.push(owner);
-  }
-  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 8000);
-  camera.position.set(0, 120, 180);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld(true);
-  camera.updateProjectionMatrix();
-  const poolState = sceneStates.get(scene);
-  const frameFor = (frameId) => ({
-    frameId,
-    authored: owners.map((mesh) => ({
-      mesh,
-      visible: true,
-      viewCulled: false,
-      renderDirty: false,
-    })),
-  });
-  const priorExact = _cameraCullExactCompare;
-  _cameraCullExactCompare = exact;
-  try {
-    // Reset camera snapshot so the first capture matches the compare mode.
-    if (poolState && poolState.cameraState) {
-      poolState.cameraState.initialized = false;
-      poolState.cameraState.values.fill(0);
-      poolState.cameraState.projKey = null;
-    }
-    const prime = frameFor(0);
-    syncAuthoredInstancePools(scene, {
-      entityFrame: prime,
-      authoredRecords: prime.authored,
-      camera,
-    });
-    let dirtyFrames = 0;
-    let ownersVisited = 0;
-    const t0 = performance.now();
-    for (let f = 0; f < frames; f++) {
-      camera.position.x += jitterWu * Math.sin(f * 0.17);
-      camera.position.z += jitterWu * 0.5 * Math.cos(f * 0.13);
-      camera.updateMatrixWorld(true);
-      const entry = frameFor(f + 1);
-      const stats = syncAuthoredInstancePools(scene, {
-        entityFrame: entry,
-        authoredRecords: entry.authored,
-        camera,
-      });
-      if (poolState && poolState.cullContext && poolState.cullContext.cameraDirty) dirtyFrames++;
-      ownersVisited += stats && Number(stats.ownersVisited) || 0;
-    }
-    const ms = performance.now() - t0;
-    return {
-      ownerCount,
-      frames,
-      jitterWu,
-      exact,
-      ms,
-      dirtyFrames,
-      dirtyRate: dirtyFrames / frames,
-      ownersVisited,
-    };
-  } finally {
-    _cameraCullExactCompare = priorExact;
-    for (const owner of owners) {
-      scene.remove(owner);
-      releaseOwnerInstances(owner);
-    }
-    geometry.dispose();
-    material.dispose();
-  }
-}
-
-export function runAuthoredInstanceFrameContractProbe() {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const ownerA = new THREE.Group();
-  const ownerB = new THREE.Group();
-  const proxyA = new THREE.Object3D();
-  const proxyB = new THREE.Object3D();
-  ownerA.position.set(-3, 0, 0);
-  ownerB.position.set(3, 0, 0);
-  ownerA.add(proxyA);
-  ownerB.add(proxyB);
-  scene.add(ownerA, ownerB);
-  allocateInstance(scene, ownerA, proxyA, geometry, material, 'FrameContractProbe');
-  allocateInstance(scene, ownerB, proxyB, geometry, material, 'FrameContractProbe');
-  const poolState = sceneStates.get(scene);
-  const chunk = [...poolState.pools.values()][0].chunks[0];
-
-  const frame = (frameId, authored) => ({ frameId, authored });
-  const record = (mesh, renderDirty) => ({
-    mesh,
-    visible: true,
-    viewCulled: false,
-    renderDirty,
-  });
-
-  const firstFrame = frame(1, [record(ownerA, true)]);
-  const firstStats = syncAuthoredInstancePools(scene, {
-    entityFrame: firstFrame,
-    authoredRecords: firstFrame.authored,
-  });
-  const first = { ...firstStats };
-  const firstCullContext = poolState.cullContext;
-  const firstVersion = chunk.mesh.instanceMatrix.version;
-
-  const stableFrame = frame(2, [record(ownerA, false)]);
-  const stableStats = syncAuthoredInstancePools(scene, {
-    entityFrame: stableFrame,
-    authoredRecords: stableFrame.authored,
-  });
-  const stable = { ...stableStats };
-  const stableCullContext = poolState.cullContext;
-  const stableVersion = chunk.mesh.instanceMatrix.version;
-
-  const replacedFrame = frame(3, [record(ownerB, true)]);
-  const replaced = { ...syncAuthoredInstancePools(scene, {
-    entityFrame: replacedFrame,
-    authoredRecords: replacedFrame.authored,
-  }) };
-  const replacedVersion = chunk.mesh.instanceMatrix.version;
-
-  const emptyFrame = frame(4, []);
-  const cleaned = { ...syncAuthoredInstancePools(scene, {
-    entityFrame: emptyFrame,
-    authoredRecords: emptyFrame.authored,
-  }) };
-  const fallback = { ...syncAuthoredInstancePools(scene) };
-  const resumed = { ...syncAuthoredInstancePools(scene, { entityFrame: frame(5, [record(ownerA, false)]) }) };
-
-  scene.remove(ownerA); // exercises the exact owner `removed` release listener
-  const afterRelease = { ...syncAuthoredInstancePools(scene) };
-  scene.remove(ownerB);
-  geometry.dispose();
-  material.dispose();
-
-  return {
-    first,
-    stable,
-    replaced,
-    cleaned,
-    fallback,
-    resumed,
-    afterRelease,
-    firstVersion,
-    stableVersion,
-    replacedVersion,
-    statsObjectStable: firstStats === stableStats,
-    cullContextObjectStable: firstCullContext === stableCullContext,
-  };
-}
-
-export function runAuthoredInstanceDormancyContractProbe() {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const owner = new THREE.Group();
-  const proxy = new THREE.Object3D();
-  owner.position.set(4, 0, -2);
-  owner.add(proxy);
-  scene.add(owner);
-  allocateInstance(scene, owner, proxy, geometry, material, 'DormancyContractProbe');
-  const poolState = sceneStates.get(scene);
-  const chunk = [...poolState.pools.values()][0].chunks[0];
-  const record = (mesh, renderDirty = true) => ({
-    mesh,
-    visible: true,
-    viewCulled: false,
-    renderDirty,
-  });
-  const sync = (frameId, authored) => syncAuthoredInstancePools(scene, {
-    entityFrame: { frameId, authored },
-    authoredRecords: authored,
-  });
-  const picture = () => ({
-    count: chunk.mesh.count,
-    visible: chunk.mesh.visible,
-    matrixAutoUpdate: chunk.mesh.matrixAutoUpdate,
-    matrixWorldNeedsUpdate: chunk.mesh.matrixWorldNeedsUpdate,
-    submitted: [...chunk.visibleIndices],
-    matrix: Array.from(chunk.mesh.instanceMatrix.array.slice(0, 16)),
-  });
-
-  const dormantStats = { ...sync(1, []) };
-  const dormant = picture();
-  const wakeStats = { ...sync(2, [record(owner)]) };
-  const awake = picture();
-  const hiddenAgainStats = { ...sync(3, []) };
-  const hiddenAgain = picture();
-  scene.remove(owner);
-  geometry.dispose();
-  material.dispose();
-  return { dormantStats, dormant, wakeStats, awake, hiddenAgainStats, hiddenAgain };
-}
-
-export function runAuthoredInstancePoolCensusProbe() {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const bypassGeometry = geometry.clone();
-  const bypassMaterial = cloneMaterialPreservingUserData(material);
-  const owners = [];
-  const previous = globalThis.__sfRfx;
-  const switches = { ...previous, retainedChunkShadow: true };
-  globalThis.__sfRfx = switches;
-  const state = sceneState(scene);
-  let poolSweeps = 0;
-  let primaryMaterialReads = 0;
-  let emptyMaterialReads = 0;
-  let frameId = 0;
-  const poolValues = state.pools.values.bind(state.pools);
-  state.pools.values = () => {
-    poolSweeps++;
-    return poolValues();
-  };
-  Object.defineProperty(material, 'transparent', {
-    get() { primaryMaterialReads++; return false; },
-  });
-  Object.defineProperty(bypassMaterial, 'transparent', {
-    get() { emptyMaterialReads++; return false; },
-  });
-  const allocate = (x, bypass = false) => {
-    const owner = new THREE.Group();
-    const proxy = new THREE.Object3D();
-    owner.position.x = x;
-    owner.add(proxy);
-    scene.add(owner);
-    owners.push(owner);
-    return {
-      owner,
-      slot: allocateInstance(scene, owner, proxy, bypass ? bypassGeometry : geometry,
-        bypass ? bypassMaterial : material, bypass ? 'StandIn_CensusProbe' : 'CensusProbe').slot,
-    };
-  };
-  const snapshot = (chunk) => ({
-    submitted: [...chunk.visibleIndices],
-    matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.mesh.count * 16)),
-    count: chunk.mesh.count,
-    visible: chunk.mesh.visible,
-    castShadow: chunk.mesh.castShadow,
-    receiveShadow: chunk.mesh.receiveShadow,
-    frustumCulled: chunk.mesh.frustumCulled,
-  });
-
-  try {
-    const a = allocate(2);
-    const b = allocate(7);
-    const c = allocate(100, true);
-    const sync = (entries, { dirty = true, fallback = false, playerX = 0 } = {}) => {
-      const authored = entries.map(({ owner }) => ({ mesh: owner, visible: true, renderDirty: dirty }));
-      const entityFrame = fallback ? null : { frameId: ++frameId, authored };
-      poolSweeps = 0;
-      primaryMaterialReads = 0;
-      emptyMaterialReads = 0;
-      const stats = syncAuthoredInstancePools(scene, {
-        entityFrame, playerX, castRadiusSq: 400, castRadius: 20,
-      });
-      return {
-        stats: { ...stats }, poolSweeps, primaryMaterialReads, emptyMaterialReads,
-        primary: snapshot(a.slot.chunk), bypass: snapshot(c.slot.chunk),
-      };
-    };
-
-    const first = sync([a, b, c]);
-    const parked = sync([a, b]);
-    const stable = sync([a, b], { dirty: false });
-    const reference = createPoolStats();
-    const beforeCensus = poolSweeps;
-    primePoolStats(state, reference);
-    finalizePoolStats(state, reference);
-    const standaloneCensusSweeps = poolSweeps - beforeCensus;
-    switches.retainedChunkShadow = false;
-    const unretained = sync([a, b], { dirty: false });
-    b.owner.position.x = 8;
-    const unretainedMoving = sync([a, b]);
-    switches.retainedChunkShadow = true;
-
-    a.owner.position.x = 30;
-    b.owner.position.x = 40;
-    const moved = sync([a, b]);
-    const approached = sync([a, b], { dirty: false, playerX: 40 });
-    scene.remove(a.owner);
-    const released = sync([b]);
-    const d = allocate(3);
-    const reused = sync([b, d]);
-
-    c.owner.position.x = 8;
-    const returned = sync([b, d, c]);
-
-    const updateWorldMatrix = d.owner.updateWorldMatrix;
-    d.owner.updateWorldMatrix = function (updateParents, updateChildren) {
-      if (c.owner.parent) scene.remove(c.owner);
-      updateWorldMatrix.call(this, updateParents, updateChildren);
-    };
-    const retiredDuringSync = sync([b, d, c]);
-    const fallback = sync([], { fallback: true });
-    return {
-      first, parked, stable, reference, standaloneCensusSweeps, unretained, unretainedMoving,
-      moved, approached, released, reused, returned, retiredDuringSync, fallback,
-    };
-  } finally {
-    if (previous === undefined) delete globalThis.__sfRfx;
-    else globalThis.__sfRfx = previous;
-    scene.remove(...owners);
-    geometry.dispose();
-    material.dispose();
-    bypassGeometry.dispose();
-    bypassMaterial.dispose();
-  }
-}
-
-export function runAuthoredInstanceProxyPathContractProbe(retained) {
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const owner = new THREE.Group();
-  const branch = new THREE.Group();
-  const otherBranch = new THREE.Group();
-  const left = new THREE.Object3D();
-  const middle = new THREE.Object3D();
-  const right = new THREE.Object3D();
-  let branchUpdates = 0;
-  let branchDirty = branch.matrixWorldNeedsUpdate;
-  Object.defineProperty(branch, 'matrixWorldNeedsUpdate', {
-    get: () => branchDirty,
-    set: (value) => {
-      branchDirty = value;
-      if (value) branchUpdates++;
-    },
-  });
-  left.position.x = -1;
-  right.position.x = 1;
-  otherBranch.position.z = 3;
-  branch.add(left, middle, right);
-  owner.add(branch, otherBranch);
-  scene.add(owner);
-  for (const proxy of [left, middle, right]) {
-    allocateInstance(scene, owner, proxy, geometry, material, 'ProxyPathContractProbe');
-  }
-  const state = sceneStates.get(scene);
-  const chunk = [...state.pools.values()][0].chunks[0];
-  const previous = globalThis.__sfRfx;
-  const replacement = new THREE.Group();
-  replacement.position.set(5, -2, 1);
-  const replacementProxy = new THREE.Object3D();
-  replacement.add(replacementProxy);
-  let frameId = 0;
-  const sync = (mesh = owner) => {
-    branchUpdates = 0;
-    const entityFrame = { frameId: ++frameId, authored: [{ mesh, visible: true, renderDirty: true }] };
-    const stats = syncAuthoredInstancePools(scene, { entityFrame, castRadiusSq: 400, castRadius: 20 });
-    return {
-      branchUpdates,
-      matrices: Array.from(chunk.mesh.instanceMatrix.array.subarray(0, chunk.mesh.count * 16)),
-      visibleIndices: [...chunk.visibleIndices],
-      count: chunk.mesh.count,
-      visible: chunk.mesh.visible,
-      castShadow: chunk.mesh.castShadow,
-      receiveShadow: chunk.mesh.receiveShadow,
-      hiddenInstanceSlots: stats.hiddenInstanceSlots,
-    };
-  };
-  try {
-    globalThis.__sfRfx = { ...previous, retainedAuthoredProxyPaths: retained };
-    const first = sync();
-    owner.position.set(6, 0, -2);
-    branch.rotation.z = 0.4;
-    right.position.y = 3;
-    const moved = sync();
-    branch.visible = false;
-    const hidden = sync();
-    branch.visible = true;
-    const shown = sync();
-    otherBranch.add(middle);
-    owner.position.x = 60;
-    const reparented = sync();
-    scene.add(middle);
-    const detached = sync();
-    branch.add(middle);
-    sync();
-    middle.updateWorldMatrix = function (updateParents, updateChildren) {
-      nativeInstanceUpdateWorldMatrix.call(this, updateParents, updateChildren);
-      branch.position.y += 4;
-    };
-    const custom = sync();
-    scene.add(replacement);
-    allocateInstance(scene, replacement, replacementProxy, geometry, material, 'ProxyPathContractProbe');
-    const replaced = sync(replacement);
-    return { first, moved, hidden, shown, reparented, detached, custom, replaced };
-  } finally {
-    if (previous === undefined) delete globalThis.__sfRfx;
-    else globalThis.__sfRfx = previous;
-    scene.remove(owner, replacement);
-    geometry.dispose();
-    material.dispose();
-  }
-}
-
-/**
- * Real coordinator probe for one authored-instance chunk. It drives the private allocator through
- * move, omission/hide, owner release, and immediate slot reuse while retaining production count and
- * visibility logic. Returned ranges are component indexes, matching Three.js BufferAttribute.
- */
-export function runAuthoredInstanceRangeContractProbe() {
-  const scene = new THREE.Scene();
-  const coordinator = createDynamicBufferCoordinator(scene);
-  const camera = new THREE.PerspectiveCamera();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const ownerA = new THREE.Group();
-  const ownerB = new THREE.Group();
-  const proxyA = new THREE.Object3D();
-  const proxyB = new THREE.Object3D();
-  ownerA.position.set(-3, 0, 0);
-  ownerB.position.set(3, 0, 0);
-  ownerA.add(proxyA);
-  ownerB.add(proxyB);
-  scene.add(ownerA, ownerB);
-  allocateInstance(scene, ownerA, proxyA, geometry, material, 'RangeContractProbe');
-  allocateInstance(scene, ownerB, proxyB, geometry, material, 'RangeContractProbe');
-  const poolState = sceneStates.get(scene);
-  const chunk = [...poolState.pools.values()][0].chunks[0];
-  const attribute = chunk.mesh.instanceMatrix;
-
-  const frame = (frameId, owners) => ({
-    frameId,
-    authored: owners.map((mesh) => ({
-      mesh,
-      visible: true,
-      viewCulled: false,
-      renderDirty: true,
-    })),
-  });
-  const sync = (entry) => syncAuthoredInstancePools(scene, {
-    entityFrame: entry,
-    authoredRecords: entry.authored,
-  });
-  const publish = (initial) => {
-    const epoch = coordinator.arm();
-    scene.onBeforeRender({}, scene, camera, null);
-    const record = attribute.updateRanges[0];
-    const range = record ? { start: record.start, count: record.count } : null;
-    if (record) {
-      if (!initial) attribute.clearUpdateRanges();
-      attribute.onUploadCallback();
-    }
-    coordinator.disarm(epoch);
-    return range;
-  };
-
-  sync(frame(1, [ownerA, ownerB]));
-  const initialRange = publish(true);
-  const requestedBeforeMove = chunk.dynamicBufferOwner.diagnostics.requestedUploadBytes;
-
-  ownerB.position.x += 1.25;
-  sync(frame(2, [ownerA, ownerB]));
-  const movedRange = publish(false);
-  const movedRequestedBytes = chunk.dynamicBufferOwner.diagnostics.requestedUploadBytes
-    - requestedBeforeMove;
-
-  sync(frame(3, [ownerB]));
-  const hiddenRange = publish(false);
-  const visibleAfterHide = chunk.visibleIndices.size;
-
-  scene.remove(ownerA);
-  const ownerC = new THREE.Group();
-  const proxyC = new THREE.Object3D();
-  ownerC.position.set(-5, 0, 0);
-  ownerC.add(proxyC);
-  scene.add(ownerC);
-  allocateInstance(scene, ownerC, proxyC, geometry, material, 'RangeContractProbe');
-  sync(frame(4, [ownerB, ownerC]));
-  const reusedRange = publish(false);
-  const visibleAfterReuse = chunk.visibleIndices.size;
-
-  const result = {
-    initialRange,
-    movedRange,
-    hiddenRange,
-    reusedRange,
-    movedRequestedBytes,
-    allocatedBytes: attribute.array.byteLength,
-    visibleAfterHide,
-    visibleAfterReuse,
-    invalid: coordinator.getDiagnostics().invalid,
-  };
-  scene.remove(ownerB, ownerC);
-  geometry.dispose();
-  material.dispose();
-  return result;
-}
+// Internals the pool contract probes (authoredInstancePoolProbes.js) drive directly.
+export const authoredInstancePoolProbeSeam = Object.freeze({
+  allocateInstance, sceneState, sceneStates, createPoolStats, primePoolStats, finalizePoolStats,
+  nativeInstanceUpdateWorldMatrix,
+  cameraCullExact: () => _cameraCullExactCompare,
+});
 
 // -------------------------------------------------------------------------------------------------
 // Material variants: immutable authored materials are shared even when their meshes must stay

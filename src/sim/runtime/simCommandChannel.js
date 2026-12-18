@@ -195,8 +195,15 @@ export function applySimCommandEnvelope(env, ctx) {
       // (worker-side emit capture is suppressed around the emit so it cannot
       // echo back over the wire — see emitBusEvent in the drain ctx).
       if (p && typeof p === 'object' && typeof p.emit === 'string') {
-        if (typeof ctx.emitBusEvent === 'function') ctx.emitBusEvent(p.emit, p.payload);
-        else if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit(p.emit, p.payload);
+        // Page-originated settings edits are persisted by the page profile writer; replaying
+        // them into the worker must apply presentation only, never overwrite them with the
+        // worker's pre-command state.
+        let payload = p.payload;
+        if (p.emit === 'settings:changed' && payload && typeof payload === 'object' && payload.persist !== false) {
+          payload = { ...payload, persist: false };
+        }
+        if (typeof ctx.emitBusEvent === 'function') ctx.emitBusEvent(p.emit, payload);
+        else if (ctx.bus && typeof ctx.bus.emit === 'function') ctx.bus.emit(p.emit, payload);
         return { type: SIM_COMMAND_TYPES.BUS };
       }
       applyTapeCommands(state, helpers, [p]);

@@ -95,15 +95,15 @@ function percentile(sorted, q) {
 
 // Per-frame provenance columns are numeric so they ride the preallocated rings. The export
 // carries these legends; a string column per frame would allocate on every presented frame.
-const POSE_SOURCE_CODES = Object.freeze({ mirrored: 1, presented: 2 });
-const LANE_CODES = Object.freeze({ main: 1, worker: 2 });
-const TRANSPORT_CODES = Object.freeze({ main: 1, 'worker-local': 2, 'worker-pump': 3 });
+export const POSE_SOURCE_CODES = Object.freeze({ mirrored: 1, presented: 2 });
+export const LANE_CODES = Object.freeze({ main: 1, worker: 2 });
+export const TRANSPORT_CODES = Object.freeze({ main: 1, 'worker-local': 2, 'worker-pump': 3 });
 
 function codeFor(table, value) {
   return typeof value === 'string' && Object.hasOwn(table, value) ? table[value] : 0;
 }
 
-function hashSectorCode(value) {
+export function hashSectorCode(value) {
   if (typeof value !== 'string' || value === '') return 0;
   let hash = 2166136261;
   for (let i = 0; i < value.length; i++) {
@@ -148,30 +148,6 @@ function ringStats(ring, field, window = Infinity) {
     max: sorted[sorted.length - 1],
     mean: total / values.length,
   };
-}
-
-function installHotkeys(recorder) {
-  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function' || recorder.hotkeysInstalled) return;
-  recorder.hotkeysInstalled = true;
-  window.addEventListener('keydown', (event) => {
-    if (!event.ctrlKey || !event.altKey) return;
-    const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
-    if (key === 'f') {
-      event.preventDefault();
-      recorder.setOverlayVisible(!recorder.overlayVisible);
-    } else if (key === 'j') {
-      event.preventDefault();
-      // The hotkey export carries the live fence AND the perf report regardless of how the
-      // recorder was minted. `trace.fence` is honestly null before the first fence exists;
-      // per-system attribution rides the same evidence export.
-      const extra = {};
-      try {
-        const report = recorder.state?.perfRuntime?.getReport?.();
-        if (report && typeof report === 'object') extra.perf = report;
-      } catch (_) { /* perf attribution is optional */ }
-      void recorder.exportJSON({ fence: recorder.fenceProvider?.() ?? null, extra });
-    }
-  }, { capture: true });
 }
 
 function download(name, text) {
@@ -323,7 +299,6 @@ export function ensureFrameTruth(state) {
     lastSectorCode: 0,
     sectorLegend: {},
     overlayVisible: false,
-    hotkeysInstalled: false,
     note: '',
     // Export-time extras (E5 probe): providers push () => ({...}) objects folded into
     // every trace — the sim-lane/SAB state rides the same evidence as the frame data.
@@ -357,6 +332,33 @@ export function ensureFrameTruth(state) {
 
   recorder.setOverlayVisible = (visible) => {
     recorder.overlayVisible = visible === true;
+  };
+
+  // Diagnostic hotkeys arrive through the input owner: presentationRunner registers one
+  // shortcut handler with inputCapture and dispatches presses here. This recorder owns no
+  // window listener of its own. Returns true when the press was consumed.
+  recorder.onDiagnosticKey = (event) => {
+    if (!event || !event.ctrlKey || !event.altKey) return false;
+    const key = typeof event.key === 'string' ? event.key.toLowerCase() : '';
+    if (key === 'f') {
+      event.preventDefault?.();
+      recorder.setOverlayVisible(!recorder.overlayVisible);
+      return true;
+    }
+    if (key === 'j') {
+      event.preventDefault?.();
+      // The hotkey export carries the live fence AND the perf report regardless of how the
+      // recorder was minted. `trace.fence` is honestly null before the first fence exists;
+      // per-system attribution rides the same evidence export.
+      const extra = {};
+      try {
+        const report = recorder.state?.perfRuntime?.getReport?.();
+        if (report && typeof report === 'object') extra.perf = report;
+      } catch (_) { /* perf attribution is optional */ }
+      void recorder.exportJSON({ fence: recorder.fenceProvider?.() ?? null, extra });
+      return true;
+    }
+    return false;
   };
 
   // One call per worker reply (2–10 Hz): the authoritative cost chain.
@@ -689,7 +691,6 @@ export function ensureFrameTruth(state) {
 
   if (typeof window !== 'undefined') {
     window.__SF_FRAME_TRUTH__ = recorder;
-    installHotkeys(recorder);
   }
   state.frameTruth = recorder;
   return recorder;

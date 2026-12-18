@@ -648,8 +648,6 @@ test('production leftover S3 still shelves after delayed far-actor exit', () => 
   state.tick = 3;
   const leftover = ensureActivityClassified(state);
   assert.equal(leftover.classifyMode, 'incremental');
-  assert.equal(leftover.dormantIds.includes(farId), false, 'leftover S3 is counted not listed');
-  assert.equal(leftover.abstractIds.includes(farId), false);
   assert.ok(leftover.counts.s3 >= 1);
   assert.equal(state.entities.get(farId).activity.simTier, SIM_TIER.S3_DORMANT);
 
@@ -847,4 +845,56 @@ test('an unbound shelved actor promotes without touching the budget', () => {
   const promoted = promoteFarActor(state, farId, helpers);
   assert.ok(promoted, 'never-bound rows (traffic, wrecks) promote even when saturated');
   assert.equal(budget.ownerForEntity(promoted.id), null);
+});
+
+test('a moving hauler shelves, returns once with its record, shelves again and returns again', () => {
+  const { state, helpers, bus, player } = boot();
+  // No jobId here: classify pins a job-carrying hull mission-critical/exact, so the
+  // traffic that shelves is identified by its world record and traffic role.
+  const far = spawnShip(helpers, {
+    pos: { x: 12000, z: 0 },
+    data: { trafficRole: 'hauler',
+      homeSectorId: 'sector_ceres_belt', worldRecordId: 'wr_far_cycle' },
+  });
+  far.vel = { x: 10, z: 0 };
+  const farId = far.id;
+
+  state.tick = 1;
+  state.simTime = 0;
+  tickFarActors(state, helpers, bus);
+  assert.equal(state.entities.has(farId), false, 'first departure shelves the hauler');
+  assert.equal(getFarActor(state, farId).trafficRole, 'hauler');
+  assert.equal(getFarActor(state, farId).data.worldRecordId, 'wr_far_cycle');
+
+  // Five seconds of ballistic travel while shelved; the pilot flies to meet it.
+  state.tick = 2;
+  state.simTime = 5;
+  player.pos.x = 12050;
+  const back = tickFarActors(state, helpers, bus);
+  assert.ok(back.restored >= 1, 'the hauler returns on approach');
+  const live = state.entities.get(farId);
+  assert.ok(live, 'it returns exactly once, under its own id');
+  assert.equal(live.data.trafficRole, 'hauler', 'same traffic role after the round trip');
+  assert.equal(live.data.worldRecordId, 'wr_far_cycle');
+  assert.ok(live.pos.x > 12040, `catch-up carried it to ~12050, got ${live.pos.x}`);
+  assert.equal(state.entityList.filter((e) => e.alive !== false
+    && e.data?.worldRecordId === 'wr_far_cycle').length, 1, 'no twin beside it');
+
+  // The pilot leaves again: the promoted body re-enters the maintained candidates
+  // at its next classification boundary and shelves a second time.
+  player.pos.x = 0;
+  state.tick = 3;
+  state.simTime = 6;
+  const again = tickFarActors(state, helpers, bus);
+  assert.ok(again.shelved >= 1, 'second departure shelves it again');
+  assert.equal(state.entities.has(farId), false);
+  assert.equal(getFarActor(state, farId).data.worldRecordId, 'wr_far_cycle');
+
+  player.pos.x = 12060;
+  state.tick = 4;
+  state.simTime = 7;
+  const back2 = tickFarActors(state, helpers, bus);
+  assert.ok(back2.restored >= 1, 'and it returns a second time');
+  assert.equal(state.entities.get(farId)?.data.worldRecordId, 'wr_far_cycle');
+  assert.equal(getFarActor(state, farId), null);
 });

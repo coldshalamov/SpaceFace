@@ -2,7 +2,8 @@
 // WORLD STILLS (render-side behaviour lock). Renders the real renderer over fixed simulation states
 // and compares PNGs + draw lists, so a render-port change can be judged without playing the game.
 //
-//   node scripts/engine/world-stills.mjs programs [--bake] [--sources=path.jsonl] [--out=dir]  (both openings, serial)
+//   node scripts/engine/world-stills.mjs programs [--bake] [--coverage] [--sources=path.jsonl] [--out=dir]
+//        (no flags: both openings as coverage examples; --bake: refresh the collection from recipes headlessly)
 //   node scripts/engine/world-stills.mjs record [--only=id,id]
 //   node scripts/engine/world-stills.mjs check  [--only=id,id] [--threshold=N]
 //   node scripts/engine/world-stills.mjs show   <id>          (one still to .devshots/world-stills/<id>.png)
@@ -233,14 +234,6 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
-    if (flags.familySource) {
-      // The route runs after the page flags have been stripped for transfer.
-      const body = flags.familySource;
-      await page.route('**/src/render/flightPrograms.generated.js*', route =>
-        route.fulfill({ contentType: 'text/javascript', body }));
-      flags = { ...flags };
-      delete flags.familySource;
-    }
     if (flags.census) {
       await page.addInitScript(recordProgramSources);
       page.on('console', m => {
@@ -298,8 +291,7 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
         return window.__programSources;
       }) : null;
 
-      const recipes = flags.recipes ? await page.evaluate(() => window.__recipes) : null;
-      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], recipes, sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
   } finally { await browser.close(); }
@@ -547,27 +539,20 @@ function recordProgramSources() {
 async function flightCensus() {
   const openings = STILLS.filter(s => ['foundry-r1-t100', 'helios-harbour-dock'].includes(s.id));
   const bake = !!argv.bake;
-  const output = join(ROOT, 'src/render/flightPrograms.generated.js');
-  const capture = familySource => runAll(openings, {
-    census: true, preset: 'balanced', recipes: bake, familySource,
-  });
-  const { flightCollectionSource } = await import('./flight-programs.mjs');
-  let results = await capture();
   if (bake) {
-    for (const { still, error, recipes } of results) if (error || !recipes?.length) throw Error(still.id + ': ' + error);
-    const families = flightCollectionSource(results.flatMap(r => r.recipes));
-    // Regroup only when a hook changed. Serve the candidate to the stills
-    // in memory, keeping the previous collection valid until the new one links.
-    const groups = text => text.slice(text.indexOf('export const effects'));
-    if (groups(families) !== groups(readFileSync(output, 'utf8').replace(/\r\n/g, '\n'))) {
-      results = await capture(families);
-    }
+    // Refresh the generated flight program collection and cooked place tables through
+    // the single graphics build, outside ordinary runtime.
+    const { buildArchetypeTables } = await import('../build-archetype-table.mjs');
+    const result = await buildArchetypeTables({ log: message => console.log(message) });
+    console.log('Flight collection', result.flightPrograms.count, 'programs fingerprint',
+      result.flightPrograms.fingerprint, `(archetype-table: ${result.action} ${result.count} files)`);
   }
-  const bindings = {
-    inputs: results.flatMap(r => r.recipes), programs: [...new Map(results.flatMap(r => r.sources?.map(s => [
-      createHash('sha256').update(JSON.stringify([s.vertex, s.fragment])).digest('hex'), s.recipe,
-    ]) || [])).entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, p]) => p),
-  };
+  // Plain `programs` (and --coverage/--out/--sources) still captures the two
+  // openings as coverage examples. They never define the generated inventory.
+  if (bake && !argv.coverage && !argv.out && !argv.sources) return;
+  const results = await runAll(openings, { census: true, preset: 'balanced' });
+  const errors = results.flatMap(r => r.gpuErrors);
+  if (errors.length) throw new Error(errors.join('\n'));
   const union = new Set();
   for (const { still, error, sources, settle, png } of results) {
     if (error || !settle?.settled || !sources?.length) throw new Error(still.id + ': ' + (error || 'incomplete opening'));
@@ -585,23 +570,11 @@ async function flightCensus() {
     }
     console.log(still.id, 'links', sources.length, 'programs', pairs.size);
   }
-  const errors = results.flatMap(r => r.gpuErrors);
-  if (errors.length) throw new Error(errors.join('\n'));
   if (!union.size) throw new Error('No live material binding was recorded');
-  if (bake) {
-    writeFileSync(output, flightCollectionSource(bindings.inputs, bindings.programs));
-    // Place inventories embed the effect family names. Read the just-written
-    // module in a fresh process after the browser closes so the old ESM
-    // collection cannot leak into the release.
-    execFileSync(process.execPath, [join(ROOT, 'scripts/build-archetype-table.mjs')], {
-      cwd: ROOT, stdio: 'inherit', windowsHide: true,
-    });
-  }
   const sorted = [...union].sort().join('\n') + '\n';
   if (argv.sources) writeFileSync(argv.sources, sorted);
   console.log('Opening programs', union.size, 'sha256', createHash('sha256').update(sorted).digest('hex'));
 }
-
 async function main() {
   if (command === 'programs') return flightCensus();
   mkdirSync(WORK, { recursive: true }); mkdirSync(STILL_DIR, { recursive: true });

@@ -698,7 +698,7 @@ test('production physics, AI, and traffic call the activity runtime', async () =
   assert.match(stack, /owner\.activity = member\.activity/);
   assert.match(save, /['"]activity['"]/);
   const sg02 = await readFile(new URL('../src/core/sg02DynamicBodyOwner.js', import.meta.url), 'utf8');
-  assert.match(sg02, /if \(live\) \{/);
+  assert.match(sg02, /if \(live\) return false;/);
   assert.match(sg02, /return;/);
   const mining = await readFile(new URL('../src/systems/mining.js', import.meta.url), 'utf8');
   assert.match(mining, /miningTargetId/);

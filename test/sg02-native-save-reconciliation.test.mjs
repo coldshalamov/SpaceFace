@@ -12,6 +12,8 @@ import { queuePhysicsImpulse, writePhysicsBodyResponse } from '../src/core/physi
 import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { TransformTable } from '../src/core/transformTable.js';
 import { makeEntity } from '../src/core/entity.js';
+import { markFieldRockAtRest } from '../src/systems/spawnClearance.js';
+import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 
 const DT = 1 / 60;
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -134,10 +136,99 @@ test('a reload applies response-mass scales and the saved sleep state without an
     assert.equal(target.records.get(1).effectiveMass, 48);
     assert.equal(target.records.get(1).effectiveInertiaY, 144);
     assert.equal(target.records.get(2).body.isSleeping(), true);
+    assert.equal(target._bodyTable.resting(target.records.get(2)._row), true);
     for (let tick = 0; tick < 3; tick++) { source.step(DT); target.step(DT); }
     assert.equal(target.records.get(1).body.mass(), source.records.get(1).body.mass());
     assert.equal(target.records.get(2).body.isSleeping(), source.records.get(2).body.isSleeping());
   } finally { source.dispose(); target.dispose(); }
+});
+
+function rock(id, x) {
+  return markFieldRockAtRest({ ...actor(id, x), type: 'asteroid', isPlayer: false,
+    occupantGeneration: 1, data: { fieldId: 'ore' } });
+}
+
+test('remapped native sleepers take the very first shot and tow, including a write before adoption', async () => {
+  const entities = [rock(2, 0), rock(3, 80), rock(4, 200), rock(5, 300)];
+  const owner = await ownerFor(entities);
+  try {
+    owner.step(DT);
+    const payload = clone(owner.exportBodyRecords());
+    const current = entities.map(e => rock(e.id + 10, e.pos.x));
+    const [anchor, load, hit, quiet] = current;
+    queuePhysicsImpulse(hit, { x: hit.mass * 50, z: 0 });
+    reload(owner, current, payload, new Map(entities.map(e => [String(e.id), e.id + 10])));
+    const table = owner._bodyTable;
+    assert.equal(table.stepCount, 0, 'the committed native roster starts parked');
+    assert.ok(owner.createAttachment({ attachmentId: 'line', defId: 'tether_standard',
+      ownerId: anchor.id, targetId: load.id, restLength: 65 }));
+    assert.equal(load.physicsSleeping, false);
+    assert.equal(table.stepCount, 2);
+    // An opening line damps immediately, even at the start of soft capture.
+    queuePhysicsImpulse(anchor, { x: -anchor.mass * 10, z: 0 });
+    owner.step(DT);
+    assert.ok(load.vel.x < 0 && load.pos.x < 80, 'the first spring solve hauled the load');
+    assert.ok(hit.pos.x > 200 && hit.vel.x > 49);
+    assert.equal(table.resting(owner.records.get(quiet.id)._row), true);
+    queuePhysicsImpulse(quiet, { x: quiet.mass * 10, z: 0 });
+    owner.step(DT);
+    assert.ok(quiet.pos.x > 300);
+    assert.ok(hit.vel.x < 51, 'the pre-adoption impulse was spent once');
+  } finally { owner.dispose(); }
+});
+
+test('Continue restores a persistent rock to the sleeping roster before the first flight command', async () => {
+  const sim = createSimulation({ seed: 47, systems: [physics, save] });
+  sim.state.mode = 'flight';
+  const player = sim.spawn({ ...actor(1), hull: 100, hullMax: 100 });
+  sim.state.playerId = player.id;
+  const ore = sim.spawn({ ...rock(2, 90), flags: { persistent: true } });
+  const system = sim.registry.get('physics'), saver = sim.registry.get('save');
+  try {
+    assert.equal(await system.prepareBackend(sim.state), true);
+    sim.step(DT);
+    assert.equal(ore.physicsSleeping, true, 'the live rock starts at rest');
+    const envelope = saver.serialize('resting-ore');
+    assert.equal(saver.loadEnvelope(envelope, 'resting-ore'), true);
+    const owner = system._sg02;
+    const rec = [...owner.dynamicRecords].find(r => r.entity.type === 'asteroid');
+    assert.ok(rec);
+    assert.equal(owner._bodyTable.resting(rec._row), true, 'native load restores the row');
+    sim.step(DT);
+    assert.equal(rec.body.isSleeping(), true, 'first sync keeps an unmoved rock asleep');
+    const x = rec.entity.pos.x;
+    queuePhysicsImpulse(rec.entity, { x: rec.entity.mass * 30, z: 0 });
+    sim.step(DT);
+    assert.ok(rec.entity.pos.x > x);
+  } finally { system._sg02?.dispose(); sim.dispose(); }
+});
+
+test('a stack restored without its support falls in the first gravity solve', async () => {
+  const owner = await ownerFor([]);
+  try {
+    owner.setFloorLaw({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 } });
+    const base = rock(2, 0), top = rock(3, 3);
+    base.radius = base.physicsBody.radius = 16;
+    base.mass = base.physicsBody.mass = 2000;
+    base.physicsBody.inertiaY = 0.4 * base.mass * base.radius ** 2;
+    top.physicsBody.inertiaY = 0.4 * top.mass * top.radius ** 2;
+    top.pos.y = FOUNDRY_FLOOR_LAW.floorTopY + 28.02;
+    owner.syncFromEntities([base, top]);
+    for (let i = 0; i < 400; i++) owner.step(DT);
+    assert.ok(top.physicsSleeping && top.pos.y > base.pos.y + 10, 'the load settles on the lower rock');
+    const payload = clone(owner.exportBodyRecords());
+    const height = top.pos.y;
+    reload(owner, [base, top], payload);
+    owner.step(DT);
+    assert.equal(top.physicsSleeping, true, 'an intact stack keeps its sleep');
+    owner.syncFromEntities([top]);
+    owner.step(DT);
+    assert.ok(top.vel.y < 0 && top.pos.y < height, 'removing the live support restores gravity');
+    reload(owner, [top], payload);
+    assert.equal(owner.records.get(top.id).body.isSleeping(), true);
+    owner.step(DT);
+    assert.ok(top.vel.y < 0 && top.pos.y < height);
+  } finally { owner.dispose(); }
 });
 
 test('repeated reloads preserve the contact episode budget', async () => {

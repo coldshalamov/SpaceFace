@@ -162,9 +162,11 @@ test('a fatal hit overtakes a queued first-champion celebration and offers real 
     assert.equal(h.state.run.telemetry.firstBossDown.name, 'IRON MAW', 'the first boss down is stamped on the record');
     assert.equal(results.lastResult().stopReason, 'player_death');
 
-    const { root, emitted, buttons } = mountScreen(Object.create(crucibleResultsScreen), {
+    h.state.ui.screenStack = ['crucibleResults'];
+    const open = () => mountScreen(Object.create(crucibleResultsScreen), {
       ctx: { state: h.state }, registryGet: name => name === 'survivalResults' ? results : null,
     });
+    const { root, emitted, buttons } = open();
     assert.equal(root.dataset.outcome, 'defeat');
     // Run Over (04_SWARM.md §8): the killer is named as a thing, and Again replays the Course.
     assert.match(textLines(root).join(' '), /Killed by The wall/);
@@ -177,8 +179,11 @@ test('a fatal hit overtakes a queued first-champion celebration and offers real 
 
     const back = buttons.find(button => button.textContent === 'Change setup');
     back.listeners.click[0]();
-    assert.ok(emitted.some(e => e.event === 'game:exitToMenu' && e.payload.source === 'crucible_results'));
-    assert.ok(emitted.some(e => e.event === 'ui:pushScreen' && e.payload.id === 'crucible'));
+    assert.ok(!emitted.some(e => e.event === 'game:exitToMenu'), 'Again already claimed this plate');
+    const fresh = open();
+    fresh.buttons.find(button => button.textContent === 'Change setup').listeners.click[0]();
+    assert.ok(fresh.emitted.some(e => e.event === 'game:exitToMenu' && e.payload.source === 'crucible_results'));
+    assert.ok(fresh.emitted.some(e => e.event === 'ui:pushScreen' && e.payload.id === 'crucible'));
   } finally {
     clearCrucibleSetup();
     results.destroy();

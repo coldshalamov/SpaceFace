@@ -13,7 +13,6 @@ import {
 import { SECTORS } from '../src/data/sectors.js';
 import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES, fractureFragmentFilesForDef } from '../src/render/bodyAdmissionFamilies.js';
 import { FRAGMENT_FAMILY_LIST } from '../src/render/vfx/fragmentFamilies.js';
-import { effects } from '../src/render/flightPrograms.generated.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { ENEMY_BY_ID } from '../src/data/enemies.js';
 import { SHIPS } from '../src/data/ships.js';
@@ -45,6 +44,7 @@ export const ARCHETYPE_TABLE_DIR = 'assets/cooked';
 export const ARCHETYPE_TABLE_INDEX_PATH = `${ARCHETYPE_TABLE_DIR}/archetypes.index.json`;
 export const PLACE_DIR = `${ARCHETYPE_TABLE_DIR}/places`;
 export const ARCHETYPE_NAMES_PATH = 'src/data/archetypeNames.generated.js';
+export const FLIGHT_PROGRAMS_PATH = 'src/render/flightPrograms.generated.js';
 const REPO_ROOT = resolve(fileURLToPath(new URL('../', import.meta.url)));
 const BUDGET_FACTOR = 2;
 // Per-family field caps for keys outside a wave table (props and dressing a sector holds at once).
@@ -148,7 +148,6 @@ function swarmExtras(arenaId) {
     add('tell', boss.scoreId);
   }
   add('tell', arenaBossIdentityFor(arenaId)?.trickId);
-  for (const effect of effects) add('effect', effect.name);
   return rows;
 }
 
@@ -416,7 +415,7 @@ async function cookPlace(id, levels, root, getPackage, names, maxWave, kind = 's
   return place;
 }
 
-export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}) {
+export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave, log = null } = {}) {
   const indexRows = new Map(assetIndexEntries().map(row => [row.key, row]));
   const cache = new Map();
   const getPackage = hit => {
@@ -427,6 +426,8 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}
   const files = new Map();
   const levels = [];
   const places = [];
+  const cookedPlaces = [];
+  const swarmPlaces = [];
   const names = new Set();
   for (const levelId of manifestLevelIds({ maxWave })) {
     const records = {};
@@ -469,7 +470,9 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}
       : levelStackFor({ mode: 'swarm', arenaId: id, maxWave });
     const place = await cookPlace(id, stack, repoRoot, getPackage, names, maxWave, kind);
     const file = `places/${id}.json`;
-    files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
+    cookedPlaces.push(place);
+    if (kind === 'swarm') swarmPlaces.push({ id, file, place });
+    else files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
     places.push({ id, file, bytesByPreset: place.bytesByPreset });
     for (const key of Object.keys(place.records)) names.add(key);
   }
@@ -491,6 +494,7 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}
     const placeMeta = sectorPlaceFor(sector.id, { maxWave });
     const place = await cookPlace(id, placeMeta.levels, repoRoot, getPackage, names, maxWave, 'sector', placeMeta.extraRows);
     const file = `places/${id}.json`;
+    cookedPlaces.push(place);
     files.set(`${ARCHETYPE_TABLE_DIR}/${file}`, json(place));
     const cast = placeMeta.levels.map(({ tier, levelId, manifestId, rows }) => ({
       tier, levelId, manifestId,
@@ -499,10 +503,39 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave } = {}
     places.push({ id, file, bytesByPreset: place.bytesByPreset, cast });
     for (const key of Object.keys(place.records)) names.add(key);
   }
+  // Bake the flight shader collection from the freshly cooked places, fitted variants and
+  // registered procedural effects inside this one graphics build, then attach its effect
+  // family records to every Swarm place closure.
+  const { bakeFlightPrograms, flightCollectionSource } = await import('./engine/flight-programs.mjs');
+  const bakedPrograms = await bakeFlightPrograms({ repoRoot, places: cookedPlaces, log });
+  files.set(FLIGHT_PROGRAMS_PATH, flightCollectionSource(bakedPrograms.recipes, bakedPrograms.programs, {
+    fingerprint: bakedPrograms.fingerprint, profiles: bakedPrograms.profiles,
+  }));
+  const zeroBytesByPreset = Object.fromEntries(Object.values(PRESET_NEED_SETS).map(preset => [preset.id, 0]));
+  for (const entry of swarmPlaces) {
+    for (const effect of bakedPrograms.effects) {
+      const row = makeRow({ family: 'effect', id: effect.name, files: [] });
+      if (entry.place.records[row.key]) continue;
+      entry.place.records[row.key] = {
+        family: row.family, id: row.id, tier: row.tier,
+        budget: budgetFor(row, swarmArenaLevelId(entry.id)),
+        packages: [], textures: [], bytesByPreset: { ...zeroBytesByPreset },
+      };
+      names.add(row.key);
+    }
+    entry.place.records = sorted(entry.place.records);
+    files.set(`${ARCHETYPE_TABLE_DIR}/${entry.file}`, json(entry.place));
+  }
   files.set(ARCHETYPE_TABLE_INDEX_PATH, json({ levels, places, sectorRows, schema: `${ARCHETYPE_TABLE_SCHEMA}.index` }));
   files.set(ARCHETYPE_NAMES_PATH, '// Generated by scripts/build-archetype-table.mjs. Zero means unnamed.\n'
     + 'export const ARCHETYPE_NAMES = Object.freeze(' + JSON.stringify([null, ...[...names].sort()], null, 2) + ');\n');
-  return { files, problems };
+  const flightPrograms = Object.freeze({
+    count: bakedPrograms.programs.length,
+    fingerprint: bakedPrograms.fingerprint,
+    effects: bakedPrograms.effects.length,
+    surfaces: bakedPrograms.surfaces.length,
+  });
+  return { files, problems, flightPrograms };
 }
 
 async function orphanFiles(root, files) {
@@ -520,9 +553,9 @@ async function orphanFiles(root, files) {
   return orphans;
 }
 
-export async function buildArchetypeTables({ check = false, repoRoot = REPO_ROOT, maxWave } = {}) {
+export async function buildArchetypeTables({ check = false, repoRoot = REPO_ROOT, maxWave, log = null } = {}) {
   const root = resolve(repoRoot);
-  const { files, problems } = await cookArchetypeTables({ repoRoot: root, maxWave });
+  const { files, problems, flightPrograms } = await cookArchetypeTables({ repoRoot: root, maxWave, log });
   if (problems.length) throw new Error(problems.join('\n'));
   const orphans = await orphanFiles(root, files);
   const stale = orphans.map(rel => rel + ' (orphan)');
@@ -537,7 +570,7 @@ export async function buildArchetypeTables({ check = false, repoRoot = REPO_ROOT
   }
   if (check && stale.length) throw new Error(`archetype tables are stale (${stale.length}); run node scripts/build-archetype-table.mjs:\n${stale.join('\n')}`);
   if (!check) for (const rel of orphans) await rm(resolve(root, rel));
-  return Object.freeze({ action: check ? 'fresh' : 'written', count: files.size });
+  return Object.freeze({ action: check ? 'fresh' : 'written', count: files.size, flightPrograms });
 }
 
 async function main() {

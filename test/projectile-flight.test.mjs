@@ -2,6 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeEntity } from '../src/core/entity.js';
 import { physics } from '../src/core/physics.js';
+import { createSimulation } from '../src/core/sim.js';
+import { weapons } from '../src/systems/weapons.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { projectileStoreFor } from '../src/core/projectileFlight.js';
+import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { telekinesisImpulse } from '../src/data/telekinesis.js';
 import { getAsteroidFieldRock, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import {
   PROJECTILE_FLIGHT_SECONDS,
@@ -266,4 +272,67 @@ test('a sweep caps dormant-rock promotion and defers the overflow to later sweep
   // The survivors re-sweep next tick: the deferred four promote then.
   host.sweepProjectiles(1 / 60, state);
   assert.equal(rocks.filter((_, i) => promoted(i)).length, 12, 'deferred rocks promote on the next sweep');
+});
+
+test('a deflected then grabbed plain shot keeps its store row and view', () => {
+  const sim = createSimulation({ seed: 4243, systems: [weapons, physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 2 });
+    state.playerId = shooter.id;
+    const def = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, null, false, state, {});
+    const shot = state.entityIndex.projectiles.at(-1);
+    const store = projectileStoreFor(state);
+    const slot = shot._slot;
+    const integrate = () => sim.registry.get('physics')._integrateProjectiles(state, {
+      world: { integrationParameters: { numSolverIterations: 4 } },
+      fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 },
+    }, 1);
+    // Deflection: an authored pose/velocity jump resyncs the bound row in place.
+    shot.pos.set(500, 0, 0); shot.prevPos.set(500, 0, 0); shot.vel.set(-320, 0, 0); shot.rot = Math.PI;
+    integrate();
+    assert.equal(shot._slot, slot, 'deflection keeps the same store row');
+    assert.equal(store.vx[slot], Math.fround(-320), 'deflection velocity reaches the row');
+    assert.ok(shot.pos.x > 400 && shot.pos.x < 500, 'the shot flies on from the deflected pose');
+    // Grab: a telekinesis throw impulse (the cast's own maths) lands on the same row.
+    const impulse = telekinesisImpulse(1, [{ x0: 0, z0: 0, x1: 10, z1: 10 }], shot, { x: 1, z: 0 }, { x: 0, z: 0 });
+    assert.ok(impulse.x > 0, 'TK maths gives the plain view a throw impulse');
+    queuePhysicsImpulse(shot, impulse, { provenance: 'telekinesis', tick: state.tick, kind: 'telekinesis', actorId: shooter.id });
+    const before = shot.vel.x;
+    integrate();
+    assert.ok(shot.vel.x > before, 'the grab impulse added to the bound shot');
+    assert.equal(shot.vel.x, store.vx[slot]);
+    assert.equal(shot._slot, slot);
+    assert.equal(shot.ownerId, shooter.id, 'ownership survives deflection and grab');
+    assert.equal(shot.data.kind, 'bullet');
+  } finally { sim.dispose(); }
+});
+
+test('a field impulse lands on a bound shot in the ordered active span', () => {
+  const sim = createSimulation({ seed: 4242, systems: [weapons, physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const shooter = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 2 });
+    state.playerId = shooter.id;
+    const def = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
+    sim.registry.get('weapons')._spawnProjectile(shooter, { ...def, defId: def.id }, def, 0, null, false, state, {});
+    const shot = state.entityIndex.projectiles.at(-1);
+    const store = projectileStoreFor(state);
+    const slot = shot._slot;
+    const before = shot.vel.x;
+    const seen = [];
+    store.visitOrdered(entity => seen.push(entity));
+    assert.deepEqual(seen, [shot]);
+    queuePhysicsImpulse(shot, { x: 40, z: 0 }, { provenance: 'field', tick: state.tick, kind: 'field' });
+    sim.registry.get('physics')._integrateProjectiles(state, {
+      world: { integrationParameters: { numSolverIterations: 4 } },
+      fixedDt: 1 / 60, _frameOrigin: { x: 0, z: 0 },
+    }, 1);
+    assert.ok(shot.vel.x > before, 'the field impulse added to the bound shot row');
+    assert.equal(store.vx[slot], Math.fround(shot.vel.x));
+    assert.equal(shot.vel.x, store.vx[slot]);
+  } finally { sim.dispose(); }
 });

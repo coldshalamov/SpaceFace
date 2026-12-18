@@ -22,18 +22,34 @@
 
 import { BufferAttribute, Box3, Sphere, Vector3 } from 'three';
 import {
+  applyBankManifestTextureDonors,
+  assertBankTextureRefillReady,
+  attachBankSourceProvider,
+  bankTextureDetachCovers,
+  bankTextureEntryFor,
+  bankTextureEntryForOrdinalMark,
+  bankTextureUploadPending,
+  beginBankManifestTextureRefresh,
   bumpPackageDetachSerial,
-  noteSharedImageSourceRefilled,
-  restoreSharedCompressedMips,
-  retainTextureUploadLease,
-  sharedImageSourceEntry,
-  sharedImageSourceUserCount,
-  textureUploadLeased,
-} from './imageSourceDedupe.js';
-import {
-  clearBankTextureGpuResident,
+  currentBankDeviceGeneration,
+  detachBankStaticImageTexturesForMaterial,
+  detachBankStaticImageTextureIfResident,
+  detachBankTexture,
+  dropBankManifestTextureRefs,
+  hasDetachedBankTexturePending,
+  isBankTextureDetached,
   isBankTextureGpuResident,
-  markBankTextureGpuResident,
+  listDetachedBankTextures,
+  packageDetachSerialNow,
+  PRESENTED_DETACH_TEXTURE_KEYS,
+  refillBankTextures,
+  registerBankTexture,
+  registerStaticBankImageTexture,
+  restoreBankCompressedMips,
+  restoreBankCompressedMipsFromMark,
+  retainTextureUploadLease,
+  textureBankManifestStats,
+  resetBankManifestState,
 } from './textureBank.js';
 import { withRecoveryDecodeClass } from './decodeTasks.js';
 
@@ -41,7 +57,7 @@ import { withRecoveryDecodeClass } from './decodeTasks.js';
 // bump the same counter a restore consult watches — one serial covers the whole covered-release
 // class (manifest detaches here, shared-source/per-user releases there). Re-exported so consult
 // sites keep a single import site on this module (W143-H1).
-export { packageDetachSerialNow } from './imageSourceDedupe.js';
+export { packageDetachSerialNow } from './textureBank.js';
 
 // A content hash identifies immutable bytes, but not a decoded resource generation. Separate
 // loaders/registries can decode the same package concurrently; their textures/geometries need
@@ -58,12 +74,6 @@ const EVICTED_REFILL_RECEIPT = Object.freeze({
 const GEOMETRY_CPU_KEEP_ATTRIBUTES = new Set(['position', 'sfHullPosition']);
 // Private scene/prepared-root handoff, never serialized into userData or exposed on the runtime API.
 export const LIVE_PACKAGE_CPU_PAYLOAD = Symbol('live-package-cpu-payload');
-// Material slots a presented draw binds. An emptied compressed map in one of these is the
-// texStorage `mipmaps[0].width` throw; scanning uniforms would walk every sky shader per draw.
-const PRESENTED_DETACH_TEXTURE_KEYS = Object.freeze([
-  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap',
-  'lightMap', 'bumpMap', 'displacementMap', 'alphaMap',
-]);
 // Phone rotation (and any other drawing-buffer aspect flip) is the window where WebKit
 // re-enters three's uploader for package resources whose CPU mirror was already released.
 // While the hold is set, a presented draw of those resources is skipped and one rehydrate
@@ -71,6 +81,7 @@ const PRESENTED_DETACH_TEXTURE_KEYS = Object.freeze([
 let orientationHolds = new WeakSet();
 let presentedDetachRehydrate = null;
 let presentedDetachRequestedManifests = null;
+let presentedDetachRequestedTextures = null;
 let presentedDetachHeldRenderers = null;
 
 // Private, bounded trace for the existing buffer-resize diagnostic. It records only the
@@ -93,43 +104,19 @@ function traceManifestRefill(manifest) {
   };
 }
 
-// Whether a manifest still has any released payload — DERIVED, not ledgered: the F3 shared
-// release lands in imageSourceDedupe without a back-edge into this module, so membership must
-// be read off the entries' own released state each time (a Set of "detached manifests" would
-// silently miss every shared-source release).
-function sharedTextureReleased(entry) {
-  // Adoption can land after the manifest cached its link. A release that only
-  // flipped the live dedupe entry would otherwise stay invisible to the gate,
-  // and the next upload would read the emptied chain.
-  let shared = entry.sharedEntry;
-  if (!shared && entry.texture) {
-    shared = sharedImageSourceEntry(entry.texture);
-    if (shared) entry.sharedEntry = shared;
-  }
-  if (!shared) return false;
-  // `sourceReleased` is one flag for the whole dedupe entry: every user that was resident at
-  // that moment gave up its bytes. A texture refilled since then (a package re-decode restores
-  // every released entry and re-versions it) holds a real chain again while the flag, raised
-  // by its siblings, still stands. Calling that texture released refused every draw of it as
-  // 'version-ahead' and re-decoded its package in a loop; only missing bytes are released.
-  if (shared.sourceReleased === true) return textureCpuPayloadMissing(entry.texture);
-  return !!(shared.releasedUsers && shared.releasedUsers.has(entry.texture));
+// Manifest texture entries only reference bank entries; the bank owns release state.
+function textureEntryReleased(entry) {
+  return !!entry && !!entry.bankEntry && isBankTextureDetached(entry.bankEntry.texture);
 }
 
 /** True when a bind that uploads this texture would find no CPU bytes to read. */
 function textureCpuPayloadMissing(texture) {
   if (!texture) return true;
   if (texture.isCompressedTexture === true || texture.isCompressedArrayTexture === true) {
-    // Every compressed kind uploads from its mip chain; source.data is only a {width,height} stub
-    // that survives a release.
     const mips = texture.mipmaps;
     return !(Array.isArray(mips) && mips.length > 0 && mips[0] && Number(mips[0].width) > 0);
   }
   return !(texture.source && texture.source.data);
-}
-
-function textureEntryReleased(entry) {
-  return entry.detached === true || sharedTextureReleased(entry);
 }
 
 function manifestHasDetachedEntries(manifest) {
@@ -387,19 +374,6 @@ function geometryFingerprintEvidence(fingerprint) {
   };
 }
 
-function payloadBytes(value) {
-  if (!value || typeof value !== 'object') return 0;
-  if (Number.isFinite(value.byteLength)) return value.byteLength;
-  const inner = value.data;
-  if (inner && Number.isFinite(inner.byteLength)) return inner.byteLength;
-  if (Number.isFinite(value.width) && Number.isFinite(value.height)) {
-    // ImageBitmap and friends expose dimensions only; RGBA8 is the common decode target and is
-    // used purely for freed-byte diagnostics.
-    return value.width * value.height * 4;
-  }
-  return 0;
-}
-
 /**
  * Build the detach manifest for a freshly loaded render package. Called once per decoded resource
  * generation by the loader after its resources are registered; repeated calls for the same
@@ -427,21 +401,17 @@ export function createPackageDetachManifest(loaded, options = {}) {
 
   const textures = loaded.resources.filter(isTextureLike);
   const geometries = loaded.resources.filter(isGeometryLike);
+  const manifestId = ++manifestSequence;
+  const assetId = String(loaded.assetId || '');
   const manifest = {
-    manifestId: ++manifestSequence,
-    assetId: String(loaded.assetId || ''),
+    manifestId,
+    assetId,
     contentHash,
     renderUrl: String(loaded.renderUrl || ''),
     evicted: false,
     rehydrating: null,
-    detachedSources: new Set(),
-    // Parser clones share one Source AND the same mipmap Uint8Arrays (copy() slices the array,
-    // not the buffers) — dedupe payloads by identity so freed-byte diagnostics stay honest.
-    // WeakSet, not Set: it exists only to dedupe the freed-byte diagnostic — a strong
-    // Set retains every "freed" payload object (mip Uint8Arrays, ImageBitmap wrappers)
-    // against the manifests Map for the whole detached lifetime, making the reclaim
-    // phantom until rehydrate (W139-N1).
-    freedPayloads: new WeakSet(),
+    decoded: null,
+    bankSources: new Set(),
     geometryEntries: geometries.filter(geometryDetachEligible).map((geometry, ordinal) => {
       const entry = {
         geometry,
@@ -474,25 +444,36 @@ export function createPackageDetachManifest(loaded, options = {}) {
       return entry;
     }),
     entries: textures.map((texture, ordinal) => {
-      const image = texture.image;
-      return {
-        texture,
+      const existingEntry = bankTextureEntryFor(texture);
+      const sharedKey = (texture.userData && texture.userData.spacefaceSharedImageSourceKey) || null;
+      let contentKey, sourceKey, kind;
+      if (existingEntry) {
+        contentKey = existingEntry.contentKey;
+        sourceKey = existingEntry.sourceKey;
+        kind = existingEntry.kind;
+      } else if (sharedKey) {
+        contentKey = sharedKey;
+        sourceKey = `content:${sharedKey}`;
+        kind = 'shared';
+      } else {
+        contentKey = `pkg:${contentHash}:${ordinal}`;
+        sourceKey = `package:${manifestId}`;
+        kind = 'package';
+      }
+      const bankEntry = registerBankTexture(texture, {
+        contentKey,
+        sourceKey,
+        kind,
+        detachable: true,
         ordinal,
-        detached: false,
-        freedBytes: 0,
-        name: texture.name || '',
-        compressed: texture.isCompressedTexture === true,
-        format: texture.format ?? null,
-        width: Number(image && image.width) || 0,
-        height: Number(image && image.height) || 0,
-        hadMipmaps: Array.isArray(texture.mipmaps) && texture.mipmaps.length > 0,
-        // CompressedTexture stashes {width,height} in source.data via the image setter — that
-        // dims object IS the image and must survive; only uncompressed payloads are released.
-        hadSourceData: texture.isCompressedTexture !== true && !!(texture.source && texture.source.data),
-        // F3: the dedupe entry this texture adopted through (canonical Source + releasedUsers),
-        // when it has one — the shared release flips THERE, not on this entry.
-        sharedEntry: sharedImageSourceEntry(texture),
-      };
+        manifestRef: {
+          manifestId,
+          contentHash,
+          assetId,
+          ordinal,
+        },
+      }) || existingEntry;
+      return { texture, ordinal, bankEntry };
     }),
     sharedGeometryRecords: null,
     totals: {
@@ -521,11 +502,10 @@ export function createPackageDetachManifest(loaded, options = {}) {
   const mark = { schema: 'spaceface.cpuDetach.v1', contentHash, manifestId: manifest.manifestId };
   manifest.entries.forEach((entry, ordinal) => {
     // A canonical bank texture already proven GPU-resident under an earlier live manifest keeps
-    // its original manifest ownership so Package B never orphans Package A's rehydrate owner.
+    // its original manifest mark so Package B never orphans Package A's owner.
     const existingMark = entry.texture.userData && entry.texture.userData.spacefaceCpuDetach;
     const existingOwner = existingMark && manifestForMark(existingMark);
     if (existingOwner && !existingOwner.evicted && isBankTextureGpuResident(entry.texture)) {
-      entry.sharedBankOwned = true;
       return;
     }
     entry.texture.userData = {
@@ -569,6 +549,13 @@ export function createPackageDetachManifest(loaded, options = {}) {
   // for its fingerprint and stride copy.
   emptyOrphanedRecords(deinterleaved, geometries);
   manifest.sharedGeometryRecords = sharedGeometryRecords(geometries);
+  const provider = createManifestTextureProvider(manifest);
+  for (const entry of manifest.entries) {
+    const bankEntry = entry.bankEntry;
+    if (!bankEntry) continue;
+    manifest.bankSources.add(bankEntry.source);
+    attachBankSourceProvider(bankEntry, provider);
+  }
   return manifest;
 }
 
@@ -642,112 +629,34 @@ export function computePlainFloat32Bounds(geometry) {
   return true;
 }
 
-function staticImagePayloadUrl(texture) {
-  if (!texture || texture.isTexture !== true || texture.isCompressedTexture === true
-      || texture.isVideoTexture === true || texture.isExternalTexture === true
-      || texture.isRenderTargetTexture === true) return null;
-  const data = texture.source && texture.source.data;
-  if (!data || Object.prototype.toString.call(data) !== '[object HTMLImageElement]') return null;
-  const src = typeof data.src === 'string' ? data.src : '';
-  if (!src || src.startsWith('blob:') || src.startsWith('data:')) return null;
-  let parsed = null;
-  try { parsed = new URL(src, typeof location !== 'undefined' ? location.href : undefined); } catch { return null; }
-  // Only build-static art is trivially immutable for the lifetime of this process. Generated
-  // canvas/video/canvas-like textures have no reload owner and are excluded above by type.
-  if (!parsed || !parsed.pathname.includes('/assets/')) return null;
-  return parsed.href;
-}
-
-function staticImageDonor(texture, image) {
-  return {
-    isTexture: true,
-    name: texture.name || '',
-    format: texture.format ?? null,
-    image,
-    source: { data: image },
-    mipmaps: [],
-  };
-}
-
-function loadStaticImageElement(url) {
-  return new Promise((resolve, reject) => {
-    if (typeof Image !== 'function') {
-      reject(new Error('Static image refill requires a DOM Image constructor'));
-      return;
-    }
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error(`Static image refill failed: ${url}`));
-    image.src = url;
-  });
-}
-
 /**
- * Manifest for one build-static HTML image texture (flipbook/sprite sheets and TextureLoader
- * loose assets). Unlike render.glb bytes, the URL itself is the immutable runtime artifact:
- * the game never edits build assets in place, so a context restore can re-read the same URL
- * and pair its single decoded image back to the live texture by ordinal zero. The GPU upload
- * proof still comes first; this only supplies the exact reload owner needed to let that proof
- * release the HTMLImageElement instead of keeping a second decoded copy forever.
+ * Manifest for one build-static HTML image texture. The bank owns the immutable URL source,
+ * its reload provider and the released payload state.
  */
 export function createStaticImageDetachManifest(texture, options = {}) {
-  const url = staticImagePayloadUrl(texture);
-  if (!url) return null;
-  const existingMark = texture.userData && texture.userData.spacefaceCpuDetach;
-  const existing = existingMark && manifestForMark(existingMark);
-  if (existing && !existing.evicted) return existing;
-  const loadImage = typeof options.loadImage === 'function' ? options.loadImage : loadStaticImageElement;
-  let donor = null;
-  return createPackageDetachManifest({
-    contentHash: `static-image:${url}`,
-    assetId: texture.name || url,
-    renderUrl: url,
-    resources: [texture],
-  }, {
-    redecode: async () => {
-      const image = await loadImage(url);
-      donor = staticImageDonor(texture, image);
-      return { scene: { staticImageUrl: url } };
-    },
-    collectResources: () => (donor ? [donor] : []),
-  });
+  const entry = registerStaticBankImageTexture(texture, options);
+  if (!entry) return null;
+  return {
+    manifestId: null,
+    contentHash: entry.contentKey,
+    assetId: entry.manifestRef?.assetId || texture.name || entry.staticUrl,
+    renderUrl: entry.staticUrl,
+    evicted: false,
+    entries: [{ texture, ordinal: 0, bankEntry: entry }],
+    geometryEntries: [],
+  };
 }
 
 /** Release a loose build-static image only after this renderer's exact upload stamp is live. */
 export function detachStaticImageTextureIfResident(renderer, texture) {
-  if (!staticImagePayloadUrl(texture) || !(texture.version > 0)) return false;
-  const properties = renderer && renderer.properties;
-  const record = properties && typeof properties.get === 'function' ? properties.get(texture) : null;
-  if (!record || record.__webglTexture === undefined || record.__version !== texture.version) return false;
-  const manifest = createStaticImageDetachManifest(texture);
-  if (!manifest) return false;
-  return detachPackageTexture(texture);
+  return detachBankStaticImageTextureIfResident(renderer, texture);
 }
 
 /**
- * Opportunistically retire every loose static image bound by this material. Unlike
- * preparePresentedDraw this never refuses or queues a refill; it is safe for zero-count
- * instanced pools whose textures were uploaded by initTexture before their first visible burst.
+ * Opportunistically retire every loose static image bound by this material.
  */
 export function detachStaticImageTexturesForMaterial(renderer, material) {
-  if (!material) return 0;
-  const array = Array.isArray(material);
-  const length = array ? material.length : 1;
-  let released = 0;
-  const one = (texture) => {
-    if (texture && detachStaticImageTextureIfResident(renderer, texture)) released += 1;
-  };
-  for (let i = 0; i < length; i++) {
-    const mat = array ? material[i] : material;
-    if (!mat) continue;
-    for (const key of PRESENTED_DETACH_TEXTURE_KEYS) one(mat[key]);
-    const uniforms = mat.uniforms;
-    if (uniforms && typeof uniforms === 'object') {
-      one(uniforms.uSheet && uniforms.uSheet.value);
-      one(uniforms.uMap && uniforms.uMap.value);
-    }
-  }
-  return released;
+  return detachBankStaticImageTexturesForMaterial(renderer, material);
 }
 
 /**
@@ -799,133 +708,17 @@ export function createSourceDetachManifest(url, textures, options = {}) {
 
 /** True when this texture's CPU payload was released after a proven GPU upload. */
 export function isPackageTextureDetached(texture) {
-  const mark = texture && texture.userData && texture.userData.spacefaceCpuDetach;
-  if (!mark) return false;
-  const manifest = manifestForMark(mark);
-  const entry = manifest && manifest.entries[mark.ordinal];
-  return !!entry && entry.texture === texture && textureEntryReleased(entry);
+  return isBankTextureDetached(texture);
 }
 
-/**
- * Whether a live manifest entry covers THIS texture object — i.e. the detach/pending gates
- * can see its releases. A clone carrying a COPIED mark (Texture.copy JSON-clones userData)
- * fails the manifest identity check and stays gate-blind, exactly like a texture that was
- * never marked: its payload must never be released by the shared-source path (W140-D2).
- */
+/** Whether a live bank entry covers THIS texture object for release/recovery. */
 export function packageTextureDetachCovers(texture) {
-  const mark = texture && texture.userData && texture.userData.spacefaceCpuDetach;
-  if (!mark) return false;
-  const manifest = manifestForMark(mark);
-  const entry = manifest && manifest.entries[mark.ordinal];
-  return !!entry && entry.texture === texture;
+  return bankTextureDetachCovers(texture);
 }
 
-function currentCompressedUpload(texture, renderer) {
-  if (texture.isCompressedTexture !== true || !(texture.version > 0)) return null;
-  try {
-    const gl = renderer?.getContext?.();
-    if (!gl || typeof gl.isContextLost !== 'function' || gl.isContextLost()) return null;
-    const properties = renderer.properties;
-    const upload = properties?.get?.(texture);
-    return upload?.__webglTexture && upload.__version === texture.version ? { gl, properties, upload } : null;
-  } catch { return null; }
-}
-
-function detachedCompressedUploadProof(texture, renderer) {
-  if (typeof WeakRef !== 'function') return null;
-  const current = currentCompressedUpload(texture, renderer);
-  if (!current || typeof current.upload.__webglTexture !== 'object') return null;
-  return {
-    renderer: new WeakRef(renderer),
-    gl: new WeakRef(current.gl),
-    properties: new WeakRef(current.properties),
-    native: new WeakRef(current.upload.__webglTexture),
-    source: texture.source,
-    sourceVersion: texture.source?.version,
-    version: texture.version,
-  };
-}
-
-function detachedCompressedUploadStillCurrent(texture, proof) {
-  if (!proof || proof.source !== texture.source || proof.sourceVersion !== texture.source?.version
-      || proof.version !== texture.version) return false;
-  const current = currentCompressedUpload(texture, proof.renderer.deref());
-  return !!current && proof.gl.deref() === current.gl && proof.properties.deref() === current.properties
-    && proof.native.deref() === current.upload.__webglTexture;
-}
-
-/**
- * Release a marked texture's CPU payload after its upload. Callers that supply the renderer can
- * prove a compressed copy stayed resident during a later refill of the package's CPU mirror.
- */
+/** Release a registered texture's CPU payload after its upload. */
 export function detachPackageTexture(texture, renderer = null) {
-  const mark = texture && texture.userData && texture.userData.spacefaceCpuDetach;
-  if (!mark) return false;
-  const manifest = manifestForMark(mark);
-  if (!manifest || manifest.evicted) return false;
-  const entry = manifest.entries[mark.ordinal];
-  if (!entry || entry.texture !== texture || entry.detached) return false;
-  // The admission touch is mid-bind. Emptying the chain now is the
-  // release-after-refill upload (three reads mipmaps[0].width).
-  if (textureUploadLeased(texture)) return false;
-
-  // A dedupe-shared texture's payload records are physically held by every live user of its
-  // registry entry: Texture.clone() slices the mipmap ARRAY but shares the mip records, and a
-  // source-adopted user shares source.data outright. Emptying this texture's array while
-  // siblings live frees no bytes — it only arms a crash: any later fresh-upload on this texture
-  // (a different upload-cache-key bind on the shared Source, or a dispose/rebind whose cache
-  // entry was freed) reads mipmaps[0] on the empty array and throws inside three's uploader.
-  // Defer the release until this texture is the entry's last live user — which is also the
-  // earliest point the bytes could actually leave.
-  if (sharedImageSourceUserCount(texture) > 1) {
-    // F3: keep the dedupe-entry link fresh — adoption can land after mark time.
-    if (!entry.sharedEntry) entry.sharedEntry = sharedImageSourceEntry(texture);
-    return false;
-  }
-
-  let freed = 0;
-  let released = false;
-  if (Array.isArray(texture.mipmaps) && texture.mipmaps.length > 0) {
-    released = true;
-    // Mark canonical bank texture GPU-resident BEFORE emptying CPU mipmaps so subsequent GLBs
-    // with the same (contentKey, samplerKey, colorSpace) bind this live GPU handle directly.
-    markBankTextureGpuResident(texture);
-    for (const mip of texture.mipmaps) {
-      const payload = mip && (mip.data ?? mip);
-      if (payload && !manifest.freedPayloads.has(payload)) {
-        manifest.freedPayloads.add(payload);
-        freed += payloadBytes(payload);
-      }
-    }
-    texture.mipmaps = [];
-  }
-  const source = texture.source;
-  if (source && source.data && entry.compressed !== true) {
-    released = true;
-    if (!manifest.detachedSources.has(source)) {
-      // Several parser-cloned textures share one Source; free its payload exactly once.
-      manifest.detachedSources.add(source);
-      const payload = source.data;
-      if (payload && !manifest.freedPayloads.has(payload)) {
-        manifest.freedPayloads.add(payload);
-        freed += payloadBytes(payload);
-      }
-      try { if (typeof payload.close === 'function') payload.close(); } catch (_) {}
-      source.data = null;
-    }
-  }
-  if (!released) {
-    // Nothing to release (e.g. an unloaded stub texture) — leave the entry attached so it still
-    // participates in ordinary upload accounting and needs no restore handling.
-    return false;
-  }
-  entry.compressedUpload = detachedCompressedUploadProof(texture, renderer);
-  entry.detached = true;
-  bumpPackageDetachSerial();
-  entry.freedBytes = freed;
-  manifest.totals.detachedTextures += 1;
-  manifest.totals.detachedBytes += freed;
-  return true;
+  return detachBankTexture(texture, renderer);
 }
 
 // Clones also copy userData. Only registered wrappers borrow the source's actual buffers.
@@ -979,6 +772,37 @@ export function retainPackageGeometryCpu(geometries) {
     for (const entry of entries) entry.cpuReaders -= 1;
     entries.clear();
   };
+}
+
+/**
+ * Hold package geometry CPU bytes for a composition or replacement bind and restore any released
+ * arrays from the immutable package source first. The returned release must be called once the
+ * consumer has finished reading or binding; until then another residency pass cannot retire the
+ * arrays underneath it. Throws (and releases) when the source cannot be restored.
+ */
+export async function preparePackageGeometryForBinding(geometries, options = {}) {
+  const unique = [...new Set((geometries || []).filter(isGeometryLike))];
+  const release = retainPackageGeometryCpu(unique);
+  try {
+    const pending = unique.filter(isPackageGeometryDetached);
+    if (pending.length > 0) {
+      const receipt = await rehydrateDetachedGeometries(unique, options);
+      if (Array.isArray(receipt.errors) && receipt.errors.length > 0) {
+        const error = new Error(
+          `Package geometry CPU refill failed before binding: ${JSON.stringify(receipt.errors)}`,
+        );
+        error.name = 'PackageGeometryRefillError';
+        error.code = 'SF_PACKAGE_GEOMETRY_REFILL_INCOMPLETE';
+        error.receipt = receipt;
+        throw error;
+      }
+      assertPackageGeometryRefillReady(pending, receipt);
+    }
+    return { geometries: unique, refilled: pending.length > 0, release };
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 /** On-demand accounting of actual backing buffers, deduplicated across live owners and clones. */
@@ -1229,6 +1053,7 @@ export function dropPackageDetachManifest(contentHash, owner = null) {
   }
   if (!manifest) return false;
   manifest.evicted = true;
+  dropBankManifestTextureRefs(manifest);
   // Eviction retires every pending release this manifest carried — the settle latch must
   // re-verify promptly rather than hold a stale armed verdict for its sweep window.
   bumpPackageDetachSerial();
@@ -1245,100 +1070,6 @@ function decodedTemplate(decoded) {
   return (decoded && decoded.scene) || decoded;
 }
 
-function textureFingerprint(resource) {
-  if (!isTextureLike(resource)) return null;
-  const image = resource.image;
-  return {
-    compressed: resource.isCompressedTexture === true,
-    format: resource.format ?? null,
-    name: resource.name || '',
-    width: Number(image && image.width) || 0,
-    height: Number(image && image.height) || 0,
-  };
-}
-
-function textureRefillPayloadShape(texture) {
-  const sourceData = texture?.source?.data || null;
-  const sourcePixels = sourceData?.data || null;
-  const mips = Array.isArray(texture?.mipmaps) ? texture.mipmaps : [];
-  return {
-    sourceDataPresent: !!sourceData,
-    sourceDataType: sourceData?.constructor?.name || null,
-    sourceWidth: Number(sourceData?.width) || 0,
-    sourceHeight: Number(sourceData?.height) || 0,
-    sourceDataByteLength: Number(sourceData?.byteLength) || 0,
-    sourcePixelsType: sourcePixels?.constructor?.name || null,
-    sourcePixelsByteLength: Number(sourcePixels?.byteLength ?? sourceData?.byteLength) || 0,
-    mipCount: mips.length,
-    mipLevels: mips.slice(0, 8).map((mip) => {
-      const payload = mip && (mip.data ?? mip);
-      return {
-        payloadType: payload?.constructor?.name || null,
-        width: Number(mip?.width) || 0,
-        height: Number(mip?.height) || 0,
-        byteLength: Number(payload?.byteLength) || 0,
-      };
-    }),
-  };
-}
-
-function hasTextureRefillPayload(entry, texture) {
-  if (!texture) return false;
-  const shape = textureRefillPayloadShape(texture);
-  if (entry.hadSourceData && (!shape.sourceDataPresent
-      || shape.sourceWidth <= 0 || shape.sourceHeight <= 0)) return false;
-  const sourceBytes = texture.source?.data?.data ?? texture.source?.data;
-  if (ArrayBuffer.isView(sourceBytes) && sourceBytes.byteLength === 0) return false;
-  if ((sourceBytes instanceof ArrayBuffer
-      || Object.prototype.toString.call(sourceBytes) === '[object ArrayBuffer]')
-      && sourceBytes.byteLength === 0) return false;
-  if ((entry.hadMipmaps || entry.compressed) && shape.mipCount === 0) return false;
-  if (entry.compressed || entry.hadMipmaps) {
-    const mips = Array.isArray(texture.mipmaps) ? texture.mipmaps : [];
-    if (mips.some((mip) => {
-      const payload = mip && (mip.data ?? mip);
-      return !(Number(mip?.width) > 0 && Number(mip?.height) > 0
-        && Number(payload?.byteLength) > 0);
-    })) return false;
-  }
-  return true;
-}
-
-function textureRefillMismatchReason(entry, texture) {
-  const fp = textureFingerprint(texture);
-  if (!fp) return 'ordinal-donor-missing';
-  if (fp.compressed !== entry.compressed || fp.format !== entry.format || fp.name !== entry.name) {
-    return 'ordinal-donor-shape-mismatch';
-  }
-  if (!hasTextureRefillPayload(entry, texture)) return 'ordinal-donor-cpu-payload-missing';
-  if ((entry.width > 0 && fp.width !== entry.width)
-      || (entry.height > 0 && fp.height !== entry.height)) return 'ordinal-donor-shape-mismatch';
-  return null;
-}
-
-function textureRefillMismatch(entry, manifest, texture, reason) {
-  return {
-    manifestId: manifest.manifestId,
-    contentHash: manifest.contentHash,
-    assetId: manifest.assetId,
-    textureOrdinal: entry.ordinal,
-    name: entry.name || null,
-    reason,
-    expected: {
-      compressed: entry.compressed,
-      format: entry.format,
-      width: entry.width,
-      height: entry.height,
-      hadMipmaps: entry.hadMipmaps,
-      hadSourceData: entry.hadSourceData,
-    },
-    actual: {
-      fingerprint: textureFingerprint(texture),
-      payload: textureRefillPayloadShape(texture),
-    },
-  };
-}
-
 /**
  * Mirrors three's setTexture2D upload gate (r184): whether this texture's next bind re-enters
  * uploadTexture — its version moved (needsUpdate) or its properties record was recreated after
@@ -1349,13 +1080,7 @@ function textureRefillMismatch(entry, manifest, texture, reason) {
  * actually re-upload.
  */
 export function detachedTextureUploadPending(texture, properties) {
-  if (!isPackageTextureDetached(texture)) return false;
-  if (texture.isRenderTargetTexture === true || texture.isExternalTexture === true) return false;
-  if (!(texture.version > 0)) return false;
-  const props = properties && typeof properties.get === 'function'
-    ? properties.get(texture)
-    : null;
-  return !props || props.__version !== texture.version;
+  return bankTextureUploadPending(texture, properties);
 }
 
 function presentedMaterialList(material) {
@@ -1428,21 +1153,12 @@ export function presentedDetachDrawsArmed(renderer) {
   const properties = renderer && renderer.properties;
   for (const manifest of manifests.values()) {
     if (!manifest || manifest.evicted) continue;
-    const totals = manifest.totals || {};
-    if (totals.detachedGeometries > 0) {
-      for (const entry of manifest.geometryEntries) {
-        if (entry && entry.detached === true
-            && detachedGeometryEntryUploadPending(entry, renderer)) return true;
-      }
-    }
-    if (totals.detachedTextures > 0) {
-      for (const entry of manifest.entries) {
-        if (entry && entry.detached === true
-            && detachedTextureUploadPending(entry.texture, properties)) return true;
-      }
+    for (const entry of manifest.geometryEntries) {
+      if (entry && entry.detached === true
+          && detachedGeometryEntryUploadPending(entry, renderer)) return true;
     }
   }
-  return false;
+  return hasDetachedBankTexturePending(properties);
 }
 
 /**
@@ -1477,37 +1193,107 @@ function presentedResourceManifests(resources) {
   return wanted;
 }
 
+function presentedResourceTextures(resources) {
+  const textures = new Set();
+  const add = (texture) => {
+    if (texture && texture.isTexture === true && isBankTextureDetached(texture)) textures.add(texture);
+  };
+  if (!resources) {
+    for (const texture of listDetachedBankTextures()) add(texture);
+    return textures;
+  }
+  for (const list of [resources.geometries, resources.textures]) {
+    if (!list || typeof list[Symbol.iterator] !== 'function') continue;
+    for (const resource of list) if (resource && resource.isTexture === true) add(resource);
+  }
+  if (resources.texture) add(resources.texture);
+  const material = resources.material;
+  const array = Array.isArray(material);
+  for (let i = 0; i < (array ? material.length : material ? 1 : 0); i++) {
+    const item = array ? material[i] : material;
+    for (const key of PRESENTED_DETACH_TEXTURE_KEYS) add(item?.[key]);
+    add(presentedUniformTexture(item));
+  }
+  return textures;
+}
+
+function emptyDetachReceipt() {
+  return {
+    skipped: true,
+    packages: 0,
+    textures: 0,
+    geometries: 0,
+    bytes: 0,
+    errors: [],
+    geometryMismatches: [],
+    textureMismatches: [],
+  };
+}
+
+function mergeDetachReceipt(target, receipt) {
+  if (!receipt) return target;
+  if (receipt.skipped === false) target.skipped = false;
+  for (const key of ['packages', 'textures', 'geometries', 'bytes']) {
+    target[key] += Number(receipt[key]) || 0;
+  }
+  for (const key of ['errors', 'geometryMismatches', 'textureMismatches']) {
+    if (Array.isArray(receipt[key])) target[key].push(...receipt[key]);
+  }
+  return target;
+}
+
 export function queuePresentedDetachRehydrate(renderer, resources = null) {
   const wanted = presentedResourceManifests(resources);
+  const wantedTextures = presentedResourceTextures(resources);
   if (presentedDetachRehydrate) {
     for (const manifest of wanted) presentedDetachRequestedManifests.add(manifest);
+    if (presentedDetachRequestedTextures) {
+      for (const texture of wantedTextures) presentedDetachRequestedTextures.add(texture);
+    }
     if (renderer) presentedDetachHeldRenderers.add(renderer);
     return presentedDetachRehydrate;
   }
   // Cohorts joining during an awaited decode stay on this one serial runway. Offscreen
   // cached packages are not a dependency of a scoped orientation request.
   const requested = new Set(wanted);
+  const requestedTextures = new Set(wantedTextures);
   refillDiagnosticRows = 0;
   presentedDetachRequestedManifests = requested;
+  presentedDetachRequestedTextures = requestedTextures;
   const held = new Set(renderer ? [renderer] : []);
   presentedDetachHeldRenderers = held;
   let flight = null;
   flight = Promise.resolve()
     .then(async () => {
+      await Promise.resolve();
       try {
         const completed = new Set();
-        let result = null;
-        do {
+        const processedTextures = new Set();
+        const result = emptyDetachReceipt();
+        let anyWork = false;
+        for (;;) {
           const batch = [...requested].filter(manifest => !completed.has(manifest));
-          const receipt = await rehydrateManifestList(batch);
-          for (const manifest of batch) completed.add(manifest);
-          if (!result) result = receipt;
-          else {
-            result.skipped &&= receipt.skipped;
-            for (const key of ['packages', 'textures', 'geometries', 'bytes']) result[key] += receipt[key];
-            for (const key of ['errors', 'geometryMismatches', 'textureMismatches']) result[key].push(...receipt[key]);
+          if (batch.length > 0) {
+            anyWork = true;
+            const receipt = await rehydrateManifestList(batch);
+            for (const manifest of batch) completed.add(manifest);
+            mergeDetachReceipt(result, receipt);
           }
-        } while (completed.size < requested.size);
+          const pendingTextures = [...requestedTextures].filter((texture) => {
+            if (processedTextures.has(texture)) return false;
+            processedTextures.add(texture);
+            return isBankTextureDetached(texture);
+          });
+          if (pendingTextures.length > 0) {
+            anyWork = true;
+            const textureReceipt = await refillBankTextures(pendingTextures);
+            mergeDetachReceipt(result, textureReceipt);
+          }
+          const moreManifests = completed.size < requested.size;
+          const moreTextures = [...requestedTextures].some((texture) => !processedTextures.has(texture));
+          if (!moreManifests && !moreTextures) break;
+        }
+        if (!anyWork) result.skipped = true;
         return result;
       } finally {
         // Close registration synchronously with the final drain, before resolving its promise:
@@ -1515,6 +1301,7 @@ export function queuePresentedDetachRehydrate(renderer, resources = null) {
         if (presentedDetachRehydrate === flight) {
           presentedDetachRehydrate = null;
           presentedDetachRequestedManifests = null;
+          presentedDetachRequestedTextures = null;
           presentedDetachHeldRenderers = null;
         }
         for (const target of held) orientationHolds.delete(target);
@@ -1576,16 +1363,7 @@ function compressedMipsMissing(texture) {
  * rehydrates it. When the live entry still holds levels, hand that chain over.
  */
 function adoptManifestCompressedMips(texture) {
-  if (!compressedMipsMissing(texture)) return false;
-  const mark = texture.userData && texture.userData.spacefaceCpuDetach;
-  if (!mark) return false;
-  const manifest = manifestForMark(mark);
-  if (!manifest || manifest.evicted) return false;
-  const entry = manifest.entries[mark.ordinal];
-  const donor = entry && entry.texture;
-  if (!donor || donor === texture || compressedMipsMissing(donor)) return false;
-  texture.mipmaps = donor.mipmaps.slice();
-  return true;
+  return restoreBankCompressedMipsFromMark(texture);
 }
 
 export function restorePresentedCompressedMips(material) {
@@ -1598,30 +1376,24 @@ export function restorePresentedCompressedMips(material) {
     for (let k = 0; k < PRESENTED_DETACH_TEXTURE_KEYS.length; k++) {
       const texture = mat[PRESENTED_DETACH_TEXTURE_KEYS[k]];
       if (!texture || texture.isTexture !== true) continue;
-      if (restoreSharedCompressedMips(texture) || adoptManifestCompressedMips(texture)) restored = true;
+      if (restoreBankCompressedMips(texture) || adoptManifestCompressedMips(texture)) restored = true;
     }
   }
   return restored;
 }
 
 /**
- * Refill compressed textures an exact-target draw would upload with an empty
- * chain. Covers the manifest texture (rehydrate) and a clone whose copied mark
- * is not that entry (rehydrate, then copy the restored chain).
+ * Refill compressed textures an exact-target draw would upload with an empty chain.
+ * All release/recovery state is bank-owned; a copied mark borrows the bank entry's donor.
  */
 export async function refillPresentedCompressedUploads(textures, renderer = null) {
-  // Residency just uploaded and released these chains. An exact-target touch binds that same
-  // native texture when Three's current renderer properties still hold its handle and version;
-  // decoding the immutable GLB again here immediately undoes the residency pass. Three replaces
-  // these context-local records on restore/disposal. A lost context or missing handle/stamp keeps
-  // the existing real refill path; do not infer residency from a copied userData detach mark.
   let currentProperties = null;
   try {
     const gl = renderer?.getContext?.();
     if (gl && typeof gl.isContextLost === 'function' && !gl.isContextLost()
       && typeof renderer?.properties?.get === 'function') currentProperties = renderer.properties;
   } catch { /* an unavailable context cannot prove a live resident copy */ }
-  const needsManifest = [];
+  const needs = [];
   for (const texture of textures || []) {
     if (!texture || texture.isCompressedTexture !== true) continue;
     if (!(texture.version > 0) || !compressedMipsMissing(texture)) continue;
@@ -1630,17 +1402,26 @@ export async function refillPresentedCompressedUploads(textures, renderer = null
       try { properties = currentProperties.get(texture); } catch { /* restore instead */ }
       if (properties?.__webglTexture && properties.__version === texture.version) continue;
     }
-    if (restoreSharedCompressedMips(texture) || adoptManifestCompressedMips(texture)) continue;
-    if (texture.userData && texture.userData.spacefaceCpuDetach) needsManifest.push(texture);
+    if (restoreBankCompressedMips(texture) || adoptManifestCompressedMips(texture)) continue;
+    needs.push(texture);
   }
-  const wanted = new Set();
-  for (const texture of needsManifest) {
-    const mark = texture.userData.spacefaceCpuDetach;
-    const manifest = mark && manifestForMark(mark);
-    if (manifest && !manifest.evicted) wanted.add(manifest);
+  if (needs.length === 0) return;
+  const entriesToRefill = [];
+  for (const texture of needs) {
+    let entry = bankTextureEntryFor(texture);
+    if (!entry) {
+      const mark = texture.userData && texture.userData.spacefaceCpuDetach;
+      entry = mark && bankTextureEntryForOrdinalMark(mark);
+    }
+    if (entry && isBankTextureDetached(entry.texture)) entriesToRefill.push(entry.texture);
   }
-  for (const manifest of wanted) await rehydrateManifestOnce(manifest);
-  for (const texture of needsManifest) adoptManifestCompressedMips(texture);
+  if (entriesToRefill.length > 0) {
+    await refillBankTextures([...new Set(entriesToRefill)]);
+  }
+  for (const texture of needs) {
+    if (!compressedMipsMissing(texture)) continue;
+    restoreBankCompressedMips(texture) || adoptManifestCompressedMips(texture);
+  }
 }
 
 /** Hold CPU chains for every texture this draw is about to bind. */
@@ -1733,7 +1514,7 @@ function presentedTextureSlotBlocked(texture, hold, properties) {
   let missing = compressedMipsMissing(texture);
   let detached = false;
   if (texture.isTexture === true) {
-    if (missing && (restoreSharedCompressedMips(texture) || adoptManifestCompressedMips(texture))) {
+    if (missing && (restoreBankCompressedMips(texture) || adoptManifestCompressedMips(texture))) {
       missing = false;
     }
     detached = isPackageTextureDetached(texture);
@@ -1822,48 +1603,100 @@ export function orientationHoldHidesDrawable(renderer, object) {
   return false;
 }
 
+function cleanupFreshTextures(decoded) {
+  if (!decoded || decoded.cleaned) return;
+  decoded.cleaned = true;
+  for (const fresh of decoded.freshTextures || []) {
+    try { if (typeof fresh.dispose === 'function') fresh.dispose(); } catch (_) {}
+  }
+}
+
+function decodeManifestOnce(manifest) {
+  const generation = currentBankDeviceGeneration();
+  if (manifest.decoded && manifest.decodedGeneration === generation) return manifest.decoded;
+  // Device loss during an in-flight decode makes that work obsolete: a fresh refill for the
+  // restored device starts its own decode; the old caller sees a generation mismatch and
+  // discards its donors without touching live state.
+  const promise = (async () => {
+    if (manifest.evicted) return { evicted: true, freshTextures: [], freshGeometries: [], generation };
+    const trace = traceManifestRefill(manifest);
+    trace?.('decode:start');
+    // Only these phases issue decoder jobs. Verification I/O and resource rebinds can overlap
+    // ordinary streaming without borrowing the recovery workers' cap.
+    const decoded = await withRecoveryDecodeClass(setWorkerPhase => manifest.redecode(stage => {
+      if (stage === 'prepass:start' || stage === 'parse:start') setWorkerPhase(true);
+      else if (stage === 'prepass:complete' || stage === 'parse:complete') setWorkerPhase(false);
+      trace?.(stage);
+    }));
+    const template = decodedTemplate(decoded);
+    if (!template) throw new Error(`Render package ${manifest.assetId} rehydrate returned no scene.`);
+    const freshResources = [...manifest.collectResources(template)];
+    const freshTextures = freshResources.filter(isTextureLike);
+    const freshGeometries = freshResources.filter(isGeometryLike).filter(geometryDetachEligible);
+    return { freshTextures, freshGeometries, generation };
+  })().finally(() => {
+    if (manifest.decoded === promise) {
+      manifest.decoded = null;
+      manifest.decodedGeneration = null;
+    }
+  });
+  manifest.decoded = promise;
+  manifest.decodedGeneration = generation;
+  return promise;
+}
+
+function createManifestTextureProvider(manifest) {
+  return {
+    key: `manifest:${manifest.manifestId}`,
+    manifestId: manifest.manifestId,
+    assetId: manifest.assetId,
+    isActive: () => !manifest.evicted,
+    async run() {
+      if (manifest.evicted) return { evicted: true };
+      const decoded = await decodeManifestOnce(manifest);
+      try {
+        if (manifest.evicted || decoded?.evicted) {
+          cleanupFreshTextures(decoded);
+          return { evicted: true };
+        }
+        const donors = new Map();
+        for (const item of manifest.entries) {
+          const bankEntry = item && item.bankEntry;
+          if (!bankEntry) continue;
+          const donor = decoded.freshTextures[item.ordinal];
+          if (donor) donors.set(bankEntry.contentKey, donor);
+        }
+        return { donors, cleanup: () => cleanupFreshTextures(decoded) };
+      } catch (error) {
+        cleanupFreshTextures(decoded);
+        throw error;
+      }
+    },
+  };
+}
+
 async function rehydrateManifest(manifest) {
   const trace = traceManifestRefill(manifest);
-  trace?.('decode:start');
-  // Clear canonical GPU-resident marks on textures this manifest is actively rehydrating so
-  // manifest.redecode() always transcodes real donor mipmaps instead of receiving this same
-  // emptied canonical texture back from the texture bank.
-  for (const entry of manifest.entries) {
-    if (textureEntryReleased(entry)) clearBankTextureGpuResident(entry.texture);
-  }
-  // Only these phases issue decoder jobs. Verification I/O and resource rebinds can overlap
-  // ordinary streaming without borrowing the recovery workers' cap.
-  const decoded = await withRecoveryDecodeClass(setWorkerPhase => manifest.redecode(stage => {
-    if (stage === 'prepass:start' || stage === 'parse:start') setWorkerPhase(true);
-    else if (stage === 'prepass:complete' || stage === 'parse:complete') setWorkerPhase(false);
-    trace?.(stage);
-  }));
-  trace?.('rebind:start');
-  const template = decodedTemplate(decoded);
-  if (!template) throw new Error(`Render package ${manifest.assetId} rehydrate returned no scene.`);
-  const freshResources = [...manifest.collectResources(template)];
-  const freshTextures = freshResources.filter(isTextureLike);
-  // The package owner may retire while the immutable re-decode is in flight. Its texture and
-  // geometry objects are then dead: do not reattach bytes or revive shared-source state on that
-  // stale generation. Fresh donor textures can still have dedupe registrations to release.
-  if (manifest.evicted) {
-    for (const fresh of freshTextures) {
-      try { if (typeof fresh.dispose === 'function') fresh.dispose(); } catch (_) {}
-    }
-    trace?.('rebind:evicted');
+  // The bank owns the GPU-reuse proof and the refill token; clearing here only keeps the
+  // canonical decoder from handing back the same emptied bank texture.
+  const tokens = beginBankManifestTextureRefresh(manifest);
+  const decoded = await decodeManifestOnce(manifest);
+  if (!decoded || decoded.evicted || manifest.evicted) {
+    cleanupFreshTextures(decoded);
+    trace?.(manifest.evicted || decoded?.evicted ? 'rebind:evicted' : 'rebind:complete');
     return EVICTED_REFILL_RECEIPT;
   }
-  const freshGeometries = freshResources.filter(isGeometryLike).filter(geometryDetachEligible);
-  let restored = 0;
+  trace?.('rebind:start');
+  const freshGeometries = decoded.freshGeometries;
+  const freshTextures = decoded.freshTextures;
   let restoredBytes = 0;
   let restoredGeometries = 0;
   const geometryMismatches = [];
-  const textureMismatches = [];
   for (const entry of manifest.geometryEntries) {
     if (!entry.detached) continue;
     const donor = freshGeometries[entry.ordinal];
     // Ordinal-paired donor must carry the identical attribute shape — a drift means the package
-    // changed under its content hash; keep the entry detached and count it (texture doctrine).
+    // changed under its content hash; keep the entry detached and count it.
     if (!donor || !sameGeometryFingerprint(entry.fingerprint, geometryFingerprint(donor))) {
       manifest.totals.mismatches += 1;
       geometryMismatches.push({
@@ -1914,60 +1747,27 @@ async function rehydrateManifest(manifest) {
     restoredBytes += entry.freedBytes;
     entry.freedBytes = 0;
   }
-  for (const entry of manifest.entries) {
-    if (!textureEntryReleased(entry)) continue;
-    const fresh = freshTextures[entry.ordinal];
-    const mismatchReason = textureRefillMismatchReason(entry, fresh);
-    if (mismatchReason) {
-      // Never replace a live texture's source/mip chain with a missing or wrong ordinal donor.
-      // Keep the entry detached and retain asset/hash/ordinal evidence for the owning loader.
-      manifest.totals.mismatches += 1;
-      textureMismatches.push(textureRefillMismatch(entry, manifest, fresh, mismatchReason));
-      continue;
-    }
-    const texture = entry.texture;
-    if (entry.hadMipmaps || entry.compressed) texture.mipmaps = fresh.mipmaps;
-    if (entry.sharedEntry && entry.sharedEntry.releasedUsers) {
-      entry.sharedEntry.releasedUsers.delete(texture);
-    }
-    if (entry.hadSourceData && texture.source) {
-      texture.source.data = fresh.source ? fresh.source.data : null;
-    }
-    // Refilling the canonical shared Source serves every adopted user across manifests — clear
-    // the entry's released flag so siblings' released-state re-derives without a second decode.
-    if (entry.sharedEntry) noteSharedImageSourceRefilled(entry.sharedEntry);
-    // A sibling's refill restores this texture's immutable mirror too. Keep its upload version
-    // only when the exact native texture and source proved at detach still belong to this context.
-    // A cold or changed context keeps the existing re-upload path.
-    if (!detachedCompressedUploadStillCurrent(texture, entry.compressedUpload)) texture.needsUpdate = true;
-    entry.compressedUpload = null;
-    entry.detached = false;
-    restored += 1;
-    restoredBytes += entry.freedBytes;
-    entry.freedBytes = 0;
-  }
-  manifest.detachedSources.clear();
-  manifest.freedPayloads = new WeakSet(); // WeakSet has no clear() — re-mint
+  // Textures are bank-owned: the manifest only hands fresh decoders to the bank, which
+  // validates, applies, version-stamps and rejects obsolete work.
+  const textureReceipt = applyBankManifestTextureDonors(manifest, freshTextures, {
+    tokens,
+    generation: decoded.generation,
+  });
+  const restoredTextures = textureReceipt.textures || 0;
+  restoredBytes += textureReceipt.bytes || 0;
   manifest.totals.restores += 1;
-  manifest.totals.restoredTextures += restored;
+  manifest.totals.restoredTextures += restoredTextures;
   manifest.totals.restoredBytes += restoredBytes;
   manifest.totals.restoredGeometries += restoredGeometries;
-  if (!manifest.entries.some((entry) => entry.detached)
-      && !manifest.geometryEntries.some((entry) => entry.detached)) {
-    // (detached membership is derived now — nothing to delete.)
-  }
-  // Donor textures may have been adopted as dedupe users during this decode — release the
-  // registration so a never-uploaded donor can't wedge the entry's all-resident check.
-  for (const fresh of freshTextures) {
-    try { if (typeof fresh.dispose === 'function') fresh.dispose(); } catch (_) {}
-  }
+  cleanupFreshTextures(decoded);
   trace?.('rebind:complete');
   return {
-    textures: restored,
+    textures: restoredTextures,
     geometries: restoredGeometries,
     bytes: restoredBytes,
     geometryMismatches,
-    textureMismatches,
+    textureMismatches: textureReceipt.textureMismatches || [],
+    ...(textureReceipt.stale ? { stale: true } : {}),
   };
 }
 
@@ -2030,37 +1830,7 @@ export function assertPackageGeometryRefillReady(geometries, receipt) {
 
 /** Fail context restore closed while a required scene texture still has no refilled CPU payload. */
 export function assertPackageTextureRefillReady(textures, receipt) {
-  const mismatches = Array.isArray(receipt?.textureMismatches) ? receipt.textureMismatches : [];
-  const errors = Array.isArray(receipt?.errors) ? receipt.errors : [];
-  const unresolved = [];
-  for (const texture of textures || []) {
-    if (!isPackageTextureDetached(texture)) continue;
-    const mark = texture.userData?.spacefaceCpuDetach || null;
-    const manifest = mark && manifestForMark(mark);
-    unresolved.push({
-      uuid: texture.uuid || null,
-      name: texture.name || null,
-      manifestId: mark?.manifestId ?? null,
-      contentHash: mark?.contentHash || null,
-      textureOrdinal: Number.isInteger(mark?.ordinal) ? mark.ordinal : null,
-      assetId: manifest?.assetId || null,
-      current: textureRefillPayloadShape(texture),
-    });
-  }
-  if (unresolved.length === 0) {
-    return { ready: true, restoredTextures: receipt?.textures || 0 };
-  }
-  const unresolvedKeys = new Set(unresolved.map((row) => `${row.manifestId}:${row.textureOrdinal}`));
-  const evidence = {
-    errors,
-    textureMismatches: mismatches.filter((row) => unresolvedKeys.has(`${row.manifestId}:${row.textureOrdinal}`)),
-    unresolved,
-  };
-  const error = new Error(`Package texture CPU refill incomplete: ${JSON.stringify(evidence)}`);
-  error.name = 'PackageTextureRefillError';
-  error.code = 'SF_PACKAGE_TEXTURE_REFILL_INCOMPLETE';
-  error.textureRefill = evidence;
-  throw error;
+  return assertBankTextureRefillReady(textures, receipt);
 }
 
 /** Compact current/manifest geometry shapes for an exact-target VBO upload failure. */
@@ -2139,41 +1909,7 @@ function rehydrateManifestOnce(manifest) {
  * stay released, and the next residency stamp re-detaches whatever this restored.
  */
 export async function rehydrateDetachedTextures(textures, options = {}) {
-  const yieldToMain = typeof options.yieldToMain === 'function' ? options.yieldToMain : null;
-  const wanted = new Set();
-  for (const texture of textures || []) {
-    if (!isPackageTextureDetached(texture)) continue;
-    const mark = texture.userData && texture.userData.spacefaceCpuDetach;
-    const manifest = mark && manifestForMark(mark);
-    if (manifest && !manifest.evicted) wanted.add(manifest);
-  }
-  const result = {
-    skipped: wanted.size === 0,
-    packages: 0,
-    textures: 0,
-    geometries: 0,
-    bytes: 0,
-    errors: [],
-    geometryMismatches: [],
-    textureMismatches: [],
-  };
-  for (const manifest of wanted) {
-    try {
-      const receipt = await rehydrateManifestOnce(manifest);
-      if (receipt.evicted) continue;
-      result.packages += 1;
-      result.textures += receipt.textures;
-      result.geometries += receipt.geometries;
-      result.bytes += receipt.bytes;
-      result.geometryMismatches.push(...(receipt.geometryMismatches || []));
-      result.textureMismatches.push(...(receipt.textureMismatches || []));
-    } catch (error) {
-      result.errors.push({ assetId: manifest.assetId, error: String(error && error.message || error) });
-    }
-    if (yieldToMain) await yieldToMain();
-  }
-  if (!result.packages && !result.errors.length) result.skipped = true;
-  return result;
+  return refillBankTextures(textures, options);
 }
 
 /**
@@ -2268,7 +2004,7 @@ async function rehydrateManifestList(detached, options = {}) {
 export function packageDetachDiagnostics() {
   const totals = {
     manifests: manifests.size,
-    packagesWithDetachedTextures: detachedManifestList().length,
+    packagesWithDetachedTextures: 0,
     detachedTextures: 0,
     detachedBytes: 0,
     detachedGeometries: 0,
@@ -2284,15 +2020,25 @@ export function packageDetachDiagnostics() {
       .map((row) => ({ ...row })),
   };
   for (const manifest of manifests.values()) {
-    totals.detachedTextures += manifest.totals.detachedTextures;
-    totals.detachedBytes += manifest.totals.detachedBytes;
+    let manifestDetachedTextures = 0;
+    for (const entry of manifest.entries) {
+      const bankEntry = entry && entry.bankEntry;
+      if (!bankEntry || bankEntry.evicted) continue;
+      if (isBankTextureDetached(bankEntry.texture)) {
+        manifestDetachedTextures += 1;
+        totals.detachedTextures += 1;
+        totals.detachedBytes += Number(bankEntry.freedBytes) || 0;
+      }
+    }
+    if (manifestDetachedTextures > 0) totals.packagesWithDetachedTextures += 1;
+    const textureStats = textureBankManifestStats(manifest.manifestId);
     totals.detachedGeometries += manifest.totals.detachedGeometries;
     totals.detachedGeometryBytes += manifest.totals.detachedGeometryBytes;
     totals.restores += manifest.totals.restores;
     totals.restoredTextures += manifest.totals.restoredTextures;
     totals.restoredBytes += manifest.totals.restoredBytes;
     totals.restoredGeometries += manifest.totals.restoredGeometries;
-    totals.mismatches += manifest.totals.mismatches;
+    totals.mismatches += manifest.totals.mismatches + (textureStats?.mismatches || 0);
   }
   return totals;
 }
@@ -2310,5 +2056,7 @@ export function resetPackageDetachManifestsForTests() {
   orientationHolds = new WeakSet();
   presentedDetachRehydrate = null;
   presentedDetachRequestedManifests = null;
+  presentedDetachRequestedTextures = null;
   presentedDetachHeldRenderers = null;
+  resetBankManifestState();
 }

@@ -10,12 +10,9 @@
 // THE ACTUAL ACQUISITION ALGORITHM (as implemented, not as commented)
 // ──────────────────────────────────────────────────────────────────────────────────────────────
 //
-// 1. CANDIDATE SET GATHERING  (tetherGameplay.js:1319 buildAcquisitionSnapshot)
-//    a. queryNearbyEntities(player.pos, maxLength + CURSOR_LATCH_GRACE_MAX, ...)  [radius = 390+96 = 486]
-//       - If spatial hash is active: hash.queryRadius — collidable bodies only.
-//       - If no spatial hash: returns state.entityList — ALL entities, distance-filtered later.
-//    b. appendNonCollidingAttachableCandidates — payloads/pickups (sensor bodies) missed by the hash.
-//    c. appendExactCandidate x3 — scanner-selected payload, flyby-focus target, nav route target.
+// 1. CANDIDATE SET GATHERING (tetherGameplay.js buildAcquisitionSnapshot)
+//    a. The step grid includes colliding hulls, sensor payloads and loose pickups.
+//    b. Dormant field rocks and named requests supplement the local candidates.
 //    d. Filter isAttachable() + dedupe by id.
 //    e. validateAcquisitionTarget() splits into physicallyEligible / deniedCandidates.
 //    f. physicallyEligible.sort(compareEntityIds) — SORT BY NUMERIC ENTITY ID.  *** ORDER-DEPENDENT ***
@@ -156,6 +153,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { masslineThreats } from '../src/systems/masslineThreats.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { tetherGameplay, isAttachable } from '../src/systems/tetherGameplay.js';
@@ -253,23 +252,7 @@ function asteroid(id, x, z, overrides = {}) {
 
 // ── Harness ───────────────────────────────────────────────────────────────────────────────────
 //
-// Follows the tether-latch-eligibility.test.mjs pattern: real attachment service with a stub
-// combatPhysics port, a simple spatial hash fallback, and full event tracking. This is the
-// faithful-to-production harness shape.
-
-function makeSpatialHash(entityList) {
-  return {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      for (const e of entityList) {
-        if (!e || !e.pos || e.alive === false) continue;
-        const d = Math.hypot(e.pos.x - x, e.pos.z - z);
-        if (d <= radius + (e.radius || 0)) out.push(e);
-      }
-    },
-  };
-}
-
+// The attachment service and flight grid are real. Only the native joint port is stubbed.
 function stubCombatPhysics() {
   const joints = new Map();
   return {
@@ -311,7 +294,6 @@ function buildClutterHarness(contacts, options = {}) {
     },
     entities,
     entityList,
-    spatialHash: makeSpatialHash(entityList),
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     input: {
       aimWorld: options.aimWorld || { x: 200, z: 0 },
@@ -377,6 +359,7 @@ function fireLatch(h, actions = {}) {
     reelDelta: 0,
     ...actions,
   };
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.state.input.actions.tetherFire = false;
   h.state.input.actions.tetherCut = false;
@@ -384,6 +367,7 @@ function fireLatch(h, actions = {}) {
 
 function stepTick(h, mutate) {
   if (mutate) mutate(h.state);
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.state.tick += 1;
   h.state.simTime += DT;
@@ -825,6 +809,24 @@ test('large-radius entities keep a soft aim without perfect scores across their 
   assert.ok(podScore < 1.0,
     'the aim at (150,20) is outside the pod (radius 6), so its cursor miss is > 0');
   assert.ok(bigScore > 0.3 && podScore > 0.3, 'both still read as plausible aim at 15 wu from the pod');
+});
+
+test('an overlapping cursor catches the near cargo face before the farther ship and warns of its approach', () => {
+  const pod = cargoPod(24, 155, 0, { radius: 10 });
+  const ship = smallEnemy(2, 170, 0, { radius: 12, vx: -120 });
+  const h = buildClutterHarness([ship, pod, asteroid(9, 120, 70)], {
+    aimWorld: { x: 160, z: 0 }, aimIntentActive: true, pointerActive: true,
+  });
+  assert.equal(settleReceipt(h), pod.id, 'both skins cover the pointer and range wins before id');
+  fireLatch(h);
+  assert.equal(h.events.latched.at(-1)?.targetId, pod.id);
+  const threats = Object.create(masslineThreats);
+  threats.init({ state: h.state, bus: h.bus });
+  const warnings = [];
+  h.bus.on('massline:threat', event => warnings.push([event.kind, event.targetId]));
+  threats.update(DT, h.state);
+  threats.update(DT, h.state);
+  assert.deepEqual(warnings, [['collision-course', ship.id]], 'one impact warning for the same latch');
 });
 
 test('a ship directly under the Massline cursor wins over an overlapping large asteroid', () => {

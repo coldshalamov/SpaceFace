@@ -15,7 +15,11 @@
 // Preserves single intent writer: mixed into traffic.js as rubberneckersOps.
 
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryLane } from '../core/entityQuery.js';
+import { plantWalkOrder } from './plantEntityViews.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
+
+const rubberneckersWitnessScratch = [];
 
 export const RUBBERNECKERS_ACTIVE_EVENT = 'traffic:rubberneckersActive';
 export const RUBBERNECKERS_SHOO_EVENT = 'traffic:rubberneckerShooed';
@@ -164,11 +168,9 @@ export const rubberneckersOps = {
       }
     };
 
-    if (state.entities && typeof state.entities.values === 'function') {
-      for (const e of state.entities.values()) checkEntity(e);
-    } else if (Array.isArray(state.entityList)) {
-      for (const e of state.entityList) checkEntity(e);
-    }
+    const ships = queryLane(state, 'ships', rubberneckersWitnessScratch, plantWalkOrder(state));
+    for (let i = 0; i < ships.length; i++) checkEntity(ships[i]);
+    rubberneckersWitnessScratch.length = 0;
 
     // No passers-by is still a wreck: the scavenger half of the plant needs no audience.
 

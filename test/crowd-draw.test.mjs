@@ -40,12 +40,12 @@ import { lookupAsset } from '../src/render/assetIndex.js';
 import { prepareRenderPackageBlueprint, assembleRenderPackageRecord } from '../src/render/assetLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { registerEmbeddedKtx2Textures } from '../src/render/embeddedKtx2Textures.js';
-import { syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
+import { invalidateShadowCasterPolicy, syncShadowCasterPolicy } from '../src/render/shadowCasterPolicy.js';
 import { CRYO_BOSS_ROLE } from '../src/systems/cryoDriftArena.js';
 import { makeSwarmStockVisualSpec } from '../src/runtime/representativeCombatActors.js';
 import { buildComposedShip, wholeShipVisualForEntity } from '../src/render/partsLibrary.js';
 import { createVisualFactory, setFactoryPresentationNow } from '../src/render/visualFactory.js';
-import { collectPresentedBodyLeaves } from '../src/render/worldObjectPicking.js';
+import { collectPresentedBodyLeaves, createWorldObjectPicker } from '../src/render/worldObjectPicking.js';
 
 const sector = 'sector_helios_prime';
 
@@ -1124,6 +1124,97 @@ test('DRAW-8 keeps stationary wreck poses resident and rewrites only a translate
   assert.deepEqual(changed.parts, changedDirect.parts, 'fracture and replacement LOD keep their poses and shadows');
 });
 
+test('renderer retains per-life memberships through steady frames, rebase and same-ID birth', t => {
+  const { owner, state, scene, bind, draw } = liveScene(t);
+  owner.cam = null;
+  const frame = owner._entityFrame;
+  const plate = new THREE.BoxGeometry(4, 2, 6);
+  const steel = new THREE.MeshStandardMaterial();
+  const ship = { id: 30, type: 'ship', occupantGeneration: 1, alive: true, radius: 20,
+    pos: { x: 3, y: 0, z: -2 }, data: {} };
+  const shipRoot = new THREE.Group();
+  shipRoot.userData.kind = 'ship';
+  shipRoot.userData.hasContactShadow = true;
+  shipRoot.add(new THREE.Mesh(plate, steel));
+  shipRoot.position.set(3, 0, -2);
+  bind(ship, shipRoot);
+  const rock = { id: 31, type: 'asteroid', occupantGeneration: 1, alive: true, radius: 8,
+    pos: { x: 10, y: 0, z: 0 }, data: {} };
+  const rockRoot = new THREE.Group();
+  const rockLeaf = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), steel);
+  rockRoot.userData.asteroidInstanceBody = rockLeaf;
+  rockRoot.add(rockLeaf);
+  rockRoot.position.set(10, 0, 0);
+  bind(rock, rockRoot);
+  assert.deepEqual([...frame.byId.keys()], [30, 31], 'bind attaches one record per life');
+  const shipRecord = frame.byId.get(30);
+  const rockRecord = frame.byId.get(31);
+  assert.deepEqual(frame.asteroids, [rockRecord], 'an asteroid caster is eligible at bind');
+
+  const first = draw();
+  const recordsList = frame.records;
+  const steady = draw();
+  assert.deepEqual(steady.parts, first.parts);
+  assert.equal(frame.records, recordsList, 'steady frames keep the retained record list');
+  assert.equal(frame.byId.get(30), shipRecord);
+  assert.ok(frame.shipAux.includes(shipRecord));
+  assert.ok(frame.asteroids.includes(rockRecord));
+  assert.ok(shipRecord.contactShadow);
+  assert.equal(shipRecord.renderDirty, false);
+
+  // Camera cull: both records stay retained; only the colour-only memberships drop.
+  beginRenderEntityFrame(frame);
+  classifyRenderEntity(frame, ship, shipRoot, { viewCulled: true });
+  classifyRenderEntity(frame, rock, rockRoot, { viewCulled: true });
+  assert.equal(shipRecord.viewCulled, true);
+  assert.ok(frame.asteroids.includes(rockRecord), 'offscreen caster stays eligible for shadows');
+  assert.equal(frame.records.length, 0, 'culled actors leave the crowd input');
+  assert.equal(frame.byId.get(ship.id), shipRecord);
+  assert.equal(frame.byId.get(rock.id), rockRecord);
+  assert.equal(frame.shipAux.length, 0);
+  assert.deepEqual(frame.contactShadows, [shipRecord]);
+
+  // Origin rebase shifts mesh-local roots and cached membership poses together.
+  const shipX = shipRecord.x;
+  const rockX = rockRecord.x;
+  owner._applyFrameOriginRebase(60, -20);
+  assert.equal(shipRoot.position.x, 3 + 60);
+  assert.equal(rockRoot.position.x, 10 + 60);
+  assert.equal(shipRecord.x, shipX + 60);
+  assert.equal(rockRecord.x, rockX + 60);
+
+  const rebased = draw();
+  assert.ok(rebased.parts.length > 0);
+  assert.equal(shipRecord.viewCulled, false);
+  assert.deepEqual(frame.records.map((record) => record.id), [30, 31]);
+
+  // Same-ID birth: release the old occupant, bind a new generation under the same ID.
+  owner._unbindPresentationMesh(30, shipRoot, true);
+  assert.equal(frame.byId.has(30), false, 'release detaches the old life');
+  scene.remove(shipRoot);
+  owner._meshes.delete(30);
+  owner._presentationWorld.retire(30);
+  const reborn = { id: 30, type: 'wreck', occupantGeneration: 2, alive: true, radius: 5,
+    pos: { x: 5, y: 0, z: 0 }, data: { salvageId: 'new' } };
+  const rebornRoot = new THREE.Group();
+  rebornRoot.userData.kind = 'wreck';
+  rebornRoot.position.set(5, 0, 0);
+  rebornRoot.add(new THREE.Mesh(plate, steel));
+  bind(reborn, rebornRoot);
+  const rebornRecord = frame.byId.get(30);
+  assert.notEqual(rebornRecord, shipRecord);
+  assert.equal(frame.records.includes(shipRecord), false);
+  assert.equal(frame.shipAux.includes(shipRecord), false);
+  assert.equal(rebornRecord.shipAuxiliary, false);
+  assert.equal(rebornRecord.authored, false);
+  assert.equal(rebornRecord.visible, false, 'the new occupant starts unclassified');
+  const born = draw();
+  assert.ok(born.parts.length > 0);
+  assert.deepEqual(frame.records.map((record) => record.id), [31, 30],
+    'the replacement life appends after surviving lives without disturbing them');
+  assert.ok(frame.asteroids.includes(rockRecord));
+});
+
 test('sliced crowd prewarming keeps distinct UV layouts and releases only temporary meshes', () => {
   const material = new THREE.MeshStandardMaterial({ color: 0x557799 });
   const geometry = new THREE.BoxGeometry(1, 2, 3);
@@ -1171,9 +1262,298 @@ test('sliced crowd prewarming keeps distinct UV layouts and releases only tempor
   const interrupted = crowdProgramLayoutSteps([roots[0].children[0].children[0], alt], { nodesPerSlice: 1 });
   assert.equal(interrupted.next().done, false);
   interrupted.return();
-  assert.equal(releases, 1, 'a superseded pass releases the material shared by its first pair');
+  assert.equal(releases, 2, 'a superseded pass releases the instanced and batched carrier materials of its first pair');
   assert.deepEqual(disposed, [], 'a superseded pass never disposes a borrowed source');
   material.dispose();
   geometry.dispose();
   altGeometry.dispose();
+});
+
+test('fitted player beside three different traffic hulls seats count-one surfaces through recoil, refit, fracture and culling', async t => {
+  const kits = new Map([['hull', await Promise.all([
+    loadHull(t, 'kestrel'),
+    loadHull(t, 'ashline-dart'),
+    loadHull(t, 'ashline-rig'),
+    loadHull(t, 'helios-cradle'),
+  ])]]);
+  const trafficRows = adventureTrafficVisualReserveRows(sector, representativeCombatActorRecipe);
+  const heliosTemplate = trafficRows
+    .map(row => row.exemplar)
+    .find(e => wholeShipVisualForEntity(e).file === 'wholeships/helios_cradle.glb');
+  assert.ok(heliosTemplate);
+
+  const admitted = [];
+  const shadows = [];
+  const { owner, state, scene, bind, draw } = liveScene(t, null, (mesh, options) => {
+    assert.ok(options.isActive());
+    mesh.userData.sfAdmittedOnce = true;
+    admitted.push(mesh);
+  });
+  owner._keyLight = new THREE.DirectionalLight();
+  owner._shadowDepthEnabled = () => true;
+  owner._queueShadowDepthStage = mesh => shadows.push(mesh);
+  state.run = { kind: 'adventure' };
+
+  const specs = [
+    {
+      label: 'player',
+      allowCast: true,
+      entity: {
+        id: 1, type: 'ship', team: 0, isPlayer: true, alive: true, radius: 12, occupantGeneration: 11,
+        pos: { x: 0, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        data: { defId: 'ship_kestrel', decalId: 'reach_tag' },
+      },
+    },
+    {
+      label: 'ashline-dart',
+      allowCast: true,
+      entity: {
+        id: 2, type: 'ship', team: 2, alive: true, radius: 12, occupantGeneration: 12,
+        pos: { x: 60, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        data: { defId: 'ship_wasp', lootTableId: 'wasp_swarmer' },
+      },
+    },
+    {
+      label: 'ashline-rig',
+      allowCast: false,
+      entity: {
+        id: 3, type: 'ship', team: 2, alive: true, radius: 12, occupantGeneration: 13,
+        pos: { x: 120, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+        data: { defId: 'ship_lancet', lootTableId: 'reaver_pirate' },
+      },
+    },
+    {
+      label: 'helios-cradle',
+      allowCast: true,
+      entity: {
+        ...heliosTemplate, id: 4, alive: true, occupantGeneration: 14,
+        pos: { x: 180, y: 0, z: 0 }, vel: { x: 0, y: 0, z: 0 },
+      },
+    },
+  ];
+
+  const roots = new Map();
+  const extraDirect = [];
+  const extraGeo = new THREE.BoxGeometry(1, 1, 1);
+  const extraMat = new THREE.MeshStandardMaterial({ color: 0x667788, roughness: 0.5 });
+  const customMat = new THREE.MeshStandardMaterial({ color: 0x995533 });
+  customMat.onBeforeCompile = () => {};
+  t.after(() => {
+    extraGeo.dispose();
+    extraMat.dispose();
+    customMat.dispose();
+  });
+
+  for (const { label, allowCast, entity } of specs) {
+    const boundary = new THREE.Group();
+    boundary.userData.kind = 'ship';
+    const { root } = buildComposedShip(entity, kits, scene, boundary, { requiredWholeShip: true });
+    boundary.add(root);
+    boundary.position.copy(entity.pos);
+    if (label === 'player') {
+      const animated = new THREE.Mesh(extraGeo, extraMat);
+      animated.name = 'ANIMATED_GIMBAL';
+      animated.userData.spacefaceTags = { animated: true };
+      const unowned = new THREE.Mesh(extraGeo, extraMat);
+      unowned.name = 'UNATTESTED_PIVOT';
+      unowned.userData.animated = true;
+      const decal = new THREE.Mesh(extraGeo, extraMat);
+      decal.name = 'DECAL_OVERLAY';
+      decal.userData.spacefaceTags = { decal: true };
+      const fan = new THREE.Mesh(extraGeo, extraMat);
+      fan.name = 'DRIVE_FAN';
+      fan.userData.spacefaceTags = { drive: 'fan' };
+      const turret = new THREE.Mesh(extraGeo, extraMat);
+      turret.name = 'TURRET_HEAD';
+      turret.userData.isTurret = true;
+      const custom = new THREE.Mesh(extraGeo, customMat);
+      custom.name = 'CUSTOM_SHADER_PLATE';
+      root.add(animated, unowned, decal, fan, turret, custom);
+      extraDirect.push(animated, unowned, decal, fan, turret, custom);
+    }
+    syncShadowCasterPolicy(boundary, 'lod0', { allowCast });
+    bind(entity, boundary);
+    roots.set(label, { entity, boundary, hull: root });
+  }
+
+  const player = roots.get('player');
+  const dart = roots.get('ashline-dart');
+  const rig = roots.get('ashline-rig');
+  const helios = roots.get('helios-cradle');
+
+  const kestrelBeacon = player.boundary.getObjectByName('LOD0_Beacon_Amber_beacon');
+  const dartHull = dart.boundary.getObjectByName('LOD0_MOTION_HULL_CORE_Hull');
+  const rigHull = rig.boundary.getObjectByName('LOD0_MOTION_HULL_CORE_Hull');
+  const heliosHull = helios.boundary.getObjectByName('LOD0_MOTION_HULL_CORE_Hull');
+  const kestrelIris = player.boundary.getObjectByName('MOTION_KESTREL_IRIS_2');
+  const socket = helios.boundary.getObjectByName('SOCKET_Utility_Dorsal');
+  assert.ok(kestrelBeacon && dartHull && rigHull && heliosHull && kestrelIris && socket);
+
+  const ticket = owner._crowdDraw.prepareHulls([], { world: state.world, run: state.run });
+  await ticket.ready;
+  t.after(() => ticket.release());
+  assert.ok(admitted.length > 0 && shadows.length > 0, 'admission stages carriers and queues depth staging');
+
+  const compare = () => {
+    const holds = getLoadSession(state).holds;
+    holds.graphPublicationFrozen = true;
+    const direct = draw();
+    holds.graphPublicationFrozen = false;
+    const native = draw();
+    assert.deepEqual(native.parts, direct.parts);
+    return { direct, native };
+  };
+
+  // Before shadow depth staging completes, casting count-one sources stay direct (never suppressed early).
+  const preShadow = compare();
+  assert.equal(kestrelBeacon.layers.mask, 1, 'casting count-one player leaf waits for shadow gate');
+  assert.equal(dartHull.layers.mask, 1, 'casting count-one traffic leaf waits for shadow gate');
+  assert.equal(rigHull.layers.mask, 0, 'non-casting traffic leaf seats as soon as color admission finishes');
+  assert.equal(preShadow.native.parts.length, preShadow.direct.parts.length);
+
+  // Complete depth staging for all cast-shadow carriers.
+  for (const mesh of shadows) mesh.castShadow = true;
+  const staged = admitted.length;
+  const settled = compare();
+  assert.ok(settled.native.calls < settled.direct.calls,
+    `expected fewer native calls (${settled.native.calls} < ${settled.direct.calls})`);
+  for (const leaf of [kestrelBeacon, dartHull, rigHull, heliosHull]) {
+    assert.equal(leaf.layers.mask, 0, `${leaf.name} seats in its admitted count-one carrier`);
+    assert.equal(owner._crowdDraw.shares(leaf), true, `${leaf.name} is owned by crowdDraw`);
+  }
+  for (const leaf of extraDirect) {
+    assert.equal(leaf.layers.mask, 1, `${leaf.name} stays direct`);
+  }
+  const canopy = player.boundary.getObjectByName('LOD0_MOTION_KESTREL_CANOPY_CANOPY');
+  assert.equal(canopy.layers.mask, 1, 'glass canopy stays direct');
+
+  // Picking returns the canonical live traffic ship and authored leaf, never a carrier.
+  const pickPoint = dartHull.getWorldPosition(new THREE.Vector3());
+  const pickCam = new THREE.PerspectiveCamera(60, 4 / 3, 0.1, 500);
+  pickCam.position.copy(pickPoint).add(new THREE.Vector3(0, 0, 40));
+  pickCam.lookAt(pickPoint);
+  pickCam.updateMatrixWorld(true);
+  const picker = createWorldObjectPicker({
+    state, getCamera: () => pickCam, getMeshes: () => owner._meshes,
+    getScene: () => scene, getViewport: () => ({ width: 800, height: 600 }),
+  });
+  const picked = picker.pick(400, 300);
+  assert.equal(picked?.entity.id, dart.entity.id);
+  assert.ok(dart.boundary.getObjectById(picked.leaf.id));
+
+  // Hit flash updates only the struck traffic hull without cloning its material.
+  const dartOriginalMat = dartHull.material;
+  hullHitFlashBook.noteHit(dart.entity.id, 10, 1, dart.entity.occupantGeneration);
+  assert.ok(syncHullHitFlash(dart.entity.id, dart.boundary, 10) > 0);
+  const flashed = draw();
+  assert.equal(dartHull.material, dartOriginalMat, 'no private flash clone on a seated traffic hull');
+  assert.notDeepEqual(flashed.parts, settled.native.parts);
+  syncHullHitFlash(dart.entity.id, dart.boundary, 12);
+  assert.deepEqual(draw().parts, settled.native.parts);
+
+  // Recoil, banking and authored motion joints follow the canonical transforms while sockets stay exact.
+  const socketBefore = socket.matrixWorld.clone();
+  player.hull.position.x -= 0.48;
+  player.hull.rotation.x += 0.22;
+  player.hull.rotation.z += 0.05;
+  kestrelIris.rotation.y += 0.37;
+  const recoiled = compare();
+  assert.notDeepEqual(recoiled.native.parts, settled.native.parts);
+  assert.ok(socketBefore.equals(socket.matrixWorld));
+
+  // Shadow-band crossing: rig enters shadow box (cast=true), helios leaves (cast=false), reusing staged carriers.
+  syncShadowCasterPolicy(rig.boundary, 'lod0', { allowCast: true });
+  syncShadowCasterPolicy(helios.boundary, 'lod0', { allowCast: false });
+  assert.equal(rigHull.castShadow, true);
+  assert.equal(heliosHull.castShadow, false);
+  const crossed = compare();
+  assert.notDeepEqual(crossed.native.parts, recoiled.native.parts);
+  assert.equal(admitted.length, staged, 'crossing shadow bands reuses pre-staged carriers without new links');
+  assert.equal(rigHull.layers.mask, 0);
+  assert.equal(heliosHull.layers.mask, 0);
+
+  // Refit: recolor player paint and fit a new count-one shadow-casting refit plate.
+  const refitGeo = new THREE.BoxGeometry(2, 1, 3);
+  const refitMat = new THREE.MeshStandardMaterial({ color: 0x33dd88, roughness: 0.4, metalness: 0.6 });
+  t.after(() => { refitGeo.dispose(); refitMat.dispose(); });
+  const refitPlate = new THREE.Mesh(refitGeo, refitMat);
+  refitPlate.name = 'LOD0_REFIT_PLATE';
+  refitPlate.position.set(0, 2, 0);
+  player.hull.add(refitPlate);
+  invalidateShadowCasterPolicy(player.boundary);
+  syncShadowCasterPolicy(player.boundary, 'lod0', { allowCast: true });
+  kestrelBeacon.material.color.setHex(0x22ee99);
+  const refitTicket = owner._crowdDraw.prepareHulls([{
+    root: player.boundary, type: 'ship', count: 1, player: true, allowCast: true,
+  }]);
+  await refitTicket.ready;
+  t.after(() => refitTicket.release());
+  for (const mesh of shadows) mesh.castShadow = true;
+  const refitted = compare();
+  assert.equal(refitPlate.layers.mask, 0, 'the refitted count-one plate seats in its admitted carrier');
+  assert.equal(refitted.native.parts.length, crossed.native.parts.length + 1);
+
+  // Fracture: detaching a seated plate restores its mask at once and moves cleanly to a debris owner.
+  const fractured = heliosHull;
+  fractured.removeFromParent();
+  assert.equal(fractured.layers.mask, 1, 'fractured leaf restores its original layer mask immediately');
+  const debrisRoot = new THREE.Group();
+  debrisRoot.userData.kind = 'debris';
+  debrisRoot.position.set(220, 0, 30);
+  debrisRoot.add(fractured);
+  bind({ id: 99, type: 'debris', alive: true, occupantGeneration: 1, pos: { x: 220, y: 0, z: 30 }, data: {} }, debrisRoot);
+  const afterFracture = compare();
+  assert.equal(afterFracture.native.parts.length, refitted.native.parts.length, 'exactly one copy after fracture');
+
+  // Culling and return from culling: unseats cleanly and reseats into existing carriers without new links.
+  const beforeCullCount = admitted.length;
+  const culledDraw = (cullSet) => {
+    beginRenderEntityFrame(owner._entityFrame);
+    for (const [id, mesh] of owner._meshes) {
+      const viewCulled = cullSet.has(id);
+      mesh.visible = !viewCulled;
+      classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh, { viewCulled });
+    }
+    return owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, new THREE.OrthographicCamera(-500, 500, 500, -500, 1, 2000));
+  };
+  const culled = culledDraw(new Set([player.entity.id, dart.entity.id]));
+  assert.equal(kestrelBeacon.layers.mask, 1, 'culled player restores source mask');
+  assert.equal(dartHull.layers.mask, 1, 'culled traffic restores source mask');
+  assert.equal(rigHull.layers.mask, 0, 'visible traffic stays seated while peers are culled');
+  assert.ok(culled.parts.length < afterFracture.native.parts.length);
+
+  player.boundary.visible = true;
+  dart.boundary.visible = true;
+  const returned = compare();
+  assert.deepEqual(returned.native.parts, afterFracture.native.parts, 'return from culling restores exact submission');
+  assert.equal(admitted.length, beforeCullCount, 'return from culling reuses existing carriers');
+  assert.equal(kestrelBeacon.layers.mask, 0);
+  assert.equal(dartHull.layers.mask, 0);
+});
+
+test('Swarm hull roster prepares a player witness with only the active shadow variant', async t => {
+  for (const shadowsOn of [true, false]) {
+    const carriers = [];
+    const { owner, state } = liveScene(t, mesh => { carriers.push(mesh); });
+    owner._shadowDepthEnabled = () => shadowsOn;
+    const part = new THREE.BoxGeometry(2, 1, 3);
+    const paint = new THREE.MeshStandardMaterial({ color: 0x5588aa });
+    t.after(() => { part.dispose(); paint.dispose(); });
+    const playerWitness = new THREE.Group();
+    const mesh = new THREE.Mesh(part, paint);
+    mesh.name = 'LOD0_PLAYER_HULL';
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    playerWitness.add(mesh);
+    state.run = { kind: 'survival', ruleset: 'swarm', arenaId: CRYO_BOSS_ROLE.law, seed: 42, wave: 1,
+      telemetry: {}, modifiers: [], arenaMutators: [] };
+    owner._rosterPrewarmRoots = [playerWitness];
+    owner._plannedHulls = { wave: 1, plan: { mode: 'swarm', swarm: { concurrent: 0, roster: [] }, schedule: [] } };
+    owner._noteHullWitness(playerWitness, playerWitness, { type: 'ship', isPlayer: true, data: { defId: 'ship_kestrel' } }, Promise.resolve());
+    await owner._prepareHullRoster(() => true, async () => {}, { waitMs: 100 });
+    assert.equal(carriers.length, 1, `player witness stages one carrier when shadowsOn=${shadowsOn}`);
+    assert.equal(carriers[0].castShadow, shadowsOn, `staged carrier matches active shadow setting (${shadowsOn})`);
+    assert.equal(carriers[0].receiveShadow, true);
+    owner._releaseHullRoster();
+  }
 });

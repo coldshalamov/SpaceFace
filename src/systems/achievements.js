@@ -979,6 +979,7 @@ export function installAchievements({
   // carry no per-wave damage, so the ledger keeps its own interval). Reset at every clear and at
   // every run start; a clear arriving with this still at zero earns `clean_round` once.
   let hullDamageSinceWaveCleared = 0;
+  let restoring = false;
   let bag = loadAchievementBag(store);
   let crucible = crucibleFactsFromProfile(null);
   // ── FB-102 career samplers ─────────────────────────────────────────────────────────────────
@@ -1242,7 +1243,7 @@ export function installAchievements({
   }
 
   function onCounterEvent(event, payload) {
-    if (disposed) return;
+    if (disposed || restoring) return;
     // applyAchievementEvent may return the shared frozen NONE — never push onto it.
     const moved = [...applyAchievementEvent(bag, event, payload, eventContext)];
     for (const key of applyCareerEvent(bag, event, payload, eventContext)) moved.push(key);
@@ -1255,7 +1256,7 @@ export function installAchievements({
   }
 
   function onTrick(event, payload) {
-    if (disposed) return;
+    if (disposed || restoring) return;
     const moved = applyTrickFeat(bag, payload, eventContext);
     if (!moved.length) return;
     const fresh = evaluate(event);
@@ -1285,7 +1286,7 @@ export function installAchievements({
   }
 
   function onMasteryEvent(event, payload) {
-    if (disposed) return;
+    if (disposed || restoring) return;
     const id = masteryFeatForEvent(event, payload, eventContext);
     if (id) earnMasteryFeat(id, waveForFeat(payload), event);
   }
@@ -1323,7 +1324,7 @@ export function installAchievements({
   }
 
   function onRunResults(result) {
-    if (disposed) return;
+    if (disposed || restoring) return;
     // survivalResults settles the run synchronously BEFORE it emits run:resultsReady, so the
     // profile already contains this run. refreshCrucible() below seeds the bag's best from that
     // profile — which is why the pre-run value has to be captured HERE, before the refresh, and
@@ -1338,12 +1339,18 @@ export function installAchievements({
     flushPendingNotice();
   }
 
-  function onStoreSynced() {
+  function onStoreSynced(payload) {
     if (disposed) return;
     const stored = loadAchievementBag(store);
     bag = mergeAchievementBags(bag, stored);
     reconcileCareerTotals();
     refreshCrucible();
+    // Restore re-delivers historical bags. Merge the records, but never replay
+    // unlocks, notices or shell awards from that history.
+    if (restoring || payload?.source === 'import') {
+      if (!sameJson(bag, stored)) saveNow();
+      return;
+    }
     const fresh = evaluate('save:store-synced', { announce: false });
     if (!fresh.length && !sameJson(bag, stored)) saveNow();
     syncSteamBacklog();
@@ -1410,8 +1417,18 @@ export function installAchievements({
     hullDamageSinceWaveCleared = 0;
   });
   if (typeof offRunStarted === 'function') unsubs.push(offRunStarted);
-  const offSynced = bus.on('save:store-synced', onStoreSynced);
+  const offSynced = bus.on('save:store-synced', (payload) => onStoreSynced(payload));
   if (typeof offSynced === 'function') unsubs.push(offSynced);
+  const offRestoreBegin = bus.on('save:restoring', () => { restoring = true; });
+  if (typeof offRestoreBegin === 'function') unsubs.push(offRestoreBegin);
+  const offRestoreEnd = bus.on('save:restoreCommitted', () => { restoring = false; });
+  if (typeof offRestoreEnd === 'function') unsubs.push(offRestoreEnd);
+  const offRestoreFail = bus.on('save:error', () => { restoring = false; });
+  if (typeof offRestoreFail === 'function') unsubs.push(offRestoreFail);
+  const offRunStart = bus.on('game:started', () => { restoring = false; });
+  if (typeof offRunStart === 'function') unsubs.push(offRunStart);
+  const offExit = bus.on('game:exitToMenu', () => { restoring = false; });
+  if (typeof offExit === 'function') unsubs.push(offExit);
   const offTutorial = bus.on('tutorial:finished', () => flushPendingNotice());
   if (typeof offTutorial === 'function') unsubs.push(offTutorial);
 

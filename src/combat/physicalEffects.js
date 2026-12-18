@@ -1,14 +1,12 @@
 // Shared force recipient discovery and arcade response. Rapier still owns motion.
-import { hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { queryEntities, CORE_FLAGS } from '../core/coreQuery.js';
 import { resolvePhysicsBodySpec, queuePhysicsImpulse, prepareExternalPhysicsImpulse, prepareExternalPhysicsImpulseTransient } from '../core/physicsAuthority.js';
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody, isPhysicalMissionBody, PHYSICAL_REFERENCE_MASS } from '../core/physicalResponse.js';
 import { queryAsteroidField, getAsteroidFieldRock, promoteAsteroidFieldRock,
   asteroidFieldCollisionRadiusBound, physicalBodyCollisionRadius } from '../world/asteroidField.js';
 import { routeRecoilThroughWinchBrace } from './attachments.js';
 import { hasBlockingPanels, blastOccluded } from './pylonShieldQuery.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
 
 // Recoil provenances whose along-line component a taut winch brace (build_map §30.1 RW-01)
 // converts into line load instead of hull velocity. Every other impulse kind is untouched.
@@ -49,29 +47,31 @@ function promote(state, record, helpers, rt) {
   return body;
 }
 
-// One candidate walk for every caller: live bodies come from the spatial hash +
-// core grid + the entity-index loose lists (the same union the field system's
-// HEAD gatherer used); compact rocks come from the asteroid-field grid. With no
-// active hash the whole entityList is the live set. Retained scratch below keeps
-// the hot path allocation-free; a nested gather (a `contains` predicate that
-// queries again) gets a fresh set via the depth counter.
+// The step grid includes live shots and loose cargo. Dormant rocks still
+// belong to the compact field. Keep scratch private across nested queries.
 const LOOSE_TYPES = new Set(['pickup', 'wreck', 'payload', 'mine']);
-const SHARED_GATHER = { out: [], live: [], records: [], combat: [], seen: new Set(), lists: [] };
+const SHARED_GATHER = { out: [], live: [], records: [], seen: new Set() };
 let gatherDepth = 0;
 
 function acquireGather() {
   if (gatherDepth++ === 0) return SHARED_GATHER;
-  return { out: [], live: [], records: [], combat: [], seen: new Set(), lists: [] };
+  return { out: [], live: [], records: [], seen: new Set() };
 }
 function releaseGather(scratch) {
   if (--gatherDepth <= 0 && scratch === SHARED_GATHER) {
     scratch.out.length = 0;
     scratch.live.length = 0;
     scratch.records.length = 0;
-    scratch.combat.length = 0;
     scratch.seen.clear();
-    scratch.lists.length = 0;
   }
+}
+
+// Scripted fauna only receive an effect on explicit admission, while
+// loose cargo and combat bodies can be sensors.
+function physicalRecipient(e, options) {
+  return e.collides || e.type === 'ship' || e.type === 'drone' || e.type === 'projectile'
+    || LOOSE_TYPES.has(e.type) || e.data?.majorDebris
+    || (e.type === 'fauna' && typeof options.alsoEligible === 'function' && options.alsoEligible(e));
 }
 
 function admitCandidate(e, cx, cz, radius, options, seen, out) {
@@ -88,64 +88,30 @@ function admitCandidate(e, cx, cz, radius, options, seen, out) {
 
 function gatherPhysicalCandidates(state, center, radius, options) {
   const scratch = acquireGather();
-  const { out, live, records, combat, seen, lists } = scratch;
+  const { out, records, seen } = scratch;
   const cx = center.x;
   const cz = center.z;
-  const collisionRadii = options.collisionRadii === true;
-  const liveRadius = collisionRadii
-    ? radius + Math.max(0, finite(state.spatialHash?.collisionRadiusBound?.())) : radius;
-  const fieldRadius = collisionRadii ? radius + asteroidFieldCollisionRadiusBound(state) : radius;
+  const fieldRadius = options.collisionRadii === true ? radius + asteroidFieldCollisionRadiusBound(state) : radius;
   try {
+    // Fields supply a specialized query. A beam lends the disc it already
+    // gathered for hulls and optics. Neither path needs another live query.
+    const spatial = !options.queryLive && hasStepSpatialQuery(state);
+    let live = scratch.live;
     if (options.queryLive) {
       options.queryLive(state, center, radius, live);
-    } else if (hasActiveSpatialHash(state.spatialHash)) {
-      state.spatialHash.queryRadius(cx, cz, liveRadius, live);
-      queryEntities(state, cx, cz, liveRadius, combat,
-        CORE_FLAGS.SHIP | CORE_FLAGS.PROJECTILE | CORE_FLAGS.WRECK);
-      for (let i = 0; i < combat.length; i++) live.push(combat[i]);
-      const index = state.entityIndex;
-      if (entityIndexMarked(index)) {
-        lists[0] = index.pickups;
-        lists[1] = index.wrecks;
-        lists[2] = index.payloads;
-        lists[3] = index.mines;
-        lists.length = 4;
-        // Kinematic fauna never enter the collision hash. Only explicit callers
-        // (e.g. bomb scalar damage) may add them; this grants no physics body.
-        if (typeof options.alsoEligible === 'function') {
-          if (index.ready === false) {
-            // Only the explicitly admitted fauna lane falls back while its index builds.
-            // Existing loose/combat candidate behavior is not broadened by this repair.
-            for (const e of state.entityList || []) {
-              if (e?.type === 'fauna' && options.alsoEligible(e)) live.push(e);
-            }
-          } else lists[lists.length++] = index.fauna;
-        }
-      } else {
-        lists[0] = state.entityList;
-        lists.length = 1;
-      }
-      // The loose lists are the non-hash coverage (jettisoned cargo spawns
-      // collides:false and never enters the hash); without a ready index the
-      // entityList fallback yields only those same loose types, since ships and
-      // table bodies already arrived via hash + core grid. Explicit alsoEligible
-      // callers additionally recover their noncolliding fauna, with the same
-      // species predicate in both indexed and not-yet-indexed worlds.
-      for (let i = 0; i < lists.length; i++) {
-        const list = lists[i];
-        if (!list) continue;
-        for (let j = 0; j < list.length; j++) {
-          const e = list[j];
-          if (!e || (!LOOSE_TYPES.has(e.type) && !(e.data && e.data.majorDebris)
-            && !(e.type === 'fauna' && typeof options.alsoEligible === 'function' && options.alsoEligible(e)))) continue;
-          live.push(e);
-        }
-      }
-    } else if (state.entityList) {
-      for (let i = 0; i < state.entityList.length; i++) live.push(state.entityList[i]);
+    } else if (options.liveCandidates) {
+      live = options.liveCandidates;
+    } else if (spatial) {
+      const footprint = options.collisionRadii === true ? STEP_MASK.COLLISION_FOOTPRINT : STEP_MASK.FOOTPRINT;
+      queryStepCandidates(state, center, radius, live, STEP_MASK.ENTITIES | footprint);
+    } else {
+      live = state.entityList?.length ? state.entityList : state.entities?.values?.() || live;
     }
     queryAsteroidField(state, center, fieldRadius, records);
-    for (let i = 0; i < live.length; i++) admitCandidate(live[i], cx, cz, radius, options, seen, out);
+    for (const body of live) {
+      if (spatial && !physicalRecipient(body, options)) continue;
+      admitCandidate(body, cx, cz, radius, options, seen, out);
+    }
     for (let i = 0; i < records.length; i++) admitCandidate(records[i], cx, cz, radius, options, seen, out);
     if (options.sort !== false) out.sort((a, b) => ordered(a, b, center));
   } catch (err) {
