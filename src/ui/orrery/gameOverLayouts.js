@@ -210,6 +210,11 @@ ${GO} .sf-go-grid .sf-entity-link:focus-visible, ${GO} .sf-go-recovery .sf-entit
    stretching the scroll sideways and past the tape into bare backdrop */
 @media (max-width:1100px) {
   ${GO} { overflow-x:hidden !important; }
+  /* the screen is the scroller here, so the stage track takes the stage's own height. As a bare auto
+     track it sized to the stage's minimum (min-height:0 scroller = 0px) whenever the column outgrew the
+     window: at 844x390 the track collapsed, the verb rail painted over the Recovery dock card and the
+     coverage line over the career record. */
+  ${GO} { grid-template-rows:auto minmax(max-content, auto) auto auto auto !important; }
   ${GO} > .orr-go-rays { position:fixed; }
   ${GO}.k-screen::before { position:fixed; }
 }
