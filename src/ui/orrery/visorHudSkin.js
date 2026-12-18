@@ -913,4 +913,11 @@ ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; disp
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:rgb(214 236 246 / .08); }
 ${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#ffffff; }
+/* A keyboard stop on a flight instrument (the power rail keys, the chart and range keys under the
+   minimap) holds 3:1 over the brightest world: the bone ring rides on a dark collar, so Tab reads on
+   the lit Foundry floor as well as on space. */
+${S} #hud :is(.orr-cluster__key, .orr-visor__more, .sf-flight-chart__open, .sf-flight-chart__range):focus-visible {
+  outline:2px solid var(--dp-ink, #e8e2d4) !important; outline-offset:2px !important;
+  box-shadow:0 0 0 7px rgb(5 7 10 / .9) !important;
+}
 ${HUD_SIZE_CSS}`;
