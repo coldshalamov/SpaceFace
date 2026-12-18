@@ -5,10 +5,12 @@ and photo views, and the camera's answer to impacts. Read this before changing a
 
 ## 1. What the player meets
 
-The camera is a fixed-tilt top-down chase view (60 degree tilt, 50 degree vertical FOV). In flight it never
-rotates and never shakes (only the racing stern view turns behind the ship). Hits, kills and explosions do not move it. It moves for the player's own
-acts: speed and boost open the frame, a fight widens it to hold the player and the attackers, and a
-rope swing is framed so the swing stays on screen.
+The overhead camera looks down 74 degrees from horizontal with a 50 degree vertical field of view.
+It holds a fixed heading so turns stay readable. Backslash or R3 switches between overhead and
+third person in Adventure and Swarm. The camera follows the hull through the turn and eases into
+the new view over 0.66 to 0.98 seconds, allowing longer for a half turn. The ship stays on the
+same flight plane. Speed and boost open the frame. In a fight the camera widens to include
+attackers and keep a rope swing on screen.
 
 The opening zoom is 144 world units. The player can zoom by hand between 45 and 720; that is
 instant and never lags the hand. Automatic changes (speed, boost, fight extent) are eased.
@@ -19,9 +21,8 @@ below the play plane until the line of sight is clear.
 
 Docking, jumps and the death moment use a scripted push zoom. Death holds the wreck for about a
 second and eases out. Photo mode (from the pause screen) frees the camera, with exposure and three
-filter looks. In a race the view can swing behind the ship (the stern, or "racing", view). The
-first Swarm round in the Foundry opens on a wide establishing shot that the player's first input
-dismisses.
+filter looks. Auto selects third person for races and timed runs. The first Swarm round in the
+Foundry opens on a wide establishing shot that the first flight input dismisses.
 
 ## 2. How it works
 
@@ -132,7 +133,8 @@ After a load, `snapToRestoredPlayer` re-centres on the restored hull. Video sett
   duck; bigger bodies are handled by the roof lift. Duck speed 220 wu/s down, 90 up.
 - Reduced motion (`isMotionReduced`): no hold, no death-cam push, shorter recenter, smaller
   look-ahead and threat bias scales, no Foundry opening shot.
-- Racing rig: `RACING_CAMERA` (eye lag 0.13 s, pull-back 0.3 and lift 0.22 at top speed 460).
+- The default third-person camera sits 60 units back and 24 up, looking 28 ahead. At top speed
+  it pulls back 30% and lifts 22%. Heading lag is 0.13 seconds.
 - Photo: exposure 0.35 to 2.2 (default 1), pan 90 wu/s, looks `chrome`, `warm`, `mono`.
 
 ## 4. Decided, not yet built

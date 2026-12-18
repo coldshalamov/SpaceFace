@@ -17,19 +17,9 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 
 export const STEERING_VIEWS = Object.freeze(['overhead', 'racing', 'auto']);
 
-// A higher rig than the first one (58 / 22 / 36). From 22 high the whole course sat on the
-// horizon line: every gate and rock at the same height in the frame. From 42 up and 80 back,
-// looking at a point just ahead of the nose, the eye is pitched about 22 degrees down: the horizon
-// sits near the top edge, the ground plane fills the frame so the next gates read as near and
-// far, and the ship rides about 60% of the way down the screen, above the instrument cluster.
-// (The numbers are tied: the ship sits below the horizon by atan(height / distance), and that
-// angle has to fit between the top edge and the instruments.)
-export const RACING_RIG_DEFAULT = Object.freeze({
-  distance: 80,
-  height: 42,
-  lookAhead: 24,
-});
-const RACING_RIG_FIRST = Object.freeze({ distance: 58, height: 22, lookAhead: 36 });
+// Keep the hull clear of the instruments while opening the horizon above the next gate.
+// At rest this looks down 15 degrees, with the hull about 62% down a 50-degree frame.
+export const RACING_RIG_DEFAULT = Object.freeze({ distance: 60, height: 24, lookAhead: 28 });
 
 const DRAFT_MIN_WU = 18;
 const DRAFT_MAX_WU = 150;
@@ -118,11 +108,9 @@ export function racingRigOf(settings, out = {}) {
     if (!Number.isFinite(n)) return fallback;
     return Math.min(hi, Math.max(lo, n));
   };
-  // A profile that still holds the first rig's exact numbers never chose them: the settings
-  // screen wrote its defaults. It gets the current rig. Any other value is the player's own.
-  const untouched = Number(g.racingDistance) === RACING_RIG_FIRST.distance
-    && Number(g.racingHeight) === RACING_RIG_FIRST.height
-    && Number(g.racingLookAhead) === RACING_RIG_FIRST.lookAhead;
+  // Earlier settings screens wrote complete default triples. Preserve individually tuned rigs.
+  const d = Number(g.racingDistance), h = Number(g.racingHeight), l = Number(g.racingLookAhead);
+  const untouched = (d === 58 && h === 22 && l === 36) || (d === 80 && h === 42 && l === 24);
   out.distance = num(untouched ? null : g.racingDistance, RACING_RIG_DEFAULT.distance, 24, 140);
   out.height = num(untouched ? null : g.racingHeight, RACING_RIG_DEFAULT.height, 6, 64);
   out.lookAhead = num(untouched ? null : g.racingLookAhead, RACING_RIG_DEFAULT.lookAhead, 0, 120);

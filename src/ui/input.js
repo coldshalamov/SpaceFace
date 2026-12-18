@@ -803,6 +803,15 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
+    // Camera is a shared flight control, including in Swarm. Allow a switch during boost.
+    if (matchesBinding(ev, BINDINGS.steeringView)) {
+      if (ev.repeat || ev.ctrlKey || ev.altKey || ev.metaKey || state.input?.blocked) return;
+      ev.preventDefault();
+      ev.stopPropagation?.();
+      bus.emit('race:toggleView', { source: 'keyboard' });
+      return;
+    }
+
     // S5 — a live Swarm run admits only its compact set on this route: Esc pause, F1/H help,
     // C scoreboard (Tab is the target pick), the shared interact key (E). Every Adventure instrument key (maps, comms,
     // codex, find, fleet, photo, debug overlays) is inert while the run is live.
@@ -837,13 +846,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
-    if (matchesBinding(ev, BINDINGS.steeringView)) {
-      if (ev.repeat || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;
-      ev.preventDefault();
-      if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
-      bus.emit('race:toggleView', { source: 'keyboard' });
-      return;
-    }
     if (matchesBinding(ev, BINDINGS.raceRestart)
       && activeAuthoredRace(state)?.params?.raceMode === 'time-trial') {
       if (ev.repeat || ev.shiftKey || ev.ctrlKey || ev.altKey || ev.metaKey) return;

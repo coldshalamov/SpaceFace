@@ -126,8 +126,9 @@ test('mission phase camera loans release without rewriting the preferred view',(
 test('the shared setting writer creates missing settings bags and emits the changed value',()=>{
   const state={},events=[];setSteeringView(state,{emit:(...args)=>events.push(args)},'racing');
   assert.equal(state.settings.gameplay.steeringView,'racing');assert.equal(events[0][1].value,'racing');
-  assert.equal(racingRigOf({gameplay:{racingDistance:null}}).distance,80,'an unset rig is the current, higher rig');
-  assert.deepEqual(racingRigOf({gameplay:{racingDistance:58,racingHeight:22,racingLookAhead:36}}),{distance:80,height:42,lookAhead:24},'the first rig\'s exact defaults were never a choice');
+  assert.equal(racingRigOf({gameplay:{racingDistance:null}}).distance,60,'an unset rig uses the close chase view');
+  assert.deepEqual(racingRigOf({gameplay:{racingDistance:58,racingHeight:22,racingLookAhead:36}}),{distance:60,height:24,lookAhead:28},'the first rig\'s exact defaults were never a choice');
+  assert.deepEqual(racingRigOf({gameplay:{racingDistance:80,racingHeight:42,racingLookAhead:24}}),racingRigOf({}));
   assert.equal(racingRigOf({gameplay:{racingDistance:58,racingHeight:30,racingLookAhead:36}}).distance,58,'a rig the player tuned is kept');
 });
 
@@ -198,6 +199,34 @@ test('camera easing is frame-rate independent for fixed targets, and yaw crosses
   near(results[0].eyeY,results[1].eyeY);near(results[1].eyeY,results[2].eyeY);
   const m=createRacingCameraBlend();m.mix=1;m.yaw=Math.PI-0.02;pose(m,1/60,true,{x:0,z:0},-Math.PI+0.02);
   assert.ok(m.yaw>Math.PI-0.02);assert.ok(m.yaw<Math.PI+0.02);
+});
+test('a turn across the opposite heading cannot reverse the orbit or snap on release',()=>{
+  const m=createRacingCameraBlend();
+  const top={eyeX:20,eyeY:144,eyeZ:-5,lookX:20,lookZ:36};
+  let prior=top;
+  for(let i=0;i<124;i++){
+    const yaw=-Math.PI/2+(i-22)*0.012;
+    const p=pose(m,1/60,i<62,{x:0,z:0},yaw,false,top);
+    const heading=q=>Math.atan2(q.lookZ-q.eyeZ,q.lookX-q.eyeX);
+    const delta=heading(p)-heading(prior);
+    assert.ok(Math.abs(Math.atan2(Math.sin(delta),Math.cos(delta)))<0.14,'continuous heading, including during the climb');
+    if(i===0) assert.ok(Math.abs(p.eyeY-top.eyeY)<0.5,'ease out of overhead');
+    prior=p;
+  }
+  assert.deepEqual(prior,top);
+});
+test('the hull travels directly between its screen positions while the view turns',()=>{
+  const top={eyeX:30,eyeY:140,eyeZ:2,lookX:30,lookZ:42};
+  const m=createRacingCameraBlend(), anchor={x:0,z:0};
+  const positions=[];
+  for(let i=0;i<70;i++){
+    const p=pose(m,1/60,true,anchor,0,false,top);
+    const dx=p.lookX-p.eyeX,dz=p.lookZ-p.eyeZ,r=Math.hypot(dx,dz);
+    const depth=(p.eyeY**2-p.eyeX*dx-p.eyeZ*dz)/Math.hypot(p.eyeY,r);
+    positions.push((p.eyeX*dz-p.eyeZ*dx)/r/depth);
+  }
+  for(let i=1;i<positions.length;i++) assert.ok(positions[i]<=positions[i-1]+1e-8);
+  near(positions.at(-1),0);
 });
 test('relative camera state survives a floating-origin shift, and reduced motion removes speed lead',()=>{
   const a=createRacingCameraBlend();a.mix=1;a.yaw=0;

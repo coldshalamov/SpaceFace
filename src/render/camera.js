@@ -24,6 +24,7 @@ import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js'
 import { isSwarmControls } from '../data/swarmControls.js';
 import {
   CAMERA_FRAMING_CONFIG,
+  OVERHEAD_TILT_DEG,
   normalizeCameraFramingOptions,
   resolveCameraFramingOptions,
 } from '../data/cameraFraming.js';
@@ -379,7 +380,7 @@ export function stepPhotoFreeCamera(photo, input, dt) {
 // door sticks for the session. The fit, speed/boost opening, build view and the one readable-hull
 // floor compose into ONE target that ONE critically damped spring glides to (stepCameraFraming).
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
-// (60° tilt, 50° vertical FOV, offset (0, D*sin60, -D*cos60)). Studio beauty cameras do not count.
+// (OVERHEAD_TILT_DEG, 50° vertical FOV, offset (0, D*sin(tilt), -D*cos(tilt))). Studio beauty cameras do not count.
 
 function finiteOr(value, fallback) {
   return Number.isFinite(value) ? value : fallback;
@@ -469,7 +470,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   // CX-019 Settings-ready options bag (leadAhead on/off, zoomBand ±%). Kept on camera state so
   // Settings UI (CX-058) can bind straight to it without modifying UI files yet.
   c.options = normalizeCameraFramingOptions(c.options || c.framingOptions);
-  const tiltRad = (c.tilt || 60) * Math.PI / 180;
+  c.tilt ||= OVERHEAD_TILT_DEG;
+  const tiltRad = c.tilt * Math.PI / 180;
   const offset = new THREE.Vector3();
   const computeOffset = (D) => {
     const distance = finiteOr(D, DEFAULT_ZOOM);
@@ -573,7 +575,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     fov: cam.fov,
     baseFov: cam.fov,
     aspect: cam.aspect,
-    tiltDeg: c.tilt || 60,
+    tiltDeg: c.tilt,
     dt: 0,
     wallDt: 0,
     worldRate: 1,
@@ -592,7 +594,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     baseZoom: DEFAULT_ZOOM,
     fov: cam.fov,
     aspect: cam.aspect,
-    tiltDeg: c.tilt || 60,
+    tiltDeg: c.tilt,
     motionReduced: false,
     groupFitZoomCap: COMPOSITION_ZOOM_MAX,
   };
@@ -623,6 +625,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // the drawn hull, live subjects and lens needed to solve the actual shot.
     _framingView.snap = true;
     resetCameraGlide(_glide);
+    _racingBlend.mix = 0;
     _exceptionalHold = 0;
     _anchorHoldValid = false;
     computeOffset(_dynamicZoom);
@@ -1152,7 +1155,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.baseZoom = currentBaseZoom;
         _framingView.fov = baseFov;
         _framingView.aspect = cam.aspect;
-        _framingView.tiltDeg = c.tilt || 60;
+        _framingView.tiltDeg = c.tilt;
         _framingView.motionReduced = motionReducedFromSettings(state?.settings);
         // Speed and boost are an owner-approved opening (1.4x at 2x cruise, 1.8x at 3x; cap 2.5)
         // outside the fight band. They feed the framing's ONE composed target with the fit and the
@@ -1181,7 +1184,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX.
         _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
-          fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt || 60,
+          fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt,
         });
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
@@ -1238,7 +1241,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.fov = baseFov;
         _directorView.baseFov = baseFov;
         _directorView.aspect = cam.aspect;
-        _directorView.tiltDeg = c.tilt || 60;
+        _directorView.tiltDeg = c.tilt;
         _directorView.dt = frameDt;
         // The rest look eases on the wall presentation step: it must recentre while
         // the world (and frameDt) is held open behind the hand of cards.
@@ -1268,7 +1271,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
               finiteOr(_directorFrame.zoom, _dynamicZoom),
               baseFov,
               cam.aspect,
-              c.tilt || 60,
+              c.tilt,
               CAMERA_FRAMING_CONFIG,
               _centralClampScratch,
             );
@@ -1428,7 +1431,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           _dynamicZoom,
           safeBaseFov,
           cam.aspect,
-          c.tilt || 60,
+          c.tilt,
           CAMERA_FRAMING_CONFIG,
           _centralClampScratch,
         );
@@ -1448,7 +1451,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             _dynamicZoom,
             safeBaseFov,
             cam.aspect,
-            c.tilt || 60,
+            c.tilt,
             0.20,
             _screenOffsetClampScratch,
           );

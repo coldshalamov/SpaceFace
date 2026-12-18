@@ -1,6 +1,6 @@
 import { menuBackLabel } from '../orrery/menuPrint.js';
 import { paneBuilder, syncChecklistBead } from '../views/settingsControls.js';
-import { preferredSteeringView } from '../../systems/racingSteer.js';
+import { preferredSteeringView, racingRigOf, RACING_RIG_DEFAULT } from '../../systems/racingSteer.js';
 export { bindCommittedRange } from '../views/settingsControls.js';
 // Settings — Field Hardware BENCH (P04/P37). World held behind smoked glass; section keys on the
 // left; the live section as engraved rows on one plate. Toggles are machined switches, numbers are
@@ -630,7 +630,8 @@ const RESET_SKIP = Object.freeze({
 // fallback explicitly is what returns a stored profile to it (a profile merge cannot delete a key).
 const RESET_FALLBACKS = Object.freeze({
   gameplay: Object.freeze({
-    steeringView: 'auto', racingDistance: 80, racingHeight: 42, racingLookAhead: 24,
+    steeringView: 'auto', racingDistance: RACING_RIG_DEFAULT.distance,
+    racingHeight: RACING_RIG_DEFAULT.height, racingLookAhead: RACING_RIG_DEFAULT.lookAhead,
     velocityVectoring: true, damageNumbers: true, powerFire: 'press',
   }),
   accessibility: Object.freeze({
@@ -1288,10 +1289,23 @@ export const settingsScreen = {
         ['overhead', 'Overhead always'],
         ['racing', 'Third person always'],
       ], (v) => { this._set(ctx, 'gameplay', 'steeringViewChosen', true); this._set(ctx, 'gameplay', 'steeringView', v); });
-      build.note('Auto flies third person in races and timed runs, overhead everywhere else. Backslash toggles chase / overhead during flight; LB + View does the same on a controller and can be rebound under Controls. Mission camera locks release automatically. Reduced motion keeps the horizon steady.');
-      rowSlider('Racing camera distance', () => g.racingDistance == null ? 80 : g.racingDistance, 24, 140, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingDistance', v, persist));
-      rowSlider('Racing camera height', () => g.racingHeight == null ? 42 : g.racingHeight, 6, 64, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingHeight', v, persist));
-      rowSlider('Racing look-ahead', () => g.racingLookAhead == null ? 24 : g.racingLookAhead, 0, 120, 1, (x) => Math.round(x) + '', (v, persist) => this._set(ctx, 'gameplay', 'racingLookAhead', v, persist));
+      const viewButton = gamepadButtonLabels('steeringView', resolveGamepadBindings(s)).join(' / ');
+      build.note(`Auto uses third person in races and timed runs. Switch views in flight with Backslash${viewButton ? ' or ' + viewButton : ''}. Mission camera locks release automatically.`);
+      const adjustRig = (key, value, persist) => {
+        // Start a new adjustment from the displayed values, including on a legacy profile.
+        const rig = racingRigOf(s);
+        for (const [field, current] of Object.entries({
+          racingDistance: rig.distance, racingHeight: rig.height, racingLookAhead: rig.lookAhead,
+        })) {
+          if (field !== key && g[field] != null && g[field] !== current) {
+            this._set(ctx, 'gameplay', field, current, false);
+          }
+        }
+        this._set(ctx, 'gameplay', key, value, persist);
+      };
+      rowSlider('Third-person distance', () => racingRigOf(s).distance, 24, 140, 1, Math.round, (v, persist) => adjustRig('racingDistance', v, persist));
+      rowSlider('Third-person height', () => racingRigOf(s).height, 6, 64, 1, Math.round, (v, persist) => adjustRig('racingHeight', v, persist));
+      rowSlider('Third-person look-ahead', () => racingRigOf(s).lookAhead, 0, 120, 1, Math.round, (v, persist) => adjustRig('racingLookAhead', v, persist));
       rowSelect('Auto-target assist', () => g.targetAssistStrength || 'full', [
         ['full', 'Full'],
         ['standard', 'Standard'],
