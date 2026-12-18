@@ -45,7 +45,9 @@ export function createBreakwaterSpurPromptSystem() {
 
     _onOffer(payload) {
       const deck = this._deck();
-      if (!deck || !payload) return;
+      // An empty mirror has no decision to present. Don't replace another
+      // transmission with the default sender and site name during startup.
+      if (!deck || !payload || !(payload.title || payload.detail || payload.actions?.length)) return;
       this._close();
       const id = `breakwater:${payload.kind || 'offer'}`;
       this._activeId = id;
