@@ -37,30 +37,23 @@ const quarter = ([x, y]) => [24 - y, x];
 
 export const MARKS = Object.freeze({
   // ---- Fields: each is what it does to a ring of loose bodies ---------------------------------
-  // Pull: the ring's pieces and four arrows fall inward onto one solid point.
+  // Keep the negative space open at flight size. Pull converges on a solid
+  // mass, Shove drives the same four wedges out from an empty centre.
   well: mark((p) => {
-    p.dot(12, 12, 1.9);
-    p.repeat(4, (a) => p.arrow(a, 9.8, 3.7, { head: 2.5, half: 1.65, weight: F }));
-    p.repeat(4, (a) => p.arc(9.8, a - 30, a + 30, H), { rot: 45 });
+    p.dot(12, 12, 2.3);
+    p.repeat(4, a => p.dart(a, 4.2, -5.9, 3.1));
   }),
-  // Shove: a hollow origin throws four arrows out through its own shock ring.
   repulsor: mark((p) => {
-    p.hollow(12, 12, 2.5, S);
-    p.repeat(4, (a) => p.arrow(a, 4.9, 9.8, { head: 2.6, half: 1.7, weight: F }));
-    p.repeat(4, (a) => p.arc(7.4, a - 24, a + 24, H), { rot: 45 });
+    p.hollow(12, 12, 3, F);
+    p.repeat(4, a => p.dart(a, 10.5, 5, 3.4));
   }),
-  // Pin: the Hand — a needle staked through a collar, held by two pinion arcs.
   seed: mark((p) => {
-    p.point(0, -4.4, 9.8, 1.9, { waist: 0.4 });
-    p.arc(7, 62, 118, H); p.arc(7, 242, 298, H);
-    p.hollow(12, 12, 3.2, S);
+    p.poly([[12, 2], [17, 8], [13.2, 12], [12, 22], [10.8, 12], [7, 8]]);
+    p.arc(8.5, 73, 139, F); p.arc(8.5, 221, 287, F);
   }),
-  // Plow: a solid blade with two waves ahead of it, sweeping debris up before it.
   cone: mark((p) => {
-    p.poly([[3.4, 21.6], [12, 15.7], [20.6, 21.6], [18.8, 21.6], [12, 17.7], [5.2, 21.6]]);
-    p.line([[4.4, 16.2], [12, 11], [19.6, 16.2]], F);
-    p.line([[6.9, 9.8], [12, 6.3], [17.1, 9.8]], H);
-    p.dot(4.6, 6.4, 1); p.dot(19.4, 6.4, 1);
+    p.poly([[2, 19], [12, 11], [22, 19], [12, 15.3]]);
+    p.poly([[4, 11.7], [12, 4.4], [20, 11.7], [12, 8.5]]);
   }),
   // Scoop: a solid sheet with three streams tapering into it.
   skim: mark((p) => {

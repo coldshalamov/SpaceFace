@@ -310,20 +310,29 @@ ${S} #hud #sf-ml2 .ml2-pill .ml2-fill {
   border-radius:1.5px !important;
   background:rgb(236 230 216 / .18) !important;
 }
-/* ---- the contact roster: a ladder of words on a lit spine, never a plate with row rules ------- */
-${S} #hud .sf-overview { background:none !important; border:0 !important; box-shadow:none !important; overflow:visible !important; position:relative; isolation:isolate;
-  padding:2px 12px 4px 24px !important; border-radius:0 !important; }
-${S} #hud .sf-overview::before { content:"" !important; display:block !important; position:absolute; inset:-16px -26px -14px -30px; z-index:-1; pointer-events:none;
-  background:radial-gradient(ellipse closest-side, rgb(3 4 7 / .9), rgb(3 4 7 / .66) 62%, rgb(3 4 7 / 0)) !important; }
-${S} #hud .sf-overview::after { content:""; position:absolute; left:4px; top:6px; bottom:6px; width:6px; pointer-events:none;
-  background:linear-gradient(90deg, transparent 2px, rgb(232 226 212 / .62) 2px 4px, transparent 4px), linear-gradient(90deg, rgb(232 226 212 / .24) 0 6px); }
-${S} #hud .sf-overview-row { border:0 !important; background:none !important; box-shadow:none !important; padding:5px 10px 5px 8px !important; position:relative; ${HALO} }
-${S} #hud .sf-overview-row::before { content:""; position:absolute; left:-22px; top:50%; width:13px; height:2px; margin-top:-1px; background:rgb(232 226 212 / .6); pointer-events:none; }
-${S} #hud .sf-overview-row:hover { background:none !important; }
-${S} #hud .sf-overview-row:hover::before { background:rgb(255 252 244); }
-${S} #hud .sf-overview-row.selected { background:none !important; box-shadow:none !important; }
-${S} #hud .sf-overview-row.selected::before { width:19px; left:-24px; height:3px; margin-top:-1.5px; background:var(--dp-hand, #f2b950); box-shadow:0 0 10px 2px rgb(242 185 80 / .55); }
-${S} #hud .sf-overview-row.selected .sf-overview-row__name { color:var(--dp-hand-hot, #ffd98c); text-shadow:none; }
+/* Contacts share the map's right edge. The current track has one bearing mark. */
+${S} #hud .sf-overview { border:0 !important; box-shadow:none !important; position:relative; isolation:isolate;
+  background:linear-gradient(270deg,rgb(3 10 18 / .69),transparent) !important;
+  padding:3px 0 6px !important; border-radius:0 !important; }
+${S} #hud .sf-overview-row {
+  border:0 !important; border-right:2px solid transparent !important; padding:5px 10px !important;
+  box-shadow:none !important; position:relative; background:none !important;
+  text-shadow:0 1px 4px #000; transition:background-color 140ms ease-out,border-color 140ms ease-out;
+}
+${S} #hud .sf-overview-row:is(:hover,:focus-visible) { background:rgb(167 212 238 / .14) !important; }
+${S} #hud .sf-overview-row.selected {
+  background:linear-gradient(270deg,rgb(255 199 103 / .14),transparent) !important;
+  border-right-color:var(--dp-lamp-hot) !important;
+}
+${S} #hud .sf-overview-row :is(.sf-overview-row__name,.sf-overview-row__state,.sf-overview-row__right,.sf-overview-row__detail) {
+  font:500 var(--sf-hud-fs-label)/1.24 var(--visor-font); letter-spacing:0; text-transform:none;
+}
+${S} #hud .sf-overview-row.selected .sf-overview-row__name { color:var(--dp-hand-hot, #ffd98c); }
+${S} #hud .sf-overview-row__left .dp-contact__lamp { display:none; }
+${S} #hud .sf-overview-row .sf-overview-row__right { gap:6px; flex-wrap:wrap; color:#c0ced6; }
+${S} #hud .sf-overview-row__right > span:last-child:not(:empty) { width:auto !important; }
+${S} #hud .sf-overview-row__right > span:last-child:not(:empty)::after { content:" m/s"; }
+${S} #hud .sf-overview-row__right .sf-overview-row__state { color:var(--iff-color); }
 /* 720p rail discipline (craft critic 2026-10-26): a callsign may take a second line, but only
    at word boundaries — hud.js writes a WORD JOINER after every hyphen so "Choir-Tender" never
    splits; the state word rides in the right datum cluster beside the tier segments so the name

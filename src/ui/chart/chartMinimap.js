@@ -647,12 +647,12 @@ function drawFrameBezel(ctx, width, height, cut) {
   ctx.save();
   // One crisp cut rim and four ticks, leaving the contact field clear.
   defineChamferPath(ctx, width, height, 0.5, cut);
-  ctx.strokeStyle = 'rgba(180, 222, 234, .40)';
+  ctx.strokeStyle = 'rgba(180, 222, 234, .18)';
   ctx.lineWidth = 1;
   ctx.stroke();
   const c = cut;
-  const arm = 10;
-  ctx.strokeStyle = 'rgba(169, 237, 244, 0.62)';
+  const arm = 4;
+  ctx.strokeStyle = 'rgba(169, 237, 244, 0.48)';
   ctx.lineWidth = 1.25;
   ctx.beginPath();
   // Top-left chamfer
@@ -952,21 +952,11 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     }
   };
   const paintLabelPlate = (g, tagged, x, y, w, h) => {
+    g.fillStyle = 'rgba(4, 11, 19, .8)';
+    g.fillRect(x, y, w, h);
     if (tagged) {
-      const c = 4;
-      g.beginPath();
-      g.moveTo(x + c, y); g.lineTo(x + w - c, y); g.lineTo(x + w, y + c);
-      g.lineTo(x + w, y + h - c); g.lineTo(x + w - c, y + h);
-      g.lineTo(x + c, y + h); g.lineTo(x, y + h - c); g.lineTo(x, y + c);
-      g.closePath();
-      g.fillStyle = 'rgba(9, 22, 32, 0.94)';
-      g.fill();
-      g.strokeStyle = COLOR_COURSE;
-      g.lineWidth = 1.05;
-      g.stroke();
-    } else {
-      g.fillStyle = 'rgba(7, 18, 28, 0.84)';
-      g.fillRect(x, y, w, h);
+      g.fillStyle = COLOR_COURSE;
+      g.fillRect(x, y + 1, 1.5, h - 2);
     }
   };
   // Fonts that land late change every measured width, so the sprites go with them.
@@ -998,7 +988,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
       defineChamferPath(g, width, height, 0.5, cut);
       g.clip();
       // A dark sensor well holds the glyph contrast over a sunlit berth.
-      g.fillStyle = '#08131c';
+      g.fillStyle = 'rgba(5, 14, 22, .82)';
       g.fillRect(0, 0, width, height);
 
       const innerGap = 15;
@@ -1560,6 +1550,7 @@ export function createChartMinimap(doc, baseDpr, requestDraw) {
     ctx.save();
     defineChamferPath(ctx, width, height, 1.5, cut);
     ctx.clip();
+    ctx.globalAlpha = .46;
     chartMinimap.draw(ctx, { pose: player, sizePx: { width, height }, spanWU: Math.min(width, height) / scale, state, pixelRatio: dpr });
     ctx.restore();
     // The cached range rings and labels sit above the chart ground.
@@ -2875,7 +2866,8 @@ export function createFlightMinimap(ctx, readGuidance = null) {
   dial.setAttribute('aria-label', TACTICAL_LABEL);
   wrap.appendChild(dial);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  // Keep narrow strokes and small callsigns antialiased even on a 1x panel.
+  const dpr = clamp(window.devicePixelRatio || 1, 1.75, 2.5);
   const minimap = createChartMinimap(document, dpr, () => draw(true));
   if (!minimap) return { el: wrap, draw() {}, invalidate() {}, destroy() {}, getStats() { return null; } };
   dial.append(minimap.plate, minimap.canvas);

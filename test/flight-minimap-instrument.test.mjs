@@ -178,12 +178,13 @@ test('a touch phone gets the same minimap: the scope draws, a tap with no ping o
     assert.match(fx.canvas.getAttribute('aria-label'), /^Flight minimap, range /);
     assert.equal(fx.dial.getAttribute('aria-pressed'), 'false');
     const tactical = rangeOf(fx.canvas);
+    const backing = [fx.canvas.width, fx.canvas.height];
 
     fx.dial.dispatch('click', { clientX: 4, clientY: 4 });
     assert.equal(fx.dial.getAttribute('aria-pressed'), 'true', 'the tap switches to wide survey range');
     assert.match(fx.dial.getAttribute('aria-label'), /wide survey range/);
     assert.ok(rangeOf(fx.canvas) > tactical, 'survey reads farther than tactical');
-    assert.deepEqual([fx.canvas.width, fx.canvas.height], [96, 96], 'survey uses the same backing as tactical');
+    assert.deepEqual([fx.canvas.width, fx.canvas.height], backing, 'survey uses the same backing as tactical');
     assert.equal(fx.minimap.el.classList.contains('sf-radar-wrap--expanded'), false, 'no second panel opens');
 
     let clicks = 0;
@@ -353,7 +354,8 @@ for (const [width, height] of [[261, 136], [353, 184], [96, 96]]) {
         survey.click();
         assert.equal(survey.getAttribute('aria-pressed'), 'true');
       }
-      assert.deepEqual([fx.canvas.width, fx.canvas.height], [width, height]);
+      assert.deepEqual([fx.canvas.width, fx.canvas.height], [width, height].map(n => Math.round(1.75 * n)),
+        'a 1x display supersamples fine navigation marks without changing the logical scope');
     } finally {
       fx.minimap.destroy();
       fx.restore();

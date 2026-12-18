@@ -12,7 +12,7 @@ export const VISOR_TOKENS = `
   --visor-ice:#a9edf4;
   --visor-copy:#f0f5f8;
   --visor-flight-muted:#c5d8e1;
-  --visor-font:var(--dp-face-read, "Instrument Sans", Arial, sans-serif);
+  --visor-font:"Instrument Sans", var(--dp-face-read, sans-serif);
   ${HUD_TEXT_VARS_CSS}
   /* Common edge, face and key treatment for flight and its settings preview. */
   --visor-smoke:6 14 22;
@@ -104,7 +104,7 @@ ${S} {
 ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) {
   --visor-chart-width:min(clamp(276px, 24.8vw, 412px), calc((100vw - 2 * var(--sf-safe-inset-x, 0px)) * .32));
   width:var(--visor-chart-width); align-items:flex-end; transform:none; z-index:14;
-  right:calc(clamp(12px,1.2vw,20px) + var(--sf-safe-inset-x, 0px));
+  right:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x, 0px));
   bottom:var(--visor-chart-bottom);
 }
 ${S} #hud .sf-radar-wrap--chart { --sf-kit-radar-rim:0px; width:var(--visor-chart-width); min-height:0; gap:0; padding:0; }
@@ -239,8 +239,8 @@ ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) .race-tape-actions button:ena
 
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker:not(.sf-mt--delivery)::after {
   /* Clip only the paint. The details and Close button hang below the tracker. */
-  content:""; position:absolute; inset:-1px; z-index:-1; clip-path:var(--visor-notch);
-  background:var(--visor-index), var(--visor-instrument); border:1px solid var(--visor-flight-glass-rim);
+  content:""; position:absolute; inset:-1px; z-index:-1; background:linear-gradient(90deg,rgb(3 11 19 / .72),transparent);
+  border:0; border-left:2px solid var(--visor-ice);
   color:var(--visor-ice); pointer-events:none;
 }
 /* A mission is a raised glass readout on the shared finish. Comms and cargo keep their own rows. */
@@ -486,11 +486,11 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker.sf-mt--delivery::after {
 .sf-mt-delivery__step { display:flex; align-items:center; gap:11px; margin:3px 0 0 -24px; padding-top:7px; border-top:1px solid rgb(169 210 222 / .32); }
 .sf-mt-delivery__step::before { content:""; width:20px; height:17px; flex:none; border:1px solid var(--visor-rule); border-radius:3px; }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-title {
-  color:var(--visor-ice); font:650 var(--sf-hud-fs-label)/1.15 var(--dp-face-code);
+  color:var(--visor-ice); font:550 var(--sf-hud-fs-label)/1.15 var(--visor-font);
   letter-spacing:.06em; text-transform:uppercase; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker :is(.sf-mt-obj,.sf-mt-compact-action) {
-  color:var(--visor-copy) !important; font-size:clamp(var(--sf-hud-fs-label), 1.12vw, 18px) !important; font-weight:650 !important;
+  color:var(--visor-copy) !important; font-family:var(--visor-font); font-size:clamp(var(--sf-hud-fs-lead), 1.17vw, 21px) !important; font-weight:600 !important;
   line-height:1.24 !important; letter-spacing:0 !important; word-spacing:normal !important;
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -606,7 +606,13 @@ ${S} #hud .sf-field-pill {
   clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,0 100%);
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
-${S} #hud .sf-tell { max-width:min(58vw, 21.5em); border-radius:2px; background:var(--visor-flight-glass); border-color:var(--visor-flight-glass-rim); font-size:var(--sf-hud-fs-small); }
+${S} #hud .sf-tell { max-width:min(58vw, 21.5em); border:0; border-radius:0;
+  font:500 var(--sf-hud-fs-small)/1.28 var(--visor-font); padding:5px 14px;
+  background:linear-gradient(90deg,transparent,rgb(5 10 16 / .88) 7% 90%,transparent);
+  box-shadow:none; text-shadow:0 1px 3px #000;
+}
+${S} #hud .sf-tell__hint { color:#e3eaee; }
+${S} #hud .sf-tell__kind { font-weight:650; letter-spacing:.045em; }
 ${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__kind, .sf-tell__hint) { font-size:var(--sf-hud-fs-small); }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
@@ -666,8 +672,8 @@ ${S} .sf-alert--dock .sf-alert__dock-chip::after {
   content:""; position:absolute; display:block; pointer-events:none; clip-path:var(--dock-cut); border:0; box-shadow:none;
   filter:none; opacity:1; border-radius:0;
 }
-${S} .sf-alert--dock .sf-alert__dock-chip::before { inset:0; background:var(--dp-lamp); z-index:-1; clip-path:var(--visor-chip-rim); }
-${S} .sf-alert--dock .sf-alert__dock-chip::after { inset:0; background:var(--visor-instrument); z-index:-2; }
+${S} .sf-alert--dock .sf-alert__dock-chip::before { inset:auto 0 0; height:1px; background:linear-gradient(90deg,transparent,var(--dp-lamp),transparent); z-index:-1; }
+${S} .sf-alert--dock .sf-alert__dock-chip::after { inset:0; background:linear-gradient(90deg,transparent,#080f17e8 18% 80%,transparent); z-index:-2; }
 .sf-visor-dock-guide { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:2; }
 .sf-visor-dock-guide__leader { fill:none; stroke:#f5e8c9; stroke-width:1.5; }
 .sf-visor-dock-guide__course { fill:none; stroke:#ecf07e; stroke-opacity:.91; stroke-width:2; stroke-dasharray:8 6; }
@@ -681,7 +687,7 @@ ${S} .sf-alert--dock .sf-alert__dock-chip {
 }
 ${S} .sf-alert__dock-chip kbd {
   display:inline-grid; place-items:center; min-width:26px; min-height:22px; padding:2px 6px;
-  background:var(--dp-lamp-hot); color:rgb(var(--visor-smoke)); border-radius:2px;
+  background:#f3f7f9; color:#071019; border-radius:3px;
   font:700 clamp(var(--sf-hud-fs-label),1.02vw,16px)/1 var(--visor-font); text-shadow:none; text-align:center;
 }
 ${S} .sf-alert__dock-chip kbd:empty { display:none; }

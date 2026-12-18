@@ -509,25 +509,25 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
 const HOST_CSS = `
 #hud[data-hud-cluster="visor"] {
   --flight-gap:6px;
-  --visor-chart-bottom:clamp(12px,1.8vh,20px);
+  --visor-chart-bottom:clamp(20px,3.6vh,44px);
   --visor-chart-height:clamp(136px,18vh,184px);
 }
 #hud[data-hud-cluster="visor"] .orr-hud-cluster {
-  position:absolute; left:calc(clamp(12px,1.2vw,20px) + var(--sf-safe-inset-x,0px));
+  position:absolute; left:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x,0px));
   bottom:var(--visor-chart-bottom); z-index:14; pointer-events:none; transform:none;
 }
 #hud[data-hud="orrery"][data-hud-cluster="visor"] .sf-radar-wrap--chart .sf-flight-chart__plate { filter:none; }
 #hud .sf-flight-chart__footer {
-  gap:var(--flight-gap); margin-top:var(--flight-gap); align-items:stretch;
+  gap:18px; margin-top:5px; justify-content:flex-end; align-items:stretch;
 }
 #hud .sf-flight-chart__footer::before { content:none; }
 #hud .sf-flight-chart__footer :is(.sf-flight-chart__open,.sf-flight-chart__range) {
-  box-sizing:border-box; justify-content:center; flex:1; gap:var(--flight-gap);
-  padding:2px 6px; min-height:32px; border-radius:0; background:#0a1822; box-shadow:none;
-  border:1px solid #456573; font-size:var(--sf-hud-fs-label,14px);
+  box-sizing:border-box; justify-content:center; gap:var(--flight-gap);
+  padding:2px 4px; min-height:30px; border-radius:0; background:none; box-shadow:none;
+  border:0; font-size:var(--sf-hud-fs-label,14px);
 }
 #hud .sf-flight-chart__footer button:is(:hover,:focus-visible,[aria-pressed="true"]) {
-  color:#ffdc8b; border-color:currentColor; box-shadow:inset 0 -2px currentColor;
+  color:var(--visor-ice); box-shadow:inset 0 -1px currentColor;
 }
 @media (pointer:coarse) {
   #hud[data-hud-cluster="visor"] .sf-flight-chart__footer button { min-height:44px; }

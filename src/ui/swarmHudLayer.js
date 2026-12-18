@@ -904,13 +904,12 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 /* desktop: a framed bar with its own ends, not a hairline that runs off both edges of the screen */
 :root:not([data-sf-mobile="1"]) .sf-swhud__xp-rail {
-  /* sits on the badge's row, starting where the LV badge ends, 8 px tall */
+  /* Follows the level readout. */
   top: calc(15px + var(--sf-safe-inset-top, 0px));
   left: calc(104px + var(--sf-safe-inset-x, 0px));
   right: calc(130px + var(--sf-safe-inset-x, 0px));
-  height: 8px;
-  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-radius: 3px;
+  height: 3px;
+  border:0; border-radius:0;
 }
 .sf-swhud__xp-fill {
   position: absolute;
@@ -966,11 +965,8 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: baseline;
   gap: 5px;
   padding: 3px 10px 3px 8px;
-  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15)));
-  border-radius: 2px;
-  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
-  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:linear-gradient(90deg,rgb(5 12 20 / .72),transparent);
 }
 .sf-swhud__face { width: 23px; height: 23px; object-fit: cover; object-position: 50% 25%; align-self: center; border-radius: 3px; }
 .sf-swhud__lv-ride[data-quip="1"] { max-width: calc(100% - 180px); letter-spacing: .01em; text-align: center; white-space: normal; }
@@ -1105,7 +1101,7 @@ export const SWARM_HUD_LAYER_CSS = `
   max-width: min(760px, 94vw);
 }
 
-/* Ordinary Round Plate — raised glass Foundry header with shared --dp-fin-plate bevel + lift */
+/* Keep the round name and counter together above the fight. */
 .sf-swhud__round {
   display: inline-flex;
   align-items: center;
@@ -1114,11 +1110,8 @@ export const SWARM_HUD_LAYER_CSS = `
   flex: none;
   width: max-content;
   max-width: 100%;
-  background: var(--visor-instrument, var(--sf-label-plate-bg, rgb(6 8 12 / .86)));
-  border: 1px solid var(--sf-label-plate-edge, rgb(255 255 255 / .14));
-  border-radius: 0; clip-path:var(--visor-notch);
-  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
-  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
 }
 .sf-swhud__round[hidden] { display: none; }
 .sf-swhud__round[data-mode="between"] {
@@ -1316,11 +1309,8 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: center;
   gap: 3px;
   padding: 3px 14px 4px;
-  border: 1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .14)));
-  border-radius: 2px;
-  background: var(--visor-flight-glass, var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .84), rgb(7 13 20 / .88))));
-  box-shadow: var(--dp-fin-bevel, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07)), 0 4px 14px rgb(0 0 0 / .30);
-  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
 }
 .sf-swhud__chain[hidden] { display: none; }
 .sf-swhud__chain-row {
@@ -1402,11 +1392,8 @@ export const SWARM_HUD_LAYER_CSS = `
   align-items: flex-end;
   gap: 2px;
   padding: 5px 10px 6px 14px;
-  border: 1px solid var(--sf-label-plate-edge, rgb(255 255 255 / .14));
-  border-radius: 0; clip-path:var(--visor-notch);
-  background: var(--visor-instrument, var(--sf-label-plate-bg, rgb(6 8 12 / .86)));
-  box-shadow: var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
-  text-shadow: var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:linear-gradient(270deg,rgb(5 12 20 / .73),transparent);
 }
 .sf-swhud__scrap-row {
   display: inline-flex;
@@ -1550,12 +1537,14 @@ export const SWARM_HUD_LAYER_CSS = `
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__round {
   padding: 4px 10px;
   gap: 8px;
-  background: var(--visor-flight-glass, linear-gradient(90deg, rgb(8 10 14 / .82) 0%, rgb(8 10 14 / .52) 82%, transparent 100%));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__chain {
   align-items: flex-start;
   padding: 2px 10px;
-  background: var(--visor-flight-glass, linear-gradient(90deg, rgb(8 10 14 / .78) 0%, transparent 100%));
+  border:0; box-shadow:none; text-shadow:0 1px 4px #000;
+  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));
