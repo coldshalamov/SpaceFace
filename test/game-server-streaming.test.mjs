@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import http from 'node:http';
 import { createRequire } from 'node:module';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -137,4 +139,106 @@ test('game server can isolate a worker CSP without widening the game document', 
   assert.equal(page.headers.get('content-security-policy'), pageCsp);
   assert.equal(worker.headers.get('content-security-policy'), workerCsp);
   assert.doesNotMatch(page.headers.get('content-security-policy'), /'unsafe-eval'/);
+});
+
+test('game server closes an abandoned stream on the ordinary and pinned-index routes', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'spaceface-game-server-abandon-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const ordinaryBytes = Buffer.from('ordinary-asset-bytes-0123456789abcdef');
+  const indexBytes = Buffer.from('<!doctype html><html><body>pinned index</body></html>');
+  await Promise.all([
+    writeFile(join(root, 'payload.glb'), ordinaryBytes),
+    writeFile(join(root, 'index.html'), indexBytes),
+    // A valid build receipt pins app source so /index.html takes the immutable
+    // streamed path instead of the generic static path.
+    writeFile(join(root, 'spaceface-release-build.json'), JSON.stringify({ output: { digest: 'a'.repeat(40) } })),
+  ]);
+
+  const server = createGameServer({ root, async: true, devDiagnostics: false, appSourceImmutable: true });
+  await new Promise((resolveListen, rejectListen) => {
+    server.once('error', rejectListen);
+    server.listen(0, '127.0.0.1', resolveListen);
+  });
+  t.after(() => new Promise((resolveClose) => server.close(resolveClose)));
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  // One controllable readable per route: it yields a first chunk, then withholds
+  // EOF, so only the response-close binding can end it. The armed entry is
+  // consumed on first use, so the follow-up request streams the real file.
+  const originalCreateReadStream = fs.createReadStream;
+  const armed = new Map([
+    [resolve(join(root, 'payload.glb')), Buffer.from('ordinary-first-')],
+    [resolve(join(root, 'index.html')), Buffer.from('indexed-first-')],
+  ]);
+  const controlled = new Map();
+  fs.createReadStream = function stubbedCreateReadStream(file, ...args) {
+    const key = resolve(String(file));
+    const firstChunk = armed.get(key);
+    if (!firstChunk) return originalCreateReadStream.call(this, file, ...args);
+    armed.delete(key);
+    let pushed = false;
+    const stream = new Readable({
+      read() {
+        if (pushed) return;
+        pushed = true;
+        this.push(firstChunk);
+      },
+    });
+    controlled.set(key, {
+      stream,
+      closed: new Promise((resolveClose) => stream.once('close', resolveClose)),
+    });
+    return stream;
+  };
+
+  const abortAfterFirstChunk = (route) => new Promise((resolveChunk, rejectChunk) => {
+    let settled = false;
+    const clientRequest = http.get(`${baseUrl}${route}`, (clientResponse) => {
+      clientResponse.once('error', () => {});
+      clientResponse.once('data', (chunk) => {
+        if (settled) return;
+        settled = true;
+        const first = Buffer.from(chunk);
+        clientRequest.destroy();
+        resolveChunk(first);
+      });
+    });
+    clientRequest.once('error', (error) => {
+      if (!settled) {
+        settled = true;
+        rejectChunk(error);
+      }
+    });
+  });
+
+  const runAbandonCase = async (route, fileName, expectedFirstChunk, expectedBytes) => {
+    const first = await abortAfterFirstChunk(route);
+    assert.deepEqual(first, expectedFirstChunk);
+    const entry = controlled.get(resolve(join(root, fileName)));
+    assert.ok(entry, `server opened a controllable stream for ${route}`);
+    let timer;
+    try {
+      await Promise.race([
+        entry.closed,
+        new Promise((_, rejectWait) => {
+          timer = setTimeout(() => rejectWait(new Error(`stream for ${route} did not close after client abort`)), 5000);
+          timer.unref?.();
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+    assert.equal(entry.stream.destroyed, true);
+    const response = await fetch(`${baseUrl}${route}`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-length'), String(expectedBytes.length));
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), expectedBytes);
+  };
+
+  try {
+    await runAbandonCase('/payload.glb', 'payload.glb', Buffer.from('ordinary-first-'), ordinaryBytes);
+    await runAbandonCase('/index.html', 'index.html', Buffer.from('indexed-first-'), indexBytes);
+  } finally {
+    fs.createReadStream = originalCreateReadStream;
+  }
 });

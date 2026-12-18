@@ -95,3 +95,181 @@ test('dead lane retries preserve the selected setup in the tab and Back cancels 
   assert.equal(reloads, 0);
   assert.equal(createWorkerRestartSession(view).pending, null);
 });
+
+test('a throwing tab reload after Retry fails once and leaves no checkpoint for the next cold open', () => {
+  const bus = createBus(), tab = new Map(), timers = [];
+  const boom = new Error('reload blocked');
+  let reloads = 0;
+  const view = {
+    sessionStorage: {
+      getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value),
+      removeItem: key => tab.delete(key),
+    },
+    location: { reload() { reloads++; throw boom; } },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+  };
+  const workerRestart = createWorkerRestartSession(view);
+  installGameStartRecovery(bus, { workerRestart });
+  const launches = [], failures = [];
+  bus.on('game:new', (payload) => launches.push(payload));
+  bus.on('game:startFailed', (payload) => failures.push(payload));
+  const setup = { starter: 'wasp', crucibleSetup: { arenaId: 'cryo', seed: 51 } };
+  bus.emit('game:new', setup);
+  setup.crucibleSetup.seed = 99;
+  bus.emit('game:startFailed', { code: SIM_WORKER_UNAVAILABLE_CODE, error: 'lane died' });
+  failures.length = 0;
+  bus.emit('game:retryStart');
+  assert.equal(launches.length, 1, 'the fallback does not replay the launch on the dead lane');
+  assert.deepEqual(failures, [], 'an accepted tab restart reports no failure yet');
+  assert.equal(workerRestart.reloading, true);
+  assert.deepEqual(createWorkerRestartSession(view).pending, {
+    attempts: 1,
+    checkpoint: { newGame: { starter: 'wasp', crucibleSetup: { arenaId: 'cryo', seed: 51 } } },
+  }, 'the scheduled checkpoint carries the original selected options');
+  timers.at(-1)();
+  assert.equal(reloads, 1);
+  assert.equal(workerRestart.reloading, false);
+  assert.equal(tab.size, 0, 'the just-scheduled record is discarded before failure is reported');
+  assert.equal(createWorkerRestartSession(view).pending, null,
+    'no abandoned checkpoint silently starts on the next cold open');
+  assert.equal(failures.length, 1, 'exactly one terminal failure reaches the bus');
+  assert.equal(failures[0].code, SIM_WORKER_UNAVAILABLE_CODE);
+  assert.equal(failures[0].retryable, false);
+  assert.equal(failures[0].error, boom, 'the failure carries the actual reload error');
+  assert.equal(failures[0].text,
+    'SpaceFace could not restart this flight. Go back to the menu and launch again.');
+  assert.equal(launches.length, 1);
+  bus.emit('game:retryStart');
+  assert.equal(timers.length, 1, 'the non-retryable failure cannot schedule a second restart');
+  assert.equal(failures.length, 1);
+  assert.equal(reloads, 1);
+});
+
+test('a throwing tab reload discards only its own record and preserves the consumed budget in memory', () => {
+  const tab = new Map(), timers = [];
+  const boom = new Error('reload blocked');
+  let reloads = 0;
+  const view = {
+    sessionStorage: {
+      getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value),
+      removeItem: key => tab.delete(key),
+    },
+    location: { reload() { reloads++; throw boom; } },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+  };
+  // A first document consumes attempt 1 and persists it; this session is the cold open after it.
+  createWorkerRestartSession(view).restart({ load: { slot: 'quick' } });
+  const session = createWorkerRestartSession(view);
+  assert.deepEqual(session.pending, { attempts: 1, checkpoint: { load: { slot: 'quick' } } });
+  const checkpoint = { newGame: { starter: 'wasp', crucibleSetup: { arenaId: 'cryo', seed: 51 } } };
+  const errors = [];
+  assert.equal(session.restart(checkpoint, (error) => errors.push(error)), true);
+  assert.deepEqual(createWorkerRestartSession(view).pending, { attempts: 2, checkpoint });
+  timers.at(-1)();
+  assert.equal(reloads, 1);
+  assert.deepEqual(errors, [boom]);
+  assert.equal(session.reloading, false);
+  assert.equal(tab.size, 0, 'the failed attempt-2 record is gone from storage');
+  assert.equal(createWorkerRestartSession(view).pending, null);
+  assert.deepEqual(session.pending, { attempts: 1, checkpoint: { load: { slot: 'quick' } } },
+    'the preexisting consumed budget survives in memory, distinct from the discarded record');
+  // A later schedule from this document therefore spends attempt 2 again, never a reset attempt 1.
+  const nextCheckpoint = { load: { slot: 'manual-2' } };
+  assert.equal(session.restart(nextCheckpoint, () => {}), true);
+  assert.deepEqual(createWorkerRestartSession(view).pending,
+    { attempts: 2, checkpoint: nextCheckpoint });
+});
+
+test('an unschedulable restart timer discards its just-stored record and returns false for one caller report', () => {
+  const tab = new Map();
+  const storage = {
+    getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value),
+    removeItem: key => tab.delete(key),
+  };
+  createWorkerRestartSession({
+    sessionStorage: storage, setTimeout() {}, location: { reload() {} },
+  }).restart({ load: { slot: 'quick' } });
+  const boom = new Error('timer unavailable');
+  const view = {
+    sessionStorage: storage,
+    setTimeout() { throw boom; },
+    location: { reload() { assert.fail('an unschedulable restart must not reload'); } },
+  };
+  const session = createWorkerRestartSession(view);
+  assert.deepEqual(session.pending, { attempts: 1, checkpoint: { load: { slot: 'quick' } } });
+  const errors = [];
+  assert.equal(session.restart({ load: { slot: 'manual-2' } }, (error) => errors.push(error)), false);
+  assert.deepEqual(errors, [], 'the synchronous caller reports the false return; the callback is not also called');
+  assert.equal(session.reloading, false);
+  assert.equal(tab.size, 0, 'the attempted record does not survive for a cold open');
+  assert.equal(createWorkerRestartSession(view).pending, null);
+  assert.deepEqual(session.pending, { attempts: 1, checkpoint: { load: { slot: 'quick' } } },
+    'the consumed budget is preserved in memory on this path too');
+});
+
+test('a failed reload never discards a newer attempt record owned by another session', () => {
+  const tab = new Map(), timers = [];
+  const boom = new Error('reload blocked');
+  let reloads = 0;
+  const view = {
+    sessionStorage: {
+      getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value),
+      removeItem: key => tab.delete(key),
+    },
+    location: {
+      reload() { reloads++; if (reloads === 1) throw boom; },
+    },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+  };
+  const first = createWorkerRestartSession(view);
+  const firstErrors = [];
+  assert.equal(first.restart({ load: { slot: 'quick' } }, (error) => firstErrors.push(error)), true);
+  const second = createWorkerRestartSession(view);
+  assert.deepEqual(second.pending, { attempts: 1, checkpoint: { load: { slot: 'quick' } } });
+  const secondErrors = [];
+  assert.equal(second.restart({ load: { slot: 'manual-2' } }, (error) => secondErrors.push(error)), true);
+  assert.deepEqual(createWorkerRestartSession(view).pending,
+    { attempts: 2, checkpoint: { load: { slot: 'manual-2' } } });
+  timers[0]();
+  assert.deepEqual(firstErrors, [boom]);
+  assert.equal(first.reloading, false);
+  assert.equal(first.pending, null, 'the first session had no preexisting budget to preserve');
+  assert.deepEqual(createWorkerRestartSession(view).pending,
+    { attempts: 2, checkpoint: { load: { slot: 'manual-2' } } },
+    'identity comparison leaves the newer attempt record untouched');
+  timers[1]();
+  assert.equal(reloads, 2);
+  assert.deepEqual(secondErrors, []);
+  assert.deepEqual(createWorkerRestartSession(view).pending,
+    { attempts: 2, checkpoint: { load: { slot: 'manual-2' } } },
+    'a successful reload still persists its checkpoint');
+});
+
+test('Back cancellation leaves no timer able to resurrect the discarded checkpoint', () => {
+  const tab = new Map(), timers = [];
+  let reloads = 0;
+  const view = {
+    sessionStorage: {
+      getItem: key => tab.get(key) ?? null, setItem: (key, value) => tab.set(key, value),
+      removeItem: key => tab.delete(key),
+    },
+    location: { reload() { reloads++; } },
+    setTimeout(fn) { timers.push(fn); return timers.length; },
+    clearTimeout() {},
+  };
+  const session = createWorkerRestartSession(view);
+  assert.equal(session.restart({ load: { slot: 'quick' } },
+    () => assert.fail('a cancelled reload must not report an error')), true);
+  assert.equal(session.reloading, true);
+  session.cancelReload();
+  assert.equal(session.reloading, false);
+  assert.equal(session.pending, null);
+  assert.equal(tab.size, 0);
+  timers[0]();
+  assert.equal(reloads, 0, 'the queued timer does not reload after Back');
+  assert.equal(tab.size, 0, 'the queued timer does not resurrect a stored checkpoint');
+  assert.equal(createWorkerRestartSession(view).pending, null);
+});

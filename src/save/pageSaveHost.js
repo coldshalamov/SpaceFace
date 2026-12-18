@@ -148,6 +148,7 @@ export function createPageSaveHost({
       client.closed = true;
       client.onFailure = null;
       port.close();
+      if (!writer) return; // fail() has already terminated this writer.
       try { writer.postMessage({ kind: 'detach', serial }); }
       catch { fail(writer); }
     }
@@ -156,21 +157,32 @@ export function createPageSaveHost({
   }
 
   function sender(scope, type, resultType) {
+    // Port loss and writer failure both close the same client. Only the next
+    // explicit call opens a replacement. Never replay a posted mutation.
     let client, id = 0;
+    function openClient() {
+      const link = connect(scope, reason => attached.close(reason));
+      const attached = createSaveClient(link.port, () => {
+        if (client === attached) client = null;
+        link.close();
+      });
+      return attached;
+    }
     return async function send(payload) {
-      if (!client) {
-        const link = connect(scope, reason => {
-          client.close(reason);
-          client = null;
-        });
-        client = createSaveClient(link.port);
-      }
-      const request = client.openRequest(++id);
+      client ??= openClient();
+      const requestId = ++id;
+      const request = client.openRequest(requestId);
+      if (!request) throw new Error('save_worker_failed');
       return new Promise((resolve, reject) => {
         request.onmessage = ({ data }) => data.type === resultType
           ? resolve(data.result) : reject(new Error(data.reason));
         request.onerror = reject;
-        request.postMessage({ type, id, payload });
+        try {
+          request.postMessage({ type, id: requestId, payload });
+        } catch (error) {
+          request.close();
+          reject(error);
+        }
       });
     };
   }

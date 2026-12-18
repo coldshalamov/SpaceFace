@@ -85,7 +85,7 @@ import {
   makeHullNormalMap, makeGreebleDetailTexture, makeDecalSheet,
   makeGrimeTexture, makePatchTexture, makeNoseArtTexture,
 } from './canvasTextures.js';
-import { hydrateCanvasTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
+import { hydrateCanvasTextures, installHydratedTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
 import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
 import { SHIPS } from '../data/ships.js';
@@ -336,13 +336,14 @@ if (typeof globalThis !== 'undefined') globalThis.__SF_VISUAL_FALLBACK_COUNT__ =
 // getTexture serves from it; any key that loses the race (or the first boot ever) builds and
 // backfills. Same pixels by construction — the store keeps lossless PNG of the seeded build.
 let _storedTex = new Map();
-hydrateCanvasTextures().then((stored) => {
-  // Keys already built this boot (they raced hydration) keep their fresh texture; the rest
-  // waits in the store map for getTexture to serve them.
-  for (const [key, texture] of stored) {
-    if (_tex.has(key)) continue;
-    if (!_storedTex.has(key)) _storedTex.set(key, texture);
-  }
+// The predicate spends no bitmap decode on a key this boot already owns (fresh-built
+// or already retained); installHydratedTextures rechecks ownership when the decoded
+// set lands, releasing any hydrated texture that lost the decode race instead of
+// discarding it with its ImageBitmap still open.
+hydrateCanvasTextures((key) => !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
+  // Keys already built this boot keep their fresh texture; the rest waits in the
+  // store map for getTexture to serve them.
+  installHydratedTextures(stored, _tex, _storedTex);
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
 function noDispose(obj) { obj.dispose = () => {}; return obj; }

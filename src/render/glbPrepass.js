@@ -116,12 +116,32 @@ export function createGlbPrepasser(options = {}) {
     }
     for (const job of pending) settleLost(job);
   };
+  const removeWorker = (worker) => {
+    const index = workers.indexOf(worker);
+    if (index < 0) return false;
+    workers.splice(index, 1);
+    try { worker.object.terminate(); } catch (_) { /* already gone */ }
+    return true;
+  };
+  // One bad isolate loses only the GLB it was handed. While another instantiated
+  // worker remains the pool stays available and only that worker's current job
+  // settles lost; losing the last worker is the pool-wide retirement above.
+  // Removing first (never proactively respawning here) means the budget grant
+  // freed by settleLost dispatches queued work on a survivor or a fresh worker.
+  const failWorker = (worker) => {
+    if (!workers.includes(worker)) return;
+    if (workers.length < 2) { retire(); return; }
+    const job = worker.current;
+    removeWorker(worker);
+    if (job) settleLost(job);
+  };
   const spawn = () => {
     let object;
     try { object = new WorkerImpl(freshWorkerUrl(workerUrl), { name: WORKER_NAME, type: 'module' }); }
     catch (_) { retire(); return false; }
     const worker = { object, current: null };
     object.addEventListener('message', event => {
+      if (!workers.includes(worker)) return; // late reply from a removed isolate
       const data = event?.data || {}, job = worker.current;
       if (!job || data.id !== job.id) return;
       if (data.ok === true) finish(job, {
@@ -130,7 +150,7 @@ export function createGlbPrepasser(options = {}) {
       });
       else finish(job, data.glb ? passthrough(data.glb) : null);
     });
-    const failed = () => { if (workers.includes(worker)) retire(); };
+    const failed = () => failWorker(worker);
     object.addEventListener('error', event => { event?.preventDefault?.(); failed(); });
     object.addEventListener('messageerror', failed);
     workers.push(worker);
@@ -146,7 +166,12 @@ export function createGlbPrepasser(options = {}) {
       worker.current = job;
       job.worker = worker;
       clearTimer(job.timer);
-      job.timer = timeoutMs > 0 ? setTimer(retire, timeoutMs) : null;
+      job.timer = timeoutMs > 0 ? setTimer(() => {
+        // Capture this dispatch: a stale timer for a finished job must not
+        // retire the same isolate while it is serving its next job.
+        if (!pending.has(job) || job.worker !== worker || worker.current !== job) return;
+        failWorker(worker);
+      }, timeoutMs) : null;
       worker.object.postMessage({ id: job.id, glb: job.glb, keepPositions: job.keepPositions }, [job.glb]);
     } catch (error) {
       if (job.worker) settleLost(job);
@@ -168,10 +193,7 @@ export function createGlbPrepasser(options = {}) {
         job.cancel = () => {
           // Only a dispatched job owns a worker. Terminating that isolate
           // retires its transferred bytes without touching a sibling decode.
-          if (job.worker) {
-            workers.splice(workers.indexOf(job.worker), 1);
-            try { job.worker.object.terminate(); } catch (_) { /* already gone */ }
-          }
+          if (job.worker) removeWorker(job.worker);
           finish(job, null, signal.reason);
         };
         signal?.addEventListener('abort', job.cancel, { once: true });

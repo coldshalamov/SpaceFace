@@ -1,6 +1,6 @@
 // One private port per owner. A request may span many posts (bounded capture),
 // but has one terminal reply. Retiring a request never retires the writer.
-export function createSaveClient(port) {
+export function createSaveClient(port, onClose) {
   const pending = new Map();
   let closed = false;
 
@@ -10,6 +10,7 @@ export function createSaveClient(port) {
     port.close();
     for (const request of pending.values()) request.onerror?.(new Error(reason));
     pending.clear();
+    onClose?.(reason);
   }
 
   port.onmessage = ({ data }) => {
@@ -24,15 +25,19 @@ export function createSaveClient(port) {
   function openRequest(id) {
     if (closed) return null;
     if (pending.has(id)) throw new Error('Duplicate save request');
+    let posted = false;
     const request = {
       postMessage(message, transfer = []) {
         if (pending.get(id) !== request || message.id !== id) throw new Error('Invalid save request');
         port.postMessage(message, transfer);
+        posted = true;
       },
       close() {
-        if (!pending.delete(id) || closed) return;
-        // Release an incomplete chunk assembly. A dispatched write still finishes.
-        port.postMessage({ id, type: 'cancel' });
+        if (pending.get(id) !== request) return;
+        pending.delete(id);
+        // A failed first post left nothing to release. A partial chunk assembly
+        // still needs cancellation, and a dispatched write still finishes.
+        if (posted && !closed) port.postMessage({ id, type: 'cancel' });
       },
     };
     pending.set(id, request);

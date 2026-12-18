@@ -16662,9 +16662,9 @@ export const render = {
       Promise.resolve(warmPackagedEntityDecode(this, stub, null, false, sectorId)).catch(() => {});
     }
     for (const stub of shipStubs) warmSaveEnvelopeEntityDecode(this, stub, sectorId);
-    // Roster entries decode through the same authored preload the spawn kick uses. The
-    // menu-dwell caller is mode-free, so the flight/loading gate of the spawn kick is
-    // reproduced inline rather than invoked.
+    // Roster entries warm through the same ship warm owner as the embark stubs above:
+    // warmSaveEnvelopeEntityDecode ledger-joins an identical plan instead of posting a
+    // second direct preload, and still warms the kill hulk/fragment files.
     const rosterSeen = new Set();
     for (const entry of roster) {
       const key = entry && enemyHullDecodeKey(entry.archetype, entry.factionId || null, entry.trafficRole || null);
@@ -16672,11 +16672,7 @@ export const render = {
       rosterSeen.add(key.key);
       const stub = makeWaveHullDecodeStub(key);
       if (!stub) continue;
-      Promise.resolve(preloadAuthoredAssetsForEntity(this.renderer, stub, {
-        residencyRole: 'save-envelope-decode-runway',
-        sectorId,
-      })).catch(() => {});
-      warmKillHulkDecode(this, stub, sectorId);
+      warmSaveEnvelopeEntityDecode(this, stub, sectorId);
     }
   },
 

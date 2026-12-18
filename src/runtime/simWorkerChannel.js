@@ -189,7 +189,7 @@ class WorkerChannel {
         if (code) {
           this.loadingPhysics = true;
           code.then(modules => {
-            if (this.terminated) return;
+            if (this.terminated || this.closed) return;
             this.physicsModules = modules;
             this.loadingPhysics = false;
             if (this.pendingBoot) this.receive(this.pendingBoot);
@@ -281,6 +281,12 @@ class WorkerChannel {
 
   post(msg, transfer = []) {
     if (this.terminated) throw new Error('sim worker channel is terminated');
+    // A released channel takes no ordinary traffic. The one control that may
+    // still cross is shutdown answering a live, already-booted lane; an
+    // unreleased channel keeps the bounded pre-boot queue, shutdown included.
+    if (this.closed && !(this.booted && msg?.kind === 'shutdown')) {
+      throw new Error('sim worker channel is closed');
+    }
     // The channel owns the identity for title init, immediate init and Retry.
     if (msg.kind === 'init') {
       // The init request identifies this attempt even for the prewarmed title
@@ -332,6 +338,12 @@ class WorkerChannel {
         if (ack.nativeReceipt && !this.acceptsNative(ack.nativeReceipt)) return;
       }
     }
+    if (this.closed) {
+      // A retired booted lane still answers its matching bye. A late boot
+      // must never dispatch the startup queue it was retired behind.
+      if (msg?.kind === 'bye' && msg.seq === this.shutdownSeq) this.terminate();
+      return;
+    }
     if (msg?.kind === 'boot' && !this.booted) {
       if (this.loadingPhysics) {
         this.pendingBoot = msg;
@@ -346,10 +358,6 @@ class WorkerChannel {
       try {
         for (const item of this.preBoot.splice(0)) this.post(item.msg, item.transfer);
       } catch (error) { this.fail(error); }
-    }
-    if (this.closed) {
-      if (msg?.kind === 'bye' && msg.seq === this.shutdownSeq) this.terminate();
-      return;
     }
     if (msg?.kind === 'ready' && this.censusDigest != null && msg.modelTruthCensusDigest !== this.censusDigest) {
       this.fail(new Error('Simulation worker did not acknowledge the model truth census digest'));
@@ -416,6 +424,8 @@ class WorkerChannel {
     this.detachBridge?.();
     this.detachBridge = null;
     this.earlyMessage = this.earlyError = null;
+    this.preBoot.length = 0;
+    this.pendingBoot = null;
     this.messages.clear();
     this.errors.clear();
     for (const timer of this.timers) clearTimeout(timer);
@@ -442,6 +452,12 @@ class WorkerChannel {
   shutdown(seq, failure) {
     this.release(failure);
     if (failure || this.terminated) { this.terminate(); return; }
+    if (!this.booted) {
+      // The worker never received init, so there is no bye to wait for:
+      // retire it now instead of queueing shutdown behind prepare and init.
+      this.terminate();
+      return;
+    }
     this.shutdownSeq = seq;
     this.byeTimer = setTimeout(() => this.terminate(), SHUTDOWN_BYE_GRACE_MS);
     this.byeTimer.unref?.();
@@ -462,6 +478,7 @@ class WorkerChannel {
     try { this.unsubscribeError?.(); } catch {}
     clearTimeout(this.byeTimer);
     this.preBoot.length = 0;
+    this.pendingBoot = null;
     if (this.raw) {
       this.raw.onmessage = null;
       this.raw.onerror = null;

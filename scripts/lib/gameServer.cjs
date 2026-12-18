@@ -66,6 +66,23 @@ function parseVideoByteRange(header, size) {
   return start <= end ? { start, end } : false;
 }
 
+// Stream one static file to a response. A response already destroyed or ended
+// after the stat lookup opens nothing. Response close destroys only this file
+// stream, and the stream detaches that binding as it closes, so a client that
+// leaves before EOF cannot strand a paused readable holding its descriptor;
+// stream errors still fail a live response.
+function pipeStaticFile(file, res, range) {
+  if (res.destroyed || res.writableEnded) return;
+  const stream = fs.createReadStream(file, range || undefined);
+  const onResponseClose = () => stream.destroy();
+  stream.on('error', (error) => {
+    if (!res.destroyed && !res.writableEnded) res.destroy(error);
+  });
+  stream.once('close', () => res.removeListener('close', onResponseClose));
+  res.once('close', onResponseClose);
+  stream.pipe(res);
+}
+
 // Dev-source freshness watch roots (used by /__dev_freshness for manual diagnostics).
 // Watching source/UI roots only — never scan large asset/build dirs.
 const DEV_FRESHNESS_ROOTS = Object.freeze(['index.html', 'src', 'styles']);
@@ -1172,7 +1189,7 @@ function createGameServer(opts) {
         }
         headers['Content-Length'] = stats.size;
         res.writeHead(200, headers);
-        fs.createReadStream(file).on('error', (error) => res.destroy(error)).pipe(res);
+        pipeStaticFile(file, res);
         return;
       }
 
@@ -1215,9 +1232,7 @@ function createGameServer(opts) {
       // second copy in the server heap and, in packaged Electron, synchronously blocks the main
       // process while ASAR materializes it. Stream the identical bytes so transport can overlap
       // decode and neither launcher creates an avoidable admission/GC spike.
-      const stream = fs.createReadStream(file, range || undefined).on('error', (error) => res.destroy(error));
-      if (video) res.once('close', () => stream.destroy());
-      stream.pipe(res);
+      pipeStaticFile(file, res, range);
     } catch (err) {
       const badUrl = err instanceof URIError || (err && err.code === 'ERR_UNESCAPED_CHARACTERS');
       try {

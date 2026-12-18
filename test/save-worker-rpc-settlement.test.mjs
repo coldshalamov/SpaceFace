@@ -171,6 +171,170 @@ test('FileReader import callback requires settled owner success, including expli
   }
 });
 
+// RP07 — a file read started for one flight must not dispatch its import to a successor.
+test('a delayed import read for a superseded flight dispatches nothing to the current lane', async () => {
+  const originalReader = globalThis.FileReader;
+  const originalSink = laneCommandSink();
+  const readers = [];
+  const sent = [];
+  globalThis.FileReader = class {
+    readAsText(file) {
+      if (file?.throwOnRead) throw new Error('read exploded');
+      this.file = file;
+      readers.push(this);
+    }
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const harness = ({ incarnation = 1, generation, supplyLane = true } = {}) => {
+    const state = createGameState(4242);
+    if (generation !== undefined) state.render.admissionRunGeneration = generation;
+    const identity = { incarnation, closed: false };
+    const ctx = { state, bus: createBus() };
+    if (supplyLane) {
+      ctx.simLaneRuntime = {
+        get incarnation() { return identity.incarnation; },
+        runner: { isClosed: () => identity.closed },
+      };
+    }
+    return { state, identity, save: createLaneSystemFacade(ctx)('save') };
+  };
+  const startRead = (save, file, slot) => {
+    const callbacks = [];
+    save.importFile(file, (ok) => callbacks.push(ok), slot);
+    return { callbacks, reader: readers.at(-1) };
+  };
+  const releaseRead = (reader) => { reader.result = reader.file.text; reader.onload(); };
+  try {
+    installSimCommandSink((descriptor) => {
+      sent.push(structuredClone(descriptor));
+      return Promise.resolve({ ok: true, result: { ok: true, result: true } });
+    });
+    // Replacement incarnation behind the same sink: the live getter moves, no RPC may leave.
+    {
+      const { identity, save } = harness({ generation: 7 });
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"old-incarnation"}' }, 'keep');
+      identity.incarnation += 1;
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [false]);
+      assert.equal(sent.length, 0);
+      assert.equal(reader.onload, null);
+    }
+    // Superseding run generation on the same lane: likewise nothing dispatches.
+    {
+      const { state, save } = harness({ generation: 7 });
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"old-generation"}' }, 'keep');
+      state.render.admissionRunGeneration += 1;
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [false]);
+      assert.equal(sent.length, 0);
+    }
+    // First run transition during the read: generation appears (undefined -> 1)
+    // on the same lane and incarnation, so the delayed read is stale too.
+    {
+      const { state, save } = harness();
+      assert.equal(state.render.admissionRunGeneration, undefined);
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"first-generation"}' }, 'keep');
+      state.render.admissionRunGeneration = 1;
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [false]);
+      assert.equal(sent.length, 0);
+      assert.equal(reader.onload, null);
+      assert.equal(reader.onerror, null);
+      assert.equal(reader.onabort, null);
+    }
+    // Same incarnation, but the captured lane has closed since the read started.
+    {
+      const { identity, save } = harness({ generation: 7 });
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"closed-lane"}' }, 'keep');
+      identity.closed = true;
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [false]);
+      assert.equal(sent.length, 0);
+    }
+    // Current flight: exactly one saveImport with the original JSON and destination slot.
+    {
+      const { save } = harness({ generation: 7 });
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"current"}' }, 'dest');
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [true]);
+      assert.equal(sent.length, 1);
+      assert.equal(sent[0].op, 'saveImport');
+      assert.deepEqual(sent[0].args, { json: '{"fixture":"current"}', slot: 'dest' });
+      assert.equal(reader.onload, null);
+    }
+    // A host supplying neither identity field imports exactly as before.
+    {
+      const { save } = harness({ supplyLane: false });
+      sent.length = 0;
+      const { callbacks, reader } = startRead(save, { text: '{"fixture":"plain"}' }, 'plain-slot');
+      releaseRead(reader);
+      await flush();
+      assert.deepEqual(callbacks, [true]);
+      assert.equal(sent.length, 1);
+      assert.deepEqual(sent[0].args, { json: '{"fixture":"plain"}', slot: 'plain-slot' });
+    }
+  } finally {
+    if (originalReader === undefined) delete globalThis.FileReader;
+    else globalThis.FileReader = originalReader;
+    uninstallSimCommandSink();
+    if (originalSink) installSimCommandSink(originalSink);
+  }
+});
+
+test('import reader error, abort and synchronous read failure each settle once as false with no RPC', async () => {
+  const originalReader = globalThis.FileReader;
+  const originalSink = laneCommandSink();
+  const readers = [];
+  const sent = [];
+  globalThis.FileReader = class {
+    readAsText(file) {
+      if (file?.throwOnRead) throw new Error('read exploded');
+      this.file = file;
+      readers.push(this);
+    }
+  };
+  const save = createLaneSystemFacade({ state: createGameState(4242), bus: createBus() })('save');
+  try {
+    installSimCommandSink((descriptor) => {
+      sent.push(structuredClone(descriptor));
+      return Promise.resolve({ ok: true, result: { ok: true, result: true } });
+    });
+    for (const settle of ['error', 'abort']) {
+      const callbacks = [];
+      save.importFile({ text: '{}' }, (ok) => callbacks.push(ok), 'slot');
+      const reader = readers.at(-1);
+      const handler = settle === 'error' ? reader.onerror : reader.onabort;
+      assert.equal(typeof handler, 'function');
+      handler(new Error('read failed'));
+      handler(new Error('read failed again'));
+      assert.deepEqual(callbacks, [false]);
+      assert.equal(reader.onload, null);
+      assert.equal(reader.onerror, null);
+      assert.equal(reader.onabort, null);
+    }
+    assert.equal(sent.length, 0);
+    const callbacks = [];
+    save.importFile({ throwOnRead: true, text: '{}' }, (ok) => callbacks.push(ok), 'slot');
+    assert.deepEqual(callbacks, [false]);
+    assert.equal(sent.length, 0);
+  } finally {
+    if (originalReader === undefined) delete globalThis.FileReader;
+    else globalThis.FileReader = originalReader;
+    uninstallSimCommandSink();
+    if (originalSink) installSimCommandSink(originalSink);
+  }
+});
+
 // The worker's control channel belongs to the page. The payload port is
 // disposable, and two successive clients are free to use the same local id.
 function writeFrom(link, campaignId, value) {
@@ -289,4 +453,176 @@ test('the page profile uses the Electron transport only for scoped encoded bytes
   assert.deepEqual([...(await profile.read('racing')).payload], [42]);
   assert.deepEqual(calls.map(c => [c.kind, c.campaignId, c.op]), [['profile', null, 'write'], ['profile', null, 'read']]);
   assert.deepEqual([...(await decodeSfs(file)).payload], [42]);
+});
+
+// RP01 — lane death must release admitted durable-save waiters at once.
+function trackSettlement(promise) {
+  const tracked = { settled: false, value: undefined, error: undefined, promise: null };
+  tracked.promise = Promise.resolve(promise).then(
+    (value) => { tracked.settled = true; tracked.value = value; },
+    (error) => { tracked.settled = true; tracked.error = error; },
+  );
+  return tracked;
+}
+
+const flushSettlementObservers = () => new Promise((resolve) => setImmediate(resolve));
+const busListenerCount = (bus, event) => bus._listeners?.get(event)?.size ?? 0;
+
+test('lane failure settles admitted save and prepareForQuit waiters and late receipts cannot release the replacement request', async () => {
+  const bus = createBus();
+  let drainCalls = 0;
+  const save = createLaneSystemFacade({
+    state: createGameState(4242), bus,
+    helpers: { drainSaveWriter: async () => { drainCalls += 1; } },
+  })('save');
+  const previousSink = laneCommandSink();
+  const admitted = [];
+  const bothAdmitted = Promise.withResolvers();
+  try {
+    // Real admission acks ({ ok:true, result:{ ok:true, pending:true } }) and
+    // deliberately no save:durabilitySettled events for either operation.
+    installSimCommandSink((descriptor) => {
+      admitted.push(descriptor);
+      if (admitted.length === 2) bothAdmitted.resolve();
+      return Promise.resolve({ ok: true, result: { ok: true, pending: true } });
+    });
+    const write = save.save('quick');
+    const quit = save.prepareForQuit();
+    const writeTracked = trackSettlement(write);
+    const quitTracked = trackSettlement(quit);
+    await bothAdmitted.promise;
+    await flushSettlementObservers();
+    assert.equal(writeTracked.settled, false, 'admission alone is not durable success');
+    assert.equal(quitTracked.settled, false, 'admission alone is not durable success');
+    assert.deepEqual(admitted.map((d) => [d.op, d.args.slot ?? null]),
+      [['saveWrite', 'quick'], ['savePrepareQuit', null]]);
+    const writeToken = admitted.find((d) => d.op === 'saveWrite').args.token;
+    const quitToken = admitted.find((d) => d.op === 'savePrepareQuit').args.token;
+    assert.equal(typeof writeToken, 'string');
+    assert.equal(typeof quitToken, 'string');
+    assert.notEqual(writeToken, quitToken);
+
+    bus.emit('sim:laneFailed', { error: 'sim worker died', site: 'test-lane-failure' });
+    assert.deepEqual(await write, { ok: false, reason: 'sim worker died' });
+    assert.deepEqual(await quit, { ok: false, reason: 'sim worker died' });
+    assert.equal(writeTracked.settled, true);
+    assert.equal(quitTracked.settled, true);
+    assert.equal(drainCalls, 0, 'failed operations must not trigger the writer drain');
+    assert.equal(busListenerCount(bus, 'save:durabilitySettled'), 0, 'durability listener removed on settle');
+    assert.equal(busListenerCount(bus, 'sim:laneFailed'), 0, 'lane-failure listener removed when idle');
+
+    // Late successes for the captured (already settled) tokens change nothing.
+    bus.emit('save:durabilitySettled', { token: writeToken, ok: true, localSaved: true });
+    bus.emit('save:durabilitySettled', { token: quitToken, ok: true, reason: null });
+    await flushSettlementObservers();
+    assert.deepEqual(writeTracked.value, { ok: false, reason: 'sim worker died' });
+    assert.deepEqual(quitTracked.value, { ok: false, reason: 'sim worker died' });
+    assert.equal(drainCalls, 0, 'late success must not trigger the writer drain');
+
+    // A new request on the replacement sink accepts its own receipt only.
+    const replacementCalls = [];
+    const replacementAdmitted = Promise.withResolvers();
+    installSimCommandSink((descriptor) => {
+      replacementCalls.push(descriptor);
+      replacementAdmitted.resolve();
+      return Promise.resolve({ ok: true, result: { ok: true, pending: true } });
+    });
+    const replacement = save.prepareForQuit();
+    const replacementTracked = trackSettlement(replacement);
+    await replacementAdmitted.promise;
+    await flushSettlementObservers();
+    assert.equal(replacementTracked.settled, false);
+    assert.equal(replacementCalls.length, 1);
+    assert.equal(replacementCalls[0].op, 'savePrepareQuit');
+    const replacementToken = replacementCalls[0].args.token;
+    assert.notEqual(replacementToken, writeToken);
+    assert.notEqual(replacementToken, quitToken);
+    bus.emit('save:durabilitySettled', { token: writeToken, ok: true });
+    bus.emit('save:durabilitySettled', { token: quitToken, ok: true });
+    await flushSettlementObservers();
+    assert.equal(replacementTracked.settled, false, 'late success for a captured token must not release the next request');
+    assert.equal(drainCalls, 0);
+    const ownReceipt = { token: replacementToken, ok: true, reason: null };
+    bus.emit('save:durabilitySettled', ownReceipt);
+    assert.deepEqual(await replacement, ownReceipt);
+    assert.equal(drainCalls, 1, 'only the matching successful receipt triggers the writer drain');
+    assert.equal(busListenerCount(bus, 'save:durabilitySettled'), 0);
+    assert.equal(busListenerCount(bus, 'sim:laneFailed'), 0);
+  } finally {
+    uninstallSimCommandSink();
+    if (previousSink) installSimCommandSink(previousSink);
+  }
+});
+
+test('a durability receipt arriving before the RPC ack settles its matching waiter', async () => {
+  const bus = createBus();
+  let drainCalls = 0;
+  const save = createLaneSystemFacade({
+    state: createGameState(4242), bus,
+    helpers: { drainSaveWriter: async () => { drainCalls += 1; } },
+  })('save');
+  const previousSink = laneCommandSink();
+  let capturedDescriptor = null;
+  let capturedReceipt = null;
+  try {
+    installSimCommandSink((descriptor) => {
+      capturedDescriptor = descriptor;
+      capturedReceipt = { token: descriptor.args.token, ok: true, reason: null };
+      bus.emit('save:durabilitySettled', capturedReceipt);
+      return Promise.resolve({ ok: true, result: { ok: true, pending: true } });
+    });
+    const result = await save.prepareForQuit();
+    assert.equal(capturedDescriptor.op, 'savePrepareQuit');
+    assert.deepEqual(result, capturedReceipt);
+    assert.equal(drainCalls, 1, 'matching successful receipt triggers the writer drain');
+    assert.equal(busListenerCount(bus, 'save:durabilitySettled'), 0);
+    assert.equal(busListenerCount(bus, 'sim:laneFailed'), 0);
+  } finally {
+    uninstallSimCommandSink();
+    if (previousSink) installSimCommandSink(previousSink);
+  }
+});
+
+test('a synchronous sink throw settles prepareForQuit as a failure without draining', async () => {
+  const bus = createBus();
+  let drainCalls = 0;
+  const save = createLaneSystemFacade({
+    state: createGameState(4242), bus,
+    helpers: { drainSaveWriter: async () => { drainCalls += 1; } },
+  })('save');
+  const previousSink = laneCommandSink();
+  try {
+    installSimCommandSink(() => { throw new Error('sink exploded'); });
+    assert.deepEqual(await save.prepareForQuit(), { ok: false, reason: 'sink exploded' });
+    assert.equal(drainCalls, 0);
+    assert.equal(busListenerCount(bus, 'save:durabilitySettled'), 0);
+    assert.equal(busListenerCount(bus, 'sim:laneFailed'), 0);
+  } finally {
+    uninstallSimCommandSink();
+    if (previousSink) installSimCommandSink(previousSink);
+  }
+});
+
+test('rejected and refused RPC admissions settle as failures without draining', async () => {
+  const bus = createBus();
+  let drainCalls = 0;
+  const save = createLaneSystemFacade({
+    state: createGameState(4242), bus,
+    helpers: { drainSaveWriter: async () => { drainCalls += 1; } },
+  })('save');
+  const previousSink = laneCommandSink();
+  try {
+    installSimCommandSink(() => Promise.reject(new Error('rpc rejected')));
+    assert.deepEqual(await save.prepareForQuit(), { ok: false, reason: 'rpc rejected' });
+    installSimCommandSink(() => Promise.resolve({ ok: true, result: { ok: false, reason: 'save-not-accepted' } }));
+    assert.deepEqual(await save.prepareForQuit(), { ok: false, reason: 'save-not-accepted' });
+    installSimCommandSink(() => Promise.resolve({ ok: false, reason: 'lane-closed' }));
+    assert.deepEqual(await save.save('quick'), { ok: false, reason: 'lane-closed' });
+    assert.equal(drainCalls, 0);
+    assert.equal(busListenerCount(bus, 'save:durabilitySettled'), 0);
+    assert.equal(busListenerCount(bus, 'sim:laneFailed'), 0);
+  } finally {
+    uninstallSimCommandSink();
+    if (previousSink) installSimCommandSink(previousSink);
+  }
 });

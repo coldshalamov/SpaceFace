@@ -10238,6 +10238,10 @@ export const vfx = {
     const simTime = worldNowFor(state) || 0;
     const pulse = 0.82 + 0.18 * Math.sin(this._t * 4.2);
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(state);
+    // Owner path only: compare against the live Float32 colour store below. The no-owner
+    // fallback keeps its unconditional setColorAt + needsUpdate behaviour.
+    const seamColorArray = sm.dynamicBufferOwner && sm.mesh.instanceColor
+      ? sm.mesh.instanceColor.array : null;
     let n = 0;
     const list = this._seamMarkerCandidates(state, player, drawWu);
     for (let i = 0; i < list.length && n < sm.CAP; i++) {
@@ -10265,15 +10269,26 @@ export const vfx = {
         sm.mesh.setMatrixAt(n, this._seamMat4);
         this._ctmp.copy(seamLocked ? this._seamLock : scanned ? this._seamHot : this._seamDim);
         if (scanned || seamLocked) this._ctmp.multiplyScalar(pulse * 1.15);
-        sm.mesh.setColorAt(n, this._ctmp);
+        if (seamColorArray) {
+          // Dim is constant, but scanned/locked RGB is multiplied by the animated pulse, so a
+          // stable scan/lock flag is not stable RGB: compare the actual fround values the
+          // Float32 store holds, and mark only slots whose colour really changed. Pending
+          // owner edits from a skipped publication stay pending without a re-mark.
+          const colorBase = n * 3;
+          if (seamColorArray[colorBase] !== Math.fround(this._ctmp.r)
+            || seamColorArray[colorBase + 1] !== Math.fround(this._ctmp.g)
+            || seamColorArray[colorBase + 2] !== Math.fround(this._ctmp.b)) {
+            sm.mesh.setColorAt(n, this._ctmp);
+            markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, n, 1);
+          }
+        } else {
+          sm.mesh.setColorAt(n, this._ctmp);
+        }
         n++;
       }
     }
     if (sm.dynamicBufferOwner) {
-      if (n > 0) {
-        markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_MATRIX_BUFFER, 0, n);
-        markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_COLOR_BUFFER, 0, n);
-      }
+      if (n > 0) markDynamicBufferItems(sm.dynamicBufferOwner, INSTANCED_MATRIX_BUFFER, 0, n);
       commitDynamicBufferOwner(sm.dynamicBufferOwner, n);
     } else if (sm.mesh.count !== n || n > 0) {
       sm.mesh.count = n;

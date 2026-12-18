@@ -88,9 +88,24 @@ test('save adapter nests the section inside the world bag on every capture lane'
     state,
     _callSerialize: (name) => (name === 'world' ? { currentSectorId: 'sector_pallas_drift' } : null),
   };
+  // Counted setter: proves the restore lane assigns the row exactly once.
+  let assignedRow = state.world.counterweightCircuit;
+  let assignments = 0;
+  Object.defineProperty(state.world, 'counterweightCircuit', {
+    configurable: true, enumerable: true,
+    get: () => assignedRow,
+    set: (v) => { assignments += 1; assignedRow = v; },
+  });
   const systemRef = {
     serialize: () => captureCounterweightCircuitSave(state),
-    deserialize(raw) { this.raw = raw; },
+    deserializeCalls: 0,
+    raw: undefined,
+    deserialize(raw) {
+      this.deserializeCalls += 1;
+      this.raw = raw;
+      // The actual owner path: normalize + assign through the shared helper.
+      restoreCounterweightCircuitState(save.state, raw);
+    },
   };
   const hasRow = () => nestedSaveSections('world', save).some((s) => s.key === 'counterweightCircuit');
   assert.equal(hasRow(), false);
@@ -103,14 +118,71 @@ test('save adapter nests the section inside the world bag on every capture lane'
   const plan = saveSystem._saveCapturePlan.call(save);
   assert.equal(plan.find(([key]) => key === 'counterweightCircuit'), undefined, 'nested, not a new envelope key');
   assert.equal(plan.find(([key]) => key === 'world')[1]().counterweightCircuit.discovered, true);
-  // Restore lane: the section feeds restoreCounterweightCircuitState + the system.
-  const session = { data: { world: { counterweightCircuit: { schema: 1, discovered: true, records: {}, ghost: {}, settings: {} } } } };
+  // Start from a different value so the single assignment is observable.
+  assignedRow.discovered = false;
+  assignedRow.attemptCounter = 777;
+  assignments = 0;
+  // Restore lane: the raw section is delegated once to the initialized owner,
+  // which normalizes + assigns it through restoreCounterweightCircuitState.
+  const section = { schema: 1, discovered: true, attemptCounter: 9, records: {}, ghost: {}, settings: {} };
+  const session = { data: { world: { counterweightCircuit: section } } };
   const { extensions } = bindSectionRestore(save, session);
   for (const _ of extensions('pre-loaded')) { /* drain */ }
   assert.equal(save.state.world.counterweightCircuit.discovered, true);
   assert.equal(systemRef.raw.schema, 1);
+  assert.equal(systemRef.deserializeCalls, 1, 'raw section delegated to the owner once');
+  assert.equal(systemRef.raw, section, 'owner receives the raw section, not a pre-normalized copy');
+  assert.equal(assignments, 1, 'one assignment through the initialized owner');
+  assert.equal(save.state.world.counterweightCircuit.attemptCounter, 9);
+  assert.notEqual(save.state.world.counterweightCircuit, section, 'assigned row is detached from the raw section');
+  section.discovered = false;
+  section.records.soft_berth = { completions: 99 };
+  assert.equal(save.state.world.counterweightCircuit.discovered, true, 'mutating the raw section cannot reach the assigned row');
+  assert.equal(save.state.world.counterweightCircuit.records.soft_berth, undefined);
+  // Legacy slot without the section: the initialized owner still receives
+  // undefined once and assigns fresh state exactly once.
+  assignedRow.attemptCounter = 777;
+  assignments = 0;
+  systemRef.deserializeCalls = 0;
+  const legacySession = { data: { world: {} } };
+  for (const _ of bindSectionRestore(save, legacySession).extensions('pre-loaded')) { /* drain */ }
+  assert.equal(systemRef.deserializeCalls, 1, 'legacy missing section still delegates once');
+  assert.equal(systemRef.raw, undefined, 'legacy missing section delegates undefined');
+  assert.equal(assignments, 1, 'legacy missing section assigns fresh state once');
+  assert.equal(save.state.world.counterweightCircuit.schema, 1);
+  assert.equal(save.state.world.counterweightCircuit.discovered, false);
+  assert.equal(save.state.world.counterweightCircuit.attemptCounter, 0);
+  assert.equal(save.state.world.counterweightCircuit.attempt, null);
   dispose();
   assert.equal(hasRow(), false, 'disposal removes the capture row');
+  // Disposal removes the restore lane too: no assignment, no owner call.
+  assignedRow.attemptCounter = 555;
+  assignments = 0;
+  systemRef.deserializeCalls = 0;
+  const disposedSession = { data: { world: { counterweightCircuit: { schema: 1, discovered: true, attemptCounter: 3, records: {}, ghost: {}, settings: {} } } } };
+  for (const _ of bindSectionRestore(save, disposedSession).extensions('pre-loaded')) { /* drain */ }
+  assert.equal(assignments, 0, 'disposed adapter assigns nothing');
+  assert.equal(systemRef.deserializeCalls, 0, 'disposed adapter does not call the owner');
+  assert.equal(save.state.world.counterweightCircuit.attemptCounter, 555, 'disposed adapter leaves the row untouched');
+  // No-owner fallback: the state-only helper still restores a present section
+  // once, and a missing section keeps the current no-op fallback.
+  const noOwnerDispose = installCounterweightCircuitSaveAdapter(save, null);
+  try {
+    assignments = 0;
+    const present = { schema: 1, discovered: true, attemptCounter: 4, records: {}, ghost: {}, settings: {} };
+    for (const _ of bindSectionRestore(save, { data: { world: { counterweightCircuit: present } } }).extensions('pre-loaded')) { /* drain */ }
+    assert.equal(assignments, 1, 'state-only helper assigns a present section once');
+    assert.equal(save.state.world.counterweightCircuit.attemptCounter, 4);
+    assert.notEqual(save.state.world.counterweightCircuit, present, 'state-only result is detached');
+    present.attemptCounter = 99;
+    assert.equal(save.state.world.counterweightCircuit.attemptCounter, 4, 'mutating the raw section cannot reach the assigned row');
+    assignedRow.attemptCounter = 777;
+    assignments = 0;
+    for (const _ of bindSectionRestore(save, { data: { world: {} } }).extensions('pre-loaded')) { /* drain */ }
+    assert.equal(assignments, 0, 'no-owner missing section keeps the no-op fallback');
+    assert.equal(save.state.world.counterweightCircuit.attemptCounter, 777);
+  } finally { noOwnerDispose(); }
+  assert.equal(hasRow(), false, 'no-owner disposal removes the capture row');
 });
 
 test('ghost recording is bounded, decimated and keeps key events', () => {

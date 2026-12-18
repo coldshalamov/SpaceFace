@@ -63,11 +63,22 @@ export function stringifySaveEnvelope(envelope, dataJson) {
   return '{' + fields.join(',') + '}';
 }
 
-export function encodeSavePayload({ descriptor, data } = {}) {
+// The snapshot's one serialization: JSON.stringify(data) plus its fnv1a checksum, factored
+// out of encodeSavePayload so a multi-envelope writer (autosave retry comparisons plus the
+// final write) renders every envelope from this pair instead of re-stringifying the data
+// tree per candidate. Callers keep the pair per request — never a cross-request cache.
+export function prepareSaveData(data) {
   const dataJson = JSON.stringify(data);
-  const checksum = fnv1a(dataJson);
-  const envelope = { ...(descriptor || {}), checksum, data };
-  return { json: stringifySaveEnvelope(envelope, dataJson), checksum };
+  return { data, dataJson, checksum: fnv1a(dataJson) };
+}
+
+export function encodePreparedSavePayload(descriptor, prepared) {
+  const envelope = { ...(descriptor || {}), checksum: prepared.checksum, data: prepared.data };
+  return { json: stringifySaveEnvelope(envelope, prepared.dataJson), checksum: prepared.checksum };
+}
+
+export function encodeSavePayload({ descriptor, data } = {}) {
+  return encodePreparedSavePayload(descriptor, prepareSaveData(data));
 }
 
 // A stored string can be a legacy plain envelope or a gzip wrapper — the wrapper keeps

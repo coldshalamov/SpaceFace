@@ -27,3 +27,36 @@ export function simLaneQuitShortcut({ hasLane, isClosed = () => false, readyOk =
   if (isClosed() === true || readyOk !== true) return { ok: true, reason: 'sim-lane-unavailable' };
   return null;
 }
+
+const DRAIN_MUTATION_OPS = new Set(['write', 'delete', 'erase']);
+
+// pageSaveHost.drain() resolves with exactly the receipts still outstanding at
+// this barrier — or one unscoped { ok:false, reason:'save_worker_failed' } row
+// when the writer dies under it. A failed mutation among them means a write
+// accepted before quit was lost, even if the durability success for the quit
+// save itself already arrived, so the quit must refuse. Failed reads do not
+// block closing. Only this returned array is scanned: receipts settled before
+// the barrier are history (their owners already saw the verdict and retried
+// through their own path), never re-judged here. Returns the first failure as
+// { ok:false, reason }, or null for empty, omitted, successful, or read-only
+// results.
+//
+// Bucket order matters: the mutation op is judged first (real file receipts
+// carry type:'file' alongside their op, and a failed write refuses whatever
+// its type). Next, any other typed row skips like a read — that covers typed
+// non-file receipts with no op at all (restore_prepare, peek_card_data,
+// encode/validate results, prepare_legacy), whose failure is its owner's to
+// retry, not a lost write. Only a completely typeless failed row remains:
+// the barrier literal pageSaveHost.fail() resolves stranded barriers with.
+export function firstDrainFailure(receipts) {
+  if (!Array.isArray(receipts)) return null;
+  for (const row of receipts) {
+    if (!row || typeof row !== 'object' || row.ok !== false) continue;
+    if (!DRAIN_MUTATION_OPS.has(row.op) && (row.op || row.type)) continue;
+    return {
+      ok: false,
+      reason: typeof row.reason === 'string' && row.reason ? row.reason : 'pending-save-failed',
+    };
+  }
+  return null;
+}

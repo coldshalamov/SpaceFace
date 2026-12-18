@@ -194,12 +194,28 @@ function httpTransport(fetch) {
 function hostedBackend(indexedDB, locks) {
   let opening;
   function database() {
-    return opening ??= new Promise((resolve, reject) => {
+    if (opening) return opening;
+    // A late close or error from the old connection cannot evict its replacement.
+    const invalidate = () => {
+      if (opening === attempt) opening = undefined;
+    };
+    const attempt = new Promise((resolve, reject) => {
       const request = indexedDB.open('spaceface-saves', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('slots');
       request.onerror = () => reject(request.error);
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => {
+          invalidate();
+          db.close?.();
+        };
+        db.onclose = invalidate;
+        resolve(db);
+      };
     });
+    opening = attempt;
+    attempt.catch(invalidate);
+    return attempt;
   }
   async function transaction(mode, run) {
     const db = await database();
@@ -220,10 +236,19 @@ function hostedBackend(indexedDB, locks) {
     });
   }
   const write = work => locks.request('spaceface-saves', work);
+  // '/' (0x2F) and '0' (0x30) are consecutive code points, so the inclusive
+  // [prefix, prefix-with-trailing-'/'-replaced-by-'0') range holds exactly the
+  // keys starting with prefix: the char after the shared stem can lie in
+  // ['/', '0') only by being '/', strings past '0' sort at or after the upper
+  // bound, and a bare stem sorts before the lower bound. Callers still run
+  // their exact key validation on the narrowed result.
+  function prefixRange(prefix) {
+    return globalThis.IDBKeyRange.bound(prefix, prefix.slice(0, -1) + '0', false, true);
+  }
   return {
     async campaignIds() {
       const ids = new Set();
-      const keys = await transaction('readonly', store => store.getAllKeys());
+      const keys = await transaction('readonly', store => store.getAllKeys(prefixRange('campaigns/')));
       for (const key of keys) {
         const [folder, id, slot, extra] = key.split('/');
         if (folder === 'campaigns' && validSaveName(slot) && extra === undefined) ids.add(id);
@@ -232,7 +257,7 @@ function hostedBackend(indexedDB, locks) {
     },
     async slots(folder) {
       const prefix = folder + '/';
-      const keys = await transaction('readonly', store => store.getAllKeys());
+      const keys = await transaction('readonly', store => store.getAllKeys(prefixRange(prefix)));
       return keys.filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length));
     },
     async read(folder, slot, recovery) {

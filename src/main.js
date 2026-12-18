@@ -58,12 +58,12 @@ import {
   runNewGameStartTransition,
 } from './core/newGameStartTransition.js';
 import {
-  observeSimLaneReady, simLaneQuitShortcut,
+  firstDrainFailure, observeSimLaneReady, simLaneQuitShortcut,
 } from './core/simLaneLaunchWait.js';
 import { requestQuit, canQuit } from './ui/quitGame.js';
 import { applyAccessibility } from './ui/accessibility.js';
 import { onUiFrame, startBrowserFrameHost } from './ui/uiFrameClock.js';
-import { canvasDrainAllowed, canvasTextureStorePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
+import { canvasDrainAllowed, canvasTextureStoreRunnablePending, drainStep as drainCanvasTextureStep, setCanvasTextureQueuedListener } from './render/canvasTextureStore.js';
 import { getTitleDwellRunner, setTitleHandOverSink } from './core/titleDwellRunner.js';
 import { registerHardAdmissionGate, failPendingHardAdmissionGates } from './render/pipelineReadiness.js';
 import * as pipelineReadiness from './render/pipelineReadiness.js';
@@ -426,9 +426,10 @@ async function bootBody(handoff = null) {
         if (!profileResult.ok) return profileResult;
         const pageResult = await ctx.pageProfile?.flush();
         if (pageResult?.ok === false) return pageResult;
-        await pageSaveHost.drain();
+        const drainFailure = firstDrainFailure(await pageSaveHost.drain());
         // A racing result that still could not be written keeps the shell open on "Save not finished".
         const racingResult = await racingProfile?.flush();
+        if (drainFailure) return drainFailure;
         return racingResult?.ok === false ? racingResult : noLane;
       }
       const owner = ctx.registry?.get?.('save');
@@ -816,7 +817,7 @@ async function bootBody(handoff = null) {
       }
     });
     dwellRunner.registerLane(createCanvasDrainLane({
-      pending: canvasTextureStorePending,
+      pending: canvasTextureStoreRunnablePending,
       drainOne: drainCanvasTextureStep,
       allowed: () => canvasDrainAllowed(state.mode, state.mode === 'loading', state.ui?.docked === true, titleInteractive),
     }));

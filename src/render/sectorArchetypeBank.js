@@ -947,7 +947,7 @@ export function createSectorArchetypeBank(options = {}) {
         inFlightBySector.delete(previous);
       }
     }
-    for (const owner of ['charge', 'crossing', 'recovery', 'mission']) {
+    for (const owner of ['charge', 'crossing', 'recovery', 'mission', 'continue']) {
       const heldId = leaseSector.get(owner);
       if (!heldId) continue;
       leaseSector.delete(owner);

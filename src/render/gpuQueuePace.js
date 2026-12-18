@@ -80,6 +80,12 @@ function runDeviceTurn(queue) {
   try {
     for (const check of queue.checks.keys()) {
       if (!remaining-- || deviceBudgetSpent(turn)) break;
+      // Reserve the head upload against bytes already spent this turn before
+      // removing it. Leave it at the head (never rotate it behind newer work);
+      // the armDeviceQueue timer in finally clears the spent turn, so an
+      // indivisible oversized map runs intact on the next turn at zero bytes.
+      if (turn.bytes > 0 && check.uploadBytes > 0
+        && turn.bytes + check.uploadBytes > UPLOAD_TURN_BYTES) break;
       removeCheck(queue, check);
       // Pending links rotate to the back. Never await a nested owner here.
       check(turn);
@@ -122,18 +128,24 @@ export function submitFlightUpload(renderer, issue, bytes = 0) {
   const lifetime = deviceLifetime(context, renderer.domElement);
   const generation = lifetime.generation;
   const { properties, info } = renderer;
+  const requestedBytes = Number(bytes);
+  const uploadBytes = Number.isFinite(requestedBytes) && requestedBytes > 0 ? requestedBytes : 0;
   return new Promise((resolve, reject) => {
-    scheduleDeviceCheck(context, turn => {
+    const check = turn => {
       try {
         if (renderer.properties !== properties || renderer.info !== info || renderer.getContext() !== context
             || lifetime.generation !== generation || context.isContextLost?.()) {
           throw Object.assign(new Error('Flight upload context changed'), { name: 'AbortError' });
         }
         turn.queries++;
-        turn.bytes += bytes;
+        turn.bytes += uploadBytes;
         resolve(issue());
       } catch (error) { reject(error); }
-    }, 0);
+    };
+    // Private reservation cost for runDeviceTurn only. Ordinary status,
+    // reflection and slice checks carry no uploadBytes and stay unchanged.
+    check.uploadBytes = uploadBytes;
+    scheduleDeviceCheck(context, check, 0);
   });
 }
 

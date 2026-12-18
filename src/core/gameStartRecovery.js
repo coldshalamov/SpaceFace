@@ -78,21 +78,28 @@ export function installGameStartRecovery(bus, {
       // new channel only after its sink and launch wait are installed.
       if (laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) {
         guard?.cancelPendingLaunch();
-        if (retryWorker()) {
+        // Only replacement failure should trigger the tab restart. Keep
+        // replay of the stored launch outside the catch.
+        let replaced = false;
+        let replacementError = failed.error;
+        try { replaced = retryWorker(); }
+        catch (error) { replacementError = error; }
+        if (replaced) {
           bus.emit(intent.event, cloneIntent(intent.payload));
           return;
         }
-        if (!workerRestart) return;
         const retry = intent;
-        const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
-          ? { newGame: retry.payload } : { load: retry.payload });
-        const unavailable = () => {
+        const unavailable = (error = replacementError) => {
           if (intent !== retry) return;
           bus.emit('game:startFailed', {
-            ...failed, code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
+            ...failed, error,
+            code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
             text: 'SpaceFace could not restart this flight. Go back to the menu and launch again.',
           });
         };
+        if (!workerRestart) return unavailable();
+        const checkpoint = (enteredFlight && flightCheckpoint?.()) || (retry.event === 'game:new'
+          ? { newGame: retry.payload } : { load: retry.payload });
         if (!workerRestart.restart(checkpoint, unavailable)) unavailable();
         return;
       }
@@ -141,17 +148,49 @@ export function createWorkerRestartSession(view) {
     get reloading() { return reloading; },
     restart(checkpoint, onReloadError) {
       if (reloading) return true;
-      const attempts = (pending?.attempts ?? 0) + 1;
+      // The preexisting record (budget consumed before this call) and the record
+      // this call is about to schedule stay distinct. `pending` is never assigned
+      // the scheduled record, so a failed schedule/reload can discard only its own
+      // stored text below while the consumed budget survives in memory for this
+      // document; Back (cancelReload/clear) is the only path that spends it.
+      const previous = pending;
+      const attempts = (previous?.attempts ?? 0) + 1;
       if (!storage || attempts > WORKER_RESTART_LIMIT) return false;
-      try { storage.setItem(WORKER_RESTART_KEY, JSON.stringify({ attempts, checkpoint })); }
-      catch { return false; }
+      const scheduled = { attempts, checkpoint };
+      let scheduledText;
+      try {
+        scheduledText = JSON.stringify(scheduled);
+        storage.setItem(WORKER_RESTART_KEY, scheduledText);
+      } catch { return false; }
+      // Discard just this scheduling: remove the storage slot only while it still
+      // holds this call's exact text. A different record now owned by a newer
+      // attempt is neither removed nor overwritten, and an unreadable slot is
+      // left alone rather than blindly cleared.
+      const discardScheduled = () => {
+        try {
+          if (storage.getItem(WORKER_RESTART_KEY) === scheduledText) storage.removeItem(WORKER_RESTART_KEY);
+        } catch { /* best effort: identity unverifiable, preserve the other record */ }
+      };
       reloading = true;
-      // Leave the reconnecting plate a paint before the old document goes away.
-      reloadId = view.setTimeout(() => {
-        if (!reloading) return;
-        try { view.location.reload(); }
-        catch (error) { reloading = false; onReloadError(error); }
-      }, 100);
+      try {
+        // Leave the reconnecting plate a paint before the old document goes away.
+        reloadId = view.setTimeout(() => {
+          if (!reloading) return;
+          try { view.location.reload(); }
+          catch (error) {
+            reloading = false;
+            discardScheduled();
+            onReloadError?.(error);
+          }
+        }, 100);
+      } catch {
+        // Timer could not be scheduled: undo this call's storage write and let
+        // the synchronous false return make the caller report the failure once,
+        // exactly like a storage write failure above.
+        reloading = false;
+        discardScheduled();
+        return false;
+      }
       return true;
     },
     backToMenu() {

@@ -9,7 +9,7 @@ import {
   resetImageSourceDedupeForTests,
   sharedImageSourceUserCount,
 } from '../src/render/imageSourceDedupe.js';
-import {bankTextureRefCount, textureBankStats} from '../src/render/textureBank.js';
+import {bankTextureRefCount, resetTextureBankForTests, textureBankStats} from '../src/render/textureBank.js';
 
 // The released ship packages now reference one shared external KTX2 map by content hash.
 // Both packages declare the same uri/sha256, so concurrent loads must resolve to one identity.
@@ -46,6 +46,27 @@ function parser(verified, loader, sampler, extra = {}) {
 
 function decodedTexture() {
   return new THREE.CompressedTexture([{ data: new Uint8Array(16), width: 4, height: 4 }], 4, 4);
+}
+
+// Deferred transcode control: every parse is captured so the test decides when it settles
+// and can count exactly how many transcodes are ever launched.
+function deferredLoader() {
+  const calls = [];
+  return {
+    calls,
+    loader: {
+      parse(_bytes, onLoad, onError) {
+        calls.push({ onLoad, onError });
+      },
+    },
+  };
+}
+
+const tick = (ms = 100) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function waitForCalls(calls, expected) {
+  for (let i = 0; i < 500 && calls.length < expected; i++) await tick(10);
+  assert.equal(calls.length, expected, `expected ${expected} transcode(s) to have started`);
 }
 
 test('simultaneous released ship textures share a single in-flight transcode and retain independent samplers and lifetimes', async () => {
@@ -185,4 +206,89 @@ test('one parser: same source and sampler with different colour or transform use
   srgb.dispose();
   linear.dispose();
   transformed.dispose();
+});
+
+test('four documents on one failed leader share exactly one replacement transcode', async () => {
+  resetImageSourceDedupeForTests();
+  resetTextureBankForTests();
+  const verified = await verifiedFor('wasp');
+  const { calls, loader } = deferredLoader();
+  // Distinct samplers keep these four documents on independent canonical views, so the only
+  // coalescing under test is the per-loader shared decode they all wait on.
+  const samplers = [
+    { wrapS: 33071 },
+    { wrapS: 10497 },
+    { wrapS: 33648 },
+    { wrapS: 10497, wrapT: 33071 },
+  ];
+  const docs = samplers.map(sampler => new EmbeddedKtx2TexturePlugin(parser(verified, loader, sampler)));
+  const promises = docs.map(doc => doc.loadTexture(0));
+
+  await waitForCalls(calls, 1);
+  await tick();
+  assert.equal(calls.length, 1, 'all four documents wait on the leader transcode');
+
+  calls[0].onError(new Error('leader transcode failure'));
+  await waitForCalls(calls, 2);
+  await tick();
+  assert.equal(calls.length, 2, 'exactly one waiter becomes the replacement producer');
+
+  calls[1].onLoad(decodedTexture());
+  const results = await Promise.all(promises);
+  assert.equal(calls.length, 2, 'four documents, one failed leader, one replacement: two transcodes total');
+  assert.equal(results[0], null, 'the leader caller sees its own failure');
+  assert.match(docs[0].textureFailures[0].message, /leader transcode failure/);
+  for (let i = 1; i < docs.length; i++) assert.equal(docs[i].textureFailures.length, 0);
+
+  const views = results.slice(1);
+  for (const view of views) assert.ok(view, 'every waiter receives the replacement decode');
+  assert.equal(new Set(views).size, views.length, 'each document keeps its own view object');
+  for (const view of views) assert.equal(view.source, views[0].source, 'views share the one decoded source');
+  assert.deepEqual(
+    views.map(view => view.wrapS),
+    [THREE.RepeatWrapping, THREE.MirroredRepeatWrapping, THREE.RepeatWrapping],
+    'each view keeps its own document sampler');
+  for (const view of views) view.dispose();
+});
+
+test('four documents with every transcode failing settle one attempt each and stay retryable', async () => {
+  resetImageSourceDedupeForTests();
+  resetTextureBankForTests();
+  const verified = await verifiedFor('wasp');
+  const { calls, loader } = deferredLoader();
+  const samplers = [
+    { wrapS: 33071 },
+    { wrapS: 10497 },
+    { wrapS: 33648 },
+    { wrapS: 10497, wrapT: 33071 },
+  ];
+  const docs = samplers.map(sampler => new EmbeddedKtx2TexturePlugin(parser(verified, loader, sampler)));
+  const promises = docs.map(doc => doc.loadTexture(0));
+
+  for (let i = 0; i < 4; i++) {
+    await waitForCalls(calls, i + 1);
+    await tick();
+    assert.equal(calls.length, i + 1, 'only one transcode is ever in flight for the shared key');
+    calls[i].onError(new Error(`transcode failure ${i + 1}`));
+  }
+  const results = await Promise.all(promises);
+  assert.deepEqual(results, [null, null, null, null], 'every document settles with its own failure');
+  assert.equal(calls.length, 4, 'at most one owned transcode per document');
+  for (let i = 0; i < 4; i++) {
+    assert.equal(docs[i].textureFailures.length, 1);
+    assert.match(docs[i].textureFailures[0].message, new RegExp(`transcode failure ${i + 1}`));
+  }
+
+  // Total failure poisons nothing: a later independent request transcodes once and succeeds.
+  let retryCalls = 0;
+  const retryLoader = {
+    parse(_bytes, onLoad) {
+      retryCalls++;
+      onLoad(decodedTexture());
+    },
+  };
+  const later = await new EmbeddedKtx2TexturePlugin(parser(verified, retryLoader, { wrapS: 33071 })).loadTexture(0);
+  assert.ok(later, 'the shared key is retryable after total failure');
+  assert.equal(retryCalls, 1);
+  later.dispose();
 });

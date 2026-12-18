@@ -5,7 +5,7 @@ import { CURRENT_VERSION } from '../../data/saveVersion.js';
 import { AUTO_SLOTS, listCampaignSlots, slotAddress } from '../saveSlots.js';
 import { adventureSaveIssue, compareOccupiedSlotNewestFirst } from '../saveSlotIdentity.js';
 import { stampSlotCard } from '../slotCardFields.js';
-import { cardDataFromEnvelope, encodeSavePayload, preflightSaveImport, readSaveVersion,
+import { cardDataFromEnvelope, encodePreparedSavePayload, prepareSaveData, preflightSaveImport, readSaveVersion,
   restorePrepareSaveJson, SAVE_WRITE_MAX_BYTES } from '../saveWorker.js';
 
 const encoder = new TextEncoder();
@@ -16,6 +16,11 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   if (issue) return { ok: false, reason: issue };
   const bound = preflightSaveImport({ ...descriptor, data });
   if (!bound.ok) return bound;
+  // Per-request only, computed on first use: one serialization of this snapshot serves
+  // every same-savedAt retry comparison below and the final write, so a damaged or
+  // newer-version refusal before the final encode still costs no serialization.
+  let prepared;
+  const preparedData = () => (prepared ??= prepareSaveData(data));
   const rows = await handle.list();
   let slot = descriptor.slot;
   if (slot === 'auto') {
@@ -26,7 +31,7 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
       if (row.damaged || row.recovery || row.header.savedAt !== descriptor.savedAt) continue;
       const prior = await handle.read(row.slot);
       const envelope = stampSlotCard({ ...descriptor, slot: row.slot }, options, row.header.card);
-      if (prior && !prior.recovery && decoder.decode(prior.payload) === encodeSavePayload({ descriptor: envelope, data }).json)
+      if (prior && !prior.recovery && decoder.decode(prior.payload) === encodePreparedSavePayload(envelope, preparedData()).json)
         return { ok: true, slot: row.slot, bytes: prior.payload.byteLength };
     }
     const available = AUTO_SLOTS.find(name => !autos.some(row => row.slot === name));
@@ -41,7 +46,7 @@ async function writeSnapshot(handle, campaignId, { descriptor, data, card, optio
   if (previous?.damaged) return { ok: false, reason: 'damaged' };
   if (prior?.schema > CURRENT_VERSION) return { ok: false, reason: 'newer_version', hadPrevious: true };
   const envelope = stampSlotCard({ ...descriptor, slot }, options, prior?.card);
-  const payload = encoder.encode(encodeSavePayload({ descriptor: envelope, data }).json);
+  const payload = encoder.encode(encodePreparedSavePayload(envelope, preparedData()).json);
   if (payload.length > SAVE_WRITE_MAX_BYTES) return { ok: false, reason: 'save_size_limit' };
   const header = {
     kind: 'campaign', campaignId, schema: descriptor.version, gameVersion: CREDITS.version,

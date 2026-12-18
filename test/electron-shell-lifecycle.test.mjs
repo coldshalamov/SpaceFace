@@ -1164,3 +1164,123 @@ test('update offer waits for the title: nothing prompts while a run is on screen
   h.app.emit('before-quit');
   assert.ok(h.updatePolls.every((poll) => poll.cleared), 'quitting clears the offer poll');
 });
+
+test('a silent live save owner never closes the window at the quit deadline; a fresh attempt can finish', async () => {
+  const h = await loadMain();
+  const reply = (token, result) => {
+    h.ipcMain.emit('spaceface:quit-prepared', { sender: h.win.webContents }, token, result);
+  };
+  h.win.close();
+  assert.equal(h.win.destroyed, false, 'the ordinary close waits for the save owner');
+  assert.equal(h.quitRequests.length, 1);
+  const [firstToken] = h.quitRequests;
+  const deadline = h.timers.find((timer) => timer.delay === 30_000 && !timer.cleared);
+  assert.ok(deadline, 'the ordinary close carries the 30-second save deadline');
+  deadline.callback();
+  await settle();
+  assert.equal(h.win.destroyed, false, 'silence from the live save owner is not a successful quit');
+  const refusal = h.dialog.messageCalls.find(({ options }) => options.title === 'Save not finished');
+  assert.ok(refusal, 'the deadline expiry reuses the Save not finished refusal');
+  assert.deepEqual(plain(refusal.options.buttons), ['Return to game']);
+
+  h.win.close();
+  assert.equal(h.quitRequests.length, 2, 'a subsequent close sends a new token');
+  const secondToken = h.quitRequests[1];
+  assert.notEqual(secondToken, firstToken);
+  reply(firstToken, { ok: true });
+  await settle();
+  assert.equal(h.win.destroyed, false, 'a stale positive reply cannot close the fresh attempt');
+  reply(secondToken, { ok: true });
+  assert.equal(h.win.destroyed, true, 'the valid new token finishes the close');
+});
+
+test('a prepare-quit send that throws for a healthy renderer refuses the close and a retry can finish', async () => {
+  const h = await loadMain();
+  const originalSend = h.win.webContents.send;
+  h.win.webContents.send = (channel, command) => {
+    if (channel === 'spaceface:prepare-quit') throw new Error('injected prepare-quit send failure');
+    return originalSend(channel, command);
+  };
+  h.win.close();
+  await settle();
+  assert.equal(h.win.destroyed, false, 'a throwing send is not a saved quit');
+  assert.deepEqual(h.quitRequests, []);
+  assert.ok(
+    h.dialog.messageCalls.some(({ options }) => options.title === 'Save not finished'),
+    'the send failure reuses the Save not finished refusal',
+  );
+
+  h.win.webContents.send = originalSend;
+  h.win.close();
+  assert.equal(h.win.destroyed, false);
+  assert.equal(h.quitRequests.length, 1, 'the retry sends a fresh prepare-quit');
+  h.ipcMain.emit('spaceface:quit-prepared', { sender: h.win.webContents }, h.quitRequests[0], { ok: true });
+  assert.equal(h.win.destroyed, true);
+});
+
+test('an update preparation that times out never installs, and a fresh preparation can', async () => {
+  const h = await loadMain({ updateDialogResponse: 0 });
+  const reply = (token, result) => {
+    h.ipcMain.emit('spaceface:quit-prepared', { sender: h.win.webContents }, token, result);
+  };
+  h.updater.emit('update-downloaded', { version: '0.2.0' });
+  await dwellAtTitle(h);
+  assert.equal(h.quitRequests.length, 1);
+  const [firstToken] = h.quitRequests;
+  const deadline = h.timers.find((timer) => timer.delay === 30_000 && !timer.cleared);
+  assert.ok(deadline, 'the update preparation carries the 30-second save deadline');
+  deadline.callback();
+  await settle();
+  assert.equal(h.updater.installs, 0, 'a timeout never authorizes installation');
+  assert.equal(h.win.destroyed, false);
+  reply(firstToken, { ok: true });
+  await settle();
+  assert.equal(h.updater.installs, 0, 'the timed-out token cannot install late');
+
+  h.updater.emit('update-downloaded', { version: '0.2.1' });
+  await dwellAtTitle(h);
+  assert.equal(h.quitRequests.length, 2, 'a fresh preparation sends a new token');
+  reply(h.quitRequests[1], { ok: true });
+  await settle();
+  assert.equal(h.updater.installs, 1);
+  assert.equal(h.win.destroyed, true);
+});
+
+test('explicit Quit from renderer recovery still closes at the deadline when the replacement never answers', async () => {
+  const h = await loadMain({ updateDialogResponse: 1 });
+  h.dialog.showMessageBox = async (...args) => {
+    const options = args[args.length - 1];
+    h.dialog.messageCalls.push({ parent: args.length > 1 ? args[0] : undefined, options });
+    return { response: (options.buttons || []).includes('Quit') ? 1 : 0 };
+  };
+  h.win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  await settle();
+  assert.equal(h.win.loadRequests.length, 2, 'the first death auto-reloads');
+
+  h.win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  await settle();
+  assert.equal(h.serverStats.quits, 1, 'recovery Quit leaves the app');
+  assert.equal(h.win.destroyed, false, 'the replacement page still owes a save acknowledgement');
+  assert.equal(h.quitRequests.length, 1, 'recovery Quit binds to its own save preparation');
+  const deadline = h.timers.find((timer) => timer.delay === 30_000 && !timer.cleared);
+  assert.ok(deadline, 'the recovery preparation carries the 30-second deadline');
+  deadline.callback();
+  await settle();
+  assert.equal(h.win.destroyed, true, 'explicit recovery Quit closes the dark window at the deadline');
+  assert.ok(
+    !h.dialog.messageCalls.some(({ options }) => options.title === 'Save not finished'),
+    'the recovery escape is not reported as a refused ordinary close',
+  );
+});
+
+test('a renderer death during an ordinary preparation still finishes the close without a refusal', async () => {
+  const h = await loadMain();
+  h.win.close();
+  assert.equal(h.win.destroyed, false);
+  assert.equal(h.quitRequests.length, 1);
+  h.win.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  await settle();
+  assert.equal(h.win.destroyed, true, 'a dead renderer has no save owner left to wait for');
+  assert.equal(h.win.loadRequests.length, 1, 'the finished close is not recovered into a reload');
+  assert.ok(!h.dialog.messageCalls.some(({ options }) => options.title === 'Save not finished'));
+});

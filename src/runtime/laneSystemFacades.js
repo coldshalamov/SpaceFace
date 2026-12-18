@@ -1,4 +1,5 @@
 import { laneRpc, laneDomEvent } from '../core/simLaneCommands.js';
+import { firstDrainFailure } from '../core/simLaneLaunchWait.js';
 import { economyReadView } from '../systems/economy.js';
 import { claimsReadView } from '../systems/claimsReadModel.js';
 import { drillReadView, CHARGE_PAYLOAD_ORDER } from '../systems/drill.js';
@@ -29,24 +30,42 @@ export function createLaneSystemFacade(ctx) {
     if (typeof bus?.on !== 'function') return Promise.resolve({ ok: false, reason: 'save-events-unavailable' });
     const token = `save-durable-${++nextSaveToken}`;
     return new Promise((resolve) => {
-      let settled = false;
-      let off = () => {};
+      let settled = false, offReceipt, offFailure;
       const finish = (result) => {
         if (settled) return;
-        settled = true; clearTimeout(timer); off(); resolve(result);
+        settled = true;
+        clearTimeout(timer);
+        offReceipt?.();
+        offFailure?.();
+        resolve(result);
       };
-      const timer = setTimeout(() => finish({ ok: false, reason: 'save-durability-timeout' }), 160000);
-      off = bus.on('save:durabilitySettled', (payload) => {
-        if (payload?.token === token) finish(payload);
-      });
-      Promise.resolve(laneRpc(op, { ...args, token })).then((ack) => {
-        if (!ack?.ok || ack.result?.ok === false) finish({ ok: false, reason: ack?.reason || ack?.result?.reason || 'save-command-failed' });
-      }, (error) => finish({ ok: false, reason: String(error?.message || error) }));
+      const fail = (error) => finish({ ok: false, reason: String(error?.message || error) });
+      const timer = setTimeout(() => fail('save-durability-timeout'), 160000);
+      try {
+        // Admission can precede lane failure or follow a receipt. Listen for
+        // both before dispatch, and release both listeners on the first verdict.
+        offReceipt = bus.on('save:durabilitySettled', payload => {
+          if (payload?.token === token) finish(payload);
+        });
+        offFailure = bus.on('sim:laneFailed', payload => {
+          const reason = typeof payload === 'string' ? payload : payload?.error || payload?.reason;
+          fail(reason || 'sim-lane-failed');
+        });
+        Promise.resolve(laneRpc(op, { ...args, token })).then(ack => {
+          if (!ack?.ok || ack.result?.ok === false) fail(ack?.reason || ack?.result?.reason || 'save-command-failed');
+        }, fail);
+      } catch (error) { fail(error); }
     });
   }
   async function drainSaveCommand(op) {
     const result = await durableSaveCommand(op);
-    if (result?.ok) await ctx.helpers?.drainSaveWriter?.();
+    if (result?.ok) {
+      // The durability success only proves this command landed. A write the
+      // barrier still had outstanding may fail during the drain, after that
+      // success event — refuse the quit instead of acknowledging the loss.
+      const failure = firstDrainFailure(await ctx.helpers?.drainSaveWriter?.());
+      if (failure) return failure;
+    }
     return result;
   }
   // Facade-miss diagnostic: a sim-owned id with no facade resolves undefined
@@ -142,10 +161,34 @@ export function createLaneSystemFacade(ctx) {
           // File import: the File lives main-side (DOM), the envelope load is
           // sim-owned. Reads the file here, then routes through saveImport.
           importFile: (file, cb, slot) => {
-            const finish = (ok) => { try { if (cb) cb(!!ok); } catch (_) {} };
+            let finished = false;
+            let reader = null;
+            const laneClosedNow = (lane) => {
+              const runner = lane?.runner;
+              if (!runner) return false;
+              try {
+                return typeof runner.isClosed === 'function' ? runner.isClosed() === true : runner.isClosed === true;
+              } catch (_) { return true; }
+            };
+            const finish = (ok) => {
+              if (finished) return;
+              finished = true;
+              if (reader) { reader.onload = null; reader.onerror = null; reader.onabort = null; }
+              try { if (cb) cb(!!ok); } catch (_) {}
+            };
             if (!file || typeof FileReader === 'undefined') { finish(false); return; }
-            const reader = new FileReader();
+            const capturedLane = ctx?.simLaneRuntime;
+            const capturedIncarnation = capturedLane?.incarnation;
+            const capturedGeneration = ctx?.state?.render?.admissionRunGeneration;
+            reader = new FileReader();
             reader.onload = () => {
+              const liveLane = ctx?.simLaneRuntime;
+              const liveGeneration = ctx?.state?.render?.admissionRunGeneration;
+              const stale = (capturedIncarnation !== undefined && liveLane?.incarnation !== capturedIncarnation)
+                || (capturedGeneration !== liveGeneration
+                  && (capturedGeneration !== undefined || capturedIncarnation !== undefined || !!capturedLane))
+                || (!!capturedLane && (laneClosedNow(capturedLane) || laneClosedNow(liveLane)));
+              if (stale) { finish(false); return; }
               try {
                 Promise.resolve(laneRpc('saveImport', { json: String(reader.result || ''), slot: slot === undefined ? null : slot }))
                   // Transport success alone is not a completed restore. Accept the canonical
@@ -156,7 +199,8 @@ export function createLaneSystemFacade(ctx) {
               } catch (_) { finish(false); }
             };
             reader.onerror = () => finish(false);
-            reader.readAsText(file);
+            reader.onabort = () => finish(false);
+            try { reader.readAsText(file); } catch (_) { finish(false); }
           },
           get currentSlot() { return st && st.save ? st.save.currentSlot : null; },
           deferRunTransition: () => false,

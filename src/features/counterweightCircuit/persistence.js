@@ -180,8 +180,15 @@ export function installCounterweightCircuitSaveAdapter(save, systemRef) {
     capture: (owner, state) => (systemRef?.serialize?.() ?? captureCounterweightCircuitSave(state)) || undefined,
     restoreAt: 'pre-loaded',
     restore(owner, section) {
-      if (section !== undefined) restoreCounterweightCircuitState(owner.state, section);
-      systemRef?.deserialize?.(section);
+      // One delegation for an initialized owner: deserialize normalizes and
+      // assigns the raw section exactly once (undefined included, for older
+      // slots). Without an owner, the state-only helper keeps the present
+      // section and the no-section fallback stays a no-op.
+      if (typeof systemRef?.deserialize === 'function') {
+        systemRef.deserialize(section);
+      } else if (section !== undefined) {
+        restoreCounterweightCircuitState(owner.state, section);
+      }
     },
   }, { owner: save });
 }

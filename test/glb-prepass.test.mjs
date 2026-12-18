@@ -18,6 +18,8 @@ import { resetImageSourceDedupeForTests } from '../src/render/imageSourceDedupe.
 import { fetchVerifiedRenderResources } from '../src/render/renderPackageLoader.js';
 import { prepassGlb } from '../src/render/glbPrepassWorker.js';
 import { createGlbPrepasser } from '../src/render/glbPrepass.js';
+import { createDecodeTaskBudget } from '../src/render/decodeTasks.js';
+import { createResourceGovernor } from '../src/render/resourceGovernor.js';
 
 const sha = (u8) => createHash('sha256').update(u8).digest('hex');
 const readAb = (rel) => {
@@ -260,6 +262,69 @@ test('prepass worker error reply hands the GLB back for the stock parse', async 
   assert.ok(result.glb && result.glb.byteLength === glb.byteLength, 'caller must get the GLB back');
 });
 
+test('one worker error loses only its GLB; sibling and queued decodes survive', async (t) => {
+  const constructed = [];
+  class FakeWorker {
+    constructor() { this.handlers = {}; this.terminateCount = 0; constructed.push(this); }
+    addEventListener(type, fn) { this.handlers[type] = fn; }
+    postMessage(data, transfer) { this.sent = structuredClone(data, { transfer }); }
+    emit(type, data) { this.handlers[type]?.({ data, preventDefault() {} }); }
+    answer() {
+      const data = structuredClone({ ...this.sent, ok: true, decoded: [], images: [] },
+        { transfer: [this.sent.glb] });
+      this.emit('message', data);
+    }
+    terminate() { this.terminateCount += 1; }
+  }
+  let nextTimer = 1;
+  const timers = new Map();
+  const governor = createResourceGovernor({ maxDecodeBytes: 1024 });
+  const budget = createDecodeTaskBudget(2, governor);
+  const prepasser = createGlbPrepasser({
+    WorkerImpl: FakeWorker, workerUrl: 'x', timeoutMs: 20, queueTimeoutMs: 120, idleTrimMs: 0,
+    setTimer: (fn, ms) => { const id = nextTimer++; timers.set(id, { fn, ms }); return id; },
+    clearTimer: (id) => timers.delete(id), budget,
+  });
+  t.after(() => prepasser.dispose());
+  const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const buf = () => Uint8Array.from([2, 4, 6, 8]).buffer;
+  const first = prepasser.prepass(buf(), { holdBytes: true });
+  const second = prepasser.prepass(buf(), { holdBytes: true });
+  await flush();
+  assert.equal(constructed.length, 2); assert.equal(budget.inFlight, 2); assert.equal(governor.reservedDecodeBytes, 8);
+  const firstId = constructed[0].sent.id, secondId = constructed[1].sent.id;
+  const third = prepasser.prepass(buf(), { holdBytes: true });
+  await flush();
+  assert.equal(budget.queued, 1);
+  constructed[0].emit('error');
+  constructed[0].emit('message', { id: firstId, ok: true, glb: buf(), decoded: [], images: [] });
+  assert.equal(constructed[0].terminateCount, 1); assert.equal(constructed[1].terminateCount, 0);
+  assert.equal(prepasser.usingWorker, true);
+  await flush();
+  assert.equal(await first, null, 'transferred input settles lost for loader recovery');
+  assert.equal(constructed.length, 3); assert.ok(constructed[2].sent, 'queued work drains');
+  constructed[1].answer();
+  const secondResult = await second;
+  assert.deepEqual(new Uint8Array(secondResult.glb), new Uint8Array([2, 4, 6, 8]), 'sibling decode intact');
+  assert.equal(governor.reservedDecodeBytes, 8, 'caller still holds the sibling bytes');
+  constructed[2].answer();
+  const thirdResult = await third;
+  assert.deepEqual(new Uint8Array(thirdResult.glb), new Uint8Array([2, 4, 6, 8]));
+  secondResult.releaseBytes(); secondResult.releaseBytes();
+  thirdResult.releaseBytes(); thirdResult.releaseBytes();
+  assert.equal(governor.reservedDecodeBytes, 0); assert.equal(budget.inFlight, 0);
+  const fourth = prepasser.prepass(buf(), { holdBytes: true });
+  await flush();
+  assert.equal(constructed.length, 3, 'future work reuses a surviving worker');
+  assert.notEqual(constructed[1].sent.id, secondId);
+  constructed[1].answer();
+  const fourthResult = await fourth;
+  assert.deepEqual(new Uint8Array(fourthResult.glb), new Uint8Array([2, 4, 6, 8]));
+  fourthResult.releaseBytes(); fourthResult.releaseBytes();
+  assert.equal(governor.reservedDecodeBytes, 0); assert.equal(budget.inFlight, 0); assert.equal(timers.size, 0);
+  prepasser.dispose();
+  assert.deepEqual(constructed.map(w => w.terminateCount), [1, 1, 1]);
+});
 
 test('prepass retires idle workers and respawns them for a later stream', async (t) => {
   let nextTimer = 1;

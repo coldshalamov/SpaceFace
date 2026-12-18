@@ -85,29 +85,39 @@ const APPLIED_EXTRAS_KEY = 'spacefaceAppliedImageExtras';
 const inFlightDecodes = new WeakMap();
 
 async function sharedOrDecodedTexture(key, bytes, loader) {
-  const cached = sharedImageTextureFor(key);
-  if (cached) return cached;
   let pending = inFlightDecodes.get(loader);
   if (!pending) { pending = new Map(); inFlightDecodes.set(loader, pending); }
-  const existing = pending.get(key);
-  if (existing) {
-    try {
-      await existing;
-      // The owner may have been disposed or CPU-detached before this waiter resumed.
-      const shared = sharedImageTextureFor(key);
-      if (shared) return shared;
-    } catch (_) {
-      // A failed transcode should not make another document lose its own independent chance.
-      // Each waiter makes at most one fallback decode, matching the former failure isolation.
+  // Join this loader+key's in-flight decode. When a joined decode settles, re-check from the
+  // top instead of decoding independently: the shared entry may now serve this caller, a
+  // successor decode may already be in flight to join, or neither — and only then does the
+  // first waiter to find both empty become the next producer. A failed leader therefore
+  // costs exactly one replacement transcode, not one per waiter. The detached-source case
+  // takes the same path: an owner CPU-detached before its waiters resume reads as a shared
+  // miss, so the waiters re-check, join a successor, or take over the same way.
+  for (;;) {
+    const cached = sharedImageTextureFor(key);
+    if (cached) return cached;
+    const existing = pending.get(key);
+    if (existing) {
+      try { await existing; } catch (_) { /* the re-check at the top decides what happens next */ }
+      continue;
     }
+    // Become the one producer. The transcoder detaches its input, so only a caller that
+    // actually decodes touches its bytes — joiners keep theirs untransferred for a takeover.
+    // Producing returns or throws straight out of this call: a caller's own failure rejects
+    // that caller alone and it never starts a second parse. Only callers that merely joined
+    // may take over, each at most once, so every iteration either returns, joins a live
+    // decode owned by another caller, or is that single owned attempt.
+    const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+    // Identity-checked cleanup is chained into the decode itself, so the pending entry is
+    // deleted (or already replaced by the next producer) before any joined waiter resumes
+    // and re-reads it — a waiter can never re-join the settled entry it just awaited.
+    const decode = new Promise((resolve, reject) => loader.parse(buffer, resolve, reject))
+      .then((texture) => claimSharedImageTexture(key, texture))
+      .finally(() => { if (pending.get(key) === decode) pending.delete(key); });
+    pending.set(key, decode);
+    return await decode;
   }
-  // The transcoder detaches its input. Only copy verified shared bytes if a decode is needed.
-  const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
-  const decode = new Promise((resolve, reject) => loader.parse(buffer, resolve, reject))
-    .then((texture) => claimSharedImageTexture(key, texture));
-  pending.set(key, decode);
-  try { return await decode; }
-  finally { if (pending.get(key) === decode) pending.delete(key); }
 }
 
 const WEBGL_FILTERS = {

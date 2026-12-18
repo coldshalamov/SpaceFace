@@ -237,7 +237,7 @@ test('Swarm setup decodes the common geology after the starter and stops when th
     'observePipelineAdmission', `return ({${renderSystem._prefetchEmbarkVisuals}})._prefetchEmbarkVisuals`)(
     () => 0, FOUNDRY_ARENA_ID, survivalArenaById,
     PART_LIBRARY_CONTRACT, planFoundryGeologyReserve, () => new Promise(resolve => wakes.push(resolve)),
-    async (url, options) => { loads.push({ url, options }); }, promise => work.push(promise),
+    async (url, options) => { loads.push({ url, options }); return { url }; }, promise => work.push(promise),
   );
   const owner = menuOwner({ _warmSectorRecipeStubs(_places, ships) { starters.push(ships[0].data.defId); } });
   owner.state.ui = { screenStack: ['crucible'], stageRequest: {} };
@@ -276,6 +276,174 @@ test('Swarm setup decodes the common geology after the starter and stops when th
   emitSandboxEmbarkSpeculation(bus, { ...foundry, seed: 4243 });
   assert.equal(loads.length, expected.length + 1, 'exit and direct launch cannot mint more setup decode work');
   assert.equal(work.length, 2);
+});
+
+// LD03 harness: the same emitSandboxEmbarkSpeculation entry point and the same
+// constant wall clock (() => 0, inside the 2 s latch window for every event) as
+// the fixture above. loadImpl decides each decode's fate: a deferred promise, a
+// null, or a real record.
+function geologyHarness(loadImpl) {
+  const wakes = [], loads = [], work = [], starters = [], deferreds = [];
+  const prefetch = new Function('wallNowMs', 'FOUNDRY_ARENA_ID', 'survivalArenaById',
+    'PART_LIBRARY_CONTRACT', 'planFoundryGeologyReserve', 'afterPresent', 'loadAuthoredPart',
+    'observePipelineAdmission', `return ({${renderSystem._prefetchEmbarkVisuals}})._prefetchEmbarkVisuals`)(
+    () => 0, FOUNDRY_ARENA_ID, survivalArenaById,
+    PART_LIBRARY_CONTRACT, planFoundryGeologyReserve, () => new Promise(resolve => wakes.push(resolve)),
+    (url, options) => { loads.push({ url, options }); return loadImpl(url, options, deferreds); },
+    promise => work.push(promise),
+  );
+  const owner = menuOwner({
+    _rendererGeneration: 3,
+    _warmSectorRecipeStubs(_places, ships) { if (ships[0]) starters.push(ships[0].data.defId); },
+  });
+  owner.state = {
+    mode: 'menu', contextRestoreSeq: 7,
+    render: { admissionRunGeneration: 11 },
+    ui: { screenStack: ['crucible'], stageRequest: {} },
+  };
+  const bus = { emit(type, payload) {
+    assert.equal(type, 'game:embarkSpeculation');
+    prefetch.call(owner, payload);
+  } };
+  const foundry = { arenaId: FOUNDRY_ARENA_ID, sectorId: 'sector_helios_prime', seed: 4242,
+    shipId: 'ship_hornet', survivalRuleset: 'swarm' };
+  const expected = planFoundryGeologyReserve().map(({ exemplar }) =>
+    `${PART_LIBRARY_CONTRACT.releaseRoot}places/${exemplar.data.placeId}.glb`);
+  const emit = () => emitSandboxEmbarkSpeculation(bus, foundry);
+  const flush = async () => { await new Promise(setImmediate); await new Promise(setImmediate); };
+  const drainWake = async () => {
+    const wake = wakes.shift();
+    assert.ok(wake, 'a geology attempt is waiting on afterPresent');
+    wake();
+    await flush();
+  };
+  return { owner, foundry, expected, wakes, loads, work, starters, deferreds, emit, flush, drainWake };
+}
+
+test('LD03 replacement stage/device/load reoffers geology in-window and stale settles cannot erase it', async () => {
+  const h = geologyHarness((_url, _options, deferreds) =>
+    new Promise(resolve => deferreds.push({ resolve })));
+  const { owner, expected, loads, work, starters, deferreds, emit, flush, drainWake } = h;
+
+  emit();
+  assert.deepEqual(starters, ['ship_hornet']);
+  assert.equal(work.length, 1);
+  assert.equal(loads.length, 0, 'the selected starter gets the first turn');
+
+  // Two identical events during the one in-flight warm join it.
+  emit();
+  emit();
+  assert.equal(work.length, 1, 'identical events share the in-flight geology attempt');
+  assert.deepEqual(starters, ['ship_hornet'], 'identical events do not duplicate starter decodes');
+  assert.equal(loads.length, 0);
+
+  await drainWake();
+  assert.deepEqual(loads.map(({ url }) => url), [expected[0]]);
+  emit();
+  assert.equal(work.length, 1, 'an identical event during the decode still joins');
+  assert.equal(loads.length, 1);
+
+  // Replacing only one scope field at a time, inside the same 2 s window (the
+  // wall clock never moves), must mint a fresh stage-owned attempt at once.
+  const cycles = [
+    ['stageRequest', () => { owner.state.ui.stageRequest = {}; }, 0],
+    ['contextRestoreSeq', () => { owner.state.contextRestoreSeq += 1; }, 1],
+    ['admissionRunGeneration', () => { owner.state.render.admissionRunGeneration += 1; }, 1],
+    ['_rendererGeneration', () => { owner._rendererGeneration += 1; }, 1],
+    ['renderer', () => { owner.renderer = {}; }, 1],
+  ];
+  for (const [label, mutate, starterDelta] of cycles) {
+    const oldDeferred = deferreds.length - 1;
+    const workBefore = work.length;
+    const loadsBefore = loads.length;
+    const startersBefore = starters.length;
+    mutate();
+    emit();
+    assert.equal(work.length, workBefore + 1,
+      `${label} replacement mints a fresh geology attempt inside the latch window`);
+    assert.equal(starters.length, startersBefore + starterDelta, label === 'stageRequest'
+      ? 'a new stage with the same selection does not duplicate resident starter decodes'
+      : `${label} replacement re-prepares on the new device/load scope`);
+    assert.equal(loads.length, loadsBefore, `${label} attempt still gives the starter the first turn`);
+    await drainWake();
+    assert.equal(loads.length, loadsBefore + 1);
+    assert.equal(loads.at(-1).url, expected[0]);
+    // The old callback settles after its replacement: it wakes, sees itself
+    // stale, and must neither load more nor erase the replacement attempt.
+    deferreds[oldDeferred].resolve({ record: 'stale' });
+    await flush();
+    await drainWake();
+    assert.equal(loads.length, loadsBefore + 1, `${label} stale settle loads nothing more`);
+    const settledWork = work.length;
+    const settledLoads = loads.length;
+    const settledStarters = starters.length;
+    emit();
+    assert.equal(work.length, settledWork, `${label} stale settle cannot erase the replacement attempt`);
+    assert.equal(loads.length, settledLoads);
+    assert.equal(starters.length, settledStarters);
+  }
+
+  // The surviving replacement completes the full reserve with real records.
+  deferreds.at(-1).resolve({ record: 'live' });
+  await flush();
+  for (let i = 1; i < expected.length; i++) {
+    await drainWake();
+    assert.equal(loads.at(-1).url, expected[i]);
+    deferreds.at(-1).resolve({ record: 'live' });
+    await flush();
+  }
+  await work.at(-1);
+  assert.deepEqual(loads.slice(-expected.length).map(({ url }) => url), expected,
+    'the replacement attempt warms the full reserve');
+  const doneWork = work.length;
+  const doneLoads = loads.length;
+  const doneStarters = starters.length;
+  emit();
+  assert.equal(work.length, doneWork, 'a completed successful attempt is joined, not reoffered');
+  assert.equal(loads.length, doneLoads);
+  assert.equal(starters.length, doneStarters);
+});
+
+test('LD03 a null geology decode stays retryable on the next same-selection event and a successful repeat joins', async () => {
+  let calls = 0;
+  const h = geologyHarness(async (url) => (++calls === 1 ? null : { url }));
+  const { expected, loads, work, starters, emit, flush, drainWake } = h;
+
+  emit();
+  assert.deepEqual(starters, ['ship_hornet']);
+  assert.equal(work.length, 1);
+  assert.equal(loads.length, 0, 'the selected starter gets the first turn');
+  // First file resolves null: the other independent files still warm, but the
+  // attempt does not certify itself complete.
+  for (const url of expected) {
+    await drainWake();
+    assert.equal(loads.at(-1).url, url);
+    await flush();
+  }
+  await work[0];
+  assert.deepEqual(loads.map(({ url }) => url), expected,
+    'a null does not stop the other independent files');
+
+  // The next same-selection external event (same wall clock, stage and scope)
+  // reoffers geology instead of joining the released attempt.
+  emit();
+  assert.equal(work.length, 2, 'the null attempt was released for reoffer on the next external event');
+  assert.deepEqual(starters, ['ship_hornet'], 'the reoffer does not duplicate the resident starter decode');
+  emit();
+  assert.equal(work.length, 2, 'an identical event during the successful repeat joins it');
+  for (const url of expected) {
+    await drainWake();
+    assert.equal(loads.at(-1).url, url);
+    await flush();
+  }
+  await work[1];
+  assert.deepEqual(loads.map(({ url }) => url), [...expected, ...expected],
+    'the successful repeat warms the full reserve again');
+
+  emit();
+  assert.equal(work.length, 2, 'the successful repeat is retained and joined, not reoffered');
+  assert.equal(loads.length, expected.length * 2);
+  assert.deepEqual(starters, ['ship_hornet']);
 });
 
 test('an Adventure selection cancels a live Swarm forecast even when the sector matches', () => {

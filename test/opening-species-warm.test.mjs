@@ -51,7 +51,13 @@ const { defaultShipAppearance } = await import('../src/core/shipAppearance.js');
 const { NEW_GAME } = await import('../src/data/newGameDefaults.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
 const { scriptedOnboardingRosterRows } = await import('../src/render/scriptedOnboardingRoster.js');
-const { authoredPrewarmRequestsForEntities } = await import('../src/render/partsLibrary.js');
+const {
+  authoredPrewarmRequestsForEntities, authoredPreloadPlanForEntity, preloadAuthoredPartLibrary,
+  wholeShipVisualForEntity, invalidatePartsLibraryCaches,
+} = await import('../src/render/partsLibrary.js');
+const { enemyHullDecodeKey, makeWaveHullDecodeStub } = await import('../src/world/presentationSources.js');
+const { authoredPartCacheKey } = await import('../src/render/assetLoader.js');
+const { lookupAsset } = await import('../src/render/assetIndex.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
 const { planArenaInstall, SURVIVAL_ARENA_PHASES } = await import('../src/systems/survivalArena.js');
 
@@ -1115,4 +1121,170 @@ test('runway poll scope check: settled entry under a dead device scope is not co
     'runway poll asks the scope check');
   assert.doesNotMatch(RENDERER_SOURCE, /inFlight\.has\(fkey\)/,
     'runway poll no longer reads the raw ledger Map');
+});
+
+// --- LD05 embark roster joins the ship warm owner ---
+// _warmSectorRecipeStubs warms embark ship stubs through warmSaveEnvelopeEntityDecode
+// (ledgered by exact plan signature) and then the scripted onboarding roster. A roster
+// row resolving to the same hull key as an embark stub must join that stub's shared
+// preload instead of posting a second direct preloadAuthoredAssetsForEntity past the
+// ledger. The roster stub shape (type 'ship', alive, not player) is the shape the
+// helper's ship branch runs warmShipPreloadRequest + warmKillHulkDecode on, so one
+// helper call per resulting roster stub preserves hulk/fragment warming verbatim.
+test('LD05 roster entry sharing an embark stub plan joins one shared preload, distinct faction files stay distinct, and failure retries', async (t) => {
+  const fetches = [];
+  t.mock.method(globalThis, 'fetch', async (input) => {
+    const url = typeof input === 'string' ? input : (input?.url || input?.href || String(input));
+    fetches.push(url);
+    throw new Error('fixture does not decode GLBs');
+  });
+  if (typeof globalThis.ProgressEvent !== 'function') {
+    globalThis.ProgressEvent = class ProgressEvent {
+      constructor(type, init = {}) { this.type = type; Object.assign(this, init); }
+    };
+  }
+  const sectorId = 'sector_helios_prime';
+  const releaseUrlFor = (file) => `assets/ships/release/parts/${file}`;
+  const relFile = (file) => String(file || '').replace(/\\/g, '/').split(/[?#]/, 1)[0].replace(/^.*\/parts\//, '');
+  // Loader fetches for a plan's files: the pilot metadata/source URLs the real loader
+  // fetches for those release parts, so decoder-runtime fetches stay out of the count.
+  function signatureCount(files, urls) {
+    const sigs = new Set();
+    for (const file of files) {
+      const rel = relFile(file);
+      if (!rel) continue;
+      const url = releaseUrlFor(rel);
+      sigs.add(url);
+      const pilot = lookupAsset(url);
+      if (pilot && pilot.metadataUrl) sigs.add(pilot.metadataUrl);
+      if (pilot && pilot.sourceUrl) sigs.add(pilot.sourceUrl);
+    }
+    return urls.filter((u) => [...sigs].some((s) => u === s || u.includes(s))).length;
+  }
+  function expectedLedgerKey(plan) {
+    return Object.entries(plan).flatMap(([slot, files]) =>
+      files.map((file) => authoredPartCacheKey(releaseUrlFor(file), slot))).sort().join('|');
+  }
+  // Seed the canonical library through the injected-loader seam (as
+  // authored-preload-scope does) so the live warm preload reaches the entity plan
+  // instead of dying on the bootstrap await.
+  async function seededOwner() {
+    const renderer = { capabilities: { isWebGL2: false }, extensions: { has: () => false } };
+    await preloadAuthoredPartLibrary(renderer, {
+      releaseMode: true,
+      loadAuthoredPart: async (url) => ({ url, assetId: 'fixture' }),
+    });
+    const owner = Object.create(renderSystem);
+    Object.assign(owner, {
+      renderer,
+      state: { mode: 'menu', contextRestoreSeq: 0, world: { currentSectorId: sectorId } },
+    });
+    return { owner, renderer };
+  }
+  async function settle(owner) {
+    let stable = 0;
+    let last = fetches.length;
+    for (let i = 0; i < 200 && stable < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+      const pending = [
+        ...(owner._warmShipPreloadLedger?.values() || []),
+        ...(owner._decodeRunwayHulkFiles?.values() || []),
+      ].map((entry) => entry.promise).filter(Boolean);
+      if (pending.length) await Promise.allSettled(pending);
+      if (fetches.length === last) stable += 1;
+      else { stable = 0; last = fetches.length; }
+    }
+  }
+  function ledgerSnapshot(owner) {
+    return {
+      shipKeys: [...(owner._warmShipPreloadLedger?.keys() || [])],
+      shipPromises: [...(owner._warmShipPreloadLedger?.values() || [])].map((entry) => entry.promise),
+      hulkKeys: [...(owner._decodeRunwayHulkFiles?.keys() || [])],
+    };
+  }
+
+  const rows = scriptedOnboardingRosterRows();
+  const row = rows.find((r) => r.archetype === 'reaver_pirate') || rows[0];
+  assert.ok(row, 'real scripted onboarding roster row');
+  const rosterKey = enemyHullDecodeKey(row.archetype, row.factionId || null, row.trafficRole || null);
+  assert.ok(rosterKey, 'roster row resolves a hull decode key');
+  const shipStub = makeWaveHullDecodeStub(rosterKey);
+  assert.ok(shipStub && shipStub.type === 'ship' && shipStub.alive === true && shipStub.isPlayer !== true,
+    'roster stub shape reaches the helper ship branch (warmShipPreloadRequest + warmKillHulkDecode)');
+  const plan = authoredPreloadPlanForEntity(shipStub);
+  const planFiles = Object.values(plan).flat();
+  assert.ok(planFiles.length > 0, 'shared plan is non-empty so the ledgered warm owns it');
+  const hulkFile = (wholeShipVisualForEntity(shipStub, { requiredWholeShip: true }) || {}).file;
+  assert.ok(hulkFile, 'roster stub resolves its kill hulk file');
+  const warmFiles = [...planFiles, hulkFile];
+  const hulkKeyed = (snap) => snap.hulkKeys.includes(relFile(hulkFile)) || snap.hulkKeys.includes(hulkFile);
+
+  // Control: the embark stub alone (no roster) — one ledgered preload + hulk request.
+  const control = await seededOwner();
+  const controlStart = fetches.length;
+  control.owner._warmSectorRecipeStubs([], [shipStub], [], sectorId);
+  const controlSnap = ledgerSnapshot(control.owner);
+  await settle(control.owner);
+  const controlFetches = signatureCount(warmFiles, fetches.slice(controlStart));
+  assert.deepEqual(controlSnap.shipKeys, [expectedLedgerKey(plan)],
+    'control: one shared warm request for the exact plan');
+  assert.ok(hulkKeyed(controlSnap), 'control: hulk request posted for the stub');
+  assert.ok(controlFetches > 0, 'control ship-only warm reached the loader');
+  invalidatePartsLibraryCaches(control.renderer);
+
+  // Ship stub + scripted roster row resolving the same key: one shared request, and
+  // loader fetches identical to the ship-only control (no second direct preload).
+  const both = await seededOwner();
+  const bothStart = fetches.length;
+  both.owner._warmSectorRecipeStubs([], [shipStub], [row], sectorId);
+  const bothSnap = ledgerSnapshot(both.owner);
+  await settle(both.owner);
+  const bothFetches = signatureCount(warmFiles, fetches.slice(bothStart));
+  assert.deepEqual(bothSnap.shipKeys, [expectedLedgerKey(plan)],
+    'embark stub and roster entry sharing one exact plan join one shared warm request');
+  assert.ok(hulkKeyed(bothSnap), 'shared plan still posts the hulk request');
+  assert.equal(bothFetches, controlFetches,
+    'roster posts no additional direct preload for the shared plan');
+  assert.equal(bothSnap.shipPromises.length, 1, 'one in-flight shared preload backs both entries');
+  assert.equal(await bothSnap.shipPromises[0], false,
+    'fixture failure settles the shared request as failed (failure path preserved)');
+  assert.equal(both.owner._warmShipPreloadLedger?.size || 0, 0,
+    'failed shared request leaves the ledger so a later call can retry');
+  const retryStart = fetches.length;
+  both.owner._warmSectorRecipeStubs([], [shipStub], [row], sectorId);
+  await settle(both.owner);
+  assert.ok(signatureCount(warmFiles, fetches.slice(retryStart)) > 0,
+    'later call retries the failed shared plan through the loader');
+  invalidatePartsLibraryCaches(both.renderer);
+
+  // Distinct faction-specific files stay distinct: a faction_free patrol wasp embark
+  // stub and a faction_scn patrol wasp roster row resolve different kits and must
+  // keep separate shared requests, each reaching the loader.
+  const freeStub = {
+    id: 'ld05:faction-free-wasp', type: 'ship', alive: true, factionId: 'faction_free',
+    data: { defId: 'ship_wasp', trafficRole: 'patrol' },
+  };
+  const scnRow = { archetype: 'lancer_sniper', factionId: 'faction_scn', trafficRole: 'patrol' };
+  const scnKey = enemyHullDecodeKey(scnRow.archetype, scnRow.factionId, scnRow.trafficRole);
+  assert.ok(scnKey, 'scn roster row resolves a hull decode key');
+  const freePlan = authoredPreloadPlanForEntity(freeStub);
+  const scnPlan = authoredPreloadPlanForEntity(makeWaveHullDecodeStub(scnKey));
+  assert.notDeepEqual(scnPlan, freePlan,
+    'fixture: faction_free and faction_scn wasp kits resolve different files');
+  const distinct = await seededOwner();
+  const distinctStart = fetches.length;
+  distinct.owner._warmSectorRecipeStubs([], [freeStub], [scnRow], sectorId);
+  const distinctSnap = ledgerSnapshot(distinct.owner);
+  await settle(distinct.owner);
+  assert.equal(distinctSnap.shipKeys.length, 2, 'distinct faction files keep distinct shared requests');
+  assert.ok(distinctSnap.shipKeys.includes(expectedLedgerKey(freePlan)),
+    'free-militia plan has its own shared request');
+  assert.ok(distinctSnap.shipKeys.includes(expectedLedgerKey(scnPlan)),
+    'scn patrol plan has its own shared request');
+  const distinctFetches = fetches.slice(distinctStart);
+  assert.ok(signatureCount(Object.values(freePlan).flat(), distinctFetches) > 0,
+    'free faction file reached the loader');
+  assert.ok(signatureCount(Object.values(scnPlan).flat(), distinctFetches) > 0,
+    'scn faction file reached the loader');
+  invalidatePartsLibraryCaches(distinct.renderer);
 });

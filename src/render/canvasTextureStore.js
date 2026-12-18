@@ -56,24 +56,25 @@ async function idbClearAll(db) {
   } catch { /* best-effort */ }
 }
 
-function idbEvict(db) {
-  const doomed = [];
-  while (idbBytes > IDB_MAX_BYTES && idbMeta.size) {
-    let oldestKey = null;
-    let oldestT = Infinity;
-    for (const [key, meta] of idbMeta) {
-      if (meta.t < oldestT) { oldestT = meta.t; oldestKey = key; }
-    }
-    if (!oldestKey) break;
-    idbBytes -= idbMeta.get(oldestKey).size;
-    idbMeta.delete(oldestKey);
-    doomed.push(oldestKey);
+// A replacement pays only its size delta. Most puts require no eviction or sort.
+function idbVictimsFor(record, size, projected) {
+  if (projected <= IDB_MAX_BYTES) return [];
+  const candidates = [];
+  for (const [key, meta] of idbMeta) {
+    candidates.push(key === record.key
+      ? { key, t: record.t, size }
+      : { key, t: meta.t, size: meta.size });
   }
-  if (!doomed.length) return;
-  try {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    for (const key of doomed) tx.objectStore(IDB_STORE).delete(key);
-  } catch { /* eviction is best-effort */ }
+  if (!idbMeta.has(record.key)) candidates.push({ key: record.key, t: record.t, size });
+  candidates.sort((a, b) => a.t - b.t);
+  const doomed = [];
+  let remaining = projected;
+  for (const candidate of candidates) {
+    if (remaining <= IDB_MAX_BYTES) break;
+    doomed.push(candidate.key);
+    remaining -= candidate.size;
+  }
+  return doomed;
 }
 
 function canvasToPngBlob(canvas) {
@@ -84,19 +85,51 @@ function canvasToPngBlob(canvas) {
   });
 }
 
-// Backfill after a build: PNG-encode off the frame path and store. Lossless, best-effort,
-// never blocks or fails the caller.
-const pendingPuts = [];
+// Publish accounting only when the put and all its oldest-first deletes commit.
 function idbPut(db, record) {
-  try {
-    const tx = db.transaction(IDB_STORE, 'readwrite');
-    tx.objectStore(IDB_STORE).put(record, record.key);
-    idbMeta.set(record.key, { t: record.t, size: record.blob.size });
-    idbBytes += record.blob.size;
-    storeStats.persisted += 1;
-    storeStats.persistedBytes += record.blob.size;
-    idbEvict(db);
-  } catch { /* best-effort */ }
+  return new Promise((resolve) => {
+    if (!db || !record || !record.blob) { resolve(false); return; }
+    const size = record.blob.size || 0;
+    const prevSize = idbMeta.get(record.key)?.size || 0;
+    const projected = idbBytes - prevSize + size;
+    const victims = idbVictimsFor(record, size, projected);
+    const victimBytes = victims.reduce(
+      (sum, key) => sum + (key === record.key ? size : (idbMeta.get(key)?.size || 0)), 0);
+    const committedBytes = projected - victimBytes;
+    const selfEvicted = victims.includes(record.key);
+    let tx = null;
+    let settled = false;
+    const settle = (committed) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (committed) {
+          for (const key of victims) idbMeta.delete(key);
+          if (!selfEvicted) idbMeta.set(record.key, { t: record.t, size });
+          idbBytes = committedBytes;
+          if (!selfEvicted) {
+            storeStats.persisted += 1;
+            storeStats.persistedBytes += size;
+          }
+        }
+      } catch { /* publishing is map writes; a failure here never strands the queue */ }
+      resolve(committed);
+    };
+    try {
+      tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.oncomplete = () => settle(true);
+      tx.onerror = () => settle(false);
+      tx.onabort = () => settle(false);
+      const store = tx.objectStore(IDB_STORE);
+      store.put(record, record.key);
+      for (const key of victims) store.delete(key);
+    } catch {
+      // A synchronous failure after staging writes: abort the transaction so no
+      // partial put/delete lands, then settle unpublished.
+      try { tx?.abort?.(); } catch { /* best-effort */ }
+      settle(false);
+    }
+  });
 }
 
 // The encode is deferred, not deleted. persistCanvasTexture only queues the built canvas: a
@@ -110,6 +143,16 @@ const ENCODE_QUEUE_MAX = 256;
 // The title dwell runner idles when nothing is queued, so a queued texture tells it to wake.
 let queuedListener = null;
 export function setCanvasTextureQueuedListener(fn) { queuedListener = typeof fn === 'function' ? fn : null; }
+
+function notifyCanvasTextureQueued() {
+  if (!queuedListener) return;
+  try { queuedListener(); } catch { /* a wake never fails a build */ }
+}
+
+/** Wake the title runner only when a drain step could actually start an encode now. */
+function notifyCanvasTextureQueuedIfRunnable() {
+  if (canvasTextureStoreRunnablePending() > 0) notifyCanvasTextureQueued();
+}
 
 export function persistCanvasTexture(key, texture) {
   const image = texture && texture.image;
@@ -129,12 +172,23 @@ export function persistCanvasTexture(key, texture) {
     texture,
   });
   while (encodeQueue.length > ENCODE_QUEUE_MAX) encodeQueue.shift(); // a store that never opens must not leak
-  if (queuedListener) { try { queuedListener(); } catch { /* a wake never fails a build */ } }
+  notifyCanvasTextureQueuedIfRunnable();
 }
 
 /** How many built textures still wait for their store encode. */
 export function canvasTextureStorePending() {
   return encodeQueue.length;
+}
+
+/**
+ * How many queued textures a drain step could encode right now: the raw queue length, or zero
+ * while the store has not opened (or failed to) or an encode and its store write are already
+ * in flight — exactly the conditions under which drainCanvasTextureStoreOne returns false. The title lane's pending
+ * callback uses this so the runner sleeps instead of ticking against a drain that cannot start;
+ * opening, a runnable enqueue and an encode's end wake it through queuedListener.
+ */
+export function canvasTextureStoreRunnablePending() {
+  return idbDb && !encodeInFlight ? encodeQueue.length : 0;
 }
 
 /**
@@ -161,9 +215,11 @@ export function drainStep() { return drainCanvasTextureStoreOne(); }
 
 /**
  * Encode at most one queued texture into the store (one per UI frame from the caller). Does
- * nothing until hydrateCanvasTextures has opened the store, or while an encode is already in
- * flight. An entry whose texture lost its image (the cache dropped the canvas) is skipped, not
- * encoded. Returns whether an encode was started.
+ * nothing until hydrateCanvasTextures has exposed the store, or while an encode and its store
+ * write are already in flight: the gate is held through the write transaction's outcome, so
+ * the next encode starts only after the previous put has committed or failed. An entry whose
+ * texture lost its image (the cache dropped the canvas) is skipped, not encoded. Returns
+ * whether an encode was started.
  */
 export function drainCanvasTextureStoreOne() {
   if (!idbDb || encodeInFlight) return false;
@@ -174,12 +230,20 @@ export function drainCanvasTextureStoreOne() {
     const db = idbDb;
     encodeInFlight = true;
     canvasToPngBlob(image).then((blob) => {
-      encodeInFlight = false;
-      if (blob) idbPut(db, { v: entry.v, key: entry.key, t: entry.t, blob, meta: entry.meta });
-    }).catch(() => { encodeInFlight = false; });
+      if (blob) return idbPut(db, { v: entry.v, key: entry.key, t: entry.t, blob, meta: entry.meta });
+      return undefined;
+    }).catch(() => { /* best-effort store: a failed encode stores nothing */ })
+      .finally(() => {
+        encodeInFlight = false;
+        notifyCanvasTextureQueuedIfRunnable();
+      });
     return true;
   }
   return false;
+}
+
+function closeHydratedBitmap(bitmap) {
+  try { bitmap?.close?.(); } catch { /* best-effort release */ }
 }
 
 // Texture from a stored record matching canvasTextures.finalize() semantics. The canvas
@@ -187,51 +251,109 @@ export function drainCanvasTextureStoreOne() {
 // into the bitmap at decode and the texture keeps flipY=false.
 function textureFromRecord(record) {
   return createImageBitmap(record.blob, { imageOrientation: 'flipY' }).then((bitmap) => {
-    const texture = new THREE.Texture(bitmap);
-    texture.flipY = false;
-    texture.colorSpace = record.meta.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    // Stored records carry the number their build used (often the old 4): a returning player's
-    // cache must hydrate at the same one number as a fresh build, or the sharpening never reaches them.
-    texture.anisotropy = ANISOTROPY_MAX;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(record.meta.repeat[0] || 1, record.meta.repeat[1] || 1);
-    texture.needsUpdate = true;
-    return texture;
+    try {
+      const texture = new THREE.Texture(bitmap);
+      texture.flipY = false;
+      texture.colorSpace = record.meta.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      // Stored records carry the number their build used (often the old 4): a returning player's
+      // cache must hydrate at the same one number as a fresh build, or the sharpening never reaches them.
+      texture.anisotropy = ANISOTROPY_MAX;
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      texture.repeat.set(record.meta.repeat[0] || 1, record.meta.repeat[1] || 1);
+      texture.needsUpdate = true;
+      return texture;
+    } catch (error) {
+      // The decoded bitmap has no owner if the stored metadata is malformed.
+      closeHydratedBitmap(bitmap);
+      throw error;
+    }
   });
 }
 
 // Hydrate the stored set once at module load. Returns a promise of the key -> texture map
 // (empty when storage is unavailable or a version bump cleared it); callers treat it as a
-// race they may lose — any key that misses simply builds as before.
-export async function hydrateCanvasTextures() {
+// race they may lose — any key that misses simply builds as before. The optional
+// shouldHydrate(key) predicate (default: hydrate everything) is consulted per record
+// before its bitmap decode: a false return skips the decode entirely (no
+// createImageBitmap call, no entry in the returned map) for a key the caller already
+// owns, while the seeded byte ledger and the persisted row stay untouched.
+export async function hydrateCanvasTextures(shouldHydrate) {
   const db = await idbOpenDb();
   if (!db) return new Map();
-  idbDb = db;
-  while (pendingPuts.length) idbPut(db, pendingPuts.shift());
   const out = new Map();
-  try {
-    const records = await new Promise((resolve) => {
+  // Snapshot first, expose later: the database reaches the drains (idbDb) only once
+  // the stored rows have been read and the ledger seeded from them, or the stale-row
+  // invalidation below has settled. A snapshot that fails to read exposes nothing
+  // and leaves the ledger at zero, exactly like a store that never opened.
+  const records = await new Promise((resolve) => {
+    let done = false;
+    const finish = (value) => { if (!done) { done = true; resolve(value); } };
+    try {
       const tx = db.transaction(IDB_STORE, 'readonly');
+      tx.onerror = () => finish(null);
+      tx.onabort = () => finish(null);
       const req = tx.objectStore(IDB_STORE).getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    });
-    const usable = records.filter((r) => r && r.v === CANVAS_TEXTURE_STORE_VERSION && r.blob instanceof Blob && r.meta);
-    if (usable.length !== records.length) {
-      // A version bump left stale rows behind: clear once so the store tracks reality.
-      await idbClearAll(db);
-      idbBytes = 0;
-      idbMeta.clear();
-    } else {
-      await Promise.all(usable.map((record) => textureFromRecord(record)
-        .then((texture) => {
-          out.set(record.key, texture);
-          idbMeta.set(record.key, { t: record.t || 0, size: record.blob.size });
-          idbBytes += record.blob.size;
-        })
-        .catch(() => { /* one bad record never blocks the set */ })));
-      storeStats.hydrated = out.size;
+      req.onsuccess = () => finish(req.result || []);
+      req.onerror = () => finish(null);
+    } catch { finish(null); }
+  });
+  if (!records) {
+    idbMeta.clear();
+    idbBytes = 0;
+    idbDb = null;
+    return new Map();
+  }
+  const usable = records.filter((r) => r && r.v === CANVAS_TEXTURE_STORE_VERSION && r.blob instanceof Blob && r.meta);
+  if (usable.length !== records.length) {
+    // A version bump left stale rows behind: clear once so the store tracks reality.
+    await idbClearAll(db);
+    idbBytes = 0;
+    idbMeta.clear();
+  } else {
+    // Seed the ledger once from the snapshot itself (assignment, never a per-record
+    // += onto whatever a previous hydrate left behind): every usable stored blob
+    // counts toward the retained bytes, including one whose bitmap decode fails
+    // below — the row still occupies the store and can still be evicted as oldest.
+    idbMeta.clear();
+    let seededBytes = 0;
+    for (const record of usable) {
+      const size = record.blob.size || 0;
+      idbMeta.set(record.key, { t: record.t || 0, size });
+      seededBytes += size;
     }
-  } catch { /* best-effort: an unreadable store behaves like an empty one */ }
+    idbBytes = seededBytes;
+    await Promise.all(usable.map((record) => Promise.resolve()
+      .then(() => {
+        if (typeof shouldHydrate === 'function') {
+          let wanted = true;
+          try { wanted = shouldHydrate(record.key); } catch { wanted = true; }
+          if (wanted === false) return null;
+        }
+        return textureFromRecord(record);
+      })
+      .then((texture) => { if (texture) out.set(record.key, texture); })
+      .catch(() => { /* one bad record never blocks the set, and never uncounts its bytes */ })));
+    storeStats.hydrated = out.size;
+  }
+  idbDb = db;
+  notifyCanvasTextureQueuedIfRunnable(); // work queued while storage opened can run now
   return out;
+}
+
+// A fresh build can win while a bitmap is decoding. Remove each losing entry
+// from the incoming map before releasing it so no retry can install a dead image.
+export function installHydratedTextures(stored, freshTextures, retainedTextures) {
+  for (const [key, texture] of stored) {
+    if (!freshTextures.has(key) && !retainedTextures.has(key)) {
+      retainedTextures.set(key, texture);
+      continue;
+    }
+    const fresh = freshTextures.get(key);
+    const retained = retainedTextures.get(key);
+    if (texture === fresh || texture === retained) continue;
+    stored.delete(key);
+    const bitmap = texture.image;
+    try { texture.dispose(); } catch { /* best effort */ }
+    if (bitmap !== fresh?.image && bitmap !== retained?.image) closeHydratedBitmap(bitmap);
+  }
 }

@@ -163,7 +163,10 @@ export async function prepareAdventureSector(owner, sectorId, {
   const wreckMaterials = adopt ? incoming.wreckMaterials : new Map();
   if (!adopt) {
     const assets = lease;
+    let retired = false;
     lease = { ...assets, release(reason) {
+      if (retired) return 0;
+      retired = true;
       hulls.release();
       hulls.stock.clear();
       for (const root of encounter) root.userData.disposeSolstice();
@@ -173,7 +176,7 @@ export async function prepareAdventureSector(owner, sectorId, {
       return assets.release(reason);
     } };
   }
-  const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true };
+  const report = { sectorId, approach, requested: 0, prepared: 0, carried: 0, missing: [], ms: 0, pending: true, failed: false };
   const prepared = adopt ? incoming.prepared : new Set();
   const sector = owner[slot] = { lease, report, prepared, wreckMaterials, hulls, properties: owner.renderer?.properties };
   const history = state.render.sectorAdmissions ||= [];
@@ -183,6 +186,7 @@ export async function prepareAdventureSector(owner, sectorId, {
     && isActive() && lease.isActive();
   const pace = createSlicedYield(yieldToMain, { sliceMs: 4 });
   const warm = createOpeningStandInWarmSubject();
+  let failed = false;
   try {
     // A crossing adopts the in-flight lease. Only newly published fits,
     // dropped cargo or wrecks outside the predicted cast need another pass.
@@ -249,12 +253,22 @@ export async function prepareAdventureSector(owner, sectorId, {
     }
     if (!approach && active()) await prepareSectorHulls(owner, sector, active, pace);
     return report;
+  } catch (error) {
+    failed = true;
+    report.failed = true;
+    report.error = error;
+    throw error;
   } finally {
     warm.userData.disposeOpeningWarm();
     report.ms = Math.round(performance.now() - started);
     report.pending = false;
     report.superseded = !active();
-    if (report.superseded && !sector.adopted) lease.release('sector-superseded');
+    // An adopted approach no longer owns release: its adopter retires the
+    // shared lease on the same rejection. The wrapper makes any later
+    // diversion, prior retirement or teardown a no-op after the first.
+    if (!sector.adopted && (failed || report.superseded)) {
+      lease.release(failed ? 'sector-preparation-failed' : 'sector-superseded');
+    }
     prior?.lease.release('sector-departed');
   }
 }

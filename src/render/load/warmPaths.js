@@ -445,34 +445,50 @@ export const warmPaths = {
     const sig = `${sectorId}|${seed == null ? '' : seed}|${typeof payload.shipDefId === 'string' ? payload.shipDefId : ''}|${arenaOnly}|${selectedArena ?? ''}`;
     const now = wallNowMs();
     const latch = this._embarkSpecLatch || (this._embarkSpecLatch = { sig: null, at: -Infinity });
-    if (latch.sig === sig && now - latch.at < 2000) return;
-    latch.sig = sig;
-    latch.at = now;
+    const generation = this._rendererGeneration;
+    const admission = state?.render?.admissionRunGeneration;
+    const context = state?.contextRestoreSeq;
+    // The arena retarget lands ahead of suppression: a live geology attempt reads
+    // latch.arenaId in its active check, so this event must publish it even when the
+    // recipe-stub call below is collapsed as a gesture-burst duplicate.
     latch.arenaId = selectedArena;
-    // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
-    // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
-    // stub would take the hash-picked residue table instead of the authored slice files).
-    const shipStubs = arenaOnly ? [] : [
-      { type: 'ship', factionId: 'faction_reavers', data: { defId: 'ship_wasp' } },
-      { type: 'ship', factionId: 'faction_free', data: { defId: 'ship_mule' } },
-    ];
-    const placeStubs = arenaOnly ? [] : [
-      { type: 'payload', alive: true, data: { packagedPropFile: 'pods/pod_47a_evidence_spindle.glb', packagedPropSlot: 'pod' } },
-      { type: 'payload', alive: true, data: { packagedPropFile: 'places/place_dead_hulk.glb', packagedPropSlot: 'place' } },
-    ];
-    // The picked starter hull is the one body the first frame must show.
-    if (typeof payload.shipDefId === 'string' && payload.shipDefId) {
-      shipStubs.push({ type: 'ship', data: { defId: payload.shipDefId } });
+    // The latch suppresses only the recipe-stub call, and only for the full signature
+    // on the same renderer/device/load scope. A replacement stage, restored context,
+    // new renderer generation or new admission run must re-prepare immediately, so it
+    // falls through to the per-stage geology ownership check below instead of
+    // returning here; that check (not this latch) dedupes work for one stage.
+    const suppressed = latch.sig === sig && latch.renderer === renderer
+      && latch.generation === generation && latch.context === context && latch.admission === admission
+      && now - latch.at < 2000;
+    if (!suppressed) {
+      latch.sig = sig;
+      latch.at = now;
+      latch.renderer = renderer;
+      latch.generation = generation;
+      latch.context = context;
+      latch.admission = admission;
+      // The opening scene's cast is compile-constant: wasp/mule hulls via the ship lane, the
+      // carrier hulk + evidence spindle through their packaged-prop resolution (a wreck-typed
+      // stub would take the hash-picked residue table instead of the authored slice files).
+      const shipStubs = arenaOnly ? [] : [
+        { type: 'ship', factionId: 'faction_reavers', data: { defId: 'ship_wasp' } },
+        { type: 'ship', factionId: 'faction_free', data: { defId: 'ship_mule' } },
+      ];
+      const placeStubs = arenaOnly ? [] : [
+        { type: 'payload', alive: true, data: { packagedPropFile: 'pods/pod_47a_evidence_spindle.glb', packagedPropSlot: 'pod' } },
+        { type: 'payload', alive: true, data: { packagedPropFile: 'places/place_dead_hulk.glb', packagedPropSlot: 'place' } },
+      ];
+      // The picked starter hull is the one body the first frame must show.
+      if (typeof payload.shipDefId === 'string' && payload.shipDefId) {
+        shipStubs.push({ type: 'ship', data: { defId: payload.shipDefId } });
+      }
+      // Keep the scripted onboarding cohort (raid raider + claims patrol); its faction resolution
+      // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
+      const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
+      this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
     }
-    // Keep the scripted onboarding cohort (raid raider + claims patrol); its faction resolution
-    // matches makeEnemySpawnSpec. Ordinary sector membership is admitted after materialization.
-    const roster = arenaOnly ? [] : scriptedOnboardingRosterRows();
-    this._warmSectorRecipeStubs(placeStubs, shipStubs, roster, sectorId);
 
     if (!stage || selectedArena !== FOUNDRY_ARENA_ID || sectorId !== survivalArenaById(FOUNDRY_ARENA_ID)?.sectorId) return;
-    const generation = this._rendererGeneration;
-    const admission = state.render?.admissionRunGeneration;
-    const context = state.contextRestoreSeq;
     const attempts = this._embarkGeologyWarmAttempts ??= new WeakMap();
     const previous = attempts.get(stage);
     if (previous && previous.renderer === renderer && previous.generation === generation
@@ -491,16 +507,22 @@ export const warmPaths = {
       try {
         // The reserve always asks for these recipe families. Give the selected starter the
         // first turn, then let one optional decode at a time share the setup's visible frames.
+        // A null record is a failed decode, not a warm: keep warming the remaining
+        // independent files, but leave this attempt incomplete so the exact-attempt
+        // guard below releases it and the next external speculation can reoffer it.
+        // No timer or self-retry is queued here.
+        let everyRecord = true;
         for (const { exemplar } of planFoundryGeologyReserve()) {
           if (await afterPresent({ isCurrent: active, signal: state.render?.loadSession?.signal }) === null) return;
           if (!active()) return;
-          await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
+          const record = await loadAuthoredPart(`${releaseRoot}places/${exemplar.data.placeId}.glb`, {
             renderer, slot: 'place', optional: true, decodeOnly: true,
             residencyRole: 'swarm-embark-geology-warm',
             isResidencyOwnerActive: active,
           });
+          if (record == null) everyRecord = false;
         }
-        complete = active();
+        complete = everyRecord && active();
       } finally {
         if (!complete && attempts.get(stage) === attempt) attempts.delete(stage);
       }
