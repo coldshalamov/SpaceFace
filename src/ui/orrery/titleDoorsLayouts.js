@@ -348,6 +348,14 @@ html.sf-gamepad-focus ${T} > .dp-frame__foot .dp-menu__item--fine:focus { outlin
   ${ADVENTURE_LINE} { max-width:${adventureLine(2)}; }
   ${DOOR} > .of-door__status { display:none; }
 }
+/* a very short window (a phone held sideways, 844x390): the 230px floor above put the Swarm door's art under the
+   wordmark and the strap ("Rope it, throw it, fight." printed on the picture). The doors take what the window leaves under the name block instead. */
+@media (max-height:460px) and (min-width:701px) {
+  ${DOOR} { height:clamp(140px, calc(100vh - 244px), 230px) !important; }
+  ${DOOR} > .of-door__art { margin-bottom:8px; }
+  /* the one-line pitch was cut to an ellipsis at this width anyway; the art keeps its height instead */
+  ${DOOR} > .of-door__line { display:none !important; }
+}
 /* a narrow screen: the doors stack under the name, full width, then the row */
 @media (max-width:700px) {
   ${T} .of-title-actions { position:relative !important; left:auto !important; bottom:auto !important; width:100% !important; margin:24px 0 0 !important; }
