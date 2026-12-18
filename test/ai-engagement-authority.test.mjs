@@ -510,6 +510,149 @@ test('CONTROL-dispatched security responders fire outside the novice cap without
   }, 'wanted/self-defence lawful fire stays inside the novice cap');
 });
 
+test('first-session ownership keeps stable-id order on an exact distance tie', () => {
+  const state = ownershipState([5, 2, 4, 3]);
+  for (const id of [2, 3, 4, 5]) state.entities.get(id).pos = { x: 1500, z: 0 };
+  refreshFirstSessionAttackerOwnership(state,
+    [5, 2, 4, 3].map((id) => ownershipDecision(id, 'ingress', null)));
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 3],
+    waiting: [4, 5],
+  }, 'equal ranges fill seats by stable id, not by decision-batch order');
+
+  refreshFirstSessionAttackerOwnership(state, [
+    ownershipDecision(5, 'strike', 'action_burst'),
+    ownershipDecision(2, 'reform', null),
+    ownershipDecision(4, 'control', 'action_reel'),
+    ownershipDecision(3, 'ingress', null),
+  ]);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 3],
+    waiting: [4, 5],
+  }, 'a challenger at the same range never displaces an owner: 100 * 1.5 is not < 100');
+  assert.deepEqual(authorize(state, { self: state.entities.get(2) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(5) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+});
+
+test('first-session ownership displaces a far owner only when a challenger is strictly markedly closer', () => {
+  const state = ownershipState([2, 3, 4]);
+  state.entities.get(2).pos = { x: 1450, z: 0 };
+  state.entities.get(3).pos = { x: 1460, z: 0 };
+  state.entities.get(4).pos = { x: 1500, z: 0 };
+  const decisions = [4, 2, 3].map((id) => ownershipDecision(id, 'ingress', null));
+  refreshFirstSessionAttackerOwnership(state, decisions);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 3],
+    waiting: [4],
+  }, 'the hysteresis boundary is strict: 100 * 1.5 = 150 does not beat a farthest owner at 150');
+  assert.deepEqual(authorize(state, { self: state.entities.get(2) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+
+  state.entities.get(4).pos = { x: 1501, z: 0 };
+  refreshFirstSessionAttackerOwnership(state, decisions);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [4, 3],
+    waiting: [2],
+  }, 'at 99 WU the challenger takes the farthest slot in place and the displaced owner waits');
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(3) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(2) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+});
+
+test('first-session ownership promotes the next sorted waiter when an incumbent is lost', () => {
+  const state = ownershipState([5, 2, 4, 3]);
+  const decisions = [5, 2, 4, 3].map((id) => ownershipDecision(id, 'ingress', null));
+  refreshFirstSessionAttackerOwnership(state, decisions);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 3],
+    waiting: [4, 5],
+  });
+
+  state.entities.get(3).alive = false;
+  refreshFirstSessionAttackerOwnership(state, decisions);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 4],
+    waiting: [5],
+  }, 'the retained owner keeps the earlier seat and the next sorted waiter fills the freed one');
+  assert.deepEqual(authorize(state, { self: state.entities.get(2) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(5) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+
+  state.entities.get(2).data.ai.roe = RulesOfEngagement.HOLD_FIRE;
+  refreshFirstSessionAttackerOwnership(state, decisions);
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [4, 5],
+    waiting: [],
+  }, 'losing the retained owner promotes the last waiter behind the surviving owner');
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(5) }),
+    { ok: true, reason: 'authorized' });
+});
+
+test('first-session ownership excludes dispatched responders while swarm fire stays uncapped', () => {
+  const state = ownershipState([2, 3, 4]);
+  const responderAI = authorizedAI({
+    lawful: true,
+    motive: 'jurisdiction_enforcement',
+    engagementTrigger: 'security_response',
+    securityTargetId: 1,
+    activity: normalizeActivity({
+      kind: ActivityKind.ATTACK_RUN,
+      reason: 'security_response:law:1',
+      anchor: { x: 1400, z: 0 },
+      startedTick: 100,
+      targetId: 1,
+    }),
+  });
+  for (const id of [7, 8]) {
+    const responder = ship(id, 1, { x: 1500 + id * 4, z: id * 9 }, responderAI);
+    responder.data.combat.targetId = state.playerId;
+    state.entities.set(id, responder);
+    state.entityList.push(responder);
+  }
+  refreshFirstSessionAttackerOwnership(state,
+    [8, 2, 4, 7, 3].map((id) => ownershipDecision(id, 'strike', 'action_burst')));
+  assert.deepEqual(inspectFirstSessionAttackerOwnership(state, state.playerId), {
+    targetId: state.playerId,
+    owners: [2, 3],
+    waiting: [4],
+  }, 'dispatched responders are excluded from candidacy and do not consume or reorder seats');
+  assert.deepEqual(authorize(state, { self: state.entities.get(7) }),
+    { ok: true, reason: 'authorized' },
+    'an excluded dispatched responder still fires outside the novice cap');
+  assert.deepEqual(authorize(state, { self: state.entities.get(8) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(2) }),
+    { ok: true, reason: 'authorized' });
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: false, reason: 'first_session_attacker_cap' });
+
+  state.run = { kind: 'survival', phase: 'active' };
+  assert.deepEqual(authorize(state, { self: state.entities.get(4) }),
+    { ok: true, reason: 'authorized' },
+    'swarm runs keep their separate uncapped fire behaviour');
+});
+
 test('authorized fire records a deterministic motive and doctrine trace on the attacker', () => {
   const state = stateWith(authorizedAI(), { playerPos: { x: 1600, z: 0 } });
   const enemy = state.entities.get(2);

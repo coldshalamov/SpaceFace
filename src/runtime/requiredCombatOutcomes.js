@@ -372,7 +372,14 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
   function seal(coverage) {
     const count = eligibleCount(coverage);
     for (let index = 0; index < count; index++) {
-      retained.push({ ...staged[index], sequence: ++sequence, gameplayCommit: coverage.gameplayCommit });
+      // capture() already made the one private shallow copy of the caller's
+      // envelope. Stamp that copy as it moves staged -> retained; never stamp
+      // the caller's event, and leave nested payloads (e.g. a beam endpoint
+      // vector retained until commit) exactly as shared as they were.
+      const record = staged[index];
+      record.sequence = ++sequence;
+      record.gameplayCommit = coverage.gameplayCommit;
+      retained.push(record);
     }
     if (count) staged.splice(0, count);
     return count;
@@ -473,17 +480,28 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
               || !due(later) || later.gameplayCommit > gameplayCommit) continue;
             const id = cueTargetId(later.payload);
             const group = impacts.get(id);
-            if (!group) impacts.set(id, [later]);
+            if (!group) impacts.set(id, { records: [later], unordered: false });
             else {
-              group.push(later);
               // Retries can fill a sequence gap after a newer batch arrived.
-              if (group[group.length - 2].sequence > later.sequence) group.sort((a, b) => a.sequence - b.sequence);
+              // Track that during insertion instead of sorting now: appends
+              // only, so an inverted arrival is exactly an adjacent inversion
+              // against the previously inserted record.
+              if (group.records[group.records.length - 1].sequence > later.sequence) group.unordered = true;
+              group.records.push(later);
             }
           }
         }
         const group = impacts.get(cueTargetId(record.payload));
         if (!group) return;
-        for (const later of group) {
+        // Sort this group only when it is used, at most once per drain (the
+        // index is drain-local and the flag clears here), and only when an
+        // out-of-order arrival was tracked during insertion above. No scan
+        // of the other groups to decide.
+        if (group.unordered) {
+          group.records.sort((a, b) => a.sequence - b.sequence);
+          group.unordered = false;
+        }
+        for (const later of group.records) {
           if (later.sequence <= record.sequence || later.sequence > record.sequence + capacity
             || later.coalescedInto != null || later.lead !== record.lead || !sameImpactTarget(record, later)) continue;
           mergeImpactPayload(record, later);

@@ -16,6 +16,9 @@ import { readFileSync } from 'node:fs';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
+import { writeLeanTurnRecords } from '../src/core/leanTurnPublish.js';
+import { LEAN_DURABLE_KIND } from '../src/core/simGameplayFactChannel.js';
+import { SimEventRingProducer } from '../src/core/simEventRing.js';
 import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
 import { buildSimInitParts } from '../src/runtime/simWorkerChannel.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
@@ -431,4 +434,93 @@ function spyOnShutdownStorage(t) {
 
 // The channel no longer holds message events for the frame (in a shared realm the frame drains
 // the reply ring; the transfer fallback dispatches on arrival), so queued and late transfer
-// replies are the only storage carriers besides the bye.
+// replies are the only storage carriers besides the bye.
+
+test('stale backlog shed classifies in one pass and survives a budget-sliced drain', (t) => {
+  const parts = buildSimInitParts();
+  const h = makeLane(t, {
+    combatDraw: true, sabEnvelope: true, initParts: parts,
+    leanTransport: { enabled: true, ringMode: 'spill', renderTable: true, renderRoster: true, transferRoster: false },
+  });
+  const actor = {
+    ...makeShipEntitySpec('ship_kestrel', {
+      isPlayer: true, factionId: 'faction_free', appearance: defaultShipAppearance('ship_kestrel'),
+      fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules),
+    }),
+    id: 1, occupantGeneration: 41, alive: true,
+    flags: { boosting: true }, pitch: 0, bank: 0, vel: { x: 3, y: 0, z: 0 },
+    pos: { x: 10, y: 0, z: 0 }, rot: 0, hull: 100, hullMax: 100, shield: 50, shieldMax: 50,
+  };
+  const source = { playerId: 1, entityList: [actor], entities: new Map([[1, actor]]), tick: 40, simTime: 40 / 60 };
+  const writer = createRenderTableWriter(parts.renderTableDescriptor);
+  h.state.playerId = 1;
+  // The shared render table runs a quarter second ahead of the turn: tick-10 events are
+  // stale, tick-40 events are fresh, and an event with no emit time falls back to not-stale.
+  writer.writeTick(source, 40, 40 / 60, 0, null,
+    { lifecycleGeneration: 0, stepCount: 40, appliedCommandSequence: 0 });
+
+  const heard = [];
+  const capture = (payload) => {
+    heard.push(payload?.n);
+    const until = performance.now() + 2;
+    while (performance.now() < until) { /* slow listener: forces the drain to slice */ }
+  };
+  for (const type of ['ship:appearanceChanged', 'ship:massChanged', 'ship:statsChanged',
+    'audio:cue', 'presentation:vfxCue', 'physics:impact', 'entity:killed']) {
+    h.bus.on(type, capture);
+  }
+
+  const old = 10 / 60;
+  const fresh = 40 / 60;
+  const events = [
+    // Superseded stale copies drop; the newest stale copy per (type, id, generation) survives.
+    { t: 'ship:appearanceChanged', p: { id: 7, n: 'app-old' }, s: old, shipAppearanceGeneration: 41 },
+    { t: 'audio:cue', p: { n: 'old-cue' }, s: old },
+    { t: 'ship:appearanceChanged', p: { id: 7, n: 'app-gen41' }, s: old, shipAppearanceGeneration: 41 },
+    { t: 'ship:appearanceChanged', p: { id: 7, n: 'app-gen42' }, s: old, shipAppearanceGeneration: 42 },
+    { t: 'ship:appearanceChanged', p: { id: 7, n: 'app-fresh' }, s: fresh, shipAppearanceGeneration: 41 },
+    // Player protections: the player's own ship, and a payload naming a player, never shed.
+    { t: 'ship:appearanceChanged', p: { id: 1, n: 'app-player' }, s: old, shipAppearanceGeneration: 41 },
+    { t: 'ship:massChanged', p: { id: 7, playerId: 999, n: 'mass-playerid' }, s: old, shipAppearanceGeneration: 41 },
+    { t: 'presentation:vfxCue', p: { n: 'old-vfx' }, s: old },
+    { t: 'physics:impact', p: { n: 'impact-npc', playerInvolved: false }, s: old },
+    { t: 'physics:impact', p: { n: 'impact-player', playerInvolved: true }, s: old },
+    { t: 'entity:killed', p: { n: 'kill', id: 55 }, s: old },
+    { t: 'audio:cue', p: { n: 'fresh-cue' }, s: fresh },
+    { t: 'audio:cue', p: { n: 'cue-no-s' } },
+    // Ordinary coalescing stays independent of the stale shed: fresh duplicates still collapse.
+    { t: 'ship:statsChanged', p: { shipId: 9, n: 'stats-old' }, s: fresh },
+    { t: 'ship:statsChanged', p: { shipId: 9, n: 'stats-new' }, s: fresh },
+    { t: 'ship:massChanged', p: { id: 7, n: 'mass-old' }, s: old, shipAppearanceGeneration: 41 },
+    { t: 'ship:massChanged', p: { id: 7, n: 'mass-new' }, s: old, shipAppearanceGeneration: 41 },
+  ].map((ev) => ({ lane: 'sim', m: 'flight', es: 0, ...ev }));
+  const producer = new SimEventRingProducer(null);
+  const pack = { count: 0, start: 0, end: 0 };
+  writeLeanTurnRecords(producer, { tick: 10, stateTick: 10, simTime: old, lifecycleGeneration: 0,
+    pack, events }, { boundaries: [], durableSequence: 0 });
+
+  const transport = () => h.diag().lean.transport;
+  const drainUntilIdle = () => {
+    let guard = 0;
+    while (transport().bufferedEvents > 0 && guard++ < 200) h.pump();
+  };
+  h.pump(); // frame boundary just served: the durable drain runs inside the frame budget and slices
+  h.receive({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
+  assert.ok(transport().bufferedEvents > 0, 'the slow listener slices the first drain mid-turn');
+  drainUntilIdle();
+  assert.deepEqual(heard, [
+    'app-gen41', 'app-gen42', 'app-fresh', 'app-player', 'mass-playerid',
+    'impact-player', 'kill', 'fresh-cue', 'cue-no-s', 'stats-new', 'mass-new',
+  ]);
+  assert.equal(transport().cosmeticShed, 5, 'app-old, old-cue, old-vfx, impact-npc and mass-old shed');
+  assert.ok(transport().eventSlices > 0, 'the turn replayed across slices on the same skip set');
+
+  // A turn with nothing stale sheds nothing (the null path) and replays whole.
+  writeLeanTurnRecords(producer, { tick: 11, stateTick: 11, simTime: old, lifecycleGeneration: 0,
+    pack, events: [{ t: 'audio:cue', p: { n: 'turn2-cue' }, s: fresh, lane: 'sim', m: 'flight', es: 0 }] },
+  { boundaries: [], durableSequence: 0 });
+  h.receive({ kind: LEAN_DURABLE_KIND, sequence: 0, spill: producer.takeSpill() });
+  drainUntilIdle();
+  assert.equal(heard.at(-1), 'turn2-cue');
+  assert.equal(transport().cosmeticShed, 5, 'a fresh-only turn sheds nothing');
+});

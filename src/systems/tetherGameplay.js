@@ -3321,7 +3321,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     } else {
       const candidates = acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []);
       const field = queryAsteroidField(state, pointer, maxLength, host._fieldTargetScratch ||= []);
-      for (const rock of field) appendExactCandidate(candidates, rock);
+      const exactGather = beginExactCandidateGather(host);
+      for (const rock of field) appendExactCandidateOnce(candidates, rock, exactGather);
+      releaseExactCandidateGather(exactGather);
       pointed = pickTetherPointerTarget(candidates, pointer, player, state, host.helpers?.worldToScreen);
     }
     if (!pointed && !('pickId' in pointer) && state.player?.targetKind === 'object') pointed = lockedBody(state);
@@ -3351,12 +3353,14 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
   const queryRadius = Math.max(reach, maxLength + CURSOR_LATCH_GRACE_MAX);
   const candidates = acquireCandidates(state, player.pos, queryRadius, host._targetScratch ||= []);
   const fieldHits = queryAsteroidField(state, player.pos, queryRadius, host._fieldTargetScratch ||= []);
-  for (let i = 0; i < fieldHits.length; i++) appendExactCandidate(candidates, fieldHits[i]);
-  appendExactCandidate(candidates, selectedPayloadId != null && state.entities?.get
-    ? state.entities.get(selectedPayloadId) : null);
-  appendExactCandidate(candidates, focusTarget);
-  appendExactCandidate(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null);
-  appendExactCandidate(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null);
+  const exactGather = beginExactCandidateGather(host);
+  for (let i = 0; i < fieldHits.length; i++) appendExactCandidateOnce(candidates, fieldHits[i], exactGather);
+  appendExactCandidateOnce(candidates, selectedPayloadId != null && state.entities?.get
+    ? state.entities.get(selectedPayloadId) : null, exactGather);
+  appendExactCandidateOnce(candidates, focusTarget, exactGather);
+  appendExactCandidateOnce(candidates, lockedKind(state, lockedBody(state)) === 'object' ? lockedBody(state) : null, exactGather);
+  appendExactCandidateOnce(candidates, routeId != null && state.entities?.get ? state.entities.get(routeId) : null, exactGather);
+  releaseExactCandidateGather(exactGather);
 
   // One obstacle batch for every candidate's prospective segment: the dormant field is walked
   // once per snapshot instead of once per candidate. In Twin Bridle's second press the segments
@@ -3391,7 +3395,9 @@ export function buildAcquisitionSnapshot(host, player, def, state, intent, admis
     }
   }
   physicallyEligible.sort(compareEntityIds);
-  deniedCandidates.sort(compareEntityIds);
+  // The denied list feeds ranking only when nothing is eligible, so its order matters only
+  // then (failure receipts rank it). With an eligible pick it stays unsorted and unused.
+  if (!physicallyEligible.length) deniedCandidates.sort(compareEntityIds);
   // Without a pointer an in-reach Shift-Tab pick can still report a real
   // obstruction. A scanner lock outside the line's reach has no claim on F.
   if (!admissionSource && state.player && state.player.targetKind === 'object') {
@@ -3632,10 +3638,12 @@ function emptyAcquisitionSnapshot(denial, intent) {
 
 function buildAcquisitionReceipt(host, state, now, snapshot, selectedRecord, overrideReason = null) {
   const selected = acquisitionReceiptEntry(snapshot, selectedRecord, overrideReason);
-  const alternatives = snapshot.ranked
-    .filter((record) => !selectedRecord || record.id !== selectedRecord.id)
-    .slice(0, 3)
-    .map((record) => acquisitionReceiptEntry(snapshot, record, null));
+  const alternatives = [];
+  for (let i = 0; i < snapshot.ranked.length && alternatives.length < 3; i++) {
+    const record = snapshot.ranked[i];
+    if (selectedRecord && record.id === selectedRecord.id) continue;
+    alternatives.push(acquisitionReceiptEntry(snapshot, record, null));
+  }
   return {
     schemaVersion: 1,
     id: `massline-acquisition:${++host._acquisitionReceiptSeq}`,
@@ -4039,6 +4047,49 @@ function masslineSelectedPayloadTargetId(state) {
 function appendExactCandidate(candidates, entity) {
   if (!entity || candidates.some((candidate) => candidate && candidate.id === entity.id)) return;
   candidates.push(entity);
+}
+
+/**
+ * One ID set per candidate gather in buildAcquisitionSnapshot (pointer branch and main
+ * branch). The set is owner-local scratch on the host, cleared when the gather begins and
+ * released when its appends finish, so no gathered id is retained between gathers. It is
+ * seeded lazily from the already-assembled base array on the first non-null supplement —
+ * a gather with no additions never walks the base — and seeding only records ids: any
+ * duplicates already in the base array stay exactly as they were. Set membership matches
+ * === for every id except NaN (numeric and string ids stay distinct, -0/+0 stay equal),
+ * which appendExactCandidateOnce handles explicitly.
+ */
+function beginExactCandidateGather(host) {
+  const ids = host._candidateIdSet || (host._candidateIdSet = new Set());
+  ids.clear();
+  return { ids, seeded: false };
+}
+
+function appendExactCandidateOnce(candidates, entity, gather) {
+  if (!entity) return;
+  const id = entity.id;
+  // NaN never satisfies ===, so the old full scan appended every NaN-id supplement and no
+  // NaN id ever blocked another body. Set.has would match NaN (SameValueZero), so NaN
+  // bypasses the set entirely: always appended, never recorded as blocking.
+  if (id !== id) {
+    candidates.push(entity);
+    return;
+  }
+  if (!gather.seeded) {
+    gather.seeded = true;
+    for (let i = 0; i < candidates.length; i++) {
+      const candidate = candidates[i];
+      if (candidate && candidate.id === candidate.id) gather.ids.add(candidate.id);
+    }
+  }
+  if (gather.ids.has(id)) return;
+  gather.ids.add(id);
+  candidates.push(entity);
+}
+
+function releaseExactCandidateGather(gather) {
+  gather.ids.clear();
+  gather.seeded = false;
 }
 
 function masslineTargetLabel(target) {

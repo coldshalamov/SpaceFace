@@ -106,6 +106,10 @@ export function createKillcamRecorder(options = {}) {
   const rounds = new Array(maxRounds);
   for (let i = 0; i < maxRounds; i++) rounds[i] = createRoundTrack(sampleCount);
   const byId = new Map(); // entity id -> track (ship or round)
+  // Stale tracks awaiting a liveness verdict, keyed by id in byId traversal order.
+  // Recorder-local and reused: emptied by the verdict pass (and by clear()) so no
+  // track reference outlives the tick that collected it.
+  const missingTracks = new Map(); // entity id -> track
   // Ship deaths in the window, oldest first: ring of [sample, x, z, size].
   const flashes = new Float32Array(maxFlashes * 4);
   const flashState = { head: 0, count: 0 };
@@ -161,6 +165,7 @@ export function createKillcamRecorder(options = {}) {
     clear() {
       forces.clear();
       byId.clear();
+      missingTracks.clear();
       for (const track of ships) { track.used = false; track.id = null; track.dead = false; track.lastSample = -1; }
       for (const track of rounds) { track.used = false; track.id = null; track.dead = false; track.lastSample = -1; }
       flashState.head = 0;
@@ -236,21 +241,41 @@ export function createKillcamRecorder(options = {}) {
 
       // Close what died since the last accepted sample — alive flag dropped or entity
       // swept. A closed ship leaves its samples in place (the wreck) and a death flash.
-      // forEach, not for-of over entries: no per-entry pair allocation on the tick path.
+      // Collect every stale track first, in byId traversal order (Map insertion
+      // order), then settle them all with ONE scan of the authoritative entityList:
+      // an entry still there and alive — any type, pose or not — deletes its track.
+      // Whatever is left pending is dead. forEach, not for-of over entries: no
+      // per-entry pair allocation on the tick path.
       byId.forEach((track, id) => {
         if (track.dead || track.lastSample < 0 || track.lastSample >= seq) return;
-        const stillThere = findAlive(list, id);
-        if (stillThere) return;
-        track.dead = true;
-        if (isShipTrack(track)) {
-          track.deathSample = track.lastSample;
-          const [x, z, rot, vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
-          track.vx = vx; track.vz = vz; track.wz = wz;
-          pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
-        }
-        // Dead tracks keep their ring until recycled — the wreck and its flash replay
-        // for as long as they stay inside the window.
+        missingTracks.set(id, track);
       });
+      if (missingTracks.size) {
+        if (Array.isArray(list)) {
+          const len = list.length;
+          for (let i = 0; i < len && missingTracks.size; i++) {
+            const e = list[i];
+            // Strict === id semantics, as the old per-track scan had: Map keys
+            // use SameValueZero, under which NaN would match a NaN track id, but ===
+            // never matches NaN — so a NaN id must never delete a pending track.
+            if (!e || e.alive === false || e.id !== e.id) continue;
+            missingTracks.delete(e.id);
+          }
+        }
+        // Residuals close in insertion (byId traversal) order, ships only flashing.
+        missingTracks.forEach((track) => {
+          track.dead = true;
+          if (isShipTrack(track)) {
+            track.deathSample = track.lastSample;
+            const [x, z, rot, vx, vz, wz] = shipDeathMotion(track, sampleCount, recorder._sampleRate);
+            track.vx = vx; track.vz = vz; track.wz = wz;
+            pushFlash(track.lastSample, x, z, Math.max(2.5, (track.radius || 0) * 2.6));
+          }
+          // Dead tracks keep their ring until recycled — the wreck and its flash replay
+          // for as long as they stay inside the window.
+        });
+        missingTracks.clear();
+      }
     },
 
     /** Ship death flashes, ascending by sample, inside the window [fromSample, toSample]. */
@@ -279,15 +304,6 @@ export function createKillcamRecorder(options = {}) {
     _forces: forces,
   };
   return recorder;
-}
-
-function findAlive(list, id) {
-  if (!Array.isArray(list)) return false;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
-    if (e && e.id === id && e.alive !== false) return true;
-  }
-  return false;
 }
 
 function isShipTrack(track) {

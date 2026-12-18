@@ -302,6 +302,22 @@ export function createStatusService(context) {
     if (!spatial) spreadCandidates.sort(compareEntityIds);
   }
 
+  // One comparator owns pending order for both the ordered fast path and the
+  // whole-queue fallback: applyTick first, then the admission sequence.
+  function comparePendingStatuses(a, b) {
+    return a.applyTick - b.applyTick || a.seq - b.seq;
+  }
+
+  function orderPendingStatuses(pending) {
+    if (pending.length < 2) return;
+    for (let i = 1; i < pending.length; i++) {
+      if (comparePendingStatuses(pending[i - 1], pending[i]) > 0) {
+        pending.sort(comparePendingStatuses);
+        return;
+      }
+    }
+  }
+
   function schedule(targetEntity, runtime, application, source = {}) {
     const def = catalog.statuses.get(application && application.id);
     if (!def) return { ok: false, reason: 'unknown_status' };
@@ -347,7 +363,7 @@ export function createStatusService(context) {
     };
     if (hasOwn(application, 'data') && application.data !== undefined) pending.data = cloneData(application.data);
     runtime.pendingStatuses.push(pending);
-    runtime.pendingStatuses.sort((a, b) => a.applyTick - b.applyTick || a.seq - b.seq);
+    orderPendingStatuses(runtime.pendingStatuses);
     if (isFixedRoomSolid(targetEntity)
       || (def.id === BURNING_ID && !['ship', 'station', 'drone', 'wreck'].includes(targetEntity.type))) {
       markCombatEnvironment(state, targetEntity.id);
@@ -399,18 +415,28 @@ export function createStatusService(context) {
       ? runtime.pendingStatuses
       : (runtime.pendingStatuses = []);
     let changed = runtime.statusModifiersDirty === true;
-    // Quiet empty path: no dirty flag, no pending apply, no active keys → return.
-    if (!changed && pending.length === 0 && !hasActiveStatusKeys(statuses)) {
+    // Presence is decided once at entry: the quiet empty path returns before any
+    // key array is allocated, and the same verdict gates the one snapshot below.
+    const hadActiveKeys = hasActiveStatusKeys(statuses);
+    if (!changed && pending.length === 0 && !hadActiveKeys) {
       return false;
     }
     if (changed) delete runtime.statusModifiersDirty;
 
-    if (hasActiveStatusKeys(statuses)) {
-      for (const statusId of Object.keys(statuses).sort()) {
+    // One lexical own-key snapshot serves expiration. It is retained for the
+    // periodic phase only when this call neither expired nor attempted a due
+    // application (see below); either event forces a fresh periodic view.
+    const orderedStatusIds = hadActiveKeys ? Object.keys(statuses).sort() : null;
+    let expiryOccurred = false;
+    let dueAttempted = false;
+
+    if (orderedStatusIds) {
+      for (const statusId of orderedStatusIds) {
         const active = statuses[statusId];
         if (active.expiresTick > tick) continue;
         delete statuses[statusId];
         changed = true;
+        expiryOccurred = true;
         appendCombatTrace(state.combat, tick, 'status.expired', { targetId: targetEntity.id, statusId });
         // `data` rides the receipt: owners that keep their own end-of-life clock on status
         // metadata (tumbleStates' stabilization transition) lose the record the moment the
@@ -421,18 +447,38 @@ export function createStatusService(context) {
 
     const due = dueScratch;
     due.length = 0;
-    while (pending.length && pending[0].applyTick <= tick) due.push(pending.shift());
+    if (pending.length && pending[0].applyTick <= tick) {
+      let dueCount = 0;
+      while (dueCount < pending.length && pending[dueCount].applyTick <= tick) dueCount++;
+      for (let i = 0; i < dueCount; i++) due.push(pending[i]);
+      pending.copyWithin(0, dueCount, pending.length);
+      pending.length -= dueCount;
+    }
     // Cold wins simultaneous applications independently of their queue order. The normal
     // apply gate then refuses due burns before they can emit a cue or a periodic packet.
     for (let i = 0; i < due.length; i++) {
-      if (due[i].id === CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
+      if (due[i].id === CRYO_LOCK_STATUS_ID) {
+        dueAttempted = true;
+        if (applyActive(targetEntity, runtime, due[i])) changed = true;
+      }
     }
     for (let i = 0; i < due.length; i++) {
-      if (due[i].id !== CRYO_LOCK_STATUS_ID && applyActive(targetEntity, runtime, due[i])) changed = true;
+      if (due[i].id !== CRYO_LOCK_STATUS_ID) {
+        dueAttempted = true;
+        if (applyActive(targetEntity, runtime, due[i])) changed = true;
+      }
     }
+    due.length = 0;
 
-    if (hasActiveStatusKeys(statuses)) {
-      for (const statusId of Object.keys(statuses).sort()) {
+    // Retain the entry snapshot only for a quiet tick: no expiry and no due
+    // attempt (even a refused one) means membership cannot have moved since
+    // it was taken. Anything else rebuilds from the current statuses object,
+    // exactly as the old second sort did, so listener mutations are seen.
+    const periodicStatusIds = orderedStatusIds !== null && !expiryOccurred && !dueAttempted
+      ? orderedStatusIds
+      : (hasActiveStatusKeys(statuses) ? Object.keys(statuses).sort() : null);
+    if (periodicStatusIds) {
+      for (const statusId of periodicStatusIds) {
         if (isDestroyedBody(targetEntity)) break;
         const active = statuses[statusId];
         const def = catalog.statuses.get(statusId);

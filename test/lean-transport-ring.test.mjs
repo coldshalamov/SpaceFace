@@ -185,6 +185,270 @@ test('writeEvent routes hot bus events to their binary kind and keeps the type',
   assert.deepEqual(got[2].payload, DAMAGE);
 });
 
+test('TX02 one-pass tail: slot-zero, unsupported known slots, toString, bus-only and no-tail rows keep wire order on ring and spill', () => {
+  const fullDamage = { ...DAMAGE, toString: 'damage-toString' };
+  const interleavedDamage = {
+    extraB: 'second-extra',
+    tick: { odd: true },
+    attackerId: 9007199254740991,
+    amount: 18,
+    pos: { x: 5, z: 6 },
+    toString: 'tail-toString',
+    extraA: [1, 2],
+    targetId: 33,
+    hullDamage: 8,
+    shieldHit: true,
+  };
+  const spawnRow = {
+    v: 2, entityId: 55, type: 'ship', alive: true, x: -0,
+    extraSpawn: { flag: true },
+  };
+  const killUnsupported = {
+    id: 77, pos: { x: 1, y: 2, z: 3, w: 4 }, type: 'ship', claimId: 'claim-77', extraKill: true,
+  };
+  const commandNoTail = { lifecycleGeneration: 3, tick: 812, sequence: 4410 };
+  const busOnly = { text: 'hi', toString: 'bus-toString', extra: [1, 2] };
+
+  const cases = [
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.DAMAGE, 11, fullDamage),
+      kind: EVENT_KIND.DAMAGE, type: 'combat:damage', payload: fullDamage,
+      // Binary slots in schema order, then tail keys (channels/before/after/origin
+      // unsupported-or-extra, then the appended toString) in enumeration order.
+      keys: [
+        'attackerId', 'targetId', 'amount', 'shieldDamage', 'armorDamage', 'hullDamage',
+        'subsystemDamage', 'shieldHit', 'armorHit', 'hullHit', 'dominantLayer', 'brokeShield',
+        'shieldAbsorbed', 'isPlayer', 'pos', 'approach', 'normal', 'factionId', 'factionLawful',
+        'targetHostileToPlayer', 'subsystemId', 'weaponId', 'targetGeneration', 'tick',
+        'impactorId', 'impactorGeneration',
+        'channels', 'before', 'after', 'origin', 'toString',
+      ],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.DAMAGE, 12, interleavedDamage),
+      kind: EVENT_KIND.DAMAGE, type: 'combat:damage', payload: interleavedDamage,
+      keys: ['attackerId', 'targetId', 'amount', 'hullDamage', 'shieldHit', 'pos', 'extraB', 'tick', 'toString', 'extraA'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.SPAWN, 13, spawnRow),
+      kind: EVENT_KIND.SPAWN, type: null, payload: spawnRow,
+      keys: ['v', 'entityId', 'type', 'alive', 'x', 'extraSpawn'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.KILL, 14, killUnsupported),
+      kind: EVENT_KIND.KILL, type: 'entity:killed', payload: killUnsupported,
+      keys: ['id', 'type', 'claimId', 'pos', 'extraKill'],
+    },
+    {
+      emit: (producer) => producer.writeRecord(EVENT_KIND.COMMAND_APPLIED, 15, commandNoTail),
+      kind: EVENT_KIND.COMMAND_APPLIED, type: null, payload: commandNoTail,
+      keys: ['sequence', 'tick', 'lifecycleGeneration'],
+    },
+    {
+      emit: (producer) => producer.writeBusEvent('tx02:only-bus', 16, busOnly),
+      kind: EVENT_KIND.BUS_EVENT, type: 'tx02:only-bus', payload: busOnly,
+      keys: ['text', 'toString', 'extra'],
+    },
+  ];
+  const watched = [fullDamage, interleavedDamage, spawnRow, killUnsupported, commandNoTail, busOnly];
+  const keysBefore = watched.map((payload) => Object.keys(payload));
+
+  const verifyStream = (got, label) => {
+    assert.equal(got.length, cases.length, `${label}: record count`);
+    cases.forEach((want, i) => {
+      assert.equal(got[i].kind, want.kind, `${label} record ${i} kind`);
+      assert.equal(got[i].type, want.type, `${label} record ${i} type`);
+      assert.equal(got[i].seq, i, `${label} record ${i} seq`);
+      assert.deepEqual(got[i].payload, want.payload, `${label} record ${i} payload`);
+      assert.deepEqual(Object.keys(got[i].payload), want.keys, `${label} record ${i} field order`);
+    });
+    assert.equal(got[0].payload.attackerId, 9007199254740991, `${label}: slot-zero attackerId stays binary-exact`);
+    assert.equal(got[0].payload.toString, 'damage-toString', `${label}: own toString key rides the tail`);
+    assert.ok(Object.is(got[2].payload.x, -0), `${label}: spawn x keeps -0`);
+    assert.deepEqual(got[3].payload.pos, { x: 1, y: 2, z: 3, w: 4 }, `${label}: unsupported known slot rides the tail`);
+  };
+
+  // Shared ring delivery through the actual producer and consumer.
+  const ring = createSimEventRing({ capacity: 1 << 16, shared: true });
+  for (const want of cases) want.emit(ring.producer);
+  verifyStream(ring.consumer.drainAll(), 'ring');
+
+  // Spill-only delivery: the same encodes through takeSpill/acceptSpill and standalone decode.
+  const spillProducer = new SimEventRingProducer(null);
+  for (const want of cases) want.emit(spillProducer);
+  const batch = spillProducer.takeSpill();
+  assert.ok(batch, 'spill: records spilled');
+  const spillConsumer = new SimEventRingConsumer(null);
+  spillConsumer.acceptSpill(batch);
+  const fromSpill = spillConsumer.drainAll();
+  assert.ok(fromSpill.every((rec) => rec.spilled), 'spill: every record marked spilled');
+  verifyStream(fromSpill, 'spill');
+  verifyStream(decodeSimEventRecords(batch.bytes), 'spill-bytes');
+
+  watched.forEach((payload, i) => {
+    assert.deepEqual(Object.keys(payload), keysBefore[i], `input ${i} not mutated by encoding`);
+  });
+});
+
+test('TX03 direct spill: spill-only and sticky-shared records encode in place, a cyclic payload rewinds, growth keeps earlier records', async () => {
+  const cyclic = { a: 1 };
+  cyclic.self = cyclic;
+  const bigText = 'g'.repeat(9000); // > the spill ByteWriter's initial 4096 bytes: forces growth
+
+  // Detach the taken batch on a real MessageChannel transfer, exactly as the worker posts it.
+  const transferSpill = async (batch) => {
+    const { port1, port2 } = new MessageChannel();
+    try {
+      const arrived = new Promise((resolve) => port2.on('message', resolve));
+      port2.start();
+      port1.postMessage({ batch }, [batch.bytes]);
+      assert.equal(batch.bytes.byteLength, 0, 'transfer detaches the sender spill buffer');
+      const msg = await arrived;
+      assert.ok(msg.batch.bytes instanceof ArrayBuffer, 'received spill is an independent ArrayBuffer');
+      assert.ok(msg.batch.bytes.byteLength > 0, 'received spill carries the records');
+      return msg.batch;
+    } finally {
+      port1.close();
+      port2.close();
+    }
+  };
+
+  const expectRecord = (rec, seq, kind, type, label) => {
+    assert.equal(rec.seq, seq, `${label} seq`);
+    assert.equal(rec.kind, kind, `${label} kind`);
+    assert.equal(rec.type, type, `${label} type`);
+  };
+
+  // Spill-only producer (no ring header): every record is known to spill before encoding.
+  {
+    const producer = new SimEventRingProducer(null);
+    const consumer = new SimEventRingConsumer(null);
+    producer.writeBusEvent('tx03:first', 1, { ok: 'first' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:cyclic', 1, cyclic));
+    producer.writeBusEvent('tx03:big', 1, { blob: bigText });
+    assert.deepEqual(
+      {
+        pending: producer.diagnostics().spillPending,
+        spilledTotal: producer.diagnostics().spilledTotal,
+        encodeFailures: producer.diagnostics().encodeFailures,
+        recordsWritten: producer.diagnostics().recordsWritten,
+      },
+      { pending: 3, spilledTotal: 3, encodeFailures: 1, recordsWritten: 3 },
+      'spill-only counters after success / cyclic / growth',
+    );
+    const batch1 = producer.takeSpill();
+    assert.equal(batch1.count, 3);
+    assert.equal(batch1.firstSeq, 0);
+    const received1 = await transferSpill(batch1);
+    consumer.acceptSpill(received1);
+    const got1 = consumer.drainAll();
+    assert.equal(got1.length, 3, 'spill-only batch 1 delivered in full');
+    expectRecord(got1[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:first', 'spill-only first');
+    assert.deepEqual(got1[0].payload, { ok: 'first' }, 'record before the cyclic survives the rewind');
+    expectRecord(got1[1], 1, EVENT_KIND.ENCODE_FAILED, 'tx03:cyclic', 'spill-only cyclic');
+    assert.equal(typeof got1[1].payload.error, 'string');
+    expectRecord(got1[2], 2, EVENT_KIND.BUS_EVENT, 'tx03:big', 'spill-only big');
+    assert.equal(got1[2].payload.blob, bigText, 'growth record decodes whole after the failed encode');
+    assert.ok(got1.every((rec) => rec.spilled), 'spill-only records are marked spilled');
+    assert.equal(decodeSimEventRecords(received1.bytes).length, 3, 'spill-only batch 1 decodes standalone');
+
+    // The next batch survives batch 1's transfer/detach of the (copied) taken bytes.
+    producer.writeBusEvent('tx03:after', 2, { ok: 'after' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:after-cyclic', 2, cyclic));
+    const batch2 = producer.takeSpill();
+    assert.equal(batch2.count, 2);
+    assert.equal(batch2.firstSeq, 3);
+    consumer.acceptSpill(await transferSpill(batch2));
+    const got2 = consumer.drainAll();
+    assert.equal(got2.length, 2, 'spill-only batch 2 delivered in full');
+    expectRecord(got2[0], 3, EVENT_KIND.BUS_EVENT, 'tx03:after', 'spill-only after');
+    assert.deepEqual(got2[0].payload, { ok: 'after' });
+    expectRecord(got2[1], 4, EVENT_KIND.ENCODE_FAILED, 'tx03:after-cyclic', 'spill-only after-cyclic');
+    assert.equal(producer.diagnostics().encodeFailures, 2);
+    assert.equal(producer.diagnostics().spilledTotal, 5);
+    assert.equal(consumer.diagnostics().delivered, 5);
+    assert.equal(consumer.diagnostics().tornReads, 0);
+    assert.equal(consumer.diagnostics().decodeFailures, 0);
+  }
+
+  // Shared ring with a sticky spill already open: after the opening (copied) spill, the next
+  // records are known to spill before encoding even though the ring has room.
+  {
+    const { buffer, producer, consumer } = createSimEventRing({ capacity: 1024, shared: true });
+    const header = new Int32Array(buffer, 0, 16);
+    producer.writeBusEvent('tx03:open', 0, { blob: 'o'.repeat(300) }); // > capacity / 4: copied spill opens the sticky batch
+    producer.writeBusEvent('tx03:first', 1, { ok: 'first' });
+    assert.doesNotThrow(() => producer.writeBusEvent('tx03:cyclic', 1, cyclic));
+    producer.writeBusEvent('tx03:big', 1, { blob: bigText });
+    assert.equal(producer.diagnostics().spillPending, 4, 'sticky batch holds every record');
+    assert.equal(producer.diagnostics().ringBytesWritten, 0, 'no sticky record took the ring');
+    assert.equal(Atomics.load(header, 10) >>> 0, 4, 'H_SPILLED counts direct and copied spills once each');
+    assert.equal(Atomics.load(header, 2) >>> 0, 4, 'H_WRITE_SEQ published after the direct spills');
+    const batch1 = producer.takeSpill();
+    assert.equal(batch1.count, 4);
+    assert.equal(batch1.firstSeq, 0);
+    consumer.acceptSpill(await transferSpill(batch1));
+    const got1 = consumer.drainAll();
+    assert.equal(got1.length, 4, 'sticky batch 1 delivered in full');
+    expectRecord(got1[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:open', 'sticky open');
+    assert.equal(got1[0].payload.blob.length, 300);
+    expectRecord(got1[1], 1, EVENT_KIND.BUS_EVENT, 'tx03:first', 'sticky first');
+    assert.deepEqual(got1[1].payload, { ok: 'first' }, 'record before the cyclic survives the rewind');
+    expectRecord(got1[2], 2, EVENT_KIND.ENCODE_FAILED, 'tx03:cyclic', 'sticky cyclic');
+    assert.equal(typeof got1[2].payload.error, 'string');
+    expectRecord(got1[3], 3, EVENT_KIND.BUS_EVENT, 'tx03:big', 'sticky big');
+    assert.equal(got1[3].payload.blob, bigText, 'growth record decodes whole after the failed encode');
+    assert.ok(got1.every((rec) => rec.spilled), 'sticky batch records are marked spilled');
+
+    // Next batch: a small record takes the ring again now the sticky batch is taken, an oversized
+    // record opens a new spill, and the following record spills direct into that sticky batch.
+    producer.writeBusEvent('tx03:ring-again', 2, { ok: 'ring' });
+    producer.writeBusEvent('tx03:big2', 2, { blob: 'h'.repeat(9000) });
+    producer.writeBusEvent('tx03:sticky2', 2, { ok: 'sticky2' });
+    assert.equal(producer.diagnostics().spillPending, 2);
+    const batch2 = producer.takeSpill();
+    assert.equal(batch2.count, 2);
+    assert.equal(batch2.firstSeq, 5);
+    consumer.acceptSpill(await transferSpill(batch2));
+    const got2 = consumer.drainAll();
+    assert.equal(got2.length, 3, 'sticky batch 2 plus the ring record delivered in order');
+    expectRecord(got2[0], 4, EVENT_KIND.BUS_EVENT, 'tx03:ring-again', 'sticky ring-again');
+    assert.equal(got2[0].spilled, false, 'small record after takeSpill takes the ring again');
+    expectRecord(got2[1], 5, EVENT_KIND.BUS_EVENT, 'tx03:big2', 'sticky big2');
+    assert.equal(got2[1].payload.blob.length, 9000);
+    expectRecord(got2[2], 6, EVENT_KIND.BUS_EVENT, 'tx03:sticky2', 'sticky sticky2');
+    assert.deepEqual(got2[2].payload, { ok: 'sticky2' });
+    assert.ok(got2[1].spilled && got2[2].spilled, 'second sticky batch records are marked spilled');
+    assert.equal(producer.diagnostics().encodeFailures, 1);
+    assert.equal(producer.diagnostics().spilledTotal, 6);
+    assert.equal(consumer.diagnostics().delivered, 7);
+    assert.equal(consumer.diagnostics().tornReads, 0);
+    assert.equal(consumer.diagnostics().decodeFailures, 0);
+    assert.equal(Atomics.load(header, 2) >>> 0, producer.diagnostics().nextSeq, 'H_WRITE_SEQ tracks the next seq');
+  }
+
+  // stickySpill:false keeps the scratch-writer path even with a spill open: the next small record
+  // takes the ring and waits behind the in-flight spill gap instead of joining the spill.
+  {
+    const { producer, consumer } = createSimEventRing({ capacity: 1024, shared: true, stickySpill: false });
+    producer.writeBusEvent('tx03:open', 0, { blob: 'o'.repeat(300) });
+    producer.writeBusEvent('tx03:back-to-ring', 0, { ok: true });
+    assert.equal(producer.diagnostics().spillPending, 1, 'non-sticky spill stays a single record');
+    const batch = producer.takeSpill();
+    assert.equal(batch.count, 1);
+    assert.equal(consumer.drainAll().length, 0, 'ring record waits behind the missing spill');
+    assert.equal(consumer.diagnostics().waitingForSeq, 0);
+    consumer.acceptSpill(await transferSpill(batch));
+    const got = consumer.drainAll();
+    assert.equal(got.length, 2);
+    expectRecord(got[0], 0, EVENT_KIND.BUS_EVENT, 'tx03:open', 'non-sticky open');
+    assert.equal(got[0].spilled, true);
+    expectRecord(got[1], 1, EVENT_KIND.BUS_EVENT, 'tx03:back-to-ring', 'non-sticky back-to-ring');
+    assert.equal(got[1].spilled, false, 'non-sticky record is not hijacked into the spill');
+    assert.equal(consumer.diagnostics().tornReads, 0);
+  }
+});
+
 test('hot schemas fit the tag table and have no duplicate keys', () => {
   for (const [kind, schema] of Object.entries(HOT_SCHEMA)) {
     assert.ok(schema.length > 0 && schema.length <= 64, `kind ${kind}`);

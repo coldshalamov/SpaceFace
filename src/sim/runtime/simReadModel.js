@@ -561,27 +561,91 @@ export function applyFacadeHotFields(row, x, y, z, rot, bank, pitch, vx, vz, ang
  * Stage-8: apply the vitals diff channel — [entityId, fields] pairs replacing
  * named scalar fields on the facade row (null entity ids / unknown facades skip).
  */
-// 0 = plain scalar assigned onto the row; 1 = fold family key that is also
-// assigned; 2 = fold-only key (never assigned); 4 = mirrored pose scalar.
-// The fold functions read only
-// names under these prefixes plus vx/vz, so any other key can skip them.
+// Low bits: 0 = plain scalar assigned onto the row; 1 = fold-family key that
+// is also assigned; 2 = fold-only key (never assigned); 4 = mirrored pose
+// scalar. Pose and fold-only are independent flags: the mask checks them
+// with &, never identity. Bits above them name the one fold family a key
+// arms, so a patch gates the fold helpers to the families it carries.
 const VITAL_KEY_KIND = new Map();
 const VITAL_POSE = 4;
+const VITAL_FOLD_BOOST = 1 << 3;
+const VITAL_FOLD_MACHINE = 1 << 4;
+const VITAL_FOLD_MINE = 1 << 5;
+const VITAL_FOLD_SWARM_RIDER = 1 << 6;
+const VITAL_FOLD_DATA_SCAN = 1 << 7;
+const VITAL_FOLD_RUCKUS = 1 << 8;
+const VITAL_FOLD_ECOLOGY = 1 << 9;
+const VITAL_FOLD_CM = 1 << 10;
+const VITAL_FOLD_AI = 1 << 11;
+const VITAL_FOLD_SEEKER = 1 << 12;
+const VITAL_FOLD_PALLAS = 1 << 13;
+const VITAL_FOLD_HELIOS = 1 << 14;
+const VITAL_FOLD_LANTERN = 1 << 15;
+const VITAL_FOLD_NINTH = 1 << 16;
+const VITAL_FOLD_ORCHARD_POD = 1 << 17;
+const VITAL_FOLD_CERES_CRADLE = 1 << 18;
+const VITAL_FOLD_VELOCITY = 1 << 19;
+// Fold-only visual helpers get their own bits: the assign+fold sibling keys
+// (machineWorking, ecologyDisguised) must not arm them into reading their
+// guard fields (machineVisualLife, ecologyVisualLife) off a patch that
+// never carried those keys. Same for the two swarm tells and ceres receipts.
+const VITAL_FOLD_MACHINE_VISUAL = 1 << 20;
+const VITAL_FOLD_ECOLOGY_VISUAL = 1 << 21;
+const VITAL_FOLD_SWARM_SPECIALIST = 1 << 22;
+const VITAL_FOLD_CERES_WORKFLEET = 1 << 23;
+const VITAL_FOLD_ALL = VITAL_FOLD_BOOST | VITAL_FOLD_MACHINE | VITAL_FOLD_MINE | VITAL_FOLD_SWARM_RIDER
+  | VITAL_FOLD_DATA_SCAN | VITAL_FOLD_RUCKUS | VITAL_FOLD_ECOLOGY | VITAL_FOLD_CM | VITAL_FOLD_AI
+  | VITAL_FOLD_SEEKER | VITAL_FOLD_PALLAS | VITAL_FOLD_HELIOS | VITAL_FOLD_LANTERN | VITAL_FOLD_NINTH
+  | VITAL_FOLD_ORCHARD_POD | VITAL_FOLD_CERES_CRADLE | VITAL_FOLD_VELOCITY
+  | VITAL_FOLD_MACHINE_VISUAL | VITAL_FOLD_ECOLOGY_VISUAL | VITAL_FOLD_SWARM_SPECIALIST
+  | VITAL_FOLD_CERES_WORKFLEET;
 const VITAL_FOLD_ONLY = new Set(['ceresCradlePublic', 'ceresWorkfleetPublic', 'orchardPodPublic', 'ruckusVisualPose',
   'heliosCuttingActive', 'heliosCuttingLife', 'heliosCuttingJobId', 'heliosCuttingRecordId',
   'heliosCuttingSlotId', ...NINTH_MOUTH_LIGHT_VITAL_KEYS, ...CREATURE_VISUAL_VITAL_KEYS]);
 const LANTERN_WARD_VITAL_SET = new Set(LANTERN_WARD_VITAL_KEYS);
-const VITAL_FOLD_PREFIXES = ['boost', 'machine', 'mine', 'swarm', 'data', 'ecology', 'cm', 'aiFsm',
-  'seeker', 'pallas', 'lanternWard', 'orchard', 'ceres', 'nemesis'];
+// Nemesis keys keep plain-assigned scalars and no post-loop family: their
+// decode already ran before the key loop. Lantern-ward keys are fold-only
+// through their set below, so unknown lanternWard* names stay plain scalars.
+// Single-helper families keep their prefix; helpers with independent key
+// sets (machine work, swarm tells, orchard pod, ceres receipts) classify
+// their exact keys in classifyVitalKey instead — a prefix would also arm
+// them off sibling keys (and, for 'machine', off machinery* names).
+const VITAL_FOLD_PREFIXES = [
+  ['boost', VITAL_FOLD_BOOST],
+  ['mine', VITAL_FOLD_MINE],
+  ['data', VITAL_FOLD_DATA_SCAN],
+  ['ecology', VITAL_FOLD_ECOLOGY],
+  ['cm', VITAL_FOLD_CM],
+  ['aiFsm', VITAL_FOLD_AI],
+  ['seeker', VITAL_FOLD_SEEKER],
+  ['pallas', VITAL_FOLD_PALLAS],
+];
 const VITAL_POSE_KEYS = new Set([
   'alive', 'occupantGeneration', 'pos', 'prevPos', 'vel', 'rot', 'prevRot', 'bank', 'pitch', 'angVel',
 ]);
 function classifyVitalKey(key) {
   if (VITAL_POSE_KEYS.has(key)) return VITAL_POSE;
-  if (VITAL_FOLD_ONLY.has(key) || LANTERN_WARD_VITAL_SET.has(key)) return 2;
-  if (key === 'vx' || key === 'vz') return 1;
+  if (LANTERN_WARD_VITAL_SET.has(key)) return 2 | VITAL_FOLD_LANTERN;
+  if (VITAL_FOLD_ONLY.has(key)) {
+    // Membership above vetted the exact key; the prefix only picks its family.
+    if (key === 'ruckusVisualPose') return 2 | VITAL_FOLD_RUCKUS;
+    if (key === 'orchardPodPublic') return 2 | VITAL_FOLD_ORCHARD_POD;
+    if (key === 'ceresCradlePublic') return 2 | VITAL_FOLD_CERES_CRADLE;
+    if (key === 'ceresWorkfleetPublic') return 2 | VITAL_FOLD_CERES_WORKFLEET;
+    if (key.startsWith('heliosCutting')) return 2 | VITAL_FOLD_HELIOS;
+    if (key.startsWith('ninthMouthLight')) return 2 | VITAL_FOLD_NINTH;
+    if (key.startsWith('machineVisual')) return 2 | VITAL_FOLD_MACHINE_VISUAL;
+    if (key.startsWith('ecologyVisual')) return 2 | VITAL_FOLD_ECOLOGY_VISUAL;
+    // Unreachable today; arming every family keeps a future fold-only key
+    // on the old run-all-guards semantics instead of silently never folding.
+    return 2 | VITAL_FOLD_ALL;
+  }
+  if (key === 'vx' || key === 'vz') return 1 | VITAL_FOLD_VELOCITY;
+  if (key === 'machineRepairing' || key === 'machineWorking') return 1 | VITAL_FOLD_MACHINE;
+  if (key === 'swarmSpecialistFrame') return 1 | VITAL_FOLD_SWARM_SPECIALIST;
+  if (key === 'swarmRideTell') return 1 | VITAL_FOLD_SWARM_RIDER;
   for (let i = 0; i < VITAL_FOLD_PREFIXES.length; i++) {
-    if (key.startsWith(VITAL_FOLD_PREFIXES[i])) return 1;
+    if (key.startsWith(VITAL_FOLD_PREFIXES[i][0])) return 1 | VITAL_FOLD_PREFIXES[i][1];
   }
   return 0;
 }
@@ -597,12 +661,12 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     if (!row) continue;
     if (!seekerVitalsMatch(row, fields)) continue;
     if (!creatureVisualVitalsMatch(row, fields)) continue;
-    // One key pass: plain scalars (hull, shield, pose...) assign directly; only a
-    // key from a fold family (prefix table below) arms the fold chain, so the
-    // common pose/vitals entry skips a dozen no-op fold calls.
+    // One key pass: plain scalars (hull, shield, pose...) assign directly; the
+    // cached kind of each present key ORs its fold family into foldMask, so
+    // the fold chain below runs only the families this patch carries.
     // Nemesis decode compares against the row's previous JSON, so it runs before assignment.
     if (fields.nemesisLivingHullJson !== undefined) foldNemesisHullVitals(row, fields);
-    let needsFold = false;
+    let foldMask = 0;
     let poseChanged = false;
     for (const key in fields) {
       let kind = VITAL_KEY_KIND.get(key);
@@ -611,39 +675,39 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
         VITAL_KEY_KIND.set(key, kind);
       }
       if ((kind & 3) !== 0) {
-        needsFold = true;
-        if (kind === 2) continue;
+        foldMask |= kind & VITAL_FOLD_ALL;
+        if ((kind & 3) === 2) continue;
       }
       const v = fields[key];
-      if (notePoseChanged && !poseChanged && kind === VITAL_POSE && !Object.is(row[key], v)) {
+      if (notePoseChanged && !poseChanged && (kind & VITAL_POSE) && !Object.is(row[key], v)) {
         poseChanged = true;
       }
       if (v === undefined) delete row[key];
       else row[key] = v;
     }
-    if (!needsFold) {
+    if (!foldMask) {
       if (poseChanged) notePoseChanged(row);
       continue;
     }
-    foldBoostVitals(row, fields);
-    foldMachineVitals(row, fields);
-    foldMachineVisualVitals(row, fields);
-    foldMineVitals(row, fields);
-    foldSwarmSpecialistPresentation(row, fields);
-    foldRiderTell(row, fields);
-    foldScanLabel(row, fields);
-    foldRuckusVisualPose(row, fields);
-    foldEcologyVitals(row, fields);
-    foldFaunaVisualVitals(row, fields);
-    foldCountermeasureVitals(row, fields);
-    foldAiState(row, fields);
-    foldSeekerVitals(row, fields);
-    foldPallasSeamVitals(row, fields);
-    foldHeliosCuttingVitals(row, fields);
-    foldLanternWardVitals(row, fields);
-    foldNinthMouthLightVitals(row, fields);
-    foldOrchardPodVitals(row, fields);
-    if (state && Object.hasOwn(fields, 'ceresCradlePublic')) {
+    if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
+    if (foldMask & VITAL_FOLD_MACHINE) foldMachineVitals(row, fields);
+    if (foldMask & VITAL_FOLD_MACHINE_VISUAL) foldMachineVisualVitals(row, fields);
+    if (foldMask & VITAL_FOLD_MINE) foldMineVitals(row, fields);
+    if (foldMask & VITAL_FOLD_SWARM_SPECIALIST) foldSwarmSpecialistPresentation(row, fields);
+    if (foldMask & VITAL_FOLD_SWARM_RIDER) foldRiderTell(row, fields);
+    if (foldMask & VITAL_FOLD_DATA_SCAN) foldScanLabel(row, fields);
+    if (foldMask & VITAL_FOLD_RUCKUS) foldRuckusVisualPose(row, fields);
+    if (foldMask & VITAL_FOLD_ECOLOGY) foldEcologyVitals(row, fields);
+    if (foldMask & VITAL_FOLD_ECOLOGY_VISUAL) foldFaunaVisualVitals(row, fields);
+    if (foldMask & VITAL_FOLD_CM) foldCountermeasureVitals(row, fields);
+    if (foldMask & VITAL_FOLD_AI) foldAiState(row, fields);
+    if (foldMask & VITAL_FOLD_SEEKER) foldSeekerVitals(row, fields);
+    if (foldMask & VITAL_FOLD_PALLAS) foldPallasSeamVitals(row, fields);
+    if (foldMask & VITAL_FOLD_HELIOS) foldHeliosCuttingVitals(row, fields);
+    if (foldMask & VITAL_FOLD_LANTERN) foldLanternWardVitals(row, fields);
+    if (foldMask & VITAL_FOLD_NINTH) foldNinthMouthLightVitals(row, fields);
+    if (foldMask & VITAL_FOLD_ORCHARD_POD) foldOrchardPodVitals(row, fields);
+    if ((foldMask & VITAL_FOLD_CERES_CRADLE) && state && Object.hasOwn(fields, 'ceresCradlePublic')) {
       const update = fields.ceresCradlePublic;
       if (update && Object.hasOwn(update, 'layout') && row.data) {
         row.data.ceresWorkfleetCradleLayout = update.layout;
@@ -651,7 +715,7 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
       }
       bindCeresCradlePublicLayout(row, state, update?.receipt ?? null, worldGeneration);
     }
-    if (state && fields.ceresWorkfleetPublic && Object.hasOwn(fields.ceresWorkfleetPublic, 'playerOwned') && row.data) {
+    if ((foldMask & VITAL_FOLD_CERES_WORKFLEET) && state && fields.ceresWorkfleetPublic && Object.hasOwn(fields.ceresWorkfleetPublic, 'playerOwned') && row.data) {
       const update = fields.ceresWorkfleetPublic;
       row.playerOwned = update.playerOwned === true;
       row.data.playerOwned = update.dataPlayerOwned === true;
@@ -661,7 +725,7 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     // Vitals ship velocity as flat vx/vz while presentation readers (HUD speed
     // tape, playable checks) consume the nested `vel` vector the live entity
     // carries — refold so both views stay coherent.
-    if (fields.vx !== undefined || fields.vz !== undefined) {
+    if ((foldMask & VITAL_FOLD_VELOCITY) && (fields.vx !== undefined || fields.vz !== undefined)) {
       if (notePoseChanged && !poseChanged) {
         poseChanged = !row.vel || typeof row.vel !== 'object'
           || (fields.vx !== undefined && !Object.is(row.vel.x, fields.vx))

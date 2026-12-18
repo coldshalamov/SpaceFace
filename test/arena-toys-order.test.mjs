@@ -12,8 +12,10 @@ import assert from 'node:assert/strict';
 
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { createBus } from '../src/core/eventBus.js';
+import { entityListWalkCount } from '../src/core/entityQuery.js';
 import { createRunState } from '../src/core/runState.js';
-import { LAGRANGE_ARENA_ID } from '../src/systems/lagrangeCrucible.js';
+import { foundryEscapementToy } from '../src/data/foundryArenaPlan.js';
+import { LAGRANGE_ARENA_ID, planLagrangeInstall } from '../src/systems/lagrangeCrucible.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 
@@ -133,4 +135,158 @@ test('throat crush order is the String(id) order for both spawn orders', () => {
   const second = crushedOrder([20, 100, 3, 11]);
   assert.deepEqual(second.order, expected,
     'a different spawn order delivers the identical sequence — insertion order is not behaviour');
+});
+
+// GP01 — a projectile whose pos throws while `guard.armed`: liveProjectiles reads pos
+// of every projectile row before sorting, so a tick that gathers the projectile lane
+// throws here instead of silently sorting it.
+function guardedShot(id, pos, vel, guard) {
+  const shot = { id, type: 'projectile', alive: true, vel: { ...vel } };
+  Object.defineProperty(shot, 'pos', {
+    enumerable: true,
+    get() {
+      if (guard.armed) throw new Error(`guarded projectile ${id} lane was gathered`);
+      return pos;
+    },
+  });
+  return shot;
+}
+
+function addEntity(h, entity) {
+  h.state.entities.set(entity.id, entity);
+  h.state.entityList.push(entity);
+  return entity;
+}
+
+test('a room with no shutter never gathers or sorts the projectile lane (guarded lane)', () => {
+  const h = boot();
+  const guard = { armed: true };
+  try {
+    assert.ok(!h.system._toys.some((toy) => toy.kind === 'shutter'),
+      'the live Lagrange room carries no shutter');
+    assert.ok(h.system._toys.some((toy) => toy.fieldKind === 'well'),
+      'the swallowing throat is installed, so the body snapshot is still gathered');
+    const shot = addEntity(h, guardedShot(9001, { x: 0, z: 0 }, { x: 10, z: 0 }, guard));
+    h.system._deferredFields = null;
+    const walks0 = entityListWalkCount();
+    assert.doesNotThrow(() => h.system._tickToys(DT, h.state),
+      'gathering projectiles would read the guarded pos and throw');
+    // Exactly two counter increments, both traced by name — neither is the projectile lane:
+    // (1) liveArenaBodies -> queryTypes walkInto (MAP): the body snapshot this room still needs.
+    // (2) the furnace branch's first getCombatKernel -> createCombatKernel syncRoster ->
+    //     activeCombatants walkInto (LIST): one-time roster sync when the kernel is created
+    //     for this fixture state (pre-existing at HEAD, unrelated to projectiles).
+    // A projectile gather would add a third walk and throw on the guarded pos before sorting.
+    assert.equal(entityListWalkCount() - walks0, 2,
+      'bodies walk + first-kernel roster sync only; the projectile lane was neither walked nor sorted');
+    assert.equal(shot.alive, true);
+  } finally {
+    guard.armed = false;
+    h.system.destroy();
+  }
+});
+
+test('mixed room: roomStill transition, predictive cut, current carry, waiting ram and throat order', () => {
+  const h = boot();
+  const guard = { armed: true };
+  try {
+    // Live descriptors: shutter/current from the Lagrange planner, throat/furnace from
+    // the installed room, and the authored Escapement ram (ram: true, still in its
+    // first-warning calm for the whole test).
+    const plan = planLagrangeInstall({
+      arenaPhase: 'idle', at: { ...ANCHOR }, lane: { x: 1, z: 0 }, across: { x: 0, z: 1 },
+    });
+    const shutter = plan.toys.find((toy) => toy.kind === 'shutter');
+    const current = plan.toys.find((toy) => toy.kind === 'current');
+    const throat = h.system._toys.find((toy) => toy.fieldKind === 'well');
+    const furnace = h.system._toys.find((toy) => toy.effect === 'reentry_burn');
+    assert.ok(shutter && current && throat && furnace, 'live descriptors for every mixed-room toy');
+    const ram = foundryEscapementToy({ ...ANCHOR });
+    assert.equal(ram.ram, true, 'the Escapement descriptor is a waiting ram');
+    // Current acts first and the throat crushes last: every consumer still reads the
+    // snapshot taken before the loop, never a gather delayed until after a toy acts.
+    h.system._toys = [current, ram, shutter, throat, furnace];
+
+    const dir = current.dir;
+    const carried = addEntity(h, {
+      id: 3001, type: 'ship', team: 3, alive: true, data: {},
+      pos: { x: current.center.x + dir.x * 8, z: current.center.z + dir.z * 8 },
+      vel: { x: 0, z: 0 }, mass: 16, radius: 6, hull: 300, hullMax: 300,
+    });
+    const outsider = addEntity(h, {
+      id: 3002, type: 'ship', team: 3, alive: true, data: {},
+      pos: { x: current.center.x - dir.z * 400, z: current.center.z + dir.x * 400 },
+      vel: { x: 0, z: 0 }, mass: 16, radius: 6, hull: 300, hullMax: 300,
+    });
+
+    // Shutter geometry exactly as the pq-175 cut test builds it.
+    const seg = { x: shutter.b.x - shutter.a.x, z: shutter.b.z - shutter.a.z };
+    const segLen = Math.hypot(seg.x, seg.z);
+    const along = { x: seg.x / segLen, z: seg.z / segLen };
+    const n = { x: -along.z, z: along.x };
+    const mid = { x: (shutter.a.x + shutter.b.x) * 0.5, z: (shutter.a.z + shutter.b.z) * 0.5 };
+    const shotPos = { x: mid.x + n.x * 20, z: mid.z + n.z * 20 };
+    const shotVel = { x: -n.x * 80, z: -n.z * 80 };
+    const crossing100 = addEntity(h, guardedShot(100, shotPos, shotVel, guard));
+    const crossing20 = addEntity(h, guardedShot(20, shotPos, shotVel, guard));
+    const parallel = addEntity(h, {
+      id: 3003, type: 'projectile', alive: true,
+      pos: { x: mid.x + along.x * (segLen * 0.5 + 60) + n.x * 20, z: mid.z + along.z * (segLen * 0.5 + 60) + n.z * 20 },
+      vel: { ...shotVel },
+    });
+
+    // Throat hulls thrown in the pilot's name, spawned in reverse String(id) order.
+    const throatShip = (id, ux, uz) => {
+      const ship = addEntity(h, {
+        id, type: 'ship', team: 3, alive: true, data: {},
+        pos: { x: throat.pos.x + ux * throat.radius, z: throat.pos.z + uz * throat.radius },
+        vel: { x: -ux * 60, z: -uz * 60 }, mass: 16, radius: 6, hull: 300, hullMax: 300,
+      });
+      recordImpulseProvenance(ship, {
+        actorId: h.state.playerId, tag: 'massline_throw', appliedTick: 0, magnitude: 960,
+      });
+      return ship;
+    };
+    const ship5 = throatShip(5, 1, 0);
+    const ship41 = throatShip(41, 0, 1);
+
+    // Still room: roomStill skips shutter, current, throat and furnace this tick, so
+    // neither snapshot is gathered (the armed guard would throw) and nothing publishes.
+    h.system._deferredFields = [];
+    const emittedBefore = h.emitted.length;
+    assert.doesNotThrow(() => h.system._tickToys(DT, h.state),
+      'roomStill skips every shutter, so the projectile lane must not be gathered');
+    assert.equal(h.emitted.length, emittedBefore, 'a still room publishes no toy events');
+    assert.equal(crossing100.alive, true, 'still shutter does not cut');
+    assert.equal(crossing20.alive, true, 'still shutter does not cut');
+    assert.deepEqual(carried.vel, { x: 0, z: 0 }, 'still current does not carry');
+    assert.equal(ship41.hull, 300, 'still throat does not crush');
+    assert.equal(ship5.hull, 300, 'still throat does not crush');
+
+    guard.armed = false;
+    h.system._deferredFields = null;
+    for (let i = 0; i < 20; i++) {
+      h.system._tickToys(DT, h.state);
+      h.state.tick += 1;
+      h.state.simTime += DT;
+    }
+
+    assert.equal(crossing100.alive, false, 'first crossing shot in String(id) order is cut by the predictive shutter');
+    assert.equal(crossing20.alive, false, 'second crossing shot is cut on the same snapshot');
+    assert.equal(parallel.alive, true, 'the parallel shot past the bar end passes');
+    const carriedAlong = carried.vel.x * dir.x + carried.vel.z * dir.z;
+    assert.ok(carriedAlong > 1, `uncovered current carries the resting body, got ${carriedAlong}`);
+    assert.ok(Math.hypot(outsider.vel.x, outsider.vel.z) < 1e-6, 'outsider is not carried');
+    assert.ok(carried.alive && outsider.alive && parallel.alive,
+      'the waiting ram took nobody: it is still before its first surge');
+    const order = [];
+    for (const e of h.emitted) {
+      if (e.event !== 'combat:crushed') continue;
+      if (!order.includes(e.payload.entityId)) order.push(e.payload.entityId);
+    }
+    assert.deepEqual(order, [41, 5], 'throat crushes in the String(id) body order, not spawn order');
+  } finally {
+    guard.armed = false;
+    h.system.destroy();
+  }
 });

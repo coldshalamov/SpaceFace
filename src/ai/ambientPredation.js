@@ -272,9 +272,13 @@ function beginAmbientRecovery(state, raider, victim, objective, raidId) {
 
 function tickAmbientRecovery(state, raider, victim, objective, raidId, now, tick, ctx) {
   const ai = raider.data.ai;
-  const pods = (objective.podIds || [])
-    .map((id) => entityById(state, id))
-    .filter((pod) => pod && pod.alive !== false);
+  // Snapshot live pod references before any secure side effect below can remove one;
+  // the snapshot keeps the persistent podIds order exactly.
+  const pods = [];
+  for (const id of objective.podIds || []) {
+    const pod = entityById(state, id);
+    if (pod && pod.alive !== false) pods.push(pod);
+  }
   // Violence-spilled freight is `type:'payload'` jettisoned cargo — a beam/salvage object, not a
   // contact pickup — so the raid consumes pods deterministically at doctrine-hold range here
   // rather than waiting on a pickup:collected that payload entities never emit.
@@ -302,9 +306,19 @@ function tickAmbientRecovery(state, raider, victim, objective, raidId, now, tick
     else releaseAmbientRaid(state, raidId, 'recovery_timeout', ctx, { raider });
     return;
   }
-  inFlight.sort((a, b) => separated2(raider.pos, a.pos) - separated2(raider.pos, b.pos)
-    || compareStableIds(a.id, b.id));
-  const nearest = inFlight[0];
+  // Strict minimum under the old sort key (separated2 ascending, stable-id tie-break):
+  // a later pod must beat the incumbent outright or on id, so equal keys keep the
+  // first pod in snapshot order — the same winner the stable sort put first.
+  let nearest = null;
+  let nearestD2 = Infinity;
+  for (const pod of inFlight) {
+    const d2 = separated2(raider.pos, pod.pos);
+    if (nearest === null || d2 < nearestD2
+      || (d2 === nearestD2 && compareStableIds(pod.id, nearest.id) < 0)) {
+      nearest = pod;
+      nearestD2 = d2;
+    }
+  }
   const contactRange = Math.max(1,
     (Number(raider.radius) || 0) + (Number(nearest.radius) || 0) - 4);
   setEntityDoctrine(raider, {

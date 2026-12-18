@@ -26,7 +26,7 @@ import { drawSeeded, hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
-import { queryNearbyEntities, hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK, hasActiveSpatialHash } from '../core/spatialQuery.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
@@ -818,7 +818,7 @@ export const automation = {
     const radius = 600;
     const r2 = radius * radius;
     const scratch = this._threatScratch || (this._threatScratch = []);
-    const candidates = hasActiveSpatialHash(this.state.spatialHash)
+    const candidates = hasStepSpatialQuery(this.state)
       ? queryNearbyEntities(this.state, pos, radius, scratch)
       : queryLane(this.state, 'shipLike', scratch, Array.isArray(this.state.entityList) ? 'list' : 'map');
     for (const e of candidates) {
@@ -1146,18 +1146,29 @@ export const automation = {
     ensureAutomationRuntime(this);
     if (!this.state || !pos) return null;
     const fallbackScratch = this._asteroidFallback || (this._asteroidFallback = []);
-    const order = Array.isArray(this.state.entityList) ? 'list'
-      : (this.state.entities && typeof this.state.entities.values === 'function' ? 'map' : 'list');
-    const fallback = hasActiveSpatialHash(this.state.spatialHash)
-      ? null
-      : queryLane(this.state, 'asteroids', fallbackScratch, order);
-    const list = queryNearbyEntities(
-      this.state,
-      pos,
-      (range || 1e9) + ASTEROID_QUERY_RADIUS_PAD,
-      this._asteroidScratch,
-      fallback,
-    );
+    let list;
+    if (hasStepSpatialQuery(this.state)) {
+      list = queryStepCandidates(
+        this.state,
+        pos,
+        (range || 1e9) + ASTEROID_QUERY_RADIUS_PAD,
+        this._asteroidScratch,
+        STEP_MASK.MASS,
+      );
+    } else {
+      const order = Array.isArray(this.state.entityList) ? 'list'
+        : (this.state.entities && typeof this.state.entities.values === 'function' ? 'map' : 'list');
+      const fallback = hasActiveSpatialHash(this.state.spatialHash)
+        ? null
+        : queryLane(this.state, 'asteroids', fallbackScratch, order);
+      list = queryNearbyEntities(
+        this.state,
+        pos,
+        (range || 1e9) + ASTEROID_QUERY_RADIUS_PAD,
+        this._asteroidScratch,
+        fallback,
+      );
+    }
     if (list === this._asteroidScratch) this._diag.asteroidSpatialQueries++;
     this._diag.asteroidCandidates += list.length;
     let best = null, bestD2 = (range || 1e9) * (range || 1e9);
@@ -4185,7 +4196,7 @@ function resolveDroneDetour(state, drone, target, targetEntity, arrivalRadius) {
     const strength = (1 - Math.abs(lateral) / Math.max(1, clearance)) * (0.7 + depth * 0.8);
     blockers.push({ obstacle, projection, lateral, clearance, strength });
   };
-  if (hasActiveSpatialHash(state.spatialHash)) {
+  if (hasStepSpatialQuery(state)) {
     const nearby = queryNearbyEntities(
       state,
       drone.pos,

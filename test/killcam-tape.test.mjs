@@ -241,3 +241,240 @@ function refillSession(world) {
   }
   killcamRecorder.destroy();
 }
+
+// --- Shared liveness pass (PH01) -------------------------------------------------
+// Analytic fixtures: every ship steps +1 x per sample (vx = 30 at the 30 Hz tape
+// rate), every round steps +4 x, so death drift and flash poses are exact numbers.
+
+function tapeShip(id, x, z, { team = 1, radius = 5, rot = 0, silhouette = id } = {}) {
+  return {
+    id, type: 'ship', team, alive: true, radius, rot,
+    data: { silhouette, defId: silhouette }, pos: { x, z },
+  };
+}
+
+function tapeRound(id, x, z) {
+  return {
+    id, type: 'projectile', team: 0, alive: true, radius: 0.5,
+    data: { weaponId: 'bolt' }, pos: { x, z },
+  };
+}
+
+/** Proxy counting only indexed reads (list[3] gets), not length/symbol probes. */
+function countingList(list, counter) {
+  return new Proxy(list, {
+    get(target, prop, receiver) {
+      if (typeof prop === 'string' && /^(0|[1-9]\d*)$/.test(prop)) counter.reads++;
+      return Reflect.get(target, prop, receiver);
+    },
+  });
+}
+
+function assertFlash(actual, expected) {
+  assert.equal(actual.s, expected.s, 'flash sample');
+  assert.ok(Math.abs(actual.x - expected.x) < 1e-3, `flash x ${actual.x} vs ${expected.x}`);
+  assert.ok(Math.abs(actual.z - expected.z) < 1e-3, `flash z ${actual.z} vs ${expected.z}`);
+  assert.ok(Math.abs(actual.size - expected.size) < 1e-3, `flash size ${actual.size} vs ${expected.size}`);
+}
+
+test('mass disappearance: one shared liveness scan, byId-order closes, exact tape', () => {
+  const recorder = createKillcamRecorder();
+  const shots = 12;
+  const frame = (step) => [
+    tapeShip('player', step, 0, { team: 0, radius: 6 }),
+    tapeShip('hostile-b', 20 + step, 10, { rot: step * 0.1 }),
+    tapeShip('hostile-a', 10 + step, 0),
+    tapeShip('hostile-c', 30 + step, 20, { radius: 4 }),
+    tapeShip('nopose', 40 + step, 40),
+    tapeShip('morph', 50 + step, 50),
+    tapeShip('dup', 60 + step, 60),
+    tapeShip(NaN, 70 + step, 70, { radius: 3, silhouette: 'nan-ship' }),
+    ...Array.from({ length: shots }, (_, i) => tapeRound(`shot-${i}`, i * 10 + step * 4, 5)),
+  ];
+  recorder.note({ tick: 0, playerId: 'player', entityList: frame(0) });
+  recorder.note({ tick: 2, playerId: 'player', entityList: frame(1) });
+
+  // Tick 4 (seq 2): hostiles a/b swept, hostile-c alive:false, all 12 rounds gone.
+  // nopose is alive with no pose, morph is alive as another type, dup is a false
+  // entry ahead of a live no-pose entry, nan-ship is alive with no pose but a NaN
+  // id (strict === never matches NaN, so it must still close). The player samples.
+  const finalList = [
+    tapeShip('player', 2, 0, { team: 0, radius: 6 }),
+    { id: 'dup', type: 'ship', alive: false },
+    { id: 'nopose', type: 'ship', alive: true },
+    { id: 'morph', type: 'rock', alive: true, pos: { x: 999, z: 999 }, rot: 9 },
+    { id: 'dup', type: 'ship', alive: true },
+    { id: 'hostile-c', type: 'ship', alive: false, pos: { x: 999, z: 999 } },
+    { id: NaN, type: 'ship', alive: true },
+  ];
+  const counter = { reads: 0 };
+  recorder.note({ tick: 4, playerId: 'player', entityList: countingList(finalList, counter) });
+  // Sampling pass + at most one liveness pass, however many tracks went missing
+  // (19 pending here: 7 ships and 12 rounds) against a 7-entry list.
+  assert.ok(counter.reads >= finalList.length, 'the sampling pass read the list');
+  assert.ok(counter.reads <= 2 * finalList.length,
+    `indexed reads ${counter.reads} must be <= 2 passes (${2 * finalList.length})`);
+
+  const tape = encodeKillcamTape(recorder, { seed: 7 });
+  assert.ok(isKillcamTape(tape));
+  assert.equal(tape.endSample, 2);
+  assert.equal(tape.samples, 3);
+  const bySilhouette = (name) => tape.ships.find((s) => s.silhouette === name);
+
+  const player = bySilhouette('player');
+  assert.equal(player.n, 3);
+  assert.equal(player.d, -1);
+  assert.deepEqual([...player.x], [0, 1, 2]);
+  assert.deepEqual([...player.z], [0, 0, 0]);
+
+  // Simultaneous ship deaths close in byId insertion order (b before a before c,
+  // as first sampled), then nan-ship; rounds close silently. Death drift is the
+  // finite difference of the last two accepted samples: +1 x per 1/30 s = 30.
+  const hostileB = bySilhouette('hostile-b');
+  assert.equal(hostileB.n, 2);
+  assert.equal(hostileB.d, 1);
+  assert.deepEqual([...hostileB.x], [20, 21]);
+  assert.deepEqual([...hostileB.z], [10, 10]);
+  assert.ok(Math.abs(hostileB.vx - 30) < 1e-3, `hostile-b vx ${hostileB.vx}`);
+  assert.ok(Math.abs(hostileB.vz) < 1e-3);
+  assert.ok(Math.abs(hostileB.wz - 3) < 1e-3, `hostile-b wz ${hostileB.wz}`); // 0.1 rad/sample
+
+  const hostileA = bySilhouette('hostile-a');
+  assert.equal(hostileA.n, 2);
+  assert.equal(hostileA.d, 1);
+  assert.deepEqual([...hostileA.x], [10, 11]);
+  assert.ok(Math.abs(hostileA.vx - 30) < 1e-3);
+  assert.ok(Math.abs(hostileA.wz) < 1e-3);
+
+  const hostileC = bySilhouette('hostile-c');
+  assert.equal(hostileC.n, 2);
+  assert.equal(hostileC.d, 1);
+  assert.deepEqual([...hostileC.x], [30, 31]);
+  assert.deepEqual([...hostileC.z], [20, 20]);
+  assert.ok(Math.abs(hostileC.vx - 30) < 1e-3);
+
+  // Saved by the shared scan: alive-without-pose, alive-as-another-type, and the
+  // live entry behind a false duplicate all stay open (d === -1, no flash).
+  for (const [name, xs] of [['nopose', [40, 41]], ['morph', [50, 51]], ['dup', [60, 61]]]) {
+    const ship = bySilhouette(name);
+    assert.equal(ship.n, 2, `${name} samples`);
+    assert.equal(ship.d, -1, `${name} must not close`);
+    assert.deepEqual([...ship.x], xs, `${name} x (no pose may be invented)`);
+  }
+
+  // NaN never matches under ===, so the NaN-id ship closes despite its alive entry.
+  const nanShip = bySilhouette('nan-ship');
+  assert.equal(nanShip.n, 2);
+  assert.equal(nanShip.d, 1);
+  assert.deepEqual([...nanShip.x], [70, 71]);
+  assert.ok(Math.abs(nanShip.vx - 30) < 1e-3);
+
+  // Exact ordered flashes: b, a, c, nan-ship — no round flashes, no saved-ship flashes.
+  assert.equal(tape.flashes.length, 4);
+  assertFlash(tape.flashes[0], { s: 1, x: 21, z: 10, size: 13 });
+  assertFlash(tape.flashes[1], { s: 1, x: 11, z: 0, size: 13 });
+  assertFlash(tape.flashes[2], { s: 1, x: 31, z: 20, size: 10.4 });
+  assertFlash(tape.flashes[3], { s: 1, x: 71, z: 70, size: 7.8 });
+
+  // Every expired round is encoded with exactly its two sampled poses.
+  assert.equal(tape.rounds.length, shots);
+  for (let i = 0; i < shots; i++) {
+    assert.equal(tape.rounds[i].n, 2, `shot-${i} samples`);
+    assert.deepEqual([...tape.rounds[i].x], [i * 10, i * 10 + 4], `shot-${i} x`);
+    assert.deepEqual([...tape.rounds[i].z], [5, 5], `shot-${i} z`);
+  }
+});
+
+test('liveness scan stops early once every missing track is found alive', () => {
+  const recorder = createKillcamRecorder();
+  const frame = (step, ghostEntry) => [
+    tapeShip('player', step, 0, { team: 0, radius: 6 }),
+    ghostEntry,
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `pad-${i}`, type: 'rock', alive: true, pos: { x: i, z: i },
+    })),
+  ];
+  recorder.note({
+    tick: 0, playerId: 'player',
+    entityList: frame(0, tapeShip('ghost', 5, 5)),
+  });
+  recorder.note({
+    tick: 2, playerId: 'player',
+    entityList: frame(1, tapeShip('ghost', 6, 5)),
+  });
+  // The ghost leads the final list as a live rock: sampling reads all 7 entries,
+  // the liveness scan deletes the ghost on the very first read and stops.
+  const finalList = [
+    { id: 'ghost', type: 'rock', alive: true, pos: { x: 999, z: 999 } },
+    tapeShip('player', 2, 0, { team: 0, radius: 6 }),
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `pad-${i}`, type: 'rock', alive: true, pos: { x: i, z: i },
+    })),
+  ];
+  const counter = { reads: 0 };
+  recorder.note({ tick: 4, playerId: 'player', entityList: countingList(finalList, counter) });
+  assert.ok(counter.reads <= finalList.length + 1,
+    `indexed reads ${counter.reads}: sampling pass plus a stopped scan`);
+
+  const tape = encodeKillcamTape(recorder, {});
+  const ghost = tape.ships.find((s) => s.silhouette === 'ghost');
+  assert.equal(ghost.n, 2);
+  assert.equal(ghost.d, -1, 'a live other-type entry keeps the track open');
+  assert.deepEqual([...ghost.x], [5, 6]);
+  assert.equal(tape.flashes.length, 0);
+});
+
+test('absent entity list closes stale tracks, and clear() resets for the next round', () => {
+  const recorder = createKillcamRecorder();
+  const frame = (step) => [
+    tapeShip('player', step, 0, { team: 0, radius: 6 }),
+    tapeShip('hostile', 10 + step, 0),
+    tapeRound('shot-0', step * 4, 5),
+  ];
+  recorder.note({ tick: 0, playerId: 'player', entityList: frame(0) });
+  recorder.note({ tick: 2, playerId: 'player', entityList: frame(1) });
+  // No entityList at all: nothing can be found alive, so every stale track closes.
+  recorder.note({ tick: 4, playerId: 'player' });
+
+  const tape = encodeKillcamTape(recorder, {});
+  assert.ok(isKillcamTape(tape));
+  assert.equal(tape.endSample, 2);
+  assert.equal(tape.samples, 3);
+  const player = tape.ships.find((s) => s.silhouette === 'player');
+  const hostile = tape.ships.find((s) => s.silhouette === 'hostile');
+  assert.equal(player.n, 2);
+  assert.equal(player.d, 1);
+  assert.ok(Math.abs(player.vx - 30) < 1e-3);
+  assert.equal(hostile.n, 2);
+  assert.equal(hostile.d, 1);
+  assert.deepEqual([...hostile.x], [10, 11]);
+  assert.equal(tape.rounds.length, 1);
+  assert.equal(tape.rounds[0].n, 2);
+  assert.deepEqual([...tape.rounds[0].x], [0, 4]);
+  assert.equal(tape.flashes.length, 2);
+  assertFlash(tape.flashes[0], { s: 1, x: 1, z: 0, size: 15.6 });
+  assertFlash(tape.flashes[1], { s: 1, x: 11, z: 0, size: 13 });
+  assert.deepEqual(recorder.census(), { ships: 2, rounds: 1, flashes: 2, sampleSeq: 2 });
+
+  // Round reset: nothing — tracks, flashes, or pending liveness — survives clear().
+  recorder.clear();
+  assert.deepEqual(recorder.census(), { ships: 0, rounds: 0, flashes: 0, sampleSeq: 0 });
+  assert.equal(isKillcamTape(encodeKillcamTape(recorder, {})), false);
+
+  recorder.note({
+    tick: 0, playerId: 'player',
+    entityList: [tapeShip('fresh', 100, 100)],
+  });
+  recorder.note({
+    tick: 2, playerId: 'player',
+    entityList: [tapeShip('fresh', 101, 100)],
+  });
+  const fresh = encodeKillcamTape(recorder, {});
+  assert.equal(fresh.ships.length, 1);
+  assert.equal(fresh.ships[0].silhouette, 'fresh');
+  assert.equal(fresh.ships[0].n, 2);
+  assert.equal(fresh.ships[0].d, -1);
+  assert.deepEqual([...fresh.ships[0].x], [100, 101]);
+  assert.equal(fresh.rounds.length, 0);
+  assert.equal(fresh.flashes.length, 0);
+});

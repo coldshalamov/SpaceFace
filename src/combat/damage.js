@@ -358,12 +358,17 @@ export function createDamageRouter(context, statusService, options = {}) {
       packet.heat = (packet.heat || 0) * incomingScale;
     }
     const origin = input && input.origin || null;
+    // Totaled once after incomingScale; the grip grace below reuses it.
+    let rawTotal = sumChannels(packet.channels);
     // THROW-01 grip grace: the body on the player's Line is the player's weapon (heldBodyGrip.js).
     if (target && !packet.flags.structuralHull) {
-      const gripFactor = heldBodyGripFactor(state, target, origin, sumChannels(packet.channels));
-      if (gripFactor < 1) for (const channel of catalog.damageModel.channelOrder) packet.channels[channel] = (packet.channels[channel] || 0) * gripFactor;
+      const gripFactor = heldBodyGripFactor(state, target, origin, rawTotal);
+      if (gripFactor < 1) {
+        for (const channel of catalog.damageModel.channelOrder) packet.channels[channel] = (packet.channels[channel] || 0) * gripFactor;
+        // Re-summed from the scaled channels — never rawTotal * gripFactor (no reassociation).
+        rawTotal = sumChannels(packet.channels);
+      }
     }
-    const rawTotal = sumChannels(packet.channels);
 
     if (!target || !target.alive) return rejected('target_missing', input, packet);
     if (input && input.targetGeneration != null) {
@@ -491,7 +496,8 @@ export function createDamageRouter(context, statusService, options = {}) {
     // shield directly to armor/hull/subsystems. 1.0 = shields ignored entirely.
     const shieldBypass = structural ? 1 : (shieldOnly || (isPlayerTarget && (target.shield || 0) > 0)) ? 0 : clamp01(Number(packet.shieldBypass) || 0);
     // Scratch slots: [0]=penetratingRaw, [1]=postShieldRaw, [2]=postFlatRaw, [3]=terminalRaw,
-    // [4]=subsystemInput, [5]=hullInput. Zeroed across the active channel order before each use.
+    // [4]=subsystemInput (positive share only), [5]=hullInput. Zeroed across the active channel
+    // order before each use; a zero subsystem share leaves [4]/[5] untouched and reads [3].
     const penetratingRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[0]);
     const postShieldRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[1]);
     let shieldDamage = 0;
@@ -549,9 +555,17 @@ export function createDamageRouter(context, statusService, options = {}) {
     const subsystemId = selectedSubsystemId && plateCover && plateCover[selectedSubsystemId]
       ? null : selectedSubsystemId;
     const subsystemShare = subsystemId ? clamp01(packet.subsystemShare == null ? model.subsystemShare : packet.subsystemShare) : 0;
-    const subsystemInput = scaleChannelsInto(terminalRaw, subsystemShare, model.channelOrder, ROUTE_SCRATCH[4]);
-    const hullInput = scaleChannelsInto(terminalRaw, 1 - subsystemShare, model.channelOrder, ROUTE_SCRATCH[5]);
-    const subsystemInputTotal = sumChannels(subsystemInput);
+    // Zero share skips the ROUTE_SCRATCH[4] fill and sum entirely: the read-only hull loop
+    // below reads terminalRaw directly instead of the identical unit-scale copy, so stale
+    // scratch from a prior positive-share hit can never leak into a zero-share hit. Positive
+    // share keeps the hull copy because subsystem overflow mutates it via addProportional.
+    const subsystemInput = subsystemShare > 0
+      ? scaleChannelsInto(terminalRaw, subsystemShare, model.channelOrder, ROUTE_SCRATCH[4])
+      : null;
+    const hullInput = subsystemShare > 0
+      ? scaleChannelsInto(terminalRaw, 1 - subsystemShare, model.channelOrder, ROUTE_SCRATCH[5])
+      : terminalRaw;
+    const subsystemInputTotal = subsystemShare > 0 ? sumChannels(subsystemInput) : 0;
     let subsystemResult = null;
     let subsystemDamage = 0;
     if (subsystemId && subsystemInputTotal > 0) {
@@ -559,7 +573,7 @@ export function createDamageRouter(context, statusService, options = {}) {
       subsystemResult = damageSubsystem(context, target, runtime, subsystemId, subsystemInputTotal, subsystemInput, penetration);
       context.currentAttackerId = null;
       subsystemDamage = subsystemResult.applied;
-      if (subsystemResult.overflow > 0) addProportional(hullInput, subsystemInput, subsystemResult.overflow, model.channelOrder);
+      if (subsystemResult.overflow > 0) addProportional(hullInput, subsystemInput, subsystemResult.overflow, model.channelOrder, subsystemInputTotal);
     }
 
     const damageReduction = structural ? 1 : clamp(Number(target.data && target.data.derived && target.data.derived.damageReductionMult) || 1, 0, 1);
@@ -1294,8 +1308,8 @@ function applyArmorFlatInto(channels, flat, order, target) {
   return scaleChannelsInto(channels, remaining / total, order, target);
 }
 
-function addProportional(target, weights, amount, order) {
-  const total = sumChannels(weights);
+function addProportional(target, weights, amount, order, knownTotal) {
+  const total = knownTotal == null ? sumChannels(weights) : knownTotal;
   if (!(amount > 0)) return target;
   if (!(total > 0)) {
     target.kinetic = (target.kinetic || 0) + amount;
@@ -1391,7 +1405,14 @@ function scaleChannels(channels, scale, order) {
 
 function sumChannels(channels) {
   let sum = 0;
-  for (const amount of Object.values(channels || {})) if (amount > 0 && Number.isFinite(amount)) sum += amount;
+  // Own enumerable string keys in Object.values order (integer-like keys ascending, then
+  // insertion) without allocating the values array. for-in on null/undefined simply
+  // iterates nothing, matching the old `channels || {}` fallback.
+  for (const key in channels) {
+    if (!Object.hasOwn(channels, key)) continue;
+    const amount = channels[key];
+    if (amount > 0 && Number.isFinite(amount)) sum += amount;
+  }
   return sum;
 }
 

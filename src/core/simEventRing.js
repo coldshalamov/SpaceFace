@@ -45,8 +45,10 @@
 //
 // Strings go through private, non-shared scratch buffers in both directions: browsers have refused
 // SharedArrayBuffer-backed views in TextDecoder.decode (Node accepts them, so tests would not see
-// it). A record is encoded once into the producer's scratch and then copied to the ring or appended
-// to the spill buffer, so the ring and spill paths decode byte-identically.
+// it). A record is encoded once: into the producer's scratch and then copied to the ring (or
+// appended to the spill buffer when the ring cannot take it), or — when it is already known to
+// spill (no ring header, or a sticky spill already open) — directly into the spill buffer at its
+// current end, with no copy. Either way the ring and spill paths decode byte-identically.
 //
 // Epochs: a producer that binds a ring someone already produced into bumps the epoch and records the
 // sequence its numbering starts from. When the consumer is waiting for a record the dead producer
@@ -133,6 +135,22 @@ const EVENT_FOR_HOT_KIND = Object.freeze({
   [EVENT_KIND.KILL]: 'entity:killed',
 });
 const EMPTY_SCHEMA = Object.freeze([]);
+
+// Private field -> slot lookup per frozen schema, derived once here from the declared
+// order (never per event). Null-prototype so a payload key such as 'toString' cannot
+// alias an Object.prototype member; slot 0 is a real hit, so callers test the slot
+// against undefined, never truthiness.
+function buildSlotLookup(schema) {
+  const lookup = Object.create(null);
+  for (let i = 0; i < schema.length; i++) lookup[schema[i]] = i;
+  return Object.freeze(lookup);
+}
+const EMPTY_SLOT_BY_FIELD = buildSlotLookup(EMPTY_SCHEMA);
+const HOT_SLOT_BY_FIELD = Object.create(null);
+for (const kind of Object.keys(HOT_SCHEMA)) {
+  HOT_SLOT_BY_FIELD[kind] = buildSlotLookup(HOT_SCHEMA[kind]);
+}
+Object.freeze(HOT_SLOT_BY_FIELD);
 
 // Int32 header cells.
 const H_WRITE_IDX = 0;
@@ -316,7 +334,7 @@ function writeJsonTail(w, value) {
 }
 
 /** Encode `payload` against `schema` into w. Throws only from JSON.stringify (cycles, BigInt). */
-function encodePayload(w, schema, payload) {
+function encodePayload(w, schema, slotByField, payload) {
   if (payload === undefined) { w.u8w(MODE_UNDEFINED); return; }
   if (!isPlainObject(payload)) {
     w.u8w(MODE_JSON);
@@ -326,12 +344,10 @@ function encodePayload(w, schema, payload) {
   w.u8w(MODE_OBJECT);
   const n = schema.length;
   w.u8w(n);
-  let encoded = 0;
   for (let i = 0; i < n; i++) {
     const tag = fieldTag(payload, schema[i]);
     scratchTags[i] = tag;
     w.u8w(tag);
-    if (tag !== TAG_ABSENT) encoded++;
   }
   for (let i = 0; i < n; i++) {
     const tag = scratchTags[i];
@@ -340,17 +356,19 @@ function encodePayload(w, schema, payload) {
     else if (tag === TAG_XZ) { const v = payload[schema[i]]; w.f64(v.x); w.f64(v.z); }
     else if (tag === TAG_XYZ) { const v = payload[schema[i]]; w.f64(v.x); w.f64(v.y); w.f64(v.z); }
   }
-  let own = 0;
-  for (const key in payload) if (Object.hasOwn(payload, key)) own++;
-  if (own === encoded) { w.u32(NO_TAIL); return; }
-  // Leftover keys: a transient shallow object, serialised and dropped (nothing per record is kept).
-  const rest = {};
+  // One own-enumerable pass: a key rides the JSON tail when it has no slot in this
+  // schema or its slot was tagged TAG_ABSENT (an unsupported shape in a known slot).
+  // The tail object is allocated lazily on its first leftover key, filled in
+  // iteration order, serialised and dropped (nothing per record is kept).
+  let rest;
   for (const key in payload) {
     if (!Object.hasOwn(payload, key)) continue;
-    const idx = n ? schema.indexOf(key) : -1;
-    if (idx >= 0 && scratchTags[idx] !== TAG_ABSENT) continue;
+    const slot = slotByField[key];
+    if (slot !== undefined && scratchTags[slot] !== TAG_ABSENT) continue;
+    if (rest === undefined) rest = {};
     rest[key] = payload[key];
   }
+  if (rest === undefined) { w.u32(NO_TAIL); return; }
   writeJsonTail(w, rest);
 }
 
@@ -361,9 +379,9 @@ function encodeRecord(w, kind, seq, epoch, tick, type, payload) {
   w.pos = start + RECORD_HEADER_BYTES;
   if (kind === EVENT_KIND.BUS_EVENT || kind === EVENT_KIND.ENCODE_FAILED) {
     w.str(typeof type === 'string' ? type : String(type));
-    encodePayload(w, EMPTY_SCHEMA, payload);
+    encodePayload(w, EMPTY_SCHEMA, EMPTY_SLOT_BY_FIELD, payload);
   } else {
-    encodePayload(w, HOT_SCHEMA[kind], payload);
+    encodePayload(w, HOT_SCHEMA[kind], HOT_SLOT_BY_FIELD[kind], payload);
   }
   const payloadBytes = w.pos - start - RECORD_HEADER_BYTES;
   const length = align8(w.pos - start);
@@ -542,33 +560,56 @@ export class SimEventRingProducer {
 
   #emit(kind, tick, type, payload) {
     const seq = this.seq;
-    const w = this.writer;
-    w.pos = 0;
+    // Records already known to spill — no ring header to try, or a sticky spill already open —
+    // encode straight into the spill writer at its current end, so their bytes are never copied
+    // through `writer`. Every other record keeps the scratch-writer path: #tryRing first, with
+    // #toSpill as the fallback when the ring cannot take the record.
+    const directSpill = !this.header || (this.stickySpill && this.spillCount > 0);
+    const w = directSpill ? this.spill : this.writer;
+    if (!directSpill) w.pos = 0;
+    const start = w.pos;
     let length;
     try {
       length = encodeRecord(w, kind, seq, this.epoch, tick, type, payload);
     } catch (err) {
       // Never throw into the sim. The record keeps its place in the order as ENCODE_FAILED, so the
-      // consumer sees what was lost instead of a silent gap.
+      // consumer sees what was lost instead of a silent gap. Rewind to the selected start offset
+      // (for a direct spill that preserves every earlier spill record) before encoding it.
       this.encodeFailures++;
       if (this.header) Atomics.add(this.header, H_ENCODE_FAILURES, 1);
-      w.pos = 0;
+      w.pos = start;
       const label = kind === EVENT_KIND.BUS_EVENT ? String(type) : `kind:${kind}`;
       length = encodeRecord(w, EVENT_KIND.ENCODE_FAILED, seq, this.epoch, tick, label,
         { error: String(err && err.message || err) });
     }
     this.seq = (seq + 1) >>> 0;
     this.recordsWritten++;
-    if (!(this.stickySpill && this.spillCount > 0) && this.#tryRing(length)) {
+    if (directSpill) {
+      this.#recordSpill(seq);
+      return seq;
+    }
+    if (this.#tryRing(length)) {
       Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
       return seq;
     }
     this.#toSpill(length, seq);
+    return seq;
+  }
+
+  // Spill bookkeeping shared by the direct path (bytes already in `spill`) and the copied path
+  // (#toSpill), executed exactly once per spilled record: first-seq stamp, counters, then the
+  // header publish. H_WRITE_SEQ is stored only after the spill record is recorded, because a
+  // consumer that loads it must find the record already counted and in place. takeSpill stays
+  // the only producer of independent transferable spill bytes; the active spill writer buffer
+  // is never exposed or transferred.
+  #recordSpill(seq) {
+    if (this.spillCount === 0) this.spillFirstSeq = seq;
+    this.spillCount++;
+    this.spilledTotal++;
     if (this.header) {
       Atomics.add(this.header, H_SPILLED, 1);
       Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
     }
-    return seq;
   }
 
   #tryRing(length) {
@@ -598,12 +639,10 @@ export class SimEventRingProducer {
 
   #toSpill(length, seq) {
     const s = this.spill;
-    if (this.spillCount === 0) this.spillFirstSeq = seq;
     s.ensure(length);
     s.u8.set(this.writer.u8.subarray(0, length), s.pos);
     s.pos += length;
-    this.spillCount++;
-    this.spilledTotal++;
+    this.#recordSpill(seq);
   }
 
   /** True when records are waiting in the spill for the end-of-step post. */

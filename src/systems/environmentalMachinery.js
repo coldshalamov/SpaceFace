@@ -97,7 +97,7 @@ import { spawnJettisonedCargoPod } from './lootShards.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { updateAdventureArenaSites } from './adventureArenaSites.js';
 import { updateStageKillers } from './stageKillers.js';
-import { queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { updateWeatherMeteors, retireWeatherMeteor } from './weatherMeteors.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { SECTOR_PHYSICAL_LAW_BY_ID } from '../data/sectorPhysicalLaws.js';
@@ -179,6 +179,17 @@ function industryContactRole(state, entity) {
   if (entity.type === 'ship' && (data.hostile === true || data.role === 'attacker')) return 'attacker';
   if (entity.type === 'ship' && (data.trafficRole || data.role === 'worker')) return 'worker';
   return 'unknown';
+}
+
+// Stable-id order matching the step grid's candidate order, so the cold roster
+// walk and the published gather judge identical occupant sequences.
+function compareOccupantIds(a, b) {
+  const left = a && a.id;
+  const right = b && b.id;
+  if (Number.isFinite(left) && Number.isFinite(right)) return left - right;
+  const leftKey = String(left);
+  const rightKey = String(right);
+  return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
 }
 
 function apertureOccupantIsLive(state, entity) {
@@ -1425,19 +1436,45 @@ export const environmentalMachinery = {
   _noteKillCollateral(state, machine, player, phase) {
     if (!player || player.alive === false || !player.pos || !phase || phase.phase !== 'surge') return;
     if (!pointInsideKillMachine(machine, player.pos)) return;
-    const occupants = [{ id: player.id, role: 'player', inside: true }];
-    const hash = state && state.spatialHash;
-    if (hash && typeof hash.queryRadius === 'function' && hash.diagnostics && hash.diagnostics.activeBuckets > 0) {
-      const found = queryNearbyEntities(state, player.pos, machine.hazardRadius, KILL_COLLATERAL_SCRATCH);
-      for (let i = 0; i < found.length; i++) {
-        const entity = found[i];
-        if (!entity || entity === player || entity.alive === false || !entity.pos) continue;
-        if (!pointInsideKillMachine(machine, entity.pos)) continue;
-        occupants.push({ id: entity.id, role: industryContactRole(state, entity), inside: true });
+    const occupants = [];
+    const published = hasStepSpatialQuery(state);
+    // Only a published step grid signals the broadphase; cold or standalone worlds
+    // keep the roster walk (read-only — the borrowed list is never mutated or
+    // reordered here, and the player stays the seeded first occupant).
+    let found;
+    if (published) {
+      // A hazard disc centred on the player can miss far corners of the field
+      // volume, so centre the published gather on the machine and bound every
+      // field volume: centre offset from the machine origin plus the field's
+      // extent from its own centre (sheet corners reach hypot(radius,
+      // halfWidth); cone, well and repulsor fields reach field.radius). The
+      // exact pointInsideKillMachine filter below still decides membership.
+      let boundingRadius = 0;
+      for (const field of machine.fields) {
+        const center = killMachineFieldCenter(machine, field);
+        const extent = field.kind === 'sheet'
+          ? Math.hypot(field.radius, field.halfWidth)
+          : field.radius;
+        boundingRadius = Math.max(boundingRadius,
+          Math.hypot(center.x - machine.globalPos.x, center.z - machine.globalPos.z) + extent);
       }
+      found = queryNearbyEntities(state, machine.globalPos, boundingRadius, KILL_COLLATERAL_SCRATCH);
+    } else {
+      found = state?.entityList || [];
     }
+    for (let i = 0; i < found.length; i++) {
+      const entity = found[i];
+      if (!entity || entity === player || entity.alive === false || !entity.pos) continue;
+      if (!pointInsideKillMachine(machine, entity.pos)) continue;
+      occupants.push({ id: entity.id, role: industryContactRole(state, entity), inside: true });
+    }
+    // The grid already returns stable id order.
+    if (!published) occupants.sort(compareOccupantIds);
+    occupants.unshift({ id: player.id, role: 'player', inside: true });
     if (!this._killCollateral) this._killCollateral = new Map();
-    this._killCollateral.set(machine.id, judgeKillMachineCollateral({ phase: phase.phase, occupants }));
+    this._killCollateral.set(machine.id, judgeKillMachineCollateral({
+      phase: phase.phase, occupants,
+    }));
   },
 
   _updateReef(state) {

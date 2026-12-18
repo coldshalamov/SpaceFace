@@ -89,6 +89,17 @@ import {
 import { wallNowMs as nowMs, epochNowMs, heartbeatClockKind } from './wallNow.js';
 import { probeWorkerEnvironment } from './bootCapability.js';
 
+// Fixed schema paths only, resolved once at module init so the hot lane never
+// re-splits or re-joins a declared dotted mirror key per batch/update.
+// Player-data paths are deliberately absent: unknown one-segment dotted names
+// keep the split fallback in applyDomainUpdate, and already-segmented keys
+// (whose segments may be dynamic ids containing dots) are used exactly as sent.
+const DOMAIN_MIRROR_UNDOTTED_ROOTS = Object.freeze(
+  DOMAIN_MIRROR_KEYS.filter((key) => key.indexOf('.') === -1));
+const DOMAIN_MIRROR_DOTTED_SEGMENTS = new Map();
+for (const key of DOMAIN_MIRROR_KEYS) {
+  if (key.indexOf('.') !== -1) DOMAIN_MIRROR_DOTTED_SEGMENTS.set(key, Object.freeze(key.split('.')));
+}
 
 /** The turret housing faces the projectile's accepted direction without rotating its collider. */
 export function applyKineticTurretShotPresentation(entities, shot) {
@@ -411,15 +422,21 @@ function buildLane({
     // Top-level leaf keys ship as one dotted segment (['ui.docked'],
     // ['world.currentSectorId']): graft them as the nested path they name so
     // state.ui.docked/state.world.currentSectorId consumers see the value.
-    // Expanded-container updates already carry real per-segment paths.
-    const segs = u.segs.length === 1 && u.segs[0].indexOf('.') !== -1
-      ? u.segs[0].split('.') : u.segs;
+    // Expanded-container updates already carry real per-segment paths and are
+    // used exactly as sent — a segment may itself be a dynamic id containing
+    // dots (a nested market id), and must never be re-split.
+    const wireSeg = u.segs.length === 1 ? u.segs[0] : null;
+    const segs = wireSeg !== null && typeof wireSeg === 'string' && wireSeg.indexOf('.') !== -1
+      ? (DOMAIN_MIRROR_DOTTED_SEGMENTS.get(wireSeg) ?? wireSeg.split('.'))
+      : u.segs;
     const root = segs[0];
     // A paced reply can resume after a graphics transition. Retained clock
     // replies can also contain input rows from several generations.
     if (root === 'input' && (u.inputGeneration ?? replyGeneration) !== lifecycleGeneration) return;
     if (combatDrawEnabled && root === 'masslineAcquisition') return;
-    const appliedKey = segs.length === 1 ? root : segs.join('.');
+    // One-segment keys count under their original wire string: splitting a
+    // declared dotted key and joining it back would only recreate it.
+    const appliedKey = u.segs.length === 1 ? u.segs[0] : segs.length === 1 ? root : segs.join('.');
     domainAppliedKeys[appliedKey] = (domainAppliedKeys[appliedKey] || 0) + 1;
     domainHolder.clear();
     domainHolder.set(root, state[root]);
@@ -433,8 +450,10 @@ function buildLane({
   }
   function applyDomainUpdates(updates, replyGeneration) {
     if (!Array.isArray(updates) || !updates.length) return;
-    for (const key of DOMAIN_MIRROR_KEYS) {
-      if (key.indexOf('.') === -1 && state[key] === undefined) state[key] = {};
+    // Checked on every batch (not cached): a root deleted or replaced with
+    // undefined since the last batch is re-created here.
+    for (const key of DOMAIN_MIRROR_UNDOTTED_ROOTS) {
+      if (state[key] === undefined) state[key] = {};
     }
     let touchedEmits = null;
     let dockRelease = false;
@@ -455,8 +474,12 @@ function buildLane({
         && !(Array.isArray(state.ui?.screenStack) && state.ui.screenStack.length > 0)) {
         dockRelease = true;
       }
-      const root = u && Array.isArray(u.segs) && u.segs.length
-        ? String(u.segs[0]).split('.')[0] : null;
+      let root = null;
+      if (u && Array.isArray(u.segs) && u.segs.length) {
+        const firstSeg = String(u.segs[0]);
+        const dot = firstSeg.indexOf('.');
+        root = dot === -1 ? firstSeg : firstSeg.slice(0, dot);
+      }
       if (root && DOMAIN_MIRROR_EMITS[root]) {
         (touchedEmits || (touchedEmits = new Set())).add(DOMAIN_MIRROR_EMITS[root]);
       }
@@ -1530,46 +1553,42 @@ function buildLane({
   
   // The indices of `events` that are stale cosmetics: one rule for the legacy reply (above) and
   // the lean ring drain (leanTransport.js, measured against the newest render-table sim time).
-  // Null when nothing is stale.
+  // Null when nothing drops.
   function staleCosmeticDrops(events, authoritativeSim, replyStale) {
-    const staleEvent = (ev) => {
-      if (!ev) return false;
-      if (Number.isFinite(ev.s) && authoritativeSim != null) {
-        return Math.max(0, authoritativeSim - ev.s) * 1000 >= REPLY_COSMETIC_STALE_MS;
-      }
-      return replyStale;
-    };
-    let anyStale = false;
-    for (const ev of events) {
-      if (staleEvent(ev)) { anyStale = true; break; }
-    }
-    if (!anyStale) return null;
-    // Backward scan: the LAST copy of each (type, entity) key is the freshest;
-    // every earlier copy is superseded and never needs dispatch. Keys resolve the
-    // entity from shipId/id/entityId; a payload that names the player or carries
-    // player-directed fields stays out of the key set entirely.
-    let superseded = null;
+    // One reverse pass classifies each event once. Walking newest-first is what
+    // makes the LAST copy of each superseded key the freshest: the first eligible
+    // stale notice for a key claims it and every earlier eligible copy drops.
+    // Keys resolve the entity from shipId/id/entityId; a payload that names the
+    // player or carries player-directed fields stays out of the key set entirely.
+    // `seen` and `drops` allocate lazily and are never pooled: the returned set
+    // is handed to the caller, which may hold it across a budget-sliced replay.
     const playerId = state && state.playerId;
-    const seen = new Set();
+    let seen = null;
+    let drops = null;
     for (let i = events.length - 1; i >= 0; i--) {
       const ev = events[i];
-      if (!ev || !REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t) || !staleEvent(ev)) continue;
-      const p = ev.p;
-      if (p && (p.playerInvolved === true || p.playerId != null)) continue;
-      const id = p && (p.shipId ?? p.id ?? p.entityId);
-      if (id == null || (playerId != null && id === playerId)) continue;
-      const key = ev.t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
-      if (seen.has(key)) (superseded || (superseded = new Set())).add(i);
-      else seen.add(key);
-    }
-    let drops = null;
-    for (let i = 0; i < events.length; i++) {
-      const ev = events[i];
-      if (!ev || !staleEvent(ev)) continue;
-      const keep = superseded && superseded.has(i) ? false
-        : ev.t === 'physics:impact' ? ev.p?.playerInvolved === true
-          : !REPLY_STALE_COSMETIC_EVENTS.has(ev.t);
-      if (!keep) (drops || (drops = new Set())).add(i);
+      if (!ev) continue;
+      const stale = Number.isFinite(ev.s) && authoritativeSim != null
+        ? Math.max(0, authoritativeSim - ev.s) * 1000 >= REPLY_COSMETIC_STALE_MS
+        : replyStale;
+      if (!stale) continue;
+      if (REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t)) {
+        const p = ev.p;
+        // Player-directed notices and the player's own ship always replay.
+        if (p && (p.playerInvolved === true || p.playerId != null)) continue;
+        const id = p && (p.shipId ?? p.id ?? p.entityId);
+        if (id == null || (playerId != null && id === playerId)) continue;
+        seen ??= new Set();
+        const key = ev.t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
+        if (seen.has(key)) (drops ??= new Set()).add(i);
+        else seen.add(key);
+        continue;
+      }
+      if (ev.t === 'physics:impact') {
+        if (ev.p?.playerInvolved !== true) (drops ??= new Set()).add(i);
+      } else if (REPLY_STALE_COSMETIC_EVENTS.has(ev.t)) {
+        (drops ??= new Set()).add(i);
+      }
     }
     return drops;
   }

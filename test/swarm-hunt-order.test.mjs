@@ -364,3 +364,211 @@ test('a marked straggler keeps its brawler attack through the recovery beat', ()
   assert.equal(entity.data.ai.activity.kind, 'attack_run');
   assert.equal(entity.data.ai.activity.reason, 'survival_pursuit');
 });
+
+// GP02 — the counting pass over the census keeps only scalars (eligibleCount, nearest2)
+// and builds no per-hull tuple/list on ordinary ticks; the eligible group is snapshotted
+// from the same census only on an actual commit tick. The cases below drive the live
+// _commitHunt producer and pin the quiet-clock arithmetic that the scalar pass must
+// preserve tick-for-tick. (Tuple allocation itself has no observable hook in this
+// harness, so that part is structural — the counting loop contains no array push —
+// while every behavioural consequence is asserted exactly here.)
+
+function huntTick(state, owner, ticks = 1) {
+  for (let t = 0; t < ticks; t++) {
+    state.simTime += DT;
+    state.tick += 1;
+    owner._cursor = state.tick;
+    owner._commitHunt();
+  }
+}
+
+function huntRemove(state, owner, entity) {
+  owner._cohort.delete(entity.id);
+  state.entities.delete(entity.id);
+  const index = state.entityList.indexOf(entity);
+  if (index >= 0) state.entityList.splice(index, 1);
+}
+
+function huntEvents(bus) {
+  const events = [];
+  const emit = bus.emit.bind(bus);
+  bus.emit = (event, payload) => { events.push({ event, payload }); emit(event, payload); };
+  return events;
+}
+
+test('GP02: four far hulls accrue quiet past the threshold, then commit the tick after one removal', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const a = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const b = rosterEntity(state, state.nextEntityId++, { x: -1400, z: 1400 });
+  const c = rosterEntity(state, state.nextEntityId++, { x: 0, z: -2400 });
+  const d = rosterEntity(state, state.nextEntityId++, { x: 1800, z: 1800 });
+  const owner = huntOwner(state, bus, [a, b, c, d]);
+  const startTick = state.tick;
+  // Four eligible hulls are above SWARM_HUNT_MAX, so the threshold tick must not commit —
+  // but the quiet clock still accrues on every one of those ticks (no count early-exit).
+  huntTick(state, owner, 6 * 60);
+  assert.equal(owner._huntQuietTicks, 6 * 60, 'quiet accrued through the whole over-max pack');
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0,
+    'four hulls cannot commit even at the quiet threshold');
+  for (const entity of [a, b, c, d]) assert.notEqual(entity.data.ai.swarmHunt, true);
+  huntRemove(state, owner, d);
+  huntTick(state, owner, 1);
+  const calls = events.filter((e) => e.event === 'swarm:hunt');
+  assert.equal(calls.length, 1, 'the removal tick commits at once: quiet was already spent');
+  assert.equal(calls[0].payload.tick, startTick + 6 * 60 + 1);
+  assert.equal(calls[0].payload.wave, 4);
+  assert.deepEqual(calls[0].payload.ids, [a.id, b.id, c.id],
+    'the remaining three wake in census order on that tick');
+  for (const entity of [a, b, c]) {
+    assert.equal(entity.data.ai.swarmHunt, true);
+    assert.equal(entity.data.ai.activity.kind, 'attack_run');
+    assert.equal(entity.data.ai.activity.reason, 'swarm_hunt:4');
+    assert.equal(entity.data.ai.activity.targetId, player.id);
+  }
+  assert.notEqual(d.data.ai.swarmHunt, true, 'the removed hull is not woken');
+  huntTick(state, owner, 30);
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 1,
+    'the hunt receipt still fires only once for the round');
+});
+
+test('GP02: removing the fourth far hull before the threshold commits exactly on the threshold tick', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const a = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const b = rosterEntity(state, state.nextEntityId++, { x: -1400, z: 1400 });
+  const c = rosterEntity(state, state.nextEntityId++, { x: 0, z: -2400 });
+  const d = rosterEntity(state, state.nextEntityId++, { x: 1800, z: 1800 });
+  const owner = huntOwner(state, bus, [a, b, c, d]);
+  const startTick = state.tick;
+  huntTick(state, owner, 100);
+  assert.equal(owner._huntQuietTicks, 100);
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+  huntRemove(state, owner, d);
+  huntTick(state, owner, 6 * 60 - 100 - 1);
+  assert.equal(owner._huntQuietTicks, 6 * 60 - 1, 'removal neither resets nor spends the clock');
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0,
+    'an ordinary waiting tick at 359 quiet ticks builds no commit');
+  huntTick(state, owner, 1);
+  const calls = events.filter((e) => e.event === 'swarm:hunt');
+  assert.equal(calls.length, 1, 'commit lands exactly on the 360th quiet tick');
+  assert.equal(calls[0].payload.tick, startTick + 6 * 60);
+  assert.deepEqual(calls[0].payload.ids, [a.id, b.id, c.id]);
+  assert.notEqual(d.data.ai.swarmHunt, true);
+});
+
+test('GP02: a near hull at the end of a long census resets quiet despite earlier far hulls past the max', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const far = [[2400, 0], [-2400, 0], [0, 2400], [0, -2400], [1800, 1800], [-1800, -1800]]
+    .map(([x, z]) => rosterEntity(state, state.nextEntityId++, { x, z }));
+  const lateNear = rosterEntity(state, state.nextEntityId++, { x: 100, z: 0 });
+  const owner = huntOwner(state, bus, [...far, lateNear]);
+  // Six far hulls precede the near one: a scan that stopped at SWARM_HUNT_MAX would
+  // accrue quiet here. The full scan sees the late hull (100 WU away) and resets.
+  huntTick(state, owner, 400);
+  assert.equal(owner._huntQuietTicks, 0, 'the late near hull keeps resetting the clock');
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+  for (const entity of [...far, lateNear]) assert.notEqual(entity.data.ai.swarmHunt, true);
+  // Move the late hull far away and drop back to three eligible: quiet must restart
+  // from zero, so the commit waits a full new quiet window rather than firing at once.
+  lateNear.pos.x = 2400;
+  for (const entity of far.slice(2)) huntRemove(state, owner, entity);
+  const phaseStartTick = state.tick;
+  huntTick(state, owner, 6 * 60 - 1);
+  assert.equal(owner._huntQuietTicks, 6 * 60 - 1);
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+  huntTick(state, owner, 1);
+  const calls = events.filter((e) => e.event === 'swarm:hunt');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].payload.tick, phaseStartTick + 6 * 60);
+  assert.deepEqual(calls[0].payload.ids, [far[0].id, far[1].id, lateNear.id],
+    'the formerly near hull wakes last, in census order, on the new threshold tick');
+});
+
+test('GP02: disabled and boss-flagged near hulls neither reset quiet nor count nor wake', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const farA = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const farB = rosterEntity(state, state.nextEntityId++, { x: -1400, z: 1400 });
+  const disabledNear = rosterEntity(state, state.nextEntityId++, { x: 60, z: 0 });
+  disabledNear.disabled = true;
+  // Boss flag one: on the owner's boss-id roster only (no data.boss stamp).
+  const bossIdNear = rosterEntity(state, state.nextEntityId++, { x: 80, z: 0 });
+  // Boss flag two: data.boss only (never added to the boss-id roster).
+  const bossDataNear = rosterEntity(state, state.nextEntityId++, { x: 100, z: 0 });
+  const owner = huntOwner(state, bus, [farA, farB, disabledNear, bossIdNear, bossDataNear]);
+  owner._bossIds.add(bossIdNear.id);
+  bossDataNear.data.boss = { kind: 'swarm', wave: 0 };
+  const startTick = state.tick;
+  // Three near hulls sit inside 360 WU but are disabled / boss-flagged, so quiet accrues
+  // undisturbed and the eligible count stays at two.
+  huntTick(state, owner, 6 * 60 - 1);
+  assert.equal(owner._huntQuietTicks, 6 * 60 - 1);
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+  huntTick(state, owner, 1);
+  const calls = events.filter((e) => e.event === 'swarm:hunt');
+  assert.equal(calls.length, 1, 'two eligible far hulls commit on the threshold tick');
+  assert.equal(calls[0].payload.tick, startTick + 6 * 60);
+  assert.deepEqual(calls[0].payload.ids, [farA.id, farB.id],
+    'disabled and boss-flagged hulls are neither counted nor named');
+  for (const entity of [farA, farB]) {
+    assert.equal(entity.data.ai.swarmHunt, true);
+    assert.equal(entity.data.ai.activity.reason, 'swarm_hunt:4');
+    assert.equal(entity.data.ai.activity.targetId, player.id);
+  }
+  for (const entity of [disabledNear, bossIdNear, bossDataNear]) {
+    assert.notEqual(entity.data.ai.swarmHunt, true, 'an ineligible near hull never wakes');
+  }
+});
+
+test('GP02: a hull exactly at hunt range resets quiet, one unit beyond it does not', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const far = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const edge = rosterEntity(state, state.nextEntityId++, { x: 360, z: 0 });
+  const owner = huntOwner(state, bus, [far, edge]);
+  huntTick(state, owner, 5);
+  assert.equal(owner._huntQuietTicks, 0, 'distance2 == range2 is a near reset (<=)');
+  edge.pos.x = 361;
+  huntTick(state, owner, 3);
+  assert.equal(owner._huntQuietTicks, 3, 'one unit beyond range accrues quiet');
+  edge.pos.x = 360;
+  huntTick(state, owner, 1);
+  assert.equal(owner._huntQuietTicks, 0, 'returning to exactly range resets again');
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+});
+
+test('GP02: a field with no eligible hull resets the quiet clock', () => {
+  const state = createGameState(SEED);
+  const bus = createBus();
+  const events = huntEvents(bus);
+  const player = rosterEntity(state, state.nextEntityId++, { x: 0, z: 0 });
+  state.playerId = player.id;
+  const far = rosterEntity(state, state.nextEntityId++, { x: 2400, z: 0 });
+  const disabledFar = rosterEntity(state, state.nextEntityId++, { x: -2400, z: 0 });
+  disabledFar.disabled = true;
+  const owner = huntOwner(state, bus, [far, disabledFar]);
+  huntTick(state, owner, 3);
+  assert.equal(owner._huntQuietTicks, 3);
+  huntRemove(state, owner, far);
+  huntTick(state, owner, 1);
+  assert.equal(owner._huntQuietTicks, 0, 'zero eligible hulls reset the clock');
+  assert.equal(events.filter((e) => e.event === 'swarm:hunt').length, 0);
+  assert.notEqual(disabledFar.data.ai.swarmHunt, true);
+});

@@ -55,9 +55,10 @@ export function selectHitSubsystem(entity, combatant, catalog, hit = {}) {
   if (!combatant || !combatant.subsystems) return null;
   if (hit.subsystemId && combatant.subsystems[hit.subsystemId]) return hit.subsystemId;
   if (!hit.pos) return null;
+  const subsystemIds = Object.keys(combatant.subsystems);
   const local = worldPointToEntityLocal(entity, hit.pos);
-  const exact = subsystemMatchesAtPoint(entity, combatant, catalog, local);
-  if (exact.length) return exact[0].id;
+  const exact = subsystemMatchesAtPoint(entity, combatant, catalog, subsystemIds, local);
+  if (exact !== null) return exact;
 
   // Swept-circle collision reports the projectile centre at first contact, which sits just outside
   // the target hull. Preserve exact authored hit positions above, then trace only the bounded entry
@@ -68,15 +69,23 @@ export function selectHitSubsystem(entity, combatant, catalog, hit = {}) {
   if (distance < radius * 0.9 || distance > radius * 1.25) return null;
   const skin = { x: local.x * radius / distance, z: local.z * radius / distance };
   const center = { x: 0, z: 0 };
-  const penetrations = [];
-  for (const subsystemId of Object.keys(combatant.subsystems).sort()) {
+  let bestId = null;
+  let bestPriority = 0;
+  let bestEntryT = null;
+  for (const subsystemId of subsystemIds) {
     const def = catalog.subsystems.get(subsystemId) || combatant.subsystems[subsystemId].def;
     const volume = def ? volumeForHit(entity, def) : null;
     const entryT = volume ? segmentVolumeEntryT(volume, skin, center, radius) : null;
-    if (entryT != null) penetrations.push({ id: subsystemId, priority: hitPriority(def, volume), entryT });
+    if (entryT == null) continue;
+    const priority = hitPriority(def, volume);
+    if (bestId === null
+      || (entryT - bestEntryT || bestPriority - priority || compareText(subsystemId, bestId)) < 0) {
+      bestId = subsystemId;
+      bestPriority = priority;
+      bestEntryT = entryT;
+    }
   }
-  penetrations.sort((a, b) => a.entryT - b.entryT || b.priority - a.priority || compareText(a.id, b.id));
-  return penetrations.length ? penetrations[0].id : null;
+  return bestId;
 }
 
 export function socketWorldPosition(entity, socket) {
@@ -116,17 +125,21 @@ function hitPriority(def, volume) {
   return base;
 }
 
-function subsystemMatchesAtPoint(entity, combatant, catalog, local) {
-  const matches = [];
-  for (const subsystemId of Object.keys(combatant.subsystems).sort()) {
+function subsystemMatchesAtPoint(entity, combatant, catalog, subsystemIds, local) {
+  let bestId = null;
+  let bestPriority = 0;
+  for (const subsystemId of subsystemIds) {
     const def = catalog.subsystems.get(subsystemId) || combatant.subsystems[subsystemId].def;
     const volume = volumeForHit(entity, def);
-    if (def && volumeContainsPoint(volume, local, entity.radius || 1)) {
-      matches.push({ id: subsystemId, priority: hitPriority(def, volume) });
+    if (!def || !volumeContainsPoint(volume, local, entity.radius || 1)) continue;
+    const priority = hitPriority(def, volume);
+    if (bestId === null
+      || (bestPriority - priority || compareText(subsystemId, bestId)) < 0) {
+      bestId = subsystemId;
+      bestPriority = priority;
     }
   }
-  matches.sort((a, b) => b.priority - a.priority || compareText(a.id, b.id));
-  return matches;
+  return bestId;
 }
 
 function segmentVolumeEntryT(volume, start, end, entityRadius) {

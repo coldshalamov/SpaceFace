@@ -109,11 +109,11 @@ function classOf(rec) {
   }
 }
 
-function newTurn() {
+function newTurn(scratch) {
   return {
     open: false, cls: -1, lg: null, ag: null, durable: null, rebuild: null,
-    retired: [], births: new Map(), spawnInfos: [], vitals: [],
-    events: [], eventTicks: [], eventIndex: 0, skip: null, atomic: false, lastRecordAtMs: 0,
+    retired: scratch.retired, births: scratch.births, spawnInfos: [], vitals: [],
+    events: [], eventTicks: scratch.eventTicks, eventIndex: 0, skip: null, atomic: false, lastRecordAtMs: 0,
     journalLo: -1, journalHi: -1, fullRebuild: false, rebuildGeneration: 0, fullRebuildStart: null,
     tick: -Infinity, simTime: NaN, post: false, records: 0,
   };
@@ -136,7 +136,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   let held = null; // a record taken from the consumer that has to wait (durable not here, events first)
   let taken = null;
   const takeOne = (rec) => { taken = rec; };
-  let turn = newTurn();
+  // Turn-private scratch the lane hooks never see (retired rows, births, event ticks): created
+  // once per transport and emptied only by a completed closeTurn, so command-only turns allocate
+  // no structural containers and a torn, budget-stopped or durable-held turn keeps its rows.
+  const turnScratch = { retired: [], births: new Map(), eventTicks: [] };
+  let turn = newTurn(turnScratch);
   // The presented lives: id -> { gen (journal generation), rev (last journal revision minted) }.
   const lives = new Map();
   let lastRecordTick = -Infinity;
@@ -345,7 +349,12 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       stats.completedTicks++;
     }
     stats.turns++;
-    turn = newTurn();
+    // Only a completed close empties the reusable scratch: the budget-stop, missing-durable
+    // and torn-rebuild paths return before this with the rows still buffered for later records.
+    turnScratch.retired.length = 0;
+    turnScratch.births.clear();
+    turnScratch.eventTicks.length = 0;
+    turn = newTurn(turnScratch);
   }
 
   /** Replay the turn's buffered bus events. False when the budget ran out (the rest waits). */
@@ -422,7 +431,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     turn.open = true;
     turn.cls = cls;
     turn.records++;
-    turn.lastRecordAtMs = clock();
+    // Only tornRebuildHold reads this stamp, and only while a rebuild awaits its spawn run:
+    // sample at the rebuild record and at the retired/spawn records following it (through
+    // C_SPAWN), never on ordinary records.
+    if (cls === C_REBUILD || (turn.rebuild !== null && cls <= C_SPAWN)) turn.lastRecordAtMs = clock();
     if (Number.isFinite(rec.tick) && rec.tick > turn.tick) turn.tick = rec.tick;
     if (Number.isFinite(rec.tick)) lastRecordTick = rec.tick;
     stats.records++;

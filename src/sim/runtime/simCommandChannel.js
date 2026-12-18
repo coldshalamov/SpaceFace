@@ -178,8 +178,12 @@ export function applySimCommandEnvelope(env, ctx) {
   const { state, helpers, inputOptions } = ctx;
   const p = env && env.p;
   switch (env && env.t) {
-    case SIM_COMMAND_TYPES.TIME_EFFECTS:
-      return { type: SIM_COMMAND_TYPES.TIME_EFFECTS, ack: { ok: applyRemoteTimeEffectsSnapshot(state, 'presentation', p) } };
+    case SIM_COMMAND_TYPES.TIME_EFFECTS: {
+      const ok = applyRemoteTimeEffectsSnapshot(state, 'presentation', p);
+      return ctx.localClock === true
+        ? { type: SIM_COMMAND_TYPES.TIME_EFFECTS }
+        : { type: SIM_COMMAND_TYPES.TIME_EFFECTS, ack: { ok } };
+    }
     case SIM_COMMAND_TYPES.INPUT: {
       const input = p && typeof p === 'object' && p.input && typeof p.input === 'object'
         ? p.input
@@ -242,10 +246,14 @@ export function applySimCommandEnvelope(env, ctx) {
     case SIM_COMMAND_TYPES.VIEWPORT:
       if (typeof ctx.setViewport === 'function') ctx.setViewport(p && p.w, p && p.h);
       return { type: SIM_COMMAND_TYPES.VIEWPORT };
-    case SIM_COMMAND_TYPES.CAMERA:
+    case SIM_COMMAND_TYPES.CAMERA: {
       // Direct shared-applier lane (NAV/SETTINGS class): the displayed camera
       // envelope lands on state.camera before the directive's steps run.
-      return { type: SIM_COMMAND_TYPES.CAMERA, ack: { ok: applyLaneCameraFrame(state, p) } };
+      const ok = applyLaneCameraFrame(state, p);
+      return ctx.localClock === true
+        ? { type: SIM_COMMAND_TYPES.CAMERA }
+        : { type: SIM_COMMAND_TYPES.CAMERA, ack: { ok } };
+    }
     case SIM_COMMAND_TYPES.SPAWN: {
       const token = p && p.token;
       try {
@@ -338,7 +346,11 @@ export function drainSimCommandEnvelopes(envelopes, ctx) {
       else out.commandAcks.push({ t: r.type, ...r.ack });
     }
     if (r.type === 'unknown') out.dropped += 1;
-    out.applied.push({ seq: env.seq, t: env.t });
+    // On the local-clock path camera/timeEffects receipts are discarded by
+    // design, so their applied rows are never allocated either.
+    const discardedReceipt = ctx?.localClock === true
+      && (env.t === SIM_COMMAND_TYPES.CAMERA || env.t === SIM_COMMAND_TYPES.TIME_EFFECTS);
+    if (!discardedReceipt) out.applied.push({ seq: env.seq, t: env.t });
   }
   return out;
 }

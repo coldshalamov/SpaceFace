@@ -10,6 +10,9 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { FOUNDRY_ARENA_ID } from '../src/systems/swarmArena.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
 import {
   FREIGHT_FIRST_DEPART_S,
   FREIGHT_PERIOD_S,
@@ -39,7 +42,7 @@ function makeFields() {
   };
 }
 
-function boot({ wave = FREIGHT_DEBUT_WAVE } = {}) {
+function boot({ wave = FREIGHT_DEBUT_WAVE, published = false, beforeUpdate = null } = {}) {
   const state = createGameState(7);
   const rawBus = createBus();
   const bus = {
@@ -90,6 +93,15 @@ function boot({ wave = FREIGHT_DEBUT_WAVE } = {}) {
     state.tick += 1;
     state.simTime = state.tick / 60;
     kernel.prePhysics(DT);
+    // Published variants publish the step grid after the real roster is in
+    // place, stage same-step motion, then refit before the freight consumer
+    // runs inside survivalArena.update — the live-route order core uses.
+    if (published) {
+      buildStepSpatialQuery(state);
+      assert.equal(hasStepSpatialQuery(state), true, 'step grid published after the real roster is in place');
+    }
+    if (beforeUpdate) beforeUpdate();
+    if (published) syncStepSpatialQuery(state, DT);
     survivalArena.update(DT, state);
     // Headless integrator: the SG-02 owner would apply the mirrored velocity and the
     // queued impulses; here we do both and keep receipts for the assertions.
@@ -443,4 +455,204 @@ test('east-end despawn releases the pilot latch; a cut-loose container is never 
     survivalArena._freight.arm({ arenaId: 'not_the_foundry' });
     assert.equal(loose.alive, true, 'room teardown leaves the released heavy body to the wave cleanup');
   } finally { h.destroy(); }
+});
+
+// Q04 (SIM-13a): the freight contact gather uses the published step grid's
+// collision footprints instead of the legacy hash cell size. Both variants
+// below drive the real consumer (survivalArena -> freightLane._contactSweep)
+// through the harness tick; the published variant publishes
+// buildStepSpatialQuery after the real roster is in place each tick and
+// syncs after the staged same-step motion, before the consumer runs. The
+// staged positions are relative to the lead container at the origin, with
+// container reach 20: centre (10 < 34), edge (exactly 28 = 20+8), outside
+// (-29), large (centre 210 away — beyond the 160 grid cell — inside
+// 20+200), no-radius fallback (exactly -24 = 20+4), a noncollider, and a
+// same-string body. Spawn order is id order, so cold list order and the
+// grid's id order must agree on the colliding targets.
+function stagedContactRun(published) {
+  let stage = null;
+  const h = boot({
+    published,
+    beforeUpdate: () => { if (!stage) return; const fn = stage; stage = null; fn(); },
+  });
+  let snap;
+  try {
+    const park = { x: -700, z: -700 };
+    const centre = h.spawn({ mass: 200, radius: 14, hull: 100, hullMax: 100, collides: true, pos: { ...park } });
+    const edge = h.spawn({ mass: 24, radius: 8, hull: 40, hullMax: 40, collides: true, pos: { ...park } });
+    const outside = h.spawn({ mass: 24, radius: 8, hull: 40, hullMax: 40, collides: true, pos: { ...park } });
+    const large = h.spawn({ mass: 200, radius: 200, hull: 100, hullMax: 100, collides: true, pos: { ...park } });
+    const noRadius = h.spawn({ mass: 200, hull: 100, hullMax: 100, collides: true, pos: { ...park } });
+    const ghost = h.spawn({ mass: 60, radius: 10, hull: 200, hullMax: 200, collides: false, pos: { ...park } });
+    h.tickUntil(21);
+    const members = h.freightMembers().sort((a, b) => a.data.freightIndex - b.data.freightIndex);
+    assert.equal(members.length, FREIGHT_STRING_COUNT, 'the real string is on the rail');
+    const lead = members[0];
+    const sameString = h.spawn({
+      mass: 60, radius: 10, hull: 200, hullMax: 200, collides: true, pos: { ...park },
+      data: { freightString: lead.data.freightString },
+    });
+    const labelled = new Map([
+      [centre.id, 'centre'], [edge.id, 'edge'], [outside.id, 'outside'],
+      [large.id, 'large'], [noRadius.id, 'noRadius'], [ghost.id, 'ghost'],
+      [sameString.id, 'sameString'],
+    ]);
+    const contactsBefore = h.events.contacts.length;
+    const killsBefore = h.events.kills.length;
+    stage = () => {
+      lead.pos.x = 0; lead.pos.z = 0; lead.vel.x = 0; lead.vel.z = 0;
+      for (const m of members.slice(1)) { m.pos.x = -10000; m.pos.z = 1000; m.vel.x = 0; m.vel.z = 0; }
+      centre.pos.x = 10; centre.pos.z = 0;
+      edge.pos.x = 28; edge.pos.z = 0;
+      outside.pos.x = -29; outside.pos.z = 0;
+      large.pos.x = 210; large.pos.z = 0;
+      noRadius.pos.x = -24; noRadius.pos.z = 0;
+      ghost.pos.x = 12; ghost.pos.z = 4;
+      sameString.pos.x = 5; sameString.pos.z = 0;
+    };
+    const rosterBefore = h.state.entityList.map((e) => e.id);
+    h.tick();
+    assert.deepEqual(h.state.entityList.map((e) => e.id), rosterBefore,
+      'the borrowed roster is never mutated or reordered by the gather');
+    // Let the kernel publish the edge kill/receipts without a second sweep:
+    // the lead is retired, the rest of the string is parked a room away.
+    lead.alive = false;
+    h.tick(); h.tick(); h.tick();
+    const stagedContacts = h.events.contacts.slice(contactsBefore);
+    const impulseCount = (e) => (h.impulses.get(e.id) || []).length;
+    snap = {
+      order: stagedContacts.filter((c) => labelled.has(c.targetId)).map((c) => labelled.get(c.targetId)),
+      killed: Object.fromEntries(stagedContacts
+        .filter((c) => labelled.has(c.targetId))
+        .map((c) => [labelled.get(c.targetId), c.killed === true])),
+      leadContact: stagedContacts.some((c) => c.targetId === lead.id),
+      kills: h.events.kills.slice(killsBefore)
+        .filter((k) => labelled.has(k.id)).map((k) => labelled.get(k.id)),
+      hull: {
+        centre: centre.hull, edge: edge.hull, outside: outside.hull, large: large.hull,
+        noRadius: noRadius.hull, ghost: ghost.hull, sameString: sameString.hull,
+      },
+      alive: {
+        edge: edge.alive !== false, outside: outside.alive !== false,
+        large: large.alive !== false, ghost: ghost.alive !== false,
+      },
+      impulses: {
+        centre: impulseCount(centre), outside: impulseCount(outside),
+        ghost: impulseCount(ghost), sameString: impulseCount(sameString),
+      },
+    };
+  } finally { h.destroy(); }
+  return snap;
+}
+
+test('Q04: published footprint gather matches cold outcomes at centre, exact edge, and large-hull reach', () => {
+  const cold = stagedContactRun(false);
+  const pub = stagedContactRun(true);
+  // Damage order and target identity agree on every colliding target. The
+  // noncollider is the one original divergence: the cold roster scan has
+  // always crushed it, the old published hash never held it — and the
+  // published grid path keeps that admission.
+  assert.deepEqual(pub.order, ['centre', 'edge', 'large', 'noRadius'],
+    'published: centre, exact-edge, large-hull and fallback-radius contacts in id order');
+  assert.deepEqual(cold.order, ['centre', 'edge', 'large', 'noRadius', 'ghost'],
+    'cold: same colliding contacts in roster order, plus the legacy noncollider crush');
+  assert.equal(Math.abs(pub.hull.centre - cold.hull.centre) < 0.5, true, 'centre hull loss agrees');
+  assert.ok(Math.abs(pub.hull.centre - 40) < 0.5, `centre heavy loses 60% (hull ${pub.hull.centre})`);
+  assert.ok(Math.abs(pub.hull.large - 40) < 0.5,
+    `large hull with centre beyond a cell is crushed for 60% (hull ${pub.hull.large})`);
+  assert.ok(Math.abs(pub.hull.noRadius - 40) < 0.5,
+    `radius-less hull at the fallback-4 edge is crushed for 60% (hull ${pub.hull.noRadius})`);
+  assert.equal(pub.alive.edge, false, 'published: exact-edge light hull dies');
+  assert.equal(cold.alive.edge, false, 'cold: exact-edge light hull dies');
+  assert.equal(pub.killed.edge, true, 'published: edge contact is the lethal crush');
+  assert.deepEqual(pub.kills, ['edge'], 'published: only the edge hull is killed');
+  assert.deepEqual(cold.kills, ['edge'], 'cold: only the edge hull is killed');
+  // Just outside the disc, the same string, and the container itself are
+  // untouched on both paths — the exact disc test trims the broad box.
+  for (const [label, run] of [['cold', cold], ['published', pub]]) {
+    assert.equal(run.hull.outside, 40, `${label}: one WU past the edge takes no damage`);
+    assert.equal(run.alive.outside, true, `${label}: outside hull lives`);
+    assert.equal(run.hull.sameString, 200, `${label}: same-string body is never crushed by its own string`);
+    assert.equal(run.leadContact, false, `${label}: the container never crushes itself`);
+    assert.equal(run.impulses.outside, 0, `${label}: outside hull is never shoved`);
+    assert.equal(run.impulses.sameString, 0, `${label}: same-string body is never shoved`);
+    assert.ok(run.impulses.centre > 0, `${label}: centre hull is shoved out of the lane`);
+  }
+  // Noncollider admission is the old published-hash contract, preserved:
+  // crushed by the cold scan, invisible to the published gather.
+  assert.ok(Math.abs(cold.hull.ghost - 80) < 0.5, `cold: noncollider loses 60% (hull ${cold.hull.ghost})`);
+  assert.ok(cold.impulses.ghost > 0, 'cold: noncollider is shoved');
+  assert.equal(pub.hull.ghost, 200, 'published: noncollider hull is untouched');
+  assert.equal(pub.impulses.ghost, 0, 'published: noncollider is never shoved');
+});
+
+// The arena-rider exclusion only arms on the Cryo delivery lane. This drives
+// that lane through the real freight arm (wave 12, swarm ruleset) on both
+// paths: the rider seated on the lead box must be skipped entirely, while
+// the control hull beside it is contacted and shoved (in Swarm an unplaced
+// enemy takes the shove but no hull damage — the rider takes neither).
+function cryoRiderRun(published) {
+  let stage = null;
+  const h = boot({
+    published,
+    beforeUpdate: () => { if (!stage) return; const fn = stage; stage = null; fn(); },
+  });
+  let snap;
+  try {
+    h.state.run.ruleset = SWARM_RULESET;
+    survivalArena._freight.arm({
+      arenaId: CRYO_ARENA_ID, wave: 12, at: { x: 0, z: 0 }, installedAt: 0, seed: 7,
+    });
+    assert.equal(survivalArena._freight.diagnostics().armed, true, 'the Cryo delivery lane is armed');
+    const rider = h.spawn({
+      mass: 200, radius: 10, hull: 100, hullMax: 100, collides: true,
+      pos: { x: -700, z: -700 }, data: { swarmFreightRider: { memberId: 0 } },
+    });
+    const control = h.spawn({
+      mass: 200, radius: 10, hull: 100, hullMax: 100, collides: true, pos: { x: -700, z: -720 },
+    });
+    h.tickUntil(9);
+    const members = h.freightMembers().sort((a, b) => a.data.freightIndex - b.data.freightIndex);
+    assert.equal(members.length, FREIGHT_STRING_COUNT, 'the Cryo string departed');
+    const lead = members[0];
+    const laneZ = lead.pos.z;
+    const contactsBefore = h.events.contacts.length;
+    stage = () => {
+      lead.pos.x = 0; lead.pos.z = laneZ; lead.vel.x = 0; lead.vel.z = 0;
+      for (const m of members.slice(1)) { m.pos.x = -10000; m.pos.z = laneZ; m.vel.x = 0; m.vel.z = 0; }
+      rider.pos.x = 10; rider.pos.z = laneZ;
+      control.pos.x = 15; control.pos.z = laneZ + 3;
+    };
+    const rosterBefore = h.state.entityList.map((e) => e.id);
+    h.tick();
+    assert.deepEqual(h.state.entityList.map((e) => e.id), rosterBefore,
+      'the borrowed roster is never mutated or reordered by the gather');
+    const stagedContacts = h.events.contacts.slice(contactsBefore);
+    snap = {
+      riderContact: stagedContacts.some((c) => c.targetId === rider.id),
+      controlContact: stagedContacts.some((c) => c.targetId === control.id),
+      riderHull: rider.hull,
+      controlHull: control.hull,
+      riderCrushedBy: rider.data.freightCrushedBy ?? null,
+      controlCrushedByString: control.data.freightCrushedBy === lead.data.freightString,
+      riderImpulses: (h.impulses.get(rider.id) || []).length,
+      controlImpulses: (h.impulses.get(control.id) || []).length,
+    };
+  } finally { h.destroy(); }
+  return snap;
+}
+
+test('Q04: Cryo rider is excluded on cold and published paths while the control hull is contacted', () => {
+  for (const published of [false, true]) {
+    const run = cryoRiderRun(published);
+    const label = published ? 'published' : 'cold';
+    assert.equal(run.riderContact, false, `${label}: the seated rider is never a contact`);
+    assert.equal(run.riderHull, 100, `${label}: rider hull untouched`);
+    assert.equal(run.riderCrushedBy, null, `${label}: rider never marked crushed by the string`);
+    assert.equal(run.riderImpulses, 0, `${label}: rider is never shoved`);
+    assert.equal(run.controlContact, true, `${label}: control hull in the same disc is contacted`);
+    assert.equal(run.controlCrushedByString, true, `${label}: control hull is marked by this string`);
+    assert.ok(run.controlImpulses > 0, `${label}: control hull is shoved out of the lane`);
+    assert.equal(run.controlHull, 100, `${label}: unplaced Swarm enemy takes no hull damage from the lane`);
+  }
 });

@@ -56,13 +56,26 @@ export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, 
   if (!body) return null;
   const tick = Number.isFinite(tickOverride) ? tickOverride : finite(evidence.tick);
   let budget = EXTERNAL_BUDGETS.get(entity);
-  if (!budget || tick < budget.lastTick) { budget = { samples: [], lastTick: tick }; EXTERNAL_BUDGETS.set(entity, budget); }
+  if (!budget || tick < budget.lastTick) { budget = { samples: [], lastTick: tick, used: 0, tickContinuous: 0 }; EXTERNAL_BUDGETS.set(entity, budget); }
+  if (tick > budget.lastTick) {
+    budget.tickContinuous = 0;
+    const windowStart = tick - PLAYER_EXTERNAL_RESPONSE.windowTicks;
+    if (budget.samples.length && !(budget.samples[0].tick > windowStart)) {
+      let write = 0;
+      let rebuiltUsed = 0;
+      for (let read = 0; read < budget.samples.length; read++) {
+        const sample = budget.samples[read];
+        if (sample.tick > windowStart) { budget.samples[write++] = sample; rebuiltUsed += sample.dv; }
+      }
+      budget.samples.length = write;
+      budget.used = rebuiltUsed;
+    }
+  }
   budget.lastTick = tick;
-  budget.samples = budget.samples.filter(sample => sample.tick > tick - PLAYER_EXTERNAL_RESPONSE.windowTicks);
-  const used = budget.samples.reduce((sum, sample) => sum + sample.dv, 0);
+  const used = budget.used;
   const rawDv = Math.hypot(out.x, out.z) / body.mass;
   const dt = positive(evidence.dt, 1 / 60);
-  const tickContinuous = budget.samples.filter(sample => sample.tick === tick && sample.continuous).reduce((sum, sample) => sum + sample.dv, 0);
+  const tickContinuous = budget.tickContinuous;
   const continuousCap = evidence.continuous ? Math.max(0, PLAYER_EXTERNAL_RESPONSE.maxAcceleration * dt - tickContinuous) : Infinity;
   const accepted = Math.min(rawDv * PLAYER_EXTERNAL_RESPONSE.scale, continuousCap,
     Math.max(0, PLAYER_EXTERNAL_RESPONSE.impulseBudget - used));
@@ -70,6 +83,8 @@ export function prepareExternalPhysicsImpulse(entity, impulse, evidence = null, 
   out.x *= scale; out.z *= scale;
   if (accepted > 0) {
     budget.samples.push({ tick, dv: accepted, continuous: evidence.continuous === true });
+    budget.used += accepted;
+    if (evidence.continuous === true) budget.tickContinuous += accepted;
     let feedback = EXTERNAL_FEEDBACK.get(entity);
     if (!feedback || feedback.tick !== tick) {
       feedback = { tick, deltaV: 0, deltaX: 0, deltaZ: 0 };

@@ -1173,3 +1173,175 @@ test('a virtualized (shelved) raider keeps its loot on the shared ai bag — no 
   assert.equal(row, rec, 'the far row holds the shelved raider');
   assert.equal(row.data.ai.stolenLoot.lines[0].qty, 4, 'the loot rides the shelved ai bag intact');
 });
+
+// ── GP08: recovery pod selection without sorting the surviving pods ─────────────────────────────
+// The spill latch, pod spawn, recovery entry, securing and timeouts below all run through the
+// live producer (director maintenance over the bound pair); the only hand-set fields are the
+// adversarial persistent pod order and the expiry instants themselves.
+
+function reachAmbientRecovery(harness, makePods) {
+  const bound = boundAmbientRaid(harness);
+  const ai = bound.raider.data.ai;
+  harness.sim.runTicks(Math.ceil((ai.predationObjective.engageAt - harness.state.simTime + 1) * 60));
+  assert.equal(ai.predationStatus, 'active', 'raid is weapons-free before the spill latch');
+  // Traffic sets this latch when the hauler dumps its freight under fire.
+  bound.victim.data.violenceCargoSpilled = true;
+  const pods = makePods(bound.raider, bound.victim);
+  harness.sim.runTicks(2 * 60);
+  assert.equal(ai.predationStatus, 'cargo_recovery', 'the spill latch opens recovery through the live route');
+  return { ...bound, ai, pods };
+}
+
+test('ambient recovery picks the stable-id winner among equidistant pods listed in reversed order', () => {
+  const harness = bootAmbient(47080);
+  ambientPair(harness);
+  const { raider, ai, pods } = reachAmbientRecovery(harness, (r, victim) => [
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x + 300, z: r.pos.z }, victim.id, 6)),
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x - 300, z: r.pos.z }, victim.id, 6)),
+  ]);
+  const [eastPod, westPod] = pods;
+  assert.ok(compareIds(eastPod, westPod) < 0, 'spawn order gives the east pod the lower stable id');
+  assert.deepEqual(ai.predationObjective.podIds, [eastPod.id, westPod.id],
+    'the live spill producer lists pods in stable-id order');
+
+  // Adversarial persistent order: reversed. A first-encounter minimum would chase the west pod;
+  // the old sort key's stable-id tie-break must still win the equidistant east pod.
+  ai.predationObjective.podIds.reverse();
+  harness.sim.runTicks(2 * 60);
+
+  assert.equal(ai.predationStatus, 'cargo_recovery');
+  assert.equal(ai.activity.targetId, eastPod.id,
+    'equidistant pods resolve on stable id, not list position');
+  assert.deepEqual(ai.activity.anchor, { x: eastPod.pos.x, z: eastPod.pos.z });
+  assert.equal(ai.activity.kind, 'transit');
+  assert.equal(ai.roe, 'hold_fire', 'recovery transit never fires');
+  assert.deepEqual(ai.predationObjective.podIds, [westPod.id, eastPod.id],
+    'the persistent pod order survives the recovery tick untouched — the tick never sorts it');
+  assert.equal(ai.predationObjective.securedQty, 0);
+  assert.deepEqual(ai.predationObjective.secured, []);
+  assert.equal(harness.events.secured.length, 0);
+  assert.equal(raider.data.ai.activity.targetId, eastPod.id);
+});
+
+test('ambient recovery secures a contact pod from the pre-secure snapshot and retargets the survivor', () => {
+  const harness = bootAmbient(47081);
+  ambientPair(harness);
+  const { raidId, raider, ai, pods } = reachAmbientRecovery(harness, (r, victim) => [
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x + 300, z: r.pos.z }, victim.id, 4)),
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x, z: r.pos.z }, victim.id, 6)),
+  ]);
+  const [farPod, contactPod] = pods;
+
+  // The contact pod is second in the snapshot and is removed by securing itself; only a
+  // snapshot taken before that side effect can credit it.
+  assert.equal(harness.events.secured.length, 1);
+  assert.equal(harness.events.secured[0].raidId, raidId);
+  assert.equal(harness.events.secured[0].podId, contactPod.id);
+  assert.equal(harness.events.secured[0].commodityId, 'cmdty_ore_iron');
+  assert.equal(harness.events.secured[0].qty, 6);
+  assert.equal(ai.predationObjective.securedQty, 6, 'the escrow ledger matches the secured pod');
+  assert.deepEqual(ai.predationObjective.secured, [{ commodityId: 'cmdty_ore_iron', qty: 6 }]);
+  assert.equal(harness.state.entities.has(contactPod.id), false, 'securing consumes the pod entity');
+  assert.deepEqual(ai.predationObjective.podIds, [farPod.id],
+    'the persistent list drops only the secured pod');
+  assert.equal(ai.predationStatus, 'cargo_recovery');
+  assert.equal(ai.activity.kind, 'transit');
+  assert.equal(ai.activity.targetId, farPod.id, 'nearest selection runs over the survivors only');
+  assert.equal(ai.roe, 'hold_fire');
+  assert.equal(raider.data.ai.predationStatus, 'cargo_recovery');
+});
+
+test('ambient recovery drops a destroyed pod from the snapshot and retargets the survivor', () => {
+  const harness = bootAmbient(47082);
+  ambientPair(harness);
+  const { ai, pods } = reachAmbientRecovery(harness, (r, victim) => [
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x + 200, z: r.pos.z }, victim.id, 4)),
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x - 400, z: r.pos.z }, victim.id, 5)),
+  ]);
+  const [nearPod, farPod] = pods;
+  assert.deepEqual(ai.predationObjective.podIds, [nearPod.id, farPod.id]);
+  assert.equal(ai.activity.targetId, nearPod.id, 'the nearer pod is chased first');
+
+  nearPod.alive = false; // the kernel flags a dead hull before its killed receipt ships
+  harness.sim.runTicks(2 * 60);
+
+  assert.equal(ai.activity.targetId, farPod.id, 'selection retargets the surviving pod');
+  assert.deepEqual(ai.predationObjective.podIds, [farPod.id],
+    'the destroyed pod leaves the persistent list, survivor order untouched');
+  assert.equal(ai.predationObjective.securedQty, 0);
+  assert.equal(harness.events.secured.length, 0);
+  assert.equal(ai.predationStatus, 'cargo_recovery');
+});
+
+test('ambient partial recovery escrows each pod and a timed-out remainder escapes with the take', () => {
+  const harness = bootAmbient(47083);
+  ambientPair(harness);
+  const { raider, ai, pods } = reachAmbientRecovery(harness, (r, victim) => [
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x - 500, z: r.pos.z }, victim.id, 5)),
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x + 200, z: r.pos.z }, victim.id, 4)),
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x, z: r.pos.z }, victim.id, 3)),
+  ]);
+  const [farPod, midPod, contactPod] = pods;
+
+  assert.equal(harness.events.secured.length, 1);
+  assert.equal(harness.events.secured[0].podId, contactPod.id);
+  assert.equal(harness.events.secured[0].qty, 3);
+  assert.equal(ai.predationObjective.securedQty, 3);
+  assert.deepEqual(ai.predationObjective.secured, [{ commodityId: 'cmdty_ore_iron', qty: 3 }]);
+  assert.deepEqual(ai.predationObjective.podIds, [farPod.id, midPod.id],
+    'the persistent order survives, minus the secured pod');
+  assert.equal(ai.activity.targetId, midPod.id, 'the nearer survivor is chased next');
+  assert.equal(ai.predationStatus, 'cargo_recovery');
+
+  raider.pos.x = midPod.pos.x;
+  raider.pos.z = midPod.pos.z;
+  harness.sim.runTicks(2 * 60);
+
+  assert.equal(harness.events.secured.length, 2);
+  assert.equal(harness.events.secured[1].podId, midPod.id);
+  assert.equal(harness.events.secured[1].qty, 4);
+  assert.equal(ai.predationObjective.securedQty, 7, 'partial recovery accumulates the escrow');
+  assert.deepEqual(ai.predationObjective.secured, [{ commodityId: 'cmdty_ore_iron', qty: 7 }],
+    'same-commodity lines merge on the ledger');
+  assert.deepEqual(ai.predationObjective.podIds, [farPod.id]);
+  assert.equal(ai.activity.targetId, farPod.id, 'the last survivor becomes the transit target');
+  assert.equal(ai.predationStatus, 'cargo_recovery', 'a surviving pod keeps the raid in recovery');
+
+  // Recovery expiry with a take aboard escapes with the loot — the timeout check precedes any
+  // nearest-pod selection, so the transit target never re-arms on this tick.
+  ai.predationObjective.recoverUntilAt = harness.state.simTime;
+  harness.sim.runTicks(2 * 60);
+
+  assert.equal(ai.predationStatus, 'cargo_escape');
+  assert.equal(ai.activity.kind, 'flee');
+  assert.equal(ai.activity.targetId, null);
+  assert.equal(ai.predationObjective.securedQty, 7, 'the escrow rides into the escape leg');
+  assert.deepEqual(ai.predationObjective.podIds, [farPod.id],
+    'the unrecovered pod stays listed through the escape transition');
+  assert.equal(harness.events.cleared.length, 0, 'timeout-with-take escapes instead of clearing');
+});
+
+test('ambient recovery timeout with nothing secured releases the raid', () => {
+  const harness = bootAmbient(47084);
+  ambientPair(harness);
+  const { raidId, ai, pods } = reachAmbientRecovery(harness, (r, victim) => [
+    harness.sim.spawn(ambientPodSpec({ x: r.pos.x + 300, z: r.pos.z }, victim.id, 6)),
+  ]);
+  const [farPod] = pods;
+  assert.equal(ai.activity.targetId, farPod.id);
+  assert.equal(ai.predationObjective.securedQty, 0);
+
+  ai.predationObjective.recoverUntilAt = harness.state.simTime;
+  harness.sim.runTicks(2 * 60);
+
+  assert.equal(harness.events.cleared.length, 1);
+  assert.equal(harness.events.cleared[0].raidId, raidId);
+  assert.equal(harness.events.cleared[0].reason, 'recovery_timeout');
+  assert.equal(harness.events.cleared[0].securedQty, 0);
+  assert.equal(ai.predationStatus, 'cleared');
+  assert.equal(ai.predationObjective, undefined, 'the binding is released whole');
+  assert.equal(ai.motive, 'assigned_interdiction', 'pre-raid doctrine snapshot restored');
+  assert.equal(harness.events.secured.length, 0);
+  assert.equal(harness.state.entities.has(farPod.id), true,
+    'the unsecured pod stays in the world for whoever finds it');
+});

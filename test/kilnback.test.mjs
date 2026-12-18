@@ -15,6 +15,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import { getCombatKernel } from '../src/combat/kernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { applyThermalFields, thermalPointCooled } from '../src/core/fields/thermalFields.js';
 
 // Focused construction through ordinary ship/native/combat helpers. The separate production
 // route test uses the actual registered enemy factory and authored encounter admission.
@@ -277,4 +278,127 @@ test('a future restored burn enters a quiet vent before any new full warning', (
     assert.equal(h.system.serialize().actors[0].phase, 'vent');
     assert.equal(h.field._kernel.list().filter(f => f.thermal).length, 0); assert.equal(h.player.hull, 1000);
   } finally { h.close(); }
+});
+
+test('applyThermalFields checks only the current coolant volumes, rebuilt per call, in exact order', () => {
+  // Direct case: many nonthermal probe fields, overlapping burns sharing one attackId
+  // plus a distinct one, a Kilnback coolant over only one target, then that coolant
+  // moved onto another target and finally expired (absent from the snapshot). Probe
+  // thermal reads count the scan: one partition pass per call must read each probe
+  // exactly once, however many recipients the burns admit (the old code rescanned the
+  // whole snapshot per recipient via thermalPointCooled).
+  const fieldKernel = createFieldKernel();
+  const reg = spec => fieldKernel.register({ kind: 'well', durationS: 100, createdAt: 0, ...spec });
+  const body = radius => ({ dynamic: false, mass: 10, radius, shape: 'ball', revision: 1 });
+  const ship = (id, x, z, data = {}, extra = {}) => ({ id, type: 'ship', alive: true,
+    occupantGeneration: 1, collides: true, pos: { x, z }, rot: 0, radius: 4, data,
+    physicsBody: body(4), ...extra });
+  const owner = ship('owner:1', 0, 0, { kilnbackKey: 'src-a' }, { occupantGeneration: 7 });
+  const cooled = ship('target:cooled', 40, 0);
+  const hot = ship('target:hot', 0, 40);
+  const blocked = ship('target:blocked', -40, 0);
+  const rock = { id: 'rock:1', type: 'asteroid', alive: true, collides: true, pos: { x: -20, z: 0 },
+    rot: 0, radius: 5, data: {}, physicsBody: body(5) };
+  const candidates = [cooled, hot, blocked, owner];
+  const state = { tick: 11, entities: new Map([owner, cooled, hot, blocked, rock].map(e => [e.id, e])),
+    entityList: candidates };
+  const burn = (id, attackId, damagePerSecond, heatPerSecond) => reg({ id, center: { x: 0, z: 0 }, radius: 80,
+    ownerId: owner.id, thermal: { family: 'kilnback', kind: 'burn', sourceKey: 'src-a', attackId,
+      ownerLife: 7, damagePerSecond, heatPerSecond } });
+  burn('burn:01-a', 'atk-1', 32, 16);
+  burn('burn:02-b-shared', 'atk-1', 32, 16); // shared attackId: deduped against burn:01-a
+  burn('burn:03-c-distinct', 'atk-2', 16, 8);
+  const coolant = reg({ id: 'coolant:01', center: { x: 40, z: 0 }, radius: 15,
+    thermal: { family: 'kilnback', kind: 'coolant', sourceKey: 'src-a' } });
+  assert.equal(coolant.thermal.kind, 'coolant');
+  let probeThermalReads = 0;
+  const PROBES = 24;
+  for (let i = 0; i < PROBES; i++) {
+    const probe = reg({ id: `probe:${i}`, center: { x: 1000 + i * 10, z: 1000 }, radius: 5 });
+    Object.defineProperty(probe, 'thermal', { configurable: true, enumerable: true,
+      get() { probeThermalReads++; return undefined; } });
+  }
+  // Geometrically over `hot`, but not Kilnback family: the exact predicate never cools.
+  const otherCoolant = { id: 'coolant:other-family', kind: 'well', center: { x: 0, z: 40 }, radius: 15,
+    innerRadius: 0, dir: { x: 1, z: 0 }, halfWidth: 48,
+    thermal: { family: 'invented', kind: 'coolant', sourceKey: 'src-a' } };
+  const snapshot = [...fieldKernel.list(), otherCoolant];
+  const routed = [], events = [];
+  const kernel = { routeDamage(req) { routed.push(req); return { ok: true }; } };
+  const bus = { emit(name, payload) { events.push({ name, ...payload }); } };
+  const runPass = fields => {
+    routed.length = 0; events.length = 0; probeThermalReads = 0;
+    applyThermalFields({ state, fields, kernel, dt: 0.25, bus, candidatesFor: () => candidates });
+    return { probeThermalReads,
+      routed: routed.map(req => ({ fieldId: req.origin.id, attackId: req.packet.source.attackId,
+        attackerId: req.attackerId, targetId: req.targetId, damage: req.packet.channels.thermal,
+        heat: req.packet.heat, armorFlatScale: req.packet.armorFlatScale })),
+      events: events.map(e => ({ name: e.name, fieldId: e.fieldId, attackId: e.attackId,
+        targetId: e.targetId, selfBurn: e.selfBurn, tick: e.tick })) };
+  };
+  const hit = (fieldId, attackId, targetId, damage, heat, selfBurn) => ({ fieldId, attackId,
+    attackerId: 'owner:1', targetId, damage, heat, armorFlatScale: 0.25, selfBurn });
+  const ev = (fieldId, attackId, targetId, selfBurn) => ({ name: 'fields:thermalHit', fieldId,
+    attackId, targetId, selfBurn, tick: 11 });
+  const expectPass = (pass, routedRows, eventRows, label) => {
+    assert.equal(pass.probeThermalReads, PROBES,
+      `${label}: one partition read per unrelated field, no per-recipient rescan`);
+    assert.deepEqual(pass.routed, routedRows.map(r => { const { selfBurn, ...row } = r; return row; }), label);
+    assert.deepEqual(pass.events, eventRows, label);
+  };
+
+  // Coolant over `cooled` only: shared burn dedupes, distinct burn hits again, the rock
+  // occludes `blocked` from every burn, and the owner burns itself (selfBurn).
+  const first = runPass(snapshot);
+  expectPass(first, [
+    hit('burn:01-a', 'atk-1', 'target:hot', 8, 4, false),
+    hit('burn:01-a', 'atk-1', 'owner:1', 8, 4, true),
+    hit('burn:03-c-distinct', 'atk-2', 'target:hot', 4, 2, false),
+    hit('burn:03-c-distinct', 'atk-2', 'owner:1', 4, 2, true),
+  ], [
+    ev('burn:01-a', 'atk-1', 'target:hot', false),
+    ev('burn:01-a', 'atk-1', 'owner:1', true),
+    ev('burn:03-c-distinct', 'atk-2', 'target:hot', false),
+    ev('burn:03-c-distinct', 'atk-2', 'owner:1', true),
+  ], 'coolant over cooled only');
+  // The exported general contract is unchanged for other callers.
+  assert.equal(thermalPointCooled(snapshot, cooled.pos), true);
+  assert.equal(thermalPointCooled(snapshot, hot.pos), false);
+
+  // Moved coolant (same live record, new geometry): the rebuilt shortlist now protects
+  // `hot` and no longer protects `cooled` — no position/membership caching across calls.
+  coolant.center.x = 0; coolant.center.z = 40;
+  const second = runPass(snapshot);
+  expectPass(second, [
+    hit('burn:01-a', 'atk-1', 'target:cooled', 8, 4, false),
+    hit('burn:01-a', 'atk-1', 'owner:1', 8, 4, true),
+    hit('burn:03-c-distinct', 'atk-2', 'target:cooled', 4, 2, false),
+    hit('burn:03-c-distinct', 'atk-2', 'owner:1', 4, 2, true),
+  ], [
+    ev('burn:01-a', 'atk-1', 'target:cooled', false),
+    ev('burn:01-a', 'atk-1', 'owner:1', true),
+    ev('burn:03-c-distinct', 'atk-2', 'target:cooled', false),
+    ev('burn:03-c-distinct', 'atk-2', 'owner:1', true),
+  ], 'moved coolant over hot');
+  assert.equal(thermalPointCooled(snapshot, cooled.pos), false);
+  assert.equal(thermalPointCooled(snapshot, hot.pos), true);
+
+  // Expired coolant (absent from the next snapshot): no cooling checks at all, yet the
+  // probe fields are still read exactly once by the single partition pass.
+  const third = runPass(snapshot.filter(f => f !== coolant));
+  expectPass(third, [
+    hit('burn:01-a', 'atk-1', 'target:cooled', 8, 4, false),
+    hit('burn:01-a', 'atk-1', 'target:hot', 8, 4, false),
+    hit('burn:01-a', 'atk-1', 'owner:1', 8, 4, true),
+    hit('burn:03-c-distinct', 'atk-2', 'target:cooled', 4, 2, false),
+    hit('burn:03-c-distinct', 'atk-2', 'target:hot', 4, 2, false),
+    hit('burn:03-c-distinct', 'atk-2', 'owner:1', 4, 2, true),
+  ], [
+    ev('burn:01-a', 'atk-1', 'target:cooled', false),
+    ev('burn:01-a', 'atk-1', 'target:hot', false),
+    ev('burn:01-a', 'atk-1', 'owner:1', true),
+    ev('burn:03-c-distinct', 'atk-2', 'target:cooled', false),
+    ev('burn:03-c-distinct', 'atk-2', 'target:hot', false),
+    ev('burn:03-c-distinct', 'atk-2', 'owner:1', true),
+  ], 'no coolant in snapshot');
 });

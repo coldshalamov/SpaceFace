@@ -30,7 +30,7 @@ import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { MODULES } from '../data/modules.js';
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
 import { queryEntities, rowDistance, CORE_FLAGS } from '../core/coreQuery.js';
@@ -3346,7 +3346,7 @@ function pickupsNearPlayer(state, player, radius, out, scoop, beam) {
     out.length = 0;
     return appendIndexedPickupDomain(state, out, player.pos, radius, scoop, beam, index);
   }
-  if (hasActiveSpatialHash(state && state.spatialHash)) {
+  if (hasStepSpatialQuery(state)) {
     return queryNearbyEntities(state, player && player.pos, radius, out);
   }
   if (index && (index.pickups || index.payloads)) {
@@ -3372,8 +3372,8 @@ const miningFieldScratch = [];
 
 function mineablesNearShip(state, ship, radius, out) {
   const index = entityIndexFresh(state) ? state.entityIndex : null;
-  const hashActive = hasActiveSpatialHash(state?.spatialHash);
-  const nearby = hashActive ? queryNearbyEntities(state, ship.pos, radius, out)
+  const published = hasStepSpatialQuery(state);
+  const nearby = published ? queryNearbyEntities(state, ship.pos, radius, out)
     : index?.mineables ?? queryTypes(state, MINING_MINEABLE_TYPES, out);
   const wreckHits = queryEntities(
     state,
@@ -3386,8 +3386,13 @@ function mineablesNearShip(state, ship, radius, out) {
   const fieldHits = queryAsteroidField(state, ship.pos, radius, miningFieldScratch);
   // F12: jettisoned cargo pods live on the payloads index, not `mineables` — the beam acquires
   // them to split them, so they ride the same spatial gather without joining that index.
-  // An active hash already returned nearby pods in the first query.
-  const podHits = hashActive ? null : index?.payloads ?? queryLane(state, 'payloads', _miningPayloadLaneScratch);
+  // Unpublished gathers always merge the payload lane. A published gather already returned
+  // nearby pods in the first query, so the lane merges only when that lane lacks an eligible
+  // pod (e.g. one binned after publication without a spawn supplement). The merge below only
+  // reads the lane — index.payloads stays a borrowed roster, never a push target.
+  const podHits = !published || !nearby.some((e) => isBeamSplittableCargoPod(e))
+    ? index?.payloads ?? queryLane(state, 'payloads', _miningPayloadLaneScratch)
+    : null;
   if (!wreckHits.length && !fieldHits.length && !podHits?.length) return nearby;
   const merged = nearby === out ? nearby : nearby.slice();
   const seen = miningMineableSeen;

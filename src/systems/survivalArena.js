@@ -914,7 +914,12 @@ const _arenaIdSortValues = [];
 
 function sortArenaBodiesById(list) {
   const n = list.length;
-  if (n < 2) return list;
+  if (n < 2) {
+    _arenaIdSortKeys.length = 0;
+    _arenaIdSortOrder.length = 0;
+    _arenaIdSortValues.length = 0;
+    return list;
+  }
   const keys = _arenaIdSortKeys;
   const order = _arenaIdSortOrder;
   const values = _arenaIdSortValues;
@@ -2008,9 +2013,68 @@ export const survivalArena = {
     const step = Number.isFinite(dt) && dt > 0 ? dt : ARENA_TOY_DT;
     const elapsed = simTimeOf(state) - (this._installedAt || 0);
     const fields = this._installedFields || [];
-    const bodies = liveArenaBodies(state);
-    const projectiles = liveProjectiles(state);
     const foundry = this._hall;
+    // GP01 — one cheap descriptor pass BEFORE any toy publishes an event or command
+    // decides which pre-loop snapshots this room actually needs. The gathers below stay
+    // at the original point (before the hall clock and before every toy acts), so a toy
+    // later in the list still cuts/pulls from the same snapshot as before; a skipped
+    // gather is only skipped when no descriptor can reach that consumer this tick.
+    // roomStill mirrors the loop's own skip exactly, for this tick only — a shutter's
+    // materialised body this tick never counts as permanent absence of the predictive cut.
+    let needsBodies = false;
+    let needsProjectiles = false;
+    for (let i = 0; i < toys.length; i++) {
+      const toy = toys[i];
+      if (!toy) continue;
+      const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
+      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
+      if (toy.kind === 'shutter') {
+        // Any shutter that may run takes the predictive snapshot, materialised or not.
+        needsProjectiles = true;
+      } else if (toy.kind === 'crusher' || toy.kind === 'escapement') {
+        // Ram candidates come from the dynamic lane inside the branch; only a possible
+        // non-ram candidate list (or a swallowing radial throat, which copies the body
+        // snapshot before adding rocks/wrecks) reads `bodies`.
+        if (toy.ram !== true || (toy.fieldKind === 'well' && toy.swallow === true)) needsBodies = true;
+      } else if (toy.kind === 'furnace') {
+        if (reentryFurnace) needsBodies = true;
+      } else if (toy.kind === 'current') {
+        // A cone-backed current is driven by the field kernel; only an uncovered one
+        // loops the body snapshot below, on the same captured `fields` the loop reads.
+        if (!coneFieldBacksCurrent(fields, toy)) needsBodies = true;
+      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop') {
+        // No snapshot consumer in this pass: the crane keeps its own state, plates have
+        // no room branch, gates mark geometry and props ride the cryo pass.
+      } else {
+        // Unsure — keep both gathers rather than guess a consumer away.
+        needsBodies = true;
+        needsProjectiles = true;
+      }
+    }
+    let bodies;
+    if (needsBodies) {
+      bodies = liveArenaBodies(state);
+    } else {
+      // Clear the skipped scratch so a previous room's entities are not pinned alive.
+      _arenaBodiesScratch.length = 0;
+      bodies = _arenaBodiesScratch;
+    }
+    let projectiles;
+    if (needsProjectiles) {
+      projectiles = liveProjectiles(state);
+    } else {
+      _arenaProjectileScratch.length = 0;
+      projectiles = _arenaProjectileScratch;
+    }
+    if (!needsBodies && !needsProjectiles) {
+      _arenaTypeScratch.length = 0;
+      _arenaIdSortValues.length = 0;
+      _arenaIdSortKeys.length = 0;
+      _arenaIdSortOrder.length = 0;
+    }
+    // The swallow branch truncates and refills _throatScratch within its own iteration;
+    // clear it every tick so a no-swallow tick cannot pin the last swallow room's entities.
+    _throatScratch.length = 0;
     if (foundry && state.run?.phase === 'active' && foundry.machineStartedAt == null) {
       // The start press is a machine, not a wave law: its clock starts when the round is live so
       // the first warning lands 12 s after first control (CX-181 §2 A).

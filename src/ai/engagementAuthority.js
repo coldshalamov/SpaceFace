@@ -762,7 +762,9 @@ function reconcileOwnership(state, runtime) {
   }
   for (const ids of candidatesByTarget.values()) ids.sort(compareStableIds);
 
-  for (const targetId of [...runtime.byTarget.keys()]) {
+  // Deleting the entry currently being visited is safe for a Map iterator: it advances to the
+  // next surviving entry, and no entry is added during this pass, so no key clone is needed.
+  for (const targetId of runtime.byTarget.keys()) {
     if (!candidatesByTarget.has(targetId)) runtime.byTarget.delete(targetId);
   }
   for (const [targetId, candidates] of candidatesByTarget) {
@@ -775,9 +777,13 @@ function reconcileOwnership(state, runtime) {
       const d = distance2(actor.pos, target.pos);
       return Number.isFinite(d) ? d : Infinity;
     };
-    let owners = previous.owners.filter((id) => candidateSet.has(id));
-    const waiting = candidates.filter((id) => !owners.includes(id));
-    while (owners.length < MAX_FIRST_SESSION_ATTACKERS && waiting.length) owners.push(waiting.shift());
+    const owners = previous.owners.filter((id) => candidateSet.has(id));
+    // Fill free seats in one walk over the sorted candidates, skipping retained owners. This
+    // promotes the same waiters, in the same order, as filtering a provisional queue and shifting.
+    for (const id of candidates) {
+      if (owners.length >= MAX_FIRST_SESSION_ATTACKERS) break;
+      if (!owners.includes(id)) owners.push(id);
+    }
     // The cap bounds simultaneous threat, so a committed attacker parked far beyond reach must not
     // starve one already pressing the target — a markedly closer waiter displaces the farthest
     // incumbent. The hysteresis keeps ordinary engagements (similar ranges) on stable order.
@@ -785,13 +791,17 @@ function reconcileOwnership(state, runtime) {
       if (owners.includes(id)) continue;
       const challengerDistance = distanceOf(id);
       let farthestId = null;
+      let farthestIndex = -1;
       let farthestDistance = -Infinity;
-      for (const ownerId of owners) {
+      for (let ownerIndex = 0; ownerIndex < owners.length; ownerIndex++) {
+        const ownerId = owners[ownerIndex];
         const d = distanceOf(ownerId);
-        if (d > farthestDistance) { farthestDistance = d; farthestId = ownerId; }
+        if (d > farthestDistance) { farthestDistance = d; farthestId = ownerId; farthestIndex = ownerIndex; }
       }
       if (farthestId != null && challengerDistance * OWNER_DISPLACEMENT_HYSTERESIS < farthestDistance) {
-        owners = owners.map((ownerId) => (ownerId === farthestId ? id : ownerId));
+        // `owners` is this reconciliation's freshly filtered array, never `previous.owners`, so
+        // replacing the slot cannot mutate an earlier published owners list.
+        owners[farthestIndex] = id;
       }
     }
     const ownerSet = new Set(owners);

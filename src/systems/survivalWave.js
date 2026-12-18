@@ -2225,33 +2225,51 @@ export const survivalWave = {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
     const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
-    const rows = [];
+    let eligibleCount = 0;
     let nearest2 = Infinity;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
       if (row.bossId || row.dataBoss) continue;
       if (!row.actionable) continue;
-      const id = row.id;
-      const member = row.member;
       const entity = row.entity;
       if (!entity || !entity.pos) continue;
-      rows.push([id, member, entity]);
+      eligibleCount++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distance2 = dx * dx + dz * dz;
       if (distance2 < nearest2) nearest2 = distance2;
+      // Nothing in _commitHunt writes before this scan (the census read above is the only
+      // producer call), so a hull already in reach resets the quiet clock at once; the
+      // scalars gathered so far are discarded by that reset either way. There is no early
+      // exit on the count: a distant pack above SWARM_HUNT_MAX still accrues quiet ticks.
+      if (nearest2 <= range2) {
+        this._huntQuietTicks = 0;
+        return;
+      }
     }
     // The quiet clock tracks how long the remaining field has been out of reach, even while
     // the round is still above the tail count: a fourth kill can leave three hulls that have
     // already been alone for six seconds, and those must hunt at once rather than wait another
     // six. An empty field (or one already in contact) resets it.
-    if (rows.length === 0 || nearest2 <= range2) {
+    if (eligibleCount === 0) {
       this._huntQuietTicks = 0;
       return;
     }
     this._huntQuietTicks = (this._huntQuietTicks || 0) + 1;
-    if (rows.length > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    if (eligibleCount > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
+    // Actual commit only: snapshot the eligible group (at most SWARM_HUNT_MAX hulls) from
+    // the same census, in census order, before any effect below can mutate a member or
+    // entity. The snapshot is local to this call and is never retained across ticks.
+    const rows = [];
+    for (let i = 0; i < census.count; i++) {
+      const row = census.rows[i];
+      if (row.bossId || row.dataBoss) continue;
+      if (!row.actionable) continue;
+      const entity = row.entity;
+      if (!entity || !entity.pos) continue;
+      rows.push([row.id, row.member, entity]);
+    }
     const ids = [];
     for (const [id, member, entity] of rows) {
       const data = entity.data || (entity.data = {});

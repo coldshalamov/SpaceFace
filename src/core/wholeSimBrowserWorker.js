@@ -904,7 +904,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     generation: localClock.lifecycleGeneration,
     admissionGeneration: requestedDrawAdmission,
   };
-  const turn = await simulation.openSimulationTurn(directive);
+  const turn = await simulation.openSimulationTurn(directive, true);
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
   await simulation.advanceSimulationTurn(turn);
@@ -924,20 +924,6 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
     }
   }
   postPoseTableTransfer();
-  // NO-FREEZE step 4: the per-frame camera/time-effects envelopes are latest-wins state. Their
-  // receipts are read by nobody on the main lane; never let them become durable reply rows.
-  if (Array.isArray(reply.commandAcks) && reply.commandAcks.length) {
-    // drainSimCommandEnvelopes builds this array fresh per turn, so compact it
-    // in place instead of allocating a filtered copy on every tick directive.
-    const acks = reply.commandAcks;
-    let kept = 0;
-    for (let i = 0; i < acks.length; i++) {
-      const ack = acks[i];
-      if (ack && ack.t !== 'camera' && ack.t !== 'timeEffects') acks[kept++] = ack;
-    }
-    acks.length = kept;
-    reply.commandAcks = kept ? acks : undefined;
-  }
   // A budget limit is a yield between steps. Restore the part of the reserved
   // debt that did not execute. The next turn still applies the normal debt cap.
   const executed = Number.isSafeInteger(reply.stepsExecuted) ? reply.stepsExecuted : steps;

@@ -648,7 +648,14 @@ function gatherMapOrder(state, sources, pred, out) {
     candScratch.length = 0;
     return false;
   }
-  if (n > 1) keyScratch.subarray(0, n).sort();
+  // Packed keys are unique (the collect index breaks seq ties), so equal-seq
+  // duplicates still increase; a non-decreasing prefix is already in seq order
+  // and dedupe below keeps the same first occurrence the sort would have kept.
+  let sorted = true;
+  for (let k = 1; k < n; k++) {
+    if (keyScratch[k] < keyScratch[k - 1]) { sorted = false; break; }
+  }
+  if (!sorted) keyScratch.subarray(0, n).sort();
   let lastSeq = -1;
   for (let k = 0; k < n; k++) {
     const key = keyScratch[k];
@@ -964,8 +971,27 @@ export function appendProximityHullSupplements(state, out, partitionEpoch, colli
       }
     }
   }
+  // The first live supplement is checked against the caller's prefix directly.
+  // Only when a second live supplement in this same gather needs checking is a
+  // membership Set seeded (once, from the current out, so it includes that
+  // first addition); every remaining candidate in both sources then tests and
+  // adds by object identity in O(1). No live candidate allocates or scans out,
+  // and the Set is local: a reused out with a different prefix re-seeds next
+  // gather. The caller's prefix is never deduped or reordered.
+  let membership = null;
+  let liveChecked = 0;
   for (const e of uncovered.hulls) {
-    if (e.alive && !out.includes(e)) out.push(e);
+    if (!e.alive) continue;
+    if (liveChecked === 0) {
+      liveChecked = 1;
+      if (!out.includes(e)) out.push(e);
+    } else {
+      if (!membership) membership = new Set(out);
+      if (!membership.has(e)) {
+        membership.add(e);
+        out.push(e);
+      }
+    }
   }
   const recent = recentProximityHulls.get(state);
   if (!recent || recent.list !== state.entityList) return;
@@ -976,7 +1002,17 @@ export function appendProximityHullSupplements(state, out, partitionEpoch, colli
       continue;
     }
     for (const e of batch) {
-      if (e.alive && state.entities.get(e.id) === e && !out.includes(e)) out.push(e);
+      if (!e.alive || state.entities.get(e.id) !== e) continue;
+      if (liveChecked === 0) {
+        liveChecked = 1;
+        if (!out.includes(e)) out.push(e);
+      } else {
+        if (!membership) membership = new Set(out);
+        if (!membership.has(e)) {
+          membership.add(e);
+          out.push(e);
+        }
+      }
     }
   }
 }

@@ -4,6 +4,12 @@ import test from 'node:test';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { CERES_WRECK_CATHEDRAL_COURSE_POS } from '../src/data/worldSiteManifests.js';
 import { scanReveal } from '../src/systems/scanReveal.js';
+import {
+  buildStepSpatialQuery,
+  hasActiveSpatialHash,
+  hasStepSpatialQuery,
+  syncStepSpatialQuery,
+} from '../src/core/spatialQuery.js';
 import { scanner } from '../src/systems/scanner.js';
 import { minimapPingCourses } from '../src/ui/chart/chartMinimap.js';
 import { chartPingCourseTargets } from '../src/ui/chart/chartScreen.js';
@@ -108,4 +114,69 @@ test('the next pulse drops an identified anomaly from both maps but keeps a tria
   assert.deepEqual(state.world.scanPings[sectorId].map(ping => ping.id), ['poi_far']);
   assert.deepEqual(chartPingCourseTargets(state, sectorId).map(row => row.targetEntityId), ['poi_far']);
   assert.deepEqual(minimapPingCourses(state).map(row => row.targetEntityId), ['poi_far']);
+});
+
+test('published-grid pulse retains off-grid service POI once, dedups indexed wreck, and never appends to the roster', () => {
+  const t = boot('sector_test_signals');
+  const { state } = t;
+  const wreck = t.sim.spawn({
+    type: 'wreck', team: 2, pos: { x: 400, z: 0 }, radius: 10, mass: 0, collides: false,
+    data: { wreckClass: 'hauler', salvagePool: { cmdty_ore_iron: 4 } },
+  });
+  // Noncolliding service POI: a wreck-site POI over an fx holder, binned far away
+  // at publish time and brought into pulse range later in the same step.
+  const servicePoi = t.sim.spawn({
+    type: 'fx', team: 2, pos: { x: 5000, z: 0 }, radius: 10, mass: 0, collides: false,
+    data: {
+      poi: true, poiId: 'poi_service_q07', poiType: 'wreck', hidden: true,
+      wreckClass: 'hauler', salvagePool: { cmdty_ore_iron: 2 },
+    },
+  });
+  const poiEntry = {
+    id: servicePoi.id, poiId: 'poi_service_q07', type: 'wreck',
+    pos: { ...servicePoi.pos }, hidden: true,
+  };
+  state.world.activeSector.pois.push(poiEntry);
+  const farContact = t.sim.spawn({
+    type: 'ship', team: 2, pos: { x: 4000, z: 0 }, radius: 10, mass: 0, collides: false, data: {},
+  });
+
+  buildStepSpatialQuery(state);
+  assert.equal(hasStepSpatialQuery(state), true, 'step grid published after the real roster is in place');
+  assert.equal(hasActiveSpatialHash(state.spatialHash), false,
+    'legacy spatial hash is inactive here, so only the published grid may gate supplemental retention');
+
+  farContact.pos.x = 5200;
+  syncStepSpatialQuery(state, SIM_DT);
+
+  // The service POI arrives in range after the sync: its grid row still bins at
+  // 5000, so queryNearbyEntities misses it and the supplemental active-sector
+  // POI lookup must retain it in the scanner-owned scratch instead.
+  servicePoi.pos = { x: 600, z: 0 };
+  poiEntry.pos = { x: 600, z: 0 };
+
+  const rosterBefore = state.entityList.map((entity) => entity.id);
+  const completed = [];
+  t.bus.on('scan:completed', (payload) => completed.push(payload));
+  state.input.actions.scanPulse = true;
+  t.sim.registry.get('scanner').update(SIM_DT, state);
+
+  assert.equal(completed.length, 1);
+  assert.equal(completed[0].found.wrecks, 2,
+    'indexed wreck counted once (grid + supplemental lane deduped) plus the off-grid service POI once');
+  assert.equal(completed[0].found.anomalies, 0);
+  assert.equal(wreck.data.scanned, true);
+  assert.equal(servicePoi.data.scanned, true,
+    'off-grid service POI reached the pulse loop via supplemental retention');
+  assert.ok(servicePoi.data.pingedUntil > state.simTime);
+
+  assert.equal(t.events.results.length, 1);
+  const signalIds = t.events.results[0].signals.map((signal) => signal.id);
+  assert.equal(signalIds.filter((id) => id === `signal:entity:${wreck.id}`).length, 1);
+  assert.equal(signalIds.filter((id) => id === 'signal:poi:poi_service_q07').length, 1);
+  assert.equal(signalIds.some((id) => id === `signal:entity:${farContact.id}`), false,
+    'out-of-range contact stays out of the pulse');
+  assert.notEqual(farContact.data.scanned, true);
+  assert.deepEqual(state.entityList.map((entity) => entity.id), rosterBefore,
+    'borrowed roster order and length are untouched by supplemental appends');
 });

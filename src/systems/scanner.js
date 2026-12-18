@@ -19,7 +19,7 @@ let siteProjectionSource = null;
 export function setScannerSiteProjectionSource(source) {
   siteProjectionSource = source && typeof source.find === 'function' && typeof source.project === 'function' ? source : null;
 }
-import { hasActiveSpatialHash, queryNearbyEntities } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { maxFittedModuleMod, sumFittedModuleMod } from '../core/fittedModules.js';
 import { hash32 } from '../core/rng.js';
 import { takeNearWorkSlice } from '../core/activityScheduler.js';
@@ -1315,7 +1315,10 @@ export const scanner = {
     const profile = scannerProfileForState(state);
     const found = { asteroids: 0, wrecks: 0, anomalies: 0 };
     const candidates = queryNearbyEntities(state, origin, profile.nearRadius, this._scratch, state.entityList);
-    if (hasActiveSpatialHash(state.spatialHash)) {
+    // Only a published step grid makes queryNearbyEntities fill the scanner-owned
+    // scratch; the cold fallback returns the borrowed roster, which must never be
+    // appended to. Supplemental wrecks/POIs retain off-grid targets in the scratch.
+    if (hasStepSpatialQuery(state)) {
       appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates);
     }
 

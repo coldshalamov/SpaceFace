@@ -1269,6 +1269,9 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
 /** Keep machinery receipt projection on exact admitted lifetimes, even while their role is temporarily invalid. */
 export function createCeresReceiptProjection(state, bus, nativePhysics = () => null) {
   const workset = new Map();
+  // Scratch for one active append only: workset id -> first index in that
+  // append's vitals. Holds indices, never rows or entities.
+  const vitalsIndex = new Map();
   const cradleClears = [];
   const actuationClears = [];
   const live = (entity) => entity && state.entities.get(entity.id) === entity;
@@ -1302,12 +1305,20 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   function append(vitals, generation, tableFed = false) {
     if (workset.size === 0) return;
     const native = nativePhysics();
+    vitalsIndex.clear();
+    for (let i = 0; i < vitals.length; i++) {
+      const id = vitals[i][0];
+      if (workset.has(id) && !vitalsIndex.has(id)) vitalsIndex.set(id, i);
+    }
     function write(entity, fields, key, value) {
-      const index = vitals.findIndex((entry) => entry[0] === entity.id);
+      const index = vitalsIndex.get(entity.id) ?? -1;
       if (!fields) fields = index >= 0 ? vitals[index][1] : tableFed ? {} : entityVitalsOf(entity, krakenMotionFrame(state, entity), state);
       fields[key] = value;
       if (index >= 0) vitals[index][1] = fields;
-      else vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
+      else {
+        vitalsIndex.set(entity.id, vitals.length);
+        vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
+      }
     }
 
     for (const [id, entry] of workset) {
@@ -1653,6 +1664,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
   function drainEvents() {
     const events = host.pendingEvents;
     host.pendingEvents = [];
+    // Delivered ambient seats leave the reservoir before the FIFO is
+    // published: their pending length moves into the delivered counter for
+    // the window and the entry references are released, so a later
+    // same-window replacement can never mutate a record already handed to
+    // a reply. Delivered + still-pending seats still total the capacity.
+    const impactQos = host.ambientImpactQos;
+    if (impactQos && impactQos.entries.length) {
+      impactQos.delivered = (impactQos.delivered || 0) + impactQos.entries.length;
+      impactQos.entries.length = 0;
+    }
     return events;
   }
 
@@ -1936,8 +1957,10 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // main is presentation-only, and a contact storm otherwise fills the same FIFO as kills/XP:
     // round-6 Swarm emitted hundreds of ambient contacts per tick. Keep player contacts and
     // player-caused consequences lossless; for the ambient rest, keep the strongest few per
-    // 100 ms sim window. Reservoir replacement happens before publication, so cosmetic ordering
-    // is approximate but the reliable lane stays bounded without dropping gameplay receipts.
+    // 100 ms sim window. Reservoir replacement happens only before publication (entries are
+    // released into the delivered counter at drain), so a delivered reply is immutable and
+    // cosmetic ordering is approximate but the reliable lane stays bounded without dropping
+    // gameplay receipts.
     if (event.t === 'physics:impact') {
       const ep = event.p || {};
       const playerId = host.state?.playerId;
@@ -1949,11 +1972,21 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         const capacity = 4;
         let impactQos = host.ambientImpactQos;
         if (!impactQos || impactQos.windowIndex !== windowIndex) {
-          impactQos = host.ambientImpactQos = { windowIndex, entries: [], dropped: 0 };
+          impactQos = host.ambientImpactQos = { windowIndex, entries: [], delivered: 0, dropped: 0 };
         }
         const dp = Number.isFinite(ep.dp) ? ep.dp : (Number.isFinite(ep.impulse) ? ep.impulse : 0);
-        if (impactQos.entries.length < capacity) {
+        // Entries hold only still-pending records (drainEvents releases the
+        // delivered ones into `delivered`), so the window's seats are
+        // delivered + pending and only a pending record can be replaced.
+        if ((impactQos.delivered || 0) + impactQos.entries.length < capacity) {
           impactQos.entries.push({ event, dp });
+        } else if (!impactQos.entries.length) {
+          // The window is full of already-delivered seats: there is no
+          // pending victim, so this is a drop, not a replacement of a
+          // record a reply has already published.
+          impactQos.dropped++;
+          host.ambientImpactBridgeDropped = (host.ambientImpactBridgeDropped || 0) + 1;
+          return;
         } else {
           let weakest = 0;
           for (let i = 1; i < impactQos.entries.length; i++) {
@@ -3028,7 +3061,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     };
   }
 
-  async function openSimulationTurn(msg) {
+  async function openSimulationTurn(msg, localClock = false) {
     if (host.authorityFault) throw host.authorityFault;
     const { state, sim, journal } = host;
     const workStart = nowNs();
@@ -3045,6 +3078,9 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     applyPresentationTimeEffects(msg.timeEffectsSnapshot, host.lifecycleGeneration);
     const drain = drainSimCommandEnvelopes(msg.commands || [], {
       state,
+      // Internal local-clock marker (never a wire field): the worker-local
+      // tick path suppresses only the discarded camera/timeEffects receipts.
+      localClock: localClock === true,
       helpers: sim.helpers,
       bus: host.bus,
       sim,
@@ -3240,6 +3276,16 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       } catch (error) {
         // Quarantine pending save jobs and events from the failed tick.
         host.pendingEvents.length = eventBoundary;
+        // The truncation above can remove ambient records admitted during
+        // the failed step from the FIFO; release those reservoir entries
+        // too, or they would keep claiming window seats (and stay
+        // replaceable) after rollback. The length-truncation protocol
+        // itself is unchanged.
+        const impactQos = host.ambientImpactQos;
+        if (impactQos && impactQos.entries.length) {
+          impactQos.entries = impactQos.entries.filter(
+            (entry) => host.pendingEvents.includes(entry.event));
+        }
         host.authorityFault = error instanceof Error ? error : new Error(String(error));
         host.registry.get('save')?.quarantineAuthority?.();
         const input = host.registry.get('input');

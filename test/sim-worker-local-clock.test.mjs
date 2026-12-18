@@ -11,13 +11,14 @@ import { createLiveFlightStep } from '../src/runtime/liveFlightStep.js';
 import {
   TELEKINESIS_TIME_SOURCE, TELEKINESIS_SCALE, TELEKINESIS_EASE_IN_MS, TELEKINESIS_EASE_OUT_MS,
 } from '../src/data/telekinesis.js';
-import { createTimeEffects, readLocalTimeEffectsSnapshot } from '../src/core/timeEffects.js';
+import { createTimeEffects, readLocalTimeEffectsSnapshot, readTimeEffectScale } from '../src/core/timeEffects.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../src/runtime/combatDrawPacket.js';
 import { laneDomEvent } from '../src/core/simLaneCommands.js';
 import { createSimLaneJournal } from '../src/core/simLaneJournal.js';
 import { createSimEventRingBuffer, SimEventRingConsumer, EVENT_KIND } from '../src/core/simEventRing.js';
 import { LEAN_RECORD, restoreLeanPayload } from '../src/core/simGameplayFactChannel.js';
+import { drainSimCommandEnvelopes } from '../src/sim/runtime/simCommandChannel.js';
 
 function waitFor(predicate, timeoutMs = 30000) {
   const deadline = Date.now() + timeoutMs;
@@ -553,6 +554,99 @@ test('active worker-local commands wait for the next timer tick', { timeout: 600
     await new Promise((resolve) => setTimeout(resolve, 10));
     if (hadSelf) globalThis.self = previousSelf;
     else delete globalThis.self;
+  }
+});
+
+test('TX01 local-clock worker applies camera/timeEffects without discarded receipts; default drain keeps them', async t => {
+  const envelopes = [
+    { t: 'camera', seq: 11, p: { zoom: 61, focusX: 7, focusZ: 9, tilt: 55 } },
+    { t: 'timeEffects', seq: 12, p: { generation: 0, revision: 1, requests: { 'tx01:slow': { scale: 0.25 } } } },
+  ];
+
+  // Default drain (the explicit tick path) retains both acks and applied rows.
+  const defaultState = createGameState(4242);
+  const defaultDrain = drainSimCommandEnvelopes(structuredClone(envelopes), { state: defaultState });
+  assert.deepEqual(defaultDrain.commandAcks, [
+    { t: 'camera', ok: true },
+    { t: 'timeEffects', ok: true },
+  ]);
+  assert.deepEqual(defaultDrain.applied, [
+    { seq: 11, t: 'camera' },
+    { seq: 12, t: 'timeEffects' },
+  ]);
+  assert.equal(defaultState.camera.zoom, 61);
+  assert.equal(readTimeEffectScale(defaultState, 'tx01:slow'), 0.25);
+
+  // Local-clock drain applies the same envelopes but allocates no receipts.
+  const localState = createGameState(4242);
+  const localDrain = drainSimCommandEnvelopes(structuredClone(envelopes), { state: localState, localClock: true });
+  assert.deepEqual(localDrain.commandAcks, []);
+  assert.deepEqual(localDrain.applied, []);
+  assert.equal(localState.camera.zoom, 61);
+  assert.equal(readTimeEffectScale(localState, 'tx01:slow'), 0.25);
+
+  // The live worker-local fixture: a hand-only batch, then a mixed batch.
+  const previousSelf = globalThis.self;
+  const posts = [];
+  globalThis.self = { postMessage: msg => posts.push(msg) };
+  t.after(() => {
+    if (previousSelf === undefined) delete globalThis.self;
+    else globalThis.self = previousSelf;
+  });
+  const url = new URL(`../src/core/wholeSimBrowserWorker.js?tx01-${Date.now()}`, import.meta.url);
+  const hook = registerHooks({ load(id, context, next) {
+    const loaded = next(id, context);
+    if (id !== url.href) return loaded;
+    return { ...loaded, source: Buffer.from(loaded.source).toString() + `
+      export { dispatchDirective, cancelLocalClockWake, simulation };
+    ` };
+  } });
+  let worker;
+  try { worker = await import(url.href); } finally { hook.deregister(); }
+  const send = async msg => {
+    const before = posts.length;
+    await worker.dispatchDirective({ lifecycleGeneration: 0, ...msg });
+    worker.cancelLocalClockWake();
+    assert.equal(posts.find(p => p.kind === 'error')?.message, undefined);
+    return posts.slice(before);
+  };
+  try {
+    await send({ kind: 'init', profile: 'production', seed: 4242, clockMode: 'worker-local',
+      timeScale: 1, scenarioContract: structuredClone(scenario47a) });
+    const state = worker.simulation.host.state;
+
+    const handPosts = await send({ kind: 'clockCommand', commandSequence: 1, commands: envelopes });
+    assert.equal(state.camera.zoom, 61, 'hand-only camera envelope applied');
+    assert.equal(state.camera.focusX, 7);
+    assert.equal(readTimeEffectScale(state, 'tx01:slow'), 0.25, 'hand-only timeEffects envelope applied');
+    const handDurables = handPosts.filter(m => m.kind === 'leanDurable');
+    assert.equal(handDurables.length, 1, 'hand-only forced turn settles once on the durable channel');
+    assert.deepEqual(handDurables.flatMap(m => m.commandAcks || []), [],
+      'no camera/timeEffects acks are allocated onto the durable reply');
+    assert.equal(handDurables.at(-1).commandSequence, 1);
+
+    const mixedPosts = await send({ kind: 'clockCommand', commandSequence: 2, commands: [
+      { t: 'timeEffects', seq: 21, p: { generation: 0, revision: 2, requests: { 'tx01:slow': { scale: 0.5 } } } },
+      { t: 'camera', seq: 22, p: { zoom: 62, focusX: 8 } },
+      { t: 'settings', seq: 23, p: { path: 'settings.ui.tx01A', value: 1 } },
+      { t: 'nav', seq: 24, p: { waypoint: { x: 3, z: 4 } } },
+      { t: 'settings', seq: 25, p: { path: 'settings.ui.tx01B', value: 2 } },
+    ] });
+    assert.equal(readTimeEffectScale(state, 'tx01:slow'), 0.5, 'mixed timeEffects envelope applied in order');
+    assert.equal(state.camera.zoom, 62, 'mixed camera envelope applied in order');
+    assert.equal(state.settings.ui.tx01A, 1);
+    assert.deepEqual(state.nav.waypoint, { x: 3, z: 4 });
+    assert.equal(state.settings.ui.tx01B, 2);
+    const mixedDurables = mixedPosts.filter(m => m.kind === 'leanDurable');
+    assert.equal(mixedDurables.length, 1, 'mixed batch settles once');
+    assert.deepEqual(mixedDurables.flatMap(m => m.commandAcks || []), [{ t: 'nav', ok: true }],
+      'durable nav ack retained; camera/timeEffects receipts never allocated');
+    assert.deepEqual(mixedDurables.flatMap(m => m.settingsAcks || []).map(a => [a.path, a.ok]),
+      [['settings.ui.tx01A', true], ['settings.ui.tx01B', true]],
+      'durable settings acks retained in wire order');
+    assert.equal(mixedDurables.at(-1).commandSequence, 2);
+  } finally {
+    await worker.dispatchDirective({ kind: 'shutdown' }).catch(() => {});
   }
 });
 

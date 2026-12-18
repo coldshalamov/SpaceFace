@@ -215,9 +215,19 @@ function recordTape(state) {
   if (tape.total % ADVENTURE_POSE_STRIDE === 0) recordEntityPoses(state, player, recording);
 }
 
+// Recorder-owned scratch for pose capture: the reusable nearby list plus one
+// entity/score slot pair per published pose actor. Sized once to the actor cap
+// and cleared after every synchronous sample (see the finally in
+// recordEntityPoses), so no cross-frame cache survives and no published row is
+// ever a borrowed slot.
+const poseNearby = [];
+const poseEntities = new Array(ADVENTURE_POSE_ACTORS).fill(null);
+const poseScores = new Float64Array(ADVENTURE_POSE_ACTORS);
+
 function recordEntityPoses(state, player, recording) {
   // 10 Hz, 30 seconds, at most twelve nearby actors. Never retain live entities.
-  const candidates = [];
+  let count = 0;
+  let poses;
   const consider = (entity) => {
     if (!entity || entity.alive === false || !entity.pos || entity.id == null) return;
     const actualDistance = (entity.pos.x - player.pos.x) ** 2 + (entity.pos.z - player.pos.z) ** 2;
@@ -227,33 +237,72 @@ function recordEntityPoses(state, player, recording) {
       || (data.worldSiteId && (data.placeId || data.archetypeGlb));
     // A field of small rocks must not evict the visited landmark or the pilot.
     const distance = actualDistance - (entity === player ? 2e12 : authored ? 1e12 : 0);
-    const at = candidates.findIndex((row) => row.distance > distance);
-    if (at < 0) { if (candidates.length < ADVENTURE_POSE_ACTORS) candidates.push({ entity, distance }); }
-    else { candidates.splice(at, 0, { entity, distance }); candidates.length = Math.min(candidates.length, ADVENTURE_POSE_ACTORS); }
+    // A full tail this candidate cannot beat (equal counts as no better) is
+    // rejected before the scan. Every comparison here is false for a NaN
+    // distance, so non-finite candidates fall through to the same scan the old
+    // findIndex ran: appended at the end when a seat is free, dropped when
+    // full because no stored score is strictly greater than them.
+    if (count === ADVENTURE_POSE_ACTORS && distance >= poseScores[count - 1]) return;
+    // Insert before the first strictly greater score, so equal scores keep
+    // visitation order (existing equals stay ahead of the new candidate).
+    let at = count;
+    for (let i = 0; i < count; i += 1) {
+      if (poseScores[i] > distance) { at = i; break; }
+    }
+    if (at >= count) {
+      if (count < ADVENTURE_POSE_ACTORS) {
+        poseEntities[count] = entity;
+        poseScores[count] = distance;
+        count += 1;
+      }
+      return;
+    }
+    const last = Math.min(count, ADVENTURE_POSE_ACTORS - 1);
+    for (let i = last; i > at; i -= 1) {
+      poseEntities[i] = poseEntities[i - 1];
+      poseScores[i] = poseScores[i - 1];
+    }
+    poseEntities[at] = entity;
+    poseScores[at] = distance;
+    if (count < ADVENTURE_POSE_ACTORS) count += 1;
   };
-  // Projectiles share the step grid with pilots. Read only that spatial slice
-  // (never the full volley) and resolve each projectile's row by its live
-  // occupant before copying scalars into the tape.
-  if (state.entityList) {
-    const nearby = queryStepRadius(state, player.pos, 1400, []);
-    for (let i = 0; i < nearby.length; i++) consider(nearby[i]);
-  } else state.entities?.forEach(consider);
-  for (const row of state.world?.dressing?.rows || []) consider(row);
-  const store = projectileStoreFor(state);
-  const poses = candidates.map(({ entity }) => {
-    const slot = entity.type === 'projectile' ? store.boundSlot(entity) : -1;
-    return {
-      tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
-      x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
-      heading: Number(entity.rot) || 0, type: String(entity.type || ''),
-      player: entity === player, team: (slot >= 0 ? store.team[slot] : entity.team) || 0,
-      radius: entity.data?.visualRadius || (slot >= 0 ? store.radius[slot] : entity.radius) || entity.collisionRadius || 0,
-      visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
-      weaponId: entity.data?.weaponId || null,
-      silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,
-      visualData: replayVisualData(entity.data),
-    };
-  });
+  try {
+    // Projectiles share the step grid with pilots. Read only that spatial slice
+    // (never the full volley) and resolve each projectile's row by its live
+    // occupant before copying scalars into the tape.
+    if (state.entityList) {
+      queryStepRadius(state, player.pos, 1400, poseNearby);
+      for (let i = 0; i < poseNearby.length; i++) consider(poseNearby[i]);
+    } else state.entities?.forEach(consider);
+    for (const row of state.world?.dressing?.rows || []) consider(row);
+    const store = projectileStoreFor(state);
+    // Fresh copies in rank order; each bound projectile slot is resolved at
+    // capture against its live occupant, never carried across frames.
+    poses = new Array(count);
+    for (let i = 0; i < count; i += 1) {
+      const entity = poseEntities[i];
+      const slot = entity.type === 'projectile' ? store.boundSlot(entity) : -1;
+      poses[i] = {
+        tick: state.tick, id: String(entity.id), generation: entity.occupantGeneration || 0,
+        x: Number(entity.pos.x) || 0, z: Number(entity.pos.z) || 0,
+        heading: Number(entity.rot) || 0, type: String(entity.type || ''),
+        player: entity === player, team: (slot >= 0 ? store.team[slot] : entity.team) || 0,
+        radius: entity.data?.visualRadius || (slot >= 0 ? store.radius[slot] : entity.radius) || entity.collisionRadius || 0,
+        visual: entity.data?.lootTableId || entity.data?.defId || entity.data?.hullDefId || null,
+        weaponId: entity.data?.weaponId || null,
+        silhouette: entity.data?.silhouette || null, factionId: entity.factionId || entity.data?.factionId || null,
+        visualData: replayVisualData(entity.data),
+      };
+    }
+  } finally {
+    // The synchronous copy above is done: drop every transient entity
+    // reference so the scratch retains nothing into the next frame.
+    for (let i = 0; i < ADVENTURE_POSE_ACTORS; i += 1) {
+      poseEntities[i] = null;
+      poseScores[i] = 0;
+    }
+    poseNearby.length = 0;
+  }
   const forces = forceTape.read(tape.total - 1);
   const scene = { sectorId: state.world?.currentSectorId, simTime: state.simTime };
   if (scene.sectorId === 'sector_the_bolus') {

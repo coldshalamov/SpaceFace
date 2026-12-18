@@ -5,6 +5,7 @@ import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createRenderTable, createRenderTableWriter } from '../src/core/renderTable.js';
 import { createRenderVitalEvents, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
+import { applyEntityVitals, applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 
 for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared'} dials travel with poses, cold changes with exact-life events`, t => {
   const posts = [];
@@ -90,6 +91,43 @@ for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared
   assert.deepEqual(changed, [[5, { aiFsm: 'break' }, 8]]);
   deliver([], changed);
   assert.equal(row.data.ai.fsm, 'break');
+  // Mixed cold patch from the live producer: changed AI state, machine work
+  // and a rider start ride one drain into the facade's nested objects.
+  const facadeData = row.data;
+  const facadeAi = row.data.ai;
+  ship.data.ai.fsm = 'inspect';
+  ship.data.machine = { repairing: false, working: true };
+  ship.data.swarmAffix = 'rider';
+  ship.data.swarmRide = { life: 8, until: state.tick + 240 };
+  state.run = { kind: 'survival', ruleset: 'swarm', phase: 'active' };
+  publish();
+  const mixed = vitals.drain(state);
+  assert.equal(mixed.length, 1);
+  assert.equal(mixed[0][1].aiFsm, 'inspect');
+  assert.equal(mixed[0][1].machineWorking, true);
+  assert.equal(mixed[0][1].swarmRideTell, 8);
+  deliver([], mixed);
+  assert.equal(row.data, facadeData, 'mixed patch keeps the nested data object');
+  assert.equal(row.data.ai, facadeAi, 'mixed patch keeps the nested ai object');
+  assert.equal(row.data.ai.fsm, 'inspect');
+  assert.equal(row.data.ai.state, 'inspect');
+  assert.equal(row.data.machine.working, true);
+  assert.equal(row.data.machine.repairing, false);
+  assert.equal(row.data.swarmRideActive, true);
+  assert.equal(row.data.swarmRideTellLife, 8);
+  // Signed rider clear rides the next cold patch together with the AI change.
+  ship.data.ai.fsm = 'hold';
+  delete ship.data.swarmRide;
+  publish();
+  const clearing = vitals.drain(state);
+  assert.equal(clearing.length, 1);
+  assert.equal(clearing[0][1].aiFsm, 'hold');
+  assert.equal(clearing[0][1].swarmRideTell, -8);
+  deliver([], clearing);
+  assert.equal(row.data.ai.fsm, 'hold');
+  assert.equal(row.data.swarmRideActive, false);
+  assert.equal(row.data.swarmRideTellLife, 8);
+  assert.equal(row.data.machine.working, true);
   const next = { ...ship, occupantGeneration: 9, hull: 17, data: { ai: { fsm: 'fresh' } } };
   state.entities.set(5, next);
   spawn(next);
@@ -108,4 +146,131 @@ for (const transfer of [false, true]) test(`live ${transfer ? 'posted' : 'shared
     pumpLane(lane);
     assert.equal(lane.getDiagnostics().workerClockLastAppliedCommandSequence, expected);
   }
+});
+
+// Cold patches carry only the families that changed. Applying one must fold
+// exactly those families: on this sparse ordinary patch object (wrapped only
+// to record property reads) no unrelated fold may read a missing field. The
+// pre-loop nemesis probe and the generation matchers' hasOwn checks are the
+// existing exceptions the allow-lists name; hasOwn performs no get.
+test('single, mixed and clearing cold patches fold only their present families', () => {
+  function tracked(fields) {
+    const reads = [];
+    const proxy = new Proxy(fields, {
+      get(target, key, receiver) {
+        if (typeof key === 'string') reads.push(key);
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    return { fields: proxy, reads };
+  }
+  function assertReadsWithin(reads, allowed, label) {
+    for (const read of reads) assert.ok(allowed.includes(read), `${label}: unrelated read of ${read}`);
+  }
+  const model = createReadModel();
+
+  // Single-family patch: only aiFsm, produced by the cold-event producer.
+  const aiProducer = { id: 7, type: 'ship', occupantGeneration: 3, alive: true, vel: { x: 0, z: 0 },
+    data: { ai: { fsm: 'patrol' } } };
+  const aiEvents = createRenderVitalEvents();
+  const aiState = { entities: new Map([[7, aiProducer]]), tick: 0, simTime: 0, playerId: 99 };
+  aiEvents.visit(aiState, aiProducer, true);
+  aiEvents.drain(aiState);
+  aiProducer.data.ai.fsm = 'break';
+  aiEvents.visit(aiState, aiProducer);
+  const aiPatch = aiEvents.drain(aiState);
+  assert.deepEqual(aiPatch, [[7, { aiFsm: 'break' }, 3]]);
+  applySpawnInfos(model, [{ entityId: 7, type: 'ship', alive: true, x: 0, y: 0, z: 0, radius: 5,
+    occupantGeneration: 3, vitals: {}, data: { ai: { fsm: 'patrol' } } }]);
+  const aiRow = model.entities.get(7);
+  const aiData = aiRow.data;
+  const aiObject = aiRow.data.ai;
+  let aiPoseCalls = 0;
+  const single = tracked(aiPatch[0][1]);
+  applyEntityVitals(model, [[7, single.fields]], null, null, () => aiPoseCalls++);
+  assert.equal(aiPoseCalls, 0, 'an aiFsm patch is not a pose change');
+  assert.equal(aiRow.data, aiData, 'single patch keeps the nested data object');
+  assert.equal(aiRow.data.ai, aiObject, 'single patch keeps the nested ai object');
+  assert.equal(aiRow.aiFsm, 'break');
+  assert.equal(aiRow.data.ai.fsm, 'break');
+  assert.equal(aiRow.data.ai.state, 'break');
+  assertReadsWithin(single.reads, ['nemesisLivingHullJson', 'aiFsm'], 'single aiFsm patch');
+  assert.ok(single.reads.includes('aiFsm'));
+
+  // Explicit null clear from the producer (emptied AI state) folds the same way.
+  aiProducer.data.ai.fsm = '';
+  aiEvents.visit(aiState, aiProducer);
+  const aiClearPatch = aiEvents.drain(aiState);
+  assert.deepEqual(aiClearPatch, [[7, { aiFsm: null }, 3]]);
+  const aiClearing = tracked(aiClearPatch[0][1]);
+  applyEntityVitals(model, [[7, aiClearing.fields]], null, null, () => aiPoseCalls++);
+  assert.equal(aiPoseCalls, 0);
+  assert.equal(aiRow.aiFsm, null);
+  assert.equal(aiRow.data.ai.fsm, null);
+  assert.equal(aiRow.data.ai.state, null);
+  assertReadsWithin(aiClearing.reads, ['nemesisLivingHullJson', 'aiFsm'], 'aiFsm null clear');
+
+  // Mixed patch: AI change, machine work and rider start in one producer drain.
+  const mixedProducer = { id: 8, type: 'ship', occupantGeneration: 4, alive: true, vel: { x: 0, z: 0 },
+    data: { ai: { fsm: 'patrol' }, machine: { repairing: false, working: false },
+      swarmAffix: 'rider', swarmRide: { life: 4, until: 100 } } };
+  const mixedEvents = createRenderVitalEvents();
+  const mixedState = { entities: new Map([[8, mixedProducer]]), tick: 10, simTime: 0, playerId: 99,
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } };
+  mixedEvents.visit(mixedState, mixedProducer, true);
+  mixedEvents.drain(mixedState);
+  mixedProducer.data.ai.fsm = 'inspect';
+  mixedProducer.data.machine.working = true;
+  mixedEvents.visit(mixedState, mixedProducer);
+  const mixedPatch = mixedEvents.drain(mixedState);
+  assert.deepEqual(mixedPatch, [[8, { aiFsm: 'inspect', machineRepairing: false,
+    machineWorking: true, swarmRideTell: 4 }, 4]]);
+  applySpawnInfos(model, [{ entityId: 8, type: 'ship', alive: true, x: 0, y: 0, z: 0, radius: 5,
+    occupantGeneration: 4, vitals: {},
+    data: { ai: { fsm: 'patrol' }, machine: { repairing: false, working: false } } }]);
+  const mixedRow = model.entities.get(8);
+  const mixedData = mixedRow.data;
+  const mixedAi = mixedRow.data.ai;
+  const mixedMachine = mixedRow.data.machine;
+  let mixedPoseCalls = 0;
+  const mixed = tracked(mixedPatch[0][1]);
+  applyEntityVitals(model, [[8, mixed.fields]], null, null, () => mixedPoseCalls++);
+  assert.equal(mixedPoseCalls, 0, 'a mixed cold patch is not a pose change');
+  assert.equal(mixedRow.data, mixedData, 'mixed patch keeps the nested data object');
+  assert.equal(mixedRow.data.ai, mixedAi, 'mixed patch keeps the nested ai object');
+  assert.equal(mixedRow.data.machine, mixedMachine, 'mixed patch keeps the nested machine object');
+  assert.equal(mixedRow.data.ai.fsm, 'inspect');
+  assert.equal(mixedRow.data.machine.working, true);
+  assert.equal(mixedRow.data.machine.repairing, false);
+  assert.equal(mixedRow.data.swarmRideActive, true);
+  assert.equal(mixedRow.data.swarmRideTellLife, 4);
+  const mixedAllowed = ['nemesisLivingHullJson', 'aiFsm', 'machineRepairing', 'machineWorking', 'swarmRideTell'];
+  assertReadsWithin(mixed.reads, mixedAllowed, 'mixed patch');
+
+  // Signed rider clear produced by removing the ride: same families, cleared mark.
+  delete mixedProducer.data.swarmRide;
+  mixedEvents.visit(mixedState, mixedProducer);
+  const riderClearPatch = mixedEvents.drain(mixedState);
+  assert.equal(riderClearPatch[0][1].swarmRideTell, -4);
+  const riderClearing = tracked(riderClearPatch[0][1]);
+  applyEntityVitals(model, [[8, riderClearing.fields]], null, null, () => mixedPoseCalls++);
+  assert.equal(mixedPoseCalls, 0);
+  assert.equal(mixedRow.data.swarmRideActive, false);
+  assert.equal(mixedRow.data.swarmRideTellLife, 4);
+  assert.equal(mixedRow.data.ai.fsm, 'inspect');
+  assert.equal(mixedRow.data.machine.working, true);
+  assertReadsWithin(riderClearing.reads, mixedAllowed, 'rider clear patch');
+
+  // Velocity rides the fast vitals row (entityVitalsOf), not cold events: its
+  // family folds vel and reports exactly one pose change.
+  const fastPatch = tracked(entityVitalsOf({ vel: { x: 9, z: 4 } }));
+  let velocityPoseCalls = 0;
+  let posedRow = null;
+  applyEntityVitals(model, [[8, fastPatch.fields]], null, null, row => { velocityPoseCalls++; posedRow = row; });
+  assert.equal(mixedRow.vel.x, 9);
+  assert.equal(mixedRow.vel.z, 4);
+  assert.equal(velocityPoseCalls, 1, 'changed vx/vz report one pose change');
+  assert.equal(posedRow, mixedRow);
+  assertReadsWithin(fastPatch.reads, ['nemesisLivingHullJson', 'vx', 'vz', 'fixedBody', 'bodyMassT'],
+    'velocity patch');
 });

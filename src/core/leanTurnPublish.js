@@ -17,23 +17,22 @@ const JOURNAL_KIND_VISUAL = 4;
 const JOURNAL_SCALAR_STRIDE = 18;
 
 // Journal facts one turn's pack carries for the lean reader: retirements in order, visual changes
-// in order, the journal generation and tick of each id's last birth, the rebuild roster, and ids
-// whose last record is a retirement (their spawn info would resurrect a body the same turn already
-// retired). TRANSFORM records are not carried: the render table holds every pose.
+// in order, the scalar offset of each id's last birth (journal generation at offset + 3, birth
+// tick at offset, resolved from the same synchronous pack by the consumer), the rebuild roster,
+// and ids whose last record is a retirement (their spawn info would resurrect a body the same
+// turn already retired). TRANSFORM records are not carried: the render table holds every pose.
+// Each family stays null until its first matching kind, so a spawn burst allocates no visual
+// columns and a visual-only pack allocates no structural maps; Map.set keeps first-birth
+// insertion order while the stored offset always names the last birth.
 function journalTypeAt(typeTable, typeIndex, i) {
   const type = typeTable[typeIndex?.[i]];
   return typeof type === 'string' ? type : '';
 }
-const NO_JOURNAL = { retired: { ids: [] }, visual: { ids: [] }, births: new Map(), lastStructural: new Map() };
+const NO_JOURNAL = Object.freeze({ retired: null, visual: null, births: null, lastStructural: null });
 function leanJournalFacts(pack) {
   if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
       || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return NO_JOURNAL;
-  const facts = {
-    retired: { ids: [], generations: [], types: [], ticks: [] },
-    visual: { ids: [], generations: [], visualRevisions: [], types: [], ticks: [] },
-    births: new Map(), // id -> [journalGeneration, tick]
-    lastStructural: new Map(), // id -> JOURNAL_KIND_SPAWN | JOURNAL_KIND_DESTROY
-  };
+  const facts = { retired: null, visual: null, births: null, lastStructural: null };
   const { scalars, kinds, typeIndex } = pack;
   const typeTable = Array.isArray(pack.typeTable) ? pack.typeTable : [];
   for (let i = 0; i < pack.count; i++) {
@@ -42,25 +41,27 @@ function leanJournalFacts(pack) {
       // Appearance changes (ship:appearanceChanged, snare cores, swarm-floor pad states, ...): the
       // legacy publisher stored visualRevision and marked the body VISUAL-dirty from these.
       const o = i * JOURNAL_SCALAR_STRIDE;
-      facts.visual.ids.push(scalars[o + 2]);
-      facts.visual.generations.push(scalars[o + 3]);
-      facts.visual.visualRevisions.push(scalars[o + 17]);
-      facts.visual.types.push(journalTypeAt(typeTable, typeIndex, i));
-      facts.visual.ticks.push(scalars[o]);
+      const visual = (facts.visual ??= { ids: [], generations: [], visualRevisions: [], types: [], ticks: [] });
+      visual.ids.push(scalars[o + 2]);
+      visual.generations.push(scalars[o + 3]);
+      visual.visualRevisions.push(scalars[o + 17]);
+      visual.types.push(journalTypeAt(typeTable, typeIndex, i));
+      visual.ticks.push(scalars[o]);
       continue;
     }
     if (kind !== JOURNAL_KIND_SPAWN && kind !== JOURNAL_KIND_DESTROY) continue;
     const o = i * JOURNAL_SCALAR_STRIDE;
     const id = scalars[o + 2];
-    const generation = scalars[o + 3];
-    facts.lastStructural.set(id, kind);
+    (facts.lastStructural ??= new Map()).set(id, kind);
     if (kind === JOURNAL_KIND_SPAWN) {
-      facts.births.set(id, [generation, scalars[o]]);
+      // Offset zero (first row) is a valid birth; consumers test undefined, never truthiness.
+      (facts.births ??= new Map()).set(id, o);
     } else {
-      facts.retired.ids.push(id);
-      facts.retired.generations.push(generation);
-      facts.retired.types.push(journalTypeAt(typeTable, typeIndex, i));
-      facts.retired.ticks.push(scalars[o]);
+      const retired = (facts.retired ??= { ids: [], generations: [], types: [], ticks: [] });
+      retired.ids.push(id);
+      retired.generations.push(scalars[o + 3]);
+      retired.types.push(journalTypeAt(typeTable, typeIndex, i));
+      retired.ticks.push(scalars[o]);
     }
   }
   return facts;
@@ -86,37 +87,45 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
   const firstSeq = producer.seq;
   const endTick = Number.isFinite(reply?.stateTick) ? reply.stateTick : (Number.isFinite(reply?.tick) ? reply.tick : 0);
   const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
-  const facts = leanJournalFacts(reply?.pack);
+  const pack = reply?.pack;
+  const facts = leanJournalFacts(pack);
+  // Birth offsets index this same synchronous pack (its columns are borrowed only until publish
+  // has encoded them); generation is scalars[offset + 3], birth tick is scalars[offset].
+  const packScalars = ArrayBuffer.isView(pack?.scalars) ? pack.scalars : null;
   if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'open' });
   if (reply?.journalFullRebuild === true) {
     const ids = [];
     const generations = [];
-    for (const [id, birth] of facts.births) { ids.push(id); generations.push(birth[0]); }
+    for (const [id, birthOffset] of facts.births ?? []) {
+      ids.push(id);
+      generations.push(packScalars ? packScalars[birthOffset + 3] : null);
+    }
     producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, endTick, {
       lifecycleGeneration: lifecycle,
       generation: Number.isSafeInteger(reply.journalRebuildGeneration) ? reply.journalRebuildGeneration : 0,
       ids, generations,
     });
   }
-  if (facts.retired.ids.length) {
+  if (facts.retired?.ids.length) {
     producer.writeBusEvent(LEAN_RECORD.RETIRED, endTick, { lifecycleGeneration: lifecycle, ...facts.retired });
   }
   let skippedSpawns = 0;
   if (Array.isArray(reply?.spawnInfos)) {
     for (const info of reply.spawnInfos) {
       const id = info?.entityId;
-      if (facts.lastStructural.get(id) === JOURNAL_KIND_DESTROY) { skippedSpawns++; continue; }
-      const birth = facts.births.get(id);
-      producer.writeRecord(EVENT_KIND.SPAWN, birth ? birth[1] : endTick, leanPayload(info, {
+      if (facts.lastStructural?.get(id) === JOURNAL_KIND_DESTROY) { skippedSpawns++; continue; }
+      const birthOffset = facts.births?.get(id);
+      const hasBirth = birthOffset !== undefined && packScalars !== null;
+      producer.writeRecord(EVENT_KIND.SPAWN, hasBirth ? packScalars[birthOffset] : endTick, leanPayload(info, {
         lg: lifecycle,
         ag: Number.isSafeInteger(reply.admissionGeneration) ? reply.admissionGeneration : null,
         // null: no birth in this pack, so this refreshes the live body's info (the player after a
         // fit or hull change, a weapon pad whose offer changed); it is not a new life.
-        jg: birth ? birth[0] : null,
+        jg: hasBirth ? packScalars[birthOffset + 3] : null,
       }));
     }
   }
-  if (facts.visual.ids.length) {
+  if (facts.visual?.ids.length) {
     producer.writeBusEvent(LEAN_RECORD.VISUAL, endTick, { lifecycleGeneration: lifecycle, ...facts.visual });
   }
   if (Array.isArray(reply?.weaponVfxProjectiles)) {
