@@ -131,6 +131,7 @@ const STRAIN_EVENT_INTERVAL_S = 0.2;
 // Release adds at most 85 m/s, rising with actual orbital angular speed.
 const LINE_DETACH_BOOST_DV = 85;
 const LINE_DETACH_MIN_SPEED = 8;
+const CAST_WINDOW_S = .2;
 const RELATCH_COOLDOWN_S = 0.25;   // after cut/break — prevents same-press ghost re-latches
 const CAPTURE_SLACK_S = 0.1;
 const STRETCH_EPSILON = 0.05;
@@ -425,6 +426,12 @@ export const tetherGameplay = {
     const cadence = this._ensureCadenceRuntime(state, this._active && this._active.attachmentId);
     if (lineLengthCommand === 0) { cadence.winch.velocity = 0; cadence.winch.lastDelta = 0; cadence.phase = 'coast'; }
 
+    // A short first-press buffer follows one moving life through a brief
+    // obstruction. A new gesture or loss of pilot control cancels it.
+    const pending = !this._active && !actions?.tetherFire && !actions?.tetherCut
+      && !state.input?.blocked && !state.ui?.screenStack?.length
+      && this._pendingCast?.player === player ? this._pendingCast : null;
+    this._pendingCast = null;
     const forcedRelease = this._pendingLatchThrow || this._roundBoundaryCut;
     this._pendingLatchThrow = this._roundBoundaryCut = false;
     if (this._active) {
@@ -500,8 +507,9 @@ export const tetherGameplay = {
     this._resetPhaseMirror();
     this._mirror(state, null, 0);
     const drillIntent = this._takeDrillLatchIntent(now);
-    const wantsLatch = !actions?.tetherCut && !masslineCommand?.cut && (!!actions?.tetherFire || !!drillIntent);
-    const lineActionFields = actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
+    const retry = !drillIntent && !masslineCommand?.cut && pending;
+    const wantsLatch = !!retry || (!actions?.tetherCut && !masslineCommand?.cut && (!!actions?.tetherFire || !!drillIntent));
+    const lineActionFields = retry ? retry.fields : actions?.tetherFire && !drillIntent ? this._lineActionFields(state, 'latch') : null;
     if (wantsLatch && playerTetherSpoolOut(state, player)) {
       this.bus.emit('tether:latchDenied', { reason: 'spool_out', ...lineActionFields });
       return;
@@ -534,7 +542,7 @@ export const tetherGameplay = {
     const def = attachmentDef(kernel, TETHER_DEF_ID);
     // The nearest-only programmatic mode and the rover's exact request bypass the scored preview.
     const nearestOnly = state.input?.tetherMode === 'nearest' || !!drillIntent;
-    const captured = wantsLatch && !nearestOnly ? actions.tetherPreview : null;
+    const captured = retry ? retry.receipt : wantsLatch && !nearestOnly ? actions.tetherPreview : null;
     let marked = captured?.selected;
     if (marked && !marked.pointerPick && def) {
       const reach = effectiveTetherMaxLength(def, player, state);
@@ -574,7 +582,7 @@ export const tetherGameplay = {
     if (!nearestOnly && !selectionReceipt) selectionReceipt = state.masslineAcquisition;
     const candidate = nearestOnly ? commandLatch?.entity
       : lineTarget(state, selectionReceipt?.selected?.targetId);
-    const playerPress = !nearestOnly && masslineCommand?.latch;
+    const playerPress = !nearestOnly && (retry || masslineCommand?.latch);
     const cooling = now < this._noRelatchUntil && (this._noRelatchTargetId == null
       || !candidate || candidate.id === this._noRelatchTargetId);
     if (cooling && (!playerPress || !def || this._noRelatchTargetId == null)) {
@@ -598,8 +606,20 @@ export const tetherGameplay = {
         this._lastLatchDenial = { reason: 'target_socket_unavailable', targetId: latch.entity.id };
         latch = null;
       }
-      if (!latch) {
-        const aim = captured?.aim || selectionReceipt?.aim || liveTetherPointer(state);
+      const aim = captured?.aim || selectionReceipt?.aim || liveTetherPointer(state);
+      if (!latch && !cooling && !retry && aim?.active
+          && canBufferCast(player, candidate, def, state, this._lastLatchDenial?.reason)) {
+        this._pendingCast = { player, fields: lineActionFields, until: now + CAST_WINDOW_S,
+          receipt: { ...selectionReceipt, validUntil: now + CAST_WINDOW_S + 1e-6,
+            selected: { ...selectionReceipt.selected, occupantGeneration: occupantGenerationOf(candidate) } } };
+        return;
+      }
+      if (retry && !latch && now + 1e-6 < retry.until
+          && ['blocked', 'out-of-range'].includes(this._lastLatchDenial?.reason)) {
+        this._pendingCast = retry;
+        return;
+      }
+      if (!latch && !retry) {
         latch = this._acquireCommandTarget(player, def, state, {
           aim, attachments, now, lostId: this._lastLatchDenial?.reason === 'target-lost'
             ? selectionReceipt?.selected?.targetId ?? aim?.pickId : null,
@@ -1231,7 +1251,8 @@ export const tetherGameplay = {
     // A canvas miss still has a world point. Preview the same reachable
     // surface as a fresh F press, without changing hover or gun targeting.
     if (!admissionSource && aim?.active && 'pickId' in aim && snapshot.denial
-        && snapshot.denial !== 'target-lost') {
+        && snapshot.denial !== 'target-lost'
+        && !canBufferCast(player, lineTarget(state, aim.pickId), def, state, snapshot.denial)) {
       const attachments = combatKernel(this)?.attachments;
       const catchable = attachments && this._acquireCommandTarget(player, def, state, { aim, attachments, now });
       if (catchable) {
@@ -1299,7 +1320,8 @@ export const tetherGameplay = {
       if (state.masslineAcquisition?.id === receipt.id) invalidateAcquisitionReceipt(state, 'preview-stale');
       return null;
     }
-    if (selected.status !== 'ready') {
+    if (selected.status !== 'ready' && !(selected.pointerPick
+        && (selected.reason === 'blocked' || selected.reason === 'out-of-range'))) {
       this._lastLatchDenial = { reason: selected.reason || selected.status, targetId: selected.targetId };
       return null;
     }
@@ -1953,6 +1975,7 @@ export const tetherGameplay = {
   //             line and its tension smoother ride across.
   //   gesture - flight left (docked, dead, not in flight): only the denial echoes clear.
   _resetRuntime(scope, reason) {
+    this._pendingCast = null;
     const state = this.state;
     const initial = scope === 'init';
     const wholeRun = initial || scope === 'load' || scope === 'newGame';
@@ -2209,6 +2232,7 @@ export const tetherGameplay = {
     const run = this.state && this.state.run;
     const wave = payload && Number.isInteger(payload.wave) ? payload.wave : run && run.wave;
     if (!run || run.kind !== 'survival' || run.ruleset !== 'swarm' || !(wave > 1)) return;
+    this._pendingCast = null;
     if (this._active) this._roundBoundaryCut = true;
   },
 
@@ -3760,6 +3784,22 @@ function acquisitionModeFor(state, target, admissionSource) {
   if (!target || !state || !state.player || state.player.targetKind !== 'object') return 'ranked';
   const selected = lockedBody(state);
   return selected && selected.id === target.id ? 'named' : 'ranked';
+}
+
+// Give a crossing hostile a fraction of a second to clear cover or enter
+// range. The actual attachment still requires a clear, in-range segment.
+function canBufferCast(player, target, def, state, reason) {
+  if ((reason !== 'blocked' && reason !== 'out-of-range') || !target?.pos
+      || (target.type !== 'ship' && target.type !== 'drone')
+      || !isHostileToPlayer(target, player.team, state)) return false;
+  if (reason === 'blocked') return true;
+  const dx = player.pos.x - target.pos.x, dz = player.pos.z - target.pos.z;
+  const closing = dx * (finite(target.vel?.x) - finite(player.vel?.x))
+    + dz * (finite(target.vel?.z) - finite(player.vel?.z));
+  const range = Math.hypot(dx, dz);
+  const reach = effectiveTetherMaxLength(def, player, state);
+  return closing > 0 && range <= reach + latchReachAllowance(target, reach)
+    + Math.min(40, CAST_WINDOW_S * closing / range);
 }
 
 function validateAcquisitionTarget(host, player, target, def, state, obstacles = null, admissionSource = null,

@@ -43,6 +43,27 @@ import { displayedPlayerLine } from '../core/inputCapture.js';
 function createPointerPicker(state, viewport) {
   const nearby = new Map();
   const poses = new WeakMap();
+  const tracks = new WeakMap();
+  let crossingUntil = 0;
+  // Match a fast crossing against its recent positions on the glass. This
+  // includes camera motion. An actual surface hit always wins.
+  function crossingDistance(root, entity, x, y, sx, sy, now) {
+    let track = tracks.get(root);
+    const life = occupantGenerationOf(entity);
+    if (!track || track.id !== entity.id || track.life !== life || now - track.time > 190) {
+      tracks.set(root, { id: entity.id, life, x: sx, y: sy, time: now, px: sx, py: sy, start: now });
+      return Infinity;
+    }
+    if (now - track.time >= 75) {
+      track.px = track.x; track.py = track.y; track.start = track.time;
+      track.x = sx; track.y = sy; track.time = now;
+    }
+    const dx = sx - track.px, dy = sy - track.py;
+    const span = dx * dx + dy * dy;
+    if (span < 9 || span > 200 ** 2 || now - track.start > 190) return Infinity;
+    const t = Math.max(0, Math.min(1, ((x - track.px) * dx + (y - track.py) * dy) / span));
+    return Math.hypot(x - track.px - t * dx, y - track.py - t * dy) + (1 - t) * 12;
+  }
   const ray = createWorldObjectPicker({
     state,
     getViewport: () => viewport,
@@ -111,6 +132,7 @@ function createPointerPicker(state, viewport) {
   }
 
   function pick(x, y) {
+    crossingUntil = 0;
     const { camera: liveCamera, meshes, scene } = state.render;
     const camera = presentedCamera(state) || liveCamera;
     const { width, height } = viewport;
@@ -121,6 +143,9 @@ function createPointerPicker(state, viewport) {
     view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     const focal = Math.max(width * camera.projectionMatrix.elements[0], height * camera.projectionMatrix.elements[5]) / 2;
     nearby.clear();
+    const now = performance.now();
+    const team = state.entities?.get(state.playerId)?.team;
+    let crossing = null, expiry = 0, miss = LINE_EDGE_PX;
     for (const [id, root] of meshes) {
       if (!root?.visible || id === state.playerId || (scene && !root.parent)) continue;
       const body = root.userData?.asteroidInstanceBody;
@@ -136,8 +161,13 @@ function createPointerPicker(state, viewport) {
       const radius = Math.max(entityVisualCullRadius(entity, root),
         (body || root).geometry?.boundingSphere?.radius * matrix.getMaxScaleOnAxis() || 0);
       if (depth + radius < camera.near || depth - radius > camera.far) continue;
+      point.applyMatrix4(camera.projectionMatrix);
+      if ((entity.type === 'ship' || entity.type === 'drone') && Math.abs(point.x) <= 1 && Math.abs(point.y) <= 1
+          && isHostileToPlayer(entity, team, state)) {
+        const d = crossingDistance(root, entity, x, y, (1 + point.x) * width / 2, (1 - point.y) * height / 2, now);
+        if (d < miss) { crossing = entity; expiry = tracks.get(root).start + 190; miss = d; }
+      }
       if (radius > 0 && depth > radius) {
-        point.applyMatrix4(camera.projectionMatrix);
         const scale = camera.isOrthographicCamera ? 1 : (1 + Math.max(Math.abs(point.x), Math.abs(point.y))) / (depth - radius);
         const span = LINE_EDGE_PX + radius * focal * scale;
         if (Math.abs((1 + point.x) * width / 2 - x) > span
@@ -166,9 +196,14 @@ function createPointerPicker(state, viewport) {
         }
       }
     }
-    return best == null ? null : resolveWorldPresentationEntity(state, best);
+    const closest = best == null ? null : resolveWorldPresentationEntity(state, best);
+    if (crossing && (!closest || (distance > 12 ** 2 && !isHostileToPlayer(closest, team, state)))) {
+      crossingUntil = expiry;
+      return crossing;
+    }
+    return closest;
   }
-  return { pick, crossed };
+  return { pick, crossed, expired: () => crossingUntil > 0 && performance.now() >= crossingUntil };
 }
 
 // The world tag now says `<key> · Rope` while the acquisition bracket may say `<key> · ANCHOR` on the
@@ -509,7 +544,7 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (samePixel && frame != null && sampled.frame === frame) return sampled.pick;
     if (viewportDirty || !viewportObserved) refreshViewport();
     let entity = samePixel && sampled.pick.pickId != null ? presentableSubject(state, sampled.pick.pickId) : null;
-    if (!samePixel || sampled.meshes !== meshes || movedSincePick(camera, entity)) {
+    if (!samePixel || sampled.meshes !== meshes || picker.expired() || movedSincePick(camera, entity)) {
       pickCount++;
       entity = picker.pick(x - viewport.left, y - viewport.top);
       if (camera) {
