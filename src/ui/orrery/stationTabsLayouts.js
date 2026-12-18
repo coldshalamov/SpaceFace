@@ -536,6 +536,12 @@ ${T} .sx-bar__rows .sx-bar-row::after { display:none !important; }
 ${T} .sx-bar__rows .sx-bar-row:is(.is-active, [aria-selected="true"]) { color:rgb(250 247 238) !important; }
 ${T} .sx-bar__rows .sx-bar-row:is(:hover, :focus-visible) { color:rgb(255 250 240) !important; outline:none !important; }
 ${T} .sx-bar-row__role { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .55) !important; }
+/* the contact's record: a drawn pip (empty, half, full; a short red bar when strained) before the name */
+${T} .sx-bar-row__mark { display:inline-block; width:7px; height:7px; margin:0 8px 2px 0; border:1.5px solid currentColor; border-radius:50%;
+  vertical-align:middle; opacity:.72; box-sizing:content-box; }
+${T} .sx-bar-row__mark[data-mark="remembered"] { background:linear-gradient(90deg, currentColor 50%, transparent 50%); }
+${T} .sx-bar-row__mark[data-mark="established"] { background:currentColor; }
+${T} .sx-bar-row__mark[data-mark="strained"] { width:8px; height:2px; border:0; border-radius:1px; background:var(--dp-danger, #ff5038); opacity:1; }
 /* leads and intel: ledgers, and words that go */
 ${T} .sx-bar__leads > .k-caps { margin-top:18px !important; }
 ${T} .sx-lead__rows, ${T} .sx-intel__rows, ${T} .sx-bar__foot { ${PLAIN} }

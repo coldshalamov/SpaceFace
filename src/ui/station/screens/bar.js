@@ -517,7 +517,7 @@ export function createBarScreen(ctx) {
         const on = c.id === selectedId;
         return (
           `<li><button type="button" ${stationControlAttrs('contact')} class="k-word k-word--emph sx-bar-row${on ? ' is-active' : ''}" data-contact="${escapeHtml(c.id)}" role="tab" aria-selected="${on}"${on ? ' aria-current="true"' : ''} tabindex="${on ? 0 : -1}">` +
-            `${c.memoryGlyph ? `<span aria-label="Contact record">${escapeHtml(c.memoryGlyph)}</span> ` : ''}${escapeHtml(c.name || 'Contact')}` +
+            `${c.memoryGlyph ? barRecordMark(c.memoryGlyph) : ''}${escapeHtml(c.name || 'Contact')}` +
             `<span class="k-word-sub sx-bar-row__role">${escapeHtml(roleLabel(c))} · ${escapeHtml(stationRegularRecognition(state, c).label)}</span>` +
           `</button></li>`
         );
@@ -1307,4 +1307,12 @@ export function createBarScreen(ctx) {
       for (const stop of stopDecrypt.splice(0)) stop();
     },
   };
+}
+
+// The contact's record (contactDeedMemory) prints as a small drawn pip before the name: the bare glyph
+// (○ ◐ ● −) set at name size read as a letter O in front of every new face.
+const RECORD_BAND = { '○': 'unproven', '◐': 'remembered', '●': 'established', '−': 'strained' };
+function barRecordMark(glyph) {
+  const band = RECORD_BAND[glyph] || 'unproven';
+  return `<span class="sx-bar-row__mark" data-mark="${band}" role="img" aria-label="Record: ${band}"></span>`;
 }
