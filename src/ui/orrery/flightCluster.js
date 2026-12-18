@@ -50,17 +50,12 @@ const CSS = `
   font:700 var(--sf-hud-fs-label,14px)/1.2 var(--dp-face-label,system-ui); color:#ffad98;
   background:#210f10; width:fit-content; max-width:100%; box-sizing:border-box; }
 .orr-cluster__next[hidden], .orr-cluster__payload[hidden] { display:none; }
-.orr-cluster > .sf-heavy-stop { position:absolute; grid-row:2; z-index:3; left:calc(var(--visor-dial-size) / 2);
-  top:calc(var(--visor-dial-size) / 2); transform:translate(-50%,-50%);
-  padding:3px 8px; line-height:1.15; border:1px solid rgb(255 100 76 / .72); border-radius:9px; pointer-events:none;
-  font-variation-settings:"wght" 650, "wdth" 72; letter-spacing:.01em;
-  background:
-    radial-gradient(circle at 6px 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
-    radial-gradient(circle at calc(100% - 6px) 50%, rgb(255 138 112 / .75) 0 1.3px, transparent 1.8px),
-    linear-gradient(180deg, rgb(52 14 10 / .94), rgb(22 6 4 / .94));
-  box-shadow:0 0 0 1px rgb(0 0 0 / .5), 0 0 10px rgb(255 80 60 / .32), 0 2px 8px rgb(0 0 0 / .45); }
-.orr-cluster > .sf-heavy-stop[hidden] { display:none; }
-.orr-cluster:has(> .sf-heavy-stop:not([hidden])) .orr-ratchet__read { visibility:hidden; }
+.sf-heavy-stop { pointer-events:none; color:#ffab91; font:580 var(--visor-type,14px)/1.15 var(--visor-font,sans-serif);
+  font-variant-numeric:tabular-nums; white-space:nowrap; text-shadow:0 1px 3px #03070d; }
+.orr-cluster > .sf-heavy-stop { position:absolute; grid-row:2 / 3; z-index:3; left:calc(var(--visor-dial-size) + var(--gap));
+  bottom:-4px; padding:2px 12px 2px 8px; border-left:2px solid #ff7159;
+  background:linear-gradient(90deg,rgb(71 20 16 / .88),rgb(12 10 12 / .86) 78%,transparent); }
+.sf-heavy-stop[hidden] { display:none; }
 .orr-visor__line .orr-label.is-naming-gun { color:var(--dp-hand-hot, #ffd98c); white-space:normal;
   min-width:0; overflow-wrap:anywhere; text-transform:none; letter-spacing:.02em; }
 .orr-cluster__key { pointer-events:auto; }
@@ -179,7 +174,8 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   moreBtn.setAttribute('data-why', 'More actions — open the context wheel (Q)');
   moreBtn.setAttribute('data-why-brief', 'More · Q\nOpen the context wheel: countermeasures, bombs, cloak, cruise, travel burn, beacons and more');
   const moreKeyEl = el('b', null, 'Q');
-  const moreLabel = el('span', null, 'More');
+  const moreLabel = el('span');
+  moreLabel.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M6 4Q12 0 18 4L14 9H10Z"/><path opacity=".68" d="M4 5L8 10L7 14L2 16Q0 10 4 5ZM20 5L16 10L17 14L22 16Q24 10 20 5ZM3 18L8 16L11 18V22Q6 22 3 18ZM21 18L16 16L13 18V22Q18 22 21 18Z"/><circle cx="12" cy="13" r="2.5"/></svg>';
   moreBtn.append(moreKeyEl, moreLabel);
   moreBtn.addEventListener('click', (ev) => {
     if (typeof onOpenMore === 'function') onOpenMore();
@@ -243,7 +239,10 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     });
 
     const ring = el('span', 'orr-cluster__ring');
-    ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
+    if (power === 'telekinesis') {
+      setClass(ic, 'has-arsenal', true);
+      ic.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M1 15L3 8L4 14L10 19V22ZM23 15L21 8L20 14L14 19V22Z"/><path class="arsenal-core" d="M12 1L18 4L12 7L6 4ZM6 6L11 9V15L6 12ZM18 6L13 9V15L18 12Z"/></svg>';
+    } else ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
     const cdWipe = el('span', 'orr-cluster__cdwipe');
     cdWipe.append(el('i'), el('i'));
     const shine = el('span', 'orr-cluster__shine');
