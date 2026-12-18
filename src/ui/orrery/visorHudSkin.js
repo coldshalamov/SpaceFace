@@ -9,13 +9,18 @@ const PLACE_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'
 // (settingsPreview.js), where no flight skin is set.
 export const VISOR_TOKENS = `
   --visor-rule:rgb(211 232 235 / .72);
-  --visor-ice:#a9edf4;
-  --visor-copy:#f0f5f8;
+  --visor-ice:#a2f2d8;
+  --visor-copy:#f6f5ef;
   --visor-flight-muted:#c5d8e1;
-  --visor-font:"Instrument Sans", var(--dp-face-read, sans-serif);
+  --visor-font:"Archivo", "Instrument Sans", sans-serif;
+  --flight-type:max(var(--sf-hud-fs-label),clamp(15px, .94vw, 18px));
+  --flight-legend:max(var(--sf-hud-fs-small),clamp(14px, .84vw, 16px));
+  --flight-paper:#f5f4eb;
+  --flight-dim:#c1ccc9;
+  --flight-gold:#ffcf85;
   ${HUD_TEXT_VARS_CSS}
   /* Common edge, face and key treatment for flight and its settings preview. */
-  --visor-smoke:6 14 22;
+  --visor-smoke:10 15 18;
   --visor-notch:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);
   --visor-key-face:rgb(165 213 235 / .1);
   --visor-key-rim:rgb(183 221 240 / .42);
@@ -53,6 +58,7 @@ const HUD_SIZE_STEP_CSS = HUD_SIZE_STEPS.map((step) => {
 const HUD_SIZE_CSS = `
 ${HUD_SIZE_STEP_CSS}
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud {
+  text-rendering:geometricPrecision; font-kerning:normal;
   --sf-hud-size:clamp(var(--sf-hud-size-floor, 1), calc(var(--ui-scale, 1) * var(--sf-hud-scale, 1)), var(--sf-hud-size-cap, 1));
 }
 /* The scaled boxes below render their text at the box's scale, so the tier variables are re-issued under the
@@ -239,8 +245,8 @@ ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart) .race-tape-actions button:ena
 
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker:not(.sf-mt--delivery)::after {
   /* Clip only the paint. The details and Close button hang below the tracker. */
-  content:""; position:absolute; inset:-1px; z-index:-1; background:linear-gradient(90deg,rgb(3 11 19 / .72),transparent);
-  border:0; border-left:2px solid var(--visor-ice);
+  content:""; position:absolute; inset:-1px; z-index:-1; background:radial-gradient(ellipse 80% 90% at 36% 50%,rgb(2 7 12 / .74), transparent);
+  border:0;
   color:var(--visor-ice); pointer-events:none;
 }
 /* A mission is a raised glass readout on the shared finish. Comms and cargo keep their own rows. */
@@ -257,16 +263,15 @@ ${S} #hud > .sf-leftcontext > :not(.sf-mission-tracker) { background:var(--visor
 ${S} #hud > .sf-leftcontext > .sf-commtape {
   padding:5px 9px; row-gap:3px;
 }
-${S} { --sf-utility-chip-h:calc(46px * var(--sf-text-scale, 1)); --sf-utility-chip-pad:calc(12px * var(--sf-text-scale, 1)); }
+${S} { --sf-utility-chip-h:calc(46px * var(--sf-text-scale, 1)); --sf-utility-chip-pad:calc(14px * var(--sf-text-scale, 1)); }
 ${S} #hud .sf-commtape__news { padding-top:3px; min-width:0; max-width:min(360px, 34vw); overflow:hidden; }
 /* The wire is a headline, not a watermark: a dark backing plate under the words so a bright
    station or sun behind the glass cannot swallow the grey type (contrast floor, STATION_STANDARD). */
 ${S} #hud .sf-commtape__news:not([hidden]) {
   padding:6px 10px;
-  border:1px solid var(--visor-flight-glass-rim);
-  border-left:2px solid var(--visor-ice); border-radius:2px;
-  background:var(--visor-glass) !important;
-  box-shadow:var(--dp-fin-plate); box-sizing:border-box;
+  border:0; border-radius:0;
+  background:linear-gradient(90deg,rgb(4 10 15 / .75),transparent) !important;
+  box-shadow:none; box-sizing:border-box;
 }
 /* The ticker is one line. A headline wider than the card scrolls across once: an 8 % hold at each
    end and ~50 px/s between them (84 % of the shift over 84 % of the duration). At rest it shows the
@@ -275,7 +280,7 @@ ${S} #hud .sf-commtape__news:not([hidden]) {
 ${S} #hud .sf-news-ticker { display:block; overflow:hidden; color:#eaf6fa; background:none; padding:0; }
 ${S} #hud .sf-news-ticker__item {
   display:block; white-space:nowrap; overflow-wrap:normal; overflow:visible; text-overflow:clip;
-  line-height:1.32; font-size:var(--sf-hud-fs-label); color:#eaf6fa !important; text-shadow:0 1px 2px rgb(0 0 0 / .9);
+  font-family:var(--visor-font); font-size:var(--sf-hud-fs-label); font-weight:450; line-height:1.4; color:var(--flight-dim) !important; text-shadow:0 1px 2px rgb(0 0 0 / .9);
 }
 ${S} #hud .sf-news-ticker__item.is-scroll-once {
   width:max-content; will-change:transform;
@@ -285,12 +290,12 @@ ${S} #hud .sf-news-ticker__item.is-scroll-once {
   0%, 8% { transform:translateX(0); }
   92%, 100% { transform:translateX(var(--sf-news-scroll-shift, 0px)); }
 }
-${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-width:none; }
+${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(clamp(306px, 22vw, 404px), 32vw); max-width:none; }
 @media (min-width:761px) {
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud > .sf-leftcontext {
     transform:none; width:min(306px, 32vw); max-width:none;
-    left:calc(20px + var(--sf-safe-inset-x, 0px));
-    top:calc(20px + var(--sf-safe-inset-top, 0px));
+    left:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x, 0px));
+    top:calc(3.6vh + var(--sf-safe-inset-top, 0px));
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud > .sf-leftcontext > .sf-mission-tracker {
     padding-left:clamp(48px,3.88vw,65px) !important;
@@ -300,7 +305,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mission-tracker :is(.sf-mt-obj,.sf-mt-time) { display:none !important; }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mission-tracker:not(.sf-mt--delivery) .sf-mt-compact { display:block; }
   :root:not([data-sf-mobile-flight="1"]) ${S} .sf-mt-compact-readings {
-    color:#bfdae2; font:400 var(--sf-hud-fs-label)/1.4 var(--visor-font); white-space:normal; overflow:hidden; overflow-wrap:anywhere;
+    margin-top:4px; color:var(--flight-dim); font:440 var(--flight-type)/1.4 var(--visor-font); white-space:normal; overflow:hidden; overflow-wrap:anywhere;
     display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2;
     font-variant-numeric:tabular-nums; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   }
@@ -341,7 +346,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-commtape__news:not([hidden]) {
     display:block; padding:5px 9px; margin-top:4px;
     background:linear-gradient(90deg,rgb(7 18 27 / .88),rgb(7 18 27 / .55) 78%,transparent);
-    border-bottom:1px solid rgb(146 209 225 / .22);
+    border-top:1px solid rgb(211 232 225 / .2);
   }
   /* HUD-2 Item 4: ONE right-aligned flex row for all calm top-right utility chips
      (Field Build, Overhead, COMMS, HAIL, RADIO) with one chip height, border, font and gap,
@@ -349,7 +354,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row {
     position:fixed; z-index:15;
     top:calc(24px + var(--sf-safe-inset-top, 0px));
-    right:calc(clamp(12px, 1.2vw, 20px) + var(--sf-safe-inset-x, 0px));
+    right:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x, 0px));
     display:flex; align-items:center; justify-content:flex-end; flex-wrap:nowrap; gap:6px;
     pointer-events:none;
   }
@@ -377,12 +382,12 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
     display:inline-flex !important; align-items:center; justify-content:center; gap:6px;
     height:var(--sf-utility-chip-h); min-height:var(--sf-utility-chip-h); max-height:var(--sf-utility-chip-h);
     padding:0 var(--sf-utility-chip-pad) !important; box-sizing:border-box;
-    border:1px solid var(--visor-flight-glass-rim) !important; border-radius:2px !important;
-    background:var(--visor-flight-glass) !important;
+    border:1px solid transparent !important; border-bottom-color:var(--visor-flight-glass-rim) !important; border-radius:0 !important;
+    background:linear-gradient(0deg,rgb(5 12 17 / .8),transparent) !important;
     color:var(--visor-copy) !important;
-    font:560 var(--sf-hud-fs-label)/1 var(--visor-font) !important; font-variation-settings:normal !important;
+    font:520 var(--flight-legend)/1 var(--visor-font) !important; font-variation-settings:normal !important;
     letter-spacing:.03em !important; text-transform:none !important; white-space:nowrap;
-    box-shadow:var(--dp-fin-plate) !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+    box-shadow:none !important; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
     cursor:pointer; pointer-events:auto;
   }
   /* The chip style above is !important; a chip its owner hid (the race tape's Recover / Restart /
@@ -413,7 +418,7 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
     content:""; position:absolute; inset:-7px -2px;
   }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-contact-hail--offer .sf-contact-hail__button {
-    border-color:rgb(242 185 80 / .78) !important;
+    border-bottom-color:rgb(242 185 80 / .78) !important;
     color:#ffd98c !important;
     text-shadow:0 0 10px rgb(242 185 80 / .3), var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6)) !important;
   }
@@ -486,11 +491,11 @@ ${S} #hud > .sf-leftcontext > .sf-mission-tracker.sf-mt--delivery::after {
 .sf-mt-delivery__step { display:flex; align-items:center; gap:11px; margin:3px 0 0 -24px; padding-top:7px; border-top:1px solid rgb(169 210 222 / .32); }
 .sf-mt-delivery__step::before { content:""; width:20px; height:17px; flex:none; border:1px solid var(--visor-rule); border-radius:3px; }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker .sf-mt-title {
-  color:var(--visor-ice); font:550 var(--sf-hud-fs-label)/1.15 var(--visor-font);
-  letter-spacing:.06em; text-transform:uppercase; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  color:var(--flight-gold); font:520 var(--flight-legend)/1.25 var(--visor-font);
+  border:0; margin-bottom:5px; letter-spacing:.14em; text-transform:uppercase; text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
 ${S} #hud > .sf-leftcontext > .sf-mission-tracker :is(.sf-mt-obj,.sf-mt-compact-action) {
-  color:var(--visor-copy) !important; font-family:var(--visor-font); font-size:clamp(var(--sf-hud-fs-lead), 1.17vw, 21px) !important; font-weight:600 !important;
+  color:var(--visor-copy) !important; font-family:var(--visor-font); font-size:clamp(max(19px,var(--sf-hud-fs-lead)), 1.4vw, 27px) !important; font-weight:530 !important;
   line-height:1.24 !important; letter-spacing:0 !important; word-spacing:normal !important;
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
 }
@@ -607,21 +612,21 @@ ${S} #hud .sf-field-pill {
   font-family:var(--dp-face-read,sans-serif); font-variation-settings:normal; letter-spacing:.055em;
 }
 ${S} #hud .sf-tell { max-width:min(58vw, 21.5em); border:0; border-radius:0;
-  font:500 var(--sf-hud-fs-small)/1.28 var(--visor-font); padding:5px 14px;
-  background:linear-gradient(90deg,transparent,rgb(5 10 16 / .88) 7% 90%,transparent);
+  font:460 var(--flight-type)/1.32 var(--visor-font); padding:7px 24px;
+  background:radial-gradient(ellipse 54% 82% at center,rgb(3 8 12 / .96) 52%,transparent);
   box-shadow:none; text-shadow:0 1px 3px #000;
 }
-${S} #hud .sf-tell__hint { color:#e3eaee; }
-${S} #hud .sf-tell__kind { font-weight:650; letter-spacing:.045em; }
-${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__kind, .sf-tell__hint) { font-size:var(--sf-hud-fs-small); }
+${S} #hud .sf-tell__hint { color:var(--flight-paper); }
+${S} #hud .sf-tell__kind { font-weight:620; letter-spacing:.08em; }
+${S} #hud .sf-tell :is(.sf-tell__icon, .sf-tell__kind, .sf-tell__hint) { font-size:var(--flight-type); }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock) {
   --alert-accent:var(--visor-ice);
   position:relative; overflow:hidden;
-  border:1px solid var(--visor-flight-glass-rim) !important; border-radius:2px !important;
-  padding:6px 14px 6px 13px;
-  background:var(--visor-flight-glass) !important;
-  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
-  color:var(--visor-copy); text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
+  border:0 !important; border-radius:0 !important; padding:9px 30px;
+  background:linear-gradient(90deg, transparent,rgb(6 10 13 / .86) 22% 78%,transparent) !important;
+  box-shadow:none !important; color:var(--flight-paper);
+  font:560 var(--flight-type)/1.3 var(--visor-font); letter-spacing:.1em;
+  text-shadow:0 1px 4px #000;
   animation:sf-visor-alert-in 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="a"]:not(.sf-alert--dock) {
@@ -631,8 +636,8 @@ ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="b"]:not(.sf-alert--dock
   animation:sf-visor-alert-in-b 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 1 both;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert:not(.sf-alert--dock)::before {
-  content:""; position:absolute; inset:0 auto 0 0; width:3px; pointer-events:none;
-  background:var(--alert-accent); transform-origin:center top;
+  content:""; position:absolute; inset:auto 0 0; height:2px; pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--alert-accent),transparent); transform-origin:center top;
   animation:sf-visor-alert-bar 220ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)) 40ms 1 both;
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="a"]:not(.sf-alert--dock)::before {

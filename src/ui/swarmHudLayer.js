@@ -917,7 +917,7 @@ export const SWARM_HUD_LAYER_CSS = `
   transform-origin: left center;
   transform: scaleX(0);
   transition: transform 200ms var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1));
-  background: linear-gradient(90deg, #287d9a, #60b4ce 64%, var(--visor-ice, #a9edf4));
+  background: linear-gradient(90deg,#529d8f,var(--visor-ice,#a2f2d8));
   will-change: transform;
 }
 .sf-swhud__xp-tip-rail {
@@ -1106,12 +1106,12 @@ export const SWARM_HUD_LAYER_CSS = `
   display: inline-flex;
   align-items: center;
   gap: 16px;
-  padding: 6px 20px 7px;
+  padding: 8px 36px;
   flex: none;
   width: max-content;
   max-width: 100%;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
-  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
+  background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
 .sf-swhud__round[hidden] { display: none; }
 .sf-swhud__round[data-mode="between"] {
@@ -1125,9 +1125,9 @@ export const SWARM_HUD_LAYER_CSS = `
   min-width: 0;
 }
 .sf-swhud__round-kicker {
-  font-family:var(--dp-face-code);
-  font-weight:650;
-  font-size:var(--sf-hud-fs-label,14px);
+  font-family:var(--visor-font, Archivo, sans-serif);
+  font-weight:510;
+  font-size:var(--flight-legend,14px);
   line-height: 1.1;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -1135,16 +1135,8 @@ export const SWARM_HUD_LAYER_CSS = `
   white-space: nowrap;
 }
 .sf-swhud__round-name {
-  font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
-  font-weight: 800;
-  font-size: 19px;
-  line-height: 1.08;
-  letter-spacing: .02em;
-  color: var(--visor-copy, var(--dp-ink, #e8e2d4));
-  /* 2px spray edge in the plate colour at 35%, blur no larger than the offset */
-  text-shadow: 0 2px 2px color-mix(in srgb, var(--sf-label-plate-bg, rgb(6 8 12)) 35%, transparent);
-  /* the stencil cut is wider than the old display face: a long chapter name wraps
-     at a space inside the plate instead of pushing it past the centre column */
+  font:550 clamp(19px,1.4vw,27px)/1.2 var(--visor-font, Archivo, sans-serif);
+  color:var(--flight-paper,#f5f4eb); letter-spacing:.015em;
 }
 .sf-swhud__round-sep {
   width: 1px;
@@ -1310,7 +1302,7 @@ export const SWARM_HUD_LAYER_CSS = `
   gap: 3px;
   padding: 3px 14px 4px;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
-  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
+  background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
 .sf-swhud__chain[hidden] { display: none; }
 .sf-swhud__chain-row {
@@ -1538,13 +1530,13 @@ export const SWARM_HUD_LAYER_CSS = `
   padding: 4px 10px;
   gap: 8px;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
-  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
+  background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__chain {
   align-items: flex-start;
   padding: 2px 10px;
   border:0; box-shadow:none; text-shadow:0 1px 4px #000;
-  background:radial-gradient(ellipse 66% 105% at center,rgb(3 9 15 / .87) 25%,transparent);
+  background:radial-gradient(ellipse 52% 80% at center,rgb(3 9 15 / .91) 30%,transparent);
 }
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-swhud__notes {
   top: calc(176px + var(--sf-safe-top, 0px));

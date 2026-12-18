@@ -312,7 +312,7 @@ ${S} #hud #sf-ml2 .ml2-pill .ml2-fill {
 }
 /* Contacts share the map's right edge. The current track has one bearing mark. */
 ${S} #hud .sf-overview { border:0 !important; box-shadow:none !important; position:relative; isolation:isolate;
-  background:linear-gradient(270deg,rgb(3 10 18 / .69),transparent) !important;
+  background:radial-gradient(ellipse 80% 88% at 56% 50%,rgb(3 10 15 / .82) 40%,transparent) !important;
   padding:3px 0 6px !important; border-radius:0 !important; }
 ${S} #hud .sf-overview-row {
   border:0 !important; border-right:2px solid transparent !important; padding:5px 10px !important;
@@ -325,14 +325,18 @@ ${S} #hud .sf-overview-row.selected {
   border-right-color:var(--dp-lamp-hot) !important;
 }
 ${S} #hud .sf-overview-row :is(.sf-overview-row__name,.sf-overview-row__state,.sf-overview-row__right,.sf-overview-row__detail) {
-  font:500 var(--sf-hud-fs-label)/1.24 var(--visor-font); letter-spacing:0; text-transform:none;
+  font:450 var(--flight-legend)/1.32 var(--visor-font); letter-spacing:.015em; text-transform:none;
 }
-${S} #hud .sf-overview-row.selected .sf-overview-row__name { color:var(--dp-hand-hot, #ffd98c); }
+${S} #hud .sf-overview-row.selected .sf-overview-row__name { color:var(--flight-gold); text-shadow:0 1px 3px #000; }
 ${S} #hud .sf-overview-row__left .dp-contact__lamp { display:none; }
-${S} #hud .sf-overview-row .sf-overview-row__right { gap:6px; flex-wrap:wrap; color:#c0ced6; }
+${S} #hud .sf-overview-row .sf-overview-row__right { gap:6px; flex-wrap:wrap; padding-top:2px; font-variant-numeric:tabular-nums; color:var(--flight-dim); }
 ${S} #hud .sf-overview-row__right > span:last-child:not(:empty) { width:auto !important; }
 ${S} #hud .sf-overview-row__right > span:last-child:not(:empty)::after { content:" m/s"; }
 ${S} #hud .sf-overview-row__right .sf-overview-row__state { color:var(--iff-color); }
+${S} #hud .sf-overview-row .sf-overview-row__name { font-size:var(--flight-type); font-weight:540; }
+${S} #hud .sf-overview-row__left svg { width:1.1em; height:1.1em; vertical-align:middle; }
+${S} #hud .sf-overview-row .sf-overview-row__state { letter-spacing:.06em; }
+${S} #hud .sf-overview-row .sf-overview-row__state.sf-cs--neutral { color:var(--flight-dim); }
 /* 720p rail discipline (craft critic 2026-10-26): a callsign may take a second line, but only
    at word boundaries — hud.js writes a WORD JOINER after every hyphen so "Choir-Tender" never
    splits; the state word rides in the right datum cluster beside the tier segments so the name

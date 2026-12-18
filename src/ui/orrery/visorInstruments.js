@@ -10,24 +10,24 @@ const STYLE_ID = 'sf-visor-instruments';
 export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor {
   --visor-type:var(--sf-hud-fs-label,14px);
-  --visor-dial-scale:.405;
+  --visor-dial-scale:.43;
   --visor-dial-size:calc(244px * var(--visor-dial-scale));
-  --socket:26px;
+  --socket:29px;
   --gap:var(--flight-gap,6px);
   --backing:rgb(var(--visor-smoke,5 11 17) / .91);
   /* One vitals row: a stencil name, then its bar. State words stand above the bar, never on it. */
   --speed-width:4.8em;
-  --vital-label:calc(var(--visor-type) * 4.25);
+  --vital-label:calc(var(--visor-type) * 4.6);
   --vital-gap:8px;
   --vital-word:calc(var(--visor-type) - 4px);
   --vital-bar:6px;
   container:visor / inline-size; font-size:var(--visor-type);
   display:grid; grid-template-columns:minmax(0,1fr);
-  width:min(clamp(404px,32vw,548px),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .52));
+  width:min(clamp(418px,33vw,570px),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .52));
   color:var(--visor-copy,#f2f3ee); font-family:var(--visor-font); text-shadow:0 1px 2px #03080c;
 }
 @media (min-width:1600px) and (min-height:900px) {
-  .orr-cluster--visor { --visor-dial-scale:.46; --socket:29px; }
+  .orr-cluster--visor { --visor-type:var(--flight-legend,16px); --visor-dial-scale:.525; --socket:34px; }
 }
 /* The next-decision line and a power's caption stand above the plate and never move it: the camera
    frames the fight around the plate's own rectangle. */
@@ -35,8 +35,8 @@ export const VISOR_INSTRUMENTS_CSS = `
 /* The hull sits inside the drive arc. A soft local shadow holds the
    instruments against bright terrain without fencing off the world. */
 .orr-cluster--visor::before {
-  content:""; position:absolute; z-index:-1; inset:-42% -16% -36% -22%; pointer-events:none;
-  background:radial-gradient(ellipse 76% 66% at 49% 60%,rgb(2 8 14 / .94) 15%,rgb(3 9 15 / .76) 53%,transparent 80%);
+  content:""; position:absolute; z-index:-1; inset:-65% -38% -50% -38%; pointer-events:none;
+  background:radial-gradient(ellipse 50% 54% at 50% 55%,rgb(2 8 14 / .94) 20%,rgb(3 9 15 / .82) 61%,transparent);
 }
 .orr-visor__readouts {
   grid-row:2; position:relative; display:grid;
@@ -77,7 +77,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster--visor.is-strained .orr-cluster__key[data-power="line"] { --orr-power-col:#ff7356; }
 
 .orr-visor__integrity.sf-schematic.sf-integrity, #hud .orr-visor__integrity.sf-schematic.sf-integrity {
-  --si-blue:#92d9eb; --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
+  --si-blue:var(--visor-ice); --si-paper:#ecf3f3; --visor-lamina-edge:#93b9c6; --visor-lamina-core:#eff7f6;
   /* The old HUD's .sf-schematic rule centres and shrink-wraps its children: undone here, so the
      vitals take every pixel the ship leaves. */
   position:static; display:grid; grid-column:2; grid-row:auto; grid-template-columns:minmax(0,1fr) var(--speed-width);
@@ -93,10 +93,10 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__velocity {
   grid-area:1 / 2; align-self:center; text-align:center; white-space:normal; width:min-content; justify-self:center;
   font:500 var(--visor-type)/1.15 var(--visor-font); font-variant-numeric:tabular-nums;
-  color:#c7dce1; transition:color 140ms ease-out;
+  color:var(--flight-dim); text-shadow:0 1px 4px #03080c; transition:color 140ms ease-out;
 }
 .orr-visor__velocity::first-line {
-  font:580 calc(var(--visor-type) * 1.84)/1.08 var(--visor-font); color:#fff;
+  font:430 calc(var(--visor-type) * 2.18)/1.05 var(--visor-font); letter-spacing:-.035em; color:var(--flight-paper);
 }
 .orr-ratchet.is-burning + .orr-visor__integrity .orr-visor__velocity {
   color:var(--dp-lamp-hot);
@@ -137,7 +137,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 /* Stencil names, inline left of their bars. */
 .orr-visor__integrity.sf-integrity :is(.sf-integrity__label, .sf-integrity__shield-label), .orr-visor__tag {
-  font:530 var(--visor-type)/1 var(--visor-font); letter-spacing:.045em; text-transform:uppercase; color:#d6e7ec;
+  font:480 var(--visor-type)/1 var(--visor-font); letter-spacing:.09em; text-transform:uppercase; color:var(--flight-dim);
 }
 .orr-cluster--visor .orr-visor__integrity.sf-integrity[data-hull="critical"] .sf-integrity__hull-readout .sf-integrity__label {
   font-size:var(--visor-type); letter-spacing:.1em; white-space:nowrap;
@@ -145,9 +145,9 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__integrity.sf-integrity .sf-integrity__hull-value, .orr-visor__integrity.sf-integrity .sf-integrity__shield-value {
   position:absolute; top:-5px; right:4px; font-size:var(--visor-type); line-height:1;
 }
-.orr-visor__reading[data-meter="heat"] { --visor-fill:#f1b059; }
-.orr-visor__reading[data-meter="shield"] { --visor-fill:#92d9eb; }
-.orr-visor__reading[data-meter="hull"] { --visor-fill:var(--hud-paper, #ecf3f3); }
+.orr-visor__reading[data-meter="heat"] { --visor-fill:var(--flight-gold); }
+.orr-visor__reading[data-meter="shield"] { --visor-fill:var(--visor-ice); }
+.orr-visor__reading[data-meter="hull"] { --visor-fill:var(--flight-paper); }
 .orr-visor__reading[data-meter="hull"].has-critical { --visor-fill:var(--k-red, #ff5038); }
 .orr-visor__reading.has-critical, .orr-visor__reading.is-hot { --visor-fill:var(--dp-danger, #ff7159); }
 .orr-visor__line { line-height:1; }
@@ -169,7 +169,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__reading.has-critical .sf-integrity__label,
 .orr-visor__integrity[data-shield="offline"] .sf-integrity__shield-value { color:var(--dp-danger-hot,#ff947e); }
 .orr-visor__meter { position:relative; height:var(--vital-bar); margin:0 5px 0 4px; overflow:hidden;
-  background:rgb(182 218 231 / .22); box-shadow:0 1px 4px #010609; }
+  background:rgb(170 193 192 / .24); box-shadow:0 1px 4px #010609; }
 /* The overheat mark. */
 .orr-visor__reading[data-meter="heat"] .orr-visor__meter::before {
   content:""; position:absolute; z-index:2; top:0; bottom:0; left:${HEAT_AMBER_BAND * 100}%; width:2px;
@@ -178,7 +178,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__reading.is-hot[data-meter="heat"] .orr-visor__meter::before { background:#fff6de; }
 .orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
-  background:linear-gradient(90deg,transparent 94%,rgb(255 255 255 / .36)), var(--visor-fill);
+  background:linear-gradient(90deg, rgb(3 13 18 / .21),transparent 75%),var(--visor-fill);
   transition:transform 180ms var(--dp-ease-out, ease-out); }
 .orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
 .orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
@@ -189,7 +189,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#09121b calc(25% - 2px) 25%);
 }
 .orr-visor__reading[data-meter="heat"] .orr-visor__meter { height:3px; }
-.orr-cluster__keys { display:flex; align-items:stretch; gap:3px; padding-top:13px; }
+.orr-cluster__keys { display:flex; align-items:stretch; gap:1px; padding-top:13px; }
 .orr-cluster__key, .orr-visor__more {
   position:relative; box-sizing:border-box; min-width:0; flex:1 1 0; cursor:pointer;
   transition:background-color 130ms ease-out; border-radius:0; border:0;
@@ -204,24 +204,24 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster__ring { box-sizing:border-box; border-radius:50%; }
 .orr-cluster__key[aria-pressed="true"] .orr-cluster__ring { outline:1px solid var(--orr-power-col,#ffd98c); }
-.orr-cluster__key.is-current {
-  color:var(--dp-lamp-hot);
-}
-.orr-cluster__key.is-current .orr-cluster__keytag b { color:var(--dp-lamp-hot); border-color:currentColor; }
+/* A bearing under each tool carries readiness. The engaged tool has
+   a single gold pointer. Nothing encloses a glyph until it is cooling. */
 .orr-cluster__key::before, .orr-visor__more::before {
-  content:""; position:absolute; width:min(70%,calc(var(--socket) + 8px)); aspect-ratio:1;
-  left:50%; top:calc(6px + var(--socket) / 2); transform:translate(-50%,-50%) rotate(45deg);
-  background:linear-gradient(135deg,rgb(59 83 99 / .57),rgb(5 16 24 / .78));
-  border:1px solid rgb(188 227 245 / .32); box-sizing:border-box;
-  transition:transform 160ms ease-out, border-color 160ms ease-out;
+  content:""; position:absolute; top:calc(var(--socket) + 12px); height:1px; left:2px; right:2px;
+  background:linear-gradient(90deg, transparent,rgb(224 239 235 / .50) 40% 60%,transparent); transform-origin:center;
+  transition:transform 160ms ease-out,background-color 160ms ease-out;
 }
-.orr-cluster__key.is-current::before {
-  background:linear-gradient(140deg,rgb(243 170 57 / .55),rgb(64 40 11 / .6));
-  border-color:var(--dp-lamp-hot);
+.orr-cluster__key.is-current::before { height:2px; background:linear-gradient(90deg, transparent,var(--flight-gold) 30% 70%,transparent); }
+.orr-cluster__key.is-current::after {
+  content:""; position:absolute; top:calc(var(--socket) + 8px); left:50%; transform:translateX(-50%);
+  border:4px solid transparent; border-top:0; border-bottom-color:var(--flight-gold);
 }
-.orr-cluster__key.is-pressed::before { transform:translate(-50%,-50%) rotate(45deg) scale(.88); }
-.orr-cluster__key:is(:hover,:focus-visible)::before, .orr-visor__more:is(:hover,:focus-visible)::before { border-color:white; }
-
+.orr-cluster__key.is-current .orr-cluster__keytag b { color:var(--flight-gold); }
+.orr-cluster__key:is(:hover,:focus-visible)::before, .orr-visor__more:is(:hover,:focus-visible)::before {
+  transform:scaleX(.75); background-color:var(--flight-paper);
+}
+.orr-cluster__key.is-cooldown::before { background:rgb(224 239 235 / .14); }
+.orr-cluster__key.is-pressed::before { transform:scaleX(.52); }
 .orr-cluster__key.is-current[aria-pressed="true"] .orr-cluster__ring { background:#9a550b; }
 .orr-cluster__key.is-held .orr-cluster__ring { outline:3px double white; }
 .orr-cluster__key.is-live:not(.is-current) .orr-cluster__ring { border-bottom:2px solid var(--visor-ice,#a9edf4); }
@@ -272,11 +272,11 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster__key .orr-cluster__keyword { display:none; }
 .orr-cluster__key .orr-cluster__keytag b, .orr-visor__more b {
-  order:1; min-width:1.25em; padding:0 3px; border-radius:2px; border:1px solid rgb(199 222 232 / .34);
-  color:#e4eef1; font:560 var(--visor-type)/1.24 var(--visor-font); text-align:center;
-  background:rgb(2 8 15 / .58); transition:color 110ms ease, background-color 110ms ease;
+  order:1; min-width:1.25em; padding:0 3px; border:0;
+  color:var(--flight-dim); font:510 var(--visor-type)/1.24 var(--visor-font); text-align:center;
+  background:transparent; transition:color 110ms ease, background-color 110ms ease;
 }
-.orr-cluster__key:is(:hover,:focus-visible) .orr-cluster__keytag b, .orr-visor__more:is(:hover,:focus-visible) b { color:#140f08; background:#ffda85; }
+.orr-cluster__key:is(:hover,:focus-visible) .orr-cluster__keytag b, .orr-visor__more:is(:hover,:focus-visible) b { color:var(--flight-gold); }
 .orr-cluster__keytag b:empty { display:none; }
 .orr-cluster--visor .orr-cluster__keytag:has(b:empty) .orr-cluster__keyword {
   display:block; white-space:normal; overflow-wrap:anywhere; color:var(--visor-flight-muted);
@@ -287,8 +287,8 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster__key.is-pressed .orr-cluster__keytag b, .orr-visor__more.is-pressed b { transform:translateY(1px); }
 /* The count rides the shoulder of its own socket, clear of the next key's cap. */
-.orr-cluster__count:not(:empty) { top:0; right:-3px; padding:0 1px; background:#071018; color:#fff;
-  font:700 var(--visor-type)/1.2 var(--visor-font); }
+.orr-cluster__count:not(:empty) { top:2px; right:0; padding:0; background:none; color:var(--flight-paper);
+  font:530 var(--visor-type)/1.2 var(--visor-font); }
 .orr-cluster__count.is-plow-count { color:#ffda85; }
 .orr-visor__more, #hud .orr-cluster--visor .orr-visor__more {
   display:flex; flex-direction:column; align-items:center; justify-content:flex-end;

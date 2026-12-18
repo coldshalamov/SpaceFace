@@ -75,13 +75,13 @@ export function lineRatchetValueText(read) {
 
 const CSS = `
 .orr-ratchet { position:absolute; width:${SIZE}px; height:${SIZE}px; pointer-events:none; isolation:isolate;
-  --orr-ratchet-neon:#7bd7ff; --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
+  --orr-ratchet-neon:var(--flight-paper,#e5edf0); --orr-lab:max(var(--sf-hud-fs-small, 14px), calc(14px / var(--orr-cluster-scale, 1))); }
 .orr-ratchet__face { position:absolute; inset:0; width:100%; height:100%; overflow:visible; shape-rendering:geometricPrecision; }
 .orr-ratchet__plate { fill:rgb(3 10 16 / .65); }
-.orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:2; stroke-opacity:.58; }
-.orr-ratchet__tooth { fill:rgb(140 185 206 / .29); }
+.orr-ratchet__rim { fill:none; stroke:var(--orr-ratchet-neon); stroke-width:2; stroke-opacity:.38; }
+.orr-ratchet__tooth { fill:rgb(188 211 210 / .35); }
 .orr-ratchet__tooth.is-lit { fill:var(--orr-ratchet-neon); }
-.orr-ratchet__esc { fill:rgb(140 185 206 / .18); }
+.orr-ratchet__esc { fill:rgb(188 211 210 / .18); }
 .orr-ratchet__esc.is-lit { fill:var(--visor-ice,#a9edf4); }
 @media (prefers-reduced-motion:no-preference) {
   html:not(.sf-reduce-motion) .orr-ratchet__esc { transition:fill 110ms ease-out; }
