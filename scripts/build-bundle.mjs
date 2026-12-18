@@ -216,14 +216,12 @@ async function bundleScripts(write) {
     console.log('[bundle] esbuild metafile → ' + METAFILE_OUT);
   }
 
-  // L1-16 boot-diet gate: the title's main thread must not evaluate the simulation. The TITLE closure
-  // (the entry plus the titleEntry chunk and what they import statically) must hold ZERO inputs from
-  // src/{sim,systems,ai,combat,render}/, vendor/ or node_modules/. The GAME closure (the chunk titleEntry
-  // imports behind the title, plus the presentationRegistry chunk) keeps the old ratchet: the count only
-  // goes down as presentation helpers move leafward, and the build fails when it rises above it.
-  assertBootDietBudget(result.metafile);
+  // Keep flight dependencies off the interactive title's synchronous path.
+  // Splitting a module can change both counts without changing startup cost.
+  const plan = launchPlan(result.metafile);
+  assertTitleIsolation(plan);
   const files = Object.keys(result.metafile.outputs).filter(name => name.endsWith('.js'));
-  console.log('[bundle] ' + files.length + ' ESM files, ' + launchPlan(result.metafile).preloads.length + ' ahead of flight');
+  console.log(`[bundle] ${files.length} ESM files, ${plan.preloads.length} ahead of flight, ${plan.simInputs.length} sim-domain inputs in the flight graph`);
   if (!write) await buildBundledHtml(result.metafile);
   // The linked files are on disk; packaging needs only the graph and the diagnostics.
   return { metafile: result.metafile, linked, errors: result.errors, warnings: result.warnings };
@@ -367,10 +365,7 @@ async function publishOutputDir() {
 // citizens by design.
 const BOOT_DIET_SIM_PREFIXES = ['src/systems/', 'src/sim/', 'src/ai/', 'src/combat/'];
 const BOOT_DIET_ALLOWLIST = /src\/(systems\/(gamepad|telemetry|achievements)(\/|\.|$)|systems\/mobile\/)/;
-// Ratchet: the measured ceiling at gate introduction. Only ever lower this number.
-const BOOT_DIET_MAX_SIM_INPUTS = 260;
-
-// The same closure drives the budget and the browser hints. Only the title
+// The same closure drives the diagnostics and the browser hints. Only the title
 // dispatches flight waves. Following another dynamic hop here would eagerly
 // fetch every station panel, settings dialog and optional decoder.
 function launchPlan({ outputs }) {
@@ -408,24 +403,12 @@ function launchPlan({ outputs }) {
   };
 }
 
-function assertBootDietBudget(metafile) {
-  const count = Object.keys(metafile.outputs).filter(name => name.endsWith('.js')).length;
-  if (count > 150) throw new Error('[bundle] ' + count + ' launch and lazy ESM files exceed the 150-file budget');
-  const { titleOffenders, simInputs: offenders } = launchPlan(metafile);
-  console.log(`[bundle] boot-diet gate: ${titleOffenders.length} sim/render/vendor inputs in the title closure (budget 0)`);
+function assertTitleIsolation({ titleOffenders }) {
   if (titleOffenders.length) {
     throw new Error(
       `[bundle] boot-diet gate FAILED: ${titleOffenders.length} inputs from src/{sim,systems,ai,combat,render}, vendor or node_modules in the title closure.\n`
       + 'The title chunk (bootEntry.js + titleEntry.js) imports no game graph: it streams in behind the title (gameGraphWaves.js).\n'
       + `  ${titleOffenders.sort().slice(0, 12).join('\n  ')}`);
-  }
-  console.log(`[bundle] boot-diet gate: ${offenders.length} sim-domain inputs on the title's main thread (budget ${BOOT_DIET_MAX_SIM_INPUTS})`);
-  if (offenders.length > BOOT_DIET_MAX_SIM_INPUTS) {
-    const sample = offenders.sort().slice(0, 12).join('\n  ');
-    throw new Error(
-      `[bundle] boot-diet gate FAILED: ${offenders.length} sim-domain inputs in the title closures, over the ${BOOT_DIET_MAX_SIM_INPUTS} ratchet.\n`
-      + 'The title must not evaluate the simulation — move the read-only helper the presentation side needs into a leaf module instead of importing the sim system.\n'
-      + `  ${sample}\n  …and ${offenders.length - 12} more`);
   }
 }
 

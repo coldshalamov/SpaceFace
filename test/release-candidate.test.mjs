@@ -151,6 +151,8 @@ test('Play and rollback bind the same host, reject tampering and never execute w
   const webRoot = join(candidate.target, 'web');
   const hostRoot = join(candidate.target, 'host');
   assert.equal(selected.hostRoot, hostRoot);
+  const saveHost = createRequire(import.meta.url)(join(hostRoot, 'scripts/lib/saveFileHost.cjs'));
+  assert.equal(typeof saveHost.createSaveFileHost, 'function', 'the packaged save host loads with its runtime dependencies');
   for (const argv of [[], ['--web-root', webRoot]]) {
     const launch = await resolvePlayerLaunch({ root, argv });
     assert.equal(launch.webRoot, webRoot);
