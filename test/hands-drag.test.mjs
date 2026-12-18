@@ -4,7 +4,6 @@ import { handsFlight } from './helpers/handsFlight.mjs';
 
 import { createTouch } from '../src/systems/touch.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 
@@ -22,7 +21,6 @@ test('steer, box, lift steering, then cancel or release the casting finger off s
   Object.assign(cargo, { type: 'ship', team: 1, occupantGeneration: 2, collides: true, hull: 100,
     physicsBody: { schemaVersion: 1, dynamic: true, mass: 12, radius: 8, inertiaY: 40,
       shape: 'ball', useMeasuredSkin: false, material: 'ship', ccd: true } });
-  state.spatialHash = new SpatialHash(32);
   state.entityIndex = { shipLike: state.entityList, ships: state.entityList, projectiles: [], wrecks: [] };
   const tk = Object.create(telekinesis);
   tk.init({ state, bus, helpers: {}, registry: null, timeEffects: createTimeEffects(state) });
@@ -38,6 +36,7 @@ test('steer, box, lift steering, then cancel or release the casting finger off s
   }
   function tick() {
     sample(); step();
+    primeCoreRows(state); // new tick (cargo was re-posed before it): publish the step grid before the telekinesis consumer runs
     assert.ok(!state.input.fire, 'an arrow drag does not fire guns');
     tk.update(1 / 60, state);
   }
@@ -45,9 +44,7 @@ test('steer, box, lift steering, then cancel or release the casting finger off s
     model.begin(1, 'stick', 100, 300, 0);
     model.move(1, 156, 300, 60);
     sample(); step();
-    Object.assign(cargo.pos, state.input.aimWorld);
-    state.spatialHash.rebuild(state.entityList);
-    primeCoreRows(state);
+    Object.assign(cargo.pos, state.input.aimWorld); // re-posed before the next tick: tick() rebuilds the step grid for it
     deck.mobile.activate({ id: 'telekinesis' });
     tick();
     assert.equal(state.player.telekinesis.boxes.length, 1);

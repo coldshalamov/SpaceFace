@@ -27,7 +27,7 @@ import { pressNewGame, pressTitleAction } from './lib/titleRoute.mjs';
 import { inspectPlayRouteFrames } from './lib/playRouteFrame.mjs';
 import {
   evaluateContextRecovery, evaluateFlightResume, evaluateFocusChange, evaluateSecondEntryFreshness,
-  findVisibleUiConflicts, planStartupRecovery, readPlayerJourneyUiState, summarizeReleaseEvidence,
+  attemptStartupRecovery, findVisibleUiConflicts, readPlayerJourneyUiState, summarizeReleaseEvidence,
 } from './lib/playerJourney.mjs';
 import { fitFreeStartingGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
@@ -547,41 +547,30 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       await launch.click({ timeout: T(15000) });
       return waitForDoor(domReadyMark);
     };
+    const waitForLaunchAfterRetry = async (retrySince) => {
+      deadline = retrySince + T(180000);
+      return waitForLaunch();
+    };
     let observation = await waitForLaunch();
     // A launch can land on the game's startup-failure pane (a missing admission or failed
     // load stage). The ordinary default journey takes the player's Retry once, then refuses.
-    if (observation?.startupFailure && verifyFlightAdapter) {
-      const failure = observation.startupFailure;
-      const plan = planStartupRecovery({ failure });
-      trace(`${door} startup failure (${plan.reason}): ${failure.message || 'no technical detail'}`);
-      let clicked = false;
-      if (plan.action === 'retry') {
+    // attemptStartupRecovery owns the one attempt and its row; this adapter owns the page.
+    observation = await attemptStartupRecovery({
+      observation,
+      door,
+      verifyFlightAdapter,
+      clickRetry: async () => {
         const retry = page.locator('#boot-overlay [data-startup-failure="true"]')
           .getByRole('button', { name: 'Retry', exact: true }).first();
-        try {
-          if (await retry.count() > 0) { await retry.click({ timeout: T(5000) }); clicked = true; }
-        } catch (error) {
-          trace(`Retry click failed: ${String(error?.message || error).slice(0, 160)}`);
-        }
-      }
-      if (clicked) {
-        const retrySince = performance.now();
-        deadline = retrySince + T(180000);
-        observation = await waitForLaunch();
-        const retrySeconds = ((performance.now() - retrySince) / 1000).toFixed(1);
-        if (observation?.startupFailure) {
-          const again = planStartupRecovery({ failure, recoveryAttempted: true });
-          const detail = `${again.reason} (${observation.startupFailure.stage || 'startup'}/${observation.startupFailure.code || 'GAME_START_FAILED'})`;
-          record('STARTUP_RECOVERY', false, detail);
-          throw new Error(`Loading interrupted after Retry: ${detail}`);
-        }
-        record('STARTUP_RECOVERY', true,
-          `Retry recovered ${door} from ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'} in ${retrySeconds} s`);
-      } else {
-        record('STARTUP_RECOVERY', false,
-          `startup failure without a usable Retry button: ${failure.stage || 'startup'}/${failure.code || 'GAME_START_FAILED'}`);
-      }
-    }
+        if (await retry.count() === 0) return false;
+        await retry.click({ timeout: T(5000) });
+        return true;
+      },
+      waitForLaunch: waitForLaunchAfterRetry,
+      record,
+      trace,
+      now: () => performance.now(),
+    });
     if (observation?.startupFailure) {
       const { code, stage, message } = observation.startupFailure;
       throw new Error(`Loading interrupted (${[stage, code].filter(Boolean).join(' / ') || 'startup'}): ${message || 'no technical detail'}`);

@@ -10,7 +10,6 @@ import * as THREE from 'three';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { SWARM_RANK_MIND_ID } from '../src/data/swarmRanks.js';
@@ -46,7 +45,7 @@ function produceKill(nodes) {
   state.entityList = all;
   state.nextEntityId = 1000;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
+  primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus();
   const helpers = {};
@@ -64,6 +63,7 @@ function produceKill(nodes) {
   bus.on('combat:shattered', (p) => shattered.push(p));
   const step = (...edges) => {
     state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT;
+    primeCoreRows(state); // new tick: publish the step grid before the telekinesis consumer runs
     tk.update(DT, state); kernel.prePhysics(DT);
   };
   try {

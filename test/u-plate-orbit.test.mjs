@@ -15,6 +15,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { SpatialHash } from '../src/core/spatialHash.js';
+import { syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { core } from '../src/core/coreSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -64,7 +65,6 @@ function boot(seed = 17) {
   consequences.init({ state, bus, helpers, registry });
   const miningHost = Object.create(mining);
   miningHost.init({ state, bus, helpers, registry });
-  if (!state.spatialHash) state.spatialHash = new SpatialHash(32);
   state.input = { telekinesisEdges: [], aimWorld: { x: 0, z: 0 }, selectEdges: [] };
 
   const player = helpers.spawnEntity({
@@ -75,7 +75,6 @@ function boot(seed = 17) {
   state.playerId = player.id;
 
   const reseat = () => {
-    state.spatialHash.rebuild(state.entityList);
     primeCoreRows(state);
   };
   reseat();
@@ -106,9 +105,11 @@ function boot(seed = 17) {
     state.input.telekinesisEdges = edges;
     state.tick++;
     state.simTime += DT;
+    primeCoreRows(state); // new tick: publish the step grid before the telekinesis consumer runs
     tk.update(DT, state);
     combatHost.kernel?.prePhysics?.(DT);
     applyPhysics();
+    syncStepSpatialQuery(state, DT); // same published step: refit the moved rows before any same-step reader
   };
   const ticks = (n) => { for (let i = 0; i < n; i++) step(); };
   const tkState = () => state.player.telekinesis;

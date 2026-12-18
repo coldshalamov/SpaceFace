@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   PLAYER_JOURNEY_ROWS,
+  attemptStartupRecovery,
   evaluateContextRecovery,
   evaluateFlightResume,
   evaluateFocusChange,
@@ -101,6 +102,142 @@ test('a missing admission recovery retries once with public controls, then refus
   assert.equal(second.action, 'fail');
   assert.match(second.reason, /again after Retry/);
   assert.match(second.reason, /admission/);
+});
+
+function startupRecoveryRig({
+  observation, secondObservation = null, verifyFlightAdapter = true, door = 'SWARM',
+  clickResult = true, clickError = null, waitError = null,
+} = {}) {
+  const rig = { clicks: 0, waits: 0, waitArgs: [], rows: [], traces: [], clock: 1000 };
+  rig.args = {
+    observation,
+    door,
+    verifyFlightAdapter,
+    clickRetry: async () => {
+      rig.clicks += 1;
+      if (clickError) throw clickError;
+      return clickResult;
+    },
+    waitForLaunch: async (retrySince) => {
+      rig.waits += 1;
+      rig.waitArgs.push(retrySince);
+      rig.clock += 1500;
+      if (waitError) throw waitError;
+      return secondObservation;
+    },
+    record: (name, pass, detail) => rig.rows.push({ name, pass, detail }),
+    trace: message => rig.traces.push(message),
+    now: () => rig.clock,
+  };
+  return rig;
+}
+
+const FIRST_FAILURE_OBSERVATION = {
+  startupFailure: { stage: 'admission', code: 'OPENING_ADMISSION', message: 'missing admission' },
+};
+
+test('startup recovery leaves a clean launch untouched', async () => {
+  const clean = { opening: 'clean' };
+  const rig = startupRecoveryRig({ observation: clean, secondObservation: { opening: 'other' } });
+  assert.equal(await attemptStartupRecovery(rig.args), clean);
+  assert.equal(rig.clicks, 0);
+  assert.equal(rig.waits, 0);
+  assert.deepEqual(rig.rows, []);
+  assert.deepEqual(rig.traces, []);
+});
+
+test('startup recovery leaves a failure untouched when the flight adapter is off', async () => {
+  const rig = startupRecoveryRig({
+    observation: FIRST_FAILURE_OBSERVATION, verifyFlightAdapter: false,
+    secondObservation: { opening: 'clean' },
+  });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 0);
+  assert.equal(rig.waits, 0);
+  assert.deepEqual(rig.rows, []);
+});
+
+test('startup recovery records an unavailable Retry button once and does not wait', async () => {
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, clickResult: false });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 0);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /Retry button unavailable/);
+});
+
+test('startup recovery records the actual click failure once and does not wait', async () => {
+  const rig = startupRecoveryRig({
+    observation: FIRST_FAILURE_OBSERVATION, clickError: new Error('click exploded 42'),
+  });
+  assert.equal(await attemptStartupRecovery(rig.args), FIRST_FAILURE_OBSERVATION);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 0);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /Retry click failed: click exploded 42/);
+  assert.ok(rig.traces.some(message => /Retry click failed: click exploded 42/.test(message)));
+});
+
+test('startup recovery returns the recovered flight with exactly one passing row', async () => {
+  const recovered = { opening: 'clean-after-retry' };
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, secondObservation: recovered });
+  const result = await attemptStartupRecovery(rig.args);
+  assert.equal(result, recovered);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.deepEqual(rig.rows, [{
+    name: 'STARTUP_RECOVERY', pass: true,
+    detail: 'Retry recovered SWARM from admission/OPENING_ADMISSION in 1.5 s',
+  }]);
+  // The returned clean observation is what the probe reveal path and its
+  // existing control checks continue with.
+  assert.equal(result.startupFailure, undefined);
+  assert.equal(evaluateFlightResume({ pauseVisible: false, screensHidden: true,
+    speedBefore: 12, speedAfter: 34, thrustOnLine: true }).pass, true);
+});
+
+test('startup recovery names the different second failure, not the first', async () => {
+  const second = {
+    startupFailure: { stage: 'residency', code: 'RESIDENCY_LOST', message: 'second exploded' },
+  };
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, secondObservation: second });
+  await assert.rejects(attemptStartupRecovery(rig.args), error => {
+    assert.match(error.message, /Loading interrupted after Retry/);
+    assert.match(error.message, /launch failed again after Retry at residency \(RESIDENCY_LOST\)/);
+    assert.match(error.message, /first: admission\/OPENING_ADMISSION/);
+    assert.match(error.message, /second: residency\/RESIDENCY_LOST/);
+    assert.match(error.message, /second exploded/);
+    return true;
+  });
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /first: admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /second: residency\/RESIDENCY_LOST/);
+  assert.match(rig.rows[0].detail, /second exploded/);
+});
+
+test('startup recovery records a rejected second wait with its cause and rethrows it', async () => {
+  const sentinel = new Error('launch wait timed out');
+  const rig = startupRecoveryRig({ observation: FIRST_FAILURE_OBSERVATION, waitError: sentinel });
+  await assert.rejects(attemptStartupRecovery(rig.args), error => error === sentinel);
+  assert.equal(rig.clicks, 1);
+  assert.equal(rig.waits, 1);
+  assert.deepEqual(rig.waitArgs, [1000]);
+  assert.equal(rig.rows.length, 1);
+  assert.equal(rig.rows[0].name, 'STARTUP_RECOVERY');
+  assert.equal(rig.rows[0].pass, false);
+  assert.match(rig.rows[0].detail, /admission\/OPENING_ADMISSION/);
+  assert.match(rig.rows[0].detail, /launch wait timed out/);
 });
 
 test('a resumed pause returns control with the same thrust line', () => {

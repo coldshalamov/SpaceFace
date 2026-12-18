@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { createCombatCatalog, ensureCombatant, ensureCombatState } from '../src/combat/runtime.js';
 import { createCombatKernel } from '../src/combat/kernel.js';
 import { createStatusService, isFlammableBody } from '../src/combat/statuses.js';
@@ -12,7 +12,7 @@ function body(id, x, options = {}) {
     data: {}, ...options };
 }
 
-function fixture(entities) {
+function fixture(entities, { published = false } = {}) {
   const state = { tick: 0, simTime: 0, combat: {}, entities: new Map(entities.map(e => [e.id, e])),
     entityList: [...entities], meta: { seed: 4242 } };
   const catalog = createCombatCatalog();
@@ -24,6 +24,12 @@ function fixture(entities) {
   const step = (tick, order = entities) => {
     state.tick = tick;
     state.simTime = tick / 60;
+    // Publication is tick-keyed: indexed arms re-prime on the beat they advance
+    // (the roster was installed by fixture creation). Cold fixtures stay unpublished.
+    if (published) {
+      buildStepSpatialQuery(state);
+      assert.equal(hasStepSpatialQuery(state), true, 'step grid published on this tick');
+    }
     for (const entity of order) service.advance(entity, runtime(entity.id), () => ({ ok: true }));
   };
   const ignite = (id, durationTicks = 600) => {
@@ -114,12 +120,10 @@ test('D2: the shared rolling second admits at most six spreads and stacks never 
   }
 });
 
-test('D2: the existing spatial hash includes large hull edges and loose cargo lanes', () => {
+test('D2: the step grid includes large hull edges and loose cargo lanes', () => {
   const source = body(1, 0), wide = body(2, 140, { radius: 100 });
   const crate = body(3, 50, { type: 'payload', collides: false, data: { payloadType: 'jettisoned_cargo' } });
-  const h = fixture([source, wide, crate]);
-  h.state.spatialHash = new SpatialHash(64);
-  h.state.spatialHash.rebuild(h.state.entityList);
+  const h = fixture([source, wide, crate], { published: true });
   h.state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, payloads: [crate], pickups: [], wrecks: [] };
   h.ignite(1);
   h.step(6);
@@ -147,9 +151,7 @@ test('D2: hull-edge checks use authored collider radii, including burning rocks 
 
   const ship = body(10, 0);
   const rock = body(11, 148.5, { type: 'asteroid', radius: 70, physicsBody: { radius: 108.5 } });
-  const indexed = fixture([ship, rock]);
-  indexed.state.spatialHash = new SpatialHash(64);
-  indexed.state.spatialHash.rebuild(indexed.state.entityList);
+  const indexed = fixture([ship, rock], { published: true });
   indexed.ignite(10);
   indexed.ignite(11);
   indexed.step(6);

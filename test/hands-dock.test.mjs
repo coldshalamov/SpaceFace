@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { input } from '../src/systems/input.js';
 import { installCarriedConfirmFence } from '../src/core/inputCapture.js';
@@ -74,8 +73,6 @@ function makeFixture() {
   state.entities = new Map([[1, player]]);
   state.entityList = [player];
   state.entityIndex = { shipLike: [player], ships: [player], projectiles: [], wrecks: [], dockStations: [], stations: [] };
-  state.spatialHash = new SpatialHash(32);
-  state.spatialHash.rebuild(state.entityList);
   primeCoreRows(state);
   state.player.tether = { active: false, targetId: null, attachmentId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' };
 

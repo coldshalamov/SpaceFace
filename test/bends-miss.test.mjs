@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
@@ -28,7 +27,7 @@ function bootCold() {
   state.run = { ...(state.run || {}), ruleset: SWARM_RULESET, pilot: { nodes: ['conjurer_cold_grip'], points: {}, level: 5 } };
   state.entities = new Map(all.map((e) => [e.id, e])); state.entityList = all;
   state.entityIndex = { shipLike: all, ships: all, projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(all); primeCoreRows(state);
+  primeCoreRows(state);
   state.input = { telekinesisEdges: [] };
   const bus = createBus(); const events = [];
   for (const name of ['bulletTime:start', 'bulletTime:end', 'telekinesis:cast', 'telekinesis:end']) bus.on(name, (p) => events.push([name, p]));
@@ -37,7 +36,7 @@ function bootCold() {
   system.init({ state, bus, helpers: {}, registry: null, timeEffects: effects });
   const kernel = createCombatKernel({ state, bus, helpers: {} });
   system.registry = { get: (id) => (id === 'combat' ? { kernel } : null) };
-  const step = (...edges) => { state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT; system.update(DT, state); };
+  const step = (...edges) => { state.input.telekinesisEdges = edges; state.tick++; state.simTime += DT; primeCoreRows(state); system.update(DT, state); };
   const tk = () => state.player.telekinesis;
   const byId = (id) => all.find((e) => e.id === id);
   return { state, system, effects, events, step, tk, byId, all };

@@ -14,13 +14,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   VOLATILE_FIELDS, beginReloadWindow, custodyGaps, custodySnapshot, describeGaps, describeOrderGaps, diffContinuation, floorGaps,
-  judgeReplay, orderGaps, selectReplays,
+  judgeReplay, orderGaps, runChildProcess, selectReplays, sfSim47aArgs, sfSim47aResultFromSpawn,
 } from '../scripts/engine/behaviour-lock.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -496,4 +498,405 @@ test('a real save and reload keeps the hold, seen through the snapshot and conti
   assert.deepEqual(run.window.at.map(point => point.tick), [31, 32, 33, 34, 35, 36, 37, 38, 39, 40]);
   assert.equal(run.window.at.at(-1).state, run.checkpoints.at(-1).state);
   assert.equal(diffContinuation(run.window, run.window, 30, 10), null);
+});
+
+// Replay child boundary: synthetic spawn doubles only — no replay executes. The double writes
+// (or does not write) the --out file and drives stdout/stderr/exit/error/close through the
+// same runChildProcess path the parent uses, so stale, crashed or interrupted children can
+// never reach judgeReplay as if they had succeeded.
+const BOUND_SPEC = { id: 'boundary-replay', ticks: 100 };
+const boundResult = (overrides = {}) => ({
+  schema: 'spaceface.behaviourLock.result.v1', id: 'boundary-replay', variant: 'main', ticks: 100,
+  checkpoints: [{ tick: 50, simTick: 50 }, { tick: 100, simTick: 96 }].map(point => ({
+    ...point, state: 'digest', pop: { digest: 'pop', n: 2 }, ev: { digest: 'events', n: 3 },
+  })),
+  pulses: 'abc,def',
+  // final.tick/simTick deliberately disagree with spec.ticks: docked time may stop, so only
+  // checkpoint.tick proves the loop reached spec.ticks.
+  final: { tick: 42, simTick: 42 }, eventsByName: { 'combat:damage': 3 },
+  ...overrides,
+});
+function boundChild() {
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  return child;
+}
+const boundOutPath = (args) => args.find((a) => a.startsWith('--out=')).slice('--out='.length);
+function boundSpawn(captured, act) {
+  return (_cmd, args) => {
+    captured.push(args);
+    const child = boundChild();
+    setImmediate(() => act(child, args));
+    return child;
+  };
+}
+const boundWrite = (args, value) => writeFileSync(boundOutPath(args), typeof value === 'string' ? value : JSON.stringify(value));
+async function boundRun(t, act, { id = 'boundary-replay', variant = 'main', spec = BOUND_SPEC, captured = [] } = {}) {
+  const dir = scratch(t);
+  const row = await runChildProcess(id, variant, spec, { spawn: boundSpawn(captured, act), workDir: dir });
+  return { row, dir, captured };
+}
+
+test('replay child boundary: a complete matching successful child reaches the caller and its temp is removed', async (t) => {
+  const captured = [];
+  const { row, dir } = await boundRun(t, (child, args) => {
+    boundWrite(args, boundResult());
+    child.emit('close', 0, null);
+  }, { captured });
+  assert.equal(row.id, 'boundary-replay');
+  assert.equal(row.variant, 'main');
+  assert.equal(row.error, null);
+  assert.equal(typeof row.ms, 'number');
+  assert.deepEqual(row.result, boundResult());
+  assert.equal(captured.length, 1);
+  const args = captured[0];
+  assert.ok(args.includes('--id=boundary-replay'), args.join(' '));
+  assert.ok(args.includes('--variant=main'), args.join(' '));
+  assert.ok(args.some((a) => a.startsWith('--manifest=') && a.endsWith('manifest.json')), args.join(' '));
+  const out = boundOutPath(args);
+  assert.ok(out.startsWith(dir), `${out} is under the temp work dir ${dir}`);
+  assert.equal(existsSync(out), false, 'only this invocation temp is removed after consuming it');
+});
+
+test('replay child boundary: exit followed by late stderr and close keeps the throwing frame and names the variant', async (t) => {
+  const { row } = await boundRun(t, (child) => {
+    child.emit('exit', 1, null);
+    child.stderr.emit('data', Buffer.from('Error: late boom\n    at crashSite (child.js:7:3)\n    at runner (child.js:9:1)\n'));
+    child.emit('close', 1, null);
+  }, { variant: 'reload' });
+  assert.equal(row.variant, 'reload');
+  assert.equal(row.result, null);
+  assert.match(row.error, /reload/);
+  assert.match(row.error, /late boom/);
+  assert.match(row.error, /crashSite/);
+});
+
+test('replay child boundary: error followed by close settles once as a named failure', async (t) => {
+  const { row } = await boundRun(t, (child) => {
+    child.emit('error', new Error('spawn fake ENOENT'));
+    child.stderr.emit('data', Buffer.from('Error: spawn diagnostic\n    at diagSite (child.js:3:3)\n'));
+    child.emit('close', -2, null);
+  }, { variant: 'reload' });
+  assert.equal(row.variant, 'reload');
+  assert.equal(row.result, null);
+  assert.match(row.error, /reload/);
+  assert.match(row.error, /spawn fake ENOENT/);
+});
+
+test('replay child boundary: a signal settles as a named failure even when a result file was written', async (t) => {
+  const { row } = await boundRun(t, (child, args) => {
+    boundWrite(args, boundResult({ variant: 'reload' }));
+    child.emit('close', null, 'SIGTERM');
+  }, { variant: 'reload' });
+  assert.equal(row.result, null);
+  assert.match(row.error, /reload/);
+  assert.match(row.error, /SIGTERM/);
+});
+
+test('replay child boundary: zero exit without output is a missing-output failure', async (t) => {
+  const { row } = await boundRun(t, (child) => { child.emit('close', 0, null); });
+  assert.equal(row.variant, 'main');
+  assert.equal(row.result, null);
+  assert.match(row.error, /main/);
+  assert.match(row.error, /missing result output/);
+});
+
+test('replay child boundary: bad JSON settles as a named failure instead of throwing out of the callback', async (t) => {
+  const { row } = await boundRun(t, (child, args) => {
+    boundWrite(args, '{not json');
+    child.emit('close', 0, null);
+  }, { variant: 'reload2' });
+  assert.equal(row.variant, 'reload2');
+  assert.equal(row.result, null);
+  assert.match(row.error, /reload2/);
+  assert.match(row.error, /malformed JSON/);
+});
+
+test('replay child boundary: mismatched identity never reaches the judge', async (t) => {
+  const wrongId = await boundRun(t, (child, args) => {
+    boundWrite(args, boundResult({ id: 'someone-else' }));
+    child.emit('close', 0, null);
+  });
+  assert.equal(wrongId.row.result, null);
+  assert.match(wrongId.row.error, /mismatched id/);
+  assert.match(wrongId.row.error, /someone-else/);
+
+  const wrongVariant = await boundRun(t, (child, args) => {
+    boundWrite(args, boundResult({ variant: 'reload2' }));
+    child.emit('close', 0, null);
+  });
+  assert.equal(wrongVariant.row.result, null);
+  assert.match(wrongVariant.row.error, /mismatched variant/);
+  assert.match(wrongVariant.row.error, /reload2/);
+});
+
+test('replay child boundary: truncated checkpoints fail against spec.ticks even when final.tick claims the end', async (t) => {
+  const { row } = await boundRun(t, (child, args) => {
+    boundWrite(args, boundResult({
+      checkpoints: [{ tick: 50, simTick: 50 }, { tick: 90, simTick: 100 }],
+      final: { tick: 100, simTick: 100 },
+    }));
+    child.emit('close', 0, null);
+  });
+  assert.equal(row.result, null);
+  assert.match(row.error, /checkpoints end at tick 90/);
+  assert.match(row.error, /spec\.ticks 100/);
+});
+
+test('replay child boundary: an incomplete earlier checkpoint never reaches the comparison', async (t) => {
+  const { row } = await boundRun(t, (child, args) => {
+    const payload = boundResult();
+    delete payload.checkpoints[0].pop;
+    boundWrite(args, payload);
+    child.emit('close', 0, null);
+  });
+  assert.equal(row.result, null);
+  assert.match(row.error, /incomplete checkpoint 0/);
+});
+
+test('replay child boundary: a synchronous spawn exception settles as a named failure and removes its temp', async (t) => {
+  const dir = scratch(t);
+  const captured = [];
+  const row = await runChildProcess('boundary-replay', 'reload2', BOUND_SPEC, {
+    workDir: dir,
+    spawn: (_cmd, args) => { captured.push(args); throw new Error('sync spawn boom'); },
+  });
+  assert.equal(row.variant, 'reload2');
+  assert.equal(row.result, null);
+  assert.match(row.error, /reload2/);
+  assert.match(row.error, /sync spawn boom/);
+  assert.equal(existsSync(boundOutPath(captured[0])), false, 'the failed invocation leaves no temp behind');
+});
+
+test('replay child boundary: preexisting files cannot satisfy a new invocation', async (t) => {
+  const dir = scratch(t);
+  // The old predictable path (id + variant + parent pid), holding a perfectly valid result.
+  const stale = join(dir, `boundary-replay.main.${process.pid}.json`);
+  writeFileSync(stale, JSON.stringify(boundResult()));
+  const staleText = readFileSync(stale, 'utf8');
+
+  const firstCaptured = [];
+  const ok = await runChildProcess('boundary-replay', 'main', BOUND_SPEC, {
+    workDir: dir,
+    spawn: boundSpawn(firstCaptured, (child, args) => { boundWrite(args, boundResult()); child.emit('close', 0, null); }),
+  });
+  assert.equal(ok.error, null, ok.error);
+  const firstOut = boundOutPath(firstCaptured[0]);
+  assert.notEqual(firstOut, stale, 'a fresh path independent of id/PID reuse is used');
+  assert.equal(existsSync(firstOut), false, 'the consumed fresh temp is removed');
+  assert.equal(readFileSync(stale, 'utf8'), staleText, 'the preexisting file is neither consumed nor deleted');
+
+  const secondCaptured = [];
+  const miss = await runChildProcess('boundary-replay', 'main', BOUND_SPEC, {
+    workDir: dir,
+    spawn: boundSpawn(secondCaptured, (child) => { child.emit('close', 0, null); }),
+  });
+  assert.equal(miss.result, null, 'the stale file must not satisfy the new invocation');
+  assert.match(miss.error, /missing result output/);
+  const secondOut = boundOutPath(secondCaptured[0]);
+  assert.notEqual(secondOut, firstOut, 'each invocation gets its own fresh path');
+  assert.notEqual(secondOut, stale);
+  assert.equal(readFileSync(stale, 'utf8'), staleText, 'only the new invocation temp is ever removed');
+});
+
+// 47-A subprocess receipt: synthetic spawnSync responses only — no sim runs. The converter
+// under test is the one runSfSim47a uses before writing outPath, so a receipt that does not
+// prove the requested seed/ticks/tape/repeat/hash/reload tick throws here and can never
+// become a result document (least of all a reloaded.ok success) in the real adapter.
+const SPEC47A = manifest.replays.find((s) => s.id === 'adv-47a');
+const MAIN_HASH = 'a'.repeat(64);
+const RELOAD_HASH = 'b'.repeat(64);
+const sf47Payload = (overrides = {}) => ({
+  schema: 'spaceface.sfSimResult.v1', deterministic: true, command: 'run', scenario: '47a',
+  seed: SPEC47A.seed, ticks: SPEC47A.ticks, inputTape: SPEC47A.inputs.replace(/\\/g, '/'),
+  repeat: 1, reloadAt: SPEC47A.reloadAt, sha256: RELOAD_HASH,
+  persistentAtCanonical: { marker: 'canonical' }, persistentAtReload: { marker: 'reload' },
+  window: { from: SPEC47A.reloadAt, marker: 'window' },
+  metrics: { marker: 'metrics' }, traceSummary: { types: { 'combat:damage': 2 } },
+  ...overrides,
+});
+const sf47Main = (overrides = {}) => sf47Payload({ reloadAt: null, sha256: MAIN_HASH, ...overrides });
+const sf47Spawn = (payload, extra = {}) => ({
+  status: 0, signal: null, error: null,
+  stdout: typeof payload === 'string' ? payload : JSON.stringify(payload), stderr: '', ...extra,
+});
+const digest16 = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
+
+test('47a subprocess receipt: valid main produces the unchanged result document', () => {
+  const payload = sf47Main();
+  const result = sfSim47aResultFromSpawn(SPEC47A, 'main', sf47Spawn(payload));
+  assert.equal(result.schema, 'spaceface.behaviourLock.result.v1');
+  assert.equal(result.id, 'adv-47a');
+  assert.equal(result.variant, 'main');
+  assert.equal(result.ticks, SPEC47A.ticks);
+  assert.equal(result.external, 'sf-sim-47a');
+  assert.deepEqual(result.checkpoints, [{
+    tick: SPEC47A.ticks, state: MAIN_HASH.slice(0, 16),
+    pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 },
+  }]);
+  assert.equal(result.pulses, '');
+  assert.deepEqual(result.final, {
+    sha256: MAIN_HASH,
+    metricsDigest: digest16(payload.metrics),
+    traceDigest: digest16(payload.traceSummary),
+  });
+  assert.deepEqual(result.eventsByName, payload.traceSummary.types);
+  assert.equal(result.reloaded, null);
+  assert.deepEqual(result.window, payload.window);
+  assert.deepEqual(result.persistentAtReload, payload.persistentAtCanonical, 'main keeps the canonical mapping');
+  assert.deepEqual(result.notes, []);
+});
+
+test('47a subprocess receipt: valid reload and reload2 derive the reloaded tick from the validated output', () => {
+  for (const variant of ['reload', 'reload2']) {
+    const payload = sf47Payload();
+    const result = sfSim47aResultFromSpawn(SPEC47A, variant, sf47Spawn(payload));
+    assert.equal(result.variant, variant);
+    assert.deepEqual(result.checkpoints, [{
+      tick: SPEC47A.ticks, state: RELOAD_HASH.slice(0, 16),
+      pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 },
+    }]);
+    assert.deepEqual(result.final, { sha256: RELOAD_HASH }, `${variant}: no metrics/trace digests off main`);
+    assert.deepEqual(result.eventsByName, {});
+    assert.deepEqual(result.reloaded, { ok: true, tick: payload.reloadAt },
+      `${variant}: the tick comes from the validated reloadAt echo, which pinned it to spec.reloadAt`);
+    assert.equal(result.reloaded.tick, SPEC47A.reloadAt);
+    assert.deepEqual(result.window, payload.window);
+    assert.deepEqual(result.persistentAtReload, payload.persistentAtReload, `${variant} keeps the reload mapping`);
+  }
+});
+
+test('47a subprocess receipt: argv is preserved exactly, canonicalize on main and reload-at on both reloads', () => {
+  const head = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(SPEC47A.seed), '--ticks', String(SPEC47A.ticks),
+    '--inputs', SPEC47A.inputs, '--hash', '--reload-ticks', String(SPEC47A.reloadTicks)];
+  assert.deepEqual(sfSim47aArgs(SPEC47A, 'main'), [...head, '--canonicalize-at', String(SPEC47A.reloadAt)]);
+  for (const variant of ['reload', 'reload2']) {
+    const args = sfSim47aArgs(SPEC47A, variant);
+    assert.deepEqual(args, [...head, '--reload-at', String(SPEC47A.reloadAt)], variant);
+    assert.equal(args.includes('--canonicalize-at'), false, `${variant} never canonicalizes`);
+    assert.equal(args.includes('--repeat'), false, 'the adapter invokes run once per child; repeat stays the CLI default 1');
+  }
+  assert.equal(sfSim47aArgs(SPEC47A, 'main').includes('--reload-at'), false, 'main never reloads');
+});
+
+test('47a subprocess receipt: swapping main and reload payloads is rejected before any success is constructed', () => {
+  // A straight run (reloadAt null) handed to either reload variant must not yield reloaded.ok.
+  for (const variant of ['reload', 'reload2']) {
+    assert.throws(
+      () => sfSim47aResultFromSpawn(SPEC47A, variant, sf47Spawn(sf47Main())),
+      (e) => {
+        assert.match(e.message, /adv-47a/);
+        assert.match(e.message, new RegExp(`variant ${variant}`));
+        assert.match(e.message, /reloadAt null does not match requested reloadAt 600/);
+        return true;
+      },
+      `${variant}: straight run supplied as a reload`,
+    );
+  }
+  // And a reload run handed back as main is the mirror image.
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'main', sf47Spawn(sf47Payload())),
+    /reloadAt 600 does not match requested reloadAt null/,
+  );
+});
+
+test('47a subprocess receipt: each altered contract field is rejected individually', () => {
+  const cases = [
+    ['schema', { schema: 'spaceface.sfSimResult.v2' }, /schema "spaceface\.sfSimResult\.v2" is not spaceface\.sfSimResult\.v1/],
+    ['deterministic', { deterministic: false }, /deterministic false is not true/],
+    ['command', { command: 'compare' }, /command "compare" is not run/],
+    ['scenario', { scenario: '47b' }, /scenario "47b" is not 47a/],
+    ['seed', { seed: SPEC47A.seed + 1 }, /seed 48 does not match requested seed 47/],
+    ['ticks', { ticks: SPEC47A.ticks - 1 }, /ticks 719 does not match requested ticks 720/],
+    ['inputTape', { inputTape: 'test/other.inputs.json' }, /inputTape "test\/other\.inputs\.json" does not match requested inputs/],
+    ['repeat', { repeat: 2 }, /repeat 2 is not 1/],
+    ['repeat as string', { repeat: '1' }, /repeat "1" is not 1/],
+    ['reload tick', { reloadAt: SPEC47A.reloadAt - 1 }, /reloadAt 599 does not match requested reloadAt 600/],
+    ['reload tick null', { reloadAt: null }, /reloadAt null does not match requested reloadAt 600/],
+    ['sha256 non-hex', { sha256: 'g'.repeat(64) }, /sha256 .* is not a 64-hex sha256/],
+    ['sha256 short', { sha256: 'abc' }, /sha256 "abc" is not a 64-hex sha256/],
+    ['sha256 missing', { sha256: undefined }, /sha256 undefined is not a 64-hex sha256/],
+  ];
+  for (const [label, overrides, pattern] of cases) {
+    assert.throws(
+      () => sfSim47aResultFromSpawn(SPEC47A, 'reload', sf47Spawn(sf47Payload(overrides))),
+      pattern,
+      label,
+    );
+  }
+  // The same gate guards main: nothing but reloadAt null may pass as the straight run.
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'main', sf47Spawn(sf47Main({ repeat: 2 }))),
+    /repeat 2 is not 1/,
+  );
+});
+
+test('47a subprocess receipt: inputTape is compared in the writer normalized form', () => {
+  // scripts/sf-sim-cli.mjs writes inputTape with backslashes replaced by slashes; a spec
+  // naming the tape with backslashes therefore expects the forward-slash echo, and only it.
+  const spec = { ...SPEC47A, inputs: 'test\\47a.inputs.json' };
+  const result = sfSim47aResultFromSpawn(spec, 'reload', sf47Spawn(sf47Payload()));
+  assert.deepEqual(result.reloaded, { ok: true, tick: SPEC47A.reloadAt });
+  assert.throws(
+    () => sfSim47aResultFromSpawn(spec, 'reload', sf47Spawn(sf47Payload({ inputTape: 'test\\47a.inputs.json' }))),
+    /inputTape .* does not match requested inputs "test\/47a\.inputs\.json"/,
+  );
+});
+
+test('47a subprocess receipt: a spawn error with null stdout/stderr preserves its original message', () => {
+  const original = 'spawn fake ENOENT: sf-sim executable missing';
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'reload', {
+      status: null, signal: null, error: new Error(original), stdout: null, stderr: null,
+    }),
+    (e) => {
+      assert.match(e.message, /adv-47a/);
+      assert.match(e.message, /variant reload/);
+      assert.ok(e.message.includes(original), `original spawn message preserved: ${e.message}`);
+      return true;
+    },
+  );
+});
+
+test('47a subprocess receipt: signal, nonzero exit, missing output and invalid JSON are named failures', () => {
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'reload2', {
+      status: null, signal: 'SIGTERM', error: null, stdout: null, stderr: null,
+    }),
+    /adv-47a variant reload2: terminated by signal SIGTERM/,
+  );
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'main', sf47Spawn('', {
+      status: 1, stderr: 'Error: boom at crashSite\n    at runner (child.js:9:1)\n',
+    })),
+    /adv-47a variant main: sf-sim failed: Error: boom at crashSite/,
+  );
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'main', {
+      status: 1, signal: null, error: null, stdout: null, stderr: null,
+    }),
+    /sf-sim failed: exit 1/,
+    'null streams on a nonzero exit fail with the exit code, never a TypeError',
+  );
+  for (const stdout of [null, '', '  \n']) {
+    assert.throws(
+      () => sfSim47aResultFromSpawn(SPEC47A, 'reload', {
+        status: 0, signal: null, error: null, stdout, stderr: '',
+      }),
+      /adv-47a variant reload: missing output/,
+      `stdout ${JSON.stringify(stdout)}`,
+    );
+  }
+  assert.throws(
+    () => sfSim47aResultFromSpawn(SPEC47A, 'reload2', sf47Spawn('{not json')),
+    /adv-47a variant reload2: invalid JSON output/,
+  );
+  for (const stdout of ['null', '[]', '"run"']) {
+    assert.throws(
+      () => sfSim47aResultFromSpawn(SPEC47A, 'main', sf47Spawn(stdout)),
+      /output is not an object/,
+      `non-object JSON ${stdout}`,
+    );
+  }
 });

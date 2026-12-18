@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { SWARM_RULESET } from '../src/data/swarmRuleset.js';
 import { input } from '../src/systems/input.js';
@@ -82,8 +81,6 @@ function makeFixture() {
   state.entities = new Map([[1, player], [2, rock]]);
   state.entityList = [player, rock];
   state.entityIndex = { shipLike: [player, rock], ships: [player, rock], projectiles: [], wrecks: [] };
-  state.spatialHash = new SpatialHash(32);
-  state.spatialHash.rebuild(state.entityList);
   primeCoreRows(state);
   state.player.tether = { active: false, targetId: null, attachmentId: null, strain: 0, load: 0, restLength: 0, phase: 'slack' };
 
@@ -104,6 +101,7 @@ function makeFixture() {
   const step = (n = 1) => {
     for (let i = 0; i < n; i++) {
       state.tick += 1; state.simTime += DT;
+      primeCoreRows(state); // new tick: publish the step grid before the telekinesis consumer runs
       host.update(DT, state);
       tk.update(DT, state);
     }

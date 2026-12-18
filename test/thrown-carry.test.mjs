@@ -12,7 +12,6 @@ import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { rateRelease, tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { telekinesis } from '../src/systems/telekinesis.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 
@@ -27,7 +26,7 @@ function fixture() {
   state.playerId = 1; state.mode = 'flight'; state.tick = 10; state.simTime = 10 / 60;
   state.run = { ruleset: 'swarm', pilot: { nodes: ['gunner_flame', 'gunner_flame', 'bruiser_knockback'] } };
   state.entities = new Map(bodies.map(e => [e.id, e])); state.entityList = bodies;
-  state.spatialHash = new SpatialHash(32); state.spatialHash.rebuild(bodies); primeCoreRows(state);
+  primeCoreRows(state);
   ensureCombatState(state);
   const catalog = createCombatCatalog(), statuses = createStatusService({ state, catalog, bus });
   const kernel = { catalog, statuses, routeDamage: () => ({ ok: true }) };
@@ -91,7 +90,7 @@ function cast(h) {
   h.state.input = { telekinesisEdges: [] };
   const tk = Object.create(telekinesis);
   tk.init({ state: h.state, bus: h.bus, registry: h.registry, helpers: {}, timeEffects: createTimeEffects(h.state) });
-  const step = (...edges) => { h.state.tick++; h.state.simTime = h.state.tick / 60; h.state.input.telekinesisEdges = edges; tk.update(1 / 60, h.state); };
+  const step = (...edges) => { h.state.tick++; h.state.simTime = h.state.tick / 60; h.state.input.telekinesisEdges = edges; primeCoreRows(h.state); tk.update(1 / 60, h.state); };
   step({ kind: 'right', pressed: true, x: -30, z: -30 });
   step({ kind: 'right', pressed: false, x: 30, z: 30 });
   step({ kind: 'left', pressed: true, x: 0, z: 0 });

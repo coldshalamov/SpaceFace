@@ -10,7 +10,6 @@ import assert from 'node:assert/strict';
 
 import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
 import { ensureActivityClassified, refreshPhysicsPartition } from '../src/world/activityRuntime.js';
 import { collectEntityVitals } from '../src/runtime/laneSimulationService.js';
 import { physics } from '../src/core/physics.js';
@@ -141,7 +140,6 @@ function levelState({ playerVel = 0 } = {}) {
     runtime: { profileId: 'production' },
     entities: map, entityList: entities, player: {},
     combat: {}, world: {},
-    spatialHash: new SpatialHash(64),
     entityIndex: {
       __spacefaceEntityIndexV1: true, ready: true, version: 1, classifiableVersion: 1,
       physicsStaticVersion: 0, spatialStaticVersion: 0, spatialDynamicsVersion: 0,
@@ -149,7 +147,6 @@ function levelState({ playerVel = 0 } = {}) {
       shipLike: [player], projectiles: [], aiShips: [player],
     },
   };
-  state.spatialHash.rebuild(entities);
   return { state, wall };
 }
 

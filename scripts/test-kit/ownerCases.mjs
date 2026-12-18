@@ -90,6 +90,8 @@ const FAST_TIER = [
   { entry: 'test/wsf-customs-ladder-and-mining-mastery.test.mjs', owners: ['content','economy','station'], risk: 'normal' },
   { entry: 'npm run -s check:arch', owners: ['harness'], risk: 'normal', focus: false },
   { entry: 'test/no-new-off-switches.test.mjs', owners: ['harness'], risk: 'normal' },
+  { entry: 'test/lane-reply-binary-vitals.test.mjs', owners: ['transport'], risk: 'high' },
+  { entry: 'test/sim-gameplay-fact-channel.test.mjs', owners: ['transport'], risk: 'high' },
 ];
 
 // The exact CI browser-group test files from the route tier, one case per file,
@@ -350,6 +352,13 @@ export const OWNER_CASES = buildCases();
 export const ownerCases = OWNER_CASES;
 
 // Ownership is a curated table, not a guess from imports. A path may have several owners.
+// Transport is exact-path only (normalized): the lean worker lane files below.
+const TRANSPORT_PATHS = new Set([
+  'src/core/leanTransport.js',
+  'src/core/leanTurnPublish.js',
+  'src/core/simGameplayFactChannel.js',
+  'src/core/simEventRing.js',
+]);
 const OWNER_RULES = Object.freeze([
   { id: 'docs', match: (f) => /^(docs\/|design\/)|\.(md|txt)$/.test(f) },
   { id: 'renderer', match: (f) => /^(src\/render\/|styles\/|src\/presentation\/|src\/ui\/|tools\/ui-bench|scripts\/ui-bench)/.test(f)
@@ -372,6 +381,7 @@ const OWNER_RULES = Object.freeze([
   { id: 'audio', match: (f) => /^src\/audio\//.test(f)
     || /^src\/.*(?:audio|sound|music|voice|sfx)[^/]*\.js$/i.test(f) },
   { id: 'harness', match: (f) => /^(scripts\/|test\/|tools\/)/.test(f) },
+  { id: 'transport', match: (f) => TRANSPORT_PATHS.has(f) },
   { id: 'wiring', match: (f) => /^(src\/runtime\/|src\/core\/|electron\/)|(^|\/)(main|boot|loop)\.[cm]?js$|^assets\//.test(f) },
   // Boot-only release journeys are isolated in the route tier; no source path selects them.
   { id: 'journey', match: () => false },

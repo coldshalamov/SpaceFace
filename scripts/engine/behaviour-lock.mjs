@@ -48,8 +48,8 @@
 // a matched flight. --ai-profile=file checks an existing swarm12 bench JSON.
 import { checkAICost, compareAIEvents, createAIEvents } from './ai-event-gate.mjs';
 import { spawn } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import os from 'node:os';
@@ -575,30 +575,91 @@ export async function runChild(spec, variant = 'main', outPath = null) {
 }
 
 // External kind: the 47-A golden through scripts/sf-sim.mjs (straight run and reload@600).
-async function runSfSim47a(spec, variant, outPath) {
-  const { spawnSync } = await import('node:child_process');
+// The argv is built in one place so tests can pin it without spawning the sim: the adapter
+// invokes `run` once per child (no --repeat), `--canonicalize-at` only on main and
+// `--reload-at` only on reload/reload2. The CLI emits no canonicalizeAt echo and none is
+// inferred here; reloadAt is the echo that proves which run the child actually performed.
+export function sfSim47aArgs(spec, variant) {
   const args = ['scripts/sf-sim.mjs', 'run', '47a', '--seed', String(spec.seed), '--ticks', String(spec.ticks),
     '--inputs', spec.inputs, '--hash'];
   if (spec.reloadTicks) args.push('--reload-ticks', String(spec.reloadTicks));
   if (variant === 'reload' || variant === 'reload2') args.push('--reload-at', String(spec.reloadAt));
   else if (spec.reloadAt != null) args.push('--canonicalize-at', String(spec.reloadAt));
-  const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  if (run.status !== 0) {
-    const log = run.stderr || run.stdout;
+  return args;
+}
+
+// Convert one spawnSync response from scripts/sf-sim.mjs run 47a into the behaviour-lock
+// result document, used directly before outPath is written. A success receipt is built only
+// from output that proves the requested run: the sfSimResult.v1 contract written by
+// scripts/sf-sim-cli.mjs (schema, deterministic, command `run`, scenario `47a`, the exact
+// seed/ticks and backslash-normalized inputTape requested, repeat 1, a 64-hex sha256, and
+// reloadAt null for main / the exact spec.reloadAt for reload and reload2). Spawn errors,
+// signals, missing output and invalid JSON are reported with the replay id and variant; a
+// spawn error keeps its original message even when stdout/stderr are null. The reloaded
+// tick in the receipt is derived from the validated output, never from the request alone.
+export function sfSim47aResultFromSpawn(spec, variant, run) {
+  const fail = (message) => {
+    throw new Error(`sf-sim 47a subprocess receipt for ${spec?.id} variant ${variant}: ${message}`);
+  };
+  const diagnostic = () => {
+    const log = (typeof run?.stderr === 'string' && run.stderr)
+      || (typeof run?.stdout === 'string' && run.stdout) || '';
     const cause = log.split(/\r?\n/).find(line => /^\w*Error(?: \[.+?\])?:/.test(line));
-    throw new Error(`sf-sim failed: ${cause || log.slice(-400)}`);
+    return cause || log.slice(-400);
+  };
+  if (!run || typeof run !== 'object') fail('no spawn result');
+  if (run.error) fail(`spawn failed: ${run.error?.message || String(run.error)}`);
+  if (run.signal) {
+    const detail = diagnostic();
+    fail(`terminated by signal ${run.signal}${detail ? `: ${detail}` : ''}`);
   }
-  const out = JSON.parse(run.stdout);
-  const result = {
+  if (run.status !== 0) fail(`sf-sim failed: ${diagnostic() || `exit ${run.status}`}`);
+  if (typeof run.stdout !== 'string' || !run.stdout.trim()) fail('missing output (exit 0, no stdout)');
+  let out;
+  try {
+    out = JSON.parse(run.stdout);
+  } catch (e) {
+    fail(`invalid JSON output: ${e?.message || String(e)}`);
+  }
+  if (!out || typeof out !== 'object' || Array.isArray(out)) fail('output is not an object');
+  if (out.schema !== 'spaceface.sfSimResult.v1') {
+    fail(`schema ${JSON.stringify(out.schema)} is not spaceface.sfSimResult.v1`);
+  }
+  if (out.deterministic !== true) fail(`deterministic ${JSON.stringify(out.deterministic)} is not true`);
+  if (out.command !== 'run') fail(`command ${JSON.stringify(out.command)} is not run`);
+  if (out.scenario !== '47a') fail(`scenario ${JSON.stringify(out.scenario)} is not 47a`);
+  if (out.seed !== spec.seed) fail(`seed ${JSON.stringify(out.seed)} does not match requested seed ${JSON.stringify(spec.seed)}`);
+  if (out.ticks !== spec.ticks) fail(`ticks ${JSON.stringify(out.ticks)} does not match requested ticks ${JSON.stringify(spec.ticks)}`);
+  const requestedTape = String(spec.inputs ?? '').replace(/\\/g, '/');
+  if (out.inputTape !== requestedTape) {
+    fail(`inputTape ${JSON.stringify(out.inputTape)} does not match requested inputs ${JSON.stringify(requestedTape)}`);
+  }
+  if (out.repeat !== 1) fail(`repeat ${JSON.stringify(out.repeat)} is not 1`);
+  if (typeof out.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(out.sha256)) {
+    fail(`sha256 ${JSON.stringify(out.sha256)} is not a 64-hex sha256`);
+  }
+  const isReload = variant === 'reload' || variant === 'reload2';
+  const requestedReloadAt = isReload ? spec.reloadAt : null;
+  if (out.reloadAt !== requestedReloadAt) {
+    fail(`reloadAt ${JSON.stringify(out.reloadAt)} does not match requested reloadAt ${JSON.stringify(requestedReloadAt)}`);
+  }
+  return {
     schema: 'spaceface.behaviourLock.result.v1', id: spec.id, variant, ticks: spec.ticks, external: 'sf-sim-47a',
     checkpoints: [{ tick: spec.ticks, state: String(out.sha256).slice(0, 16),
       pop: { digest: 'external', n: 0 }, ev: { digest: 'external', n: 0 } }],
     pulses: '',
     final: variant === 'main' ? { sha256: out.sha256, metricsDigest: sha(JSON.stringify(out.metrics ?? null)), traceDigest: sha(JSON.stringify(out.traceSummary ?? null)) } : { sha256: out.sha256 },
-    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: (variant === 'reload' || variant === 'reload2') ? { ok: true, tick: spec.reloadAt } : null, notes: [],
+    eventsByName: variant === 'main' ? (out.traceSummary?.types ?? {}) : {}, reloaded: isReload ? { ok: true, tick: out.reloadAt } : null, notes: [],
     window: out.window,
     persistentAtReload: variant === 'main' ? out.persistentAtCanonical : out.persistentAtReload,
   };
+}
+
+async function runSfSim47a(spec, variant, outPath) {
+  const { spawnSync } = await import('node:child_process');
+  const args = sfSim47aArgs(spec, variant);
+  const run = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const result = sfSim47aResultFromSpawn(spec, variant, run);
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, JSON.stringify(result));
   return result;
@@ -608,24 +669,134 @@ async function runSfSim47a(spec, variant, outPath) {
 // Parent: schedule child processes, compare, print.
 // ------------------------------------------------------------------------------------------------
 
-function runChildProcess(id, variant) {
+// Only a complete result from THIS invocation may reach judgeReplay: the right schema and
+// identity, checkpoints that end at the requested loop step (`checkpoint.tick`, never
+// `final.tick`/`checkpoint.simTick` — docked time may stop while the loop step advances),
+// string pulses, and object final/eventsByName. Returns the concrete mismatch, or null.
+function validateReplayChildResult(result, id, variant, spec) {
+  const expectedTicks = spec.ticks;
+  const prefix = `invalid result from replay child ${variant} for ${id}`;
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return `${prefix}: result is not an object`;
+  if (result.schema !== 'spaceface.behaviourLock.result.v1') {
+    return `${prefix}: schema ${JSON.stringify(result.schema)} is not spaceface.behaviourLock.result.v1`;
+  }
+  if (result.id !== id) return `${prefix}: mismatched id ${JSON.stringify(result.id)}`;
+  if (result.variant !== variant) return `${prefix}: mismatched variant ${JSON.stringify(result.variant)}`;
+  if (result.ticks !== expectedTicks) {
+    return `${prefix}: ticks ${JSON.stringify(result.ticks)} does not match spec.ticks ${expectedTicks}`;
+  }
+  if (!Array.isArray(result.checkpoints) || !result.checkpoints.length) return `${prefix}: checkpoints is missing or empty`;
+  const last = result.checkpoints.at(-1);
+  if (!last || typeof last !== 'object') return `${prefix}: last checkpoint is not an object`;
+  if (last.tick !== expectedTicks) {
+    return `${prefix}: checkpoints end at tick ${JSON.stringify(last.tick)}, expected spec.ticks ${expectedTicks}`;
+  }
+  // checkpointDifferences reads these fields on every sample. A malformed
+  // middle row must fail this child rather than throwing out of the judge.
+  for (const [index, point] of result.checkpoints.entries()) {
+    if (!Number.isInteger(point?.tick) || typeof point.state !== 'string'
+        || typeof point.pop?.digest !== 'string' || !Number.isInteger(point.pop.n)
+        || typeof point.ev?.digest !== 'string' || !Number.isInteger(point.ev.n)) {
+      return `${prefix}: incomplete checkpoint ${index}`;
+    }
+  }
+  if (typeof result.pulses !== 'string') return `${prefix}: pulses is not a string`;
+  if (!result.final || typeof result.final !== 'object' || Array.isArray(result.final)) return `${prefix}: final is not an object`;
+  if (!result.eventsByName || typeof result.eventsByName !== 'object' || Array.isArray(result.eventsByName)) {
+    return `${prefix}: eventsByName is not an object`;
+  }
+  return null;
+}
+
+function diagnosticFrame(text) {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return [];
+  // Keep the exception and its throwing frame. A stack tail only names the runner.
+  const lines = trimmed.split(/\r?\n/);
+  const cause = lines.findLastIndex(line => /^\w*Error(?: \[.+?\])?:/.test(line));
+  return cause < 0 ? lines.slice(-6) : lines.slice(cause, cause + 4);
+}
+
+// Spawn one replay child and settle exactly once, on `close` (after stdout/stderr have
+// drained) — never on `exit`, whose late output would be lost. A synchronous spawn throw,
+// a child `error`, a signal, a nonzero exit, absent/malformed/mismatched output all settle
+// to the {id, variant, result: null, ms, error} form naming the variant and the cause. The
+// result path is fresh per invocation (random, independent of id/PID reuse) and only that
+// temporary file is removed after consuming it, so a stale file can never satisfy a run.
+export function runChildProcess(id, variant, spec, { spawn: spawnFn = spawn, workDir = WORK_DIR } = {}) {
   return new Promise((resolveRun) => {
-    const out = join(WORK_DIR, `${id}.${variant}.${process.pid}.json`);
     const t0 = Date.now();
-    const child = spawn(process.execPath, [SELF, 'child', `--id=${id}`, `--variant=${variant}`, `--out=${out}`, `--manifest=${MANIFEST}`],
-      { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    let err = '';
-    child.stderr.on('data', (d) => { err += d; });
-    child.stdout.on('data', (d) => { err += d; });
-    child.on('exit', (code) => {
-      let result = null;
-      if (code === 0 && existsSync(out)) result = readJson(out);
-      // Keep the exception and its throwing frame. A stack tail only names the runner.
-      const lines = err.trim().split(/\r?\n/);
-      const cause = lines.findLastIndex(line => /^\w*Error(?: \[.+?\])?:/.test(line));
-      const error = cause < 0 ? lines.slice(-6) : lines.slice(cause, cause + 4);
-      resolveRun({ id, variant, result, ms: Date.now() - t0, error: code === 0 ? null : (error.join(' | ') || `exit ${code}`) });
-    });
+    let settled = false;
+    let out = null;
+    const settle = (value) => {
+      if (settled) return;
+      settled = true;
+      if (out) { try { rmSync(out, { force: true }); } catch { /* only this invocation's temp */ } }
+      resolveRun(value);
+    };
+    const fail = (error) => settle({ id, variant, result: null, ms: Date.now() - t0, error });
+    let diagnostics = '';
+    let spawnError = null;
+    try {
+      mkdirSync(workDir, { recursive: true });
+      const safe = (s) => String(s).replace(/[^A-Za-z0-9._-]/g, '_');
+      out = join(workDir, `${safe(id)}.${safe(variant)}.${randomUUID()}.json`);
+      let child;
+      try {
+        child = spawnFn(process.execPath, [SELF, 'child', `--id=${id}`, `--variant=${variant}`, `--out=${out}`, `--manifest=${MANIFEST}`],
+          { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      } catch (e) {
+        fail(`replay child ${variant} for ${id} failed to spawn: ${e?.message || String(e)}`);
+        return;
+      }
+      if (!child || typeof child.on !== 'function') {
+        fail(`replay child ${variant} for ${id} failed to spawn: spawn returned no child process`);
+        return;
+      }
+      for (const stream of [child.stdout, child.stderr]) {
+        stream?.on('data', (data) => { diagnostics += data; });
+        stream?.on('error', (error) => { diagnostics += '\n' + error.message; });
+      }
+      child.on('error', (e) => { if (!spawnError) spawnError = e; });
+      // Deliberately no `exit` handling: `close` fires after stdio drains, so output
+      // emitted after `exit` (a late stderr throwing frame) is still captured here.
+      child.on('close', (code, signal) => {
+        if (settled) return;
+        try {
+          const frame = diagnosticFrame(diagnostics).join(' | ');
+          if (spawnError) {
+            fail(`replay child ${variant} for ${id} spawn failed: ${spawnError?.message || String(spawnError)}${frame ? ` | ${frame}` : ''}`);
+            return;
+          }
+          if (signal) {
+            fail(`replay child ${variant} for ${id} terminated by signal ${signal}${frame ? `: ${frame}` : ''}`);
+            return;
+          }
+          if (code !== 0) {
+            fail(`replay child ${variant} for ${id} exited ${code}: ${frame || `exit ${code}`}`);
+            return;
+          }
+          if (!existsSync(out)) {
+            fail(`replay child ${variant} for ${id}: missing result output (exit 0, no result file)${frame ? `: ${frame}` : ''}`);
+            return;
+          }
+          let result;
+          try {
+            result = readJson(out);
+          } catch (e) {
+            fail(`replay child ${variant} for ${id}: malformed JSON result: ${e?.message || String(e)}`);
+            return;
+          }
+          const problem = validateReplayChildResult(result, id, variant, spec);
+          if (problem) { fail(problem); return; }
+          settle({ id, variant, result, ms: Date.now() - t0, error: null });
+        } catch (e) {
+          fail(`replay child ${variant} for ${id}: ${e?.message || String(e)}`);
+        }
+      });
+    } catch (e) {
+      fail(`replay child ${variant} for ${id}: ${e?.message || String(e)}`);
+    }
   });
 }
 
@@ -894,14 +1065,14 @@ async function runAll(mode) {
   const order = new Map(specs.map((s, i) => [s.id, weight(s)]));
   const withMeta = [];
   for (const s of specs) {
-    withMeta.push({ id: s.id, variant: 'main', w: order.get(s.id) });
+    withMeta.push({ id: s.id, variant: 'main', w: order.get(s.id), spec: s });
     if (s.reloadAt) {
-      withMeta.push({ id: s.id, variant: 'reload', w: order.get(s.id) });
-      withMeta.push({ id: s.id, variant: 'reload2', w: order.get(s.id) });
+      withMeta.push({ id: s.id, variant: 'reload', w: order.get(s.id), spec: s });
+      withMeta.push({ id: s.id, variant: 'reload2', w: order.get(s.id), spec: s });
     }
   }
   withMeta.sort((a, b) => b.w - a.w);
-  const sorted = withMeta.map((m) => () => runChildProcess(m.id, m.variant));
+  const sorted = withMeta.map((m) => () => runChildProcess(m.id, m.variant, m.spec));
   const t0 = Date.now();
   const done = await pool(sorted, limit);
   const byKey = new Map(done.map((d) => [`${d.id}/${d.variant}`, d]));
@@ -912,10 +1083,16 @@ async function runAll(mode) {
     const m = byKey.get(`${s.id}/main`);
     const r = s.reloadAt ? byKey.get(`${s.id}/reload`) : null;
     const r2 = s.reloadAt ? byKey.get(`${s.id}/reload2`) : null;
-    const secs = ((m.ms + (r ? r.ms : 0)) / 1000).toFixed(0);
-    if (!m.result || (r && !r.result) || (r2 && !r2.result)) {
-      failures++; lines.push(`FAIL ${s.id}  crashed: ${(m.error || r?.error || r2?.error || '').slice(0, 300)}`); continue;
+    // A missing scheduled row is exactly a failed child: name the variant and fail this
+    // replay before touching ms or judgeReplay. Unrelated replays keep their verdicts.
+    const expectedRows = [['main', m], ...(s.reloadAt ? [['reload', r], ['reload2', r2]] : [])];
+    const bad = expectedRows.find(([, row]) => !row?.result);
+    if (bad) {
+      const [badVariant, badRow] = bad;
+      const cause = badRow?.error || (badRow ? `child ${badVariant} returned no result` : `missing scheduled ${badVariant} child result`);
+      failures++; lines.push(`FAIL ${s.id}  crashed (${badVariant}): ${String(cause).slice(0, 300)}`); continue;
     }
+    const secs = ((m.ms + (r ? r.ms : 0)) / 1000).toFixed(0);
     const verdict = judgeReplay(mode, s, m.result, r ? r.result : null, r2 ? r2.result : null, { secs });
     const notes = new Set([m, r, r2].flatMap(child => child?.result.notes ?? []));
     for (const note of notes) if (note.startsWith('TODO ')) lines.push(note);

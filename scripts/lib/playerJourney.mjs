@@ -61,6 +61,68 @@ export function planStartupRecovery({ failure, recoveryAttempted = false } = {})
   return { action: 'retry', reason: `launch failed at ${stage} (${code}); pressing Retry once` };
 }
 
+// One public Retry after a startup failure, judged on what the second launch
+// actually did. The probe owns the page locators and the armory Launch; this
+// helper owns the attempt count and the recovery row, so a second failure, a
+// failed click and a rejected wait each keep their real cause.
+export async function attemptStartupRecovery({
+  observation,
+  door = 'SWARM',
+  verifyFlightAdapter = false,
+  clickRetry,
+  waitForLaunch,
+  record = () => {},
+  trace = () => {},
+  now = () => globalThis.performance?.now?.() ?? Date.now(),
+} = {}) {
+  if (!observation?.startupFailure || !verifyFlightAdapter) return observation;
+  const failure = observation.startupFailure;
+  const stageCode = f => `${f?.stage || 'startup'}/${f?.code || 'GAME_START_FAILED'}`;
+  const plan = planStartupRecovery({ failure });
+  trace(`${door} startup failure (${plan.reason}): ${failure.message || 'no technical detail'}`);
+  if (plan.action !== 'retry') {
+    record('STARTUP_RECOVERY', false, plan.reason);
+    return observation;
+  }
+  let clicked;
+  try {
+    clicked = await clickRetry();
+  } catch (error) {
+    const cause = String(error?.message || error);
+    trace(`Retry click failed: ${cause.slice(0, 160)}`);
+    record('STARTUP_RECOVERY', false,
+      `startup failure without a usable Retry button: ${stageCode(failure)} (Retry click failed: ${cause})`);
+    return observation;
+  }
+  if (!clicked) {
+    record('STARTUP_RECOVERY', false,
+      `startup failure without a usable Retry button: ${stageCode(failure)} (Retry button unavailable)`);
+    return observation;
+  }
+  const retrySince = now();
+  let recovered;
+  try {
+    recovered = await waitForLaunch(retrySince);
+  } catch (error) {
+    const cause = String(error?.message || error);
+    trace(`Retry wait failed: ${cause.slice(0, 160)}`);
+    record('STARTUP_RECOVERY', false,
+      `Retry wait failed after ${door} startup failure ${stageCode(failure)}: ${cause}`);
+    throw error;
+  }
+  if (recovered?.startupFailure) {
+    const secondFailure = recovered.startupFailure;
+    const again = planStartupRecovery({ failure: secondFailure, recoveryAttempted: true });
+    const detail = `${again.reason} (first: ${stageCode(failure)}; second: ${stageCode(secondFailure)}): ${secondFailure.message || 'no technical detail'}`;
+    record('STARTUP_RECOVERY', false, detail);
+    throw new Error(`Loading interrupted after Retry: ${detail}`);
+  }
+  const retrySeconds = ((now() - retrySince) / 1000).toFixed(1);
+  record('STARTUP_RECOVERY', true,
+    `Retry recovered ${door} from ${stageCode(failure)} in ${retrySeconds} s`);
+  return recovered;
+}
+
 function thrustDetail(speedBefore, speedAfter, thrustOnLine) {
   const passed = Number.isFinite(speedBefore) && Number.isFinite(speedAfter)
     && thrustOnLine === true && speedAfter >= 20 && speedAfter > speedBefore;

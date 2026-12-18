@@ -147,8 +147,9 @@ test('D6: the real cone reaches a rock collision hull beyond its visual-radius b
     const rock = compact ? insertAsteroidFieldRock(w.state, spec)
       : w.helpers.spawnEntity({ ...spec, physicsBody: { schemaVersion: 1, radius: 108.5,
         mass: 400, inertiaY: 2000, dynamic: true } });
-    w.state.spatialHash = new SpatialHash(16);
-    w.state.spatialHash.rebuild(w.state.entityList);
+    // No legacy hash: combatWorld's tick() primes the shared step grid via
+    // primeCoreRows before the cone consumer runs. The default physical query
+    // below runs before that first tick, deliberately unpublished.
     const origin = w.gun._muzzle(w.ship, w.ship.data.weapons[0], 0);
     assert.equal(weaponConeContainsBody(origin, 0, 220, 30, rock), true);
     assert.equal(queryPhysicalBodies(w.state, origin, 220, w.helpers).some((row) => row.id === rock.id), false,
