@@ -648,7 +648,7 @@ ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-templat
    sit on the lit lift floor where a bare dim word measured 2.7–3.6:1 */
 ${RO} .sf-runover__summary-label { justify-self:start; width:max-content; margin:0; padding:3px 7px 2px;
   background:rgb(11 12 14 / .86); color:var(--dp-ink, #e8e2d4);
-  font:700 11px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:.14em; text-transform:uppercase; }
+  font:700 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:.14em; text-transform:uppercase; }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
   align-items:center; gap:2px; list-style:none; margin:0; padding:0; }
 ${RO} .sf-runover__summary-pip { height:5px; border:1px solid rgb(255 255 255 / .24); border-radius:1px; }

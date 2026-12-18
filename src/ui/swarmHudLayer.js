@@ -1405,7 +1405,7 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain-pay {
   font-family: var(--dp-face-label, "Archivo", system-ui, sans-serif);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: .12em;
   text-transform: uppercase;
   color: var(--dp-lamp-hot, #ffd98c);
