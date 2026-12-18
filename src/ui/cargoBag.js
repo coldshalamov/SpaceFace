@@ -189,10 +189,11 @@ const CSS = `
 .sf-bag__mark--bulky { color:#cfe3ea; background:rgb(16 34 46 / .85); }
 .sf-bag__mark--sealed { color:#15202b; background:#e8d3a4; }
 .sf-bag__mark--illegal { color:#15202b; background:#ff8a70; left:auto; right:3px; }
-.sf-bag__purity { position:absolute; left:3px; bottom:16px; z-index:5; font:700 12px/1.15 var(--visor-font, var(--dp-face-read, sans-serif)); padding:1px 3px; border-radius:2px; white-space:nowrap; pointer-events:none; }
-.sf-bag__purity-line { display:block; }
-.sf-bag__purity--pure { color:#e8d3a4; background:rgb(16 34 46 / .88); }
-.sf-bag__purity--mixed { color:#cfe3ea; background:rgb(16 34 46 / .85); }
+.sf-bag__purity { position:absolute; left:3px; top:3px; z-index:5; font:700 12px/1 var(--visor-font, var(--dp-face-read, sans-serif)); letter-spacing:0;
+  padding:2px 3px; border-radius:2px; white-space:nowrap; pointer-events:none; font-variant-numeric:tabular-nums; }
+.sf-bag__purity--pure { color:#15202b; background:#e8d3a4; }
+.sf-bag__purity--mixed { color:#cfe3ea; background:rgb(16 34 46 / .9); box-shadow:inset 0 0 0 1px rgb(188 222 234 / .35); }
+.sf-bag__mark:is(.sf-bag__mark--sealed, .sf-bag__mark--bulky) ~ .sf-bag__purity { top:18px; }
 .sf-bag__card { position:absolute; right:calc(100% + 8px); top:118px; width:228px; box-shadow:0 10px 24px rgb(0 0 0 / .45); background:rgb(8 18 25 / .94) !important; min-height:0; padding:7px 9px; border:1px solid rgb(188 222 234 / .2); background:rgb(6 14 20 / .6); font-size:12px; color:#c9d8de; }
 .sf-bag__card[hidden] { display:none; }
 .sf-bag__card b { display:block; color:#fff1cf; font-size:13px; margin-bottom:2px; }
@@ -429,13 +430,12 @@ export function createCargoBag({ root, state, bus, ctx = null, confirm: ask = co
     if (s.illegal) b.appendChild(el(doc, 'span', 'sf-bag__mark sf-bag__mark--illegal', '!'));
     if (s.purityTag) {
       const pure = s.purityTag.startsWith('Pure');
-      // Two stacked lines ("Pure" over "100%"): the full wording at the 12px
-      // floor fits inside one slot (~54px) where a single line would clip.
-      const tagEl = el(doc, 'span', `sf-bag__purity ${pure ? 'sf-bag__purity--pure' : 'sf-bag__purity--mixed'}`);
+      // The slot wears the figure alone, as a chip in its top left corner (under a Sealed or Bulky
+      // mark when one is there): the two-line "Pure / 100%" block covered the ore art, so a hold of
+      // three ores read as three labels. The chip's colour carries Pure against Mixed; the words
+      // stay in the slot's name and the card.
       const [word, pct] = String(s.purityTag).split(' ');
-      tagEl.appendChild(el(doc, 'span', 'sf-bag__purity-line', word || s.purityTag));
-      if (pct) tagEl.appendChild(el(doc, 'span', 'sf-bag__purity-line', pct));
-      b.appendChild(tagEl);
+      b.appendChild(el(doc, 'span', `sf-bag__purity ${pure ? 'sf-bag__purity--pure' : 'sf-bag__purity--mixed'}`, pct || word || s.purityTag));
     }
     const marks = [s.sealed && 'sealed for a contract', s.bulky && 'bulky', s.illegal && 'illegal here', s.over && 'over capacity', s.purityTag].filter(Boolean).join(', ');
     b.setAttribute('aria-label', `${s.name}${s.cap > 1 ? `, ${s.qty} of ${s.cap}` : ''}${marks ? `, ${marks}` : ''}`);
