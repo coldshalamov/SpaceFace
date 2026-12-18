@@ -1765,6 +1765,12 @@ ${T} .sx-ind-process__items .sx-ind-row.is-materials .sx-ind-row__why { display:
 ${T} .sx-ind-process__head .sx-ind-process__count { margin-left:10px; color:rgb(${BONE} / .45) !important; letter-spacing:.12em; }
 ${T} .sx-ind-process__head .sx-ind-process__block { margin-left:10px; color:rgb(${BONE} / .66) !important; letter-spacing:.12em; }
 ${T} .sx-ind-process__head .sx-ind-process__block::before { content:"·  "; color:rgb(${BONE} / .4); }
+/* why a ladder is shut is its own line under the head: run on, it wrapped mid-list at 1366 and led its
+   second line with a stray dot */
+${T} .sx-ind-process__head .sx-ind-process__block { display:block !important; margin:3px 0 0 !important; }
+${T} .sx-ind-process__head .sx-ind-process__block::before { content:none !important; }
+/* every head reads Label · T1 · 0 of 7 ready, with or without a tier (Assemble had no dot) */
+${T} .sx-ind-process__head .sx-ind-process__count::before { content:"·  "; color:rgb(${BONE} / .4); }
 /* the ladder ends on a whole rung: the fold is a rung deep and an overflowing list keeps that much
    pad, so at scroll end the fade lands on empty column and the last module reads whole (RC-49) */
 ${T} .sx-ind__list[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; padding-bottom:24px !important; }
