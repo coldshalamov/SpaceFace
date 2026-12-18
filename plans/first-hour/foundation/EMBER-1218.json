@@ -1,0 +1,1273 @@
+{
+  "run": "EMBER-1218",
+  "integratedBase": "646fd29370e0bdca22dc9d882119458c4cc1eac1",
+  "instructions": "plans/first-hour/foundation/EMBER-1218.md",
+  "scope": "Only packets below are authorized. The inventory classifies the 154 open foundation rows in the director snapshot. A source is provenance, never permission to do its whole parent. New refvid edits, legacy and superseded briefs, and unrelated in-progress work are outside this run.",
+  "packets": [
+    {
+      "id": "SV02",
+      "source": "SAVE-STANDARD.md §§1–2 · LIFE-10 hosted save store",
+      "title": "Recover the hosted save connection after a failed or closed IndexedDB open",
+      "files": [
+        "src/save/store/saveFileStore.js",
+        "test/save-file-store.test.mjs"
+      ],
+      "steps": [
+        "In hostedBackend.database(), keep sharing one pending open and one live connection. The current opening ??= caches a rejected promise forever. Clear only that attempt on rejection, including a synchronous indexedDB.open throw. Reject the original callers. The next ordinary read or write must be able to open again.",
+        "On success attach versionchange and close handling to that connection. Close on versionchange and invalidate only the matching connection promise. A delayed event from an older database must not discard a newer one. Leave a failed transaction failed, with no automatic write replay.",
+        "Extend the hosted-web fixture around createSaveFileStore. Gate the first open, issue two distinct operations, fail it and observe both rejections. Let a subsequent explicit read reopen, commit and read a known slot. Dispatch versionchange and a delayed old close, then verify one new connection stays usable."
+      ],
+      "preserve": [
+        "Retain the database name, version, slots object store, strict transaction durability, Web Locks and existing error types. No schema changes, empty-store fallback, retries inside a write, or changes to loopback or Electron."
+      ],
+      "tests": [
+        "test/save-file-store.test.mjs"
+      ],
+      "done": "A transient open failure no longer prevents saving for the rest of the hosted session. A failed request never reports a durable success and a late close cannot invalidate the replacement.",
+      "after": []
+    },
+    {
+      "id": "LD02",
+      "source": "LOAD-34",
+      "title": "Make failed Adventure approach preparation retryable",
+      "files": [
+        "src/render/instanceLayer/sectorResidency.js",
+        "test/adventure-sector-residency.test.mjs"
+      ],
+      "steps": [
+        "In prepareAdventureSector distinguish a thrown preparation error (including admit throwing \"Adventure sector upload incomplete\") from a normal optional missing record. A rejection currently reaches finally with active() true, leaving an active lease and a rejected .ready. renderer.approachSector then suppresses a retry, or _prepareAdventureSector reuses that rejection. Mark the exact failed report, rethrow the original exception and retire its lease once, so lease.isActive() is false. Do not convert a failed attempt into a successful report.",
+        "Keep the single transfer of ownership. An approach adopted while pending no longer owns release. If incoming.ready rejects, the adopting arrival retires that lease. Make the local wrapper around assets.release idempotent, including hull tickets, stock, encounter roots and wreck materials, so a later diversion, prior retirement or teardown cannot release any of them twice. Do not clear or overwrite a newer owner slot. Leave prior successful sector retirement at the existing handoff boundary.",
+        "Extend the existing injected lease/prepare harness. Throw from prepare during approach, then retry the identical destination with a fresh lease. Separately reject a deferred approach after the arrival adopted it, assert both promises reject with the same error and the underlying release fires exactly once, then retry. Include a superseding different sector and a missing optional asset that stays in report.missing. Keep the successful approach carried-count assertion."
+      ],
+      "preserve": [
+        "Only incomplete or stale attempts are retired early. No changes to the cast, holder or GPU work, reveal decision, save semantics or which successful bindings are carried. Never silently catch the original error or schedule a retry loop."
+      ],
+      "tests": [
+        "test/adventure-sector-residency.test.mjs",
+        "test/asset-residency-sector-claims.test.mjs"
+      ],
+      "done": "A failed preparation cannot leave a live lease whose ready promise always rejects. A subsequent ordinary retry can prepare the same sector, while a current, successful adopted lease is not released early.",
+      "after": []
+    },
+    {
+      "id": "TX02",
+      "source": "Batch 2 P5 follow-up · src/core/simEventRing.js",
+      "title": "Remove repeated schema searches during event-ring encoding",
+      "files": [
+        "src/core/simEventRing.js",
+        "test/lean-transport-ring.test.mjs"
+      ],
+      "steps": [
+        "In simEventRing.js derive a private field-to-slot lookup once for each frozen HOT_SCHEMA array, using the actual declared order and a null-prototype lookup or Map. Never build a lookup per event. Leave EMPTY_SCHEMA as the no-fields case.",
+        "In encodePayload keep binary tag selection and writes. Replace the own-key count loop plus second scan with one own-enumerable pass. For keys whose slot is absent or tagged TAG_ABSENT, lazily allocate the JSON-tail object on its first key and copy leftovers in iteration order. Use the existing NO_TAIL marker if there were none. Remove schema.indexOf from the record path.",
+        "Exercise the actual producer and consumer for a full hot damage or spawn row with extra fields, an unsupported value in a known slot, a slot-zero field, a toString key, a bus-only payload and a no-tail row. Compare decoded values and field ordering to the current wire fixtures, including shared and spill delivery."
+      ],
+      "preserve": [
+        "No wire version, field order, header, padding, decoder or size-limit changes. Keep null, undefined, nested vectors, signed zero, non-finite restoration, generation, claim metadata and ENCODE_FAILED behavior.",
+        "Do not cache payload objects, reuse mutable tail objects or mutate input."
+      ],
+      "tests": [
+        "test/lean-transport-ring.test.mjs",
+        "test/lean-transport-worker.test.mjs"
+      ],
+      "done": "A record with a JSON tail requires one enumeration of own payload keys and zero per-key schema scans. Existing ring and spill fixtures decode equivalently.",
+      "after": []
+    },
+    {
+      "id": "Q01",
+      "source": "SIM-13a",
+      "title": "Stop rescanning the asteroid lane while drones already have a published grid",
+      "files": [
+        "src/systems/automation.js",
+        "test/automation-drone-identity.test.mjs",
+        "test/automation-program-mine-rate.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "At the threat check (radius 600) and navigation detour gather, gate queryNearbyEntities on hasStepSpatialQuery(state), retaining the current fallback. In _nearestAsteroid never eagerly build the asteroid fallback when published. Use queryStepCandidates with STEP_MASK.MASS for the existing padded disc. Keep the exact centre distance, strict < range, first winner on ties, Maw and respawn exclusions. Retain diagnostic counts. Do not change the station recovery or robot assignment logic.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/automation-drone-identity.test.mjs",
+        "test/automation-program-mine-rate.test.mjs"
+      ],
+      "done": "Deploy with one depleted and two equally distant viable rocks. Compare cold vs published choice and threat/detour results. The indexed pass must not enumerate the fallback lane."
+    },
+    {
+      "id": "SV01",
+      "source": "LIFE-31 · saveIoWorker.writeSnapshot retry path",
+      "title": "Encode the large detached snapshot only once across autosave retry comparisons",
+      "files": [
+        "src/save/saveWorker.js",
+        "src/save/store/saveIoWorker.js",
+        "test/save-encode-once.test.mjs"
+      ],
+      "steps": [
+        "Factor the data JSON and its fnv1a checksum out of encodeSavePayload into one shared worker helper (prepare dataJson and checksum, then render each envelope with that pair). Keep encodeSavePayload's public return exactly {json, checksum}. Reuse stringifySaveEnvelope with the existing property order and a separately stamped descriptor each time. No parse of the large JSON and no snapshot cache across requests.",
+        "In writeSnapshot, after preflight and before the first eligible same-savedAt retry comparison, lazily compute that pair once per request. Reuse it when comparing other candidate auto slots and when encoding the final payload. Keep the exact prior-payload comparison, not just checksum, timestamp or header equality. A data difference still rotates and commits through handle.write with its existing expected generation.",
+        "Extend the existing serialization-count technique in save-encode-once through campaignIo and an isolated store. Exercise an identical retry, different bytes at the same stamp, more than one equal-stamp candidate and an ordinary manual save. Check canonical bytes against the previous encoder, including inherited labels, thumbnails and Unicode. Count only the targeted data object, restoring any spy in finally."
+      ],
+      "preserve": [
+        "Preserve field order, checksum, established file bytes, preflight, size refusal, quota errors and generation comparison. No new repository or format. No writes or rotation for an exact retry. Never skip a damaged or newer-version safeguard."
+      ],
+      "tests": [
+        "test/save-encode-once.test.mjs",
+        "test/save-pointer-rotate.test.mjs",
+        "test/save-worker-reconnect.test.mjs"
+      ],
+      "done": "Each eligible request serializes its data tree once, even across retry candidates and a final write. Byte-identical retries leave the existing generation alone and changed snapshots still commit to the proper slot.",
+      "after": []
+    },
+    {
+      "id": "LD01",
+      "source": "LOAD-33",
+      "title": "Release the Continue sector pin when arrival takes over",
+      "files": [
+        "src/render/sectorArchetypeBank.js",
+        "test/sector-loader-lru.test.mjs"
+      ],
+      "steps": [
+        "The live producer is warmPaths._prefetchSaveEnvelopeVisuals, which calls bank.loadSector(savedSectorId, { owner: \"continue\", state }). beginArrival currently transfers charge, crossing, recovery and mission but omits continue. Add continue to the same owner loop after takeLease(\"arrival\", entry). Let dropLease handle ownership and unpinning. Do not release the incoming pin before its arrival claim exists.",
+        "Use the existing setup fixture. Prefetch CERES as continue, then beginArrival(CERES, 7). Check a matching load joins the same work, leaseTable contains only arrival, cancel on the prior handle returns false, and epoch 7 still needs noteTouchDraw. Repeat with a different arrival (HELIOS), and a subsequent departure. Assert the prior preview can be evicted under the existing phone budget and the active sector stays pinned."
+      ],
+      "preserve": [
+        "Keep existing retarget and cancellation semantics, all other lease roles, plan promotion and touch-draw readiness. No cache budget, residency priority, save, slot-selection or rendering changes."
+      ],
+      "tests": [
+        "test/sector-loader-lru.test.mjs",
+        "test/sector-cast-manifest.test.mjs"
+      ],
+      "done": "After either matching Continue or selecting another destination there is no stale continue owner. Pin and loader history show no duplicate work for a match, and the active sector remains protected.",
+      "after": []
+    },
+    {
+      "id": "TX05",
+      "source": "Batch 2 P5 follow-up · src/sim/runtime/simReadModel.js",
+      "title": "Route cold vitals only to the fold families present in each patch",
+      "files": [
+        "src/sim/runtime/simReadModel.js",
+        "test/lane-reply-binary-vitals.test.mjs"
+      ],
+      "steps": [
+        "In applyEntityVitals replace the broad needsFold boolean that calls every fold helper with a local numeric family mask accumulated in the existing key loop. Extend the current VITAL_KEY_KIND classification, keeping pose and fold-only flags independent. Classify once per key, with named bits. No new pass, list of per-patch functions, string signature or cross-tick state.",
+        "Gate the existing helper calls in their current order using the corresponding families. Group both machine helpers under machine, both ecology helpers under ecology, and swarm specialist and rider under swarm. Cover boost, mine, data scan, ruckusVisualPose, cm, aiFsm, seeker, pallas, helios, LANTERN_WARD_VITAL_KEYS, NINTH_MOUTH_LIGHT_VITAL_KEYS, orchardPodPublic, both ceres public receipts, and vx/vz. Keep nemesis decode before scalar replacement. Preserve every current write versus fold-only distinction. Keep spawn handling unchanged.",
+        "Extend the live table/lean harness in lane-reply-binary-vitals.test.mjs with single and mixed cold patches produced by createRenderVitalEvents, including a changed AI state, signed rider clear and another nested family. Use a read-tracking fixture on a sparse, ordinary fields object to check unrelated folds do not read missing fields, allowing the existing generation checks. Keep the original delayed-life tests."
+      ],
+      "preserve": [
+        "Keep seeker and creature generation rejection before all mutations, nested object identity, explicit null/false clears, deletion of undefined scalars, and notePoseChanged semantics. Do not skip a fold because its previous scalar compares equal.",
+        "Unknown keys still follow ordinary scalar semantics. Do not change wire fields, data ownership, cadence, gameplay or visuals."
+      ],
+      "tests": [
+        "test/lane-reply-binary-vitals.test.mjs",
+        "test/fauna-machine-worker-visuals.test.mjs",
+        "test/ceres-ninth-mouth-mirror.test.mjs",
+        "test/lantern-ward-worker-projection.test.mjs",
+        "test/inf-current-rider-worker.test.mjs"
+      ],
+      "done": "A patch carrying only aiFsm updates nested AI state without entering unrelated fold families. Mixed, delayed and clearing patches produce identical facade state and pose notifications.",
+      "after": []
+    },
+    {
+      "id": "Q07",
+      "source": "SIM-13a",
+      "title": "Retain off-grid services and wrecks on scanner pulse",
+      "files": [
+        "src/systems/scanner.js",
+        "test/scanner-answered-returns.test.mjs",
+        "test/scanner-signal-investigation.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "In _pulse derive the appendNonCollidingScanTargets condition from hasStepSpatialQuery. Only append into the scanner-owned scratch after queryNearbyEntities, never state.entityList. Keep the existing helper’s id dedup, active-sector POI lookup, radius, sequence, generation and event order. Keep the cold roster path unchanged.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/scanner-answered-returns.test.mjs",
+        "test/scanner-signal-investigation.test.mjs"
+      ],
+      "done": "Pulse with an indexed wreck also present in the supplemental lane, a noncolliding service POI and an out-of-range contact. Each eligible target appears once and the original roster order and length are untouched."
+    },
+    {
+      "id": "SV04",
+      "source": "FOUNDATION.md §6 Runs and persistence · LIFE-3/29 capture purity, Salvage Tender",
+      "title": "Capture Tender poses and manifests without changing live custody or its lookup cache",
+      "files": [
+        "src/features/salvageTender/runtime.js",
+        "src/features/salvageTender/physical.js",
+        "test/pro-experiences-salvageTender.test.mjs"
+      ],
+      "steps": [
+        "In runtime.serialize the current physical.capture(this._row) writes pose, hull and manifests into the live row. In physical.js the same byIdentity can also mark a recycled record missing and delete its binding. Use a shallow projection of the existing row with a separate physical object, tender object and recovery record objects. Do not clone entities or the simulation. Overlay real pose, hull and manifest on that copy before returning the existing normalizeSalvageTender result.",
+        "Share the existing identity checks and record-copy loop between gameplay and projection. Pass an explicit read-only lookup option or use a shared pure resolver with a separate binding update. During save, inspect the existing bindings, retired set, generation, live entity and duplicate-owner checks without adding or deleting entries. Apply the same missing/lost result to the projected record only. Do not make the read-only behavior the gameplay default.",
+        "In the existing boot({ native: true, saving: true }) and recover rig, change a live body's pose, hull and crate contents through existing fixture operations after the last physical step. Compare saver.serialize and the capture-plan row against those facts, verify the original row is unchanged, then mutate the body again and verify the saved bytes stay detached. Insert a save before the first ordinary lookup in the recycled-body case and compare the next live lookup to the unsaved control."
+      ],
+      "preserve": [
+        "No change to claims, repair, attachment, manifest, lost/missing or respawn rules. Preserve all canonical bytes from the same input, including normalization, the same section key/order and old-save behavior. No staging of new bodies, extra world scan on a cache hit or new saved data."
+      ],
+      "tests": [
+        "test/pro-experiences-salvageTender.test.mjs",
+        "test/save-mid-flight-read-only.test.mjs"
+      ],
+      "done": "Saving a live or just-recycled Tender projects the same authoritative physical facts while leaving the original row, binding ownership and next gameplay lookup exactly as they would be with no save.",
+      "after": []
+    },
+    {
+      "id": "TX04",
+      "source": "Batch 2 P5 follow-up · src/core/leanTurnPublish.js",
+      "title": "Avoid eager per-birth and unused journal allocations during lean publishing",
+      "files": [
+        "src/core/leanTurnPublish.js",
+        "test/lean-transport-worker.test.mjs"
+      ],
+      "steps": [
+        "In leanJournalFacts retain the existing empty-pack fast return. For nonempty packs, create retirement and visual column collections only on their first matching kind. Use null or an immutable read-only empty fallback for absent families. Only materialize structural maps on the first applicable record.",
+        "Store the last birth scalar offset for each id instead of allocating a [generation,tick] tuple. In writeLeanTurnRecords fetch the generation at offset + 3 and birth tick at offset from this same synchronous pack. Treat offset zero as valid. Retain the independent last-structural-kind check so destroy-after-spawn and the rebuild birth roster keep their existing different meanings.",
+        "Extend syntheticPack coverage with first-row birth, repeated id after retirement, a final retirement, a refresh without birth, a visual-only turn, and an empty rebuild. Decode on ring and spill, checking tick, jg, skippedSpawns, rebuild order and type strings."
+      ],
+      "preserve": [
+        "Preserve Map insertion order with last birth values, exact pack.count, visual revision and order, admission/lifecycle stamps, and durable marker ordering. Never modify pack columns or return borrowed views in a message.",
+        "No publisher-global pool or cross-turn data cache. Retain the standalone writeLeanTurnRecords contract."
+      ],
+      "tests": [
+        "test/lean-transport-worker.test.mjs",
+        "test/sim-worker-local-clock.test.mjs"
+      ],
+      "done": "A spawn burst has no two-item array per birth and no empty visual/retirement column sets. A visual-only pack allocates no structural maps. The decoded records retain their original lifetimes and sequence.",
+      "after": []
+    },
+    {
+      "id": "SV06",
+      "source": "LIFE-50 · SAVE-STANDARD.md §8 Swarm checkpoint refusal only",
+      "title": "Keep quit retryable when an eligible Swarm checkpoint cannot be enqueued",
+      "files": [
+        "src/systems/survivalRun.js",
+        "src/save/saveSystem.js",
+        "test/save-swarm-resume.test.mjs",
+        "test/swarm-resume.test.mjs"
+      ],
+      "steps": [
+        "In survivalRun._writeSwarmResume and _keepCheckpoint return the actual boolean from writeSwarmResume for a write that was attempted. Map a thrown storage error on that attempted write to false. Preserve every existing no-operation return as undefined. Return _keepCheckpoint's result from checkpointForQuit. Leave ordinary round transitions best effort and free of awaits.",
+        "In saveSystem.prepareForQuit, remember the result of checkpointForQuit. Maintain the existing order for the Adventure exit capture and any active paced writes. Await drainProfileWrites, preserve any actual drain failure and turn only an explicit false checkpoint result into the existing { ok: false, reason: 'pending-save-failed' } path. Do not let an empty profile drain mask a refused checkpoint.",
+        "In test/swarm-resume.test.mjs use the ordinary rig and storage with one controlled setItem throw on the resume key after the round break. Verify false, then a successful retry with the same next wave, credits and loadout. In test/save-swarm-resume.test.mjs drive the existing launch/enterRound fixture to the draft, make only the resume write refuse via useCrucibleMetaStorage with a throwing CRUCIBLE_RESUME_STORAGE_KEY setter and reset the injection in finally, assert prepareForQuit reports failure and the prior slot survives. Restore storage and retry through the same owner. Recheck first-round/no-record and terminal runs as successful no-ops."
+      ],
+      "preserve": [
+        "Do not create a checkpoint mid-combat, move a saved round, change eligibility, clear terminal records differently or write an Adventure save for Swarm. No shell or UI changes, timers, new format or new rejection wording. Keep successful persistent profile flush as the durability decision for accepted writes."
+      ],
+      "tests": [
+        "test/save-swarm-resume.test.mjs",
+        "test/swarm-resume.test.mjs",
+        "test/save-exit-quota.test.mjs"
+      ],
+      "done": "An eligible failed enqueue cannot produce a successful quit receipt. A retry can persist the same checkpoint without double credit. A run with no checkpoint due still quits normally.",
+      "after": [],
+      "startNote": "src/systems/survivalRun.js was independently modified at planning. Only start if it is clean and the specified save call sites are still current. Never edit the pending Foundry or weapon work."
+    },
+    {
+      "id": "LD03",
+      "source": "LOAD-32",
+      "title": "Let a replacement Foundry stage and device warm immediately",
+      "files": [
+        "src/render/load/warmPaths.js",
+        "test/swarm-menu-scene-warm.test.mjs"
+      ],
+      "steps": [
+        "In _prefetchEmbarkVisuals, the two-second _embarkSpecLatch early return bypasses _embarkGeologyWarmAttempts even when the stage, device or load changed. Scope suppression of the recipe stub call to the existing full signature plus renderer identity, _rendererGeneration, state.contextRestoreSeq and state.render.admissionRunGeneration. Keep arena updates and menu retargeting ahead of suppression. The same signature must never suppress the per-stage geology ownership check. Allow a new stageRequest with the same selection to start a fresh stage-owned attempt without duplicating resident starter decodes.",
+        "Keep the current WeakMap per stage and its exact-attempt deletion guard. warmGeology currently marks completion even when loadAuthoredPart resolves null. Track whether every requested file returned a real record. Continue warming other independent files on a null, leave that attempt retryable on the next external speculation event, and still stop on the first stale state or cancellation. Never queue a timer or retry itself.",
+        "Extend the existing emitSandboxEmbarkSpeculation fixture with the same wall clock and a successful fake load returning a record. Test two identical events during one in-flight warm, replacing only stageRequest, contextRestoreSeq or admissionRunGeneration within that same two-second window, then an old callback settling after its replacement. Also force one null, prove the next same-selection event reoffers geology and a successful repeat joins. Keep the starter-first, Lagrange and stage-exit cases."
+      ],
+      "preserve": [
+        "Use existing afterPresent pacing, current roles, selection, arena and screen conditions. Preserve the menu latch window for same-device recipe bursts. Never widen opening readiness or retain decoded records in a new cache."
+      ],
+      "tests": [
+        "test/swarm-menu-scene-warm.test.mjs",
+        "test/opening-species-warm.test.mjs"
+      ],
+      "done": "Same-stage duplicate events share work, while a replacement stage, restored device or prior failed decode can prepare without waiting two seconds. Late completions cannot certify or erase a replacement.",
+      "after": []
+    },
+    {
+      "id": "TX01",
+      "source": "Batch 2 P5 follow-up · src/core/wholeSimBrowserWorker.js",
+      "title": "Stop generating discarded camera and time-effect receipts in the local worker",
+      "files": [
+        "src/core/wholeSimBrowserWorker.js",
+        "src/runtime/laneSimulationService.js",
+        "src/sim/runtime/simCommandChannel.js",
+        "test/sim-worker-local-clock.test.mjs"
+      ],
+      "steps": [
+        "Pass an internal local-clock boolean from runLocalClockTick to openSimulationTurn as a second argument with default false, then into its drainSimCommandEnvelopes context. Do not infer it from a wire field. The explicit tick path must retain its old acknowledgements.",
+        "In applySimCommandEnvelope, always invoke applyLaneCameraFrame and applyRemoteTimeEffectsSnapshot in order. On the local-clock path omit only the nested ack they produce. In drainSimCommandEnvelopes skip appending unused applied {seq,t} records for this same path. Keep the exported helper defaults unchanged. Remove the now redundant camera/timeEffects compaction loop in runLocalClockTick.",
+        "Use the existing local-clock worker fixture to send a hand-only batch, then a mixed batch with a durable command. Check application, retained command order and commandSequence on the ring or durable as appropriate. Check the identical camera/timeEffects envelopes through the default drain still return both acks and applied rows."
+      ],
+      "preserve": [
+        "Keep ordered side effects and rejection behavior, zero-step handling, pending RPC resolution, input timestamps and fold counts. Keep settings, spawn, nav, mode, promote and unknown acknowledgements.",
+        "Do not alter detail selection, shared versus transfer routing or the applied-command watermark."
+      ],
+      "tests": [
+        "test/sim-worker-local-clock.test.mjs",
+        "test/lean-transport-worker.test.mjs"
+      ],
+      "done": "Live camera and timeEffects commands change state without allocating discarded ack or applied entries. Mixed commands still settle once and direct tick callers still see full receipts.",
+      "after": []
+    },
+    {
+      "id": "Q06",
+      "source": "SIM-13a",
+      "title": "Share pickup and beam queries without dropping pod splits",
+      "files": [
+        "src/systems/mining.js",
+        "test/mining-beam-pod-split-f12.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "In the nearby pickup gather and mineablesNearShip use hasStepSpatialQuery instead of hasActiveSpatialHash. Keep the leading indexed pickup fast path. Reuse queryNearbyEntities for published queries. Keep the wreck/core and asteroid field merge, id dedup, and fallback payload lane on unpublished state. If the published lane lacks an eligible pod, merge the payload lane for that case without mutating borrowed arrays. Do not modify heat, loot, rate or exact beam range checks.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/mining-beam-pod-split-f12.test.mjs"
+      ],
+      "done": "Acquire a live pod on the exact beam edge and split once. Check just outside, a duplicate wreck and a pickup with and without a published grid. No new per-frame scan on the published path."
+    },
+    {
+      "id": "SV07",
+      "source": "LIFE-9/21 · SAVE-S3 player profile write ownership",
+      "title": "Keep a profile edit queued across the previous commit's final promise turn",
+      "files": [
+        "src/save/store/playerProfile.js",
+        "test/infer-save-sync-interleaved-write.test.mjs"
+      ],
+      "steps": [
+        "In openPlayerProfile, queue and flush currently install pending using commit().finally(...). Reproduce through a real openPlayerProfile handle with a controlled first settings write promise passed directly back by the handle (no extra async wrapper). Resolve the first write, queue a second setItem from a microtask that runs after the dirty loop completes but before its finally reaction, and verify whether the second generation is dispatched without a later flush or third edit. If it is already dispatched, report SATISFIED and leave the owner alone.",
+        "Close the pending slot inside the async commit function's own try/finally before its promise settles. Use that one owner for queue and flush. Keep the await ready barrier inside the try, the existing in-flight dirty-map iteration and generation conflict handling. Do not start an independent writer, loop over a permanently failed entry, or auto-retry a refusal.",
+        "Test after first success and while the first write is outstanding. Use the established PROFILE_SETTINGS_KEY and a gated wrapper over the isolated campaignStore profile handle. Read back with a newly opened profile and prove the second setting is durable with the expected next generation. Retain tests for interleaved additive achievements, stale settings refusal and persistent quota failure."
+      ],
+      "preserve": [
+        "No changes to conflict policy, warning/second-close policy, resume generation minting, per-player attempt publishing, storage keys or profile files. The test must detect the second dispatch before any flush that would otherwise mask the lost wakeup."
+      ],
+      "tests": [
+        "test/infer-save-sync-interleaved-write.test.mjs",
+        "test/player-save-store-atomicity.test.mjs",
+        "test/player-save-store.test.mjs"
+      ],
+      "done": "The next profile edit starts its own commit immediately after the prior dirty loop exits, including the promise settlement gap, without another input or a forced flush. Failed writes remain retryable without spinning.",
+      "after": []
+    },
+    {
+      "id": "TX06",
+      "source": "Batch 2 P5 follow-up · src/core/simLaneMain.js",
+      "title": "Classify stale event backlogs in a single reverse pass",
+      "files": [
+        "src/core/simLaneMain.js",
+        "test/sim-lane-reply-steps.test.mjs"
+      ],
+      "steps": [
+        "In staleCosmeticDrops replace the anyStale pre-scan, reverse superseded scan and separate forward drop scan with one reverse pass. Evaluate the existing staleness calculation once for each event, retaining its fallback for missing s. Add the index directly to a lazily allocated drops Set for an already droppable stale cosmetic or non-player physics:impact.",
+        "For REPLY_SUPERSEDED_COSMETIC_EVENTS only, lazily create seen on the first eligible stale ship notice. Preserve exactly the player checks and existing key including shipAppearanceGeneration. Keep the newest eligible stale notice. Leave coalescedEventSkips and the replay order unchanged. Return null when nothing is dropped. The returned set must remain valid across a budget-sliced replay.",
+        "Drive createSimLaneRuntime via the shared render table and lean event harness in the test file, not a replacement hook. Mix fresh and stale notices on one id, two occupant generations, a player event, stale cues, a player impact and a kill. Assert the exact surviving FIFO and cosmetic-shed count across a resumed drain."
+      ],
+      "preserve": [
+        "Keep 250 ms threshold, time source, all existing drop categories, nonstale events, gameplay and protected player events. Never widen the category set or introduce a cap.",
+        "Do not pool returned sets or edit source events. Keep stale and ordinary coalescing rules independent."
+      ],
+      "tests": [
+        "test/sim-lane-reply-steps.test.mjs",
+        "test/reply-coalesce.test.mjs",
+        "test/lean-transport-facade.test.mjs"
+      ],
+      "done": "Under backlog each event is classified for staleness once, with no superseded intermediate set and no new drops. Replay order and counters match the pre-change behavior.",
+      "after": []
+    },
+    {
+      "id": "LD04",
+      "source": "LOAD-35",
+      "title": "Reserve the next upload against the current device turn before dispatch",
+      "files": [
+        "src/render/gpuQueuePace.js",
+        "test/shared-queue-concurrency.test.mjs"
+      ],
+      "steps": [
+        "prepareStartupGpuResidency and prepareStartupGeometryResidency already supply estimated bytes to submitFlightUpload. The device queue checks only the bytes already spent. Two 1.5 MiB sibling uploads can therefore issue 3 MiB in one turn against the existing 2 MiB pacing budget. Pass the normalized nonnegative finite byte count on the private scheduled upload callback itself. Keep status, reflection and ordinary check callbacks unchanged.",
+        "In runDeviceTurn inspect that cost before removeCheck. If turn.bytes is positive and the next upload would exceed UPLOAD_TURN_BYTES, break with that exact callback still at the head. Let the existing armDeviceQueue timer clear the spent turn. An upload larger than the budget is indivisible and must run on the next turn with no prior upload bytes. Continue charging turn.bytes and turn.queries once in the issue callback, after the existing context checks. Never rotate a deferred upload behind newer ones, create another timer or synchronously wait for the GPU.",
+        "Use the turn grouping pattern in shared-queue-concurrency.test.mjs with a real shared fake context. Queue two 1.5 MiB maps, two exact halves, one oversized map and a zero-cost sibling. Assert FIFO, exactly one issue per upload, no turn combining a map that would overrun already spent upload bytes, and no starvation for the oversized case. Change renderer.properties while a deferred upload waits and require AbortError with no issue, then prove a later upload still works."
+      ],
+      "preserve": [
+        "Existing browser turn and query allowances, serial queue and hidden-link path, ordering, promise settlement and full texture quality. Do not change byte estimates, hardware presets, image size, upload count or add any resource limit."
+      ],
+      "tests": [
+        "test/shared-queue-concurrency.test.mjs",
+        "test/urgent-serial-pipeline-admission.test.mjs",
+        "test/startup-texture-upload-batch.test.mjs"
+      ],
+      "done": "Sibling flight uploads respect the existing shared byte allowance before issue. Oversized maps still upload intact, retired work aborts and no queued sibling is lost.",
+      "after": []
+    },
+    {
+      "id": "SV03",
+      "source": "SAVE-STANDARD.md §§1,4 · SAVE-S2 campaign discovery",
+      "title": "Avoid scanning the entire hosted save store once per campaign",
+      "files": [
+        "src/save/store/saveFileStore.js",
+        "test/save-file-store.test.mjs"
+      ],
+      "steps": [
+        "Inside hostedBackend, use the existing slots primary keys. Query getAllKeys with an IDBKeyRange for 'campaigns/' in campaignIds and for folder + '/' in slots. Use an inclusive lower prefix and exclusive upper string formed by replacing the trailing slash with '0', its next code point. Keep the existing exact key validation. This narrows reads without adding an index or caching cards.",
+        "Teach the hosted fixture in test/save-file-store.test.mjs to implement the same bound semantics and restore the global descriptor on cleanup. Seed north, north-2, a different campaign, profile and Swarm. Drive createSaveFileStore().campaignIds(), per-folder lists and listCampaignSlots. Assert each verification sees only its folder, including backup-only and damaged rows, and that the fixture visits no unrelated keys during each folder query."
+      ],
+      "preserve": [
+        "Keep complete, authenticated headers, card ordering, qualified IDs, independent per-caller active flags, and sequential campaign enumeration. No new store, persisted index, count cap or reduced verification.",
+        "Use the standard IndexedDB API available in the hosted browser. Update existing test doubles that lack IDBKeyRange only within the named test file. If other fixtures need edits, report them."
+      ],
+      "tests": [
+        "test/save-file-store.test.mjs",
+        "test/save-slot-discovery.test.mjs"
+      ],
+      "done": "The initial hosted campaign scan visits campaign keys only. All subsequent folder lookups together examine the selected folders' keys once rather than walking unrelated campaigns for every folder.",
+      "after": [
+        "SV02"
+      ]
+    },
+    {
+      "id": "TX03",
+      "source": "Batch 2 P5 follow-up · src/core/simEventRing.js",
+      "title": "Write spill-only and sticky-spill records directly into the spill buffer",
+      "files": [
+        "src/core/simEventRing.js",
+        "test/lean-transport-ring.test.mjs"
+      ],
+      "steps": [
+        "In SimEventRingProducer.#emit select this.spill as the ByteWriter before encoding only when there is no ring header or a sticky spill is already open. Otherwise use this.writer and the current #tryRing / #toSpill fallback. Encode with the same encodeRecord helper at the selected start offset.",
+        "Save the selected start offset, including any previous spill records. On failure rewind to that offset before encoding ENCODE_FAILED. Factor the existing spill sequence and counter bookkeeping so direct and copied spills execute it once. Preserve H_WRITE_SEQ publication after recording the spill and leave takeSpill responsible for producing independent transferable bytes.",
+        "Add spill-only and shared-sticky cases with success, an unencodable cyclic payload, then a larger success forcing ByteWriter growth. Decode via SimEventRingConsumer after transferring and detaching the batch, check earlier records and the next batch survive. Exercise stickySpill:false interleaving through the existing tests."
+      ],
+      "preserve": [
+        "Never expose or transfer the active writer buffer. Keep nonsticky ring retries, PAD handling, u32 sequence wrap, epochs, error placeholders, firstSeq, unread counts, and diagnostics exact.",
+        "Do not alter ring capacity, ordering or delivery policy. Serialize with TX02 because the files are shared."
+      ],
+      "tests": [
+        "test/lean-transport-ring.test.mjs",
+        "test/worker-delayed-consumer.test.mjs"
+      ],
+      "done": "Each record known to spill before encoding avoids the temporary writer-to-spill byte copy, with the same decoded sequence, delivery counters and transferable ownership after encode failure.",
+      "after": [
+        "TX02"
+      ]
+    },
+    {
+      "id": "Q02",
+      "source": "SIM-13a",
+      "title": "Use the published grid for travel hardpoint and corridor clearance",
+      "files": [
+        "src/systems/claims.js",
+        "test/claim-travel-infrastructure.test.mjs",
+        "test/claim-sensor-post.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Replace the hash checks in _travelInfrastructurePointClear and the adjacent corridor check with hasStepSpatialQuery plus the existing _travelInfrastructureIndexCovers guard. Feed queryStepCandidates(..., STEP_MASK.ENTITIES) the same point radius and midpoint union radius, using existing scratch. Keep _travelInfrastructureStaticsUncovered and _travelInfrastructureStaticCandidates on their current paths and keep the exact static predicates. Do not change _nearestStationId.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/claim-travel-infrastructure.test.mjs",
+        "test/claim-sensor-post.test.mjs"
+      ],
+      "done": "Exercise a blocker overlapping the corridor only by its rim, a passing ship, an exempt station and an uncovered static. Point and corridor decisions agree with the unindexed route."
+    },
+    {
+      "id": "Q05",
+      "source": "SIM-13a",
+      "title": "Collect trap candidates before resolving any trap",
+      "files": [
+        "src/systems/impulseCharges.js",
+        "test/impulse-charge-sticky-pose.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Use hasStepSpatialQuery for readiness. For the repulsion batch keep existing eligible charge order, arming, lifetime, one reusable out per request and byCharge mapping. Use each charge position with queryStepCandidates and STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT. Populate all request outputs before the first resolution. Require live collider admission on the published path. Keep _repulsionTrapIntruded as the exact radius/team/owner test. Preserve cold fallback. On the dart fuse replace the legacy readiness predicate without changing cold-vs-live collider tests, sticky pose or target locks.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/impulse-charge-sticky-pose.test.mjs"
+      ],
+      "done": "Move a collider onto the boundary, overlap two armed traps and include an unarmed trap, friendly and noncollider. Verify identical trigger order, attached pose and no double hit."
+    },
+    {
+      "id": "TX08",
+      "source": "Batch 2 P5 follow-up · src/runtime/requiredCombatOutcomes.js",
+      "title": "Eliminate redundant retained-event copies and repeated retry sorting for combat outcomes",
+      "files": [
+        "src/runtime/requiredCombatOutcomes.js",
+        "test/required-combat-outcomes.test.mjs"
+      ],
+      "steps": [
+        "In createRequiredCombatOutcomeProducer retain the private shallow copy made by capture. In seal stamp sequence and gameplayCommit on that private record as it moves from staged to retained instead of spreading a second record. Do not mutate the caller or snapshot nested payloads earlier. Keep the delayed beam endpoint and pending() array snapshot semantics.",
+        "In the consumer drain coalescing index, when eligible impacts arrive out of sequence for a target, defer sorting that target group until the group is used. Sort it at most once per drain, only if unordered. Track out-of-order arrival during insertion. Do not rescan every group to see whether it needs sorting. Keep the existing waiting.size sparse path, do not scan sequence gaps or allocate an index on an empty window.",
+        "Extend the volley test with sorted individual batches arriving in reverse batch order before coverage advances, repeated batch delivery, distinct generations or lead clocks for a shared id, partial credit and a declined dispatch. Check weighted position, damage totals, ordered dispatch, contiguous credit and no mutation of the original event envelope."
+      ],
+      "preserve": [
+        "Keep capacity, overflow handling, validation, eligibility, coverage sequence, retries, reset epochs, sequence gaps, gameplay commit, and exact per-clock merge order. Keep the producer and consumer separate.",
+        "Never coalesce a gameplay fact or change which effect can merge. Retain retryable records until acknowledged."
+      ],
+      "tests": [
+        "test/required-combat-outcomes.test.mjs",
+        "test/combat-outcome-worker-observation.test.mjs"
+      ],
+      "done": "Each accepted event has one private outer snapshot before posting. A reverse-batch volley is sorted at most once per out-of-order target group and produces the same dispatch order, amounts and credits.",
+      "after": []
+    },
+    {
+      "id": "LD05",
+      "source": "LOAD-33",
+      "title": "Send the remaining embark roster through the existing ship warm owner",
+      "files": [
+        "src/render/renderer.js",
+        "test/opening-species-warm.test.mjs"
+      ],
+      "steps": [
+        "In render._warmSectorRecipeStubs the shipStubs loop already calls warmSaveEnvelopeEntityDecode. The immediately following roster loop reconstructs the same ship warm using direct preloadAuthoredAssetsForEntity and warmKillHulkDecode. Keep enemyHullDecodeKey, rosterSeen and makeWaveHullDecodeStub in their existing order. For each resulting valid ship stub call warmSaveEnvelopeEntityDecode(this, stub, sectorId) once, replacing both direct calls. Verify the helper executes both warmShipPreloadRequest and warmKillHulkDecode for this stub shape. Leave other live preload uses in renderer.js alone.",
+        "Exercise the live _warmSectorRecipeStubs through an owner from the opening-species fixture, with a real scriptedOnboardingRosterRows entry and the same resolved makeWaveHullDecodeStub also in shipStubs. Observe the existing shared warm request for the same URL+slot plan and the hulk request. Confirm no additional direct preload is posted by the roster, a distinct faction-specific file remains distinct, and the later call can retry after failure. Use existing fixture injection or loader counters, never production-only diagnostics or a test that checks source strings alone."
+      ],
+      "preserve": [
+        "No mode gate on menu speculation, no changes to roster membership, deadlines or hull selection. Preserve hulk and fragment warming. Keep loader eviction handling and avoid retaining raw records outside it."
+      ],
+      "tests": [
+        "test/opening-species-warm.test.mjs",
+        "test/authored-async-consumer-liveness.test.mjs",
+        "test/wave-hull-decode-runway.test.mjs"
+      ],
+      "done": "Embark stubs and scripted roster entries sharing one exact plan join one in-flight preload through the same production helper. Different assets and failed requests still receive their own preparation.",
+      "after": [
+        "LD03"
+      ]
+    },
+    {
+      "id": "SV05",
+      "source": "LIFE-33 · Counterweight pre-loaded section only",
+      "title": "Restore the Counterweight row once through its initialized owner",
+      "files": [
+        "src/features/counterweightCircuit/persistence.js",
+        "src/features/counterweightCircuit/runtime.js",
+        "test/counterweight-circuit-persistence.test.mjs"
+      ],
+      "steps": [
+        "In installCounterweightCircuitSaveAdapter.restore, the adapter currently normalizes and assigns a present section before systemRef.deserialize normalizes and assigns it again. For an initialized system, delegate the raw section once to deserialize, including undefined for older slots. For a missing system, keep the existing state-only restore helper for present sections and preserve the current no-section fallback.",
+        "Reuse the same restoreCounterweightCircuitState implementation for the initialized owner's world assignment if that avoids duplication. The runtime must reconstruct attempt and ghost state from the single assigned normalized row. Keep the existing interrupted-run handling and current save:loaded listener as the only afterContinue trigger.",
+        "Extend the bindSectionRestore(...).extensions('pre-loaded') test with a counted state setter and an owner that calls the actual normalization helper. Start from a different value and assert one assignment, a detached normalized result and one deserialize call. Test a legacy missing section, the no-owner helper case and disposal. Retain the actual runtime coverage for interrupted cohorts."
+      ],
+      "preserve": [
+        "Keep world.counterweightCircuit nested under world, phase pre-loaded, checksum order and normalizer unchanged. Do not reorder unrelated restore sections, switch global lifecycle hooks, restore unfinished rewards or infer missing bodies. This is a bounded part of LIFE-33 only."
+      ],
+      "tests": [
+        "test/counterweight-circuit-persistence.test.mjs",
+        "test/autosave-capture-plan-contract.test.mjs"
+      ],
+      "done": "Every normal Continue initializes one Counterweight row and its runtime, with the same interruption result and no duplicate normalization or assignment. The state-only fallback still works.",
+      "after": []
+    },
+    {
+      "id": "TX09",
+      "source": "Batch 2 P5 follow-up · src/runtime/laneSimulationService.js",
+      "title": "Merge Ceres actuation rows without rescanning all ship vitals per receipt",
+      "files": [
+        "src/runtime/laneSimulationService.js",
+        "test/ceres-receipt-projection-workset.test.mjs"
+      ],
+      "steps": [
+        "In createCeresReceiptProjection.append replace write()’s repeated vitals.findIndex per hardware receipt and role clear with one projection-local id-to-index Map, cleared for each active append. Index only existing rows whose id is in the current workset. Keep the first matching index to preserve findIndex semantics and record new rows at push time. Never build a map of the world or visit state.entityList in append.",
+        "Preserve the early return before nativePhysics() when workset is empty. Use the supplied fields object or existing tuple in place as today. Retain the original role traversal followed by cradleClears then actuationClears. Ensure preexisting rows retain their position and table-fed occupant generation.",
+        "Extend the workset test with many unrelated vitals, three valid hardware roles, one role transition and a second append after id reuse. Count numeric array reads on the input with a test-only proxy to demonstrate one input pass independent of receipt count. Assert exact tuple order, fields, explicit clears and tableFed versus ordinary shapes."
+      ],
+      "preserve": [
+        "No changed receipt cadence, native reads, authority, owner checks, save/load, workset subscription or entity lifetime policy. Scratch holds only indices, no rows or entities.",
+        "Do not add per-frame work outside a Ceres workset. Serialize with TX01 for laneSimulationService.js."
+      ],
+      "tests": [
+        "test/ceres-receipt-projection-workset.test.mjs",
+        "test/ceres-actuation-worker-receipt.test.mjs",
+        "test/ceres-cradle-worker-receipt.test.mjs"
+      ],
+      "done": "One pass over supplied vitals supports all the Ceres updates and clears. Unrelated sectors still incur no workset scan, and retained rows and generation identity remain intact.",
+      "after": [
+        "TX01"
+      ]
+    },
+    {
+      "id": "TX11",
+      "title": "Keep delivered ambient impact messages immutable across worker turns",
+      "source": "P5 · laneSimulationService.recordBridgeEvent",
+      "files": [
+        "src/runtime/laneSimulationService.js",
+        "test/ambient-impact-publication.test.mjs"
+      ],
+      "after": [
+        "TX09"
+      ],
+      "steps": [
+        "In recordBridgeEvent preserve the existing 100 ms window and the four existing ambient seats. Only pending (unpublished) events are replaceable. Keep one counter for seats already delivered this window. In drainEvents move the pending reservoir length into that counter and release the references before returning the FIFO. Reset both when the window changes. No clone of the full event queue.",
+        "When the window is full compare only against the weakest still pending event. If none remain, account a drop instead of a fake replacement. Keep equal strength stable, maintain existing position of a replaced pending record, and leave priority/player/causal events completely outside the ambient budget. Make sure a rejected tick cannot retain a truncated pending record. If finalization would require changing the rollback protocol, flag that separately.",
+        "Add the named test via createSimTestHost: deliver an ambient burst via the real bus and flush through send(0), then send a stronger contact in the same window on a later directive. Compare the detached earlier reply to its original content. Cover pending stronger replacement, across-window admission and a player impact after a full ambient window. Do not change wire shape."
+      ],
+      "preserve": [
+        "No new limits. Preserve the existing sim-time bucket, exceptions and lossless receipts. Never delay events for another window."
+      ],
+      "tests": [
+        "test/ambient-impact-publication.test.mjs"
+      ],
+      "done": "Delivered replies cannot change. A replacement is counted only when its payload reaches the pending FIFO and a player impact is never suppressed."
+    },
+    {
+      "id": "TX07",
+      "source": "Batch 2 P5 follow-up · src/core/simLaneMain.js",
+      "title": "Resolve repeated domain mirror paths once without caching player data",
+      "files": [
+        "src/core/simLaneMain.js",
+        "test/domain-mirror-profile.test.mjs"
+      ],
+      "steps": [
+        "At module initialization derive the undotted root list and a map of dotted key to split segments from the frozen DOMAIN_MIRROR_KEYS. Reuse only these fixed path definitions. In applyDomainUpdates iterate the undotted list when initializing missing roots and keep that check on every batch.",
+        "In applyDomainUpdate normalize one-segment dotted keys via this lookup with the old split fallback for unknown dotted names. Use the original one-segment wire string for domainAppliedKeys instead of splitting then joining it back. For the mirror emit signal in applyDomainUpdates avoid String(...).split on every update by using indexOf and only taking the prefix when needed. Preserve already segmented keys exactly, especially dynamic ids containing dots.",
+        "Extend the lane fixture in domain-mirror-profile.test.mjs with single dotted and expanded ui.docked, stale input generation, nested market ids containing dots, and mission updates. Check shared root identity, unrelated UI siblings, exact diagnostic keys, one mission:updated per batch and sim:resume only on a genuine final undock with no modal."
+      ],
+      "preserve": [
+        "Keep the normal applyDomainPathUpdate merge and deletion behavior, root reinitialization after missing or replaced state, generation checks and massline ownership. Do not mutate, retain or memoize update values or dynamically growing paths.",
+        "No changes to worker cadence, updates or schema. Serialize with TX06 due to simLaneMain.js."
+      ],
+      "tests": [
+        "test/domain-mirror-profile.test.mjs",
+        "test/domain-differ-node-lifecycle.test.mjs",
+        "test/worker-api-bridge.test.mjs"
+      ],
+      "done": "Declared dotted roots avoid repeat splits and joins. Expanded paths still merge by their actual segments, and the player can undock with the same resume and mission signals.",
+      "after": [
+        "TX06"
+      ]
+    },
+    {
+      "id": "Q04",
+      "source": "SIM-13a",
+      "title": "Use freight contact footprints instead of the legacy hash cell size",
+      "files": [
+        "src/systems/freightLane.js",
+        "test/freight-lane.test.mjs",
+        "test/freight-lane-attrition.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "At the contactScratch gather use hasStepSpatialQuery and queryStepCandidates on the member point with STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT. Keep the minimum effective radius in the broad phase (reach plus the existing fallback 4 is conservative) and compare the helper’s radius source with er before switching. Preserve the exact rr/axis and disc test. Use live colliding entities only as in the old published hash. Retain the cold map/list, self, own string and arena rider exclusions. If the helper cannot cover a valid large body without a new grid contract, return it to the director.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/freight-lane.test.mjs",
+        "test/freight-lane-attrition.test.mjs"
+      ],
+      "done": "Compare edge and centre impacts, including a large hull with centre beyond a cell, a noncollider, same string and cryo rider. Damage order, target identity and outcomes match the original."
+    },
+    {
+      "id": "Q03",
+      "source": "SIM-13a",
+      "title": "Keep surge collateral accurate when the legacy hash is absent",
+      "files": [
+        "src/systems/environmentalMachinery.js",
+        "test/environmental-machinery.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "In _noteKillCollateral gate the existing queryNearbyEntities on hasStepSpatialQuery instead of inspecting hash diagnostics. Retain its existing cold behavior. Preserve surge-only timing, player-first entry, player exclusion during traversal, pointInsideKillMachine and industryContactRole. Keep this observational. No kill, damage or reward changes.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/environmental-machinery.test.mjs"
+      ],
+      "done": "Run the real surge update with a published grid and no legacy hash. A second live occupant inside is recorded once, outside and dead bodies are excluded and the player remains first."
+    },
+    {
+      "id": "TX10",
+      "source": "Batch 2 P5 follow-up · src/core/leanTransport.js",
+      "title": "Stop allocating unused event and structural containers for command-only turns",
+      "files": [
+        "src/core/leanTransport.js",
+        "test/lean-transport-facade.test.mjs"
+      ],
+      "steps": [
+        "In createLeanTransport keep turn-private reusable storage for retired rows, births and eventTicks, which are internal and never handed to lane hooks. Create those three containers once per transport, clear their live lengths or Map entries on completed closeTurn only, and pass them to the existing turn initializer. Leave hook-visible arrays (vitals, spawnInfos, events), durable replies, journal columns and completed records independently owned. Retain all scalar defaults of newTurn for each turn.",
+        "Remove the redundant clock() call on each nonstructural event: turn.lastRecordAtMs is only read by tornRebuildHold. Update it only while an incomplete rebuild is live, including the rebuild record itself and subsequent retired or spawn records through C_SPAWN. Leave every deadline check, timing statistic, and minimum-progress rule in drain and replayEvents untouched.",
+        "In the existing fake-clock facade harness mix rebuild, retirement, two spawns split across two drains, normal events, command-only turns, a held durable and a second rebuild with reused ids. Capture references to delivered journal packs and completed records and verify later turns do not change them. Check lagTicks during a sliced event replay and verify the hold expires relative to the latest structural record."
+      ],
+      "preserve": [
+        "A budget stop, a missing durable and a torn turn are not closure. Never clear on those paths. Shared and spill readers must be able to interleave without sharing storage.",
+        "Keep torn-turn hold duration, rebuild lifecycle, admission data, acknowledgements, ordered journal and event delivery. Do not pool the turn object or hook-owned data."
+      ],
+      "tests": [
+        "test/lean-transport-facade.test.mjs",
+        "test/worker-delayed-consumer.test.mjs"
+      ],
+      "done": "Ordinary event bursts avoid per-record torn-rebuild clock samples. Internal birth and retirement scratch stays local to one reader, with no stale lives or lost buffered events across adjacent or resumed turns.",
+      "after": []
+    },
+    {
+      "id": "LD06",
+      "source": "FX-9",
+      "title": "Stop resending stable mining seam colours while preserving the live pulse",
+      "files": [
+        "src/render/vfx.js",
+        "test/dynamic-buffer-ranges.test.mjs"
+      ],
+      "steps": [
+        "Work only inside _updateSeamMarkers and its existing published-range test. In the dynamic-owner branch keep matrix writes and the live matrix range every active update. The dim colour stays constant but scanned and locked colours are multiplied by the animated pulse, so do not treat a stable scan or lock flag as stable RGB.",
+        "Compute the existing _ctmp exactly as today. Compare its three Math.fround components against the current instanceColor.array at slot n * 3. Write and mark only changed RGB slots using markDynamicBufferItems with INSTANCED_COLOR_BUFFER. Preserve pending edits in the existing owner and commit once with the new live count, including shrink and zero. Keep the no-owner fallback and initial allocation, restoration and unregister paths intact. No additional arrays, maps, cached actor ids or palette copies.",
+        "Use the existing nearby-asteroid dynamic-buffer fixture and ensure its live state populates entityIndex.asteroids as _seamMarkerCandidates requires. After initial publication + acknowledgement, the next dim frame must upload the live matrix prefix with no colour range. Add real scan, lock, pulse advance, expiry, reordered rocks, shrink/regrow and a changed colour before a skipped publication. Check submitted float values and ranges at scene.onBeforeRender after coordinator.arm, not only the private buffer."
+      ],
+      "preserve": [
+        "Exact amber, scan and lock colours, pulse intensity, count, capacity, transform, culling, candidate ordering, time source and priority. Never remove scan or lock animation to make colour uploads disappear."
+      ],
+      "tests": [
+        "test/dynamic-buffer-ranges.test.mjs",
+        "test/sf-266-seam-marker-candidates.test.mjs"
+      ],
+      "done": "Steady dim markers request zero new colour bytes. Animated and transitioned colours match the prior RGB values, including after an unpublished update or slot reuse.",
+      "after": []
+    },
+    {
+      "id": "Q08",
+      "source": "SIM-13a",
+      "title": "Use the shared grid for deterministic catalyst candidate selection",
+      "files": [
+        "src/features/kineticCatalysts/runtime.js",
+        "test/pro-five-kineticCatalysts.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Replace the active hash branch of the MAX_QUERY_RADIUS gather with hasStepSpatialQuery and queryCollidableCenters into the existing query array. Preserve helpers.queryRadius and entityList fallbacks for partial states. Do not change extraIds, owned relationship precedence, target precedence, MAX_SCAN, maxBodies, radius, distance and id ordering, or the final sorted projection. The old pre-sort slice may change membership in dense rooms. Compare at and beyond MAX_SCAN. If the selected identities differ, stop this packet without choosing a new selection policy.",
+        "Use the first listed test file for the boundary case described in done. Keep its unrelated scenarios intact."
+      ],
+      "preserve": [
+        "Use src/core/spatialQuery.js as a read-only API. Only hasStepSpatialQuery(state) signals a published grid. Keep explicit fallback for incomplete or standalone worlds. Borrowed roster arrays are immutable. No hash maintenance changes, RNG draws, changes to traversal or tie policy, new caps, grid writes or synthetic query results.",
+        "Tests must exercise this consumer, not just queryStepCandidates. Publish with buildStepSpatialQuery(state) after the real roster is in place; use syncStepSpatialQuery(state, dt) after motion in the same step. A disagreement on target identity, event order, or boundary is a blocker. Do not bless it by updating expected values."
+      ],
+      "tests": [
+        "test/pro-five-kineticCatalysts.test.mjs"
+      ],
+      "done": "Show identical selected ids and order for sparse, boundary, tied-distance and dense inputs, including recycled ids, pinned and already owned relationships."
+    },
+    {
+      "id": "GT01",
+      "source": "GATE-8",
+      "title": "Reject stale, incomplete and crashed replay children before comparison",
+      "files": [
+        "scripts/engine/behaviour-lock.mjs",
+        "test/behaviour-lock-floors.test.mjs"
+      ],
+      "steps": [
+        "In scripts/engine/behaviour-lock.mjs, carry the spec from runAll's withMeta scheduling into runChildProcess. Use a fresh path under WORK_DIR for each invocation independent of id and PID reuse. Remove only that temporary result after consuming it. Keep --id, --variant, --manifest and --out in the child argv.",
+        "Handle a synchronous spawn exception and child error, terminate on close after stdout and stderr have drained, settle once. For nonzero exit, signal, absent output, malformed JSON or mismatched child return the existing {id,variant,result:null,ms,error} form with the variant and concrete cause. Retain the throwing frame already extracted from diagnostics. Do not let a callback exception escape or leave an unresolved promise.",
+        "Validate only the new child result at this boundary. Require spaceface.behaviourLock.result.v1, requested id, variant and spec.ticks, a nonempty checkpoints array ending at that loop step, string pulses, final and eventsByName objects. In runAll treat a missing scheduled row exactly like a failed one before accessing ms or calling judgeReplay. Keep unrelated replay verdicts. Fail if any expected main, reload or reload2 child failed.",
+        "Exercise the same runChildProcess path using a local injected spawn double, temp output and stream events. Cover successful output, exit followed by late stderr and close, error followed by close, signal, zero exit without output, bad JSON, mismatched identity and truncated checkpoints. Preexisting files cannot satisfy a new invocation. Prefix the new tests with 'replay child boundary'."
+      ],
+      "preserve": [
+        "Do not change judgeReplay, historical documents, CLI flags, floor checks, scheduling limits, memory checks, replay scenarios, saves, fixtures or the simulation. Compare checkpoint.tick to spec.ticks, never final.tick or checkpoint.simTick because docked time may stop.",
+        "No recording or replay execution. Check the child boundary with synthetic processes only. Do not implement fingerprint reuse or cache results."
+      ],
+      "tests": [
+        "test/behaviour-lock-floors.test.mjs"
+      ],
+      "done": "Only a complete matching successful child can reach the judge. Crashes and interrupted writes yield a named failure for the correct variant, including output emitted after exit.",
+      "after": [],
+      "testNamePattern": "replay child boundary"
+    },
+    {
+      "id": "GT02",
+      "source": "GATE-8",
+      "title": "Verify the 47-A child actually ran the requested save and reload before reporting success",
+      "after": [
+        "GT01"
+      ],
+      "files": [
+        "scripts/engine/behaviour-lock.mjs",
+        "test/behaviour-lock-floors.test.mjs"
+      ],
+      "steps": [
+        "In runSfSim47a extract the conversion from the existing spawnSync response into a small testable function used directly before writing outPath. The current converter labels reload success from the requested variant alone. Preserve its exact argv, including --canonicalize-at on main and --reload-at on reload and reload2. Report spawn errors, signal, missing output and invalid JSON with replay id and variant.",
+        "Validate the output contract written by scripts/sf-sim-cli.mjs for scripts/sf-sim.mjs run 47a. Require schema spaceface.sfSimResult.v1, deterministic true, command run, scenario 47a, exact requested seed, ticks and normalized inputTape, repeat 1 and a 64-hex sha256. Require reloadAt null for main and exact spec.reloadAt for both reload variants. Derive the reload tick in the returned reloaded receipt from the validated output. Keep existing hashes, window and persistentAtCanonical versus persistentAtReload mapping.",
+        "Add '47a subprocess receipt' fixtures for a valid main and both reload variants using the adv-47a manifest entry. Swap main/reload payloads, alter the tape, repeat, seed, reload tick, hash, command or deterministic flag individually, and reject each before constructing a success. Exercise a spawn error with null stdout/stderr and preserve its original message."
+      ],
+      "preserve": [
+        "scripts/fleet/gate.mjs verifyQuick checks a separate npm run -s check:sim:quick invocation with repeat 2. The behaviour-lock adapter invokes run once per child. Keep those semantics independent and leave both public commands intact.",
+        "No baseline comparison changes, release/CI edits, simulation execution or recording. Do not infer a canonicalizeAt echo because the CLI does not emit it."
+      ],
+      "tests": [
+        "test/behaviour-lock-floors.test.mjs"
+      ],
+      "done": "The adapter produces unchanged result documents for valid 47-A runs. A straight run or wrong reload supplied for either reload variant cannot produce reloaded.ok.",
+      "testNamePattern": "47a subprocess receipt|replay child boundary"
+    },
+    {
+      "id": "GT03",
+      "source": "GATE-15",
+      "title": "Keep the actual second failure when the public startup Retry fails",
+      "files": [
+        "scripts/lib/playerJourney.mjs",
+        "scripts/probe-player-build.mjs",
+        "test/player-journey.test.mjs"
+      ],
+      "steps": [
+        "Move the one-attempt recovery branch of scripts/probe-player-build.mjs observeFlightOpening into an async helper alongside planStartupRecovery in scripts/lib/playerJourney.mjs. Pass the first observation, door, verifyFlightAdapter and callbacks for the existing Retry click, waitForLaunch with renewed deadline, record and trace. Keep page locators, fitFreeStartingGun and the Launch round 1 armory action in the probe adapter. Call the helper from observeFlightOpening and return the final observation to the same reveal path.",
+        "With no startup failure or verifyFlightAdapter false, return the first observation untouched. After a first failure and one successful click, give the wait the same existing T(180000) deadline and preserve retry timing. If a second pane appears call planStartupRecovery with the SECOND failure and recoveryAttempted true. Include both stage/code pairs and the second technical message in the failed STARTUP_RECOVERY detail. Unavailable button, click exception and rejected second wait must each record one failed recovery with the actual cause and end that door without a third attempt. Preserve errors thrown by the wait.",
+        "Use the shared production helper in test/player-journey.test.mjs with injected callbacks. Verify clean launch, adapter off, no button, click failure, recovered launch, different second failure, and timeout after click. Assert exact click/wait/row counts and actual returned or thrown values. A recovered flight produces exactly one passing recovery row and still proceeds through the existing control checks."
+      ],
+      "preserve": [
+        "Keep verifyFlightAdapter limited to chromiumHardware && !sourceRoot && !routeOnly. Keep the same public Retry selector, launch deadlines, global deadline cap, journey evidence, required rows and report validation. A starting equipment screen is never a successful flight.",
+        "No game launch, route command, release build, baseline, UI changes or Playwright integration run. The existing test file uses command usage fixtures without a boot."
+      ],
+      "tests": [
+        "test/player-journey.test.mjs"
+      ],
+      "done": "When Retry fails at a different stage the report names that stage and its cause. A click error or second wait timeout cannot disappear from recovery results. Successful launch and single Retry behavior are unchanged.",
+      "after": []
+    },
+    {
+      "id": "GT04",
+      "source": "GATE-18",
+      "title": "Select real worker transport checks for changes that currently select no focused cases",
+      "files": [
+        "scripts/test-kit/ownerCases.mjs",
+        "test/agent-loop.test.mjs"
+      ],
+      "steps": [
+        "In scripts/test-kit/ownerCases.mjs add one transport rule in OWNER_RULES for exactly src/core/leanTransport.js, src/core/leanTurnPublish.js, src/core/simGameplayFactChannel.js and src/core/simEventRing.js. Use the normalized path. Keep existing additive simulation and wiring matches. The first two currently match only wiring, which owns no focused cases.",
+        "Add test/lane-reply-binary-vitals.test.mjs and test/sim-gameplay-fact-channel.test.mjs as high-risk focused transport entries in FAST_TIER using its existing entry format. These use the lean worker double, shared/transfer poses and exact-life events, plus ordered kill delivery across a delayed drain. Keep one table for planForFiles, selectOwnerCases and scripts/fleet/gate.mjs casesStage. No new classifier, test runner or npm alias.",
+        "In test/agent-loop.test.mjs check selection and plan parity for each exact path, duplicate and Windows separator inputs, and an unrelated wiring file. leanTransport.js and leanTurnPublish.js individually must select exactly these two cases. The sim-prefixed inputs must keep their prior simulation checks as well. No duplicate, manual or boot command may enter this selection. Inspect the output of node scripts/test-kit/ownerCases.mjs select --files=src/core/leanTransport.js,src/core/leanTurnPublish.js."
+      ],
+      "preserve": [
+        "Leave existing tests, risk levels, tier placement, general wiring advice, integration-only workers and soak suites intact. Never associate all src/core or all wiring files with these cases. Do not edit the selected transport tests or source modules.",
+        "Keep owner selection non-promoting with zero boots. Do not run an entire tier or modify CI."
+      ],
+      "tests": [
+        "test/agent-loop.test.mjs",
+        "test/lane-reply-binary-vitals.test.mjs",
+        "test/sim-gameplay-fact-channel.test.mjs"
+      ],
+      "done": "The current owner CLI and planner select each of the two live transport checks once for a transport-only edit. Unrelated wiring still selects neither, and boot count stays zero.",
+      "after": []
+    },
+    {
+      "id": "F01",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Grip and shatter on the live step grid",
+      "files": [
+        "test/telekinesis-system.test.mjs",
+        "test/tk-elements.test.mjs",
+        "test/tk-shatter.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Preserve grip eligibility, impulse/element assignment and shatter ordering. Compare first and last gripped identity before and after a real move."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/telekinesis-system.test.mjs",
+        "test/tk-elements.test.mjs",
+        "test/tk-shatter.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F02",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Throws and protected payloads on the live step grid",
+      "files": [
+        "test/bends-miss.test.mjs",
+        "test/frozen-shatter-no-warm-boom.test.mjs",
+        "test/line-shatter-protection.test.mjs",
+        "test/thrown-carry.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Preserve protected rope identities, throw owner, impact timing, no warm explosion and miss behavior. Keep frozen/dead bodies represented in the fixture when the case requires them."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/bends-miss.test.mjs",
+        "test/frozen-shatter-no-warm-boom.test.mjs",
+        "test/line-shatter-protection.test.mjs",
+        "test/thrown-carry.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F03",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Input interruptions on the live step grid",
+      "files": [
+        "test/hands-blur.test.mjs",
+        "test/hands-dock.test.mjs",
+        "test/hands-drag.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Keep the real DOM, dock and drag event paths, and both interrupted and deliberate releases. Verify refocus still permits the next throw, with no synthetic release."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/hands-blur.test.mjs",
+        "test/hands-dock.test.mjs",
+        "test/hands-drag.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F04",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Time and orbit membership on the live step grid",
+      "files": [
+        "test/slow-time-mask.test.mjs",
+        "test/rush-split.test.mjs",
+        "test/u-plate-orbit.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Preserve time-mask membership and the orbit target through a moving step. Preserve rush split counts and direction. Update the producer after each fixture motion rather than building a new state."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/slow-time-mask.test.mjs",
+        "test/rush-split.test.mjs",
+        "test/u-plate-orbit.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F05",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Projectile and decoy contacts on the live step grid",
+      "files": [
+        "test/projectile-surface-distance-first.test.mjs",
+        "test/inference-decoy-buoy-anchor.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Preserve first surface hit ahead of centre order, ignored/dead targets, decoy anchor identity, and any existing before/after move assertion. Never forge an observation by writing a query result."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/projectile-surface-distance-first.test.mjs",
+        "test/inference-decoy-buoy-anchor.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F06",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Spatial status effects on the live step grid",
+      "files": [
+        "test/pro-status-d2.test.mjs",
+        "test/pro-status-d6.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Keep each unindexed control deliberately unpublished and publish only the indexed comparison. Preserve all damage, effect duration, affected identity, falloff and callback counts. Keep dedicated tests of the old class intact."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/pro-status-d2.test.mjs",
+        "test/pro-status-d6.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F07",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Automation and service queries on the live step grid",
+      "files": [
+        "test/npc-jobs-runtime-destroy.test.mjs",
+        "test/npc-jobs-runtime-spatial-query.test.mjs",
+        "test/sim-cost-caches.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Keep the adversarial guard against the wrong batch/nearest path. Do not weaken any full-scan detector. Use the step query producer in the original list order. Verify destroyed occupants disappear and stale service results are never re-used."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/npc-jobs-runtime-destroy.test.mjs",
+        "test/npc-jobs-runtime-spatial-query.test.mjs",
+        "test/sim-cost-caches.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    },
+    {
+      "id": "F08",
+      "source": "SIM-13c · consumer fixtures only",
+      "title": "Contact candidate scratch on the live step grid",
+      "files": [
+        "test/combat-table-query-scratch.test.mjs"
+      ],
+      "after": [],
+      "steps": [
+        "Migrate only setup that still creates or rebuilds a SpatialHash to feed a consumer that already uses the shared step query. Confirm the consumer by name and call first. Do not port the consumer here. Where primeCoreRows(state) already runs, it calls buildStepSpatialQuery: remove only the redundant legacy setup and import. Otherwise use that existing helper at the old pre-query build point after installing entityList and entities in the same order.",
+        "Use syncStepSpatialQuery(state, dt) from src/core/spatialQuery.js only for motion within the same published step. After a new roster or tick use the pre-step builder. Leave cold-control setups unpublished. Retain real input/events, error paths and gameplay assertions. If the file is a legacy hash contract, still needs a legacy producer, or only passes through a fallback, leave that case intact and identify it in the result.",
+        "Keep the same scratch object checks, class/type filtering, list order and indexed-vs-cold comparison. No new index in the test or production."
+      ],
+      "preserve": [
+        "Test files only. Keep active producer coverage. No replacement mocks, artificial flags, code text assertions, deleted cases, changed tolerances, or production edits. Do not claim SIM-13c complete."
+      ],
+      "tests": [
+        "test/combat-table-query-scratch.test.mjs"
+      ],
+      "done": "The named gameplay cases run on their actual indexed consumer and keep their original outcomes. No redundant old grid is built for those cases. Unmigrated cases are named."
+    }
+  ],
+  "inventory": [
+    {
+      "area": "Targeted slices only",
+      "reason": "Only the named packets are in scope. Keep the rest of these jobs with the director.",
+      "rows": [
+        "SIM-13a",
+        "SIM-13c",
+        "LOAD-32",
+        "LOAD-33",
+        "LOAD-34",
+        "LOAD-35",
+        "FX-9",
+        "LIFE-33",
+        "LIFE-50",
+        "GATE-8",
+        "GATE-15",
+        "GATE-18"
+      ]
+    },
+    {
+      "area": "Separate owners",
+      "reason": "AI migration is already being edited. Retiring the old grid requires all production consumers, fixtures and tools. Keep both compatibility paths until then.",
+      "rows": [
+        "SIM-12",
+        "SIM-13"
+      ]
+    },
+    {
+      "area": "Fresh-world cutover",
+      "reason": "The new worker, promotion, save leases, durable ordering and failure paths must be designed and integrated together. Do not remove resets or change fallback transport on the assumption a candidate already owns the run.",
+      "rows": [
+        "LIFE-8",
+        "LIFE-27",
+        "LIFE-34",
+        "LIFE-28",
+        "LIFE-35",
+        "LIFE-43",
+        "LIFE-44",
+        "LIFE-45",
+        "LIFE-46",
+        "LIFE-47",
+        "LIFE-49",
+        "LIFE-48",
+        "LIFE-51",
+        "LIFE-W2",
+        "LIFE-W5",
+        "LIFE-W6",
+        "LIFE-W7",
+        "LIFE-W8",
+        "LIFE-W9",
+        "LIFE-W10",
+        "LIFE-W11"
+      ]
+    },
+    {
+      "area": "Later lifecycle migration",
+      "reason": "LIFE-36 through 42 rely on the real promotion path in LIFE-35. The listener batches require live new-world and restore ownership. Preserve same-realm tools, hydration, initial grants, stop and disposal behavior until those prerequisites exist.",
+      "rows": [
+        "LIFE-40",
+        "LIFE-41",
+        "LIFE-42",
+        "LIFE-36",
+        "LIFE-37",
+        "LIFE-38",
+        "LIFE-39",
+        "LIFE-56",
+        "LIFE-57",
+        "LIFE-53",
+        "LIFE-54",
+        "LIFE-55",
+        "LIFE-58",
+        "LIFE-59",
+        "LIFE-61",
+        "LIFE-60",
+        "LIFE-52a",
+        "LIFE-52b",
+        "LIFE-52c",
+        "LIFE-52d",
+        "LIFE-52e",
+        "LIFE-52f",
+        "LIFE-52g",
+        "LIFE-52h",
+        "LIFE-52i",
+        "LIFE-52j",
+        "LIFE-52k",
+        "LIFE-52l",
+        "LIFE-52",
+        "LIFE-62"
+      ]
+    },
+    {
+      "area": "Presentation and play",
+      "reason": "Leave art, animation, 3D, scene composition, HUD, input ownership, clocks and voice design with the director. The audio boundary and adjacent HUD work are already integrated. No design decisions follow from the tracker status.",
+      "rows": [
+        "FX-14",
+        "DRAW-10",
+        "DRAW-11",
+        "DRAW-13",
+        "FX-10",
+        "FX-11",
+        "FX-12",
+        "FX-18",
+        "FX-13",
+        "FX-22",
+        "FX-19",
+        "FX-4",
+        "FX-20",
+        "TIME-25",
+        "FX-5",
+        "FX-7",
+        "FX-6",
+        "DRAW-28",
+        "DRAW-19",
+        "DRAW-22",
+        "TIME-15",
+        "FX-23",
+        "FX-25",
+        "FX-26",
+        "FX-24",
+        "FX-27",
+        "FX-28",
+        "FX-29",
+        "FX-30",
+        "FX-31",
+        "FX-32",
+        "FX-33",
+        "FX-34",
+        "FX-35",
+        "FX-36",
+        "FX-37",
+        "FX-38",
+        "FX-39",
+        "FX-40",
+        "FX-41",
+        "FX-42",
+        "FX-43",
+        "FX-44",
+        "FX-45",
+        "FX-46",
+        "FX-47",
+        "FX-48",
+        "FX-49",
+        "FX-50",
+        "FX-51",
+        "FX-52",
+        "FX-53",
+        "FX-54"
+      ]
+    },
+    {
+      "area": "Loading architecture",
+      "reason": "Arrival requirements, callbacks, selection of visible content, cooked bindings, geometry, bounds and device authority span several owners. Do not add a second readiness system or change what is allowed to appear.",
+      "rows": [
+        "LOAD-8",
+        "LOAD-16",
+        "LOAD-17",
+        "LOAD-18",
+        "LOAD-21",
+        "LOAD-19",
+        "LOAD-26",
+        "LOAD-22",
+        "LOAD-23",
+        "LOAD-30",
+        "LOAD-24"
+      ]
+    },
+    {
+      "area": "Release and structure",
+      "reason": "Release authority, trust in cached checks, CI, test retirement, deletion campaigns, broad code moves, instruction and command inventories need an explicit owner decision. No module or asset quotas.",
+      "rows": [
+        "GATE-9",
+        "GATE-16",
+        "GATE-19",
+        "GATE-23",
+        "STRUCT-7",
+        "STRUCT-29",
+        "STRUCT-30",
+        "STRUCT-22",
+        "GATE-21",
+        "STRUCT-17",
+        "STRUCT-26",
+        "STRUCT-21",
+        "STRUCT-25",
+        "STRUCT-19",
+        "STRUCT-34",
+        "STRUCT-31",
+        "GATE-20a",
+        "GATE-20b",
+        "GATE-20c",
+        "GATE-20d",
+        "GATE-20e",
+        "GATE-20f",
+        "GATE-20g",
+        "GATE-20h",
+        "GATE-22"
+      ]
+    }
+  ]
+}
