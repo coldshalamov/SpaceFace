@@ -240,10 +240,10 @@ ${W} .sx-sw-preset--save:disabled::before { background:rgb(${BONE} / .26) !impor
 ${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-sub { color:#3a2c0a !important; margin-left:8px; }
 ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !important; }
 
-/* ---- the screen's verbs: chevron words; disabled reads dim; a live verb lights ----------------- */
-${W} .sx-sw-verbs { ${PLAIN} gap:2px 24px !important; align-items:center; width:fit-content !important;
-  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px 14px !important; }
-${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size:12px !important;
+/* ---- the screen's verbs: chevron keys (the station's flat face boxes them); disabled dims; live lights */
+${W} .sx-sw-verbs { ${PLAIN} gap:6px 8px !important; align-items:center; width:fit-content !important;
+  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px !important; }
+${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 12px 4px 10px !important; font-size:12px !important;
   letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw-verb::after { display:none !important; }
@@ -286,9 +286,9 @@ ${W} text.orr-power__syslabel { display:inline; font-family:var(--dp-face-label,
   letter-spacing:.06em; fill:rgb(${BONE} / .55); }
 /* the side column is ~285px and overflow-x:hidden (styles/station.css base sheet): the dial draws
    1:1 (scaling its engraved words below the 12px floor is not an option), so the two long bottom
-   words step inside instead — a nudge, not a re-layout */
-${W} text.orr-power__syslabel:first-of-type { transform:translateX(9px); }
-${W} text.orr-power__syslabel:last-of-type { transform:translateX(-26px); }
+   words step inside -- and down, so they hang under the arc's ends instead of running into them */
+${W} text.orr-power__syslabel:first-of-type { transform:translate(22px, 24px); }
+${W} text.orr-power__syslabel:last-of-type { transform:translate(-26px, 24px); }
 ${W} text.orr-power__syslabel.is-fitted { fill:rgb(248 244 234); }
 ${W} text.orr-power__syslabel.is-stock { fill:rgb(${BONE} / .82); }
 ${W} text.orr-power__syslabel.is-lit { fill:var(--dp-hand, #f2b950); }
@@ -339,7 +339,7 @@ ${W} .sx-sw-rack__cell:is(:hover, :focus-visible) .k-row__name { color:var(--dp-
 /* an empty socket is its ring; the header already counts them */
 ${W} .sx-sw-rack__cell.is-empty .k-row__name { display:none !important; }
 ${W} .sx-sw-rack__cell.is-empty { flex-direction:row !important; align-items:center !important; gap:8px; }
-${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important;
+${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 12px 4px 10px !important;
   font-size:12px !important; letter-spacing:.16em !important; color:${INK} !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade])::after { display:none !important; }
