@@ -227,17 +227,22 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
     // no browser menu over a readout either: the right button is the mining beam
     k.addEventListener('contextmenu', (e) => { if (e && typeof e.preventDefault === 'function') e.preventDefault(); });
 
-    const triggerActivation = () => onActivateSocket?.({ id, power, slot });
-    k.addEventListener('click', () => { triggerActivation(); });
+    const ic = el('span', 'orr-cluster__icon');
+    // Feedback acknowledges the press. Only the sim's reply can light the firing ring.
+    k.addEventListener('click', () => {
+      onActivateSocket?.({ id, power, slot });
+      if (!reducedMotion() && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        ic.animate?.([{ transform: 'scale(.88)' }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
+      }
+    });
     k.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        triggerActivation();
+        k.click();
       }
     });
 
     const ring = el('span', 'orr-cluster__ring');
-    const ic = el('span', 'orr-cluster__icon');
     ic.style.setProperty('--orr-icon', `url("${ICON_ROOT}icon-${icon}.svg")`);
     const cdWipe = el('span', 'orr-cluster__cdwipe');
     cdWipe.append(el('i'), el('i'));
@@ -416,7 +421,7 @@ export function createFlightCluster({ shipId = 'ship_kestrel', name = null, clas
   }
 
   function update(d, entity, dt, motionReduced, flashReduced) {
-    readouts.updateCondition(entity, dt, motionReduced, flashReduced);
+    readouts.updateCondition(entity, dt, motionReduced, flashReduced, d?.speed);
     if (!d) return;
     const heatF = Math.max(0, Math.min(1, Number(d.heat) || 0));
     const heatLocked = d.heatLocked === true || d.heatOverheated === true;

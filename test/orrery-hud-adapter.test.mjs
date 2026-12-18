@@ -43,6 +43,21 @@ test('every rail slot lands in exactly one group, keyed by its rail index', () =
   }
 });
 
+test('the mounted cluster shows actual speed under the hull, including coasting and rest', () => {
+  const { document: doc, restore } = installDom();
+  const { state, player } = fakeState();
+  const root = doc.createElement('div');
+  let mounted;
+  try {
+    mounted = mountOrreryCluster(root, state, { bindings: DEFAULTS.BINDINGS });
+    for (const [x, z, expected] of [[-30, 40, '50 m/s'], [0, 0, '0 m/s']]) {
+      player.vel = { x, z };
+      mounted.update(state, player, false);
+      assert.equal(root.querySelector('.orr-visor__velocity').textContent, expected);
+    }
+  } finally { mounted?.dispose(); restore(); }
+});
+
 test('the cluster model reads the same sources as the old instruments', () => {
   const { state, player } = fakeState();
   const m = readClusterModel(state, player, { ordnance: {} });
@@ -52,7 +67,7 @@ test('the cluster model reads the same sources as the old instruments', () => {
   assert.equal(m.armor, 12);
   assert.equal(m.energy, 45, 'energy is the capacitor, as the live HUD reads it');
   assert.equal(m.energyMax, 90);
-  for (const field of ['speed', 'speedRef', 'speedMax']) assert.equal(field in m, false, `no ${field}: the HUD reads no m/s`);
+  assert.equal(m.speed, 100);
   assert.equal(m.boost, 0.25);
   assert.equal(m.tether, null, 'no line, no tether instrument');
   // velocity along +z with the nose at rot 0 (+x): the ship is sliding 90° off its nose

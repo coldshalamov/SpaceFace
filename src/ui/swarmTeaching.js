@@ -387,8 +387,8 @@ const CARD_CSS = `
 .sf-teach { display: flex; flex-direction: column; gap: 4px; box-sizing: border-box;
   width: min(304px, calc(100vw - 40px)); padding: 10px 14px 10px 12px;
   border: 1px solid rgb(255 255 255 / .12); border-left: 3px solid var(--dp-lamp, #f2b950);
-  border-radius: 2px 8px 8px 2px;
-  background: var(--dp-fin-sheen), rgb(11 13 18 / .92);
+  border-radius: 0; clip-path:var(--visor-notch);
+  background: var(--sf-pop-glass, rgb(6 14 22 / .95));
   box-shadow: var(--dp-fin-plate);
   color: var(--dp-ink, #e8e2d4);
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -397,13 +397,13 @@ const CARD_CSS = `
 .sf-teach--out { opacity: 0; transform: translateX(-6px);
   transition: opacity var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)),
     transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
-.sf-teach__kicker { font-weight: 600; font-size: 12px; line-height: 1.15; letter-spacing: .06em;
+.sf-teach__kicker { font-family:var(--dp-face-code); font-weight: 600; font-size: var(--sf-hud-fs-label,14px); line-height: 1.15; letter-spacing: .06em;
   text-transform: uppercase; color: var(--dp-lamp-hot, #ffd98c); }
 .sf-teach__kicker:empty { display: none; }
 .sf-teach__title { font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
   font-weight: 700; font-size: 15px; line-height: 1.15; color: #ffffff; }
 .sf-teach__title:empty { display: none; }
-.sf-teach__line { font-weight: 500; font-size: 13px; line-height: 1.35; color: var(--dp-ink, #e8e2d4); }
+.sf-teach__line { font-weight: 480; font-size: var(--sf-hud-fs-body,15px); line-height: 1.4; color: var(--dp-ink, #e8e2d4); }
 .sf-teach__detail { font-weight: 500; font-size: 12px; line-height: 1.28; color: var(--dp-phos, #dfeeff); }
 .sf-teach__detail:empty { display: none; }
 @media (max-width: 760px) {

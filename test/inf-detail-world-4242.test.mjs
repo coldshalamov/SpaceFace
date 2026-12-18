@@ -219,15 +219,13 @@ test('seed 4242 bay tics wear the pose they name, a numbered beat stays the dish
   assert.equal(dish.trajectory, 'dish-sweep');
 });
 
-test('seed 4242 the cluster reads the Line, never m/s; the wanted banner names the law, and a mayday says mayday', () => {
+test('seed 4242 the cluster reads Line progress independently of speed; the wanted banner names the law, and a mayday says mayday', () => {
   const hitch = makeShipEntitySpec('ship_kestrel', { isPlayer: true });
   hitch.vel = { x: 120, z: 0 };
   const lineProgression = { tonnageLoggedT: 2_400, classIndex: 2 };
   const state = { playerId: hitch.id, entities: new Map(), simTime: 1, player: {}, lineProgression };
   const model = readClusterModel(state, hitch, { ordnance: {} });
-  // Field Hardware: an arcade HUD carries no speed reading; its left instrument is the Line Ratchet,
-  // wound from the progression owner's own bag.
-  for (const field of ['speed', 'speedRef', 'speedMax']) assert.equal(field in model, false, field);
+  assert.equal(model.speed, 120);
   assert.equal(model.line, lineProgression);
 
   // R18 (08 §5): the flight banner is a voice of eight words at most. It says hunters are coming

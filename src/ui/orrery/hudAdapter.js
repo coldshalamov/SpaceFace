@@ -494,7 +494,7 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     boosting: !!(p.flags && p.flags.boosting),
     // burning, not recovering: the ratchet's DRIVE tag belongs to a spooling or engaged drive only
     driveActive: !!(drive && (drive.state === 'spooling' || drive.state === 'engaged')),
-    drift,
+    speed, drift,
     // Swarm hides the weight word. Adventure (and a docked or mapped cluster) may show Light
     // or Heavy. Tonnes and strain percent are not part of this readout.
     quietTelemetry: isSwarmGlass(state),

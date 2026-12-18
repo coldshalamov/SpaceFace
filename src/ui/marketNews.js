@@ -814,6 +814,8 @@ export function createMarketNews(ctx) {
   let tickerHost = null;
   let tickerIndex = 0;
   let tickerTimer = null;
+  let tickerResize = null;
+  let fittedWidth = 0;
 
   function setTickerHostVisible(visible) {
     if (!tickerHost) return;
@@ -866,6 +868,17 @@ export function createMarketNews(ctx) {
       host.appendChild(el);
     }
     tickerEl = el;
+    // The first headline can arrive while an ancestor is still hidden. Fit it
+    // when the tape gets its real width, and again if that width changes.
+    tickerResize?.disconnect();
+    if (typeof ResizeObserver === 'function') {
+      tickerResize = new ResizeObserver(([entry]) => {
+        if (entry.target !== tickerEl || !el.firstChild) return;
+        const width = Math.round(entry.contentRect.width);
+        if (width > 0 && width !== fittedWidth) renderTicker();
+      });
+      tickerResize.observe(el);
+    }
     return el;
   }
 
@@ -902,14 +915,21 @@ export function createMarketNews(ctx) {
     // headline can be squeezed to a couple of characters ("TR…"), which reads as broken text.
     // Flight already surfaces news through the one-voice alert floor, so below a readable width
     // the tape stays chrome-only instead of showing a truncated stub.
-    if (el.clientWidth > 0 && el.clientWidth < TICKER_LEGIBLE_PX) {
+    fittedWidth = el.clientWidth;
+    // If hide and reveal share a frame, the final width can equal the last
+    // delivered size. Re-arm the first observation for this unmeasured line.
+    if (!fittedWidth && tickerResize) {
+      tickerResize.disconnect();
+      tickerResize.observe(el);
+    }
+    if (fittedWidth > 0 && fittedWidth < TICKER_LEGIBLE_PX) {
       setTickerHostVisible(false);
-    } else if (el.clientWidth > 0) {
+    } else if (fittedWidth > 0) {
       const reducedMotion = !!(state.settings?.video?.motionReduce
         || state.settings?.accessibility?.motionPreference === 'reduce'
         || state.settings?.accessibility?.reducedMotion
         || document.documentElement?.classList?.contains?.('sf-reduce-motion'));
-      const available = el.clientWidth;
+      const available = fittedWidth;
       // Range width is the laid-out line (never clipped by the card), so the same measurement
       // tells us both how far the ticker must travel and where the last whole word ends.
       const measure = (candidate) => {
@@ -985,6 +1005,8 @@ export function createMarketNews(ctx) {
       for (const [evt, fn] of subs) { if (bus && bus.off) bus.off(evt, fn); }
       subs.length = 0;
       clearTickerTimer();
+      tickerResize?.disconnect();
+      tickerResize = null;
       if (tickerEl && tickerEl.parentNode) tickerEl.parentNode.removeChild(tickerEl);
       tickerEl = null;
       tickerHost = null;

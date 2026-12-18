@@ -1,5 +1,6 @@
 import { ensureStyle } from '../kit/style.js';
 import { shipConditionMarkup, updateShipCondition } from '../views/hullIntegrity.js';
+import { formatSpeed } from '../units.js';
 import { reducedMotion } from './motion.js';
 import { HEAT_AMBER_BAND } from '../weaponHeat.js';
 import { HUD_COMPACT_MAX_HEIGHT, HUD_COMPACT_TIGHT_MAX_HEIGHT } from '../hudSize.js';
@@ -14,7 +15,7 @@ export const VISOR_INSTRUMENTS_CSS = `
   --visor-dial-size:calc(244px * var(--visor-dial-scale));
   --socket:32px;
   --gap:var(--flight-gap,6px);
-  --backing:rgb(5 11 17 / .90);
+  --backing:rgb(var(--visor-smoke,5 11 17) / .91);
   /* One vitals row: a stencil name, then its bar. State words stand above the bar, never on it. */
   --vital-art:90px;
   --vital-label:calc(var(--visor-type) * 5);
@@ -32,22 +33,18 @@ export const VISOR_INSTRUMENTS_CSS = `
 /* The next-decision line and a power's caption stand above the plate and never move it: the camera
    frames the fight around the plate's own rectangle. */
 .orr-cluster__next, .orr-visor__caption { position:absolute; left:0; bottom:calc(100% + 8px); z-index:2; }
-/* One riveted smoked-glass plate: dial, ship and vitals on top, the power rail seated under them. */
+/* One instrument plate: dial, ship and vitals on top, the power rail seated under them. */
 .orr-visor__readouts {
   grid-row:2;
   position:relative; display:grid; grid-template-columns:var(--visor-dial-size) minmax(0,1fr);
   align-items:center; column-gap:var(--gap); min-height:calc(var(--visor-dial-size) * .9);
-  background:
-    repeating-linear-gradient(90deg, rgb(146 217 235 / .42) 0 2px, transparent 2px 9px) 0 0 / 100% 3px no-repeat,
-    radial-gradient(circle at 10px 11px, rgb(200 236 246 / .72) 0 1.4px, rgb(2 6 10 / .9) 2px 2.8px, transparent 3.2px),
-    radial-gradient(circle at calc(100% - 10px) 11px, rgb(200 236 246 / .72) 0 1.4px, rgb(2 6 10 / .9) 2px 2.8px, transparent 3.2px),
-    linear-gradient(180deg, rgb(13 30 41 / .94), var(--backing) 70%);
-  box-shadow:inset 0 1px 0 rgb(134 214 236 / .55);
-  clip-path:polygon(12px 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%, 0 12px);
+  background:var(--visor-instrument, var(--backing));
+  box-shadow:inset 0 1px var(--visor-flight-glass-rim);
+  clip-path:var(--visor-notch);
 }
 .orr-cluster__keys { grid-row:3; }
 .orr-visor__readouts .orr-ratchet {
-  position:absolute; inset:0 auto auto 0; zoom:var(--visor-dial-scale);
+  position:absolute; inset:5px auto auto 0; zoom:var(--visor-dial-scale);
   --orr-lab:calc(var(--visor-type) / var(--visor-dial-scale));
 }
 /* The Line Class numeral. The ratchet is zoomed down by --visor-dial-scale, so the figure is sized in
@@ -56,6 +53,8 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__readouts .orr-ratchet .orr-label {
   font-family:var(--visor-font); font-weight:500; font-style:normal; line-height:1.1; letter-spacing:.08em; color:#dfe9ea;
 }
+.orr-visor__readouts .orr-ratchet__tag { position:relative; top:calc(6px / var(--visor-dial-scale)); }
+.orr-visor__readouts:has(.orr-cluster__payload:not([hidden])) .orr-ratchet__tag:not(.is-burning) { display:none; }
 /* The hub names the line class. While the drive burns, and in narrow or short windows, one word
    leaves so the numeral keeps its room. */
 .orr-visor__readouts .orr-ratchet.is-burning .orr-ratchet__word { display:none; }
@@ -84,8 +83,16 @@ export const VISOR_INSTRUMENTS_CSS = `
   font-family:var(--visor-font);
 }
 .orr-visor__integrity.sf-integrity .sf-integrity__art, #hud .orr-visor__integrity.sf-integrity .sf-integrity__art {
-  position:relative; inset:auto; height:calc(var(--visor-dial-size) * .84); min-height:0; width:100%; margin:0;
+  position:relative; inset:auto; height:calc(var(--visor-dial-size) * .88 - var(--visor-type) * 1.35); grid-area:1 / 1; min-height:0; width:100%; margin:0;
   background:radial-gradient(closest-side, rgb(120 196 224 / .13), transparent);
+}
+.orr-visor__velocity {
+  grid-area:2 / 1; text-align:center; white-space:nowrap;
+  color:var(--visor-ice); font:650 var(--visor-type)/1.25 var(--dp-face-code); letter-spacing:.02em;
+  transition:color 140ms ease-out;
+}
+.orr-ratchet.is-burning + .orr-visor__integrity .orr-visor__velocity {
+  color:var(--dp-lamp-hot);
 }
 .orr-visor__integrity.sf-schematic.sf-integrity[data-hull="damaged"],
 #hud .orr-visor__integrity.sf-schematic.sf-integrity[data-hull="damaged"] {
@@ -100,7 +107,7 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__integrity.sf-integrity .sf-integrity__gradient-core,
 #hud .orr-visor__integrity.sf-schematic.sf-integrity .sf-integrity__gradient-core { stop-color:var(--visor-lamina-core); }
 .orr-visor__integrity .sf-integrity__compact-readouts {
-  display:grid; gap:4px; width:100%; min-width:0; box-sizing:border-box; padding:4px 12px 5px 0;
+  display:grid; grid-area:1 / 2 / 3 / 3; gap:4px; width:100%; min-width:0; box-sizing:border-box; padding:4px 12px 5px 0;
 }
 .orr-visor__integrity.sf-integrity :is(.sf-integrity__hull-readout, .sf-integrity__shield-readout) {
   position:static; display:flex; align-items:baseline; justify-content:space-between; gap:4px; line-height:1;
@@ -149,8 +156,8 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__reading.is-hot :is(.orr-visor__tag, .orr-visor__line b), .orr-visor__reading.is-hot .orr-visor__line .orr-label,
 .orr-visor__reading.has-critical .sf-integrity__label,
 .orr-visor__integrity[data-shield="offline"] .sf-integrity__shield-value { color:var(--dp-danger-hot,#ff947e); }
-.orr-visor__meter { position:relative; height:var(--vital-bar); margin:0 5px 0 4px; overflow:hidden; transform:skewX(-36deg);
-  background:#22323e; box-shadow:0 0 0 1px rgb(146 217 235 / .4), 0 0 9px rgb(92 200 240 / .22); }
+.orr-visor__meter { position:relative; height:var(--vital-bar); margin:0 5px 0 4px; overflow:hidden;
+  background:rgb(136 181 204 / .19); border-radius:1px; box-shadow:inset 0 -1px rgb(174 218 235 / .1); }
 /* The overheat mark. */
 .orr-visor__reading[data-meter="heat"] .orr-visor__meter::before {
   content:""; position:absolute; z-index:2; top:0; bottom:0; left:${HEAT_AMBER_BAND * 100}%; width:3px;
@@ -159,21 +166,23 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-visor__reading.is-hot[data-meter="heat"] .orr-visor__meter::before { background:#fff6de; }
 .orr-visor__meter-fill, .orr-visor__meter-ghost { position:absolute; inset:0; transform:translateX(-100%); }
 .orr-visor__meter-fill { box-sizing:border-box; border-right:2px solid var(--dp-fin-lead, rgb(255 255 255 / .85));
-  background:var(--dp-fin-lit, linear-gradient(180deg, rgb(255 255 255 / .3), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / .16))), var(--visor-fill);
+  background:linear-gradient(90deg,transparent 94%,rgb(255 255 255 / .36)), var(--visor-fill);
   transition:transform 180ms var(--dp-ease-out, ease-out); }
 .orr-visor__meter-ghost { background:#f4fbff; opacity:0; }
 .orr-visor__meter-glint { position:absolute; inset:0 0 0 auto; width:22px; opacity:0;
   background:linear-gradient(90deg, rgb(255 255 255 / 0), rgb(255 255 255 / .95)); }
-/* Escapement teeth: twenty notches cut across every bar. */
+/* Untransformed divisions stay vertical even on a fractional-width track.
+   Quarter marks are stronger so a glance distinguishes a quarter from half. */
 .orr-visor__meter::after { content:""; position:absolute; z-index:1; inset:0; pointer-events:none;
-  background:repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), rgb(3 8 12 / .8) calc(5% - 1.5px) 5%);
-  box-shadow:inset 0 1px 1px rgb(0 0 0 / .3); }
+  background:repeating-linear-gradient(90deg, transparent 0 calc(25% - 2px), var(--backing) calc(25% - 2px) 25%),
+    repeating-linear-gradient(90deg, transparent 0 calc(5% - 1px), rgb(3 8 12 / .46) calc(5% - 1px) 5%); }
 
 /* One row of fixed-pitch sockets. A detonation or a reload never moves the next key. */
 .orr-cluster__keys { display:flex; align-items:stretch; gap:2px; padding:3px 4px 5px;
-  background:linear-gradient(90deg,#0c1a24,var(--backing)); border-top:1px solid rgb(99 151 165 / .45); border-bottom:1px solid #6397a5; }
+  background:var(--backing); border-block:1px solid var(--visor-flight-glass-rim); }
 .orr-cluster__key, .orr-visor__more {
   position:relative; box-sizing:border-box; min-width:0; flex:1 1 0; cursor:pointer;
+  transition:background-color 130ms ease-out; border-radius:0;
   font:600 var(--visor-type)/1.15 var(--visor-font); color:var(--visor-copy,#edf7ff);
 }
 .orr-cluster__key[data-power="bomb"] { flex-grow:1.25; }
@@ -185,13 +194,13 @@ export const VISOR_INSTRUMENTS_CSS = `
 .orr-cluster__ring { box-sizing:border-box; border-radius:50%; }
 .orr-cluster__key[aria-pressed="true"] .orr-cluster__ring { outline:1px solid var(--orr-power-col,#ffd98c); }
 .orr-cluster__key.is-current {
-  color:#fff; background:linear-gradient(0deg,#563915,transparent); box-shadow:0 3px 0 #ffd16c;
+  color:var(--dp-lamp-hot); background:linear-gradient(0deg,rgb(245 181 77 / .16),transparent); box-shadow:0 2px var(--dp-lamp);
 }
 .orr-cluster__key.is-current::before {
   content:""; position:absolute; left:calc(50% - 5px); bottom:-3px;
   border:5px solid transparent; border-bottom-color:#ffd16c;
 }
-.orr-cluster__key.is-current .orr-cluster__ring { outline:2px solid #ffd16c; }
+.orr-cluster__key.is-current .orr-cluster__ring { outline:1px solid var(--dp-lamp); outline-offset:1px; }
 .orr-cluster__key.is-current[aria-pressed="true"] .orr-cluster__ring { background:#9a550b; }
 .orr-cluster__key.is-held .orr-cluster__ring { outline:3px double white; }
 .orr-cluster__key.is-live:not(.is-current) .orr-cluster__ring { border-bottom:2px solid var(--visor-ice,#a9edf4); }
@@ -206,8 +215,9 @@ export const VISOR_INSTRUMENTS_CSS = `
 /* A real key or button press shows on the glass: the cap goes down a pixel and the socket presses
    in, for as long as the key is held. Driven by the input event itself, never a timer. */
 .orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__ring,
-.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__icon { transform:scale(.94); transition-duration:var(--dp-d-press, 80ms); }
+.orr-cluster--visor .orr-cluster__key.is-pressed .orr-cluster__icon { transform:translateY(1px) scale(.92); transition-duration:var(--dp-d-press, 80ms); }
 .orr-cluster--visor .orr-cluster__key .orr-cluster__icon { transition:transform 160ms var(--dp-ease-spring, ease-out); }
+.orr-cluster--visor .orr-cluster__key:not(.is-pressed):is(:hover,:focus-visible) .orr-cluster__icon { transform:translateY(-2px); }
 .orr-cluster__key.is-detonate .orr-cluster__keyword { color:#ffd99c; font-weight:700; }
 .orr-cluster__key.is-detonate :is(.arsenal-fuse-lamp,.arsenal-fuse-rays) { fill:#ff8f3d; stroke:#ff8f3d; }
 /* Cooldown wipe + whole-second numeral right inside the tile. */
@@ -236,17 +246,17 @@ export const VISOR_INSTRUMENTS_CSS = `
 }
 .orr-cluster--visor .orr-cluster__key.is-cooldown .orr-cluster__cdnum:not(:empty) { display:grid; }
 .orr-cluster--visor .orr-cluster__keytag {
-  display:flex; align-items:center; justify-content:center; gap:3px; padding:calc(var(--socket) + 6px) 0 2px;
+  display:flex; align-items:center; justify-content:center; gap:6px; padding:calc(var(--socket) + 7px) 0 3px;
   font:inherit; text-transform:none; letter-spacing:0;
 }
 .orr-cluster__keyword { white-space:nowrap; }
 .orr-cluster__key[data-power="telekinesis"] .orr-cluster__keyword { display:none; }
 .orr-cluster__key .orr-cluster__keytag b, .orr-visor__more b {
-  order:-1; min-width:18px; padding:0 3px; border:1px solid #8198a1; border-radius:3px;
+  order:-1; min-width:20px; padding:0 3px; border:1px solid var(--visor-key-rim); border-radius:2px;
   color:#f2f8fa; font:700 var(--visor-type)/1.2 var(--visor-font); text-align:center;
-  background:#172530; box-shadow:inset 0 1px 0 #40505a;
+  background:var(--visor-key-face); box-shadow:none; transition:color 110ms ease, background-color 110ms ease;
 }
-.orr-cluster__key.is-current .orr-cluster__keytag b { color:#140f08; background:#ffda85; border-color:#fff0bb; box-shadow:none; }
+.orr-cluster__key:is(.is-current,:hover,:focus-visible) .orr-cluster__keytag b, .orr-visor__more:is(:hover,:focus-visible) b { color:#140f08; background:#ffda85; border-color:#fff0bb; box-shadow:none; }
 .orr-cluster__keytag b:empty { display:none; }
 .orr-cluster__key.is-pressed .orr-cluster__keytag b, .orr-visor__more.is-pressed b { transform:translateY(1px); }
 /* The count rides the shoulder of its own socket, clear of the next key's cap. */
@@ -339,14 +349,23 @@ export function createVisorReadouts(instrument, shipId, heatLabel, heatValue) {
   meter.append(ghost, fill);
   heat.append(line, meter);
   condition.querySelector('.sf-integrity__compact-readouts').appendChild(heat);
+  const velocity = el('span', 'orr-visor__velocity');
+  condition.appendChild(velocity);
   root.append(instrument, condition);
+  let lastSpeed;
 
   let heatShown = -1, glintPulse, ghostPulse, wasHot = false;
   const heatSeat = (p) => `translateX(${(p - 100).toFixed(1)}%)`;
 
   return {
     el: root,
-    updateCondition(entity, dt, motionReduced, flashReduced) {
+    updateCondition(entity, dt, motionReduced, flashReduced, speed) {
+      // Share the drift sample. A steady reading needs neither a string nor a DOM write.
+      const rounded = Number.isFinite(speed) ? Math.round(speed) : null;
+      if (rounded !== lastSpeed) {
+        velocity.textContent = rounded === null ? '' : formatSpeed(rounded);
+        lastSpeed = rounded;
+      }
       updateShipCondition(condition, entity, dt, motionReduced, flashReduced);
     },
     setHeat(fraction, locked = false, quiet = false) {
