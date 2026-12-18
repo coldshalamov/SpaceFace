@@ -488,6 +488,21 @@ html:root:not([data-sf-mobile="1"]) ${SLD} .sf-ledger-line { grid-template-colum
     letter-spacing:0 !important; line-height:1.25 !important; max-width:100%; }
   html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .sf-slot-badges { display:none !important; }
 }
+/* A phone held sideways (740–940 × ≤460, 844×390): the chosen station's long name broke inside its words
+   ("CAMPAI / GN 1 · BLACK / FLAG / PUBLIC / RECOVER / Y"), stood seven lines tall in its focus box and ran
+   down through Export. It breaks between words in condensed type and stops at two lines, as the phone layout does;
+   the reading's Name field keeps the full title. */
+@media (min-width:740px) and (max-width:940px) and (max-height:460px) {
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot:not(.empty) > div {
+    overflow-wrap:normal; margin:0; padding:0; max-width:none; overflow:visible; box-sizing:border-box; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list .k-row:not(.empty) .k-row__name.sf-slot-name {
+    display:-webkit-box !important; -webkit-box-orient:vertical !important; -webkit-line-clamp:2 !important; line-clamp:2 !important;
+    overflow:hidden !important; text-overflow:ellipsis !important; white-space:normal !important; overflow-wrap:normal !important;
+    word-break:normal !important; hyphens:auto; letter-spacing:0 !important; line-height:1.2 !important; max-width:100%;
+    font-size:12px !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 650; }
+  html:root:not([data-sf-mobile="1"]) ${SLD} .orr-film__list > .k-row.sf-slot > .k-row__num {
+    font-size:12px !important; letter-spacing:0 !important; font-stretch:75%; font-variation-settings:"wdth" 75, "wght" 560; white-space:nowrap; }
+}
 /* review: a narrow and short window (≤739 × ≤460) stacks too; the title keeps the short-desktop size so LOAD stays above the fold */
 @media (max-width:739px) and (max-height:460px) {
   html:root:not([data-sf-mobile="1"]) ${SLD} { padding-top:10px !important; row-gap:6px !important; }
