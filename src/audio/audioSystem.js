@@ -216,6 +216,13 @@ import {
   resolveLadderBinding,
   attachSampleLayer,
 } from './sampleLibrary.js';
+import {
+  audioSessionGeneration,
+  bumpAudioSessionGeneration,
+  cancelPendingVoices,
+  cancelQueuedNotices,
+  resetAudioSession,
+} from './sessionVoices.js';
 
 // Sync-read options for the 0.1 s / 0.05 s cadence loops — entityNeedsExactAudio reads
 // fields synchronously, so one shared options object serves every call site.
@@ -7199,7 +7206,31 @@ export const audio = {
   },
 
   _onPlayerDeath(p) {
+    // FX-22 R3 (N3): bump FIRST — a cold-buffer bark/instructor admitted just
+    // before the lethal tick resolves after this handler and must drop on its
+    // captured generation instead of deferring into the death cam. The death
+    // sting below is a direct play() (no generation guard) scheduled after the
+    // bump, so it is unaffected; respawn cues capture the new generation.
+    bumpAudioSessionGeneration(this.rt);
+    if (this.rt) {
+      this.rt._commsChatterUntilS = 0;
+      this.rt._commsImmediateUntilS = 0;
+    }
+    // Mirrored from the session boundary: the 4 instructor fields above plus the
+    // 2 comms windows. The boundary's duck/squelch envelopes (_commsDuckUntilS/
+    // Gain/Live, _criticalSquelchUntilMs, _playerCriticalSquelchUntilMs,
+    // _lastSquelchEndTime) and _commsContext deliberately survive death — they
+    // are decaying same-run envelopes, not session state.
+    this._instructorLastText = '';
+    this._instructorLastAtS = -Infinity;
+    this._instructorClearAt = -Infinity;
+    this._instructorChain = Promise.resolve();
     this._resetPitCues(true);
+    // FX-22 death boundary (same run, so cooldowns survive): cues scheduled into
+    // the future and notices queued before the death must not sound after respawn.
+    // What is already audible keeps its authored tail under the death blast.
+    cancelPendingVoices(this.rt, { stopVoiceNow: (v) => this._stopVoiceNow(v) });
+    cancelQueuedNotices(this.rt);
     // Big dramatic explosion at the player's location — use the dedicated heavy recipe, no position
     // (player is always at center, full volume). Duck the music so it hits hard. The death hush
     // drains the world out SLOWLY around the blast, then holds the silence while the wreck tumbles.
@@ -8265,38 +8296,42 @@ export const audio = {
     }
   },
 
+  /**
+   * FX-22 — the single session boundary. Every piece of transient audio state is
+   * replaced through `sessionVoices.js` (one record: scheduled voices, active
+   * voices, queued notices, cooldowns, transient music); this wrapper keeps only
+   * the host-owned tails that need `this` — pit-cue/line/spool voice release, the
+   * deferred-timer generation, duck envelopes, the docked-latch reconcile and the
+   * score reset. The unlocked context, its graph and all preferences are reused
+   * untouched. Each boundary invalidates work scheduled by the preceding session.
+   */
   _sessionBoundaryReset({ forceUndock = false } = {}) {
     const rt = this.rt;
     if (!rt) return;
-    rt._listenerId = null;
-    rt._elemVoice = null;
     if (rt._elemNode) this._renderElementaryGraph(SILENT_ELEMENTARY_VOICE);
     this._resetPitCues();
     rt._pitPhase = null;
     rt._pitRank = 0;
     this._releaseRailgunSpool();
     rt._chargeWhineUntilS = 0;
-    // These cooldowns use the outgoing simulation clock and entity IDs. Neither survives
-    // New Game or a save restore: the next run must be able to speak from tick zero.
-    rt._combatFeedbackAdmit = null;
-    rt._packCallHorned?.clear();
-    rt._waspPasses?.clear();
-    rt._screenNotes?.clear();
-    rt._shieldRestored = false;
     this._releaseMixVoice('_shieldRestoreVoice');
     this._releaseLineVoices();
-    rt._aftermathHush = null;
-    // Wreck cooling clocks are keyed by the outgoing session's entity ids.
-    rt._wreckCooling = null;
-    // So is the gate throat's once-per-visit caption memory.
-    rt._gateThroatCaption = null;
-    rt._hearingGate = null;
-    rt._senseSuspicion?.clear();
-    rt._senseAlertAt = rt._senseSuspiciousAt = -Infinity;
+    this.resetAudioSessionVoices({ forceUndock });
+    // FX-22 R2: a save/sector boundary keeps the cruise desire through the session
+    // reset, but the desire must describe the RESTORED state, not the outgoing
+    // session — a docked load while cruising would otherwise resurrect the cruise
+    // loop under the dock and after undock. Genuine mid-cruise restores keep it.
+    if (!forceUndock) {
+      rt._wantCruise = !!(this.state?.player?.cruise?.phase === 'cruising');
+    }
     this._clearDeferred();
-    this._endDesiredLoops();
-    this._releaseDockedFieldLoops();
-    if (rt._commsPhrases) rt._commsPhrases.length = 0;
+    this._teardownMine();
+    // The instructor's promise chain is host state, not rt state: drop its repeat
+    // latch and queued lines so a pre-boundary lesson cannot key the mic afterwards.
+    this._instructorLastText = '';
+    this._instructorLastAtS = -Infinity;
+    this._instructorClearAt = -Infinity;
+    this._instructorChain = Promise.resolve();
     rt._commsDuckUntilS = 0;
     rt._commsDuckGain = COMMS_DUCK.gain;
     rt._commsDuckLive = 1;
@@ -8305,23 +8340,23 @@ export const audio = {
     rt._musicDuckLastS = undefined;
     rt._musicDuckLastWall = undefined;
     invalidateBusGainCache(rt, 'music');
+    // After loop cancellation: a docked restore re-starts the station hum, an
+    // undocked one keeps it stopped.
     this._reconcileDockedState(forceUndock);
-    // X4 P0: the boss latch is entity-ID state from the outgoing session. A mid-boss quit must not
-    // leave the next run in the boss stem (nothing would ever release those IDs).
-    rt._bossIds = rt._bossIds instanceof Set ? rt._bossIds : new Set();
-    rt._bossIds.clear();
-    rt._bossActive = false;
-    rt._bossMixLatch = false;
-    // A new run starts the cue rotation from take 0, so two runs of the same fight sound alike.
-    rt._cueVariants = null;
-    rt._wantedSearchInside = null;
-    if (rt._buildIdentityHeard) rt._buildIdentityHeard.clear();
-    rt._standingCueAt = null;
-    rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
     rt._pickupHoldRefusedUnit = 0;
+    rt._pickupHoldRefusedCommodity = null;
+    rt._pickupHoldFull = pickupHoldIsFull(this.state && this.state.player && this.state.player.cargo);
     // THE EAR: the next run's score opens fresh — no inherited fight, aftermath or phrase anchor.
     if (rt.bandBed && typeof rt.bandBed.resetScore === 'function') rt.bandBed.resetScore();
-    rt._scoreTransitionsSeen = null;
+  },
+
+  /** Session replacement with this host's voice-cancellation hooks (FX-22). */
+  resetAudioSessionVoices({ forceUndock = false } = {}) {
+    return resetAudioSession(this.rt, {
+      fadeVoice: (v) => this._fadeOutVoice(v),
+      stopVoiceNow: (v) => this._stopVoiceNow(v),
+      endLoopVoice: (v) => this._endLoopVoice(v),
+    }, { forceUndock });
   },
 
   /**
@@ -9264,6 +9299,9 @@ export const audio = {
   _scheduleBarkVoice(spec) {
     const { payload, resolved, verdict, context, heardDur, rate } = spec;
     const rt0 = this.rt;
+    // FX-22: a buffer wait that resolves after a session boundary must not key
+    // the mic in the new run — the schedule closure re-checks the generation.
+    const sessionGen = audioSessionGeneration(rt0);
     const nowS = rt0 && rt0.ctx ? rt0.ctx.currentTime : (Number(this.state && this.state.simTime) || 0);
     const rt = this.rt, ctx = rt && rt.ctx;
     let t0 = ctx ? ctx.currentTime : 0;
@@ -9308,6 +9346,7 @@ export const audio = {
     }
     const schedule = (buffer) => {
       if (!rt0 || rt0._destroyed || this.rt !== rt0) return;
+      if (audioSessionGeneration(rt0) !== sessionGen) return;
       // The start is taken at schedule time: a line that waited for its buffer must not
       // key into a mic another bark has since taken, nor start in the recent past.
       let startT0 = ctx ? ctx.currentTime : 0;
@@ -9418,9 +9457,11 @@ export const audio = {
     const bufferPromise = ctx.state === 'running' && !this._isMuted()
       ? requestBarkBufferWithin(ctx, rt._barkPcmCache || (rt._barkPcmCache = new Map()), resolved, INSTRUCTOR_BUFFER_WAIT_MS)
       : Promise.resolve(null);
+    const sessionGen = audioSessionGeneration(rt);
     const schedule = async () => {
       const barkPcmBuffer = await bufferPromise;
       if (rt._destroyed || this.rt !== rt) return;
+      if (audioSessionGeneration(rt) !== sessionGen) return;
       const at = ctx.currentTime;
       const t0 = Number.isFinite(this._instructorClearAt) && this._instructorClearAt > at
         ? this._instructorClearAt

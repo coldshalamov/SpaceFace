@@ -164,3 +164,15 @@ test('a recycled id never merges a new hull into a dead hull total', (t) => {
   const numbers = pool.filter((el) => el.style.display === 'block' && /^\d+$/.test(el.textContent)).map((el) => el.textContent).sort();
   assert.deepEqual(numbers, ['10', '7'], 'two hulls, two labels');
 });
+
+test('adjacent pip, number and weak-point words share one projection within an update', (t) => {
+  const { state, bus, text, seen } = setup(t, createFloatLedger());
+  hull(state, 11, 100, 100);
+  bus.emit('combat:damage', { amount: 5, targetId: 11, attackerId: state.playerId });
+  bus.emit('combat:weakPointHit', { pos: { x: 100, z: 100 }, targetId: 11, label: 'WEAK POINT' });
+  assert.equal(text._activeCount(), 3, 'pip, damage number and weak-point callout are all live on the hull');
+  seen.length = 0;
+  text.update(0.05);
+  assert.deepEqual(seen, [{ x: 100, z: 100 }],
+    'consecutive words use the same projection');
+});

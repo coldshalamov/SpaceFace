@@ -84,6 +84,36 @@ test('impact markers coalesce repeated hits, cap simultaneous sources, and retir
   }
 });
 
+test('same-angle markers from one source share one projection per tick', () => {
+  const previousDocument = globalThis.document;
+  const previousWindow = globalThis.window;
+  globalThis.document = new FakeDocument();
+  globalThis.window = { innerWidth: 1280, innerHeight: 720 };
+  try {
+    const player = { id: 1, pos: { x: 0, z: 0 } };
+    const indicators = createDamageIndicators().bind(() => player, 1);
+    const hit = (layer, after) => indicators.onDamage({
+      targetId: 1, attackerId: 9, applied: 10, dominantLayer: layer, after,
+      attackerPos: { x: 80, z: 0 },
+    });
+    hit('shield', { shield: 35, shieldMax: 55 });
+    hit('hull', { hull: 50, hullMax: 140 });
+    assert.equal(indicators._activeCount(), 2, 'a layer change from one source keeps two markers');
+    const calls = [];
+    indicators.tick(0.1, { worldToScreen(point, out) {
+      calls.push({ x: point.x, z: point.z });
+      const o = out || {};
+      o.x = 640 + point.x; o.y = 360 + point.z; o.onScreen = true;
+      return o;
+    } });
+    assert.equal(calls.length, 1, 'both markers share the one source point at the bounded pool size');
+    indicators.tick(2, { worldToScreen(point, out) { return Object.assign(out || {}, { x: 0, y: 0, onScreen: true }); } });
+  } finally {
+    globalThis.document = previousDocument;
+    globalThis.window = previousWindow;
+  }
+});
+
 test('impact markers are one directional wedge with no text node', () => {
   const previousDocument = globalThis.document;
   const previousWindow = globalThis.window;

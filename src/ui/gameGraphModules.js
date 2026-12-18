@@ -870,6 +870,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/vfx/wreckAftermathState.js",
   "../audio/wreckCoolingVoice.js",
   "../audio/gateThroatVoice.js",
+  "../audio/sessionVoices.js",
   "../audio/audioSystem.js",
   "../audio/replayAudioTape.js",
   "../sim/trailerClipTape.js",

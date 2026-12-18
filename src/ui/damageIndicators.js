@@ -11,6 +11,7 @@
 import { ensureStyle } from './kit/style.js';
 import { getFlashReduced, getMotionReduced } from './accessibility.js';
 import { createAvoidRects } from './hudAvoidRects.js';
+import { createScreenProjectionMemo } from './flightViewProjection.js';
 
 const STYLE_ID = 'sf-dmgind-style';
 const MAX_MARKERS = 3;
@@ -143,6 +144,7 @@ export function createDamageIndicators() {
 
   // Retained worldToScreen scratch — projection results are consumed synchronously.
   const _diScreen = { x: 0, y: 0, onScreen: false };
+  const projectionMemo = createScreenProjectionMemo();
   // The HUD panels a hit wedge must not land on (the shared cached avoid snapshot, read after the
   // frame's own layout pass — never a rect read here). A wedge whose spot on the ring falls on an
   // instrument slides inward along its own direction until it is clear.
@@ -286,6 +288,7 @@ export function createDamageIndicators() {
       for (const marker of markers) retire(marker);
       return;
     }
+    projectionMemo.begin(worldToScreen);
 
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -304,7 +307,7 @@ export function createDamageIndicators() {
 
       marker.sourcePoint.x = player.pos.x + Math.cos(marker.angle) * 600;
       marker.sourcePoint.z = player.pos.z - Math.sin(marker.angle) * 600;
-      const projected = worldToScreen(marker.sourcePoint, _diScreen);
+      const projected = projectionMemo.project(marker.sourcePoint, _diScreen);
       // A failed or behind-camera projection returns the {0,0} sentinel or mirrored coords; the
       // old `|| half-viewport` fallback turned the sentinel into a dead-centre marker and the
       // mirrored coords flipped the wedge 180°. Latch the last valid on-screen direction and

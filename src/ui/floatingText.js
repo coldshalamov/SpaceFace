@@ -23,6 +23,7 @@ import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
+import { createScreenProjectionMemo } from './flightViewProjection.js';
 
 const POOL = 56;
 
@@ -331,6 +332,7 @@ export function floatingTextPlayerRelevant(cls, opts = {}) {
 
 export function createFloatingText(ctx) {
   const { state, helpers, bus } = ctx;
+  const projectionMemo = createScreenProjectionMemo();
   const ledger = ctx.floatLedger || floatLedger;
   const avoid = ctx.avoidRects || createAvoidRects(typeof document !== 'undefined' ? document : null,
     { exclude: (el) => !!(el.closest && el.closest('#sf-floattext, #sf-floorpads')) });
@@ -1070,6 +1072,7 @@ export function createFloatingText(ctx) {
   }
 
   function update(dt) {
+    projectionMemo.begin(helpers?.worldToScreen);
     // Pad labels are persistent furniture — they keep reading while the transient pool is
     // empty, so this pass is never gated on activeCount.
     syncPadLabels();
@@ -1091,7 +1094,7 @@ export function createFloatingText(ctx) {
       if (n.entity && n.entity.alive !== false && n.entity.pos
         && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
       _ftWorld.x = wx; _ftWorld.z = wz;
-      const s = helpers.worldToScreen(_ftWorld, _ftScreen);
+      const s = projectionMemo.project(_ftWorld, _ftScreen);
       n.offScreen = !s || s.onScreen === false;
       const t = n.age / n.life;
       // Reduced motion: a fold rewinds age on every hit, so a damage total holds still instead of creeping and snapping back.

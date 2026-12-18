@@ -96,3 +96,24 @@ export function clampSelectedTargetMarkerY(marker, height) {
   marker.y = Math.min(marker.y, h - reserve);
   return marker;
 }
+
+// Adjacent labels on the same hull often share a point. Keep only the last
+// projection in this synchronous pass. Each surface uses one output scratch
+// and consumes the result before the next call.
+export function createScreenProjectionMemo() {
+  let projector, last, x, y, z;
+  return {
+    begin(project) {
+      projector = project;
+      last = null;
+    },
+    project(point, out) {
+      if (last && x === point.x && y === point.y && z === point.z) return last;
+      x = point.x;
+      y = point.y;
+      z = point.z;
+      last = projector(point, out);
+      return last;
+    },
+  };
+}
