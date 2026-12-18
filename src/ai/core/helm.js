@@ -1,7 +1,7 @@
 import { driveAuthorityUnavailable } from '../../core/flight/driveAuthority.js';
 import { capitalBossOrder } from '../capitalBossOrders.js';
 import { playerGripsFighter } from '../engagementAuthority.js';
-import { isCounterplayOwned } from '../counterplay/live.js';
+import { isCounterplayOwned } from '../counterplay/ownership.js';
 import { isTumbling } from '../../combat/tumbleStatus.js';
 
 const TRANSFERRED = Object.freeze({ ok: false, reason: 'helm_transferred' });

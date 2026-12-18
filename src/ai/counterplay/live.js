@@ -1,8 +1,10 @@
 import { decideCounterplay } from './decide.js';
-import { isCounterplayDoctrineId, counterplayDoctrineById } from './catalog.js';
+import { counterplayDoctrineById } from './catalog.js';
+import { isCounterplayActor } from './ownership.js';
+export { isCounterplayActor, isCounterplayOwned } from './ownership.js';
 import { restoreCounterplayMemory } from './memory.js';
 import { applyCounterplayIntent, applyCounterplayPhysical } from './adapterPatch.js';
-import { capitalScoreControls, capitalBossOrder } from '../capitalBossOrders.js';
+import { capitalBossOrder } from '../capitalBossOrders.js';
 import { nemesisFireAllowed } from '../nemesisTactics.js';
 import { occupantGenerationOf } from '../../core/entity.js';
 import { clearAIFiringIntent } from '../../systems/aiFireIntent.js';
@@ -20,18 +22,6 @@ function liveMemoryFor(ai, generation) {
   const memory = restoreCounterplayMemory(ai.counterplayMemory, ai.counterplayDoctrineId);
   liveMinds.set(ai, { memory, doctrineId: ai.counterplayDoctrineId, generation });
   return memory;
-}
-
-export function isCounterplayActor(entity, state) {
-  return entity?.id !== state?.playerId && entity?.alive !== false
-    && isCounterplayDoctrineId(entity?.data?.ai?.counterplayDoctrineId)
-    && !capitalScoreControls(state, entity.id);
-}
-
-export function isCounterplayOwned(entity, state) {
-  if (isCounterplayActor(entity, state)) return true;
-  const controller = state?.entities?.get(entity?.data?.counterplayControllerId);
-  return !!controller && isCounterplayActor(controller, state);
 }
 
 /** Numeric slots change on save restore; durable cast identity does not. */
