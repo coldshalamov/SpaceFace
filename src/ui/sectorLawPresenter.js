@@ -282,6 +282,9 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
   const eta = payload.dispatchAt == null ? null : Math.max(0, Number(payload.dispatchAt) - Number(simTime || 0));
   const units = Array.isArray(payload.responderIds) ? payload.responderIds.length : 0;
   const causeLine = incidentCauseLine(payload, collisionLine);
+  const option = firstLawOptionLine(payload, state);
+  const distressDetail = option && causeLine && !/[.!?]$/.test(causeLine)
+    ? causeLine + '.' + option : causeLine + option;
   // ONE LAW LADDER (2026-12-06): a player-attacker incident is presented by its heat tier alone.
   // The warning rung belongs to the amber alert-lane line — no authority card at all. Hail shows
   // the middle rung with no weapons authorized. Only the intercept tier may say INTERCEPT or
@@ -301,8 +304,8 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
       mode: 'incident', danger: true,
       flag: 'DISTRESS LOGGED', authority, station, target,
       headline: 'PATROL DISPATCH PENDING',
-      detail: `${causeLine}${firstLawOptionLine(payload, state)}`,
-      statusText: eta == null ? 'ETA —' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
+      detail: distressDetail,
+      statusText: eta == null ? '' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
     });
   }
   if (status === 'resolved') {
@@ -335,7 +338,7 @@ export function authorityIncidentReadout(payload, state, simTime = state && stat
     mode: 'incident', danger: true,
     flag: 'DISTRESS LOGGED', authority, station, target,
     headline: 'PATROL DISPATCH PENDING',
-    detail: `${causeLine}${firstLawOptionLine(payload, state)}`, statusText: eta == null ? 'ETA —' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
+    detail: distressDetail, statusText: eta == null ? '' : `ETA ${Math.max(0, Math.ceil(eta))} S`, eta,
   });
 }
 
@@ -555,9 +558,10 @@ export function createSectorLawPresenter(ctx) {
     for (const el of Object.values(els)) if (el) el.hidden = false;
     text(els.flag, view.flag);
     text(els.status, view.statusText);
-    text(els.headline, view.headline);
+    text(els.headline, view.headline.charAt(0) + view.headline.slice(1).toLowerCase());
     const aggressor = authorityAggressorText(view.target);
-    text(els.meta, `${view.authority.toUpperCase()} · ${view.station.toUpperCase()} · ${aggressor}`);
+    const subject = aggressor === 'YOU · AGGRESSOR' ? 'Aggressor: you' : aggressor.replace(/^AGGRESSOR /, 'Aggressor: ');
+    text(els.meta, `${view.authority} · ${view.station}\n${subject}`);
     text(els.detail, view.detail);
     root.setAttribute('aria-label', `${view.flag}. ${view.headline}. Authority ${view.authority}. ${aggressor}. ${view.detail}. ${view.statusText}.`);
     lastEtaText = view.statusText;

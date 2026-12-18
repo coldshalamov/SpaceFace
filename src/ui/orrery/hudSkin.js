@@ -171,21 +171,31 @@ ${S} #hud .sf-news-ticker { font-family:var(--dp-face-read, "Instrument Sans", s
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-overview {
   flex:0 1 auto; min-height:0; overflow-y:auto !important; overflow-x:hidden !important;
+  scrollbar-width:thin; scrollbar-color:rgb(175 208 212 / .45) transparent;
+}
+:root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock:has(.sf-radar-wrap--chart):has(> :is(#sf-sector-law,.sf-overview):not([hidden]):not(:empty)) {
+  width:max(var(--visor-chart-width),min(22rem,29vw)); box-sizing:border-box;
 }
 :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-rightdock > .sf-target {
   max-height:calc(35dvh / (var(--sf-hud-edge-fit, 1) * var(--sf-hud-size, 1))); overflow-y:auto;
 }
 ${S} #hud .sf-target:not([hidden]):not(:empty),
 ${S} #hud #sf-sector-law:not([hidden]):not(:empty) {
-  background:var(--dp-fin-sheen, linear-gradient(180deg, rgb(255 255 255 / .045), rgb(255 255 255 / 0) 42%, rgb(0 0 0 / .12))), var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .90), rgb(7 13 20 / .93))) !important;
-  border:1px solid var(--dp-fin-border, rgb(214 232 240 / .15)) !important;
-  border-radius:6px !important;
-  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35)) !important;
-  padding:10px 12px !important;
-  font-family:var(--dp-face-read, "Instrument Sans", sans-serif);
-  letter-spacing:.015em;
-  word-spacing:.08em;
+  background:linear-gradient(100deg,rgb(4 11 17 / .95),rgb(7 15 21 / .84)) !important;
+  border:0 !important; border-right:2px solid var(--signal,var(--visor-ice)) !important;
+  border-radius:0 !important; box-shadow:none !important; padding:10px 12px !important;
+  font-family:var(--visor-font); letter-spacing:normal; word-spacing:normal;
 }
+${S} #hud #sf-sector-law:is(.sf-law--danger,.sf-law--lawless) { --signal:#ff9078; }
+${S} #hud #sf-sector-law:is(.sf-law--medium,.sf-law--low) { --signal:var(--flight-gold); }
+${S} #hud #sf-sector-law :is(.sf-law__meta,.sf-law__standing,.sf-law__detail,.sf-law__head,.sf-law__headline) {
+  font:430 var(--flight-legend)/1.42 var(--visor-font); font-variation-settings:normal; overflow-wrap:anywhere; text-wrap:pretty;
+  letter-spacing:normal; text-shadow:0 1px 3px #020609; color:var(--flight-dim);
+}
+${S} #hud #sf-sector-law .sf-law__head { font-weight:550; letter-spacing:.045em; color:var(--signal,var(--visor-ice)); }
+${S} #hud #sf-sector-law .sf-law__headline { font-size:var(--flight-type); font-weight:590; color:var(--flight-paper); margin-top:4px; text-wrap:balance; }
+${S} #hud #sf-sector-law .sf-law__meta { white-space:pre-line; }
+${S} #hud #sf-sector-law .sf-law__detail { color:var(--flight-paper); }
 ${S} #hud .sf-cargo-panel:not([hidden]):not(:empty) {
   background:var(--sf-pop-glass) !important; border:1px solid var(--sf-pop-seam) !important;
   border-top:2px solid var(--dp-phos) !important; border-radius:2px !important;
@@ -315,7 +325,8 @@ ${S} #hud .sf-overview { border:0 !important; box-shadow:none !important; positi
   background:radial-gradient(ellipse 80% 88% at 56% 50%,rgb(3 10 15 / .82) 40%,transparent) !important;
   padding:3px 0 6px !important; border-radius:0 !important; }
 ${S} #hud .sf-overview-row {
-  border:0 !important; border-right:2px solid transparent !important; padding:5px 10px !important;
+  flex:none; height:auto; max-height:none; align-content:start; row-gap:2px;
+  border:0 !important; border-right:2px solid transparent !important; padding:7px 12px !important;
   box-shadow:none !important; position:relative; background:none !important;
   text-shadow:0 1px 4px #000; transition:background-color 140ms ease-out,border-color 140ms ease-out;
 }
@@ -325,7 +336,7 @@ ${S} #hud .sf-overview-row.selected {
   border-right-color:var(--dp-lamp-hot) !important;
 }
 ${S} #hud .sf-overview-row :is(.sf-overview-row__name,.sf-overview-row__state,.sf-overview-row__right,.sf-overview-row__detail) {
-  font:450 var(--flight-legend)/1.32 var(--visor-font); letter-spacing:.015em; text-transform:none;
+  font:420 var(--flight-legend)/1.35 var(--visor-font); font-variation-settings:normal; letter-spacing:normal; text-transform:none;
 }
 ${S} #hud .sf-overview-row.selected .sf-overview-row__name { color:var(--flight-gold); text-shadow:0 1px 3px #000; }
 ${S} #hud .sf-overview-row__left .dp-contact__lamp { display:none; }
@@ -337,12 +348,7 @@ ${S} #hud .sf-overview-row .sf-overview-row__name { font-size:var(--flight-type)
 ${S} #hud .sf-overview-row__left svg { width:1.1em; height:1.1em; vertical-align:middle; }
 ${S} #hud .sf-overview-row .sf-overview-row__state { letter-spacing:.06em; }
 ${S} #hud .sf-overview-row .sf-overview-row__state.sf-cs--neutral { color:var(--flight-dim); }
-/* 720p rail discipline (craft critic 2026-10-26): a callsign may take a second line, but only
-   at word boundaries — hud.js writes a WORD JOINER after every hyphen so "Choir-Tender" never
-   splits; the state word rides in the right datum cluster beside the tier segments so the name
-   lane is wholly the callsign's and a wrapped name can never kern into "NEUTRAL". The run sits
-   one level inside __name (hud.js) so this clip box is also the run's own edge. */
-${S} #hud .sf-overview-row__left { flex:1 1 auto; min-width:0; overflow:hidden; }
+${S} #hud .sf-overview-row__left { flex:1 0 100%; min-width:0; overflow:visible; }
 ${S} #hud .sf-overview-row__name { flex:0 1 auto; min-width:0; overflow:hidden; overflow-wrap:break-word; }
 ${S} #hud .sf-overview-row__state { flex:0 0 auto; margin-left:2px; }
 ${S} #hud .sf-overview-row__right { color:rgb(223 238 255 / .92); font-variant-numeric:tabular-nums; }
