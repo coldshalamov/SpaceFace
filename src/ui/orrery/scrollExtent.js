@@ -25,7 +25,7 @@ function frameFoot(el) {
     if (!cls || typeof cls.contains !== 'function') continue;
     if (!(cls.contains('dp-frame') || cls.contains('screen') || cls.contains('k-screen'))) continue;
     if (typeof node.querySelector !== 'function') return null;
-    return node.querySelector('.dp-frame__foot, .sxb-ops');
+    return node.querySelector('.dp-frame__foot, .sxb-ops, :scope > .k-foot');
   }
   return null;
 }
@@ -101,7 +101,9 @@ function paint(el) {
       }
     }
     // Seat flush on the scroller's bottom fade rim rather than 38px up inside the last text row
-    const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 98));
+    // The frame's foot row (Close / Back) is measured above, so the viewport floor only keeps the pill on
+    // screen: a fixed 98px floor sat the Codex pill over the third line of its 210px list at 844x390
+    const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 48));
     // Reserve the left seat only near the bottom-right station controls. When clamped above a
     // modal footer band (like base-claimed's Overview/Ledger/Construction tabs), stay on the right.
     // Only when a control really stands under the right seat: on a phone the Codex reader runs to the

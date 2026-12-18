@@ -136,11 +136,12 @@ test('mobile cue stays right unless it would occupy the primary footer control',
   layout.rect = { top: 510, bottom: 820, left: 12, right: 378 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '286px', 'nothing under the right seat: the cue stays right, off the lines\' starts');
-  assert.equal(cue(element).top, '746px');
+  // the viewport floor only keeps the pill on screen (48px); a list that ends near the foot keeps its cue on its own rim
+  assert.equal(cue(element).top, '794px', 'the cue sits on the list\'s own fade rim, not 98px up from the viewport floor');
   control = { left: 250, right: 390, top: 730, bottom: 800 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '26px', 'a control under the right seat sends the cue left');
-  assert.equal(cue(element).top, '746px');
+  assert.equal(cue(element).top, '794px');
 });
 
 test('a zoomed screen seats the cue in its own zoomed pixels, not in viewport pixels', (t) => {
@@ -224,7 +225,7 @@ test('only a band standing under the list clamps its cue, not a sibling off to o
   // the Codex dial plate at 844x390: lower than the list's top, but beside it, not under it
   plate.getBoundingClientRect = () => ({ top: 204, bottom: 342, left: 660, right: 798, width: 138, height: 138 });
   syncScrollExtent(element);
-  assert.equal(cue(element).top, '292px', 'a plate beside the list leaves the cue at the list\'s foot');
+  assert.equal(cue(element).top, '316px', 'a plate beside the list leaves the cue at the list\'s foot (its rim, not a 98px viewport floor over the third-last row)');
   plate.getBoundingClientRect = () => ({ top: 300, bottom: 342, left: 170, right: 358, width: 188, height: 42 });
   syncScrollExtent(element);
   assert.equal(cue(element).top, '274px', 'a band under the list still lifts the cue above it');
