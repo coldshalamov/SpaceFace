@@ -156,6 +156,13 @@ const CSS = `
 /* The bag opens over the right dock's contact list; the rows that ran out under its foot read as broken
    ("RAIDER VEE-TWO" cut by the panel edge, 1366x768). The list stands down while the bag is open. */
 #hud:has(> .sf-bag.is-open) > .sf-rightdock > .sf-overview { visibility:hidden; }
+/* Short windows (a phone held sideways, 844x390): the reserve above the minimap left the grid no height at
+   all, so the bag opened as tabs and buttons with nothing between them. There the bag runs the window's
+   height and sits over the minimap while it is open, and its grid keeps room for at least two rows. */
+@media (max-height:600px) {
+  .sf-bag { top:calc(8px + var(--sf-safe-inset-top, 0px)); max-height:calc(100% - 16px - var(--sf-safe-inset-top, 0px) - var(--sf-safe-inset-bottom, 0px)); }
+  .sf-bag__gridwrap { min-height:118px; }
+}
 .sf-bag__head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .sf-bag__title { font-weight:700; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:#fff1cf; }
 .sf-bag__close { min-height:28px; padding:2px 9px; border:1px solid rgb(188 222 234 / .4); background:rgb(16 34 46 / .7);
