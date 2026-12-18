@@ -217,6 +217,8 @@ ${S} .sx-cc__hero { border-radius:10px !important; }
 ${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:8px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:10px !important; }
+/* the service plate is as wide as its three keys: a full-width slab with three chips at one end read as an empty band */
+${S} .sx-cc__lower > .sx-cc__service { align-self:flex-start !important; width:max-content !important; max-width:100% !important; box-sizing:border-box !important; }
 ${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important;
   transition:border-color 140ms ease-out, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
