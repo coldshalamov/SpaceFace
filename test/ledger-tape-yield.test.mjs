@@ -112,7 +112,8 @@ test('a figure with no clear slot leaves the tape but stays in the list and the 
   const doc = installDoc();
   const model = seededLedger();
   const entries = model.entries.map(tapeEntryOf);
-  const host = fakeHost(doc, 640, 120);
+  // 600 wide: the axis now stands a 20px gutter in from the card edge, and at 640 every figure found a slot
+  const host = fakeHost(doc, 600, 120);
   const picked = [];
   const tape = createLedgerTape(host, { onPick: (id) => picked.push(id) });
   setTape(tape, { entries, selectedId: null, nowCycle: 'CYCLE 0007' });
