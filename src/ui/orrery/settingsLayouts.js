@@ -170,7 +170,7 @@ ${S} #sf-settings-pane .orr-set-check__state[data-state="ready"]::before, ${S} #
 ${S} #sf-settings-pane::before, ${S} #sf-settings-pane::after { content:none !important; display:none !important; }
 ${S} #sf-settings-pane .k-rows { ${PLAIN} position:relative; margin:0 !important; padding:2px 0 !important; max-width:none !important; }
 ${S} #sf-settings-pane .k-row { ${PLAIN} position:relative !important; display:grid !important; grid-template-columns:var(--orr-label-w, 206px) minmax(0, 1fr) !important;
-  align-items:center !important; column-gap:22px !important; row-gap:3px !important; min-height:50px !important; height:auto !important; padding:7px 6px !important;
+  align-items:center !important; column-gap:22px !important; row-gap:3px !important; min-height:50px !important; height:auto !important; padding:7px 6px 7px 18px !important;
   border-bottom:1px solid rgb(236 230 216 / .14) !important; color:var(--menu-bone) !important; }
 ${S} #sf-settings-pane .k-row::before, ${S} #sf-settings-pane .k-row::after { content:none !important; display:none !important; }
 ${S} #sf-settings-pane .k-row:is(:hover,:focus-within) { background:linear-gradient(90deg, #f7b83d15, transparent) !important; }
@@ -336,6 +336,7 @@ ${S} #sf-settings-pane > .k-words > .k-word:hover { color:#ffffff !important; ba
 ${S} #sf-settings-pane > .k-words > .k-word:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down) !important; }
 ${S} #sf-settings-pane > .k-words > .k-word:focus-visible { color:var(--dp-hand-hot, #ffd98c) !important; border-color:rgb(242 185 80 / .58) !important; }
 ${S} #sf-settings-pane > .k-words > .k-t-fine { font-family:var(--dp-face-read, "Instrument Sans") !important; font-size: 12px !important; color:rgb(${BONE} / .64) !important; }
+/* the rows start 18px in, so the thumb (7–9px) runs in its own gutter, not through each label's first letter (844x390) */
 ${S} #sf-settings-pane > .orr-extent::before { left:7px; }
 /* a category arrives row by row */
 ${S} #sf-settings-pane .orr-set-rise { animation:orr-rise 460ms var(--dp-ease-out, ease-out) both; animation-delay:var(--orr-delay, 0ms); }
