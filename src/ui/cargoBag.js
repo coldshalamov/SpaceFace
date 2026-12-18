@@ -153,6 +153,9 @@ const CSS = `
 .sf-bag, .sf-bag button { text-transform:none; letter-spacing:.01em; }
 .sf-bag__gridwrap { flex:1 1 auto; min-height:118px; }
 .sf-bag.is-open { display:flex; }
+/* The bag opens over the right dock's contact list; the rows that ran out under its foot read as broken
+   ("RAIDER VEE-TWO" cut by the panel edge, 1366x768). The list stands down while the bag is open. */
+#hud:has(> .sf-bag.is-open) > .sf-rightdock > .sf-overview { visibility:hidden; }
 .sf-bag__head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .sf-bag__title { font-weight:700; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:#fff1cf; }
 .sf-bag__close { min-height:28px; padding:2px 9px; border:1px solid rgb(188 222 234 / .4); background:rgb(16 34 46 / .7);
