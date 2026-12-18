@@ -15,6 +15,11 @@
 // ALLOCATION. Every buffer is created once and reused. The writers only ever move floats and the
 // draw range; they never resize, never allocate and never replace a typed array.
 import * as THREE from 'three';
+import {
+  commitDynamicBufferOwner,
+  markDynamicBufferItems,
+  unregisterDynamicBufferOwner,
+} from './dynamicBufferRanges.js';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from './masslinePresentation.js';
 
 /** One source of truth: the planner clamps to the same number this file allocates. */
@@ -173,6 +178,11 @@ export function createMasslineRibbonSurface(capacity = MASSLINE_CABLE_SEGMENT_CA
     segments: 0,
     vertexCount: 0,
     indexCount: 0,
+    // Set by the scene owner at construction (vfx _initTetherCable registers binding 0 =
+    // position, binding 1 = aAlong). Null when no dynamic-buffer coordinator owns the scene
+    // (bare test scenes, warm-up draws, the NPC cable): writers then keep the plain
+    // needsUpdate upload those paths have always had.
+    dynamicBufferOwner: null,
   };
 }
 
@@ -185,6 +195,7 @@ export function writeMasslineRibbonSurface(surface, line, halfWidth, y, cameraWo
     surface.vertexCount = 0;
     surface.indexCount = 0;
     surface.geometry.setDrawRange(0, 0);
+    commitMasslineSurface(surface);
     return surface;
   }
   const w = Math.max(0, finite(halfWidth, 0));
@@ -232,8 +243,7 @@ export function writeMasslineRibbonSurface(surface, line, halfWidth, y, cameraWo
   surface.vertexCount = (segments + 1) * 2;
   surface.indexCount = segments * 6;
   surface.geometry.setDrawRange(0, surface.indexCount);
-  surface.geometry.attributes.position.needsUpdate = true;
-  surface.geometry.attributes.aAlong.needsUpdate = true;
+  commitMasslineSurface(surface);
   return surface;
 }
 
@@ -301,6 +311,8 @@ export function createMasslineCollarSurface(count = MASSLINE_CABLE_COLLAR_COUNT)
     count: collars,
     vertexCount: 0,
     indexCount: 0,
+    // Same registration contract as the ribbon surface (binding 0 = position, 1 = aAlong).
+    dynamicBufferOwner: null,
   };
 }
 
@@ -321,6 +333,7 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
     surface.vertexCount = 0;
     surface.indexCount = 0;
     surface.geometry.setDrawRange(0, 0);
+    commitMasslineSurface(surface);
     return surface;
   }
   const halfLength = Math.max(0, finite(profile.collarHalfLength, 0));
@@ -373,8 +386,7 @@ export function writeMasslineCollarSurface(surface, line, profile, y) {
   surface.vertexCount = collars * COLLAR_VERTS;
   surface.indexCount = collars * COLLAR_TRIS * 3;
   surface.geometry.setDrawRange(0, surface.indexCount);
-  surface.geometry.attributes.position.needsUpdate = true;
-  surface.geometry.attributes.aAlong.needsUpdate = true;
+  commitMasslineSurface(surface);
   return surface;
 }
 
@@ -392,9 +404,37 @@ function writeCollarRow(positions, along, base, row, x, z, tx, tz, nx, nz, axial
   }
 }
 
+/**
+ * Commit one written surface exactly once. With a registered owner (binding 0 = position,
+ * binding 1 = aAlong) only the live vertex prefix is marked and the coordinator uploads just
+ * that range at the next presented frame — an inactive surface commits a zero count and
+ * uploads nothing, and unpublished edits survive hidden draws. Without an owner the surface
+ * keeps its original full needsUpdate upload, but never on an empty draw.
+ */
+function commitMasslineSurface(surface) {
+  const owner = surface.dynamicBufferOwner;
+  if (!owner) {
+    if (surface.vertexCount > 0) {
+      surface.geometry.attributes.position.needsUpdate = true;
+      surface.geometry.attributes.aAlong.needsUpdate = true;
+    }
+    return;
+  }
+  if (surface.vertexCount > 0) {
+    markDynamicBufferItems(owner, 0, 0, surface.vertexCount);
+    markDynamicBufferItems(owner, 1, 0, surface.vertexCount);
+  }
+  commitDynamicBufferOwner(owner, surface.vertexCount);
+}
+
 /** Free every GPU buffer this module allocated. */
 export function disposeMasslineSurface(surface) {
-  if (surface && surface.geometry) surface.geometry.dispose();
+  if (!surface) return;
+  if (surface.dynamicBufferOwner) {
+    unregisterDynamicBufferOwner(surface.dynamicBufferOwner);
+    surface.dynamicBufferOwner = null;
+  }
+  if (surface.geometry) surface.geometry.dispose();
 }
 
 function finite(value, fallback) {

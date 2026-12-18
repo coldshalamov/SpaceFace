@@ -10,6 +10,7 @@ import { runInNewContext } from 'node:vm';
 import { createGameServer } from '../scripts/lib/gameServer.cjs';
 import { createSaveFileHost, browserSaveRoots } from '../scripts/lib/saveFileHost.cjs';
 import { createSaveFileStore, SAVE_ROUTE } from '../src/save/store/saveFileStore.js';
+import { listCampaignSlots, notifyCampaignChange } from '../src/save/saveSlots.js';
 import { encodeSfs } from '../src/save/store/sfsCodec.js';
 import { openRacingProfile } from '../src/save/store/racingProfile.js';
 import { stageRacingSnapshot, racingStorage, racingSnapshot, installRacingProfile, applyRacingOp } from '../src/save/store/racingStorage.js';
@@ -545,4 +546,109 @@ test('hosted web commits the file and its backup atomically, with no loopback re
   assert.deepEqual((await profile.read('race')).payload, bytes(2));
   files.get('profile/race').file[0] ^= 1;
   assert.deepEqual(await profile.list(), [{ slot: 'race', header: header(1), recovery: true }]);
+});
+
+// A list already in flight when a write completes must not settle its
+// waiters on the pre-write snapshot: originator and joiner share one pass,
+// the completion bump forces exactly one shared re-read.
+test('write completing during an in-flight list re-reads once for originator and joiner', async () => {
+  const rows = [{ slot: 'auto', header: flight('beta', 1), recovery: false }];
+  let listRequests = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let holdNextList = true;
+  const request = msg => {
+    if (msg.op === 'list') {
+      listRequests++;
+      const snapshot = [...rows];
+      if (holdNextList) { holdNextList = false; return gate.then(() => snapshot); }
+      return snapshot;
+    }
+    if (msg.op === 'write') {
+      rows.push({ slot: msg.slot, header: flight('beta', 2), recovery: false });
+      return null;
+    }
+    throw new Error('unexpected save op ' + msg.op);
+  };
+  const campaign = createSaveFileStore(request).campaign('beta');
+  const originator = campaign.list();
+  const joiner = campaign.list();
+  await campaign.write('quick', flight('beta', 2), bytes(2), 1);
+  release();
+  const [first, second] = await Promise.all([originator, joiner]);
+  assert.deepEqual(first.map(row => row.slot), ['auto', 'quick']);
+  assert.deepEqual(second.map(row => row.slot), ['auto', 'quick']);
+  assert.equal(listRequests, 2, 'dispatch snapshot plus one shared re-read');
+});
+
+test('a rejected write during an in-flight list re-reads nothing and changes no rows', async () => {
+  const rows = [{ slot: 'auto', header: flight('beta', 1), recovery: false }];
+  let listRequests = 0;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let holdNextList = true;
+  const request = msg => {
+    if (msg.op === 'list') {
+      listRequests++;
+      const snapshot = [...rows];
+      if (holdNextList) { holdNextList = false; return gate.then(() => snapshot); }
+      return snapshot;
+    }
+    if (msg.op === 'write') throw new Error('write failed');
+    throw new Error('unexpected save op ' + msg.op);
+  };
+  const campaign = createSaveFileStore(request).campaign('beta');
+  const originator = campaign.list();
+  const joiner = campaign.list();
+  await assert.rejects(campaign.write('quick', flight('beta', 2), bytes(2), 1), /write failed/);
+  release();
+  const [first, second] = await Promise.all([originator, joiner]);
+  assert.deepEqual(first.map(row => row.slot), ['auto']);
+  assert.deepEqual(second.map(row => row.slot), ['auto']);
+  assert.equal(listRequests, 1, 'failed write bumps nothing and re-reads nothing');
+});
+
+test('a new listing cannot join the prior snapshot between its last read and promise delivery', async () => {
+  let started, release;
+  const reading = new Promise(resolve => { started = resolve; });
+  const snapshot = new Promise(resolve => { release = resolve; });
+  let reads = 0;
+  const campaign = createSaveFileStore(() => {
+    if (++reads > 1) return [];
+    started();
+    return snapshot;
+  }).campaign('beta');
+  const first = campaign.list();
+  await reading;
+  release([{ slot: 'auto', header: flight('beta', 1) }]);
+  // Let the awaiting read finish. Its promise reactions have not run yet.
+  await Promise.resolve();
+  const second = campaign.list();
+  assert.equal((await first).length, 1);
+  assert.deepEqual(await second, [], 'a newly emptied folder is visible immediately');
+});
+
+test('Continue shares reads across callers, refreshing earlier folders after a save receipt', async () => {
+  let generation = 1, busy = false, passes = 0;
+  const store = createSaveFileStore(async ({ op, campaignId }) => {
+    if (op === 'campaignIds') { passes++; return ['alpha', 'beta']; }
+    assert.equal(op, 'list');
+    assert.equal(busy, false, 'finish verifying one campaign before reading the next');
+    busy = true;
+    await Promise.resolve();
+    busy = false;
+    if (campaignId === 'beta' && generation === 1) {
+      generation++;
+      notifyCampaignChange();
+    }
+    return [{ slot: 'auto', header: flight(campaignId, generation) }];
+  });
+  const [alpha, beta] = await Promise.all([
+    listCampaignSlots(store, 'alpha'), listCampaignSlots(store, 'beta'),
+  ]);
+  assert.equal(passes, 2, 'one scan plus one shared refresh');
+  assert.equal(alpha['alpha:auto'].generation, 2);
+  assert.equal(beta['alpha:auto'].generation, 2);
+  assert.equal(alpha['alpha:auto'].active, true);
+  assert.equal(beta['alpha:auto'].active, false);
 });

@@ -178,13 +178,18 @@ function privateFinish(base) {
 }
 
 function writePrivateFinish(clone, base, paint) {
-  if (base.color) clone.color.copy(base.color);
   const e = base.emissive, intensity = base.emissiveIntensity;
-  clone.emissive.setRGB(
-    e.r * intensity + paint.r,
-    e.g * intensity + paint.g,
-    e.b * intensity + paint.b,
-  );
+  const r = e.r * intensity + paint.r;
+  const g = e.g * intensity + paint.g;
+  const b = e.b * intensity + paint.b;
+  // Skip the rewrite only when the clone already holds exactly these values
+  // (held frame, saturated heat): an unchanged flash must not repaint colours
+  // another driver touched since the last write.
+  const c = clone.color, bc = base.color;
+  if (clone.emissiveIntensity === 1 && clone.emissive.r === r && clone.emissive.g === g && clone.emissive.b === b
+      && (!bc || (c && c.r === bc.r && c.g === bc.g && c.b === bc.b))) return;
+  if (bc) clone.color.copy(bc);
+  clone.emissive.setRGB(r, g, b);
   clone.emissiveIntensity = 1;
 }
 

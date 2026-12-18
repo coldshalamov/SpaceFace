@@ -100,10 +100,14 @@ test('local spotlight depth admission preserves the exact light census and indep
   assert.equal(sun.castShadow, false);
   const privateMap = stagedLamp.shadow.map, firstStaged = stagedLamp;
   const renderedBeforeRepeat = renders;
-  compileShadowDepthPipelines(options);
+  // The hull's depth variant already linked under this census: the repeat drive
+  // stages nothing (LOAD-21) — no second staging render, same private rig/map.
+  const repeat = compileShadowDepthPipelines(options);
+  assert.equal(repeat.skipped, false);
+  assert.equal(repeat.subjects, 0, 'already-staged casters are not re-rendered');
   assert.equal(stagedLamp, firstStaged);
   assert.equal(stagedLamp.shadow.map, privateMap);
-  assert.ok(renders > renderedBeforeRepeat);
+  assert.equal(renders, renderedBeforeRepeat, 'no repeat staging render runs');
   disposeAdmissionShadowResources(renderer);
   assert.equal(privateMap.disposed, true);
   assert.equal(lamp.shadow.map, liveMap);

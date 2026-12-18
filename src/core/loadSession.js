@@ -289,12 +289,14 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
   for (const key of OPENING_ADMISSION_HANDLES) {
     const handle = promises[key];
     if (!handle || typeof handle.then !== 'function') continue;
-    // One watch per (promise, stage): the submission drain is also the exact-pipeline warmup, so
-    // one underlying promise carries two stage names. Both rows belong in the table.
-    let watchedKeys = watchedOpeningHandles.get(handle);
-    if (!watchedKeys) { watchedKeys = new Set(); watchedOpeningHandles.set(handle, watchedKeys); }
-    if (watchedKeys.has(key)) continue;
-    watchedKeys.add(key);
+    // One watch per (promise, stage) per session: the submission drain is also the exact-pipeline
+    // warmup, so one underlying promise carries two stage names. Both rows belong in the table.
+    // The watcher is recorded as its stage->token map (numbers only), so the watch table itself
+    // never keeps a superseded session alive.
+    let watched = watchedOpeningHandles.get(handle);
+    if (!watched) { watched = new Map(); watchedOpeningHandles.set(handle, watched); }
+    const ownerTokens = watched.get(key);
+    if (ownerTokens !== undefined && ownerTokens === watchedSessionHandles.get(session)) continue;
     if (!sessionTokens) {
       sessionTokens = new Map();
       watchedSessionHandles.set(session, sessionTokens);
@@ -307,13 +309,19 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     // A newer handle for a stage that is still running owns the span from its own arrival: close
     // the span the older handle began, then begin a fresh one at the current clock. Without this,
     // begin would hand the new handle the old token (and the old start time), so the older handle
-    // settling late would end the newer wait.
+    // settling late would end the newer wait. The same transfer applies when the previous watcher
+    // was a superseded session and this session legitimately reuses the same shared handle: the
+    // span reopens under this session, and only this session's settlement closes it (token guard),
+    // while the dead session's late settlement stays a no-op.
     const stage = key === 'requiredShipMeshes' ? 'required-meshes' : key;
     const prior = sessionTokens.get(stage);
     if (prior !== undefined) ledger.end(stage, undefined, false, prior);
+    const transferred = ownerTokens?.get(stage);
+    if (transferred !== undefined && transferred !== prior) ledger.end(stage, undefined, false, transferred);
     const token = ledger.begin(stage);
     if (token === 0) continue; // capacity: no slot exists, so there is nothing to close
     sessionTokens.set(stage, token);
+    watched.set(key, sessionTokens);
     // The token makes a late settlement from an abandoned launch a no-op: it can only close the
     // span it began, never a later launch's reopened span for the same stage.
     Promise.resolve(handle).then(
@@ -526,6 +534,8 @@ export class LoadSession {
     if (gate && typeof gate.resolveRelease === 'function') {
       try { gate.resolveRelease(); } catch (_) { /* best effort */ }
     }
+    holds.graphPublicationGate = null;
+    holds.waitForGraphPublicationRelease = null;
     const iter = this.roster.arrivalIter;
     if (iter && typeof iter.return === 'function') {
       try { iter.return(); } catch (_) { /* best effort */ }
@@ -542,11 +552,36 @@ export class LoadSession {
     }
     this.opening.requestMeshes = null;
     this.veil.hardGates.clear();
+    if (Array.isArray(this.veil.hardGateBestEffortFailures)) this.veil.hardGateBestEffortFailures.length = 0;
     this.veil.opaque = false;
     this.veil.reveal = null;
     this.paint.task = null;
     this.paint.scheduled = false;
     this.paint.scheduledAtMs = null;
+    // Release every per-load reference so a superseded session that a late continuation still
+    // captures cannot keep its load's promises, picture, registries and veil records alive.
+    // Values carried into the next session (the keepGpu picture, the veil shown record and stall
+    // watch, the title hand-over gates) were copied by reference before abort, so dropping this
+    // session's pointers cannot disturb the live session or the shared work itself.
+    const promises = this.promises;
+    for (const key of Object.keys(promises)) promises[key] = null;
+    const opening = this.opening;
+    opening.loadingAdmission = null;
+    opening.loadingMeshesReady = null;
+    opening.pendingPostOpeningSector = null;
+    opening.preSubmitDrain = null;
+    opening.admissionWatch = null;
+    opening.currentActor = null;
+    const picture = this.picture;
+    for (const key of Object.keys(picture)) picture[key] = null;
+    this.census.cookLedger = null;
+    this.census.requiredPackageAdmission = null;
+    const veil = this.veil;
+    veil.drain = null;
+    veil.readinessTerm = null;
+    veil.readiness = null;
+    veil.preroll = null;
+    veil.hardGateFailure = null;
   }
 }
 

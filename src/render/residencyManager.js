@@ -3215,6 +3215,9 @@ function preserveShadowDrawFailure(error, renderer, material, drawn) {
 }
 
 export function disposeAdmissionShadowResources(renderer, options = {}) {
+  // The staged certificates describe programs linked through the retired session's
+  // private shadow rig; disposing that rig voids them (the next drive re-stages).
+  if (renderer) _stagedDepthSignatures.delete(renderer);
   const held = _depthStageSessions.get(renderer);
   if (held) {
     held.session.close();
@@ -3408,6 +3411,24 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
 // census change mints a different signature and re-stages rather than trusting a stale
 // read; a material-less stub records nothing (there is no program to link).
 const _stagedDepthSignatures = new WeakMap();
+// A staged signature proves a depth program linked on the CURRENT context. A loss bumps
+// the residency generation (invalidateResidencyContextGeneration), which retires every
+// entry minted against the dead context — the restore drive must re-stage, never trust
+// a pre-loss certificate. Reads lazily demote a stale-generation entry to empty.
+function stagedDepthSignaturesFor(renderer, create = false) {
+  if (!renderer) return null;
+  const generation = currentResidencyContextGeneration();
+  let entry = _stagedDepthSignatures.get(renderer);
+  if (entry && entry.generation !== generation) {
+    _stagedDepthSignatures.delete(renderer);
+    entry = null;
+  }
+  if (!entry && create) {
+    entry = { generation, signatures: new Set() };
+    _stagedDepthSignatures.set(renderer, entry);
+  }
+  return entry ? entry.signatures : null;
+}
 // Re-signs accumulate dead strings for the renderer's lifetime otherwise — the
 // set has only ever had .add called on it. FIFO-evict the oldest entry once the
 // map hits the cap; an evicted-but-live signature just re-stages once.
@@ -3418,6 +3439,37 @@ function stagedDepthSignatureAdd(staged, signature) {
     staged.delete(staged.values().next().value);
   }
   staged.add(signature);
+}
+
+// Arm-collect verdicts: the shadow-depth arm's signature collects
+// (collectUnstagedShadowCasters / ...BulkSteps) mint each caster's signatures to
+// prove it unstaged, then hand that exact set to a compile drive whose
+// already-staged filter re-minted the identical signatures to re-prove the same
+// verdict — two discriminant passes per caster per arm for zero slice saving.
+// A collect that minted-and-found-unstaged stamps a verdict here (light census +
+// context generation); the drive filter consumes it as proven-unstaged under the
+// same census/generation and includes the caster without a second mint. The
+// verdict can only ever include (over-stage one redundant slice), never drop a
+// caster a fresh mint would have kept, so a verdict surviving a material
+// mutation or an intervening staging costs work, never a cold link — and the
+// slice's post-draw marking still mints live signatures, so no certificate ever
+// issues from the carried verdict. Cook/opening legs whose casters never passed
+// an arm collect carry no verdict and keep the mint+skip filter untouched.
+const _collectDepthVerdicts = new WeakMap();
+function noteCollectDepthVerdict(caster, lightSig) {
+  _collectDepthVerdicts.set(caster, {
+    lightSig,
+    generation: currentResidencyContextGeneration(),
+  });
+}
+function consumeCollectDepthVerdict(caster, lightSig) {
+  const verdict = _collectDepthVerdicts.get(caster);
+  if (!verdict) return false;
+  // Consume on consult: a stale-aborted drive retry re-mints live signatures
+  // instead of trusting a verdict whose window already closed.
+  _collectDepthVerdicts.delete(caster);
+  return verdict.lightSig === lightSig
+    && verdict.generation === currentResidencyContextGeneration();
 }
 
 // Per-mesh staged certificate, written at mark time next to the signature entries.
@@ -3703,14 +3755,17 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
   }
   if (casting === UNSTAGED_COLLECT_OVER_COVER) return UNSTAGED_COLLECT_OVER_COVER;
   if (casting.length === 0) return [];
-  const staged = _stagedDepthSignatures.get(renderer);
+  const staged = stagedDepthSignaturesFor(renderer);
   if (!staged || staged.size === 0) return casting;
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
   const unstaged = [];
   for (const caster of casting) {
     const signatures = casterDepthSignatures(caster, lightSig);
     if (signatures.length === 0) continue;
-    if (signatures.some((signature) => !staged.has(signature))) unstaged.push(caster);
+    if (signatures.some((signature) => !staged.has(signature))) {
+      noteCollectDepthVerdict(caster, lightSig);
+      unstaged.push(caster);
+    }
   }
   return unstaged;
 }
@@ -3757,7 +3812,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
   const seen = new Set();
   const unstagedByRoot = new Map();
   const completedRoots = new Set();
-  const staged = _stagedDepthSignatures.get(renderer);
+  const staged = stagedDepthSignaturesFor(renderer);
   const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
   let visited = 0;
   const stack = [];
@@ -3790,6 +3845,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
                 const signatures = casterDepthSignatures(object, lightSig);
                 unstagedMesh = signatures.length > 0
                   && signatures.some((signature) => !staged.has(signature));
+                if (unstagedMesh) noteCollectDepthVerdict(object, lightSig);
               }
               if (unstagedMesh) {
                 // The climb visits every pending ancestor — a mesh inside nested pending
@@ -3821,11 +3877,7 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
 
 function markCastersDepthStaged(renderer, casting, lightingScene, drawnDepthObjects = null, camera = null, lightSigOverride = undefined) {
   if (!renderer || !casting || casting.length === 0) return;
-  let staged = _stagedDepthSignatures.get(renderer);
-  if (!staged) {
-    staged = new Set();
-    _stagedDepthSignatures.set(renderer, staged);
-  }
+  const staged = stagedDepthSignaturesFor(renderer, true);
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
   for (const caster of casting) {
     // Only signatures whose depth draw the pass actually observed: marking a caster
@@ -4003,13 +4055,66 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     }
     return { skipped: true, reason: 'light-census-drifted-mid-pass', subjects: 0, stale: true, aborted: true };
   }
+  // Stage only genuinely missing depth variants. A caster whose every signature is
+  // already recorded under this census linked its depth program on an earlier drive
+  // (the opening runs this ceremony per leg — cook, exact submission, post-settle
+  // sweep — over substantially the same set); re-rendering it into the private map
+  // proves nothing new. Signatures mint from the caster's live discriminant set, so a
+  // material/kind/morph/layer change re-keys and re-stages; the staged set is
+  // generation-stamped, so a context loss re-stages everything. Casters that mint no
+  // signature keep today's slice path untouched. The session's accumulated evidence
+  // rides along so a fully-staged drive still reports the keys it linked earlier
+  // under this same census — receipts read them as captured-work evidence.
+  let stageCasting = casting;
+  let filteredStaged = 0;
+  const stagedSignatures = stagedDepthSignaturesFor(renderer);
+  if (stagedSignatures && stagedSignatures.size) {
+    stageCasting = [];
+    for (const caster of casting) {
+      // Arm provenance: the arm's collect already minted this caster's signatures
+      // under this census+generation and proved it unstaged — consuming that
+      // verdict includes the caster with no second mint (see
+      // noteCollectDepthVerdict). Casters with no verdict (cook/opening legs)
+      // pay the live mint+skip filter below exactly as before.
+      if (consumeCollectDepthVerdict(caster, markLightSig)) {
+        stageCasting.push(caster);
+        continue;
+      }
+      const signatures = casterDepthSignatures(caster, markLightSig);
+      if (signatures.length > 0 && signatures.every((signature) => stagedSignatures.has(signature))) {
+        filteredStaged += 1;
+        continue;
+      }
+      stageCasting.push(caster);
+    }
+  }
+  // Evidence is valid under the same signature + light + context generation (the
+  // epoch also bumps on position-only light moves, which mint no new program keys).
+  const sessionEvidence = (heldSession && heldSession.evidence
+    && heldSession.sig === markLightSig && heldSession.light === light
+    && heldSession.generation === currentResidencyContextGeneration())
+    ? heldSession.evidence : null;
+  if (filteredStaged && stageCasting.length === 0) {
+    return {
+      skipped: false,
+      subjects: 0,
+      programCacheKeys: sessionEvidence ? [...sessionEvidence.keys].sort() : [],
+      programBindingFailures: [],
+      stagedNames: sessionEvidence ? [...sessionEvidence.names] : [],
+      stagedKeys: sessionEvidence ? [...sessionEvidence.stagedKeys] : [],
+      // Nothing drew this drive, so no draw was witnessed: null keeps consumers
+      // from minting undrawn verdicts off an empty drawn set.
+      drawn: null,
+    };
+  }
   // Session amortization: consecutive drives under an unchanged census share
   // the staging scene + cloned light set + warmed render state — each leg
   // slices its casters instead of re-paying mint + census render + restore per
   // drive. Signature or census-epoch drift closes and re-mints.
   if (heldSession && (heldSession.sig !== markLightSig
       || heldSession.epoch !== shadowCensusEpoch()
-      || heldSession.light !== light)) {
+      || heldSession.light !== light
+      || heldSession.generation !== currentResidencyContextGeneration())) {
     heldSession.session.close();
     _depthStageSessions.delete(renderer);
     heldSession = null;
@@ -4031,17 +4136,21 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     if (!session) {
       return { skipped: true, reason: 'shadow depth staging unavailable', subjects: 0, aborted: true };
     }
-    heldSession = { session, sig: markLightSig, epoch: shadowCensusEpoch(), light };
+    heldSession = {
+      session, sig: markLightSig, epoch: shadowCensusEpoch(), light,
+      generation: currentResidencyContextGeneration(),
+      evidence: { keys: new Set(), names: new Set(), stagedKeys: new Set() },
+    };
     _depthStageSessions.set(renderer, heldSession);
   }
   let sliced;
   if (options.syncDrive === true || typeof heldSession.session.sliceSteps !== 'function') {
-    sliced = heldSession.session.slice(casting, { forceEnable });
+    sliced = heldSession.session.slice(stageCasting, { forceEnable });
   } else {
     // Sub-batched slices: each ≤32-caster pass restores live state before the
     // yield, so a suspended drive never holds reparented casters or forced
     // castShadow flags — and a census drift between passes aborts cleanly.
-    sliced = yield* heldSession.session.sliceSteps(casting, { forceEnable, stale: censusStale });
+    sliced = yield* heldSession.session.sliceSteps(stageCasting, { forceEnable, stale: censusStale });
   }
   if (sliced.skipped === true) {
     return {
@@ -4052,10 +4161,18 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
       ...(sliced.aborted === true ? { aborted: true } : {}),
     };
   }
+  // Accumulate this drive's evidence on the session: a later drive that finds every
+  // caster already staged reports these same keys instead of an empty receipt.
+  if (!heldSession.evidence) {
+    heldSession.evidence = { keys: new Set(), names: new Set(), stagedKeys: new Set() };
+  }
+  for (const key of sliced.programCacheKeys || []) heldSession.evidence.keys.add(key);
+  for (const name of sliced.stagedNames || []) heldSession.evidence.names.add(name);
+  for (const key of sliced.stagedKeys || []) heldSession.evidence.stagedKeys.add(key);
   return {
     skipped: false,
-    subjects: sliced.subjects ?? casting.length,
-    programCacheKeys: sliced.programCacheKeys || [],
+    subjects: sliced.subjects ?? stageCasting.length,
+    programCacheKeys: [...heldSession.evidence.keys].sort(),
     programBindingFailures: sliced.programBindingFailures || [],
     // Diagnostic: which named instanced families actually drew in the staged pass — a NOVEL
     // link on a listed name proves the program key drifted, an absent name proves it never drew.
@@ -4063,7 +4180,10 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
     stagedKeys: sliced.stagedKeys || [],
     // Offered casters that actually drew in the staged ortho (null when the
     // draw couldn't be witnessed) — the caller mints drawability evidence.
-    drawn: sliced.drawn || null,
+    // When this drive filtered already-staged casters out of the slice, their
+    // draws were not witnessed here — null (unwitnessed) rather than a partial
+    // drawn set that would brand staged casters undrawn.
+    drawn: filteredStaged ? null : (sliced.drawn || null),
   };
 }
 

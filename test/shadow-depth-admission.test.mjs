@@ -434,12 +434,17 @@ test('shadow depth texture lease canonically refills a detached package mip chai
   }
   assert.equal(detachPackageTexture(texture), true, 'the upload lease is released when the drive ends');
 
+  // The compile() above already staged this caster under this census, so the
+  // paced drive has nothing genuinely missing: it draws nothing, needs no
+  // lease hold, and the payload stays detachable throughout.
   let detachBlockedDuringDrive = false;
+  let drivenDraws = 0;
   renderer.render = () => {
+    drivenDraws += 1;
     detachBlockedDuringDrive = detachPackageTexture(texture) === false;
     renderer.renderBufferDirect({}, null, {}, generatedDepth, hull, null);
   };
-  const driven = await driveCompileShadowDepthPipelines({
+  const driveHull = () => driveCompileShadowDepthPipelines({
     renderer,
     light: { castShadow: true, shadow: {} },
     camera: {},
@@ -449,7 +454,21 @@ test('shadow depth texture lease canonically refills a detached package mip chai
     captureObjectHome: (object) => ({ object }),
     restoreObjectHome() {},
   }, async () => {});
+  const driven = await driveHull();
   assert.equal(driven.skipped, false, 'the paced owner driver refills before staging the depth draw');
+  assert.equal(driven.subjects, 0, 'an already-staged caster is not re-rendered into the shadow map');
+  assert.equal(drivenDraws, 0, 'nothing drew, so no staged draw read the payload');
+  assert.equal(detachPackageTexture(texture), true, 'no draw means no lease holds the payload');
+
+  // A material change re-keys the caster signature, so this drive genuinely
+  // restages — and the lease holds the payload through that draw.
+  hull.material = new THREE.MeshBasicMaterial({ map: texture });
+  detachBlockedDuringDrive = false;
+  drivenDraws = 0;
+  const restaged = await driveHull();
+  assert.equal(restaged.skipped, false, 'the paced driver restages the re-keyed caster');
+  assert.ok(restaged.subjects > 0, 'the re-keyed caster stages in this drive');
+  assert.ok(drivenDraws > 0, 'the restage draw read the leased payload');
   assert.equal(detachBlockedDuringDrive, true, 'the paced driver holds package payload through its draw');
   assert.equal(detachPackageTexture(texture), true, 'the paced driver releases its lease when settled');
 
@@ -806,15 +825,47 @@ test('shadow depth admission stages a private key-light clone and never writes t
   assert.equal(rig.renderer.shadowMap.autoUpdate, false);
 });
 
-test('repeat shadow depth admission reuses the cached private light and its shadow map', () => {
+test('repeat shadow depth admission stages nothing new and keeps the cached private light and its shadow map', () => {
   const rig = stagedShadowRig();
-  compileShadowDepthPipelines(admissionOptions(rig));
+  const first = compileShadowDepthPipelines(admissionOptions(rig));
   const firstMap = rig.stagedLights[0].shadow.map;
-  compileShadowDepthPipelines(admissionOptions(rig));
-  assert.equal(rig.stagedLights.length, 2);
-  assert.equal(rig.stagedLights[1], rig.stagedLights[0], 'repeat admission reuses the private clone');
-  assert.equal(rig.stagedMapsBeforeWrite[1], firstMap,
+  // The caster's depth variant is already staged under this census: the repeat
+  // drive must not re-render it into the private map (LOAD-21 — the opening ran
+  // this ceremony per leg over the same set). It reports the session's evidence.
+  const repeat = compileShadowDepthPipelines(admissionOptions(rig));
+  assert.equal(repeat.skipped, false);
+  assert.equal(repeat.subjects, 0, 'no caster is re-staged once its variant linked');
+  assert.deepEqual(repeat.programCacheKeys, first.programCacheKeys,
+    'the repeat drive still reports the keys the session linked');
+  assert.equal(rig.stagedLights.length, 1, 'no second staging render runs');
+  assert.equal(rig.stagedLights[0].shadow.map, firstMap,
     'the private shadow map persists between admissions instead of reallocating');
+});
+
+test('arm collect verdict spares the compile filter a second signature mint', () => {
+  const rig = stagedShadowRig();
+  const first = compileShadowDepthPipelines(admissionOptions(rig));
+  assert.equal(first.skipped, false);
+  // Re-key the caster unstaged (side is a depth-variant discriminant), then run
+  // the arm's signature collect: it mints once, proves the caster unstaged, and
+  // stamps its verdict for the drive that follows.
+  rig.hull.material.side = THREE.BackSide;
+  assert.deepEqual(collectUnstagedShadowCasters(rig.renderer, [rig.hull], rig.scene),
+    [rig.hull], 'the re-keyed caster collects as unstaged');
+  // Restore the staged discriminant. A fresh-mint filter would now read the
+  // caster staged and skip the slice entirely (subjects 0); consuming the
+  // collect verdict instead includes it — proof the filter paid no second
+  // casterDepthSignatures pass for an arm-collected caster.
+  rig.hull.material.side = THREE.FrontSide;
+  const driven = compileShadowDepthPipelines(admissionOptions(rig));
+  assert.equal(driven.skipped, false);
+  assert.equal(driven.subjects, 1,
+    'the verdict-carried caster slices without a filter re-mint');
+  // The verdict was consumed once: the next drive is a plain cook-leg repeat
+  // and the mint+skip filter still reports subjects 0 with no draw witnessed.
+  const repeat = compileShadowDepthPipelines(admissionOptions(rig));
+  assert.equal(repeat.subjects, 0, 'a consumed verdict never replays into a later drive');
+  assert.equal(repeat.drawn, null, 'the fully-staged repeat witnesses no draw');
 });
 
 test('shadow depth admission restores renderer flags, hook, and target when the staged pass throws', () => {

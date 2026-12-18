@@ -2378,7 +2378,10 @@ function buildLane({
   }
 
   function normalizeCompletedTick(fields) {
-    const record = { ...(fields || {}) };
+    // Both callers hand a fresh literal per completed tick (the init reply and
+    // the lean hook), so normalize it in place instead of spreading a copy
+    // that is discarded when the record enters the ring.
+    const record = fields || {};
     const full = record.fullRebuild === true;
     const journalStart = Number.isSafeInteger(record.journalStart) ? record.journalStart : 0;
     record.coalescedCount = completedRecordCount(record);

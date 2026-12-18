@@ -353,7 +353,9 @@ export function createFrameTaskScheduler(options = {}) {
       name,
       /** Ask for a run at the next frame regardless of the interval (a value just changed). */
       request() { task.requested = true; },
-      unregister() { unregister(name); },
+      // Owner-scoped: a stale handle must not unregister the replacement job registered
+      // under this name after this task was superseded.
+      unregister() { if (byName.get(name) === task) unregister(name); },
     };
   }
 
@@ -437,6 +439,9 @@ export function createFrameTaskScheduler(options = {}) {
     for (let i = 0; i < count; i++) {
       const task = due[i];
       due[i] = null;
+      // An earlier job in this run may have unregistered (superseded) this one; a retired
+      // owner's job must not execute in the frame that retired it.
+      if (byName.get(task.name) !== task) continue;
       const t = now();
       spent = t - startedAt;
       if ((i > 0 || ceilingReached) && spent >= budget) {

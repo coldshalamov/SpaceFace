@@ -210,6 +210,9 @@ export function writeSurface(values, slot, row) {
 }
 
 export function setSurfaceFlash(leaf, flash) {
+  // Map and any bound row are written together (bindSurfaceRow copies the
+  // map value), so an identical flash is already recorded on both.
+  if (surfaceFlashes.get(leaf) === flash) return;
   const row = surfaceRows.get(leaf);
   if (flash) surfaceFlashes.set(leaf, flash);
   else surfaceFlashes.delete(leaf);
@@ -219,8 +222,19 @@ export function setSurfaceFlash(leaf, flash) {
 // Lamp phase and deck layout belong to disjoint material families. The phase
 // rides the instance finish row (vBodyFinish.w) so rows whose source trim
 // materials share one carrier still keep their own phase and lamp channel.
+// Memoised per source material, validated on every input the value depends
+// on (phase key, lamp channel, layout object and its strength): a recompile
+// of the same actor reuses the phase instead of rehashing the same binding.
+const surfacePhases = new WeakMap();
 export function surfacePhase(source, actorId) {
   const layout = source?.userData?.spacefaceHullLayout;
   const phaseKey = source?.userData?.spacefaceSharedAsset ? actorId : null;
-  return instanceLampPhase(source, phaseKey) ?? layout?.strength ?? 0;
+  const channel = source?.userData?.spacefaceLampChannel;
+  const strength = layout?.strength;
+  const hit = source ? surfacePhases.get(source) : undefined;
+  if (hit && hit.phaseKey === phaseKey && hit.channel === channel
+      && hit.layout === layout && hit.strength === strength) return hit.value;
+  const value = instanceLampPhase(source, phaseKey) ?? strength ?? 0;
+  if (source) surfacePhases.set(source, { phaseKey, channel, layout, strength, value });
+  return value;
 }

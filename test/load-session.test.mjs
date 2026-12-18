@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  createBootLedger,
   createLoadSession,
   dropLoadSession,
   ensureLoadSession,
@@ -9,6 +10,7 @@ import {
   loadReport,
   noteLoadTimerExpired,
   replaceLoadSession,
+  watchOpeningHandles,
 } from '../src/core/loadSession.js';
 
 const sourceText = fs.readFileSync(new URL('../src/core/loadSession.js', import.meta.url), 'utf8');
@@ -215,5 +217,53 @@ test('a loading swap carries the veil shown record, the running stall watch and 
   assert.equal(next.veil.holdsSim, false);
   dropLoadSession(owner, state, 'renderer-disposed');
   assert.equal(stopped, 1, 'a dropped session stops the watch it still owns');
+});
+
+test('abort releases per-load references without disturbing carried shared work', () => {
+  const owner = {}; const state = { render: {} };
+  const first = ensureLoadSession(owner, state);
+  const sentinel = { tag: 'heavy' };
+  const plan = { compileSubjects: [] };
+  first.promises.pipelinePrecompile = sentinel;
+  first.picture.plan = plan;
+  first.opening.loadingAdmission = sentinel;
+  first.opening.currentActor = sentinel;
+  first.census.cookLedger = sentinel;
+  first.holds.graphPublicationGate = { resolveRelease() { this.released = true; } };
+  first.holds.waitForGraphPublicationRelease = () => {};
+  first.veil.drain = sentinel;
+  const next = replaceLoadSession(owner, state, { reason: 'mode-loading', keepGpu: true });
+  assert.equal(next.picture.plan, plan, 'the carried cooked picture keeps the same shared object');
+  assert.equal(first.promises.pipelinePrecompile, null);
+  assert.equal(first.picture.plan, null);
+  assert.equal(first.opening.loadingAdmission, null);
+  assert.equal(first.opening.currentActor, null);
+  assert.equal(first.census.cookLedger, null);
+  assert.equal(first.holds.graphPublicationGate, null);
+  assert.equal(first.holds.waitForGraphPublicationRelease, null);
+  assert.equal(first.veil.drain, null);
+});
+
+test('a shared opening handle re-watched by the next session settles under that session only', async () => {
+  let now = 1000;
+  const ledger = createBootLedger(() => now);
+  const owner = {}; const state = { render: {} };
+  const first = ensureLoadSession(owner, state);
+  let settle;
+  const shared = new Promise((resolve) => { settle = resolve; });
+  first.promises.pipelinePrecompile = shared;
+  watchOpeningHandles(first, ledger);
+  assert.deepEqual(ledger.open(), ['pipelinePrecompile']);
+  const second = replaceLoadSession(owner, state, { reason: 'mode-loading' });
+  assert.deepEqual(ledger.open(), [], 'the dead session\'s wait is closed at supersede');
+  second.promises.pipelinePrecompile = shared;
+  watchOpeningHandles(second, ledger);
+  assert.deepEqual(ledger.open(), ['pipelinePrecompile'], 'the shared wait reopens under the live session');
+  now += 100;
+  settle();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(ledger.open(), [], 'the shared settlement closes the live span');
+  assert.equal(second.veil.work.sequence, 1, 'only the live session is credited with the progress');
+  assert.equal(first.veil.work.sequence, 0, 'the dead session\'s late settlement is a no-op');
 });
 

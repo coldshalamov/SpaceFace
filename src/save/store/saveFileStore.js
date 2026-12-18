@@ -68,8 +68,45 @@ async function incumbent(backend, folder, slot) {
   return null;
 }
 
+// Concurrent callers share a read. Successful write/delete receipts invalidate
+// in-flight reads only, so all waiters see the same refreshed snapshot.
+export function createSharedPass() {
+  const pending = new Map();
+  return Object.freeze({
+    share(key, make) {
+      const active = pending.get(key);
+      if (active) return active.promise;
+      const pass = { dirty: false };
+      pass.promise = Promise.resolve().then(async () => {
+        try {
+          let result;
+          do {
+            pass.dirty = false;
+            result = await make();
+          } while (pass.dirty);
+          return result;
+        } finally {
+          // Close before resolving. A later caller must never join a settled read.
+          pending.delete(key);
+        }
+      });
+      pending.set(key, pass);
+      return pass.promise;
+    },
+    bump(key) {
+      const pass = pending.get(key);
+      if (pass) pass.dirty = true;
+    },
+    bumpAll() {
+      for (const pass of pending.values()) pass.dirty = true;
+    },
+  });
+}
+
 // Both hosts perform the compare inside their writer lock, after staging the new file.
 export function createSaveHandler(backend) {
+  // One shared verification pass per folder.
+  const listings = createSharedPass();
   return async function handle({ op, kind, campaignId, slot, bytes, expectedGeneration }) {
     if (op === 'legacy' && kind === 'profile' && campaignId === null)
       return backend.legacy ? backend.legacy() : [];
@@ -77,25 +114,27 @@ export function createSaveHandler(backend) {
       return (await backend.campaignIds()).filter(validSaveName).sort();
     const folder = saveFolder({ kind, campaignId });
     if (op === 'list') {
-      const cards = [];
-      for (const name of await backend.slots(folder)) {
-        if (!validSaveName(name)) continue;
-        try {
-          const entry = await incumbent(backend, folder, name);
-          if (!entry) continue;
-          const card = { slot: name, header: entry.header, recovery: entry.recovery };
-          if (kind === 'campaign') {
-            const backup = !entry.recovery && await readCopy(backend, folder, name, true, true);
-            if (backup?.header) card.backupHeader = backup.header;
-            card.hasBackup = entry.recovery || !!backup?.header;
+      return listings.share(folder, async () => {
+        const names = (await backend.slots(folder)).filter(validSaveName);
+        const rows = await Promise.all(names.map(async name => {
+          try {
+            const entry = await incumbent(backend, folder, name);
+            if (!entry) return null;
+            const card = { slot: name, header: entry.header, recovery: entry.recovery };
+            if (kind === 'campaign') {
+              const backup = !entry.recovery && await readCopy(backend, folder, name, true, true);
+              if (backup?.header) card.backupHeader = backup.header;
+              card.hasBackup = entry.recovery || !!backup?.header;
+            }
+            return card;
+          } catch (error) {
+            if (kind === 'campaign' && error.message === 'Damaged save') return { slot: name, damaged: true };
+            if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
+            return null;
           }
-          cards.push(card);
-        } catch (error) {
-          if (kind === 'campaign' && error.message === 'Damaged save') cards.push({ slot: name, damaged: true });
-          if (error.message !== 'Damaged save' && error.message !== 'Save scope mismatch') throw error;
-        }
-      }
-      return cards;
+        }));
+        return rows.filter(row => row !== null);
+      });
     }
     checkSlot(slot);
     if (kind === 'campaign' && (op === 'readBackup' || op === 'raw')) {
@@ -107,20 +146,26 @@ export function createSaveHandler(backend) {
       const entry = await incumbent(backend, folder, slot);
       return entry && { bytes: entry.bytes, recovery: entry.recovery };
     }
-    if (op === 'delete') return backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
-      const current = await incumbent(backend, folder, slot);
-      if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
-    });
+    if (op === 'delete') {
+      const removed = await backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
+        const current = await incumbent(backend, folder, slot);
+        if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
+      });
+      listings.bump(folder);
+      return removed;
+    }
     if (op !== 'write') throw new Error('Invalid save operation');
     const { header } = await decodeSfs(bytes);
     assertScope(folder, header);
-    return backend.commit(folder, slot, bytes, async () => {
+    const committed = await backend.commit(folder, slot, bytes, async () => {
       const current = await incumbent(backend, folder, slot);
       if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
       if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
         throw new Error('Save generation changed');
       return current;
     });
+    listings.bump(folder);
+    return committed;
   };
 }
 
@@ -220,6 +265,9 @@ export function createSaveFileTransport() {
 // Only the composition root has the factory. Hand each session its frozen handle,
 // never a path, a choice of backend, or the factory itself.
 export function createSaveFileStore(request = createSaveFileTransport()) {
+  // Concurrent discovery shares one request per key; writes/deletes bump
+  // the affected keys on completion (see createSharedPass).
+  const discovery = createSharedPass();
   function handle(kind, campaignId = null) {
     const scope = { kind, campaignId };
     const folder = saveFolder(scope);
@@ -232,7 +280,7 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
     }
     return Object.freeze({
       get temporary() { return request.temporary === true; },
-      list: () => request({ op: 'list', ...scope }),
+      list: () => discovery.share('list:' + folder, () => request({ op: 'list', ...scope })),
       read: slot => kind === 'campaign' ? read('read', slot) : readPlayerRecord(read('read', slot)),
       ...(kind === 'campaign' && {
         readBackup: slot => read('readBackup', slot),
@@ -246,16 +294,24 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
         assertScope(folder, header);
         const bytes = await encodeSfs(header, payload);
         await request({ op: 'write', ...scope, slot, bytes, expectedGeneration });
+        discovery.bump('list:' + folder);
+        if (kind === 'campaign') discovery.bump('campaignIds');
       },
-      delete: (slot, expectedGeneration) => request({ op: 'delete', ...scope, slot: checkSlot(slot), expectedGeneration }),
+      delete: async (slot, expectedGeneration) => {
+        const name = checkSlot(slot);
+        const removed = await request({ op: 'delete', ...scope, slot: name, expectedGeneration });
+        discovery.bump('list:' + folder);
+        if (kind === 'campaign') discovery.bump('campaignIds');
+        return removed;
+      },
     });
   }
   return Object.freeze({
-    legacy: () => readPlayerRecord(request({ op: 'legacy', kind: 'profile', campaignId: null })),
+    legacy: () => discovery.share('legacy', () => readPlayerRecord(request({ op: 'legacy', kind: 'profile', campaignId: null }))),
     quarantine: () => handle('quarantine'),
     profile: () => handle('profile'),
     swarm: () => handle('swarm'),
-    campaignIds: () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null }),
+    campaignIds: () => discovery.share('campaignIds', () => request({ op: 'campaignIds', kind: 'campaign', campaignId: null })),
     campaign: id => handle('campaign', id),
   });
 }

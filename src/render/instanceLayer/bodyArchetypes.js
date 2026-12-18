@@ -30,6 +30,23 @@ export const HULL_RESERVE_BUDGET_MS = 8000;
 const scenes = new WeakSet();
 export function hasCrowdDraw(scene) { return scenes.has(scene); }
 
+// Accent rgb per hull layout, parsed once. Rows only read r/g/b (writeSurface),
+// so one frozen tuple serves every row of every compile that binds this layout
+// instead of allocating a fresh THREE.Color per row per compile.
+const accentRows = new WeakMap();
+function accentRgb(source) {
+  const layout = source.userData.spacefaceHullLayout;
+  if (!layout) return null;
+  const text = layout.accent || '#ffffff';
+  let hit = accentRows.get(layout);
+  if (!hit || hit.text !== text) {
+    const color = new THREE.Color(text);
+    hit = { text, rgb: Object.freeze({ r: color.r, g: color.g, b: color.b }) };
+    accentRows.set(layout, hit);
+  }
+  return hit.rgb;
+}
+
 const native = THREE.Object3D.prototype;
 const ghostPart = new THREE.Matrix4();
 const partCount = CREDIT_CHIP_PART_NAMES.length;
@@ -493,8 +510,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     if (fitting) {
       row.surface = true;
       row.phase = surfacePhase(source, actor.id);
-      row.accent = source.userData.spacefaceHullLayout
-        ? new THREE.Color(source.userData.spacefaceHullLayout.accent || '#ffffff') : null;
+      row.accent = accentRgb(source);
       bindSurfaceRow(leaf, row);
     }
     range.refs++;

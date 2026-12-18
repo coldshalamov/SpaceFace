@@ -44,18 +44,26 @@ function boxEntry(sx, sz, dx, dz, hx, hz) {
   }
   return lo;
 }
-function frame(p) {
+// Reused frame scratch: primitiveEntry/sweepCollisionProxyInto consume the
+// fields synchronously within the call, so no caller can observe a stale frame
+// (the previous code allocated one object per primitive per candidate).
+const FRAME = { x: 0, z: 0, c: 1, s: 0, hx: 0, hz: 0 };
+const _localA = { x: 0, z: 0 }, _localB = { x: 0, z: 0 };
+function frameInto(out, p) {
   if (p.kind === 'capsule') {
     const dx = p.bx - p.ax, dz = p.bz - p.az, length = Math.hypot(dx, dz);
-    return { x: (p.ax + p.bx) / 2, z: (p.az + p.bz) / 2,
-      c: length ? dx / length : 1, s: length ? dz / length : 0, hx: length / 2, hz: 0 };
+    out.x = (p.ax + p.bx) / 2; out.z = (p.az + p.bz) / 2;
+    out.c = length ? dx / length : 1; out.s = length ? dz / length : 0;
+    out.hx = length / 2; out.hz = 0;
+    return out;
   }
-  return { x: p.x, z: p.z, c: Math.cos(p.rot), s: Math.sin(p.rot), hx: p.hx, hz: p.hz };
+  out.x = p.x; out.z = p.z; out.c = Math.cos(p.rot); out.s = Math.sin(p.rot);
+  out.hx = p.hx; out.hz = p.hz;
+  return out;
 }
-function primitiveEntry(p, a, b, radius) {
-  const dx = b.x - a.x, dz = b.z - a.z;
+function primitiveEntry(p, a, radius, dx, dz) {
   if (p.kind === 'circle') return circleEntry(a.x, a.z, dx, dz, p.x, p.z, p.r + radius);
-  const f = frame(p), x = a.x - f.x, z = a.z - f.z;
+  const f = frameInto(FRAME, p), x = a.x - f.x, z = a.z - f.z;
   const sx = x * f.c + z * f.s, sz = -x * f.s + z * f.c;
   const vx = dx * f.c + dz * f.s, vz = -dx * f.s + dz * f.c;
   const r = radius + (p.kind === 'capsule' ? p.r : 0);
@@ -78,9 +86,14 @@ export function sweepCompactHullInto(out, entity, manifest, start, end, radius =
   const scale = proxyScaleFor(entity, manifest), rot = Number.isFinite(entity.rot) ? entity.rot : 0;
   const c = Math.cos(rot), s = Math.sin(rot);
   const px = entity.pos?.x || 0, pz = entity.pos?.z || 0;
-  const local = p => ({ x: ((p.x - px) * c + (p.z - pz) * s) / scale,
-    z: (-(p.x - px) * s + (p.z - pz) * c) / scale });
-  const result = sweepConvexHullInto(out, manifest.compactHull, local(start), local(end), radius / scale);
+  // Same local transform as the former allocating closure, written into reused
+  // point scratches (sweepConvexHullInto reads them synchronously, never retains).
+  const localA = _localA, localB = _localB;
+  localA.x = ((start.x - px) * c + (start.z - pz) * s) / scale;
+  localA.z = (-(start.x - px) * s + (start.z - pz) * c) / scale;
+  localB.x = ((end.x - px) * c + (end.z - pz) * s) / scale;
+  localB.z = (-(end.x - px) * s + (end.z - pz) * c) / scale;
+  const result = sweepConvexHullInto(out, manifest.compactHull, localA, localB, radius / scale);
   if (result) {
     const nx = out.nx, nz = out.nz;
     out.x = start.x + (end.x - start.x) * out.t;
@@ -95,9 +108,11 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   const compact = sweepCompactHullInto(out, entity, manifest, start, end, radius);
   if (compact !== null) return compact;
   let t = Infinity, solid = null;
+  const dx = end.x - start.x, dz = end.z - start.z;
+  const r = Math.max(0, radius);
   for (const p of proxyWorldPrimitives(entity, manifest)) {
-    const entry = primitiveEntry(p, start, end, Math.max(0, radius));
-    if (entry < t) { t = entry; solid = p; }
+    const entry = primitiveEntry(p, start, r, dx, dz);
+    if (entry < t) { t = entry; solid = p; if (t === 0) break; }
   }
   out.hit = solid !== null;
   if (!solid) return false;
@@ -108,7 +123,7 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
   if (solid.kind === 'circle') {
     nx = out.x - solid.x; nz = out.z - solid.z;
   } else {
-    const f = frame(solid), x = out.x - f.x, z = out.z - f.z;
+    const f = frameInto(FRAME, solid), x = out.x - f.x, z = out.z - f.z;
     const lx = x * f.c + z * f.s, lz = -x * f.s + z * f.c;
     const ox = lx - clamp(lx, -f.hx, f.hx), oz = lz - clamp(lz, -f.hz, f.hz);
     nx = ox * f.c - oz * f.s; nz = ox * f.s + oz * f.c;

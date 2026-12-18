@@ -2030,6 +2030,27 @@ export const vfx = {
       releaseVfxDynamicBufferOwner(bucket && bucket.dynamicBufferOwner);
     }
     releaseVfxDynamicBufferOwner(this._seamMarkers && this._seamMarkers.dynamicBufferOwner);
+    // The resident strip owners detach here too, while the scene coordinator still exists;
+    // their geometries are disposed by the roots below.
+    releaseVfxDynamicBufferOwner(this._tetherCable?.core?.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._tetherCable?.sheath?.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._tetherCable?.collars?.dynamicBufferOwner);
+    for (const strand of this._tetherCable?.strands || []) {
+      releaseVfxDynamicBufferOwner(strand.surface?.dynamicBufferOwner);
+    }
+    releaseVfxDynamicBufferOwner(this._arcPreview && this._arcPreview.dynamicBufferOwner);
+    for (const slot of this._worldSegmentSlots || []) {
+      releaseVfxDynamicBufferOwner(this[slot] && this[slot].dynamicBufferOwner);
+    }
+    releaseVfxDynamicBufferOwner(this._masslineSwingTrace && this._masslineSwingTrace.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._masslineChainReadout && this._masslineChainReadout.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._dockingCradle && this._dockingCradle.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._stormZones && this._stormZones.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._dockApproach && this._dockApproach.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._freightLane && this._freightLane.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._apronFlood && this._apronFlood.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._berthSplat && this._berthSplat.dynamicBufferOwner);
+    releaseVfxDynamicBufferOwner(this._salvageLamp && this._salvageLamp.dynamicBufferOwner);
     // The lean pool's families (vfx-gpu-pool-shard/streak/puff) are dynamic upload owners too.
     for (const family of this._leanEffects ? this._leanEffects.familyList() : []) {
       if (family && releaseVfxDynamicBufferOwner(family.owner)) family.owner = null;
@@ -2234,6 +2255,7 @@ export const vfx = {
     this._stormTypes = [];
     this._stormStaticLastStep = null;
     this._stormZones = null;
+    this._worldSegmentSlots = null;
     this._telekinesisVfx = null;
     this._targetReticle = null;
     this._lights = [];
@@ -7264,6 +7286,44 @@ export const vfx = {
     anchorCore.visible = false;
     this._scene.add(anchorCore);
 
+    // Ranged-upload owners for the resident cable surfaces: binding 0 = position, binding 1 =
+    // aAlong (the order the masslineCableSurface writers commit in). The index draw count stays
+    // on the geometry draw range the writers set; the owner only bounds the uploaded prefix.
+    core.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-core',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: core.geometry.attributes.position },
+        { name: 'aAlong', attribute: core.geometry.attributes.aAlong },
+      ],
+    });
+    sheath.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-sheath',
+      mesh: glow,
+      attributes: [
+        { name: 'position', attribute: sheath.geometry.attributes.position },
+        { name: 'aAlong', attribute: sheath.geometry.attributes.aAlong },
+      ],
+    });
+    collars.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-tether-collars',
+      mesh: band,
+      attributes: [
+        { name: 'position', attribute: collars.geometry.attributes.position },
+        { name: 'aAlong', attribute: collars.geometry.attributes.aAlong },
+      ],
+    });
+    strands.forEach((strand, k) => {
+      strand.surface.dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+        id: `vfx-tether-strand-${k}`,
+        mesh: strand.mesh,
+        attributes: [
+          { name: 'position', attribute: strand.surface.geometry.attributes.position },
+          { name: 'aAlong', attribute: strand.surface.geometry.attributes.aAlong },
+        ],
+      });
+    });
+
     this._tetherCable = {
       mesh, glow, band, anchorCore, SEG: MASSLINE_CABLE_SEGMENT_CAPACITY, BANDS,
       core, sheath, collars, centerline,
@@ -7351,7 +7411,12 @@ export const vfx = {
     mesh.renderOrder = 8;   // under the cable/bands so the live line stays the hero read
     mesh.visible = false;
     this._scene.add(mesh);
-    this._arcPreview = { mesh, DASHES, fade: 0, t: 0 };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-arc-preview',
+      mesh,
+      attributes: [{ name: 'position', attribute: posAttr }],
+    });
+    this._arcPreview = { mesh, DASHES, fade: 0, t: 0, dynamicBufferOwner };
   },
 
   _updateArcPreview(dt) {
@@ -7400,11 +7465,34 @@ export const vfx = {
       posArr[o + 6] = x1 + px * w; posArr[o + 7] = 1.45; posArr[o + 8] = z1 + pz * w;
       posArr[o + 9] = x1 - px * w; posArr[o + 10] = 1.45; posArr[o + 11] = z1 - pz * w;
     }
-    arc.mesh.geometry.attributes.position.needsUpdate = true;
+    if (!this._commitDynamicStrip(arc, DASHES * 4)) {
+      arc.mesh.geometry.attributes.position.needsUpdate = true;
+    }
     // Faint by design (a hint, not a HUD element): gentle pulse + a whisper of dash shimmer.
     const strength = preview.viable ? 1 : 0.7;
     arc.mesh.material.opacity = (0.16 + 0.08 * Math.sin(arc.t * 7) + Math.random() * 0.03) * arc.fade * strength;
     arc.mesh.visible = true;
+  },
+
+  // Ranged commit for the resident quad strips in this file (arc preview, world segments,
+  // swing trace, chain readout and the apron/dock/storm family): binding 0 is position and
+  // binding 1 is color where the geometry has one — the order every init here registers.
+  // Only the live vertex prefix is marked; the coordinator uploads just that range at the
+  // next presented frame, retains unpublished edits across hidden draws, and uploads
+  // nothing while the mesh is hidden. A zero count commits inactive without marking.
+  // Returns false only when no owner exists (bare test scenes): the caller then keeps its
+  // original full needsUpdate, exactly like the seam-marker fallback below.
+  _commitDynamicStrip(record, vertexCount) {
+    const owner = record.dynamicBufferOwner;
+    if (!owner) return false;
+    if (vertexCount > 0) {
+      markDynamicBufferItems(owner, 0, 0, vertexCount);
+      if (record.mesh.geometry.attributes.color) {
+        markDynamicBufferItems(owner, 1, 0, vertexCount);
+      }
+    }
+    commitDynamicBufferOwner(owner, vertexCount);
+    return true;
   },
 
   _ensureWorldSegment(slot, color) {
@@ -7426,7 +7514,13 @@ export const vfx = {
     mesh.visible = false;
     mesh.renderOrder = 12;
     this._scene.add(mesh);
-    this[slot] = { mesh, pos };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: `vfx-world-segment-${slot}`,
+      mesh,
+      attributes: [{ name: 'position', attribute: attr }],
+    });
+    this[slot] = { mesh, pos, dynamicBufferOwner };
+    (this._worldSegmentSlots ||= []).push(slot);
     return this[slot];
   },
 
@@ -7445,7 +7539,10 @@ export const vfx = {
     p[3] = a.x - px; p[4] = 1.2; p[5] = a.z - pz;
     p[6] = b.x + px; p[7] = 1.2; p[8] = b.z + pz;
     p[9] = b.x - px; p[10] = 1.2; p[11] = b.z - pz;
-    seg.mesh.geometry.attributes.position.needsUpdate = true;
+    const liveVertices = opacity > 0.01 ? 4 : 0;
+    if (!this._commitDynamicStrip(seg, liveVertices) && liveVertices > 0) {
+      seg.mesh.geometry.attributes.position.needsUpdate = true;
+    }
     seg.mesh.material.opacity = opacity;
     seg.mesh.visible = opacity > 0.01;
   },
@@ -7867,7 +7964,15 @@ export const vfx = {
     mesh.renderOrder = 7;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 } };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-massline-swing-trace',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._masslineSwingTrace = { mesh, trace, scratch, samplePos: { x: 0, z: 0 }, dynamicBufferOwner };
     this._swingTraceQuietIdle = false;
   },
 
@@ -8103,15 +8208,18 @@ export const vfx = {
     }
     this._swingTraceQuietIdle = false;
     const positions = geometry.positions;
-    for (let vertex = 0; vertex < geometry.indexCount / 6 * 4; vertex += 1) {
+    const vertexCount = (geometry.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     st.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    st.mesh.geometry.attributes.position.needsUpdate = true;
-    st.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(st, vertexCount)) {
+      st.mesh.geometry.attributes.position.needsUpdate = true;
+      st.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     st.mesh.material.opacity = Math.min(0.8, trace.fade * 0.8);
     st.mesh.visible = true;
     return true;
@@ -8156,8 +8264,17 @@ export const vfx = {
     mesh.renderOrder = 7;
     mesh.visible = false;
     this._scene.add(mesh);
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-massline-chain-readout',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
     this._masslineChainReadout = {
       mesh,
+      dynamicBufferOwner,
       record,
       scratch,
       plan: {
@@ -8224,8 +8341,10 @@ export const vfx = {
       positions[offset + 2] = local.z;
     }
     chain.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    chain.mesh.geometry.attributes.position.needsUpdate = true;
-    chain.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(chain, vertexCount)) {
+      chain.mesh.geometry.attributes.position.needsUpdate = true;
+      chain.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     chain.mesh.visible = true;
     return true;
   },
@@ -8389,7 +8508,15 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._dockingCradle = { mesh, cradle, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-docking-cradle',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._dockingCradle = { mesh, cradle, scratch, dynamicBufferOwner };
     this._dockingCradleQuietHidden = false;
   },
 
@@ -8488,15 +8615,18 @@ export const vfx = {
       return false;
     }
     const positions = geometry.positions;
-    for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
+    const vertexCount = (geometry.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     dc.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    dc.mesh.geometry.attributes.position.needsUpdate = true;
-    dc.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(dc, vertexCount)) {
+      dc.mesh.geometry.attributes.position.needsUpdate = true;
+      dc.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     // The pilot's near-field course and docking chip carry the call to action.
     // Keep the projected hardware legible over the hull without washing out the berth.
     dc.mesh.material.opacity = cradle.visible01 * 0.36;
@@ -8675,7 +8805,15 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._stormZones = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-storm-zones',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._stormZones = { mesh, scratch, dynamicBufferOwner };
   },
 
   _updateStormZones() {
@@ -8708,15 +8846,18 @@ export const vfx = {
       return false;
     }
     const positions = geometry.positions;
-    for (let vertex = 0; vertex < (geometry.indexCount / 6) * 4; vertex += 1) {
+    const vertexCount = (geometry.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     sz.mesh.geometry.setDrawRange(0, geometry.indexCount);
-    sz.mesh.geometry.attributes.position.needsUpdate = true;
-    sz.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(sz, vertexCount)) {
+      sz.mesh.geometry.attributes.position.needsUpdate = true;
+      sz.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     sz.mesh.material.opacity = Math.min(0.62, 0.5 * accessibility.flashOpacityScale);
     sz.mesh.visible = true;
     return true;
@@ -8768,7 +8909,15 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._dockApproach = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-dock-approach',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._dockApproach = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null, dynamicBufferOwner };
   },
 
   _updateDockApproach() {
@@ -8837,15 +8986,18 @@ export const vfx = {
       return false;
     }
     const positions = scratch.positions;
-    for (let vertex = 0; vertex < (scratch.indexCount / 6) * 4; vertex += 1) {
+    const vertexCount = (scratch.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     da.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    da.mesh.geometry.attributes.position.needsUpdate = true;
-    da.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(da, vertexCount)) {
+      da.mesh.geometry.attributes.position.needsUpdate = true;
+      da.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     da.mesh.material.opacity = Math.min(0.8, gain);
     da.mesh.visible = true;
     return true;
@@ -8881,7 +9033,15 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._freightLane = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-freight-lane',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._freightLane = { mesh, scratch, dynamicBufferOwner };
   },
 
   _onFreightLaneWarning(p) {
@@ -8955,8 +9115,10 @@ export const vfx = {
       positions[offset + 2] = local.z;
     }
     lane.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    lane.mesh.geometry.attributes.position.needsUpdate = true;
-    lane.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(lane, FREIGHT_LANE_DASHES * 4)) {
+      lane.mesh.geometry.attributes.position.needsUpdate = true;
+      lane.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     lane.mesh.material.opacity = Math.min(0.9, gain * (bright > 1 ? 1 : 0.9));
     lane.mesh.visible = true;
     return true;
@@ -9002,7 +9164,15 @@ export const vfx = {
     mesh.renderOrder = 6;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._apronFlood = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-apron-flood',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._apronFlood = { mesh, scratch, layouts: new Map(), plan: {}, lastRows: null, dynamicBufferOwner };
   },
 
   _updateApronFlood() {
@@ -9068,15 +9238,18 @@ export const vfx = {
       return berthsLive;
     }
     const positions = scratch.positions;
-    for (let vertex = 0; vertex < base * APRON_FLOOD_VERTICES_PER_QUAD; vertex += 1) {
+    const vertexCount = base * APRON_FLOOD_VERTICES_PER_QUAD;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     af.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    af.mesh.geometry.attributes.position.needsUpdate = true;
-    af.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(af, vertexCount)) {
+      af.mesh.geometry.attributes.position.needsUpdate = true;
+      af.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     af.mesh.material.opacity = Math.min(0.85, gain);
     af.mesh.visible = true;
     return true;
@@ -9130,7 +9303,15 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._berthSplat = { mesh, scratch };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-berth-splat',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._berthSplat = { mesh, scratch, dynamicBufferOwner };
   },
 
   _hideBerthSplat() {
@@ -9263,8 +9444,10 @@ export const vfx = {
       writeBerthSplatGeometry(bs.scratch, lit, { gain });
       if (bs.scratch.indexCount > 0) {
         bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
-        bs.mesh.geometry.attributes.position.needsUpdate = true;
-        bs.mesh.geometry.attributes.color.needsUpdate = true;
+        if (!this._commitDynamicStrip(bs, (bs.scratch.indexCount / 6) * 4)) {
+          bs.mesh.geometry.attributes.position.needsUpdate = true;
+          bs.mesh.geometry.attributes.color.needsUpdate = true;
+        }
         bs.mesh.material.opacity = Math.min(0.85, gain);
         bs.mesh.visible = true;
       } else {
@@ -9314,7 +9497,15 @@ export const vfx = {
     mesh.renderOrder = 5;
     mesh.visible = false;
     this._scene.add(mesh);
-    this._salvageLamp = { mesh, scratch, idle: false };
+    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
+      id: 'vfx-salvage-lamps',
+      mesh,
+      attributes: [
+        { name: 'position', attribute: position },
+        { name: 'color', attribute: color },
+      ],
+    });
+    this._salvageLamp = { mesh, scratch, idle: false, dynamicBufferOwner };
   },
 
   _updateSalvageLamp(dt) {
@@ -9361,15 +9552,18 @@ export const vfx = {
       return false;
     }
     const positions = scratch.positions;
-    for (let vertex = 0; vertex < (scratch.indexCount / 6) * 4; vertex += 1) {
+    const vertexCount = (scratch.indexCount / 6) * 4;
+    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
       const offset = vertex * 3;
       const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
       positions[offset] = local.x;
       positions[offset + 2] = local.z;
     }
     sl.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    sl.mesh.geometry.attributes.position.needsUpdate = true;
-    sl.mesh.geometry.attributes.color.needsUpdate = true;
+    if (!this._commitDynamicStrip(sl, vertexCount)) {
+      sl.mesh.geometry.attributes.position.needsUpdate = true;
+      sl.mesh.geometry.attributes.color.needsUpdate = true;
+    }
     sl.mesh.material.opacity = Math.min(0.62, 0.62 * Math.max(0.3, gain));
     sl.mesh.visible = true;
     return true;
