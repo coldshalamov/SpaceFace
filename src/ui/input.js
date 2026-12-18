@@ -1566,7 +1566,10 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // which spatial targeting cannot see — a pad could enter such a ladder but never walk it.
     // Hand the press to the group's own arrow handling, exactly as the keyboard gets it; if the
     // group moved focus the press is spent, otherwise spatial targeting carries on below.
-    if (active && typeof KeyboardEvent === 'function' && active.closest('[role="listbox"], [role="radiogroup"], [role="tablist"]')) {
+    // A widget with its own spatial arrows (the achievements orbit: left/right turn a ring, up/down
+    // step rings) opts in with data-pad-owns-arrows, so the pad walks it the way the keys do rather
+    // than by screen geometry, which strands medals on a radial layout.
+    if (active && typeof KeyboardEvent === 'function' && active.closest('[role="listbox"], [role="radiogroup"], [role="tablist"], [data-pad-owns-arrows="true"]')) {
       const arrow = dir === 'left' ? 'ArrowLeft' : dir === 'right' ? 'ArrowRight' : dir === 'up' ? 'ArrowUp' : 'ArrowDown';
       const before = active;
       const keyEvent = new KeyboardEvent('keydown', { key: arrow, code: arrow, bubbles: true, cancelable: true });
