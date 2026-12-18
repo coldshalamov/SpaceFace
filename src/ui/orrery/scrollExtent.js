@@ -68,7 +68,9 @@ function paint(el) {
         if (sib.classList && sib.classList.contains(`${MARK}--foot`)) continue;
         if (typeof sib.getBoundingClientRect !== 'function') continue;
         const sr = sib.getBoundingClientRect();
-        if (sr.height > 0 && sr.width > 0 && sr.top < rim && sr.top > r.top + 40) {
+        // only a band that stands under the scroller: the Codex dial plate, a sibling off to the right
+        // at 844x390, clamped both lists' cues up to its top edge, mid-list
+        if (sr.height > 0 && sr.width > 0 && sr.top < rim && sr.top > r.top + 40 && sr.left < r.right && sr.right > r.left) {
           rim = sr.top;
           clampedBySibling = true;
         }
@@ -88,7 +90,7 @@ function paint(el) {
     }
     if (band && typeof band.getBoundingClientRect === 'function') {
       const br = band.getBoundingClientRect();
-      if (br && br.height > 0 && br.width > 0 && br.top < rim && br.top > r.top + 40) {
+      if (br && br.height > 0 && br.width > 0 && br.top < rim && br.top > r.top + 40 && br.left < r.right && br.right > r.left) {
         rim = br.top;
         clampedBySibling = true;
       }
@@ -137,6 +139,31 @@ function paint(el) {
   }
 }
 
+// A screen arrives in motion: the station sheet slides, a ladder's column scales open. Every such move is
+// an animation or a transition on one of the scroller's ancestors, and none of them resizes the scroller,
+// so neither ResizeObserver nor the next frame sees where it lands (the Codex ladder was still a half-
+// height box at the first paint, so its MORE pill stood mid-list until a 700ms timer re-seated it). Seat
+// the cue again the moment each such move finishes, whether it runs out or is finished early. Motion
+// that loops forever never lands and is skipped; scroll-driven motion belongs to the scroll and is too.
+function paintWhenSeated(el, binding) {
+  const doc = el.ownerDocument;
+  if (!doc || typeof doc.getAnimations !== 'function') return;
+  let anims;
+  try { anims = doc.getAnimations(); } catch { return; }
+  for (const anim of anims) {
+    if (!anim || binding.watched.has(anim) || anim.playState === 'finished') continue;
+    const effect = anim.effect;
+    const target = effect && effect.target;
+    if (!target || target === el || typeof target.contains !== 'function' || !target.contains(el)) continue;
+    if (anim.timeline && anim.timeline !== doc.timeline) continue;
+    const timing = typeof effect.getTiming === 'function' ? effect.getTiming() : null;
+    if (timing && timing.iterations === Infinity) continue;
+    binding.watched.add(anim);
+    const seat = () => { if (el.isConnected !== false) paint(el); };
+    if (anim.finished && typeof anim.finished.then === 'function') anim.finished.then(seat, seat);
+  }
+}
+
 /** @param {HTMLElement} el the scroll container (overflow auto), whose rail runs down its left edge */
 export function syncScrollExtent(el) {
   if (!el || typeof el.querySelector !== 'function') return;
@@ -168,22 +195,23 @@ export function syncScrollExtent(el) {
     el.addEventListener('scroll', onScroll, { passive: true });
     let ro = null;
     if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => paint(el)); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement); }
-    binding = { onScroll, ro, paintQueued: false };
+    binding = { onScroll, ro, paintQueued: false, watched: new WeakSet() };
     bound.set(el, binding);
   }
   paint(el);
+  paintWhenSeated(el, binding);
   const raf = globalThis.requestAnimationFrame;
   if (typeof raf === 'function' && !binding.paintQueued) {
     binding.paintQueued = true;
     raf(() => {
       binding.paintQueued = false;
       paint(el);
+      // a screen's entrance class often lands a frame after its content mounts
+      paintWhenSeated(el, binding);
     });
   }
-  // A screen arrives with a transform (the station sheet slides into place). A transform moves the
-  // scroller's viewport rect without resizing it, so neither ResizeObserver nor the rAF above sees
-  // the final seat: the Market's MORE pill stayed at the height the sheet had mid-slide. Seat the
-  // cue once more after the sheet has landed. One timer per scroller; a re-render resets it.
+  // Fallback for motion that is not an animation (a script-tweened transform): seat the cue once more
+  // after any entrance has had time to land. One timer per scroller; a re-render resets it.
   const later = globalThis.setTimeout;
   if (typeof later === 'function') {
     if (binding.settleTimer) globalThis.clearTimeout(binding.settleTimer);
