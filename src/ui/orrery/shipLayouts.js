@@ -114,12 +114,13 @@ ${W} .sx-sw__name { font-family:var(--dp-face-display, "Archivo") !important; fo
 ${W} .sx-sw__name .sf-entity-link { text-decoration:none !important; background-image:none !important; border-bottom:0 !important; color:inherit !important; }
 ${W} .sx-sw__condition { ${LABEL} font-size:12px !important; letter-spacing:.22em !important; color:rgb(${BONE} / .72) !important; }
 ${W} .sx-sw__conditionPct { font-variant-numeric:tabular-nums; }
-${W} .sx-sw__nameEdit { ${PLAIN} display:block !important; width:min(340px, 100%) !important; margin-top:6px !important; padding:1px 0 5px !important;
+${W} .sx-sw__nameEdit { ${PLAIN} display:block !important; width:min(340px, 100%) !important; margin-top:8px !important; padding:5px 10px !important; min-height:30px !important;
   border-bottom:1px solid rgb(${BONE} / .3) !important; border-radius:0 !important;
   font-family:var(--dp-face-numeral, "Archivo") !important; font-size:14px !important; color:${INK} !important; caret-color:var(--dp-hand, #f2b950); }
 ${W} .sx-sw__nameEdit::placeholder { color:rgb(${BONE} / .45); }
 ${W} .sx-sw__nameEdit:hover { border-bottom-color:rgb(${BONE} / .62) !important; }
-${W} .sx-sw__nameEdit:is(:focus, :focus-visible) { outline:none !important; border-bottom:2px solid var(--dp-hand, #f2b950) !important; padding-bottom:4px !important;
+/* the station's flat face boxes the field (a dark well, 1px edge); focus doubles the edge in gold */
+${W} .sx-sw__nameEdit:is(:focus, :focus-visible) { outline:1px solid var(--dp-hand, #f2b950) !important; outline-offset:0 !important; border-color:var(--dp-hand, #f2b950) !important;
   background:linear-gradient(180deg, rgb(242 185 80 / .08), rgb(242 185 80 / 0) 7px) !important; }
 ${W} .sx-sw__nameEdit:is(:focus, :focus-visible)::placeholder { color:var(--dp-hand-dim, #8a6b3a); }
 ${W} .sx-sw__blurb { font-family:var(--dp-face-body, "Instrument Sans"), sans-serif !important; font-size:14px !important; line-height:1.5 !important;
@@ -243,7 +244,7 @@ ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !im
 /* ---- the screen's verbs: chevron keys (the station's flat face boxes them); disabled dims; live lights */
 ${W} .sx-sw-verbs { ${PLAIN} gap:6px 8px !important; align-items:center; width:fit-content !important;
   background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px !important; }
-${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 12px 4px 10px !important; font-size:12px !important;
+${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:5px 12px 5px 10px !important; font-size:12px !important;
   letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw-verb::after { display:none !important; }
@@ -339,7 +340,7 @@ ${W} .sx-sw-rack__cell:is(:hover, :focus-visible) .k-row__name { color:var(--dp-
 /* an empty socket is its ring; the header already counts them */
 ${W} .sx-sw-rack__cell.is-empty .k-row__name { display:none !important; }
 ${W} .sx-sw-rack__cell.is-empty { flex-direction:row !important; align-items:center !important; gap:8px; }
-${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 12px 4px 10px !important;
+${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:5px 12px 5px 10px !important;
   font-size:12px !important; letter-spacing:.16em !important; color:${INK} !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade])::after { display:none !important; }
