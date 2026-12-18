@@ -243,7 +243,8 @@ ${S} .sx-bar-offer { background:${PANEL} !important; border-radius:8px !importan
 
 /* ==== ledger ================================================================================== */
 /* an empty ledger says so once, in the middle of its column, not at the top of a blank one */
-${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important; }
+${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important;
+  box-shadow:none !important; max-width:none !important; } /* it is a line of text, not a plate: no shadow band that stops short of the column */
 
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }
