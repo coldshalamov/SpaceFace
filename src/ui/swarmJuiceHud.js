@@ -1579,30 +1579,27 @@ body.sf-swarm-hud .sf-sj__boss,
   text-shadow:var(--dp-fin-ink-drop, 0 1px 0 rgb(0 0 0 / .6));
   animation:sf-sj-drop .42s ease-out both; }
 .sf-sj__shatter[hidden] { display:none; }
-/* — the mastery stamp: a once-ever first, slapped on slightly crooked in the stencil face — */
-.sf-sj__stamp { order:2; padding:5px 18px 6px; text-align:center;
-  font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif);
-  font-weight:800; font-size:21px; line-height:1.1; letter-spacing:.18em; text-transform:uppercase;
-  color:var(--dp-lamp-hot, #ffd98c);
-  border:2px solid var(--dp-lamp, #f2b950); border-radius:4px;
-  background:rgb(8 10 14 / .72);
-  text-shadow:0 1px 0 rgb(0 0 0 / .6);
-  transform:rotate(-2deg);
-  animation:sf-sj-stampin .18s ease-out both; }
-.sf-sj__stamp[hidden] { display:none; }
-/* — the Line technique card: one quiet line under the stamp (name · how) — */
-.sf-sj__techcard { order:2; padding:4px 14px; text-align:center;
-  font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight:600; font-size:13px; line-height:1.25; letter-spacing:.05em; white-space:nowrap;
-  color:var(--dp-ink, var(--sf-paper));
-  border:1px solid var(--visor-flight-glass-rim, var(--dp-fin-border, rgb(214 232 240 / .15))); border-radius:5px;
-  background:var(--visor-flight-glass, var(--dp-fin-plate-bg, linear-gradient(180deg, rgb(12 21 30 / .88), rgb(7 13 20 / .92))));
-  box-shadow:var(--dp-fin-plate);
-  text-shadow:0 1px 0 rgb(0 0 0 / .6), 0 1px 4px rgb(3 8 12 / .92);
-  animation:sf-sj-pop .22s var(--dp-ease-out, cubic-bezier(.16,1,.3,1)) both; }
-.sf-sj__techcard[hidden] { display:none; }
-@keyframes sf-sj-stampin { from { opacity:0; transform:rotate(-6deg) scale(1.6); }
-  to { opacity:1; transform:rotate(-2deg) scale(1); } }
+/* First-use honours share the same axis and type as the flight alerts. */
+.sf-sj__stamp, .sf-sj__techcard {
+  order:2; max-width:90vw; box-sizing:border-box; text-align:center;
+  background:linear-gradient(90deg,transparent,rgb(5 12 18 / .92) 20% 80%,transparent);
+  text-shadow:0 1px 5px #02080e; color:var(--flight-paper,#f6f4ec);
+}
+.sf-sj__stamp { display:flex; align-items:center; gap:12px; padding:8px 14px;
+  font:600 clamp(17px,1.25vw,23px)/1.2 var(--visor-font,"Archivo",sans-serif);
+  letter-spacing:.12em; text-transform:uppercase; animation:sf-sj-stampin .32s cubic-bezier(.16,1,.3,1) both;
+}
+.sf-sj__stamp::before, .sf-sj__stamp::after {
+  content:""; width:clamp(30px,4vw,72px); height:9px;
+  background:linear-gradient(90deg,transparent,#ffd58a) left center / calc(100% - 13px) 1px no-repeat,
+    linear-gradient(115deg,transparent 25%,#ffd58a 26% 47%,transparent 48% 59%,#ffd58a 60% 76%,transparent 77%) right center / 13px 9px no-repeat;
+}
+.sf-sj__stamp::after { transform:scaleX(-1); }
+.sf-sj__techcard { padding:5px 30px; font:500 var(--sf-hud-fs-label,14px)/1.35 var(--visor-font,"Archivo",sans-serif); }
+.sf-sj__stamp[hidden], .sf-sj__techcard[hidden] { display:none; }
+@keyframes sf-sj-stampin { from { opacity:0; transform:translateY(-6px); letter-spacing:.24em; }
+  to { opacity:1; transform:none; letter-spacing:.12em; } }
+@media (prefers-reduced-motion:reduce) { .sf-sj__stamp { animation:none; } }
 /* — the round banner (name + one line, clears <= ~2 s) — */
 .sf-sj__slam { order:2; max-width:94vw; padding:7px 22px 8px; display:flex; flex-direction:column;
   align-items:center; gap:2px;
