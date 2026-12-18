@@ -699,6 +699,18 @@ ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="b"]:not(.sf-alert--dock
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--warn:not(.sf-alert--dock) { --alert-accent:#f2b950; }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--danger:not(.sf-alert--dock) { --alert-accent:#ff624a; }
+/* One annunciator column on desktop flight. Every warning in the top-centre stack (a standing
+   lamp, the danger or warning voice) is one size of word on one width of chip, so TAKING FIRE over
+   WANTED over MISSILE LOCK reads as a single stack of lamps with aligned edges, not a 14 px line over
+   two 20 px plates of different widths. An info voice (a sentence) keeps the caption size; the dock
+   key keeps its own shape. */
+@media (min-width:761px) {
+  :root:not([data-sf-mobile-flight="1"]) ${S} :is(#alerts,#sf-stage-banner) .sf-alert:is(.sf-alert--lamp,.sf-alert--danger,.sf-alert--warn):not(.sf-alert--dock) {
+    box-sizing:border-box; min-width:calc(208px * var(--dp-s, 1)); justify-content:center;
+    font-size:var(--dp-fs-body); font-weight:600; letter-spacing:.06em; line-height:1.25;
+    padding-block:calc(7px * var(--dp-s, 1));
+  }
+}
 @keyframes sf-visor-alert-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 @keyframes sf-visor-alert-in-a { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 @keyframes sf-visor-alert-in-b { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
