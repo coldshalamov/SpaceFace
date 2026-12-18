@@ -6912,9 +6912,12 @@ _stepAnimation(now, dtSec = 0) {
     const zone = sectorId ? zoneAt(sectorId, localPos.x, localPos.z) : null;
     const zoneMeta = zone ? zoneTypeMeta(zone.type) : null;
     const zoneThreatLvl = zone ? zoneThreat(zone.type) : 0;
-    const zoneLine = zone
-      ? `${zone.name} · ${String(zoneMeta ? zoneMeta.label : zone.type).toLowerCase()}${zoneThreatLvl ? ` · ${zoneThreatLvl >= 3 ? 'dangerous' : zoneThreatLvl >= 2 ? 'some danger' : 'low danger'}` : ''}`
-      : 'Open sector space';
+    // The zone's name is the reading; its kind and danger are a quiet second line under it, so a
+    // narrow inspector never breaks the run mid-way and leaves a separator hanging at a line's end.
+    const zoneName = zone ? zone.name : 'Open sector space';
+    const zoneKind = zone
+      ? `${String(zoneMeta ? zoneMeta.label : zone.type).toLowerCase()}${zoneThreatLvl ? ` · ${zoneThreatLvl >= 3 ? 'dangerous' : zoneThreatLvl >= 2 ? 'some danger' : 'low danger'}` : ''}`
+      : '';
     // inf-lane-chatter-chart: flying inside a lane the boards still flag says so under the zone
     // row — the live talk only; a cooled warning stays on the zone's own record.
     const hereChatter = zone && sectorId ? laneChatterForZone(state, sectorId, zone.id) : null;
@@ -7027,8 +7030,9 @@ _stepAnimation(now, dtSec = 0) {
       </div>
       <div class="gm-ins-section" role="group" aria-label="${escapeMapHtml(`You are here: ${sectorName}`)}">
         <div class="gm-ins-title">${remote ? escapeMapHtml(`Ship · ${sectorName}`) : 'You are here'}</div>
-        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span> · ${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
-        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneLine)}</span></div>
+        <div class="gm-ins-row"><span>Held by</span><span class="gm-ins-row-val"><span${entityAttr('faction:' + law.factionId)}>${escapeMapHtml(law.authority)}</span></span></div>
+        <div class="gm-ins-row"><span>Security</span><span class="gm-ins-row-val">${escapeMapHtml(law.level)} ${securityPips(sec)}</span></div>
+        <div class="gm-ins-row"><span>Area</span><span class="gm-ins-row-val">${escapeMapHtml(zoneName)}${zoneKind ? `<span class="gm-ins-row-sub">${escapeMapHtml(zoneKind)}</span>` : ''}</span></div>
         ${hereChatterHtml}
         <div class="gm-ins-row"><span>Speed</span><span class="gm-ins-row-val">${speed > 1 ? `${speed} m/s` : 'Holding still'}</span></div>
         ${careersInner}
