@@ -105,17 +105,63 @@ export function registerTitleWarmLanes({
 }) {
   const render = registry.get('render');
   const compileUnit = node => render._compilePostRoute('renderGraph', node, gpu.camera, gpu.scene);
+  // Both lanes and release() load the same precompile module: share one in-flight/completed
+  // load instead of issuing a fresh import per job run. A failed load evicts so the next
+  // offered lane retries it (the job's own failure path then re-offers as before).
+  let precompilePromise = null;
+  const loadPrecompileShared = () => {
+    if (!precompilePromise) {
+      const pending = Promise.resolve().then(() => loadPrecompile());
+      precompilePromise = pending;
+      pending.catch(() => { if (precompilePromise === pending) precompilePromise = null; });
+    }
+    return precompilePromise;
+  };
   let globalDone = false;
   let adventureDone = false;
+  // The device scope each lane completed under: the public GPU handles, the renderer's
+  // resource generation, and the context-restore sequence (mirroring warmRequestScope in
+  // load/warmShared.js, whose owner.state is this same render.state). Completion only counts
+  // for that exact scope — a replaced renderer/scene/camera, a bumped resource generation, or
+  // a WebGL context restore (same identities, bumped contextRestoreSeq, precompile state
+  // invalidated in place) re-offers the lane.
+  let globalScope = null;
+  let adventureScope = null;
+  const laneScope = () => [
+    gpu.renderer || null, gpu.scene || null, gpu.camera || null,
+    render && render._rendererGeneration != null ? render._rendererGeneration : null,
+    render && render.state && render.state.contextRestoreSeq != null ? render.state.contextRestoreSeq : null,
+  ];
+  const scopeMatches = (scope) => {
+    if (!scope) return false;
+    const nowScope = laneScope();
+    if (scope.length !== nowScope.length) return false;
+    for (let i = 0; i < nowScope.length; i++) if (scope[i] !== nowScope[i]) return false;
+    return true;
+  };
+  const validateDone = () => {
+    if (globalDone && !scopeMatches(globalScope)) { globalDone = false; globalScope = null; }
+    if (adventureDone && !scopeMatches(adventureScope)) { adventureDone = false; adventureScope = null; }
+  };
   let active = null; // 'global' | 'adventure' while that job is started and not ended
   const door = () => runner.focusedDoor();
   const adventureWanted = () => door() !== 'swarm' && door() !== 'continue';
-  const adventureStartsFirst = () => door() === 'adventure' && !adventureDone;
-  const job = (id, markName, launch, onDone) => createTitleWarmJob({
-    isLive, isAborted: () => runner.isAborted(), gpu, loadPrecompile, bootMark, markName, launch, compileUnit,
-    onStart: () => { active = id; },
-    onEnd: (completed) => { if (active === id) active = null; if (completed) onDone(); runner.wake(); },
-  });
+  const adventureStartsFirst = () => { validateDone(); return door() === 'adventure' && !adventureDone; };
+  const job = (id, markName, launch, onDone) => (options) => {
+    // A context loss while a compile is parked can leave the old job resolving
+    // successfully after its programs were discarded. Credit only its own device.
+    const startedScope = laneScope();
+    return createTitleWarmJob({
+      isLive, isAborted: () => runner.isAborted(), gpu, loadPrecompile: loadPrecompileShared,
+      bootMark, markName, launch, compileUnit,
+      onStart: () => { active = id; },
+      onEnd: (completed) => {
+        if (active === id) active = null;
+        if (completed && scopeMatches(startedScope)) onDone(startedScope);
+        runner.wake();
+      },
+    })(options);
+  };
   runner.registerLane(createParkedJobLane({
     id: 'global-compile',
     priority: 10,
@@ -128,10 +174,10 @@ export function registerTitleWarmLanes({
         // The plume noise bake and the effects salvo fill the runner's 4 ms tick (3 ms of work, then park).
         dwellSliceMs: 3,
         retainWarmupOnEarlyExit: true,
-      }), () => { globalDone = true; }),
+      }), (scope) => { globalDone = true; globalScope = scope; }),
     runner,
     now,
-    shouldRun: () => isLive() && (active === 'global' || (active === null && !adventureStartsFirst())),
+    shouldRun: () => { validateDone(); return isLive() && (active === 'global' || (active === null && !globalDone && !adventureStartsFirst())); },
   }));
   runner.registerLane(createParkedJobLane({
     id: 'adventure-compile',
@@ -143,17 +189,29 @@ export function registerTitleWarmLanes({
         preparePipelines,
         yieldToMain,
         proofPasses: ['offscreen'],
-      }), () => { adventureDone = true; }),
+      }), (scope) => { adventureDone = true; adventureScope = scope; }),
     runner,
     now,
-    shouldRun: () => isLive() && !adventureDone && (active === 'adventure'
-      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))),
+    shouldRun: () => { validateDone(); return isLive() && !adventureDone && (active === 'adventure'
+      || (active === null && adventureWanted() && (door() === 'adventure' || globalDone))); },
   }));
   return {
-    reoffer() { globalDone = false; adventureDone = false; },
+    /**
+     * A menu re-entry (or a failed start) re-offers both lanes — but only the work that is
+     * actually outstanding: a lane that completed for the current device scope stays done
+     * (its programs are linked on this renderer; the precompile module's own per-renderer
+     * already-compiled contract is the same scope), while a lane that aborted, failed or
+     * returned early was never marked done and is offered again by the runner as before.
+     */
+    reoffer() { validateDone(); },
     /** Flight began: the opening drain has linked the plan, so the kept probes can go. */
     async release() {
-      try { const precompile = await loadPrecompile(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
+      // The kept probes are released below, so the Adventure lane's completion no longer
+      // holds on the next title visit — clear it here. The global lane's linked programs stay
+      // with the renderer, so its completion stands for this scope.
+      adventureDone = false;
+      adventureScope = null;
+      try { const precompile = await loadPrecompileShared(); precompile.releaseAdventureOpeningWarm?.(gpu.renderer); }
       catch { /* best effort */ }
     },
   };

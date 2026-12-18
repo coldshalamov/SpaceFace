@@ -37,6 +37,9 @@ export function shouldAdmitOpeningSubject(cohort, subject) {
 export function createOpeningAdmissionCohort(options = {}) {
   const identities = new Set();
   let frozen = options.frozen === true;
+  // A frozen cohort's identity set is immutable, so its sorted snapshot is built
+  // once and handed back by reference instead of re-sorting on every read.
+  let frozenSnapshot = null;
   const createdAtMs = Number.isFinite(Number(options.nowMs)) ? Number(options.nowMs) : 0;
 
   function capture(list) {
@@ -50,12 +53,15 @@ export function createOpeningAdmissionCohort(options = {}) {
   }
 
   function snapshot() {
-    return Object.freeze({
+    if (frozen && frozenSnapshot) return frozenSnapshot;
+    const result = Object.freeze({
       frozen,
       size: identities.size,
       identities: Object.freeze([...identities].sort()),
       createdAtMs,
     });
+    if (frozen) frozenSnapshot = result;
+    return result;
   }
 
   return {

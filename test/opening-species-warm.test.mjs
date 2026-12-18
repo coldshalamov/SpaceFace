@@ -43,7 +43,12 @@ const {
 const { installVisualOverrides } = await import('../src/render/visualOverrides.js');
 const { makeRescueCastSpecs } = await import('../src/onboarding/rescueOpening.js');
 const { render: renderSystem, warmHullFilesForSpecs, disposeRendererOwnedResources } = await import('../src/render/renderer.js');
-const { openingWarmShipSpecsForState } = await import('../src/render/load/warmShared.js');
+const { cruciblePlayerShipExemplarSpec, openingWarmShipSpecsForState } = await import('../src/render/load/warmShared.js');
+const { warmPlayerSpecKey: productionWarmPlayerSpecKey } = await import('../src/render/load/warmPaths.js');
+const { normalizeLivingHull: testNormalizeLivingHull, defaultLivingHull } = await import('../src/core/livingHull.js');
+const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../src/systems/ships.js');
+const { defaultShipAppearance } = await import('../src/core/shipAppearance.js');
+const { NEW_GAME } = await import('../src/data/newGameDefaults.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
 const { scriptedOnboardingRosterRows } = await import('../src/render/scriptedOnboardingRoster.js');
 const { authoredPrewarmRequestsForEntities } = await import('../src/render/partsLibrary.js');
@@ -784,4 +789,330 @@ test('survival scenePrepared retains its bounded whole-roster warm', () => {
   assert.equal(owner._earlyCrucibleWarm, warm);
   assert.equal(warm.root.parent, owner.scene);
   assert.deepEqual(owner._rosterPrewarmRoots, [warm.root]);
+});
+
+// --- F2 stamped-warm adoption (warm-dedupe hardening) ---
+// A title-minted warm carries an equipment stamp (warmPlayerSpecKey over its player exemplar).
+// Every adoption/reuse branch must discard a stamped warm whose stamp no longer matches the
+// selected ship+fit, and adopt it while it matches. Deleting any one warmPlayerSpecStale call
+// turns exactly its branch tests red; fresh/stamp-absent controls pin the other direction.
+function replicaWarmPlayerSpecKey(spec) {
+  // HEAD fallback only: before the stamp existed this file must still load so the stale-branch
+  // assertions fail on adoption behavior, not at import time. Production key wins when present.
+  if (!spec) return null;
+  try {
+    const fittings = Array.isArray(spec.data?.fittings) ? [...spec.data.fittings] : [];
+    while (fittings.length > 0 && fittings[fittings.length - 1] == null) fittings.pop();
+    return JSON.stringify({
+      defId: spec.data?.defId || null,
+      fittings,
+      appearance: spec.data?.appearance || null,
+      livingHull: testNormalizeLivingHull(spec.data?.livingHull || null, 0),
+    });
+  } catch (_) {
+    return String(spec.data?.defId || '');
+  }
+}
+const warmPlayerSpecKey = productionWarmPlayerSpecKey || replicaWarmPlayerSpecKey;
+
+function stampedWarmForState(state, extra = {}) {
+  return { root: {}, playerSpecKey: warmPlayerSpecKey(cruciblePlayerShipExemplarSpec(state)), ...extra };
+}
+function adoptionState(ownedShips, run) {
+  return {
+    mode: 'loading', run,
+    world: { currentSectorId: 'sector_x', enterSerial: 1 },
+    render: { meshes: new Map() },
+    playerId: null, entities: new Map(),
+    player: { ownedShips, activeShipIndex: 0 },
+  };
+}
+const ordinaryRun = { kind: 'adventure' };
+const survivalRun = { kind: 'survival', phase: 'draft', ruleset: 'swarm', arenaId: 'arena_x', wave: 1 };
+const kestrelOwned = [{ defId: 'ship_kestrel', fittings: [{ defId: 'gun_x' }], appearance: null, livingHull: null }];
+const waspOwned = [{ defId: 'ship_wasp', fittings: [], appearance: null, livingHull: null }];
+
+function adoptionHarness(state, { staged = null, openingWarm = null } = {}) {
+  const counts = { discardAdv: 0, discardEarly: 0, topUps: 0, stage: 0, begins: 0 };
+  const owner = Object.create(renderSystem);
+  Object.assign(owner, {
+    scene: new THREE.Scene(), state, counts,
+    _earlyCrucibleWarm: staged, _menuAdventureOpeningWarm: openingWarm,
+    _menuSwarmSpec: null, _menuSwarmSceneWarm: null, _rosterPrewarmRoots: [],
+    _cancelTitleSwarmLoad() {},
+    _noteShadowMeshAdded() {},
+    _discardMenuAdventureOpeningWarm() { counts.discardAdv++; this._menuAdventureOpeningWarm = null; },
+    _discardEarlyCrucibleWarm() { counts.discardEarly++; this._earlyCrucibleWarm = null; },
+    _discardMenuSwarmSceneWarm() {},
+    _topUpEarlyCrucibleWarmPlayerSpec() { counts.topUps++; },
+    _stageSwarmProgramCache() { counts.stage++; return null; },
+    _warmTitleSwarmRun() {},
+    _armMenuSwarmSceneWarm() {},
+    _beginCrucibleBoundedRosterWarm() { counts.begins++; return { root: new THREE.Group() }; },
+    _finishCrucibleBoundedRosterWarm() { return Promise.resolve(); },
+    _compileMenuAdventureOpeningWarm() { return Promise.resolve(); },
+  });
+  return { owner, counts };
+}
+
+test('F2 survival adoption discards a stamped-stale staged warm', () => {
+  const staged = stampedWarmForState(adoptionState(waspOwned, survivalRun),
+    { swarmScoped: false, courseWindow: false, menuStaged: true });
+  const { owner, counts } = adoptionHarness(adoptionState(kestrelOwned, survivalRun), { staged });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardEarly, 1, 'stale staged warm discarded');
+  assert.equal(counts.topUps, 0, 'stale staged warm not adopted/topped up');
+  assert.equal(counts.stage, 1, 'launch stages a fresh warm for the current selection');
+});
+
+test('F2 survival adoption discards a stamped warm when no player spec resolves', () => {
+  const staged = stampedWarmForState(adoptionState(kestrelOwned, survivalRun),
+    { swarmScoped: false, courseWindow: false, menuStaged: true });
+  const { owner, counts } = adoptionHarness(adoptionState([], survivalRun), { staged });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardEarly, 1, 'stamp-present/current-null staged warm discarded');
+  assert.equal(counts.topUps, 0);
+});
+
+test('F2 survival adoption keeps a stamped-fresh staged warm', () => {
+  const state = adoptionState(kestrelOwned, survivalRun);
+  const staged = stampedWarmForState(state, { swarmScoped: false, courseWindow: false, menuStaged: true });
+  const { owner, counts } = adoptionHarness(state, { staged });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardEarly, 0);
+  assert.equal(counts.topUps, 1, 'fresh staged warm adopted and topped up');
+  assert.equal(counts.stage, 0);
+  assert.equal(staged.menuStaged, false, 'launch owns the staged warm');
+});
+
+test('F2 Adventure claim via staged branch discards a stamped-stale opening warm', () => {
+  const openingWarm = stampedWarmForState(adoptionState(waspOwned, ordinaryRun));
+  const { owner, counts } = adoptionHarness(adoptionState(kestrelOwned, ordinaryRun),
+    { staged: { root: {} }, openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 1, 'stale opening warm discarded exactly once');
+  assert.notEqual(owner._earlyCrucibleWarm, openingWarm, 'stale opening warm not adopted');
+});
+
+test('F2 Adventure claim via staged branch keeps a stamped-fresh opening warm', () => {
+  const state = adoptionState(kestrelOwned, ordinaryRun);
+  const openingWarm = stampedWarmForState(state);
+  const { owner } = adoptionHarness(state, { staged: { root: {} }, openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(owner._earlyCrucibleWarm, openingWarm, 'fresh opening warm adopted');
+});
+
+test('F2 Adventure direct claim discards a stamped-stale opening warm', () => {
+  const openingWarm = stampedWarmForState(adoptionState(waspOwned, ordinaryRun));
+  const { owner, counts } = adoptionHarness(adoptionState(kestrelOwned, ordinaryRun), { openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 1, 'stale opening warm discarded on direct claim');
+  assert.notEqual(owner._earlyCrucibleWarm, openingWarm);
+});
+
+test('F2 Adventure direct claim keeps a stamp-absent opening warm', () => {
+  const openingWarm = { root: {} };
+  const { owner, counts } = adoptionHarness(adoptionState(kestrelOwned, ordinaryRun), { openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 0, 'nothing to compare: stamp-absent warm keeps prior adoption behavior');
+  assert.equal(owner._earlyCrucibleWarm, openingWarm);
+});
+
+// Mint-vs-live stamp equality through production spec builders (reviewer probe P1/P2/P3):
+// the stamp is minted from the owned record at the title and checked against the exemplar
+// spec derived from the live player entity after bootstrap.
+function mintLiveStates(owned, { legacyWeaponFallback = true } = {}) {
+  const player = { ownedShips: [owned], activeShipIndex: 0, researchedNodes: [], researchPoints: 0 };
+  const mintState = { entities: new Map(), playerId: null, player, render: { meshes: new Map() } };
+  const liveEntity = makeShipEntitySpec(owned.defId, {
+    team: 0, factionId: 'faction_free', isPlayer: true, player,
+    fittings: owned.fittings || [], appearance: owned.appearance || null,
+    livingHull: owned.livingHull || null, legacyWeaponFallback, pos: { x: 0, z: 0 },
+  });
+  liveEntity.id = 7;
+  const checkState = {
+    mode: 'loading', run: ordinaryRun, world: { currentSectorId: 'sector_x' },
+    render: { meshes: new Map() }, playerId: 7,
+    entities: new Map([[7, liveEntity]]), player,
+  };
+  return { mintStamp: warmPlayerSpecKey(cruciblePlayerShipExemplarSpec(mintState)), checkState };
+}
+
+test('F2 P1 production starter record: mint stamp matches live check and is adopted', () => {
+  const owned = {
+    defId: 'ship_kestrel',
+    fittings: fittingsFromDefaultModules('ship_kestrel', NEW_GAME.fittedModules || []),
+    appearance: defaultShipAppearance('ship_kestrel'),
+    livingHull: defaultLivingHull(0),
+  };
+  const { mintStamp, checkState } = mintLiveStates(owned);
+  assert.ok(mintStamp, 'mint produced a stamp');
+  const openingWarm = { root: {}, playerSpecKey: mintStamp };
+  const { owner, counts } = adoptionHarness(checkState, { openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 0);
+  assert.equal(owner._earlyCrucibleWarm, openingWarm, 'production mint/live keys match: adopted');
+});
+
+test('F2 P3 unfitted starter: padding-only difference normalizes to a match and is adopted', () => {
+  // Live fittings arrive padded [null × 7] where the bare owned record has []; trailing-null
+  // trimming in warmPlayerSpecKey makes them the same empty fit. Without normalization this
+  // test discards (false-stale) — it pins the normalization, not just adoption.
+  const owned = {
+    defId: 'ship_kestrel', fittings: [],
+    appearance: defaultShipAppearance('ship_kestrel'), livingHull: defaultLivingHull(0),
+  };
+  const { mintStamp, checkState } = mintLiveStates(owned, { legacyWeaponFallback: false });
+  const openingWarm = { root: {}, playerSpecKey: mintStamp };
+  const { owner, counts } = adoptionHarness(checkState, { openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 0);
+  assert.equal(owner._earlyCrucibleWarm, openingWarm, 'padding-only difference adopted after normalization');
+});
+
+test('F2 P2 bare record: legacy weapon backfill still reads stale and is discarded (safe direction)', () => {
+  // The live spawn backfills wpn_pulse_laser_s into the empty slot — a real fitted entry, not
+  // padding — so trimming/normalization cannot equate it with the bare record's []. Discarding
+  // is the safe direction: decodes reuse, the exemplar redoes behind the veil.
+  const { mintStamp, checkState } = mintLiveStates({ defId: 'ship_kestrel', fittings: [] });
+  const openingWarm = { root: {}, playerSpecKey: mintStamp };
+  const { owner, counts } = adoptionHarness(checkState, { openingWarm });
+  owner._beginEarlyCrucibleRosterWarm();
+  assert.equal(counts.discardAdv, 1, 'backfilled-weapon mismatch discarded');
+  assert.notEqual(owner._earlyCrucibleWarm, openingWarm);
+});
+
+test('F2 menu Adventure guard discards a stamped-stale held warm and re-begins', () => {
+  const menuState = { ...adoptionState(kestrelOwned, ordinaryRun), mode: 'menu', menuContinueSavePresent: false };
+  const held = stampedWarmForState(adoptionState(waspOwned, ordinaryRun));
+  held.root = new THREE.Group();
+  const { owner, counts } = adoptionHarness(menuState, { openingWarm: held });
+  owner.scene.add(held.root);
+  owner._rosterPrewarmRoots = [held.root];
+  owner._beginMenuAdventureOpeningWarm();
+  assert.equal(counts.discardAdv, 1, 'stale held warm discarded at the menu guard');
+  assert.equal(counts.begins, 1, 'guard re-begins for the current selection');
+  assert.notEqual(owner._menuAdventureOpeningWarm, held);
+});
+
+test('F2 menu Adventure guard reuses a stamped-fresh held warm', () => {
+  const menuState = { ...adoptionState(kestrelOwned, ordinaryRun), mode: 'menu', menuContinueSavePresent: false };
+  const held = stampedWarmForState(menuState);
+  held.root = new THREE.Group();
+  const { owner, counts } = adoptionHarness(menuState, { openingWarm: held });
+  owner.scene.add(held.root);
+  owner._rosterPrewarmRoots = [held.root];
+  owner._beginMenuAdventureOpeningWarm();
+  assert.equal(counts.discardAdv, 0);
+  assert.equal(counts.begins, 0, 'fresh held warm reused without re-begin');
+  assert.equal(owner._menuAdventureOpeningWarm, held);
+});
+
+test('F2 menu Crucible guard discards a stamped-stale staged warm and restages', () => {
+  const menuState = { ...adoptionState(kestrelOwned, ordinaryRun), mode: 'menu' };
+  const staged = stampedWarmForState(adoptionState(waspOwned, ordinaryRun));
+  const { owner, counts } = adoptionHarness(menuState, { staged });
+  owner._menuSwarmSpec = { sectorId: 'sector_x', seed: 1 };
+  owner._beginMenuCrucibleRosterWarm();
+  assert.equal(counts.discardEarly, 1, 'stale staged warm discarded at the menu guard');
+  assert.equal(counts.stage, 1, 'staging proceeded for the current selection');
+});
+
+test('F2 menu Crucible guard reuses a stamped-fresh staged warm', () => {
+  const menuState = { ...adoptionState(kestrelOwned, ordinaryRun), mode: 'menu' };
+  const staged = stampedWarmForState(menuState);
+  const { owner, counts } = adoptionHarness(menuState, { staged });
+  owner._beginMenuCrucibleRosterWarm();
+  assert.equal(counts.discardEarly, 0);
+  assert.equal(counts.stage, 0, 'fresh staged warm reused without restaging');
+});
+
+// --- F2 stamp producer pin ---
+// Every F2 guard above consumes warm.playerSpecKey, but the stamps there are fabricated.
+// The sole producer is the mint inside _beginCrucibleBoundedRosterWarm (the isPlayer find
+// over shipSpecs/warm.shipSpecs). If that assignment is deleted, or its profile ternary is
+// flipped (opening then reads the empty shipSpecs and finds no player), no warm is ever
+// stamped — and absent stamp means never-stale by design, so all five guards go inert while
+// the adoption tests above stay green on their fabricated stamps. These two tests drive the
+// real begin for each profile and pin warm.playerSpecKey to the production key. The stamp is
+// minted synchronously inside begin(), ahead of the paced exemplar builds, so it is asserted
+// immediately on return; buildsReady/decodes are then settled like the decodeLabels rig.
+function mintRigOwner(state) {
+  return Object.assign(Object.create(renderSystem), {
+    scene: new THREE.Scene(), renderer: { extensions: { has: () => false } },
+    vf: { build: () => null },
+    state,
+    _rosterPrewarmRoots: [], _rosterPrewarmPending: new Set(), _rosterPrewarmPendingLabels: new WeakMap(),
+  });
+}
+const mintOwnedShips = [{ defId: 'ship_kestrel', fittings: [{ defId: 'gun_x' }] }];
+
+test('F2 mint: crucible profile stamps warm.playerSpecKey from the owned player record', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });
+  const state = {
+    mode: 'loading', render: { meshes: new Map() }, world: {},
+    playerId: null, entities: new Map(),
+    player: { ownedShips: mintOwnedShips, activeShipIndex: 0 },
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
+  };
+  const owner = mintRigOwner(state);
+  const warm = owner._beginCrucibleBoundedRosterWarm({ profile: 'crucible', yieldToMain: async () => {} });
+  assert.ok(warm);
+  assert.equal(typeof productionWarmPlayerSpecKey, 'function',
+    'production warmPlayerSpecKey is exported (absent at HEAD: no stamp producer existed)');
+  assert.equal(warm.playerSpecKey, productionWarmPlayerSpecKey(cruciblePlayerShipExemplarSpec(state)),
+    'crucible begin stamps the player exemplar equipment signature');
+  await Promise.allSettled([warm.buildsReady, ...warm.decodes]);
+});
+
+test('F2 mint: opening profile stamps warm.playerSpecKey from the owned player record', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => { throw new Error('fixture does not decode GLBs'); });
+  const state = {
+    mode: 'menu', render: { meshes: new Map() }, world: {},
+    playerId: null, entities: new Map(),
+    player: { ownedShips: mintOwnedShips, activeShipIndex: 0 },
+    run: null,
+  };
+  const owner = mintRigOwner(state);
+  const warm = owner._beginCrucibleBoundedRosterWarm({ profile: 'opening', yieldToMain: async () => {} });
+  assert.ok(warm);
+  assert.equal(typeof productionWarmPlayerSpecKey, 'function',
+    'production warmPlayerSpecKey is exported (absent at HEAD: no stamp producer existed)');
+  assert.equal(warm.playerSpecKey, productionWarmPlayerSpecKey(cruciblePlayerShipExemplarSpec(state)),
+    'opening begin stamps the player exemplar equipment signature');
+  await Promise.allSettled([warm.buildsReady, ...warm.decodes]);
+});
+
+// --- runway poll device-scope check ---
+// The decode-runway poll must not treat a ledger entry minted for a dead device as covered:
+// a context restore bumps only contextRestoreSeq (same renderer/generation identities), and
+// nothing clears the packaged ledger on restore, so a raw Map.has(fkey) stays true forever
+// and pre-existing approaching entities would never re-post their decode. The poll asks
+// hasSharedWarmRequest (full scope stamp); this test pins both the semantics and the call site.
+test('runway poll scope check: settled entry under a dead device scope is not covered', async () => {
+  const { sharedWarmRequest, hasSharedWarmRequest } = await import('../src/render/load/warmShared.js');
+  assert.equal(typeof sharedWarmRequest, 'function', 'warm ledger exported (absent at HEAD)');
+  assert.equal(typeof hasSharedWarmRequest, 'function', 'scope-check helper exported (absent at HEAD)');
+  const owner = {
+    renderer: {}, _rendererGeneration: 3,
+    state: { contextRestoreSeq: 0, world: { currentSectorId: 'sector_x' } },
+  };
+  const sectorId = 'sector_x';
+  const fkey = 'place::places/x.glb';
+  await sharedWarmRequest(owner, '_decodeRunwayPackagedFiles', fkey, async () => ({ record: true }), { sectorId });
+  assert.equal(hasSharedWarmRequest(owner, '_decodeRunwayPackagedFiles', fkey, { sectorId }), true,
+    'matching scope: settled entry covers the file');
+  assert.equal(hasSharedWarmRequest(owner, '_decodeRunwayPackagedFiles', fkey, { sectorId: 'sector_y' }), false,
+    'different sector: not covered');
+  owner.state.contextRestoreSeq = 1; // WebGL context restore: identities/generation unchanged
+  assert.equal(owner._decodeRunwayPackagedFiles.has(fkey), true,
+    'raw Map.has still true under the bumped seq — the pre-fix poll read (the defect)');
+  assert.equal(hasSharedWarmRequest(owner, '_decodeRunwayPackagedFiles', fkey, { sectorId }), false,
+    'dead-device entry not covered after context restore: poll must re-post');
+  // Call-site pin: without this, reverting the poll to the raw Map read passes every
+  // semantic assertion above while the defect returns.
+  assert.match(RENDERER_SOURCE, /hasSharedWarmRequest\(owner, '_decodeRunwayPackagedFiles', fkey/,
+    'runway poll asks the scope check');
+  assert.doesNotMatch(RENDERER_SOURCE, /inFlight\.has\(fkey\)/,
+    'runway poll no longer reads the raw ledger Map');
 });

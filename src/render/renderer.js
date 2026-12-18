@@ -829,6 +829,7 @@ import { warmPaths } from './load/warmPaths.js';
 import {
   cruciblePlayerShipExemplarSpec,
   foundryCourse,
+  hasSharedWarmRequest,
   normalizeWarmHullFile,
   openingWarmShipSpecsForState,
   packagedDecodeFileForEntity,
@@ -5849,15 +5850,18 @@ function* kickDecodeRunwayAssetsSteps(owner, entities) {
       // pipeline tail stages inside the runway like a hull's.
       const resolved = resolvedFiles.get(entity.id) || packagedDecodeFileForEntity(entity);
       const fkey = resolved && resolved.file ? `${resolved.slot}::${resolved.file}` : null;
-      const inFlight = owner._decodeRunwayPackagedFiles;
       // Every pick whose boundary still awaits authored admission gets the pipeline-tail
       // kick — it is idempotent via authoredUpgradePromise, and a wreck/prop body stages
       // through exactly the same compose+compile+upload tail a station does. Firing ahead
       // of the file dedupe covers picks whose decode is already in flight.
       kickBoundaryUpgrade(entity, waveFor(entity));
-      // A file already in flight decodes for the whole same-file cohort — claiming a start
-      // slot for it would burn one of this poll's budgeted slots on a no-op.
-      if (!fkey || (inFlight && inFlight.has(fkey))) continue;
+      // A file already in flight (or already decoded for this device scope) decodes for the
+      // whole same-file cohort — claiming a start slot for it would burn one of this poll's
+      // budgeted slots on a no-op. The scope check matters: a raw ledger-key hit would also
+      // match entries minted for a dead device (context restore/regeneration never clear this
+      // ledger), which must re-post below instead of being treated as covered.
+      if (!fkey || hasSharedWarmRequest(owner, '_decodeRunwayPackagedFiles', fkey,
+        { sectorId: (state.world && state.world.currentSectorId) || null })) continue;
       pending.add(entity.id);
       started += 1;
       warmPackagedEntityDecode(owner, entity, resolved,
@@ -5984,14 +5988,13 @@ const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
 });
 
 /**
- * Sector rotation rotates residency but these Sets persist — clear them with the sector so a
- * re-entry re-warms files the eviction released (contrast: _waveHullDecodePending clears on
- * run:ended). The entity-id prefetch set goes too: ids recycle across sectors.
+ * Files may leave residency at sector turnover, and entity ids can be recycled.
  */
 function clearDecodeRunwayDedupe(owner) {
   if (!owner) return;
   if (owner._decodeRunwayPackagedFiles) owner._decodeRunwayPackagedFiles.clear();
   if (owner._decodeRunwayHulkFiles) owner._decodeRunwayHulkFiles.clear();
+  owner._warmShipPreloadLedger?.clear();
   if (owner._decodeRunwayPrefetchIds) owner._decodeRunwayPrefetchIds.clear();
 }
 
@@ -16148,7 +16151,8 @@ export const render = {
       this._swarmWarmCoveredEnemyIds = null;
       this._swarmWarmReKickClaims = null;
       clearWaveHullRunwayKeys(this.state);
-      if (this._waveHullDecodePending) this._waveHullDecodePending.clear();
+      this._warmShipPreloadLedger?.clear();
+      this._warmCarrierLedger?.clear();
     });
     // The arrival of a hard enter (jump, Continue, respawn, Swarm arena): the sector loader takes the
     // 'arrival' lease and starts (or joins) the load of the sector's closed stack; the arrival's own

@@ -227,35 +227,18 @@ function isDrawable(object) {
   return !!(object && DRAWABLE_TYPES.some((key) => object[key] === true));
 }
 
-// Leaf lists are never reused. A same-turn memo keyed only by root, camera, and the
-// offscreen flag handed back a draw list that ignored a reveal, an added child, an
-// instance count, a draw range, or a layer mask changed before the next microtask.
-// The program-subject hash is still reused until that microtask, and only while the
-// producer manifest string is unchanged. Hidden subtrees are not entered: a hidden
-// ancestor hides every descendant.
-let openingMemoGeneration = 0;
-let openingMemoBumpQueued = false;
+// Program-subject hashes are reused only while every field the producer
+// manifest reads (scalars, defines, shader signature, declared keys, and
+// per-texture source/retained identity) still compares equal; any change
+// re-derives the manifest and re-hashes. Leaf lists are never memoized:
+// every collect walks the live graph, so a reveal or swap is seen directly.
+let openingSubjectEpoch = 1;
 const openingSubjectMemo = new WeakMap();
 const openingRepeatWork = {
   leafWalks: 0,
-  leafCacheHits: 0,
   subjectHashes: 0,
   subjectCacheHits: 0,
 };
-
-function armOpeningMemoGeneration() {
-  if (!openingMemoBumpQueued) {
-    openingMemoBumpQueued = true;
-    const generation = openingMemoGeneration;
-    const bump = () => {
-      if (openingMemoGeneration === generation) openingMemoGeneration += 1;
-      openingMemoBumpQueued = false;
-    };
-    if (typeof queueMicrotask === 'function') queueMicrotask(bump);
-    else Promise.resolve().then(bump);
-  }
-  return openingMemoGeneration;
-}
 
 /** Counts for the opening-plan walk and program-subject hash. Test seam, not a sim input. */
 export function readOpeningSubmissionRepeatWork() {
@@ -265,11 +248,9 @@ export function readOpeningSubmissionRepeatWork() {
 /** Drop the subject-key memo so the next call hashes again. Leaf lists are not memoized. */
 export function resetOpeningSubmissionRepeatWork() {
   openingRepeatWork.leafWalks = 0;
-  openingRepeatWork.leafCacheHits = 0;
   openingRepeatWork.subjectHashes = 0;
   openingRepeatWork.subjectCacheHits = 0;
-  openingMemoGeneration += 1;
-  openingMemoBumpQueued = false;
+  openingSubjectEpoch += 1;
 }
 
 function hasDrawableInstance(object) {
@@ -298,7 +279,9 @@ function makeFrustum(camera) {
   return null;
 }
 
-function leafBodyContributes(object, frustum, options = {}) {
+// Whether this drawable contributes to the first picture: not a resolving
+// marker, on a camera layer, and not frustum-culled when a frustum decides.
+function leafContribution(object, frustum, options = {}) {
   // Direct-authored admission mounts a temporary resolving marker while the real GLB is still
   // pending. That marker is not first-picture production identity — counting it as a blocking
   // opening leaf left soft-GPU plans incomplete (missing content hash) and skipped residency.
@@ -314,7 +297,9 @@ function leafBodyContributes(object, frustum, options = {}) {
       && objectLayers && cameraLayers.test(objectLayers) === false) {
     return false;
   }
-  if (options.includeOffscreen === true || object.frustumCulled === false || !frustum) return true;
+  if (options.includeOffscreen === true || object.frustumCulled === false || !frustum) {
+    return true;
+  }
   try { return frustum.intersectsObject(object); } catch (_) { return true; }
 }
 
@@ -326,7 +311,8 @@ function* walkOpeningLeavesSteps(object, frustum, options, out, pace) {
   if (!object || object.visible === false) return;
   pace.count += 1;
   if (pace.count % 512 === 0) yield;
-  if (isDrawable(object) && hasDrawableInstance(object) && leafBodyContributes(object, frustum, options)) {
+  if (isDrawable(object) && hasDrawableInstance(object)
+      && leafContribution(object, frustum, options)) {
     out.push(object);
   }
   const children = object.children;
@@ -345,6 +331,7 @@ export function collectOpeningSubmissionLeaves(root, options = {}) {
 }
 
 // Stepped twin: same leaf set and order; sync callers keep the drained result above.
+// Every call walks the live graph; there is no leaf-list memo to validate against.
 export function* collectOpeningSubmissionLeavesSteps(root, options = {}) {
   if (!root) return Object.freeze([]);
   // `live` is accepted so receipt callers stay explicit. It no longer bypasses a cache:
@@ -360,6 +347,30 @@ export function* collectOpeningSubmissionLeavesSteps(root, options = {}) {
   const frustum = includeOffscreen ? null : makeFrustum(camera);
   yield* walkOpeningLeavesSteps(root, frustum, options, out, { count: 0 });
   return Object.freeze(out);
+}
+
+/**
+ * Existence form of the leaf walk for callers that only test emptiness (or a leaf
+ * predicate such as castShadow): same inclusion logic, early exit at the first
+ * contributing leaf instead of enumerating the whole subtree.
+ */
+export function openingSubmissionLeafExists(root, options = {}, predicate = null) {
+  if (!root || root.visible === false) return false;
+  const frustum = options.includeOffscreen === true ? null : makeFrustum(options.camera || null);
+  const stack = [root];
+  while (stack.length > 0) {
+    const object = stack.pop();
+    if (!object || object.visible === false) continue;
+    if (isDrawable(object) && hasDrawableInstance(object)
+        && leafContribution(object, frustum, options)) {
+      if (!predicate || predicate(object)) return true;
+    }
+    const children = object.children;
+    if (children) {
+      for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
+    }
+  }
+  return false;
 }
 
 function materialList(object) {
@@ -386,14 +397,16 @@ function* submittedMaterialEntries(object) {
   }
 }
 
-function texturesForMaterial(material, output) {
+// Texture refs of one material in stable-manifest order: own fields, then uniforms.
+// Duplicates are preserved, matching the submitted material order.
+function materialTextureRefsInOrder(material, out) {
   if (!material || typeof material !== 'object') return;
   for (const value of Object.values(material)) {
-    if (value && value.isTexture === true) output.add(value);
+    if (value && value.isTexture === true) out.push(value);
   }
   for (const uniform of Object.values(material.uniforms || {})) {
     const value = uniform && uniform.value;
-    if (value && value.isTexture === true) output.add(value);
+    if (value && value.isTexture === true) out.push(value);
   }
 }
 
@@ -521,17 +534,11 @@ function materialProgramSubjectManifest(material, retained = false) {
     if (value?.isTexture !== true) continue;
     // Only the retained compiler can share links across image sources. Texture
     // reservations, uploads and visible admission always use source identity.
-    textures[field] = retained ? [
-      value.channel ?? 0, value.mapping, value.format, value.type, value.internalFormat,
-      value.colorSpace, !!value.isVideoTexture, !!value.isCubeTexture,
-      !!value.isRenderTargetTexture, field === 'envMap' ? value.image?.height : null,
-    ] : textureSourceIdentity(value);
+    textures[field] = retained ? retainedTextureTuple(field, value) : textureSourceIdentity(value);
   }
   return {
     type: String(material && material.type || 'Material'),
-    customProgramCacheKey: typeof material?.customProgramCacheKey === 'function'
-      ? (() => { try { return String(material.customProgramCacheKey() || ''); } catch (_) { return ''; } })()
-      : '',
+    customProgramCacheKey: safeCustomProgramCacheKey(material),
     defines: material && material.defines || null,
     transparent: material && material.transparent === true,
     depthWrite: material && material.depthWrite !== false,
@@ -542,13 +549,7 @@ function materialProgramSubjectManifest(material, retained = false) {
     fog: material && material.fog !== false,
     lights: material && material.lights === true,
     toneMapped: material && material.toneMapped !== false,
-    declaredProgramKey: String(
-      material && (material.programCacheKey
-        || material.userData && (
-          material.userData.openingProgramSubjectKey || material.userData.programKey
-        )
-      ) || '',
-    ),
+    declaredProgramKey: manifestDeclaredProgramKey(material),
     shader: `${shaderSourceSignature(material && material.vertexShader)}|${
       shaderSourceSignature(material && material.fragmentShader)}`,
     textures,
@@ -571,25 +572,155 @@ function shaderSourceSignature(source) {
  * distinct maps/defines, which collapsed forty first-picture leaves into three admitted
  * programs while bloomScene still linked seventeen driver variants.
  */
+function safeCustomProgramCacheKey(material) {
+  if (!material || typeof material.customProgramCacheKey !== 'function') return '';
+  try { return String(material.customProgramCacheKey() || ''); } catch (_) { return ''; }
+}
+
+// The manifest carries the custom and declared keys separately. Adding an
+// explicit declaration changes its identity even when it equals the custom key.
+function manifestDeclaredProgramKey(material) {
+  return String(
+    (material && material.programCacheKey)
+    || (material && material.userData && (
+      material.userData.openingProgramSubjectKey || material.userData.programKey
+    ))
+    || '',
+  );
+}
+
+function retainedTextureTuple(field, texture) {
+  return [
+    texture.channel ?? 0, texture.mapping, texture.format, texture.type, texture.internalFormat,
+    texture.colorSpace, !!texture.isVideoTexture, !!texture.isCubeTexture,
+    !!texture.isRenderTargetTexture, field === 'envMap' ? texture.image?.height : null,
+  ];
+}
+
+// Snapshot of exactly the fields materialProgramSubjectManifest consumes, in the
+// normalized form the manifest uses. Validation compares these tracked values
+// directly — no manifest object, stable string, or hash is rebuilt on a hit.
+function subjectSnapshot(material) {
+  const customKey = safeCustomProgramCacheKey(material);
+  const defines = material.defines || null;
+  let definesEntries = null;
+  let definesUncacheable = false;
+  if (defines && typeof defines === 'object') {
+    definesEntries = [];
+    for (const key of Object.keys(defines)) {
+      const value = defines[key];
+      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
+        definesUncacheable = true;
+      }
+      definesEntries.push([key, value]);
+    }
+  }
+  const textureFields = [];
+  for (const field in material) {
+    const value = material[field];
+    if (!value || value.isTexture !== true) continue;
+    textureFields.push({
+      field,
+      texture: value,
+      sourceId: textureSourceIdentity(value),
+      retained: retainedTextureTuple(field, value),
+    });
+  }
+  return {
+    epoch: openingSubjectEpoch,
+    type: String(material.type || 'Material'),
+    customKey,
+    definesRef: defines,
+    definesEntries,
+    definesUncacheable,
+    transparent: material.transparent === true,
+    depthWrite: material.depthWrite !== false,
+    depthTest: material.depthTest !== false,
+    side: material.side,
+    blending: material.blending,
+    vertexColors: material.vertexColors === true,
+    fog: material.fog !== false,
+    lights: material.lights === true,
+    toneMapped: material.toneMapped !== false,
+    declaredKey: manifestDeclaredProgramKey(material),
+    vertexSig: shaderSourceSignature(material.vertexShader),
+    fragmentSig: shaderSourceSignature(material.fragmentShader),
+    textureFields,
+    keys: {},
+  };
+}
+
+function subjectSnapshotValid(material, snap) {
+  if (snap.epoch !== openingSubjectEpoch || snap.definesUncacheable) return false;
+  if (String(material.type || 'Material') !== snap.type) return false;
+  if (safeCustomProgramCacheKey(material) !== snap.customKey) return false;
+  if ((material.defines || null) !== snap.definesRef) return false;
+  if (snap.definesEntries) {
+    const defines = material.defines;
+    let index = 0;
+    for (const key of Object.keys(defines)) {
+      if (index >= snap.definesEntries.length
+          || snap.definesEntries[index][0] !== key
+          || snap.definesEntries[index][1] !== defines[key]) return false;
+      index += 1;
+    }
+    if (index !== snap.definesEntries.length) return false;
+  }
+  if ((material.transparent === true) !== snap.transparent) return false;
+  if ((material.depthWrite !== false) !== snap.depthWrite) return false;
+  if ((material.depthTest !== false) !== snap.depthTest) return false;
+  if (material.side !== snap.side || material.blending !== snap.blending) return false;
+  if ((material.vertexColors === true) !== snap.vertexColors) return false;
+  if ((material.fog !== false) !== snap.fog) return false;
+  if ((material.lights === true) !== snap.lights) return false;
+  if ((material.toneMapped !== false) !== snap.toneMapped) return false;
+  if (manifestDeclaredProgramKey(material) !== snap.declaredKey) return false;
+  if (shaderSourceSignature(material.vertexShader) !== snap.vertexSig) return false;
+  if (shaderSourceSignature(material.fragmentShader) !== snap.fragmentSig) return false;
+  let index = 0;
+  for (const field in material) {
+    const value = material[field];
+    if (!value || value.isTexture !== true) continue;
+    const recorded = snap.textureFields[index];
+    index += 1;
+    if (!recorded || recorded.field !== field || recorded.texture !== value) return false;
+    if (textureSourceIdentity(value) !== recorded.sourceId) return false;
+    const retained = recorded.retained;
+    if ((value.channel ?? 0) !== retained[0] || value.mapping !== retained[1]
+        || value.format !== retained[2] || value.type !== retained[3]
+        || value.internalFormat !== retained[4] || value.colorSpace !== retained[5]
+        || !!value.isVideoTexture !== retained[6] || !!value.isCubeTexture !== retained[7]
+        || !!value.isRenderTargetTexture !== retained[8]
+        || (field === 'envMap' ? value.image?.height : null) !== retained[9]) return false;
+  }
+  return index === snap.textureFields.length;
+}
+
 export function openingProgramSubjectKey(material, purpose = null) {
   if (!material) return null;
-  const generation = armOpeningMemoGeneration();
-  // The stamp is the manifest the hash consumes. A blend, depth test, vertex-color,
-  // fog, light, tone-map, env-map, or driver program-cache change misses in this turn.
-  const manifest = materialProgramSubjectManifest(material, purpose === 'retained');
-  const stamp = stableManifestString(manifest);
-  const hit = openingSubjectMemo.get(material);
-  if (hit && hit.generation === generation && hit.stamp === stamp) {
-    openingRepeatWork.subjectCacheHits += 1;
-    return hit.key;
+  const retained = purpose === 'retained';
+  const slot = retained ? 'retained' : 'std';
+  let snap = openingSubjectMemo.get(material);
+  if (snap && subjectSnapshotValid(material, snap)) {
+    const hit = snap.keys[slot];
+    if (hit) {
+      openingRepeatWork.subjectCacheHits += 1;
+      return hit;
+    }
+    // Snapshot is current but this purpose was never hashed: the fields above are
+    // shared, so only the purpose-specific manifest leg remains to compute.
+  } else {
+    snap = subjectSnapshot(material);
+    openingSubjectMemo.set(material, snap);
   }
   openingRepeatWork.subjectHashes += 1;
+  const manifest = materialProgramSubjectManifest(material, retained);
   const key = `producer-program:${contentHashForProducerManifest(manifest)}`;
-  openingSubjectMemo.set(material, { generation, stamp, key });
+  snap.keys[slot] = key;
   return key;
 }
 
-function geometryDescriptor(geometry, index) {
+function geometryByteLength(geometry) {
   const attributes = geometry && geometry.attributes || {};
   let bytes = 0;
   for (const attribute of Object.values(attributes)) {
@@ -599,39 +730,125 @@ function geometryDescriptor(geometry, index) {
   const indexArray = geometry && geometry.index
     && (geometry.index.array || geometry.index.data && geometry.index.data.array);
   if (indexArray && Number.isFinite(indexArray.byteLength)) bytes += indexArray.byteLength;
+  return bytes;
+}
+
+// The plan-loop declared-key read, in plan order.
+function planDeclaredProgramKey(material, customKey) {
+  return String(
+    (material && material.programCacheKey)
+    || (material && material.userData && (
+      material.userData.programCacheKey
+      || material.userData.programKey
+      || material.userData.openingProgramSubjectKey
+    ))
+    || customKey
+    || '',
+  ) || null;
+}
+
+// One leaf's admitted record: geometry identity/descriptor inputs, per-material
+// texture refs/ids and program keys, and the shadow-pass extras. Built once per
+// leaf per plan build and passed explicitly to that build's consumers (census,
+// plan, resource sets) within the same synchronous call — never cached across
+// calls, so a later call always reads the leaf as it then is.
+function buildOpeningLeafRecord(leaf) {
+  const geometry = leaf.geometry || null;
+  const materials = [];
+  const materialTextureRefs = [];
+  const materialTextureIds = [];
+  for (const material of materialList(leaf)) {
+    const refs = [];
+    materialTextureRefsInOrder(material, refs);
+    const ids = refs.map((texture) => stableId(texture, 'texture:unknown'));
+    let customProgramKey = null;
+    if (typeof material.customProgramCacheKey === 'function') {
+      try { customProgramKey = String(material.customProgramCacheKey() || '') || null; } catch (_) {}
+    }
+    materials.push({
+      material,
+      stableIdNoFallback: stableId(material, ''),
+      refs,
+      ids,
+      customProgramKey,
+      declaredProgramKey: planDeclaredProgramKey(material, customProgramKey),
+    });
+    materialTextureRefs.push(...refs);
+    materialTextureIds.push(...ids);
+  }
   return {
-    id: stableId(geometry, `geometry:${index}`),
-    name: String(geometry && geometry.name || ''),
-    bytes,
+    geometry,
+    geometryName: geometry ? String(geometry.name || '') : '',
+    geometryBytes: geometry ? geometryByteLength(geometry) : 0,
+    geometryId: geometry ? stableId(geometry, 'geometry:unknown') : null,
+    materials,
+    materialTextureRefs,
+    materialTextureIds,
+    shadow: null,
   };
+}
+
+function buildOpeningLeafShadowRecord(record, leaf) {
+  const textureRefs = [];
+  materialTextureRefsInOrder(leaf.customDepthMaterial, textureRefs);
+  materialTextureRefsInOrder(leaf.customDistanceMaterial, textureRefs);
+  const materialIds = record.materials.map(
+    (entry) => stableId(entry.material, 'material:unknown'),
+  );
+  for (const material of [leaf.customDepthMaterial, leaf.customDistanceMaterial]) {
+    if (material) materialIds.push(stableId(material, 'material:unknown'));
+  }
+  return {
+    castShadow: leaf.castShadow === true,
+    depthMaterial: leaf.customDepthMaterial || null,
+    distanceMaterial: leaf.customDistanceMaterial || null,
+    depthId: leaf.customDepthMaterial ? stableId(leaf.customDepthMaterial, 'material:unknown') : null,
+    distanceId: leaf.customDistanceMaterial
+      ? stableId(leaf.customDistanceMaterial, 'material:unknown') : null,
+    textureRefs,
+    textureIds: textureRefs.map((texture) => stableId(texture, 'texture:unknown')),
+    materialIds,
+  };
+}
+
+// Fresh record per call: no cross-call cache and no revalidation. Within one
+// synchronous plan build the same record object is shared by that build's
+// consumers, so each leaf is still enumerated once there.
+function openingLeafRecordFor(leaf) {
+  if (!leaf || typeof leaf !== 'object') return null;
+  return buildOpeningLeafRecord(leaf);
+}
+
+// Lazy field of the ephemeral per-build record: built on first use within the
+// build and reused by that build's later consumers, with no revalidation.
+function openingLeafShadowFor(record, leaf) {
+  if (!record.shadow) record.shadow = buildOpeningLeafShadowRecord(record, leaf);
+  return record.shadow;
 }
 
 function collectResourceIdentitySets(leaves, route, explicitTextures = []) {
   const geometryBufferIds = new Set();
   const blockingTextureIds = new Set();
   const shadowResourceIds = new Set();
-  const textures = new Set(explicitTextures.filter((value) => value && value.isTexture === true));
+  for (const texture of explicitTextures || []) {
+    if (texture && texture.isTexture === true) {
+      blockingTextureIds.add(stableId(texture, 'texture:unknown'));
+    }
+  }
   for (const leaf of leaves || []) {
     if (!leaf) continue;
-    if (leaf.geometry) geometryBufferIds.add(stableId(leaf.geometry, 'geometry:unknown'));
-    const materials = materialList(leaf);
+    const record = openingLeafRecordFor(leaf);
+    if (!record) continue;
+    if (record.geometryId) geometryBufferIds.add(record.geometryId);
+    for (const id of record.materialTextureIds) blockingTextureIds.add(id);
     if (route && route.shadow === true && leaf.castShadow === true) {
-      materials.push(leaf.customDepthMaterial, leaf.customDistanceMaterial);
-    }
-    for (const material of materials.filter(Boolean)) {
-      texturesForMaterial(material, textures);
-      if (route && route.shadow === true && leaf.castShadow === true) {
-        shadowResourceIds.add(`shadow-material:${stableId(material, 'material:unknown')}`);
-      }
-    }
-    if (route && route.shadow === true && leaf.castShadow === true) {
-      if (leaf.geometry) shadowResourceIds.add(
-        `shadow-geometry:${stableId(leaf.geometry, 'geometry:unknown')}`,
-      );
+      const shadow = openingLeafShadowFor(record, leaf);
+      for (const id of shadow.textureIds) blockingTextureIds.add(id);
+      for (const id of shadow.materialIds) shadowResourceIds.add(`shadow-material:${id}`);
+      if (record.geometryId) shadowResourceIds.add(`shadow-geometry:${record.geometryId}`);
       shadowResourceIds.add(`shadow-target:${String(route.target || 'shadow-map')}`);
     }
   }
-  for (const texture of textures) blockingTextureIds.add(stableId(texture, 'texture:unknown'));
   return {
     geometryBufferIds: [...geometryBufferIds].sort(),
     blockingTextureIds: [...blockingTextureIds].sort(),
@@ -653,19 +870,25 @@ export function captureOpeningResourceIdentitySets(leaves, route = {}, explicitT
  * keys used to select the leaf; the receipt records the final driver cache keys after compile.
  */
 export function createOpeningProducerCensus(root, options = {}) {
-  const leaves = collectOpeningSubmissionLeaves(root, {
-    camera: options.camera,
-    includeOffscreen: options.includeOffscreen === true,
-  });
+  // `options.leaves` lets a caller that already enumerated this root feed the same
+  // leaves in instead of paying a second walk.
+  const leaves = Array.isArray(options.leaves)
+    ? options.leaves
+    : collectOpeningSubmissionLeaves(root, {
+      camera: options.camera,
+      includeOffscreen: options.includeOffscreen === true,
+    });
   return producerCensusForLeaves(root, productionBoundary(root), leaves, options);
 }
 
-function producerCensusForLeaves(root, boundary, leaves, options) {
+function producerCensusForLeaves(root, boundary, leaves, options, records = null) {
+  const leafRecords = records || leaves.map((leaf) => openingLeafRecordFor(leaf));
   const programs = [];
   const seenPrograms = new Set();
-  for (const leaf of leaves) {
-    for (const material of materialList(leaf)) {
-      const key = openingProgramSubjectKey(material);
+  for (const record of leafRecords) {
+    if (!record) continue;
+    for (const entry of record.materials) {
+      const key = openingProgramSubjectKey(entry.material);
       if (!key || seenPrograms.has(key)) continue;
       seenPrograms.add(key);
       programs.push({
@@ -676,11 +899,33 @@ function producerCensusForLeaves(root, boundary, leaves, options) {
       });
     }
   }
-  const resourceIdentitySets = collectResourceIdentitySets(
-    leaves,
-    options.route || {},
-    options.textures || [],
-  );
+  const route = options.route || {};
+  const geometryBufferIds = new Set();
+  const blockingTextureIds = new Set();
+  const shadowResourceIds = new Set();
+  for (const texture of options.textures || []) {
+    if (texture && texture.isTexture === true) {
+      blockingTextureIds.add(stableId(texture, 'texture:unknown'));
+    }
+  }
+  leafRecords.forEach((record, leafIndex) => {
+    if (!record) return;
+    if (record.geometryId) geometryBufferIds.add(record.geometryId);
+    for (const id of record.materialTextureIds) blockingTextureIds.add(id);
+    const leaf = leaves[leafIndex];
+    if (route.shadow === true && leaf && leaf.castShadow === true) {
+      const shadow = openingLeafShadowFor(record, leaf);
+      for (const id of shadow.textureIds) blockingTextureIds.add(id);
+      for (const id of shadow.materialIds) shadowResourceIds.add(`shadow-material:${id}`);
+      if (record.geometryId) shadowResourceIds.add(`shadow-geometry:${record.geometryId}`);
+      shadowResourceIds.add(`shadow-target:${String(route.target || 'shadow-map')}`);
+    }
+  });
+  const resourceIdentitySets = {
+    geometryBufferIds: [...geometryBufferIds].sort(),
+    blockingTextureIds: [...blockingTextureIds].sort(),
+    shadowResourceIds: [...shadowResourceIds].sort(),
+  };
   return Object.freeze({
     rootId: stableId(root, 'root:unknown'),
     packageIdentity: boundary.packageIdentity,
@@ -968,8 +1213,8 @@ function reconcileOpeningCensus(options, liveRoots, subjects, resources, route, 
   let uncovered = missingSubject();
   let matches = sameOpeningResources(producerResources, resources);
   if (subjects.length && (!matches || uncovered || !pipeline.complete)) {
-    producerCensus = combineOpeningProducerCensuses(liveRoots.map(({ root, boundary, leaves }) => (
-      producerCensusForLeaves(root, boundary, leaves, { route, textures })
+    producerCensus = combineOpeningProducerCensuses(liveRoots.map(({ root, boundary, leaves, records }) => (
+      producerCensusForLeaves(root, boundary, leaves, { route, textures }, records)
     )));
     producerResources = producerCensus.resourceIdentitySets;
     pipeline = createFirstPlayablePipelineSet(producerCensus);
@@ -1023,6 +1268,8 @@ export function createOpeningSubmissionPlan(options = {}) {
   const roots = [];
   const drawLeaves = [];
   const compileSubjects = [];
+  const leafRecords = [];
+  const capturedLeafResources = [];
   const programCompileSubjects = [];
   const textureRefs = new Set(arrayFrom(options.textures).filter((value) => value && value.isTexture === true));
   const geometries = new Map();
@@ -1054,40 +1301,36 @@ export function createOpeningSubmissionPlan(options = {}) {
       contributionReason: defaultReason(candidate, leaves),
       drawLeafCount: leaves.length,
     };
-    liveRoots.push({ root, boundary, leaves, descriptor: rootDescriptor });
+    // One record per leaf feeds the descriptor, subjects, texture set,
+    // captured carriers, resource sets, and any census rebuild below — the leaf is
+    // enumerated once here, not once per consumer.
+    const rootRecords = leaves.map((leaf) => openingLeafRecordFor(leaf));
+    liveRoots.push({ root, boundary, leaves, records: rootRecords, descriptor: rootDescriptor });
     roots.push(rootDescriptor);
-    for (const leaf of leaves) {
+    for (let leafIndex = 0; leafIndex < leaves.length; leafIndex += 1) {
+      const leaf = leaves[leafIndex];
       if (seenLeaves.has(leaf)) continue;
       seenLeaves.add(leaf);
-      const geometry = leaf.geometry || null;
-      const leafMaterials = materialList(leaf);
-      const geometryRef = geometry ? geometryDescriptor(geometry, geometries.size) : null;
+      const record = rootRecords[leafIndex];
+      const geometry = record.geometry;
+      const geometryRef = geometry ? {
+        id: stableId(geometry, `geometry:${geometries.size}`),
+        name: record.geometryName,
+        bytes: record.geometryBytes,
+      } : null;
       if (geometryRef) geometries.set(geometry, geometryRef);
       const leafId = stableId(leaf, `leaf:${drawLeaves.length}`);
       const materialRefs = [];
-      for (const material of leafMaterials) {
-        const materialId = stableId(material, `material:${materials.size}`);
+      for (const entry of record.materials) {
+        const material = entry.material;
+        const materialId = entry.stableIdNoFallback || stableId(material, `material:${materials.size}`);
         if (!materials.has(material)) materials.set(material, {
           id: materialId,
           name: String(material.name || material.type || ''),
         });
         materialRefs.push(materialId);
-        texturesForMaterial(material, textureRefs);
-        let customProgramKey = null;
-        if (typeof material.customProgramCacheKey === 'function') {
-          try { customProgramKey = String(material.customProgramCacheKey() || '') || null; } catch (_) {}
-        }
+        for (const texture of entry.refs) textureRefs.add(texture);
         const openingProgramSubjectKeyValue = openingProgramSubjectKey(material);
-        const declaredProgramKey = String(
-          material.programCacheKey
-          || material.userData && (
-            material.userData.programCacheKey
-            || material.userData.programKey
-            || material.userData.openingProgramSubjectKey
-          )
-          || customProgramKey
-          || '',
-        ) || null;
         programCompileSubjects.push({
           id: `${leafId}:${materialId}`,
           leafId,
@@ -1096,9 +1339,9 @@ export function createOpeningSubmissionPlan(options = {}) {
           packageIdentity: boundary.packageIdentity,
           contentHash: boundary.contentHash,
           contentHashVerified: boundary.contentHashVerified,
-          customProgramKey,
+          customProgramKey: entry.customProgramKey,
           openingProgramSubjectKey: openingProgramSubjectKeyValue,
-          programKey: declaredProgramKey,
+          programKey: entry.declaredProgramKey,
           programSubjectKey: openingProgramSubjectKeyValue,
           target: route.target,
           shadow: route.shadow && leaf.castShadow === true,
@@ -1107,8 +1350,8 @@ export function createOpeningSubmissionPlan(options = {}) {
         });
       }
       if (route.shadow && leaf.castShadow === true) {
-        texturesForMaterial(leaf.customDepthMaterial, textureRefs);
-        texturesForMaterial(leaf.customDistanceMaterial, textureRefs);
+        const shadow = openingLeafShadowFor(record, leaf);
+        for (const texture of shadow.textureRefs) textureRefs.add(texture);
       }
       const pass = {
         scene: true,
@@ -1130,6 +1373,23 @@ export function createOpeningSubmissionPlan(options = {}) {
       };
       drawLeaves.push(descriptor);
       compileSubjects.push(leaf);
+      leafRecords.push(record);
+      // Dedup by texture ref (the pre-record code built a Set of refs, then mapped
+      // ids), so two distinct textures sharing a fallback id stay two entries.
+      const carriedTextures = new Set();
+      const carriedTextureIds = [];
+      record.materials.forEach((entry) => {
+        entry.refs.forEach((texture, textureIndex) => {
+          if (carriedTextures.has(texture)) return;
+          carriedTextures.add(texture);
+          carriedTextureIds.push(entry.ids[textureIndex]);
+        });
+      });
+      capturedLeafResources.push({
+        leaf,
+        geometryId: record.geometryId,
+        textureIds: carriedTextureIds.sort(),
+      });
     }
   });
 
@@ -1152,7 +1412,30 @@ export function createOpeningSubmissionPlan(options = {}) {
         key: subject.programSubjectKey || subject.programKey || subject.customProgramKey,
         contentHash: subject.contentHash,
       }));
-  const resourceIdentitySets = collectResourceIdentitySets(compileSubjects, route, textureList);
+  // Derived from the records built in the loop above: textureList already carries
+  // every leaf texture (plus the explicit scene textures), so the blocking set is
+  // its ids; geometry/shadow ids come straight from the per-leaf records.
+  const resourceIdentitySets = (() => {
+    const geometryBufferIds = new Set();
+    const shadowResourceIds = new Set();
+    leafRecords.forEach((record, leafIndex) => {
+      if (record.geometryId) geometryBufferIds.add(record.geometryId);
+      const leaf = compileSubjects[leafIndex];
+      if (route.shadow && leaf.castShadow === true) {
+        const shadow = openingLeafShadowFor(record, leaf);
+        for (const id of shadow.materialIds) shadowResourceIds.add(`shadow-material:${id}`);
+        if (record.geometryId) shadowResourceIds.add(`shadow-geometry:${record.geometryId}`);
+        shadowResourceIds.add(`shadow-target:${String(route.target || 'shadow-map')}`);
+      }
+    });
+    return {
+      geometryBufferIds: [...geometryBufferIds].sort(),
+      blockingTextureIds: [...new Set(
+        textureList.map((texture) => stableId(texture, 'texture:unknown')),
+      )].sort(),
+      shadowResourceIds: [...shadowResourceIds].sort(),
+    };
+  })();
   const {
     producerCensus, producerResources, matches: resourceIdentityCensusMatches,
     pipeline: firstPlayablePipelineSet, diagnostics,
@@ -1176,21 +1459,11 @@ export function createOpeningSubmissionPlan(options = {}) {
     reason: 'missing-material-program',
     producerSawLeaf: producerCensus?.drawLeafIds?.includes(uncoveredLeaf.id) ?? null,
   } : null;
-  // Per-leaf carrier record for the validation's missing direction: a required texture/geometry
-  // id only proves a loss when the leaf that carried it is gone or has gone bare — a still-present
-  // leaf carrying a different resource is admission churn (decode swap, LOD swap) the pre-draw
+  // Per-leaf carrier records were built in the loop above for the validation's
+  // missing direction: a required texture/geometry id only proves a loss when the
+  // leaf that carried it is gone or has gone bare — a still-present leaf carrying a
+  // different resource is admission churn (decode swap, LOD swap) the pre-draw
   // census already names.
-  const capturedLeafResources = compileSubjects.map((leaf) => {
-    const textures = new Set();
-    for (const material of materialList(leaf).filter(Boolean)) {
-      texturesForMaterial(material, textures);
-    }
-    return {
-      leaf,
-      geometryId: leaf && leaf.geometry ? stableId(leaf.geometry, 'geometry:unknown') : null,
-      textureIds: [...textures].map((texture) => stableId(texture, 'texture:unknown')).sort(),
-    };
-  });
   // Declared pool-owned resources. Pooled VFX/instance batches keep a full-capacity buffer alive
   // while their draw range is empty, so the contributing-leaf census cannot observe them at plan
   // time — yet the first emission submits that same preallocated buffer inside the measured frame.

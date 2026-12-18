@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  authoredPartCacheKey,
   disposeAuthoredAssetRuntime,
+  invalidateAuthoredAsset,
   getAuthoredAssetDiagnostic,
   loadAuthoredPart,
 } from '../src/render/assetLoader.js';
@@ -91,6 +93,42 @@ test('canceled in-flight joiners do not cancel a live creator parse', async () =
     globalThis.fetch = originalFetch;
     if (originalProgressEvent === undefined) delete globalThis.ProgressEvent;
     else globalThis.ProgressEvent = originalProgressEvent;
+  }
+});
+
+test('a same-sector warm joins a live decode and re-admits it after loader eviction', async () => {
+  const { sharedWarmRequest, hasSharedWarmRequest } = await import('../src/render/load/warmShared.js');
+  const renderer = { capabilities: { isWebGL2: false }, extensions: { has: () => false } };
+  const owner = { renderer, state: { contextRestoreSeq: 0 } };
+  const key = authoredPartCacheKey(ASSET_URL, 'hull');
+  const options = { sectorId: 'home', assetKeys: [key] };
+  const previousFetch = globalThis.fetch;
+  const previousProgressEvent = globalThis.ProgressEvent;
+  const buffer = minimalLegacyHullGlb();
+  globalThis.fetch = async () => new Response(buffer, { headers: { 'Content-Type': 'model/gltf-binary' } });
+  globalThis.ProgressEvent ||= class ProgressEvent {
+    constructor(type, init = {}) { this.type = type; Object.assign(this, init); }
+  };
+  let starts = 0;
+  const warm = () => sharedWarmRequest(owner, '_warmShipPreloadLedger', key, () => {
+    starts++;
+    return loadAuthoredPart(ASSET_URL, { renderer, slot: 'hull', optional: true });
+  }, options);
+  try {
+    const first = warm();
+    assert.equal(warm(), first, 'the concurrent request joined');
+    assert.equal(await first, true, 'the ledger retains only a completion marker');
+    assert.equal(await warm(), true);
+    assert.equal(starts, 1, 'resident bytes still cover the plan');
+    await invalidateAuthoredAsset(renderer, ASSET_URL);
+    assert.equal(hasSharedWarmRequest(owner, '_warmShipPreloadLedger', key, options), false);
+    assert.equal(await warm(), true);
+    assert.equal(starts, 2, 'the missing record was loaded again with the same renderer and sector');
+  } finally {
+    await disposeAuthoredAssetRuntime(renderer);
+    globalThis.fetch = previousFetch;
+    if (previousProgressEvent === undefined) delete globalThis.ProgressEvent;
+    else globalThis.ProgressEvent = previousProgressEvent;
   }
 });
 
