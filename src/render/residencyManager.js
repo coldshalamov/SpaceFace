@@ -3374,11 +3374,14 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
   const seen = new Set();
   const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
   let visited = 0;
+  const coverage = listedRootCoverage(list);
   for (const root of list) {
     if (!root) continue;
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if (nodeBudget && (nodeBudget.remaining -= 1) < 0) throw _walkBudgetAbort;
       // Only drawable identities enter seen. Keep their dedupe across overlapping
       // roots and reparenting between slices without querying the set for groups.
@@ -10527,6 +10530,22 @@ function subjectRoots(subjects) {
   return Array.isArray(subjects) ? subjects : [subjects];
 }
 
+// The cook's ordinary subject list overlaps: [scene, ...rootsAlreadyInScene] (flight cook upload,
+// program table and shadow warm, the survival depth sweep's [scene, livingHull]). Every census
+// here dedupes its results, so a second walk of a listed root that an earlier walk already
+// passed through adds no texture, drawable or caster, only node visits and the frame-paced
+// yields they trigger. A root is skipped only after this walk has actually visited it: no
+// ancestry is assumed, so a detached, reparented or not-yet-reached root still gets its own walk,
+// and the first-visit order of every result is unchanged.
+function listedRootCoverage(roots) {
+  if (!Array.isArray(roots) || roots.length < 2) return null;
+  const listed = new Set();
+  for (const root of roots) {
+    if (root && root.isTexture !== true && typeof root.traverse === 'function') listed.add(root);
+  }
+  return listed.size > 1 ? { listed, covered: new Set() } : null;
+}
+
 /**
  * Live resources owned by the exact first-picture plan. The plan separates drawable leaves
  * (required now) from declared pool resources (allowed to grow from 0→N during first flight).
@@ -10550,13 +10569,16 @@ export function collectStartupTextures(subjects) {
   const textures = new Set();
   const seenMaterials = new Set();
   const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
   for (const root of roots) {
     if (root && root.isTexture === true) {
       textures.add(root);
       continue;
     }
     if (!root || typeof root.traverse !== 'function') continue;
+    if (coverage && coverage.covered.has(root)) continue;
     root.traverse((object) => {
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       const material = object.material;
       if (Array.isArray(material)) {
         for (let i = 0; i < material.length; i++) {
@@ -10604,7 +10626,9 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
   // Row-count yields alone under-pace: a fat stride of material-heavy nodes
   // can still overrun — same wall-clock disjunct as the census family.
   let strideAt = clockNow();
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (root && root.isTexture === true) {
       textures?.add(root);
       continue;
@@ -10614,10 +10638,12 @@ function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, in
       collectGeometry?.(root);
       continue;
     }
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
       if (!object) continue;
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
         yield;
         // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
@@ -10671,9 +10697,13 @@ function drawableHasWork(object, options = {}) {
 export function collectStartupGeometryDrawables(subjects, options = {}) {
   const drawables = [];
   const seen = new Set();
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (!root) continue;
+    if (coverage && coverage.covered.has(root)) continue;
     const visit = (object) => {
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if (!drawableHasWork(object, options) || seen.has(object)) return;
       seen.add(object);
       drawables.push(object);
@@ -10720,16 +10750,20 @@ export function* collectStartupGeometryDrawablesSteps(subjects, options = {}, sl
       }
     }
   };
-  for (const root of subjectRoots(subjects)) {
+  const roots = subjectRoots(subjects);
+  const coverage = listedRootCoverage(roots);
+  for (const root of roots) {
     if (!root) continue;
     if (typeof root.traverse !== 'function') {
       visit(root);
       continue;
     }
+    if (coverage && coverage.covered.has(root)) continue;
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
       if (!object) continue;
+      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
       if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
         yield;
         // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride

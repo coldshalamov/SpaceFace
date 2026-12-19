@@ -1944,6 +1944,13 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
     // shared transfer survives its first requester cancelling.
     const signal = request.signal || null;
     if (!live()) return null;
+    throwIfAborted(signal);
+    // The external KTX2 list is pinned by metadata, not by the GLB, so its reads overlap the
+    // GLB transfer and prepass instead of starting a second round trip after them. Same shared
+    // resource cache (dedupe, byte cap), same verification; failures are still raised only at
+    // the await below, after any GLB error, so the stale-cache retry sees the same error first.
+    const resourceFetch = fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
+    resourceFetch.catch(() => {});
     trace?.('fetch-verify-glb:start');
     let bytes = await fetchVerifiedRenderBytes(fetchImpl, url, metadata, onProgress, { signal });
     trace?.('fetch-verify-glb:complete');
@@ -1967,7 +1974,7 @@ function createDefaultGlbDecoder({ fetchImpl, configureGltfLoader, resourceCache
         }
       }
       trace?.('fetch-verify-images:start');
-      const verifiedResources = await fetchVerifiedRenderResources(fetchImpl, url, metadata, onProgress, resourceCache);
+      const verifiedResources = await resourceFetch;
       trace?.('fetch-verify-images:complete');
       if (!live()) return null;
       // Fully externalized packages need no binary parser at all. Mixed or

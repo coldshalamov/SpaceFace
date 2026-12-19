@@ -9231,6 +9231,16 @@ function admitNextUpgradeJob(state, publicationPass = null, hullsOnly = state.lo
     scheduleNextUpgradeFrame(state);
     return null;
   }
+  // Same verdict the enqueue gate applies. A staging-sector body queued before the camera
+  // composed its first frame passed that gate; once the frame proves it off the arena it must
+  // not take a decode/compose slot the drain and boundary settle then wait out. The cancel
+  // re-arms the boundary, so an approach or the run's end re-requests it.
+  if (job.options?.admissionVisible !== true && !isFoundryStockJob(job)
+      && survivalDefersArenaDressingJob(job.entity, live)) {
+    cancelQueuedJob(state, job);
+    scheduleNextUpgradeFrame(state);
+    return null;
+  }
 
   job.lifecycle = 'in-flight';
   if (job === publicationPass) state.openingPublicationPassJob = job;
