@@ -426,6 +426,15 @@ test('Item 4: Top-right Scrap + Score and room-kill ×2.5 multiplier flash', () 
     state.simTime += SWARM_ROOM_KILL_FLASH_S + 0.1;
     survivalHud.update(DT, state);
     assert.equal(d.roomMult.hidden, true, 'room-kill flash clears after its beat');
+
+    // The payer's own verdict wins over the phrase: a room phrase paid at ×1 shows nothing.
+    bus.emit('run:awarded', { reason: 'kill', causePhrase: 'The arena', roomPay: 1, credits: 10, score: 100, xp: 3 });
+    survivalHud.update(DT, state);
+    assert.equal(d.roomMult.hidden, true, 'a kill the room did not pay never flashes the room badge');
+    bus.emit('run:awarded', { reason: 'kill', causePhrase: 'Hull Accretion', roomPay: 2.5, credits: 25, score: 100, xp: 8 });
+    survivalHud.update(DT, state);
+    assert.equal(d.roomMult.hidden, false);
+    assert.equal(d.roomMult.textContent, '×2.5');
   });
 });
 

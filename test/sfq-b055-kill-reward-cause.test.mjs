@@ -106,14 +106,14 @@ test('SFQ-B055: physical kill causes write authored names into lastEarned.reason
     assert.match(h.state.run.lastEarned.line, /Thrown mass/);
     assert.doesNotMatch(h.state.run.lastEarned.line, /A weapon/);
 
-    // 2. Massline whip via tag: 'massline_whip'
+    // 2. Rope whip via tag: 'massline_whip' (the tag stays; the player reads Rope whip)
     h.bus.emit('entity:killed', {
       id: vWhip.id,
       killerId: h.state.playerId,
       tag: 'massline_whip',
     });
-    assert.equal(h.state.run.lastEarned.reason, 'Massline whip');
-    assert.match(h.state.run.lastEarned.line, /Massline whip/);
+    assert.equal(h.state.run.lastEarned.reason, 'Rope whip');
+    assert.match(h.state.run.lastEarned.line, /Rope whip/);
     assert.doesNotMatch(h.state.run.lastEarned.line, /A weapon/);
 
     // 3. Ram plate via weaponId: 'mod_ram_plate'

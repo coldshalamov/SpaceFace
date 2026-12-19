@@ -51,13 +51,12 @@ import {
   SWARM_HUD_BODY_CLASS,
   SWARM_PICK_PULSE_S,
   SWARM_ROOM_KILL_FLASH_S,
-  SWARM_ROOM_KILL_MULTIPLIER,
+  awardRoomPay,
   createSwarmHudLayer,
   formatRoomMultiplier,
   formatSwarmPickLabel,
   formatSwarmRoundKicker,
   formatSwarmRoundName,
-  isRoomKillCausePhrase,
 } from './swarmHudLayer.js';
 import { getSwarmTeaching, SWARM_TEACH_MECHANIC, repeatsLiveTeachingVerb } from './swarmTeaching.js';
 import { SWARM_TEACHING_LADDER_ROUNDS } from '../data/swarmTeaching.js';
@@ -1503,10 +1502,11 @@ export const survivalHud = {
   },
 
   _onAwarded(payload) {
-    // A kill paid by the room flashes its ×2.5 multiplier beside Scrap for a beat.
-    if (payload && payload.reason === 'kill' && isRoomKillCausePhrase(payload.causePhrase)) {
+    // A kill paid by the room flashes the multiplier it paid beside Scrap for a beat.
+    const roomPay = awardRoomPay(payload);
+    if (roomPay > 1) {
       const simTime = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
-      this._roomMultValue = SWARM_ROOM_KILL_MULTIPLIER;
+      this._roomMultValue = roomPay;
       this._roomMultAt = simTime;
       this._roomMultUntil = simTime + SWARM_ROOM_KILL_FLASH_S;
     }

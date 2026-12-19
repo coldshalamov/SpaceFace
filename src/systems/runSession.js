@@ -642,6 +642,7 @@ export const runSession = {
       wave: Number.isInteger(request && request.wave) ? request.wave : null,
       bankActs: toBankActs(request && request.bankActs),
       causePhrase: toCausePhrase(request && request.causePhrase),
+      ...(Number.isFinite(request?.roomPay) && request.roomPay >= 1 ? { roomPay: request.roomPay } : {}),
     }, ['telemetry', 'pilot']);
     if (committed && picksBanked > 0) {
       this._emit('run:levelUp', { level: next.level, previousLevel, xp: next.xp, banked: next.pilot.banked });

@@ -26,6 +26,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
+import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { hudFieldsUnchanged } from './hudSkipUnchanged.js';
@@ -44,50 +45,25 @@ const ROLL_NUMBER_SPRING = Object.freeze({ k: 340, c: 37 });
 
 export const SWARM_HUD_STYLE_ID = 'sf-swhud-css';
 export const SWARM_HUD_BODY_CLASS = 'sf-swarm-hud';
-/** Room kills in Swarm pay 2.5× Scrap and XP (04_SWARM.md §2, survivalRewards SWARM_ROOM_KILL_PAY). */
-export const SWARM_ROOM_KILL_MULTIPLIER = 2.5;
+/** Room kills in Swarm pay 2.5× Scrap and XP (04_SWARM.md §2). */
+export const SWARM_ROOM_KILL_MULTIPLIER = SWARM_ROOM_KILL_PAY;
 /** How long the room-kill multiplier badge flashes beside Scrap, in sim seconds. */
 export const SWARM_ROOM_KILL_FLASH_S = 1.1;
 /** How long the fresh `+1 pick` chip stays in its pulsing beat after a level-up, in sim seconds. */
 export const SWARM_PICK_PULSE_S = 1.2;
 
 /**
- * Exact physical/room cause phrases published by survivalRewards on `run:awarded`, plus raw
- * room cause tags. Only these count as "a kill paid by the room" (×2.5 Scrap).
+ * The room multiplier a `run:awarded` kill paid. The payer publishes it as `roomPay`; an award
+ * without one is read from its cause phrase through the payer's own cause table.
  */
-const ROOM_KILL_PHRASES = new Set([
-  'Ram',
-  'The environment',
-  'Thrown mass',
-  'Massline whip',
-  'Ram Plate',
-  'Tow Flail',
-  'The arena',
-  'Collision',
-  'Chain blast',
-]);
-const ROOM_KILL_CAUSES = new Set([
-  'terrain',
-  'collision',
-  'thrown',
-  'hazard',
-  'field',
-  'explosive',
-  'terrain_collision',
-  'ship_collision',
-  'body_collision',
-  'massline_throw',
-  'rope_throw',
-  'massline_whip',
-  'direct_contact',
-  'environment',
-  'chain_detonation',
-]);
+export function awardRoomPay(award) {
+  if (!award || award.reason !== 'kill') return 1;
+  if (Number.isFinite(award.roomPay)) return award.roomPay;
+  return swarmRoomPayForPhrase(award.causePhrase);
+}
 
 export function isRoomKillCausePhrase(causePhrase) {
-  if (typeof causePhrase !== 'string' || !causePhrase) return false;
-  if (ROOM_KILL_PHRASES.has(causePhrase)) return true;
-  return ROOM_KILL_CAUSES.has(causePhrase.toLowerCase());
+  return swarmRoomPayForPhrase(causePhrase) > 1;
 }
 
 /** Small-caps kicker above the round's display name (e.g. `ROUND 6`, `ROUND 31 · DEEP`). */
