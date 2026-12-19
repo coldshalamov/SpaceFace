@@ -10,6 +10,7 @@ import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js'
 // salvage, or sectorSim edits.
 
 import { hash32 } from '../core/rng.js';
+import { occupantGenerationOf } from '../core/entity.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
 import { entityIndexObject } from '../core/entityIndexRead.js';
@@ -1243,6 +1244,8 @@ export const aftermathWrecks = {
     // Transient object identity, not another persistence ledger. A recycled numeric id
     // (even with copied marker data) is not the body this owner actually bound.
     this._boundWreckMarkers = new WeakMap();
+    // Dead victim body -> { markerId, generation } (see _killLife).
+    this._killLifeMarkers = new WeakMap();
     this._siteWreckLife = null;
     this._siteAdmissionPending = false;
     // Companion debris bodies, keyed by the marker whose kill threw them. Unbound (no
@@ -1838,8 +1841,25 @@ export const aftermathWrecks = {
     });
   },
 
+  // Kill producers emit before the corpse sweep. A repeated report may change killer
+  // or tick, but still names the same body. A recycled id belongs to a new life.
+  _killLife(entity) {
+    if (!entity || typeof entity !== 'object' || !this._killLifeMarkers) return null;
+    const life = this._killLifeMarkers.get(entity);
+    return life && life.generation === occupantGenerationOf(entity) ? life : null;
+  },
+
+  _recordedWreck({ sectorId, markerId }) {
+    const rows = ensureAftermathState(this.state).bySector[sectorId];
+    return rows?.find(row => row?.markerId === markerId) ?? null;
+  },
+
   _recordKill(payload) {
     const entity = entityFor(this.state, payload.id);
+    // A repeat observation of a life already recorded: its row (or nothing, once the
+    // row completed or was evicted). It never mints, publishes news or evicts for room.
+    const life = this._killLife(entity);
+    if (life) return this._recordedWreck(life);
     // Player pirate kills use lawSecurity's witness-gated rescue headline. The wreck still
     // exists even when nobody can report it; generic residue news must not invent a witness.
     const pirate = /pirate|raider|corsair|scavenger/.test(`${payload.victimClass || ''} ${entity?.data?.shipClass || ''} ${entity?.data?.ai?.archetype || ''}`.toLowerCase())
@@ -1864,6 +1884,10 @@ export const aftermathWrecks = {
         }
       }
     }, { publishNews, owner: this });
+    if (remembered && entity && typeof entity === 'object') {
+      if (!this._killLifeMarkers) this._killLifeMarkers = new WeakMap();
+      this._killLifeMarkers.set(entity, { sectorId: remembered.sectorId, markerId: remembered.markerId, generation: occupantGenerationOf(entity) });
+    }
     if (remembered) {
       rememberChainDeath(this.state, remembered.markerId, payload, entity);
       this._stampNearbyStructurePatch(remembered, payload);
@@ -2362,10 +2386,13 @@ export const aftermathWrecks = {
   // ordinary anonymous wreck.
   _markerForKill(payload) {
     const entity = entityFor(this.state, payload && payload.id);
+    // A repeat observation of a recorded life (another killer or tick salts another
+    // marker id) still names that life's one row, never an anonymous second body.
+    const life = this._killLife(entity);
+    if (life) return this._recordedWreck(life);
     const address = killMarkerAddress(this.state, payload || {}, entity);
     if (!address) return null;
-    const records = ensureAftermathState(this.state)?.bySector[address.sectorId];
-    return Array.isArray(records) ? records.find(item => item?.markerId === address.markerId) : null;
+    return this._recordedWreck(address);
   },
 
   retainedFreightFor(payload) {
@@ -2374,7 +2401,12 @@ export const aftermathWrecks = {
 
   immediateWreckPlan(payload) {
     const marker = this._markerForKill(payload);
-    if (!marker) return null;
+    if (!marker) {
+      // This life's row already retired (salvaged or evicted): mining stands down rather
+      // than mint an anonymous second body for a hull this owner already recorded.
+      const retiredMarkerId = this._killLife(entityFor(this.state, payload && payload.id))?.markerId;
+      return retiredMarkerId ? { markerId: retiredMarkerId, entityId: null, spec: null, deferred: true } : null;
+    }
     const existing = this._resolveBoundWreck(marker.markerId);
     // Mining must respect the durable owner's capacity refusal rather than create an
     // anonymous fallback body beside a real deferred marker.
@@ -3226,6 +3258,14 @@ export const aftermathWrecks = {
     const live = this._resolveBoundWreck(claimedMarkerId);
     if (!live || live.id !== wreckId || live.data?.persistenceOwner !== 'aftermathWrecks'
       || this._boundWreckMarkers?.get(live) !== claimedMarkerId) return false;
+    // A stamped receipt names one occupant life: a stale stamp from the wreck's
+    // predecessor (same recycled number, earlier generation) completes nothing.
+    // Unstamped receipts keep the _spawned/bound-object proof above, exactly as
+    // the beam producer (mining.js) emits them.
+    const claimedGeneration = [payload?.occupantGeneration, payload?.wreckGeneration, payload?.sourceGeneration]
+      .find((v) => Number.isSafeInteger(v) && v > 0) ?? null;
+    if (claimedGeneration != null && live.occupantGeneration != null
+      && live.occupantGeneration !== claimedGeneration) return false;
     const markerId = claimedMarkerId;
     const own = ensureAftermathState(this.state);
     const sectorId = live.data.provenance.sectorId;
@@ -3788,9 +3828,30 @@ export const aftermathWrecks = {
       if (key == null) return false;
     }
     // A recycled id re-binds the slot under the same liveId value: only the bound
-    // occupant's own receipt may unbind it. Fails open when either ref is absent.
+    // occupant's own receipt may unbind it, and the guard fails closed. Proof
+    // accepted before unbinding: the receipt's entity ref IS the bound object
+    // (core entity:destroyed receipts always carry it), a receipt generation
+    // stamp equals the bound occupant's generation, or — for a bare kill
+    // receipt, whose producer sets alive=false before emitting — no live
+    // occupant wears the id any more. A bare or stale receipt naming a departed
+    // life while a recycled replacement sits alive in the slot unbinds nothing.
     const bound = this._ecologySpawnedEntity && this._ecologySpawnedEntity.get(key);
-    if (bound && payload.entity && bound !== payload.entity) return false;
+    if (payload.entity) {
+      if (bound && bound !== payload.entity) return false;
+      if (!bound && payload.entity.id !== entityId) return false;
+    } else {
+      const stamped = occupantGenerationOf(payload)
+        ?? (Number.isSafeInteger(payload.victimGeneration) && payload.victimGeneration > 0
+          ? payload.victimGeneration : null);
+      const boundGeneration = occupantGenerationOf(bound);
+      if (stamped != null && boundGeneration != null) {
+        if (stamped !== boundGeneration) return false;
+      } else {
+        const current = entityFor(this.state, entityId);
+        const liveBody = current || getFarActor(this.state, entityId);
+        if (liveBody && liveBody.alive !== false) return false;
+      }
+    }
     this._unbindEcologyKey(key);
     const sep = key.indexOf('::');
     const fieldId = key.slice(0, sep);
