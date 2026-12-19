@@ -2,7 +2,7 @@ import { applyCounterplayPhysical } from '../ai/counterplay/adapterPatch.js';
 import { releaseGlassRaider } from '../missions/starterWorkday.js';
 import { releaseBlindPass } from '../missions/starterWaspRoute.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { queryLane } from '../core/entityQuery.js';
+import { entityListPosition, queryLane } from '../core/entityQuery.js';
 import { isSlateCore, snapshotSlateCore, restoreSlateCore, retireSlateCore, parkSlateCore, materializeSlateAftermath, validSlateAftermath } from '../missions/slateCoreWorksite.js';
 import { isWeighingOperation, weighingEvidence, WEIGHING_OPENING } from '../missions/weighingWorksite.js';
 import { isMawWorksite, snapshotMawWorksite, restoreMawWorksite, parkMawWorksite, hasMawReceiving, retireMawWorksite, materializeMawAftermath, validMawAftermath, mawHandlingRead } from '../missions/mawWorksite.js';
@@ -1620,6 +1620,14 @@ export const missionStoryOps = {
     // Spawn (or re-spawn after load) deferred targets for any active mission keyed to this sector.
     // Continue order: world rematerializes mission_target records first; adopt those live IDs
     // before any fresh spawn so targetEntityIds (cleared on deserialize) do not duplicate.
+    // Producer-owned single-pass join: _adoptLiveMissionTargets normally re-walks every
+    // living actor per mission (O(missions × actors) over a just-restored populated
+    // sector). This pass instead walks each view once and buckets by durable mission
+    // identity; the buckets die with the pass (no retained cache) and the entity-index
+    // version rebuilds them if anything spawned or left between slices — including
+    // this pass's own earlier spawns. An aborted pass (iterator.return) discards the
+    // object with its frame, and passKey below is still never stored for it.
+    let passLists = null;
     for (const m of (this.state.missions.active || []).slice()) {
       if (m.status !== 'active' || !m.needsTargets) continue;
       if (m.destSectorId !== sectorId) continue;
@@ -1629,7 +1637,9 @@ export const missionStoryOps = {
       // _spawnTargetsFor re-runs the adopt + cast-reattach itself — the explicit adopt
       // here duplicated its living-actor scan for identical output.
       if (m.objectiveProgress < m.objectiveTarget || isSpineBreakOperation(m)) {
-        this._spawnTargetsFor(m);
+        const version = entityIndexVersion(this.state);
+        if (!passLists || passLists._v !== version) passLists = { _v: version };
+        this._spawnTargetsFor(m, passLists);
       }
       yield 'mission-targets';
     }
@@ -2397,8 +2407,8 @@ export const missionStoryOps = {
       for (let i = 0; i < wrecks.length; i++) {
         const entity = wrecks[i];
         if (!entity || entity.alive === false || entity.type !== 'wreck'
-          || entities.get(entity.id) !== entity || !Array.isArray(state.entityList)
-          || !state.entityList.includes(entity)) continue;
+          || entities.get(entity.id) !== entity
+          || entityListPosition(state.entityList, entity) < 0) continue;
         const data = entity.data;
         if (data && data.contract47aSkim === true && data.scanLabel === label
           && data.salvagePool && Number(data.salvagePool.cmdty_alloys) === 1) {

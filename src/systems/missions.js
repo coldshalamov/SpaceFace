@@ -749,11 +749,11 @@ export const missions = {
     return this.postBoardOffer(offer);
   },
 
-  _adoptLiveMissionTargets(m) {
+  _adoptLiveMissionTargets(m, passLists = null) {
     // This version's targets are physical Frontier-owned module/frame entities, not the
     // generic one-asteroid tow objective. Unmarked accepted tow jobs keep the original adopter.
     if (m?.params?.frontierBarnRaisingVersion === 1) return 0;
-    return missionSpawningOps._adoptLiveMissionTargets.call(this, m);
+    return missionSpawningOps._adoptLiveMissionTargets.call(this, m, passLists);
   },
 
   _isFrontierBarnMission(m) {

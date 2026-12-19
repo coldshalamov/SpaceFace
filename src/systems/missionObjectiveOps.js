@@ -2747,7 +2747,7 @@ export const missionObjectiveOps = {
    * fountain; under the finite ledger it must instead be repaired by CONTENT: durable actor/wing
    * keys re-attach their live bodies, and issued slots never mint replacements.
    */
-  _reattachCapitalBossCastTargets(m) {
+  _reattachCapitalBossCastTargets(m, liveByKey = null) {
     if (!isCapitalBossMission(m)) return 0;
     const prefix = `${m.id}/`;
     const have = new Set(m.targetEntityIds || []);
@@ -2756,8 +2756,14 @@ export const missionObjectiveOps = {
     const cast = entityIndexMarked(castIndex) && castIndex.ready === true
       && castIndex.capitalBossCast instanceof Set ? castIndex.capitalBossCast : this.state.entityList || [];
     for (const e of cast) {
-      if (!e || e.alive === false) continue;
+      if (!e) continue;
       const key = e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey);
+      // Optional single-pass sink for reconcileCapitalBossOwner: the same walk
+      // records the last live body per durable key it repoints ledger slots at
+      // (last-wins, exactly as its separate scan did), so a restore reconcile
+      // no longer walks the cast twice.
+      if (liveByKey && key && e.alive !== false) liveByKey.set(String(key), e);
+      if (e.alive === false) continue;
       if (!key || !String(key).startsWith(prefix) || have.has(e.id)) continue;
       m.targetEntityIds.push(e.id);
       have.add(e.id);
@@ -2782,16 +2788,9 @@ export const missionObjectiveOps = {
     ));
     if (!m) return 0;
     this._adoptLiveMissionTargets(m);
-    this._reattachCapitalBossCastTargets(m);
     let repointed = 0;
     const liveByKey = new Map();
-    const castScanIndex = this.state.entityIndex;
-    const castScan = entityIndexMarked(castScanIndex) && castScanIndex.ready === true
-      && castScanIndex.capitalBossCast instanceof Set ? castScanIndex.capitalBossCast : this.state.entityList || [];
-    for (const e of castScan) {
-      const key = e && e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey);
-      if (key && e.alive !== false) liveByKey.set(String(key), e);
-    }
+    this._reattachCapitalBossCastTargets(m, liveByKey);
     const repoint = (ledger) => {
       for (const [slot, entry] of Object.entries(ledger || {})) {
         if (!entry || entry.entityId == null) continue;

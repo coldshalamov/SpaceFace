@@ -153,7 +153,7 @@ export const missionSpawningOps = {
    * into m.targetEntityIds so Continue never double-spawns mission targets.
    * World rematerializes before missions restore; mission deserialize clears targetEntityIds.
    */
-  _adoptLiveMissionTargets(m) {
+  _adoptLiveMissionTargets(m, passLists = null) {
     if (!m || !m.id) return 0;
     const existing = new Set(m.targetEntityIds || []);
     const follow = m.params && m.params.poiSignalFollowup;
@@ -161,36 +161,94 @@ export const missionSpawningOps = {
     // by ordinary mission targets. Keep their exact durable identities in the beacon domain or a
     // 15-gate course will look empty on every retry and spawn another 15 physical bodies.
     if (m.type === 'race' && !follow) return this._adoptRaceGateTargets(m, existing);
-    const list = [];
     // Campaign 47-A B2 uses the existing authored rescue-capsule payload. Adopt it through the
     // cargo-interactable view on Continue instead of respawning the capsule. Authored starter
     // buoys are payloads too; the living-actor view deliberately excludes that type.
     const starterBuoy = m.type === 'tow_recovery' && m.params?.starterJobId === 'starter_pelican' && authoredStarterSite(m);
-    const visitMissionTargets = isCampaign47aB2Rescue(m) || starterBuoy
-      ? forEachJobInteractable : forEachLivingWorldActor;
-    visitMissionTargets(this.state, (e) => { list.push(e); });
+    const useJobView = isCampaign47aB2Rescue(m) || starterBuoy;
+    // Single-pass producer join (chunked restore only): the sector pass walks each
+    // view and the rock domain once and buckets bodies by durable mission identity,
+    // so this adopt filters only its own bucket instead of re-walking every living
+    // actor per mission. The buckets ride the pass object and die with the pass —
+    // no retained cache. Callers outside the chunked pass pass nothing and keep
+    // the direct walk. Bucket order is snapshot order, so every sort below still
+    // chooses the same winner as the full-list filter did.
+    let baseList = [];
+    let followBase = null;
+    if (passLists) {
+      const viewKey = useJobView ? 'job' : 'living';
+      if (!passLists[viewKey]) {
+        const snap = [];
+        (useJobView ? forEachJobInteractable : forEachLivingWorldActor)(this.state, (e) => { snap.push(e); });
+        const byOwner = new Map();
+        for (const e of snap) {
+          const mid = missionIdentityOf(e);
+          if (mid == null) continue;
+          const bucket = byOwner.get(mid);
+          if (bucket) bucket.push(e); else byOwner.set(mid, [e]);
+        }
+        passLists[viewKey] = { snap, byOwner };
+      }
+      const snapshot = passLists[viewKey];
+      followBase = snapshot.snap;
+      baseList = (snapshot.byOwner.get(String(cinderTargetOwner(m))) || []).slice();
+      // A body spawned for this mission between pass slices (the periodic ensure)
+      // is already named in targetEntityIds but absent from the snapshot: merge
+      // those live incumbents back so the pass never double-spawns over them.
+      for (const id of existing) {
+        const e = this.state.entities.get(id);
+        if (e && e.alive && !baseList.includes(e)) baseList.push(e);
+      }
+    } else {
+      (useJobView ? forEachJobInteractable : forEachLivingWorldActor)(this.state, (e) => { baseList.push(e); });
+    }
     // Tow-recovery cores belong to the rock domain, outside the living-actor view.
     // Only the current promoted mission/slot occupant can survive this adoption boundary.
-    if (m.type === 'tow_recovery') forEachFieldRock(this.state, (entity) => {
-      if (!entity || entity.alive === false || entity.type !== 'asteroid'
-          || this.state.entities.get(entity.id) !== entity
-          || physicalRoleOf(entity) !== PHYSICAL_ROLE.SLAG_CORE
-          || String(missionIdentityOf(entity)) !== String(m.id)
-          || missionTargetSlotOf(entity, m.id) == null) return;
-      list.push(entity);
-    });
     // A staged piece parks its rocks on its lane (the rack's balls and reef). The living-actor
     // view never yields asteroids and the cast is never re-issued, so a reload must adopt them
     // here through the rock domain or the lane comes back without its rocks.
-    if (isStagedAuthoredPiece(m)) forEachFieldRock(this.state, (entity) => {
-      if (!entity || entity.alive === false || entity.type !== 'asteroid'
-          || this.state.entities.get(entity.id) !== entity
-          || String(missionIdentityOf(entity)) !== String(m.id)
-          || missionTargetSlotOf(entity, m.id) == null) return;
-      list.push(entity);
-    });
+    const rockHits = [];
+    if (m.type === 'tow_recovery' || isStagedAuthoredPiece(m)) {
+      let rockSnap = null;
+      if (passLists) {
+        if (!passLists.rocks) {
+          passLists.rocks = [];
+          forEachFieldRock(this.state, (e) => { passLists.rocks.push(e); });
+        }
+        rockSnap = passLists.rocks;
+      }
+      const visitRocks = (fn) => {
+        if (rockSnap) { for (const e of rockSnap) fn(e); }
+        else forEachFieldRock(this.state, fn);
+      };
+      if (m.type === 'tow_recovery') visitRocks((entity) => {
+        if (!entity || entity.alive === false || entity.type !== 'asteroid'
+            || this.state.entities.get(entity.id) !== entity
+            || physicalRoleOf(entity) !== PHYSICAL_ROLE.SLAG_CORE
+            || String(missionIdentityOf(entity)) !== String(m.id)
+            || missionTargetSlotOf(entity, m.id) == null) return;
+        rockHits.push(entity);
+      });
+      if (isStagedAuthoredPiece(m)) visitRocks((entity) => {
+        if (!entity || entity.alive === false || entity.type !== 'asteroid'
+            || this.state.entities.get(entity.id) !== entity
+            || String(missionIdentityOf(entity)) !== String(m.id)
+            || missionTargetSlotOf(entity, m.id) == null) return;
+        rockHits.push(entity);
+      });
+    }
+    // The pass merge above can re-add a tow/staged rock already named in
+    // targetEntityIds (rocks never enter the living bucket), so the same body
+    // would arrive twice and promote its second copy to a vacant slot.
+    // rockHits owns that body at its tail position, exactly as the direct
+    // walk placed it; surviving merge order is unchanged.
+    if (passLists && rockHits.length) {
+      const rockBodies = new Set(rockHits);
+      baseList = baseList.filter((e) => !rockBodies.has(e));
+    }
+    const list = baseList.concat(rockHits);
     if (follow) {
-      const exact = list.filter((e) => e && e.alive && !e.isPlayer && e.data
+      const exact = (followBase || baseList).concat(rockHits).filter((e) => e && e.alive && !e.isPlayer && e.data
         && e.data.worldRecordId === follow.targetRecordId);
       exact.sort((a, b) => {
         const an = Number(a.id), bn = Number(b.id);
@@ -793,11 +851,9 @@ export const missionSpawningOps = {
       && m.storyTarget?.id === 'npc_elroy' && m.storyTarget?.role === 'register_mark';
     const registryHold = registryContract && m.status === 'active' && seq === 0
       && ent.type === 'ship' && ent.alive !== false
-      // `missionTag` is the v1 mirror of the canonical `missionId`: worldRecords canonicalizes
-      // `missionTag = missionId` on capture and restore. Once the canonical `missionId` and the
-      // durable slot authenticate this record, a divergent tag is stale bookkeeping that the
-      // identity writer below repairs; only a later pass adds the optional story dressing.
-      // A foreign `missionId` or slot still refuses the record outright.
+      // Only an authenticated durable slot can override a divergent legacy
+      // tag. On a fresh hull that tag may be the only ownership evidence.
+      && (ent.data.missionTag == null || ent.data.missionTag === m.id || restoreB2Mark)
       && (ent.data.missionId == null || ent.data.missionId === m.id)
       && (ent.data.missionTargetSlot == null || ent.data.missionTargetSlot === 0)
       && (ent.data.identityKey == null || ent.data.identityKey === b2Key)
@@ -1031,14 +1087,14 @@ export const missionSpawningOps = {
     this.bus.emit('comms:popup', { sender: m.storyTarget.name, text, category: 'personal', ttl: 6, _viaVoice: said });
   },
 
-  _spawnTargetsFor(m) {
+  _spawnTargetsFor(m, passLists = null) {
     if (syncSlateCore(this, m)) return;
     if (syncFurnaceWorksite(this, m)) return;
     if (syncMawWorksite(this, m, sectorLocalToGlobalForSector)) return;
     // Prefer live rematerialized hosts (Continue) over fresh spawns. Adoption repairs
     // mission/actor links without spawning, so it must run even where the spawn seam is absent
     // and a durable subject can be re-found without minting new bodies (NXI-146).
-    this._adoptLiveMissionTargets(m);
+    this._adoptLiveMissionTargets(m, passLists);
     const helpers = this.helpers;
     if (!helpers || !helpers.spawnEntity) return;
     // W-TENDER: the rival queue is the run's placed content — two rival haulers holding the
