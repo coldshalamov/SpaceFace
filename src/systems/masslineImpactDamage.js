@@ -54,6 +54,8 @@ export const masslineImpactDamage = {
     this.bus = ctx.bus;
     this.registry = ctx.registry;
     this._unsubs = [];
+    this._impactTick = null;
+    this._impacted = new Set();
     if (this.bus && typeof this.bus.on === 'function') {
       this._unsubs.push(this.bus.on('tether:whipImpact', (p) => this._onWhipImpact(p || {})));
       this._unsubs.push(this.bus.on('massline:sweepImpact', (p) => this._onSweepImpact(p || {})));
@@ -64,6 +66,32 @@ export const masslineImpactDamage = {
   destroy() {
     for (const off of this._unsubs || []) { if (typeof off === 'function') off(); }
     this._unsubs = [];
+    this._impactTick = null;
+    if (this._impacted) this._impacted.clear();
+  },
+
+  // Exactly-once per legitimate impact, at this damage owner. One physical contact can reach
+  // this system over two simultaneous paths (the whip receipt masslineImpacts derives from a
+  // physics contact, and the unmarked physics:impact fallback above) or as a duplicated
+  // receipt; without a claim the same body would pay twice for one hit. The claim is scoped
+  // to a single tick and keyed on the traced pair + the body being damaged, so two distinct
+  // contacts in one tick (a club through a pack) each claim once, and a rebound on a later
+  // tick is a new legitimate impact. Unkeyable receipts (no tick/pair) keep base behavior.
+  _claimImpact(tickValue, pairA, pairB, damagedId) {
+    const tick = Number.isFinite(tickValue) ? tickValue
+      : (this.state && Number.isFinite(this.state.tick) ? this.state.tick : null);
+    if (this._impactTick !== tick) {
+      this._impactTick = tick;
+      if (this._impacted) this._impacted.clear(); else this._impacted = new Set();
+    }
+    if (tick == null || pairA == null || pairB == null || damagedId == null) return true;
+    const a = String(pairA), b = String(pairB);
+    const lo = a < b ? a : b;
+    const hi = a < b ? b : a;
+    const key = `${tick}\0${lo}\0${hi}\0${String(damagedId)}`;
+    if (this._impacted.has(key)) return false;
+    this._impacted.add(key);
+    return true;
   },
 
   // No per-tick work — the system is purely event-driven. Present for registry symmetry.
@@ -87,6 +115,7 @@ export const masslineImpactDamage = {
       damage = Math.min(damage * HELD_BODY_CONTACT_DAMAGE_SCALE, left * HELD_BODY_MAX_SHARE_PER_HIT);
     }
     if (damage <= 0) return;
+    if (!this._claimImpact(payload.tick, payload.targetId, payload.victimId, mass.id)) return;
     this._routeKinetic(mass, damage, 'massline_whip_recoil', payload.pos);
   },
 
@@ -104,6 +133,7 @@ export const masslineImpactDamage = {
       if (!isMasslineTumbling(this.state, e)) continue;     // only uncontrolled hulls get hurt
       const damage = Math.min(TUMBLE_DAMAGE_MAX, dp * TUMBLE_DAMAGE_SCALE);
       if (damage <= 0) continue;
+      if (!this._claimImpact(payload.tick, payload.aId, payload.bId, e.id)) continue;
       this._routeKinetic(e, damage, 'massline_tumble_impact', payload.pos);
     }
   },
@@ -119,6 +149,7 @@ export const masslineImpactDamage = {
     const momentum = Math.max(0, Number(payload.momentum) || 0);
     const damage = Math.min(MONOFILAMENT_DAMAGE_MAX, momentum * MONOFILAMENT_DAMAGE_SCALE);
     if (damage <= 0) return;
+    if (!this._claimImpact(payload.tick, payload.targetId, payload.victimId, victim.id)) return;
     this._routeKinetic(victim, damage, 'massline_monofilament_sweep', payload.pos);
   },
 

@@ -55,7 +55,8 @@ import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { counted } from '../core/numberFormat.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import {
-  entityIndexFresh, queryTagged, queryTypes, registerEntityTag, syncEntityTags,
+  entityIndexFresh, entityListPosition, queryLane, queryTagged, queryTypes,
+  registerEntityTag, syncEntityTags,
 } from '../core/entityQuery.js';
 import { LINE_HEAD_TAG } from './lineHeads.js';
 
@@ -622,8 +623,33 @@ export const vaelLiens = {
     };
     const player = this._player(state);
     s.player = player;
-    for (const e of state.entityList) {
-      if (!e || e.alive === false) continue;
+    // The tag lane carries every ledger-flagged hull; the shipLike lane adds the
+    // plain authored Vael ships/drones the tag predicate cannot see (the faction
+    // but no ledger flag). Both lanes answer in entityList order, so a position
+    // merge reproduces the old full walk's buckets exactly — same objects, same
+    // order, dead bodies excluded either way. A stale index makes each query
+    // fall back to its own filtered walk, still list-ordered.
+    const tagged = queryTagged(state, VAEL_TAG, []);
+    const ships = queryLane(state, 'shipLike', []);
+    const list = state.entityList;
+    let ti = 0, si = 0;
+    let tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
+    let sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
+    while (ti < tagged.length || si < ships.length) {
+      let e;
+      if (tp < sp) {
+        e = tagged[ti++];
+        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
+      } else if (sp < tp) {
+        e = ships[si++];
+        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
+      } else {
+        // Same list slot in both lanes: one entity, emitted once.
+        e = tagged[ti++];
+        si++;
+        tp = ti < tagged.length ? entityListPosition(list, tagged[ti]) : Infinity;
+        sp = si < ships.length ? entityListPosition(list, ships[si]) : Infinity;
+      }
       const d = e.data;
       // A Vael signature that is not a ledger prop: authored hulls, stations —
       // and lien anchors, which are Vael metal whether the desk filed them or not.
@@ -850,7 +876,8 @@ export const vaelLiens = {
     clamped.length = 0;
     // Rows whose metal is gone — swept, restored-away, or released hull-side —
     // are dropped so the ledger never holds paper no anchor carries.
-    for (const k of Object.keys(v.liens)) {
+    for (const k in v.liens) {
+      if (!Object.prototype.hasOwnProperty.call(v.liens, k)) continue;
       const row = v.liens[k];
       const a = state.entities.get(row.anchorId != null ? row.anchorId : intOr(k, -1));
       if (!a || a.alive === false || a.data?.lienAnchor !== true || a.data.hostId == null) {
@@ -1335,9 +1362,12 @@ export const vaelLiens = {
     // Wind-ups whose writ is no longer open die with their paper — _closeWrit
     // clears by tender id; this clears by ownership, the same discipline the
     // contract telegraphs get from their `seen` sweep.
-    for (const k of Object.keys(v.writTelegraphs)) {
+    const openWritIds = [];
+    for (const w of v.writs) if (w.state === 'open') openWritIds.push(w.id);
+    for (const k in v.writTelegraphs) {
+      if (!Object.prototype.hasOwnProperty.call(v.writTelegraphs, k)) continue;
       const tg = v.writTelegraphs[k];
-      if (!isObj(tg) || !v.writs.some((w) => w.state === 'open' && w.id === tg.writId)) {
+      if (!isObj(tg) || !openWritIds.includes(tg.writId)) {
         delete v.writTelegraphs[k];
       }
     }
@@ -1368,7 +1398,9 @@ export const vaelLiens = {
     for (const row of [...v.patrols]) {
       const e = this._boundEnt(state, row, 'vaelPatrol');
       if (!e) {
-        v.patrols = v.patrols.filter((r) => r !== row);
+        for (let i = v.patrols.length - 1; i >= 0; i--) {
+          if (v.patrols[i] === row) v.patrols.splice(i, 1);
+        }
         this._fileLog(state, 'patrol_lost', row.id);
         continue;
       }
@@ -1407,7 +1439,9 @@ export const vaelLiens = {
       if (d2p > VAEL_LEDGER.patrolLeaveR * VAEL_LEDGER.patrolLeaveR) {
         if (row.aloneAt < 0) row.aloneAt = state.simTime;
         if (state.simTime - row.aloneAt > VAEL_LEDGER.patrolOrphanS) {
-          v.patrols = v.patrols.filter((r) => r !== row);
+          for (let i = v.patrols.length - 1; i >= 0; i--) {
+            if (v.patrols[i] === row) v.patrols.splice(i, 1);
+          }
           this.helpers.removeEntity(e.id, { reason: 'vael_patrol_withdrawn' });
           this.bus.emit('vael:patrolWithdrew', { patrolId: row.id, entityId: e.id, tick: state.tick });
         }
@@ -1420,34 +1454,42 @@ export const vaelLiens = {
     // pilot's hull aloud — mass, open paper, the number on the book. Suppressed during the
     // non-Vael opening settling window when the pilot has no open Vael bills or liens.
     const hasOpenVaelBusiness = v.invoices.some((r) => r.state === 'open')
-      || Object.keys(v.liens).length > 0;
+      || _keyed(v.liens);
     if (player && visit.readAt == null && (!openingQuiet || hasOpenVaelBusiness)) {
-      for (const e of scan.authored.concat(scan.patrols)) {
-        if (dist2(e.pos, player.pos) > VAEL_LEDGER.readingR * VAEL_LEDGER.readingR) continue;
-        visit.readAt = num(state.simTime);
-        const openInv = v.invoices.filter((r) => r.state === 'open');
-        const total = openInv.reduce((a, r) => a + r.amount, 0);
-        const mass = Math.round(num(player.mass));
-        const text = `Your hull: ${mass} t · ${counted(openInv.length, 'open bill', 'open bills')} · ${total} cr owing`;
-        this.bus.emit('vael:reading', {
-          entityId: e.id, hullMass: mass, openInvoices: openInv.length, invoiceTotal: total, tick: state.tick,
-        });
-        this._log(state, text, e.data?.name || 'Vael instrument');
-        break;
+      // Authored signatures first, then patrols — the old concat order, fused
+      // into the consumer so no merged copy allocates per tick.
+      readSearch: for (let pass = 0; pass < 2; pass++) {
+        for (const e of (pass === 0 ? scan.authored : scan.patrols)) {
+          if (dist2(e.pos, player.pos) > VAEL_LEDGER.readingR * VAEL_LEDGER.readingR) continue;
+          visit.readAt = num(state.simTime);
+          let openCount = 0, total = 0;
+          for (const r of v.invoices) {
+            if (r.state === 'open') { openCount++; total += r.amount; }
+          }
+          const mass = Math.round(num(player.mass));
+          const text = `Your hull: ${mass} t · ${counted(openCount, 'open bill', 'open bills')} · ${total} cr owing`;
+          this.bus.emit('vael:reading', {
+            entityId: e.id, hullMass: mass, openInvoices: openCount, invoiceTotal: total, tick: state.tick,
+          });
+          this._log(state, text, e.data?.name || 'Vael instrument');
+          break readSearch;
+        }
       }
     }
 
     // Page nine at 2pt: get close enough and the hull text is legible — once per hull.
     if (player && (!openingQuiet || hasOpenVaelBusiness)) {
-      for (const e of scan.authored.concat(scan.patrols)) {
-        const key = `${e.id}:${occupantGenerationOf(e) ?? 0}`;
-        if (v.hullScriptSeen[key] != null) continue;
-        if (dist2(e.pos, player.pos) > VAEL_LEDGER.hullScriptR * VAEL_LEDGER.hullScriptR) continue;
-        v.hullScriptSeen[key] = num(state.simTime);
-        this.bus.emit('vael:hullScriptRead', {
-          entityId: e.id, name: e.data?.name || null, tick: state.tick,
-        });
-        this._log(state, VAEL_HULL_SCRIPT.pageNineTeaser, e.data?.name || 'Vael hull');
+      for (let pass = 0; pass < 2; pass++) {
+        for (const e of (pass === 0 ? scan.authored : scan.patrols)) {
+          const key = `${e.id}:${occupantGenerationOf(e) ?? 0}`;
+          if (v.hullScriptSeen[key] != null) continue;
+          if (dist2(e.pos, player.pos) > VAEL_LEDGER.hullScriptR * VAEL_LEDGER.hullScriptR) continue;
+          v.hullScriptSeen[key] = num(state.simTime);
+          this.bus.emit('vael:hullScriptRead', {
+            entityId: e.id, name: e.data?.name || null, tick: state.tick,
+          });
+          this._log(state, VAEL_HULL_SCRIPT.pageNineTeaser, e.data?.name || 'Vael hull');
+        }
       }
     }
 

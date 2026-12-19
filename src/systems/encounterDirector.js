@@ -2803,10 +2803,15 @@ export const encounterDirector = {
       restoreCeresActivityAmbushEntities(this.state, live.data);
       dir.stats.ceresActivityAmbush = { phase: 'done', outcome };
     } else {
+      // The adopted nest cast is consulted once per straggler: build the lookup once for this
+      // resolve (Set.has matches includes' SameValueZero, NaN/-0 included). A non-array
+      // roster keeps the original per-member probe verbatim.
+      const adoptedNestIds = live.shapeId === 'the_nest' && Array.isArray(live.data?.nestAdoptedIds)
+        ? new Set(live.data.nestAdoptedIds) : null;
       for (const e of this.entsOf(live)) {
         // SF-150: a durable or foreign-owned roster member is released intact — the encounter
         // only retires the stragglers it actually spawned.
-        if (!encounterMayScheduleDespawn(e) || (live.shapeId === 'the_nest' && live.data?.nestAdoptedIds?.includes(e.id))) continue;
+        if (!encounterMayScheduleDespawn(e) || (live.shapeId === 'the_nest' && (adoptedNestIds ? adoptedNestIds.has(e.id) : live.data?.nestAdoptedIds?.includes(e.id)))) continue;
         if (!e.data || e.data.despawnAt == null) { e.data = e.data || {}; e.data.despawnAt = now + 45; }
       }
     }
@@ -3213,6 +3218,16 @@ export const encounterDirector = {
       // bookkeeping so the retaliation fields exist when scripts/authority read — or, while the
       // raider still holds its take, the SF-055 wounded-cargo escape accelerates off the shooter.
       this._releasePredationRaiderForRetaliation(p.targetId, p.attackerId);
+      // squadMembership answers the squad question in O(1) — the same contract the kill/gone
+      // routes use. A miss or stale row (script-pushed roster ids are never indexed) falls
+      // back to the original walk verbatim.
+      const memberLiveId = p.targetId != null && dir.squadMembership ? dir.squadMembership[p.targetId] : null;
+      const memberLive = memberLiveId != null ? dir.live[memberLiveId] : null;
+      if (memberLive && memberLive.ids.includes(p.targetId)) {
+        memberLive.lastPlayerExchangeAt = now;   // the player is fighting this encounter
+        this._scriptEvent(memberLive, 'playerHitSquad', p);
+        return;
+      }
       for (const lid of Object.keys(dir.live)) {
         const live = dir.live[lid];
         if (p.targetId != null && live.ids.includes(p.targetId)) {
@@ -3226,9 +3241,17 @@ export const encounterDirector = {
     // NPC → player damage feeds the harassment-mercy watch: a pin the attacker can never resolve
     // gets a deterministic break-off instead of running forever (see HARASS_* contract above).
     if (p.targetId != null && p.targetId === this.state.playerId) {
-      for (const lid of Object.keys(dir.live)) {
-        const live = dir.live[lid];
-        if (live.ids.includes(p.attackerId)) live.lastPlayerExchangeAt = now;
+      // Indexed attacker: its one owning encounter is the stamp target. A miss or stale row
+      // keeps the original stamp-every-container walk below.
+      const attackerLiveId = dir.squadMembership ? dir.squadMembership[p.attackerId] : null;
+      const attackerLive = attackerLiveId != null ? dir.live[attackerLiveId] : null;
+      if (attackerLive && attackerLive.ids.includes(p.attackerId)) {
+        attackerLive.lastPlayerExchangeAt = now;
+      } else {
+        for (const lid of Object.keys(dir.live)) {
+          const live = dir.live[lid];
+          if (live.ids.includes(p.attackerId)) live.lastPlayerExchangeAt = now;
+        }
       }
       this._watchHarassDamage(p);
     }
