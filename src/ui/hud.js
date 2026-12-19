@@ -109,7 +109,7 @@ import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
 import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
-import { clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
+import { clampSelectedTargetMarkerY, createFlightProjectionCache, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
 import { resolveSteeringView } from '../systems/racingSteer.js';
 import {
   createObjectiveRecall,
@@ -158,7 +158,10 @@ import {
   receiptLaneRect,
   resolveVoiceSeat,
   HUD_ATTENTION_HULL_HIT_WINDOW_S,
+  awardLightAdmitted,
+  createAwardLight,
 } from './hudAttention.js';
+import { isAdventureFlight } from './attentionGlass.js';
 import { getStage } from './stage.js';
 import { counted, pluralWord } from './numberFormat.js';
 import { verbChipKey } from './controlPrompts.js';
@@ -2101,6 +2104,12 @@ export function presentedEntityAnchorPos(state, entity, out, requireCurrentLife 
 
 export function createHud(ctx, alerts) {
   const { state, helpers } = ctx;
+  // FX-18: every HUD reader projects through the one per-presented-frame cache uiRoot shares
+  // (a bench or test mount without uiRoot gets its own). Two readers of one displayed point —
+  // the lock and its bars, the threat bearing, a floating word, markerCanvas — cost one
+  // projection, and each gets its own copy of the answer.
+  const flightProjection = ctx.flightProjection || createFlightProjectionCache({ helpers: () => helpers, state: () => state });
+  const viewHelpers = flightProjection.helpers;
   const root = document.getElementById('hud');
   // The HUD is rebuilt when the UI system is re-initialised (for example after a runtime
   // recovery). Keep every bus subscription owned by this instance so a detached HUD cannot
@@ -2227,7 +2236,7 @@ export function createHud(ctx, alerts) {
   // (towing it, or bringing it to the catcher fork) and fully detaches when it is not.
   const forkInstrument = createForkInstrument();
   const ionStormHud = mountIonStormHud(root, state);
-  const travelVectorHud = mountTravelVectorHud(root, state, helpers);
+  const travelVectorHud = mountTravelVectorHud(root, state, viewHelpers);
   forkInstrument.mount(leftContext);
 
   // FB-012 — mount the stunt callout layer from the flight HUD path. Adventure now names its
@@ -2259,9 +2268,17 @@ export function createHud(ctx, alerts) {
     const rect = geometry.rect(leftContext);
     const style = document.documentElement.style;
     const value = rect?.height > 1 ? `${Math.ceil(rect.bottom)}px` : '';
-    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value) return;
-    if (value) style.setProperty('--sf-leftcontext-bottom', value);
-    else style.removeProperty('--sf-leftcontext-bottom');
+    // The column's left edge and width ride along, so a panel seated under it lines up with the
+    // objective plate's edges instead of floating on an edge and width of its own.
+    const left = value ? `${Math.round(rect.left)}px` : '';
+    const width = value ? `${Math.round(rect.width)}px` : '';
+    if (style.getPropertyValue?.('--sf-leftcontext-bottom') === value
+      && style.getPropertyValue?.('--sf-leftcontext-left') === left
+      && style.getPropertyValue?.('--sf-leftcontext-width') === width) return;
+    for (const [name, v] of [['--sf-leftcontext-bottom', value], ['--sf-leftcontext-left', left], ['--sf-leftcontext-width', width]]) {
+      if (v) style.setProperty(name, v);
+      else style.removeProperty(name);
+    }
   };
   if (typeof window !== 'undefined' && window.addEventListener) {
     hudUnsubscribers.push(ownListener(window, 'resize', publishLeftReserve));
@@ -2572,7 +2589,7 @@ export function createHud(ctx, alerts) {
   const urgentLaw = () => !!(existingSectorLaw && !existingSectorLaw.hidden
     && (existingSectorLaw.classList.contains('sf-law--danger') || existingSectorLaw.dataset.flightCritical === 'true'));
   const flightHelm = createFlightHelm(root, state, {
-    worldToScreen: (w, o) => (helpers && typeof helpers.worldToScreen === 'function' ? helpers.worldToScreen(w, o) : null),
+    worldToScreen: (w, o) => (helpers && typeof viewHelpers.worldToScreen === 'function' ? viewHelpers.worldToScreen(w, o) : null),
     tracker: missionTracker,
     trackerVisible: () => trackerOwnsGoal,
     interact: () => ctx.bus.emit('touch:uiAction', { action: 'dock' }),
@@ -2589,7 +2606,7 @@ export function createHud(ctx, alerts) {
 
   // ORRERY is the sole owner of the bottom-left vitals, speed and ordnance instruments.
   const orreryCluster = mountOrreryCluster(root, state, {
-    bus: ctx.bus, helpers, rightDock,
+    bus: ctx.bus, helpers: viewHelpers, rightDock,
     presentedAnchor: (liveState, body, out) => presentedEntityAnchorPos(liveState, body, out, true),
   });
   // The cluster's own element (the adapter appends it first into its host), read once at mount:
@@ -2630,7 +2647,7 @@ export function createHud(ctx, alerts) {
   };
 
   // floating combat text (damage numbers, ore yield, credits, kills)
-  const floatingText = createFloatingText(ctx);
+  const floatingText = createFloatingText({ ...ctx, helpers: viewHelpers });
 
   // directional damage indicators (red arcs at screen edge showing where hits came from)
   const dmgInd = createDamageIndicators().bind(
@@ -2708,6 +2725,34 @@ export function createHud(ctx, alerts) {
   elCargoBar.setAttribute('role', 'status');
   elCargoBar.setAttribute('aria-label', 'Cargo hold worth');
   leftContext.appendChild(elCargoBar);
+
+  // FX-51: an accepted pickup sends one restrained light to the hold line that now counts it.
+  // Simultaneous pickups share one light; a fight, a fresh hit or an urgent warning sends none.
+  const awardLight = createAwardLight(root);
+  hudUnsubscribers.push(() => awardLight.dispose());
+  const awardScreen = { x: 0, y: 0, onScreen: false };
+  on('pickup:collected', (p) => {
+    if (!p || p.collectorId !== state.playerId || !p.pos || !isAdventureFlight(state)) return;
+    const w2s = helpers && typeof viewHelpers.worldToScreen === 'function' ? viewHelpers.worldToScreen : null;
+    const at = w2s ? w2s({ x: Number(p.pos.x) || 0, y: 0, z: Number(p.pos.z) || 0 }, awardScreen) : null;
+    if (!at || at.onScreen === false) return;
+    awardLight.note(at.x, at.y, typeof performance !== 'undefined' ? performance.now() : Date.now());
+  }, { presentation: true });
+  function flushAwardLight() {
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const simNow = Number(state.simTime);
+    const admitted = awardLightAdmitted({
+      attention: root.getAttribute('data-hud-attention') || 'calm',
+      hullHitAgoS: Number.isFinite(simNow) && Number.isFinite(lastPlayerHullHitAt) ? simNow - lastPlayerHullHitAt : Infinity,
+      urgentWarning: urgentLaw(),
+      motionReduced: getMotionReduced() || state.settings?.video?.motionReduce === true,
+    });
+    // Cached geometry only: the hold line once it shows, else the column it is about to take.
+    const target = (!elCargoBar.hidden && geometry.rect(elCargoBar)) || geometry.rect(leftContext);
+    awardLight.flush(nowMs, target, {
+      admitted, flashReduced: getFlashReduced() || state.settings?.video?.flashReduce === true,
+    });
+  }
 
   let lastCargoBarText = '';
   function updateFlightCargoBar() {
@@ -2966,27 +3011,20 @@ export function createHud(ctx, alerts) {
     '<path d="M14 8.5 19.5 14 14 19.5 8.5 14Z"/>' +
     '</g>' +
     '</svg></div>';
-  // Hold the selection center for the lock and bars within this frame only. Other markers
-  // can reuse the projection scratch between those reads, and legacy helpers lend their result.
+  // The selection center has its own record so the lock and bars keep it while other markers
+  // reuse the projection scratch; the frame cache makes every repeat read of it free.
   const selectionCenter = { x: 0, y: 0, onScreen: false };
-  let selectionProjected = false;
   const targetProjectionWorld = { x: 0, y: 0, z: 0 };
   const targetProjectionScreen = { x: 0, y: 0, onScreen: false };
   const targetRadiusWorld = { x: 0, y: 0, z: 0 };
   const targetRadiusScreen = { x: 0, y: 0, onScreen: false };
 
   function projectTargetCenter(pos) {
-    if (pos === selectionAnchor && selectionProjected) return selectionCenter;
     targetProjectionWorld.x = pos.x;
     targetProjectionWorld.y = 0;
     targetProjectionWorld.z = pos.z;
-    const projected = helpers.worldToScreen(targetProjectionWorld, targetProjectionScreen);
-    if (pos !== selectionAnchor || !projected) return projected;
-    selectionCenter.x = projected.x;
-    selectionCenter.y = projected.y;
-    selectionCenter.onScreen = projected.onScreen;
-    selectionProjected = true;
-    return selectionCenter;
+    return viewHelpers.worldToScreen(targetProjectionWorld,
+      pos === selectionAnchor ? selectionCenter : targetProjectionScreen);
   }
 
   // The nose's screen bearing in degrees (0 = screen right, 90 = screen down), published for play
@@ -2994,14 +3032,14 @@ export function createHud(ctx, alerts) {
   const noseProjectionWorld = { x: 0, y: 0, z: 0 };
   const noseProjectionScreen = { x: 0, y: 0, onScreen: false };
   function noseScreenBearing(p) {
-    if (!p || !p.pos || !Number.isFinite(p.rot) || typeof helpers.worldToScreen !== 'function') return '';
+    if (!p || !p.pos || !Number.isFinite(p.rot) || typeof viewHelpers.worldToScreen !== 'function') return '';
     noseProjectionWorld.x = p.pos.x; noseProjectionWorld.y = 0; noseProjectionWorld.z = p.pos.z;
-    const a = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    const a = viewHelpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
     if (!a || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return '';
     const ax = a.x, ay = a.y;
     noseProjectionWorld.x = p.pos.x + Math.cos(p.rot) * 40;
     noseProjectionWorld.z = p.pos.z + Math.sin(p.rot) * 40;
-    const b = helpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
+    const b = viewHelpers.worldToScreen(noseProjectionWorld, noseProjectionScreen);
     if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) return '';
     return String(Math.round(Math.atan2(b.y - ay, b.x - ax) * 180 / Math.PI));
   }
@@ -3010,7 +3048,7 @@ export function createHud(ctx, alerts) {
     targetRadiusWorld.x = pos.x + worldRadius;
     targetRadiusWorld.y = 0;
     targetRadiusWorld.z = pos.z;
-    const edge = helpers.worldToScreen(targetRadiusWorld, targetRadiusScreen);
+    const edge = viewHelpers.worldToScreen(targetRadiusWorld, targetRadiusScreen);
     if (!edge.onScreen) return worldRadius * 3;
     return Math.max(1, Math.abs(edge.x - center.x));
   }
@@ -3057,10 +3095,10 @@ export function createHud(ctx, alerts) {
 
   function projectCouplingMark(mark, entity) {
     const anchor = entity && entity.alive !== false ? presentedEntityAnchor(entity) : null;
-    if (anchor && helpers.worldToScreen) {
+    if (anchor && viewHelpers.worldToScreen) {
       overlayProjectionWorld.x = anchor.x;
       overlayProjectionWorld.z = anchor.z;
-      const projected = helpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
+      const projected = viewHelpers.worldToScreen(overlayProjectionWorld, overlayProjectionScreen);
       if (projected.onScreen) {
         mark.x = Math.round(projected.x * 10) / 10;
         mark.y = Math.round(projected.y * 10) / 10;
@@ -3131,7 +3169,7 @@ export function createHud(ctx, alerts) {
   }
   function updateSensePips(player) {
     flightMarkerSource.sensePipCount = 0;
-    if (!player || state.mode !== 'flight' || typeof helpers.worldToScreen !== 'function'
+    if (!player || state.mode !== 'flight' || typeof viewHelpers.worldToScreen !== 'function'
       || (state.run?.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive')) return;
     sweepSensePipCandidates(player);
     if (!sensePipCandidates.size || !player.pos) return;
@@ -3222,9 +3260,9 @@ export function createHud(ctx, alerts) {
     const anchor = player ? presentedEntityAnchorPos(state, player, tabCueWorld) : null;
     let x = (typeof window !== 'undefined' && window.innerWidth ? window.innerWidth : 1280) / 2;
     let y = (typeof window !== 'undefined' && window.innerHeight ? window.innerHeight : 720) / 2;
-    if (anchor && helpers && typeof helpers.worldToScreen === 'function') {
+    if (anchor && helpers && typeof viewHelpers.worldToScreen === 'function') {
       tabCueWorld.x = anchor.x; tabCueWorld.y = 0; tabCueWorld.z = anchor.z;
-      const at = helpers.worldToScreen(tabCueWorld, tabCueScreen);
+      const at = viewHelpers.worldToScreen(tabCueWorld, tabCueScreen);
       if (at && at.onScreen) { x = at.x; y = at.y; }
     }
     setText(tabCueText, text);
@@ -3305,7 +3343,7 @@ export function createHud(ctx, alerts) {
     threatHalo: threatHalo.records || null,
     floorPads: floatingText.floorPadDots || null,
     massline: masslineMarkRecord,
-    worldToScreen: (world, out) => helpers.worldToScreen(world, out),
+    worldToScreen: (world, out) => viewHelpers.worldToScreen(world, out),
   };
 
   // ---- death / respawn feedback banner ----
@@ -3754,7 +3792,7 @@ export function createHud(ctx, alerts) {
 
   function updateDoctrineTells(frameDt, swarm) {
     if (!tellSlots.some(slot => slot.age < Infinity)) return;
-    const w2s = helpers && helpers.worldToScreen;
+    const w2s = helpers && viewHelpers.worldToScreen;
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     const w = (typeof window !== 'undefined' && window.innerWidth) || 1280;
     const h = (typeof window !== 'undefined' && window.innerHeight) || 720;
@@ -4117,7 +4155,7 @@ export function createHud(ctx, alerts) {
   function solveContactMarks() {
     contactMarkSpecCount = 0;
     const p = framePlayer;
-    if (!p || !p.pos || !helpers.worldToScreen) return;
+    if (!p || !p.pos || !viewHelpers.worldToScreen) return;
     const selectedId = targetTruth.selectedId;
     let n = 0;
     for (const row of contactCensus(state, p).rows) {
@@ -4146,7 +4184,7 @@ export function createHud(ctx, alerts) {
   }
 
   function paintContactMarks(p, selectedId, effectiveId) {
-    if (!p || !p.pos || !helpers.worldToScreen || !contactMarkSpecCount) { hideContactMarks(0); return; }
+    if (!p || !p.pos || !viewHelpers.worldToScreen || !contactMarkSpecCount) { hideContactMarks(0); return; }
     const panelObstacles = objectiveEdgeObstacles();
     const markClipRects = [];
     if (panelObstacles.left) markClipRects.push(panelObstacles.left);
@@ -4172,10 +4210,10 @@ export function createHud(ctx, alerts) {
       const anchor = presentedEntityAnchor(e);
       if (!anchor) continue;
       contactMarkWorld.x = anchor.x; contactMarkWorld.y = 0; contactMarkWorld.z = anchor.z;
-      const c = helpers.worldToScreen(contactMarkWorld, contactMarkScreen);
+      const c = viewHelpers.worldToScreen(contactMarkWorld, contactMarkScreen);
       if (!c.onScreen) continue;
       contactMarkEdgeWorld.x = anchor.x + (Number(e.radius) || 8); contactMarkEdgeWorld.y = 0; contactMarkEdgeWorld.z = anchor.z;
-      const edge = helpers.worldToScreen(contactMarkEdgeWorld, contactMarkEdgeScreen);
+      const edge = viewHelpers.worldToScreen(contactMarkEdgeWorld, contactMarkEdgeScreen);
       const px = edge.onScreen ? Math.max(1, Math.abs(edge.x - c.x)) : 0;
       const markX = c.x;
       const markY = c.y - px - 11;
@@ -4315,7 +4353,7 @@ export function createHud(ctx, alerts) {
       && !(state.player.tether?.active && state.player.tether.targetId === tid))
       ? massTag(tgt, lineBodyMassT(p)) : null;
     if (tgt && tgt.alive && cueAnchor && Number.isFinite(cueAnchor.x)
-      && Number.isFinite(cueAnchor.z) && helpers.worldToScreen) {
+      && Number.isFinite(cueAnchor.z) && viewHelpers.worldToScreen) {
       // The held target and its hull share, so play checks can prove shots land and kill.
       setAttr(root, 'data-target-id', String(tid));
       setAttr(root, 'data-target-hull', tgt.hullMax ? String(Math.round(100 * Math.max(0, Number(tgt.hull) || 0) / tgt.hullMax)) : '');
@@ -4397,7 +4435,7 @@ export function createHud(ctx, alerts) {
     let tagShown = false;
     let gunsTagSeat = null;
     const lineDivergent = truth.divergent && truth.reason === TARGET_REASON.LINE_TARGET;
-    if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && helpers.worldToScreen) {
+    if ((lineDivergent || (gunLineBlocked && leadEnt && leadEnt.id === tid)) && viewHelpers.worldToScreen) {
       const effId = lineDivergent ? truth.effectiveGunTargetId : tid;
       const effEnt = effId === tid ? tgt : resolveWorldPresentationEntity(state, effId);
       const effAnchor = effEnt && effEnt.alive ? presentedEntityAnchor(effEnt) : null;
@@ -4453,7 +4491,7 @@ export function createHud(ctx, alerts) {
     // Edge-of-screen threat indicators live on the overlay cadence: their inputs (hostile set,
     // projected edge placement) are refreshed at 30 Hz alongside the other world-anchored DOM.
     if (overlayTick) {
-      threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles());
+      threatHalo.update(p, state, viewHelpers.worldToScreen, getFlightTextObstacles());
       updateSensePips(p);
     }
     // Marks solve on the 'contact-marks' job; their transforms track the presented hulls every frame.
@@ -5129,7 +5167,7 @@ export function createHud(ctx, alerts) {
     // Only a sensor-visible selection with a presented hull owns bars. Losing the selection
     // clears them immediately. A brief frustum crossing keeps the last good screen position.
     const tgt = frameContact.selection;
-    if (!tgt?.alive || !selectionAnchor || !state.entities.get(state.playerId) || !helpers.worldToScreen) {
+    if (!tgt?.alive || !selectionAnchor || !state.entities.get(state.playerId) || !viewHelpers.worldToScreen) {
       targetBars.visible = false;
       return;
     }
@@ -5706,7 +5744,6 @@ export function createHud(ctx, alerts) {
     projectHudContact(state, truth, frameContact);
     const { selection, subject: target, engaged } = frameContact;
     selectionAnchor = selection ? presentedEntityAnchorPos(state, selection, selectionWorld) : null;
-    selectionProjected = false;
     v.targetId = frameContact.subjectId;
     v.targetGunId = engaged ? truth.effectiveGunTargetId : null;
     v.targetDivergent = truth.divergent === true;
@@ -5775,13 +5812,22 @@ export function createHud(ctx, alerts) {
     }
   }
 
+  // One projection frame per presented frame: uiRoot.frame normally opens it around the whole UI
+  // pass; a mount without uiRoot (bench, tests) opens and closes its own here.
   function frame(dt, deferReceiptPlacement = false) {
+    const openedProjectionFrame = flightProjection.beginFrame();
+    try { paintFrame(dt, deferReceiptPlacement); }
+    finally { if (openedProjectionFrame) flightProjection.endFrame(); }
+  }
+
+  function paintFrame(dt, deferReceiptPlacement) {
     // Read dirty obstacle geometry before this frame's HUD writes (the Swarm class toggle below is
     // one of them: run first it made this read lay the whole page out on the spot).
     if (objectiveEdgeBoxes.stale) objectiveEdgeObstacles();
     syncSwarmHudClass(isSwarmHudActive(state));
     const frameDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.25) : 1 / 60;
     killFeed.tick(frameDt);
+    if (awardLight.pending) flushAwardLight();
     // Budgeted cadence: the 5 Hz and 30 Hz families fire only on frames that follow a
     // metronome run (armed at the end of the previous frame), so their real rate is the jobs'
     // own — bounded at any frame rate instead of collapsing to every frame. The dt handed to
@@ -5899,7 +5945,7 @@ export function createHud(ctx, alerts) {
         const spd = vel ? Math.hypot(vel.x, vel.z) : 0;
         const wantA = spd > 2 ? 0.9 : 0;
         _proAlpha += (wantA - _proAlpha) * (1 - Math.exp(-6 * frameDt));
-        if (_proAlpha <= 0.02 || !helpers.worldToScreen || !p.pos) {
+        if (_proAlpha <= 0.02 || !viewHelpers.worldToScreen || !p.pos) {
           proTick.opacity = 0;
         } else {
           const k = (p.radius || 6) * 3;
@@ -5912,8 +5958,8 @@ export function createHud(ctx, alerts) {
           progradeWorldB.x = pAnchor.x + ux * k;
           progradeWorldB.y = 0;
           progradeWorldB.z = pAnchor.z + uz * k;
-          const A = helpers.worldToScreen(progradeWorldA, progradeScreenA);
-          const B = helpers.worldToScreen(progradeWorldB, progradeScreenB);
+          const A = viewHelpers.worldToScreen(progradeWorldA, progradeScreenA);
+          const B = viewHelpers.worldToScreen(progradeWorldB, progradeScreenB);
           let dx = B.x - A.x, dy = B.y - A.y;
           const dl = Math.hypot(dx, dy);
           if (A.onScreen && dl > 0.001) {
@@ -5955,7 +6001,7 @@ export function createHud(ctx, alerts) {
     if (anyLiveTell()) updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
     // directional damage indicators advance + reposition on the overlay cadence.
-    if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, helpers);
+    if (overlayTick) dmgInd.tick(overlayPassDt || frameDt, viewHelpers);
 
     // --- off-screen objective arrow ---
     if (overlayTick || slow || guidanceChanged) updateObjectiveArrow(guidance);
@@ -6018,7 +6064,7 @@ export function createHud(ctx, alerts) {
     const fightHidesStation = !!station
       && root.getAttribute('data-hud-attention') === 'fight' && !chosenStation;
     const lawHidesStation = !!station && urgentLaw() && state.player?.targetId !== station.id;
-    if (!goal || !pilot || !helpers.worldToScreen || hudLeanView.swarmGlass || dockHandoff
+    if (!goal || !pilot || !viewHelpers.worldToScreen || hudLeanView.swarmGlass || dockHandoff
       || fightHidesStation || lawHidesStation) {
       setDisplay(arrow, false);
       lastObjectiveMarkerText = '';
@@ -6032,10 +6078,10 @@ export function createHud(ctx, alerts) {
     objectiveProjectionWorld.x = wp.x;
     objectiveProjectionWorld.y = station?.pos.y || 0;
     objectiveProjectionWorld.z = wp.z;
-    const proj = helpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
+    const proj = viewHelpers.worldToScreen(objectiveProjectionWorld, objectiveProjectionScreen);
     if (!proj) { setDisplay(arrow, false); return; }
     if (station && proj.onScreen) {
-      const ship = helpers.worldToScreen(pilot.pos, guidanceShipScreen);
+      const ship = viewHelpers.worldToScreen(pilot.pos, guidanceShipScreen);
       if (ship?.onScreen && Math.hypot(proj.x - ship.x, proj.y - ship.y) < 36) {
         setDisplay(arrow, false);
         return;
@@ -7753,7 +7799,7 @@ export function createHud(ctx, alerts) {
     if (w >= 840 && document.documentElement.dataset.sfMobileFlight !== '1') {
       const station = followed?.station || resolveDockStation(stationId);
       const pilot = state.entities?.get?.(state.playerId);
-      const at = station ? visorDockCue.project(station, pilot, helpers.worldToScreen) : null;
+      const at = station ? visorDockCue.project(station, pilot, viewHelpers.worldToScreen) : null;
       if (at && at.y >= 64 && at.y <= h * .80) {
         const wide = w >= 1400 && h >= 680;
         const reach = wide ? 86 : 48;
@@ -7768,7 +7814,7 @@ export function createHud(ctx, alerts) {
           if (!followed) trackedDockCue = { dock, station, decision };
           setAttr(dock, 'data-visor-anchored', 'true');
           placeFlightBox(dock, anchorBox, true);
-          visorDockCue.draw(at, anchorBox, w, h, pilot, helpers.worldToScreen);
+          visorDockCue.draw(at, anchorBox, w, h, pilot, viewHelpers.worldToScreen);
           return;
         }
       }

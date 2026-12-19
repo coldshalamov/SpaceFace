@@ -40,7 +40,8 @@ export const MENU_PRINT_TOKENS = `
 export const menuHatch = (color) => 'linear-gradient(' + color + ',' + color + ') left center / calc(100% - 62px) 1px no-repeat,'
   + ' repeating-linear-gradient(120deg,transparent 0 4px,' + color + ' 4px 8px) right center / 54px 100% no-repeat';
 
-const screens = '#screens > :is(.of-pause, .of-settings, .of-help, .con-pilot, .orr-statistics, .con-achievements, .of-codex, .of-saveload, .sf-mlog)';
+// One way back everywhere: Research (.con-research, the pilot tree's twin) and Credits wear the same printed Back.
+const screens = '#screens > :is(.of-pause, .of-settings, .of-help, .con-pilot, .con-research, .orr-statistics, .con-achievements, .of-codex, .of-saveload, .sf-mlog, .of-credits)';
 export const MENU_PRINT_CSS = `
 ${screens} {${MENU_PRINT_TOKENS}
 }

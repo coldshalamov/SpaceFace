@@ -373,6 +373,8 @@ export const CSS = `
    A row whose only span is the reading (claim Operations line) is not a label and keeps wrapping. */
 #sf-galaxymap .gm-ins-row > span:first-child:not(.gm-ins-row-val) { flex: 0 0 auto; white-space: nowrap; }
 #sf-galaxymap .gm-ins-row-val { flex: 1 1 0; min-width: 0; color: var(--k-text-live); text-align: right; text-wrap: balance; }
+/* A reading's qualifier (the zone's kind and danger under its name) sits on its own quieter line. */
+#sf-galaxymap .gm-ins-row-sub { display: block; margin-top: 2px; font-size: var(--dp-fs-data); color: var(--k-bone-62); }
 /* Presence rows flip it: the faction name is the long, open-ended part and wraps; the phase word keeps its width. */
 #sf-galaxymap .gm-ins-presence-row > span:first-child:not(.gm-ins-row-val) { flex: 1 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 #sf-galaxymap .gm-ins-presence-row > .gm-ins-row-val { flex: 0 0 auto; white-space: nowrap; }

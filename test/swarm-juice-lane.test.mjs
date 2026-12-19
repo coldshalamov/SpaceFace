@@ -56,8 +56,6 @@ test('a wide chapter shares the live count, then releases its slot on resize, ex
   count.textContent = '10 left';
   h.dom.roundPlates = [round];
   h.dom.wideChapter = { matches: true };
-  const previous = swarmChainBridge.owner;
-  swarmChainBridge.owner = 'layer';
   try {
     h.state.run.wave = 1;
     const zone = { index: 0, name: 'The Pack', startWave: 1, starsEarned: 2 };
@@ -81,7 +79,6 @@ test('a wide chapter shares the live count, then releases its slot on resize, ex
     assert.equal(h.dom.slam.parentNode, round);
   } finally {
     swarmJuiceHud.destroy();
-    swarmChainBridge.owner = previous;
   }
   assert.deepEqual(round.children, [count]);
 });
@@ -90,9 +87,12 @@ test('every centre piece is a child of the one column; none is its own layer', (
   const h = boot();
   const col = h.dom.root.children.find((c) => c.className === 'sf-sj__col');
   assert.ok(col, 'the column exists');
-  for (const k of ['hero', 'calls', 'shatter', 'slam', 'tally', 'card', 'boss', 'bossDown']) {
+  for (const k of ['calls', 'shatter', 'slam', 'tally', 'card', 'bossDown']) {
     assert.equal(h.dom[k].parentNode, col, `${k} rides the column`);
   }
+  // FX-20: the boss bar and the chain are retained plates on the run display, never this lane.
+  assert.equal(h.dom.boss, undefined, 'no second boss bar in the transient lane');
+  assert.equal(h.dom.hero, undefined, 'no second chain meter in the transient lane');
   swarmJuiceHud.destroy();
 });
 
@@ -113,7 +113,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
   fight.phase = 'recovery';
   fight.recovery = { beatId: 'port_battery', startedAt: fight.clock };
   h.tick();
-  assert.equal(h.dom.boss.hidden, false, 'boss health remains available');
+  assert.equal(swarmChainBridge.bossHp?.name, 'Iron Maw', 'boss health stays published for the run display');
   assert.equal(h.dom.calls.hidden, true, 'a lingering callout yields to the opening');
   h.emit('swarm:announce', { kind: 'collateral', text: 'COLLATERAL ×2' });
   h.tick();
@@ -131,7 +131,7 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
 
 test('the CSS gives no centre piece a private vh offset', () => {
   const src = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
-  for (const cls of ['hero', 'calls', 'shatter', 'slam', 'tally', 'card', 'boss', 'bossdown']) {
+  for (const cls of ['calls', 'shatter', 'slam', 'tally', 'card', 'bossdown']) {
     const rule = (src.match(new RegExp(`\\.sf-sj__${cls}\\s*\\{[^}]*\\}`)) || [''])[0];
     assert.ok(rule, `${cls} has a rule`);
     assert.doesNotMatch(rule, /position:absolute|top:\d+(\.\d+)?vh/, `${cls} must be a flow child`);

@@ -7,6 +7,7 @@ import { pressNewGame, pressTitleAction } from '../scripts/lib/titleRoute.mjs';
 
 const MENU = readFileSync(new URL('../src/ui/screens/mainMenu.js', import.meta.url), 'utf8');
 const CSS = readFileSync(new URL('../src/ui/orrery/titleDoorsLayouts.js', import.meta.url), 'utf8');
+const NEW_GAME = readFileSync(new URL('../src/ui/screens/newGame.js', import.meta.url), 'utf8');
 
 function fakePage({ labVisible = false } = {}) {
   const log = [];
@@ -24,31 +25,36 @@ function fakePage({ labVisible = false } = {}) {
   return { log, locator: loc, waitForSelector: async (sel, opts) => { log.push(['wait', sel, opts.state]); } };
 }
 
-test('pressNewGame presses the New Game hook and waits for the New Game screen', async () => {
+// The setup is found by its Launch button (newGame.js keeps `.sf-ng-launch` as its stable hook), as a
+// player finds it: waiting on the New Game screen's markup root stalled player-build boots with the
+// setup on screen (9e87e0965). The probes' timer-polled waitForSelector matches ANY visible element
+// of a selector list (84fc29107), so a prewarmed hidden copy earlier in the DOM no longer blocks it.
+const LAUNCH = '.sf-ng-launch';
+
+test('pressNewGame presses the New Game hook and waits for the setup\'s Launch button', async () => {
   const page = fakePage();
   await pressNewGame(page);
   assert.deepEqual(page.log[0], ['click', '[data-screen="mainMenu"] [data-action="newGame"]']);
   assert.deepEqual(page.log[1], ['click', '#sf-confirm-root New adventure']);
   assert.equal(page.log[2][0], 'wait');
-  assert.deepEqual(page.log[page.log.length - 1], ['wait', '[data-screen="newGame"]', 'visible']);
+  assert.ok(page.log[2][1].split(',').map((sel) => sel.trim()).includes(LAUNCH),
+    'the first wait ends on the Launch button or on the save confirmation, whichever shows');
+  assert.deepEqual(page.log[page.log.length - 1], ['wait', LAUNCH, 'visible']);
+  assert.match(NEW_GAME, /'k-word--primary sf-ng-launch'/, 'the hook the route waits on is the live Launch button');
 });
 
-test('pressNewGame reaches the save confirmation even when a prewarmed New Game screen comes first in the DOM', async () => {
+test('pressNewGame answers the save confirmation, then waits for the setup\'s Launch button', async () => {
   const page = fakePage();
   const base = page.locator;
   page.locator = (sel) => (sel.includes('sf-confirm__ok')
     ? { first: () => ({ isVisible: async () => true, click: async () => { page.log.push(['click', sel]); } }) }
     : base(sel));
-  const waitForSelector = page.waitForSelector;
-  page.waitForSelector = async (selector, options) => {
-    if (selector.includes('sf-confirm__ok')) {
-      assert.ok(selector.startsWith('[data-screen="newGame"]:visible,'),
-        'the hidden screen must be excluded before Playwright picks the first matching element');
-    }
-    await waitForSelector(selector, options);
-  };
   await pressNewGame(page);
-  assert.ok(page.log.some((e) => e[0] === 'click' && e[1].includes('sf-confirm__ok')));
+  const okAt = page.log.findIndex((e) => e[0] === 'click' && e[1].includes('sf-confirm__ok'));
+  assert.ok(okAt > 0, 'with a save on disk the route presses "Start a new game?" the way a player does');
+  const raceAt = page.log.findIndex((e) => e[0] === 'wait' && e[1].includes('sf-confirm__ok'));
+  assert.ok(raceAt >= 0 && raceAt < okAt, 'it waits for the confirmation or Launch before answering');
+  assert.deepEqual(page.log.at(-1), ['wait', LAUNCH, 'visible'], 'and lands on the setup\'s Launch button');
 });
 
 test('pressTitleAction reaches a hidden lab verb through its own handler, and a shown one by a click', async () => {

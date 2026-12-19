@@ -268,6 +268,8 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
   const list = doc.createElement('div');
   list.className = 'con-morr__medals';
   list.setAttribute('role', 'group');
+  // the pad hands its d-pad to the orbit's own arrows (below): geometry alone left medals unreachable
+  list.setAttribute('data-pad-owns-arrows', 'true');
   const labelLayer = doc.createElement('div');
   labelLayer.className = 'con-morr__labels';
   labelLayer.setAttribute('aria-hidden', 'true');

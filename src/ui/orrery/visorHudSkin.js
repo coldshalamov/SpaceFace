@@ -424,6 +424,10 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button[data-off="true"] {
     color:#b5ccd4 !important;
   }
+  /* the band key's state lamp (a 5px dot 9px in) needs its own room: the chip's even padding set it on the R of Radio */
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button {
+    padding-left:calc(var(--sf-utility-chip-pad) + 11px) !important;
+  }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row :is(.fb-pill-key, .race-tape-view-key) {
     display:inline-flex; align-items:center; justify-content:center; min-width:22px; box-sizing:border-box;
     padding:0 5px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
@@ -699,6 +703,18 @@ ${S} :is(#alerts,#sf-stage-banner) .sf-alert[data-enter="b"]:not(.sf-alert--dock
 }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--warn:not(.sf-alert--dock) { --alert-accent:#f2b950; }
 ${S} :is(#alerts,#sf-stage-banner) .sf-alert.sf-alert--danger:not(.sf-alert--dock) { --alert-accent:#ff624a; }
+/* One annunciator column on desktop flight. Every warning in the top-centre stack (a standing
+   lamp, the danger or warning voice) is one size of word on one width of chip, so TAKING FIRE over
+   WANTED over MISSILE LOCK reads as a single stack of lamps with aligned edges, not a 14 px line over
+   two 20 px plates of different widths. An info voice (a sentence) keeps the caption size; the dock
+   key keeps its own shape. */
+@media (min-width:761px) {
+  :root:not([data-sf-mobile-flight="1"]) ${S} :is(#alerts,#sf-stage-banner) .sf-alert:is(.sf-alert--lamp,.sf-alert--danger,.sf-alert--warn):not(.sf-alert--dock) {
+    box-sizing:border-box; min-width:calc(208px * var(--dp-s, 1)); justify-content:center;
+    font-size:var(--dp-fs-body); font-weight:600; letter-spacing:.06em; line-height:1.25;
+    padding-block:calc(7px * var(--dp-s, 1));
+  }
+}
 @keyframes sf-visor-alert-in { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 @keyframes sf-visor-alert-in-a { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
 @keyframes sf-visor-alert-in-b { from { opacity:0; transform:translateY(-8px); } to { opacity:1; transform:none; } }
@@ -901,4 +917,11 @@ ${S} .sf-comm-backlog::before, ${S} .sf-comm-backlog::after { content:none; disp
 ${S} .sf-comm-backlog :is(button,summary):focus-visible { outline:2px solid #f2b950; outline-offset:2px; }
 ${S} .sf-comm-backlog__close:hover { border-color:#f2b950; background:rgb(214 236 246 / .08); }
 ${S} #sf-why-tip[data-visor-tip]::first-line { font-weight:700; color:#ffffff; }
+/* A keyboard stop on a flight instrument (the power rail keys, the chart and range keys under the
+   minimap) holds 3:1 over the brightest world: the bone ring rides on a dark collar, so Tab reads on
+   the lit Foundry floor as well as on space. */
+${S} #hud :is(.orr-cluster__key, .orr-visor__more, .sf-flight-chart__open, .sf-flight-chart__range):focus-visible {
+  outline:2px solid var(--dp-ink, #e8e2d4) !important; outline-offset:2px !important;
+  box-shadow:0 0 0 7px rgb(5 7 10 / .9) !important;
+}
 ${HUD_SIZE_CSS}`;

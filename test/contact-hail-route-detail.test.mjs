@@ -85,7 +85,8 @@ test('offer, status and clear reset route-only expansion and keep compact behavi
 test('detail CSS wraps long tokens and bounds scrolling to narrow or short viewport without changing compact rows',()=>{
  // G16-02 retired the injected sheet to styles/ui.css — pin the same rules there.
  const source=readFileSync(new URL('../styles/ui.css',import.meta.url),'utf8');
- assert.match(source,/\.sf-contact-hail__line \{\s*overflow:\s*hidden;\s*text-overflow:\s*ellipsis;\s*white-space:\s*nowrap/);
+ // A compact hail line wraps to two lines before it is cut (a one-line cut lost the point of the sentence).
+ assert.match(source,/\.sf-contact-hail__line \{\s*overflow:\s*hidden;\s*text-overflow:\s*ellipsis;\s*white-space:\s*normal;[\s\S]*?-webkit-line-clamp:\s*2/);
  assert.match(source,/\.sf-contact-hail__panel--detail \{\s*max-height:\s*min\(480px,\s*calc\(100dvh - 90px\)\);[\s\S]*?overflow-y:\s*auto/);
  // The wrap rule is grouped with the tow-advice line (tally_three advice needs the same
  // multi-line treatment); pin the grouped selector and the wrapping semantics it carries.

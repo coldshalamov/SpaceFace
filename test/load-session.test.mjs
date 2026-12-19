@@ -8,6 +8,7 @@ import {
   getLoadSession,
   loadReport,
   noteLoadTimerExpired,
+  onLoadSessionInstalled,
   replaceLoadSession,
 } from '../src/core/loadSession.js';
 
@@ -55,7 +56,7 @@ test('the dev line for a recorded timeout is a warning, not an error', () => {
   }
   assert.deepEqual(calls.map(([kind]) => kind), ['warn'],
     'a recorded, non-fatal timeout is a warning, never an error');
-  assert.match(calls[0][1], /warn-stage gave up after 2000 ms with 3 units still pending/);
+  assert.match(calls[0][1], /warn-stage gave up after 2000 ms with 3 of its work units still pending/);
 });
 
 test('getLoadSession finds the session from a state, a renderer and a render object', () => {
@@ -217,3 +218,57 @@ test('a loading swap carries the veil shown record, the running stall watch and 
   assert.equal(stopped, 1, 'a dropped session stops the watch it still owns');
 });
 
+
+// ---- LOAD-17: the session is the verdict its subscribers follow ----------------------------------
+
+test('a session tells its subscribers about real progress, submission, failure and abort', () => {
+  const session = createLoadSession({ kind: 'launch' });
+  const heard = [];
+  session.subscribe((type, owner, detail) => { assert.equal(owner, session); heard.push([type, detail]); });
+  session.veil.work.sequence++;
+  session.veil.work.sequence++;
+  session.veil.work.sequence = session.veil.work.sequence; // no change, no step
+  assert.equal(session.verdict.step, 2);
+  session.paint.firstPlayableFrameAt = 40;
+  session.paint.firstPlayableFrameAt = 41; // the receipt is announced once
+  assert.equal(session.verdict.submittedAt, 41);
+  assert.equal(session.fail({ code: 'X', blocking: 'Compiling shaders' }), true);
+  assert.equal(session.fail({ code: 'Y' }), false, 'one fatal verdict');
+  session.abort('retry');
+  session.veil.work.sequence++;
+  session.paint.firstPlayableFrameAt = null; session.paint.firstPlayableFrameAt = 50;
+  assert.deepEqual(heard.map(([type]) => type), ['progress', 'progress', 'submitted', 'failed', 'aborted'],
+    'nothing reaches a subscriber after the abort');
+  assert.equal(heard[3][1].blocking, 'Compiling shaders');
+});
+
+test('the boot work meter, a settled hard gate and the stage ledger all count as one step each', () => {
+  const session = createLoadSession({ kind: 'launch' });
+  assert.equal(session.veil.work.accept({ serial: Number.MAX_SAFE_INTEGER, key: 'tex', kind: 'textures', completed: 1, total: 3 }), true);
+  assert.equal(session.verdict.step, 1, 'an accepted unit is a step');
+});
+
+test('the blocking stage names an open hard gate in player words', () => {
+  const session = createLoadSession({ kind: 'launch' });
+  const gate = { name: 'post-opening-pipelines' };
+  session.veil.hardGates.set(gate, gate);
+  const none = { label: () => null };
+  assert.equal(session.blockingStage(none), 'Compiling shaders');
+  assert.equal(session.blockingStage({ label: () => 'Loading ships' }), 'Loading ships', 'an open ledger span outranks it');
+  session.veil.hardGates.clear();
+  assert.equal(session.blockingStage(none), null);
+});
+
+test('installing a new session tells its followers, and a renderer pointer follows a retire from outside', () => {
+  const state = { mode: 'loading', render: {} };
+  const owner = { state };
+  const first = replaceLoadSession(owner, state, { kind: 'launch' });
+  const seen = [];
+  const off = onLoadSessionInstalled((next, prev) => seen.push([next, prev]));
+  try {
+    const retry = replaceLoadSession(null, state, { reason: 'retry', kind: 'launch' });
+    assert.deepEqual(seen, [[retry, first]]);
+    assert.equal(first.aborted, true);
+    assert.equal(getLoadSession(owner), retry, 'the renderer stops writing into the retired session');
+  } finally { off(); }
+});

@@ -458,8 +458,22 @@ ${RO} { display:block !important; padding:0 !important; margin:0 !important; ove
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
 ${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
-  width:min(620px, calc(54vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
-  display:flex; flex-direction:column; scrollbar-width:thin; z-index:2; }
+  width:min(620px, calc(54vw - 24px)); max-height:calc(100% - 32px); overflow:hidden;
+  display:flex; flex-direction:column; z-index:2; }
+/* The report scrolls in its own well above the ways out (crucible.js builds plate = scroll + foot):
+   the well ends where the foot begins, so a scrolled line is cut at the well's floor and dissolves
+   into it over its last 20px instead of sliding half under Play again (bench 844x390: "Your build"
+   and "Hitch" read at 1.3:1 under the foot). The fold rides the well's own scroll timeline, so it
+   only shows while there is more below: a well that fits has no timeline and no fold, and the fold
+   lifts as the last line arrives. The 8px it borrows from the plate's top padding keeps the
+   stencil title's tall line box inside the well. */
+@property --ro-fold { syntax:"<length>"; inherits:false; initial-value:0px; }
+@keyframes sf-ro-fold { 0%, 88% { --ro-fold:20px; } 100% { --ro-fold:0px; } }
+${RO} > .sf-runover__plate > .sf-runover__scroll { flex:1 1 auto; min-height:0; overflow:hidden auto; overscroll-behavior:contain;
+  scrollbar-width:thin; display:flex; flex-direction:column; margin-top:-8px; padding-top:8px; scroll-padding-bottom:24px;
+  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - var(--ro-fold)), transparent);
+  mask-image:linear-gradient(180deg, #000 calc(100% - var(--ro-fold)), transparent);
+  animation:sf-ro-fold linear both; animation-timeline:scroll(self); }
 ${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif); letter-spacing:.02em;
   /* fh2 stencil run-over: the end-word is cut stencil lettering with the round-title spray
      edge (2px offset, 2px blur, plate colour at 35%); every other line keeps its read face. */
@@ -630,7 +644,11 @@ ${RO} .sf-runover__arc-svg { position:absolute; left:50%; top:50%; transform:tra
     width:calc(340 * var(--lift-s)); height:calc(610 * var(--lift-s)); }
 }
 ${RO} .sf-runover__summary-rounds { grid-area:rounds; display:grid; grid-template-columns:1fr auto; align-items:baseline; gap:6px 12px; }
-${RO} .sf-runover__summary-label { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; font-weight:600; }
+/* Rounds / Picks: the house label (the kicker's tracked capitals) stencilled on a dark tag, because they
+   sit on the lit lift floor where a bare dim word measured 2.7–3.6:1 */
+${RO} .sf-runover__summary-label { justify-self:start; width:max-content; margin:0; padding:3px 7px 2px;
+  background:rgb(11 12 14 / .86); color:var(--dp-ink, #e8e2d4);
+  font:700 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:.14em; text-transform:uppercase; }
 ${RO} .sf-runover__summary-pips { grid-column:1 / -1; display:grid; grid-template-columns:repeat(30, minmax(0, 1fr));
   align-items:center; gap:2px; list-style:none; margin:0; padding:0; }
 ${RO} .sf-runover__summary-pip { height:5px; border:1px solid rgb(255 255 255 / .24); border-radius:1px; }
@@ -655,6 +673,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
 @media (max-width:760px) {
   ${RO} { overflow:auto !important; background:rgb(9 9 10 / .95) !important; }
   ${RO} > .sf-runover__plate { position:static; transform:none; width:auto; max-height:none; overflow:visible; padding:24px 16px; }
+  ${RO} > .sf-runover__plate > .sf-runover__scroll { flex:none; overflow:visible; margin-top:0; padding-top:0; -webkit-mask-image:none; mask-image:none; animation:none; }
   ${RO} .sf-runover__title { font-size:44px; }
   ${RO} .sf-runover__row { grid-template-columns:minmax(0, 1fr); row-gap:4px; }
   ${RO} .sf-runover__figure { padding:8px 12px; }
@@ -667,7 +686,7 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${RO} .sf-runover__impact-stage { min-height:108px; --hull:68px; }
 }
 @media (orientation:landscape) and (max-height:600px) {
-  ${SHORT_PLATE} { box-sizing:border-box; scroll-padding-bottom:60px;
+  ${SHORT_PLATE} { box-sizing:border-box;
     padding:10px max(14px, env(safe-area-inset-right, 0px)) 4px max(14px, env(safe-area-inset-left, 0px)); }
   ${SHORT_PLATE} .sf-runover__head { gap:12px; }
   ${SHORT_PLATE} .sf-runover__head .sf-mark--death { --sf-mark-size:56px; }
@@ -675,7 +694,11 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-runover__quote { font-size:15px; }
   ${SHORT_PLATE} .sf-runover__kiln { margin-top:6px; }
   ${SHORT_PLATE} .sf-runover__figures { margin-top:8px; gap:6px; }
-  ${SHORT_PLATE} .sf-runover__figure { padding:4px 8px; gap:0; }
+  ${SHORT_PLATE} .sf-runover__figure { padding:4px 8px; gap:2px; }
+  /* the best-run mark rides high on its numeral like an exponent, so its spray stroke sits inside the
+     numeral's height instead of on the ROUND / KILLS word under it */
+  ${SHORT_PLATE} .sf-runover__fig-head { align-items:flex-start; }
+  ${SHORT_PLATE} .sf-runover__delta { margin-top:3px; }
   ${SHORT_PLATE} .sf-runover__n { font-size:24px; }
   ${SHORT_PLATE} .sf-runover__rows { margin-top:6px; gap:6px; }
   ${SHORT_PLATE} .sf-runover__rows .sf-runover__row { padding:6px 10px; gap:1px; }
@@ -683,7 +706,9 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-runover__row--build { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
   ${SHORT_PLATE} .sf-runover__row--build .sf-runover__body { text-align:left; }
   ${SHORT_PLATE} .sf-runover__key { display:none; }
-  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
+  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px;
+    margin-inline:calc(-1 * max(14px, env(safe-area-inset-left, 0px))) calc(-1 * max(14px, env(safe-area-inset-right, 0px)));
+    padding:6px max(14px, env(safe-area-inset-right, 0px)) 6px max(14px, env(safe-area-inset-left, 0px)); }
   /* the left 24px is the key's painted hazard stripe (styles/crucible.css): the words start past it */
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:4 1 200px; min-width:0; height:46px; padding:0 10px 0 30px; font-size:16px; }
   ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; font-size:13px; }
@@ -693,6 +718,22 @@ ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba);
   ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
 }
 
+/* FX-53: the figures, the cause and the build are final the moment the plate lands. What the run
+   EARNED — a figure that beat your best (the ▲ mark) and the feats line — then takes one short
+   stencil spray stroke wiping in under it (260 ms, after a 120 ms beat), and the stroke holds as
+   the mark. The text never moves. A new plate (Play Again, dismiss, title) is new nodes, so no
+   accent outlives its plate. Reduced motion lands the stroke at rest; reduced flash keeps it a
+   steady dim bar with no opacity ramp. */
+@keyframes sf-ro-spray { 0% { transform:scaleX(0); opacity:0; } 70% { transform:scaleX(1.04); opacity:1; } 100% { transform:scaleX(1); opacity:.9; } }
+${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats) { position:relative; }
+${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { content:""; position:absolute; left:-2px; right:-2px; bottom:-5px; height:3px;
+  pointer-events:none; transform-origin:0 50%; opacity:.9;
+  background:repeating-linear-gradient(100deg, currentColor 0 6px, transparent 6px 9px);
+  -webkit-mask:linear-gradient(90deg, #000 70%, rgb(0 0 0 / .35)); mask:linear-gradient(90deg, #000 70%, rgb(0 0 0 / .35));
+  animation:sf-ro-spray 260ms cubic-bezier(.2,.8,.2,1) 120ms both; }
+${RO} .sf-runover__feats::after { right:auto; width:min(100%, 220px); }
+html.sf-reduce-motion ${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { animation:none; }
+html.sf-reduce-flash ${RO} :is(.sf-runover__delta.is-up, .sf-runover__feats)::after { animation:none; opacity:.55; background:currentColor; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet, .sf-runover__build) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 /* Only clear the scorecard once the recorded scene is visible. Leave Retry and

@@ -536,6 +536,12 @@ ${T} .sx-bar__rows .sx-bar-row::after { display:none !important; }
 ${T} .sx-bar__rows .sx-bar-row:is(.is-active, [aria-selected="true"]) { color:rgb(250 247 238) !important; }
 ${T} .sx-bar__rows .sx-bar-row:is(:hover, :focus-visible) { color:rgb(255 250 240) !important; outline:none !important; }
 ${T} .sx-bar-row__role { ${LABEL} font-size: 12px !important; letter-spacing:.14em !important; color:rgb(${BONE} / .55) !important; }
+/* the contact's record: a drawn pip (empty, half, full; a short red bar when strained) before the name */
+${T} .sx-bar-row__mark { display:inline-block; width:7px; height:7px; margin:0 8px 2px 0; border:1.5px solid currentColor; border-radius:50%;
+  vertical-align:middle; opacity:.72; box-sizing:content-box; }
+${T} .sx-bar-row__mark[data-mark="remembered"] { background:linear-gradient(90deg, currentColor 50%, transparent 50%); }
+${T} .sx-bar-row__mark[data-mark="established"] { background:currentColor; }
+${T} .sx-bar-row__mark[data-mark="strained"] { width:8px; height:2px; border:0; border-radius:1px; background:var(--dp-danger, #ff5038); opacity:1; }
 /* leads and intel: ledgers, and words that go */
 ${T} .sx-bar__leads > .k-caps { margin-top:18px !important; }
 ${T} .sx-lead__rows, ${T} .sx-intel__rows, ${T} .sx-bar__foot { ${PLAIN} }
@@ -1017,6 +1023,13 @@ ${T} .sx-fac-rung-next { max-width:64ch; }
   /* the orbit is the selector at 720: the rim names yield to the crests, and speak only for the chosen or hovered one */
   ${T} .orr-fac-orbit .orr-crest:is(.is-chosen, :hover, :focus-visible) .orr-crest__words { display:flex !important; }
   ${T} .sx-fac-rung-next__more, ${T} .sx-fac-intent { display:none !important; }
+}
+/* A laptop window (≥1100 × 660–800): the reading ended under the Relations word and left the lower half of
+   the plate empty, while the Next move line (what to do for this power) was hidden "for room". It has the
+   room: the next move and its caption come back under the scale. */
+@media (min-width:1100px) and (min-height:660px) and (max-height:800px) {
+  ${T} .sx-fac-intent { display:block !important; }
+  ${T} .sx-fac-intent > .k-caps { display:block !important; }
 }
 
 /* ================================ ROUND 5: FACTIONS ========================================= */
@@ -1765,6 +1778,12 @@ ${T} .sx-ind-process__items .sx-ind-row.is-materials .sx-ind-row__why { display:
 ${T} .sx-ind-process__head .sx-ind-process__count { margin-left:10px; color:rgb(${BONE} / .45) !important; letter-spacing:.12em; }
 ${T} .sx-ind-process__head .sx-ind-process__block { margin-left:10px; color:rgb(${BONE} / .66) !important; letter-spacing:.12em; }
 ${T} .sx-ind-process__head .sx-ind-process__block::before { content:"·  "; color:rgb(${BONE} / .4); }
+/* why a ladder is shut is its own line under the head: run on, it wrapped mid-list at 1366 and led its
+   second line with a stray dot */
+${T} .sx-ind-process__head .sx-ind-process__block { display:block !important; margin:3px 0 0 !important; }
+${T} .sx-ind-process__head .sx-ind-process__block::before { content:none !important; }
+/* every head reads Label · T1 · 0 of 7 ready, with or without a tier (Assemble had no dot) */
+${T} .sx-ind-process__head .sx-ind-process__count::before { content:"·  "; color:rgb(${BONE} / .4); }
 /* the ladder ends on a whole rung: the fold is a rung deep and an overflowing list keeps that much
    pad, so at scroll end the fade lands on empty column and the last module reads whole (RC-49) */
 ${T} .sx-ind__list[data-overflow="1"] { -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; mask-image:linear-gradient(180deg, #000 calc(100% - 24px), transparent) !important; padding-bottom:24px !important; }

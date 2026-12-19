@@ -320,7 +320,7 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
       () => {
         const closed = ledger.end(stage, undefined, true, token);
         if (closed && !session.aborted && session.veil?.work && sessionTokens.get(stage) === token) {
-          session.veil.work.sequence++;
+          session.veil.work.sequence++; // one real progress step: the session tells its subscribers
         }
       },
       () => { ledger.end(stage, undefined, false, token); },
@@ -421,6 +421,68 @@ function carryVeil(prev, next) {
 
 let nextSessionId = 1;
 
+// Real progress is `veil.work.sequence`: the work meter bumps it per accepted unit, the stage
+// ledger per closed stage and pipelineReadiness per settled hard gate. Make it an accessor on this
+// session's own meter so every one of those producers notifies the session without knowing it.
+function observeProgress(session) {
+  const work = session.veil.work;
+  let sequence = Number(work.sequence) || 0;
+  Object.defineProperty(work, 'sequence', {
+    configurable: true, enumerable: true,
+    get() { return sequence; },
+    set(value) {
+      const next = Number(value) || 0;
+      if (next === sequence) return;
+      sequence = next;
+      if (session.aborted) return;
+      session.verdict.step += 1;
+      session._emit('progress', session.verdict.step);
+    },
+  });
+}
+
+// The renderer stamps `paint.firstPlayableFrameAt` when the opening picture is submitted. Make that
+// stamp the session's submission event, so the reveal is decided on the receipt, not on a poll.
+function observeSubmission(session) {
+  const paint = session.paint;
+  let at = paint.firstPlayableFrameAt;
+  Object.defineProperty(paint, 'firstPlayableFrameAt', {
+    configurable: true, enumerable: true,
+    get() { return at; },
+    set(value) {
+      const was = Number.isFinite(at);
+      at = value;
+      const now = Number.isFinite(value);
+      if (now) session.verdict.submittedAt = value;
+      else if (was) session.verdict.submittedAt = null;
+      if (now && !was && !session.aborted) session._emit('submitted', value);
+    },
+  });
+}
+
+// Plain words for the named hard gates (src/render/pipelineReadiness.js registers them).
+const GATE_WORDS = Object.freeze({
+  'post-opening-pipelines': 'Compiling shaders',
+  'foundry-hall': 'Raising the arena',
+});
+
+function blockingStage(session, ledger = bootLedger) {
+  // The earliest wait still open in the ledger is the one the player is sitting through.
+  const open = ledger && typeof ledger.label === 'function' ? ledger.label() : null;
+  if (open) return open;
+  // A named hard gate the reveal waits on with no ledger span.
+  const gates = session?.veil?.hardGates;
+  if (gates && gates.size) {
+    for (const gate of gates.values()) {
+      const name = gate && gate.name;
+      if (name) return GATE_WORDS[name] || 'Finishing the hangar';
+    }
+  }
+  const pending = session?.veil?.work?.pending?.();
+  if (pending) return pending.kind === 'programs' ? 'Compiling shaders' : 'Loading ships';
+  return null;
+}
+
 /** Native film and progress have their own clock. Keep the world journal for the reveal. */
 export function loadOwnsFrame(state) {
   const veil = state?.render?.loadSession?.veil;
@@ -447,6 +509,15 @@ export class LoadSession {
     this.roster = createRoster();
     this.census = createCensus();
     this.veil = createVeil();
+    // LOAD-17: the session is the one verdict the loading screen and the boot continuation follow.
+    // `step` is the index of real progress (every veil.work.sequence change: a counted unit, a
+    // closed stage, a settled hard gate); `submittedAt` is the renderer's first-picture receipt;
+    // `failure` is the one fatal reason. Subscribers hear 'progress', 'submitted', 'failed' and
+    // 'aborted' synchronously; nothing here runs a timer or decides readiness from a clock.
+    this.verdict = { state: 'loading', step: 0, submittedAt: null, failure: null };
+    this._listeners = [];
+    observeProgress(this);
+    observeSubmission(this);
     // The one load report of the page (see noteLoadTimerExpired). Every session exposes it, so a
     // probe reads `getLoadSession(state).report.timedOutStages` and a row raised before a renderer
     // exists is never lost.
@@ -456,6 +527,38 @@ export class LoadSession {
   /** True while nothing has aborted or replaced this session. */
   isActive() {
     return !this.aborted;
+  }
+
+  /** Hear this session's progress, submission, failure and abort. Returns the unsubscribe. */
+  subscribe(fn) {
+    if (typeof fn !== 'function' || this.aborted) return () => {};
+    this._listeners.push(fn);
+    return () => {
+      const index = this._listeners.indexOf(fn);
+      if (index >= 0) this._listeners.splice(index, 1);
+    };
+  }
+
+  _emit(type, detail) {
+    const listeners = this._listeners;
+    for (let i = 0; i < listeners.length; i++) {
+      try { listeners[i](type, this, detail); } catch (_) { /* a subscriber's own problem */ }
+    }
+  }
+
+  /** The one fatal verdict. Recorded once; an aborted session cannot fail (its owner is gone). */
+  fail(failure = {}) {
+    if (this.aborted || this.verdict.state === 'failed') return false;
+    const stage = blockingStage(this);
+    this.verdict.state = 'failed';
+    this.verdict.failure = { ...failure, blocking: failure.blocking ?? stage };
+    this._emit('failed', this.verdict.failure);
+    return true;
+  }
+
+  /** What the load is waiting on right now, in player words (null when nothing is open). */
+  blockingStage(ledger = bootLedger) {
+    return blockingStage(this, ledger);
   }
 
   // Called instead of a presentation. The opening cook already posed the
@@ -505,6 +608,11 @@ export class LoadSession {
 
   abort(reason = 'aborted') {
     if (this.aborted) return false;
+    // Subscribers hear the abort first, while they can still tell which session it was, and are
+    // then dropped: a late completion of this session can never reach a presenter again.
+    if (this.verdict.state === 'loading') this.verdict.state = 'aborted';
+    this._emit('aborted', reason);
+    this._listeners = [];
     this.aborted = true;
     this.disposed = true;
     this.abortReason = reason;
@@ -563,7 +671,7 @@ export function createLoadSession(options = {}) {
 export function getLoadSession(src) {
   if (!src) return null;
   const own = src._loadSession;
-  if (own) return own;
+  if (own) return own.disposed ? followLive(src, own) : own;
   const render = src.render;
   if (render && typeof render === 'object') return render.loadSession || adoptSession(src, null, render);
   return src.loadSession || adoptSession(src, src.state, null);
@@ -573,10 +681,24 @@ export function getLoadSession(src) {
 function peekSession(src) {
   if (!src) return null;
   const own = src._loadSession;
-  if (own) return own;
+  if (own) return own.disposed ? followLive(src, own) : own;
   const render = src.render;
   if (render && typeof render === 'object') return render.loadSession || null;
   return src.loadSession || (src.state && src.state.render && src.state.render.loadSession) || null;
+}
+
+// A renderer facade keeps its own pointer. When the session it holds was replaced from outside it
+// (the failure pane's Retry or Back retires the failed launch), the state's live session is the
+// one owner: follow it instead of writing into the retired object.
+function followLive(src, own) {
+  const live = src.state && src.state.render && typeof src.state.render === 'object'
+    ? src.state.render.loadSession : null;
+  if (live && live !== own && !live.disposed) {
+    src._loadSession = live;
+    live.paint.tracked = true;
+    return live;
+  }
+  return own;
 }
 
 function adoptSession(src, state, render) {
@@ -596,7 +718,29 @@ function adoptSession(src, state, render) {
   return session;
 }
 
+// LOAD-17: who is listening for the active session to change (the loading presenter follows the
+// launch it covers, not the one it was created with).
+const installListeners = [];
+export function onLoadSessionInstalled(fn) {
+  if (typeof fn !== 'function') return () => {};
+  installListeners.push(fn);
+  return () => {
+    const index = installListeners.indexOf(fn);
+    if (index >= 0) installListeners.splice(index, 1);
+  };
+}
+
 function installSession(owner, state, session) {
+  const before = state && state.render && typeof state.render === 'object' ? state.render.loadSession : undefined;
+  installSessionPointers(owner, state, session);
+  if (before !== session && state && state.render && typeof state.render === 'object') {
+    for (const fn of installListeners.slice()) {
+      try { fn(session, before || null, state.render); } catch (_) { /* a listener's own problem */ }
+    }
+  }
+}
+
+function installSessionPointers(owner, state, session) {
   if (owner) {
     owner._loadSession = session;
     session.paint.tracked = true;

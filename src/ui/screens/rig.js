@@ -8,6 +8,7 @@ import { isConfirmOpen } from '../confirm.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';
 import { injectRigLayouts } from '../orrery/rigLayouts.js';
 import { createSlotJig } from '../orrery/slotJig.js';
+import { mechStroke, stopStrokes } from '../deckplate/transition.js';
 
 function isNodeConnected(node) {
   if (!node) return false;
@@ -28,7 +29,12 @@ function isRefusedOutcome(result) {
 
 // The same focus strip sits by the dock's projected hardpoints and the door's free socket.
 // No prices are inferred here. Only the station's live quote or a physical refusal speaks.
-export function createRigShelf({ host, fitted, preview, paint }) {
+//
+// FX-53: the socket answers mechanically. A newly indexed part seats at the actual socket (80 ms),
+// a refused fit leaves the catch swung open, and the clamp closes only on a confirmed commit. The
+// state (strip text, data-rig-state, aria) is published first; every stroke is visual only. With
+// no socket element (the dock's shelf) the strip itself takes the catch and the clamp.
+export function createRigShelf({ host, fitted, preview, paint, socket = null }) {
   const doc = host.ownerDocument;
   injectRigLayouts(doc);
   const existing = typeof host.querySelector === 'function' ? host.querySelector('.sf-rig__strip') : null;
@@ -43,6 +49,8 @@ export function createRigShelf({ host, fitted, preview, paint }) {
   let baseline = fitted;
   let controller = null;
   let disposed = false;
+  let seated = fitted;
+  const latch = () => socket || el;
 
   // A separator never starts a line: a word joiner after the space before each dot closes that break, and
   // leaves both spaces ordinary (a no-break space falls back to a wider glyph in this face). At 14px the
@@ -65,6 +73,10 @@ export function createRigShelf({ host, fitted, preview, paint }) {
     focus(part) {
       if (disposed) return;
       controller.focus(part);
+      if (socket && part !== seated) {
+        seated = part;
+        mechStroke(socket, 'seat');
+      }
     },
     clear() {
       if (disposed) return;
@@ -76,6 +88,10 @@ export function createRigShelf({ host, fitted, preview, paint }) {
       controller.clear();
       if (note) el.textContent = note;
       el.dataset.rigState = 'accepted';
+      seated = baseline;
+      // The open catch from an earlier refusal shuts as the clamp bites.
+      stopStrokes(latch());
+      mechStroke(latch(), 'clamp');
     },
     refuse(reason = 'Could not fit part') {
       if (disposed) return;
@@ -83,10 +99,14 @@ export function createRigShelf({ host, fitted, preview, paint }) {
       controller.clear();
       el.dataset.rigState = 'refused';
       el.textContent = reason;
+      seated = baseline;
+      mechStroke(latch(), 'catch');
     },
     dispose() {
       if (disposed) return;
       disposed = true;
+      stopStrokes(latch());
+      if (socket) stopStrokes(el);
       el.textContent = '';
       delete el.dataset.rigState;
       if (el.parentNode) el.remove();
@@ -148,6 +168,7 @@ export function openSwarmRig({ host, rig, guns, value, choose, close }) {
     || doc.createTextNode(gun.name.slice(0, 1));
   const preview = createRigShelf({
     host: shelf,
+    socket: mount,
     fitted: pose(fit),
     preview: pose,
     paint({ gun }, trying) {

@@ -136,11 +136,12 @@ test('mobile cue stays right unless it would occupy the primary footer control',
   layout.rect = { top: 510, bottom: 820, left: 12, right: 378 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '286px', 'nothing under the right seat: the cue stays right, off the lines\' starts');
-  assert.equal(cue(element).top, '746px');
+  // the viewport floor only keeps the pill on screen (48px); a list that ends near the foot keeps its cue on its own rim
+  assert.equal(cue(element).top, '794px', 'the cue sits on the list\'s own fade rim, not 98px up from the viewport floor');
   control = { left: 250, right: 390, top: 730, bottom: 800 };
   syncScrollExtent(element);
   assert.equal(cue(element).left, '26px', 'a control under the right seat sends the cue left');
-  assert.equal(cue(element).top, '746px');
+  assert.equal(cue(element).top, '794px');
 });
 
 test('a zoomed screen seats the cue in its own zoomed pixels, not in viewport pixels', (t) => {
@@ -166,4 +167,66 @@ test('a zoomed screen seats the cue in its own zoomed pixels, not in viewport pi
   const zoomed = cue(element);
   assert.ok(Math.abs(parseFloat(zoomed.top) * 1.12 - parseFloat(flat.top)) <= 1.2, `top ${zoomed.top} x 1.12 lands on ${flat.top}`);
   assert.ok(Math.abs(parseFloat(zoomed.left) * 1.12 - parseFloat(flat.left)) <= 1.2, `left ${zoomed.left} x 1.12 lands on ${flat.left}`);
+});
+
+function stubGlobals(t, globals) {
+  for (const [key, value] of Object.entries(globals)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+    t.after(() => previous ? Object.defineProperty(globalThis, key, previous) : delete globalThis[key]);
+  }
+}
+
+test('the cue seats where the list lands the moment an ancestor entrance finishes, not 700ms later', async (t) => {
+  stubGlobals(t, {
+    getComputedStyle: (element) => ({ position: element.style.position || 'static' }),
+    requestAnimationFrame: undefined,
+    ResizeObserver: undefined,
+    innerWidth: 1280,
+    innerHeight: 720,
+  });
+  const doc = fakeDom();
+  const { element, layout } = mountScroller(doc);
+  const host = element.parentNode;
+  host.contains = (node) => node === host || node === element;
+  doc.timeline = {};
+  let land;
+  const finished = new Promise((resolve) => { land = resolve; });
+  const entrance = { playState: 'running', timeline: doc.timeline, finished,
+    effect: { target: host, getTiming: () => ({ iterations: 1 }) } };
+  const looping = { playState: 'running', timeline: doc.timeline, finished: new Promise(() => {}),
+    effect: { target: host, getTiming: () => ({ iterations: Infinity }) } };
+  doc.getAnimations = () => [entrance, looping];
+  // mid-entrance the Codex ladder's column is half open: the first seat lands mid-list
+  layout.rect = { top: 240, bottom: 411, left: 218, right: 424 };
+  syncScrollExtent(element);
+  assert.equal(cue(element).top, '385px');
+  layout.rect = { top: 240, bottom: 582, left: 218, right: 424 };
+  land();
+  await finished;
+  await Promise.resolve();
+  assert.equal(cue(element).top, '556px', 'the cue sits at the open list\'s foot as soon as the entrance ends');
+});
+
+test('only a band standing under the list clamps its cue, not a sibling off to one side', (t) => {
+  stubGlobals(t, {
+    getComputedStyle: (element) => ({ position: element.style.position || 'static' }),
+    requestAnimationFrame: undefined,
+    ResizeObserver: undefined,
+    innerWidth: 844,
+    innerHeight: 390,
+  });
+  const doc = fakeDom();
+  const { element, layout } = mountScroller(doc);
+  layout.rect = { top: 133, bottom: 342, left: 170, right: 358 };
+  syncScrollExtent(element);
+  const plate = doc.createElement('div');
+  element.parentNode.appendChild(plate);
+  // the Codex dial plate at 844x390: lower than the list's top, but beside it, not under it
+  plate.getBoundingClientRect = () => ({ top: 204, bottom: 342, left: 660, right: 798, width: 138, height: 138 });
+  syncScrollExtent(element);
+  assert.equal(cue(element).top, '316px', 'a plate beside the list leaves the cue at the list\'s foot (its rim, not a 98px viewport floor over the third-last row)');
+  plate.getBoundingClientRect = () => ({ top: 300, bottom: 342, left: 170, right: 358, width: 188, height: 42 });
+  syncScrollExtent(element);
+  assert.equal(cue(element).top, '274px', 'a band under the list still lifts the cue above it');
 });

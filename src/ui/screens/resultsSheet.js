@@ -6,11 +6,13 @@ import { survivalArenaById } from '../../data/survivalArenas.js';
 import { el, stack } from '../kit/index.js';
 import { decrypt } from '../orrery/text.js';
 import { injectCrucibleResultsSheetLayout } from '../orrery/crucible-resultsLayouts.js';
+import { mechStroke } from '../deckplate/transition.js';
 
-// ORRERY §3.5 arrival, local to the band: labels decrypt (220 ms) after the glass
-// settles, lists follow at the 28 ms stagger — captions ride the same stagger, one
-// slot ahead of their ladder. decrypt() itself lands the final string instantly
-// under reduced motion or without a frame loop (probes, tests).
+// ORRERY §3.5 arrival, local to the band: the band's labels decrypt (220 ms) after the glass
+// settles and captions ride the 28 ms stagger. FX-53: every reading — a stunt row's name and
+// figure, the streak line — is final the moment the sheet mounts; an earned stunt row then
+// takes one stencil accent stroke instead of scrambling its value. decrypt() itself lands the
+// final string instantly under reduced motion or without a frame loop (probes, tests).
 const DECRYPT = { duration: 220 };
 const TITLE_AT = 240;
 const NAME_AT = 300;
@@ -105,7 +107,7 @@ export function renderResultsSheet(model) {
   const listAt = () => LIST_AT + LIST_STEP * tick++;
 
   /** One captioned ladder: the caption takes a stagger slot, each row the next. */
-  const ladderBlock = (caption, rows, listClass) => {
+  const ladderBlock = (caption, rows, listClass, earned = false) => {
     const block = stack([], { gap: 'sm' });
     block.classList.add('sf-crres__ladder');
     const cap = el('p', 'k-caps sf-crres__sheet-sub', caption);
@@ -122,24 +124,22 @@ export function renderResultsSheet(model) {
       const num = el('span', 'k-row__num', detail);
       li.appendChild(num);
       list.appendChild(li);
-      const at = { ...DECRYPT, delay: listAt() };
-      decrypt(nameSpan, name, at);
-      decrypt(num, detail, at);
+      listAt();
+      // The figure is printed final; the stroke wipes in under it and holds.
+      if (earned) mechStroke(num, 'accent');
     }
     block.appendChild(list);
     root.appendChild(block);
   };
 
-  if (sheet.stuntRows.length) ladderBlock('Stunt rounds', sheet.stuntRows, 'sf-crres__stunt-rows');
+  if (sheet.stuntRows.length) ladderBlock('Stunt rounds', sheet.stuntRows, 'sf-crres__stunt-rows', true);
   if (sheet.overconfidence) {
     const note = el('p', 'k-sentence sf-crres__overconfidence', sheet.overconfidence);
     root.appendChild(note);
-    decrypt(note, sheet.overconfidence, { ...DECRYPT, delay: listAt() });
   }
   if (!sheet.stuntRows.length && !sheet.overconfidence) {
     const empty = el('p', 'k-sentence sf-crres__sheet-empty', EMPTY_READING);
     root.appendChild(empty);
-    decrypt(empty, EMPTY_READING, { ...DECRYPT, delay: listAt() });
   }
   return root;
 }

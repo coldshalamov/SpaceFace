@@ -114,12 +114,13 @@ ${W} .sx-sw__name { font-family:var(--dp-face-display, "Archivo") !important; fo
 ${W} .sx-sw__name .sf-entity-link { text-decoration:none !important; background-image:none !important; border-bottom:0 !important; color:inherit !important; }
 ${W} .sx-sw__condition { ${LABEL} font-size:12px !important; letter-spacing:.22em !important; color:rgb(${BONE} / .72) !important; }
 ${W} .sx-sw__conditionPct { font-variant-numeric:tabular-nums; }
-${W} .sx-sw__nameEdit { ${PLAIN} display:block !important; width:min(340px, 100%) !important; margin-top:6px !important; padding:1px 0 5px !important;
+${W} .sx-sw__nameEdit { ${PLAIN} display:block !important; width:min(340px, 100%) !important; margin-top:8px !important; padding:5px 10px !important; min-height:30px !important;
   border-bottom:1px solid rgb(${BONE} / .3) !important; border-radius:0 !important;
   font-family:var(--dp-face-numeral, "Archivo") !important; font-size:14px !important; color:${INK} !important; caret-color:var(--dp-hand, #f2b950); }
 ${W} .sx-sw__nameEdit::placeholder { color:rgb(${BONE} / .45); }
 ${W} .sx-sw__nameEdit:hover { border-bottom-color:rgb(${BONE} / .62) !important; }
-${W} .sx-sw__nameEdit:is(:focus, :focus-visible) { outline:none !important; border-bottom:2px solid var(--dp-hand, #f2b950) !important; padding-bottom:4px !important;
+/* the station's flat face boxes the field (a dark well, 1px edge); focus doubles the edge in gold */
+${W} .sx-sw__nameEdit:is(:focus, :focus-visible) { outline:1px solid var(--dp-hand, #f2b950) !important; outline-offset:0 !important; border-color:var(--dp-hand, #f2b950) !important;
   background:linear-gradient(180deg, rgb(242 185 80 / .08), rgb(242 185 80 / 0) 7px) !important; }
 ${W} .sx-sw__nameEdit:is(:focus, :focus-visible)::placeholder { color:var(--dp-hand-dim, #8a6b3a); }
 ${W} .sx-sw__blurb { font-family:var(--dp-face-body, "Instrument Sans"), sans-serif !important; font-size:14px !important; line-height:1.5 !important;
@@ -240,10 +241,10 @@ ${W} .sx-sw-preset--save:disabled::before { background:rgb(${BONE} / .26) !impor
 ${W} .sx-sw-preset--save .sx-sw-preset__sub, ${W} .sx-sw-preset--save .k-word-sub { color:#3a2c0a !important; margin-left:8px; }
 ${W} .sx-sw-preset--save.is-dim .sx-sw-preset__sub { color:rgb(${BONE} / .5) !important; }
 
-/* ---- the screen's verbs: chevron words; disabled reads dim; a live verb lights ----------------- */
-${W} .sx-sw-verbs { ${PLAIN} gap:2px 24px !important; align-items:center; width:fit-content !important;
-  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px 14px !important; }
-${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size:12px !important;
+/* ---- the screen's verbs: chevron keys (the station's flat face boxes them); disabled dims; live lights */
+${W} .sx-sw-verbs { ${PLAIN} gap:6px 8px !important; align-items:center; width:fit-content !important;
+  background:rgba(11, 14, 19, 0.76) !important; border:1px solid rgba(255,255,255,0.12) !important; border-radius:6px !important; padding:6px !important; }
+${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:5px 12px 5px 10px !important; font-size:12px !important;
   letter-spacing:.18em !important; color:rgb(${BONE} / .8) !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw-verb::after { display:none !important; }
@@ -286,12 +287,14 @@ ${W} text.orr-power__syslabel { display:inline; font-family:var(--dp-face-label,
   letter-spacing:.06em; fill:rgb(${BONE} / .55); }
 /* the side column is ~285px and overflow-x:hidden (styles/station.css base sheet): the dial draws
    1:1 (scaling its engraved words below the 12px floor is not an option), so the two long bottom
-   words step inside instead — a nudge, not a re-layout */
-${W} text.orr-power__syslabel:first-of-type { transform:translateX(9px); }
-${W} text.orr-power__syslabel:last-of-type { transform:translateX(-26px); }
+   words step inside -- and down, so they hang under the arc's ends instead of running into them */
+${W} text.orr-power__syslabel:first-of-type { transform:translate(22px, 24px); }
+${W} text.orr-power__syslabel:last-of-type { transform:translate(-26px, 24px); }
 ${W} text.orr-power__syslabel.is-fitted { fill:rgb(248 244 234); }
 ${W} text.orr-power__syslabel.is-stock { fill:rgb(${BONE} / .82); }
 ${W} text.orr-power__syslabel.is-lit { fill:var(--dp-hand, #f2b950); }
+/* THE SHIP's column already counts the systems row by row; the dial's hub count is the station's */
+${W} .orr-power__hub { display:none; }
 /* the numeral and its word centre on the dial, not the widened ink box (the dial sits at 47.3%);
    the word rides BELOW the bottom system words — they share the dial's lower band otherwise */
 ${W} .sx-sw-circuit__core .k-hero__n { position:absolute; left:0; right:5.4%; top:69px; text-align:center; line-height:1 !important;
@@ -337,7 +340,7 @@ ${W} .sx-sw-rack__cell:is(:hover, :focus-visible) .k-row__name { color:var(--dp-
 /* an empty socket is its ring; the header already counts them */
 ${W} .sx-sw-rack__cell.is-empty .k-row__name { display:none !important; }
 ${W} .sx-sw-rack__cell.is-empty { flex-direction:row !important; align-items:center !important; gap:8px; }
-${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important;
+${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade]) { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:5px 12px 5px 10px !important;
   font-size:12px !important; letter-spacing:.16em !important; color:${INK} !important; text-decoration:none !important;
   text-shadow:0 1px 5px rgb(${POOL} / .85), 0 0 12px rgb(${POOL} / .4) !important; }
 ${W} .sx-sw__side :is([data-rack-restock], [data-rack-upgrade])::after { display:none !important; }
@@ -382,8 +385,8 @@ ${W} .sx-hardpoint:focus-visible { outline:none !important; }
 /* the camera words and the drag cue: the quietest instrument on the stage */
 /* a row, inset from the stage's corner: station.css stacks the three words in a 1px column flush on the
    card's edge, so LEFT / CENTER / RIGHT read as stray debug text over the hull (live stage, 1080p) */
-${W} .sx-sw__camera { gap:0 14px !important; flex-direction:row !important; align-items:baseline !important; left:14px !important; bottom:10px !important; }
-${W} .sx-sw__camera .k-word { ${PLAIN} ${LABEL} min-height:0 !important; padding:3px 2px !important; font-size:12px !important;
+${W} .sx-sw__camera { gap:0 6px !important; flex-direction:row !important; align-items:baseline !important; left:14px !important; bottom:10px !important; }
+${W} .sx-sw__camera .k-word { ${PLAIN} ${LABEL} min-height:0 !important; padding:5px 10px !important; font-size:12px !important;
   letter-spacing:.06em !important; color:rgb(${BONE} / .55) !important; text-decoration:none !important; }
 ${W} .sx-sw__camera .k-word:is(:hover, :focus-visible) { color:rgb(248 244 234) !important; outline:none !important; }
 ${W} .sx-sw__dragcue { color:rgb(${BONE} / .5) !important; }
@@ -486,6 +489,11 @@ html.sf-reduce-motion ${W} * { transition:none !important; animation:none !impor
   ${W} .sx-sw-circuit__core .k-hero__n { top:46px; font-size:28px !important; }
   ${W} .sx-sw-circuit__core .k-hero__w { top:84px; letter-spacing:.14em !important; }
   ${W} text.orr-power__syslabel { display:none; }
+  /* with its words folded away the dial was an empty arc: its hub says how many systems are fitted,
+     as the station's dial does at this height */
+  ${W} .orr-power__hub { display:inline; }
+  ${W} text.orr-power__hub-n { font-family:var(--dp-face-display, "Archivo"); font-weight:800; font-size:36px; fill:rgb(248 244 234); font-variant-numeric:tabular-nums; }
+  ${W} text.orr-power__hub-w { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:20px; letter-spacing:.08em; fill:rgb(${BONE} / .62); }
   ${W} .sx-sw-hero[data-band='handling'] .k-hero__n { font-size:clamp(36px, 5.2vh, 52px) !important; }
   ${W} .sx-sw__stats .k-row { padding:3px 0 !important; }
 }

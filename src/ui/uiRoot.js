@@ -67,6 +67,7 @@ import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
 import { installStationExitGate } from './station/stationHubModel.js';
+import { createFlightProjectionCache } from './flightViewProjection.js';
 
 export { saveErrorText };
 
@@ -245,7 +246,9 @@ export function padAimReticlePosition(host, state, width, height) {
   const inV = host._padAimProjIn || (host._padAimProjIn = { x: 0, y: 0, z: 0 });
   const outV = host._padAimProjOut || (host._padAimProjOut = { x: 0, y: 0, onScreen: false });
   inV.x = aim.x; inV.y = 0; inV.z = aim.z;
-  const projected = host.helpers.worldToScreen(inV, outV);
+  // FX-18: the sight shares the frame's projection cache with every HUD marker.
+  const project = host.flightProjection ? host.flightProjection.helpers : host.helpers;
+  const projected = project.worldToScreen(inV, outV);
   if (!projected || !Number.isFinite(projected.x) || !Number.isFinite(projected.y)) return null;
   return {
     x: Math.min(Math.max(0, projected.x), Math.max(0, width)),
@@ -267,6 +270,9 @@ import { createPromptDeck } from './promptDeck.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
+import { survivalHud, resetSwarmChainBridge } from './survivalHud.js';
+import { swarmJuiceHud } from './swarmJuiceHud.js';
+import { createSwarmHudLayer, isSwarmRunDisplayed } from './swarmHudLayer.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
@@ -282,6 +288,26 @@ import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
+
+// FX-20: edges that drop the one Swarm run display and empty its feed.
+const SWARM_RUN_DISPLAY_EDGES = Object.freeze(['run:started', 'game:new', 'game:exitToMenu', 'save:restoring']);
+
+// Module functions, not methods, so every owner shape the UI root is framed with (tests and
+// adapters call uiRoot.frame on a bare object) gets the same one display route.
+function frameSwarmRunDisplay(owner, st, runHud = survivalHud) {
+  if (!isSwarmRunDisplayed(st)) { dropSwarmRunDisplay(owner); return; }
+  swarmJuiceHud.publishRunState();
+  const view = runHud.swarmRunView(st);
+  if (!view) { dropSwarmRunDisplay(owner); return; }
+  if (!owner.swarmRunDisplay) owner.swarmRunDisplay = createSwarmHudLayer();
+  owner.swarmRunDisplay.update(st, view);
+}
+
+function dropSwarmRunDisplay(owner) {
+  if (!owner.swarmRunDisplay) return;
+  owner.swarmRunDisplay.destroy();
+  owner.swarmRunDisplay = null;
+}
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -1001,6 +1027,8 @@ export const ui = {
     // below replaces the lane in place: old handlers off the bus, old seat released, and whatever
     // card is still inside its read window re-seated in the new document.
     this.swarmTeaching = null;
+    // FX-20: the run display belongs to this mount's document; a re-init seats a fresh one.
+    dropSwarmRunDisplay(this);
     this.toasts?.destroy?.();
     this.toasts = null;
     this.stage?.destroy?.();
@@ -1300,6 +1328,20 @@ export const ui = {
     this.markerCanvas = createMarkerCanvas(markerHost, { before: markerBefore });
     if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
     else delete ctx.markerCanvas;
+    // FX-18: one per-presented-frame projection cache for the whole UI frame — the pad sight and
+    // every HUD marker family (lock, bars, threat bearings, floating words, damage directions,
+    // markerCanvas) read each displayed point once. A resize or a save restore drops it at once;
+    // a frame-origin rebase is caught by the cache itself.
+    if (!this.flightProjection) {
+      this.flightProjection = createFlightProjectionCache({ helpers: () => this.helpers, state: () => this.state });
+    }
+    this.flightProjection.invalidate();
+    ctx.flightProjection = this.flightProjection;
+    if (!this._flightProjectionResizeOff && typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const onResize = () => this.flightProjection?.invalidate();
+      window.addEventListener('resize', onResize);
+      this._flightProjectionResizeOff = () => window.removeEventListener('resize', onResize);
+    }
     this.hud = createHud(ctx, this.alerts);
     this.bandHud = createBandHud(ctx);
     this.fieldBuild = createFieldBuildMode(ctx);
@@ -1860,8 +1902,14 @@ export const ui = {
     });
     wireMenuExit(this);
     this.bus.on('game:new', () => { invalidateDockedStationPresentation(this); });
+    // FX-20: exit, restart and a change of game kind drop the one Swarm run display and empty its
+    // feed, so the next run (Swarm or not) inherits no boss, chain, award or plate.
+    this._wireSwarmRunDisplayEdges(this.bus);
     this.bus.on('game:started', () => { this._gameOverShown = false; });
-    this.bus.on('save:restoring', () => { invalidateDockedStationPresentation(this); });
+    this.bus.on('save:restoring', () => {
+      invalidateDockedStationPresentation(this);
+      this.flightProjection?.invalidate();
+    });
     this.bus.on('save:loaded', () => {
       invalidateDockedStationPresentation(this);
       this._cancelPendingScreenRetry();
@@ -1893,6 +1941,23 @@ export const ui = {
     this.registerScreens();
     this.screenManager.syncVisibility();
   },
+
+  /**
+   * FX-20: the ONE Swarm run display. Mounted here, on the frame route, for every phase of a live
+   * Swarm run — flight, pause, dock, victory, ended — so the plate never blinks out under a menu
+   * and back. The transient lane publishes its boss model first, the run's owner composes the
+   * view, then the plate draws: one bar, one chain, one score, never last frame's.
+   */
+  // `runHud` is the survival HUD that owns the run's model; only fixtures pass their own instance.
+  _frameSwarmRunDisplay(st, runHud = survivalHud) { frameSwarmRunDisplay(this, st, runHud); },
+
+  _wireSwarmRunDisplayEdges(bus) {
+    for (const edge of SWARM_RUN_DISPLAY_EDGES) {
+      bus.on(edge, () => { dropSwarmRunDisplay(this); resetSwarmChainBridge(); });
+    }
+  },
+
+  _dropSwarmRunDisplay() { dropSwarmRunDisplay(this); },
 
   /** True while a Survival run is live — used to route death to the Crucible results surface. */
   _survivalRunLive() {
@@ -2292,6 +2357,8 @@ export const ui = {
   // Per-render-frame cheap HUD path (§5.5). The expensive HUD paint/update path only runs when
   // the flight HUD is visible; hidden modal/docked states keep toasts and safety alerts alive.
   frame(dt, state) {
+    // FX-18: the whole UI frame runs after the world draw on one camera; open its projection frame.
+    const openedProjectionFrame = this.flightProjection ? this.flightProjection.beginFrame() : false;
     try {
       // Reads before writes: run the post-layout read batch while layout is still clean, so no
       // placement pass below forces a synchronous layout mid-frame. Avoid-plate rects refresh in
@@ -2340,6 +2407,7 @@ export const ui = {
         }
         this._hudVisibleLast = hudVisible;
       }
+      frameSwarmRunDisplay(this, st);
       if (hudVisible && this.bandHud && typeof this.bandHud.update === 'function') this.bandHud.update();
       if (this.fieldBuild && typeof this.fieldBuild.frame === 'function') this.fieldBuild.frame(dt, { hudVisible });
       if (this.racingHud && typeof this.racingHud.frame === 'function') this.racingHud.frame(st);
@@ -2431,10 +2499,13 @@ export const ui = {
     } catch (err) {
       this._fe = (this._fe || 0) + 1;
       if (this._fe <= 10) console.error('[ui] frame error:', err);
+    } finally {
+      if (openedProjectionFrame) this.flightProjection.endFrame();
     }
   },
 
   destroy() {
+    dropSwarmRunDisplay(this);
     this.proExperiences?.destroy();
     this.proExperiences = null;
     this.blackFlagPrompt?.dispose();
@@ -2451,6 +2522,8 @@ export const ui = {
     invalidateDockedStationPresentation(this);
     this._cancelPendingScreenRetry();
     if (this._destroyFlightCursor) this._destroyFlightCursor();
+    this._flightProjectionResizeOff?.();
+    this._flightProjectionResizeOff = null;
     this.windowTitle?.stop();
     this.windowTitle = null;
     // FIRST-PICTURE-1: the splash is gone, so re-init/destroy only needs

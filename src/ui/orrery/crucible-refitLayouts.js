@@ -146,6 +146,27 @@ ${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row.is-lit {
   color:#ffd98c !important;
 }
 
+/* FX-53 — selection indexes a mechanical tab; confirmation locks it once.
+   Lighting a row drops a stencil-cut index tab on its outer edge in three escapement ticks
+   (90 ms). While a Fit or Strip request is in flight (the rows' aria-busy, set the moment the
+   intent leaves and cleared by its receipt) the tab drops as a solid shackle — once per request,
+   because the receipt rebuilds the rows. Transform and opacity on the pseudo only: the row's
+   name, stats and verbs never move. Reduced motion lands both at rest. */
+@keyframes sf-rf-index { 0% { transform:scaleY(.12); opacity:.55; } 100% { transform:none; opacity:1; } }
+@keyframes sf-rf-lock { 0% { transform:translateY(-9px); opacity:0; } 70% { transform:translateY(1px); opacity:1; } 100% { transform:none; opacity:1; } }
+${RF} > .sf-cru-stage:not(.orr-hull--on) .sf-cru-row { position:relative; }
+${RF} .sf-cru-row.is-lit::before {
+  content:""; position:absolute; top:9px; bottom:9px; left:-3px; width:4px; border-radius:1px; pointer-events:none; z-index:1;
+  background:repeating-linear-gradient(180deg, #f2b950 0 5px, transparent 5px 8px);
+  animation:sf-rf-index 90ms steps(3, jump-end) both;
+}
+${RF} > .sf-cru-stage.orr-hull--on .sf-cru-row:not(.is-left).is-lit::before { left:auto; right:-3px; }
+${RF} .sf-cru-rows[aria-busy="true"] .sf-cru-row.is-lit::before {
+  background:#ffd98c; width:5px; box-shadow:0 0 0 1px rgb(10 10 11 / .8);
+  animation:sf-rf-lock 110ms cubic-bezier(.4,0,.2,1) both;
+}
+html.sf-reduce-motion ${RF} .sf-cru-row.is-lit::before { animation:none; }
+
 /* STRIP / FIT / SELL are small keys */
 ${RF} .sf-cru-act {
   border:1px solid rgb(255 255 255 / .35) !important;

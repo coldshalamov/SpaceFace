@@ -767,7 +767,8 @@ export function createWorldObjectInteraction(ctx, screenManager) {
     if (scenery && !selected && !rawHint.text && relation !== 'Hostile'
       && !entity.data?.worldSiteTargetable) return hidePreview();
     const disabledRaider = entity.data?.onboardingRaid === true && entity.data?.ai?.passive === true;
-    const masslineVisor = document.body?.dataset?.hudSkin === 'orrery'
+    // Desktop flight glass (Adventure or Swarm) carries the visor latch; the mobile overlay does not.
+    const masslineVisor = (adventure || fight)
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     const desktopVisor = adventure && masslineVisor;
     const latchCue = !state.render?.linePointerAcquisition && (disabledRaider || masslineVisor || fight) && !rawHint.sling

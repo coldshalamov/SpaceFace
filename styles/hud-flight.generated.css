@@ -3313,7 +3313,14 @@
     /* the slam title's spray shadow outranks the juice layer's forced-colours none
        by specificity; remove it at matching specificity here */
     .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
+    .sf-award-light { display:none; }
   }
+  /* FX-51 award light: one small bone diamond with an amber core, carried from the accepted pickup to
+     the hold line. Transform and opacity only; it rests at the origin, invisible. */
+  #hud > .sf-award-light { position:fixed; left:-4px; top:-4px; width:8px; height:8px; z-index:1; opacity:0;
+    pointer-events:none; transform:translate(-100px,-100px) rotate(45deg); will-change:auto;
+    background:radial-gradient(circle, #ffe3a8 0 35%, rgb(255 200 110 / .85) 36% 60%, rgb(255 200 110 / 0) 62%);
+    border:1px solid rgb(246 236 214 / .9); box-shadow:0 0 6px rgb(255 205 120 / .55); }
   
 /* The mobile information lanes are viewport seats, not a translated desktop alert stack. */
 :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #alerts { transform:none!important; }
@@ -3451,15 +3458,11 @@
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-crun.is-open > .sf-crun__row--figs { padding-block:4px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] :is(.sf-crun__boss,.sf-crun__death,.sf-crun__guidance) { padding:2px 8px; background:var(--dp-glass-flight,rgb(5 7 10 / .88)); border-radius:4px; }
   /* The centre column keeps to ONE lane, clear of the vitals, the round line and the radar:
-     callouts, the boss bar (with the move's word folded in) and the round slam. The chain is
-     just its number inside the round line (survivalHud brief), so the hero panel is hidden. */
+     callouts and the round slam. The chain and the boss bar ride the one Swarm run plate (FX-20). */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__col {
     top:calc(184px + var(--sf-safe-top,0px)); left:50%; transform:translateX(-50%);
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__hero { display:none; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__herofig { font-size:34px; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__herotier { font-size:12px; letter-spacing:.06em; max-width:100%; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamsub { text-align:left; }

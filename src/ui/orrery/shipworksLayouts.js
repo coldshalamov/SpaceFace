@@ -69,6 +69,14 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     sys += `<path class="orr-power__sys ${state}${segLit}" d="M ${f2(tx0)} ${f2(ty0)} L ${f2(tx1)} ${f2(ty1)}"/>`
       + `<text class="orr-power__syslabel ${state}" x="${f2(lx + padX)}" y="${f2(ly + 3)}" text-anchor="${anchor}">${escapeXml(word)}${escapeXml(count)}</text>`;
   });
+  // the hub reads the fitted count (a stock drive counts as the hull's drive, as the drawing counts it),
+  // so the dial still says something where a short screen folds the engraved words away
+  const fittedCount = list.reduce((sum, s) => sum + Math.max(0, Number(s.fitted) || 0) + (s.stock ? 1 : 0), 0);
+  const slotCount = list.reduce((sum, s) => sum + Math.max(0, Number(s.available) || 0), 0);
+  const hub = slotCount > 0
+    ? `<g class="orr-power__hub"><text class="orr-power__hub-n" x="${cx}" y="${cy + 13}" text-anchor="middle">${fittedCount}/${slotCount}</text>`
+      + `<text class="orr-power__hub-w" x="${cx}" y="${cy + 54}" text-anchor="middle">SYSTEMS</text></g>`
+    : '';
   // the words ride outside the arc, so the ink box is wider than the drawing: the viewBox carries
   // their reach so side labels never clip or crowd radial ticks
   return `<svg class="orr-power${over ? ' is-over' : ''}" viewBox="-36 -2 ${w + 88} ${h + 6}" aria-hidden="true" focusable="false">`
@@ -77,7 +85,7 @@ export function powerDialSvg({ cap = 0, draws = [], ghost = null, systems = [] }
     + `<path class="orr-power__ticks" d="${ticksD(cx, cy, r + 4, 4, { len: 5, from, to, inward: false })}"/>`
     + litBloom + lit + (notches ? `<path class="orr-power__notch" d="${notches}"/>` : '')
     + (at > from ? (() => { const [bx, by] = polar(cx, cy, r, at); return `<circle class="orr-power__bead-bloom" cx="${f2(bx)}" cy="${f2(by)}" r="7.5"/><circle class="orr-power__bead" cx="${f2(bx)}" cy="${f2(by)}" r="3.8"/>`; })() : '')
-    + ghostArc + sys
+    + ghostArc + sys + hub
     + `</svg>`;
 }
 const escapeXml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -221,7 +229,11 @@ ${W} .sx-sw__gauges { ${PLAIN} gap:0 26px !important; justify-content:center !im
   ${W} .sx-sw-gauge .k-row__num { font-size:12px !important; }
   ${W}.orr-sw--jig .sx-sw__delta:not([hidden]) { font-size: 12px !important; gap:0 12px !important; }
 }
-${W} .sx-sw-rack .sx-sw-band__label > .k-38 { display:block; margin-top:3px; letter-spacing:.14em; }
+/* the rack's state is a sentence under its label: the read face, untracked, a step quieter (tracked mono
+   capitals read as a code, not as "0 of 2 loaded") */
+${W} .sx-sw-rack .sx-sw-band__label > .k-38 { display:block; margin-top:3px; font-family:var(--dp-face-read, "Instrument Sans", sans-serif) !important;
+  font-stretch:100%; font-variation-settings:normal !important; font-weight:500 !important; font-size:13px !important; letter-spacing:0 !important;
+  text-transform:none !important; color:rgb(${BONE} / .66) !important; }
 ${W} .sx-sw-band--presets .sx-sw-band__label > .k-38 { display:none !important; }
 /* Keep the focused bid field's outline clear of its label on narrow station panes. */
 ${W} .sx-sw-lotdesk__bid label { display:inline-flex; align-items:center; gap:8px; }
@@ -298,6 +310,8 @@ ${W} :is(.sx-sw-preset, .sx-sw-chip) { ${PLAIN} ${LABEL} min-height:0 !important
 ${W} :is(.sx-sw-preset, .sx-sw-chip)::after { display:none !important; }
 ${W} :is(.sx-sw-preset, .sx-sw-chip)::before { all:unset !important; content:"›  " !important; color:rgb(${BONE} / .55) !important; }
 ${W} :is(.sx-sw-preset, .sx-sw-chip):is(:hover, :focus-visible) { color:var(--dp-hand, #f2b950) !important; outline:none !important; }
+/* the save key's count ("0 of 6") rides its label's line: kit.css gives every word-sub a stacked 6px top margin */
+${W} .sx-sw-preset--save > .sx-sw-preset__sub { margin-top:0 !important; }
 /* the screen's verbs: words with their notch; the one that commits rests in bone and lights amber */
 ${W} ~ .sx-sw-verbs, ${W} .sx-sw-verbs { ${PLAIN} gap:0 26px !important; }
 ${W} .sx-sw-verb { ${PLAIN} ${LABEL} min-height:0 !important; height:auto !important; padding:4px 0 !important; font-size: 12px !important; letter-spacing:.18em !important;
@@ -536,6 +550,14 @@ ${W} .orr-power__sys.is-fitted, ${W} .orr-power__sys.is-stock { stroke:rgb(248 2
 ${W} text.orr-power__syslabel { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:.06em; fill:rgb(${BONE} / .55); }
 ${W} text.orr-power__syslabel.is-fitted { fill:rgb(248 244 234); }
 ${W} text.orr-power__syslabel.is-stock { fill:rgb(${BONE} / .82); }
+/* the hub: the fitted count in the display face, SYSTEMS under it in the label face, in the arc's mouth */
+${W} text.orr-power__hub-n { font-family:var(--dp-face-display, "Archivo"); font-weight:800; font-size:36px; fill:rgb(248 244 234); font-variant-numeric:tabular-nums; }
+${W} text.orr-power__hub-w { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:20px; letter-spacing:.08em; fill:rgb(${BONE} / .62); }
+/* where the side column stands with its dial, the hub says the count, so the identity line above the
+   dial is the build's name alone (a short or narrow frame folds the dial and keeps the words) */
+@media (min-width:1101px) and (min-height:641px) {
+  ${W} .sx-sw-circuit__identity .sx-sw-circuit__sub { display:none !important; }
+}
 ${W} .sx-sw-circuit__acts { margin-top:8px !important; }
 @media (max-height:800px) {
   ${W}.orr-sw--jig .sx-sw__stats { top:132px !important; width:236px !important; max-height:calc(100% - 140px) !important; }
@@ -1510,7 +1532,8 @@ html body #screens > .sx-berth.orr-station .sx-sw.orr-sw--jig .sx-sw__rail .sx-s
    separate seats, and make the pinned Save Fit band cover readings passing behind it. */
 @media (min-width:1101px) and (max-width:1366px) and (max-height:800px) {
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row { display:grid !important; grid-template-columns:30px minmax(0,1fr) !important; column-gap:8px; position:relative !important; }
-  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:0 !important; top:6px !important; grid-column:auto; grid-row:auto; }
+  /* the flag (Active, a price) keeps the card's own 10px inset; at right:0 it sat on the amber edge */
+  ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row > .k-row__num { position:absolute !important; right:10px !important; top:6px !important; grid-column:auto; grid-row:auto; }
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw-row .sx-sw-row__name { padding-right:60px !important; }
   /* Preserve the independently scrolling readings while reserving a larger gap below the hero. */
   ${D}.orr-sw--jig:not(.sx-sw--buying) .sx-sw__stats { top:112px !important; bottom:6px !important; min-height:0 !important; max-height:none !important; }

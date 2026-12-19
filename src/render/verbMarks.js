@@ -96,12 +96,16 @@ export function createSightMarks(THREE, inkCapacity, lightCapacity) {
     reset() { ink = 0; light = split; },
     // Same eight-float record as a glyph. Negative opacity tags two world
     // endpoints rather than centre, diameter and shape. No extra upload or draw.
-    filament(x, z, endX, endZ, tint, opacity) {
+    // `taper` (0..7, whole steps) narrows the line: it rides in the integer part
+    // of the same float, the opacity in its fraction, so a tapered stroke is still
+    // one record per span.
+    filament(x, z, endX, endZ, tint, opacity, taper = 0) {
       if (opacity <= .002) return;
+      const level = Math.min(7, Math.max(0, Math.round(Number(taper) || 0)));
       data[light++] = x; data[light++] = z;
       data[light++] = endX; data[light++] = endZ;
       data[light++] = tint.r; data[light++] = tint.g;
-      data[light++] = tint.b; data[light++] = -opacity;
+      data[light++] = tint.b; data[light++] = -(level + Math.min(opacity, .999));
     },
     add(x, z, size, shape, r, g, b, a) {
       if (a <= 0.002) return;

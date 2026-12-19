@@ -153,9 +153,11 @@ export class ChartView {
    * camera viewport {x,y,width,height} in CSS pixels (the chart screen's
    * clear-field-centred viewport). Returns draw stats.
    */
-  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true, pixelRatio: pixelRatioOption = 0 } = {}) {
+  draw(g, { model, camera, viewport, layers = {}, factionNameOf = null, selectedId = null, isSectorCharted = null, terrainKey = '', liveMarks = true, rangeRings = true, pixelRatio: pixelRatioOption = 0, holderLiftPx = 0, holderTopPx = 0 } = {}) {
     const stats = { tilesDrawn: 0, tilesBaked: 0, liveMarks: 0, bands: {} };
     this.stats = stats;
+    // where this frame's holder names stand on screen: the chart's names seat around them
+    this.holderNameRects = [];
     if (!g || !model || !camera || !viewport || !(viewport.width > 0) || !(viewport.height > 0)) return stats;
 
     const cam = camera instanceof ChartCamera ? camera : new ChartCamera().syncFrom(camera);
@@ -222,7 +224,7 @@ export class ChartView {
     // Holder names over their basins, wide band only, behind the screen's tokens
     // (this view paints before them). Centroid of each holder's on-screen sectors.
     if (factionOn && weights.system > 0.03 && typeof factionNameOf === 'function') {
-      stats.liveMarks += this._drawHolderNames(g, sectorFeatures, weights.system, project, bounds, viewport, factionNameOf, pxPerWU, isSectorCharted);
+      stats.liveMarks += this._drawHolderNames(g, sectorFeatures, weights.system, project, bounds, viewport, factionNameOf, pxPerWU, isSectorCharted, holderLiftPx, holderTopPx);
     }
 
     // Ticked range rings about the focus: live, because they turn with zoom.
@@ -656,7 +658,7 @@ export class ChartView {
     return drawn;
   }
 
-  _drawHolderNames(g, sectorFeatures, weight, project, bounds, viewport, factionNameOf, pxPerWU = 0, isSectorCharted = null) {
+  _drawHolderNames(g, sectorFeatures, weight, project, bounds, viewport, factionNameOf, pxPerWU = 0, isSectorCharted = null, minLiftPx = 0, topPx = 0) {
     const groups = new Map();
     for (const f of sectorFeatures) {
       if (f.kind !== 'sector' || !f.factionId) continue;
@@ -681,12 +683,17 @@ export class ChartView {
       let seat = list[0];
       for (const f of list) if ((Number(f.radius) || 0) > (Number(seat.radius) || 0)) seat = f;
       const p = project(seat.x, seat.z);
-      const liftPx = Math.min(150, Math.max(40, (Number(seat.radius) || 0) * (pxPerWU || 0) * 0.75));
-      const y = p.y - liftPx;
+      // at least clear of the holder's own token and its band ring (the screen passes that reach; the
+      // galaxy graph's tokens grow with the window)
+      const liftPx = Math.min(150, Math.max(40, Number(minLiftPx) || 0, (Number(seat.radius) || 0) * (pxPerWU || 0) * 0.75));
+      // a token near the top of the field takes its holder's name under it rather than lose it under the chrome
+      const y = p.y - liftPx >= Math.max(viewport.y, Number(topPx) || 0) + 14 ? p.y - liftPx : p.y + liftPx;
       if (p.x < viewport.x || p.x > viewport.x + viewport.width || y < viewport.y || y > viewport.y + viewport.height) continue;
       const tint = dominionColours(factionId).ink;
       g.fillStyle = rgbaStr(tint, 0.55 * Math.min(1, weight));
       if (typeof g.fillText === 'function') g.fillText(label, p.x, y);
+      const tw = typeof g.measureText === 'function' ? (Number(g.measureText(label).width) || 0) : label.length * 13;
+      this.holderNameRects.push({ x: p.x - tw / 2 - 4, y: y - 10, width: tw + 8, height: 20 });
       drawn += 1;
     }
     try { if ('letterSpacing' in g) g.letterSpacing = '0px'; } catch (_) { /* stub ctx */ }

@@ -4490,7 +4490,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     let prepNote = null;
     // A rack with nothing to prepare shows no key at all (a disabled "Nothing to prepare" is a stub).
     if (anyMagazine && (prepReady || prepBroke || !availability.outfitEnabled)) {
-      const prepareLabel = !availability.outfitEnabled ? 'Dock to prepare'
+      const prepareLabel = !availability.outfitEnabled ? 'Prepare at a shipyard'
         : prepReady
           ? `Prepare ${prepPlan.roundsLoaded} · ${fmt(prepPlan.totalCost)} cr`
           : prepBroke ? 'Need credits to prepare' : 'Nothing to prepare';
@@ -4509,7 +4509,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     if (rack.sockets < BOMB_RACK.socketsMax) {
       const afford = rack.credits >= BOMB_RACK.socketUpgradeCr;
-      const upgradeLabel = !availability.outfitEnabled ? 'Dock to extend'
+      const upgradeLabel = !availability.outfitEnabled ? 'Extend at a shipyard'
         : afford ? `Add a third bomb slot · ${fmt(BOMB_RACK.socketUpgradeCr)} cr` : `Add a third bomb slot · need ${fmt(BOMB_RACK.socketUpgradeCr)} cr`;
       const upgradeHint = !availability.outfitEnabled ? availability.outfitLabel
         : afford ? 'Weld a third bomb-rack socket into the bay' : 'Not enough credits';

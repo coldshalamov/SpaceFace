@@ -394,7 +394,9 @@ function injectCss() {
      four smoked-glass arc keys seated in a machined ring, a lamp set into the bezel over each key,
      and a glass hub that names the scope. The selection language is the kit's: the key's lamp
      lights, its legend goes amber, and its inner edge takes an amber rim. Legends are bone. */
-  .sf-wradial { position:fixed; left:50%; top:69%; width:400px; height:400px; transform:translate(-50%,-50%);
+  /* the dial sits low (69%) but never down over the vitals dock: its lower rim stays above the dock's
+     top edge (the dock stands about 220px tall from the screen's foot) */
+  .sf-wradial { position:fixed; left:50%; top:min(69%, calc(100% - 430px)); width:400px; height:400px; transform:translate(-50%,-50%);
     z-index:1800; pointer-events:none; opacity:0; transition:opacity .14s ease; --wr-type:12px; }
   .sf-wradial::before { content:""; position:absolute; inset:-60px; border-radius:50%; pointer-events:none;
     background:radial-gradient(circle, rgb(5 7 10 / .55) 0%, rgb(5 7 10 / .35) 50%, transparent 70%);
@@ -504,7 +506,7 @@ function injectCss() {
   .sf-wradial__hub:hover .sf-wradial__hub-scope, .sf-wradial__hub:focus-visible .sf-wradial__hub-scope { color:var(--dp-lamp-hot, #ffd98c); }
 
   @media (max-width:1400px) {
-    .sf-wradial { transform:translate(-50%,-50%) scale(.8); }
+    .sf-wradial { transform:translate(-50%,-50%) scale(.8); top:min(69%, calc(100% - 362px)); }
   }
 
    html.sf-reduce-motion .sf-wradial, html.sf-reduce-motion .sf-wradial__hub, html.sf-reduce-motion .sf-wradial__wedge { transition:none; } 

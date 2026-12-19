@@ -13,7 +13,7 @@ import { createRunTransitionGuard } from '../src/core/runTransitionGuard.js';
 import { installWorkerContinueTransition } from '../src/runtime/workerContinueTransition.js';
 import { save } from '../src/save/saveSystem.js';
 import { softwareRendererEmergencyProfile } from '../src/core/videoSettingsDefaults.js';
-import { createLoadingPresenter, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
+import { createLoadingPresenter, createRevealAdmission, installLoadingReadiness } from '../src/ui/loadingPresenter.js';
 import * as pipelineReadinessModule from '../src/render/pipelineReadiness.js';
 import {
   classifyRenderCapabilityProfile,
@@ -756,8 +756,10 @@ test('an Adventure exact opening drains and pre-rolls like every launch, then sk
     assert.equal(runCase('survival'), false,
       'a broad tail admission still holds a non-Adventure opening inside its drain window');
     const source = readFileSync(new URL('../src/ui/loadingPresenter.js', import.meta.url), 'utf8');
-    assert.ok(source.includes('exactAdventureOpening ? 0 : admission.finishMs()'),
-      'an exact Adventure opening skips only the decorative finish beat');
+    // LOAD-17: no launch has a decorative finish beat any more; the verdict reveals the picture and
+    // the controls on the same decision, so there is nothing left for the Adventure opening to skip.
+    assert.equal(source.includes('revealDeadlineTimer = setTimeout(requestReveal'), false,
+      'no timer stands between the verdict and the reveal');
     assert.equal(source.includes('exactAdventureOpening || preroll.settled(now)'), false,
       'an exact Adventure opening never skips the smooth-frame pre-roll');
   } finally {
@@ -1694,5 +1696,126 @@ test('an armory closed by a pick launches round 1 the same as a skip', async (t)
     assert.equal(await review, true);
   } finally {
     presenter.destroy();
+  }
+});
+
+// ---- LOAD-17: the loading screen follows the active session's verdict ----------------------------
+
+test('LOAD-17: no clock declares a load successful; pending work holds the reveal until it drains', () => {
+  let pending = 4, hard = 0;
+  const reveal = createRevealAdmission({ drainCapMs: 500, readPending: () => pending, readHardPending: () => hard });
+  assert.equal(reveal.settled(), false, 'pending admissions hold the cover');
+  assert.equal(reveal.settled(), false, 'still pending on any later poll: there is no drain cap');
+  pending = 0;
+  assert.equal(reveal.settled(), true, 'the drained work is the verdict, with no quiet window after it');
+  hard = 1;
+  assert.equal(reveal.settled(), false, 'a named hard gate still holds it');
+  assert.equal(reveal.finishMs(), 0, 'nothing extends the load to finish the needle');
+});
+
+test('LOAD-17: every real progress change steps the instrument once; no progress, no step', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  try {
+    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
+    const session = getLoadSession(f.state.render);
+    const start = Number(f.overlay.dataset.loadStep);
+    t.mock.timers.tick(5000);
+    assert.equal(Number(f.overlay.dataset.loadStep), start, 'waiting with nothing landing never steps');
+    session.veil.work.sequence++;
+    t.mock.timers.tick(0);
+    assert.equal(Number(f.overlay.dataset.loadStep), start + 1, 'one landed unit, one step');
+    session.veil.work.sequence++; session.veil.work.sequence++;
+    t.mock.timers.tick(0);
+    assert.equal(Number(f.overlay.dataset.loadStep), start + 3, 'the index is the count of real changes');
+
+    // A replacement launch is followed at once, from its own index; the old one is dropped whole.
+    const next = replaceLoadSession(null, f.state, { reason: 'again', kind: 'launch' });
+    assert.equal(f.overlay.dataset.loadStep, String(next.verdict.step));
+    session.veil.work.sequence++;
+    t.mock.timers.tick(0);
+    assert.equal(f.overlay.dataset.loadStep, String(next.verdict.step), 'the retired launch cannot step the screen');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('LOAD-17: a session failure exposes Retry and Back at once and names the blocking stage', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  try {
+    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
+    const session = getLoadSession(f.state.render);
+    assert.equal(session.fail({ code: 'UNIT_TIMED_OUT', stage: 'programs', blocking: 'Compiling shaders',
+      message: 'A shader never linked.' }), true);
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    assert.ok(pane, 'the failure pane is up in the same call');
+    assert.equal(f.overlay.dataset.startupFailure, 'UNIT_TIMED_OUT');
+    assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1, 'one failure, raised once');
+    assert.equal(pane.querySelector('[data-startup-blocking]').textContent, 'Stopped at: Compiling shaders');
+    const buttons = pane.querySelectorAll('button');
+    assert.deepEqual(buttons.map(button => button.textContent), ['Retry', 'Back to menu']);
+    assert.equal(session.verdict.state, 'failed');
+    session.veil.work.sequence++;
+    t.mock.timers.tick(0);
+    assert.ok(f.overlay.querySelector('[data-startup-failure]'), 'late progress cannot clear the failure');
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('LOAD-17: Retry starts a new session, and the failed one\'s late success cannot lift the cover', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  getLoadSession(f.state.render).paint.tracked = true;
+  f.doc.defaultView.requestAnimationFrame = () => 1;
+  f.doc.defaultView.cancelAnimationFrame = () => {};
+  Object.assign(f.state.render, { renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: 0 });
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  try {
+    f.bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
+    f.state.mode = 'flight';
+    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    const failed = getLoadSession(f.state.render);
+    f.bus.emit('game:startFailed', { generation: 3, code: 'LOADING_STALLED', stage: 'entering-flight' });
+    const pane = f.overlay.querySelector('[data-startup-failure]');
+    pane.querySelectorAll('button')[0].dispatch('click');
+    assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
+    const fresh = getLoadSession(f.state.render);
+    assert.notEqual(fresh, failed, 'Retry runs on a new session');
+    assert.equal(failed.aborted, true, 'the failed launch is retired before the retry starts');
+
+    // The new launch covers the door; the old session now reports a picture and work.
+    f.state.mode = 'loading';
+    f.bus.emit('mode:changed', { mode: 'loading', previousMode: 'flight' });
+    f.state.mode = 'flight';
+    f.bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
+    f.state.render.renderer.info.render.frame += 1;
+    failed.paint.firstPlayableFrameAt = 99;
+    failed.veil.work.sequence++;
+    for (let i = 0; i < 20; i++) t.mock.timers.tick(200);
+    assert.equal(f.overlay.classList.contains('hidden'), false, 'a stale completion never lifts the new cover');
+    assert.equal(f.overlay.dataset.firstPlayableFrameAt, undefined);
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
+  }
+});
+
+test('LOAD-17: Back aborts the failed launch before the menu opens', () => {
+  const f = fixture();
+  const presenter = createLoadingPresenter({ document: f.doc, bus: f.bus, state: f.state, hideDelayMs: 5 });
+  try {
+    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: .5 });
+    const failed = getLoadSession(f.state.render);
+    f.bus.emit('game:startFailed', { generation: 3, code: 'GATE_FAILED', stage: 'foundry-hall' });
+    const back = f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[1];
+    back.dispatch('click');
+    assert.equal(failed.aborted, true, 'Back aborts the current owner');
+    assert.notEqual(getLoadSession(f.state.render), failed, 'late readers get a blank session, never null');
+    assert.ok(f.bus.events.some(event => event.name === 'game:exitToMenu'));
+  } finally {
+    presenter.destroy(); globalThis.document = f.priorDocument;
   }
 });

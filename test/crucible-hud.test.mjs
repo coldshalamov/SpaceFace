@@ -31,6 +31,11 @@ import {
   survivalHud,
   threatCensus,
 } from '../src/ui/survivalHud.js';
+import { ui } from '../src/ui/uiRoot.js';
+
+// FX-20: the real main-lane route — the run's owner ticks, then uiRoot frames the one Swarm
+// run display (paused, docked and ended included).
+function frameRun(state, dt = 1 / 60) { survivalHud.update(dt, state); ui._frameSwarmRunDisplay(state); }
 
 const DT = 1 / 60;
 const ARENA = 'helios_core';
@@ -66,6 +71,7 @@ function withHudDocument(fn) {
   try { return fn(); }
   finally {
     survivalHud.destroy();
+    ui._dropSwarmRunDisplay();
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;
   }
@@ -115,7 +121,7 @@ function tick(harness, n = 1) {
   for (let i = 0; i < n; i++) {
     survivalWave.update(DT);
     survivalRun.update(DT);
-    survivalHud.update(DT, harness.state);
+    frameRun(harness.state);
   }
 }
 
@@ -306,15 +312,15 @@ test('the readout is a strict no-op headless and outside a live survival run', (
   const harness = boot();
   assert.equal(typeof document, 'undefined', 'this test runs without a DOM');
   for (let i = 0; i < 200; i++) {
-    assert.doesNotThrow(() => survivalHud.update(DT, harness.state));
+    assert.doesNotThrow(() => frameRun(harness.state));
   }
   reachActive(harness);
   for (let i = 0; i < 200; i++) {
-    assert.doesNotThrow(() => survivalHud.update(DT, harness.state));
+    assert.doesNotThrow(() => frameRun(harness.state));
   }
   // It reads; it never writes.
   const before = JSON.stringify(harness.state.run);
-  for (let i = 0; i < 50; i++) survivalHud.update(DT, harness.state);
+  for (let i = 0; i < 50; i++) frameRun(harness.state);
   assert.equal(JSON.stringify(harness.state.run), before);
 });
 
@@ -350,14 +356,14 @@ test('wave plan projection preserves the live Swarm quota, hull runway, and main
     // Swarm arcade HUD, owner 2026-11-23: Swarm renders on the top-centre Round Plate
     // (`swarmHudLayer`) instead of the retired top-left .sf-crun card.
     bus.emit('run:wavePlanned', wire.flat);
-    survivalHud.update(DT, state);
-    const sw = survivalHud._swarmLayer.dom;
+    frameRun(state);
+    const sw = ui.swarmRunDisplay.dom;
     assert.equal(sw.roundKicker.textContent, 'ROUND 3');
     assert.equal(sw.roundName.textContent, 'Hot Potato');
     assert.equal(sw.roundNum.textContent, '26');
     assert.equal(sw.roundUnit.textContent, 'left');
     state.run.resolvedThreat = 1;
-    survivalHud.update(DT, state);
+    frameRun(state);
     assert.equal(sw.roundNum.textContent, '25');
   });
 });
@@ -373,15 +379,15 @@ test('late cohort progress restores the ship-count HUD while a circuit timer sta
       threatBudget: 26, spawnedThreat: 26, resolvedThreat: 0 };
     const bus = createBus();
     survivalHud.init({ state, bus });
-    survivalHud.update(DT, state);
+    frameRun(state);
     // Swarm arcade HUD, owner 2026-11-23: cohort hostiles count on the Round Plate; Circuit
     // timed waves keep their Survive countdown clock in the same plate slot.
-    const sw = survivalHud._swarmLayer.dom;
+    const sw = ui.swarmRunDisplay.dom;
     assert.equal(sw.roundNum.textContent, '26',
       'a positive projected cohort budget is enough while the plan event is still late');
     assert.equal(sw.roundUnit.textContent, 'left');
     bus.emit('run:waveProgress', { wave: 3, completionKind: 'cohort', remaining: 26, total: 26 });
-    survivalHud.update(DT, state);
+    frameRun(state);
     assert.equal(sw.roundUnit.textContent, 'left');
 
     const timed = planWave({ seed: 4242, arenaId: ARENA, wave: 1, ruleset: 'swarm',
@@ -396,7 +402,7 @@ test('late cohort progress restores the ship-count HUD while a circuit timer sta
     state.run.wave = 1;
     bus.emit('run:wavePlanned', projected.flat);
     bus.emit('run:waveProgress', { wave: 1, completionKind: 'duration', durationTicks: 3600, remainingTicks: 3540 });
-    survivalHud.update(DT, state);
+    frameRun(state);
     assert.equal(sw.roundUnit.textContent, 'Survive');
     assert.equal(sw.roundNum.textContent, '0:59',
       'the cohort fallback must not turn a circuit clock into a kill quota');

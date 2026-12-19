@@ -23,6 +23,7 @@ import { isAdventureFlight } from './attentionGlass.js';
 import { nearestSwarmFloorPad } from '../data/swarmFloor.js';
 import { getPromptDevice, promptLabel } from './bindings.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
+import { occupantGenerationOf } from '../core/entity.js';
 
 const POOL = 56;
 
@@ -371,7 +372,7 @@ export function createFloatingText(ctx) {
     el.appendChild(label);
     layer.appendChild(el);
     nodes.push({ el, mark, label, alive: false, age: 0, life: 1, x: 0, y: 0, vy: 0, vx: 0, oy: 0,
-      targetId: null, entity: null, wx: 0, wz: 0, damage: 0, damageClass: null,
+      targetId: null, entity: null, occupantGeneration: null, wx: 0, wz: 0, damage: 0, damageClass: null,
       entry: null, w: 0, h: 0, sizePending: false, offScreen: false, priority: 1, playerRelevant: false });
   }
   let head = 0;
@@ -831,6 +832,9 @@ export function createFloatingText(ctx) {
     n.offScreen = false;
     n.targetId = targetId != null ? targetId : null;
     n.entity = targetId != null ? state.entities.get(targetId) : null;
+    // FX-18: the word belongs to this life of the hull. A pooled body reborn under the same id is
+    // a new occupant, and the receipt keeps the seat where its own hull was hit.
+    n.occupantGeneration = occupantGenerationOf(n.entity);
     n.damage = opts.damage || 0;
     n.damageClass = opts.damageClass || null;
     n.worldReceipt = opts.worldReceipt === true;
@@ -912,7 +916,7 @@ export function createFloatingText(ctx) {
       // One predicate: the same live hull, or a hull swept before this event drained. A swept
       // hull's id may already belong to a new occupant, so it only takes a hit at its last seat.
       let fx = wx; let fz = wz;
-      if (!(e && n.entity === e)) {
+      if (!(e && n.entity === e && occupantGenerationOf(e) === n.occupantGeneration)) {
         if (p.targetId == null || n.targetId !== p.targetId || !n.entity || n.entity.alive !== false) continue;
         const px = p.pos && p.pos.x != null ? p.pos.x : wx; const pz = p.pos && p.pos.z != null ? p.pos.z : wz;
         if (Math.abs(px - n.wx) + Math.abs(pz - n.wz) > 2 * (n.entity.radius || 40) + 40) continue;
@@ -990,7 +994,8 @@ export function createFloatingText(ctx) {
     const spec = pickupFloatingTextSpec(p);
     if (!spec || !p.pos) return;
     if (!Number.isFinite(p.pos.x) || !Number.isFinite(p.pos.z)) return;
-    const worldReceipt = isAdventureFlight(state) && document.body?.dataset?.hudSkin === 'orrery'
+    // The flight glass and the desktop mount decide the receipt's placement, not a skin name.
+    const worldReceipt = isAdventureFlight(state)
       && document.documentElement?.dataset?.sfMobileFlight !== '1';
     spawn(spec.text, spec.cls, p.pos.x, p.pos.z, null, {
       worldReceipt, life: worldReceipt ? 2.2 : 1.2, vy: 38,
@@ -1089,7 +1094,8 @@ export function createFloatingText(ctx) {
       // live occupant for its id, and a stripped pos falls back to the recorded anchor.
       let wx = n.wx, wz = n.wz;
       if (n.entity && n.entity.alive !== false && n.entity.pos
-        && state.entities.get(n.targetId) === n.entity) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
+        && state.entities.get(n.targetId) === n.entity
+        && occupantGenerationOf(n.entity) === n.occupantGeneration) { wx = n.entity.pos.x; wz = n.entity.pos.z; n.wx = wx; n.wz = wz; }
       _ftWorld.x = wx; _ftWorld.z = wz;
       const s = helpers.worldToScreen(_ftWorld, _ftScreen);
       n.offScreen = !s || s.onScreen === false;

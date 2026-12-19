@@ -42,7 +42,18 @@ function advance(B, seconds) {
   const steps = 8;
   for (let i = 0; i < steps; i++) {
     try { B.benchHud?.frame?.(seconds / steps); } catch { /* a still; the live route owns reactions */ }
+    window.__benchRunPlate?.();
   }
+}
+
+// One real frame after a synchronous burst: the flight HUD re-reads its text obstacles at most every
+// 100 ms and after layout, so seats chosen inside the burst (a threat chip beside the run plate) can
+// still be against the plate as it was before its new row laid out. The game's next frames re-seat
+// them; the still waits for that frame instead of photographing the in-between one.
+async function settleFrame(B) {
+  await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 120)));
+  // Only the flight HUD (the seats); the run plate keeps the rows the burst framed.
+  try { B.benchHud?.frame?.(1 / 60); } catch { /* a still; the live route owns reactions */ }
 }
 
 /** The Swarm announcer over the Crucible HUD, the way `?hudState=headlines` mounts it. */
@@ -53,6 +64,9 @@ async function juice(B) {
     helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } },
   });
   swarmJuiceHud.update(1 / 60, B.state);
+  // FX-20: the boss bar and chain meter ride uiRoot's one Swarm run plate, which reads the boss
+  // model this hud publishes; frame it the way uiRoot does after the juice tick.
+  window.__benchRunPlate?.();
   B.release(() => swarmJuiceHud.destroy());
   return swarmJuiceHud;
 }
@@ -142,15 +156,36 @@ KINDS.set('swarm-line-technique', async (B) => {
     : 'line technique card and stamp did not show';
 });
 
+// A visible row of uiRoot's one Swarm run plate (swarmHudLayer.js), or null when it is not up.
+function runPlatePart(selector) {
+  const node = document.querySelector(`#sf-swhud:not([hidden]) ${selector}`);
+  return node && !node.hidden && !node.closest('[hidden]') ? node : null;
+}
+
+// A round's event card (the slam, the clear tally) seats one row under the run plate, which never leaves
+// its seat (DEMO-SWARM-UX-2). The shot frames the plate's top-centre lane and says whether the card is
+// actually drawn there, not merely whether the announcer column exists.
+function runPlateEvent(B, cardSelector, what) {
+  const lane = runPlatePart('.sf-swhud__centre');
+  const card = document.querySelector(`#hud ${cardSelector}`);
+  const up = !!card && !card.hidden && !card.closest('[hidden]') && card.getClientRects().length > 0;
+  if (lane) B.el(lane);
+  if (!lane) return 'run plate missing';
+  return up ? `${what} up under the run plate (${card.textContent.replace(/\s+/g, ' ').trim()})`
+    : `${what} did not show under the run plate`;
+}
+
 KINDS.set('swarm-chain', async (B) => {
   const hud = await juice(B);
   B.bus.emit('swarm:chain', { chain: 12, best: 24, cause: 'rock', step: 3, at: 1, wave: 4 });
   B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
   advance(B, 0.35);
   hud.update(0.35, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'chain hero up' : 'announcer column missing';
+  await settleFrame(B);
+  // FX-20: the chain meter is a row of the one Swarm run plate, not the announcer column.
+  const chain = runPlatePart('.sf-swhud__chain');
+  if (chain) B.el(chain);
+  return chain ? `run plate chain up (${chain.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate chain row did not show';
 });
 
 const slamKind = (wave, zone = null) => async (B) => {
@@ -166,9 +201,7 @@ const slamKind = (wave, zone = null) => async (B) => {
   // it, so the shot photographs the card instead of the chain row that follows it.
   advance(B, 0.6);
   hud.update(0.4, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'round slam up' : 'announcer column missing';
+  return runPlateEvent(B, '.sf-sj__slam', 'round slam');
 };
 for (const wave of [1, 2, 5]) KINDS.set(`swarm-slam-${wave}`, slamKind(wave));
 KINDS.set('swarm-slam-11', slamKind(11, { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 }));
@@ -181,9 +214,7 @@ KINDS.set('swarm-clear', async (B) => {
   ] });
   advance(B, 0.5);
   hud.update(0.5, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'round clear card up' : 'announcer column missing';
+  return runPlateEvent(B, '.sf-sj__tally', 'round clear tally');
 });
 
 KINDS.set('swarm-boss', async (B) => {
@@ -194,9 +225,10 @@ KINDS.set('swarm-boss', async (B) => {
   B.bus.emit('swarm:bossHp', { name: 'Iron Maw', frac: 0.62, alive: true, total: 1 });
   advance(B, 0.1);
   hud.update(0.1, B.state);
-  const col = document.querySelector('#hud .sf-sj');
-  if (col) B.el(col);
-  return col ? 'boss card up' : 'announcer column missing';
+  // FX-20: the boss bar is the run plate's boss row.
+  const boss = runPlatePart('.sf-swhud__boss');
+  if (boss) B.el(boss);
+  return boss ? `run plate boss bar up (${boss.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate boss bar did not show';
 });
 
 KINDS.set('swarm-champion', async (B) => {

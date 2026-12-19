@@ -217,6 +217,8 @@ ${S} .sx-cc__hero { border-radius:10px !important; }
 ${S} .sx-cc__purse { background:#0c0d10 !important; background-image:none !important; border-radius:8px !important;
   box-shadow:var(--dp-fin-well) !important; }
 ${S} .sx-cc__service { background:var(--dp-fin-sheen), ${PANEL} !important; border-radius:10px !important; }
+/* the service plate is as wide as its three keys: a full-width slab with three chips at one end read as an empty band */
+${S} .sx-cc__lower > .sx-cc__service { align-self:flex-start !important; width:max-content !important; max-width:100% !important; box-sizing:border-box !important; }
 ${S} .sx-cc-door { border:1px solid ${LINE} !important; border-radius:8px !important;
   transition:border-color 140ms ease-out, transform var(--dp-d-pop, 180ms) var(--dp-ease-out, cubic-bezier(.16, 1, .3, 1)); }
 ${S} .sx-cc-door:is(:hover, :focus-visible) { border-color:rgb(255 255 255 / .28) !important; transform:translateY(-2px); }
@@ -241,7 +243,8 @@ ${S} .sx-bar-offer { background:${PANEL} !important; border-radius:8px !importan
 
 /* ==== ledger ================================================================================== */
 /* an empty ledger says so once, in the middle of its column, not at the top of a blank one */
-${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important; }
+${S} .st-ledger > .st-ledger-empty { border:0 !important; background:transparent !important; padding:0 !important;
+  box-shadow:none !important; max-width:none !important; } /* it is a line of text, not a plate: no shadow band that stops short of the column */
 
 /* ==== shipyard ================================================================================ */
 ${ST} .sx-sw__stage, ${ST} .sx-sw__stage::before, ${ST} .sx-sw__stage::after { background:${WELL} !important; background-image:none !important; box-shadow:none !important; border:0 !important; }
@@ -294,6 +297,9 @@ ${D} .sx-sw--flight .sx-sw__stats .sfs { max-width:none !important; }
    second row. Six across where the plate holds them, three by two below that */
 ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(3, minmax(0, 1fr)) !important; column-gap:24px !important; }
 @media (min-width:1600px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; } }
+/* 1200–1599 at 720p: at 1280×720 the second row (Handling, Endurance, Ram power) stood in the scroller's foot fade, its
+   names washed to 4.4:1 and half gone. The six readings stand in one row of closer cells, all above the fade. */
+@media (min-width:1200px) and (max-width:1599px) and (max-height:760px) { ${D} .sx-sw--flight .sfs__stats { grid-template-columns:repeat(6, minmax(0, 1fr)) !important; column-gap:16px !important; } }
 ${D} .sx-sw--flight .sfs__stat { grid-template-columns:minmax(0, 1fr) auto !important; }
 /* a chosen fleet row is marked once, by its gold edge (the lamp square it also drew at its left edge doubled it) */
 ${S} .sx-sw-row::before { content:none !important; display:none !important; }

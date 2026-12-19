@@ -4544,10 +4544,11 @@ export const crucibleResultsScreen = {
     rootEl.dataset.plate = 'reading';
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
+    const report = plate.appendChild(el('div', 'sf-runover__scroll'));
     const title = keepInk(el('h1', 'sf-runover__title', 'Run over'));
-    plate.appendChild(title);
+    report.appendChild(title);
     const note = el('p', 'sf-runover__note', 'Reading the run back…');
-    plate.appendChild(note);
+    report.appendChild(note);
     const foot = keepInk(el('div', 'sf-runover__foot'));
     const again = el('button', 'sf-runover__again');
     again.type = 'button';
@@ -4608,6 +4609,15 @@ export const crucibleResultsScreen = {
     }
     const doc = rootEl.ownerDocument || document;
     const plate = el('section', 'sf-runover__plate');
+    // The report scrolls in its own well that ends at the foot's top edge: the ways out are a
+    // separate band under it, so no scrolled line ever slides half under Play again (bench 844x390).
+    const report = plate.appendChild(el('div', 'sf-runover__scroll'));
+    // A well that overflows takes a Tab stop of its own (Shift+Tab from Play again), so a keyboard can
+    // scroll it; it reads as the run's report under the plate's title.
+    if (typeof report.setAttribute === 'function') {
+      report.setAttribute('role', 'region');
+      report.setAttribute('aria-labelledby', 'sf-crucible-results-title');
+    }
     const headWrap = el('header', 'sf-runover__head');
     // The punk smiley sprays onto every ending, win or lose: the game's own tag, never a portrait.
     headWrap.appendChild(createBrandMark(doc, 'death', { spray: true }));
@@ -4639,7 +4649,7 @@ export const crucibleResultsScreen = {
     headCopy.appendChild(lead);
     if (result.recordRules?.mode === 'practice') headCopy.appendChild(el('p', 'sf-runover__note', PRACTICE_RUN_NOTE));
     headWrap.appendChild(headCopy);
-    plate.appendChild(headWrap);
+    report.appendChild(headWrap);
 
     const figs = keepInk(el('div', 'sf-runover__figures'));
     let profile = null;
@@ -4666,7 +4676,7 @@ export const crucibleResultsScreen = {
       }
       figs.appendChild(fig);
     }
-    plate.appendChild(figs);
+    report.appendChild(figs);
 
     const rows = el('div', 'sf-runover__rows');
     const row = (label, main, detail = '', teach = null) => {
@@ -4685,7 +4695,7 @@ export const crucibleResultsScreen = {
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
       row('Killed by', killer.name, killer.detail, result.teach);
-      plate.appendChild(rows);
+      report.appendChild(rows);
       rowsAppended = true;
     }
     // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist
@@ -4694,7 +4704,7 @@ export const crucibleResultsScreen = {
     const twistsLine = runOverTwistsLine(result);
     if (twistsLine) {
       row('Twists beaten', twistsLine.main, twistsLine.detail);
-      if (!rowsAppended) plate.appendChild(rows);
+      if (!rowsAppended) report.appendChild(rows);
     }
 
     const pilot = ctx?.state?.run?.pilot || null;
@@ -4750,7 +4760,7 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(pin);
     }
     buildRow.appendChild(buildBody);
-    plate.appendChild(buildRow);
+    report.appendChild(buildRow);
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
@@ -4873,15 +4883,9 @@ export const crucibleResultsScreen = {
     try {
       cabinetBand = createCabinetEntryBand({ doc, result, onSaved: initials => shareBand?.refreshCard?.(initials) });
     } catch { cabinetBand = null; }
+    if (cabinetBand) report.appendChild(cabinetBand);
+    if (shareBand) report.appendChild(shareBand);
     plate.appendChild(foot);
-    if (cabinetBand) {
-      if (typeof plate.insertBefore === 'function') plate.insertBefore(cabinetBand, foot);
-      else plate.appendChild(cabinetBand);
-    }
-    if (shareBand) {
-      if (typeof plate.insertBefore === 'function') plate.insertBefore(shareBand, foot);
-      else plate.appendChild(shareBand);
-    }
     rootEl.appendChild(plate);
     bindRunOverConfirm(this, rootEl, ctx, again);
 

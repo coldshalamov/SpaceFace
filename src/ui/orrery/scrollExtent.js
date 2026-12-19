@@ -25,7 +25,7 @@ function frameFoot(el) {
     if (!cls || typeof cls.contains !== 'function') continue;
     if (!(cls.contains('dp-frame') || cls.contains('screen') || cls.contains('k-screen'))) continue;
     if (typeof node.querySelector !== 'function') return null;
-    return node.querySelector('.dp-frame__foot, .sxb-ops');
+    return node.querySelector('.dp-frame__foot, .sxb-ops, :scope > .k-foot');
   }
   return null;
 }
@@ -73,7 +73,9 @@ function paint(el) {
         if (sib.classList && sib.classList.contains(`${MARK}--foot`)) continue;
         if (typeof sib.getBoundingClientRect !== 'function') continue;
         const sr = sib.getBoundingClientRect();
-        if (sr.height > 0 && sr.width > 0 && sr.top < rim && sr.top > r.top + 40) {
+        // only a band that stands under the scroller: the Codex dial plate, a sibling off to the right
+        // at 844x390, clamped both lists' cues up to its top edge, mid-list
+        if (sr.height > 0 && sr.width > 0 && sr.top < rim && sr.top > r.top + 40 && sr.left < r.right && sr.right > r.left) {
           rim = sr.top;
           clampedBySibling = true;
         }
@@ -93,13 +95,15 @@ function paint(el) {
     }
     if (band && typeof band.getBoundingClientRect === 'function') {
       const br = band.getBoundingClientRect();
-      if (br && br.height > 0 && br.width > 0 && br.top < rim && br.top > r.top + 40) {
+      if (br && br.height > 0 && br.width > 0 && br.top < rim && br.top > r.top + 40 && br.left < r.right && br.right > r.left) {
         rim = br.top;
         clampedBySibling = true;
       }
     }
     // Seat flush on the scroller's bottom fade rim rather than 38px up inside the last text row
-    const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 98));
+    // The frame's foot row (Close / Back) is measured above, so the viewport floor only keeps the pill on
+    // screen: a fixed 98px floor sat the Codex pill over the third line of its 210px list at 844x390
+    const seatTop = Math.max(r.top + 8, Math.min(rim - 26, vh - 48));
     // Reserve the left seat only near the bottom-right station controls. When clamped above a
     // modal footer band (like base-claimed's Overview/Ledger/Construction tabs), stay on the right.
     // Only when a control really stands under the right seat: on a phone the Codex reader runs to the
@@ -173,6 +177,8 @@ function watch(el) {
     binding.watchFrame = 0;
     const foot = el.nextElementSibling;
     if (!el.isConnected || binding.watchLeft <= 0 || binding.calm >= CALM_FRAMES || !foot || !foot.classList.contains(`${MARK}--foot`)) return;
+    // a screen's entrance class often lands a frame after its content mounts: look for its motion once
+    if (binding.watchLeft === WATCH_FRAMES && binding.watched) paintWhenSeated(el, binding);
     binding.watchLeft -= 1;
     binding.calm = paint(el) ? 0 : binding.calm + 1;
     binding.watchFrame = raf(tick);
@@ -184,6 +190,31 @@ function watch(el) {
 function seat(el) {
   paint(el);
   watch(el);
+}
+
+// A screen arrives in motion: the station sheet slides, a ladder's column scales open. Every such move is
+// an animation or a transition on one of the scroller's ancestors, and none of them resizes the scroller,
+// so neither ResizeObserver nor the next frame sees where it lands (the Codex ladder was still a half-
+// height box at the first paint, so its MORE pill stood mid-list until a 700ms timer re-seated it). Seat
+// the cue again the moment each such move finishes, whether it runs out or is finished early. Motion
+// that loops forever never lands and is skipped; scroll-driven motion belongs to the scroll and is too.
+function paintWhenSeated(el, binding) {
+  const doc = el.ownerDocument;
+  if (!doc || typeof doc.getAnimations !== 'function') return;
+  let anims;
+  try { anims = doc.getAnimations(); } catch { return; }
+  for (const anim of anims) {
+    if (!anim || binding.watched.has(anim) || anim.playState === 'finished') continue;
+    const effect = anim.effect;
+    const target = effect && effect.target;
+    if (!target || target === el || typeof target.contains !== 'function' || !target.contains(el)) continue;
+    if (anim.timeline && anim.timeline !== doc.timeline) continue;
+    const timing = typeof effect.getTiming === 'function' ? effect.getTiming() : null;
+    if (timing && timing.iterations === Infinity) continue;
+    binding.watched.add(anim);
+    const reseat = () => { if (el.isConnected !== false) seat(el); };
+    if (anim.finished && typeof anim.finished.then === 'function') anim.finished.then(reseat, reseat);
+  }
 }
 
 /** @param {HTMLElement} el the scroll container (overflow auto), whose rail runs down its left edge */
@@ -217,12 +248,13 @@ export function syncScrollExtent(el) {
     el.addEventListener('scroll', onScroll, { passive: true });
     let ro = null;
     if (typeof ResizeObserver === 'function') { ro = new ResizeObserver(() => seat(el)); ro.observe(el); if (el.parentElement) ro.observe(el.parentElement); }
-    binding = { onScroll, ro };
+    binding = { onScroll, ro, watched: new WeakSet() };
     bound.set(el, binding);
   }
   // Seat now; the watch then follows the cue through whatever is still moving (a sheet mid-slide, a panel
   // still opening, a late face that rewraps the header above the list) until the seat holds.
   seat(el);
+  paintWhenSeated(el, binding);
 }
 
 export const SCROLL_EXTENT_CSS = `

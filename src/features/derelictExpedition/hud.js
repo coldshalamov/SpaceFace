@@ -9,8 +9,15 @@ const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : 
 const CSS = `
 .sf-blackbox-hud { position:absolute; inset:0; z-index:10; pointer-events:none; overflow:hidden; color:var(--dp-ink,#e8e2d4); }
 .sf-blackbox-hud[hidden] { display:none; }
-.sf-blackbox-hud__instrument { position:absolute; top:calc(var(--sf-leftcontext-bottom, 4px) + 10px); left:16px; width:min(330px,calc(100% - 32px));
-  padding:10px 12px; box-sizing:border-box; background:linear-gradient(90deg,var(--dp-glass,rgb(8 11 16 / .62)),transparent);
+/* Seated under the objective plate as its second plate: the same left edge and width (hud.js publishes
+   the left column's), the same smoke, hairline rim, radius and lift, so the two read as one stack of
+   instruments instead of a gradient smear 23 px left of the plate above it. */
+.sf-blackbox-hud__instrument { position:absolute; top:calc(var(--sf-leftcontext-bottom, 4px) + 8px);
+  left:var(--sf-leftcontext-left, 16px); width:var(--sf-leftcontext-width, min(330px,calc(100% - 32px))); max-width:calc(100% - 32px);
+  padding:10px 12px; box-sizing:border-box;
+  background:var(--visor-flight-glass, linear-gradient(180deg, rgb(5 11 17 / .5), rgb(5 11 17 / .62)));
+  border:1px solid var(--visor-flight-glass-rim, rgb(214 234 244 / .16)); border-radius:6px;
+  box-shadow:var(--dp-fin-plate, 0 0 0 1px rgb(0 0 0 / .45), inset 0 1px 0 rgb(255 255 255 / .07), 0 8px 24px rgb(0 0 0 / .35));
   font-family:var(--dp-face-label,"Archivo","Instrument Sans",sans-serif); font-size:12px; line-height:1.35; }
 .sf-blackbox-hud__heading { display:flex; gap:12px; align-items:flex-start; }
 .sf-blackbox-hud__words { flex:1; min-width:0; }

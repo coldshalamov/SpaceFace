@@ -375,3 +375,61 @@ test('HUD-POWER-BAR: Field Build calm proximity holds and no DOM gunsight or lea
   assert.match(hudCss, /#hud\s+\.sf-lockdiamond,\s*#hud\s+\.sf-aimtag\s*\{\s*z-index:\s*5;/);
   assert.match(hudCss, /#hud\s*>\s*\.sf-leftcontext,\s*#hud\s+\.sf-rightdock,\s*#hud\s+\.orr-hud-cluster\s*\{\s*z-index:\s*14;/);
 });
+
+// ── FX-51: readable travel, warning priority and one reward response ─────────────────────────
+test('FX-51: a cooldown advances its escapement a whole tooth at a time from the real fraction', async () => {
+  const { escapementRemaining, ESCAPEMENT_TEETH } = await import('../src/ui/orrery/flightCluster.js');
+  assert.equal(ESCAPEMENT_TEETH, 8);
+  assert.equal(escapementRemaining(0), 1, 'a fresh cooldown shades every tooth');
+  assert.equal(escapementRemaining(0.5), 0.5);
+  assert.equal(escapementRemaining(0.25), 0.75);
+  assert.equal(escapementRemaining(0.26), 0.75, 'a part-run tooth stays shaded until it is wholly run');
+  assert.equal(escapementRemaining(0.999), 0.125, 'the last tooth stays until the power is actually back');
+  assert.equal(escapementRemaining(1), 0);
+});
+
+test('FX-51: the cluster re-reads ordnance on the sim frame a cooling power becomes usable', async () => {
+  const { ordnanceReadyAt } = await import('../src/ui/orrery/hudAdapter.js');
+  assert.equal(ordnanceReadyAt(null), Infinity);
+  assert.equal(ordnanceReadyAt({ 1: { state: 'ready' }, 2: { state: 'cooldown', readyAtS: 12.5 }, 9: { readyAtS: 11 } }), 11);
+});
+
+test('FX-51: a shield hit names the side it landed on in the nose-up instrument frame', async () => {
+  const { struckSide } = await import('../src/ui/orrery/hudAdapter.js');
+  // Screen y grows downward; the ship points up the screen (world +z maps to screen -y here).
+  const w2s = (v, out) => { out.x = v.x; out.y = -v.z; out.onScreen = true; return out; };
+  const pilot = { pos: { x: 0, z: 0 }, rot: Math.PI / 2 };
+  assert.equal(struckSide(pilot, { x: 10, z: 0 }, w2s), 'right');
+  assert.equal(struckSide(pilot, { x: -10, z: 2 }, w2s), 'left');
+  assert.equal(struckSide(pilot, { x: 0.5, z: 20 }, w2s), '', 'a hit on the nose has no side');
+  assert.equal(struckSide(pilot, null, w2s), '');
+  assert.equal(struckSide(pilot, { x: 10, z: 0 }, null), '', 'no projection, no claimed side');
+});
+
+test('FX-51: attack and actionable warnings outrank the award light; reduced motion sends none', async () => {
+  const { awardLightAdmitted, createAwardLight, AWARD_LIGHT_GROUP_MS } = await import('../src/ui/hudAttention.js');
+  assert.equal(awardLightAdmitted({ attention: 'calm' }), true);
+  assert.equal(awardLightAdmitted({ attention: 'fight' }), false, 'an engaged hostile outranks a reward');
+  assert.equal(awardLightAdmitted({ attention: 'calm', hullHitAgoS: 1 }), false, 'a fresh hit outranks a reward');
+  assert.equal(awardLightAdmitted({ attention: 'calm', hullHitAgoS: 9 }), true);
+  assert.equal(awardLightAdmitted({ attention: 'calm', urgentWarning: true }), false);
+  assert.equal(awardLightAdmitted({ attention: 'calm', motionReduced: true }), false);
+
+  const animations = [];
+  const el = { className: '', setAttribute() {}, animate(frames, opts) { animations.push({ frames, opts }); return { cancel() {} }; } };
+  const host = { appendChild() {} };
+  const light = createAwardLight(host, { createElement: () => el });
+  const target = { x: 40, y: 300, width: 200, height: 20 };
+  light.note(100, 100, 0);
+  light.note(300, 140, 20);
+  assert.equal(light.pending, 2);
+  assert.equal(light.flush(AWARD_LIGHT_GROUP_MS - 1, target), false, 'awards accepted together wait for the group');
+  assert.equal(light.flush(AWARD_LIGHT_GROUP_MS, target), true);
+  assert.equal(animations.length, 1, 'two simultaneous awards send one light');
+  assert.match(animations[0].frames[0].transform, /translate\(200\.0px, 120\.0px\)/, 'the light leaves from the grouped origin');
+  assert.match(animations[0].frames.at(-1).transform, /translate\(50\.0px, 310\.0px\)/, 'and lands on the instrument');
+  light.note(0, 0, 1000);
+  assert.equal(light.flush(2000, target, { admitted: false }), false, 'a held award is dropped, not deferred');
+  assert.equal(light.pending, 0);
+  assert.equal(animations.length, 1);
+});

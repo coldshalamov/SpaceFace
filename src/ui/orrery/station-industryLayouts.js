@@ -21,6 +21,9 @@ const CSS = `
    a future stationTabsLayouts paint cannot sit under the plate. Densify radius 8→6 and the
    padding tightens on short stages so the chain beam and FABRICATE key keep their seats.
    Phones / ≤650 wide are left alone (mobileScreenLayouts + the stacked strip). */
+/* FX-53 pass: a locked blueprint's reason ("Tech locked", "Needs fabricator") stays the lamp's idle
+   tone but readable — the lamp-dim it inherited measured 3.85:1 on the ladder. */
+${D} .sx-ind .sx-ind-process__items .sx-ind-row.is-blocked .sx-ind-row__why { color:#c49a5c !important; }
 /* Blueprint list thumbnails, output specimen header, input row thumbnails, and clean blocker badge */
 ${D} .sx-ind-process__items .sx-ind-row { align-items:center !important; gap:10px !important; }
 ${D} .sx-ind-process__items .sx-ind-row .sx-ind-row__body { min-width:0 !important; flex:1 1 auto !important; }

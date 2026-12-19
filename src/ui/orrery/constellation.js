@@ -211,6 +211,8 @@ html.sf-reduce-motion .con-lens { transition:none; }
 .con-sky.is-arriving .con-orbit, .con-sky.is-arriving .con-orbit__band, .con-sky.is-arriving .con-sector__track { stroke-dasharray:1 1; stroke-dashoffset:1; animation:con-draw 620ms var(--dp-ease-out, ease-out) forwards; animation-delay:var(--con-d, 0ms); }
 .con-sky.is-arriving .con-beam__core { stroke-dasharray:1 1; stroke-dashoffset:1; animation:con-draw 520ms var(--dp-ease-out, ease-out) forwards; animation-delay:var(--con-d, 0ms); }
 .con-sky.is-arriving .con-star, .con-sky.is-arriving .con-label-in { opacity:0; animation:con-in 380ms var(--dp-ease-out, ease-out) forwards; animation-delay:var(--con-d, 0ms); }
+/* a name the chosen star's label covers stays out of the arrival: the fade's fill beat .is-covered and lit it over its neighbour */
+.con-sky.is-arriving .con-label-in.is-covered { animation:none; opacity:0; }
 .con-sky.is-arriving .con-rimwords { opacity:0; animation:con-in 420ms var(--dp-ease-out, ease-out) 420ms forwards; }
 @keyframes con-draw { to { stroke-dashoffset:0; } }
 @keyframes con-in { to { opacity:1; } }
@@ -508,6 +510,9 @@ function rectFor(star, dir, box, gap) {
   if (dir.y > 0.3) y = ay; else if (dir.y < -0.3) y = ay - box.h; else y = star.y - box.nameH / 2;
   return { x, y, w: box.w, h: box.h };
 }
+// a line break inside a word of a spaced script (Latin, Cyrillic, Greek); CJK names break between characters
+const SPACED = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}]/u;
+const splitsWord = (a, b) => SPACED.test(String(a).slice(-1)) && SPACED.test(String(b).charAt(0));
 const hit = (a, b, m = 0) => a.x < b.x + b.w + m && b.x < a.x + a.w + m && a.y < b.y + b.h + m && b.y < a.y + a.h + m;
 function discHits(rect, d) {
   const nx = Math.max(rect.x, Math.min(d.x, rect.x + rect.w));
@@ -1439,7 +1444,8 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
       };
       boxes.push(mk([n.name]));
       const two = wrapText(n.name, Math.max(56, one * 0.62), px);
-      if (two.length === 2) boxes.push(mk(two));
+      // a two-line name breaks between words: a wrap that splits one word ("Foundati / ons") is no place
+      if (two.length === 2 && !splitsWord(two[0], two[1])) boxes.push(mk(two));
       // a locked star's name leaves the sky: it reads through the Lens, and when the star is hovered, focused or chosen.
       // On a tight dial the band around 12 o'clock inside the rim words' reach cannot carry both an
       // arc word and a two-line name: the title keep-out and the numerals fill it, and the name

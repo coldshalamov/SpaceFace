@@ -847,6 +847,10 @@ ${P} .sx-mkt .sx-mkt-row td { height:30px !important; padding:0 8px !important; 
   box-shadow:none !important; white-space:nowrap; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name { padding-left:10px !important; font-family:${UI} !important; font-size:14px !important; font-weight:600; text-align:left;
   white-space:normal !important; overflow:visible !important; text-overflow:clip !important; color:rgb(${BONE}) !important; }
+/* a two-line name (Machine Control Unit) hangs its second line under the first word, not under the
+   thumb: the cell indents by the thumb and its 8px gap, and the first line steps back out */
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name:has(> .sx-mkt-row__commodity) { padding-left:42px !important; text-indent:-32px; }
+${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__name > * { text-indent:0; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__price { color:#e8f6fb !important; font-weight:600; }
 ${P} .sx-mkt .sx-mkt-row__tr { display:inline-block; margin-left:6px; font-family:${NUM} !important; font-size:12px !important; letter-spacing:0 !important; }
 ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__stock, ${P} .sx-mkt .sx-mkt-row td.sx-mkt-row__sell { color:rgb(${BONE} / .82) !important; overflow:visible !important; text-overflow:clip !important; }
@@ -858,8 +862,19 @@ ${P} .sx-mkt__stage :is(span, label, summary, small, button) { font-family:${UI}
 ${P} .sx-mkt__stage :is(.k-hero__n, .orr-counter, .orr-counter *, .orr-mkt-totalsuf, .sx-qty__in, .orr-mkt-holdarc__t b, .sx-mkt-instrument__y, .sx-mkt-instrument__avg, .k-row__num) {
   font-family:${NUM} !important; font-variation-settings:normal !important; letter-spacing:0 !important; }
 ${P} .sx-mkt .sx-mkt-cat-inline { text-transform:uppercase !important; letter-spacing:.06em !important; color:${ICE} !important; font-weight:700 !important; }
+/* one hero per order: the lit gold figure is the order's total beside Buy (it moves with the quantity);
+   the unit price over the goods' name is a quiet bone reading at title size, not a second gold hero */
 ${P} .sx-mkt .sx-mkt__hero .k-hero__n { font-family:${NUM} !important; font-variation-settings:normal !important; font-weight:600 !important;
-  font-size:46px !important; letter-spacing:0 !important; line-height:1 !important; color:#f3d178 !important;
+  font-size:30px !important; letter-spacing:0 !important; line-height:1 !important; color:rgb(${BONE} / .92) !important;
+  text-shadow:none; }
+/* a short window keeps the unit price's word (the orrery sheet put it to sleep for the old 44px numeral),
+   so the quiet 33 beside the goods' name still says what it is */
+@media (max-height:880px) and (min-height:501px) {
+  ${P} .sx-mkt .sx-mkt__hero .k-hero__w { display:block !important; max-width:104px; margin:5px 0 0 auto !important;
+    font-size:12px !important; line-height:1.25 !important; letter-spacing:.02em !important; text-transform:none !important; color:rgb(${BONE} / .62) !important; }
+}
+${P} .sx-mkt__stage .so-trade-total > strong { font-family:${NUM} !important; font-variation-settings:normal !important; font-weight:600 !important;
+  font-size:44px !important; letter-spacing:0 !important; line-height:1.05 !important; color:#f3d178 !important;
   text-shadow:0 0 18px rgb(224 181 94 / .22); }
 ${P} .sx-mkt .sx-mkt__hero .k-hero__w { font-family:${UI} !important; font-size:13px !important; letter-spacing:.04em !important; text-transform:uppercase !important; color:${ICE} !important; }
 ${P} .sx-mkt .sx-mkt-drivers__v { font-family:${UI} !important; font-size:14px !important; font-weight:600 !important; }
@@ -961,6 +976,20 @@ ${P} .sx-mkt .sx-decision__opt .k-row__sub { display:block !important; margin:2p
   ${P} .sx-mkt .sx-qty > .sx-qty__in { flex:0 0 68px !important; order:3; }
   ${P} .sx-mkt .sx-qty__words > li:nth-child(2) > .sx-qty__b { order:4; }
   /* the caption line ends at Max, so the input row starts on a fresh line */
+  ${P} .sx-mkt .sx-qty::after { content:""; order:1; flex:0 0 100%; height:0; }
+}
+/* 651–1100 × ≤430 desktop (844×390): the stepper kept its fixed 276px row in a ~170px console, so More, Max and the
+   total's unit ran off the glass. It takes the ui-polish-498 seat at this size too: Max on the Quantity
+   caption's line, Fewer / count / More under it, all inside the console. */
+@media (min-width:651px) and (max-width:1100px) and (max-height:430px) {
+  ${P} .sx-mkt .sx-trade { grid-template-columns:minmax(0, 1fr) !important; column-gap:0 !important; }
+  ${P} .sx-mkt .sx-qty { width:auto !important; max-width:100% !important; min-width:0 !important; row-gap:4px !important; }
+  ${P} .sx-mkt .sx-qty > .sx-qty__k { flex:1 1 auto !important; order:0; margin:0 !important; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(3) > .sx-qty__max { order:0; flex:none !important; height:24px !important; min-height:24px !important; padding:0 10px !important; font-size:12px !important; }
+  ${P} .sx-mkt .sx-qty__words > li:not(:nth-child(3)) > .sx-qty__b { flex:1 1 0 !important; min-width:0 !important; padding:0 6px !important; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(1) > .sx-qty__b { order:2; }
+  ${P} .sx-mkt .sx-qty > .sx-qty__in { flex:0 0 56px !important; width:56px !important; order:3; }
+  ${P} .sx-mkt .sx-qty__words > li:nth-child(2) > .sx-qty__b { order:4; }
   ${P} .sx-mkt .sx-qty::after { content:""; order:1; flex:0 0 100%; height:0; }
 }
 
@@ -2150,6 +2179,8 @@ ${PAO} .sx-cc__news .sx-cc__news-go {
   background:linear-gradient(var(--dp-sheet) 0 0) !important;
   box-shadow:none !important; color:var(--dp-ink) !important;
 }
+/* its label is a child span, which the plate's every-descendant ink rule above would print dark on the dark key */
+${PAO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked) * { color:var(--dp-ink) !important; }
 ${PAO} .sx-cc__service .sx-cc-svc__primary.is-ready {
   border:1px solid var(--dp-sheet) !important; background:none !important;
   box-shadow:none !important; color:var(--dp-sheet) !important;
@@ -2266,6 +2297,8 @@ ${PMO} .sx-cc__news .sx-cc__news-go {
   background:linear-gradient(var(--dp-sheet) 0 0) !important;
   box-shadow:none !important; color:var(--dp-ink) !important;
 }
+/* its label is a child span, which the plate's every-descendant ink rule above would print dark on the dark key */
+${PMO} .sx-cc__service .sx-cc-svc__primary:not(.is-ready):not(.is-blocked) * { color:var(--dp-ink) !important; }
 ${PAO} .sx-cc__teach-x,
 ${PMO} .sx-cc__teach-x {
   border:1px solid var(--dp-sheet) !important;

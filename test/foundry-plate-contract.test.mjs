@@ -10,6 +10,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { createStage } from '../src/ui/stage.js';
 import { survivalHud } from '../src/ui/survivalHud.js';
+import { ui } from '../src/ui/uiRoot.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { installDom } from './helpers/mini-dom.mjs';
 import { makeEntity } from '../src/core/entity.js';
@@ -164,7 +165,7 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
     hud.emit('alert', { key: 'other', text: 'Separate status', ttl: null });
     alerts.firstElementChild.removeChild = removeChild;
     const guidance = expected => {
-      const line = panel._swarmLayer && panel._swarmLayer.dom.guidance;
+      const line = ui.swarmRunDisplay && ui.swarmRunDisplay.dom.guidance;
       assert.ok(line && !line.hidden, 'guidance is exposed on the flight layer');
       assert.equal(line.textContent, expected);
       assert.equal(panel._swarmView.roundMode, 'fight');
@@ -180,11 +181,11 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
       assert.equal(bridged.lane, 'presentation');
       hud.emit('alert', bridged.flat);
     });
-    const repaint = () => panel.update(1 / 60, h.state);
+    const repaint = () => { panel.update(1 / 60, h.state); ui._frameSwarmRunDisplay(h.state, panel); };
     const step = tick => { h.state.tick = tick; h.host.update(1 / 60, h.state); repaint(); };
     repaint();
-    assert.ok(panel._swarmLayer, 'the Swarm layer mounts');
-    assert.ok(panel._swarmLayer.dom.guidance.hidden, 'no guidance before an approach');
+    assert.ok(ui.swarmRunDisplay, 'the Swarm run display mounts');
+    assert.ok(ui.swarmRunDisplay.dom.guidance.hidden, 'no guidance before an approach');
     step(264);
     guidance('Wall ahead — turn');
     step(268);
@@ -197,17 +198,18 @@ test('the Foundry layer shows a real bank approach once and clears it', () => {
     hud.emit('alert', { key: 'foundry-plate-approach', action: 'clear' });
     repaint();
     assert.equal(panel._swarmView.guidanceText, '', 'turning away clears the cue');
-    assert.ok(panel._swarmLayer.dom.notes.hidden, 'the empty note stack leaves the glass');
+    assert.ok(ui.swarmRunDisplay.dom.notes.hidden, 'the empty note stack leaves the glass');
     hud.emit('run:started', {});
     repaint();
     assert.equal(panel._swarmView.guidanceText, '', 'Again starts with clear guidance');
-    assert.ok(panel._swarmLayer.dom.notes.hidden, 'the note stack stays off the glass');
+    assert.ok(ui.swarmRunDisplay.dom.notes.hidden, 'the note stack stays off the glass');
     h.state.run = null;
     hud.emit('alert', { key: 'other', text: 'Adventure status', ttl: null });
     repaint();
     assert.equal(alerts.textContent, 'Adventure status');
     assert.equal(spoken, 0);
   } finally {
+    ui._dropSwarmRunDisplay();
     panel.destroy();
     restore();
   }

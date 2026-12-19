@@ -77,63 +77,67 @@ test('LOAD_STALL_MS is the one wall constant: 90 s of watched time with no progr
   assert.equal(LOAD_STALL_MS, 90000);
 });
 
-// LOAD-5: every readiness timer that gives up reports one row to the one load report. The reveal
-// drain cap (the Swarm 500 ms and the 3 s cap are one stage) is the live timer a fake clock drives
-// end to end, and the row is read the way a probe reads it, from the live session.
-test('a wedged stage throws with its name when the loud mode is on (test/dev)', () => {
+// LOAD-5: every readiness timer that gives up reports one row to the one load report. LOAD-17
+// retired the reveal's drain caps (the Swarm 500 ms and the 3 s cap): no timer declares a load
+// successful, so the reveal has no timed stage left to give up, throw or write a row. The cover
+// lifts only when the session's hard gates clear and pending work reaches zero; a load whose work
+// never finishes is held until the stall watch raises the Retry / Back screen.
+test('LOAD-17: the reveal has no timed stage, so loud mode never throws on pending work', () => {
   setLoadTimeoutThrows(true);
   try {
+    const before = loadReport.timedOutStages.length;
     let t = 0;
-    const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-    assert.equal(reveal.settled(), false, 'work is still draining at the first poll');
-    t = 3000;
-    assert.throws(() => reveal.settled(), (error) => {
-      assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
-      assert.equal(error.stage, 'reveal-drain');
-      assert.match(error.message, /reveal-drain/);
-      assert.match(error.message, /4 units/);
-      return true;
-    });
+    let pending = 4;
+    const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => pending });
+    for (const at of [0, 500, 3000, 60000, LOAD_STALL_MS * 4]) {
+      t = at;
+      assert.equal(reveal.settled(), false, `pending work holds the cover at ${at} ms: no drain cap lifts it`);
+    }
+    assert.equal(loadReport.timedOutStages.length, before, 'no reveal-drain row: the reveal owns no timer');
+    pending = 0;
+    assert.equal(reveal.settled(), true, 'the drained work itself is the verdict, with no quiet window after it');
   } finally { setLoadTimeoutThrows(false); }
 });
 
-test('a wedged stage records one timedOutStages row and the release load continues', () => {
-  const state = { mode: 'loading', render: {} };
-  replaceLoadSession(null, state, { generation: 11 });
+test('LOAD-17: a never-settling admission holds the cover until the stall screen', () => {
+  const { bus, clock, failures, presenter, state } = presenterHarness();
   const session = getLoadSession(state.render);
   const before = session.report.timedOutStages.length;
-  let t = 0;
-  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-  assert.equal(reveal.settled(), false);
-  t = 3000;
-  assert.equal(reveal.settled(), true, 'the veil still lifts: release keeps today\'s continuation');
-  assert.deepEqual(session.report.timedOutStages.slice(before), [
-    { stage: 'reveal-drain', ms: 3000, pending: 4 },
-  ]);
+  const reveal = createRevealAdmission({ drainCapMs: 3000, now: clock.now, readPending: () => 4 });
+  bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78, label: 'Preparing the visuals' });
+  // Poll the reveal the way the presenter does, every frame-ish, across the whole stall window.
+  for (let elapsed = 0; elapsed < LOAD_STALL_MS - 2000; elapsed += 1000) {
+    clock.advance(1000);
+    assert.equal(reveal.settled(), false, `the cover stays down at ${clock.now()} ms while work is pending`);
+  }
+  assert.equal(failures.length, 0, 'held, not failed, inside the stall window');
+  clock.advance(4000);
+  assert.equal(reveal.settled(), false, 'the cover never lifts on a timer, even past the stall window');
+  assert.equal(failures.length, 1, 'the stall watch is the one exit for work that never finishes');
+  assert.equal(failures[0].code, 'LOADING_STALLED');
+  assert.equal(session.verdict.state, 'failed', 'the session records the same verdict the screen shows');
+  assert.equal(session.report.timedOutStages.slice(before).some((row) => row.stage === 'reveal-drain'), false,
+    'no reveal-drain row: the old drain cap is gone');
+  presenter.destroy();
 });
 
-test('a reveal drain writes one row per admission and none when nothing is pending', () => {
+test('LOAD-17: polling a reveal never writes a timed-out row, pending or quiet', () => {
   const before = loadReport.timedOutStages.length;
   let t = 0;
-  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => 4 });
-  assert.equal(reveal.settled(), false);
-  t = 3000;
+  let pending = 4;
+  const reveal = createRevealAdmission({ drainCapMs: 3000, now: () => t, readPending: () => pending });
+  for (let i = 0; i < 5; i += 1) { t += 3000; assert.equal(reveal.settled(), false); }
+  pending = 0;
+  assert.equal(reveal.settled(), true, 'drained: the reveal settles on that poll');
   assert.equal(reveal.settled(), true);
-  assert.equal(reveal.settled(), true);
-  assert.equal(reveal.settled(), true);
-  assert.deepEqual(loadReport.timedOutStages.slice(before), [
-    { stage: 'reveal-drain', ms: 3000, pending: 4 },
-  ], 'repeated polls after the cap do not add another row');
+  assert.equal(reveal.finishMs(), 0, 'nothing extends the load to finish the needle');
 
-  const beforeQuiet = loadReport.timedOutStages.length;
   let quietT = 0;
   const quiet = createRevealAdmission({ drainCapMs: 3000, now: () => quietT, readPending: () => 0 });
-  assert.equal(quiet.settled(), false);
+  assert.equal(quiet.settled(), true, 'nothing pending at the first poll lifts at once: no 400 ms quiet window');
   quietT = 3000;
   assert.equal(quiet.settled(), true);
-  assert.equal(quiet.settled(), true);
-  assert.equal(loadReport.timedOutStages.length, beforeQuiet,
-    'a cap that finds nothing pending writes no row');
+  assert.equal(loadReport.timedOutStages.length, before, 'no reveal ever writes a row to the load report');
 });
 
 test('the authored upgrade queue reports once on timeout, skips an idle snapshot, and defers when the caller owns it', async () => {

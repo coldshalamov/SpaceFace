@@ -3018,10 +3018,16 @@ async function mountCrucibleHud() {
     }
   }
   survivalHud.update(1 / 60, state);
+  // FX-20: the one Swarm run plate (boss, score, round, chain) is uiRoot's, framed every presented
+  // frame from survivalHud.swarmRunView. The bench never runs uiRoot.frame, so it frames the plate
+  // through the same entry beside each HUD frame; overlays call it again after their events land.
+  const { ui } = await import('../src/ui/uiRoot.js');
+  const frameRunPlate = () => { try { ui._frameSwarmRunDisplay(state, survivalHud); } catch { /* still */ } };
+  window.__benchRunPlate = frameRunPlate;
   const hudRoot = document.getElementById('hud');
   if (hudRoot) hudRoot.dataset.threat = 'near';
   try {
-    for (let i = 0; i < 8; i++) window.__benchHud?.frame?.(1 / 60);
+    for (let i = 0; i < 8; i++) { window.__benchHud?.frame?.(1 / 60); frameRunPlate(); }
     if (window.__benchAuxHud) {
       window.__benchAuxHud.band?.update?.();
       window.__benchAuxHud.fb?.frame?.(1 / 60, { hudVisible: true });
@@ -3031,10 +3037,10 @@ async function mountCrucibleHud() {
   // Chips measured by ResizeObserver (threat tells) seat on the frame after their text lands, as
   // they do live; one real animation frame later, re-run the HUD so the still shows the seat.
   await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-  try { for (let i = 0; i < 2; i++) window.__benchHud?.frame?.(1 / 60); } catch { /* still */ }
-  const crun = document.querySelector('.sf-crun');
-  note('— crucible HUD mounted (flight cluster + survival readout, swarm)'
-    + ` · crun ${crun ? (crun.hidden ? 'hidden' : 'live') : 'missing'}`
+  try { for (let i = 0; i < 2; i++) { window.__benchHud?.frame?.(1 / 60); frameRunPlate(); } } catch { /* still */ }
+  const plate = document.querySelectorAll('.sf-swhud');
+  note('— crucible HUD mounted (flight cluster + the Swarm run plate)'
+    + ` · run plate ${plate.length === 1 ? (plate[0].hidden ? 'hidden' : 'live') : `${plate.length} mounted`}`
     + ` · run ${run.kind}/${run.phase}`);
 }
 

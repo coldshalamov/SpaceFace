@@ -15,6 +15,13 @@
 //      most one short line in Madame Kiln's voice.
 //   4. Top right — Scrap (machined chip icon + big tabular numeral), quiet Score beneath it,
 //      and a transient room-kill multiplier (`×2.5`) flash beside Scrap when the room pays.
+//      An earned award seats one short mechanical notch (`+120`) at the plate's edge and travels
+//      into the Scrap total, which already reads the final figure (FX-20).
+//
+// Ownership (FX-20): ONE instance per live Swarm run, mounted by uiRoot's frame route for every
+// phase of the run (flight, pause, dock, victory, ended) and dropped on exit, restart and a
+// change of game kind. survivalHud.swarmRunView composes the view; swarmJuiceHud keeps only the
+// transient lane (banners, slams, the tally, kill pops) and publishes its boss model first.
 //
 // Engineering contracts:
 //   - Read-only presentation: never writes state.run, never emits gameplay intents.
@@ -26,7 +33,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
-import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
+import { isSwarmDeepRun, isSwarmRuleset } from '../systems/survivalSwarm.js';
 import { CIRCUIT_ROUNDS_PER_STAGE, CIRCUIT_STAGE_COUNT } from '../systems/survivalCircuit.js';
 import { hudFieldsUnchanged } from './hudSkipUnchanged.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -142,6 +149,16 @@ const SCRAP_CHIP_SVG = '<svg class="sf-swhud__chip-svg" viewBox="0 0 20 20" widt
   + '<rect x="8.1" y="8.1" width="3.8" height="3.8" fill="#120b07"/>'
   + '</svg>';
 
+/**
+ * True while a Swarm run owns the run display: any live phase, paused, docked or ended, until the
+ * run goes inactive or the player is back at the menu. Pure.
+ */
+export function isSwarmRunDisplayed(state) {
+  const run = state && state.run;
+  if (!run || run.kind !== 'survival' || run.phase === 'inactive' || !isSwarmRuleset(run.ruleset)) return false;
+  return state.mode !== 'menu' && state.mode !== 'loading';
+}
+
 export function createSwarmHudLayer() {
   let dom = null;
   const cache = Object.create(null);
@@ -154,6 +171,8 @@ export function createSwarmHudLayer() {
   let roomFlashPhase = '';
   let lastXpFlashAt = -Infinity;
   let xpFlashPhase = '';
+  let lastAwardSeq = 0;
+  let awardPhase = '';
   const swapPhases = Object.create(null);
 
   function createCounterSpring(getNode) {
@@ -207,6 +226,8 @@ export function createSwarmHudLayer() {
     roomFlashPhase = '';
     lastXpFlashAt = -Infinity;
     xpFlashPhase = '';
+    lastAwardSeq = 0;
+    awardPhase = '';
     scrapRoll.reset();
     scoreRoll.reset();
   }
@@ -505,7 +526,7 @@ export function createSwarmHudLayer() {
     const chainMult = mk('span', 'sf-swhud__chain-mult', chainRow);
     const chainPay = mk('span', 'sf-swhud__chain-pay', chainRow);
     chainPay.hidden = true;
-    chainPay.textContent = '· Scrap';
+    chainPay.textContent = 'Scrap';
     const chainCount = mk('span', 'sf-swhud__chain-count', chainRow);
     const chainLine = mk('span', 'sf-swhud__chain-line', chainRow);
     chainLine.hidden = true;
@@ -515,6 +536,10 @@ export function createSwarmHudLayer() {
     // 4. Top-right Scrap + Score.
     const purse = mk('div', 'sf-swhud__purse', root);
     purse.setAttribute('aria-label', 'Scrap and score');
+    // The earned award: a riveted notch at the plate's edge that travels into the Scrap figure.
+    const award = mk('span', 'sf-swhud__award', purse);
+    award.setAttribute('aria-hidden', 'true');
+    award.hidden = true;
     const scrapRow = mk('div', 'sf-swhud__scrap-row', purse);
     const roomMult = mk('span', 'sf-swhud__room-mult', scrapRow);
     roomMult.hidden = true;
@@ -544,7 +569,7 @@ export function createSwarmHudLayer() {
       centre, round, roundKicker, roundName, roundSep, roundStat, roundNum, roundUnit,
       boss, bossKicker, bossName, bossPips, bossPct, bossBurn, bossFill, bossSegs, bossInst, buildPlate,
       chain, chainMult, chainPay, chainCount, chainLine, chainFill,
-      purse, roomMult, scrapNum, scoreNum,
+      purse, award, roomMult, scrapNum, scoreNum,
     };
     observeCentreFoot(centre);
     return dom;
@@ -640,6 +665,8 @@ export function createSwarmHudLayer() {
       out[i++] = v.scoreText;
       out[i++] = v.roomMultText;
       out[i++] = v.roomFlashAt;
+      out[i++] = v.awardText;
+      out[i++] = v.awardSeq;
       out[i++] = v.castSig;
       out[i++] = v.guidanceText;
       out[i++] = v.guidanceWarn;
@@ -761,8 +788,8 @@ export function createSwarmHudLayer() {
       setText(d.chainMult, view.chainMult);
       const pays = !!view.chainMult && view.chainMult !== '×1';
       setHidden(d.chainPay, !pays);
-      if (pays) setText(d.chainPay, '· Scrap');
-      setText(d.chainCount, view.chainCount > 1 ? `· ${view.chainCount}` : '');
+      if (pays) setText(d.chainPay, 'Scrap');
+      setText(d.chainCount, view.chainCount > 1 ? String(view.chainCount) : '');
       setHidden(d.chainCount, view.chainCount <= 1);
       const hasLine = !!view.chainLine;
       setHidden(d.chainLine, !hasLine);
@@ -789,7 +816,8 @@ export function createSwarmHudLayer() {
     // --- 4. Top-right Scrap + Score + room-kill multiplier flash -----------------------
     const snapCounters = freshMount || !!view.reduced;
     if (Number.isFinite(view.scrapVal)) {
-      scrapRoll.set(view.scrapVal, view.scrapText, snapCounters);
+      // The final Scrap figure is on the glass at once: the award notch carries the motion.
+      scrapRoll.set(view.scrapVal, view.scrapText, true);
     } else {
       scrapRoll.stop();
       setText(d.scrapNum, view.scrapText);
@@ -799,6 +827,17 @@ export function createSwarmHudLayer() {
     } else {
       scoreRoll.stop();
       setText(d.scoreNum, view.scoreText);
+    }
+    const showAward = !!view.awardText;
+    setHidden(d.award, !showAward);
+    if (showAward) {
+      setText(d.award, view.awardText);
+      // A new acceptance re-seats the notch; an adjacent receipt only changes its figure.
+      if (view.awardSeq !== lastAwardSeq) {
+        lastAwardSeq = view.awardSeq;
+        awardPhase = awardPhase === 'a' ? 'b' : 'a';
+      }
+      setData(d.award, 'seat', view.reduced ? '' : awardPhase);
     }
     const showRoomMult = !!view.roomMultText;
     setHidden(d.roomMult, !showRoomMult);
@@ -1194,7 +1233,11 @@ export const SWARM_HUD_LAYER_CSS = `
 
 /* Boss readout keeps the instrument glass and signals danger along its top and armor bar. */
 .sf-swhud__boss {
-  width: 18vw;
+  /* wide enough for ROUND N · BOSS, a full boss name and its percent at 1280; never a share of
+     the screen so small the name is cut */
+  box-sizing: border-box;
+  width: clamp(320px, 24vw, 460px);
+  max-width: 100%;
   padding: 7px 14px 9px;
   display: flex;
   flex-direction: column;
@@ -1215,10 +1258,10 @@ export const SWARM_HUD_LAYER_CSS = `
 }
 .sf-swhud__boss-id {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 0 8px;
   min-width: 0;
-  overflow: hidden;
 }
 .sf-swhud__boss-kicker {
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
@@ -1237,9 +1280,8 @@ export const SWARM_HUD_LAYER_CSS = `
   line-height: 1.1;
   letter-spacing: -.01em;
   color: var(--dp-ink, #e8e2d4);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  /* a name is never cut with an ellipsis: a long one drops under the kicker */
+  overflow-wrap: anywhere;
 }
 .sf-swhud__boss-pct {
   font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
@@ -1329,8 +1371,8 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain[hidden] { display: none; }
 .sf-swhud__chain-row {
   display: inline-flex;
-  align-items: baseline;
-  gap: 7px;
+  align-items: center;
+  gap: 0;
   white-space: nowrap;
 }
 .sf-swhud__chain-mult {
@@ -1351,22 +1393,34 @@ export const SWARM_HUD_LAYER_CSS = `
 .sf-swhud__chain-mult[data-bump="b"] { animation: sf-swhud-bump-b .20s cubic-bezier(.2, .9, .3, 1) 1 both; }
 @keyframes sf-swhud-bump-a { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
 @keyframes sf-swhud-bump-b { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
+/* The readout is three cells on one plate: the multiplier, SCRAP when it pays, the chain's length.
+   A riveted hairline parts each cell (no typed middots crowding the words), with even air either side. */
+.sf-swhud__chain-pay,
+.sf-swhud__chain-count {
+  margin-left: 9px;
+  padding-left: 9px;
+  border-left: 1px solid rgb(232 226 212 / .22);
+  line-height: 16px;
+}
 .sf-swhud__chain-pay {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
+  font-family: var(--dp-face-label, "Archivo", system-ui, sans-serif);
+  font-weight: 700;
   font-size: 12px;
-  letter-spacing: 0.01em;
-  color: var(--dp-ink-dim, #b7b4a6);
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--dp-lamp-hot, #ffd98c);
 }
 .sf-swhud__chain-pay[hidden] { display: none; }
 .sf-swhud__chain-count {
-  font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
-  font-weight: 600;
-  font-size: 12px;
-  color: var(--dp-ink-dim, #b7b4a6);
+  font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dp-ink, #e8e2d4);
 }
 .sf-swhud__chain-count[hidden] { display: none; }
 .sf-swhud__chain-line {
+  margin-left: 10px;
   font-family: var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-weight: 600;
   font-size: 13px;
@@ -1462,6 +1516,44 @@ export const SWARM_HUD_LAYER_CSS = `
   font-weight: 600;
   font-size: 13px;
   color: var(--visor-copy, var(--dp-ink, #e8e2d4));
+}
+
+/* The earned award: a stencilled notch riveted to the plate's left edge. It seats with one
+   escapement tick, holds, then slides into the Scrap figure and is gone. Transform/opacity only. */
+.sf-swhud__award {
+  position: absolute;
+  top: 7px;
+  right: calc(100% + 4px);
+  padding: 2px 7px 2px 8px;
+  font-family: var(--dp-face-display, "Archivo", system-ui, sans-serif);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  color: #fff4dc;
+  background:
+    radial-gradient(circle at 4px 50%, rgb(8 9 12 / .9) 1.3px, transparent 1.8px),
+    linear-gradient(180deg, rgb(255 106 43 / .34), rgb(255 106 43 / .18));
+  border: 1px solid rgb(255 106 43 / .55);
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.sf-swhud__award[hidden] { display: none; }
+.sf-swhud__award[data-seat="a"] { animation: sf-swhud-award-a .9s steps(1, end) 0s 1 both, sf-swhud-award-travel-a .9s cubic-bezier(.5, 0, .7, .2) 0s 1 both; }
+.sf-swhud__award[data-seat="b"] { animation: sf-swhud-award-b .9s steps(1, end) 0s 1 both, sf-swhud-award-travel-b .9s cubic-bezier(.5, 0, .7, .2) 0s 1 both; }
+@keyframes sf-swhud-award-a { 0% { clip-path: inset(0 0 0 100%); } 6% { clip-path: inset(0 0 0 45%); } 12%, 100% { clip-path: inset(0); } }
+@keyframes sf-swhud-award-b { 0% { clip-path: inset(0 0 0 100%); } 6% { clip-path: inset(0 0 0 45%); } 12%, 100% { clip-path: inset(0); } }
+@keyframes sf-swhud-award-travel-a {
+  0%, 55% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(34px); opacity: 0; }
+}
+@keyframes sf-swhud-award-travel-b {
+  0%, 55% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(34px); opacity: 0; }
 }
 
 /* ── 9. Short laptop (1366x650): slightly tighter top band ── */
@@ -1600,7 +1692,9 @@ html.sf-reduce-motion .sf-swhud__room-mult,
 html.sf-reduce-motion .sf-swhud [data-swap],
 html.sf-reduce-flash .sf-swhud__xp-flash,
 html.sf-reduce-flash .sf-swhud__picks,
-html.sf-reduce-flash .sf-swhud__room-mult {
+html.sf-reduce-flash .sf-swhud__room-mult,
+html.sf-reduce-motion .sf-swhud__award,
+.sf-swhud[data-reduced="1"] .sf-swhud__award {
   animation: none !important;
 }
 .sf-swhud[data-reduced="1"] .sf-swhud__xp-fill,
@@ -1621,7 +1715,7 @@ html.sf-reduce-motion .sf-swhud__boss-fill {
 @media (forced-colors: active) {
   .sf-swhud__xp-rail, .sf-swhud__boss-bar, .sf-swhud__chain-track { background: Canvas; border: 1px solid CanvasText; }
   .sf-swhud__xp-fill, .sf-swhud__boss-fill, .sf-swhud__chain-fill { background: Highlight; forced-color-adjust: none; }
-  .sf-swhud__round, .sf-swhud__boss, .sf-swhud__purse, .sf-swhud__lv, .sf-swhud__picks, .sf-swhud__chain {
+  .sf-swhud__round, .sf-swhud__boss, .sf-swhud__purse, .sf-swhud__lv, .sf-swhud__picks, .sf-swhud__chain, .sf-swhud__award {
     background: Canvas; color: CanvasText; text-shadow: none;
   }
   /* the chapter name's own spray shadow is a direct rule, so the plate's none above

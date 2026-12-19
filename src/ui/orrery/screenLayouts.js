@@ -989,11 +989,8 @@ html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru
 html body #screens > .k-screen.orr-refit .orr-hull__fitted.is-lit { stroke:rgb(255 255 255 / .8); }
 html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp { color:var(--dp-hand, #f2b950) !important;
   text-shadow:0 0 18px rgb(242 185 80 / .35) !important; background-image:none !important; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp .sf-cru-label { background-image:linear-gradient(90deg, var(--dp-hand, #f2b950), rgb(242 185 80 / 0)) !important;
-  background-size:100% 2px !important; background-position:0 100% !important; background-repeat:no-repeat !important; padding-bottom:6px !important; }
 html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important;
   text-shadow:0 0 26px rgb(255 217 140 / .6) !important; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp:is(:hover, :focus-visible) .sf-cru-label { background-image:linear-gradient(90deg, var(--dp-hand-hot, #ffd98c), rgb(255 217 140 / 0)) !important; }
 /* where the dial drops its fit arc (a narrow plate), the count reads inline under the hull */
 html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hull-fitcount { position:absolute; left:50%; transform:translateX(-50%); bottom:150px; z-index:2; margin:0; padding:0;
   white-space:nowrap; pointer-events:none; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size:12px; letter-spacing:0;

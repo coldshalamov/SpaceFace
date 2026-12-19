@@ -37,6 +37,8 @@ import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActi
 import { clearAttr, setAttr, setClass, setScaleX } from '../kit/bind.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
+import { reducedMotion } from './motion.js';
+import { getFlashReduced } from '../accessibility.js';
 import { createFlightCluster, currentPowerSlot } from './flightCluster.js';
 import { applyOrreryHudSkin } from './hudSkin.js';
 import { currentDenial, mountArsenalDenials } from '../arsenalDenials.js';
@@ -227,6 +229,8 @@ function readTelekinesisEntry(state, device) {
   if (cooling) {
     entry.cooldown = fill;
     entry.cooldownSec = Math.max(1, Math.ceil(remainingS));
+    const nowS = Number(state && state.simTime);
+    if (Number.isFinite(nowS) && Number.isFinite(remainingS)) entry.readyAtS = nowS + Math.max(0, remainingS);
   }
   if (phase === 'aim') { entry.active = true; entry.running = true; entry.held = true; }
   if (!telekinesisOwned(state)) entry.hidden = true;
@@ -291,7 +295,11 @@ export function readOrdnanceModel(state, tracker, bindings, options = {}) {
       entry.cooldown = progress ?? 0;
       const ms = Math.max(0, Number(r.cooldownMs) || 0);
       entry.cooldownSec = ms > 0 ? Math.max(1, Math.ceil(ms / 1000)) : 0;
+      // When the sim says this slot is usable again: the cluster re-reads on that frame.
+      if (ms > 0) entry.readyAtS = nowS + ms / 1000;
     }
+    const refusedAt = options.refusedUntil?.get(slot.index);
+    if (refusedAt != null && nowWall < refusedAt) entry.refused = true;
     if (r.absent === true || r.unowned === true) entry.hidden = true;
 
     const canHold = slot.index < 1 || slot.index > 5 || powerUsesReleasePreview(state, slot.action);
@@ -598,7 +606,41 @@ function bindTouchInstruments(root) {
  * `slow` gates the ordnance read (it scans charges) to the HUD's slow clock; everything else is
  * guarded by the Cluster's own change detection, so a settled frame writes nothing.
  */
-export function mountOrreryCluster(root, state, { bus = null } = {}) {
+/** The earliest sim time any cooling socket in `ordnance` becomes usable, or Infinity. */
+export function ordnanceReadyAt(ordnance) {
+  let at = Infinity;
+  if (!ordnance) return at;
+  for (const id in ordnance) {
+    const t = ordnance[id]?.readyAtS;
+    if (Number.isFinite(t) && t < at) at = t;
+  }
+  return at;
+}
+
+/**
+ * Which side of the ship a hit landed on, in the instrument's own frame (nose up): 'left', 'right',
+ * or '' when unknown. Uses the presented camera projection, so the side matches what the pilot sees.
+ */
+export function struckSide(player, hitPos, worldToScreen) {
+  if (!player?.pos || !hitPos || typeof worldToScreen !== 'function' || !Number.isFinite(player.rot)) return '';
+  const hx = Number(hitPos.x), hz = Number(hitPos.z);
+  if (!Number.isFinite(hx) || !Number.isFinite(hz)) return '';
+  // Three distinct out records: a projector may otherwise hand back one shared scratch.
+  const at = worldToScreen({ x: player.pos.x, y: 0, z: player.pos.z }, { x: 0, y: 0, onScreen: false });
+  const nose = worldToScreen({ x: player.pos.x + Math.cos(player.rot) * 40, y: 0, z: player.pos.z + Math.sin(player.rot) * 40 },
+    { x: 0, y: 0, onScreen: false });
+  const hit = worldToScreen({ x: hx, y: 0, z: hz }, { x: 0, y: 0, onScreen: false });
+  if (!at || !nose || !hit) return '';
+  const fx = nose.x - at.x, fy = nose.y - at.y;
+  const ux = hit.x - at.x, uy = hit.y - at.y;
+  const cross = fx * uy - fy * ux;
+  const span = Math.hypot(fx, fy) * Math.hypot(ux, uy);
+  // A hit almost dead ahead or astern has no side worth naming.
+  if (!(span > 0) || Math.abs(cross) / span < .26) return '';
+  return cross > 0 ? 'right' : 'left';
+}
+
+export function mountOrreryCluster(root, state, { bus = null, helpers = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
   ensureStyle(document, 'sf-orrery-hud-host', HOST_CSS);
@@ -612,6 +654,10 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   host.className = 'orr-hud-cluster';
 
   const firingUntil = new Map();
+  // A refused press opens its socket's notch for as long as the refusal caption is fresh.
+  const refusedUntil = new Map();
+  const REFUSED_DURATION_MS = 900;
+  let readyAtS = Infinity;
   const FLASH_DURATION_MS = 400;
   let lastActiveSig = '';
   // First-use power caption strip: 2.5 s one-shot timer (no rAF loop).
@@ -748,15 +794,28 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     if (!slot || p.ownerId !== state.playerId) return;
     ordnance = null; // publish the outcome on this frame, even if no input is held
     if (p.accepted) {
+      refusedUntil.delete(slot);
       if (slot !== 5) firingUntil.set(slot, performance.now() + FLASH_DURATION_MS);
       triggerPowerCaption(state, slot);
     } else {
       firingUntil.delete(slot);
+      if (p.result === 'immune' || p.result === 'miss' || p.result === 'busy' || p.result === 'full' || p.result === 'empty') {
+        refusedUntil.set(slot, performance.now() + REFUSED_DURATION_MS);
+      }
       const text = { miss: 'Miss', immune: 'Immune', cooldown: 'Recharging',
         empty: 'Out of ammo', full: 'Bay full', busy: 'Unavailable' }[p.result];
       if (text) showPowerCaption({ power: p.power, name: FLIGHT_POWER_COPY[slot].name, text });
     }
   });
+  // Shield hits on the pilot: the envelope sheds from the side the shot landed on.
+  const offStrike = bus?.on?.('combat:damage', (dp) => {
+    if (!dp || dp.targetId !== state.playerId || !(dp.shieldHit || dp.shieldAbsorbed)) return;
+    const pilot = state.entities?.get?.(state.playerId);
+    const side = struckSide(pilot, dp.pos, helpers?.worldToScreen);
+    if (!side) return;
+    cluster.strike?.(side, { motionReduced: reducedMotion(),
+      flashReduced: getFlashReduced() || state.settings?.video?.flashReduce === true });
+  }, { presentation: true });
   let lastDenial = null;
   const offDenials = mountArsenalDenials(bus, { onDenial: (record) => { lastDenial = record; } });
   const syncLegend = (liveState = state, livePlayer = liveState?.entities?.get?.(liveState.playerId)) => {
@@ -805,6 +864,14 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
           firingExpired = true;
         }
       }
+      for (const [idx, until] of refusedUntil.entries()) {
+        if (nowWall >= until) {
+          refusedUntil.delete(idx);
+          firingExpired = true;
+        }
+      }
+      // A cooling power is re-read on the very frame the sim makes it usable, not on the next tick.
+      const readyDue = Number(liveState?.simTime) >= readyAtS;
 
       const lineHeld = acts?.massline?.held === true || acts?.massline?.source != null;
       const activeSig = `${liveState.player?.telekinesis?.phase || ''}|${liveState.input?.promptDevice || ''}|${held || ''}|${lineHeld}|${!!displayedPlayerLine(liveState)}`;
@@ -813,9 +880,10 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
 
       const liveDue = (firingUntil.size > 0 || held != null) && nowWall - lastOrdnanceWall >= ORDNANCE_LIVE_MS;
-      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue
+      if (slow || !ordnance || activeChanged || firingEdge || firingExpired || liveDue || readyDue
         || claimedDigits !== lastClaimedDigits) {
-        ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+        ordnance = readOrdnanceModel(liveState, tracker, undefined, { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+        readyAtS = ordnanceReadyAt(ordnance);
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
@@ -846,7 +914,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         ? performance.now() : Date.now();
       const claimedDigits = getPromptDeck()?.claimedDigits ?? null;
       ordnance = readOrdnanceModel(liveState, tracker, undefined,
-        { denial: lastDenial, firingUntil, held, nowWall, claimedDigits });
+        { denial: lastDenial, firingUntil, refusedUntil, held, nowWall, claimedDigits });
+      readyAtS = ordnanceReadyAt(ordnance);
       lastOrdnanceWall = nowWall;
       lastClaimedDigits = claimedDigits;
     },
@@ -854,6 +923,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       if (captionTimer) { clearTimeout(captionTimer); captionTimer = null; }
       if (typeof offName === 'function') { try { offName(); } catch (_) {} }
       offOutcome?.();
+      offStrike?.();
       try { offDenials(); } catch (_) {}
       touch?.dispose();
       cluster.dispose();

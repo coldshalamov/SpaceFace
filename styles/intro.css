@@ -637,6 +637,8 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 .boot-flt__verb { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .92); white-space:nowrap; }
 .boot-flt__dash { font:500 13px/1.35 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .45); }
 .boot-flt__keys { font:500 13px/1.35 "Spline Sans Mono", ui-monospace, monospace; color:rgb(248 244 234); overflow-wrap:anywhere; }
+/* what a key does, when the row needs a sentence: the read face, a step quieter than the key */
+.boot-flt__note { font:400 13px/1.4 "Instrument Sans", system-ui, sans-serif; color:rgb(236 230 216 / .78); overflow-wrap:normal; }
 /* UI-VEIL-1: the Line leads the card. It is the game's verb, so it reads as one sentence in the display
    face at 1.25x the rows, spanning the card, with its live key in the hand colour. */
 .boot-flt__row--lead { display:block; grid-column:1 / -1; margin:0 0 6px;
