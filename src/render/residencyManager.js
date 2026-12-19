@@ -11550,6 +11550,8 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
     return drawn.size === 0;
   }
   return {
+    // Rows are keyed by this pass. An upload noted under another key never proves this pass.
+    key: passKey,
     current, entry, ready, uploaded, attached, attach, attachSubject, hasGeometry, hasInstances,
     noteGeometry(geometry) { if (current()) gpu.noteBuffer(geometry, contentOf(geometry)); },
     noteInstances(draw) { if (current()) gpu.noteBuffer(draw, draw.instanceMatrix); },

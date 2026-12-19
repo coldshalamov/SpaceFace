@@ -7394,13 +7394,14 @@ export function isRetiredPackagePoolResidencyOwner(snapshot) {
     && (nested.poolRetiring === true || nested.chunkRetired === true);
 }
 
-export function preparePipelineSubjectResidency(tracker, subject, admissionOptions = {}, urgent = false) {
+export function preparePipelineSubjectResidency(tracker, subject, admissionOptions = {}, urgent = false,
+  gpuPass = null) {
   const ownerKey = admissionOptions.ownerKey
     ?? admissionOptions.isActive?.ownerKey
     ?? admissionOptions.isActive
     ?? null;
   const outstanding = tracker && typeof tracker.pendingFor === 'function'
-    ? tracker.pendingFor(subject, ownerKey)
+    ? tracker.pendingFor(subject, ownerKey, gpuPass ? gpuPass.key : undefined)
     : null;
   if (outstanding) return outstanding;
   const isActive = typeof admissionOptions.isActive === 'function'
@@ -7415,6 +7416,7 @@ export function preparePipelineSubjectResidency(tracker, subject, admissionOptio
   return tracker.prepare(subject, {
     isActive,
     ownerKey,
+    ...(gpuPass ? { gpuPass } : {}),
     unSliced: urgent === true && admissionOptions.menuSliced !== true,
     ...(admissionOptions.menuSliced === true ? { menuSliced: true } : {}),
   });
@@ -11292,6 +11294,7 @@ export const render = {
           mode: state.mode,
         }).textureBatch : null),
         includeGeometry: true,
+        ...(admissionOptions.gpuPass ? { gpuPass: admissionOptions.gpuPass } : {}),
         // Late-admitted roots carry dormant pools (plume/RCS layers sit at count 0 until
         // thrust). Skipping them leaves the full-capacity instance buffers unuploaded, so the
         // first 0->N activation pays the upload inside a presented frame — the mid-flight brick.
@@ -11676,9 +11679,13 @@ export const render = {
         const pipelines = await prepareFlightPrograms(renderer, this._renderGraph.sceneTarget, cam.obj, scene, [subject], {
           gpuPass, isActive: () => ownsPackage(subject),
           yieldToMain: createSlicedYield(yieldToBrowser, { sliceMs: ADMISSION_SLICE_TARGET_MS }),
-          upload: () => {
+          // The residency notes its uploads on this admission's pass. A pass captured later can
+          // carry another key (nocturne shadows or tone mapping moved), and attachSubject would
+          // then find linked rows with no upload: "missing GPU receipt" after a good draw.
+          upload: (pass) => {
             beginLeg('residency');
-            return preparePipelineSubjectResidency(gpuResidencyAdmissions, subject, admissionOptions, urgentUpload);
+            return preparePipelineSubjectResidency(gpuResidencyAdmissions, subject, admissionOptions,
+              urgentUpload, pass || gpuPass);
           },
         });
         if (!ownsPackage(subject)) throw ownerInactiveTouchError();

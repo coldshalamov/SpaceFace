@@ -1530,6 +1530,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         subject,
         ownerKey: options.ownerKey ?? options.isActive?.ownerKey ?? options.isActive ?? null,
         isActive: typeof options.isActive === 'function' ? options.isActive : null,
+        passKey: options.gpuPass?.key ?? null,
         completion: null,
       };
       entry.completion = preparation.finally(() => {
@@ -1556,10 +1557,13 @@ export function createGpuResidencyAdmissionTracker(prepare) {
     waitForPending,
     // Outstanding upload for a subject, if one is queued or running. Callers that
     // would queue a second walk for the same root join the existing entry instead.
-    pendingFor(subject, ownerKey = undefined) {
+    pendingFor(subject, ownerKey = undefined, passKey = undefined) {
       const entries = pendingBySubject.get(subject);
       if (!entries || entries.size === 0) return null;
       const compatible = [...entries].filter((entry) => {
+        // An exact admission attaches only rows its own GPU pass noted. Work recorded under
+        // another pass key (or none) uploads the same buffers but leaves this pass unproved.
+        if (passKey !== undefined && entry.passKey !== passKey) return false;
         if (ownerKey === undefined) return true;
         // Ownerless residency is shared resource work. Owner-bound work can be joined only by
         // the same captured owner; a replacement owner must submit its own live admission rather
