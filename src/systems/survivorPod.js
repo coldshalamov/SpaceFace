@@ -598,6 +598,7 @@ function findRescueHullNear(state, pos, radius, freightersById = null) {
 function causalPublic(entity, rec) {
   return {
     entityId: entity && entity.id,
+    memoryId: rec.memoryId,
     victimId: rec && rec.victimId,
     sectorId: rec && rec.sectorId,
     factionId: rec && rec.factionId,
