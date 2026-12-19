@@ -588,12 +588,15 @@ export function waitForOpeningFirstPicture(state, options = {}) {
       let plan;
       if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
         const steps = render.captureOpeningSubmissionPlanSteps();
+        // The census yields between small legs. Several legs share one presented frame
+        // (see OPENING_CENSUS_SLICE_MS); the owner is still checked before every leg.
+        const censusYield = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
         try {
           for (;;) {
             assertActive();
             const step = steps.next();
             if (step.done) { plan = step.value; break; }
-            await yieldToBrowser();
+            await censusYield();
           }
         } finally { steps.return?.(); }
       } else plan = render.captureOpeningSubmissionPlan();
@@ -888,12 +891,14 @@ export async function prepareMobileOpeningFirstPicture(render, options = {}) {
     let plan;
     if (typeof render.captureOpeningSubmissionPlanSteps === 'function') {
       const steps = render.captureOpeningSubmissionPlanSteps();
+      // Same shared-frame census clock as the desktop capture: small legs share a frame.
+      const censusYield = createSlicedYield(yieldToMain, { sliceMs: OPENING_CENSUS_SLICE_MS });
       try {
         for (;;) {
           assertActive();
           const step = steps.next();
           if (step.done) { plan = step.value; break; }
-          await yieldToMain();
+          await censusYield();
         }
       } finally {
         if (typeof steps.return === 'function') steps.return();
@@ -1166,6 +1171,13 @@ export function createSlicedYield(yieldFn, options = {}) {
   sliced.restart = () => { sliceStarted = now(); };
   return sliced;
 }
+
+// The opening censuses (submission-plan capture on both doors, the residency receipt) yield
+// between small read-only legs. The frame host starts at most four continuations a frame, so a
+// raw yield per leg paid a quarter of a frame for a fraction of a millisecond of reading. The
+// legs now share one frame until this much reading has run, the same cadence as the cook's own
+// census pace (flightCook.js). Each leg keeps its own owner check.
+export const OPENING_CENSUS_SLICE_MS = 6;
 
 /** 1 Hz `lane` rows while a cook runs, from the renderer's sampler when it has one. */
 function startOpeningCookLaneSampler(render) {
@@ -2078,11 +2090,20 @@ function currentFlightTable(info, gl) {
 // Further slices go to the back, where uploads and other compiles get a turn.
 // The caller's own pacing (boot film, presented flight frame) still runs
 // between its slices; siblings keep using the queue meanwhile.
+// Every further slice already waits for its own device turn, which is a real
+// task boundary. A slice clock that kept running through that wait billed the
+// idle hop as issue work and bought a presented-frame yield on top of the turn:
+// two clocks paced one issue (1,212 bindings at eight units a turn is 152
+// turns, and a 6 ms clock restarted only by its own yield tripped on roughly
+// every second hop). Restart the caller's clock when the turn really resumes,
+// so its pacing still fires, but only once `sliceMs` of issue work has run.
 function issueProgramSlices(gl, issue, pace) {
   return new Promise((resolve, reject) => {
-    const queue = () => { scheduleDeviceCheck(gl, step, 0); };
-    const step = turn => {
+    const queue = () => { scheduleDeviceCheck(gl, resume, 0); };
+    const resume = turn => step(turn, true);
+    const step = (turn, resumed = false) => {
       try {
+        if (resumed) pace?.restart?.();
         if (issue(turn)) resolve();
         else if (pace) Promise.resolve(pace()).then(queue).catch(reject);
         else queue();

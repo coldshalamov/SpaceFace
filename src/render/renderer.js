@@ -601,6 +601,7 @@ import {
   createVeilReadiness,
   pendingHardAdmissionGates,
   recordOpeningCookStep,
+  OPENING_CENSUS_SLICE_MS,
 } from './pipelineReadiness.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import {
@@ -15494,7 +15495,14 @@ export const render = {
         openingStepStarted = openingNow();
         // The receipt re-walks the live scene and probes every subject's binding —
         // pace its legs under the cook's own yield instead of one atomic window.
+        // Small legs share one presented frame (OPENING_CENSUS_SLICE_MS); a presented
+        // flight frame keeps its budget through the same gate as the residency upload above.
         const receiptFallback = createOpeningSubmissionReceipt;
+        const receiptYield = createSlicedYield(yieldToBrowser, {
+          sliceMs: OPENING_CENSUS_SLICE_MS,
+          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
+          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
+        });
         const receiptIter = createOpeningSubmissionReceiptSteps(renderer, plan, {
           scene,
           programMaterials: openingPostMaterials,
@@ -15528,7 +15536,7 @@ export const render = {
             }
             break;
           }
-          await yieldToBrowser();
+          await receiptYield();
         }
         recordOpeningCookStep(state.render, 'opening.receipt', openingStepStarted, 'resolved');
         if (!openingStale()) {
