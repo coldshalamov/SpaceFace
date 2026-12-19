@@ -161,12 +161,18 @@ function emitQuad(out, emitted, x0, z0, x1, z1, halfW, y, r, g, b) {
   const len = Math.hypot(dx, dz);
   if (len < 1e-5 || emitted >= out.quadCapacity) return emitted;
   const px = (-dz / len) * halfW, pz = (dx / len) * halfW;
+  return writeStrip(out, emitted, x0, z0, x1, z1, px, pz, px, pz, y, r, g, b);
+}
+
+// Independent end offsets let adjacent strokes share a clean mitre. Overlapping
+// two additive quads at a corner would light it twice.
+function writeStrip(out, emitted, x0, z0, x1, z1, px, pz, qx, qz, y, r, g, b) {
   const o = emitted * 12;
   const positions = out.positions, colors = out.colors;
   positions[o] = x0 - px; positions[o + 1] = y; positions[o + 2] = z0 - pz;
   positions[o + 3] = x0 + px; positions[o + 4] = y; positions[o + 5] = z0 + pz;
-  positions[o + 6] = x1 - px; positions[o + 7] = y; positions[o + 8] = z1 - pz;
-  positions[o + 9] = x1 + px; positions[o + 10] = y; positions[o + 11] = z1 + pz;
+  positions[o + 6] = x1 - qx; positions[o + 7] = y; positions[o + 8] = z1 - qz;
+  positions[o + 9] = x1 + qx; positions[o + 10] = y; positions[o + 11] = z1 + qz;
   for (let v = 0; v < 4; v++) {
     colors[o + v * 3] = r; colors[o + v * 3 + 1] = g; colors[o + v * 3 + 2] = b;
   }
@@ -214,7 +220,6 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
   // rows of detached green crosses hanging in open space beside the berth, and the inbound
   // chevrons as stray arrows. The berth now speaks through a single settle diamond at the exact
   // capture point; only the undock beat keeps its outgoing arrows, and they fade away.
-  const nx = -az, nz = ax;
   if (releasing) {
     const dir = 1;
     const drift = (1 - vis) * (R * 0.5 + 3);
@@ -233,16 +238,21 @@ export function writeDockingCradleGeometry(out, cradle, opts) {
         0.45, y, cr * fade, cg * fade, cb * fade);
     }
   }
-  // --- Settle mark: a small square diamond at the exact capture point. -----------------------
-  const pipR = Math.max(1.6, R * 0.14);
-  emitted = emitQuad(out, emitted,
-    bx - ax * pipR - nx * pipR, bz - az * pipR - nz * pipR,
-    bx + ax * pipR - nx * pipR, bz + az * pipR - nz * pipR,
-    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
-  emitted = emitQuad(out, emitted,
-    bx - ax * pipR + nx * pipR, bz - az * pipR + nz * pipR,
-    bx + ax * pipR + nx * pipR, bz + az * pipR + nz * pipR,
-    0.42, y + 0.03, cr * master * 1.3, cg * master * 1.3, cb * master * 1.3);
+  // One open-centre landing diamond. Its tips follow the corridor axis
+  // with the same centreline radius as the original corners.
+  const tip = Math.max(1.6, R * 0.14) * Math.SQRT2;
+  const mitre = 0.42 * Math.SQRT2;
+  const light = master * 1.3;
+  let dx = ax, dz = az;
+  for (let side = 0; side < 4; side++) {
+    const nx = -dz, nz = dx;
+    emitted = writeStrip(out, emitted,
+      bx + dx * tip, bz + dz * tip, bx + nx * tip, bz + nz * tip,
+      -dx * mitre, -dz * mitre, -nx * mitre, -nz * mitre,
+      y + 0.03, cr * light, cg * light, cb * light);
+    dx = nx;
+    dz = nz;
+  }
   out.indexCount = emitted * 6;
   return out;
 }
