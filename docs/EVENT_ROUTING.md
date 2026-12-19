@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2252 events · 8074 routing sites.
+> 2252 events · 8075 routing sites.
 
 ## By event (alphabetical)
 
@@ -1189,7 +1189,7 @@
 | `mission:updated` | `missions/blackFlagMissions.js`, `missions/cinderRoute.js` ×2, `missions/furnaceWorksiteRuntime.js`, `missions/worksContractRuntime.js`, `systems/contractClauses.js` ×3, `systems/missionBoardOps.js` ×9, `systems/missionObjectiveOps.js` ×35, `systems/missionSpawningOps.js` ×9, `systems/missionStoryOps.js` ×16, `systems/missions.js` ×37, `systems/wakeHandoffRuntime.js`, `systems/workingBattlefieldRuntime.js` | `runtime/laneSimulationService.js`, `systems/contractClauses.js`, `ui/screens/missionLog.js`, `ui/station/screens/contracts.js` |
 | `mission:venueFailure` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
 | `mission:venueProof` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
-| `mode:changed` | `core/simLaneCommands.js`, `main.js` ×4, `save/saveSystem.js` ×4 | `main.js` ×2, `render/feel.js`, `systems/autoTargetAssist.js`, `systems/input.js`, `systems/presentationAdapters.js`, `systems/scanner.js`, `systems/telekinesis.js`, `ui/contextWheel.js`, `ui/loadingPresenter.js`, `ui/masslineHud.js`, `ui/screenManager.js`, `ui/screens/mainMenu.js`, `ui/uiRoot.js` ×2, `ui/wingmanRadial.js` |
+| `mode:changed` | `core/simLaneCommands.js`, `main.js` ×4, `save/saveSystem.js` ×4 | `main.js` ×2, `render/feel.js`, `systems/autoTargetAssist.js`, `systems/input.js`, `systems/presentationAdapters.js`, `systems/scanner.js`, `systems/telekinesis.js`, `ui/contextWheel.js`, `ui/loadingPresenter.js`, `ui/masslineHud.js`, `ui/screenManager.js`, `ui/screens/mainMenu.js` ×2, `ui/uiRoot.js` ×2, `ui/wingmanRadial.js` |
 | `module:equipped` | `systems/ships.js` | `runtime/laneSimulationService.js`, `systems/onboarding.js` ×3, `systems/ships.js`, `systems/survivalDraft.js`, `systems/world.js` |
 | `module:fitRefused` | `systems/ships.js` ×6 | `ui/station/screens/shipworks.js` ×2 |
 | `module:granted` | `systems/ships.js` ×3 | — |
