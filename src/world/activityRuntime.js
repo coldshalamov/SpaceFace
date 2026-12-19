@@ -1692,17 +1692,14 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
  * invalidates outright; otherwise the exact band bits and the collision
  * lookahead decide.
  */
-function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai) {
+function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, wake) {
   if (!rec.settled) return true;
   const stamp = entity.activity;
   if (!stamp || stamp !== rec.stamp) return true;
   if (entity.type !== rec.type) return true;
   if (entity.isPlayer === true || entity.id === pass.playerId) return true;
   if (!(stamp.graceUntilT < 0)) return true;
-  const data = entity.data || EMPTY_FACT_BAG;
-  if (dueAt(data.nextEventAtT, simTime) != null) return true;
-  if (stamp.nextEventAtT !== rec.wakeAtT || dueAt(rec.wakeAtT, simTime) != null) return true;
-  if (simTime > rec.untilT || simTime < rec.t) return true;
+  if (stamp.nextEventAtT !== rec.wakeAtT || simTime < rec.t) return true;
   // Skipped epochs and rebases are judged between consecutive checks of this
   // stamp, never since arming: a body that stays settled stays cheap.
   const origin = pass.origin;
@@ -1714,7 +1711,6 @@ function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai) {
   rec.seenOriginZ = origin.z;
   if (gapT > SETTLED_EPOCH_GAP_S) return true;
   if (opx * opx + opz * opz > BAND_REBASE_WU * BAND_REBASE_WU) return true;
-  const wake = data.worldRecordId && pass.recordBag?.[data.worldRecordId]?.nextEventAtT;
   if (Number.isFinite(wake) && wake !== rec.wakeAtT) return true;
   // Sweep threat: the threat corridor names this body now.
   if (pass.hasProjThreat && pass.facts.projectileThreat.has(entity.id)) return true;
@@ -1730,40 +1726,16 @@ function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai) {
 }
 
 /**
- * Sim-owner invalidation: shared inputs plus the owner's own authority reads —
- * the AI due fields (unversioned, re-read here) and the physics-body identity
- * the partition follows. The simulation rebuilds active traffic membership
- * even for retained stamps, so traffic role alone never invalidates here.
+ * The owner sweep's one per-record check. First the due sim-time deadlines (scheduled
+ * wakes on the stamp, durable record and live data/AI fields, plus spent damage-pin
+ * expiries), due by the clock alone with no band test. Then, when `checkShared`, the
+ * owner's authority read (the physics-body identity the partition follows) and the
+ * shared retained-stamp inputs. The deadline reads happen once and their results
+ * (data, AI record, durable wake) feed the shared check, which skips repeating them.
+ * The simulation rebuilds active traffic membership even for retained stamps, so
+ * traffic role alone never invalidates here.
  */
-function ownerBodyInvalidated(runtime, pass, rec, entity, simTime) {
-  const ai = ownerAiRecord(entity);
-  if (ai !== null) {
-    if (dueAt(ai.nextEventAtT, simTime) != null) return true;
-    const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-    if (aiActivity && dueAt(aiActivity.nextEventAtT, simTime) != null) return true;
-  }
-  if (entity.physicsBody !== rec.bodyRef) return true;
-  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai);
-}
-
-/**
- * Presentation-mirror invalidation: shared inputs only. Craft carrying an AI
- * record and traffic rows publish fresh motion every mirror pass, so they
- * never retain a stamp; physics-body identity is not the mirror's to judge.
- */
-function presentationBodyInvalidated(runtime, pass, rec, entity, simTime) {
-  const data = entity.data || EMPTY_FACT_BAG;
-  if (data.trafficRole) return true;
-  if (ownerAiRecord(entity) !== null) return true;
-  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, null);
-}
-
-/**
- * Due sim-time deadlines, read in the one settle sweep (no second walk):
- * scheduled wakes (stamp, durable record and live data/AI fields) and spent
- * damage-pin expiries are due by the clock alone, with no band test.
- */
-function recDeadlineDue(pass, rec, entity, simTime) {
+function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   const stamp = entity.activity;
   if (stamp && dueAt(stamp.nextEventAtT, simTime) != null) return true;
   if (dueAt(rec.wakeAtT, simTime) != null || simTime > rec.untilT) return true;
@@ -1777,7 +1749,25 @@ function recDeadlineDue(pass, rec, entity, simTime) {
   }
   const recId = data.worldRecordId;
   const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
-  return dueAt(worldWake, simTime) != null;
+  if (dueAt(worldWake, simTime) != null) return true;
+  if (!checkShared) return false;
+  if (entity.physicsBody !== rec.bodyRef) return true;
+  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, recId ? worldWake : recId);
+}
+
+/**
+ * Presentation-mirror invalidation: shared inputs only. Craft carrying an AI
+ * record and traffic rows publish fresh motion every mirror pass, so they
+ * never retain a stamp; physics-body identity is not the mirror's to judge.
+ */
+function presentationBodyInvalidated(runtime, pass, rec, entity, simTime) {
+  const data = entity.data || EMPTY_FACT_BAG;
+  if (data.trafficRole) return true;
+  if (ownerAiRecord(entity) !== null) return true;
+  if (dueAt(data.nextEventAtT, simTime) != null
+    || dueAt(rec.wakeAtT, simTime) != null || simTime > rec.untilT) return true;
+  const wake = data.worldRecordId && pass.recordBag?.[data.worldRecordId]?.nextEventAtT;
+  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, null, data, wake);
 }
 
 /** SF_CLASSIFY_VERIFY: re-run the full evaluation (no writes) for a settled body and compare. */
@@ -2001,9 +1991,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
     const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
       || (!boundary && rec.bodyRef !== entity.physicsBody);
-    const dirty = force || journal.has(rec.id) || recDeadlineDue(pass, rec, entity, simTime)
-      || ((boundary || inputs.changed)
-        && ownerBodyInvalidated(runtime, pass, rec, entity, simTime));
+    const dirty = force || journal.has(rec.id)
+      || ownerRecDirty(runtime, pass, rec, entity, simTime, boundary || inputs.changed);
     if (dirty) {
       if (force) rec.forcePartition = true;
       const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld);
