@@ -95,6 +95,39 @@ test('sibling sockets on one view share a single ancestor walk per vfx pass', ()
   assert.equal(ancestorWalks, 1, 'the second socket composes only its own leaf');
 });
 
+test('a socket on another part root composes against this frame\'s pose, not last frame\'s', () => {
+  // Fitted airframes hang sockets off separate part roots (partsLibrary). Reading a socket on one
+  // part must not let a socket on another part reuse that part's stale matrixWorld: the drive
+  // socket then sat one frame behind the hull, drawing the plume detached at speed.
+  const ctx = makeCtx();
+  const root = new THREE.Group();
+  const nosePart = new THREE.Group();
+  const drivePart = new THREE.Group();
+  drivePart.position.set(-4, 0, 0);
+  const noseSocket = new THREE.Object3D();
+  noseSocket.userData.forward = [1, 0, 0];
+  const driveSocket = new THREE.Object3D();
+  driveSocket.userData.forward = [-1, 0, 0];
+  driveSocket.position.set(-1, 0, 0);
+  nosePart.add(noseSocket);
+  drivePart.add(driveSocket);
+  root.add(nosePart, drivePart);
+  root.userData = { sfPoseWriteSeq: 1 };
+  root.updateMatrixWorld(true);
+  const view = { root };
+
+  vfx._trailSocketPoseFromObject.call(ctx, noseSocket, view);
+  assert.equal(vfx._trailSocketPoseFromObject.call(ctx, driveSocket, view).x, -5);
+
+  // Next presented frame: the renderer moves the root (no scene matrix update before vfx runs).
+  root.position.x = 11;
+  root.userData.sfPoseWriteSeq = 2;
+  ctx._vfxFrameSeq = 2;
+  vfx._trailSocketPoseFromObject.call(ctx, noseSocket, view);
+  const drive = vfx._trailSocketPoseFromObject.call(ctx, driveSocket, view);
+  assert.equal(drive.x, 6, `drive socket must follow the posed hull (got ${drive.x})`);
+});
+
 test('the socket pose cache is the only path: a reread of an unchanged view does not walk again', () => {
   // The socketPoseCache kill switch was removed (one code path); there is no uncached walk any more.
   const ctx = makeCtx();

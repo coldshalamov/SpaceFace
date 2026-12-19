@@ -3792,14 +3792,17 @@ export const vfx = {
   // renderer's pose-write stamp (root.userData.sfPoseWriteSeq — the same signal
   // _applyPresentationPose sets on every applied pose) and the socket's composed matrixWorld both
   // hold — so a parked emitter pays zero matrix walks while a reposed hull recomputes that frame.
-  // Sibling sockets on the same view share one ancestor walk per vfx pass via ancestorsTick.
+  // Sockets under one parent share one ancestor walk per vfx pass. Freshness is tracked per
+  // ancestor, not per view: a fitted airframe hangs its sockets off separate part roots, and a
+  // socket under a part root nobody has refreshed this pass must not compose against last
+  // frame's matrix (that drew the player's drive one frame behind the hull).
   _socketPoseCacheFor(view) {
     if (!view) return null;
     const root = view.root || null;
     const poseSeq = (root && root.userData && root.userData.sfPoseWriteSeq) | 0;
     let cache = view.__vfxSocketPose;
     if (!cache || cache.root !== root) {
-      cache = view.__vfxSocketPose = { root, poseSeq, ancestorsTick: -1, poses: new Map() };
+      cache = view.__vfxSocketPose = { root, poseSeq, freshAncestors: new Map(), poses: new Map() };
     } else {
       cache.poseSeq = poseSeq;
     }
@@ -3830,12 +3833,19 @@ export const vfx = {
         return out;
       }
     }
-    // Ancestors were already refreshed for this view this pass → leaf-only compose is enough.
-    if (cache && cache.ancestorsTick === this._vfxFrameSeq) {
+    // This socket's own parent chain was already refreshed this pass → leaf-only compose is enough.
+    const parent = socket.parent;
+    const fresh = cache && cache.freshAncestors;
+    if (fresh && parent && fresh.get(parent) === this._vfxFrameSeq) {
       socket.updateWorldMatrix(false, false);
     } else {
       socket.updateWorldMatrix(true, false);
-      if (cache) cache.ancestorsTick = this._vfxFrameSeq;
+      if (fresh) {
+        for (let node = parent; node; node = node.parent) {
+          fresh.set(node, this._vfxFrameSeq);
+          if (node === cache.root) break;
+        }
+      }
     }
     socket.matrixWorld.decompose(this._socketWorldPos, this._socketWorldQuat, this._socketWorldScale);
     out.x = this._socketWorldPos.x; out.y = this._socketWorldPos.y; out.z = this._socketWorldPos.z;
