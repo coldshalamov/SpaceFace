@@ -6,9 +6,9 @@ import { preloadCreatureSkinLibrary } from '../src/render/creatureSkinLibrary.js
 import { disposeObjectNode } from '../src/render/renderer.js';
 
 const cases = [
-  { kind: 'auditor', indices: [0, 1, 2, 3], flag: 'interrogating' },
-  { kind: 'mason', indices: [0, 1], flag: 'working' },
-  { kind: 'measure', indices: [0, 1], flag: null },
+  { kind: 'auditor', indices: [0], flag: 'interrogating' },
+  { kind: 'mason', indices: [0, 1, 2], flag: 'working' },
+  { kind: 'measure', indices: [0], flag: null },
   { kind: 'sleeping_jury', indices: [0, 1, 2], flag: 'awake' },
 ];
 function materials(root) {
@@ -25,7 +25,9 @@ for (const { kind, indices, flag } of cases) {
     const first = buildMachineMesh(a), other = buildMachineMesh(b);
     const firstMaterials = materials(first), otherMaterials = materials(other);
     const frame = first.children[indices[0]].material;
-    assert.ok(indices.every(index => first.children[index].material === frame));
+    // Auditor and Measure have a single rigid metal batch. The other two
+    // retain independently animated pieces sharing the same finish.
+    assert.deepEqual(first.children.flatMap((o, i) => o.material === frame ? [i] : []), indices);
     assert.ok([...firstMaterials].every(material => !otherMaterials.has(material)));
     assert.equal(frame.map, skins.nacre.baseColor);
     assert.equal(frame.normalMap, skins.nacre.normal);
@@ -40,8 +42,8 @@ for (const { kind, indices, flag } of cases) {
     for (const material of firstMaterials) material.addEventListener('dispose', () => disposed.set(material, disposed.get(material) + 1));
     let otherDisposals = 0, geometryDisposals = 0, textureDisposals = 0;
     for (const material of otherMaterials) material.addEventListener('dispose', () => otherDisposals++);
-    const geometry = first.children[indices[1]].geometry;
-    assert.equal(geometry, other.children[indices[1]].geometry);
+    const geometry = first.children[indices.at(-1)].geometry;
+    assert.equal(geometry, other.children[indices.at(-1)].geometry);
     const geometryListener = () => geometryDisposals++;
     const textureListener = () => textureDisposals++;
     geometry.addEventListener('dispose', geometryListener);
