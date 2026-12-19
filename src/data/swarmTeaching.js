@@ -1,7 +1,7 @@
 // Swarm teaching tokens (DEMO-SWARM-TUTOR-1, owner demo 2026-11-23).
 //
 // A teaching card names the ONE mechanic it teaches, and that token is what retires it: the first
-// Wasp the player actually hooks retires whichever card was explaining the Line. The tokens live
+// Wasp the player actually hooks retires whichever card was explaining the Rope. The tokens live
 // here — pure data, no DOM and no runtime — because both sides read them: the sim decides which
 // card a first sighting is worth (`src/systems/survivalAnnounce.js`), and the lane draws and
 // retires it (`src/ui/swarmTeaching.js`). One table, so a rename cannot half-apply.
@@ -41,3 +41,14 @@ export function swarmTeachingVerb(mechanic) {
 
 /** Rounds 1-5 each teach ONE verb. The card copy lives in src/ui/swarmTeaching.js. */
 export const SWARM_TEACHING_LADDER_ROUNDS = 5;
+
+// An intentional contact that retires throw instruction. Keep passive collisions,
+// plough pushes and shared impulse assists out of the first-hit lesson.
+const THROW_CONTACT_TAGS = new Set([
+  'telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip',
+  'tether_throw', 'tow_flail', 'line_throw',
+]);
+
+export function isPlayerThrowTag(tag) {
+  return THROW_CONTACT_TAGS.has(tag);
+}

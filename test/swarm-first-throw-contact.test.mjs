@@ -2,27 +2,9 @@
 // Dependency ports are explicit: no browser, DOM, renderer, physics step or full registry is booted.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
-import { stampAssistChain } from '../src/combat/impulseKernel.js';
-import { entityIndexLane } from '../src/core/entityIndexRead.js';
-
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
-const announcerSource = read('src/systems/survivalAnnounce.js');
-const impactsSource = read('src/systems/masslineImpacts.js');
-const hostilitySource = read('src/systems/scannerReadModel.js');
-const WASP = { id: 'wasp_swarmer', name: 'Wasp Swarmer', counterHint: '' };
-
-function evaluate(source, expression, ports = {}) {
-  const stripped = source
-    .replace(/import\s*\{[\s\S]*?\}\s*from\s*['"][^'"]+['"];?/g, '')
-    .replace(/export\s+default\s+\w+\s*;/g, '')
-    .replace(/export\s+/g, '');
-  return vm.runInNewContext(`${stripped}\n;${expression}`, ports);
-}
+import { createRunState } from '../src/core/runState.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { survivalAnnounce, waveOpeningLine } from '../src/systems/survivalAnnounce.js';
 
 function makeBus() {
   const listeners = new Map();
@@ -45,12 +27,6 @@ function makeBus() {
   };
 }
 
-const productionHostility = evaluate(hostilitySource, 'isHostileToPlayer', {
-  CONTACT_HAIL_RANGE: 0,
-  authoritativeAssignmentTargetId: () => null,
-  isPlayerWanted: () => false,
-});
-
 function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = {}, ratingT = 0 } = {}) {
   const player = { id: 1, alive: true, occupantGeneration: 101, type: 'ship', team: 0,
     pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 16 };
@@ -63,7 +39,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
       combat: { targetId: player.id }, ai: { forcePlayerTarget: true, huntPlayer: true } }, ...victimPatch };
   const state = {
     mode: 'flight', simTime: 0, tick: 0, playerId: player.id,
-    run: { kind: 'survival', ruleset: 'swarm', phase: 'wave_intro', wave: 1, seed: 4242,
+    run: { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4242 }), phase: 'wave_intro', wave: 1,
       arenaId: 'helios_core', arenaMutators: [], ...runPatch },
     rockCore: { ratingT },
     entities: new Map([[player.id, player], [rock.id, rock], [victim.id, victim]]),
@@ -72,19 +48,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
     ui: { screenStack: [] },
   };
   const bus = makeBus();
-  const announce = evaluate(announcerSource, 'survivalAnnounce', {
-    ENEMY_TYPES: [WASP], ENEMY_BY_ID: new Map([[WASP.id, WASP]]), SURVIVAL_TEMPLATE_BLOCK: 30,
-    physicalProblemFromPackages: () => null, shippedQuestionFor: () => null,
-    SWARM_CHAMPION_LEAD_WAVES: 3, swarmNextBossFor: () => null, SWARM_AFFIX_BY_ID: {},
-    liveSurvivalRun: (fixture) => fixture.run,
-    validateRunState: () => ({ ok: true }), validateRunStateForTick: () => ({ ok: true }), SURVIVAL_ARENA_INTRO_TICKS: 60,
-    SURVIVAL_WAVE_INTRO_TICKS: 60, playerBearingName: () => 'east',
-    CRYO_ARENA_ID: 'cryo', GATE_BEARINGS: { east: { x: 1, z: 0 } },
-    isSwarmSpecialistRun: () => false, swarmSpecialistBriefForEnemy: () => null,
-    occupantGenerationOf: entity => entity?.occupantGeneration ?? null,
-    isHostileToPlayer: productionHostility,
-    swarmCourseFor: () => null,
-  });
+  const announce = Object.create(survivalAnnounce);
   announce.init({ state, bus });
   // The line's existing plan composition is outside this focused seam; retain the real event setup,
   // arming, contact callback and line-budget owner without fabricating an opener.
@@ -95,19 +59,7 @@ function harness({ runPatch = {}, planPatch = {}, rockPatch = {}, victimPatch = 
   state.run = { ...state.run, phase: 'active' };
   bus.emit('run:waveStarted', { wave: 1, tick: 0 });
 
-  const impacts = evaluate(impactsSource, 'masslineImpacts', {
-    entityIndexLane,
-    isIntactMawWorksiteBody: () => false,
-    queryNearbyEntities: (_state, _center, _radius, _scratch, candidates) => candidates,
-    isHostileToPlayer: productionHostility,
-    // OVH-01c2 — masslineImpacts now reads the pilot record (rigger_crane); this fixture is a
-    // pilot-less run, so the port answers the tree's "off means identical" leg.
-    pilotHas: () => false,
-    // W-2 2026-12-06: the jaw scan is gated on a live Swarm Maw fight, which this wave-one fixture never has.
-    liveSwarmIronMaw: () => null,
-    // A released throw stamps the player's assist chain on the mass (the real kernel owns it).
-    stampAssistChain,
-  });
+  const impacts = Object.create(masslineImpacts);
   impacts.init({ state, bus });
   return { state, bus, announce, impacts, player, rock, victim, plan,
     voices: () => bus.emitted.filter(event => event.name === 'voice:say').map(event => event.payload) };
@@ -354,4 +306,67 @@ test('Telekinesis rock-strike acknowledgement fails closed for non-debris rock, 
   const generation = harness();
   telekinesisRockHit(generation, { payloadPatch: { otherGeneration: generation.rock.occupantGeneration + 1 } });
   assert.equal(generation.voices().filter(line => line.id.includes('court-impact')).length, 0, 'rock generation mismatch');
+});
+
+test('deliberate throw contacts earn the strike; guns and bumps never do', () => {
+  for (const tag of ['line_throw', 'massline_throw', 'massline_whip', 'rope_throw', 'tether_throw', 'telekinesis']) {
+    const h = harness();
+    telekinesisRockHit(h, { payloadPatch: { provenance: { actorId: h.player.id, tag } } });
+    assert.equal(h.voices().filter(line => line.id === 'survival:w1:court-impact').length, 1, tag);
+  }
+  for (const tag of ['weapon_hit', 'plow_launch', 'massline_share', 'direct_contact', 'environment', 'chain_impact', '']) {
+    const h = harness();
+    telekinesisRockHit(h, { payloadPatch: { provenance: { actorId: h.player.id, tag } } });
+    assert.equal(h.voices().filter(line => line.id.includes('court-impact')).length, 0, tag || '(empty)');
+  }
+});
+
+test('round one\'s own answer — a Wasp thrown into a Wasp — is acknowledged as a hull strike', () => {
+  const h = harness();
+  const thrown = { id: 4, alive: true, occupantGeneration: 404, type: 'ship', team: 1,
+    pos: { x: 380, z: 0 }, vel: { x: 90, z: 0 }, radius: 12,
+    data: { runCohort: 'survival', runWave: 1, lootTableId: 'wasp_swarmer',
+      combat: { targetId: h.player.id }, ai: { forcePlayerTarget: true, huntPlayer: true } } };
+  h.state.entities.set(thrown.id, thrown);
+  telekinesisRockHit(h, { rock: thrown });
+  const lines = h.voices().filter(line => line.id === 'survival:w1:court-impact');
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].text, 'Hull strike on the Wasp Swarmer. Keep moving.');
+
+  const self = harness();
+  telekinesisRockHit(self, { rock: self.victim });
+  assert.equal(self.voices().filter(line => line.id.includes('court-impact')).length, 0,
+    'a body striking itself is not a throw');
+
+  const friendly = harness();
+  const ally = { ...thrown, team: friendly.player.team, data: { ...thrown.data, combat: {}, ai: {} } };
+  friendly.state.entities.set(ally.id, ally);
+  telekinesisRockHit(friendly, { rock: ally });
+  assert.equal(friendly.voices().filter(line => line.id.includes('court-impact')).length, 0,
+    'only a hostile wave-one hull counts as thrown ammunition');
+});
+
+test('the one-enemy opening names the rock as ammunition without teaching a Rope throw', () => {
+  const line = waveOpeningLine(1, {
+    packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
+    swarm: {}, openingLesson: { holdTicks: 2700 },
+  });
+  assert.match(line, /Throw the rock beside you before the pack arrives/);
+  assert.doesNotMatch(line, /\bline it\b|\bF\b/, 'the Rope is never taught as a throw; the round card names the control');
+});
+
+test('round one does not repeat its banner question on the floor; later rounds still ask theirs', () => {
+  for (const wave of [1, 2]) {
+    const h = harness();
+    h.announce.destroy();
+    const announce = Object.create(survivalAnnounce);
+    h.state.run = { ...h.state.run, wave, phase: 'wave_intro' };
+    announce.init({ state: h.state, bus: h.bus });
+    h.bus.emitted.length = 0;
+    h.bus.emit('run:wavePlanned', { wave, plan: { packages: h.plan.packages, swarm: {} } });
+    const ids = h.voices().map(line => line.id);
+    assert.ok(ids.includes(`survival:w${wave}:twist`), `round ${wave} keeps its twist`);
+    assert.equal(ids.includes(`survival:w${wave}:why`), wave !== 1, `round ${wave} why line`);
+    announce.destroy();
+  }
 });

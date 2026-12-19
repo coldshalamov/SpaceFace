@@ -45,7 +45,7 @@ import { GATE_BEARINGS } from './waveMaterialization.js';
 import { rankFoundryDoors } from '../data/foundryHall.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
-import { SWARM_TEACH_MECHANIC_BY_ENEMY } from '../data/swarmTeaching.js';
+import { SWARM_TEACH_MECHANIC_BY_ENEMY, isPlayerThrowTag } from '../data/swarmTeaching.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { selectionMadeByPlayerEdge } from '../combat/targetSelect.js';
 import { pluralWord } from '../core/numberFormat.js';
@@ -200,7 +200,25 @@ const SPECIALIST_RANK = Object.freeze(['elite', 'control', 'anchor', 'disruptor'
 // on load, and this weak set also rejects duplicate delivery while the module stays alive.
 const FIRST_COURT_IMPACT_RECEIPTS = new WeakSet();
 
-const FIRST_COURT_THROW_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
+/**
+ * What the pilot threw in the first court: a Swarm arena debris rock, or a hostile hull of the
+ * same wave (round one's own answer is Wasps thrown into Wasps). Null for anything else.
+ */
+function firstCourtMassKind(state, body, playerTeam) {
+  if (!body || occupantGenerationOf(body) == null) return null;
+  if (body.type === 'asteroid' || body.type === 'wreck') {
+    return body.data?.swarmArenaDebris === true ? 'rock' : null;
+  }
+  if ((body.type === 'ship' || body.type === 'drone') && body.id !== state.playerId
+    && body.data?.runCohort === 'survival' && body.data?.runWave === 1
+    && isHostileToPlayer(body, playerTeam, state)) return 'hull';
+  return null;
+}
+
+function firstCourtStrikeLine(kind, enemy) {
+  const name = enemy.name || 'hostile';
+  return kind === 'hull' ? `Hull strike on the ${name}. Keep moving.` : `Rock strike: ${name}. Keep moving.`;
+}
 
 /** Spell small counts; fall back to digits past twenty so a flood wave never reads as a paragraph. */
 export function countWord(n) {
@@ -366,9 +384,10 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     const heading = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
     const closing = swarmCircuitClosingLine(circuit);
     // The first-run lesson names what is on the field, not the held pack: one hull, one rock
-    // worth throwing, and the pack still on its way.
+    // worth throwing, and the pack still on its way. How to throw is the round card's job: it
+    // names the live control for the pilot's device (owner rulings 12-07 and 12-13).
     if (plan.openingLesson) {
-      return `${heading} One hostile on the field — the rest are holding. The rock beside you is ammunition: line it and throw it.`;
+      return `${heading} One hostile. Throw the rock beside you before the pack arrives.`;
     }
     const namecheck = newcomer ? ` ${newcomer} is new.` : '';
     if (swarm.boss) {
@@ -710,7 +729,12 @@ export const survivalAnnounce = {
       if (course && typeof course.twist === 'string' && course.twist.length > 0) {
         this._say('objective', `survival:w${wave}:twist`, course.twist, 6);
       }
-      const question = questionClauseFor(wave, this._plan, arenaId);
+      // The first round's banner already reads this question (swarmSlamSub, same course row)
+      // and the round card names the live control, so a third copy on the floor is only words
+      // between a new pilot and the fight.
+      const question = wave === 1 && course && course.answerVerb
+        ? null
+        : questionClauseFor(wave, this._plan, arenaId);
       if (question) this._say('objective', `survival:w${wave}:why`, question, 6);
       this._speakChampionApproach(wave);
     }
@@ -1038,11 +1062,15 @@ export const survivalAnnounce = {
       targetId: null,
       target: null,
       targetGeneration: null,
+      targetKind: null,
       consumed: false,
     };
   },
 
-  /** Arm only from the player's real latch to a generation-stamped Swarm arena debris rock (the gate court's stockpile rocks included). */
+  /**
+   * Arm only from the player's real latch to a generation-stamped Swarm arena debris rock (the gate
+   * court's stockpile rocks included) or a hostile wave-one hull.
+   */
   _onFirstCourtRockLatched(payload) {
     const track = this._firstCourtRock;
     const state = this.state;
@@ -1062,14 +1090,15 @@ export const survivalAnnounce = {
     track.targetId = null;
     track.target = null;
     track.targetGeneration = null;
-    const rock = state.entities?.get?.(payload.targetId);
-    if (!rock || rock.alive === false || (rock.type !== 'asteroid' && rock.type !== 'wreck')
-      || rock.data?.swarmArenaDebris !== true) return;
-    const targetGeneration = occupantGenerationOf(rock);
-    if (targetGeneration == null) return;
-    track.targetId = rock.id;
-    track.target = rock;
-    track.targetGeneration = targetGeneration;
+    track.targetKind = null;
+    const mass = state.entities?.get?.(payload.targetId);
+    if (!mass || mass.alive === false) return;
+    const kind = firstCourtMassKind(state, mass, player.team);
+    if (!kind) return;
+    track.targetId = mass.id;
+    track.target = mass;
+    track.targetGeneration = occupantGenerationOf(mass);
+    track.targetKind = kind;
   },
 
   /**
@@ -1097,12 +1126,12 @@ export const survivalAnnounce = {
     const player = state.entities?.get?.(state.playerId);
     if (!player || player !== track.player || player.alive === false
       || occupantGenerationOf(player) !== track.generation) return;
-    if (payload.targetId !== track.targetId || (payload.slung !== true && payload.slung !== false)) return;
-    const rock = state.entities?.get?.(payload.targetId);
-    if (!rock || rock !== track.target || rock.alive === false
-      || (rock.type !== 'asteroid' && rock.type !== 'wreck')
-      || occupantGenerationOf(rock) !== track.targetGeneration
-      || rock.data?.swarmArenaDebris !== true) return;
+    if (payload.targetId !== track.targetId || payload.victimId === payload.targetId
+      || (payload.slung !== true && payload.slung !== false)) return;
+    const mass = state.entities?.get?.(payload.targetId);
+    if (!mass || mass !== track.target || mass.alive === false
+      || occupantGenerationOf(mass) !== track.targetGeneration
+      || firstCourtMassKind(state, mass, player.team) !== track.targetKind) return;
     const victim = state.entities?.get?.(payload.victimId);
     if (!victim || victim.alive === false || (victim.type !== 'ship' && victim.type !== 'drone')
       || occupantGenerationOf(victim) == null
@@ -1116,10 +1145,13 @@ export const survivalAnnounce = {
     // Keep one slot for the result line. Bark (50) yields to objective/clear (60), tutorial (70),
     // and danger (80/110); a busy or nearly-full wave simply stays quiet.
     if (this._linesThisWave >= MAX_LINES_PER_WAVE - 1) return;
-    this._say('bark', 'survival:w1:court-impact', `Rock strike: ${enemy.name || 'a hostile'}. Keep moving.`, 3);
+    this._say('bark', 'survival:w1:court-impact', firstCourtStrikeLine(track.targetKind, enemy), 3);
   },
 
-  /** A thrown Swarm debris rock striking a wave-one hostile counts the same as a Line whip impact. */
+  /**
+   * A debris rock or wave-one hostile the pilot threw (Telekinesis, or let go from a Rope swing)
+   * striking a wave-one hostile counts the same as a Rope whip impact.
+   */
   _onFirstCourtRockCollision(payload) {
     const track = this._firstCourtRock;
     const state = this.state;
@@ -1127,7 +1159,7 @@ export const survivalAnnounce = {
       || FIRST_COURT_IMPACT_RECEIPTS.has(payload)) return;
     if (!Number.isFinite(state.tick) || payload.tick !== state.tick) return;
     const prov = payload.provenance;
-    if (!prov || prov.actorId !== track.playerId || !FIRST_COURT_THROW_TAGS.has(prov.tag)) return;
+    if (!prov || prov.actorId !== track.playerId || !isPlayerThrowTag(prov.tag)) return;
     FIRST_COURT_IMPACT_RECEIPTS.add(payload);
 
     const run = liveSurvivalRun(state);
@@ -1138,10 +1170,12 @@ export const survivalAnnounce = {
     if (!player || player !== track.player || player.alive === false
       || occupantGenerationOf(player) !== track.generation) return;
 
-    const rock = state.entities?.get?.(payload.otherId);
-    if (!rock || rock.alive === false || (rock.type !== 'asteroid' && rock.type !== 'wreck')
-      || rock.data?.swarmArenaDebris !== true || occupantGenerationOf(rock) == null) return;
-    if (payload.otherGeneration != null && payload.otherGeneration !== occupantGenerationOf(rock)) return;
+    if (payload.otherId === payload.targetId) return;
+    const mass = state.entities?.get?.(payload.otherId);
+    if (!mass || mass.alive === false) return;
+    const kind = firstCourtMassKind(state, mass, player.team);
+    if (!kind) return;
+    if (payload.otherGeneration != null && payload.otherGeneration !== occupantGenerationOf(mass)) return;
     const victim = state.entities?.get?.(payload.targetId);
     if (!victim || (victim.alive === false && payload.targetKilled !== true)
       || (victim.type !== 'ship' && victim.type !== 'drone')
@@ -1154,7 +1188,7 @@ export const survivalAnnounce = {
 
     track.consumed = true;
     if (this._linesThisWave < MAX_LINES_PER_WAVE - 1) {
-      this._say('bark', 'survival:w1:court-impact', `Rock strike: ${enemy.name || 'a hostile'}. Keep moving.`, 3);
+      this._say('bark', 'survival:w1:court-impact', firstCourtStrikeLine(kind, enemy), 3);
     }
   },
 

@@ -502,7 +502,9 @@ test('an authored Swarm round speaks its own question once; the open ladder neve
     openWave(h, wave, plan);
     h.bus.emit('run:waveStarted', { wave, tick: 2 });
     const why = h.lines().filter((e) => e.payload.id === `survival:w${wave}:why`).map((e) => e.payload.text);
-    const question = swarmCourseFor(wave)?.question || null;
+    // Round one's question rides the round banner alone; the voice keeps the twist and stays off
+    // the floor with it, so a new pilot reads it once.
+    const question = wave === 1 ? null : swarmCourseFor(wave)?.question || null;
     if (question) {
       assert.deepEqual(why, [question], `round ${wave} asks its authored question once`);
     } else {

@@ -99,8 +99,13 @@ test('rounds 1-5: banner, announcer and course agree on one question in both are
         const course = swarmCourseFor(wave, arenaId);
         assert.ok(typeof course.question === 'string' && course.question.length > 0,
           `${arenaId} r${wave} course carries a question`);
-        assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
-        assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);
+        if (wave === 1) {
+          // Round one's question is the banner's alone; the floor keeps only the twist.
+          assert.equal(h.why.length, 0, `${arenaId} r1 leaves its question to the banner`);
+        } else {
+          assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
+          assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);
+        }
         assert.ok(h.slam, `${arenaId} r${wave} slam is live`);
         assert.equal(h.slam.sub, course.question, `${arenaId} r${wave} slam sub reads the course question`);
         assert.ok(h.slam.answer, `${arenaId} r${wave} slam carries an answer even beside boss/newcomer cards`);

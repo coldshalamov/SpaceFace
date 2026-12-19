@@ -41,9 +41,10 @@
 // Ownership: read-only presentation. It never writes state.run and never emits a gameplay intent.
 
 import { loadCrucibleMeta } from '../systems/survivalRecords.js';
-import { swarmTeachingVerb } from '../data/swarmTeaching.js';
 import { ensureStyle } from './kit/style.js';
 import {
+  swarmTeachingVerb,
+  isPlayerThrowTag,
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
   SWARM_TEACH_MECHANIC_BY_ENEMY,
@@ -98,7 +99,6 @@ function clean(value) {
 }
 
 
-const THROW_PROVENANCE_TAGS = new Set(['telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip', 'tether_throw', 'tow_flail']);
 
 /** The verb Round `wave` teaches on the five-round Swarm ladder, or null outside it. */
 export function swarmRoundVerbFor(wave, arenaId = null) {
@@ -136,7 +136,7 @@ export function isSwarmRockStrike(state, payload, kind = null) {
   }
   if (!collision) return false;
   const prov = payload.provenance;
-  if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return false;
+  if (!prov || !isPlayerThrowTag(prov.tag)) return false;
   if (state?.playerId != null && prov.actorId !== state.playerId) return false;
   const rock = state?.entities?.get?.(payload.otherId);
   if (!rockIsSwarmDebris(rock)) return false;
@@ -795,7 +795,7 @@ export function mountSwarmTeaching({ bus = null, state = null, ttlMs = SWARM_TEA
     unsubs.push(bus.on('combat:collisionConsequence', (p) => {
       if (!p || typeof p !== 'object') return;
       const prov = p.provenance;
-      if (!prov || !THROW_PROVENANCE_TAGS.has(prov.tag)) return;
+      if (!prov || !isPlayerThrowTag(prov.tag)) return;
       if (state?.playerId != null && prov.actorId !== state.playerId) return;
       if (!isHostileVictim(p.targetId, p.targetHostile)) return;
       retireMechanics([SWARM_TEACH_MECHANIC.throwHit, SWARM_TEACH_MECHANIC.throw]);
