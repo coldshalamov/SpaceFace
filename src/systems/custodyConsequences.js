@@ -158,9 +158,12 @@ export const custodyConsequences = {
     const station = RECOVERY_STATIONS.get(stationId);
     if (!station) return null;
     let firstOffer = null;
+    // One fingerprint set per dock for every project, not an active-mission scan per project.
+    const activeRecoveryKeys = new Set((this.state.missions?.active || [])
+      .filter((m) => m && m.source === RECOVERY_SOURCE).map((m) => m.cause?.fingerprint));
     for (const project of this._recoveryProjects()) {
       if (project.sectorId !== station.sectorId) continue;
-      if ((this.state.missions?.active || []).some((m) => m.source === RECOVERY_SOURCE && m.cause?.fingerprint === project.key)) continue;
+      if (activeRecoveryKeys.has(project.key)) continue;
       const line = project.lines.find((entry) => entry.qty > entry.returnedQty);
       if (!line) continue;
       const good = RECOVERY_GOODS.get(line.commodityId);

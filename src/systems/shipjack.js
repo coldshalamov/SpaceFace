@@ -22,6 +22,13 @@ const STATIONS = new Map(SECTORS.flatMap(s => (s.stations || []).map(st => [st.i
 const vec = v => ({x:finite(v?.x),z:finite(v?.z)});
 const now = state => finite(state.simTime);
 
+// Numeric entity ids change across sector loads. A body may rebind an existing
+// vessel, but it cannot rewrite the generation that owns the captured hull.
+function liveVesselBody(v, body) {
+  return !!(v && body?.alive && body.data?.vesselId === v.vesselId
+    && body.data.shipjackGeneration === v.generation);
+}
+
 export const shipjack = {
   name:'shipjack',
   init(ctx) {
@@ -334,10 +341,10 @@ export const shipjack = {
   spawnFleetVessel(row,spec){
     const owned=this.registry?.get('ships')?.fleetOwnedHull?.(row?.id);
     const v=owned?.vesselId&&peekShipjack(this.state)?.vesselsById?.[owned.vesselId];
-    const old=v?.location?.entityId!=null?this.state.entities.get(v.location.entityId):null;
-    const anyLive=(this.state.entityList || []).some(e=>e?.alive&&e.data?.vesselId===v?.vesselId);
     if(!v||v.custodian!=='player'||v.defId!==owned.defId||!['berth','remote','field'].includes(v.location?.kind)
-      ||anyLive||(old?.alive&&old.data?.vesselId===v.vesselId)||!this.helpers.spawnEntity)return null;
+      ||(spec?.data?.defId!=null&&spec.data.defId!==v.defId)||!this.helpers.spawnEntity)return null;
+    if(liveVesselBody(v,this.state.entities.get(v.location.entityId))
+      ||this.state.entityList?.some(e=>liveVesselBody(v,e)))return null;
     const b=v.parkedBody || {};
     Object.assign(spec,{hull:b.hull??spec.hull,armorHp:b.armorHp??spec.armorHp,armorMax:b.armorMax??spec.armorMax,shield:b.shield??spec.shield,cap:b.cap??spec.cap});
     Object.assign(spec.data,{vesselId:v.vesselId,shipjackGeneration:v.generation,persistenceOwner:'shipjack',
@@ -424,7 +431,7 @@ export const shipjack = {
     const pos=toReceiver&&receiver?this.stationEntity(receiver.id)?.pos:sectorLocalToGlobalForSector(v.location.pos,v.location.sectorId);
     const sectorId=toReceiver&&receiver?receiver.sectorId:v.location.sectorId;
     const body=this.state.entities.get(v.location.entityId);
-    const live=body?.alive&&body.data?.vesselId===v.vesselId&&body.data?.shipjackGeneration===v.generation;
+    const live=liveVesselBody(v,body);
     const targetEntityId=!toReceiver&&live?body.id:null;
     this.bus.emit('ui:setCourse',sectorId!==currentSector(this.state)?{sectorId}:{sectorId,pos:vec(pos),label:toReceiver&&receiver?receiver.name:v.name,targetEntityId,rendezvous:targetEntityId!=null});
     this.bus.emit('shipjack:route',{vesselId,sectorId:v.location.sectorId,pos:vec(pos),label:v.name});
@@ -442,7 +449,7 @@ export const shipjack = {
     this.abortAll();
     for(const v of Object.values(own.vesselsById)){
       const e=this.state.entities.get(v.location?.entityId);
-      if(!e?.alive||e.id===this.state.playerId||e.data?.vesselId!==v.vesselId||isAssignedFleetBody(this.state,e))continue;
+      if(!liveVesselBody(v,e)||e.id===this.state.playerId||isAssignedFleetBody(this.state,e))continue;
       this.snapshot(v,e);v.location.kind='remote';
       if(v.materializationOwner!=='shipjack'){v.location.entityId=null;continue;}
       // snapshot() above stores the physical condition before the sector removes the body.
@@ -454,7 +461,7 @@ export const shipjack = {
     const own=peekShipjack(state);
     if(own){state.shipjack=own;
       // Saved persistent entities have new numeric ids; reconcile by durable vessel identity.
-      for(const e of state.entityList || []){const v=vesselForEntity(state,e);if(v&&e.alive){v.location.entityId=e.id;v.generation=e.data.shipjackGeneration;}}
+      for(const e of state.entityList || []){const v=vesselForEntity(state,e);if(liveVesselBody(v,e))v.location.entityId=e.id;}
       for(const v of Object.values(own.vesselsById))if(v.materializationOwner==='shipjack'&&v.location.kind==='remote'&&v.location.sectorId===currentSector(state)
         && !state.player?.ownedShips?.some(s=>s?.vesselId===v.vesselId&&s.fleetAssignmentId!=null))this.rematerialize(v);
     }
@@ -516,7 +523,7 @@ export const shipjack = {
   },
   stationEntity(stationId){return (this.state.entityList || []).find(e=>e.alive&&e.type==='station'&&(e.data?.stationId===stationId||e.data?.defId===stationId||e.data?.id===stationId));},
   rematerialize(v){
-    if(!this.helpers.spawnEntity||this.state.entities.get(v.location.entityId)?.data?.vesselId===v.vesselId)return;
+    if(!this.helpers.spawnEntity||liveVesselBody(v,this.state.entities.get(v.location.entityId)))return;
     const b=v.parkedBody || {},dt=Math.min(60,Math.max(0,now(this.state)-v.location.at));
     const pos=sectorLocalToGlobalForSector({x:v.location.pos.x+v.location.vel.x*dt,z:v.location.pos.z+v.location.vel.z*dt},v.location.sectorId);
     const pilot=this.state.entities.get(this.state.playerId);if(pilot&&Math.hypot(pos.x-pilot.pos.x,pos.z-pilot.pos.z)<80){pos.x+=100;}
@@ -552,7 +559,7 @@ export const shipjack = {
     }
     if(!own)return;
     for(const v of Object.values(own.vesselsById)){
-      const e=this.state.entities.get(v.location.entityId);if(!e?.alive||v.custodian!=='player'||isAssignedFleetBody(this.state,e))continue;
+      const e=this.state.entities.get(v.location.entityId);if(!liveVesselBody(v,e)||v.custodian!=='player'||isAssignedFleetBody(this.state,e))continue;
       if(e.id===this.state.playerId){
         v.location.kind='active';v.location.stationId=stationId;
         continue;
