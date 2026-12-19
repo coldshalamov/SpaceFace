@@ -28,7 +28,7 @@ test('production Orchard Continue retains loading until the real finalizer and f
     const ledger = structuredClone(h.state.sites.anvilOrchard), tick = h.state.tick;
     assert.equal(await h.load(), true);
     await entered.promise;
-    assert.deepEqual(h.loadCalls, [['quick', { preferAsync: true }]]);
+    assert.deepEqual(h.loadCalls, [['production-continue:quick', { backup: false, pressSeq: 1, savedAt: undefined }]]);
     assert.equal(h.finalizerCalls(), 1);
     assert.equal(h.state.tick, tick, 'restore and finalization consume no simulation ticks');
     assert.equal(h.state.mode, 'loading');
@@ -148,9 +148,11 @@ test('the legacy empty Chronicler placeholder still loads as fresh memory', { ti
   const h = await productionContinueFixture({ inputEnvelope: legacy });
   try {
     assert.equal(await h.load(legacy), true, 'an empty Chronicler placeholder is not corruption');
-    assert.ok(h.finalizerCalls() > 0, 'the production finalizer ran');
-    assert.equal(h.events.some(e => e.name === 'save:error'
-      && e.payload?.region === 'chronicler'), false,
-    'the empty placeholder did not fail chronicler validation');
+    assert.equal(h.finalizerCalls(), 1);
+    assert.deepEqual(await h.finalization(), { stale: false });
+    assert.equal(h.state.mode, 'flight');
+    assert.equal(h.registry.get('physics')._nativeRestorePending, false);
+    assert.ok(h.registry.get('physics')._sg02.records.has(h.state.playerId));
+    assert.deepEqual(h.events.filter(e => e.name === 'game:startFailed' || e.name === 'save:error'), []);
   } finally { h.close(); }
 });
