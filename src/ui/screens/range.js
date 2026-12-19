@@ -154,6 +154,16 @@ html body #screens #sf-range .sf-range__canvas[data-range-canvas] { outline: non
   border: 0; box-shadow: none;
   overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--k-hair) transparent; }
 #sf-range .sf-range__drawer[hidden] { display: none; }
+/* A bestiary taller than the drawer scrolls: its last line fades out into the glass while there is
+   more below (a half-cut line read as a clipped card), and comes back whole at the end. Where
+   scroll-driven animation is missing, or the drawer does not scroll, nothing is masked. */
+@supports (animation-timeline: scroll()) {
+  #sf-range .sf-range__drawer { animation: sf-range-drawer-more linear both; animation-timeline: scroll(self); }
+  @keyframes sf-range-drawer-more {
+    0%, 97% { -webkit-mask-image: linear-gradient(black calc(100% - 40px), transparent); mask-image: linear-gradient(black calc(100% - 40px), transparent); }
+    100% { -webkit-mask-image: none; mask-image: none; }
+  }
+}
 #sf-range .sf-range__pane { display: flex; flex-direction: column; gap: var(--k-pad); padding-right: 22px; }
 #sf-range .sf-range__pane[hidden] { display: none; }
 /* The empty state is the same glass, no plate sprite. */
