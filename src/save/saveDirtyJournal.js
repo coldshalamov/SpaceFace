@@ -160,6 +160,9 @@ export function captureSaveSnapshotBoundary(journal, state = null) {
 
 export function acknowledgeSaveSnapshotBoundary(journal, boundary) {
   if (!journal || typeof journal.acknowledgeThrough !== 'function' || !boundary) return 0;
+  // Epoch gate only: a reset (new run) invalidates every earlier boundary. A moved
+  // sequence/dropped does NOT block the acknowledge — throughSequence scopes the clear
+  // to exactly the facts captured in this generation, leaving later facts queued.
   if (boundary.generation !== journal.generation) return 0;
   return journal.acknowledgeThrough(boundary.throughSequence);
 }

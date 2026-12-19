@@ -73,9 +73,14 @@ export function createLeaveGuard({ win, getState } = {}) {
       return null;
     }
     const key = runKey(run);
-    if (key !== seenKey) {
+    const now = Number.isFinite(state.simTime) ? state.simTime : 0;
+    // A tokenless envelope (keyed by seed) can repeat across two runs, and a
+    // new boot resets simTime to 0 — a backward clock under the same key is a
+    // new run, never this run's elapsed grace. Restamp instead of inheriting
+    // the dead run's first-seen time.
+    if (key !== seenKey || seenAtSimTime == null || now < seenAtSimTime) {
       seenKey = key;
-      seenAtSimTime = Number.isFinite(state.simTime) ? state.simTime : 0;
+      seenAtSimTime = now;
     }
     return run;
   }
