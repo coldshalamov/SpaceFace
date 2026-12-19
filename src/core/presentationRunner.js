@@ -64,13 +64,19 @@ function stepElapsedFrameCapDebtInto({ cap, displayHz, debt, frameDt }, out) {
     out.debt = 0;
     return out;
   }
-  const carried = Number.isFinite(debt) && debt > 0 ? debt : 0;
+  // Callbacks land on display refreshes, so a due picture can arrive a hair before its
+  // nominal interval (a 33.2 ms pair of 60 Hz refreshes is 0.996 of a 30 fps interval).
+  // Half a refresh of slack keeps that picture instead of holding the old one a whole
+  // extra refresh; the slack is carried back as negative debt, so the long-run rate
+  // never exceeds the cap.
+  const slack = 0.5 * limit / hz;
+  const carried = Number.isFinite(debt) ? Math.max(-slack, debt) : 0;
   const elapsed = Number.isFinite(frameDt) && frameDt > 0 ? frameDt : 0;
   const next = carried + elapsed * limit;
-  out.present = next + 1e-9 >= 1;
-  // A late callback can owe several intervals, but presents once. Retain its fractional
-  // phase without replaying missed pictures in a burst when callback throughput recovers.
-  out.debt = out.present ? Math.max(0, next - Math.floor(next + 1e-9)) : next;
+  out.present = next + slack >= 1;
+  // A late callback can owe several intervals, but presents once. Retain its phase
+  // without replaying missed pictures in a burst when callback throughput recovers.
+  out.debt = out.present ? next - Math.floor(next + slack) : next;
   return out;
 }
 
