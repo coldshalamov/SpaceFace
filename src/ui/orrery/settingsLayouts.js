@@ -526,6 +526,9 @@ html.sf-reduce-motion ${S} #sf-settings-pane .sf-bind-btn { animation:none !impo
   ${S} #sf-settings-pane .sf-bind-btn, ${S} #sf-settings-pane select.k-select { border-bottom:1px solid CanvasText !important; }
   ${S} #sf-settings-pane :is(.k-word, .sf-bind-btn):focus-visible { outline:2px solid Highlight !important; }
 }
+/* the Access page's preset (Calm preset and its line) sat on the pane's rail with no inset; it starts
+   where every row's words start (18px in, as .k-row pads), clear of the rail */
+${S} #sf-settings-pane > .k-words--row:has(> .fh-key--legend) { padding-left:12px !important; box-sizing:border-box; }
 `;
 
 const EMBLEM = new URL('../../../assets/ui/emblem/orrery-emblem.svg', import.meta.url).href;
