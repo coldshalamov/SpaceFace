@@ -39,7 +39,7 @@ function makeRig(buffer) {
     applySpawnInfo(info) { stream.push(['spawn', info.entityId]); },
     destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
     applyPre(d) { stream.push(['pre', d.sequence]); },
-    reconcile() {}, coalescedSkips: () => null, noteEvents() {},
+    reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
     beginEvents() { stream.push(['begin']); },
     endEvents() { stream.push(['end']); },
     replayEvent(ev) { stream.push(['event', ev.p.n]); },

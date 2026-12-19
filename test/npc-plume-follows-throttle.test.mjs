@@ -37,7 +37,7 @@ function stubLane() {
     lifecycleGeneration: () => 0,
     applyOpen() {}, applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {},
     applyWeaponVfx() {}, applyVitals() {}, applyPre() {}, reconcile() {},
-    coalescedSkips: () => null, noteEvents() {}, beginEvents() {}, endEvents() {},
+    takeEventBatch: () => ({ skip: null, stale: 0 }), beginEvents() {}, endEvents() {},
     replayEvent() {}, applyPost() {}, closePost() {}, pushCompletedTick() {},
   };
 }

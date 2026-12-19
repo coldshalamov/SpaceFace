@@ -81,19 +81,36 @@ async function waitFor(predicate, timeoutMs = 30000) {
   }
 }
 
-test('a worker whose ring cannot start posts the error to main and reports lean off', { timeout: 120000 }, async (t) => {
+// Init is all-or-nothing: a ring the producer cannot attach rejects init with an error carrying
+// the init seq (and its native receipt), never a `ready` with lean off. Main then fails the lane
+// from that same error, so the player sees the failure instead of a frozen world.
+test('a worker whose ring cannot start rejects init with an error and main fails the lane', { timeout: 120000 }, async (t) => {
+  const f = laneFixture(t);
+  const { seq, attemptId, incarnation } = f.posts[0];
   const worker = await startWorker('ring-fail');
   t.after(() => worker.restore());
   // A four-byte buffer is not a valid event ring: the producer constructor throws.
-  worker.send({ kind: 'init', seq: 'init', profile: 'production', clockMode: 'worker-local', timeScale: 0,
+  worker.send({ kind: 'init', seq, attemptId, incarnation, profile: 'production', clockMode: 'worker-local', timeScale: 0,
     seed: 4242, settings: {}, scenarioContract: SCENARIO, eventRing: new ArrayBuffer(4) });
-  await waitFor(() => worker.posts.some((message) => message.kind === 'ready'));
-  const ready = worker.posts.find((message) => message.kind === 'ready');
-  assert.equal(ready.leanTransport.enabled, false);
-  assert.ok(ready.leanTransport.initError, 'ready names the init error');
+  // Wait for whichever answer comes first, so a regression to `ready` fails here instead of hanging.
+  await waitFor(() => worker.posts.some((message) => message.kind === 'ready' || message.kind === 'error'));
+  assert.equal(worker.posts.some((message) => message.kind === 'ready'), false, 'a failed init never posts ready');
   const error = worker.posts.find((message) => message.kind === 'error');
-  assert.ok(error, 'the init failure reached main as a postMessage error');
-  assert.match(error.message, /lean transport init failed/);
+  assert.equal(error.seq, seq, 'the error answers the init directive');
+  assert.match(error.message, /lean transport init failed: sim event ring/);
+  assert.deepEqual(error.nativeReceipt, { attemptId, incarnation });
+
+  // Feed the worker's own error to main as the reply to its init: the lane closes and ready rejects.
+  let rejected = null;
+  f.lane.readyPromise.catch((reason) => { rejected = reason; });
+  f.receive({ ...error, nativeReceipt: { ...error.nativeReceipt, incarnation: 'retired' } });
+  assert.equal(f.lane.runner.isClosed(), false, 'an old worker cannot retire the current lane');
+  f.receive(error);
+  await Promise.resolve();
+  assert.equal(f.lane.runner.isClosed(), true, 'the lane is closed, not silently idle');
+  assert.match(f.lane.getDiagnostics().error ?? '', /lean transport init failed/);
+  assert.ok(rejected, 'readyPromise rejects so boot does not wait forever');
+
   worker.send({ kind: 'shutdown', seq: 'bye' });
   await waitFor(() => worker.posts.some((message) => message.seq === 'bye'));
 });

@@ -29,7 +29,7 @@ function journalTypeAt(typeTable, typeIndex, i) {
   return typeof type === 'string' ? type : '';
 }
 const NO_JOURNAL = Object.freeze({ retired: null, visual: null, births: null, lastStructural: null });
-function leanJournalFacts(pack) {
+function leanJournalFacts(pack, lifecycle = 0) {
   if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
       || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return NO_JOURNAL;
   const facts = { retired: null, visual: null, births: null, lastStructural: null };
@@ -41,7 +41,9 @@ function leanJournalFacts(pack) {
       // Appearance changes (ship:appearanceChanged, snare cores, swarm-floor pad states, ...): the
       // legacy publisher stored visualRevision and marked the body VISUAL-dirty from these.
       const o = i * JOURNAL_SCALAR_STRIDE;
-      const visual = (facts.visual ??= { ids: [], generations: [], visualRevisions: [], types: [], ticks: [] });
+      const visual = (facts.visual ??= {
+        lifecycleGeneration: lifecycle, ids: [], generations: [], visualRevisions: [], types: [], ticks: [],
+      });
       visual.ids.push(scalars[o + 2]);
       visual.generations.push(scalars[o + 3]);
       visual.visualRevisions.push(scalars[o + 17]);
@@ -57,7 +59,9 @@ function leanJournalFacts(pack) {
       // Offset zero (first row) is a valid birth; consumers test undefined, never truthiness.
       (facts.births ??= new Map()).set(id, o);
     } else {
-      const retired = (facts.retired ??= { ids: [], generations: [], types: [], ticks: [] });
+      const retired = (facts.retired ??= {
+        lifecycleGeneration: lifecycle, ids: [], generations: [], types: [], ticks: [],
+      });
       retired.ids.push(id);
       retired.generations.push(scalars[o + 3]);
       retired.types.push(journalTypeAt(typeTable, typeIndex, i));
@@ -68,9 +72,11 @@ function leanJournalFacts(pack) {
 }
 
 function leanEventEnvelope(ev) {
-  const envelope = {};
+  let envelope = null;
   for (const key in ev) {
-    if (key !== 't' && key !== 'p' && Object.hasOwn(ev, key)) envelope[key] = ev[key];
+    if (key !== 't' && key !== 'p' && Object.hasOwn(ev, key)) {
+      (envelope ??= {})[key] = ev[key];
+    }
   }
   return envelope;
 }
@@ -88,7 +94,7 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
   const endTick = Number.isFinite(reply?.stateTick) ? reply.stateTick : (Number.isFinite(reply?.tick) ? reply.tick : 0);
   const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
   const pack = reply?.pack;
-  const facts = leanJournalFacts(pack);
+  const facts = leanJournalFacts(pack, lifecycle);
   // Birth offsets index this same synchronous pack (its columns are borrowed only until publish
   // has encoded them); generation is scalars[offset + 3], birth tick is scalars[offset].
   const packScalars = ArrayBuffer.isView(pack?.scalars) ? pack.scalars : null;
@@ -107,10 +113,11 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
     });
   }
   if (facts.retired?.ids.length) {
-    producer.writeBusEvent(LEAN_RECORD.RETIRED, endTick, { lifecycleGeneration: lifecycle, ...facts.retired });
+    producer.writeBusEvent(LEAN_RECORD.RETIRED, endTick, facts.retired);
   }
   let skippedSpawns = 0;
   if (Array.isArray(reply?.spawnInfos)) {
+    const admissionGeneration = Number.isSafeInteger(reply.admissionGeneration) ? reply.admissionGeneration : null;
     for (const info of reply.spawnInfos) {
       const id = info?.entityId;
       if (facts.lastStructural?.get(id) === JOURNAL_KIND_DESTROY) { skippedSpawns++; continue; }
@@ -118,7 +125,7 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
       const hasBirth = birthOffset !== undefined && packScalars !== null;
       producer.writeRecord(EVENT_KIND.SPAWN, hasBirth ? packScalars[birthOffset] : endTick, leanPayload(info, {
         lg: lifecycle,
-        ag: Number.isSafeInteger(reply.admissionGeneration) ? reply.admissionGeneration : null,
+        ag: admissionGeneration,
         // null: no birth in this pack, so this refreshes the live body's info (the player after a
         // fit or hull change, a weapon pad whose offer changed); it is not a new life.
         jg: hasBirth ? packScalars[birthOffset + 3] : null,
@@ -126,7 +133,7 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
     }
   }
   if (facts.visual?.ids.length) {
-    producer.writeBusEvent(LEAN_RECORD.VISUAL, endTick, { lifecycleGeneration: lifecycle, ...facts.visual });
+    producer.writeBusEvent(LEAN_RECORD.VISUAL, endTick, facts.visual);
   }
   if (Array.isArray(reply?.weaponVfxProjectiles)) {
     producer.writeBusEvent(LEAN_RECORD.WEAPON_VFX, endTick, {
@@ -154,9 +161,15 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
     const envelope = leanEventEnvelope(ev);
     const p = ev.p;
     if (p !== null && typeof p === 'object' && Object.getPrototypeOf(p) === Object.prototype) {
-      const claimId = ev.t === 'entity:killed' ? killFactClaimId(lifecycle, p) : null;
-      const payload = leanPayload(p, envelope, claimId != null ? { claimId } : null);
-      if (Object.hasOwn(HOT_KIND_FOR_EVENT, ev.t)) producer.writeEvent(ev.t, tick, payload);
+      const hotKind = Object.hasOwn(HOT_KIND_FOR_EVENT, ev.t) ? HOT_KIND_FOR_EVENT[ev.t] : 0;
+      let payload;
+      if (hotKind === EVENT_KIND.KILL) {
+        const claimId = killFactClaimId(lifecycle, p);
+        payload = leanPayload(p, envelope, claimId != null ? { claimId } : null);
+      } else {
+        payload = leanPayload(p, envelope);
+      }
+      if (hotKind) producer.writeRecord(hotKind, tick, payload);
       else producer.writeBusEvent(ev.t, tick, payload);
     } else {
       // Not a plain object: wrapped, and always as a bus event so the type survives.
@@ -226,14 +239,17 @@ export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
   if (Number.isSafeInteger(reply?.foldsApplied) && reply.foldsApplied > 0) (msg ??= {}).foldsApplied = reply.foldsApplied;
   if (reply?.timeEffectsSnapshot !== undefined) {
     const snap = reply.timeEffectsSnapshot;
-    let key = null;
-    if (snap === null) key = `${lifecycleGeneration}|null`;
-    else if (snap && Number.isSafeInteger(snap.generation) && Number.isSafeInteger(snap.revision)) {
-      key = `${lifecycleGeneration}|${snap.generation}|${snap.revision}`;
-    }
-    if (key === null || key !== memory.timeEffectsKey) {
+    // Null is a first-class clear. An unversioned snapshot must always travel.
+    const revisioned = snap === null ||
+      (Number.isSafeInteger(snap?.generation) && Number.isSafeInteger(snap?.revision));
+    const generation = snap?.generation ?? null;
+    const revision = snap?.revision ?? null;
+    if (!revisioned || memory.timeEffectsLifecycle !== lifecycleGeneration
+        || memory.timeEffectsGeneration !== generation || memory.timeEffectsRevision !== revision) {
       (msg ??= {}).timeEffectsSnapshot = snap;
-      memory.timeEffectsKey = key;
+      memory.timeEffectsLifecycle = revisioned ? lifecycleGeneration : undefined;
+      memory.timeEffectsGeneration = generation;
+      memory.timeEffectsRevision = revision;
     }
   }
   // A hand-only turn needs no durable envelope or marker triplet. Its fixed
@@ -269,7 +285,7 @@ export function buildLeanDurable(reply, { detail = false, memory = {} } = {}) {
 // turns use sequence zero and never consume a durable marker number.
 export function createLeanTurnPublisher(producer) {
   const boundaries = [];
-  const memory = { commandSequence: -1, timeEffectsKey: null };
+  const memory = { commandSequence: -1 };
   const stats = { turns: 0, records: 0, durableSequence: 0, skippedRetiredSpawns: 0 };
   let inputCount = 0;
   function publish(reply, detail) {

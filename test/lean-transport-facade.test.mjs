@@ -365,7 +365,7 @@ test('a drain never blocks: one event per frame at a spent budget, in order, mar
     applyOpen(d) { applied.push(['open', d.sequence, d.inputPublishes?.length ?? 0]); },
     applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {}, applyVitals() {},
     applyPre(d) { applied.push(['pre', d.sequence]); },
-    reconcile() {}, coalescedSkips: () => null, noteEvents() {},
+    reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
     beginEvents() { applied.push(['begin']); }, endEvents() { applied.push(['end']); },
     replayEvent(ev) { applied.push(['event', ev.p.n]); now += 1; },
     applyPost(d) { applied.push(['post', d.sequence, d.rpcAcks?.[0]?.id]); },
@@ -445,7 +445,7 @@ function stubLane(overrides = {}) {
   return {
     lifecycleGeneration: () => 0,
     applyOpen() {}, applySpawnInfo() {}, destroyEntities() {}, retireMissingFullRebuild() {}, applyWeaponVfx() {},
-    applyVitals() {}, applyPre() {}, reconcile() {}, coalescedSkips: () => null, noteEvents() {},
+    applyVitals() {}, applyPre() {}, reconcile() {}, takeEventBatch: () => ({ skip: null, stale: 0 }),
     beginEvents() {}, endEvents() {}, replayEvent() {}, applyPost() {}, closeTurn() {}, pushCompletedTick() {},
     ...overrides,
   };
@@ -528,17 +528,17 @@ test('stale cosmetic cues are shed by index against the newest table tick; hot r
     consumer: new SimEventRingConsumer(null), tableReader: table.reader, journal: stubJournal(), entities: new Map(),
     lane: stubLane({
       replayEvent(ev) { heard.push(ev.p.n ?? ev.t); },
-      coalescedSkips: (events) => new Set([events.findIndex((ev) => ev.p.n === 'superseded')]),
-      // The lane's rule (simLaneMain staleCosmeticDrops) stands in here: impacts not involving the
-      // player and audio cues a quarter second older than the newest table tick.
-      staleCosmeticSkips(events, newest) {
+      takeEventBatch(events, newest, coalesce) {
+        assert.equal(coalesce, true);
         offered = events.slice(); // the turn's buffer is cleared once it has replayed
         const drop = new Set();
         events.forEach((ev, i) => {
           if (!(newest - ev.s >= 0.25)) return;
           if (ev.t === 'audio:cue' || (ev.t === 'physics:impact' && ev.p.playerInvolved !== true)) drop.add(i);
         });
-        return drop.size ? drop : null;
+        const stale = drop.size;
+        drop.add(events.findIndex(ev => ev.p.n === 'superseded'));
+        return { skip: drop, stale };
       },
     }),
     now: () => 0,

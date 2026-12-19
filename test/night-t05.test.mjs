@@ -1,58 +1,5 @@
-// T05 (LIFE-27): one reply's events were classified by two full reverse passes in
-// simLaneMain.js before replay — coalescedEventSkips (newest stats/cargo/slots per
-// ship wins) and staleCosmeticDrops (quarter-second stale cosmetic shed) — plus a
-// dev-only forward noteEvents pass. Fusion target: ONE record traversal per reply
-// batch feeding both predicates, with identical drop sets, identical emission
-// order, no new drop predicate, and unchanged budget-slice behaviour.
-//
-// Before counts on the 12-event fixture in (a), traced event-by-event through
-// the pre-fusion code (base 6bcb89e8 simLaneMain.js):
-//   coalescedEventSkips: 12 record visits; ev.t x12 (one has() per event) + x3
-//     more ev.t reads building keys for the coalesced-type events with ids
-//     (indices 0, 5, 11); ev.p x6 (before:144 reads ev.p TWICE per coalesced
-//     event — condition plus inner operand — x3 events). Last stats copy per
-//     ship wins, so drops = {0, 5}.
-//   staleCosmeticDrops: 12 record visits; ev.s x24 (before:1571 condition
-//     read + before:1572 arithmetic read, x12 — every fixture s is finite and
-//     authoritativeSim is set, so the branch read always runs). Only the 9
-//     OLD events read ev.t further: superseded has() x9, impact === x4
-//     (indices 4, 6, 7, 10), stale-cue has() x2 (indices 7, 10), key-build
-//     re-reads x3 (before:1582 at indices 11, 3, 2) = 18; ev.p x7 (superseded
-//     path x5 at indices
-//     11, 9, 8, 3, 2 + impact path ev.p?.playerInvolved x2 at 4, 6);
-//     shipAppearanceGeneration x3 (key builds only where the stale gate,
-//     player-directed check and player-own-ship check all pass: 11, 3, 2).
-//     Drops = {2, 6, 7}: 3 claims the appearance key for id 7/gen 41, 2 is
-//     superseded; 6 is an ambient stale impact; 7 is a stale cue. Index 8
-//     (player's own ship) and 9 (payload names playerId 999) replay; 4 is
-//     player-involved; 11 claims the stats key for ship 9 (0 and 5 are fresh,
-//     so they never reach the key set).
-//   Before totals (classifier only): 24 visits, ev.t=33 (15 + 18), ev.s=24,
-//     ev.p=13 (6 + 7), gen=3 — 73 event-field reads over two traversals.
-// After (one scanReplyEvents traversal): 12 visits, ev.t=12, ev.s=12.
-//   ev.p x9 in the scan: one shared read per event passing the sup/coa/impact
-//   gate (indices 0, 2, 3, 4, 5, 6, 8, 9, 11); the fresh cue (1) and the kill
-//   (10) continue before any p read, and player flags/id come from the local
-//   p, not fresh reads. The stale phase then reads only scan arrays.
-//   gen x6 in the scan: stale keys are built for every superseded event with
-//   an id that is not player-directed, before staleness and before the
-//   player-own-ship check (the scan takes no playerId): fresh stats 0, 5,
-//   stale stats 11, appearances 2, 3, and player-own 8 (its key is built,
-//   then discarded by id === playerId in the stale phase). Index 9 is
-//   player-directed, so no key/gen read. Gen honestly rises 3 -> 6.
-//   Classifier-only totals after: 12 visits, t=12, s=12, p=9, gen=6 (39
-//   field reads, down from 73; p moves 13 -> 9, s halves 24 -> 12, gen rises).
-// The (a) assertion below measures AFTER its kept-payload projection, whose
-// ev.p.n reads charge the counted getters x7 more (kept indices 1, 3, 4, 8,
-// 9, 10, 11; the projection reads no t/s/gen). Measured at that point the
-// frozen counts are p=16 (9 scan + 7 projection) and the before-equivalent
-// would be p=20 (13 + 7), t=33, s=24, gen=3 (80 reads). No per-field halving
-// is claimed: traversals halve, t falls, total reads fall; p is ~flat and
-// gen rises. This block still fails on the pre-fusion code: the
-// classifyLaneReplyEvents export is absent there (first assertion).
-// noteEvents (dev-window telemetry, zero cost when window is undefined) is not
-// fused: it runs only under __SF_DEBUG_LANE__ and its forward order is debug-log
-// surface, not game behaviour.
+// A single reverse walk computes both fold and age decisions. The mixed fixture counts
+// field access, including the projection of seven kept payloads after classification.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -223,11 +170,8 @@ test('(a) one traversal classifies coalescing and stale shed with exact field-re
   const dropped = new Set([...coalesced, ...stale]);
   assert.deepEqual(events.filter((_, i) => !dropped.has(i)).map((ev) => ev.p.n), KEPT_TAGS,
     'kept payloads in original relative order');
-  // Measured here, after the kept-payload projection above charged ev.p x7
-  // through the counted getters: scan p=9 + projection p=7 = 16 (see header
-  // for the site-by-site trace and the honest before/after totals).
-  assert.deepEqual(counts, { t: 12, p: 16, s: 12, shipAppearanceGeneration: 6 },
-    'single scan at the traced read sites (header): visits 24->12, t 33->12, s 24->12, p 13->9 classifier-only (20->16 measured here), gen 3->6');
+  assert.deepEqual(counts, { t: 12, p: 16, s: 12, shipAppearanceGeneration: 3 },
+    'one visit per event, nine inspected payloads plus seven retained, generation read only to compare stale non-player ships');
   // Compat: the long-standing exported coalesce probe keeps its exact contract.
   assert.deepEqual([...coalescedEventSkips(mixedEvents())].sort((a, b) => a - b), [0, 5]);
 });

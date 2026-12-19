@@ -138,7 +138,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   // reinterprets the wire words (kind/type/phase) of a record it already consumed.
   let taken = null;
   const takeOne = (rec) => { taken = rec; };
-  // Turn-private scratch the lane hooks never see (retired rows, births, event ticks): created
+  // Turn-private scratch the lane hooks never see (retired packs, births, event ticks): created
   // once per transport and emptied only by a completed closeTurn, so command-only turns allocate
   // no structural containers and a torn, budget-stopped or durable-held turn keeps its rows.
   const turnScratch = { retired: [], births: new Map(), eventTicks: [] };
@@ -190,7 +190,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     const kinds = new Uint8Array(Math.max(1, n));
     const typeIndex = new Uint16Array(Math.max(1, n));
     const typeTable = [];
-    const typeSlots = new Map();
+    let typeSlots;
     for (let i = 0; i < n; i++) {
       const o = i * JOURNAL_STRIDE;
       const id = pending.ids[i];
@@ -224,8 +224,16 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       scalars[o + 17] = pending.visuals[i];
       kinds[i] = pending.kinds[i];
       const type = pending.types[i] || row?.type || '';
+      // Most bursts are a single type. Slot zero is already zeroed in typeIndex.
+      if (!typeTable.length) typeTable.push(type);
+      if (type === typeTable[0]) continue;
+      typeSlots ??= new Map();
       let slot = typeSlots.get(type);
-      if (slot === undefined) { slot = typeTable.length; typeTable.push(type); typeSlots.set(type, slot); }
+      if (slot === undefined) {
+        slot = typeTable.length;
+        typeTable.push(type);
+        typeSlots.set(type, slot);
+      }
       typeIndex[i] = slot;
     }
     const pack = { count: n, start, end, scalars, kinds, typeIndex, typeTable };
@@ -246,7 +254,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
    * then the rebuild's retire-missing pass and the pack's retirements): a rebuild pack, the
    * retirements of lives not reborn this turn, and a SPAWN record for every birth.
    */
-  function flushStructural() {
+  function flushStructural(appendVisuals = false) {
     if (turn.rebuild) {
       const r = turn.rebuild;
       turn.rebuild = null;
@@ -271,17 +279,19 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     }
     if (turn.retired.length) {
       const destroyIds = [];
-      for (const r of turn.retired) {
-        // A life retired and reborn under the same id in one turn keeps its facade row (legacy
-        // finalLives); every other retirement removes the row.
-        if (!turn.births.has(r.id)) destroyIds.push(r.id);
-        const life = lives.get(r.id);
-        if (life && life.gen === r.gen) {
-          queueJournal(JOURNAL_DESTROY, r.id, r.gen, life.rev + 1, r.tick, r.type);
-          lives.delete(r.id);
-          stats.journalDestroys++;
-        } else {
-          stats.unpresentedDestroys++;
+      for (const { ids, generations, ticks, types } of turn.retired) {
+        for (let i = 0; i < ids.length; ++i) {
+          const id = ids[i];
+          // A replacement with the same id keeps its facade row.
+          if (!turn.births.has(id)) destroyIds.push(id);
+          const life = lives.get(id);
+          if (life && life.gen === generations?.[i]) {
+            queueJournal(JOURNAL_DESTROY, id, life.gen, life.rev + 1, ticks?.[i], types?.[i]);
+            lives.delete(id);
+            stats.journalDestroys++;
+          } else {
+            stats.unpresentedDestroys++;
+          }
         }
       }
       turn.retired.length = 0;
@@ -303,7 +313,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       }
       turn.births.clear();
     }
-    flushJournal(false);
+    // A following visual record sees these same lives. Publish their ordered records
+    // as one segment. The rebuild above always installs its own replacement pack.
+    if (!appendVisuals) flushJournal(false);
   }
 
   function applyVisuals(v) {
@@ -371,18 +383,11 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     }
     lane.reconcile();
     if (turn.eventIndex === 0) {
-      lane.noteEvents(events);
-      let skip = events.length > 8 ? lane.coalescedSkips(events) : null;
-      // Behind the table: cosmetic cues a quarter second old are dropped, not replayed late
-      // (the legacy reply shed). Indices, so the coalesce set and a sliced resume stay valid.
-      const stale = tableSlot && typeof lane.staleCosmeticSkips === 'function'
-        ? lane.staleCosmeticSkips(events, tableSlot.simTime) : null;
-      if (stale) {
-        if (skip) for (const i of stale) skip.add(i);
-        else skip = stale;
-        stats.cosmeticShed += stale.size;
-      }
-      turn.skip = skip;
+      // The lane takes this batch once: which indices to skip (both drop sets merged) and the
+      // exact count it shed. Indices, so a sliced resume stays valid on the same answer.
+      const batch = lane.takeEventBatch(events, tableSlot ? tableSlot.simTime : NaN, events.length > 8);
+      stats.cosmeticShed += batch.stale;
+      turn.skip = batch.skip;
     }
     const first = turn.eventIndex;
     let finished = true;
@@ -457,9 +462,9 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         const r = rec.payload || {};
         if (Number.isSafeInteger(r.lifecycleGeneration)) turn.lg = r.lifecycleGeneration;
         const ids = Array.isArray(r.ids) ? r.ids : [];
-        for (let i = 0; i < ids.length; i++) {
-          turn.retired.push({ id: ids[i], gen: r.generations?.[i], type: r.types?.[i], tick: r.ticks?.[i] });
-        }
+        // The ring decodes an owned payload. Keep its columns intact until the spawn
+        // run completes instead of reconstructing a separate object for every death.
+        if (ids.length) turn.retired.push(r);
         stats.retiredRecords += ids.length;
         break;
       }
@@ -482,7 +487,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         break;
       }
       case C_VISUAL:
-        flushStructural();
+        flushStructural(true);
         if (Number.isSafeInteger(rec.payload?.lifecycleGeneration)) turn.lg = rec.payload.lifecycleGeneration;
         applyVisuals(rec.payload);
         stats.visualRecords++;
