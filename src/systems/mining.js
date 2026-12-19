@@ -338,6 +338,20 @@ export const mining = {
     bus.on('sector:enter', resetMiningSession);
     bus.on('save:loaded', resetMiningSession);
     bus.on('game:new', resetMiningSession);
+    // The slot owns earned ore with no rock left to spill from. The live
+    // carrier list only indexes this sector and never crosses a restore.
+    const clearCarriers = () => {
+      this._parkedAsteroids = [];
+      this._parkedRetryAt = null;
+    };
+    bus.on('sector:enter', clearCarriers);
+    bus.on('save:loaded', () => this._rebindParkedOreAfterLoad());
+    const newPilot = () => {
+      clearCarriers();
+      if (this.state.player?.mining) delete this.state.player.mining.pendingOre;
+    };
+    bus.on('game:new', newPilot);
+    bus.on('game:newGame', newPilot);
   },
 
   // ---- main per-tick update -------------------------------------------------
@@ -372,7 +386,7 @@ export const mining = {
     const richCore = state.player && state.player.mining && state.player.mining.richCore;
     const coreIdle = !richCore || richCore.resolved === true;
     const parkedIdle = !(this._parkedAsteroids && this._parkedAsteroids.length)
-      && !(this._unreleasedOre && this._unreleasedOre.length);
+      && !(state.player?.mining?.pendingOre?.length);
     const pickupsIdle = hasAuthoritativeEmptyPickupIndex(state);
     const stillQuiet = !firing
       && !this._beaming
@@ -1507,20 +1521,14 @@ export const mining = {
     // A parked crew cut keeps its title: the barge's lot re-spills as the same titled chip,
     // not as free scrap a thief could take without the law noticing.
     if (npcMiningSource) lot.npcMiningSource = { ...npcMiningSource };
-    if (rockData) {
+    if (rockData && srcEnt?.id != null) {
       if (!Array.isArray(rockData.parkedOre)) rockData.parkedOre = [];
       rockData.parkedOre.push(lot);
-    }
-    if (!this._parkedAsteroids) this._parkedAsteroids = [];
-    const asteroidId = srcEnt && srcEnt.id;
-    if (asteroidId != null && !this._parkedAsteroids.includes(asteroidId)) {
-      this._parkedAsteroids.push(asteroidId);
-    } else if (asteroidId == null) {
-      if (!this._unreleasedOre) this._unreleasedOre = [];
-      this._unreleasedOre.push({
-        ...lot,
-        pos: srcEnt && srcEnt.pos ? { x: srcEnt.pos.x, z: srcEnt.pos.z } : null,
-      });
+      const carriers = this._parkedAsteroids ??= [];
+      if (!carriers.includes(srcEnt)) carriers.push(srcEnt);
+    } else if (toCargo) {
+      const mining = this.state.player.mining ??= {};
+      (mining.pendingOre ??= []).push(lot);
     }
     if (this._parkedRetryAt == null) {
       this._parkedRetryAt = (this.state && this.state.simTime || 0) + PICKUP_ACCEPTANCE_RETRY_S;
@@ -1528,25 +1536,49 @@ export const mining = {
     return left;
   },
 
+  _rebindParkedOreAfterLoad() {
+    const state = this.state;
+    this._miningQuiet = null;
+    this._parkedRetryAt = null;
+    this._parkedAsteroids = [];
+    const entities = state.entities;
+    const carriers = entities && typeof entities.values === 'function'
+      ? entities.values()
+      : (Array.isArray(state.entityList) ? state.entityList : []);
+    for (const ent of carriers) {
+      const lots = ent && ent.data && ent.data.parkedOre;
+      if (!ent || !Array.isArray(lots) || !lots.length) continue;
+      this._parkedAsteroids.push(ent);
+    }
+    if ((this._parkedAsteroids.length || (state.player?.mining?.pendingOre?.length))
+      && this._parkedRetryAt == null) {
+      this._parkedRetryAt = (Number(state.simTime) || 0) + PICKUP_ACCEPTANCE_RETRY_S;
+    }
+  },
+
   _flushParkedOre() {
     if (!this.state) return;
     const now = Number(this.state.simTime) || 0;
     if (this._parkedRetryAt != null && now < this._parkedRetryAt) return;
-    const ids = this._parkedAsteroids || [];
-    const loose = this._unreleasedOre || [];
-    if (!ids.length && !loose.length) return;
-    const stillIds = [];
-    for (const id of ids) {
-      const ast = this.state.entities && this.state.entities.get && this.state.entities.get(id);
+    const carriers = this._parkedAsteroids || [];
+    const mining = this.state.player?.mining;
+    const loose = mining?.pendingOre;
+    if (!carriers.length && !loose?.length) return;
+    const remaining = [];
+    for (const ast of carriers) {
       const lots = ast && ast.data && ast.data.parkedOre;
       if (!ast || !Array.isArray(lots) || !lots.length) continue;
       const next = this._deliverParkedLots(ast, lots);
       ast.data.parkedOre = next;
-      if (next.length) stillIds.push(id);
+      if (next.length) remaining.push(ast);
     }
-    this._parkedAsteroids = stillIds;
-    this._unreleasedOre = this._deliverParkedLots(null, loose);
-    if (this._parkedAsteroids.length || this._unreleasedOre.length) {
+    this._parkedAsteroids = remaining;
+    if (loose?.length) {
+      const pending = this._deliverParkedLots(null, loose);
+      if (pending.length) mining.pendingOre = pending;
+      else delete mining.pendingOre;
+    }
+    if (remaining.length || mining?.pendingOre?.length) {
       this._parkedRetryAt = now + PICKUP_ACCEPTANCE_RETRY_S;
     } else {
       this._parkedRetryAt = null;
@@ -1612,51 +1644,47 @@ export const mining = {
     return queryLane(this.state, 'pickups', this._npcPickupScratch || (this._npcPickupScratch = []), 'list');
   },
 
-  _npcSpillLiveCount() {
-    const lane = this._npcPickupLane();
-    let n = 0;
-    for (let i = 0; i < lane.length; i++) {
-      const e = lane[i];
-      if (e && e.type === 'pickup' && e.alive !== false && e.data && e.data.npcMiningSource
-        && e.data.npcMiningSource.minerWorldRecordId != null
-        && e.data.npcMiningSource.podSplit !== true) n += 1;
-    }
-    return n;
-  },
-
-  // A crew's cut accrues into one live pile per (miner record, field): the working barge's lot
-  // is a physical heap beside the face, not a fresh labeled parcel every bite. Per-bite chips
-  // each ride flags.persistent — an unblocked shift yields every work tick while the barge
-  // ferries one lot per round trip, so discrete chips mint save rows forever (D233). The pile
-  // grows in amount instead — same ore, same title, same theft/collect paths, bounded rows.
-  _mergeIntoCrewPile(commodityId, amount, npcMiningSource) {
+  // One pass over the pickup lane answers both spawn gates: the live heap this
+  // crew's cut already waits in (merge target) and the bounded cross-crew working
+  // set (`live`). A crew's cut accrues into one live pile per (miner record,
+  // field): the working barge's lot is a physical heap beside the face, not a
+  // fresh labeled parcel every bite. Per-bite chips each ride flags.persistent —
+  // an unblocked shift yields every work tick while the barge ferries one lot per
+  // round trip, so discrete chips mint save rows forever (D233). The pile grows
+  // in amount instead — same ore, same title, same theft/collect paths, bounded
+  // rows. The scan runs before any spawn, so `live` is the pre-spawn working set.
+  _crewPileScan(commodityId, amount, npcMiningSource, allowMerge) {
     const recId = npcMiningSource && npcMiningSource.minerWorldRecordId;
     const fieldId = npcMiningSource && npcMiningSource.fieldId;
-    if (recId == null || fieldId == null) return 0;
     const lane = this._npcPickupLane();
+    let live = 0;
+    let merged = 0;
     for (let i = 0; i < lane.length; i++) {
       const e = lane[i];
-      const d = e && e.type === 'pickup' && e.alive !== false ? e.data : null;
+      if (!e || e.type !== 'pickup' || e.alive === false) continue;
+      const d = e.data;
       const src = d && d.npcMiningSource;
-      if (!src || src.minerWorldRecordId !== recId || src.fieldId !== fieldId) continue;
+      if (!src || src.minerWorldRecordId == null || src.podSplit === true) continue;
+      live += 1;
+      if (!allowMerge || merged > 0 || recId == null || fieldId == null) continue;
+      if (src.minerWorldRecordId !== recId || src.fieldId !== fieldId) continue;
       if (d.commodityId !== commodityId || d.richLotSource) continue;
       d.amount = (finiteWholePickupAmount(d.amount) || 0) + amount;
       // Fresh ore on the heap renews the ordinary expiry clock where the rock set one.
       if (d.despawnAt != null) d.despawnAt = Math.max(d.despawnAt, this.state.simTime + PICKUP_TTL);
-      return amount;
+      merged = amount;
     }
-    return 0;
+    return { live, merged };
   },
 
   _spawnPickup(srcEnt, commodityId, amount, lotSource = null, opts = null) {
     if (!this.helpers || typeof this.helpers.spawnEntity !== 'function' || !(amount > 0)) return 0;
     if (opts?.npcMiningSource) {
-      if (!lotSource && this._mergeIntoCrewPile(commodityId, amount, opts.npcMiningSource) > 0) {
-        return amount;
-      }
       // A titled chip is a serialized persistent row; the working set stays bounded and the
       // overflow parks on the rock instead of minting a save row the barge can never reach.
-      if (this._npcSpillLiveCount() >= NPC_MINING_SPILL_CAP) return 0;
+      const scan = this._crewPileScan(commodityId, amount, opts.npcMiningSource, !lotSource);
+      if (scan.merged > 0) return amount;
+      if (scan.live >= NPC_MINING_SPILL_CAP) return 0;
     }
     const rng = this.state.rng;
     const tight = !!(opts && opts.tight);
@@ -1918,11 +1946,29 @@ export const mining = {
       // The drain writes through data.salvagePool itself each pass — the shared remainder
       // writer replaces a frozen pool object on data, so a reference captured before the
       // loop could go stale mid-manifest.
+      // Occupancy at entry decides how disappearance reads mid-manifest: a pod
+      // tracked in the map that vanishes (removed, or replaced) stops the loop;
+      // a never-tracked body keeps the direct-call legacy path.
+      const entitiesAtEntry = this.state && this.state.entities;
+      const trackedAtEntry = !!(entitiesAtEntry && typeof entitiesAtEntry.has === 'function'
+        && entitiesAtEntry.has(payloadEntity.id));
       for (const [commodityId, qty] of Object.entries(data.salvagePool)) {
         const requested = finiteWholePickupAmount(qty);
         if (requested <= 0) continue;
+        // A replacement occupant of this id is a different pod: stop emitting the
+        // vanished body's remaining manifest against the new body's number. The
+        // same stop applies when the pod was removed from the map outright —
+        // absence after tracked entry is a different body just as much as a
+        // replacement occupant is.
+        const entities = this.state && this.state.entities;
+        const occupant = entities && typeof entities.get === 'function'
+          ? entities.get(payloadEntity.id)
+          : undefined;
+        if (entities && typeof entities.get === 'function' && occupant !== payloadEntity
+          && (trackedAtEntry || occupant !== undefined)) break;
         const eventPayload = {
           pickupId: payloadEntity.id,
+          pickupGeneration: occupantGenerationOf(payloadEntity),
           collectorId: player.id,
           kind: 'cargo',
           amount: requested,
@@ -1965,6 +2011,27 @@ export const mining = {
                 if (acceptance.rejected <= 0) delete live[commodityId];
               }
             }
+          }
+        }
+        // A refused remainder stays on the pod under the same retry embargo the
+        // single-body path stamps, instead of re-emitting every tick in range.
+        if (acceptance.rejected > 0) {
+          // A frozen pod record cannot take the stamp — the helper's ordinary
+          // branch assigns onto data and throws in strict mode, aborting the
+          // scoop. The orchard-protected path stamps through a WeakMap and
+          // never touches the record, so it stays stampable while frozen.
+          const orchardProtected = data.orchardId === 'anvil_storm_orchard'
+            && data.orchardKind === 'pod';
+          if (!Object.isFrozen(data) || orchardProtected) {
+            const ownerRetryAt = Number(eventPayload.acceptanceRetryAt);
+            setPickupAcceptanceRetry(
+              data,
+              player && player.id,
+              Number.isFinite(ownerRetryAt)
+                ? ownerRetryAt
+                : (this.state.simTime || 0) + PICKUP_ACCEPTANCE_RETRY_S,
+              { state: this.state, pickup: payloadEntity, collector: player },
+            );
           }
         }
       }
@@ -2656,18 +2723,26 @@ export const mining = {
     return amount;
   },
 
-  _pickupDataForEvent(p) {
+  _pickupEntityForEvent(p) {
     if (!p || p.pickupId == null) return null;
     const entity = this.state && this.state.entities && this.state.entities.get
       ? this.state.entities.get(p.pickupId)
       : null;
+    // A stamped receipt names one life of the id. If a replacement occupant
+    // holds the number now, the receipt's provenance is not theirs to lend.
+    // Unstamped receipts (physics contact, legacy emitters) keep the id read.
+    if (entity && p.pickupGeneration != null
+      && occupantGenerationOf(entity) !== p.pickupGeneration) return null;
+    return entity;
+  },
+
+  _pickupDataForEvent(p) {
+    const entity = this._pickupEntityForEvent(p);
     return entity && entity.data || null;
   },
 
   _collectCreditChip(p) {
-    const pickup = p && p.pickupId != null && this.state && this.state.entities && this.state.entities.get
-      ? this.state.entities.get(p.pickupId)
-      : null;
+    const pickup = this._pickupEntityForEvent(p);
     const pickupData = (pickup && pickup.data) || {};
     const requested = finiteWholePickupAmount(
       p.amount != null ? p.amount : (p.credits != null ? p.credits : pickupData.amount),
@@ -2678,19 +2753,28 @@ export const mining = {
       p.invalidAmount = true;
       return 0;
     }
+    // The life this receipt names: the resolved body's own generation, else the
+    // stamp the producer rode on the payload. An anonymous fallback reason keyed
+    // on the bare number would collide with the next chip that recycles the id.
+    const life = pickup ? occupantGenerationOf(pickup)
+      : (p.pickupGeneration != null ? p.pickupGeneration : null);
     const reason = (typeof p.grantReason === 'string' && p.grantReason)
       || (typeof pickupData.grantReason === 'string' && pickupData.grantReason)
-      || `kill:credit_chip:${p.pickupId != null ? p.pickupId : 'anon'}`;
+      || `kill:credit_chip:${p.pickupId != null ? p.pickupId : 'anon'}${life != null ? `:${life}` : ''}`;
     // Once-only settle. A same-tick duplicate still sees the live body's creditGranted flag,
     // but the body flag cannot outlive the body: after the consumed chip is swept, a repeated
     // receipt would resolve no entity at all and pay a second time. The session ledger closes
     // that hole — by grant reason always, and by body id for a receipt that carries no reason.
     // The body key is only consulted while the id is unresolvable, so a recycled live id keeps
-    // its own flag/reason and can never be shadowed by a dead chip.
+    // its own flag/reason and can never be shadowed by a dead chip. Both the bare-number key
+    // (unstamped duplicate receipts) and the life-scoped key are recorded.
     const settled = this._settledChipKeys || (this._settledChipKeys = new Set());
+    const bodyKey = p.pickupId != null ? `body:${p.pickupId}` : null;
+    const bodyLifeKey = bodyKey && life != null ? `${bodyKey}:${life}` : null;
     if (p.creditGranted === true || pickupData.creditGranted === true
       || settled.has(`reason:${reason}`)
-      || (!pickup && p.pickupId != null && settled.has(`body:${p.pickupId}`))) {
+      || (!pickup && bodyKey
+        && (settled.has(bodyKey) || (bodyLifeKey && settled.has(bodyLifeKey))))) {
       p.acceptedAmount = requested;
       p.rejectedAmount = 0;
       return requested;
@@ -2722,7 +2806,8 @@ export const mining = {
     p.creditGranted = true;
     if (pickup && pickup.data) pickup.data.creditGranted = true;
     settled.add(`reason:${reason}`);
-    if (p.pickupId != null) settled.add(`body:${p.pickupId}`);
+    if (bodyKey) settled.add(bodyKey);
+    if (bodyLifeKey) settled.add(bodyLifeKey);
     while (settled.size > SETTLED_CHIP_KEY_CAP) settled.delete(settled.values().next().value);
     return requested;
   },
@@ -2921,19 +3006,30 @@ export const mining = {
   _activeBulkChunk() {
     const state = this.state;
     const tether = state.player && state.player.tether;
-    const ids = [];
-    if (tether && tether.targetId != null) ids.push(tether.targetId);
-    if (tether && tether.attachedId != null) ids.push(tether.attachedId);
     const attach = state.combat && state.combat.attachments;
     const byId = attach && attach.byId || {};
+    const candidates = [];
+    const push = (id, generation) => {
+      if (id != null) candidates.push({ id, generation: generation ?? null });
+    };
+    if (tether) {
+      const att = tether.attachmentId != null ? byId[tether.attachmentId] : null;
+      push(tether.targetId, att?.targetGeneration ?? tether.targetGeneration);
+      push(tether.attachedId, tether.attachedGeneration);
+    }
     for (const id in byId) {
       const a = byId[id];
       if (a && (a.ownerId === state.playerId || a.sourceId === state.playerId) && (a.targetId != null || a.bodyBId != null)) {
-        ids.push(a.targetId != null ? a.targetId : a.bodyBId);
+        push(a.targetId != null ? a.targetId : a.bodyBId,
+          a.targetId != null ? a.targetGeneration : a.bodyBGeneration);
       }
     }
-    for (const id of ids) {
+    for (const { id, generation } of candidates) {
       const e = state.entities.get(id);
+      // A recorded life that no longer matches the occupant means the number
+      // recycled: that body was never hauled in, so it must not pay out — or
+      // be consumed — as the chunk the line delivered.
+      if (generation != null && occupantGenerationOf(e) !== generation) continue;
       if (isBulkHaulChunk(e)) return e;
     }
     return null;
@@ -2983,6 +3079,7 @@ export const mining = {
       && finiteWholePickupAmount(slotFitFor(this.state, pickup.data.commodityId)) <= 0;
     const payload = {
       pickupId: pickup.id,
+      pickupGeneration: occupantGenerationOf(pickup),
       collectorId: player.id,
       kind: pickup.data.kind || 'ore',
       amount: requested,

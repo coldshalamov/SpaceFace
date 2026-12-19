@@ -166,10 +166,12 @@ test('overstaying is honestly missed: the window closes and the same fizzle law 
 
 test('yield is conserved across a full hold: accepted + spilled + parked equals the bonus', () => {
   const ast = coredRock(7);
-  // A hold with exactly two units of room left.
+  // The fitted hold uses slots. Fill its only slot with a different commodity.
   const { system, state, emitted, spawned } = miningHarness(2, 7, BULK_FIT);
   state.entities.set(ast.id, ast); // the rock must exist for rejected ore to park on it
   const core = system._maybeExposeRichCore(ast, null, state.entities.get('player'));
+  const other = core.commodityId === 'cmdty_ore_iron' ? 'cmdty_ore_copper' : 'cmdty_ore_iron';
+  Object.assign(state.player.cargo, { slotCount: 1, slots: [{ commodityId: other, qty: 1 }], items: { [other]: 1 } });
   emitMining(system, state, ast, { holdFor: core.durationS * 0.5 });
   const qty = Math.max(3, Math.min(8, Math.round(core.multiplier || 3)));
   const accepted = state.player.cargo.items[core.commodityId] || 0;
@@ -179,7 +181,7 @@ test('yield is conserved across a full hold: accepted + spilled + parked equals 
   const parkedUnits = (ast.data.parkedOre || [])
     .filter((lot) => lot.commodityId === core.commodityId)
     .reduce((s, lot) => s + lot.qty, 0);
-  const bufferedUnits = (system._unreleasedOre || [])
+  const bufferedUnits = (state.player.mining.pendingOre || [])
     .filter((lot) => lot.commodityId === core.commodityId)
     .reduce((s, lot) => s + lot.qty, 0);
   assert.equal(accepted + spilledUnits + parkedUnits + bufferedUnits, qty,
