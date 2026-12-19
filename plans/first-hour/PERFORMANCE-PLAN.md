@@ -82,6 +82,17 @@ and world pace separate. A lower draw count can still cost more per frame.
 
 ## Dated readings
 
+### December 19 two doors in one session
+
+Source 6fe8f0a1ed, 1280x720, hardware Chromium on Intel 0x7D45 via ANGLE D3D11, one session on the shared development laptop. Swarm retired to title before Adventure. These figures locate active faults. They do not establish retail FPS or a speedup over the older run.
+
+| Route | Launch to veil lift | Within that, render pipelines | Simulation before thrust | Control |
+|---|---:|---:|---:|---|
+| Swarm | 20.03 s | 16.3 s | 17.52 s in 20.03 s | Thrust, first Escape, retire and return worked |
+| Adventure | 19.26 s | 14.1 s | 13.43 s in 20.07 s | Thrust and first Escape worked, simulation pace failed |
+
+In Swarm the program table took 9.25 s across 1,212 bindings, 55 programs and 15 issued. The exact submission took 2.41 s. Nested cook times overlap. One item remained at the 500 ms reveal drain. Adventure reported a missing fitted GPU receipt during background admission. Identify which work was still required by the live picture. Never improve this reading by revealing early, moving the same stall to the first turn or discarding a late command.
+
 ### 12-14 retail and warm loads
 
 The [foundation baseline](foundation/FOUNDATION.md) records the following on a
