@@ -75,6 +75,7 @@ if (values.help) {
   console.log('  --route-only defaults to 1280x720. Add --small-viewport for a 1024x576 route smoke.');
   console.log('  --route-only --adventure-only checks the cold Adventure chooser, launch, flight, thrust and pause.');
   console.log('  --route-only --swarm-launch-only records the ordinary Swarm reveal and then exits.');
+  console.log('  --route-only accepts --baseline-source=<overlay> to play the frozen sources through both doors.');
   console.log('  Add --baseline-source=.devshots/<overlay>.json.gz --title-dwell-ms=6000 --setup-dwell-ms=4000 to measure cold Launch to submitted thrust.');
   console.log('  --route-only --swarm-again-only [--again-cycles=10] measures public retirement and Again in one session.');
   console.log('  On a player bundle (no source) each cycle retires from the pause, presses Again and checks the HUD speed reaches 20 within 3 s of W.');
@@ -143,7 +144,11 @@ const sourceRoot = existsSync(path.join(webRoot, 'src', 'main.js'));
 const verifyFlightAdapter = chromiumHardware && !sourceRoot && !routeOnly;
 const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Number(values['input-latency-rate']);
 const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
-const coldLaunch = values['baseline-source'] !== undefined
+// Pinning source for the ordinary two-door check must not select launch-only timing.
+const pinnedRoute = values['baseline-source'] !== undefined && routeOnly && sourceRoot
+  && !swarmLaunchOnly && !swarmAgainOnly && !swarmArena && !flightCadence && inputLatencyRate === null
+  && values['swarm-menu-cycles'] === undefined;
+const coldLaunch = (values['baseline-source'] !== undefined && !pinnedRoute)
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
 if (adventureOnly && (!routeOnly || swarmLaunchOnly || swarmAgainOnly || swarmArena || coldLaunch
     || inputLatencyRate !== null || flightCadence)) {
@@ -2103,7 +2108,8 @@ function writeReport(ok) {
     ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
     ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),
     ...(swarmAgainSoak ? { swarmAgainSoak } : {}),
-    ...(coldLaunch ? { sourceOverlay: sourceOverlay ?? null, launchDwell,
+    ...((baselineSource || coldLaunch) ? { sourceOverlay: sourceOverlay ?? null } : {}),
+    ...(coldLaunch ? { launchDwell,
       swarmLaunchEvidence: swarmLaunchEvidence ?? { status: 'unavailable', reason: 'Cold launch was not reached' } } : {}),
     swarmArena, swarmSpaceStageEvidence, foundryFirstScreenEvidence,
     ...(inputLatencyRate === null ? {} : { inputLatencyEvidence: inputLatencyEvidence ?? null }),
