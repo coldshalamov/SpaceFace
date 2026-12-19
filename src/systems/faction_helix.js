@@ -761,18 +761,22 @@ export const factionHelix = {
 
   // ── 1. too-perfect packs: break the pattern, drop the flag ─────────────────────
   _tickPacks(state, hx, entities, now) {
-    const packs = new Map();
+    // Lazy: the common tick has no masked pack on scope, and this census runs
+    // on every packs-scan tick — mint the grouping Map only for a live pack.
+    let packs = null;
     const packRows = helixPackRows(state, entities, helixPackScratch);
     for (let i = 0; i < packRows.length; i++) {
       const e = packRows[i];
       if (!e || e.alive === false || !e.pos) continue;
       const d = e.data || {};
       if (d.helixFalseFlag !== true || typeof d.helixPack !== 'string') continue;
+      if (!packs) packs = new Map();
       let pack = packs.get(d.helixPack);
       if (!pack) packs.set(d.helixPack, pack = []);
       pack.push(e);
     }
     if (packRows === helixPackScratch) helixPackScratch.length = 0;
+    if (!packs) return;
 
     for (const [packId, members] of packs) {
       if (hx.droppedPacks[packId] || members.length < 2) continue;
@@ -805,9 +809,12 @@ export const factionHelix = {
         if (d.ai) d.ai.maskBroken = true;
         d.scanLabel = 'HELIX ADJUDICATOR — LAWFUL INTERDICTION';
       }
-      hx.droppedPacks[packId] = { breakerId: breaker.id, t: now, memberIds: members.map((m) => m.id) };
+      // One map pass over the same members for both writes; the payload gets a
+      // copy so a listener mutating it cannot rewrite the retained receipt.
+      const memberIds = members.map((m) => m.id);
+      hx.droppedPacks[packId] = { breakerId: breaker.id, t: now, memberIds };
       this.bus && this.bus.emit('helix:flagsDropped', {
-        packId, breakerId: breaker.id, memberIds: members.map((m) => m.id),
+        packId, breakerId: breaker.id, memberIds: memberIds.slice(),
         maskFactionId: breaker.data.wasMaskedFaction, t: now,
       });
       this.bus && this.bus.emit('comms:log', {
@@ -1240,15 +1247,19 @@ export const factionHelix = {
       if (now < rec.nextNoticeAt) continue;
       rec.nextNoticeAt = now + HELIX_NOTICES.noticePeriodS
         + frac('helix-notice-gap', rec.key, hx.seq) * HELIX_NOTICES.noticeJitterS;
-      const openForDesk = hx.notices.filter((n) => n.state === 'open' && n.deskKey === rec.key).length;
+      // One pass counts both caps: this desk's open filings, and the open total
+      // trimmed of filings parked with desks in another sector.
+      let openForDesk = 0;
+      let openCount = 0;
+      for (const n of hx.notices) {
+        if (n.state !== 'open') continue;
+        if (n.deskKey === rec.key) openForDesk++;
+        const r = hx.desks[n.deskKey];
+        if (r && r.sectorId != null && sectorNow != null && r.sectorId !== sectorNow) continue;
+        openCount++;
+      }
       // A notice parked with its desk in another sector cannot be answered here —
       // it must not hold one of this sector's filing slots while it waits.
-      const openCount = hx.notices.reduce((c, n) => {
-        if (n.state !== 'open') return c;
-        const r = hx.desks[n.deskKey];
-        if (r && r.sectorId != null && sectorNow != null && r.sectorId !== sectorNow) return c;
-        return c + 1;
-      }, 0);
       if (openForDesk >= HELIX_NOTICES.maxPerDesk || openCount >= HELIX_NOTICES.maxOpen) continue;
       const pick = this._noticeKindFor(state, hx, entities, desk);
       if (pick.kind === 'pack') {
@@ -1879,7 +1890,8 @@ export const factionHelix = {
       const want = HELIX_WARRANT.writMax + (hx.variance >= HELIX_WARRANT.writExtraAt ? 1 : 0);
       if (w.heat >= HELIX_WARRANT.serveHeat && now >= num(w.nextWritAt)) {
         w.nextWritAt = now + HELIX_WARRANT.writBeatS;
-        const live = hx.writCrew.filter((r) => r.warrantId === w.id).length;
+        let live = 0;
+        for (const r of hx.writCrew) if (r.warrantId === w.id) live++;
         if (live < want) this._spawnWrit(state, hx, w, player, now);
       }
       // The clamp: contact levies the heat down — and brakes the hull it serves.

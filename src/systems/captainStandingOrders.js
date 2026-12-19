@@ -31,7 +31,10 @@ export function reliefDestinations(originId) {
  * Cycle ≥3 changes exactly one axis from hash32(captainId, cycle).
  */
 export function reliefOfferShape(captainId, cycle, originId) {
-  const destinations = reliefDestinations(originId);
+  return reliefRun(captainId, cycle, reliefDestinations(originId));
+}
+
+function reliefRun(captainId, cycle, destinations) {
   const base = {
     cmdtyId: 'cmdty_food',
     qty: 2,
@@ -82,6 +85,11 @@ export function captainGratitudeDue(cycle) {
   return n >= 3 && (n - 3) % 4 === 0;
 }
 
+/** Template fields copied from a completed contract into the standing row, in template key order. */
+const STANDING_TEMPLATE_FIELDS = Object.freeze([
+  'type', 'factionId', 'destStationId', 'destSectorId', 'params', 'reward_cr', 'collateral_cr',
+  'riskTier', 'preloadedCargo', 'duration_s', 'time_limit_s', 'distance', 'minRep', 'economyTerms']);
+
 export function noteStandingOrderCompletion(state, mission) {
   if (!mission?.stationId || !mission.type) return;
   if (mission.source === 'captainStandingOrder') {
@@ -113,9 +121,12 @@ export function noteStandingOrderCompletion(state, mission) {
     rows.push(row); if (rows.length > 24) rows.shift(); }
   if (row.seen.includes(String(mission.id))) return;
   row.seen.push(String(mission.id)); row.seen = row.seen.slice(-8); row.count = Math.min(3, row.count + 1);
-  const fields = ['type', 'factionId', 'destStationId', 'destSectorId', 'params', 'reward_cr', 'collateral_cr',
-    'riskTier', 'preloadedCargo', 'duration_s', 'time_limit_s', 'distance', 'minRep', 'economyTerms'];
-  row.template = Object.fromEntries(fields.filter(key => mission[key] !== undefined).map(key => [key, clone(mission[key])]));
+  const template = {};
+  for (const key of STANDING_TEMPLATE_FIELDS) {
+    const value = mission[key];
+    if (value !== undefined) template[key] = clone(value);
+  }
+  row.template = template;
 }
 
 /** Re-read only positively obsolete unaccepted work; bounded forgetting is not a death. */
@@ -143,20 +154,62 @@ export function syncCaptainStandingOrders(host, info, board) {
   // Reconcile only unaccepted relief offers whose remembered cause is positively obsolete.
   // Roster eviction is bounded forgetting, not evidence of death; unknown rows stay intact.
   // Accepted contracts live in missions.active and retain their recorded terms.
-  const currentSlots = board.slots.filter(offer => captainStandingOfferPreflight(state, offer).ok);
-  if (currentSlots.length !== board.slots.length) { board.slots = currentSlots; changed = true; }
-  const candidates = [];
+  // One pass preflights each row once and counts the surviving standing rows for
+  // admission below. The copy starts only at the first removal (a hole counts, as
+  // filter skipped holes), so a no-removal sync keeps the
+  // board's array identity; a removal sync replaces it once, in the same order.
+  let standingCount = 0;
+  let currentSlots = null;
+  const slotCount = board.slots.length;
+  for (let i = 0; i < slotCount; i++) {
+    const offer = board.slots[i];
+    const standing = offer?.source === 'captainStandingOrder';
+    if (!(i in board.slots) || (standing && !captainStandingOfferPreflight(state, offer).ok)) {
+      if (!currentSlots) currentSlots = board.slots.slice(0, i);
+      continue;
+    }
+    if (standing) standingCount++;
+    if (currentSlots) currentSlots.push(offer);
+  }
+  if (currentSlots) { board.slots = currentSlots; changed = true; }
+  // Existing valid offers, including legacy extras, keep their places. Stop before
+  // walking the roster or cloning any desk contracts on an already-full board.
+  if (standingCount >= 3) return changed;
+
+  let unavailable, activeGivers, destinations;
+  function canOffer(id, giver) {
+    if (!unavailable) {
+      unavailable = new Set();
+      for (const slot of board.slots) unavailable.add(slot?.id);
+    }
+    if (unavailable.has(id)) return false;
+    if (!activeGivers) {
+      activeGivers = new Set();
+      for (const mission of state.missions.active || []) activeGivers.add(mission?.giverId);
+      for (const receipt of state.missions.receipts || []) unavailable.add(receipt?.sourceOfferId);
+    }
+    return !unavailable.has(id) && !activeGivers.has(giver);
+  }
+  function admit(offer) {
+    board.slots.push(offer);
+    unavailable.add(offer.id);
+    standingCount++;
+    changed = true;
+  }
+
   for (const captain of state.traffic?.captainRoster || []) {
     const orderState = state.missions.captainOrderCycles?.[captain.id];
     if (!captain.alive || !(captain.outcomes?.rescued > 0) || captain.homeStationId !== info.id
       || (state.simTime || 0) < (orderState?.dueAtS ?? captain.orderDueAtS ?? 0)) continue;
     const cycle = orderState?.cycle || 0;
-    const shape = reliefOfferShape(captain.id, cycle, info.id);
+    const id = `captain-order:${hash32(captain.id).toString(36)}:${cycle}`;
+    if (!canOffer(id, captain.id)) continue;
+    const shape = reliefRun(captain.id, cycle, destinations ??= reliefDestinations(info.id));
     const destination = shape.dest;
     if (!destination) continue;
     const goods = shape.cmdtyId === 'cmdty_ice_water' ? 'ice water' : 'provisions';
     const runNo = cycle >= 2 ? ` #${cycle}` : '';
-    candidates.push({ id: `captain-order:${hash32(captain.id).toString(36)}:${cycle}`,
+    admit({ id,
       source: 'captainStandingOrder', giverId: captain.id, clientId: captain.id,
       stationId: info.id, factionId: info.factionId, type: 'cargo_delivery',
       destStationId: destination.id, destSectorId: destination.sectorId,
@@ -170,13 +223,17 @@ export function syncCaptainStandingOrders(host, info, board) {
         + `Haul two units of ${goods} to ${destination.name} for me — the standing rate, every cycle."`,
       cause: { tag: 'remembered_captain', captainId: captain.id },
     });
+    if (standingCount >= 3) return true;
   }
   for (const row of state.missions.standingOrders || []) {
     if (row.stationId !== info.id || row.count < 3) continue;
+    const id = `${row.id}:${row.cycle}`;
+    const giverId = `desk:${info.id}:${row.type}`;
+    if (!canOffer(id, giverId)) continue;
     const clientName = deskClientName(info.id, row.type);
     const typeLabel = row.type.replaceAll('_', ' ');
-    candidates.push({ ...clone(row.template), id: `${row.id}:${row.cycle}`, source: 'captainStandingOrder',
-      stationId: info.id, giverId: `desk:${info.id}:${row.type}`, clientId: `desk:${info.id}:${row.type}`,
+    admit({ ...clone(row.template), id, source: 'captainStandingOrder',
+      stationId: info.id, giverId, clientId: giverId,
       title: `${clientName} — standing ${typeLabel}`,
       // The desk regular speaks too: three finished runs is a working relationship, and the
       // line reads as theirs, not the board's.
@@ -184,16 +241,7 @@ export function syncCaptainStandingOrders(host, info, board) {
         + `Keep the ${typeLabel} run and I keep the desk open for you."`,
       cause: { tag: 'standing_client', standingOrderId: row.id },
     });
-  }
-  // Existing valid rows consume capacity, including saved legacy extras. Never trim earned
-  // rows just to meet the admission limit, and never let an ineligible early client starve later ones.
-  let standingCount = board.slots.filter(offer => offer?.source === 'captainStandingOrder').length;
-  for (const offer of candidates) {
     if (standingCount >= 3) break;
-    if (board.slots.some(row => row?.id === offer.id)
-      || state.missions.active?.some(mission => mission?.giverId === offer.giverId)
-      || state.missions.receipts?.some(receipt => receipt?.sourceOfferId === offer.id)) continue;
-    board.slots.push(offer); standingCount++; changed = true;
   }
   return changed;
 }

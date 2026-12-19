@@ -244,7 +244,8 @@ export const aceMemory = {
     if (!returns || typeof returns !== 'object') return;
     const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;
-    for (const key of Object.keys(returns)) {
+    for (const key in returns) {
+      if (!Object.prototype.hasOwnProperty.call(returns, key)) continue;
       const entry = returns[key];
       if (!entry || entry.role !== 'boss') continue;
       const boss = state.entities.get(Number.isNaN(Number(key)) ? key : Number(key));
