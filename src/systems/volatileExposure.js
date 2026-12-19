@@ -42,7 +42,7 @@ import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod, EXPLOSIVE_SLAM_CLOSING_SPEED, EXPLOSIVE_BLAST_RADIUS } from './lootShards.js';
 import { volatileClassOf } from '../data/commodityVolatileClasses.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { entityIndexLane } from '../core/entityIndexRead.js';
 
 export const VOLATILE_EXPOSURE_SCHEMA = 1;
 
@@ -155,10 +155,9 @@ export function volatileExposureReadout(state) {
 }
 
 function payloadScanList(state) {
-  const index = state.entityIndex;
-  return entityIndexMarked(index) && Array.isArray(index.payloads)
-    ? index.payloads
-    : (state.entityList || null);
+  // Ready-checked lane only: a marked-but-unready index may hold emptied
+  // buckets (entityIndexRead contract), so fall back to the exhaustive list.
+  return entityIndexLane(state, 'payloads') || state.entityList || null;
 }
 
 function combatKernelOf(host) {
@@ -309,7 +308,10 @@ export const volatileExposure = {
     const now = nowOf(state);
     const list = payloadScanList(state);
     if (!Array.isArray(list)) return;
-    for (let i = 0; i < list.length; i++) {
+    // Snapshot bound: a vent spawned by _applyLoad appends to the live lane;
+    // pods born of this detonation are not heated by it.
+    const count = list.length;
+    for (let i = 0; i < count; i++) {
       const pod = list[i];
       if (!pod || pod.alive === false || pod.id === payload.podId || !isExplosiveVolatilePod(pod)) continue;
       const dx = pod.pos.x - pos.x;
@@ -330,7 +332,10 @@ export const volatileExposure = {
     const canReadFire = !!state.combat;
     const now = nowOf(state);
     const tick = state.tick;
-    for (let i = 0; i < list.length; i++) {
+    // Snapshot bound: a vent mid-pass appends its child to the live lane;
+    // the child joins the NEXT cadenced pass, not this one.
+    const count = list.length;
+    for (let i = 0; i < count; i++) {
       const pod = list[i];
       if (!pod || pod.alive === false || !pod.pos || !isExplosiveVolatilePod(pod)) continue;
       const rec = ensureRecord(pod, now);
