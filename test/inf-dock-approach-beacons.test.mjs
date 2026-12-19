@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { buildVfxWakeTable } from '../src/render/vfx/vfxWakeRegistry.js';
 
 import {
   DOCK_APPROACH_COLORS,
@@ -188,8 +189,17 @@ test('the live owner is wired: one mesh, one frame walk, the cradle readout as i
   const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
   assert.match(vfx, /import \{\s*buildDockApproachLayout,/, 'the adapter imports the layout builder');
   assert.match(vfx, /this\._initDockApproach\(\);/, 'the layer allocates once at vfx init');
-  assert.match(vfx, /sub\.dockApproachBeacons = this\._updateDockApproach\(\) \? 1 : 0;/,
-    'the frame update walks the layer next to the cradle');
+  const { updaters } = buildVfxWakeTable();
+  const beacons = updaters.filter(({ id }) => id === 'dockApproachBeacons');
+  assert.equal(beacons.length, 1);
+  assert.equal(updaters.indexOf(beacons[0]), updaters.findIndex(({ id }) => id === 'dockingCradle') + 1);
+  let calls = 0;
+  const host = { _vfxSubsystemLast: {}, _updateDockApproach() { return ++calls === 1; } };
+  for (const expected of [1, 0]) {
+    assert.equal(beacons[0].run(host), expected);
+    assert.equal(host._vfxSubsystemLast.dockApproachBeacons, expected);
+  }
+  assert.equal(calls, 2, 'one approach walk per awake frame');
   assert.match(vfx, /resolveDockApproachPlan\(row, readout, now, reduced, da\.plan\)/,
     'the plan consumes the same dockingCorridor readout the cradle does');
   assert.match(vfx, /disposeVfxRoot\(this\._dockApproach && this\._dockApproach\.mesh, disposeState\);/,
