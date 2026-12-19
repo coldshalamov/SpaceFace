@@ -9,7 +9,7 @@ import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
-import { isThrownMassTag } from '../combat/killCausality.js';
+import { playerThrowKind } from '../combat/killCausality.js';
 import { getMotionReduced } from './accessibility.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
@@ -75,9 +75,9 @@ export function resolveKillVictimName(payload, state) {
 
 const CAUSE_LABELS = Object.freeze({
   thrown: 'Thrown',
-  massline: 'Massline',
-  massline_throw: 'Massline',
-  massline_whip: 'Massline',
+  massline: 'Rope',
+  massline_throw: 'Rope',
+  massline_whip: 'Rope',
   terrain: 'Wall crush',
   terrain_collision: 'Wall crush',
   collision: 'Collision',
@@ -125,9 +125,15 @@ function weaponAuthored(payload) {
  * (a beam or an ion bolt stamps `generic` because its damage class is neither kinetic nor
  * explosive). A kill with no cause, a burn or poison end, or a body collision is not a gun kill and
  * answers 'Unknown', which the sentence words without a weapon in it.
+ *
+ * With `playerId`, a kill the pilot made with the Rope or telekinesis says so ('Rope',
+ * 'Telekinesis') ahead of the surface it ended on: the rock they swung is not a wall crash.
  */
-export function resolveKillCauseLabel(payload) {
+export function resolveKillCauseLabel(payload, playerId = null) {
   if (!payload || typeof payload !== 'object') return UNKNOWN_CAUSE;
+  const thrown = playerThrowKind(payload, playerId);
+  if (thrown === 'rope') return 'Rope';
+  if (thrown === 'telekinesis') return 'Telekinesis';
   const presentation = payload.presentation || null;
   const cause = typeof payload.cause === 'string' ? payload.cause
     : (presentation && typeof presentation.cause === 'string' ? presentation.cause : 'generic');
@@ -147,12 +153,11 @@ function playerCausedKill(payload, state) {
   if (state.playerId == null) return false;
   if (payload.killerId != null) return payload.killerId === state.playerId;
   // The lethal contact can retain the player's throw even without a nominal killer ID.
-  const link = presentation?.impactLink;
-  return link?.actorId === state.playerId && isThrownMassTag(link.tag) && isSwarmHudActive(state);
+  return isSwarmHudActive(state) && playerThrowKind(payload, state.playerId) !== null;
 }
 
 function isOrdinaryWallCrash(payload, state) {
-  if (resolveKillCauseLabel(payload) !== 'Wall crush') return false;
+  if (resolveKillCauseLabel(payload, state.playerId) !== 'Wall crush') return false;
   const victim = state.entities?.get?.(payload.id);
   const type = victim?.type || payload.type || payload.victimType;
   const data = victim?.data;
@@ -208,7 +213,7 @@ export function formatKillFeedEntry(payload, state) {
   const deathLine = ironMawDeathLine(payload, state);
   return {
     victim,
-    cause: resolveKillCauseLabel(payload),
+    cause: resolveKillCauseLabel(payload, state.playerId),
     // A station is not shot "down": only hulls that fly are.
     ...(payload.baseKind || payload.type === 'base' ? { grounded: true } : {}),
     playerCaused,
@@ -231,7 +236,9 @@ export function killFeedSentence(entry) {
     return you ? `You shot down the ${victim}` : `The ${victim} was shot down`;
   }
   if (cause === 'Blast') return you ? `You blew up the ${victim}` : `The ${victim} blew up`;
-  if (cause === 'Thrown' || cause === 'Massline' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
+  if (cause === 'Rope') return you ? `You wrecked the ${victim} with the Rope` : `The ${victim} was wrecked by a Rope`;
+  if (cause === 'Telekinesis') return you ? `You wrecked the ${victim} with telekinesis` : `The ${victim} was wrecked by telekinesis`;
+  if (cause === 'Thrown' || cause === 'Rock slam') return you ? `You threw the ${victim}` : `The ${victim} was thrown`;
   if (cause === 'Beam' || cause === 'Railgun') return you ? `You burned the ${victim} down` : `The ${victim} burned down`;
   if (victim === 'ship') return you ? 'Ship destroyed' : 'A ship was destroyed';
   return you ? `You killed the ${victim}` : `The ${victim} died`;

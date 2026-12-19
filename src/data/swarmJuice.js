@@ -132,14 +132,16 @@ function arenaKillWords(arenaId) {
  * omit it (or pass a room with no table) for the generic vocabulary. `killLabel` is the
  * emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) and outranks the
  * style family for the WORD only: the style read stays on `cause`. Friendly fire always wins,
- * in every room.
+ * in every room. `thrown` (playerThrowKind) is a body the pilot's Rope or
+ * telekinesis put into the hull: SLUNG and the room's slung word, whatever surface it was.
  */
 export function swarmKillCauseWord({
-  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null,
+  cause = null, surface = null, friendlyFire = false, arenaId = null, killLabel = null, thrown = false,
 } = {}) {
   const words = arenaKillWords(arenaId);
   if (friendlyFire === true) return SWARM_KILL_WORDS.friendlyFire;
   if (killLabel === 'wasted') return words.wasted;
+  if (thrown === true) return words.slung;
   if (cause === 'terrain') {
     return surface === 'structure' ? words.banked : words.slammed;
   }

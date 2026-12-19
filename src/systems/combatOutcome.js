@@ -5,7 +5,7 @@
 // Kill records retain only compact semantic causality; the richer presentation receipt remains
 // transient and never enters GameState.
 import { aftermathChoices, applyAftermathChoice } from '../combat/aftermathChoices.js';
-import { compactKillCausality, KillCause } from '../combat/killCausality.js';
+import { compactKillCausality, KillCause, playerThrowKind } from '../combat/killCausality.js';
 import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isLiveSurvivalRun } from '../core/runState.js';
@@ -81,31 +81,19 @@ function isCandidate(entity, state, payload = null) {
   return false;
 }
 
-const THROWN_MASS_TAGS = new Set(['massline_throw', 'massline', 'rope_throw', 'massline_whip']);
-
 // The compact destruction record does not store a tag. The sentence reads the live
-// impact link at speak time and does not write a new causality field.
-function thrownMassImpact(payload) {
-  const presentation = payload && payload.presentation;
-  const link = presentation && presentation.impactLink;
-  const tags = [
-    link && link.tag,
-    presentation && presentation.tag,
-    payload && payload.tag,
-  ];
-  return tags.some((tag) => THROWN_MASS_TAGS.has(tag));
-}
-
-function killedOutcomeText(label, destruction, thrownMass) {
+// receipt at speak time (playerThrowKind) and does not write a new causality field.
+function killedOutcomeText(label, destruction, thrownVerb) {
   const cause = destruction && destruction.cause;
-  // A throw says so. A hull ram, and a crash with no throw tag, keep the old line.
+  // The Rope or telekinesis says so. A hull ram, and a crash nobody threw, keep the old line.
   // Attribution, cause, and surface stay as compactKillCausality wrote them.
-  if (thrownMass && destruction && destruction.playerCaused === true
-      && (cause === KillCause.SHIP_COLLISION || cause === KillCause.TERRAIN_COLLISION)) {
+  if (thrownVerb && destruction?.playerCaused) {
     const stem = cause === KillCause.TERRAIN_COLLISION
       ? `${label} smashed against terrain`
       : `${label} destroyed in a collision`;
-    return `${stem}, wrecked by your thrown mass.`;
+    return thrownVerb === 'telekinesis'
+      ? `${stem}, wrecked by your telekinesis.`
+      : `${stem}, wrecked by your thrown mass.`;
   }
   switch (cause) {
     case KillCause.TERRAIN_COLLISION: return `${label} smashed against terrain.`;
@@ -116,13 +104,13 @@ function killedOutcomeText(label, destruction, thrownMass) {
   }
 }
 
-function outcomeText(record, thrownMass) {
+function outcomeText(record, thrownVerb) {
   const label = record.label || record.victimClass || 'target';
   switch (record.outcome) {
     case 'fled': return `${label} fled the fight.`;
     case 'disabled': return `${label} disabled; capture window open.`;
     case 'surrendered': return `${label} surrendered.`;
-    case 'killed': return killedOutcomeText(label, record.destruction, thrownMass);
+    case 'killed': return killedOutcomeText(label, record.destruction, thrownVerb);
     default: return `${label} resolved.`;
   }
 }
@@ -495,7 +483,7 @@ export const combatOutcome = {
         destruction: record.destruction,
       });
     }
-    this._speak(record, thrownMassImpact(payload));
+    this._speak(record, outcome === 'killed' ? playerThrowKind(payload, state.playerId) : null);
     this._publishAftermath();
     return record;
   },
@@ -676,14 +664,14 @@ export const combatOutcome = {
     });
   },
 
-  _speak(record, thrownMass) {
+  _speak(record, thrownVerb) {
     const voice = this.helpers && this.helpers.voice;
     if (!voice || typeof voice.say !== 'function') return false;
     return voice.say({
       channel: 'info',
       kind: 'combat',
       id: `combatOutcome:${record.entityId}`,
-      text: outcomeText(record, thrownMass),
+      text: outcomeText(record, thrownVerb),
       ttl: 2,
     });
   },

@@ -224,7 +224,7 @@ test('Swarm keeps accidental wall crashes out of the combat toast lane', () => {
     bus.emit('entity:killed', { ...crash, killerId: state.playerId });
     bus.emit('entity:killed', { ...crash, id: 11 });
     assert.deepEqual(lines, [
-      'You smashed the Wasp into the wall',
+      'You wrecked the Wasp with the Rope',
       'You smashed the Wasp into the wall',
       'The Iron Maw smashed into the wall',
     ]);

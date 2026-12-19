@@ -47,6 +47,7 @@
 // Payment stays with runSession/survivalRewards exactly as before.
 
 import { isPlayerCreditedKill } from '../combat/impulseKernel.js';
+import { playerThrowKind } from '../combat/killCausality.js';
 import { createRewardDeathLedger, runOwnsReward } from '../combat/rewardEligibility.js';
 import { liveSwarmRunUntilEnded as liveSwarmRun } from '../core/runState.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
@@ -385,8 +386,10 @@ export const swarmJuice = {
     // The emitter's own end label (combat.killEndLabelFor — 'wasted' for a DoT end) speaks the
     // WORD; the style family stays on the canonical cause, so attrition never pays physics rate.
     const killLabel = payload.cause === 'wasted' ? 'wasted' : null;
+    // The pilot's Rope or telekinesis put the mass there: the room's slung word, not the wall's.
+    const thrown = playerKill && playerThrowKind(payload, st.playerId) !== null;
     // The live room's own vocabulary follows the Circuit's arena at kill time.
-    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel });
+    const word = swarmKillCauseWord({ cause, surface, friendlyFire, arenaId: run.arenaId, killLabel, thrown });
     const threat = victim.data && victim.data.stuntThreat;
 
     if (playerKill) {
@@ -433,7 +436,10 @@ export const swarmJuice = {
     const popup = {
       pos: payload.pos,
       cause,
-      word: swarmKillCauseWord({ cause, surface: payload.presentation?.surface }),
+      word: swarmKillCauseWord({
+        cause, surface: payload.presentation?.surface,
+        thrown: playerThrowKind(payload, this.state.playerId) !== null,
+      }),
       score: 0,
       credits: Math.max(0, Math.round(Number(payload.bountyCr) || 0)),
       atS: contact + IMPACT_CHAIN.scorePopS,
