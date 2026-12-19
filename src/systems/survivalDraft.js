@@ -1365,6 +1365,9 @@ export const survivalDraft = {
   // The cradle borrows from hulls parked at this stop only. Incompatible pieces
   // stay on their real mounts. No disposable copies, sellable duplicates or save fields.
   _benchTransfer(from, ship, to) {
+    // The Saucer is sold ready to fly. Leave the outgoing build intact and
+    // let the pilot replace its native emitters explicitly at the Bench.
+    if (ship.id === SAUCER_ID) return { transfers: [], label: 'Previous ship keeps its fittings' };
     const { ownedShips } = this.state.player;
     const slots = buildSlotList(ship);
     const fittings = (ownedShips[to]?.fittings || []).slice();
