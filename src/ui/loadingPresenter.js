@@ -181,9 +181,12 @@ export function createRevealAdmission({
       // 3 s cap are one stage): report the units it gave up waiting for once per admission, and
       // only when work is still pending, then lift as today.
       if (t - firstSeenAt >= drainCapMs) {
-        if (!drainReported && pending > 0) {
+        // The optional idle allowance can outlast the short Swarm drain.
+        // Only outstanding GPU work is a failed admission at the deadline.
+        const unfinished = pending - (settleTerm() === 1 ? 1 : 0);
+        if (!drainReported && unfinished > 0) {
           drainReported = true;
-          noteLoadTimerExpired('reveal-drain', pending, drainCapMs);
+          noteLoadTimerExpired('reveal-drain', unfinished, drainCapMs);
         }
         return true;
       }

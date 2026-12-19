@@ -80,6 +80,22 @@ test('LOAD_STALL_MS is the one wall constant: 90 s of watched time with no progr
 // LOAD-5: every readiness timer that gives up reports one row to the one load report. The reveal
 // drain cap (the Swarm 500 ms and the 3 s cap are one stage) is the live timer a fake clock drives
 // end to end, and the row is read the way a probe reads it, from the live session.
+test('Swarm waits for idle time but reports only actual unfinished GPU work', () => {
+  setLoadTimeoutThrows(true);
+  try {
+    for (const work of [0, 1]) {
+      let t = 0;
+      const reveal = createRevealAdmission({
+        drainCapMs: 500, now: () => t, readPending: () => work + 1, settleTerm: () => 1,
+      });
+      assert.equal(reveal.settled(), false);
+      t = 500;
+      if (work) assert.throws(() => reveal.settled(), /1 (?:of its work )?unit/);
+      else assert.equal(reveal.settled(), true);
+    }
+  } finally { setLoadTimeoutThrows(false); }
+});
+
 test('a wedged stage throws with its name when the loud mode is on (test/dev)', () => {
   setLoadTimeoutThrows(true);
   try {
@@ -91,7 +107,7 @@ test('a wedged stage throws with its name when the loud mode is on (test/dev)', 
       assert.equal(error.code, 'LOAD_STAGE_TIMED_OUT');
       assert.equal(error.stage, 'reveal-drain');
       assert.match(error.message, /reveal-drain/);
-      assert.match(error.message, /4 units/);
+      assert.match(error.message, /4 of its work units still pending/);
       return true;
     });
   } finally { setLoadTimeoutThrows(false); }
