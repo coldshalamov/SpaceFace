@@ -8586,7 +8586,12 @@ export function isRigidOpaqueAshlineCohortRoot(owner, root) {
       url === RIGID_ASHLINE_HULL_URL || (RIGID_ASHLINE_PACKAGE_IDENTITIES.get(url)?.sourceAssetId === RIGID_ASHLINE_MOTION_IDENTITY.sourceAssetId));
 }
 
-function rigidOpaqueAshlineSourceRoot(owner, source) {
+// `admittedRoot` is the retained controller's per-entry root during an active sync. That request's
+// root list came from _syncRigidOpaqueBatchProbe this same sync, which ran the full cohort-root
+// predicate on every retained life and pruned the lifetime maps before handing it over; the
+// controller also proved the leaf still hangs under that root. The lifetime maps are therefore
+// the membership owner, and the per-node predicate walk is only needed when no root is known.
+function rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot = null) {
   const retro = RIGID_ASHLINE_RETRO_SOURCE_NAMES.has(source?.name);
   const body = RIGID_ASHLINE_BODY_SOURCE_NAMES.has(source?.name);
   if ((!retro && !body) || source.isMesh !== true
@@ -8602,19 +8607,24 @@ function rigidOpaqueAshlineSourceRoot(owner, source) {
           || identity.contentHash !== expected.packageContentHash) return null;
       packageMatched = true;
     }
-    if (packageMatched && isRigidOpaqueAshlineCohortRoot(owner, node)
+    const cohortRoot = packageMatched && (admittedRoot
+      ? node === admittedRoot && owner._rigidOpaqueBatchAshlineLifetimes?.has(node) === true
+      : isRigidOpaqueAshlineCohortRoot(owner, node));
+    if (cohortRoot
         && (!body || node.userData.authoredSlots.hull.includes(url))) return node;
+    if (node === admittedRoot) return null;
   }
   return null;
 }
 
-function isRigidOpaqueAshlineMotionOwner(owner, object, source) {
+function isRigidOpaqueAshlineMotionOwner(owner, object, source, admittedRoot = null) {
   if (!RIGID_ASHLINE_BODY_SOURCE_NAMES.has(source?.name)) return false;
   const url = source.userData?.spacefacePartUrl;
   const expected = rigidAshlineIdentityForUrl(owner, url);
   if (!expected) return false;
   const rig = expected.sourceAssetId === RIGID_ASHLINE_RIG_MOTION_IDENTITY.sourceAssetId;
-  const root = rig ? rigidOpaqueShipSourceRoot(owner, source) : rigidOpaqueAshlineSourceRoot(owner, source);
+  const root = rig ? rigidOpaqueShipSourceRoot(owner, source, admittedRoot)
+    : rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot);
   if (!root || (rig && !root.userData?.authoredSlots?.hull?.includes(url))) return false;
   let matched = null;
   for (let node = source; node; node = node.parent) {
@@ -8655,7 +8665,10 @@ export function isRigidOpaqueShipCohortRoot(owner, root) {
     && (data.authoredAssetState === 'authored' || data.authoredAssetState === 'authored-with-cleanup-error');
 }
 
-function rigidOpaqueShipSourceRoot(owner, source) {
+function rigidOpaqueShipSourceRoot(owner, source, admittedRoot = null) {
+  if (admittedRoot) {
+    return owner?._rigidOpaqueBatchShipLifetimes?.has(admittedRoot) === true ? admittedRoot : null;
+  }
   for (let node = source; node; node = node.parent) {
     if (isRigidOpaqueShipCohortRoot(owner, node)) return node;
   }
@@ -8671,9 +8684,10 @@ function isRigidOpaqueKestrelPlayerRoot(owner, root) {
   return defId === 'ship_kestrel';
 }
 
-function isRigidOpaqueKestrelPlayerSource(owner, source) {
+function isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot = null) {
   const root = owner?._meshes?.get?.(owner?.state?.playerId);
   if (!isRigidOpaqueKestrelPlayerRoot(owner, root) || !source) return false;
+  if (admittedRoot) return admittedRoot === root;
   let current = source;
   while (current && current !== root) current = current.parent;
   return current === root;
@@ -8720,28 +8734,31 @@ function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
   const shipLifetimes = defaultCohort ? new Map() : null;
   owner._rigidOpaqueBatchAshlineLifetimes = ashlineLifetimes;
   owner._rigidOpaqueBatchShipLifetimes = shipLifetimes;
+  // The controller passes `admittedRoot` only while revalidating an active entry; see
+  // rigidOpaqueAshlineSourceRoot for why the lifetime maps answer root membership then.
   const selectSource = defaultCohort
-    ? (source) => {
+    ? (source, admittedRoot = null) => {
       // One submission owner per part, including the fitted player assembly.
       if (owner._crowdDraw?.shares(source)) return false;
       if (RIGID_KESTREL_COHORT_SOURCE_NAMES.has(source?.name)
-          && isRigidOpaqueKestrelPlayerSource(owner, source)) return true;
-      const root = rigidOpaqueAshlineSourceRoot(owner, source), life = root && ashlineLifetimes.get(root);
+          && isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot)) return true;
+      const root = rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot);
+      const life = root && ashlineLifetimes.get(root);
       if (life) {
         return life.id === root.userData.presentationEntityId
           && life.generation === root.userData.presentationOccupantGeneration;
       }
-      const shipRoot = rigidOpaqueShipSourceRoot(owner, source);
+      const shipRoot = rigidOpaqueShipSourceRoot(owner, source, admittedRoot);
       const shipLife = shipRoot && shipLifetimes.get(shipRoot);
       return !!shipLife && shipLife.id === shipRoot.userData.presentationEntityId
         && shipLife.generation === shipRoot.userData.presentationOccupantGeneration;
     }
     : undefined;
   const isTransformOnlySource = defaultCohort
-    ? (source) => (isRigidOpaqueKestrelPlayerSource(owner, source)
-      && RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES.has(source?.name))
-      || rigidOpaqueAshlineSourceRoot(owner, source) != null
-      || rigidOpaqueShipSourceRoot(owner, source) != null
+    ? (source, admittedRoot = null) => (RIGID_KESTREL_TRANSFORM_ONLY_SOURCE_NAMES.has(source?.name)
+      && isRigidOpaqueKestrelPlayerSource(owner, source, admittedRoot))
+      || rigidOpaqueAshlineSourceRoot(owner, source, admittedRoot) != null
+      || rigidOpaqueShipSourceRoot(owner, source, admittedRoot) != null
     : undefined;
   const controller = createRetainedRigidOpaqueBatchController({
     scene,
@@ -8781,7 +8798,7 @@ function createRigidOpaqueBatchProbe(owner, scene, options = {}) {
     selectSource,
     isTransformOnlySource,
     isAttestedRigidMotionOwner: defaultCohort
-      ? (object, source) => isRigidOpaqueAshlineMotionOwner(owner, object, source)
+      ? (object, source, admittedRoot = null) => isRigidOpaqueAshlineMotionOwner(owner, object, source, admittedRoot)
       : undefined,
     prepare: async (batches, context = {}) => {
       const renderState = state?.render;
