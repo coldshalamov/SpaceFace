@@ -9378,6 +9378,10 @@ _onCanvasDblClick(ev) {
         viewport: this._cameraViewport(w, h),
         layers: this._layers,
         factionNameOf,
+        // a holder's name stands clear of the galaxy token it sits over (token, band ring, half a line)
+        holderLiftPx: this._view && this._view.level === 'galaxy' && this._galaxyTokenR > 0 ? Math.round(this._galaxyTokenR * 1.2 + 16) : 0,
+        // ...and under the heading's veil, not behind it
+        holderTopPx: this._clearField(w, h).y,
         // Fog comes from this screen's own charted check (the token layer's
         // law): uncharted sectors get ghost basins only. The terrain key
         // changes when discovery does, so baked tiles never serve stale fog.
