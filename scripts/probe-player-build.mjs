@@ -146,7 +146,7 @@ const inputLatencyRate = values['input-latency-rate'] === undefined ? null : Num
 const inputLatencySamples = Number(values['input-latency-samples'] ?? 200);
 // Pinning source for the ordinary two-door check must not select launch-only timing.
 const pinnedRoute = values['baseline-source'] !== undefined && routeOnly && sourceRoot
-  && !swarmLaunchOnly && !swarmAgainOnly && !swarmArena && !flightCadence && inputLatencyRate === null
+  && !swarmLaunchOnly && !swarmAgainOnly && !swarmArena && !matureSwarmCadence && inputLatencyRate === null
   && values['swarm-menu-cycles'] === undefined;
 const coldLaunch = (values['baseline-source'] !== undefined && !pinnedRoute)
   || values['title-dwell-ms'] !== undefined || values['setup-dwell-ms'] !== undefined;
