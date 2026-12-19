@@ -1,6 +1,5 @@
 import { queryPhysicalBodies, deliverPhysicalImpulse } from '../combat/physicalEffects.js';
 import { isEnvironmentalBody } from '../core/physicalResponse.js';
-import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 // Hull burst (hull-burst overhaul, slice C; owner principle 2026-09-30). A front-facing cone the
 // ship's fitted boost UPGRADE fires: the Gravity Bumper hurls what the nose touches, the Fire Lance
@@ -34,7 +33,6 @@ import {
   recordImpulseProvenance,
   signedHitSide,
 } from '../combat/impulseKernel.js';
-import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 
@@ -75,14 +73,6 @@ function massOf(entity, fallback = 1) {
   const spec = entity && resolvePhysicsBodySpec(entity);
   const derived = spec && spec.mass;
   return Number.isFinite(derived) && derived > 0 ? derived : fallback;
-}
-
-function candidatesNear(state, pos, radius, out) {
-  const index = state && state.entityIndex;
-  const fallback = entityIndexMarked(index) && Array.isArray(index.collidables)
-    ? index.collidables
-    : (state && state.entityList);
-  return queryNearbyEntities(state, pos, radius, out, fallback);
 }
 
 /** The fitted burst, read from the player's derived stats (ships.js is the single writer). */

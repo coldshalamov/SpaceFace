@@ -2,6 +2,8 @@ import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImp
 import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
+import { entityListPosition } from '../core/entityQuery.js';
+import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 // Drift-bomb bay: lay a moving trap, commit its fuze, exploit the physical consequence.
 // Design and propagation acceptance: design/ORDNANCE_BOMBS_REFINEMENT.md.
 // Keep the original payload IDs, damage router, hitstun law and one-shot VFX receipts.
@@ -260,6 +262,12 @@ function pushSweepBody(out, e) {
   if (e?.alive && e.pos && !craft(e) && (LOOSE_TYPES.has(e?.type) || faunaShoveEligible(e))
     && isDynamicPhysicsBodyEntity(e)) out.push(e);
 }
+// Baseline order of the sector scan in _sweepCandidates: bucket-group order
+// first (the BOMB_TARGET_BUCKETS sequence restricted to sweep-eligible
+// types), entity-list position within the group. The bounded gather in
+// _sweepCandidatesNearFronts restores this order so the per-sweep stable
+// distance sorts in _tickSweeps keep the sector scan's tie behaviour.
+const SWEEP_BUCKET_RANK = Object.freeze({ asteroid: 3, wreck: 4, pickup: 5, payload: 6, mine: 7, fauna: 8 });
 // ---- fitted rack (PQ-205.03) ----------------------------------------------------------
 // state.bombs is the player's one bomb-bay bag, additive over the pre-rack shape:
 //   selectedId    — payload id the bay verb drops next (always a LOADED cell, or null).
@@ -1472,8 +1480,10 @@ export const bombs = {
   _tickSweeps(dt, state) {
     if (!this._sweeps.length || !(dt > 0)) return;
     const physics = this.helpers && this.helpers.combatPhysics;
-    // The candidate field does not depend on the sweep: enumerate once per tick.
-    const candidates = this._sweepCandidates(state);
+    // The candidate field does not depend on the sweep: enumerate once per tick,
+    // before any pass this tick can kill or spawn (snapshot membership, fresh
+    // pos reads at pass time — the semantics the sector scan always had).
+    const candidates = this._sweepCandidatesNearFronts(state) || this._sweepCandidates(state);
     let passBudget = SHOCKWAVE_SWEEP_LAW.maxPassesPerTick;
     for (let i = this._sweeps.length - 1; i >= 0; i--) {
       if (passBudget <= 0) break;
@@ -1532,6 +1542,42 @@ export const bombs = {
     } else {
       for (const e of (state && state.entityList) || EMPTY) pushSweepBody(out, e);
     }
+    return out;
+  },
+
+  // Bounded form of _sweepCandidates for ordinary flight, where the core
+  // prelude has published the step grid for this tick (coreSystem preStep
+  // buildStepSpatialQuery) and the typed buckets are ready. A body can only
+  // be passed while dist <= frontRadius + bodyRadius, and frontRadius never
+  // exceeds maxRadius, so the union of the live fronts' maxRadius discs —
+  // admitted disc-exactly by the grid owner's FOOTPRINT reach (query radius
+  // plus each body's own radius) — contains every body any live front can
+  // pass this tick. Bodies spawned after the publish ride the grid owner's
+  // appended-spawn supplements, the same live tail the bucket lanes append
+  // at spawn. Restoring the sector scan's baseline order (bucket rank, then
+  // entityListPosition) keeps the shared-list stable distance sorts in
+  // _tickSweeps tie-identical to the scan. Returns null whenever the grid
+  // or the buckets are not ready (fixture drives that skip the prelude), and
+  // the caller keeps the sector scan above unchanged there.
+  _sweepCandidatesNearFronts(state) {
+    if (!this._sweeps.length || !hasStepSpatialQuery(state) || !bombTargetBuckets(state && state.entityIndex)) return null;
+    const out = this._sweepScratch || (this._sweepScratch = []);
+    const seen = this._sweepSeen || (this._sweepSeen = new Set());
+    const gather = this._sweepGather || (this._sweepGather = []);
+    out.length = 0;
+    seen.clear();
+    for (const sweep of this._sweeps) {
+      queryStepCandidates(state, sweep, sweep.maxRadius, gather, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
+      for (const e of gather) {
+        if (seen.has(e)) continue;
+        const before = out.length;
+        pushSweepBody(out, e);
+        if (out.length > before) seen.add(e);
+      }
+    }
+    const list = (state && state.entityList) || EMPTY;
+    out.sort((a, b) => (SWEEP_BUCKET_RANK[a.type] ?? 9) - (SWEEP_BUCKET_RANK[b.type] ?? 9)
+      || entityListPosition(list, a) - entityListPosition(list, b));
     return out;
   },
 
