@@ -481,7 +481,7 @@ export function createAsteroidInstancePool(scene, options = {}) {
     _lastOriginZ: 0,
     _presentedFeed: null,
     _retainMembership: false,
-    _reuseRockWorld: true,
+    _worldInvalidatedAt: 0,
     stats: {
       registered: 0,
       registeredDetails: 0,
@@ -531,6 +531,8 @@ function* allBuckets(pool) {
 
 function markAsteroidRecordDirty(record) {
   if (!record || record.active === false || !record.bucket) return;
+  // Flag the root even if a reclassification will already visit the bucket.
+  if (record.ownerRoot) record.ownerRoot[rockMotionPending] = true;
   const bucket = record.bucket;
   if (bucket.reclassify) return;
   bucket.dirtyRecords.add(record);
@@ -884,7 +886,6 @@ export function invalidateAsteroidInstancePool(pool, entityId = null) {
   let marked = false;
   const owned = pool.byEntity.get(entityId);
   if (owned?.record) {
-    owned.record.ownerRoot[rockMotionPending] = true;
     markAsteroidRecordDirty(owned.record);
     marked = true;
   }
@@ -893,7 +894,6 @@ export function invalidateAsteroidInstancePool(pool, entityId = null) {
     for (const key of keys) {
       const record = pool.byDetail.get(key)?.record;
       if (!record) continue;
-      record.ownerRoot[rockMotionPending] = true;
       markAsteroidRecordDirty(record);
       marked = true;
     }
@@ -906,7 +906,6 @@ export function submitAsteroidPose(pool, body, pose) {
   if (body.userData?.asteroidInstanceAdopted === true && pool) {
     const record = rockMember.get(body);
     if (record) {
-      record.ownerRoot[rockMotionPending] = true;
       pool.motionDirty = true;
       markOwnerRecordsDirty(pool, record.entityId, record);
     } else invalidateAsteroidInstancePool(pool);
@@ -1138,40 +1137,23 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   pool._lastOriginX = originX;
   pool._lastOriginZ = originZ;
 
-  let classifiedDirty = false;
-  let broadReclassify = false;
-  let legacyPoseRefresh = false;
+  // Per-record flags name the changed roots. Legacy callers without reliable flags
+  // still need the full field refreshed when they report a change.
   const recordsDirty = options.recordsDirty;
-  if (recordsDirty === true) {
-    if (classifiedRecords !== null && hasClassifications) {
-      // Dense physics/presentation dirtiness tells us something changed; the per-record
-      // classifications and table samples say which records did. Never walk untouched buckets.
-      classifiedDirty = true;
-      refreshClassifiedAsteroidDirty(pool, classifiedRecords, true);
-      if (pool.unbasedDetailOwners.size) {
-        for (const entityId of pool.unbasedDetailOwners) markOwnerRecordsDirty(pool, entityId);
-      }
-    } else {
-      classifiedDirty = true;
-      broadReclassify = true;
+  let broadReclassify = false;
+  if (hasClassifications && typeof recordsDirty === 'boolean') {
+    refreshClassifiedAsteroidDirty(pool, classifiedRecords, recordsDirty);
+    if (recordsDirty && pool.unbasedDetailOwners.size) {
+      for (const id of pool.unbasedDetailOwners) markOwnerRecordsDirty(pool, id);
     }
-  } else if (recordsDirty === false) {
-    classifiedDirty = false;
-    if (classifiedRecords !== null && hasClassifications) {
-      refreshClassifiedAsteroidDirty(pool, classifiedRecords, false);
-    }
-  } else if (classifiedRecords) {
-    classifiedDirty = hasDirtyClassifiedRecord(classifiedRecords, pool);
-    if (classifiedDirty) broadReclassify = true;
-  } else {
-    classifiedDirty = true;
-    broadReclassify = true;
+  } else if (recordsDirty !== false) {
+    broadReclassify = recordsDirty === true || !classifiedRecords
+      || hasDirtyClassifiedRecord(classifiedRecords, pool);
   }
-  if (options.poseDirty === true && !Array.isArray(options.records)) legacyPoseRefresh = true;
-  // Moving either camera changes membership, never the rocks' world transforms.
-  pool._reuseRockWorld = !pool.dirty && !classifiedDirty && !originChanged;
-  const retainMembership = pool._reuseRockWorld && !cameraDirty;
-  const globalReclassify = broadReclassify || pool.dirty || cameraDirty || originChanged || legacyPoseRefresh;
+  const legacyPoseRefresh = options.poseDirty === true && !classifiedRecords;
+  // Camera motion can change draw membership without moving any rock.
+  const invalidateWorld = pool.dirty || broadReclassify || originChanged;
+  const globalReclassify = invalidateWorld || cameraDirty || legacyPoseRefresh;
   const stats = pool.stats;
   stats.registered = pool.byEntity.size;
   stats.registeredDetails = pool.byDetail.size;
@@ -1206,10 +1188,11 @@ export function syncAsteroidInstancePool(pool, options = {}) {
 
   // The render table feeds the rock poses (presented()); the pool writes the root pose itself.
   pool._presentedFeed = typeof options.presented === 'function' && options.origin ? options : null;
-  pool._retainMembership = retainMembership;
+  pool._retainMembership = !globalReclassify;
   const viewFrustumReady = prepareFrustum(options.camera, _viewProjection, _viewFrustum);
   const shadowFrustumReady = prepareFrustum(options.shadowCamera, _shadowProjection, _shadowFrustum);
   rockPosePass++;
+  if (invalidateWorld) pool._worldInvalidatedAt = rockPosePass;
   stats.submitted = 0;
   stats.visibleBatches = 0;
 
@@ -1323,6 +1306,18 @@ export function readAsteroidTablePosition(pool, presented, origin, entityId, y, 
   }
   out.set(pose.x - (Number.isFinite(origin.x) ? origin.x : 0), y, pose.z - (Number.isFinite(origin.z) ? origin.z : 0));
   return out;
+}
+
+// A pass can visit only one bucket. Missing that pass does not make a settled
+// root stale. A full invalidation still covers roots hidden during a rebase.
+function syncRockWorld(pool, record, root) {
+  const last = root[rockPoseStamp];
+  if (last === rockPosePass) return;
+  const moved = poseRootFromTable(pool._presentedFeed, record);
+  root[rockPoseChanged] = moved || root[rockMotionPending] || last == null || last < pool._worldInvalidatedAt;
+  root[rockPoseStamp] = rockPosePass;
+  root[rockMotionPending] = false;
+  if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
 }
 
 function poseRootFromTable(feed, record) {
@@ -1554,14 +1549,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
       if (!root.parent || root.visible === false) continue;
       // Per-record leaf.updateWorldMatrix(true, false) re-walks the whole ancestor chain for every
       // record — updateWorldMatrix has no dirty gate. One refresh per root covers its leaves too.
-      if (root[rockPoseStamp] !== rockPosePass) {
-        const moved = poseRootFromTable(pool._presentedFeed, record);
-        root[rockPoseChanged] = moved || root[rockMotionPending] || !pool._reuseRockWorld
-          || root[rockPoseStamp] !== rockPosePass - 1;
-        root[rockPoseStamp] = rockPosePass;
-        root[rockMotionPending] = false;
-        if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
-      }
+      syncRockWorld(pool, record, root);
       const sameSlot = !root[rockPoseChanged] && previous === submitted
         && bucket.submittedRecords[submitted] === record;
       if (retained && !root[rockPoseChanged] && previous < 0) continue;
@@ -1706,14 +1694,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
           }
           continue;
         }
-        if (root[rockPoseStamp] !== rockPosePass) {
-          const moved = poseRootFromTable(pool._presentedFeed, record);
-          root[rockPoseChanged] = moved || root[rockMotionPending] || !pool._reuseRockWorld
-            || root[rockPoseStamp] !== rockPosePass - 1;
-          root[rockPoseStamp] = rockPosePass;
-          root[rockMotionPending] = false;
-          if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
-        }
+        syncRockWorld(pool, record, root);
         let recordInShadow = true;
         let eligible = true;
         if (viewFrustumReady || shadowFrustumReady) {
