@@ -32,7 +32,7 @@ import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { hullClassForMass, seamAtContact } from '../data/hullFractureSeams.js';
 import { carryFractureSocket, contextualAttachmentWorlds, towAnchorAtCenterOfMass } from './attachmentWorlds.js';
 export { contextualAttachmentWorlds } from './attachmentWorlds.js';
-import { publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
+import { hitContactGeometry, publishHitstunImpulse, signedHitSide } from '../combat/impulseKernel.js';
 import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import {
   collectMasslineObstructionRocks,
@@ -193,6 +193,11 @@ const ACQUIRE_TYPES = Object.freeze([
 ]);
 const SNAG_TYPES = Object.freeze([...ACQUIRE_TYPES, 'projectile']);
 const _sameOccupant = (state, e) => { const cur = state?.entities?.get?.(e?.id); return !cur || cur === e; };
+function releaseRestLength(state) {
+  const telemetry = state && state.player && state.player.masslineTelemetry;
+  const tether = state && state.player && state.player.tether;
+  return finite(tether && tether.restLength, finite(telemetry && telemetry.restLength));
+}
 const TRANSIENT_NON_TETHERABLE_TYPES = new Set(['projectile', 'fx']);
 const LARGE_BRIDLE_ENDPOINT_TYPES = new Set(['station', 'asteroid', 'massSeed', 'fieldEmitter', 'planet']);
 const LINE_CONTROL_DENIAL_COPY = Object.freeze({
@@ -2245,12 +2250,27 @@ export const tetherGameplay = {
 
   // Use the relative orbit, not hull yaw or cruise speed. Release along
   // the actual flight path, without rotating the ship or kicking its load.
-  _launchOffLine(player, anchor) {
-    const x = player.pos.x - anchor.pos.x, z = player.pos.z - anchor.pos.z;
-    const vx = finite(player.vel?.x), vz = finite(player.vel?.z);
+  _launchOffLine(player, anchor, snapshot = null) {
+    // P12: reuse the rating's frame-local snapshot only if all eight pos/vel
+    // fields still match (the cut may have rewritten velocity or swapped the
+    // occupant); otherwise fall through to the live re-read. The eight
+    // Object.is checks alone prove reuse bit-identical: this launch consumes
+    // only those fields plus the live player mass below, so refs, generations
+    // and rest length never enter the math — a same-fields swap derives the
+    // identical impulse from the live mass. Speed is derived here from the
+    // validated vx/vz, not stored: hypot of identical inputs is bit-identical.
+    const geometry = snapshot
+      && Object.is(snapshot.ax, player?.pos?.x) && Object.is(snapshot.az, player?.pos?.z) && Object.is(snapshot.bx, anchor?.pos?.x) && Object.is(snapshot.bz, anchor?.pos?.z)
+      && Object.is(snapshot.avx, player?.vel?.x) && Object.is(snapshot.avz, player?.vel?.z) && Object.is(snapshot.bvx, anchor?.vel?.x) && Object.is(snapshot.bvz, anchor?.vel?.z)
+      ? snapshot : null;
+    const x = geometry ? geometry.ax - geometry.bx : player.pos.x - anchor.pos.x;
+    const z = geometry ? geometry.az - geometry.bz : player.pos.z - anchor.pos.z;
+    const vx = finite(geometry ? geometry.avx : player.vel?.x);
+    const vz = finite(geometry ? geometry.avz : player.vel?.z);
     const speed = Math.hypot(vx, vz);
     if (!(speed > LINE_DETACH_MIN_SPEED)) return;
-    const cross = x * (vz - finite(anchor.vel?.z)) - z * (vx - finite(anchor.vel?.x));
+    const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
+      - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
     const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
     const dv = Math.min(speed * .35, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
     if (!(dv > 0)) return;
@@ -2281,8 +2301,17 @@ export const tetherGameplay = {
       return !this._active;
     }
     const cutPayload = this._cutPayload(state, player, targetId);
+    // P12: one frame-local snapshot of the pair (the eight pos/vel fields + the
+    // cadence pair) feeds the rating and the launch below; the cut between them
+    // may invalidate it, in which case the launch re-reads live. Rest length is
+    // read here only as readCadencePair's input, never stored on the snapshot.
+    const snapshotPayload = state.entities.get(targetId);
+    const pairSnapshot = {
+      ax: player?.pos?.x, az: player?.pos?.z, bx: snapshotPayload?.pos?.x, bz: snapshotPayload?.pos?.z,
+      avx: player?.vel?.x, avz: player?.vel?.z, bvx: snapshotPayload?.vel?.x, bvz: snapshotPayload?.vel?.z,
+      pair: readCadencePair(player, snapshotPayload, releaseRestLength(state)) };
     const releaseRating = rateRelease(state, targetId, { deliberate: true,
-      targetGeneration: attachment.targetGeneration ?? null });
+      targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
     const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
       const reason = result && result.reason || 'cut_rejected';
@@ -2300,7 +2329,7 @@ export const tetherGameplay = {
       return false;
     }
     const phase = state.player.tether?.phase;
-    if (phase === 'loaded' || phase === 'overload') this._launchOffLine(player, state.entities.get(targetId));
+    if (phase === 'loaded' || phase === 'overload') this._launchOffLine(player, state.entities.get(targetId), pairSnapshot);
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);
@@ -4220,8 +4249,8 @@ export function rateRelease(state, targetId, opts) {
     ? opts.targetGeneration : occupantGenerationOf(payload);
   const receiptTarget = payload && targetGeneration != null
     && occupantGenerationOf(payload) === targetGeneration ? payload : null;
-  const restLength = finite(tether && tether.restLength, finite(telemetry && telemetry.restLength));
-  const pair = readCadencePair(owner, payload, restLength);
+  const restLength = releaseRestLength(state);
+  const pair = opts?.pair ?? readCadencePair(owner, payload, restLength);
   const rating = rateCadenceTechnique(pair, { phase: tether && tether.phase });
   const apexOmega = finite(telemetry && telemetry.maxAngularSpeedSinceLatch);
   const omegaNow = Math.abs(finite(pair.omega));
@@ -4590,7 +4619,7 @@ function parameterOnSegment(a, b, p) {
   return Math.max(0, Math.min(1, ((finite(p.x) - finite(a.x)) * dx + (finite(p.z) - finite(a.z)) * dz) / lenSq));
 }
 
-function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kickIds) {
+export function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kickIds) {
   if (!body || body.alive === false || !body.pos) return;
   if (body.id === player.id || body.id === mass.id) return;
   if (kickIds && kickIds.has(body.id)) return;
@@ -4607,9 +4636,10 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
   queuePhysicsImpulse(body, { x: jx, y: 0, z: jz });
   const cx = finite(contact && contact.x, finite(body.pos.x));
   const cz = finite(contact && contact.z, finite(body.pos.z));
-  const rx = cx - finite(body.pos.x);
-  const rz = cz - finite(body.pos.z);
-  queuePhysicsTorqueImpulse(body, { x: 0, y: rx * jz - rz * jx, z: 0 });
+  // P12: the torque lever and the hitstun side read the same contact vector
+  // (body centre -> contact) — derive it once for this application.
+  const contactGeometry = hitContactGeometry(body, { dirX: kick.nx, dirZ: kick.nz }, { pos: { x: cx, z: cz } }, body.id);
+  queuePhysicsTorqueImpulse(body, { x: 0, y: contactGeometry.rx * jz - contactGeometry.rz * jx, z: 0 });
   if (kickIds) kickIds.add(body.id);
   if (body.type !== 'ship' && body.type !== 'drone') return;
   if (body.id === state.playerId) return;
@@ -4622,7 +4652,7 @@ function impartMonofilamentMomentum(bus, state, body, player, mass, contact, kic
     deltaV: kick.speed,
     dirX: kick.nx,
     dirZ: kick.nz,
-    hitSide: signedHitSide(body, { dirX: kick.nx, dirZ: kick.nz }, { pos: { x: cx, z: cz } }, body.id),
+    hitSide: contactGeometry.hitSide,
     provenance: Object.freeze({
       schemaVersion: 1,
       kind: 'massline',

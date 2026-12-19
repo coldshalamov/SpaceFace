@@ -145,9 +145,11 @@ export function openPlayerProfile(host, gameVersion, merge = {}) {
   }
 
   const ready = Promise.all(Object.keys(slots).map(load)).then(() => {
-    Object.assign(rows, stored);
+    // Writes queued while the reads were in flight already own their rows
+    // (and stay dirty for commit); only untouched slots take stored bytes.
+    for (const slot of Object.keys(stored)) if (!dirty.has(slot)) rows[slot] = stored[slot];
     delete rows.meta;
-    rows.crucible = joinCrucible(stored.crucible, stored.meta);
+    if (!dirty.has('crucible')) rows.crucible = joinCrucible(stored.crucible, stored.meta);
     loaded = true;
   });
 

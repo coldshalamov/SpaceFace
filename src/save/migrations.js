@@ -91,10 +91,12 @@ export function migrateDrillSection(data) {
 // a half-migrated save is never loaded as-is). Exported for the migration-ladder proof.
 export function runMigrations(data, fromVer) {
   try { migrateCinderglassJob(data); } catch (err) { console.error('[save] cinderglass job invalid', err); return false; }
+  const byFrom = new Map();
+  for (const m of MIGRATIONS) { const f = m.from; if (!byFrom.has(f)) byFrom.set(f, m); }
   let v = fromVer | 0;
   let guard = 0;
   while (v < CURRENT_VERSION && guard++ < 64) {
-    const step = MIGRATIONS.find((m) => m.from === v);
+    const step = byFrom.get(v);
     if (!step) {
       console.error('[save] migration chain gap at v' + v + ': refusing to load unmigrated data');
       return false;

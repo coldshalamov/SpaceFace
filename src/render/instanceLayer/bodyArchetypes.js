@@ -620,18 +620,30 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         visit(child, moving, childBlocked, groupId, nodeHidden);
       }
     };
-    visit(root, false, false, null, false);
-    if (motionAncestors) {
-      actor.motionAncestors = motionAncestors.size ? [...motionAncestors] : null;
-      actor.motionWriters = actor.motionAncestors ? countMotionWriters(actor.motionAncestors) : 0;
-    }
-    for (const fitting of fittings.values()) {
-      if (demand && fitting.rows.every(row => row.hidden)) continue;
-      fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
-      fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
-      for (const row of fitting.rows) {
-        if (!demand || !row.hidden) resolve(row, fitting, demand);
+    try {
+      visit(root, false, false, null, false);
+      if (motionAncestors) {
+        actor.motionAncestors = motionAncestors.size ? [...motionAncestors] : null;
+        actor.motionWriters = actor.motionAncestors ? countMotionWriters(actor.motionAncestors) : 0;
       }
+      for (const fitting of fittings.values()) {
+        if (demand && fitting.rows.every(row => row.hidden)) continue;
+        fitting.carrier = surfaceCarrier(fitting.surface, fitting.geometries.length > 1);
+        fitting.key += ':' + fitting.geometries.map(g => g.id).join(',');
+        for (const row of fitting.rows) {
+          if (!demand || !row.hidden) resolve(row, fitting, demand);
+        }
+      }
+    } catch (error) {
+      // A compile that fails halfway has already installed its hierarchy
+      // listeners and range refs. A bound actor retries from dirty on the
+      // next sync; an orphaned one (bind) is simply gone. Either way the
+      // partial fitting must not stay subscribed or hold its ranges.
+      if (!demand) {
+        forget(actor);
+        actor.dirty = true;
+      }
+      throw error;
     }
     actor.dirty = false;
   }
@@ -813,8 +825,17 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         for (const row of actor.rows) unseat(row);
       },
     };
-    compile(actor);
-    if (previous) release(previous.root);
+    try {
+      compile(actor);
+      if (previous) release(previous.root);
+    } catch (error) {
+      // Replacement failed after the new actor subscribed but before it
+      // reached the maps, so no owner could ever forget it. Disconnect the
+      // partial fitting (idempotent after compile's own cleanup) and surface
+      // the failure unchanged.
+      forget(actor);
+      throw error;
+    }
     actors.set(root, actor);
     if (id != null) byId.set(id, actor);
     return actor;

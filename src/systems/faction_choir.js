@@ -43,6 +43,7 @@ import {
   CHOIR_SITES,
 } from '../data/factions/choir.js';
 import { occupantGenerationOf } from '../core/entity.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { isScanDue } from '../core/runReset.js';
 import { hash32 } from '../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
@@ -623,7 +624,6 @@ export const choirResonance = {
       if (!e) continue;
       // A dead bell's throttle row is dead weight — prune it as it is seen, and
       // hard-bound the Map so a long session cannot grow it without limit.
-      if (!this._bellSpoke) this._bellSpoke = new Set();
       if (e.alive === false) { this._pulseAt.delete(e.id); this._bellSpoke.delete(e.id); continue; }
       if (e.data?.choirBell !== true) continue;
       // Swept-and-gone ids can outlive their sighting; a hard cap keeps the
@@ -650,14 +650,18 @@ export const choirResonance = {
     // The Vigil blessing and the sanctuary mark both still the report — a
     // consecrated casing does not tell the shrine where you are.
     const muted = this._relicMuted(state);
-    for (const relic of state.entityList) {
+    // Type lanes (payloads outer, asteroid/wreck/debris crack, stations
+    // shrine) still filter by their original predicates inside. Ping/hunt
+    // keep the direct walk: no type lane supersets faction_choir stamps.
+    // Crack/station gathers inline per relic — at most one relic per run
+    // (one CHOIR_SITES row, latched), so counts match sharing them.
+    for (const relic of queryTypes(state, 'payload', [], 'list')) {
       if (!relic || relic.alive === false || relic.data?.carriedRelic !== true) continue;
       const rd = relic.data;
       // Crack first: a hard enough meeting with a solid body opens the casing.
       if (rd.casingCracked !== true) {
-        for (const b of state.entityList) {
+        for (const b of queryTypes(state, ['asteroid', 'wreck', 'debris'], [], 'list')) {
           if (!b || b.alive === false || b.id === relic.id) continue;
-          if (b.type !== 'asteroid' && b.type !== 'wreck' && b.type !== 'debris') continue;
           if (!touching(relic, b)) continue;
           if (relSpeed(relic, b) < CHOIR_CARRIED_RELIC.crackImpactSpeed) continue;
           rd.casingCracked = true;
@@ -667,7 +671,7 @@ export const choirResonance = {
         }
       }
       // Shrine reach: it pings the carrier's position to every Choir ship.
-      const shrine = this._nearestShrine(state, relic.pos);
+      const shrine = this._nearestShrine(state, relic.pos, queryTypes(state, 'station', [], 'list'));
       if (!shrine) continue;
       const d2shrine = dist2(relic.pos, shrine.pos);
       if (rd.casingCracked !== true && !muted) {
@@ -720,9 +724,9 @@ export const choirResonance = {
     }
   },
 
-  _nearestShrine(state, pos) {
+  _nearestShrine(state, pos, shrines = null) {
     let best = null, bestD = Infinity;
-    for (const e of state.entityList) {
+    for (const e of shrines || state.entityList) {
       if (!e || e.alive === false || e.data?.choirShrine !== true) continue;
       const d = dist2(e.pos, pos);
       if (d < bestD) { bestD = d; best = e; }
@@ -823,7 +827,7 @@ export const choirResonance = {
   /** Expire blessings whose `until` has passed — once each. */
   _tickBlessings(state) {
     const c = ensureChoirState(state);
-    for (const kind of Object.keys(c.blessings)) {
+    for (const kind in c.blessings) {
       const b = c.blessings[kind];
       if (!b || state.simTime < b.until) continue;
       delete c.blessings[kind];
@@ -1260,16 +1264,16 @@ export const choirResonance = {
     const player = this._player(state);
 
     // Presence sweep: live records name bodies that must still be pilgrims.
-    const seen = new Set();
+    // Live records are capped at pilgrimLiveRows and pilgrim bodies are
+    // spawn-gated below pilgrimMaxLive, so membership is a short scan of the
+    // bodies just collected — no per-tick Set or keys array while flying.
     const pilgrims = [];
     for (const e of state.entityList) {
       if (!e || e.alive === false || e.data?.choirPilgrim !== true) continue;
-      const key = `${e.id}:${occupantGenerationOf(e) ?? 'x'}`;
-      seen.add(key);
-      pilgrims.push({ e, key });
+      pilgrims.push({ e, key: `${e.id}:${occupantGenerationOf(e) ?? 'x'}` });
     }
-    for (const key of Object.keys(pl.live)) {
-      if (!seen.has(key)) delete pl.live[key];
+    for (const key in pl.live) {
+      if (!pilgrims.some((p) => p.key === key)) delete pl.live[key];
     }
 
     // Spawn: a procession walks only where two shrines stand, and the cast is

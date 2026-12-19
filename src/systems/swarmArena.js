@@ -1953,9 +1953,10 @@ export const swarmArena = {
       const inReach = !spaceLevel && distSq <= keepSq;
       const inFight = distSq <= fightSq;
       const ours = !!(entity.data && entity.data[SWARM_DEBRIS_TAG]);
+      const footprint = inReach || (spaceLevel && ours) ? clearanceFootprint(entity) : 0;
       if (inReach) {
         nearbySolids.push({ x: entity.pos.x, z: entity.pos.z, radius: entity.radius || 0,
-          footprint: clearanceFootprint(entity) });
+          footprint });
         // Counted only if it is close enough to be part of the fight — see SWARM_DEBRIS_FIGHT_RADIUS.
         if (ours && inFight) {
           mine++;
@@ -1966,7 +1967,7 @@ export const swarmArena = {
         surviving.push(entity.id);
         if (spaceLevel) {
           const { x, z } = entity.pos;
-          const radius = clearanceFootprint(entity);
+          const radius = footprint;
           const pocket = spaceDebrisPocketAt(spaceLevel, x, z, radius);
           // A themed rock is the room's family whatever pocket it rests in; the pocket's own
           // material still decides for ballast and unthemed debris.

@@ -22,20 +22,35 @@ export function createSimLaneJournal() {
   let rebuildGeneration = 0;
   let ackHook = null;
   let rebuildHook = null;
+  let ackedThrough = 0;
   const stats = { appliedPacks: 0, evictedPacks: 0, rebuildPacks: 0 };
 
+  // Dropping the buffer references is the release: a visit parked on a snapshot
+  // may still hold the (small) segment tombstone, but never the released arrays.
+  function releaseSegment(seg) {
+    seg.released = true;
+    seg.scalars = null;
+    seg.kinds = null;
+    seg.typeIndex = null;
+    seg.typeTable = null;
+  }
+
   function releaseAll() {
-    for (const seg of segments) seg.released = true;
+    for (const seg of segments) releaseSegment(seg);
     segments.length = 0;
   }
 
+  // Segments stay sorted by start and non-overlapping (contiguous construction),
+  // so ends ascend with starts: eviction only ever consumes a head prefix, and a
+  // partial ack landing inside the head segment touches nothing.
   function evictThrough(end) {
-    let kept = 0;
-    for (const seg of segments) {
-      if (seg.end <= end) { seg.released = true; stats.evictedPacks++; continue; }
-      segments[kept++] = seg;
+    let evicted = 0;
+    while (evicted < segments.length && segments[evicted].end <= end) {
+      releaseSegment(segments[evicted]);
+      stats.evictedPacks++;
+      evicted++;
     }
-    segments.length = kept;
+    if (evicted) segments.splice(0, evicted);
   }
 
   return {
@@ -60,10 +75,16 @@ export function createSimLaneJournal() {
     visitRange(start, end, scratch, visit) {
       if (!visit) return 0;
       let applied = 0;
-      for (const seg of segments) {
+      // Snapshot the segment list: an ack/rebuild landing mid-visit (from the
+      // visitor callback) must not shift the walk under it — the released flag
+      // on the current segment is what stops the visit.
+      for (const seg of segments.slice()) {
         const lo = Math.max(start, seg.start);
         const hi = Math.min(end, seg.end);
         for (let seq = lo; seq < hi; seq++) {
+          if (seg.released) {
+            throw new Error(`SimLaneJournal record ${seq} is not retained`);
+          }
           const i = seq - seg.start;
           const o = i * JOURNAL_SCALAR_STRIDE;
           const s = seg.scalars;
@@ -100,7 +121,11 @@ export function createSimLaneJournal() {
       if (!visit) return 0;
       const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
       let applied = 0;
-      for (const seg of segments) {
+      // Snapshot, same as visitRange: evicting an already-visited head segment
+      // while this visit is parked must not shift the segment walk and skip
+      // the next segment in silence. Release of a segment the visit still owes
+      // throws via the per-record check below, at any suspension point.
+      for (const seg of segments.slice()) {
         const lo = Math.max(start, seg.start);
         const hi = Math.min(end, seg.end);
         for (let seq = lo; seq < hi; seq++) {
@@ -139,13 +164,18 @@ export function createSimLaneJournal() {
       return applied;
     },
     discardThrough(end) {
-      if (!Number.isSafeInteger(end) || end <= 0) return;
+      if (closed || !Number.isSafeInteger(end) || end <= 0) return;
       evictThrough(end);
-      if (ackHook) { try { ackHook(end); } catch (_) { /* ack reporting is advisory */ } }
+      // The ack frontier only ever advances: duplicate or backwards acks still
+      // evict (a late pack below the frontier), but never re-report.
+      if (end > ackedThrough) {
+        ackedThrough = end;
+        if (ackHook) { try { ackHook(end); } catch (_) { /* ack reporting is advisory */ } }
+      }
     },
     needsRebuild: () => rebuildPending,
     requestRebuild() {
-      if (rebuildPending) return;
+      if (closed || rebuildPending) return;
       rebuildPending = true;
       if (rebuildHook) { try { rebuildHook(); } catch (_) { /* best effort */ } }
     },
@@ -165,18 +195,24 @@ export function createSimLaneJournal() {
     close() {
       closed = true;
       releaseAll();
+      // Callback ownership ends with the journal: nothing registered here may
+      // fire (or be retained) after close.
+      ackHook = null;
+      rebuildHook = null;
     },
     // ---- lane plumbing ----
     // Normal tick pack: append into the segment store. Caller guarantees the
     // range is contiguous with writeSequence (a gap would fail hasRange on the
     // consumer side exactly like the in-process journal's window sliding).
     applyPack(pack) {
-      if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
+      if (closed || !pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
         || !Number.isSafeInteger(pack.start) || !Number.isSafeInteger(pack.end)) return false;
       // A short pack must not apply: out-of-bounds reads mint undefined/NaN pose scalars
-      // instead of tripping the not-retained rebuild path.
+      // instead of tripping the not-retained rebuild path. The span must match the
+      // count for the same reason — a wider span would read past the pack's records.
       const count = pack.count;
-      if (!pack.scalars || pack.scalars.length < count * JOURNAL_SCALAR_STRIDE
+      if (pack.end - pack.start !== count
+        || !pack.scalars || pack.scalars.length < count * JOURNAL_SCALAR_STRIDE
         || !pack.kinds || pack.kinds.length < count
         || !pack.typeIndex || pack.typeIndex.length < count) return false;
       const seg = {
@@ -188,7 +224,17 @@ export function createSimLaneJournal() {
         typeTable: pack.typeTable || [],
         released: false,
       };
-      segments.push(seg);
+      // Keep segments sorted by start so a late gap-filling pack lands in sequence
+      // order (hasRange and the visits walk in array order). The contiguous append
+      // — the only order the live producers emit — stays O(1).
+      const last = segments[segments.length - 1];
+      if (!last || last.end <= seg.start) {
+        segments.push(seg);
+      } else {
+        let at = segments.length;
+        while (at > 0 && segments[at - 1].start > seg.start) at--;
+        segments.splice(at, 0, seg);
+      }
       if (pack.end > writeSequence) writeSequence = pack.end;
       stats.appliedPacks++;
       return true;
@@ -196,7 +242,7 @@ export function createSimLaneJournal() {
     // Rebuild pack: replaces the retained set. The worker emits this on init
     // and after a rebuild directive; generation ticks so consumers clear.
     applyRebuildPack(rebuild) {
-      if (!rebuild || !rebuild.pack) return false;
+      if (closed || !rebuild || !rebuild.pack) return false;
       releaseAll();
       lastRebuildStart = rebuild.start;
       lastRebuildEnd = rebuild.end;
@@ -206,8 +252,8 @@ export function createSimLaneJournal() {
       stats.rebuildPacks++;
       return ok;
     },
-    onAck(cb) { ackHook = cb; },
-    onRebuildRequest(cb) { rebuildHook = cb; },
+    onAck(cb) { if (!closed) ackHook = cb; },
+    onRebuildRequest(cb) { if (!closed) rebuildHook = cb; },
     getDiagnostics: () => ({ ...stats, retainedSegments: segments.length, writeSequence }),
   };
 }

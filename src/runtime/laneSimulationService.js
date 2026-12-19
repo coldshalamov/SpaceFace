@@ -332,7 +332,8 @@ function remoteEngineThrottleOf(entity, state) {
   return Number.isFinite(command) ? Math.max(0, command) : 0;
 }
 
-export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = null) {
+export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = null, capture = null) {
+  if (capture) return vitalFieldsFromCapture(e, krakenFrame, state, capture);
   const fields = {};
   if (e.hull !== undefined) fields.hull = e.hull;
   if (e.hullMax !== undefined) fields.hullMax = e.hullMax;
@@ -371,6 +372,124 @@ export function entityVitalsOf(e, krakenFrame = VITAL_SHADOW_MISSING, state = nu
   // that turns dynamic again (the Orchard pod after release) stops reading ANCHOR on the main lane.
   fields.fixedBody = ropeFixedValue(e);
   fields.bodyMassT = ropeBodyMassValue(e);
+  return fields;
+}
+
+// Fused encode for the diff append: syncVitalShadow already read every wire
+// field once into this collect-scoped capture, so building the row from it
+// (same omission rules, same key insertion order as entityVitalsOf +
+// writeColdVitals above) avoids a second read pass over the same entity.
+// The capture never escapes into the reply: fields hold only its values
+// (the ruckus pose is cloned, matching the fresh object encode built
+// before). Ninth-mouth keys still derive through their helper, exactly as
+// the unfused encode derived them (sync never evaluated them).
+function vitalFieldsFromCapture(e, krakenFrame, state, capture) {
+  const fields = {};
+  for (const key of VITAL_FIELDS) {
+    if (capture[key] !== undefined) fields[key] = capture[key];
+  }
+  if (capture.remoteThrottle !== undefined) fields.remoteEngineThrottle = capture.remoteThrottle;
+  if (capture.velPresent) {
+    fields.vx = capture.vx;
+    fields.vz = capture.vz;
+  }
+  if (capture.boostPresent) {
+    if (capture.boostEnergy !== undefined) fields.boostEnergy = capture.boostEnergy;
+    if (capture.boostMax !== undefined) fields.boostMax = capture.boostMax;
+  }
+  if (capture.dataPresent) {
+    if (capture.machinePresent) {
+      fields.machineRepairing = capture.machineRepairing;
+      fields.machineWorking = capture.machineWorking;
+    }
+    if (capture.machineLife != null) {
+      fields.machineVisualLife = capture.machineLife;
+      fields.machineVisualInterrogating = capture.machineInterrogating;
+      fields.machineVisualAwakened = capture.machineVisualAwakened;
+      fields.machineVisualAwake = capture.machineVisualAwake;
+      fields.machineVisualScanning = capture.machineVisualScanning;
+      fields.machineVisualCollecting = capture.machineVisualCollecting;
+    }
+    if (capture.isMine) fields.mineArmed = capture.mineArmed;
+    if (capture.isMissile) {
+      fields.seekerSourceGeneration = capture.seekerSourceGeneration;
+      fields.seekerTargetId = capture.seekerTargetId;
+      fields.seekerTargetGeneration = capture.seekerTargetGeneration;
+      fields.seekerTurnRate = capture.seekerTurnRate;
+      fields.seekerDiverted = capture.seekerDiverted;
+      fields.seekerGuidanceBroken = capture.seekerGuidanceBroken;
+    }
+    if (capture.specialistFrame !== VITAL_SHADOW_MISSING) fields.swarmSpecialistFrame = capture.specialistFrame;
+    if (capture.riderTell !== VITAL_SHADOW_MISSING) fields.swarmRideTell = capture.riderTell;
+    if (capture.ruckusPose) fields.ruckusVisualPose = { ...capture.ruckusPose };
+    if (capture.scanLabel !== VITAL_SHADOW_MISSING) fields.dataScanLabel = capture.scanLabel;
+    if (capture.scanned !== VITAL_SHADOW_MISSING) fields.dataScanned = capture.scanned;
+    if (capture.beaconExpireAt !== VITAL_SHADOW_MISSING) fields.dataBeaconExpireAt = capture.beaconExpireAt;
+    if (capture.ecologyPresent) {
+      fields.ecologyName = capture.ecologyName;
+      fields.ecologyScanLabel = capture.ecologyScanLabel;
+      fields.ecologySignalKind = capture.ecologySignalKind;
+      fields.ecologyDisguised = capture.ecologyDisguised;
+    }
+    if (capture.faunaLife != null) {
+      fields.ecologyVisualLife = capture.faunaLife;
+      fields.ecologyVisualSpeciesId = capture.ecologyVisualSpeciesId;
+      fields.ecologyVisualDriveState = capture.ecologyVisualDriveState;
+      fields.ecologyVisualNurseryMode = capture.ecologyVisualNurseryMode;
+      fields.ecologyVisualMembers = capture.ecologyVisualMembers;
+    }
+    if (capture.nemesisJson !== VITAL_SHADOW_MISSING) fields.nemesisLivingHullJson = capture.nemesisJson;
+    if (capture.cmPresent) {
+      fields.cmEffectId = capture.cmEffect ? countermeasureEffectId(capture.cmEffect) : null;
+      fields.cmEffectKind = capture.cmEffectKind;
+      fields.cmEffectX = capture.cmEffectX;
+      fields.cmEffectZ = capture.cmEffectZ;
+      fields.cmEffectT = capture.cmEffectT;
+    }
+    if (capture.aiPresent) fields.aiFsm = capture.aiFsm;
+    if (capture.seam) {
+      fields.pallasSeamCutting = capture.pallasCutting;
+      fields.pallasSeamStandbyTick = capture.pallasStandby;
+    }
+    if (capture.helios) {
+      fields.heliosCuttingActive = capture.heliosActive;
+      fields.heliosCuttingLife = capture.heliosLife;
+      fields.heliosCuttingJobId = capture.heliosJobId;
+      fields.heliosCuttingRecordId = capture.heliosRecordId;
+      fields.heliosCuttingSlotId = capture.heliosSlotId;
+    }
+    if (capture.ninthLife != null) {
+      for (let k = 0; k < NINTH_MOUTH_LIGHT_VITAL_KEYS.length; k++) {
+        const key = NINTH_MOUTH_LIGHT_VITAL_KEYS[k];
+        fields[key] = ninthMouthLightVitalValue(e, key, capture.ninthLife);
+      }
+    }
+    if (capture.wardLife != null) {
+      for (let k = 0; k < LANTERN_WARD_VITAL_KEYS.length; k++) {
+        fields[LANTERN_WARD_VITAL_KEYS[k]] = capture.wardValues[k];
+      }
+    }
+    for (let k = 0; k < AUTHORED_MOTION_FRAME_FIELDS.length; k++) {
+      const key = AUTHORED_MOTION_FRAME_FIELDS[k];
+      // Legacy encode skipped own-undefined authored keys before deriving;
+      // the shadow derivation alone would have stored null for them.
+      if (e[key] === undefined) continue;
+      if (capture.authoredValues[k] !== VITAL_SHADOW_MISSING) {
+        fields[key] = capture.authoredValues[k];
+      }
+    }
+    if (capture.mawRadius !== VITAL_SHADOW_MISSING) fields.mawPresentationRadius = capture.mawRadius;
+    if (capture.orchardPod !== VITAL_SHADOW_MISSING) fields.orchardPodPublic = capture.orchardPod;
+    if (capture.isMachinery) fields.machineryEffectivePublic = capture.machinery;
+    if (capture.orchardFramePresent) fields.orchardFramePosePublic = capture.orchardFramePose;
+    if (capture.contractPresent) fields.contractSealsPublic = capture.contractSeals;
+  } else if (capture.isMine) {
+    fields.mineArmed = capture.mineArmed;
+  }
+  if (krakenFrame !== VITAL_SHADOW_MISSING) fields.ironKrakenMotionFrame = krakenFrame;
+  if (capture.externalShove !== VITAL_SHADOW_MISSING) fields.externalShoveReceipt = capture.externalShove;
+  fields.fixedBody = capture.ropeFixed;
+  fields.bodyMassT = capture.ropeBodyMass;
   return fields;
 }
 
@@ -530,11 +649,12 @@ export function createRenderVitalEvents() {
     }
     if (!spawning) pending.set(entity.id, record);
   }
-  function drain(state) {
+  function drain(state, indexMap = null) {
     const out = [];
     for (const [id, record] of pending) {
       if (state.entities.get(id) !== record.entity || record.entity.occupantGeneration !== record.generation) continue;
       out.push([id, { ...record.fields }, record.generation]);
+      if (indexMap) indexMap.set(id, out.length - 1);
     }
     pending.clear();
     return out;
@@ -671,7 +791,11 @@ function ruckusVisualPoseValue(entity, previous) {
   return { life, part, phase, bond, charge, speed, pulseAt, held, waiting, fuseSegments };
 }
 
-function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
+// `capture` gathers this row's single-read wire values for the fused encode
+// (vitalFieldsFromCapture). It is collect-scoped scratch owned by the caller:
+// sync overwrites every field the builder reads on each row, and no capture
+// reference is ever retained in the shadow record or the published row.
+function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, capture) {
   const shadow = record.tuple;
   let changed = !hasPrev;
   retired.kraken = false;
@@ -681,8 +805,12 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
 
   const type = e.type;
   const data = e.data && typeof e.data === 'object' ? e.data : null;
+  capture.dataPresent = data !== null;
+  capture.isMine = type === 'mine';
+  capture.ruckusPose = null;
   if (data?.ruckusPart) {
     const pose = ruckusVisualPoseValue(e, record.ruckusPose);
+    capture.ruckusPose = pose;
     if (pose !== record.ruckusPose) {
       record.ruckusPose = pose;
       changed = true;
@@ -692,6 +820,10 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;
   const isMissile = type === 'projectile' && data && data.kind === 'missile';
   const ninthLife = type === 'payload' && data && data.ninthMouthRole ? ninthMouthLightLife(e) : null;
+  capture.faunaLife = faunaLife;
+  capture.machineLife = machineLife;
+  capture.isMissile = isMissile;
+  capture.ninthLife = ninthLife;
 
   let meta = record.meta;
   if (faunaLife != null || machineLife != null || isMissile || ninthLife != null) {
@@ -707,6 +839,12 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const sTurn = Number.isFinite(data.turnRate) ? data.turnRate : 0;
       const sDiv = data.diverted === true;
       const sBrk = data.guidanceBroken === true;
+      capture.seekerSourceGeneration = sGen;
+      capture.seekerTargetId = sTgt;
+      capture.seekerTargetGeneration = sTgtGen;
+      capture.seekerTurnRate = sTurn;
+      capture.seekerDiverted = sDiv;
+      capture.seekerGuidanceBroken = sBrk;
       if (meta.seekerSourceGeneration !== sGen || meta.seekerTargetId !== sTgt
         || meta.seekerTargetGeneration !== sTgtGen || meta.seekerTurnRate !== sTurn
         || meta.seekerDiverted !== sDiv || meta.seekerGuidanceBroken !== sBrk) {
@@ -728,6 +866,10 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const fDr = typeof ecology.driveState === 'string' ? ecology.driveState : null;
       const fNu = typeof ecology.nurseryMode === 'string' ? ecology.nurseryMode : null;
       const fMb = Number.isFinite(ecology.visibleMembers) ? ecology.visibleMembers : null;
+      capture.ecologyVisualSpeciesId = fSp;
+      capture.ecologyVisualDriveState = fDr;
+      capture.ecologyVisualNurseryMode = fNu;
+      capture.ecologyVisualMembers = fMb;
       if (meta.ecologyVisualLife !== faunaLife || meta.ecologyVisualSpeciesId !== fSp
         || meta.ecologyVisualDriveState !== fDr || meta.ecologyVisualNurseryMode !== fNu
         || meta.ecologyVisualMembers !== fMb) {
@@ -749,6 +891,11 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const mAwk = machine.awake === true;
       const mScn = machineVisualScanning(machine);
       const mCol = machine.collectId != null;
+      capture.machineInterrogating = mInt;
+      capture.machineVisualAwakened = mAwkD;
+      capture.machineVisualAwake = mAwk;
+      capture.machineVisualScanning = mScn;
+      capture.machineVisualCollecting = mCol;
       if (meta.machineVisualLife !== machineLife || meta.machineVisualInterrogating !== mInt
         || meta.machineVisualAwakened !== mAwkD || meta.machineVisualAwake !== mAwk
         || meta.machineVisualScanning !== mScn || meta.machineVisualCollecting !== mCol) {
@@ -784,41 +931,70 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
 
   let i = 0;
   let v;
-  v = vitalShadowValue(e.hull); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.hullMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.shield); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.shieldMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.cap); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.capMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.fuel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.fuelMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.heat); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.heatMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.rot); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.bank); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.pitch); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.angVel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.radius); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.mass); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.team); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.collides); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.alive); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.ttl); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.isPlayer); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = remoteEngineThrottleOf(e, state); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(e.physicsSleeping); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHull = e.hull; capture.hull = rawHull;
+  v = vitalShadowValue(rawHull); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHullMax = e.hullMax; capture.hullMax = rawHullMax;
+  v = vitalShadowValue(rawHullMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawShield = e.shield; capture.shield = rawShield;
+  v = vitalShadowValue(rawShield); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawShieldMax = e.shieldMax; capture.shieldMax = rawShieldMax;
+  v = vitalShadowValue(rawShieldMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCap = e.cap; capture.cap = rawCap;
+  v = vitalShadowValue(rawCap); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCapMax = e.capMax; capture.capMax = rawCapMax;
+  v = vitalShadowValue(rawCapMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawFuel = e.fuel; capture.fuel = rawFuel;
+  v = vitalShadowValue(rawFuel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawFuelMax = e.fuelMax; capture.fuelMax = rawFuelMax;
+  v = vitalShadowValue(rawFuelMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHeat = e.heat; capture.heat = rawHeat;
+  v = vitalShadowValue(rawHeat); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawHeatMax = e.heatMax; capture.heatMax = rawHeatMax;
+  v = vitalShadowValue(rawHeatMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawRot = e.rot; capture.rot = rawRot;
+  v = vitalShadowValue(rawRot); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawBank = e.bank; capture.bank = rawBank;
+  v = vitalShadowValue(rawBank); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawPitch = e.pitch; capture.pitch = rawPitch;
+  v = vitalShadowValue(rawPitch); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawAngVel = e.angVel; capture.angVel = rawAngVel;
+  v = vitalShadowValue(rawAngVel); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawRadius = e.radius; capture.radius = rawRadius;
+  v = vitalShadowValue(rawRadius); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawMass = e.mass; capture.mass = rawMass;
+  v = vitalShadowValue(rawMass); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawTeam = e.team; capture.team = rawTeam;
+  v = vitalShadowValue(rawTeam); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawCollides = e.collides; capture.collides = rawCollides;
+  v = vitalShadowValue(rawCollides); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawAlive = e.alive; capture.alive = rawAlive;
+  v = vitalShadowValue(rawAlive); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawTtl = e.ttl; capture.ttl = rawTtl;
+  v = vitalShadowValue(rawTtl); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawIsPlayer = e.isPlayer; capture.isPlayer = rawIsPlayer;
+  v = vitalShadowValue(rawIsPlayer); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = remoteEngineThrottleOf(e, state); capture.remoteThrottle = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawPhysicsSleeping = e.physicsSleeping; capture.physicsSleeping = rawPhysicsSleeping;
+  v = vitalShadowValue(rawPhysicsSleeping); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
 
   const vel = e.vel && typeof e.vel === 'object' ? e.vel : null;
-  v = vel ? finite(vel.x) : VITAL_SHADOW_MISSING; if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vel ? finite(vel.z) : VITAL_SHADOW_MISSING; if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  capture.velPresent = vel !== null;
+  v = vel ? finite(vel.x) : VITAL_SHADOW_MISSING; capture.vx = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = vel ? finite(vel.z) : VITAL_SHADOW_MISSING; capture.vz = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const boost = e.boost && typeof e.boost === 'object' ? e.boost : null;
-  v = vitalShadowValue(boost ? boost.energy : undefined); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = vitalShadowValue(boost ? boost.max : undefined); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  capture.boostPresent = boost !== null;
+  const rawBoostEnergy = boost ? boost.energy : undefined; capture.boostEnergy = rawBoostEnergy;
+  v = vitalShadowValue(rawBoostEnergy); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  const rawBoostMax = boost ? boost.max : undefined; capture.boostMax = rawBoostMax;
+  v = vitalShadowValue(rawBoostMax); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
 
   if (!data) {
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
-    v = type === 'mine' ? false : VITAL_SHADOW_MISSING;
+    v = type === 'mine' ? false : VITAL_SHADOW_MISSING; capture.mineArmed = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     if (hasPrev && shadow[SWARM_SHADOW_INDEX] !== VITAL_SHADOW_MISSING) retired.specialist = true;
     if (hasPrev && shadow[RIDER_SHADOW_INDEX] !== VITAL_SHADOW_MISSING) retired.rider = true;
@@ -826,8 +1002,10 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; }
       i++;
     }
-    v = ropeFixedValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-    v = ropeBodyMassValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+    v = ropeFixedValue(e); capture.ropeFixed = v;
+    if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+    v = ropeBodyMassValue(e); capture.ropeBodyMass = v;
+    if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING) retired.maw = true;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; } i++;
@@ -835,85 +1013,95 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       retired.kraken = true;
     }
     if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
-    v = externalShoveValue(e, state);
+    v = externalShoveValue(e, state); capture.externalShove = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
     shadow.length = i;
     return changed;
   }
 
   const machine = data.machine;
-  v = machine ? Boolean(machine.repairing) : VITAL_SHADOW_MISSING;
+  capture.machinePresent = Boolean(machine);
+  v = machine ? Boolean(machine.repairing) : VITAL_SHADOW_MISSING; capture.machineRepairing = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = machine ? Boolean(machine.working) : VITAL_SHADOW_MISSING;
+  v = machine ? Boolean(machine.working) : VITAL_SHADOW_MISSING; capture.machineWorking = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = type === 'mine' ? data.armed === true : VITAL_SHADOW_MISSING;
+  v = type === 'mine' ? data.armed === true : VITAL_SHADOW_MISSING; capture.mineArmed = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const specialistFrame = (data.swarmSpecialist || data.lootTableId || data.enemyTypeId)
     ? swarmSpecialistFrameValue(e) : VITAL_SHADOW_MISSING;
+  capture.specialistFrame = specialistFrame;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && specialistFrame === VITAL_SHADOW_MISSING) {
     retired.specialist = true;
   }
   if (shadow[i] !== specialistFrame) { shadow[i] = specialistFrame; changed = true; } i++;
   const riderTell = (data.swarmAffix === 'rider' || data.swarmAffix2 === 'rider')
     ? riderTellValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.riderTell = riderTell;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && riderTell === VITAL_SHADOW_MISSING) {
     retired.rider = true;
   }
   if (shadow[i] !== riderTell) { shadow[i] = riderTell; changed = true; } i++;
-  v = typeof data.scanLabel === 'string' ? data.scanLabel : VITAL_SHADOW_MISSING;
+  v = typeof data.scanLabel === 'string' ? data.scanLabel : VITAL_SHADOW_MISSING; capture.scanLabel = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.scanned !== undefined ? data.scanned === true : VITAL_SHADOW_MISSING;
+  v = data.scanned !== undefined ? data.scanned === true : VITAL_SHADOW_MISSING; capture.scanned = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   v = type === 'beacon' && data.storyPropKind === 'claim_beacon' && Number.isFinite(data.expireAt)
-    ? data.expireAt : VITAL_SHADOW_MISSING;
+    ? data.expireAt : VITAL_SHADOW_MISSING; capture.beaconExpireAt = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const ecology = data.ecology;
-  v = ecology ? data.name ?? null : VITAL_SHADOW_MISSING;
+  capture.ecologyPresent = Boolean(ecology);
+  v = ecology ? data.name ?? null : VITAL_SHADOW_MISSING; capture.ecologyName = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? data.scanLabel ?? null : VITAL_SHADOW_MISSING;
+  v = ecology ? data.scanLabel ?? null : VITAL_SHADOW_MISSING; capture.ecologyScanLabel = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? data.scannerSignalKind ?? null : VITAL_SHADOW_MISSING;
+  v = ecology ? data.scannerSignalKind ?? null : VITAL_SHADOW_MISSING; capture.ecologySignalKind = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ecology ? ecology.disguised === true : VITAL_SHADOW_MISSING;
+  v = ecology ? ecology.disguised === true : VITAL_SHADOW_MISSING; capture.ecologyDisguised = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.nemesis ? livingHullWireRecord(data.livingHull) : VITAL_SHADOW_MISSING;
+  v = data.nemesis ? livingHullWireRecord(data.livingHull) : VITAL_SHADOW_MISSING; capture.nemesisJson = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const cm = data.cm;
-  v = cm ? cm.effect || null : VITAL_SHADOW_MISSING;
+  capture.cmPresent = Boolean(cm);
+  v = cm ? cm.effect || null : VITAL_SHADOW_MISSING; capture.cmEffect = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.cfg?.kind ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.cfg?.kind ?? null : VITAL_SHADOW_MISSING; capture.cmEffectKind = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.originX ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.originX ?? null : VITAL_SHADOW_MISSING; capture.cmEffectX = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effect?.originZ ?? null : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effect?.originZ ?? null : VITAL_SHADOW_MISSING; capture.cmEffectZ = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = cm ? cm.effectT || 0 : VITAL_SHADOW_MISSING;
+  v = cm ? cm.effectT || 0 : VITAL_SHADOW_MISSING; capture.cmEffectT = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const ai = data.ai;
+  capture.aiPresent = Boolean(ai && typeof ai === 'object');
   v = (ai && typeof ai === 'object')
     ? (typeof ai.fsm === 'string' && ai.fsm
       ? ai.fsm
       : (typeof ai.state === 'string' && ai.state ? ai.state : null))
     : VITAL_SHADOW_MISSING;
+  capture.aiFsm = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const seam = type === 'ship' && data.activityActorSlotId === 'pallas_seam_miner' ? hasPallasSeamWorkLight(e) : false;
-  v = seam ? data.minerShiftActive === true : VITAL_SHADOW_MISSING;
+  capture.seam = seam;
+  v = seam ? data.minerShiftActive === true : VITAL_SHADOW_MISSING; capture.pallasCutting = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = seam ? pallasSeamStandbyTick(e) : VITAL_SHADOW_MISSING;
+  v = seam ? pallasSeamStandbyTick(e) : VITAL_SHADOW_MISSING; capture.pallasStandby = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const helios = type === 'ship' && (data.activityActorSlotId === 'helios_seam_miner' || data.activityActorSlotId === 'helios_starter_cutter')
     ? hasHeliosCuttingLight(e) : false;
-  v = helios ? heliosCuttingValue(e) : VITAL_SHADOW_MISSING;
+  capture.helios = helios;
+  v = helios ? heliosCuttingValue(e) : VITAL_SHADOW_MISSING; capture.heliosActive = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? e.occupantGeneration ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? e.occupantGeneration ?? null : VITAL_SHADOW_MISSING; capture.heliosLife = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.jobId ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? data.jobId ?? null : VITAL_SHADOW_MISSING; capture.heliosJobId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.worldRecordId ?? null : VITAL_SHADOW_MISSING;
+  v = helios ? data.worldRecordId ?? null : VITAL_SHADOW_MISSING; capture.heliosRecordId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = helios ? data.activityActorSlotId : VITAL_SHADOW_MISSING;
+  v = helios ? data.activityActorSlotId : VITAL_SHADOW_MISSING; capture.heliosSlotId = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const wardLife = data.lanternWardId != null ? lanternWardPresentationLife(e) : null;
+  capture.wardLife = wardLife;
   if (wardLife == null) {
     if (shadow[i] !== VITAL_SHADOW_MISSING) { shadow[i] = VITAL_SHADOW_MISSING; changed = true; }
     i++;
@@ -929,33 +1117,46 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired) {
       const wv = lanternWardVitalValue(e, LANTERN_WARD_VITAL_KEYS[j], wardLife);
       if (wardShadow[j] !== wv) { wardShadow[j] = wv; changed = true; }
     }
+    capture.wardValues = wardShadow;
   }
+  const authoredCapture = capture.authoredValues ??= [];
   for (let k = 0; k < AUTHORED_MOTION_FRAME_FIELDS.length; k++) {
     v = authoredMotionFrameValue(e, AUTHORED_MOTION_FRAME_FIELDS[k]);
+    authoredCapture[k] = v;
     if (shadow[i] !== v) { shadow[i] = v; changed = true; }
     i++;
   }
-  v = ropeFixedValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = ropeBodyMassValue(e); if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = ropeFixedValue(e); capture.ropeFixed = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
+  v = ropeBodyMassValue(e); capture.ropeBodyMass = v;
+  if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   const mawRadius = type === 'station' || data.mawWorksite != null || data.mawSlot != null
     ? mawPresentationRadius(e) : VITAL_SHADOW_MISSING;
+  capture.mawRadius = mawRadius;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && mawRadius === VITAL_SHADOW_MISSING) {
     retired.maw = true;
   }
   if (shadow[i] !== mawRadius) { shadow[i] = mawRadius; changed = true; } i++;
   const orchardPod = data.orchardKind === 'pod' ? orchardPodPublicValue(e) : VITAL_SHADOW_MISSING;
+  capture.orchardPod = orchardPod;
   if (shadow[i] !== orchardPod) { shadow[i] = orchardPod; changed = true; } i++;
   if (hasPrev && shadow[i] !== VITAL_SHADOW_MISSING && krakenFrame === VITAL_SHADOW_MISSING) {
     retired.kraken = true;
   }
   if (shadow[i] !== krakenFrame) { shadow[i] = krakenFrame; changed = true; } i++;
-  v = isPhysicalMachinery(e) ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  capture.isMachinery = isPhysicalMachinery(e);
+  v = capture.isMachinery ? machineryEffectivePublic(e, state) : VITAL_SHADOW_MISSING;
+  capture.machinery = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = externalShoveValue(e, state);
+  v = externalShoveValue(e, state); capture.externalShove = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = data.orchardKind === 'frame' ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.orchardFramePresent = data.orchardKind === 'frame';
+  v = capture.orchardFramePresent ? orchardFramePoseValue(e, state) : VITAL_SHADOW_MISSING;
+  capture.orchardFramePose = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
-  v = type === 'payload' && data.playerJettisonOrigin ? contractSealsValue(data) : VITAL_SHADOW_MISSING;
+  capture.contractPresent = type === 'payload' && data.playerJettisonOrigin;
+  v = capture.contractPresent ? contractSealsValue(data) : VITAL_SHADOW_MISSING;
+  capture.contractSeals = v;
   if (shadow[i] !== v) { shadow[i] = v; changed = true; } i++;
   shadow.length = i;
   return changed;
@@ -1072,14 +1273,15 @@ function collectWeaponVfxProjectiles(state) {
 // reads that are neither journal pose nor spawn-time data. A scalar shadow per
 // entity per drain keeps the wire to changed rows only without rebuilding a
 // JSON signature for unchanged entities.
-export function collectEntityVitals(state, vitalShadow, seenScratch = null, separateWeaponVfx = false) {
+export function collectEntityVitals(state, vitalShadow, seenScratch = null, separateWeaponVfx = false, indexMap = null) {
   const out = [];
   const seen = seenScratch || new Set();
   seen.clear();
+  const capture = {};
   for (const e of state.entityList || []) {
     if (!hasVitalReceiver(e, separateWeaponVfx)) continue;
     seen.add(e.id);
-    appendChangedVitals(out, state, e, vitalShadow);
+    appendChangedVitals(out, state, e, vitalShadow, capture, indexMap);
   }
   if (vitalShadow.size > seen.size) {
     for (const id of vitalShadow.keys()) {
@@ -1100,20 +1302,23 @@ function hasVitalReceiver(entity, separateWeaponVfx) {
       && entity.physicsBody && entity.physicsBody.dynamic === false);
 }
 
-function appendChangedVitals(out, state, entity, vitalShadow) {
+function appendChangedVitals(out, state, entity, vitalShadow, capture, indexMap = null) {
   const id = entity.id;
   const generation = entity.occupantGeneration;
   const previous = vitalShadow.get(id);
   const hasPrev = previous !== undefined && previous.generation === generation;
   const record = hasPrev ? previous : { generation, tuple: [], meta: null };
   const krakenFrame = krakenMotionFrame(state, entity);
-  if (!syncVitalShadow(entity, record, hasPrev, krakenFrame, state, VITAL_RETIRED_SCRATCH)) return;
+  if (!syncVitalShadow(entity, record, hasPrev, krakenFrame, state, VITAL_RETIRED_SCRATCH, capture)) return;
   if (!hasPrev) vitalShadow.set(id, record);
-  const fields = entityVitalsOf(entity, VITAL_RETIRED_SCRATCH.kraken ? null : krakenFrame, state);
+  const fields = entityVitalsOf(entity, VITAL_RETIRED_SCRATCH.kraken ? null : krakenFrame, state, capture);
   if (VITAL_RETIRED_SCRATCH.specialist) fields.swarmSpecialistFrame = null;
   if (VITAL_RETIRED_SCRATCH.rider && Number.isSafeInteger(generation) && generation > 0) fields.swarmRideTell = -generation;
   if (VITAL_RETIRED_SCRATCH.maw) fields.mawPresentationRadius = null;
   out.push([id, fields]);
+  // Fused membership index for this append's ceres stage: built at push time
+  // (row index only, never the row), so the next stage need not rescan rows.
+  if (indexMap) indexMap.set(id, out.length - 1);
 }
 
 const VITAL_PERIODIC_ROWS = 48;
@@ -1204,9 +1409,10 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
   ];
   seed();
 
-  function collect() {
+  function collect(indexMap = null) {
     const out = [];
     seen.clear();
+    const capture = {};
     function sample(entry) {
       if (!entry) return;
       const { entity, generation } = entry;
@@ -1218,7 +1424,7 @@ export function createScheduledVitalProjection(state, bus, vitalShadow, enabled 
       if (seen.has(id)) return;
       seen.add(id);
       dirty.delete(id);
-      appendChangedVitals(out, state, entity, vitalShadow);
+      appendChangedVitals(out, state, entity, vitalShadow, capture, indexMap);
     }
     function sampleId(id) {
       if (Number.isSafeInteger(id)) sample(observe(state.entities.get(id)));
@@ -1302,21 +1508,28 @@ export function createCeresReceiptProjection(state, bus, nativePhysics = () => n
   const offLoad = bus.on('save:loaded', seed);
   seed();
 
-  function append(vitals, generation, tableFed = false) {
+  function append(vitals, generation, tableFed = false, fusedIndex = null) {
     if (workset.size === 0) return;
     const native = nativePhysics();
-    vitalsIndex.clear();
-    for (let i = 0; i < vitals.length; i++) {
-      const id = vitals[i][0];
-      if (workset.has(id) && !vitalsIndex.has(id)) vitalsIndex.set(id, i);
+    // Fused path: the caller built this append's id -> row-index map while
+    // collecting the rows (fresh per synchronous append, indices only), so
+    // no membership rescan of vitals happens here. Direct callers without a
+    // map keep the legacy scan into the append-local scratch.
+    const indexById = fusedIndex ?? vitalsIndex;
+    if (!fusedIndex) {
+      indexById.clear();
+      for (let i = 0; i < vitals.length; i++) {
+        const id = vitals[i][0];
+        if (workset.has(id) && !indexById.has(id)) indexById.set(id, i);
+      }
     }
     function write(entity, fields, key, value) {
-      const index = vitalsIndex.get(entity.id) ?? -1;
+      const index = indexById.get(entity.id) ?? -1;
       if (!fields) fields = index >= 0 ? vitals[index][1] : tableFed ? {} : entityVitalsOf(entity, krakenMotionFrame(state, entity), state);
       fields[key] = value;
       if (index >= 0) vitals[index][1] = fields;
       else {
-        vitalsIndex.set(entity.id, vitals.length);
+        indexById.set(entity.id, vitals.length);
         vitals.push(tableFed ? [entity.id, fields, entity.occupantGeneration] : [entity.id, fields]);
       }
     }
@@ -3280,11 +3493,13 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         // the failed step from the FIFO; release those reservoir entries
         // too, or they would keep claiming window seats (and stay
         // replaceable) after rollback. The length-truncation protocol
-        // itself is unchanged.
+        // itself is unchanged; surviving membership is decided against one
+        // Set built for this rollback (same verdicts, same entry order).
         const impactQos = host.ambientImpactQos;
         if (impactQos && impactQos.entries.length) {
+          const deliveredEvents = new Set(host.pendingEvents);
           impactQos.entries = impactQos.entries.filter(
-            (entry) => host.pendingEvents.includes(entry.event));
+            (entry) => deliveredEvents.has(entry.event));
         }
         host.authorityFault = error instanceof Error ? error : new Error(String(error));
         host.registry.get('save')?.quarantineAuthority?.();
@@ -3404,16 +3619,21 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const vitalsMode = msg.vitalsMode === 'scheduled' && state.run?.ruleset !== SWARM_RULESET
       ? (replyDetail ? 'full' : 'none') : msg.vitalsMode ?? (replyDetail ? 'full' : 'none');
     let entityVitals = [];
+    // One membership index for this reply's vitals append, built during
+    // collection and consumed by the ceres stage below. Allocated and
+    // discarded within this synchronous projection: it borrows no row and
+    // outlives no reply (indices only, never views or row references).
+    const vitalsIndex = host.ceresReceiptProjection ? new Map() : null;
     if (host.tableVitals) {
-      entityVitals = host.tableVitals.drain(state);
+      entityVitals = host.tableVitals.drain(state, vitalsIndex);
     } else if (vitalsMode === 'scheduled') {
-      entityVitals = host.scheduledVitals.collect();
+      entityVitals = host.scheduledVitals.collect(vitalsIndex);
     } else if (vitalsMode === 'full') {
-      entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true);
+      entityVitals = collectEntityVitals(state, host.vitalShadow, host.vitalSeen, true, vitalsIndex);
       host.scheduledVitals.clearEvents();
     }
     // Native readiness and role clears travel on each reply, including light replies.
-    host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals);
+    host.ceresReceiptProjection?.append(entityVitals, host.lifecycleGeneration, !!host.tableVitals, vitalsIndex);
     replyRow('lane.reply.vitals');
     const aux = replyDetail || !host.tableVitals ? diffAuxTables(state) : { upserts: [], removals: [] };
     host.auxUpsertsTotal += aux.upserts.length;

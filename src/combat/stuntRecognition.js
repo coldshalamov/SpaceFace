@@ -19,6 +19,8 @@ export const TRICK_DEFINITIONS = Object.freeze(Object.fromEntries(rows.map(([id,
 export const KNOWN_TRICK_IDS = Object.freeze(Object.keys(TRICK_DEFINITIONS));
 export const STUNT_CONSTANTS = Object.freeze({ IMPULSE_WINDOW_TICKS:480, SLING_WINDOW_TICKS:480, CHAIN_WINDOW_TICKS:180 });
 const PRECEDENCE = ['slingshot_golf','one_two','return_to_sender','clothesline','dead_mans_mass','ore_shotgun','well_golf','bolas','tow_kill','wrecking_ball','bank_job','rock_discovery','needle_thread','kickstart','near_miss'];
+const PRECEDENCE_RANK = new Map(PRECEDENCE.map((id, i) => [id, i]));
+const precedenceRank = (id) => PRECEDENCE_RANK.get(id) ?? -1;
 export function createStuntDetector(options={}) { return new StuntDetector(options); }
 const within = (end,start,limit) => Number.isFinite(end)&&Number.isFinite(start)&&end>=start&&end-start<=limit;
 const material = r => r.damageApplied===true && (r.targetKilled===true || (r.hullDamage>=r.targetHullMax*0.25 && r.targetHullMax>0 && r.helmLossSeconds>=1));
@@ -70,19 +72,26 @@ export function classifyStuntEvidence(receipt) {
   add('one_two',second&&within(r.tick,second.tick,120)&&r.tick-second.tick>=12&&within(tick,r.tick,120)
     &&within(tick,second.tick,480)&&angleBetween(r.before,r.after)>=45&&Math.hypot(r.dv.x,r.dv.z)>=0.2*u
     &&r.tick-(second.nodes.at(-1)?.endTick??second.tick)>=12);
-  const field = findFieldExit(r.nodes, tick, u) || (chainedSecond ? findFieldExit(chainedSecond.nodes, tick, u) : null);
+  // One pass over the root nodes collects every first-match witness below; each was its own find
+  // over the same array (field exit, intercept, bank reflection, retained launch).
+  let fieldExit=null,interceptNode=null,bankNode=null,launchNode=null;
+  for(const n of r.nodes||[]){
+    const kind=n.kind;
+    if(kind==='field_exit'&&!fieldExit&&n.entryCausal===true&&n.bend>=35&&n.deltaV>=0.2*u&&within(tick,n.tick,180))fieldExit=n;
+    else if(kind==='line_intercept'&&!interceptNode&&n.loadedTicks>=9&&n.endpointDisplacement>0&&n.deltaV>=0.3*u&&within(tick,n.tick,120))interceptNode=n;
+    else if(kind==='reflection'&&!bankNode&&n.angle>=25&&n.unreflectedMiss===true&&n.directOccluded===true&&within(tick,n.tick,120))bankNode=n;
+    else if(kind==='launch_retained'&&!launchNode&&n.deltaV>=0.3*u&&n.exitSpeed>=1.25*u&&n.retainedSpeed>=0.9*n.exitSpeed&&n.retainedTicks>=45)launchNode=n;
+  }
+  const field = fieldExit || (chainedSecond ? findFieldExit(chainedSecond.nodes, tick, u) : null);
   add('well_golf',field);
   add('slingshot_golf',field&&swing&&release&&within(field.entryTick,release.tick,120)&&within(tick,field.tick,120));
-  const intercept=r.nodes.find(n=>n.kind==='line_intercept'&&n.loadedTicks>=9&&n.endpointDisplacement>0&&n.deltaV>=0.3*u&&within(tick,n.tick,120));
-  add('clothesline',intercept&&p.edges>=2&&p.sourceLife===intercept.lifeId&&intercept.crossedPriorCorridor===true&&within(intercept.tick,intercept.displacementTick,90));
-  const bank=r.nodes.find(n=>n.kind==='reflection'&&n.angle>=25&&n.unreflectedMiss===true&&n.directOccluded===true&&within(tick,n.tick,120));
-  add('bank_job',bank&&((bank.surfaceDisplacement>=bank.surfaceWidth&&bank.surfaceWidth>0)||bank.surfaceTurn>=20
-    ||(bank.playerDisplacement>=r.playerLength&&bank.playerTurn>=25))&&within(r.tick,bank.solutionTick,120));
+  add('clothesline',interceptNode&&p.edges>=2&&p.sourceLife===interceptNode.lifeId&&interceptNode.crossedPriorCorridor===true&&within(interceptNode.tick,interceptNode.displacementTick,90));
+  add('bank_job',bankNode&&((bankNode.surfaceDisplacement>=bankNode.surfaceWidth&&bankNode.surfaceWidth>0)||bankNode.surfaceTurn>=20
+    ||(bankNode.playerDisplacement>=r.playerLength&&bankNode.playerTurn>=25))&&within(r.tick,bankNode.solutionTick,120));
   add('return_to_sender',r.projectileOwnerId===receipt.targetId&&angleBetween(r.before,r.after)>=60
     &&r.originalMissesOwner===true&&within(tick,r.tick,120)&&(r.kind!=='passive_reflect'));
-  const launch=r.nodes.find(n=>n.kind==='launch_retained'&&n.deltaV>=0.3*u&&n.exitSpeed>=1.25*u&&n.retainedSpeed>=0.9*n.exitSpeed&&n.retainedTicks>=45);
-  add('kickstart',launch&&r.sourceId===r.actorId&&r.threatAtRoot!=null&&within(tick,r.tick,180));
-  return out.sort((a,b)=>PRECEDENCE.indexOf(a)-PRECEDENCE.indexOf(b));
+  add('kickstart',launchNode&&r.sourceId===r.actorId&&r.threatAtRoot!=null&&within(tick,r.tick,180));
+  return out.sort((a,b)=>precedenceRank(a)-precedenceRank(b));
 }
 
 // Fraction of the struck hull's reference cruise a pod must close at to be a shell, not a nudge.
@@ -175,7 +184,14 @@ export class StuntDetector {
     if (!r || this.playerId==null || r.actorId!==this.playerId) return [];
     const candidates=classifyStuntEvidence(receipt);
     if (!candidates.length) return [];
-    const chained=candidates.includes('one_two') || (candidates.includes('slingshot_golf') && (!r.constraint || !r.nodes.some((n) => n.kind === 'field_exit')));
+    // One pass collects the chained-episode fact and the bank corridor; each was its own walk.
+    let hasFieldExit=false,bankFound=false,bankCorridorId=null;
+    for(const n of r.nodes){
+      const kind=n.kind;
+      if(kind==='field_exit')hasFieldExit=true;
+      else if(kind==='reflection'&&!bankFound&&n.unreflectedMiss&&n.directOccluded){bankFound=true;bankCorridorId=n.bankCorridorId??null;}
+    }
+    const chained=candidates.includes('one_two') || (candidates.includes('slingshot_golf') && (!r.constraint || !hasFieldExit));
     const episodeId=chained ? (r.previousRoot || r.id) : r.id;
     const old=this.incidents.get(episodeId);
     if (old && (receipt.tick>old.amendmentDeadline || old.finalized)) return [];
@@ -184,13 +200,13 @@ export class StuntDetector {
     const lives=old ? old.victimLives.map(v=>({...v})) : [];
     const previous=lives.find(v=>v.lifeId===terminal.lifeId);
     if (previous) {
-      const moreSpecific=PRECEDENCE.indexOf(candidates[0])<PRECEDENCE.indexOf(old.trickId);
+      const moreSpecific=precedenceRank(candidates[0])<precedenceRank(old.trickId);
       const newRelease=(r.release?.grade??null)!==(old.modifiers?.razorRelease??null);
       if((previous.dead||!terminal.dead)&&!moreSpecific&&!newRelease)return [];
       previous.dead=previous.dead||terminal.dead;
     }
     else { if(lives.length>=8)return [];lives.push({...terminal}); }
-    const primary=old&&PRECEDENCE.indexOf(old.trickId)<PRECEDENCE.indexOf(candidates[0])?old.trickId:candidates[0];
+    const primary=old&&precedenceRank(old.trickId)<precedenceRank(candidates[0])?old.trickId:candidates[0];
     const def=TRICK_DEFINITIONS[primary];
     // An amendment keeps the episode's variant while the primary stands; a better reading replaces it.
     const variantId=stuntVariantFor(primary,receipt)??(old&&old.trickId===primary?old.variantId??null:null);
@@ -215,7 +231,7 @@ export class StuntDetector {
         occludedAtRoot:e.contact?(e.path?.targetLife===terminal?.lifeId?e.path?.playerOccludedAtRoot
           :e.path?.sourceLife===terminal?.lifeId?e.path?.sourceOccludedAtRoot:null):null,
         sourceDeadBeforeRoot:r.sourceDeathTick!=null&&r.tick>r.sourceDeathTick,sceneReferenceMass:r.sceneReferenceMass??null,
-        bankCorridorId:r.nodes.find(n=>n.kind==='reflection'&&n.unreflectedMiss&&n.directOccluded)?.bankCorridorId??null},
+        bankCorridorId},
       sourceRadius:r.reference.radius,terminalPos:e.contact?(e.contact.aId===receipt.targetId?e.contact.aPos:e.contact.bPos):null,
       sourceName:r.sourceName??String(r.sourceId),targetName:receipt.targetName??String(receipt.targetId)};
     this.incidents.set(episodeId,trick);

@@ -134,8 +134,14 @@ function projectPayload(payload) {
   // manifest/cargo payload for traffic, economy, and save; only this small public marker crosses.
   if (isObject(payload.claimDepot)) {
     const claimDepot = {};
-    for (const key of CLAIM_DEPOT_KEYS) copyOwn(payload.claimDepot, claimDepot, key);
-    if (Object.keys(claimDepot).length > 0) out.claimDepot = claimDepot;
+    let hasClaimDepot = false;
+    for (const key of CLAIM_DEPOT_KEYS) {
+      if (Object.hasOwn(payload.claimDepot, key) && payload.claimDepot[key] !== undefined) {
+        claimDepot[key] = payload.claimDepot[key];
+        hasClaimDepot = true;
+      }
+    }
+    if (hasClaimDepot) out.claimDepot = claimDepot;
   }
   return out;
 }
@@ -180,7 +186,12 @@ function projectEntry(entry) {
 export function projectNpcJobsById(byId) {
   if (!isObject(byId)) return byId;
   const out = {};
-  for (const jobId of Object.keys(byId)) out[jobId] = projectEntry(byId[jobId]);
+  // Own-key order is the Object.keys order; hasOwn keeps inherited keys out
+  // without materializing the key list on every publish.
+  for (const jobId in byId) {
+    if (!Object.hasOwn(byId, jobId)) continue;
+    out[jobId] = projectEntry(byId[jobId]);
+  }
   return out;
 }
 

@@ -43,18 +43,33 @@ export async function encodeSfs(header, payload) {
   const plain = bytesOf(payload);
   const json = encoder.encode(JSON.stringify(validateHeader(header)));
   if (json.length > MAX_HEADER || plain.length > MAX_PLAIN) throw new Error('SFS too large');
-  const stream = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip'));
-  const gzip = new Uint8Array(await new Response(stream).arrayBuffer());
-  const size = PREFIX + json.length + gzip.length + DIGEST;
+  // The Blob part is the entry snapshot: it copies `plain` synchronously before
+  // the first await, so compression sees the bytes as of this call even if the
+  // caller reuses its buffer afterwards, and the zlib feed chunking (hence the
+  // gzip bytes) is unchanged. The compressed chunks are then collected as views
+  // and written straight into the preallocated file -- Response.arrayBuffer()
+  // assembled a second full-size gzip buffer that was copied into the file and
+  // discarded.
+  const reader = new Blob([plain]).stream().pipeThrough(new CompressionStream('gzip')).getReader();
+  const chunks = [];
+  let gzipLength = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    gzipLength += value.length;
+  }
+  const size = PREFIX + json.length + gzipLength + DIGEST;
   if (size > MAX_SFS_BYTES) throw new Error('SFS too large');
   const file = new Uint8Array(size);
   const prefix = new DataView(file.buffer);
   prefix.setUint32(0, MAGIC);
   prefix.setUint32(4, json.length);
-  prefix.setUint32(8, gzip.length);
+  prefix.setUint32(8, gzipLength);
   prefix.setUint32(12, plain.length);
   file.set(json, PREFIX);
-  file.set(gzip, PREFIX + json.length);
+  let offset = PREFIX + json.length;
+  for (const chunk of chunks) { file.set(chunk, offset); offset += chunk.length; }
   file.set(await digest(file.subarray(0, -DIGEST)), size - DIGEST);
   return file;
 }
@@ -76,19 +91,34 @@ export async function decodeSfs(input) {
   const header = await readSfsHeader(file);
   const prefix = new DataView(file.buffer, file.byteOffset, PREFIX);
   const gzip = file.subarray(PREFIX + prefix.getUint32(4), -DIGEST);
-  const reader = new Blob([gzip]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  // Authenticated above; feed the caller's view straight to the inflater
+  // instead of Blob-copying the whole compressed segment first. The write runs
+  // beside the read loop: awaiting it alone could stall on backpressure before
+  // any output is drained. Its rejection is recorded, never unhandled, and the
+  // read loop's own error (or the overflow/truncation literals below) still wins.
+  const stream = new DecompressionStream('gzip');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  let writeError;
+  const written = (async () => { await writer.write(gzip); await writer.close(); })()
+    .catch(error => { writeError = error; });
   const payload = new Uint8Array(prefix.getUint32(12));
   let offset = 0;
-  for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    if (offset + value.length > payload.length) {
-      await reader.cancel();
-      throw new Error('SFS payload overflow');
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (offset + value.length > payload.length) {
+        await reader.cancel();
+        throw new Error('SFS payload overflow');
+      }
+      payload.set(value, offset);
+      offset += value.length;
     }
-    payload.set(value, offset);
-    offset += value.length;
+  } finally {
+    await written;
   }
+  if (writeError) throw writeError;
   if (offset !== payload.length) throw new Error('Truncated SFS payload');
   return { header, payload };
 }

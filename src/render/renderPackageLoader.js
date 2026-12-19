@@ -247,7 +247,24 @@ export function createRenderPackageLoader(options = {}) {
         joinDecode(existing);
         promoteEntry(existing, activeDecodeClass());
       }
-      const loaded = await existing.promise;
+      let loaded;
+      try {
+        loaded = await existing.promise;
+      } catch (error) {
+        // A sibling borrower's departure (or an eviction) aborts the shared entry's
+        // admission with someone else's reason; that abort is not this borrower's. A
+        // departed consumer resolves null exactly as the settled path below does, an
+        // evicted generation retries fresh, and only a genuine decode failure — which
+        // is published to every borrower — rethrows.
+        requestAdmission.assertActive();
+        if (!decodeConsumerActive()) return null;
+        if (existing.evicted) {
+          if (cache.get(contentHash) === existing) cache.delete(contentHash);
+          if (resident) return null;
+          return loadResolved(metadata, baseUrl, expectedHash, expectedRuntime, loadOptions, requestAdmission, metadataUrl);
+        }
+        throw error;
+      }
       requestAdmission.assertActive();
       if (existing.evicted) {
         if (cache.get(contentHash) === existing) cache.delete(contentHash);
@@ -1882,6 +1899,14 @@ export async function decodeGlbBuffer(bytes, options = {}) {
       };
     });
   }
+  // Stamp this decode's borrower signal on the parser: the embedded KTX2 plugin reads it
+  // lazily at texture-load time, so an aborted package generation settles its texture
+  // borrowers per-borrower instead of publishing decodes nobody will mount. Direct
+  // GLTFLoader parses never pass a request signal and stamp null (borrower never aborts).
+  loader.register((parser) => {
+    parser.spacefaceDecodeSignal = options.request?.signal || null;
+    return { name: 'SpaceFaceDecodeBorrowerSignal' };
+  });
   if (verifiedResources && verifiedResources.size) {
     loader.register((parser) => {
       parser.verifiedExternalKtx2Resources = verifiedResources;

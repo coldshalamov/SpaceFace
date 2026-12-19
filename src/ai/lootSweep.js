@@ -100,13 +100,23 @@ export function looseSweepPod(state, pod, hunter, now, opts = {}) {
   return true;
 }
 
-function nearestSweepPod(state, hunter, b, now, opts) {
+/** One pass-local lane snapshot: a burst/tick of hunters selects against the same
+ *  payloads+pickups rosters instead of re-walking both lanes per hull. Rows are live
+ *  entity references, re-checked (alive, loose, unclaimed) at selection time. */
+function sweepPodSnapshot(state) {
+  return {
+    payloads: indexedTypeScan(state, 'payloads').slice(),
+    pickups: indexedTypeScan(state, 'pickups').slice(),
+  };
+}
+
+function nearestSweepPod(state, hunter, b, now, opts, snapshot = null) {
   const reach2 = LOOT_SWEEP.seekRadiusWu * LOOT_SWEEP.seekRadiusWu;
   let best = null;
   let bestD2 = Infinity;
   // Jettisoned freight pods are `payload` bodies; loose ore/kill-loot chips are `pickup`s.
   for (const bucket of ['payloads', 'pickups']) {
-    const list = indexedTypeScan(state, bucket);
+    const list = snapshot ? snapshot[bucket] : indexedTypeScan(state, bucket);
     for (let i = 0; i < list.length; i++) {
       const pod = list[i];
       if (!pod || pod.id == null || b.byPod[pod.id] != null) continue;
@@ -242,7 +252,7 @@ function startLeaving(ctx, b, rec, hunter, pod) {
 
 /** Flip one survivor onto the sweep: park the fight posture, stamp the durable loot-sweep mark,
  * claim the nearest loose pod (or hold a scan while the field is empty), and speak once. */
-function startErrand(ctx, b, live, hunter, now) {
+function startErrand(ctx, b, live, hunter, now, snapshot = null) {
   const { state } = ctx;
   const data = hunter.data || (hunter.data = {});
   const ai = data.ai || (data.ai = {});
@@ -274,7 +284,7 @@ function startErrand(ctx, b, live, hunter, now) {
   if (combat.targetId === state.playerId) combat.targetId = null;
   if (combat.lockTarget === state.playerId) combat.lockTarget = null;
 
-  const pod = nearestSweepPod(state, hunter, b, now, ctx);
+  const pod = nearestSweepPod(state, hunter, b, now, ctx, snapshot);
   if (pod) {
     rec.podId = pod.id;
     b.byPod[pod.id] = hunter.id;
@@ -322,7 +332,7 @@ function endErrand(ctx, b, rec, { restore = true, reason = 'released' } = {}) {
   }
 }
 
-function tickErrand(ctx, b, rec, now) {
+function tickErrand(ctx, b, rec, now, snapshot = null) {
   const { state } = ctx;
   const hunter = entityById(state, rec.hunterId);
   if (!hunter || hunter.alive === false || !hunter.data || !hunter.data.ai) {
@@ -373,7 +383,7 @@ function tickErrand(ctx, b, rec, now) {
       if (rec.podId != null && b.byPod[rec.podId] === rec.hunterId) delete b.byPod[rec.podId];
       rec.podId = null;
       ai.lootSweep.podId = null;
-      const next = nearestSweepPod(state, hunter, b, now, ctx);
+      const next = nearestSweepPod(state, hunter, b, now, ctx, snapshot);
       if (next) {
         rec.podId = next.id;
         b.byPod[next.id] = hunter.id;
@@ -396,7 +406,7 @@ function tickErrand(ctx, b, rec, now) {
   }
 
   // phase 'scan': hover the spill field; a late-dropping pod still gets taken.
-  const pod = nearestSweepPod(state, hunter, b, now, ctx);
+  const pod = nearestSweepPod(state, hunter, b, now, ctx, snapshot);
   if (pod) {
     rec.podId = pod.id;
     b.byPod[pod.id] = hunter.id;
@@ -415,12 +425,15 @@ export function lootSweepOnEscortDown(ctx, live, escortFactionId) {
   const { state } = ctx;
   const b = book(state);
   const now = finite(state.simTime);
+  const snapshot = sweepPodSnapshot(state);
+  let errandCount = Object.keys(b.errands).length;
   let dispatched = 0;
   for (const entityId of live.ids.slice()) {
-    if (Object.keys(b.errands).length >= LOOT_SWEEP.maxErrands) break;
+    if (errandCount >= LOOT_SWEEP.maxErrands) break;
     const hunter = eligibleSurvivor(state, live, entityId, escortFactionId);
     if (!hunter) continue;
-    startErrand(ctx, b, live, hunter, now);
+    startErrand(ctx, b, live, hunter, now, snapshot);
+    errandCount++;
     dispatched++;
   }
   return dispatched;
@@ -431,8 +444,13 @@ export function tickLootSweeps(ctx) {
   if (!ctx || !ctx.state) return;
   const b = book(ctx.state);
   const now = finite(ctx.state.simTime);
-  for (const hunterId of Object.keys(b.errands)) {
-    tickErrand(ctx, b, b.errands[hunterId], now);
+  const hunterIds = Object.keys(b.errands);
+  if (!hunterIds.length) return;
+  const snapshot = sweepPodSnapshot(ctx.state);
+  for (const hunterId of hunterIds) {
+    // An earlier errand's events may have ended this one mid-pass; skip, never tick a ghost.
+    const rec = b.errands[hunterId];
+    if (rec) tickErrand(ctx, b, rec, now, snapshot);
   }
 }
 

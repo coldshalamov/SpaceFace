@@ -21,10 +21,17 @@ const bodyEnabled = entity => entity?.physicsBody !== false
   && PHYSICS_MATERIALS[entity?.physicsBody?.material]?.ghost !== true;
 
 export function swarmBankEligible(run, wave, plan) {
-  return !(run?.arenaId !== 'helios_core' || wave < 7 || isSwarmBossWave(wave)
+  if (run?.arenaId !== 'helios_core' || wave < 7 || isSwarmBossWave(wave)
       || (Array.isArray(run.arenaMutators) && run.arenaMutators.length)
-      || !Array.isArray(plan) || (plan.find(p => p.id === 'charger')?.count || 0) < 2
-      || (plan.find(p => p.id === 'spitter')?.count || 0) < 1);
+      || !Array.isArray(plan)) return false;
+  // First row of each family, read in one pass — the same counts the two finds returned.
+  let charger = 0, spitter = 0, sawCharger = false, sawSpitter = false;
+  for (const row of plan) {
+    if (!sawCharger && row?.id === 'charger') { sawCharger = true; charger = row.count || 0; }
+    else if (!sawSpitter && row?.id === 'spitter') { sawSpitter = true; spitter = row.count || 0; }
+    if (sawCharger && sawSpitter) break;
+  }
+  return charger >= 2 && spitter >= 1;
 }
 
 export function planSwarmBank(state, run, wave, plan, candidate = null) {

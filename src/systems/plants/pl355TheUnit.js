@@ -17,6 +17,7 @@
 //   game:new / game:newGame; destroy() unsubscribes.
 
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
+import { plantRoomBodies } from '../plantEntityViews.js';
 import { isBrokenDown } from './pl259SpareAndShare.js';
 
 export const PLANTS_UNIT_EVENT = 'plants:pl355:unit';
@@ -222,29 +223,24 @@ export function createPl355TheUnit() {
       if (!s || s.mode !== 'flight' || !p || !p.commodityId) return;
       const player = s.entities && s.entities.get ? s.entities.get(s.playerId) : null;
       if (!player || !player.pos) return;
+      // One live pass over the room roster picks both candidates (see
+      // pl259): disjoint pure predicates, roster order, same <= tie-break.
       let needy = null;
       let needyD = UNIT_TUNING.giftRangeWu;
-      const ents = s.entities;
-      const scan = (e) => {
-        if (!e || e.alive === false || e.id === s.playerId || !isBrokenDown(e) || !e.pos) return;
-        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-        if (d <= needyD) { needyD = d; needy = e; }
-      };
-      if (ents && typeof ents.values === 'function') { for (const e of ents.values()) scan(e); }
-      else if (Array.isArray(ents)) { for (const e of ents) scan(e); }
-      else if (Array.isArray(s.entityList)) { for (const e of s.entityList) scan(e); }
-      if (!needy) return;
       let pod = null;
       let podD = UNIT_TUNING.giftRangeWu;
-      const scanPod = (e) => {
-        if (!e || e.alive === false || e.type !== 'payload' || !e.data || !e.data.jettisonedCargo || !e.pos) return;
-        if (this._offers.has(e.id) || this._served.has(e.id)) return; // offered or given away: the fresh dump is the one that counts
-        const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
-        if (d <= podD) { podD = d; pod = e; }
-      };
-      if (ents && typeof ents.values === 'function') { for (const e of ents.values()) scanPod(e); }
-      else if (Array.isArray(ents)) { for (const e of ents) scanPod(e); }
-      else if (Array.isArray(s.entityList)) { for (const e of s.entityList) scanPod(e); }
+      for (const e of plantRoomBodies(s)) {
+        if (e && e.alive !== false && e.id !== s.playerId && isBrokenDown(e) && e.pos) {
+          const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+          if (d <= needyD) { needyD = d; needy = e; }
+        }
+        if (e && e.alive !== false && e.type === 'payload' && e.data && e.data.jettisonedCargo && e.pos
+          && !this._offers.has(e.id) && !this._served.has(e.id)) { // offered or given away: the fresh dump is the one that counts
+          const d = Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z);
+          if (d <= podD) { podD = d; pod = e; }
+        }
+      }
+      if (!needy) return;
       if (!pod) return;
       while (this._offers.size >= UNIT_TUNING.memoryCap) this._offers.delete(this._offers.keys().next().value);
       this._offers.set(pod.id, needy.id);

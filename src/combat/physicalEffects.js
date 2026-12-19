@@ -335,8 +335,22 @@ export function tickPhysicalEffects(state, dt, helpers) {
   const rt = runtime(state);
   if (rt.lastDrain === rt.tick) return;
   rt.lastDrain = rt.tick;
-  for (const job of [...rt.blasts]) drainBlast(state, rt, job, job.helpers || helpers);
-  rt.blasts = rt.blasts.filter(job => job.pending.length);
+  // The spread snapshot insulates the drain loop from schedulePhysicalBlast splicing or
+  // appending rt.blasts inside an onBody callback; it is skipped only when the list is
+  // already empty, the common case, so an idle tick allocates nothing here.
+  if (rt.blasts.length) {
+    for (const job of [...rt.blasts]) drainBlast(state, rt, job, job.helpers || helpers);
+  }
+  // In-place compaction with filter's exact predicate and relative order: rt.blasts is
+  // private to this runtime (every writer re-reads it through runtime(state)), so keeping
+  // the one retained array instead of allocating its replacement each tick changes nothing
+  // a caller can observe.
+  let write = 0;
+  for (let read = 0; read < rt.blasts.length; read++) {
+    const job = rt.blasts[read];
+    if (job.pending.length) rt.blasts[write++] = job;
+  }
+  rt.blasts.length = write;
 }
 
 export function clearPhysicalEffects(state) { RUNTIMES.delete(state); }

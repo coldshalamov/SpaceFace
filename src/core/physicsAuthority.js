@@ -136,9 +136,13 @@ export function physicsBodyNativeReady(entity) {
   return !failure || failure.life!==entity.occupantGeneration;
 }
 
-const AUTHORITY_CACHE = new WeakMap();
-const NORMALIZED_BODY_CACHE = new WeakMap();
-const RESOLVED_BODY_CACHE = new WeakMap();
+// One synchronization entry per entity carries the normalized body, the resolved spec, and
+// the measured thruster authority as sections of a single body identity, so ensure/resolve/
+// measure validate the same body+life key in one probe instead of three parallel caches
+// with three invalidation rules. Life is part of the key: a pooled entity keeps its JS
+// identity across occupant generations (see queuedForLife), and every sibling owner in
+// this file — and sg02's roster binding — already refuses to serve a prior life's state.
+const BODY_SYNC_CACHE = new WeakMap();
 // Retained-command bookkeeping lives in side-channel maps so the consumed command object keeps
 // exactly its published shape ({schemaVersion, control, impulses, torqueImpulses, bodyResponse})
 // for consumers and for key-enumerating diagnostics.
@@ -433,9 +437,7 @@ export function clearPhysicsAuthority(entity) {
   BODY_RESPONSE_RECORDS.delete(entity);
   PROJECTILE_CONTINUATIONS.delete(entity);
   TELEMETRY.delete(entity);
-  AUTHORITY_CACHE.delete(entity);
-  NORMALIZED_BODY_CACHE.delete(entity);
-  RESOLVED_BODY_CACHE.delete(entity);
+  BODY_SYNC_CACHE.delete(entity);
 }
 
 function sharedFrozenVector3Scalars(previous, rx, ry, rz) {
@@ -593,12 +595,33 @@ export function physicsBodyMaterial(entity) {
  */
 export function ensurePhysicsBodySpec(entity) {
   if (!entity || typeof entity !== 'object') return null;
-  const authoredBody = authoredPhysicsBody(entity);
-  if (authoredBody && NORMALIZED_BODY_CACHE.get(entity) === authoredBody) return authoredBody;
+  return normalizedBodyEntry(entity).body;
+}
+
+// The single synchronization stage for a body: return the entry only when the entity's
+// current authored body is the very object the entry was built from and the occupant life
+// is unchanged; otherwise normalize from the current entity fields and seed a fresh entry
+// (spec/authority sections rebuild lazily on next resolve/measure). Rebuilding on a new
+// life re-derives defaults from the new occupant's fields instead of inheriting the prior
+// life's body — for a retained already-normalized body the authored values win again, so
+// the rebuilt values are identical and only the stale identity is dropped.
+function normalizedBodyEntry(entity) {
+  const authored = authoredPhysicsBody(entity);
+  const entry = BODY_SYNC_CACHE.get(entity);
+  if (entry && authored && entry.body === authored && entry.life === entity.occupantGeneration) return entry;
   const body = buildNormalizedPhysicsBody(entity);
   entity.physicsBody = body;
-  NORMALIZED_BODY_CACHE.set(entity, body);
-  return body;
+  return freshBodySyncEntry(entity, body);
+}
+
+function freshBodySyncEntry(entity, body) {
+  const entry = {
+    body, life: entity.occupantGeneration,
+    spec: null, specRevision: null,
+    authority: null, authorityRevision: null, authorityThrusters: null,
+  };
+  BODY_SYNC_CACHE.set(entity, entry);
+  return entry;
 }
 
 function buildNormalizedPhysicsBody(entity) {
@@ -674,7 +697,7 @@ export function preparePhysicsBodyNormalizationAdoption(entity, normalizedBody) 
     commit() {
       if (committed) return false;
       committed = true;
-      NORMALIZED_BODY_CACHE.set(entity, normalizedBody);
+      freshBodySyncEntry(entity, normalizedBody);
       return true;
     },
   };
@@ -700,7 +723,7 @@ export function preparePhysicsBodyNormalizationReplacement(entity,projection){
   let committed=false;
   const current=()=>!committed && references() && normalizedStorageEqual(source.value,sourceContract) && normalizedStorageEqual(target.value,targetContract);
   if(!current())return null;
-  return Object.freeze({body:target.value,source:source.value,current,commit(){if(committed)return false;committed=true;NORMALIZED_BODY_CACHE.set(entity,target.value);return true;}});
+  return Object.freeze({body:target.value,source:source.value,current,commit(){if(committed)return false;committed=true;freshBodySyncEntry(entity,target.value);return true;}});
 }
 
 function normalizedStorageEqual(actual, expected) {
@@ -743,10 +766,12 @@ export function syncDerivedPhysicsMass(entity, mass, inertiaY, radius) {
 }
 
 export function measureThrusterAuthority(entity) {
-  const body = ensurePhysicsBodySpec(entity);
-  if (!body || !body.thrusters.length) return normalizeAuthority({});
-  const cached = AUTHORITY_CACHE.get(entity);
-  if (cached && cached.body === body && cached.revision === body.revision) return cached.authority;
+  if (!entity || typeof entity !== 'object') return normalizeAuthority({});
+  const entry = normalizedBodyEntry(entity);
+  const body = entry.body;
+  if (!body.thrusters.length) return normalizeAuthority({});
+  if (entry.authority && entry.authorityRevision === body.revision
+    && entry.authorityThrusters === body.thrusters) return entry.authority;
   let forward = 0, reverse = 0, strafe = 0, yaw = 0;
   let forwardMax = 0, reverseMax = 0, strafeMax = 0, yawMax = 0;
   for (const thruster of body.thrusters) {
@@ -762,7 +787,9 @@ export function measureThrusterAuthority(entity) {
     strafe: strafeMax > 0 ? strafe / strafeMax : 0,
     yaw: yawMax > 0 ? yaw / yawMax : 0,
   });
-  AUTHORITY_CACHE.set(entity, { body, revision: body.revision, authority });
+  entry.authority = authority;
+  entry.authorityRevision = body.revision;
+  entry.authorityThrusters = body.thrusters;
   return authority;
 }
 
@@ -787,11 +814,11 @@ export function damageThruster(entity, thrusterId, damage) {
 }
 
 export function resolvePhysicsBodySpec(entity) {
-  const body = ensurePhysicsBodySpec(entity);
-  if (!body) return null;
+  if (!entity || typeof entity !== 'object') return null;
+  const entry = normalizedBodyEntry(entity);
+  const body = entry.body;
   const revision = Math.max(0, Math.trunc(finite(body.revision)));
-  const cached = RESOLVED_BODY_CACHE.get(entity);
-  if (cached && cached.body === body && cached.revision === revision) return cached.spec;
+  if (entry.spec && entry.specRevision === revision) return entry.spec;
   const spec = {
     schemaVersion: body.schemaVersion,
     mass: positive(body.mass, 1),
@@ -816,7 +843,8 @@ export function resolvePhysicsBodySpec(entity) {
   }
   if (body.impactDamageScale != null) spec.impactDamageScale = body.impactDamageScale;
   if (body.fieldResponseMult != null) spec.fieldResponseMult = body.fieldResponseMult;
-  RESOLVED_BODY_CACHE.set(entity, { body, revision, spec });
+  entry.spec = spec;
+  entry.specRevision = revision;
   return spec;
 }
 

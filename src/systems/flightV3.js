@@ -538,19 +538,31 @@ export const flightV3 = {
         };
       }
       input.boost = boosting;
+      // Boost shaping, coalesced: the four former per-condition profile spreads
+      // (up to four fresh profile objects per boosting solve) now compute the same
+      // sequential values into scalars — each step still applies
+      // positive(current, 1) * factor in the same order with the same operands —
+      // and spread at most once. Values and final profile identity behaviour
+      // (one fresh object when any shaping applies, base profile otherwise) are
+      // unchanged; only the intermediate discarded objects are gone.
+      let shapedAccelMult;
+      let shapedSpeedMult = profile.boostSpeedMult;
+      let speedShaped = false;
       if (boosting && finite(state && state.simTime, 0) < finite(entity.boost && entity.boost._overshootUntil, 0)) {
         // F6: boost onset overshoots its accel mult for ~0.2 s — the kick after the dash impulse.
-        profile = { ...profile, boostAccelMult: positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT };
+        shapedAccelMult = positive(profile.boostAccelMult, 1) * BOOST_ACCEL_OVERSHOOT;
       }
       // FB-054: a fitted burner's topSpeedPct lifts the boost speed cap while the run is live.
       const burnerTopSpeedPct = finite(entity.boost && entity.boost.topSpeedPct, 0);
       if (boosting && burnerTopSpeedPct > 0) {
-        profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * (1 + burnerTopSpeedPct) };
+        shapedSpeedMult = positive(shapedSpeedMult, 1) * (1 + burnerTopSpeedPct);
+        speedShaped = true;
       }
       // The lantern may stream out before the charge expires.
       if (boosting && entity.flags?.lumenCharged
           && finite(state && state.simTime, 0) < finite(entity.flags.lumenChargeUntil, 0)) {
-        profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1) * SOLSTICE.chargeSpeedMult };
+        shapedSpeedMult = positive(shapedSpeedMult, 1) * SOLSTICE.chargeSpeedMult;
+        speedShaped = true;
       }
       // OVH-01c1 juggernaut_run_up — each unbroken second of boost raises the cap by 20 %
       // of base top speed, ×2 at 5 s; a broken boost drops the bonus. The counter rides a
@@ -559,9 +571,16 @@ export const flightV3 = {
       if (pilotHas(state, 'juggernaut_run_up')) {
         entity._pilotRunUpS = boosting ? finite(entity._pilotRunUpS, 0) + dt : 0;
         if (boosting && entity._pilotRunUpS > 0) {
-          profile = { ...profile, boostSpeedMult: positive(profile.boostSpeedMult, 1)
-            * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS)) };
+          shapedSpeedMult = positive(shapedSpeedMult, 1)
+            * Math.min(2, 1 + 0.2 * Math.min(5, entity._pilotRunUpS));
+          speedShaped = true;
         }
+      }
+      if (shapedAccelMult !== undefined || speedShaped) {
+        const patch = {};
+        if (shapedAccelMult !== undefined) patch.boostAccelMult = shapedAccelMult;
+        if (speedShaped) patch.boostSpeedMult = shapedSpeedMult;
+        profile = { ...profile, ...patch };
       }
       applyMasslineFlightModifiers(input, state, this._masslineSlingUntil, this._dashEarnedUntil, this._launchEarnedUntil);
       // Velocity-vectoring assist (design/FEEL_CONTRACT.md §C; docs/TUNING_JOBS.md job 1). A
@@ -628,7 +647,9 @@ export const flightV3 = {
     // owns the turn when it is active, so only the non-orbiting case takes the bound.
     if (isPlayer && !input.velocityVectoring && !(autopilot && autopilot.active)
         && !(orbitAssist && orbitAssist.active) && input.unvectoredCruiseSteering !== true) {
-      input = { ...input, unvectoredCruiseSteering: true };
+      // Direct write on the per-tick input packet (normalizeCraftInput resets the
+      // key every solve) instead of a spread copy the kernel only reads once.
+      input.unvectoredCruiseSteering = true;
     }
     // OVH-07 Orbit-Fire: latched to a fixed or overwhelmingly heavier anchor, the orbit frees the
     // nose from the tangent (assistedTurnBound stands down) so fixed mounts can bear inside ±110°.
@@ -638,7 +659,9 @@ export const flightV3 = {
       const anchorMass = Number.isFinite(orbitAnchor.mass) ? orbitAnchor.mass
         : (orbitAnchor.physicsBody && Number.isFinite(orbitAnchor.physicsBody.mass) ? orbitAnchor.physicsBody.mass : 0);
       if (anchorFixed || (playerMass > 0 && anchorMass >= playerMass * 3)) {
-        input = { ...input, anchoredOrbit: true };
+        // Direct write: the packet is rebuilt/reset per solve (see normalizeCraftInput),
+        // and an orbit-assist input here is a fresh per-solve object. No spread copy.
+        input.anchoredOrbit = true;
       }
     }
     input.poweredBoost = isPlayer && boosting && !gridHeld && !saucer && !heroManeuverActive
@@ -1466,6 +1489,7 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   o.travelDrive = undefined;
   o.velocityVectoring = undefined;
   o.unvectoredCruiseSteering = undefined;
+  o.anchoredOrbit = undefined;
   // Aim-steered turns (pad twin-stick) come round as fast with thrust held as without. The
   // input owner marks an aim-steered turn; the kernel then skips the
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).

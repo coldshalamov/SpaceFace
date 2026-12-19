@@ -689,6 +689,10 @@ function scalePacket(packet, scale) {
     heat: (Number(packet && packet.heat) || 0) * scale,
     statuses: (packet && packet.statuses || []).map((status) => ({ ...status })),
   };
-  for (const [channel, amount] of Object.entries(packet && packet.channels || {})) out.channels[channel] = (Number(amount) || 0) * scale;
+  const channels = packet && packet.channels || {};
+  for (const channel in channels) {
+    if (!Object.prototype.hasOwnProperty.call(channels, channel)) continue;
+    out.channels[channel] = (Number(channels[channel]) || 0) * scale;
+  }
   return out;
 }

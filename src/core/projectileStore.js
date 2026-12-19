@@ -244,7 +244,8 @@ export class ProjectileStore {
         }
         let slot = -1;
         if (this.activeBound[i]) {
-          slot = this.boundSlot(entity);
+          const s = entity._slot;
+          slot = Number.isInteger(s) && s >= 0 && this.columnBound[s] && this.entities[s] === entity ? s : -1;
           if (slot < 0) { this._dropActiveAt(i, entity); continue; }
         }
         visited++;

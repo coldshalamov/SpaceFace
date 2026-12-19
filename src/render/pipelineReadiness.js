@@ -1396,7 +1396,19 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   const pending = new Set();
   const pendingBySubject = new Map();
   const capturedPlans = new WeakMap();
+  // One completions aggregate per captured plan, bound by its first waiter: duplicate
+  // waits on the same target reuse it instead of rescanning/re-aggregating its entries.
+  const planCompletions = new WeakMap();
+  // Option-less waits in flight on one plan share a single execution/outcome. Waits
+  // carrying stale/timeout options keep their own wrapper over the shared aggregate,
+  // so a duplicate's deadline or supersede gate is never inherited from another waiter.
+  const inflightPlainWaits = new WeakMap();
   let nextAdmissionId = 0;
+  // Live-change generation for the current requirement view. It moves only at the two
+  // pending mutation sites (prepare() add, completion settle-delete), so an unchanged
+  // wake reuses the same frozen plan and only a live change pays a recapture scan.
+  let requirementGeneration = 0;
+  let currentPendingView = null;
 
   function captureEntries(entries, pendingCount, extra = {}) {
     const plan = Object.freeze({
@@ -1409,9 +1421,14 @@ export function createGpuResidencyAdmissionTracker(prepare) {
   }
 
   function capturePending() {
+    if (currentPendingView && currentPendingView.generation === requirementGeneration) {
+      return currentPendingView.plan;
+    }
     const watermark = nextAdmissionId;
     const entries = [...pending].filter((entry) => entry.id <= watermark);
-    return captureEntries(entries, entries.length);
+    const plan = captureEntries(entries, entries.length);
+    currentPendingView = { generation: requirementGeneration, plan };
+    return plan;
   }
 
   function captureSubjects(subjects) {
@@ -1433,20 +1450,46 @@ export function createGpuResidencyAdmissionTracker(prepare) {
       remainingCount: pending.size,
     });
     if (stale && stale()) return { ...result(), superseded: true };
-    const completions = Promise.all(entries.map((entry) => entry.completion));
-    if (timeoutMs == null) {
-      await completions;
-    } else {
-      const outcome = await raceDeadline(
-        completions.then(() => 'resolved', () => 'rejected'), timeoutMs, 'timeout',
-      );
-      if (outcome === 'timeout') return { ...result(), timedOut: true };
-      await completions;
+    // First waiter on this plan binds the shared aggregate; duplicates attach to it
+    // (first actual target binding retained) instead of rescanning the captured
+    // entries. The aggregate settles only when every captured entry completes, so
+    // no waiter can reveal early on a later, uncaptured admission.
+    let completions = planCompletions.get(plan);
+    if (!completions) {
+      completions = Promise.all(entries.map((entry) => entry.completion));
+      planCompletions.set(plan, completions);
     }
-    if (stale && stale()) return { ...result(), superseded: true };
-    await Promise.resolve();
-    await Promise.resolve();
-    return result();
+    if (stale || timeoutMs != null) {
+      if (timeoutMs == null) {
+        await completions;
+      } else {
+        const outcome = await raceDeadline(
+          completions.then(() => 'resolved', () => 'rejected'), timeoutMs, 'timeout',
+        );
+        if (outcome === 'timeout') return { ...result(), timedOut: true };
+        await completions;
+      }
+      if (stale && stale()) return { ...result(), superseded: true };
+      await Promise.resolve();
+      await Promise.resolve();
+      return result();
+    }
+    const inflight = inflightPlainWaits.get(plan);
+    if (inflight) return inflight;
+    const execution = (async () => {
+      await completions;
+      await Promise.resolve();
+      await Promise.resolve();
+      return result();
+    })();
+    inflightPlainWaits.set(plan, execution);
+    // Two-arg cleanup: a rejected shared execution is observed here, never leaked
+    // as an unhandled rejection, and the slot frees before awaiters resume.
+    const releaseInflight = () => {
+      if (inflightPlainWaits.get(plan) === execution) inflightPlainWaits.delete(plan);
+    };
+    execution.then(releaseInflight, releaseInflight);
+    return execution;
   }
 
   // Test-only wait: each iteration pays a whole-queue flushQueued() — production
@@ -1490,7 +1533,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         completion: null,
       };
       entry.completion = preparation.finally(() => {
-        pending.delete(entry);
+        if (pending.delete(entry)) requirementGeneration += 1;
         const entries = pendingBySubject.get(subject);
         if (entries) {
           entries.delete(entry);
@@ -1498,6 +1541,7 @@ export function createGpuResidencyAdmissionTracker(prepare) {
         }
       });
       pending.add(entry);
+      requirementGeneration += 1;
       let entries = pendingBySubject.get(subject);
       if (!entries) {
         entries = new Set();

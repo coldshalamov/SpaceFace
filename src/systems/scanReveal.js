@@ -60,6 +60,78 @@ const _revealedWreckScratch = [];
 const _revealedShipScratch = [];
 const _nearbyCapabilityScratch = [];
 
+// A pulse may materialize a wreck synchronously. Reuse ordered rows only
+// until the entity index changes. Keep these entity references off the bus.
+import { entityIndexVersion } from '../core/entityIndexRead.js';
+const pulseMembership = new WeakMap();
+
+export function emitScanPulse(bus, payload, memo) {
+  pulseMembership.set(payload, memo);
+  try { bus.emit('scan:pulse', payload); }
+  finally { pulseMembership.delete(payload); }
+}
+
+let _membershipBuilds = 0;
+let _membershipWreckBuilds = 0;
+let _membershipShipBuilds = 0;
+
+/** Lane builds, memo or fallback, once per physical queryLane build (test/count seam; delta per pulse). */
+export function scanPulseMembershipBuilds() { return _membershipBuilds; }
+
+/** Per-lane builds, memo or fallback (test/count seam; delta per pulse). */
+export function scanPulseMembershipBuildsByLane() {
+  return { wrecks: _membershipWreckBuilds, ships: _membershipShipBuilds, total: _membershipBuilds };
+}
+
+export function createScanPulseMembership() {
+  return { version: null, wrecksList: null, shipsList: null };
+}
+
+function currentMembership(state, memo) {
+  if (!memo) return false;
+  const version = entityIndexVersion(state);
+  if (version == null) return false;
+  if (memo.version !== version) {
+    memo.version = version;
+    memo.wrecksList = memo.shipsList = null;
+  }
+  return true;
+}
+
+function membershipOrFresh(memo) {
+  return memo && typeof memo === 'object' ? memo : createScanPulseMembership();
+}
+
+export function wreckRowsFor(state, memo, scratch, order = 'list') {
+  if (currentMembership(state, memo)) {
+    if (!memo.wrecksList) {
+      memo.wrecksList = queryLane(state, 'wrecks', [], 'list');
+      _membershipBuilds++;
+      _membershipWreckBuilds++;
+    }
+    return memo.wrecksList;
+  }
+  const rows = queryLane(state, 'wrecks', scratch, order);
+  _membershipBuilds++;
+  _membershipWreckBuilds++;
+  return rows;
+}
+
+function shipRowsFor(state, memo, scratch) {
+  if (currentMembership(state, memo)) {
+    if (!memo.shipsList) {
+      memo.shipsList = queryLane(state, 'shipLike', [], 'list');
+      _membershipBuilds++;
+      _membershipShipBuilds++;
+    }
+    return memo.shipsList;
+  }
+  const rows = queryLane(state, 'shipLike', scratch, 'list');
+  _membershipBuilds++;
+  _membershipShipBuilds++;
+  return rows;
+}
+
 export const scanReveal = {
   name: 'scanReveal',
 
@@ -81,7 +153,8 @@ export const scanReveal = {
     const origin = payload && payload.pos;
     if (!state || !origin) return;
     const playerId = state.playerId;
-    const list = queryLane(state, 'shipLike', _scanShipScratch, 'list');
+    const memo = membershipOrFresh(pulseMembership.get(payload));
+    const list = shipRowsFor(state, memo, _scanShipScratch);
     for (let li = 0; li < list.length; li++) {
       const entity = list[li];
       if (!entity || entity.id === playerId) continue;
@@ -104,15 +177,15 @@ export const scanReveal = {
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit('scan:shipRevealed', reveal);
     }
     _scanShipScratch.length = 0;
-    this._scanWrecks(state, origin);
-    this._emitCapabilityVerdicts(state, origin);
+    this._scanWrecks(state, origin, memo);
+    this._emitCapabilityVerdicts(state, origin, memo);
   },
 
   // AL-LONG-1: the capability verdict must reach the prompt deck even when the scanner's
   // six-row cap drops every row that would carry it — a crowded belt scan cannot silence a
   // door the pilot needs to read. This event is computed from live entities on the pulse
   // itself, never from the published signal list, so it is independent of the cap.
-  _emitCapabilityVerdicts(state, origin) {
+  _emitCapabilityVerdicts(state, origin, memo = null) {
     if (!this.bus || typeof this.bus.emit !== 'function') return;
     const point = xz(origin);
     if (!point || !state.entities || typeof state.entities.values !== 'function') return;
@@ -121,7 +194,9 @@ export const scanReveal = {
     // that legitimately sees a wreck at 2,600 u must also see its door.
     const revealRadius = SCAN_REVEAL_CLASS_RADIUS * sensorRadiusMultForScan(state);
     const doors = [];
-    const wreckRows = queryLane(state, 'wrecks', _capabilityWreckScratch, 'map');
+    // Memo serves list order; doors are sorted by (distance, id) below, so
+    // the verdict order is identical to the former map-order read.
+    const wreckRows = wreckRowsFor(state, memo, _capabilityWreckScratch, 'map');
     for (let i = 0; i < wreckRows.length; i++) {
       const entity = wreckRows[i];
       if (!entity || entity.alive === false || !entity.pos) continue;
@@ -152,11 +227,11 @@ export const scanReveal = {
     });
   },
 
-  _scanWrecks(state, origin) {
+  _scanWrecks(state, origin, memo = null) {
     const now = state.simTime || 0;
     const lossCache = new Map();
     const wrecks = [];
-    const wreckRows = queryLane(state, 'wrecks', _scanWreckScratch, 'list');
+    const wreckRows = wreckRowsFor(state, memo, _scanWreckScratch, 'list');
     for (let i = 0; i < wreckRows.length; i++) {
       const entity = wreckRows[i];
       if (entity && entity.type === 'wreck' && entity.alive !== false && entity.pos) wrecks.push(entity);
@@ -176,7 +251,7 @@ export const scanReveal = {
       });
       if (!reveal) continue;
       const wreckDiscovery = data.worldSiteStructural === true ? null
-        : composeWreckDiscovery(state, entity, wrecks, reveal, loss, now);
+        : composeWreckDiscovery(state, entity, wrecks, reveal, loss, now, memo);
       if (wreckDiscovery) reveal.discovery = wreckDiscovery;
       const unchanged = sameScanReveal(data.scanRevealed, reveal);
       data.scanRevealed = unchanged ? { ...reveal, revealedAt: data.scanRevealed.revealedAt } : reveal;
@@ -995,10 +1070,10 @@ function tugRecord(state) {
   return { id, row: bag && bag[id] || null };
 }
 
-function liveTugs(state) {
+function liveTugs(state, memo = null) {
   const found = [];
   if (!state) return found;
-  const rows = queryLane(state, 'wrecks', _liveTugScratch, 'list');
+  const rows = wreckRowsFor(state, memo, _liveTugScratch, 'list');
   for (let i = 0; i < rows.length; i++) {
     const entity = rows[i];
     if (!entity || entity.alive === false) continue;
@@ -1041,9 +1116,9 @@ function yardTugPart(state, pos, liveCount, now, entityId) {
   };
 }
 
-function yardTugLesson(state, entity, now) {
+function yardTugLesson(state, entity, now, memo = null) {
   if (!entity || !entity.data || entity.data.oneOffId !== 'oneoff_abandoned_tug') return null;
-  return yardTugPart(state, entity.pos, liveTugs(state).length, now, entity.id);
+  return yardTugPart(state, entity.pos, liveTugs(state, memo).length, now, entity.id);
 }
 
 function watchLesson(state, entity, now) {
@@ -1178,13 +1253,13 @@ function composeContactDiscovery(state, entity, now) {
   return bundle([workerLesson(state, entity, now)]);
 }
 
-function composeWreckDiscovery(state, entity, wrecks, reveal, _loss, now) {
+function composeWreckDiscovery(state, entity, wrecks, reveal, _loss, now, memo = null) {
   return bundle([
     wreckTrailLesson(entity, wrecks, reveal && reveal.quality),
     surveyTradeLesson(state, entity, reveal, now),
     absenceLesson(entity, reveal),
     capabilityLesson(state, entity),
-    yardTugLesson(state, entity, now),
+    yardTugLesson(state, entity, now, memo),
     watchLesson(state, entity, now),
   ]);
 }
@@ -1451,7 +1526,7 @@ function workerFallback(state, origin, nearby) {
   return null;
 }
 
-function revealedBeyondPulse(state, origin) {
+function revealedBeyondPulse(state, origin, memo = null) {
   const out = [];
   const consider = (entity, kind) => {
     if (!entity || !entity.pos || entity.alive === false) return;
@@ -1470,10 +1545,10 @@ function revealedBeyondPulse(state, origin) {
       ...(discovery.trackable === false ? { trackable: false } : {}),
     });
   };
-  const wreckRows = queryLane(state, 'wrecks', _revealedWreckScratch, 'list');
+  const wreckRows = wreckRowsFor(state, memo, _revealedWreckScratch, 'list');
   for (let i = 0; i < wreckRows.length; i++) consider(wreckRows[i], 'salvage');
   _revealedWreckScratch.length = 0;
-  const shipRows = queryLane(state, 'shipLike', _revealedShipScratch, 'list');
+  const shipRows = shipRowsFor(state, memo, _revealedShipScratch);
   for (let i = 0; i < shipRows.length; i++) {
     const entity = shipRows[i];
     if (entity && entity.id !== state.playerId) consider(entity, 'ship');
@@ -1504,7 +1579,7 @@ function placeRow(id, range, part, extra) {
 // radius the wreck reveal uses — not the tighter "nearby" set (a 1,300 u wreck still
 // reveals, and its door must still paint). Null unless a gated wreck was actually inside
 // the pulse's reveal reach, so a scan that saw no door paints nothing new.
-function nearbyCapabilityPart(state, origin) {
+function nearbyCapabilityPart(state, origin, memo = null) {
   const point = xz(origin);
   if (!state || !point || !state.entities || typeof state.entities.values !== 'function') return null;
   // Deterministic subject: the eligible gated wreck NEAREST the player inside the reveal
@@ -1517,7 +1592,9 @@ function nearbyCapabilityPart(state, origin) {
   let bestPart = null;
   let bestDist = Infinity;
   let bestId = '';
-  const wreckRows = queryLane(state, 'wrecks', _nearbyCapabilityScratch, 'map');
+  // Memo serves list order; the best-door scan above selects by (distance,
+  // String(id)) with an id tie-break, so the winner is identical.
+  const wreckRows = wreckRowsFor(state, memo, _nearbyCapabilityScratch, 'map');
   for (let i = 0; i < wreckRows.length; i++) {
     const entity = wreckRows[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
@@ -1543,23 +1620,26 @@ function nearbyCapabilityPart(state, origin) {
   return part;
 }
 
-export function discoveryPlaceCandidates(state, origin, simTime = 0, nearby = []) {
+export function discoveryPlaceCandidates(state, origin, simTime = 0, nearby = [], memo = null) {
   const point = xz(origin);
   if (!state || !point) return [];
+  // The live scanner pulse threads its struct through; direct callers
+  // without one mint a fresh struct shared by this call's consumers only.
+  const pulseMemo = membershipOrFresh(memo);
   const rows = [];
   const push = (row) => { if (row) rows.push(row); };
   // AL-LONG-1 (row 399 rework): archive lessons sort ahead of the body's own return for the
   // prompt's primary slot, so a scanned capability door must ride the lesson row's bundle —
   // the lesson fact stays first in the sentence and the live verdict follows it. Null unless
   // a gated one-off was actually inside this pulse, so nothing else changes.
-  const doorPart = nearbyCapabilityPart(state, point);
+  const doorPart = nearbyCapabilityPart(state, point, pulseMemo);
   push(placeRow('signal:discovery:SF-169', 1600, customsLesson(), doorPart));
   push(placeRow('signal:discovery:SF-177', 3600, pocketLesson(point), doorPart));
   push(placeRow('signal:discovery:SF-176', 1600, sluiceLesson(simTime), doorPart));
   push(placeRow('signal:discovery:SF-179', 1600, landmarkLesson(), doorPart));
   push(placeRow('signal:discovery:SF-170', 1600, deadMachineLesson(state), doorPart));
   push(placeRow('signal:discovery:SF-172', 1800, shrineLesson(), doorPart));
-  const lives = liveTugs(state);
+  const lives = liveTugs(state, pulseMemo);
   const tugNear = lives.some((entity) => distXZ(point, entity.pos) <= SCAN_REVEAL_CLASS_RADIUS);
   if (!tugNear) {
     const record = tugRecord(state);
@@ -1570,7 +1650,7 @@ export function discoveryPlaceCandidates(state, origin, simTime = 0, nearby = []
     }
   }
   push(workerFallback(state, point, nearby));
-  for (const row of revealedBeyondPulse(state, point)) rows.push(row);
+  for (const row of revealedBeyondPulse(state, point, pulseMemo)) rows.push(row);
   return rows;
 }
 

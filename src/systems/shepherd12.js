@@ -162,6 +162,19 @@ export function createShepherd12() {
     _members() {
       return (this.state?.entityList || []).filter((e) => e?.alive && shepherd12Member(e));
     },
+    // One roster pass for callers that need both halves: the first live
+    // shepherd in list order (the _robot pick) and every live member in
+    // list order (the _members filter), same predicates — one walk, not two.
+    _snapshot() {
+      let robot = null;
+      const members = [];
+      for (const e of this.state?.entityList || []) {
+        if (!e?.alive) continue;
+        if (robot === null && e.data?.shepherd12 === true) robot = e;
+        if (shepherd12Member(e)) members.push(e);
+      }
+      return { robot, members };
+    },
     _removeOwned() {
       for (const e of this.state?.entityList || []) {
         if (e?.alive && (e.data?.shepherd12 === true || e.data?.shepherdFlock === true
@@ -185,16 +198,18 @@ export function createShepherd12() {
      *  a member shot to pieces comes back as a new stray, because the tide replaces
      *  what violence removes — and, once the last flock reported whole, wait the
      *  authored beat and shy the next strays loose. The count never ends. */
-    _housekeep() {
-      if (!this.helpers.spawnEntity) return;
+    _housekeep(membersIn) {
+      if (!this.helpers.spawnEntity) return { members: membersIn || this._members(), spawned: 0 };
       const flags = this._flags();
-      let members = this._members();
+      let members = membersIn || this._members();
+      let spawned = 0;
       // First materialization lays the authored flock: three strays already shy,
       // four riding the ring. Every later restock comes back SHY — the tide
       // re-pins what violence removes, but it never hands a member back inside.
       if (flags && flags.shepherd_seeded !== true && members.length === 0) {
         for (let i = 0; i < SHEPHERD12.flockCount; i += 1) {
           this.helpers.spawnEntity(shepherd12MemberSpec(i, null));
+          spawned += 1;
         }
         flags.shepherd_seeded = true;
         members = this._members();
@@ -203,33 +218,45 @@ export function createShepherd12() {
       for (let i = 0; i < owed; i += 1) {
         const seq = this._nextStraySeq();
         this.helpers.spawnEntity(shepherd12MemberSpec(seq, seq));
+        spawned += 1;
       }
       // The wave: a whole flock earns a quiet beat, then the tide gives new strays.
-      if (!flags) return;
+      // Returns the flock as the census must see it: the caller's snapshot,
+      // re-read once after any spawn announce (which ran live listeners over
+      // the roster) — the same re-reads the old housekeep/census made.
+      if (!flags) return { members: spawned > 0 ? this._members() : members, spawned };
       const waveAt = Number(flags[SHEPHERD12.waveFlag]);
-      if (!Number.isFinite(waveAt) || this.state.simTime < waveAt) return;
+      if (!Number.isFinite(waveAt) || this.state.simTime < waveAt) {
+        return { members: spawned > 0 ? this._members() : members, spawned };
+      }
       // Re-read the flock: restocked strays are shy by construction, and a wave
       // must never loose extra strays into a flock already shy — the cap counts
       // the shy the restock just made, not the snapshot before it.
-      members = this._members();
+      if (spawned > 0) members = this._members();
       const shyNow = members.filter((m) => shepherd12Shy(m)).length;
-      if (shyNow > 0) { delete flags[SHEPHERD12.waveFlag]; return; }
+      if (shyNow > 0) { delete flags[SHEPHERD12.waveFlag]; return { members, spawned }; }
       const straysToLoose = Math.min(SHEPHERD12.waveStrays, SHEPHERD12.strayCap - shyNow);
       for (let i = 0; i < straysToLoose; i += 1) {
         const seq = this._nextStraySeq();
         this.helpers.spawnEntity(shepherd12MemberSpec(seq, seq));
+        spawned += 1;
       }
       delete flags[SHEPHERD12.waveFlag];
+      return { members: straysToLoose > 0 ? this._members() : members, spawned };
     },
     _sync() {
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
       const flags = this._flags();
       const gone = flags?.[SHEPHERD12.goneFlag] === true;
-      if (!gone && !this._robot() && this.helpers.spawnEntity) {
+      let snap = this._snapshot();
+      if (!gone && !snap.robot && this.helpers.spawnEntity) {
         this.helpers.spawnEntity(shepherd12Spec());
+        // The spawn announce ran live listeners over the roster; the old
+        // housekeep re-read the flock after it. Mirror that one re-read.
+        snap = this._snapshot();
       }
-      this._housekeep();
+      this._housekeep(snap.members);
       if (!gone && !this._announced) {
         this._announced = true;
         this._say('shepherd12_announce', SHEPHERD12.announce, 9);
@@ -264,8 +291,12 @@ export function createShepherd12() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || !this._adventure()) return;
-      this._housekeep();
-      const robot = this._robot();
+      const snap = this._snapshot();
+      const kept = this._housekeep(snap.members);
+      // A housekeep spawn announced live listeners that may have taken the
+      // shepherd down or stood a second one up; the old _robot() read after
+      // housekeep saw that. Re-read only on a spawn tick.
+      const robot = kept.spawned > 0 ? this._robot() : snap.robot;
       if (!robot || !robot.pos) return;
       const flags = this._flags();
       if (!flags) return;
@@ -283,7 +314,7 @@ export function createShepherd12() {
       // never inherit a stray's shame. PRESENT is a state, not an event: it is
       // counted once per shy→whole transition via the durable whole flag, so a
       // quiet census never re-speaks a flock already reported.
-      const members = this._members();
+      const members = kept.members;
       const shyNow = new Set(members.filter((m) => shepherd12Shy(m)));
       const cameHome = [...this._shy].filter((m) => !shyNow.has(m));
       this._shy = shyNow;

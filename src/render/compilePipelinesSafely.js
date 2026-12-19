@@ -12,10 +12,70 @@
 // retires its timer on context loss, and joins the shared readiness batch. This wrapper is the thin
 // adapter the rest of the render layer calls; renderers without a render-target API (test/lab
 // doubles) keep the plain compileAsync contract.
+//
+// Each call snapshots a mutable scene immediately, before a caller can drain
+// the current readiness batch or add another mesh. Only the pipeline owner
+// can safely share waits for programs it has actually seen.
+import { createAsyncAdmission } from './asyncAdmission.js';
+import {
+  beginScenePipelineReadinessBatch,
+  compileScenePipelinesForRenderTarget,
+  scenePipelineReadinessBatchOpen,
+} from './pipelineReadiness.js';
 
-import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
+function closeBatch(entry) {
+  if (!entry.batch || entry.batchClosed) return;
+  entry.batchClosed = true;
+  try { entry.batch.close(); } catch (_) { /* teardown must not strand the joiners */ }
+}
 
-export async function compileScenePipelinesSafely(renderer, subject, camera, lightingScene = subject) {
+async function runAsyncRoute(renderer, entry, subject, camera, lightingScene) {
+  if (typeof renderer.setRenderTarget !== 'function') {
+    await renderer.compileAsync(subject, camera, lightingScene);
+    return { skipped: false, method: 'compileAsync' };
+  }
+  const routeOptions = { isActive: () => entry.tornDown !== true };
+  let batch = null;
+  if (!scenePipelineReadinessBatchOpen()) {
+    let parallel = null;
+    try {
+      parallel = renderer.extensions?.get?.('KHR_parallel_shader_compile');
+    } catch (_) {
+      parallel = null;
+    }
+    if (parallel) {
+      batch = beginScenePipelineReadinessBatch(renderer, { independent: true });
+      entry.batch = batch;
+      routeOptions.readinessBatch = batch;
+    }
+  }
+  const pending = compileScenePipelinesForRenderTarget(
+    renderer, null, subject, camera, lightingScene, routeOptions,
+  );
+  // A poll throw (e.g. isReady() on a disposed handle) rejects drain without
+  // settling the batch waiters, so pending would hang forever. Preserve the
+  // failure and close the owned batch here: close settles the wait via
+  // settleAll, and the runner rethrows the original error below.
+  if (batch) {
+    batch.drain().then(() => {}, (error) => {
+      entry.drainError = error;
+      closeBatch(entry);
+    });
+  }
+  const result = await pending;
+  closeBatch(entry);
+  if (entry.drainError) throw entry.drainError;
+  if (result && result.skipped === true) return result;
+  return {
+    skipped: false,
+    method: 'compile-pipelines-safe',
+    programCount: result && result.programCount,
+  };
+}
+
+export async function compileScenePipelinesSafely(
+  renderer, subject, camera, lightingScene = subject, options = {},
+) {
   if (!renderer) return { skipped: true, reason: 'no-renderer' };
   if (typeof renderer.compileAsync !== 'function') {
     if (typeof renderer.compile === 'function') {
@@ -24,17 +84,16 @@ export async function compileScenePipelinesSafely(renderer, subject, camera, lig
     }
     return { skipped: true, reason: 'compile unusable' };
   }
-  if (typeof renderer.setRenderTarget !== 'function') {
-    await renderer.compileAsync(subject, camera, lightingScene);
-    return { skipped: false, method: 'compileAsync' };
+  const signal = options?.signal;
+  const admission = signal ? createAsyncAdmission({ signal, label: 'scene-compile' }) : null;
+  const entry = { batch: null, tornDown: false, batchClosed: false, drainError: null };
+  try {
+    admission?.assertActive();
+    const work = runAsyncRoute(renderer, entry, subject, camera, lightingScene);
+    return await (admission ? admission.wait(work) : work);
+  } finally {
+    entry.tornDown = true;
+    closeBatch(entry);
+    admission?.finish();
   }
-  const result = await compileScenePipelinesForRenderTarget(
-    renderer, null, subject, camera, lightingScene,
-  );
-  if (result && result.skipped === true) return result;
-  return {
-    skipped: false,
-    method: 'compile-pipelines-safe',
-    programCount: result && result.programCount,
-  };
 }

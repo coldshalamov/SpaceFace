@@ -6,7 +6,7 @@ export const SIM_WORKER_UNAVAILABLE_TEXT = 'The simulation stopped. Retry to loa
 // intent cancels only that subscription, never the worker's starting state.
 export function observeSimLaneReady({ readyPromise, isClosed = () => false, onReady, onFail }) {
   let cancelled = false;
-  if (isClosed()) onFail('closed');
+  if (isClosed()) { cancelled = true; onFail('closed'); }
   else Promise.resolve(readyPromise).then(
     result => {
       if (cancelled) return;

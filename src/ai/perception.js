@@ -185,9 +185,12 @@ export class PerceptionMemory {
       }));
     }
     if (freeze === Object.freeze) {
+      // contactKey returns exactly `${kind}|${stableId(id)}` for every input shape (see its
+      // dense branch), minted once during observe() and cached module-wide. Reusing it here
+      // keeps the sort order identical without rebuilding both key strings per comparison.
       contacts.sort((a, b) => {
-        const ak = `${a.kind}|${stableId(a.id)}`;
-        const bk = `${b.kind}|${stableId(b.id)}`;
+        const ak = contactKey(a);
+        const bk = contactKey(b);
         return ak < bk ? -1 : (ak > bk ? 1 : 0);
       });
     }
@@ -357,7 +360,11 @@ function contactKey(contact) {
       dense = new Array(CONTACT_KEY_DENSE_LIMIT);
       contactKeysDenseByKind.set(kind, dense);
     }
-    const key = `${kind}|${id}`;
+    // Stable-id form, not bare `${id}`: every other branch of this function returns
+    // `${kind}|${stableId(id)}`, and snapshot()'s sort key is that same string. One key
+    // form for all shapes is what lets the sort reuse the cached key with identical order
+    // (bare-id keys would sort dense ids before non-dense ids regardless of value).
+    const key = `${kind}|n:${id}`;
     dense[id] = key;
     contactKeyCount++;
     return key;

@@ -249,6 +249,14 @@ export function createSecondRinseVisualDriver(root, entity) {
   const print = boat.geometry.attributes.position;
   const printBase = print.array.slice();
   let retired = false;
+  // R046 derivation gates: each keys only on the inputs its writer below
+  // consumes (reduced collapses time/flag/turn — under reduced motion the
+  // positions are static). A clean gate skips the vertex rewrite, the
+  // needsUpdate bump and computeVertexNormals; matrices stay unconditional.
+  // NaN gate times never match, so a non-finite clock always rewrites.
+  let sheetsGateTime = NaN, sheetsGateReduced = false;
+  let clothGateTime = NaN, clothGateReduced = false, clothGateOpen = false;
+  let printGateTime = NaN, printGateReduced = false, printGateOpen = false, printGateTurn = NaN;
 
   return {
     update(live, _now, a11y, state) {
@@ -260,9 +268,12 @@ export function createSecondRinseVisualDriver(root, entity) {
       const simTime = worldNowFor(state);
       const reduced = a11y?.reducedMotion === true;
       if (!reduced) tumbler.rotation.x = simTime * Math.PI * 2 / 2.6;
+      const sheetsDirty = !(reduced === sheetsGateReduced
+        && (reduced || (Number.isFinite(simTime) && Object.is(simTime, sheetsGateTime))));
       whites.forEach((sheet, i) => {
         const luff = reduced ? 0 : Math.sin(simTime * (1.1 + i * 0.17) + i) * 0.16;
         sheet.rotation.z = luff;
+        if (!sheetsDirty) return;
         const points = sheet.geometry.attributes.position, base = sheet.userData.clothBase;
         for (let j = 0; j < points.count; j++) {
           const x = base[j * 3], y = base[j * 3 + 1];
@@ -272,6 +283,7 @@ export function createSecondRinseVisualDriver(root, entity) {
         points.needsUpdate = true;
         sheet.geometry.computeVertexNormals();
       });
+      if (sheetsDirty) { sheetsGateReduced = reduced; sheetsGateTime = simTime; }
       const flag = frame?.flag || 'open';
       const angle = whipAngle(simTime, flag);
       if (flag === 'open') {
@@ -304,24 +316,37 @@ export function createSecondRinseVisualDriver(root, entity) {
         boatPivot.rotation.z = 0;
         arm.rotation.z = 0;
       }
-      for (let i = 0; i < cloth.count; i++) {
-        const x = clothBase[i * 3], y = clothBase[i * 3 + 1];
-        const loose = (C.sheetAlong / 2 - y) / C.sheetAlong;
-        cloth.array[i * 3 + 2] = reduced ? 0 : Math.sin(y * 0.28 + x * 0.16 - simTime * 4) * loose * (flag === 'open' ? 0.6 : 0.12);
+      const openFlag = flag === 'open';
+      const clothDirty = !(reduced === clothGateReduced
+        && (reduced || (Number.isFinite(simTime) && Object.is(simTime, clothGateTime) && openFlag === clothGateOpen)));
+      if (clothDirty) {
+        for (let i = 0; i < cloth.count; i++) {
+          const x = clothBase[i * 3], y = clothBase[i * 3 + 1];
+          const loose = (C.sheetAlong / 2 - y) / C.sheetAlong;
+          cloth.array[i * 3 + 2] = reduced ? 0 : Math.sin(y * 0.28 + x * 0.16 - simTime * 4) * loose * (flag === 'open' ? 0.6 : 0.12);
+        }
+        cloth.needsUpdate = true;
+        blue.geometry.computeVertexNormals();
+        clothGateReduced = reduced; clothGateTime = simTime; clothGateOpen = openFlag;
       }
-      cloth.needsUpdate = true;
-      blue.geometry.computeVertexNormals();
       // The printed boat follows the fabric, including its turned-over saved orientation.
       const pc = Math.cos(boatPivot.rotation.z), ps = Math.sin(boatPivot.rotation.z);
-      for (let i = 0; i < print.count; i++) {
-        const bx = printBase[i * 3] * 1.65, by = printBase[i * 3 + 2] * 1.65;
-        const x = bx * pc - by * ps, y = bx * ps + by * pc;
-        const loose = (C.sheetAlong / 2 - y) / C.sheetAlong;
-        const displacement = reduced ? 0 : Math.sin(y * 0.28 + x * 0.16 - simTime * 4) * loose * (flag === 'open' ? 0.6 : 0.12);
-        print.array[i * 3 + 1] = -displacement / 1.65;
+      const printDirty = !(reduced === printGateReduced
+        && (reduced || (Number.isFinite(simTime) && Object.is(simTime, printGateTime) && openFlag === printGateOpen
+          && Object.is(boatPivot.rotation.z, printGateTurn))));
+      if (printDirty) {
+        for (let i = 0; i < print.count; i++) {
+          const bx = printBase[i * 3] * 1.65, by = printBase[i * 3 + 2] * 1.65;
+          const x = bx * pc - by * ps, y = bx * ps + by * pc;
+          const loose = (C.sheetAlong / 2 - y) / C.sheetAlong;
+          const displacement = reduced ? 0 : Math.sin(y * 0.28 + x * 0.16 - simTime * 4) * loose * (flag === 'open' ? 0.6 : 0.12);
+          print.array[i * 3 + 1] = -displacement / 1.65;
+        }
+        print.needsUpdate = true;
+        boat.geometry.computeVertexNormals();
+        printGateReduced = reduced; printGateTime = simTime; printGateOpen = openFlag;
+        printGateTurn = boatPivot.rotation.z;
       }
-      print.needsUpdate = true;
-      boat.geometry.computeVertexNormals();
       const puffAge = reduced ? 0.4 : (0.35 + 0.25 * Math.sin(simTime * 5.4));
       puff.scale.y = 0.4 + puffAge;
       puff.position.y = 3.6 + puffAge;

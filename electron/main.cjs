@@ -1734,6 +1734,24 @@ async function createWindow() {
     closeAfterSave = false;
     appQuitting = false;
   };
+  // The one retire funnel for a page swap (reload commit or a destroyed renderer): the
+  // preload that owned the save request does not survive either, even though the
+  // WebContents object does. Beyond abandoning any in-flight preparation, this drops the
+  // idle leftovers a settled preparation can leave behind — a pending recovery intent
+  // never bound to a token, and the armed 'before-quit-for-update' listener whose save
+  // receipt came from the OLD page. Without this, that stale listener would set
+  // quitPrepared when the updater later fires and let a close (or the install quit)
+  // bypass the new page's save entirely. Startup state is deliberately not cleared
+  // here: the first did-navigate is the initial commit the startup deadline still owns,
+  // and the startup gone handler is already disarmed by onInitialRendererGone being
+  // nulled when the initial load settles.
+  const retireStalePageHandlers = () => {
+    releaseInterruptedQuit();
+    pendingRecoveryQuit = false;
+    recoveryQuitToken = null;
+    clearPreparedUpdateQuit();
+    quitPrepared = false;
+  };
   // The one refusal reused by every path where a live save owner did not confirm: a failed
   // exit save, a deadline expiry, or a send that threw. The window and run stay alive.
   const showSaveNotFinishedRefusal = async () => {
@@ -1824,7 +1842,10 @@ async function createWindow() {
   quitContents.on('unresponsive', releaseInterruptedQuit);
   // WebContents survives a main-frame reload, but the preload that owns its
   // save request does not. A new document must get a fresh token on next close.
-  quitContents.on('did-navigate', releaseInterruptedQuit);
+  quitContents.on('did-navigate', retireStalePageHandlers);
+  // A destroyed renderer retires the same page state; render-process-gone alone does
+  // not cover a WebContents destroyed without a crash report.
+  quitContents.on('destroyed', retireStalePageHandlers);
   win.once('closed', () => {
     cancelStartupTimer();
     clearQuitDeadline();
@@ -1839,7 +1860,8 @@ async function createWindow() {
     if (!quitContents.isDestroyed()) {
       quitContents.removeListener('render-process-gone', onQuitRendererGone);
       quitContents.removeListener('unresponsive', releaseInterruptedQuit);
-      quitContents.removeListener('did-navigate', releaseInterruptedQuit);
+      quitContents.removeListener('did-navigate', retireStalePageHandlers);
+      quitContents.removeListener('destroyed', retireStalePageHandlers);
     }
   });
   const requestQuitPreparation = (install = null) => {

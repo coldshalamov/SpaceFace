@@ -702,6 +702,11 @@ function disposeBuilt(dying, reason) {
   // A late asynchronous live build may settle after this renderer is restored. Preserve the
   // retirement generation on the record so its eventual disposer cannot target the fresh GL.
   if (abandonGpu) dying.contextLostRetirement = true;
+  // Detach this build's compile waiter before anything else reads the scene: the scene
+  // shell is reused across builds, so a rebuild joining the dead build's snapshot would
+  // miss its new roots and inherit its failure. A settled compile has no waiter left,
+  // so this is a no-op then; a live joiner keeps the shared wait (helper semantics).
+  dying.compileAbort?.abort();
   if (!abandonGpu) {
     // The stage is outside the flight scene's loss-time walk. Strip only the exact old-manager
     // callbacks before disposing its own geometry and separately owned shadow/capture targets.
@@ -904,6 +909,9 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
     gpu: options.gpu || null,
     captureOnly: options.captureOnly === true,
     signal: options.signal,
+    // Detaches this build's pipeline-compile waiter at disposal (see disposeBuilt).
+    // Capture-only builds never reach the compile leg; their signal is the capture's.
+    compileAbort: options.captureOnly ? null : new AbortController(),
     // A berth prewarm uses the existing residency lane before the player docks.
     prewarm: options.prewarm === true,
     videoShadows: options.videoShadows !== false,
@@ -968,7 +976,14 @@ async function loadSceneContent(built, renderer, request) {
       // draw, with no preparation pass touching the visible framebuffer or the renderer early.
       for (const group of admitted) built.scene.add(group);
     } else {
-      await prepareForFirstDraw(admitted, renderer, built);
+      try {
+        await prepareForFirstDraw(admitted, renderer, built);
+      } catch (error) {
+        // This replay is still local. Disposal cannot reach it through built.live yet.
+        disposeLateLive(built, live);
+        if (built.disposed) return;
+        throw error;
+      }
     }
     if (built.disposed) { disposeLateLive(built, live); return; }
     for (const group of admitted) group.visible = true;
@@ -1047,7 +1062,35 @@ async function loadSceneContent(built, renderer, request) {
   }
 }
 
+/**
+ * One in-flight load per equivalent request within a single build. A build can ask for the
+ * same file twice — the foundry set seats `place_conveyor_truss` at two placements, and the
+ * kill-cam decodes picks by visual key, not by file — and both requests share the built,
+ * renderer, slot and options, so the second joins the first instead of minting a second
+ * residency lease, consumer predicate and texture preupload over the asset loader's already
+ * shared decode. The entry is released at settlement (either outcome), so a failed load
+ * retries on the next build exactly as an unshared load does; options carrying non-primitive
+ * values are never shared, because their equivalence cannot be proven here.
+ */
 async function loadPart(file, renderer, slot, built = null, partOptions = null) {
+  // Each build belongs to one renderer. Only the killcam supplies an option.
+  // Unknown options must not collide with a load that uses different semantics.
+  if (!built || (partOptions != null && (partOptions.admissionDeadline !== true
+    || Object.keys(partOptions).some(k => k !== 'admissionDeadline')))) {
+    return loadPartOnce(file, renderer, slot, built, partOptions);
+  }
+  const key = JSON.stringify([slot, file, !!partOptions]);
+  const inflight = built.partInflight ??= new Map();
+  const existing = inflight.get(key);
+  if (existing) return existing;
+  const shared = loadPartOnce(file, renderer, slot, built, partOptions);
+  inflight.set(key, shared);
+  const release = () => { if (inflight.get(key) === shared) inflight.delete(key); };
+  shared.then(release, release);
+  return shared;
+}
+
+async function loadPartOnce(file, renderer, slot, built = null, partOptions = null) {
   const urls = isReleaseAssetMode()
     ? [`${PART_RELEASE_ROOT}${file}`, `${PART_ROOT}${file}`]
     : [`${PART_ROOT}${file}`];
@@ -1395,7 +1438,10 @@ async function prepareForFirstDraw(roots, renderer, built) {
     if (typeof renderer.compileAsync === 'function') {
       // The owned-timer wait aborts cleanly when the stage is disposed mid-link; Three's own poll
       // throws on the disposed materials and never resolves, which is the New Game teardown case.
-      await compileScenePipelinesSafely(renderer, built.scene, built.camera, built.scene);
+      // The per-build signal detaches this waiter at disposal, so a rebuild on the reused
+      // scene shell starts its own snapshot instead of joining a dead build's wait.
+      await compileScenePipelinesSafely(renderer, built.scene, built.camera, built.scene,
+        { signal: built.compileAbort?.signal ?? null });
     } else {
       renderer.compile(built.scene, built.camera);
     }

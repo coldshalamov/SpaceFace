@@ -79,12 +79,15 @@ export function counterplaySensorInput(state, entity, frame) {
         length: Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z), restLength: attachment.restLength });
       continue;
     }
-    const actual = state.entities.get(contact.id);
+    // One id read per contact (before: three), reused for the registry lookup,
+    // the player-role check and the row.
+    const contactId = contact.id;
+    const actual = state.entities.get(contactId);
     // Identity/role metadata is not a current position oracle. Every pose below is the sensor's.
-    const role = contact.id === state.playerId ? 'player' : actual?.data?.counterplayRole || contact.classification || '';
+    const role = contactId === state.playerId ? 'player' : actual?.data?.counterplayRole || contact.classification || '';
     // observe() copies only these inputs into delayed memory. Borrow the two
     // vectors until that copy, never a current pose from the entity registry.
-    const row = { id: contact.id, role, generation: occupantGenerationOf(actual) ?? 1,
+    const row = { id: contactId, role, generation: occupantGenerationOf(actual) ?? 1,
       kind: contact.kind, team: contact.team, pos: contact.pos, vel: contact.vel, radius: contact.radius,
       rot: contact.rot, hull: contact.hull, shield: contact.shield, alive: contact.alive };
     contacts.push(row);
@@ -122,8 +125,21 @@ export function driveCounterplay({ ctx, entities, sensorPort, maneuverPort, fram
     }
     const sensed = due?.contacts || [];
     const row = rows?.get(entity);
-    if (row) row.witness = sensed.find(contact => contact.id === state.playerId);
-    const targetRow = sensed.find((row) => row.id === decision.attack?.targetId);
+    // One pass over the delayed roster for both lookups (before: two finds).
+    // First match per query in roster order; the pass stops once both are
+    // found, so it reads no more rows than the later of the two finds did.
+    // The attack target id is captured once before the pass, as the find
+    // predicate read decision.attack?.targetId. `contact.id` stays unguarded:
+    // the finds threw on null rows, and this throws the same way.
+    const attackTargetId = decision.attack?.targetId;
+    let witness, targetRow;
+    for (const contact of sensed) {
+      const id = contact.id;
+      if (witness === undefined && id === state.playerId) witness = contact;
+      if (targetRow === undefined && id === attackTargetId) targetRow = contact;
+      if (witness !== undefined && targetRow !== undefined) break;
+    }
+    if (row) row.witness = witness;
     const target = targetRow && state.entities.get(targetRow.id);
     if (!target || !input.contacts.some((contact) => contact.id === target.id)
       || occupantGenerationOf(target) !== targetRow.generation && occupantGenerationOf(target) != null

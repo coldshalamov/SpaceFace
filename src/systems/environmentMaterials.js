@@ -11,6 +11,7 @@ import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { resolveCollisionProxyManifest, proxyOuterRadiusWu, proxyScaleFor } from '../data/collisionProxyManifests.js';
 import { articulatedColliderRadius } from '../core/articulatedColliderBounds.js';
+import { queryLane } from '../core/entityQuery.js';
 import { restoreLifetime } from '../matter/aggregateLifetime.js';
 import { trainingWheelsOn } from '../onboarding/trainingWheels.js';
 import { simGlassHalfExtentsFromState } from '../world/activityRuntime.js';
@@ -46,8 +47,15 @@ function fragmentReach(entity) {
   if (proxy) {
     reach = Math.max(reach, proxyOuterRadiusWu(proxy, entity));
     const scale = proxyScaleFor(entity, proxy);
-    for (const points of [proxy.compactHull, proxy.planarPolygon, ...(proxy.convexParts || []).map(p => p.points)]) {
-      for (const p of points || []) reach = Math.max(reach, Math.hypot(p.x, p.z) * scale);
+    for (const p of proxy.compactHull || []) reach = Math.max(reach, Math.hypot(p.x, p.z) * scale);
+    for (const p of proxy.planarPolygon || []) reach = Math.max(reach, Math.hypot(p.x, p.z) * scale);
+    // Indexed walk, not .map: a sparse parts array skips its holes exactly as map did,
+    // and a null part still throws reading .points, in the same ascending order.
+    const parts = proxy.convexParts || [];
+    const partCount = parts.length;
+    for (let pi = 0; pi < partCount; pi++) {
+      if (!(pi in parts)) continue;
+      for (const p of parts[pi].points || []) reach = Math.max(reach, Math.hypot(p.x, p.z) * scale);
     }
   } else if (spec.shape === 'capsule') reach *= 2;
   return reach;
@@ -62,6 +70,7 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
   const shape = native ? new native.RAPIER.Ball(reach + gap) : null;
   const childBody = resolvePhysicsBodySpec(child);
   const peers = [];
+  const liveShapes = [];
   const searchReach = radius + reach * 2 + gap;
   let shapes = 0;
   const entities = native ? new Set([...native.records.values()].map(r => r.entity).concat(state.entityList || [])) : state.entityList || [];
@@ -82,10 +91,17 @@ function fracturePositions(state, registry, parent, pose, child, parentInertia) 
       // Collider.shape is itself a JS cache: native dimension setters do not
       // refresh it. The pinned SDK's fromRaw reads geometry without that cache.
       const raw = native.world.colliders.raw;
-      const liveShapes = colliders.map(collider => ({
-        shape: native.RAPIER.Shape.fromRaw(raw, collider.handle),
-        translationWrtParent: () => collider.translationWrtParent(),
-      }));
+      // Call-owned scratch for the fresh-geometry read below: entries are rebuilt per peer
+      // (fromRaw shapes must stay fresh), only the container is reused across peers in this
+      // search. articulatedColliderRadius consumes it immediately and retains nothing on
+      // the array itself (its collectorSweepRadius stamp lands on the fresh wrapper).
+      liveShapes.length = 0;
+      for (const collider of colliders) {
+        liveShapes.push({
+          shape: native.RAPIER.Shape.fromRaw(raw, collider.handle),
+          translationWrtParent: () => collider.translationWrtParent(),
+        });
+      }
       let bound = articulatedColliderRadius({ colliders: liveShapes });
       let skin = 0;
       for (const collider of colliders) {
@@ -412,13 +428,16 @@ export const environmentMaterials = {
   // its birth + 90 s (or earlier), so the lowest despawnAt is the oldest piece; ties break on id.
   // Retiring is the ordinary despawn path (core's lifetime sweep), so nothing new owns removal.
   _enforceFragmentBudget(state) {
-    const list = state.entityList || [];
-    const fragments = this._fragmentScratch || (this._fragmentScratch = []);
-    fragments.length = 0;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (e && e.alive !== false && e.type === 'asteroid' && e.data && e.data.materialFragment === true) fragments.push(e);
+    // The asteroids lane (or its exact walk fallback) already applied alive!==false and
+    // type==='asteroid' in entityList order into the existing scratch; compact it to
+    // fragments in place, preserving that order for the despawnAt/id retirement below.
+    const fragments = queryLane(state, 'asteroids', this._fragmentScratch || (this._fragmentScratch = []));
+    let kept = 0;
+    for (let i = 0; i < fragments.length; i++) {
+      const e = fragments[i];
+      if (e.data && e.data.materialFragment === true) fragments[kept++] = e;
     }
+    fragments.length = kept;
     if (fragments.length <= ROCK_FRAGMENT_BUDGET) return 0;
     const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
     if (!player || !player.pos) return 0;
@@ -574,9 +593,15 @@ export const environmentMaterials = {
     const profile = sector ? resolveSectorVisualProfile(sector) : null;
     const sunlit = !!(profile && profile.lighting && Number(profile.lighting.key) >= 3.0);
     const now = num(state.simTime);
+    // One shared reduced roster per call for both branches below: the asteroids lane in
+    // entityList order (queryLane answers with the exact filtered walk while the index is
+    // unpublished/stale, so the eligible set and order never depend on freshness). The
+    // sunlit branch mutates mass/radius/despawnAt only, and restock spawns happen after
+    // its counting loop, so no gather can miss a row the old live walks would have seen.
+    let asteroids = null;
     if (sunlit) {
-      for (const body of state.entityList || []) {
-        if (!body || body.type !== 'asteroid' || body.alive === false) continue;
+      asteroids = queryLane(state, 'asteroids', this._asteroidScratch || (this._asteroidScratch = []));
+      for (const body of asteroids) {
         const d = body.data || {};
         const rate = num(d.sublimatesPerS);
         if (!(rate > 0)) continue;
@@ -596,9 +621,9 @@ export const environmentMaterials = {
     const player = state.entities && state.playerId != null ? state.entities.get(state.playerId) : null;
     if (!player || !player.pos || typeof this.helpers?.spawnEntity !== 'function') return;
     const PLAY_RADIUS = 800, FLOOR = 6;
+    if (!asteroids) asteroids = queryLane(state, 'asteroids', this._asteroidScratch || (this._asteroidScratch = []));
     let live = 0;
-    for (const body of state.entityList || []) {
-      if (!body || body.alive === false || body.type !== 'asteroid') continue;
+    for (const body of asteroids) {
       if (!(body.data && (body.data.tetherPayload || body.data.terrainAnchor || body.data.isChunk))) continue;
       if (Math.hypot(body.pos.x - player.pos.x, body.pos.z - player.pos.z) <= PLAY_RADIUS) live++;
     }

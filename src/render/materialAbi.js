@@ -60,13 +60,45 @@ function materialClass(material) {
   return String(material.type || 'material').toLowerCase();
 }
 
-/**
- * Return only properties that change Three's shader program. Palette values, roughness values,
- * emissive intensity, and texture identities deliberately stay out of this key so live material
- * creation can reuse one program family across authored color variants.
- */
-export function materialAbiShaderFeatures(material) {
-  if (!material) return 'standard|opaque|no-transmission|no-vertex-colors|no-alpha|no-map';
+const ABI_FEATURE_MAP_SLOTS = Object.freeze([
+  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap',
+  'alphaMap', 'bumpMap', 'displacementMap', 'lightMap', 'envMap',
+]);
+const abiFeatureComponents = new WeakMap();
+
+function materialAbiFeatureSnapshot(material) {
+  return {
+    physical: material.isMeshPhysicalMaterial,
+    standard: material.isMeshStandardMaterial,
+    basic: material.isMeshBasicMaterial,
+    phong: material.isMeshPhongMaterial,
+    type: material.type,
+    maps: ABI_FEATURE_MAP_SLOTS.map((slot) => material[slot] || null),
+    transparent: material.transparent,
+    opacity: material.opacity,
+    transmission: material.transmission,
+    vertexColors: material.vertexColors,
+    alphaTest: material.alphaTest,
+  };
+}
+
+function materialAbiFeatureSnapshotValid(material, snap) {
+  if (material.isMeshPhysicalMaterial !== snap.physical) return false;
+  if (material.isMeshStandardMaterial !== snap.standard) return false;
+  if (material.isMeshBasicMaterial !== snap.basic) return false;
+  if (material.isMeshPhongMaterial !== snap.phong) return false;
+  if (material.type !== snap.type) return false;
+  for (let i = 0; i < ABI_FEATURE_MAP_SLOTS.length; i += 1) {
+    if ((material[ABI_FEATURE_MAP_SLOTS[i]] || null) !== snap.maps[i]) return false;
+  }
+  return material.transparent === snap.transparent
+    && material.opacity === snap.opacity
+    && material.transmission === snap.transmission
+    && material.vertexColors === snap.vertexColors
+    && material.alphaTest === snap.alphaTest;
+}
+
+function buildMaterialAbiShaderFeatures(material) {
   const maps = [
     material.map && 'map',
     material.normalMap && 'normal',
@@ -86,6 +118,30 @@ export function materialAbiShaderFeatures(material) {
   const vertexColors = material.vertexColors === true ? 'vertex-colors' : 'no-vertex-colors';
   const alpha = Number(material.alphaTest) > 0 ? `alpha-test:${Number(material.alphaTest)}` : 'no-alpha';
   return `${materialClass(material)}|${transparent}|${transmission}|${vertexColors}|${alpha}|${maps}`;
+}
+
+/**
+ * Return only properties that change Three's shader program. Palette values, roughness values,
+ * emissive intensity, and texture identities deliberately stay out of this key so live material
+ * creation can reuse one program family across authored color variants.
+ *
+ * The feature string is a pure function of the snapshot fields above, so it is built
+ * once per material object and reused. A hit re-reads (never rebuilds) every consumed
+ * field; any relevant flip rebuilds with the identical join. WeakMap retention dies
+ * with the material. Output bytes are unchanged.
+ */
+export function materialAbiShaderFeatures(material) {
+  if (!material) return 'standard|opaque|no-transmission|no-vertex-colors|no-alpha|no-map';
+  const cacheable = typeof material === 'object' || typeof material === 'function';
+  if (cacheable) {
+    const hit = abiFeatureComponents.get(material);
+    if (hit && materialAbiFeatureSnapshotValid(material, hit.snapshot)) return hit.features;
+  }
+  const features = buildMaterialAbiShaderFeatures(material);
+  if (cacheable) {
+    abiFeatureComponents.set(material, { features, snapshot: materialAbiFeatureSnapshot(material) });
+  }
+  return features;
 }
 
 export function materialProgramFamilyKey(role, options = {}) {

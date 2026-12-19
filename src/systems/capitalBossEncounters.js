@@ -486,6 +486,18 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   const openingMaw = (r, beatId) => beatId === 'sounding_shot' && r?.wave === 5
     && ctx.state.run?.arenaId === FOUNDRY_ARENA_ID && isSwarmIronMawFight(r);
   const canAdmitWing = wing => (ctx.helpers.spawnBudget?.available?.() ?? Infinity) >= wing.members.length;
+  // Screen wings are static encounter data: resolve each encounter's act-1 wing
+  // once per system instance. Fight liveness is still read live on every call, so
+  // a cached wing can never resurrect a dead boss's screen.
+  const screenWingByEncounter = new Map();
+  function screenWing(encounterId) {
+    let wing = screenWingByEncounter.get(encounterId);
+    if (wing === undefined) {
+      wing = requireCapitalBossEncounter(encounterId).score.wings.find(w => w.atAct === 1) || null;
+      screenWingByEncounter.set(encounterId, wing);
+    }
+    return wing;
+  }
   function liveScreen() {
     const { state } = ctx;
     if (state.run?.kind !== 'survival' || state.run.ruleset !== SWARM_RULESET) return null;
@@ -494,7 +506,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       const fight = fights[id];
       if (fight.mode !== 'swarm' || fight.wave !== state.run.wave || fight.terminal
         || fight.bossKilled || fight.targetKilled || !state.entities.get(fight.bossId)?.alive) continue;
-      const wing = requireCapitalBossEncounter(fight.encounterId).score.wings.find(w => w.atAct === 1);
+      const wing = screenWing(fight.encounterId);
       if (wing) return { fight, wing };
     }
     return null;
@@ -936,7 +948,13 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
     },
     update(_dt,state=ctx?.state) {
       if(!ctx||state!==ctx.state) throw new TypeError('Capital system GameState mismatch');
-      for(const id of Object.keys(root().fights).sort(sort)) {
+      // One sorted fight order per tick drives both loops below. Membership is
+      // re-read per fight, so a fight detached or restored mid-tick is never
+      // stepped from a stale record. A fight started mid-tick joins next tick;
+      // the scrap loop it would newly join steps only death scrap, which a new
+      // fight cannot have yet, so skipping it this tick changes nothing.
+      const fightIds = Object.keys(root().fights).sort(sort);
+      for(const id of fightIds) {
         const r=root().fights[id];
         // A finished fight pays for no plate: the cover drops with the score (a rewind re-stamps it).
         if(r.terminal) { system._clearPlateCover(r,state); continue; }
@@ -976,7 +994,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
           system._stepMawStall(r, state);
         }
       }
-      for (const id of Object.keys(root().fights).sort(sort)) {
+      for (const id of fightIds) {
         const r = root().fights[id];
         if (r) system._stepMawScrap(r, state, _dt);
       }

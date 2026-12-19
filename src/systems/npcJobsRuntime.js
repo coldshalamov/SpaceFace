@@ -4155,6 +4155,7 @@ export const npcJobsRuntime = {
     let unsafe = 0;
     let moved = 0;
     let blocked = false;
+    let cadenceApplied = false;
 
     for (const jobId of Object.keys(byId).sort()) {
       const entry = byId[jobId];
@@ -4166,7 +4167,13 @@ export const npcJobsRuntime = {
       const oldFieldId = cleanFieldId(oldAsteroid && oldAsteroid.data && oldAsteroid.data.fieldId);
       if (oldFieldId !== fieldId) continue;
       matched++;
-      this._applyMinerFieldCadence(fieldId, this._fieldDepletionValue(fieldId));
+      // Cadence is one field-level value for this pass: apply it at the first
+      // match instead of rescanning every miner job per matched job. Moved
+      // jobs overwrite workS below; unsafe/blocked jobs keep this value.
+      if (!cadenceApplied) {
+        cadenceApplied = true;
+        this._applyMinerFieldCadence(fieldId, this._fieldDepletionValue(fieldId));
+      }
       if (!this._minerFieldRetargetSafe(entry.job)) {
         unsafe++;
         continue;
@@ -4289,7 +4296,21 @@ export const npcJobsRuntime = {
     const now = finite(this.state && this.state.simTime, 0);
     const ax = anchor && Number.isFinite(anchor.x) ? anchor.x : 0;
     const az = anchor && Number.isFinite(anchor.z) ? anchor.z : 0;
-    const candidates = [];
+    // One selection call reads each field's depletion / survey mark once, not
+    // once per rock in that field. Both are pure reads of live state within
+    // the call, so the memoized values are the values the per-rock reads saw.
+    const depletionByField = new Map();
+    const surveyedByField = new Map();
+    const compareCandidates = (a, b) => ((a.surveyed == null) - (b.surveyed == null))
+      || ((a.surveyed ?? a.depletion) - (b.surveyed ?? b.depletion))
+      || (a.d2 - b.d2)
+      || (a.fieldId < b.fieldId ? -1 : a.fieldId > b.fieldId ? 1 : 0)
+      || (a.tie - b.tie)
+      || String(a.asteroid.id).localeCompare(String(b.asteroid.id));
+    // Only the head of the sorted order is observable (the spread picks among
+    // the first four), so keep a running top-four under the exact comparator
+    // instead of sorting every candidate in the belt.
+    const best = [];
     forEachFieldRock(this.state, (asteroid) => {
       if (!asteroid || asteroid.type !== 'asteroid' || asteroid.alive === false || !asteroid.pos) return;
       if (oldAsteroidId != null && asteroid.id === oldAsteroidId) return;
@@ -4297,37 +4318,51 @@ export const npcJobsRuntime = {
       if (data.siteAnchored || data.respawnAt != null) return;
       const fieldId = cleanFieldId(data.fieldId);
       if (!fieldId || fieldId === oldFieldId) return;
-      const depletion = this._fieldDepletionValue(fieldId);
+      let depletion = depletionByField.get(fieldId);
+      if (depletion === undefined) {
+        depletion = this._fieldDepletionValue(fieldId);
+        depletionByField.set(fieldId, depletion);
+      }
       if (depletion >= NPC_MINER_SEAM_EXHAUSTED_DEPLETION) return;
       const dx = asteroid.pos.x - ax;
       const dz = asteroid.pos.z - az;
       // SF-078: a fresh survey mark is the crew's best reading of the field — measured
       // ground outranks unsurveyed ground, and marks rank by what they read.
-      const mark = this._freshSurveyMark(sectorId, fieldId, now);
-      candidates.push({
+      let surveyed;
+      if (surveyedByField.has(fieldId)) {
+        surveyed = surveyedByField.get(fieldId);
+      } else {
+        const mark = this._freshSurveyMark(sectorId, fieldId, now);
+        surveyed = mark ? mark.depletion : null;
+        surveyedByField.set(fieldId, surveyed);
+      }
+      const candidate = {
         asteroid,
         depletion,
-        surveyed: mark ? mark.depletion : null,
+        surveyed,
         d2: dx * dx + dz * dz,
         fieldId,
         tie: hash32(seed, 'miner-field-retarget', oldFieldId, jobId, fieldId, asteroid.id),
-      });
+      };
+      let at = best.length;
+      while (at > 0 && compareCandidates(candidate, best[at - 1]) < 0) at--;
+      if (at < 4) {
+        best.splice(at, 0, candidate);
+        if (best.length > 4) best.length = 4;
+      }
     });
-    if (!candidates.length) return null;
-    candidates.sort((a, b) => ((a.surveyed == null) - (b.surveyed == null))
-      || ((a.surveyed ?? a.depletion) - (b.surveyed ?? b.depletion))
-      || (a.d2 - b.d2)
-      || (a.fieldId < b.fieldId ? -1 : a.fieldId > b.fieldId ? 1 : 0)
-      || (a.tie - b.tie)
-      || String(a.asteroid.id).localeCompare(String(b.asteroid.id)));
+    if (!best.length) return null;
     // The four-rock spread keeps barges off one face — but when fresh marks exist the
     // shift relocates onto measured ground, so the spread pool is the surveyed head only.
-    const pool = candidates.some((c) => c.surveyed != null)
-      ? candidates.filter((c) => c.surveyed != null)
-      : candidates;
-    const spread = Math.min(4, pool.length);
+    // Surveyed candidates sort ahead of unsurveyed ones, so the running head above is
+    // exactly that pool's head and its surveyed count caps at the spread size.
+    let spread = best.length;
+    if (best[0].surveyed != null) {
+      spread = 0;
+      for (const candidate of best) if (candidate.surveyed != null) spread++;
+    }
     const index = hash32(seed, 'miner-field-retarget-spread', oldFieldId, jobId) % spread;
-    return pool[index].asteroid;
+    return best[index].asteroid;
   },
 
   // ── Helios starter field: one miner, one rock, the live beam ────────────────────────────

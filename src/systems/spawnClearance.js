@@ -10,7 +10,8 @@
 import { SIM_TIER, PRESENTATION_TIER } from '../world/activityClassification.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { queryStepColliders } from '../core/spatialQuery.js';
-import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
+import { entityIndexFresh, queryTypes, queryVersion, typeVersionKey } from '../core/entityQuery.js';
+import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 
 export const SPAWN_CLEAR_RADIUS_MULT = 2;
@@ -25,6 +26,74 @@ const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
 const OBSTACLE_SOLID_TYPES = Object.freeze([...SOLIDS]);
 const finite = (n, fallback = 0) => (Number.isFinite(n) ? n : fallback);
 const placementObstacleScratch = [];
+
+// One enumerated obstacle roster per state, reused only while live membership is
+// proven unchanged. The latch is the index's own ownership record: the global
+// membership version (any indexed spawn/remove or physics-lane change), the
+// solid type-lane versions (type flips re-key a body between lanes), and the
+// collides-flip epoch (post-spawn collides writes bump no lane). A body that
+// spawns, dies out of the lanes, respawns under a recycled id, or flips type
+// or collides through core therefore rebuilds the roster on the very next
+// probe. The cached roster is membership-only — every solid type-lane member
+// plus every non-solid physics-lane row — and isObstacle re-reads alive,
+// physics-spec and collides live on every probe, so a spec mint or a revive
+// that bumps no latch counter is still seen exactly as a fresh enumeration
+// would see it. Pose and velocity reads likewise stay live per probe. When
+// the index is not fresh there is no latch to trust and every probe
+// enumerates as before.
+const placementSnapshotCache = new WeakMap();
+const PLACEMENT_LANE_KEYS = Object.freeze(OBSTACLE_SOLID_TYPES.map(typeVersionKey));
+
+function placementSnapshotKey(state) {
+  if (!entityIndexFresh(state)) return null;
+  const version = entityIndexVersion(state);
+  if (version == null) return null;
+  const lanes = queryVersion(state, PLACEMENT_LANE_KEYS);
+  if (lanes < 0) return null;
+  return { version, lanes, collides: collidesFlipEpoch() };
+}
+
+// Clearance only asks whether any obstacle blocks the point. Lane order is
+// sufficient and avoids scanning every projectile to reconstruct Map order.
+// Keep dormant members here and check their current eligibility on each probe.
+function placementMembership(state) {
+  const index = state.entityIndex;
+  const seen = new Set();
+  const occupants = [];
+  const byType = index && index.byType;
+  if (byType instanceof Map) {
+    for (let t = 0; t < OBSTACLE_SOLID_TYPES.length; t++) {
+      const members = byType.get(OBSTACLE_SOLID_TYPES[t]);
+      if (!members) continue;
+      for (const entity of members) {
+        if (!entity || typeof entity !== 'object' || seen.has(entity)) continue;
+        seen.add(entity);
+        occupants.push(entity);
+      }
+    }
+  }
+  const bodies = index && index.physicsBodies;
+  if (Array.isArray(bodies)) {
+    for (let i = 0; i < bodies.length; i++) {
+      const entity = bodies[i];
+      if (!entity || SOLIDS.has(entity.type) || seen.has(entity)) continue;
+      seen.add(entity);
+      occupants.push(entity);
+    }
+  }
+  return occupants;
+}
+
+function placementOccupants(state, fallback) {
+  const key = placementSnapshotKey(state);
+  if (!key) return queryPlacementObstacles(state, placementObstacleScratch, 'map', fallback);
+  const cached = placementSnapshotCache.get(state);
+  if (cached && cached.version === key.version && cached.lanes === key.lanes
+    && cached.collides === key.collides) return cached.occupants;
+  const occupants = placementMembership(state);
+  placementSnapshotCache.set(state, { ...key, occupants });
+  return occupants;
+}
 
 /** The R11 clearance radius a spawn of `bodyRadius` owes every live body. */
 export function spawnClearanceRadius(bodyRadius) {
@@ -189,6 +258,53 @@ function clearsObstacle(x, z, vel, clearance, horizon, obstacle, obstacleVel = o
  *   includeDormantFieldRocks (default true): shelf records count as obstacles — a body
  *              born inside a dormant rock becomes a depenetration yeet on promote.
  */
+function placementFallback(state) {
+  const entities = state && state.entities;
+  return () => (entities && typeof entities.values === 'function'
+    ? entities.values()
+    : ((state && state.entityList) || []));
+}
+
+// A seated pilot has zero velocity. Reserve the first straight burn too, so a
+// moving courier cannot take a collision course across the mouth of the berth.
+// This is a spawn reservation only, and ends as soon as the pilot departs.
+function seatBlocks(state, x, z, vel, radius, skip) {
+  const sectorId = state?.world?.currentSectorId;
+  const seat = state?.world?.sectors?.[sectorId]?.openingSeat;
+  if (!seat || state.world.swarmArenaOnly) return false;
+  const pilot = state.entities?.get?.(state.playerId);
+  if (!isObstacle(pilot, skip)) return false;
+  const origin = sectorGlobalOrigin(sectorId);
+  if (Math.abs(pilot.pos.x - origin.x - seat.x) >= 1 || Math.abs(pilot.pos.z - origin.z - seat.z) >= 1) return false;
+  const heading = finite(seat.heading);
+  const burn = { x: Math.cos(heading) * 125, z: Math.sin(heading) * 125 };
+  return !clearsObstacle(x, z, vel, radius + 8, SPAWN_PATH_PREDICT_S, pilot, burn);
+}
+
+function clearAgainst(state, x, z, probe, occupants) {
+  const { clearance, horizon, vel, skip } = probe;
+  for (const entity of occupants) {
+    if (!isObstacle(entity, skip)) continue;
+    if (!clearsObstacle(x, z, vel, clearance, horizon, entity)) return false;
+  }
+  if (probe.includeDormant) {
+    const rocks = state && state.world && state.world.asteroidField
+      && state.world.asteroidField.rocks;
+    if (Array.isArray(rocks)) {
+      for (const rec of rocks) {
+        if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
+        if (skip && skip(rec)) continue;
+        if (!clearsObstacle(x, z, vel, clearance, horizon, rec)) return false;
+      }
+    }
+  }
+  for (const row of probe.reserved || []) {
+    if (!row || !row.pos) continue;
+    if (!clearsObstacle(x, z, vel, clearance, horizon, row)) return false;
+  }
+  return true;
+}
+
 export function spawnPointIsClear(state, request = {}) {
   if (!Number.isFinite(request.x) || !Number.isFinite(request.z)) return false;
   const radius = finite(request.radius);
@@ -200,47 +316,13 @@ export function spawnPointIsClear(state, request = {}) {
     : SPAWN_PATH_PREDICT_S;
   const vel = request.vel || null;
   const skip = normalizeSkip(request.ignore);
-  const entities = state && state.entities;
-  // A seated pilot has zero velocity. Reserve the first straight burn too, so a
-  // moving courier cannot take a collision course across the mouth of the berth.
-  // This is a spawn reservation only, and ends as soon as the pilot departs.
-  const sectorId = state?.world?.currentSectorId;
-  const seat = state?.world?.sectors?.[sectorId]?.openingSeat;
-  if (seat && !state.world.swarmArenaOnly) {
-    const pilot = entities?.get?.(state.playerId);
-    if (isObstacle(pilot, skip)) {
-      const origin = sectorGlobalOrigin(sectorId);
-      if (Math.abs(pilot.pos.x - origin.x - seat.x) < 1 && Math.abs(pilot.pos.z - origin.z - seat.z) < 1) {
-        const heading = finite(seat.heading);
-        const burn = { x: Math.cos(heading) * 125, z: Math.sin(heading) * 125 };
-        if (!clearsObstacle(request.x, request.z, vel, radius + 8, SPAWN_PATH_PREDICT_S, pilot, burn)) return false;
-      }
-    }
-  }
-  const occupants = queryPlacementObstacles(state, placementObstacleScratch, 'map',
-    () => (entities && typeof entities.values === 'function'
-      ? entities.values()
-      : ((state && state.entityList) || [])));
-  for (const entity of occupants) {
-    if (!isObstacle(entity, skip)) continue;
-    if (!clearsObstacle(request.x, request.z, vel, clearance, horizon, entity)) return false;
-  }
-  if (request.includeDormantFieldRocks !== false) {
-    const rocks = state && state.world && state.world.asteroidField
-      && state.world.asteroidField.rocks;
-    if (Array.isArray(rocks)) {
-      for (const rec of rocks) {
-        if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
-        if (skip && skip(rec)) continue;
-        if (!clearsObstacle(request.x, request.z, vel, clearance, horizon, rec)) return false;
-      }
-    }
-  }
-  for (const row of request.reserved || []) {
-    if (!row || !row.pos) continue;
-    if (!clearsObstacle(request.x, request.z, vel, clearance, horizon, row)) return false;
-  }
-  return true;
+  if (seatBlocks(state, request.x, request.z, vel, radius, skip)) return false;
+  const occupants = placementOccupants(state, placementFallback(state));
+  return clearAgainst(state, request.x, request.z, {
+    clearance, horizon, vel, skip,
+    includeDormant: request.includeDormantFieldRocks !== false,
+    reserved: request.reserved,
+  }, occupants);
 }
 
 /**
@@ -263,6 +345,14 @@ export function findClearSpawnPoint(state, request = {}) {
   const clearance = Number.isFinite(request.clearance)
     ? Math.max(0, request.clearance)
     : spawnClearanceRadius(finite(request.radius));
+  const fallback = placementFallback(state);
+  // The ignore predicate is rebuilt only when the caller swaps the ignore
+  // value itself; the roster comes from the version-gated snapshot above, so
+  // a batch pays one enumeration while membership is unchanged and re-reads
+  // live ownership the moment a spawn, removal, respawn or type/collides
+  // flip lands between probes (candidateAt may do any of these).
+  let skipFor = null;
+  let skip = null;
   for (let attempt = 0; attempt < attempts; attempt++) {
     let pos;
     if (attempt === 0) {
@@ -280,7 +370,19 @@ export function findClearSpawnPoint(state, request = {}) {
       const step = clearance * band + ((attempt - 1) % 6) * 4;
       pos = { x: base.x + Math.cos(angle) * step, z: base.z + Math.sin(angle) * step };
     }
-    if (spawnPointIsClear(state, { ...request, x: pos.x, z: pos.z })) {
+    if (request.ignore !== skipFor) { skipFor = request.ignore; skip = normalizeSkip(skipFor); }
+    const radius = finite(request.radius);
+    const horizon = Number.isFinite(request.horizon)
+      ? Math.max(0, request.horizon)
+      : SPAWN_PATH_PREDICT_S;
+    const vel = request.vel || null;
+    if (seatBlocks(state, pos.x, pos.z, vel, radius, skip)) continue;
+    const occupants = placementOccupants(state, fallback);
+    if (clearAgainst(state, pos.x, pos.z, {
+      clearance, horizon, vel, skip,
+      includeDormant: request.includeDormantFieldRocks !== false,
+      reserved: request.reserved,
+    }, occupants)) {
       return { x: pos.x, z: pos.z, attempt };
     }
   }

@@ -97,13 +97,18 @@ function idbPut(db, record) {
       (sum, key) => sum + (key === record.key ? size : (idbMeta.get(key)?.size || 0)), 0);
     const committedBytes = projected - victimBytes;
     const selfEvicted = victims.includes(record.key);
+    // The ledger/stats publish below is computed from the context this put started in. If
+    // the exposed context was replaced while the transaction was in flight, the new context
+    // owns the ledger (its snapshot reseeded it by assignment): a stale settle publishing
+    // its pre-replacement projection over that reseed would strand the byte accounting.
+    const generationAtPut = storeGeneration;
     let tx = null;
     let settled = false;
     const settle = (committed) => {
       if (settled) return;
       settled = true;
       try {
-        if (committed) {
+        if (committed && generationAtPut === storeGeneration) {
           for (const key of victims) idbMeta.delete(key);
           if (!selfEvicted) idbMeta.set(record.key, { t: record.t, size });
           idbBytes = committedBytes;
@@ -140,18 +145,48 @@ function idbPut(db, record) {
 const encodeQueue = []; // oldest first; { record fields..., texture } with blob filled at drain time
 const ENCODE_QUEUE_MAX = 256;
 
+// Pending versus runnable accounting is incremental, never rescanned: pending is
+// encodeQueue.length and runnable is that length gated by an open store with no encode in
+// flight. The writes that move those counters (push/splice/shift, idbDb and encodeInFlight
+// assignments) maintain them in place, and each one ends in
+// notifyCanvasTextureQueuedIfRunnable, which caches whether runnable was positive and wakes
+// the listener only on the rising edge — the first runnable transition of an episode. A
+// level wake per enqueue while work was already runnable only scheduled redundant owner
+// frames; draining to idle re-arms the edge, so the next runnable entry wakes once again.
+let encodeInFlight = false;
+let runnablePositive = false;
+// Bumped whenever the exposed store context is replaced or torn down. An encode captures the
+// generation (and db handle) it started under; if the generation moves before its blob
+// lands, or a write settles after it moved, the finalize is stale: it must neither put into
+// the old context nor publish ledger/stats over the new context's accounting.
+let storeGeneration = 0;
+
 // The title dwell runner idles when nothing is queued, so a queued texture tells it to wake.
 let queuedListener = null;
-export function setCanvasTextureQueuedListener(fn) { queuedListener = typeof fn === 'function' ? fn : null; }
+export function setCanvasTextureQueuedListener(fn) {
+  queuedListener = typeof fn === 'function' ? fn : null;
+  // A listener registered while work is already runnable missed the rising edge that fired
+  // under its predecessor (or under no listener): hand it the wake once instead of stranding
+  // it until the next transition.
+  if (queuedListener && runnablePendingNow() > 0) notifyCanvasTextureQueued();
+}
 
 function notifyCanvasTextureQueued() {
   if (!queuedListener) return;
   try { queuedListener(); } catch { /* a wake never fails a build */ }
 }
 
-/** Wake the title runner only when a drain step could actually start an encode now. */
+/** The runnable count right now: the queue length while the store is open and idle, else zero. */
+function runnablePendingNow() {
+  return idbDb && !encodeInFlight ? encodeQueue.length : 0;
+}
+
+/** Wake the title runner only on the rising edge into runnable-positive (see accounting above). */
 function notifyCanvasTextureQueuedIfRunnable() {
-  if (canvasTextureStoreRunnablePending() > 0) notifyCanvasTextureQueued();
+  const positive = runnablePendingNow() > 0;
+  const rising = positive && !runnablePositive;
+  runnablePositive = positive;
+  if (rising) notifyCanvasTextureQueued();
 }
 
 export function persistCanvasTexture(key, texture) {
@@ -188,7 +223,7 @@ export function canvasTextureStorePending() {
  * opening, a runnable enqueue and an encode's end wake it through queuedListener.
  */
 export function canvasTextureStoreRunnablePending() {
-  return idbDb && !encodeInFlight ? encodeQueue.length : 0;
+  return runnablePendingNow();
 }
 
 /**
@@ -204,8 +239,6 @@ export function canvasDrainAllowed(mode, loading, docked = false, titleInteracti
   if (mode === 'menu') return titleInteractive === true;
   return false;
 }
-
-let encodeInFlight = false;
 
 /**
  * One runner step: encode at most one texture (the encode is async; an encode over budget is
@@ -228,8 +261,17 @@ export function drainCanvasTextureStoreOne() {
     const image = entry.texture && entry.texture.image;
     if (!image || typeof image.toBlob !== 'function') continue;
     const db = idbDb;
+    const generation = storeGeneration;
     encodeInFlight = true;
+    notifyCanvasTextureQueuedIfRunnable(); // runnable falls while encoding; sync the edge cache
     canvasToPngBlob(image).then((blob) => {
+      // Stale finalize, inert either way (the finally still frees the in-flight slot for
+      // the current context): the exposed store was replaced or torn down mid-encode, so
+      // this blob belongs to a context that no longer owns the accounting; or the cache
+      // cancelled this entry mid-encode by dropping/replacing its image, so the captured
+      // canvas is no longer the texture's image.
+      if (generation !== storeGeneration) return undefined;
+      if (!entry.texture || entry.texture.image !== image) return undefined;
       if (blob) return idbPut(db, { v: entry.v, key: entry.key, t: entry.t, blob, meta: entry.meta });
       return undefined;
     }).catch(() => { /* best-effort store: a failed encode stores nothing */ })
@@ -239,6 +281,9 @@ export function drainCanvasTextureStoreOne() {
       });
     return true;
   }
+  // Every queued entry was dead and left the queue: runnable fell to zero here, so the
+  // edge cache must sync or the next enqueue would look already-runnable and never wake.
+  notifyCanvasTextureQueuedIfRunnable();
   return false;
 }
 
@@ -301,6 +346,8 @@ export async function hydrateCanvasTextures(shouldHydrate) {
     idbMeta.clear();
     idbBytes = 0;
     idbDb = null;
+    storeGeneration += 1; // torn-down context: any in-flight finalize is now stale and inert
+    notifyCanvasTextureQueuedIfRunnable(); // runnable fell to zero; sync the edge cache
     return new Map();
   }
   const usable = records.filter((r) => r && r.v === CANVAS_TEXTURE_STORE_VERSION && r.blob instanceof Blob && r.meta);
@@ -309,6 +356,7 @@ export async function hydrateCanvasTextures(shouldHydrate) {
     await idbClearAll(db);
     idbBytes = 0;
     idbMeta.clear();
+    storeGeneration += 1; // ledger ownership transferred here (symmetry with the reseed below)
   } else {
     // Seed the ledger once from the snapshot itself (assignment, never a per-record
     // += onto whatever a previous hydrate left behind): every usable stored blob
@@ -322,6 +370,10 @@ export async function hydrateCanvasTextures(shouldHydrate) {
       seededBytes += size;
     }
     idbBytes = seededBytes;
+    // Ownership of the ledger transferred by assignment above, before the decode await:
+    // bump here, not only at expose, so a put/encode started under the old generation
+    // settling during the decode is stale and cannot publish over this reseed.
+    storeGeneration += 1;
     await Promise.all(usable.map((record) => Promise.resolve()
       .then(() => {
         if (typeof shouldHydrate === 'function') {
@@ -336,6 +388,7 @@ export async function hydrateCanvasTextures(shouldHydrate) {
     storeStats.hydrated = out.size;
   }
   idbDb = db;
+  storeGeneration += 1; // exposed context replaced: encodes started under the old one are stale
   notifyCanvasTextureQueuedIfRunnable(); // work queued while storage opened can run now
   return out;
 }

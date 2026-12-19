@@ -423,6 +423,16 @@ export function buildRecoveryPlan(state, playerEntity) {
   const cargo = state.player && state.player.cargo;
   const cargoLosses = [];
   let persistentCargoProtected = 0;
+  // One pass over the active contracts prices every good's reserved freight; the per-good
+  // loop below reads the map instead of re-walking the mission log for each commodity.
+  const contractBlockedByCommodity = new Map();
+  for (const m of state.missions?.active || []) {
+    if (m.status !== 'active' || m.preloadedCargo || typeof m.params?.cmdtyId !== 'string'
+      || !ONE_LOAD_CARGO_TYPES.has(m.type)) continue;
+    const blocked = Math.max(1, Math.floor(Number(m.params.qty) || 1));
+    contractBlockedByCommodity.set(m.params.cmdtyId,
+      (contractBlockedByCommodity.get(m.params.cmdtyId) || 0) + blocked);
+  }
   for (const commodityId of Object.keys(cargo && cargo.items || {}).sort()) {
     const have = Math.max(0, Math.floor(cargo.items[commodityId] || 0));
     const persistent = state.story && Array.isArray(state.story.persistentCargo)
@@ -432,11 +442,8 @@ export function buildRecoveryPlan(state, playerEntity) {
       continue;
     }
     // A recovery fee cannot confiscate a load the pilot owes to somebody else.
-    let free = sellableCargoQuantity(state, commodityId);
-    for (const m of state.missions?.active || []) {
-      if (m.status === 'active' && !m.preloadedCargo && m.params?.cmdtyId === commodityId
-        && ONE_LOAD_CARGO_TYPES.has(m.type)) free -= Math.max(1, Math.floor(Number(m.params.qty) || 1));
-    }
+    const free = sellableCargoQuantity(state, commodityId)
+      - (contractBlockedByCommodity.get(commodityId) || 0);
     const qty = Math.floor(free * 0.5);
     if (qty > 0) cargoLosses.push({ commodityId, qty });
   }

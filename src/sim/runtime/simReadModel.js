@@ -2921,7 +2921,13 @@ export function createDomainDiffer(options = {}) {
       node.signature = null;
       node.digest = probeEnabled ? domainSigDigest(canonicalSignature(pv, sigScratch)) : null;
       node.probeChanged = true;
-      updates.push({ segs, v: canonicalClone(pv, cloneScratch), bytes: sigLen });
+      // One clone graph per diff pass (cloneScratch.seen is rebuilt in diff):
+      // a live subtree shipped under two paths in this pass — the missions
+      // leaf and missions.active, say — is cloned once and shared between
+      // this pass's updates. The seen map never survives the pass, so
+      // mutated-in-place content is re-cloned next pass and clones never
+      // alias across publications; each clone stays detached from live state.
+      updates.push({ segs, v: cloneDomainValue(pv, cloneScratch.seen), bytes: sigLen });
       stats.shipBytes += sigLen;
       stats.ships++;
       if (sigLen > DOMAIN_SHIP_CAP_BYTES && stats.oversize.length < 32) {
@@ -2976,6 +2982,9 @@ export function createDomainDiffer(options = {}) {
       const start = nowNs();
       const updates = [];
       const stats = { shipBytes: 0, ships: 0, signedBytes: 0, oversize: [] };
+      // Fresh clone graph per pass (see the clone site in walk): sharing is
+      // publication-local by construction.
+      cloneScratch.seen = new Map();
       const npcJobsRevision = resolveDomainValue(state, 'npcJobs.revision');
       const runContext = resolveDomainValue(state, 'run');
       for (let rootIndex = 0; rootIndex < DOMAIN_MIRROR_KEYS.length; rootIndex++) {
@@ -3017,6 +3026,7 @@ export function createDomainDiffer(options = {}) {
         };
       }
       stats.diffMs = Number(nowNs() - start) / 1e6;
+      cloneScratch.seen.clear();
       return { updates, probe, ...stats };
     },
   };

@@ -2,7 +2,7 @@
 // No init/update/production/materialization authority is reachable through this module.
 // Runtime reconciliation operates only on caller-owned records: the native owner supplies its
 // durable record; the public mirror boundary below first clones that one site's save-safe data.
-import { COLS, ROWS, generateDrillField, resolveBoreFamily, applyClearedTiles, applyFlaggedTiles, applyRubbleTiles, applyFillMarks, FILL_TILE, tileIndex, entryShaftIndex } from './drillFieldModel.js';
+import { COLS, ROWS, generateDrillField, resolveBoreFamily, normalizeClearedTiles, applyClearedTiles, applyFlaggedTiles, applyRubbleTiles, applyFillMarks, FILL_TILE, tileIndex, entryShaftIndex } from './drillFieldModel.js';
 import { applySealedDeadDropCap, sealedDeadDropCapMissing } from './boreDeadDrop.js';
 import { PACKED_FILL, SITE_MACHINE_BY_ID, SITE_RECIPE_BY_ID, SITE_BALANCE, classifySiteSpecialization } from '../data/sites.js';
 import { siteSeating, neighbourLift, buildRockReport } from './siteReport.js';
@@ -157,13 +157,60 @@ function constructionAccess(field, machines, start, excluded = -1) {
 }
 
 const NEIGHBOUR_SEAT_CACHE = new Map();
-const listLen = (list) => (Array.isArray(list) ? list.length : 0);
-function seatingStamp(site) {
-  const falls = site.structure && Array.isArray(site.structure.falls) ? site.structure.falls.length : 0;
+// The entity record is the freshest copy of the bore flags; _rockField paints the
+// entity list whenever it is an array and the site mirror only otherwise. The
+// seating stamp keys on that same effective list, so a site-only edit under an
+// entity override cannot bust the cache and an entity-only edit always does.
+function effectiveFlagList(site, dd, key) {
+  return dd && Array.isArray(dd[key]) ? dd[key] : site[key];
+}
+function seatingStamp(site, dd) {
+  // Every input the _rockField miss path can paint from, by value: the effective
+  // seed and resolved bore family behind generateDrillField, the cleared list,
+  // each fall's cell and contact-bearing tile fields, the sealed dead-drop
+  // mouth, and the five effective flag lists. Lists are keyed on their
+  // normalized contents (the exact set the painters apply), so lengths alone
+  // cannot hide a same-size swap and reordered entries cannot bust the cache.
+  // A hit then proves the cached share was measured on this exact rock shape.
+  const rawSeed = Number.isFinite(site.boreSeed) ? site.boreSeed : site.asteroidId;
+  const seed = (rawSeed >>> 0) || 1;
+  const norm = (list) => normalizeClearedTiles(list).join(',');
+  const falls = site.structure && Array.isArray(site.structure.falls) ? site.structure.falls : [];
+  // Mirror paintStructuralFalls (siteStructuralModel.js:309): a falsy fall or a
+  // tile-less fall paints nothing, so both stamp nothing beyond presence. A
+  // present tile stamps type/ore/vented plus a hazard tri-state
+  // (true/false/absent): at a sealed dead-drop mouth the cap decision reads
+  // tile.hazard === true exactly (boreDeadDrop.js:229), so hazard must bust.
+  const fallStamp = falls
+    .filter((f) => !!f)
+    .map((f) => {
+      const tile = f.tile;
+      const tileStamp = tile
+        ? `${tile.type || ''}:${tile.ore || ''}:${tile.vented ? 1 : 0}:${tile.hazard === true ? 1 : tile.hazard === false ? 0 : -1}`
+        : 'x';
+      return `${f.col},${f.row}:${tileStamp}`;
+    }).join('|');
+  // Exactly as sealedMouth reads the drop: only a sealed drop paints (and
+  // clears) the mouth, so witnessed/stacks/room never reach the field.
+  const drop = site.deadDrop;
+  let deadStamp = '-';
+  if (drop && drop.sealed === true && drop.mouth) {
+    const col = Math.trunc(Number(drop.mouth.col));
+    const row = Math.trunc(Number(drop.mouth.row));
+    if (Number.isInteger(col) && Number.isInteger(row)) deadStamp = `${col},${row}`;
+  }
+  const machines = (Array.isArray(site.machines) ? site.machines : [])
+    .filter((m) => m != null)
+    .map((m) => `${m.defId}@${m.col},${m.row}:${m.mode || ''}`).sort().join('|');
   return [
-    site.boreSeed, site.asteroidId, listLen(site.cleared), listLen(site.drillRubble), listLen(site.drillFill),
-    listLen(site.drillVented), falls,
-    (Array.isArray(site.machines) ? site.machines : []).map((m) => `${m.defId}@${m.col},${m.row}:${m.mode || ''}`).join('|'),
+    seed, resolveBoreFamily(site),
+    norm(site.cleared),
+    norm(effectiveFlagList(site, dd, 'drillVented')),
+    norm(effectiveFlagList(site, dd, 'drillScars')),
+    norm(effectiveFlagList(site, dd, 'drillRubble')),
+    norm(effectiveFlagList(site, dd, 'drillFill')),
+    norm(effectiveFlagList(site, dd, 'drillFaults')),
+    fallStamp, deadStamp, machines,
   ].join('#');
 }
 
@@ -194,7 +241,8 @@ export const asteroidSiteReadMethods = {
     // Rebuilding a rock costs about 2 ms and the rover board re-reads its claim on every change,
     // so a neighbour's answer is kept until that neighbour's digging or machines change. This is
     // the display side only: the sim's owner never comes through here.
-    const stamp = seatingStamp(other);
+    const ent = this.state && this.state.entities && this.state.entities.get ? this.state.entities.get(other.asteroidId) : null;
+    const stamp = seatingStamp(other, ent && ent.data);
     const kept = NEIGHBOUR_SEAT_CACHE.get(other.id);
     if (kept && kept.stamp === stamp) return kept.share;
     const field = this._rockField(other);
@@ -223,7 +271,7 @@ export const asteroidSiteReadMethods = {
     // mirrors (kept by copyDrillSessionAccounting and re-stamped on rematerialize).
     const ent = this.state.entities && this.state.entities.get ? this.state.entities.get(site.asteroidId) : null;
     const dd = ent && ent.data;
-    const flagList = (key) => (dd && Array.isArray(dd[key]) ? dd[key] : site[key]);
+    const flagList = (key) => effectiveFlagList(site, dd, key);
     applyFlaggedTiles(field, flagList('drillVented'), (t) => { if (t.type === 'empty') t.vented = true; });
     applyFlaggedTiles(field, flagList('drillScars'), (t) => { if (t.type === 'empty') t.scar = true; });
     // Live order (drill.js begin): rubble first, faults last, so a seismic shot that softened
@@ -288,12 +336,14 @@ export const asteroidSiteReadMethods = {
       rt.throughput = {};
       const machineDefs = new Map(site.machines.map((m) => [m.id, m.defId]));
       rt.machineDefs = machineDefs;
+      const machineById = new Map();
+      for (const m of site.machines) if (!machineById.has(m.id)) machineById.set(m.id, m);
       for (let i = 0; i < rt.laneComps.length; i++) {
         const comp = rt.laneComps[i];
         rt.throughput[comp.key] = laneThroughput(comp, (mid) => machineDefs.get(mid));
         rt.stores[comp.key] = site.laneStores[i].store;
         rt.capacity[comp.key] = laneCapacity(comp, (mid) => {
-          const m = site.machines.find((x) => x.id === mid);
+          const m = machineById.get(mid);
           const def = m && SITE_MACHINE_BY_ID.get(m.defId);
           return (def && def.storeBonus) || 0;
         });
@@ -463,35 +513,47 @@ export const asteroidSiteReadMethods = {
       neighbors.push({ machine, def });
     }
     if (!neighbors.length) return null;
-    const afterField = field.map((column) => column.map((cell) => ({ ...cell })));
-    afterField[c][r] = nextTile;
+    // Only the swapped cell's tile can change any neighbour's ring read, so
+    // stage the swap in place (restored in finally) instead of copying the
+    // whole field per preview. Synchronous and restored before return: the
+    // caller's field is byte-identical afterwards.
+    const beforeCaps = neighbors.map(({ machine, def }) => {
+      const geo = contactProfile(field, machine.col, machine.row, COLS, ROWS);
+      return { geo, cap: machineCapability(def, geo, machine.mode) };
+    });
     // Gains and losses are kept apart per machine, so one machine's gain never hides another's loss.
     const gained = { contacts: 0, power: 0, processBonus: 0, rate: 0 };
     const lost = { contacts: 0, power: 0, processBonus: 0, rate: 0 };
     const rateDelta = {};
-    for (const { machine, def } of neighbors) {
-      const geoBefore = contactProfile(field, machine.col, machine.row, COLS, ROWS);
-      const geoAfter = contactProfile(afterField, machine.col, machine.row, COLS, ROWS);
-      const capBefore = machineCapability(def, geoBefore, machine.mode);
-      const capAfter = machineCapability(def, geoAfter, machine.mode);
-      const moves = {
-        contacts: (geoAfter.solid | 0) - (geoBefore.solid | 0),
-        power: capAfter.powerGen - capBefore.powerGen,
-        processBonus: capAfter.processMultiplier - capBefore.processMultiplier,
-      };
-      for (const key of Object.keys(moves)) {
-        if (moves[key] > 0) gained[key] += moves[key];
-        else lost[key] -= moves[key];
-      }
-      const goods = new Set([
-        ...Object.keys(capBefore.outputsPerMin || {}),
-        ...Object.keys(capAfter.outputsPerMin || {}),
-      ]);
-      for (const goodId of goods) {
-        const delta = (Number(capAfter.outputsPerMin[goodId]) || 0)
-          - (Number(capBefore.outputsPerMin[goodId]) || 0);
-        if (Math.abs(delta) > 1e-9) rateDelta[goodId] = (rateDelta[goodId] || 0) + delta;
-      }
+    const savedTile = field[c][r];
+    field[c][r] = nextTile;
+    try {
+      neighbors.forEach(({ machine, def }, index) => {
+        const geoBefore = beforeCaps[index].geo;
+        const capBefore = beforeCaps[index].cap;
+        const geoAfter = contactProfile(field, machine.col, machine.row, COLS, ROWS);
+        const capAfter = machineCapability(def, geoAfter, machine.mode);
+        const moves = {
+          contacts: (geoAfter.solid | 0) - (geoBefore.solid | 0),
+          power: capAfter.powerGen - capBefore.powerGen,
+          processBonus: capAfter.processMultiplier - capBefore.processMultiplier,
+        };
+        for (const key of Object.keys(moves)) {
+          if (moves[key] > 0) gained[key] += moves[key];
+          else lost[key] -= moves[key];
+        }
+        const goods = Object.keys(capBefore.outputsPerMin || {});
+        for (const goodId of Object.keys(capAfter.outputsPerMin || {})) {
+          if (!goods.includes(goodId)) goods.push(goodId);
+        }
+        for (const goodId of goods) {
+          const delta = (Number(capAfter.outputsPerMin[goodId]) || 0)
+            - (Number(capBefore.outputsPerMin[goodId]) || 0);
+          if (Math.abs(delta) > 1e-9) rateDelta[goodId] = (rateDelta[goodId] || 0) + delta;
+        }
+      });
+    } finally {
+      field[c][r] = savedTile;
     }
     for (const delta of Object.values(rateDelta)) {
       if (delta > 0) gained.rate += delta;
@@ -638,10 +700,12 @@ export const asteroidSiteReadMethods = {
     return previewStoreReconciliation(site.laneStores, nextComps);
   },
 
-  projection(siteId) {
+  projection(siteId, incomingIndex = null) {
     const site = this.getSite(siteId);
     if (!site) return null;
     const rt = this._runtime(site);
+    const machineById = new Map();
+    for (const m of site.machines) if (!machineById.has(m.id)) machineById.set(m.id, m);
 
     const power = [];
     let sharedLeft = Number(site.sharedPowerInMw) || 0;
@@ -649,7 +713,7 @@ export const asteroidSiteReadMethods = {
       let gen = 0;
       let draw = 0;
       for (const mid of comp.machineIds) {
-        const m = site.machines.find((x) => x.id === mid);
+        const m = machineById.get(mid);
         const def = m && SITE_MACHINE_BY_ID.get(m.defId);
         if (!def) continue;
         const cap = machineCapability(def, rt.geo[m.id], m.mode);
@@ -689,6 +753,8 @@ export const asteroidSiteReadMethods = {
       empireDoctrines: empire.doctrines,
       weather,
     });
+    const powerByKey = new Map();
+    for (const row of power) if (!powerByKey.has(row.key)) powerByKey.set(row.key, row);
     const bonusCap = (synergies.summary.orbitalStorageBonus || 0) + (empMods.laneCapacityBonus || 0);
     const lanes = rt.laneComps.map((comp) => {
       const stored = storeTotal(rt.stores[comp.key]);
@@ -702,7 +768,7 @@ export const asteroidSiteReadMethods = {
         stored: round3(stored),
         store: rt.stores[comp.key],
         throughputPerMin: laneThroughput(comp, (mid) => rt.machineDefs.get(mid), SITE_BALANCE,
-          (mid) => power.find((p) => p.key === rt.powerCompByMachine[mid])?.ratio || 0),
+          (mid) => powerByKey.get(rt.powerCompByMachine[mid])?.ratio || 0),
         ratedThroughputPerMin: rt.throughput[comp.key],
         // A10 over-capacity diagnostics: a merge may legally exceed capacity (stock is NEVER
         // clamped or deleted); these report the exact pressure so the operator — and A11's
@@ -716,7 +782,7 @@ export const asteroidSiteReadMethods = {
       const def = SITE_MACHINE_BY_ID.get(m.defId);
       const powerKey = rt.powerCompByMachine[m.id];
       const laneKey = rt.laneCompByMachine[m.id];
-      const powerComp = power.find((p) => p.key === powerKey) || null;
+      const powerComp = powerByKey.get(powerKey) || null;
       const cap = def ? machineCapability(def, rt.geo[m.id], m.mode) : null;
       return {
         id: m.id,
@@ -754,20 +820,30 @@ export const asteroidSiteReadMethods = {
       compPower: Object.fromEntries(power.map((row) => [row.key, row])),
     };
     const incomingLinks = [];
-    const allSites = (this.state && this.state.sites && this.state.sites.byId) || {};
-    for (const other of Object.values(allSites)) {
-      if (!other || other.id === site.id || other.sectorId !== site.sectorId) continue;
-      for (const link of Array.isArray(other.links) ? other.links : []) {
-        if (!link || link.targetSiteId !== site.id || link.active === false) continue;
-        incomingLinks.push({
-          id: link.id || `${other.id}->${site.id}:${link.kind}`,
-          fromSiteId: other.id,
-          fromAsteroidId: other.asteroidId ?? null,
-          kind: link.kind === 'power' ? 'power' : 'material',
-          goodId: link.goodId || null,
-          ratePerMin: Number(link.ratePerMin) || 0,
-          transferredU: Number(link.transferredU) || 0,
-        });
+    if (incomingIndex) {
+      // Sector pass: rows were grouped by target once for the whole pass, in
+      // the same scan order the per-site fallback below uses. Self and
+      // cross-sector rows are filtered here exactly as the fallback filters.
+      for (const row of incomingIndex.get(site.id) || []) {
+        if (row.fromSiteId === site.id || row.fromSectorId !== site.sectorId) continue;
+        incomingLinks.push(row.link);
+      }
+    } else {
+      const allSites = (this.state && this.state.sites && this.state.sites.byId) || {};
+      for (const other of Object.values(allSites)) {
+        if (!other || other.id === site.id || other.sectorId !== site.sectorId) continue;
+        for (const link of Array.isArray(other.links) ? other.links : []) {
+          if (!link || link.targetSiteId !== site.id || link.active === false) continue;
+          incomingLinks.push({
+            id: link.id || `${other.id}->${site.id}:${link.kind}`,
+            fromSiteId: other.id,
+            fromAsteroidId: other.asteroidId ?? null,
+            kind: link.kind === 'power' ? 'power' : 'material',
+            goodId: link.goodId || null,
+            ratePerMin: Number(link.ratePerMin) || 0,
+            transferredU: Number(link.transferredU) || 0,
+          });
+        }
       }
     }
 
@@ -900,11 +976,37 @@ export const asteroidSiteReadMethods = {
     let totalStoredU = 0;
     let defenseCount = 0;
     const roleCounts = {};
+    // Incoming links grouped by target once for this pass (same value order
+    // projection's own scan uses), instead of rescanning every site's links
+    // for every node. Built fresh per call — no cross-pass sharing.
+    const incomingIndex = new Map();
+    for (const other of Object.values(allSites)) {
+      if (!other) continue;
+      for (const link of Array.isArray(other.links) ? other.links : []) {
+        if (!link || link.targetSiteId == null || link.active === false) continue;
+        const row = {
+          fromSiteId: other.id,
+          fromSectorId: other.sectorId,
+          link: {
+            id: link.id || `${other.id}->${link.targetSiteId}:${link.kind}`,
+            fromSiteId: other.id,
+            fromAsteroidId: other.asteroidId ?? null,
+            kind: link.kind === 'power' ? 'power' : 'material',
+            goodId: link.goodId || null,
+            ratePerMin: Number(link.ratePerMin) || 0,
+            transferredU: Number(link.transferredU) || 0,
+          },
+        };
+        const rows = incomingIndex.get(link.targetSiteId);
+        if (rows) rows.push(row);
+        else incomingIndex.set(link.targetSiteId, [row]);
+      }
+    }
 
     for (const siteId of order) {
       const site = allSites[siteId];
       if (!site || (activeSectorId && site.sectorId !== activeSectorId)) continue;
-      const proj = this.projection(siteId);
+      const proj = this.projection(siteId, incomingIndex);
       if (!proj) continue;
       const ent = this.state.entities && this.state.entities.get ? this.state.entities.get(site.asteroidId) : null;
       const pos = ent && ent.pos ? { x: ent.pos.x, z: ent.pos.z } : (site.anchor ? { x: site.anchor.x, z: site.anchor.z } : null);

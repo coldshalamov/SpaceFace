@@ -537,6 +537,18 @@ export const salvage = {
     }
     const byId = new Set();
     for (const p of state.salvage.points) if (p && p.id != null) byId.add(p.id);
+    // One recovery-row table for the whole plan: the per-point `.find` below re-walked
+    // every recovery record for every point minted in this pass. First row per point
+    // wins, matching the find's array order.
+    const recoveryByPoint = new Map();
+    const recoveryRecords = state.recoveryEncounters && state.recoveryEncounters.records;
+    if (recoveryRecords && typeof recoveryRecords === 'object') {
+      for (const row of Object.values(recoveryRecords)) {
+        if (row && row.salvagePointId != null && !recoveryByPoint.has(row.salvagePointId)) {
+          recoveryByPoint.set(row.salvagePointId, row);
+        }
+      }
+    }
 
     const zones = (typeof zonesForSector === 'function' ? zonesForSector(sectorId) : [])
       .filter((z) => z && z.type === 'derelict_field' && z.center);
@@ -583,8 +595,7 @@ export const salvage = {
         if (byId.has(rec.id)) continue;
         // A durable recovery sidecar may already own this stable point across Continue. Reserve it
         // before salvage:placed so survivor/loss promotion systems cannot claim the same wreck.
-        const recovery = Object.values(state.recoveryEncounters && state.recoveryEncounters.records || {})
-          .find((row) => row && row.salvagePointId === rec.id);
+        const recovery = recoveryByPoint.get(rec.id);
         if (recovery) {
           rec.offered = true;
           rec.recoveryEncounterId = recovery.id;
@@ -608,11 +619,18 @@ export const salvage = {
 
   _publishWreckFieldSources(sectorId, zones, points) {
     if (!this.bus || typeof this.bus.emit !== 'function' || !Array.isArray(zones)) return 0;
+    // First point per zone, grouped once — the per-zone filter re-walked every point.
+    const firstByZone = new Map();
+    for (const point of points || []) {
+      if (point && !firstByZone.has(point.zoneId)) {
+        firstByZone.set(point.zoneId, point);
+      }
+    }
     let published = 0;
     for (const zone of zones) {
-      const local = (points || []).filter((point) => point && point.zoneId === zone.id);
-      const pos = local[0] && local[0].pos
-        ? { x: local[0].pos.x, z: local[0].pos.z }
+      const local0 = firstByZone.get(zone.id);
+      const pos = local0 && local0.pos
+        ? { x: local0.pos.x, z: local0.pos.z }
         : (zone.center ? sectorLocalToGlobalForSector(zone.center, sectorId) : null);
       if (!pos) continue;
       this.bus.emit('wreckField:source', {

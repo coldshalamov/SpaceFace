@@ -3497,6 +3497,10 @@ function writeDepthMark(caster, lightSig, camera = null) {
   }
   if (!caster.userData) caster.userData = {};
   caster.userData[DEPTH_MARK_KEY] = {
+    // Context generation the signature entries were added under: a mark minted
+    // against a dead context must never satisfy a later context's drive (the
+    // staged-signature set demotes by generation; the mark carries its own).
+    g: currentResidencyContextGeneration(),
     l: lightSig,
     ma: geometry && geometry.morphAttributes ? geometry.morphAttributes : null,
     mn: geometry && geometry.morphAttributes ? Object.keys(geometry.morphAttributes).length : 0,
@@ -3560,6 +3564,23 @@ export function casterDepthMarkAnyCurrent(caster, camera = null) {
   const mark = caster && caster.userData ? caster.userData[DEPTH_MARK_KEY] : null;
   if (!mark) return false;
   return casterDepthMarkCurrent(caster, mark.l, camera);
+}
+
+/**
+ * Generation-gated mark read for the signature collects and the compile filter:
+ * the mark is the settled entry's membership proof, so a current mark settles
+ * the caster with no signature mint and no staged-set probe. The generation
+ * term is load-bearing — the staged set demotes wholesale on context loss, but
+ * marks live on casters: after a partial re-stage under the new context, a
+ * not-yet-restaged caster still carries a field-current pre-loss mark, and
+ * only the generation mismatch keeps it honestly unstaged. Callers keep the
+ * mint+probe path for every miss, so proof states never widen past the marks
+ * the staged pass actually wrote.
+ */
+function casterDepthMarkSettled(caster, lightSig, camera = null) {
+  const mark = caster && caster.userData ? caster.userData[DEPTH_MARK_KEY] : null;
+  if (!mark || mark.g !== currentResidencyContextGeneration()) return false;
+  return casterDepthMarkCurrent(caster, lightSig, camera);
 }
 
 /**
@@ -3745,7 +3766,7 @@ function casterDepthSignatures(caster, lightSig) {
  * uuid, so a mesh re-minted with a different material (attach job, skin swap) reports
  * unstaged again — a false 'ready' is the in-round depth-link brick, never trusted.
  */
-export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, lightSigOverride = undefined, nodeBudget = null) {
+export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, lightSigOverride = undefined, nodeBudget = null, camera = null) {
   let casting;
   try {
     casting = collectPotentialShadowCastSubjects(subjects, nodeBudget);
@@ -3760,6 +3781,11 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
   const unstaged = [];
   for (const caster of casting) {
+    // Settled membership first: a generation-current mark proves this exact
+    // discriminant set staged, so the mint + staged-set probe below is spent
+    // only on casters with no current certificate (new, mutated, or restaging
+    // after a context loss). A miss falls through to the identical mint path.
+    if (casterDepthMarkSettled(caster, lightSig, camera)) continue;
     const signatures = casterDepthSignatures(caster, lightSig);
     if (signatures.length === 0) continue;
     if (signatures.some((signature) => !staged.has(signature))) {
@@ -3786,7 +3812,7 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
  * trusts a completed root's set wholesale and runs the ordinary collect for any
  * root the walk never finished — no torn-subtree reads.
  */
-export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, renderer, lightSig, nodeBudget = null, yieldEvery = 512) {
+export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, renderer, lightSig, nodeBudget = null, yieldEvery = 512, camera = null) {
   const list = Array.isArray(roots) ? roots : [roots];
   const boundaries = new Set(list);
   const reachable = new Set();
@@ -3841,6 +3867,10 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
               let unstagedMesh = false;
               if (!staged || staged.size === 0) {
                 unstagedMesh = true;
+              } else if (casterDepthMarkSettled(object, lightSig, camera)) {
+                // Settled membership (see collectUnstagedShadowCasters): the
+                // generation-current mark proves staged; skip the mint+probe.
+                unstagedMesh = false;
               } else {
                 const signatures = casterDepthSignatures(object, lightSig);
                 unstagedMesh = signatures.length > 0
@@ -3897,6 +3927,34 @@ function markCastersDepthStaged(renderer, casting, lightingScene, drawnDepthObje
     }
     writeDepthMark(caster, lightSig, camera);
   }
+}
+
+/**
+ * Order a staging slice by current depth-binding identity (the caster's live
+ * signature set, generation included): casters that will bind the same depth
+ * program consecutively pay one bind in the staged render instead of
+ * alternating programs per caster. Stable within a group and groups keep
+ * first-appearance order, so homes, marks and receipts are unchanged — only
+ * draw order inside the private pass moves. Computed fresh per slice from
+ * live discriminants, never cached across drives or a context loss: a
+ * generation flip mid-drive re-mints under the new context on the retry.
+ * Casters that mint no signature share the empty group, exactly as the
+ * filter treats them.
+ */
+function groupCastersByBindingIdentity(casting, lightSig) {
+  if (!Array.isArray(casting) || casting.length < 2) return casting;
+  const generation = currentResidencyContextGeneration();
+  const groups = new Map();
+  for (const caster of casting) {
+    const key = `${generation}|${casterDepthSignatures(caster, lightSig || '').join('\n')}`;
+    let group = groups.get(key);
+    if (!group) groups.set(key, (group = []));
+    group.push(caster);
+  }
+  if (groups.size < 2) return casting;
+  const grouped = [];
+  for (const group of groups.values()) grouped.push(...group);
+  return grouped;
 }
 
 export function compileShadowDepthPipelines(options = {}) {
@@ -4078,6 +4136,15 @@ export function* compileShadowDepthPipelinesSteps(options = {}) {
       // pay the live mint+skip filter below exactly as before.
       if (consumeCollectDepthVerdict(caster, markLightSig)) {
         stageCasting.push(caster);
+        continue;
+      }
+      // Settled membership before the mint: a generation-current mark under
+      // this census proves the caster's live discriminant set already linked
+      // its depth program — count it filtered without re-minting signatures
+      // to re-prove the same verdict every leg over the same fleet. Any miss
+      // (new, mutated, pre-loss mark) pays the identical mint+skip below.
+      if (casterDepthMarkSettled(caster, markLightSig, camera)) {
+        filteredStaged += 1;
         continue;
       }
       const signatures = casterDepthSignatures(caster, markLightSig);
@@ -4326,6 +4393,9 @@ export function createShadowDepthStagingSession(options = {}) {
       // snapshot, so revalidate immediately before reparenting/rendering.
       casting = casting.filter(usableBatchSubject);
       if (casting.length === 0) return { skipped: false, subjects: 0, drawn: [] };
+      // Batch by current binding identity inside the slice: same-program
+      // casters draw consecutively (one bind per identity in this pass).
+      casting = groupCastersByBindingIdentity(casting, options.lightSig);
       // Without forceEnable the render runs under the live shadowMap.enabled —
       // disabled draws nothing, so zero marks land: the drive must not turn an
       // un-run leg into an undrawable verdict.
@@ -4473,6 +4543,11 @@ export function createShadowDepthStagingSession(options = {}) {
       if (!Array.isArray(casting) || casting.length === 0) {
         return { skipped: false, subjects: 0 };
       }
+      // Group the whole pending set by binding identity before chunking, so
+      // one identity's casters ride together across sub-passes instead of
+      // paying a fresh bind per slice; runSlice re-groups its chunk (a
+      // stable no-op on the already-grouped order) for the sync path.
+      casting = groupCastersByBindingIdentity(casting, options.lightSig);
       const keys = new Set();
       const names = new Set();
       const sKeys = new Set();
@@ -7647,8 +7722,10 @@ function resourceMemoryAccounting(resource, options = {}) {
   }
 
   if (ArrayBuffer.isView(resource) || resource instanceof ArrayBuffer || isSharedArrayBuffer(resource)) {
+    // A view keeps its whole allocation alive: overlapping and disjoint subviews of one backing
+    // charge that backing's full byteLength once, never one view's span.
     const identity = resource.buffer || resource;
-    const bytes = byteLengthOf(resource);
+    const bytes = byteLengthOf(identity);
     return bytes > 0 ? { units: [{ identity, bytes }], known: true } : { units: [], known: true };
   }
   // A deliberately unknown render resource is retained for lifetime safety but is not allowed to
@@ -8005,10 +8082,12 @@ function payloadBytes(payload) {
 }
 
 function payloadIdentity(payload, fallback) {
+  // GPU texture storage is one upload per payload view, not per CPU backing: distinct mip/image
+  // views that happen to share one ArrayBuffer are distinct uploads.
   if (payload && payload.data && (ArrayBuffer.isView(payload.data) || payload.data instanceof ArrayBuffer)) {
-    return payload.data.buffer || payload.data;
+    return payload.data;
   }
-  if (ArrayBuffer.isView(payload) || payload instanceof ArrayBuffer) return payload.buffer || payload;
+  if (ArrayBuffer.isView(payload) || payload instanceof ArrayBuffer) return payload;
   return payload || fallback;
 }
 
@@ -8085,7 +8164,7 @@ function textureMemoryAccounting(texture, seen = new Set(), options = {}) {
   }
 
   // CompressedCubeTexture stores one CompressedTexture per face. Recurse so each face's exact
-  // payload is counted, while shared payload backing stores still dedupe by identity.
+  // payload is counted, while a shared payload view still dedupes by identity.
   if (Array.isArray(image)) {
     known = image.length > 0;
     for (const face of image) {
@@ -8149,7 +8228,7 @@ function imageBytes(texture, image, formatInfo, layers = 1) {
   if (raw > 0) {
     const oneLayer = levelBytes(dimensions.width, dimensions.height, formatInfo);
     const payload = layers > 1 && oneLayer > 0 && raw < oneLayer * layers ? raw * layers : raw;
-    return { bytes: payload, known: true, identity: data.buffer || data };
+    return { bytes: payload, known: true, identity: data };
   }
   const bytes = levelBytes(dimensions.width, dimensions.height, formatInfo);
   return { bytes: bytes * layers, known: bytes > 0, identity: image };

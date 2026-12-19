@@ -151,6 +151,31 @@ export function createHoldfast() {
       }
       return claimed;
     },
+    // One roster pass for the census: the first live anchor in list order
+    // (the _robot pick) and every live spire in list order (the _spires
+    // filter), same predicates. Anchored/claimed derive from this snapshot
+    // by re-reading the live stamps, exactly as the old re-scans did.
+    _snapshot() {
+      let robot = null;
+      const spires = [];
+      for (const e of this.state?.entityList || []) {
+        if (!e?.alive) continue;
+        if (robot === null && e.data?.holdfast === true) robot = e;
+        if (e.data?.holdfastSpire === true) spires.push(e);
+      }
+      return { robot, spires };
+    },
+    _anchoredOf(spires) {
+      return spires.filter((e) => e?.alive && e.data?.holdfastAnchored === true);
+    },
+    _claimedOf(spires) {
+      const claimed = new Set();
+      for (const e of this._anchoredOf(spires)) {
+        const i = Number(e.data?.holdfastClamp);
+        if (Number.isInteger(i)) claimed.add(i);
+      }
+      return claimed;
+    },
     _removeOwned() {
       for (const e of this.state?.entityList || []) {
         if (e?.alive && (e.data?.holdfast === true || e.data?.holdfastSpire === true
@@ -167,32 +192,40 @@ export function createHoldfast() {
     /** Top the drift stock back to the authored count — a spire the clamps seat
      *  or violence breaks is owed back to the rift, which keeps spalling. Free
      *  seat indexes come from data stamps, never entity ids. */
-    _housekeep() {
-      if (!this.helpers.spawnEntity) return;
-      const spires = this._spires();
+    _housekeep(spiresIn) {
+      if (!this.helpers.spawnEntity) return 0;
+      const spires = (spiresIn || this._spires())
+        .filter((e) => e?.alive && e.data?.holdfastSpire === true);
       const anchored = spires.filter((e) => e.data?.holdfastAnchored === true).length;
       const owed = holdfastSpireOwed(spires.length - anchored, anchored);
-      if (owed <= 0) return;
+      if (owed <= 0) return 0;
       const taken = new Set();
       for (const e of spires) {
         const i = Number(e.data?.holdfastSpireIndex);
         if (Number.isInteger(i)) taken.add(i);
       }
+      let spawned = 0;
       for (let i = 0, n = 0; i < HOLDFAST.spireCount && n < owed; i += 1) {
         if (taken.has(i)) continue;
         this.helpers.spawnEntity(holdfastSpireSpec(i));
         n += 1;
+        spawned += 1;
       }
+      return spawned;
     },
     _sync() {
       if (!this.state?.story) return;
       if (!this._adventure()) { this._removeOwned(); return; }
       const flags = this._flags();
       const gone = flags?.[HOLDFAST.goneFlag] === true;
-      if (!gone && !this._robot() && this.helpers.spawnEntity) {
+      let snap = this._snapshot();
+      if (!gone && !snap.robot && this.helpers.spawnEntity) {
         this.helpers.spawnEntity(holdfastSpec());
+        // The spawn announce ran live listeners over the roster; the old
+        // housekeep re-read the spires after it. Mirror that one re-read.
+        snap = this._snapshot();
       }
-      this._housekeep();
+      this._housekeep(snap.spires);
       if (!gone && !this._announced) {
         this._announced = true;
         const held = flags?.[HOLDFAST.heldFlag] === true;
@@ -222,8 +255,13 @@ export function createHoldfast() {
     update(dt, state) {
       const s = state || this.state;
       if (!s || !this._adventure()) return;
-      this._housekeep();
-      const robot = this._robot();
+      let snap = this._snapshot();
+      // A housekeep spawn announced live listeners that may have taken the
+      // anchor down, seated stock loose, or thinned the spires; every old
+      // read below happened after housekeep. Refresh once on a spawn tick.
+      if (this._housekeep(snap.spires) > 0) snap = this._snapshot();
+      const robot = snap.robot;
+      const spires = snap.spires;
       if (!robot || !robot.pos) return;
       const flags = this._flags();
       if (!flags) return;
@@ -234,7 +272,7 @@ export function createHoldfast() {
       // The slip pass: a spire dragged past the band lets go — its stamp rides
       // the seat recorded at anchor time, so the clamp frees even if the
       // robot has since walked on. A slip re-arms the hold like a run does.
-      for (const e of this._anchored()) {
+      for (const e of this._anchoredOf(spires)) {
         if (!holdfastSlipped(e)) continue;
         e.data.holdfastAnchored = false;
         delete e.data.holdfastClamp;
@@ -243,9 +281,9 @@ export function createHoldfast() {
         break; // one slip per pass — the clamps close deliberately
       }
       // The seat pass: one spire per census, lowest free socket it parks in.
-      const claimed = this._claimed();
+      const claimed = this._claimedOf(spires);
       if (claimed.size < HOLDFAST.clampCount) {
-        for (const e of this._spires()) {
+        for (const e of spires) {
           const socket = holdfastSocketFor(e, robot.pos, HOLDFAST.clampCount, claimed);
           if (socket < 0) continue;
           e.data.holdfastAnchored = true;
@@ -270,7 +308,7 @@ export function createHoldfast() {
         // The run: the lowest seat gives — unstamp it and throw it off the lip
         // through the impulse membrane (a fast body is mid-throw, never a seat).
         flags[HOLDFAST.crackFlag] = HOLDFAST.crackRunFloor;
-        const anchored = this._anchored().sort((a, b) => a.data.holdfastClamp - b.data.holdfastClamp)[0];
+        const anchored = this._anchoredOf(spires).sort((a, b) => a.data.holdfastClamp - b.data.holdfastClamp)[0];
         if (anchored) {
           anchored.data.holdfastAnchored = false;
           delete anchored.data.holdfastClamp;
@@ -286,7 +324,7 @@ export function createHoldfast() {
       }
       // RIFT HELD — every socket claimed while the robot stands. The flag is the
       // durable receipt; the fragment pays once ever; later re-holds speak the verb.
-      const full = this._claimed().size >= HOLDFAST.clampCount;
+      const full = this._claimedOf(spires).size >= HOLDFAST.clampCount;
       if (full && flags[HOLDFAST.heldFlag] !== true) {
         flags[HOLDFAST.heldFlag] = true;
         if (flags[HOLDFAST.paidFlag] !== true) {

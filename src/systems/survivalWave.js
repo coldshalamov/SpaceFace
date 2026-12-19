@@ -1819,9 +1819,14 @@ export const survivalWave = {
     const emergencyOnly = opts.emergencyOnly === true;
     if (!emergencyOnly && (this._cleared || !this._active)) return;
     if (!emergencyOnly && this._cursor < 0) return;
+    // The pending total cannot change inside this consult (nothing dispatches between
+    // the reads below), so one lazy scan serves roomIsEmpty, alive and remaining —
+    // lazy, so the common gap early-return still spends no scan when the room is held.
+    let pendingBodies = -1;
+    const pendingBodyTotal = () => (pendingBodies < 0 ? (pendingBodies = this._pendingBodies()) : pendingBodies);
     // Refill an empty active fight promptly while the quota is still owed. The finite
     // remainder below stops arrivals after the earned clear; the armory owns that breathing room.
-    const roomIsEmpty = this._cohort.size === 0 && this._pendingBodies() === 0;
+    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === 0;
     if (emergencyOnly && !roomIsEmpty) return;
     let gap = this._reinforceGap;
     if (lesson && Number.isFinite(lesson.holdTicks)) {
@@ -1837,7 +1842,7 @@ export const survivalWave = {
       ? this._resolved / Math.max(1, this._plannedBodies)
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
-    const alive = this._cohort.size + this._pendingBodies();
+    const alive = this._cohort.size + pendingBodyTotal();
     if (alive >= target) {
       // The consult is suppressed by a full ledger — but a standing breath's clock only
       // moves inside the consult itself, so skipping it here would freeze the hold open
@@ -1849,7 +1854,7 @@ export const survivalWave = {
     }
 
     const remaining = this._swarm.killTarget
-      ? Math.max(0, this._plannedBodies - this._admittedTotal - this._pendingBodies())
+      ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodyTotal())
       : target;
     if (remaining <= 0) return;
     const want = Math.min(remaining, swarmReinforceCount(target - alive));
@@ -1997,16 +2002,20 @@ export const survivalWave = {
     let total = 0;
     if (this._pending && this._pending.length !== 0) {
       for (const item of this._pending) {
-        const count = item && item.entry && !item.entry.chaffSurge && Number.isInteger(item.entry.count) ? item.entry.count : 0;
-        if (count > 0) total += count;
+        const entry = item && item.entry;
+        if (!entry || entry.chaffSurge) continue;
+        const rawCount = entry.count;
+        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
       }
     }
     // Freight-queued riders are owed exactly like pending bodies — the string just
     // hasn't picked them up yet.
     if (this._freightQueue && this._freightQueue.length) {
       for (const item of this._freightQueue) {
-        const count = item && item.entry && Number.isInteger(item.entry.count) ? item.entry.count : 0;
-        if (count > 0) total += count;
+        const entry = item && item.entry;
+        if (!entry) continue;
+        const rawCount = entry.count;
+        if (Number.isInteger(rawCount) && rawCount > 0) total += rawCount;
       }
     }
     return total;

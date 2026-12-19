@@ -175,6 +175,7 @@ export const swarmBossTricks = {
     on('save:loaded', () => this._rearmFromRun());
     on('entity:spawned', (p) => this._onEntitySpawned(p));
     on('entity:killed', (p) => this._onEntityKilled(p));
+    on('entity:destroyed', (p) => this._onEntityDestroyed(p));
     on('tether:latched', (p) => this._onTetherLatched(p));
     on('physics:impact', (p) => this._onPhysicsImpact(p));
     on('combat:damage', (p) => this._onCombatDamage(p));
@@ -202,6 +203,9 @@ export const swarmBossTricks = {
     this._boss = null;
     this._bossStamped = false;
     this._wing = [];
+    this._wingIds = new Set();
+    this._scanMissList = null;
+    this._scanMissLength = -1;
     this._wingNextSlot = 0;
     this._wingPassEnd = 0;
     this._wingVolleyStarted = false;
@@ -286,8 +290,12 @@ export const swarmBossTricks = {
     if (!st || !trick) return;
     if (trick.kind === 'formation') {
       // A new member is stamped by its spawn receipt; the sweep only matters when a save or a
-      // restore left the wing list empty.
-      if (this._wingNextSlot === 0) this._refreshWing(st);
+      // restore left the wing list empty. A sweep that found nobody is not repeated while the
+      // entity list keeps its identity and length: a pushed body changes the length, and a
+      // real spawn also arrives on its receipt, so neither is missed. A same-length swap
+      // with no receipt would slip this memo; no live producer relies on the sweep catching
+      // one — spawns stamp/adopt on receipt and _reset clears the memo on every arm.
+      if (this._wingNextSlot === 0 && !this._scanMissCurrent(st)) this._refreshWing(st);
       return;
     }
     if (this._boss && this._boss.alive !== false) {
@@ -295,6 +303,7 @@ export const swarmBossTricks = {
       return;
     }
     this._boss = null;
+    if (this._scanMissCurrent(st)) return;
     for (const entity of st.entityList || []) {
       if (!cohortBody(entity)) continue;
       if (!entity.data || entity.data.missionTag !== 'capital_boss') continue;
@@ -303,6 +312,8 @@ export const swarmBossTricks = {
       this._stampBoss(entity);
       break;
     }
+    if (this._boss) this._scanMissList = null;
+    else this._markScanMiss(st);
   },
 
   _stampBoss(boss) {
@@ -330,13 +341,29 @@ export const swarmBossTricks = {
   _refreshWing(st) {
     const trick = this._trick;
     if (!trick) return;
+    let found = false;
     for (const entity of st.entityList || []) {
       if (!cohortBody(entity)) continue;
       if (!trick.enemyIds.includes(entity.data.lootTableId)) continue;
       if (Number.isInteger(entity.data.runWave) && entity.data.runWave !== this._wave) continue;
+      found = true;
       if (entity.data.swarmBossWing !== trick.id) this._stampWingMember(entity);
     }
     this._collectWing(st);
+    if (!found) this._markScanMiss(st);
+  },
+
+  _markScanMiss(st) {
+    const list = st && st.entityList;
+    if (!Array.isArray(list)) return;
+    this._scanMissList = list;
+    this._scanMissLength = list.length;
+  },
+
+  _scanMissCurrent(st) {
+    const list = st && st.entityList;
+    return Array.isArray(list) && this._scanMissList === list
+      && this._scanMissLength === list.length;
   },
 
   _stampWingMember(entity) {
@@ -375,6 +402,46 @@ export const swarmBossTricks = {
       this._wingNextSlot = Math.max(this._wingNextSlot, data.swarmBossWingSlot + 1);
     }
     this._wing = wing;
+    this._wingIds = new Set(wing.map((entity) => entity.id));
+  },
+
+  // Membership after the first collect moves only on spawn/kill receipts, so one
+  // receipt admits or drops exactly that body — no entity-list sweep per receipt.
+  // Order stays the id order _collectWing's sort produces; a recycled id replaces
+  // its dead occupant in place instead of keeping the stale body.
+  _admitWingMember(entity) {
+    if (!entity || entity.alive === false || !entity.data) return;
+    // Base _collectWing admitted only trick-id + current-wave stamps, and
+    // _stampWingMember (the sole stamp writer) never re-stamps an id match,
+    // so a stale-wave receipt is refused here — and a held member whose wave
+    // stamp flipped is ejected — instead of being kept by receipt inertia.
+    if (!this._trick || entity.data.swarmBossWing !== this._trick.id
+      || entity.data.swarmBossWingWave !== this._wave) {
+      this._removeWingMember(entity.id);
+      return;
+    }
+    const data = entity.data;
+    if (!Number.isInteger(data.swarmBossWingSlot)) data.swarmBossWingSlot = this._wingNextSlot;
+    this._wingNextSlot = Math.max(this._wingNextSlot, data.swarmBossWingSlot + 1);
+    const held = this._wing.findIndex((member) => member && member.id === entity.id);
+    if (held >= 0) {
+      this._wing[held] = entity;
+      return;
+    }
+    let lo = 0, hi = this._wing.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this._wing[mid].id < entity.id) lo = mid + 1; else hi = mid;
+    }
+    this._wing.splice(lo, 0, entity);
+    this._wingIds.add(entity.id);
+  },
+
+  _removeWingMember(id) {
+    if (!this._wingIds.delete(id)) return false;
+    const held = this._wing.findIndex((member) => member && member.id === id);
+    if (held >= 0) this._wing.splice(held, 1);
+    return true;
   },
 
   // ---- round 10 · Corsair Wing --------------------------------------------------------------
@@ -801,7 +868,7 @@ export const swarmBossTricks = {
     if (!entity.data || !this._trick.enemyIds.includes(entity.data.lootTableId)) return;
     if (Number.isInteger(entity.data.runWave) && entity.data.runWave !== this._wave) return;
     if (entity.data.swarmBossWing !== this._trick.id) this._stampWingMember(entity);
-    this._collectWing(this.state);
+    this._admitWingMember(entity);
   },
 
   _onEntityKilled(payload) {
@@ -815,8 +882,23 @@ export const swarmBossTricks = {
         if (body.data) delete body.data.swarmWingPass;
         this._spawnWingChunks(body);
       }
-      this._collectWing(this.state);
+      this._removeWingMember(id);
     }
+  },
+
+  // A budget rollback removes a just-spawned wing raider via removeEntity /
+  // _removeEntityAtIndex, which queues entity:destroyed and never emits
+  // entity:killed. Membership must drop here too — membership only, no
+  // chunks: a rollback is not a kill.
+  _onEntityDestroyed(payload) {
+    const id = payload && payload.id;
+    if (id == null || !this._trick || this._trick.kind !== 'formation') return;
+    const held = this._wing.find((entity) => entity && entity.id === id);
+    if (!held) return;
+    // The receipt queues and ids recycle before it flushes: a stale receipt
+    // for a dead occupant must not eject the live replacement holding its id.
+    if (payload.entity && held !== payload.entity) return;
+    this._removeWingMember(id);
   },
 
   _onCombatDamage(payload) {

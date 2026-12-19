@@ -41,7 +41,7 @@ import {
   slotUnitsFit,
   unitsPerSlotForDef,
 } from '../data/cargoSlots.js';
-import { isPersistentCargo, isUnsellableCargo, reservedCargoQuantity, sellableCargoQuantity,
+import { beginCargoClaims, isPersistentCargo, isUnsellableCargo, reservedCargoQuantity, sellableCargoQuantity,
   markDroppedFreight, recoverDroppedFreight, restoreDroppedFreight } from './cargoReservations.js';
 import { entityIndexFresh } from '../core/entityQuery.js';
 export {
@@ -92,26 +92,41 @@ const BREAKWATER_SITE = 'site_breakwater_spur';
 const breakwaterFreightKey = kind => 'breakwater-cargo:' + kind;
 const finiteFreightPose = e => [e?.pos?.x, e?.pos?.z, e?.vel?.x, e?.vel?.z].every(Number.isFinite);
 
-function uniqueFreightOriginal(state, entity) {
-  if (!entity || entity.alive !== true || entity.destroyed === true || !(entity.hull > 0)
-    || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration < 1
-    || state.entities?.get(entity.id) !== entity || !finiteFreightPose(entity)) return false;
-  const id = entity.data?.worldRecordId;
-  if (!id) return true;
-  const index = state.entityIndex;
-  if (entityIndexFresh(state) && index._indexedIds.size === state.entities.size
-    && index.byWorldRecordId instanceof Map
-    && index.byWorldRecordIdCount instanceof Map
-    && (index.byWorldRecordIdCount.get(id) || 0) === 1
-    && index.byWorldRecordId.get(id) === entity) return true;
-  // During a repair, either view may still contain a second live carrier of any type.
-  for (const other of state.entityList || []) {
-    if (other !== entity && other.alive !== false && other.data?.worldRecordId === id) return false;
-  }
-  for (const other of state.entities.values()) {
-    if (other !== entity && other.alive !== false && other.data?.worldRecordId === id) return false;
-  }
-  return true;
+// One uniqueness pass per freight context: the fallback carrier counts are
+// built lazily once and shared by the entity/receiver checks in that context.
+// A fresh context (the live commit re-read) always rebuilds them.
+function freightOriginalChecker(state) {
+  let carriers = null;
+  const carrierCounts = () => {
+    if (carriers) return carriers;
+    const counts = new Map(), seen = new Set();
+    const visit = (other) => {
+      if (!other || other.alive === false || seen.has(other)) return;
+      seen.add(other);
+      const id = other.data?.worldRecordId;
+      if (id) counts.set(id, (counts.get(id) || 0) + 1);
+    };
+    for (const other of state.entityList || []) visit(other);
+    for (const other of state.entities.values()) visit(other);
+    carriers = { counts, seen };
+    return carriers;
+  };
+  return (entity) => {
+    if (!entity || entity.alive !== true || entity.destroyed === true || !(entity.hull > 0)
+      || !Number.isSafeInteger(entity.occupantGeneration) || entity.occupantGeneration < 1
+      || state.entities?.get(entity.id) !== entity || !finiteFreightPose(entity)) return false;
+    const id = entity.data?.worldRecordId;
+    if (!id) return true;
+    const index = state.entityIndex;
+    if (entityIndexFresh(state) && index._indexedIds.size === state.entities.size
+      && index.byWorldRecordId instanceof Map
+      && index.byWorldRecordIdCount instanceof Map
+      && (index.byWorldRecordIdCount.get(id) || 0) === 1
+      && index.byWorldRecordId.get(id) === entity) return true;
+    // During a repair, either view may still contain a second live carrier of any type.
+    const { counts, seen } = carrierCounts();
+    return (counts.get(id) || 0) - (seen.has(entity) ? 1 : 0) === 0;
+  };
 }
 
 function breakwaterFreightContext(owner, request) {
@@ -132,7 +147,8 @@ function breakwaterFreightContext(owner, request) {
     : row.charter !== 'cooperative' || row.coop?.jobs?.defend?.status !== 'scheduled'
       || original.purpose !== 'defended_unload' || original.phase !== 'approach') return null;
   const entity = state.entities?.get(request.entityId), receiver = state.entities?.get(request.receiverId);
-  if (!uniqueFreightOriginal(state, entity) || !uniqueFreightOriginal(state, receiver)
+  const uniqueOriginal = freightOriginalChecker(state);
+  if (!uniqueOriginal(entity) || !uniqueOriginal(receiver)
     || entity === receiver || entity.data?.worldRecordId !== request.worldRecordId
     || entity.data.persistenceOwner !== (loose ? 'breakwaterSpur' : 'worldRecords')
     || entity.occupantGeneration !== request.generation
@@ -414,13 +430,15 @@ export function selectedJettisonLot(state) {
     ? state.ui.selectedCommodityId
     : '';
   const focus = fromHold || fromUi;
+  // One claim pass for the whole selection read; discarded on return.
+  const claimsCtx = beginCargoClaims();
   // An explicit fully sealed or persistent lot is a refusal. Do not substitute a different good.
   // A lot that still has unreserved units dumps those units, not a neighbor.
   if (focus && Number(items[focus]) > 0) {
-    return sellableCargoQuantity(state, focus) > 0 ? focus : null;
+    return sellableCargoQuantity(state, focus, claimsCtx) > 0 ? focus : null;
   }
   const ids = Object.keys(items)
-    .filter((id) => Number(items[id]) > 0 && sellableCargoQuantity(state, id) > 0)
+    .filter((id) => Number(items[id]) > 0 && sellableCargoQuantity(state, id, claimsCtx) > 0)
     .sort();
   return ids[0] || null;
 }
@@ -1433,10 +1451,13 @@ export const cargo = {
 
     // Feasibility first: reserved units ride with the pilot, so the stacks they need have to
     // fit the new bag — same "sealed must fit" law, counted in slots instead of volume.
+    // One claim pass serves both loops below: the swap moves hold units only,
+    // never missions or pods, and held quantities are re-read per id.
+    const claimsCtx = beginCargoClaims();
     let mustCarrySlots = 0;
     for (const id of Object.keys(live.items)) {
       const held = Math.floor(Number(live.items[id]) || 0);
-      const keep = Math.min(held, reservedCargoQuantity(state, id));
+      const keep = Math.min(held, reservedCargoQuantity(state, id, claimsCtx));
       if (keep <= 0) continue;
       const def = defOf(state, id);
       if (def) mustCarrySlots += Math.ceil(keep / unitsPerSlotForDef(def));
@@ -1449,7 +1470,7 @@ export const cargo = {
     const store = this._parkedStore(from, state);
     for (const id of Object.keys(live.items)) {
       const held = Math.floor(Number(live.items[id]) || 0);
-      const keep = Math.min(held, reservedCargoQuantity(state, id));
+      const keep = Math.min(held, reservedCargoQuantity(state, id, claimsCtx));
       const parkedQty = held - keep;
       if (parkedQty <= 0) continue;
       // Parked holds are uncapped: every parked unit lands as stacks on that hull's record.
@@ -1526,11 +1547,13 @@ export const cargo = {
       .filter((id) => Math.floor(Number(source.items[id]) || 0) > 0)
       .sort();
     let moved = 0;
+    // One claim pass for the whole deck-crew move; missions/pods never change here.
+    const claimsCtx = beginCargoClaims();
     for (const id of ids) {
       const def = defOf(state, id);
       if (!def) continue;
       let want = Math.floor(Number(source.items[id]) || 0);
-      if (dir === 'stow') want = Math.min(want, sellableCargoQuantity(state, id));
+      if (dir === 'stow') want = Math.min(want, sellableCargoQuantity(state, id, claimsCtx));
       if (qty != null) want = Math.min(want, Math.max(0, Math.floor(Number(qty) || 0)));
       if (want <= 0) continue;
       const ups = unitsPerSlotForDef(def);
@@ -1585,7 +1608,8 @@ export const cargo = {
     }
     const desiredPods = entrySpeed >= threshold * 1.25 ? HOT_DOCK_MAX_PODS : 1;
     const items = state.player && state.player.cargo && state.player.cargo.items || {};
-    const commodityIds = Object.keys(items).filter((id) => Number(items[id]) > 0 && !isUnsellableCargo(state, id)).sort();
+    const claimsCtx = beginCargoClaims();
+    const commodityIds = Object.keys(items).filter((id) => Number(items[id]) > 0 && !isUnsellableCargo(state, id, claimsCtx)).sort();
     const spilled = Object.create(null);
     let pods = 0;
     for (const commodityId of commodityIds) {
@@ -1781,9 +1805,10 @@ export const cargo = {
       return refuse('cargo_unavailable');
     const plan = [];
     let volume = 0, mass = 0;
+    const claimsCtx = beginCargoClaims();
     for (const { commodityId, qty } of recipe) {
       const have = items[commodityId], def = defOf(state, commodityId);
-      if (!def || !Number.isSafeInteger(have) || have < qty || sellableCargoQuantity(state, commodityId) < qty)
+      if (!def || !Number.isSafeInteger(have) || have < qty || sellableCargoQuantity(state, commodityId, claimsCtx) < qty)
         return refuse('insufficient_materials');
       if (have === qty && Object.getOwnPropertyDescriptor(items, commodityId)?.configurable !== true)
         return refuse('cargo_unavailable');
@@ -1924,8 +1949,11 @@ export const cargo = {
       if (commodityId !== stack.commodityId) return 0;
     }
     if (commodityId == null) return 0;
-    const free = sellableCargoQuantity(this.state, commodityId);
-    const reserved = reservedCargoQuantity(this.state, commodityId);
+    // One pre-mutation claim pass for the free/reserved pair; the context is
+    // discarded before any unit moves, so pod seals below re-read live state.
+    const claimsCtx = beginCargoClaims();
+    const free = sellableCargoQuantity(this.state, commodityId, claimsCtx);
+    const reserved = reservedCargoQuantity(this.state, commodityId, claimsCtx);
     if (qty == null) qty = slotIndex != null
       ? Math.min(free, hold.slots[slotIndex] ? hold.slots[slotIndex].qty : 0)
       : free;

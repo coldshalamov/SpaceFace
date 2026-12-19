@@ -45,7 +45,6 @@ export function rigJobAvailability(w, id) {
 }
 
 export function createWorkshopJobs({ state, bus, physics, feedback = () => {} }) {
-  const bodies = w => (state.entityList || []).filter(e => e.data?.rigWorkshopOwner === w.ownerId && e.data?.rigWorkshopJob);
 
   function bodySpec(w, job, role, at, { radius = 10, mass = 50, hull = 300, placeId, dynamic = true, token, label } = {}) {
     return {
@@ -73,10 +72,19 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
     if (existing) return { ok: false, reason: existing.settled ? 'This contract has already been settled.' : 'This order is already aboard.' };
     if (w.activeJobId && !w.jobs[w.activeJobId]?.settled) return { ok: false, reason: 'One order at a time.' };
     if (!w.rigs?.length) return { ok: false, reason: 'Inspect a rig at the bench first.' };
-    if (bodies(w).length + 5 + def.count > RIG_JOB_LIMITS.maxBodies) return { ok: false, reason: 'Workshop body limit reached.' };
+    // One enumeration serves the body-limit count and both clear-patch collider
+    // lists. Nothing spawns between these checks, so the snapshot stays exact.
+    let workshopBodies = 0;
+    const colliders = [];
+    for (const e of state.entityList || []) {
+      if (e.data?.rigWorkshopOwner === w.ownerId && e.data?.rigWorkshopJob) workshopBodies += 1;
+      if (e.alive !== false && e.collides !== false && e.type !== 'projectile' && e.type !== 'pickup'
+        && e.pos && Number.isFinite(e.radius)) colliders.push(e);
+    }
+    if (workshopBodies + 5 + def.count > RIG_JOB_LIMITS.maxBodies) return { ok: false, reason: 'Workshop body limit reached.' };
     if (!w.bench?.pos || state.world?.currentSectorId !== w.bench.sectorId) return { ok: false, reason: 'Accept this order at the workshop in its home sector.' };
-    const pickup = clearPatch(w, worldPoint(w, def.pickup), def.pickupRadius ?? (id === 'needle' ? 145 : 165));
-    const destination = pickup && clearPatch(w, worldPoint(w, def.destination), 110, pickup);
+    const pickup = clearPatch(w, worldPoint(w, def.pickup), def.pickupRadius ?? (id === 'needle' ? 145 : 165), null, colliders);
+    const destination = pickup && clearPatch(w, worldPoint(w, def.destination), 110, pickup, colliders);
     if (!pickup || !destination) return { ok: false, reason: 'The work site is obstructed; nothing was spent.' };
     const job = { id, title: def.title, stage: 'pickup', acceptedAt: state.simTime || 0,
       sectorId: w.bench.sectorId, pickup, destination,
@@ -124,7 +132,7 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
     return { ok: true, job };
   }
 
-  function clearPatch(w, desired, radius, other = null) {
+  function clearPatch(w, desired, radius, other = null, colliders = null) {
     // Find room once, before spawning any job body. Existing world obstacles
     // remain real: a contract may not bury its originals inside a station or
     // asteroid. The authored narrow throat is then built inside this pocket.
@@ -133,10 +141,10 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
       const angle = step * Math.PI / 6;
       candidates.push({ x: desired.x + Math.cos(angle) * ring, z: desired.z + Math.sin(angle) * ring });
     }
-    const colliders = (state.entityList || []).filter(e => e.alive !== false && e.collides !== false
+    const blockers = colliders || (state.entityList || []).filter(e => e.alive !== false && e.collides !== false
       && e.type !== 'projectile' && e.type !== 'pickup' && e.pos && Number.isFinite(e.radius));
     return candidates.find(p => distance(p, w.bench.pos) >= 350 && (!other || distance(p, other) >= 400)
-      && colliders.every(e => distance(p, e.pos) > radius + e.radius + 10)) || null;
+      && blockers.every(e => distance(p, e.pos) > radius + e.radius + 10)) || null;
   }
 
   function original(w, job, record) {
@@ -146,6 +154,11 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
   }
 
   function update(w) {
+    // First rig in w.rigs order holding each cargo id, built once per call and
+    // discarded on return: capture, release and the physics lost-parts sweep
+    // mutate cargoIds between calls, and the next call must re-read them.
+    const rigByCargo = new Map();
+    for (const rig of w.rigs || []) for (const id of rig.cargoIds || []) if (!rigByCargo.has(id)) rigByCargo.set(id, rig);
     for (const job of Object.values(w.jobs || {})) {
       if (job.settled) continue;
       for (const record of job.cargo) {
@@ -154,7 +167,7 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
         // Do not declare a missing off-sector body destroyed. The same saved IDs return.
         if (e && (e.alive === false || e.hull <= 0)) record.lost = true;
         if (!e || e.alive === false) { record.lastSecuredPos = null; continue; }
-        const rig = w.rigs.find(r => r.cargoIds?.includes(e.id));
+        const rig = rigByCargo.get(e.id);
         if (rig && physics.isCargoSecured?.(w, rig.id, e.id) === true && physicsBodyNativeReady(e)) {
           const now = state.simTime || 0;
           const prior = record.lastSecuredPos;
@@ -179,8 +192,12 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
   function recordLoss(w, receipt) {
     const id = receipt?.id;
     for (const job of Object.values(w.jobs || {})) {
+      // Settled cargo is all paid or lost, so its scan can never win; skip it
+      // before the find. The per-job find stays: every open job with a match
+      // is considered, first unpaid/unlost record in each.
+      if (job.settled) continue;
       const record = job.cargo.find(c => c.id === id && !c.paid && !c.lost);
-      if (!record || job.settled) continue;
+      if (!record) continue;
       // The combat kill receipt arrives before the canonical entity sweep. A
       // residency removal does not emit this death and must never count as loss.
       const body = original(w, job, record);
@@ -244,27 +261,38 @@ export function createWorkshopJobs({ state, bus, physics, feedback = () => {} })
     // before release, then verify every original again before any receipt/credit.
     // A callback may save the unpaid released load or replace its life; neither
     // authorizes a receipt for the replacement. Failed validation leaves it loose.
+    const recordById = new Map();
+    for (const record of job.cargo) if (!recordById.has(record.id)) recordById.set(record.id, record);
     const plans = quote.accepted.map(line => {
-      const record = job.cargo.find(c => c.id === line.id), body = original(w, job, record);
+      const record = recordById.get(line.id), body = original(w, job, record);
       return { line, record, body, generation: body?.occupantGeneration,
         ownerId: body?.ownerId, playerOwned: body?.data?.playerOwned };
     });
-    for (const { body } of plans) {
-      for (const rig of w.rigs) if (rig.cargoIds?.includes(body.id)) physics.releaseCargo(w, rig.id, body.id);
+    const rigsByCargo = new Map();
+    for (const rig of w.rigs || []) for (const id of rig.cargoIds || []) {
+      const held = rigsByCargo.get(id);
+      if (held) held.push(rig); else rigsByCargo.set(id, [rig]);
     }
+    for (const { body } of plans) {
+      for (const rig of rigsByCargo.get(body.id) || []) physics.releaseCargo(w, rig.id, body.id);
+    }
+    // Rebuilt after the releases: a synchronous tether listener that replaced
+    // a record during release must still fail the validation below.
+    const recordByIdAfterRelease = new Map();
+    for (const record of job.cargo) if (!recordByIdAfterRelease.has(record.id)) recordByIdAfterRelease.set(record.id, record);
     const current = deliveryQuote(w, id);
     if (state.rigWorkshop !== w || w.jobs?.[id] !== job || job.settled || !current.ok
       || plans.some(p => original(w, job, p.record) !== p.body
         || p.body.occupantGeneration !== p.generation || p.body.ownerId !== p.ownerId
         || p.body.data?.playerOwned !== p.playerOwned || p.record.paid
-        || job.cargo.find(c => c.id === p.line.id) !== p.record
+        || recordByIdAfterRelease.get(p.line.id) !== p.record
         || !current.accepted.some(c => c.id === p.line.id && c.token === p.line.token && c.amount === p.line.amount))) {
       return { ok: false, reason: 'The handover changed mid-release; nothing was paid or transferred.' };
     }
     // Commit custody and payout receipt before publishing to economy. Its writer remains sole owner of credits.
     let amount = 0;
     for (const line of quote.accepted) {
-      const record = job.cargo.find(c => c.id === line.id), e = original(w, job, record);
+      const record = recordByIdAfterRelease.get(line.id), e = original(w, job, record);
       if (record.paid || !e) continue;
       record.paid = true;
       e.data.rigWorkshopCargo.delivered = true;

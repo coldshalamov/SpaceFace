@@ -50,6 +50,7 @@ import { WRECK_AFTERMATH_MODELS } from '../data/wreckAftermathDressing.js';
 import { styleCauseFromKill } from './survivalStyle.js';
 import { hash32, drawSeeded } from '../core/rng.js';
 import { queuePhysicsImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
+import { queryLane } from '../core/entityQuery.js';
 
 const FACTION_ID = 'faction_pitborn';
 const BALLAST_BY_ID = Object.fromEntries(PITBORN_BALLAST_BALLS.map((b) => [b.id, b]));
@@ -404,7 +405,14 @@ export function ensurePitbornState(state) {
       && !p.suspicionLog.length && !p.quotaLog.length && !p.debtLog.length
       && p.quota === null && p.debt === null) return p;
   // Drop malformed rows outright — a corrupt row must not sink the tick.
-  p.claims = p.claims.filter((c) => isObj(c) && typeof c.id === 'string').map(normalizeClaim);
+  // Fused filter+map: the predicate reads only objectness and id, neither of
+  // which normalizeClaim ever writes, so deciding row by row cannot differ
+  // from filtering first — and the old array is left untouched, as before.
+  const keptClaims = [];
+  for (const c of p.claims) {
+    if (isObj(c) && typeof c.id === 'string') keptClaims.push(normalizeClaim(c));
+  }
+  p.claims = keptClaims;
   // Duplicate ids are the same filing twice on paper — the first row stands.
   // And rings the belt cannot hold close on load: a hostile save never
   // out-numbers the yard's own maxClaims cap, nor the pilot's maxPlayerClaims.
@@ -902,9 +910,12 @@ export const pitbornCull = {
 
   // ── The Yardmaster, dismantled piece by piece ──────────────────────────────────
   _tickYardmasters(state) {
-    const live = new Set();
+    // Built lazily on the first colossus: most yard scans find none, and an
+    // empty live set prunes every ledger row — exactly what clear() does below.
+    let live = null;
     for (const e of state.entityList) {
       if (!e || e.alive === false || !e.data?.yardmaster) continue;
+      if (!live) live = new Set();
       live.add(e.id);
       // Rows are bound to an occupant, not an id: a recycled id never inherits the
       // previous colossus's hull and mints phantom strip damage.
@@ -938,7 +949,8 @@ export const pitbornCull = {
         });
       }
       if (stripped > 0) {
-        const left = pieces.filter((pc) => isObj(pc) && pc.attached).length;
+        let left = 0;
+        for (const pc of pieces) if (isObj(pc) && pc.attached) left += 1;
         this.bus.emit('pitborn:yardmasterStripped', {
           entityId: e.id, stripped, piecesLeft: left, tick: state.tick,
         });
@@ -950,7 +962,8 @@ export const pitbornCull = {
       }
     }
     // Dead and dismantled colossi leave no ledger behind — the map stays bounded.
-    for (const id of this._yardHull.keys()) if (!live.has(id)) this._yardHull.delete(id);
+    if (!live) this._yardHull.clear();
+    else for (const id of this._yardHull.keys()) if (!live.has(id)) this._yardHull.delete(id);
   },
 
   // ══ THE BOOK — claim stakes, quotas, pit-debt, shares, market, suspicion ══
@@ -973,7 +986,9 @@ export const pitbornCull = {
   _anchorAt(state, pos, ringR) {
     let best = null, bestD2 = Infinity;
     const r2 = ringR * ringR;
-    for (const e of state.entityList) {
+    // Typed roster in list order: every live asteroid the walk could pick, in
+    // the same order — an exact-distance tie still goes to the earlier rock.
+    for (const e of queryLane(state, 'asteroids', [], 'list')) {
       if (!e || e.alive === false || e.type !== 'asteroid' || !e.pos) continue;
       const d2 = dist2(e.pos, pos);
       if (d2 <= r2 && d2 < bestD2) { best = e; bestD2 = d2; }
@@ -1207,7 +1222,9 @@ export const pitbornCull = {
   /** A live body still wearing the claim's tag — a restored stake under a fresh
    *  occupant generation, possibly re-issued a different id. */
   _findTaggedStake(state, claimId) {
-    for (const e of state.entityList) {
+    // Stakes are payloads — _spawnStake is the only producer — so the typed
+    // lane answers in list order under the same first-match rule.
+    for (const e of queryLane(state, 'payloads', [], 'list')) {
       if (!e || e.alive === false || !e.data) continue;
       if (e.data.pitbornStake === true && e.data.pitbornClaimId === claimId) return e;
     }
@@ -1609,8 +1626,14 @@ export const pitbornCull = {
     if (!player || player.alive === false) return;
     const collect2 = (PITBORN_DEBT.collectR + (Number(player.radius) || 12)) ** 2;
     // Snapshot: a levy can settle the note mid-loop and _despawnCollectors splices
-    // this same array — never steer against a mutating roster.
-    for (const row of p.collectors.slice()) {
+    // this same array — never steer against a mutating roster. With at most one
+    // hull out, the captured count bounds the walk on its own, so the copy is
+    // built only for a multi-hull crew the settle splice could shift under us.
+    const roster = p.collectors;
+    const snapshot = roster.length > 1 ? roster.slice() : roster;
+    const rosterCount = snapshot.length;
+    for (let i = 0; i < rosterCount; i++) {
+      const row = snapshot[i];
       const e = state.entities.get(row.entityId);
       if (!e) continue;
       const debt = p.debt && p.debt.id === row.debtId && p.debt.state === 'open' ? p.debt : null;

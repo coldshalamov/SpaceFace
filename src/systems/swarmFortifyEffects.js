@@ -4,6 +4,7 @@ import { SWARM_FORTIFY_SCHEMA_VERSION, swarmFortifyDevice } from '../data/swarmF
 import { WEAPONS } from '../data/weapons.js';
 import { buildWeaponDamagePacket } from './weapons.js';
 import { isHostileToPlayer } from './scanner.js';
+import { queryLane } from '../core/entityQuery.js';
 
 const FORTIFY_WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 const MAX_TESLA_TARGETS_PER_SWEEP = 4;
@@ -235,15 +236,24 @@ function isOperational(row) {
 }
 
 function collectWaveHostiles(state, playerTeam, wave, out) {
-  out.length = 0;
-  for (const entity of state.entityList || []) {
+  // Published shipLike lane: live ship/drone rows in entityList order, with the
+  // full-list walk as its own fallback when the index is stale (entityQuery
+  // queryLane contract), so the predicate below still decides eligibility on
+  // exactly the same rows, in the same order, as the old entityList walk.
+  // Compaction is in place: write index never passes read index, order and
+  // duplicate multiplicity from a fallback walk are preserved.
+  queryLane(state, 'shipLike', out, 'list');
+  let count = 0;
+  for (let i = 0; i < out.length; i++) {
+    const entity = out[i];
     if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone')
       || entity.hull <= 0 || !entity.pos || !entity.data
       || entity.data.runCohort !== 'survival' || entity.data.runWave !== wave
       || !isHostileToPlayer(entity, playerTeam, state)) continue;
-    out.push(entity);
+    out[count++] = entity;
   }
-  return out.length;
+  out.length = count;
+  return count;
 }
 
 function fireTeslaSweep({ state, bus, helpers, registry, pair, hostiles, hostileCount, hitTargets, hitT }) {

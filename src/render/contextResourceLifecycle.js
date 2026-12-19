@@ -393,7 +393,33 @@ function visitMaterialValue(value, visitResource, depth) {
 // at loss; the teardown chokepoint strips those identities from a root's resources BEFORE any
 // dispose fires. Stripping an identity that is no longer attached is a no-op, and an identity is
 // only ever detached when the recorded provenance set contains it — foreign listeners stay.
+// The stash holds WeakRefs, never the callbacks themselves: a dying generation's listener is
+// kept alive by every resource still carrying it, so weak retention strips exactly the same
+// resources while a resource that died holding one lets the identity retire instead of pinning
+// the dead generation's closures (manager graph included) for the process lifetime. Dead refs
+// prune on every stash/detach touch; kinds that reach empty collapse the stash back to null.
 let stashedStaleWebGlDisposeProvenance = null;
+
+function weakDisposeListener(listener) {
+  return typeof WeakRef === 'function'
+    ? new WeakRef(listener)
+    : { deref: () => listener };
+}
+
+function liveStashedListeners(kind) {
+  const boxes = stashedStaleWebGlDisposeProvenance?.[kind];
+  const live = new Set();
+  if (!boxes) return live;
+  for (let i = boxes.length - 1; i >= 0; i--) {
+    const listener = boxes[i].deref();
+    if (typeof listener !== 'function') {
+      boxes.splice(i, 1);
+      continue;
+    }
+    live.add(listener);
+  }
+  return live;
+}
 
 export function stashStaleWebGlDisposeProvenance(provenance) {
   if (!provenance) return false;
@@ -401,12 +427,19 @@ export function stashStaleWebGlDisposeProvenance(provenance) {
   for (const kind of WEBGL_DISPOSE_LISTENER_KINDS) {
     const listeners = provenance[kind];
     if (!(listeners instanceof Set) || listeners.size === 0) continue;
+    let live = null;
     for (const listener of listeners) {
       if (typeof listener !== 'function') continue;
       if (!stashedStaleWebGlDisposeProvenance) {
-        stashedStaleWebGlDisposeProvenance = createWebGlDisposeListenerProvenance();
+        stashedStaleWebGlDisposeProvenance = {
+          instancedMeshes: [], geometries: [], materials: [], textures: [], renderTargets: [],
+        };
       }
-      stashedStaleWebGlDisposeProvenance[kind].add(listener);
+      if (!live) live = liveStashedListeners(kind);
+      if (!live.has(listener)) {
+        stashedStaleWebGlDisposeProvenance[kind].push(weakDisposeListener(listener));
+        live.add(listener);
+      }
       stashed = true;
     }
   }
@@ -415,7 +448,18 @@ export function stashStaleWebGlDisposeProvenance(provenance) {
 
 export function detachStashedStaleWebGlDisposeListeners(roots) {
   if (!stashedStaleWebGlDisposeProvenance) return null;
-  return detachStaleWebGlDisposeListeners(roots, stashedStaleWebGlDisposeProvenance);
+  const provenance = createWebGlDisposeListenerProvenance();
+  let anyLive = false;
+  for (const kind of WEBGL_DISPOSE_LISTENER_KINDS) {
+    const live = liveStashedListeners(kind);
+    provenance[kind] = live;
+    if (live.size > 0) anyLive = true;
+  }
+  if (!anyLive) {
+    stashedStaleWebGlDisposeProvenance = null;
+    return null;
+  }
+  return detachStaleWebGlDisposeListeners(roots, provenance);
 }
 
 function enqueueRestoreMicrotask(callback) {

@@ -16,6 +16,15 @@ const PLAYER_INERT_TIMELINE = {
   line() { return ''; },
 };
 
+/** The last mark when it already says exactly this: an identical repeat publishes nothing. */
+function identicalLastMark(timeline, name, detail) {
+  const marks = timeline?.marks;
+  if (!Array.isArray(marks) || marks.length === 0) return null;
+  const last = marks[marks.length - 1];
+  const want = detail == null ? null : String(detail).slice(0, 240);
+  return last.name === String(name) && last.detail === want ? last : null;
+}
+
 function nowMs(host) {
   return (host.performance && typeof host.performance.now === 'function')
     ? host.performance.now()
@@ -33,6 +42,8 @@ export function ensureBootTimeline(host = globalThis) {
     epochWall: Date.now() - nowMs(host),
     marks: [{ name: 'navigation-start', t: 0, detail: null }],
     mark(name, detail = null, at = null) {
+      const prior = identicalLastMark(timeline, name, detail);
+      if (prior) return prior;
       const t = Number.isFinite(at) ? at : nowMs(host);
       const row = { name: String(name), t, detail: detail == null ? null : String(detail).slice(0, 240) };
       timeline.marks.push(row);
@@ -55,9 +66,13 @@ export function ensureBootTimeline(host = globalThis) {
   return timeline;
 }
 
-/** Append a mark. Missing timeline (tests, workers) mints one. */
+/** Append a mark. Missing timeline (tests, workers) mints one. An identical repeat of the last
+ *  mark (same name and detail, the per-tick progress calls a stage makes) returns that row and
+ *  publishes nothing: no new row, no performance entry. A changed name or detail is a transition
+ *  and always lands. */
 export function bootMark(name, detail = null, host = globalThis) {
-  return ensureBootTimeline(host).mark(name, detail);
+  const timeline = ensureBootTimeline(host);
+  return identicalLastMark(timeline, name, detail) || timeline.mark(name, detail);
 }
 
 /** Mark only when the name has not already been recorded this navigation. */
@@ -69,7 +84,8 @@ export function bootMarkOnce(name, detail = null, host = globalThis) {
 
 /** Back- or forward-dated mark (e.g. the Electron process start read from a wall clock). */
 export function bootMarkAt(name, t, detail = null, host = globalThis) {
-  return ensureBootTimeline(host).mark(name, detail, t);
+  const timeline = ensureBootTimeline(host);
+  return identicalLastMark(timeline, name, detail) || timeline.mark(name, detail, t);
 }
 
 export function bootTimelineTable(host = globalThis) {

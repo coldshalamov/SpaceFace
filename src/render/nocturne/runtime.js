@@ -203,7 +203,12 @@ export class NocturneRuntime {
     if (source && (lit || this._headlightLevel > 0)) {
       light.position.copy(source.position);
       light.target.position.copy(source.target);
-      light.target.updateMatrixWorld();
+      // No target walk here (R020): the target is a direct scene child (constructor above, added
+      // beside the light) whose matrixWorld is owned by the one presented-scene walk in
+      // _renderPostRoute before any draw (renderer.js updatePresentedSceneMatrices: roster
+      // moving roots, lights/targets included), plus prepareNocturneShadowCamera's forced
+      // light+target walk when this lamp's shadow is armed. Nothing between this copy and
+      // that walk writes the target position or reads its matrixWorld for appearance.
       light.color.copy(source.color);
     }
     const eased = this._headlightLevel * this._headlightLevel * (3 - 2 * this._headlightLevel);
@@ -235,7 +240,11 @@ export class NocturneRuntime {
   /** VFX runs after prepareFrame; publish its same-frame requests without advancing clocks twice. */
   flush(camera) {
     this.director.update(0, camera, this._directorOptions);
-    for (const slot of this.director.slots) slot.light.updateMatrixWorld();
+    // No slot walk here (R020): the pool's point lights are direct scene children posed by the
+    // director.update above; the presented-scene walk that _renderPostRoute runs immediately
+    // after flush (before every post route draws) recomposes dirty signatures and owns their
+    // matrixWorld. No draw or shadow consumer reads a slot matrixWorld in between, and the
+    // slot points cast no shadow.
     if (this.shadowConfigured && this.renderer?.shadowMap) {
       this.renderer.shadowMap.enabled = true;
       if (this.director.shadowBudget.requested) this.renderer.shadowMap.needsUpdate = true;

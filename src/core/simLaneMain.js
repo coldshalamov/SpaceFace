@@ -150,6 +150,131 @@ export function coalescedEventSkips(events) {
   return _coalesceSkip.size ? _coalesceSkip : null;
 }
 
+// Stale cosmetic shed (T05 fusion): discard late flashes and sounds (captions still
+// carry story and faction text); latest-wins dedupe for stale across-scan notices.
+const REPLY_COSMETIC_STALE_MS = 250;
+const REPLY_STALE_COSMETIC_EVENTS = new Set([
+  'audio:cue',
+  'presentation:vfxCue',
+  'presentation:cue',
+]);
+const REPLY_SUPERSEDED_COSMETIC_EVENTS = new Set([
+  'ship:appearanceChanged',
+  'ship:livingHullChanged',
+  'ship:massChanged',
+  'ship:statsChanged',
+  'ship:cargoCapChanged',
+  'ship:slotsChanged',
+]);
+
+// One reverse scan of a reply batch's events capturing everything both the
+// coalesce classification and the stale shed need: emit time, event class,
+// the ship id + stale key for superseded-eligible events, and player flags.
+// The scan is memoised on (array, length, head, tail): the lean drain calls
+// coalescedSkips then staleCosmeticSkips back-to-back on the same unmutated
+// batch, so the second predicate reuses the scan instead of re-traversing the
+// records. Appends and the post-replay clear change length/head/tail, so a
+// reused turn array can never hit a stale scan. Drop sets are computed fresh
+// per call from the scan; the memoised coalesced set is copied by callers.
+const _replyScanMemo = { events: null, length: -1, head: undefined, tail: undefined, scan: null };
+function scanReplyEvents(events) {
+  const memo = _replyScanMemo;
+  const n = events.length;
+  if (memo.events === events && memo.length === n
+    && memo.head === events[0] && memo.tail === events[n - 1]) return memo.scan;
+  const sArr = new Float64Array(n);
+  const kindArr = new Uint8Array(n); // 1 superseded, 2 impact, 3 stale cue, 0 other
+  const idArr = new Array(n);
+  const keyArr = new Array(n);
+  const flagsArr = new Uint8Array(n); // superseded: 1 player-directed, 2 id missing; impact: 2 player-involved
+  const coalesced = new Set();
+  const seenCoalesced = new Set();
+  for (let i = n - 1; i >= 0; i--) {
+    const ev = events[i];
+    if (!ev) { sArr[i] = NaN; continue; }
+    const t = ev.t;
+    const s = ev.s;
+    sArr[i] = Number.isFinite(s) ? s : NaN;
+    const isSup = REPLY_SUPERSEDED_COSMETIC_EVENTS.has(t);
+    let kind = 0;
+    if (isSup) kind = 1;
+    else if (t === 'physics:impact') kind = 2;
+    else if (REPLY_STALE_COSMETIC_EVENTS.has(t)) kind = 3;
+    kindArr[i] = kind;
+    const isCoa = COALESCED_SHIP_EVENTS.has(t);
+    if (!isSup && !isCoa && kind !== 2) continue;
+    const p = ev.p;
+    if (isCoa) {
+      const cid = p && (p.shipId ?? p.id);
+      if (cid != null) {
+        const ckey = t + '|' + cid;
+        if (seenCoalesced.has(ckey)) coalesced.add(i);
+        else seenCoalesced.add(ckey);
+      }
+    }
+    if (isSup) {
+      let flags = 0;
+      if (p && (p.playerInvolved === true || p.playerId != null)) flags |= 1;
+      const id = p && (p.shipId ?? p.id ?? p.entityId);
+      idArr[i] = id;
+      if (id == null) flags |= 2;
+      else if (!(flags & 1)) keyArr[i] = t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
+      flagsArr[i] = flags;
+    } else if (kind === 2) {
+      flagsArr[i] = p && p.playerInvolved === true ? 2 : 0;
+    }
+  }
+  const scan = { sArr, kindArr, idArr, keyArr, flagsArr, coalesced };
+  memo.events = events;
+  memo.length = n;
+  memo.head = events[0];
+  memo.tail = events[n - 1];
+  memo.scan = scan;
+  return scan;
+}
+
+// The stale predicate over a scan's captured fields: identical rules and drop
+// indices to the former standalone pass (player-directed and the player's own
+// ship always replay; newest stale copy per key claims it). `seen`/`drops`
+// allocate lazily: the returned set may be held across a budget-sliced replay.
+function staleCosmeticDropsFromScan(scan, authoritativeSim, playerId, replyStale) {
+  const { sArr, kindArr, idArr, keyArr, flagsArr } = scan;
+  let seen = null;
+  let drops = null;
+  for (let i = sArr.length - 1; i >= 0; i--) {
+    const s = sArr[i];
+    const stale = Number.isFinite(s) && authoritativeSim != null
+      ? Math.max(0, authoritativeSim - s) * 1000 >= REPLY_COSMETIC_STALE_MS
+      : replyStale;
+    if (!stale) continue;
+    const kind = kindArr[i];
+    if (kind === 1) {
+      if (flagsArr[i] & 1) continue;
+      const id = idArr[i];
+      if (id == null || (playerId != null && id === playerId)) continue;
+      seen ??= new Set();
+      const key = keyArr[i];
+      if (seen.has(key)) (drops ??= new Set()).add(i);
+      else seen.add(key);
+    } else if (kind === 2) {
+      if (!(flagsArr[i] & 2)) (drops ??= new Set()).add(i);
+    } else if (kind === 3) {
+      (drops ??= new Set()).add(i);
+    }
+  }
+  return drops;
+}
+
+// Both classifications of one reply batch from a single record traversal.
+// Exported for the counting test seam; the lane hooks consume the same scan.
+export function classifyLaneReplyEvents(events, authoritativeSim, playerId = null, replyStale = false) {
+  const scan = scanReplyEvents(events);
+  return {
+    coalesced: scan.coalesced.size ? new Set(scan.coalesced) : null,
+    stale: staleCosmeticDropsFromScan(scan, authoritativeSim, playerId, replyStale),
+  };
+}
+
 // Player boot requires shared memory. The journal transport remains selectable.
 export function resolveSimLaneFlags(search) {
   let params = null;
@@ -1518,7 +1643,7 @@ function buildLane({
   // always applies per frame (progress is guaranteed); beyond REPLY_APPLY_BUDGET_MS the rest wait
   // for the next frame instead of blocking it. ACKs follow what was actually applied. When behind,
   // ambient impact sparks older than REPLY_COSMETIC_STALE_MS are dropped (never gameplay events).
-  const REPLY_COSMETIC_STALE_MS = 250;
+  // (The stale threshold and cosmetic type sets live at module level beside the fused scan.)
   // Event-granular budget (frame engineer, 2026-11-22). One reply's events used to replay as one
   // block however long its listeners took (100-228 ms seen at run start). In live flight the
   // replay now stops once REPLY_APPLY_BUDGET_MS is spent and the rest of that reply's events run
@@ -1531,66 +1656,18 @@ function buildLane({
   // contract because the mirror still completes before the first event replays.
   
   
-  // Discard late flashes and sounds. Captions still carry story and faction text.
-  const REPLY_STALE_COSMETIC_EVENTS = new Set([
-    'audio:cue',
-    'presentation:vfxCue',
-    'presentation:cue',
-  ]);
-  // Latest-wins dedupe for a stale reply: per-entity "something changed — re-read
-  // it" notifications whose newest copy supersedes every earlier one for the same
-  // entity. Only non-lifecycle refresh types are listed, and an event whose entity
-  // resolves to the player's own ship is never deduped — player-targeting and
-  // lifecycle payloads always replay.
-  const REPLY_SUPERSEDED_COSMETIC_EVENTS = new Set([
-    'ship:appearanceChanged',
-    'ship:livingHullChanged',
-    'ship:massChanged',
-    'ship:statsChanged',
-    'ship:cargoCapChanged',
-    'ship:slotsChanged',
-  ]);
+  // (REPLY_STALE_COSMETIC_EVENTS / REPLY_SUPERSEDED_COSMETIC_EVENTS are module-level
+  // beside scanReplyEvents; latest-wins stale dedupe rules unchanged.)
   
   // The indices of `events` that are stale cosmetics: one rule for the legacy reply (above) and
   // the lean ring drain (leanTransport.js, measured against the newest render-table sim time).
   // Null when nothing drops.
   function staleCosmeticDrops(events, authoritativeSim, replyStale) {
-    // One reverse pass classifies each event once. Walking newest-first is what
-    // makes the LAST copy of each superseded key the freshest: the first eligible
-    // stale notice for a key claims it and every earlier eligible copy drops.
-    // Keys resolve the entity from shipId/id/entityId; a payload that names the
-    // player or carries player-directed fields stays out of the key set entirely.
-    // `seen` and `drops` allocate lazily and are never pooled: the returned set
-    // is handed to the caller, which may hold it across a budget-sliced replay.
-    const playerId = state && state.playerId;
-    let seen = null;
-    let drops = null;
-    for (let i = events.length - 1; i >= 0; i--) {
-      const ev = events[i];
-      if (!ev) continue;
-      const stale = Number.isFinite(ev.s) && authoritativeSim != null
-        ? Math.max(0, authoritativeSim - ev.s) * 1000 >= REPLY_COSMETIC_STALE_MS
-        : replyStale;
-      if (!stale) continue;
-      if (REPLY_SUPERSEDED_COSMETIC_EVENTS.has(ev.t)) {
-        const p = ev.p;
-        // Player-directed notices and the player's own ship always replay.
-        if (p && (p.playerInvolved === true || p.playerId != null)) continue;
-        const id = p && (p.shipId ?? p.id ?? p.entityId);
-        if (id == null || (playerId != null && id === playerId)) continue;
-        seen ??= new Set();
-        const key = ev.t + '|' + id + '|' + (ev.shipAppearanceGeneration ?? '');
-        if (seen.has(key)) (drops ??= new Set()).add(i);
-        else seen.add(key);
-        continue;
-      }
-      if (ev.t === 'physics:impact') {
-        if (ev.p?.playerInvolved !== true) (drops ??= new Set()).add(i);
-      } else if (REPLY_STALE_COSMETIC_EVENTS.has(ev.t)) {
-        (drops ??= new Set()).add(i);
-      }
-    }
-    return drops;
+    // Fused classification (T05): one scan of the batch feeds both the coalesce
+    // and stale predicates (walking newest-first, so the LAST copy of each
+    // superseded key claims it). Same drop indices as the former standalone
+    // pass; the returned set may be held across a budget-sliced replay.
+    return staleCosmeticDropsFromScan(scanReplyEvents(events), authoritativeSim, state?.playerId, replyStale);
   }
   
   // Replies apply from the frame (frame engineer, 2026-11-22). The referee's most common long
@@ -2143,9 +2220,11 @@ function buildLane({
       },
       reconcile: reconcileEntities,
       coalescedSkips(events) {
-        // The coalesce set is shared scratch: a turn sliced across frames keeps its own copy.
-        const skip = coalescedEventSkips(events);
-        return skip ? new Set(skip) : null;
+        // One scan serves both classifiers (T05): the stale hook below reuses
+        // this batch's scan. The returned set is a copy: the drain merges the
+        // stale drops into it and a sliced turn keeps its own across frames.
+        const scan = scanReplyEvents(events);
+        return scan.coalesced.size ? new Set(scan.coalesced) : null;
       },
       // Cosmetic cues already a quarter second old against the newest table tick (the legacy
       // reply shed, same rule): dropped rather than replayed late. Never gameplay events.

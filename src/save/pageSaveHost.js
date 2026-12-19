@@ -29,14 +29,29 @@ export function createPageSaveHost({
       notifyCampaignChange();
   }
 
+  // Exactly-once client-side retirement: disarm before invoking so a
+  // re-entrant close from inside the callback cannot notify twice. The
+  // client-side close itself is idempotent, but the sim callback is not
+  // ours to invoke repeatedly.
+  function notifyFailure(client, reason) {
+    const onFailure = client.onFailure;
+    client.onFailure = null;
+    try { onFailure?.(reason); } catch { /* the simulation also closed */ }
+  }
+
   function fail(source) {
     if (source !== writer) return;
     writer = null;
+    // Do not null the writer's handlers: receive()/fail() identity guards
+    // already drop every late event from a retired source, and host
+    // adapters (the Node harness in saveWriterHarness, browser shapes)
+    // invoke worker.onmessage/onerror unguarded — a null handler there is
+    // a TypeError, not retirement. terminate() stops real delivery.
     source.terminate();
     const reason = 'save_worker_failed';
     for (const client of clients.values()) {
       for (const id of client.pending.keys()) settle(client, id, false, reason);
-      try { client.onFailure?.(reason); } catch { /* the simulation also closed */ }
+      notifyFailure(client, reason);
     }
     clients.clear();
     for (const resolve of barriers.values()) resolve([{ ok: false, reason }]);
@@ -118,6 +133,13 @@ export function createPageSaveHost({
       work.finally(() => relays.delete(work));
     } else if (kind === 'detached') {
       client.detached = true;
+      // The worker closes its port before reporting detached, so in the
+      // ordinary flow link close already retired the client side locally
+      // (see close() below) and this notify is a no-op. It remains as the
+      // safety net for any detached that arrives without that local
+      // retirement: settle the owner here rather than disarming silently
+      // and leaving its waiter on a closed port. Exactly once either way.
+      notifyFailure(client, 'save_worker_failed');
       if (!client.pending.size) clients.delete(serial);
     }
   }
@@ -146,11 +168,30 @@ export function createPageSaveHost({
     function close() {
       if (client.closed || !clients.has(serial)) return;
       client.closed = true;
-      client.onFailure = null;
       port.close();
-      if (!writer) return; // fail() has already terminated this writer.
+      if (!writer) {
+        // fail() clears the client map when it notifies, so a client still
+        // registered with no writer (dispose terminated it) was never
+        // notified. Retirement must not depend on that distinction: the
+        // port is already closed, so settle the owner now. No-op when
+        // fail() did notify (entry guard above or notifyFailure disarm).
+        notifyFailure(client, 'save_worker_failed');
+        return;
+      }
       try { writer.postMessage({ kind: 'detach', serial }); }
-      catch { fail(writer); }
+      catch { fail(writer); client.onFailure = null; return; }
+      // The port is locally closed from here on: no reply can reach the
+      // client side (the worker drops replies once detached) and the
+      // worker's own port close cannot deliver a 'close' event into a
+      // locally closed port. Waiting for the detached confirmation would
+      // hang the sender waiter whenever the writer crashes inside this
+      // window and never confirms. Retire the client side locally with
+      // the same reason a peer port close carries; a later crash or
+      // detached confirmation then notifies nobody twice (disarmed here,
+      // and the client close itself is idempotent). Host-side receipts
+      // are untouched: a dispatched request still settles its receipt
+      // when the worker reports it, exactly as a peer close left it.
+      notifyFailure(client, 'save_worker_failed');
     }
     client.close = close;
     return { serial, port, close, get connected() { return !client.closed && clients.has(serial); } };
@@ -214,9 +255,19 @@ export function createPageSaveHost({
   function dispose() {
     if (retiring) return retiring;
     for (const client of clients.values()) client.close();
-    retiring = drain().then(() => {
-      writer?.terminate();
+    retiring = drain().then(receipts => {
+      const source = writer;
       writer = retiring = null;
+      // As in fail(): handlers stay installed and the identity guards
+      // retire late events; nulling them breaks unguarded adapter
+      // invocations (reachable queued replies after drain) for no gain.
+      source?.terminate();
+      // Surface the drain outcome instead of discarding it: dispose is
+      // the teardown promise quit paths await, and its caller is entitled
+      // to the same receipts drain() returns (the barrier failure array
+      // fail() settles stranded barriers with, or [] when fail() already
+      // retired the writer before drain registered a barrier).
+      return receipts;
     });
     return retiring;
   }

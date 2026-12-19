@@ -18,7 +18,8 @@ import { swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import { swarmRigLedger } from '../data/swarmCrossover.js';
 import { attackModifiersFromFit } from '../combat/adventureAttackReaders.js';
-import { pinSwarmRank, noteAdventureDeath, recordRulesFor, settleCrucibleRun } from './survivalRecords.js';
+import { pinSwarmRank, noteAdventureDeath, noteCrucibleSettlementOwed, recordRulesFor, settleCrucibleRun,
+  clearPendingCrucibleSettlement, clearSwarmResume, pendingCrucibleSettlement } from './survivalRecords.js';
 import { circuitSummaryFor } from './survivalCircuit.js';
 import { challengeFromRun } from './survivalMutators.js';
 import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/stuntRunRules.js';
@@ -581,6 +582,9 @@ export function stuntRoundRows(combo, options = {}) {
 /** How long after a Swarm death the Run Over plate opens, on the world clock (the explosion plays first). */
 export const RESULTS_DEATH_DELAY_S = 0.6;
 const RESULTS_DEATH_DELAY_TICKS = 240; // 4 s of ticks: the plate can never be held by a stalled clock
+// T12: tick-retry backoff for a failed results save, counted in update() calls (deterministic).
+const SETTLE_RETRY_BASE_TICKS = 60;
+const SETTLE_RETRY_MAX_TICKS = 3600;
 
 export const survivalResults = {
   name: 'survivalResults',
@@ -690,6 +694,8 @@ export const survivalResults = {
 
   destroy() {
     this._pendingResults = null;
+    this._pendingSettlements = [];
+    clearPendingCrucibleSettlement();
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
   },
@@ -715,6 +721,25 @@ export const survivalResults = {
   },
 
   _reset() {
+    // T12: settlements whose profile writes failed are retained, not dropped with
+    // the run. Flush the queue oldest-first against the snapshots taken at publish
+    // (the live run is already the NEXT run by the time run:started lands here);
+    // if storage is still down, abandon what remains explicitly so its checkpoint
+    // gate cannot wedge the fresh launch's own slot clear for the rest of the
+    // session. Each flushed entry spends its own settle key; runSession already
+    // minted the fresh run's purse ordinal past every owed one at begin.
+    if (this._pendingSettlements && this._pendingSettlements.length) {
+      this._retryPendingSettlement();
+      if (this._pendingSettlements.length) {
+        this._pendingSettlements = [];
+        clearPendingCrucibleSettlement();
+      }
+    }
+    this._settleRetryWait = 0;
+    this._settleRetryFailures = 0;
+    this._runEpoch = (this._runEpoch || 0) + 1;
+    this._resultIdentity = null;
+    if (!this._settledRows) this._settledRows = new Map();
     this._highestEntered=0;this._stuntRules=null;
     this._planFailure = null;
     this._stopReason = null;
@@ -1258,15 +1283,31 @@ export const survivalResults = {
     });
   },
 
+  /**
+   * T12: runSession stamps its retire token on run:ended/run:transitioned. A
+   * notification carrying a token that is not the live run's belongs to a run
+   * that already ended (a stale duplicate landing after Again) — publishing it
+   * would settle the NEW run under the old ending. Tokenless receipts (manual
+   * emits, older producers) keep the legacy trust-the-live-run path.
+   */
+  _notificationForLiveRun(payload) {
+    const token = payload && payload.runToken;
+    const run = this.state && this.state.run;
+    return !(Number.isSafeInteger(token) && run && Number.isSafeInteger(run.retireToken)
+      && token !== run.retireToken);
+  },
+
   _onTransitioned(payload) {
     // `victory` is a terminal phase reached by transition, so no run:ended follows it.
     if (payload && payload.phase === 'victory') {
+      if (!this._notificationForLiveRun(payload)) return;
       this._stopReason = 'victory';
       this._publish('victory');
     }
   },
 
   _onRunEnded(payload) {
+    if (!this._notificationForLiveRun(payload)) return;
     const reason = payload && payload.reason;
     const outcome = reason === 'extracted'
       ? 'extracted'
@@ -1283,8 +1324,163 @@ export const survivalResults = {
   _onSwarmDeepContinued() {
     this._result = null;
     this._resultEnded = false;
+    this._resultIdentity = null;
     this._stopReason = null;
     this._resultSeq = (this._resultSeq || 0) + 1;
+    // T12: a win settlement still pending its write survives Keep Going — its
+    // snapshot carries deepContinued=false, so the retry spends the :0 purse
+    // key exactly once while the deep run settles later under :1.
+  },
+
+  /**
+   * T12 — exact identity of one ending: the run's retire token (minted fresh per
+   * run by runSession, so a same-seed Again differs), the outcome, the end stamp
+   * the result itself carries (the death mark for a defeat — stable across
+   * duplicate receipts), and the deep-continue flag (a Keep-Going win and the
+   * deep run's own end are two settlements of one token). Runs without a token
+   * fall back to the _reset epoch, which bumps on every run:started.
+   */
+  _settleIdentityFor(run, outcome, result) {
+    const token = run && Number.isSafeInteger(run.retireToken)
+      ? `r${run.retireToken}` : `e${this._runEpoch || 0}`;
+    const ended = result && result.endedAt && typeof result.endedAt === 'object'
+      ? `${result.endedAt.tick}:${result.endedAt.simTime}` : String((result && result.endedAt) ?? '');
+    const deep = run && run.telemetry && run.telemetry.deepContinued === true ? 1 : 0;
+    return `${token}|${outcome}|${ended}|${deep}`;
+  },
+
+  _recordSettledIdentity(identity, settled) {
+    if (!this._settledRows) this._settledRows = new Map();
+    if (this._settledRows.size > 64) this._settledRows.clear();
+    this._settledRows.set(identity, settled || { result: null, unlocksEarned: [] });
+  },
+
+  _snapshotRun(run) {
+    try { return JSON.parse(JSON.stringify(run)); } catch { /* fall through */ }
+    try { return structuredClone(run); } catch { return run; }
+  },
+
+  /** Copy a durable settlement's rows onto a result — the one place the plate's figures are written. */
+  _applySettlement(result, settled, retired) {
+    if (!settled) return;
+    result.unlocksEarned = (settled.unlocksEarned || []).slice();
+    const row = settled.result;
+    if (!row) return;
+    if (row.cabinetEntryId) result.cabinetEntryId = row.cabinetEntryId;
+    result.bankedBounty = row.bankedBounty;
+    result.hangarBounty = row.hangarBounty;
+    result.cashOut = row.cashOut;
+    if (row.ladderDelta) result.ladderDelta = row.ladderDelta;
+    if (row.bestLineId) result.bestLineId = row.bestLineId;
+    if (Array.isArray(row.crossoverEarned) && row.crossoverEarned.length) {
+      result.crossoverEarned = row.crossoverEarned.slice();
+    }
+    if (Array.isArray(row.challengeRewards) && row.challengeRewards.length) {
+      result.challengeRewards = row.challengeRewards.map((entry) => ({ ...entry }));
+    }
+    if (Number.isFinite(row.threatBountyBonus) && row.threatBountyBonus > 0) {
+      result.threatBountyBonus = row.threatBountyBonus;
+    }
+    const banked = Number.isFinite(row.bankedBounty) ? row.bankedBounty : 0;
+    const chest = Number.isFinite(row.hangarBounty) ? row.hangarBounty : 0;
+    if (retired) {
+      result.bankLine = `Retired run — unranked. The hangar kept ${banked} cr of secured salvage.`;
+    } else {
+      result.bankLine = row.recordRules && row.recordRules.mode === 'practice'
+        ? 'A drill — nothing carries back to the hangar.'
+        : `The hangar banked ${banked} from this run and the chest now holds ${chest}.`;
+    }
+  },
+
+  /**
+   * T12 round 2: retained settlements form an identity-keyed queue, oldest first.
+   * A round-30 win whose write failed queues ahead of the deep run's own ending
+   * (Keep Going clears `_result` but never this queue), so the deep death's failed
+   * write queues behind it instead of overwriting the win snapshot. Enqueue is
+   * idempotent per identity: a duplicate publish of a queued ending re-notes the
+   * same entry, never a second one.
+   */
+  _enqueuePendingSettlement(entry) {
+    if (!Array.isArray(this._pendingSettlements)) this._pendingSettlements = [];
+    if (this._pendingSettlements.some((queued) => queued && queued.identity === entry.identity)) return false;
+    this._pendingSettlements.push(entry);
+    // A fresh ending gets its first tick retry at once; the backoff is per outage.
+    this._settleRetryWait = 0;
+    this._settleRetryFailures = 0;
+    return true;
+  },
+
+  _removePendingSettlement(identity) {
+    if (!Array.isArray(this._pendingSettlements)) return;
+    const index = this._pendingSettlements.findIndex((queued) => queued && queued.identity === identity);
+    if (index >= 0) this._pendingSettlements.splice(index, 1);
+  },
+
+  /**
+   * T12 round 3: is this queued entry the victory a still-live deep run
+   * continued from? Keep Going mints no new run — runSession stamps
+   * retireToken once per begin and survivalRun stamps telemetry.deepContinued
+   * on the same run object — so the queued win snapshot and the live run share
+   * that token while the live phase is not terminal. A drain landing in this
+   * state must not release the checkpoint: the slot now belongs to the deep
+   * run's own draft, and the deep ending's own settle releases it.
+   */
+  _pendingIsLiveDeepPredecessor(pending) {
+    if (!pending || !pending.result || pending.result.outcome !== 'victory') return false;
+    const live = this.state && this.state.run;
+    if (!live || !live.telemetry || live.telemetry.deepContinued !== true) return false;
+    if (live.phase === 'ended' || live.phase === 'victory' || live.phase === 'inactive') return false;
+    const token = pending.run && Number.isSafeInteger(pending.run.retireToken)
+      ? pending.run.retireToken : null;
+    return token != null && Number.isSafeInteger(live.retireToken) && live.retireToken === token;
+  },
+
+  /**
+   * T12: settle retained snapshots after their first writes failed, oldest first.
+   * Exactly-once is the records layer's settle key; this only replays the same
+   * result+run inputs until that key lands, then stamps the figures onto the
+   * published result and releases the checkpoint (seed-guarded, in case a newer
+   * run owns the slot). Stops at the first failure with the rest of the queue
+   * retained in order; spent entries (landed or declined) leave the queue.
+   * Returns true when nothing is owed any more.
+   */
+  _retryPendingSettlement() {
+    if (!Array.isArray(this._pendingSettlements)) this._pendingSettlements = [];
+    while (this._pendingSettlements.length) {
+      const pending = this._pendingSettlements[0];
+      let settled = null;
+      try {
+        settled = settleCrucibleRun({ result: pending.result, run: pending.run });
+      } catch {
+        return false;
+      }
+      if (!settled) {
+        if (pendingCrucibleSettlement()) return false;
+        // The records layer declined without a failed write (nothing-to-pay shape):
+        // nothing is owed — drop the snapshot rather than retry forever.
+        this._recordSettledIdentity(pending.identity, null);
+        this._removePendingSettlement(pending.identity);
+        continue;
+      }
+      this._recordSettledIdentity(pending.identity, settled);
+      const retired = pending.result.stopReason === 'player_retired';
+      this._applySettlement(pending.result, settled, retired);
+      if (this._result && this._result !== pending.result && this._resultIdentity === pending.identity) {
+        this._applySettlement(this._result, settled, retired);
+      }
+      if (this._result && (this._result === pending.result || this._resultIdentity === pending.identity)) {
+        this._resultSeq = (this._resultSeq || 0) + 1;
+      }
+      this._removePendingSettlement(pending.identity);
+      // The records gate stays up while later entries are still owed, so this
+      // per-entry release only lands once the queue's last entry has settled —
+      // unless that entry is the win a live deep run continued from: the slot
+      // is the deep run's draft checkpoint now, and its own ending releases it.
+      if (!this._pendingIsLiveDeepPredecessor(pending)) {
+        clearSwarmResume(undefined, { onlySeed: pending.result.seed });
+      }
+    }
+    return true;
   },
 
   _publish(outcome) {
@@ -1296,6 +1492,10 @@ export const survivalResults = {
     // real end, and that end must publish.
     if (this._result && this._resultEnded === true
       && (run.phase === 'ended' || run.phase === 'victory')) {
+      // T12: the terminal lock used to swallow the retry too — a duplicate receipt
+      // after a failed profile write returned here and the settlement was lost.
+      // Retained pending settlements retry against their snapshots instead.
+      if (this._pendingSettlements && this._pendingSettlements.length) this._retryPendingSettlement();
       return;
     }
     const wave = Number.isInteger(run.wave) ? run.wave : 0;
@@ -1510,52 +1710,61 @@ export const survivalResults = {
     // PQ-146 Phase 3: the round's named tricks with counts, best chain and banked total, read
     // from the same combo snapshot — the results plate prints them beside the combo figures.
     result.stuntRoundRows = stuntRoundRows(result.combo);
+    // T12: settle exactly once per result identity. A durable identity replays its
+    // settled rows (a non-terminal re-publish still rebuilds its result above, but
+    // never re-spends the purse or re-files the record); a failed profile write
+    // retains this exact result+run snapshot for _retryPendingSettlement instead
+    // of being swallowed by the catch below.
+    this._resultIdentity = this._settleIdentityFor(run, outcome, result);
     try {
       const retired = result.stopReason === 'player_retired';
       if (retired) {
         result.unranked = true;
         result.bankLine = 'Retired run — unranked. Unbanked salvage does not carry back to the hangar.';
       }
-      const settled = settleCrucibleRun({ result, run });
-      if (settled) result.unlocksEarned = settled.unlocksEarned.slice();
-      const row = settled && settled.result;
-      if (row) {
-        if (row.cabinetEntryId) result.cabinetEntryId = row.cabinetEntryId;
-        result.bankedBounty = row.bankedBounty;
-        result.hangarBounty = row.hangarBounty;
-        result.cashOut = row.cashOut;
-        // SWARM-04: the stars/checkpoint the run just settled onto the ladder — the results
-        // surface reads this straight, never re-derives eligibility itself.
-        if (row.ladderDelta) result.ladderDelta = row.ladderDelta;
-        // SWARM-05 §7.4: the NEW BEST stamp rides the settlement — the plate never re-judges
-        // whether the line it just flew was a record.
-        if (row.bestLineId) result.bestLineId = row.bestLineId;
-        // SWARM-06 §8: the depth rows the settle wrote — the crossover hull the run proved,
-        // the challenge purses it claimed, and the Threat wager's bounty bonus. The plate
-        // prints what settled, never a re-derived guess.
-        if (Array.isArray(row.crossoverEarned) && row.crossoverEarned.length) {
-          result.crossoverEarned = row.crossoverEarned.slice();
-        }
-        if (Array.isArray(row.challengeRewards) && row.challengeRewards.length) {
-          result.challengeRewards = row.challengeRewards.map((entry) => ({ ...entry }));
-        }
-        if (Number.isFinite(row.threatBountyBonus) && row.threatBountyBonus > 0) {
-          result.threatBountyBonus = row.threatBountyBonus;
-        }
-        const banked = Number.isFinite(row.bankedBounty) ? row.bankedBounty : 0;
-        const chest = Number.isFinite(row.hangarBounty) ? row.hangarBounty : 0;
-        // A drill pays nothing — the receipt repeats the door's promise rather than reading a
-        // zeroed bank as a payout.
-        if (retired) {
-          result.bankLine = `Retired run — unranked. The hangar kept ${banked} cr of secured salvage.`;
+      const prior = this._settledRows ? this._settledRows.get(this._resultIdentity) : null;
+      if (prior) {
+        this._applySettlement(result, prior, retired);
+      } else {
+        const settled = settleCrucibleRun({ result, run });
+        if (settled) {
+          this._recordSettledIdentity(this._resultIdentity, settled);
+          this._applySettlement(result, settled, retired);
+          this._removePendingSettlement(this._resultIdentity);
+          // Durable now: the checkpoint may go (survivalRun also clears it on this
+          // fan-out; the seed guard keeps a newer run's slot safe on retries).
+          clearSwarmResume(undefined, { onlySeed: result.seed });
+        } else if (pendingCrucibleSettlement()) {
+          this._enqueuePendingSettlement({
+            identity: this._resultIdentity,
+            result,
+            run: this._snapshotRun(run),
+          });
         } else {
-          result.bankLine = row.recordRules && row.recordRules.mode === 'practice'
-            ? 'A drill — nothing carries back to the hangar.'
-            : `The hangar banked ${banked} from this run and the chest now holds ${chest}.`;
+          // Declined without a failed write (nothing-to-pay retire shape): durable
+          // by definition — remember it so duplicates never re-enter the settle.
+          this._recordSettledIdentity(this._resultIdentity, null);
         }
       }
     } catch {
-      // A local-record failure must not swallow the results the player is owed.
+      // A local-record failure must not swallow the results the player is owed:
+      // retain the snapshot so the write retries instead of vanishing here. A
+      // throw AFTER the identity was recorded durable (e.g. in the checkpoint
+      // release) must not retain — the retry would replay the duplicate shape.
+      if (!this._settledRows || !this._settledRows.has(this._resultIdentity)) {
+        const snapshot = this._snapshotRun(run);
+        this._enqueuePendingSettlement({
+          identity: this._resultIdentity,
+          result,
+          run: snapshot,
+        });
+        // T12 round 3: settle threw before it could note the owed key itself
+        // (the ordinary storage-down return notes it and lands here never), so
+        // the gate would stand open during this same fan-out's checkpoint
+        // clear. Note it from the same snapshot with the records layer's own
+        // settle-key derivation, restoring queue==flag on the throw path.
+        try { noteCrucibleSettlementOwed({ result, run: snapshot }); } catch { /* the queued snapshot still retries on the tick */ }
+      }
     }
     // SF-075: the rematch sentence leads the story moments — it is the run's headline on a
     // rematched sea. One extra row over the usual cap is the whole point of the feature.
@@ -1591,6 +1800,22 @@ export const survivalResults = {
 
   /** Opens a held Run Over plate once the world clock reaches its due time. */
   update() {
+    // T12: settlements whose first writes failed retry on the tick, oldest first —
+    // the records land exactly once whenever storage recovers, not only if a
+    // duplicate end notification happens to arrive. A failed tick retry backs off
+    // (1 s, 2 s, 4 s … capped at 60 s of ticks): a full disk never recovers by
+    // itself, and re-serialising the whole profile every tick stutters the sim.
+    if (this._pendingSettlements && this._pendingSettlements.length) {
+      if ((this._settleRetryWait || 0) > 0) {
+        this._settleRetryWait -= 1;
+      } else if (this._retryPendingSettlement()) {
+        this._settleRetryFailures = 0;
+      } else {
+        const failures = this._settleRetryFailures || 0;
+        this._settleRetryWait = Math.min(SETTLE_RETRY_BASE_TICKS * 2 ** Math.min(failures, 6), SETTLE_RETRY_MAX_TICKS);
+        this._settleRetryFailures = failures + 1;
+      }
+    }
     const pending = this._pendingResults;
     if (!pending) return;
     const run = this.state && this.state.run;

@@ -669,7 +669,11 @@ export const combat = {
     const run = state.run;
     const runScoped = run?.kind === 'survival' && run.phase !== 'ended' && run.phase !== 'victory';
     let count = 0, oldest = null;
-    for (const entity of broodRemainBodies(state)) {
+    // X05: this scan retires nothing inside the loop (eviction happens after), so it
+    // walks the live payloads lane directly instead of materializing a filtered copy.
+    // _clearBroodRemains keeps its snapshot: it retires during its iteration.
+    for (const entity of chargeCellBodies(state)) {
+      if (!entity || !broodRemainData(entity)) continue;
       if (!entity.alive) continue;
       count++;
       if (chargeCellAttached(state, entity.id)) continue;

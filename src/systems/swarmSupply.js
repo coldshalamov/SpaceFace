@@ -122,6 +122,11 @@ export const swarmSupply = {
     // Victory transitions straight into run:started without run:ended — the charge ledger
     // resets on both edges or the next run opens with the old one's supply state.
     this._unsubs.push(this.bus.on('run:started', () => this._reset()));
+    // Same seam as the run owner: save:restoring/save:loaded replace state.run without
+    // run:ended/run:started (runSession._onSaveLifecycle), so the supply ledger
+    // (_sinceDrop/_live/_spent/_dropIndex/death claims) resets here or it outlives its run.
+    this._unsubs.push(this.bus.on('save:loaded', () => this._reset()));
+    this._unsubs.push(this.bus.on('save:restoring', () => this._reset()));
   },
 
   destroy() {

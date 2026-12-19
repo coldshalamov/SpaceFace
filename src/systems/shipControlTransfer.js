@@ -11,6 +11,7 @@ const TRANSFER_CAP = 1024; // Terminal keys never evict: saturation fails closed
 const SAFE_ID = /^[A-Za-z0-9_:.\-]{1,128}$/;
 const HULLS = new Map(SHIPS.map(def => [def.id, def]));
 const COMPONENTS = new Map([...MODULES, ...WEAPONS].map(def => [def.id, def]));
+const WEAPON_IDS = new Set(WEAPONS.map(def => def.id));
 
 function planAdmission(owner, to, vesselId) {
   const p = owner.state.player;
@@ -60,7 +61,7 @@ function planAdmission(owner, to, vesselId) {
       const key = component?.slotType === 'engine' ? 'subsystem_drive'
         : component?.slotType === 'sensor' ? 'subsystem_sensor'
           : component?.slotType === 'reactor' ? 'subsystem_power'
-            : (component?.slotType === 'weapon' || WEAPONS.some(w => w.id === defId)) ? 'subsystem_weapon' : null;
+            : (component?.slotType === 'weapon' || WEAPON_IDS.has(defId)) ? 'subsystem_weapon' : null;
       const sub = key && subs[key];
       if (sub && Number.isFinite(sub.health) && sub.maxHealth > 0) {
         const existing = owned.fittedInstances[slot].condition;
@@ -194,8 +195,15 @@ export function captureAndTransfer(owner, request = {}) {
   const weapons = to.data.weapons || [];
   owner.recomputeEntity(to.id, owned.fittings);
   for (const [key, value] of Object.entries(health)) if (Number.isFinite(value)) to[key] = Math.min(value, to[key === 'armorHp' ? 'armorMax' : key + 'Max'] ?? Infinity);
+  // First old row per (slotIndex, defId) wins, exactly as the per-weapon find did.
+  const oldBySlot = new Map();
+  for (const item of weapons) {
+    let byDefId = oldBySlot.get(item.slotIndex);
+    if (!byDefId) { byDefId = new Map(); oldBySlot.set(item.slotIndex, byDefId); }
+    if (!byDefId.has(item.defId)) byDefId.set(item.defId, item);
+  }
   for (const weapon of to.data.weapons || []) {
-    const old = weapons.find(item => item.slotIndex === weapon.slotIndex && item.defId === weapon.defId);
+    const old = oldBySlot.get(weapon.slotIndex)?.get(weapon.defId);
     if (old) { weapon._cooldown = old._cooldown; weapon._heat = old._heat; }
   }
   // Remove any one-tick NPC/player continuous force from this body's previous controller.

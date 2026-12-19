@@ -86,7 +86,15 @@ export function serveSavePort(port, serial, scope, notify = report) {
       && response.deleted !== false && response.result?.ok !== false,
       reason: response.reason ?? response.result?.reason });
     if (closed) return;
-    const buffer = response.buffer ?? response.result?.payload?.buffer;
+    // Transfer — never clone — bytes the response already owns: an exact-fit
+    // view moves its buffer to the receiver and detaches here. A view over a
+    // larger backing store keeps the structured-clone copy, so no sibling
+    // view is detached or retained by accident.
+    const viewBuffer = view => (view instanceof Uint8Array
+      && view.byteOffset === 0 && view.buffer.byteLength === view.byteLength
+      ? view.buffer : undefined);
+    const buffer = response.buffer ?? viewBuffer(response.result?.payload)
+      ?? viewBuffer(response.result);
     port.postMessage({ ...response, id }, buffer instanceof ArrayBuffer ? [buffer] : []);
   };
   return () => {

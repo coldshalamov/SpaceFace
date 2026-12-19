@@ -21,7 +21,7 @@ export function sensorRow() {
   const candidates = [];
   return {
     candidates, contacts: [], contactRecords: [],
-    frame: { revision: 0 }, dressingBatch: null,
+    frame: { revision: 0, self: null, events: null }, dressingBatch: null,
     request: { id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
@@ -63,6 +63,14 @@ export class SensorRows {
   begin(count) {
     this.frames.clear();
     while (this.entries.length < count) this.entries.push(sensorRow());
+    // A pooled row reissued to a new observer must not publish the previous
+    // observer's self/events. Live fills overwrite both fields every read;
+    // named fills set only contacts, so clear them where the slot is issued.
+    for (let i = 0; i < count; i++) {
+      const row = this.entries[i];
+      row.frame.self = null;
+      row.frame.events = null;
+    }
     for (let i = count; i < this.count; i++) {
       const row = this.entries[i];
       row.contacts.length = 0;

@@ -286,7 +286,7 @@ export function buildArcCoilVisual(entity, root) {
   root.userData.hazardCoil = {
     entityId: entity.id, kind, r, top, foot, hull: null, bandMat: null, crawls, swirls, ring,
     crawlNextAt: 0, crawlUntil: 0, crawlStep: 0, warmFrames: WARM_FRAMES,
-    groundNextAt: 0, groundStep: 0,
+    groundNextAt: 0, groundStep: 0, stormGateNow: NaN, stormGateReduced: false,
   };
   root.userData.disposeOwned = () => {
     root.userData.hazardCoil.bandMat?.dispose();
@@ -562,9 +562,18 @@ function tickStorm(c, root, now, reduced, f, state, origin) {
   }
   const tick = Math.floor(now * 20);
   const count = reduced ? 1 : Math.max(1, storm.swirlCount | 0 || swirls.length);
+  // R030: every swirl write below is a pure function of (now, reduced) plus build constants
+  // (entityId, r, foot, top, swirl count) that never change for this coil object, so a repeat
+  // present at the same simNow with the same reduced flag would rewrite bit-identical floats
+  // and bump position.version for nothing. Object.is keeps +0/-0 distinct (their float32 bits
+  // differ); Number.isFinite keeps a NaN clock on the always-write path. Visibility is still
+  // assigned on a gated frame, and the ground-strike section below is untouched.
+  const gateHit = Number.isFinite(now) && Object.is(now, c.stormGateNow) && reduced === c.stormGateReduced;
   for (let i = 0; i < swirls.length; i++) {
     const mesh = swirls[i];
     if (i >= count) { mesh.visible = false; continue; }
+    mesh.visible = true;
+    if (gateHit) continue;
     const phase = reduced ? i * 2.1 : now * (1.25 + i * 0.34);
     const a0 = phase + i * 2.15 + c.entityId * 0.7;
     const span = 1.35 + 0.4 * i;
@@ -581,8 +590,8 @@ function tickStorm(c, root, now, reduced, f, state, origin) {
     const q = writeStrip(mesh.geometry, 0, _swirlPts, SWIRL_POINTS, reduced ? 0.55 : 0.95, y0, y1);
     clearFrom(mesh.geometry, q);
     mesh.geometry.attributes.position.needsUpdate = true;
-    mesh.visible = true;
   }
+  if (!gateHit) { c.stormGateNow = now; c.stormGateReduced = reduced; }
   // Ground strikes: a few per second, each a short arc to the deck/ring edge/debris.
   if (!f || now < c.groundNextAt) return;
   c.groundStep += 1;

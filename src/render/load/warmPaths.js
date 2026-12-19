@@ -404,12 +404,34 @@ export const warmPaths = {
     const savedSectorId = data.world && data.world.currentSectorId != null
       ? String(data.world.currentSectorId) : null;
     const bank = this._sectorArchetypeBank;
+    // L06 destination-switch release (B-lite): the bank lease self-retargets in
+    // loadSector and arrival re-derives the cast live, so the before-code defect
+    // was retention of the previous destination's pin. Release that lease on a
+    // switch (also when loadSector is skipped: dest == live sector). Ledger
+    // entries are ~0.5KB descriptors only ({scope,sectorId,assetKeys,settled,
+    // promise->boolean}, warmShared.js:114); the loader owns decoded records
+    // (assetLoader.js admitAuthoredAssetTask runtime.assets:266-308), so deleting
+    // descriptors frees no bytes — no sweep. Retention is bounded by distinct
+    // content keys posted in one title dwell (this seam posts preload+hulk per
+    // preview): re-posts overwrite/join in place by key (sector check
+    // warmShared.js:75 -> fresh ledger.set:114-115 on mismatch; settled joins
+    // re-peek loader residency:91-95), and sector enter clears all three
+    // ledgers wholesale (renderer.js clearDecodeRunwayDedupe:5992-5998).
+    // Null-destination previews are retained until that enter-clear. No generation read.
+    const previousDest = this._savedSectorPreviewDest || null;
+    if (previousDest && savedSectorId !== previousDest) {
+      if (bank && typeof bank.releaseSector === 'function') {
+        try { bank.releaseSector(previousDest, { owner: 'continue' }); }
+        catch (_) { /* lease release is best-effort; loadSector retargets below */ }
+      }
+    }
     if (bank && savedSectorId) if (savedSectorId !== String(this.state?.world?.currentSectorId || '')) bank.loadSector(savedSectorId, { owner: 'continue', state: this.state });
     // Serialized records carry the live `isPlayer` flag the warm skips, so strip it for the
     // file-level decode (the spawned entity still takes the authored-hero path, onto a warm cache).
     if (entities && entities.player && typeof entities.player === 'object') {
       warmSaveEnvelopeEntityDecode(this, Object.assign({}, entities.player, { isPlayer: false }), savedSectorId);
     }
+    this._savedSectorPreviewDest = savedSectorId;
   },
 
   // New-game menu dwell warms only the fixed launch cast. Sector recipe stubs have no live poses,

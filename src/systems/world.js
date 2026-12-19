@@ -3000,21 +3000,33 @@ export const world = {
   },
 
   // Batch despawn: one index pass via the core multi-corpse helper; falls back to the
-  // per-entity walk when helpers are stubbed (minimal harnesses). Indices are normalized to
-  // highest-first — the reverse-walk order every caller used before. Every caller is a
+  // per-entity walk when helpers are stubbed (minimal harnesses). This funnel owns
+  // teardown order, so it normalizes exactly once here — highest-first, deduplicated —
+  // and hands the core the sortedUniqueDesc fast path only when the input already is
+  // strictly descending unique in-range integers (the reverse-walk producers). Every
+  // other shape (ascending durable-record strip, repeated or invalid indices) is
+  // normalized on a copy; the caller's array is never mutated. Every caller is a
   // residency-family teardown, so corpse emits carry reason:'sector_residency' like the
   // run_reset/save_restore/virtualize tags — a listener that can classify the transition
   // skips work it would otherwise pay per corpse inside the flush.
   _destroyEntitiesAtIndices(indices, opts) {
     if (!indices || indices.length === 0) return;
-    indices.sort((a, b) => b - a);
+    let ordered = indices;
+    let prev = Infinity;
+    let strictlyDesc = true;
+    for (let k = 0; k < indices.length; k++) {
+      const v = indices[k];
+      if (!Number.isInteger(v) || v < 0 || v >= 4294967295 || v >= prev) { strictlyDesc = false; break; }
+      prev = v;
+    }
+    if (!strictlyDesc) ordered = [...new Set(indices)].sort((a, b) => b - a);
     const reason = opts && opts.reason != null ? opts.reason : 'sector_residency';
     const removeAt = this.helpers && this.helpers.removeEntitiesAtIndices;
     if (typeof removeAt === 'function') {
-      removeAt(indices, { immediate: true, reason });
+      removeAt(ordered, { immediate: true, reason, sortedUniqueDesc: true });
       return;
     }
-    for (let k = 0; k < indices.length; k++) this._destroyEntityAtIndex(indices[k], reason);
+    for (let k = 0; k < ordered.length; k++) this._destroyEntityAtIndex(ordered[k], reason);
   },
 
   _stampHomeSector(ent, sectorId) {

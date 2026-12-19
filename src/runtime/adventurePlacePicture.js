@@ -150,8 +150,21 @@ export function createAdventurePlacePictureCollector() {
     const dressing = world.dressing;
     if (dressing && !Array.isArray(dressing.rows)) return unavailable('Adventure dressing table is unavailable');
     const index = state.entityIndex;
-    const liveIndex = index?.ready === true && index.bySectorId instanceof Map;
-    const liveRows = liveIndex ? index.bySectorId.get(sectorId) ?? emptyBucket : state.entityList;
+    const list = state.entityList;
+    const listLength = Array.isArray(list) ? list.length : -1;
+    // The bySectorId lane covers every eligible row only while the index still
+    // describes this list. Mirror the published freshness test (entityIndexFresh
+    // in entityQuery.js): a marked index whose source stamp lags the list — a
+    // foreign push past _sourceLength — has never seen the late spawn, so the
+    // walk must serve it instead of the lane silently narrowing eligibility.
+    // Unmarked hand-built indexes have no source stamp; their lane stays the
+    // only source they publish.
+    const marked = index?.__spacefaceEntityIndexV1 === true;
+    const sourceSynced = marked && listLength >= 0 && index._sourceList === list
+      && index._sourceLength === listLength
+      && index.byType instanceof Map && index.byTag instanceof Map && index._indexedIds instanceof Set;
+    const liveIndex = index?.ready === true && index.bySectorId instanceof Map && (!marked || sourceSynced);
+    const liveRows = liveIndex ? index.bySectorId.get(sectorId) ?? emptyBucket : list;
     const unhomed = liveIndex ? index.bySectorId.get(null) ?? emptyBucket : emptyBucket;
     if (!liveRows) return unavailable('Adventure live place source is unavailable');
 
@@ -171,12 +184,13 @@ export function createAdventurePlacePictureCollector() {
     const membershipVersion = index?.laneVersions?.sectorMemberships;
     if (!liveIndex || liveCache?.index !== index || liveCache?.rowsSource !== liveRows
       || liveCache?.unhomedSource !== unhomed || liveCache?.enterSerial !== enterSerial
-      || liveCache?.version !== liveVersion || liveCache?.membershipVersion !== membershipVersion) {
+      || liveCache?.version !== liveVersion || liveCache?.membershipVersion !== membershipVersion
+      || liveCache?.sourceLength !== listLength) {
       const home = collectRows(liveRows, sectorId, !liveIndex);
       const other = collectRows(unhomed, sectorId, true);
       liveCache = {
         index, rowsSource: liveRows, unhomedSource: unhomed, enterSerial,
-        version: liveVersion, membershipVersion,
+        version: liveVersion, membershipVersion, sourceLength: listLength,
         reason: home.reason ?? other.reason,
         rows: home.rows && other.rows ? home.rows.concat(other.rows) : [],
       };

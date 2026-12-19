@@ -333,16 +333,48 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
   let epoch = 0;
   let sequence = 0;
   let acknowledged = 0;
+  // Head cursors into the staged/retained arrays. `acknowledged` is the same
+  // watermark in sequence space; the heads keep the arrays from being spliced
+  // (an O(tail) memmove) on every seal/ack. Entries below a head are dead and
+  // are dropped in one compaction once the head reaches the tail, or once a
+  // full capacity of dead entries has accumulated, so each entry is shifted
+  // O(1) times amortized and physical length stays O(capacity).
+  let stagedHead = 0;
+  let retainedHead = 0;
+  let eligibleMemo = null;
   const staged = [];
   const retained = [];
   const stats = { overflow: 0, invalid: 0, stale: 0, superseded: 0 };
 
+  function compactStaged() {
+    if (stagedHead === staged.length) {
+      staged.length = 0;
+      stagedHead = 0;
+    } else if (stagedHead >= capacity) {
+      staged.splice(0, stagedHead);
+      stagedHead = 0;
+    }
+  }
+
+  function compactRetained() {
+    if (retainedHead === retained.length) {
+      retained.length = 0;
+      retainedHead = 0;
+    } else if (retainedHead >= capacity) {
+      retained.splice(0, retainedHead);
+      retainedHead = 0;
+    }
+  }
+
   function reset(nextEpoch) {
     if (!validInteger(nextEpoch, 1) || nextEpoch < epoch) return false;
     if (nextEpoch === epoch) return true;
-    stats.superseded += staged.length + retained.length;
+    stats.superseded += (staged.length - stagedHead) + (retained.length - retainedHead);
     staged.length = 0;
     retained.length = 0;
+    stagedHead = 0;
+    retainedHead = 0;
+    eligibleMemo = null;
     epoch = nextEpoch;
     sequence = 0;
     acknowledged = 0;
@@ -354,19 +386,32 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
       stats.invalid++;
       return false;
     }
-    if (staged.length + retained.length >= capacity || sequence + staged.length >= Number.MAX_SAFE_INTEGER) {
+    const stagedCount = staged.length - stagedHead;
+    if (stagedCount + (retained.length - retainedHead) >= capacity
+      || sequence + stagedCount >= Number.MAX_SAFE_INTEGER) {
       stats.overflow++;
       return false;
     }
     staged.push({ ...event });
+    eligibleMemo = null;
     return true;
   }
 
   function eligibleCount(coverage) {
     if (!validCoverage(coverage) || coverage.epoch !== epoch) return 0;
-    let count = 0;
-    while (count < staged.length && staged[count].tick <= coverage.coverageTick) count++;
-    return count;
+    // sequenceForCoverage() and seal() are routinely both asked about the same
+    // coverage in one turn. Re-walking the eligible prefix for the second ask
+    // rescans work the first ask just did, so memoize the prefix end for this
+    // (epoch, head, coverageTick). capture()/seal() invalidate by moving the
+    // head or clearing the memo, and a different coverageTick misses the key.
+    if (eligibleMemo && eligibleMemo.epoch === epoch && eligibleMemo.head === stagedHead
+      && eligibleMemo.tick === coverage.coverageTick) {
+      return eligibleMemo.end - stagedHead;
+    }
+    let end = stagedHead;
+    while (end < staged.length && staged[end].tick <= coverage.coverageTick) end++;
+    eligibleMemo = { epoch, head: stagedHead, tick: coverage.coverageTick, end };
+    return end - stagedHead;
   }
 
   function seal(coverage) {
@@ -376,17 +421,21 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
       // envelope. Stamp that copy as it moves staged -> retained; never stamp
       // the caller's event, and leave nested payloads (e.g. a beam endpoint
       // vector retained until commit) exactly as shared as they were.
-      const record = staged[index];
+      const record = staged[stagedHead + index];
       record.sequence = ++sequence;
       record.gameplayCommit = coverage.gameplayCommit;
       retained.push(record);
     }
-    if (count) staged.splice(0, count);
+    if (count) {
+      stagedHead += count;
+      eligibleMemo = null;
+      compactStaged();
+    }
     return count;
   }
 
   function pending() {
-    return retained.length ? { epoch, records: retained.slice() } : null;
+    return retained.length > retainedHead ? { epoch, records: retained.slice(retainedHead) } : null;
   }
 
   function ack(credit) {
@@ -395,8 +444,13 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
       return false;
     }
     if (credit.sequence > acknowledged) {
-      retained.splice(0, credit.sequence - acknowledged);
+      // Advance the head only: `sequence - acknowledged` was the logical
+      // retained count, so the head lands exactly on the still-pending suffix.
+      // A rejected/stale credit never reaches here, and a repeated credit is
+      // a no-op, exactly as the splice version behaved.
+      retainedHead += credit.sequence - acknowledged;
       acknowledged = credit.sequence;
+      compactRetained();
     }
     return true;
   }
@@ -404,7 +458,10 @@ export function createRequiredCombatOutcomeProducer({ capacity = 256 } = {}) {
   return {
     reset, capture, seal, pending, ack,
     sequenceForCoverage: (coverage) => sequence + eligibleCount(coverage),
-    getStats: () => ({ ...stats, epoch, sequence, acknowledged, staged: staged.length, retained: retained.length }),
+    getStats: () => ({
+      ...stats, epoch, sequence, acknowledged,
+      staged: staged.length - stagedHead, retained: retained.length - retainedHead,
+    }),
   };
 }
 
@@ -443,13 +500,43 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
   let presentedTimeS = NaN;
   let draining = false;
   const waiting = new Map();
+  // Coalescible impacts grouped by cue target, maintained as records arrive
+  // and leave instead of rebuilding an index by scanning every waiting record
+  // on each drain. Membership here is unfiltered (due/coverage/played are
+  // merge-time checks in coalesce()); a record leaves its group at the same
+  // points it leaves `waiting`.
+  const impactGroups = new Map();
+  // First sequence the lead-clock pass has not yet classified. Entries below
+  // it were present and lead-skipped (not lead, already played, or already
+  // coalesced into an earlier record); all three facts are immutable after
+  // accept, so later drains resume here instead of re-walking the prefix.
+  // The break record itself (gap / commit / tick / dispatch failure) is
+  // re-examined, and the main cursor remains the lower bound.
+  let leadScanCursor = 0;
+  // Resume point for the doctrine start/end lookahead, keyed to the start
+  // record's sequence: entries below `next` were present, eligible, and not
+  // the matching end, which cannot change while the start still heads the
+  // queue. Cleared by reset and whenever the lookahead completes.
+  let doctrineScan = null;
   const stats = { overflow: 0, invalid: 0, stale: 0, superseded: 0, dispatchDeferrals: 0, dispatchFailures: 0 };
+
+  function removeFromImpactGroup(record) {
+    const id = cueTargetId(record.payload);
+    const group = impactGroups.get(id);
+    if (!group) return;
+    const at = group.records.indexOf(record);
+    if (at >= 0) group.records.splice(at, 1);
+    if (!group.records.length) impactGroups.delete(id);
+  }
 
   function reset(nextEpoch) {
     if (!validInteger(nextEpoch, 1) || nextEpoch < epoch) return false;
     if (nextEpoch === epoch) return true;
     stats.superseded += waiting.size;
     waiting.clear();
+    impactGroups.clear();
+    leadScanCursor = 0;
+    doctrineScan = null;
     epoch = nextEpoch;
     sequence = 0;
     coverageTick = -1;
@@ -468,42 +555,30 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
       const releaseTick = Math.min(coverageTick, presentedTick);
       const leadReleaseTick = Math.min(coverageTick, Math.max(presentedTick, leadTick));
       const due = (record) => record.tick <= (record.lead === true ? leadReleaseTick : releaseTick);
-      // Index only a real volley. A sparse acknowledgement window can span the
-      // full capacity even when there's just one contact to present.
-      let impacts;
+      // The impact groups are maintained at accept/delete time (see
+      // impactGroups), so coalescing touches only the record's own target
+      // group. The due/coverage/commit/played predicates the old per-drain
+      // index applied at build time are applied here at merge time instead;
+      // clocks do not move inside a drain, so the merged set is identical.
+      // Ack semantics are unchanged: merging still happens before dispatch,
+      // a declined/throwing dispatch leaves the head unacknowledged, and
+      // laters already marked coalescedInto are never merged twice.
       const coalesce = (record) => {
         if (waiting.size < 2 || !coalescibleImpact(record)) return;
-        if (!impacts) {
-          impacts = new Map();
-          for (const later of waiting.values()) {
-            if (later.sequence > coveredSequence || later.played || !coalescibleImpact(later)
-              || !due(later) || later.gameplayCommit > gameplayCommit) continue;
-            const id = cueTargetId(later.payload);
-            const group = impacts.get(id);
-            if (!group) impacts.set(id, { records: [later], unordered: false });
-            else {
-              // Retries can fill a sequence gap after a newer batch arrived.
-              // Track that during insertion instead of sorting now: appends
-              // only, so an inverted arrival is exactly an adjacent inversion
-              // against the previously inserted record.
-              if (group.records[group.records.length - 1].sequence > later.sequence) group.unordered = true;
-              group.records.push(later);
-            }
-          }
-        }
-        const group = impacts.get(cueTargetId(record.payload));
-        if (!group) return;
-        // Sort this group only when it is used, at most once per drain (the
-        // index is drain-local and the flag clears here), and only when an
-        // out-of-order arrival was tracked during insertion above. No scan
-        // of the other groups to decide.
+        const group = impactGroups.get(cueTargetId(record.payload));
+        if (!group || !group.records.length) return;
+        // Sort this group only when it is used, and only when an out-of-order
+        // arrival was tracked during insertion. Sorting the maintained group
+        // in place keeps the same sequence order the rebuilt index sorted to.
         if (group.unordered) {
           group.records.sort((a, b) => a.sequence - b.sequence);
           group.unordered = false;
         }
         for (const later of group.records) {
           if (later.sequence <= record.sequence || later.sequence > record.sequence + capacity
-            || later.coalescedInto != null || later.lead !== record.lead || !sameImpactTarget(record, later)) continue;
+            || later.coalescedInto != null || later.lead !== record.lead || !sameImpactTarget(record, later)
+            || later.sequence > coveredSequence || later.played === true
+            || later.gameplayCommit > gameplayCommit || !due(later)) continue;
           mergeImpactPayload(record, later);
           later.coalescedInto = record.sequence;
         }
@@ -514,6 +589,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
         if (record.coalescedInto != null || record.played === true) {
           sequence = record.sequence;
           waiting.delete(sequence);
+          removeFromImpactGroup(record);
           continue;
         }
         if (!due(record)) break;
@@ -526,10 +602,20 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
           // the paint. Take the complete advertised prefix before playing a start.
           const lookAhead = coveredSequence === Number.MAX_SAFE_INTEGER
             ? waiting.size + sequence : coveredSequence;
-          for (let next = record.sequence + 1; next <= lookAhead; next++) {
+          // Resume an aborted scan for this same start record: the verified
+          // prefix below `next` held no matching end and cannot gain one
+          // (records are deduplicated by sequence and eligibility only grows
+          // with coverage), so only the first gap/ineligible entry onward is
+          // re-examined. A completed scan clears the resume point.
+          let next = doctrineScan?.forSequence === record.sequence
+            ? doctrineScan.next : record.sequence + 1;
+          for (; next <= lookAhead; next++) {
             const later = waiting.get(next);
             if (!later || later.tick > coverageTick || later.gameplayCommit > gameplayCommit) {
-              if (coveredSequence !== Number.MAX_SAFE_INTEGER) return;
+              if (coveredSequence !== Number.MAX_SAFE_INTEGER) {
+                doctrineScan = { forSequence: record.sequence, next };
+                return;
+              }
               break;
             }
             if (later.kind === 'ai:doctrinePhase' && isDoctrineDangerTellEnd(later.payload, record.payload.targetId)
@@ -538,6 +624,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
               break;
             }
           }
+          doctrineScan = null;
         }
         try {
           // A scene can temporarily be unable to show a covered outcome during recovery.
@@ -553,6 +640,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
         if (dispatchEpoch !== epoch) continue;
         sequence = record.sequence;
         waiting.delete(sequence);
+        removeFromImpactGroup(record);
       }
       // The player's own ship is drawn ahead of everyone else, at the lead clock, and so are the
       // cues of their own shots. Those play when the lead reaches them even while an earlier
@@ -560,7 +648,14 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
       // and the acknowledged prefix only advances once the earlier records have played too.
       if (leadReleaseTick > releaseTick) {
         const last = Math.min(coveredSequence, sequence + capacity);
-        for (let next = sequence + 1; next <= last; next++) {
+        const leadEpoch = epoch;
+        // Resume after the last break: sequences below the cursor were
+        // present and lead-skipped, facts that cannot change this epoch, so
+        // only the break record onward is re-examined. A dispatch that reset
+        // the epoch already cleared the cursor in reset(); the epoch guard
+        // keeps this pass from overwriting that with a stale position.
+        let next = Math.max(sequence + 1, leadScanCursor);
+        for (; next <= last; next++) {
           const record = waiting.get(next);
           if (!record || record.gameplayCommit > gameplayCommit || record.tick > leadReleaseTick) break;
           if (record.lead !== true || record.played === true || record.coalescedInto != null) continue;
@@ -578,6 +673,7 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
           if (dispatchEpoch !== epoch) break;
           record.played = true;
         }
+        if (epoch === leadEpoch) leadScanCursor = next;
       }
     } finally {
       draining = false;
@@ -618,6 +714,21 @@ export function createRequiredCombatOutcomeConsumer({ capacity = 256, dispatch, 
       if (record.sequence > sequence && !waiting.has(record.sequence)) {
         record.lead = ridesLeadClock ? ridesLeadClock(record) === true : false;
         waiting.set(record.sequence, record);
+        if (coalescibleImpact(record)) {
+          const id = cueTargetId(record.payload);
+          const group = impactGroups.get(id);
+          if (!group) impactGroups.set(id, { records: [record], unordered: false });
+          else {
+            // Retries can fill a sequence gap after a newer batch arrived.
+            // Track that during insertion instead of sorting now: appends
+            // only, so an inverted arrival is exactly an adjacent inversion
+            // against the previously inserted record.
+            if (group.records.length && group.records[group.records.length - 1].sequence > record.sequence) {
+              group.unordered = true;
+            }
+            group.records.push(record);
+          }
+        }
         onAccept?.(record);
       }
     }

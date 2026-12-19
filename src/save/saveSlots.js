@@ -45,10 +45,18 @@ async function fetchSlotRows(store) {
 // Share disk reads by store. Each caller still needs its own active and autoRank cards.
 const slotPasses = createSharedPass();
 
-export async function listCampaignSlots(store, active) {
-  const pending = slotPasses.share(store, () => fetchSlotRows(store));
+// No cross-call snapshot is kept. A reader generation owned by one realm
+// cannot be invalidated by a mutation in another realm (the page receipt
+// bumps only the page's generation, never the save worker's), and a failed
+// or partial mutation may land bytes without any receipt at all, so a
+// reused projection can outlive the files it describes. Every sequential
+// list re-reads the verified rows; concurrent lists still share the one
+// pass above, and notifyCampaignChange below marks an in-flight pass dirty
+// so its waiters re-read instead of settling on pre-mutation rows.
+
+function projectCards(campaigns, active) {
   const cards = {};
-  for (const { campaignId, rows } of await pending) {
+  for (const { campaignId, rows } of campaigns) {
     for (const { slot: name, header, damaged, backupHeader, recovery, hasBackup } of rows) {
       const slot = campaignId + ':' + name;
       let card = damaged ? { reason: 'damaged', playtimeS: 0 } : headerCard(header);
@@ -71,6 +79,11 @@ export async function listCampaignSlots(store, active) {
   return cards;
 }
 
+export async function listCampaignSlots(store, active) {
+  const pending = slotPasses.share(store, () => fetchSlotRows(store));
+  return projectCards(await pending, active);
+}
+
 // A detached simulation can finish a write after the next title has mounted.
 const listeners = new Set();
 export function onCampaignChange(listener) {
@@ -82,4 +95,6 @@ export function notifyCampaignChange() {
   for (const listener of listeners) listener();
 }
 
-onCampaignChange(() => slotPasses.bumpAll());
+onCampaignChange(() => {
+  slotPasses.bumpAll();
+});

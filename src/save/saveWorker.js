@@ -72,9 +72,35 @@ export function prepareSaveData(data) {
   return { data, dataJson, checksum: fnv1a(dataJson) };
 }
 
-export function encodePreparedSavePayload(descriptor, prepared) {
+// The envelope JSON is prefix + dataJson + suffix for every key order:
+// fields before `data` join into the prefix, fields after it into the suffix,
+// with the same undefined-skipping as stringifySaveEnvelope. Returning the
+// partition lets a writer compare or assemble envelope bytes without
+// re-joining (materializing) the multi-MB dataJson per candidate.
+export function preparedEnvelopeParts(descriptor, prepared) {
   const envelope = { ...(descriptor || {}), checksum: prepared.checksum, data: prepared.data };
-  return { json: stringifySaveEnvelope(envelope, prepared.dataJson), checksum: prepared.checksum };
+  const before = [];
+  const after = [];
+  let seenData = false;
+  for (const key of Object.keys(envelope)) {
+    if (key === 'data') { seenData = true; continue; }
+    const value = JSON.stringify(envelope[key]);
+    if (value !== undefined) (seenData ? after : before).push(JSON.stringify(key) + ':' + value);
+  }
+  return {
+    prefix: '{' + before.join(',') + (before.length ? ',' : '') + '"data":',
+    suffix: (after.length ? ',' + after.join(',') : '') + '}',
+    checksum: prepared.checksum,
+  };
+}
+
+export function encodePreparedSavePayload(descriptor, prepared) {
+  if (typeof prepared?.dataJson !== 'string') {
+    const envelope = { ...(descriptor || {}), checksum: prepared?.checksum, data: prepared?.data };
+    return { json: stringifySaveEnvelope(envelope, prepared?.dataJson), checksum: prepared?.checksum };
+  }
+  const parts = preparedEnvelopeParts(descriptor, prepared);
+  return { json: parts.prefix + prepared.dataJson + parts.suffix, checksum: parts.checksum };
 }
 
 export function encodeSavePayload({ descriptor, data } = {}) {
@@ -116,8 +142,15 @@ async function gzipText(json) {
 
 async function gunzipText(payload) {
   const bytes = base64ToBytes(payload);
-  const stream = new Blob([bytes]).stream()
-    .pipeThrough(new DecompressionStream('gzip'));
+  // Enqueue the owned bytes directly: a Blob would snapshot-copy them into
+  // blob storage first. `bytes` never escapes this call and is never mutated
+  // after enqueue, so the stream may consume it in place.
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  }).pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   const parts = [];

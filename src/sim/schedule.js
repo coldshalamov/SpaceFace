@@ -499,6 +499,10 @@ export function getSystemCapability(id) { return systems.get(canonicalSystemId(i
 export function getSystemEventModeScope(id) { return systems.get(canonicalSystemId(id))?.events || null; }
 
 const rows = declarations.filter(d => d.update).map(d => d.update);
+// Membership in the fixed update order, built once from the frozen rows.
+// The order itself never changes after module init, so this set is the
+// proven-unchanged key for the O(1) lookups below (no per-call linear scan).
+const updateOrderIdSet = new Set(rows.map(r => r.id));
 
 // The dependencies that constrain step order. These are same-tick handoffs,
 // not an attempt to list every field a system can read. The route follower
@@ -691,7 +695,7 @@ export function getSystemClock(id) {
   const declared = getDeclaredSystemClock(id);
   if (declared) return declared;
   const clockId = canonicalSystemId(id);
-  if (PRODUCTION_UPDATE_ORDER.includes(clockId)) {
+  if (updateOrderIdSet.has(clockId)) {
     // A registered production system with no clock declaration is a manifest bug, not a
     // default. Throw so the missing line surfaces at host init, not as a silent 60 Hz join.
     throw new Error(
@@ -752,7 +756,7 @@ export function getSystemModeScope(id) {
   const declared = getDeclaredSystemModeScope(id);
   if (declared) return declared;
   const lookupId = canonicalSystemId(id);
-  if (PRODUCTION_UPDATE_ORDER.includes(lookupId)) {
+  if (updateOrderIdSet.has(lookupId)) {
     throw new Error(
       `[manifest] system '${id}' is in PRODUCTION_UPDATE_ORDER but has no declared mode scope —`
       + ' declare its mode scope in src/sim/schedule.js',

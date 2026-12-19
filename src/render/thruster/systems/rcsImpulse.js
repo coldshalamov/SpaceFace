@@ -577,6 +577,21 @@ export class RcsImpulseSystem {
         bound++;
         continue;
       }
+      for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+        const attr = batch.attrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+        if (attr && typeof attr.clearUpdateRanges === 'function') attr.clearUpdateRanges();
+      }
+      // Dormant tiers too: a tier swapped away from keeps its fallback-staged range, and
+      // replaceDynamicBufferAttribute throws on pre-existing ranges when it swaps back.
+      // Clearing loses nothing — the owner force-fulls the whole array on swap.
+      for (let tierIndex = 0; tierIndex < RCS_QUALITY_TIERS.length; tierIndex++) {
+        const tierAttrs = batch.tierBuffers && batch.tierBuffers[RCS_QUALITY_TIERS[tierIndex]]?.attrs;
+        if (!tierAttrs) continue;
+        for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+          const attr = tierAttrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+          if (attr && typeof attr.clearUpdateRanges === 'function') attr.clearUpdateRanges();
+        }
+      }
       batch.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
         id: `rcs-impulse:${this.recipe.id}:${batch.role}`,
         mesh: batch.mesh,
@@ -692,12 +707,13 @@ export class RcsImpulseSystem {
         if (batch.dynamicBufferOwner) {
           commitDynamicBufferOwner(batch.dynamicBufferOwner, batch.writeCount);
         } else {
-          batch.attrs.instOffset.needsUpdate = true;
-          batch.attrs.instAxis.needsUpdate = true;
-          batch.attrs.instParams.needsUpdate = true;
-          if (batch.attrs.instDynamics) batch.attrs.instDynamics.needsUpdate = true;
-          batch.attrs.instColor.needsUpdate = true;
-          batch.attrs.instWarmth.needsUpdate = true;
+          // Fallback: publish only the packed prefix [0, writeCount).
+          for (let bindingIndex = 0; bindingIndex < RCS_DYNAMIC_ATTRIBUTE_KEYS.length; bindingIndex++) {
+            const attr = batch.attrs[RCS_DYNAMIC_ATTRIBUTE_KEYS[bindingIndex]];
+            if (!attr) continue;
+            attr.clearUpdateRanges();
+            if (batch.writeCount > 0) { attr.addUpdateRange(0, batch.writeCount * attr.itemSize); attr.needsUpdate = true; }
+          }
           batch.mesh.count = batch.writeCount;
         }
         batch.mesh.visible = batch.writeCount > 0;

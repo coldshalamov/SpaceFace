@@ -80,6 +80,16 @@ const bindings = [
   stream('world.rng', save => save.state.world, 'rng'),
 ];
 
+for (const row of bindings) Object.freeze(row);
+Object.freeze(bindings);
+// Immutable dispatch metadata for the static streams, built once here (the
+// owner of the binding table). Per-run session streams layer on top of this
+// in streamsFor/registerSessionStream and are never written into it, so a
+// save or load reads the shared rows/names instead of rescanning `bindings`
+// or copying the schema map per run. SCHEMA_STREAM_NAMES is handed out by
+// migration as `covered`; nothing may mutate it (captureEntropy pushes to
+// its own fresh arrays, never to this one).
+const SCHEMA_STREAM_NAMES = Object.freeze(bindings.map(row => row.name));
 const schemaStreams = new Map(bindings.map(row => [row.name, row]));
 const sessionStreams = new WeakMap();
 const sessionId = name => typeof name === 'string' && /^[a-zA-Z_][\w.-]*$/.test(name)
@@ -92,16 +102,25 @@ export function registerSessionStream(state, binding) {
   if (!name || typeof name !== 'string' || [capture, validate, restore].some(fn => typeof fn !== 'function')) {
     throw new TypeError('A session stream needs a name, capture, validate and restore');
   }
-  const streams = streamsFor(state);
-  if (streams.has(name) || !sessionId(name)) {
+  if (streamsFor(state).has(name) || !sessionId(name)) {
     throw new Error('Duplicate or reserved session stream ' + name);
   }
+  const streams = ownStreamsFor(state);
   const row = { name, capture, validate: value => continuation(value) && validate(value), restore };
   streams.set(name, row);
   return () => streams.get(name) === row && streams.delete(name);
 }
 
+// Runs with no session streams read the shared schema map directly; the
+// per-run copy is materialized only when a session stream registers on that
+// state (copy-on-write), so hosts never see another host's receivers and a
+// state that registers nothing retains nothing here.
 function streamsFor(state) {
+  if (state === null || (typeof state !== 'object' && typeof state !== 'function')) return ownStreamsFor(state);
+  return sessionStreams.get(state) ?? schemaStreams;
+}
+
+function ownStreamsFor(state) {
   let streams = sessionStreams.get(state);
   if (!streams) {
     streams = new Map(schemaStreams);
@@ -141,7 +160,7 @@ export function migrateEntropy(old, data) {
   const seed = seedOf(data);
   const core = old?.core;
   return {
-    schema: SCHEMA, covered: bindings.map(row => row.name), uncovered: [],
+    schema: SCHEMA, covered: SCHEMA_STREAM_NAMES, uncovered: [],
     core: core?.state != null ? core : initial(core?.seed0 ?? seed, core?.draws),
     weapons: old?.weapons ?? { seed0: hash32(seed, 'weapons'), draws: 0, stream: 'weapons' },
     trafficRngSeed: old?.trafficRngSeed ?? data.traffic?.rngSeed ?? null,
@@ -164,7 +183,7 @@ export function validateEntropy(value) {
   // identifiers to live owners. Detached readers need no outgoing session.
   if (!Array.isArray(value.covered) || Object.keys(value).length !== value.covered.length + 3) return false;
   const covered = new Set(value.covered);
-  if (covered.size !== value.covered.length || bindings.some(row => !covered.has(row.name))) return false;
+  if (covered.size !== value.covered.length || SCHEMA_STREAM_NAMES.some(name => !covered.has(name))) return false;
   for (const name of covered) {
     const row = schemaStreams.get(name);
     if (!Object.hasOwn(value, name) || (!row && !sessionId(name))) return false;

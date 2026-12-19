@@ -246,8 +246,9 @@ class WorkerChannel {
   }
 
   saveWriterFailed() {
-    this.post({ kind: 'saveWriterFailed' });
-    this.reconnectSaveWriter();
+    if (this.closed || this.terminated) return;
+    try { this.post({ kind: 'saveWriterFailed' }); } catch { /* reconnect below owns recovery */ }
+    this.reconnectSaveWriter().catch(() => {});
   }
 
   async reconnectSaveWriter(attempt = 1) {
@@ -268,14 +269,14 @@ class WorkerChannel {
       this.post({ kind: 'savePort', savePort: link.port }, [link.port]);
       attached = true;
     } catch (error) {
-      link?.close();
+      try { link?.close(); } catch { /* the retry below owns recovery */ }
       if (this.closed) return;
       if (attempt < 3) {
-        this.schedule(() => this.reconnectSaveWriter(attempt + 1), 100 * attempt);
+        this.schedule(() => { this.reconnectSaveWriter(attempt + 1).catch(() => {}); }, 100 * attempt);
         return;
       }
       console.warn('[simLane] save writer unavailable', error);
-      this.post({ kind: 'savePort', savePort: null });
+      try { this.post({ kind: 'savePort', savePort: null }); } catch { /* channel is gone */ }
     }
   }
 
@@ -377,7 +378,11 @@ class WorkerChannel {
     if (this.terminated) return;
     if (this.closed) { this.terminate(); return; }
     if (!this.errors.size) this.earlyError ??= error;
-    for (const handler of this.errors) handler(error);
+    // One throwing subscriber must not strand the rest: each handler owns its
+    // own lane close, and a missed notification is a hung pending forever.
+    for (const handler of this.errors) {
+      try { handler(error); } catch { /* remaining subscribers still fire */ }
+    }
   }
 
   subscribe(handlers, handler, buffered) {
@@ -421,7 +426,7 @@ class WorkerChannel {
     if (this.closed) return;
     this.closed = true;
     this.cancelPlayerAttempt(reason || 'channel-released');
-    this.detachBridge?.();
+    try { this.detachBridge?.(); } catch { /* release every remaining binding */ }
     this.detachBridge = null;
     this.earlyMessage = this.earlyError = null;
     this.preBoot.length = 0;
@@ -430,13 +435,20 @@ class WorkerChannel {
     this.errors.clear();
     for (const timer of this.timers) clearTimeout(timer);
     this.timers.clear();
+    clearTimeout(this.byeTimer);
     for (const map of [this.pending, this.pendingRpcs]) {
-      for (const waiter of map.values()) {
-        // Fire-and-forget callers must not create extra unhandled page errors.
-        waiter.promise?.catch(() => {});
-        waiter.reject?.(new Error(reason || 'sim lane closed'));
-      }
+      // Snapshot and clear before settling: a reject that re-enters close
+      // cannot strand or double-settle the rest, and one throwing reject
+      // must not abort the remaining closes.
+      const waiters = [...map.values()];
       map.clear();
+      for (const waiter of waiters) {
+        try {
+          // Fire-and-forget callers must not create extra unhandled page errors.
+          waiter.promise?.catch(() => {});
+          waiter.reject?.(new Error(reason || 'sim lane closed'));
+        } catch { /* settle every remaining waiter */ }
+      }
     }
     this.postedRpcs.clear();
     const ports = this.simInitParts?.poseChannel;
@@ -458,7 +470,9 @@ class WorkerChannel {
       this.terminate();
       return;
     }
+    if (this.shutdownSeq != null) return;
     this.shutdownSeq = seq;
+    clearTimeout(this.byeTimer);
     this.byeTimer = setTimeout(() => this.terminate(), SHUTDOWN_BYE_GRACE_MS);
     this.byeTimer.unref?.();
     try { this.post({ kind: 'shutdown', seq }); }
@@ -470,8 +484,12 @@ class WorkerChannel {
     this.terminated = true;
     this.cancelPlayerAttempt('worker-terminated');
     if (!this.closed) {
-      // Direct termination of an adopted channel also settles its lane.
-      for (const handler of this.errors) handler(new Error('sim worker channel is terminated'));
+      // Direct termination of an adopted channel also settles its lane. A
+      // throwing handler must not abort the release that settles pendings.
+      for (const handler of this.errors) {
+        try { handler(new Error('sim worker channel is terminated')); }
+        catch { /* release below still settles every pending */ }
+      }
       this.release();
     }
     try { this.unsubscribeMessage?.(); } catch {}

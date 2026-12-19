@@ -174,6 +174,10 @@ export function friendlyFireRefuses(state, attacker, target, origin, flags) {
   const targetIsOwnDevice = (target.ownerId != null && target.ownerId === attacker.id)
     || target.factionId === 'faction_player';
   if (attackerIsPlayer && !targetIsOwnDevice) return false;
+  // A protected civilian fails both NPC admissions on this same fact alone, so decide it once
+  // here instead of re-deriving it inside each admission. The flag is pure target.data reads
+  // and nothing writes target.data between the evaluations, so the verdict is identical.
+  if (isProtectedCivilianShip(target)) return true;
   if (npcCrossfireAdmits(state, attacker, target, origin) || npcGrudgeAdmits(state, attacker, target, origin)) return false;
   return true;
 }
@@ -219,7 +223,11 @@ export function createDamageRouter(context, statusService, options = {}) {
       input = { ...input, targetGeneration: redirected ? (occupantGenerationOf(redirected) ?? null) : null };
     }
     const attacker = entity(input && input.attackerId);
-    const aimed = entity(input && input.targetId);
+    // The aimed hull was already resolved for the generation pre-check above. When the towjaw
+    // bridge kept the target id, that occupant is still the aimed hull (the bridge only reads
+    // geometry and returns a redirected input; it never swaps occupants), so reuse it instead
+    // of a second Map lookup for the same id in the same hit.
+    const aimed = initialTarget && input && input.targetId === initialTargetId ? initialTarget : entity(input && input.targetId);
     const screen = wardScreenTarget(state, attacker, aimed, input && input.origin);
     if (screen && screen.id !== (input && input.targetId)) {
       const link = screen.data?.swarmSpecialist;
@@ -264,7 +272,12 @@ export function createDamageRouter(context, statusService, options = {}) {
         wardFromId: aimed && aimed.id };
     }
     const packet = normalizeDamagePacket(input && input.packet, catalog.damageModel.channelOrder);
-    const target = entity(input && input.targetId);
+    // Same aimed occupant when no ward redirect replaced the target id. Between the aimed
+    // resolution and here, only ward screening (roster reads; its writes land on the screening
+    // escort's guard link and a WeakMap publication, never the aimed hull or the entity map)
+    // and packet normalization ran — and any redirect changed input.targetId, which falls
+    // through to a fresh lookup below preserving the generation re-check at full strength.
+    const target = aimed && input && input.targetId === aimed.id ? aimed : entity(input && input.targetId);
     // Shield drains keep their authored strength and stop at the shield pool.
     const shieldOnly = packet.flags.shieldOnly === true;
     // Structural hull loss (freight crush): the packet amount IS the hull points removed. A wall
@@ -422,13 +435,9 @@ export function createDamageRouter(context, statusService, options = {}) {
       rejectedResult.impulseApplied = impulseResult.applied;
       return rejectedResult;
     }
-    // PQ-011: 'massSeed' joins the damageable deployed-device family (mine parity) — the anchor
-    // is shootable in every phase by ordinary hostile fire; own-team fire stays gated by the
-    // friendly-fire rule below, exactly like own mines.
-    // PQ-015: damageable type-membership from the shared catalog (identical to the former
-    // ship|station|drone|mine|massSeed literal). The allowAnyTarget bypass, dock/invuln/friendly-fire
-    // layers below, and the 'target_not_damageable' reason string are ALL UNCHANGED.
-    if (!packet.flags.allowAnyTarget && target.data?.ecology?.speciesId !== 'shellback' && !verbAcceptsType('damage', target.type) && !isCeresWorkfleetHardware(target) && !isPhysicalMissionBody(target) && !isShieldPylonEndpoint(target) && !isSwarmFortifyStructure(target) && !isOrbitHeldPlateBody(target)) return rejected('target_not_damageable', input, packet);
+    // PQ-011/PQ-015: 'massSeed' rides the shared damage membership in the single gate above
+    // (identical to the former ship|station|drone|mine|massSeed literal); that block always
+    // returns when it fires, so no second evaluation of the same immutable predicates follows.
     if (target.flags && target.flags.invuln && !packet.flags.ignoreInvulnerability) return rejected('target_invulnerable', input, packet);
     // Player malice is adjudicated by law (player_assault/player_piracy incidents) and NPC
     // retaliation (self-defense motive), not by the NPC IFF team gate: neutral team-0 stations,
@@ -696,7 +705,10 @@ export function createDamageRouter(context, statusService, options = {}) {
     // through world-record capture/save/rematerialization; the WeakMap is only for non-durable targets.
     // Non-player hits still publish current truth but never seed or replace player provenance.
     const playerId = state.playerId;
-    const player = entity(playerId);
+    // When the player is the attacker, `attacker` already resolved that same hull this hit;
+    // the player occupant is never swapped in the map mid-hit (a nested hit mutates it in
+    // place, which either read would see identically), so reuse it.
+    const player = attacker && result.attackerId === playerId ? attacker : entity(playerId);
     const playerAttack = !!player && result.attackerId === playerId;
     if (coreFactor > 1 && playerAttack && totalApplied > 0 && bus?.emit) {
       bus.emit('combat:weakPointHit', { targetId: target.id, ownerId: playerId,

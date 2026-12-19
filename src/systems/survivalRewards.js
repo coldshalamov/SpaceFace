@@ -343,8 +343,11 @@ export const survivalRewards = {
     let entitlementId = entity.data.entitlementId;
     // Older pickup producers may not yet copy the optional receipt field. Match only one
     // outstanding equal-value entitlement, then stamp the binding on the actual pickup.
-    if (entitlementId == null) entitlementId = Object.keys(r.entitlements).find(id => !r.entitlements[id].settled
-      && r.entitlements[id].credits === entity.data.credits && !Object.values(r.chips).includes(id));
+    if (entitlementId == null) {
+      const bound = new Set(Object.values(r.chips));
+      entitlementId = Object.keys(r.entitlements).find(id => !r.entitlements[id].settled
+        && r.entitlements[id].credits === entity.data.credits && !bound.has(id));
+    }
     if (entitlementId == null) return;
     entity.data.entitlementId = entitlementId;
     if (isSwarmRuleset(this.state?.run?.ruleset)) entity.data.playerCollectOnly = true;

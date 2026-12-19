@@ -140,6 +140,13 @@ export function createBootLedger(clock) {
     return true;
   }
 
+  /** The token of the span still open for `name`, or 0 when none is open. */
+  function tokenOf(name) {
+    const slot = slotByName.get(String(name));
+    if (slot === undefined || values[slot * 3 + 1] !== BOOT_LEDGER_OPEN) return 0;
+    return tokens[slot];
+  }
+
   function spans() {
     const out = new Array(count);
     for (let i = 0; i < count; i++) {
@@ -188,7 +195,7 @@ export function createBootLedger(clock) {
     };
   }
 
-  return { begin, end, spans, open, label, onChange };
+  return { begin, end, tokenOf, spans, open, label, onChange };
 }
 
 export const bootLedger = createBootLedger(wallNowMs);
@@ -309,15 +316,16 @@ export function watchOpeningHandles(session, ledger = bootLedger) {
     // A newer handle for a stage that is still running owns the span from its own arrival: close
     // the span the older handle began, then begin a fresh one at the current clock. Without this,
     // begin would hand the new handle the old token (and the old start time), so the older handle
-    // settling late would end the newer wait. The same transfer applies when the previous watcher
-    // was a superseded session and this session legitimately reuses the same shared handle: the
-    // span reopens under this session, and only this session's settlement closes it (token guard),
-    // while the dead session's late settlement stays a no-op.
+    // settling late would end the newer wait. The transfer is keyed by the stage's open token, not
+    // by promise identity: two doors waiting on the same phase with different handles (or a
+    // superseded session reusing one shared handle) each own their span, and only the owner's
+    // settlement or abort closes it (token guard), while a superseded waiter's late settlement
+    // and abort stay no-ops.
     const stage = key === 'requiredShipMeshes' ? 'required-meshes' : key;
     const prior = sessionTokens.get(stage);
     if (prior !== undefined) ledger.end(stage, undefined, false, prior);
-    const transferred = ownerTokens?.get(stage);
-    if (transferred !== undefined && transferred !== prior) ledger.end(stage, undefined, false, transferred);
+    const openToken = ledger.tokenOf(stage);
+    if (openToken) ledger.end(stage, undefined, false, openToken);
     const token = ledger.begin(stage);
     if (token === 0) continue; // capacity: no slot exists, so there is nothing to close
     sessionTokens.set(stage, token);

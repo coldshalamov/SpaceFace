@@ -196,15 +196,34 @@ function hostedBackend(indexedDB, locks) {
   function database() {
     if (opening) return opening;
     // A late close or error from the old connection cannot evict its replacement.
+    let attempt;
     const invalidate = () => {
       if (opening === attempt) opening = undefined;
     };
-    const attempt = new Promise((resolve, reject) => {
+    let settled = false;
+    attempt = new Promise((resolve, reject) => {
       const request = indexedDB.open('spaceface-saves', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('slots');
-      request.onerror = () => reject(request.error);
+      // Blocked by another connection's upgrade: settle the pending callers
+      // with a failure instead of hanging them on a dead shared attempt. The
+      // catch below detaches it, so the next operation opens again.
+      request.onblocked = () => {
+        settled = true;
+        reject(new Error('Save database open blocked'));
+      };
+      request.onerror = () => {
+        settled = true;
+        reject(request.error ?? new Error('Save database open failed'));
+      };
       request.onsuccess = () => {
         const db = request.result;
+        // A success arriving after blocked/error already settled the attempt
+        // must not leak a connection nobody owns.
+        if (settled) {
+          db.close?.();
+          return;
+        }
+        settled = true;
         db.onversionchange = () => {
           invalidate();
           db.close?.();
@@ -217,23 +236,79 @@ function hostedBackend(indexedDB, locks) {
     attempt.catch(invalidate);
     return attempt;
   }
+  const staleRead = Symbol('stale-read');
+  function txFailure(tx, request) {
+    const error = tx.error ?? request?.error ?? null;
+    if (isQuotaError(error) && !/quota/i.test(error?.message || '')) {
+      const wrapped = new Error(`QuotaExceededError: ${error?.message || 'Storage quota exceeded'}`);
+      wrapped.name = 'QuotaExceededError';
+      wrapped.cause = error;
+      return wrapped;
+    }
+    return error ?? new Error('Save transaction aborted');
+  }
   async function transaction(mode, run) {
-    const db = await database();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('slots', mode, { durability: 'strict' });
-      const request = run(tx.objectStore('slots'));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => {
-        const error = tx.error;
-        if (isQuotaError(error) && !/quota/i.test(error?.message || '')) {
-          const wrapped = new Error(`QuotaExceededError: ${error?.message || 'Storage quota exceeded'}`);
-          wrapped.name = 'QuotaExceededError';
-          wrapped.cause = error;
-          return reject(wrapped);
+    // One restart covers a connection superseded before or while this
+    // operation issued nothing durable: no request had been issued yet, or a
+    // readonly snapshot merely completed late. A readwrite transaction that
+    // actually completes resolves on its own completion, and one that aborts
+    // or errors rejects with its real error — never a missing receipt.
+    let restarted = false;
+    while (true) {
+      const attempt = database();
+      const db = await attempt;
+      if (opening !== attempt) {
+        if (restarted) throw new Error('Save database connection changed');
+        restarted = true;
+        continue;
+      }
+      let created = false;
+      try {
+        return await new Promise((resolve, reject) => {
+          let tx;
+          try {
+            tx = db.transaction('slots', mode, { durability: 'strict' });
+            created = true;
+          } catch (error) {
+            reject(error);
+            return;
+          }
+          const request = run(tx.objectStore('slots'));
+          let settledTx = false;
+          const fail = error => {
+            if (settledTx) return;
+            settledTx = true;
+            reject(error);
+          };
+          tx.oncomplete = () => {
+            if (settledTx) return;
+            settledTx = true;
+            if (mode === 'readonly' && opening !== attempt) {
+              reject(staleRead);
+              return;
+            }
+            resolve(request.result);
+          };
+          tx.onerror = () => fail(txFailure(tx, request));
+          tx.onabort = () => fail(txFailure(tx, request));
+        });
+      } catch (error) {
+        if (error === staleRead) {
+          if (restarted) throw new Error('Save database connection changed');
+          restarted = true;
+          continue;
         }
-        reject(error);
-      };
-    });
+        const staleBeforeStart = !created
+          && (opening !== attempt || error?.name === 'InvalidStateError');
+        if (staleBeforeStart && !restarted) {
+          restarted = true;
+          if (opening === attempt) opening = undefined;
+          db.close?.();
+          continue;
+        }
+        throw error;
+      }
+    }
   }
   const write = work => locks.request('spaceface-saves', work);
   // '/' (0x2F) and '0' (0x30) are consecutive code points, so the inclusive
@@ -262,7 +337,9 @@ function hostedBackend(indexedDB, locks) {
     },
     async read(folder, slot, recovery) {
       const row = await transaction('readonly', store => store.get(folder + '/' + slot));
-      return recovery ? row?.backup : row?.file;
+      const bytes = recovery ? row?.backup : row?.file;
+      // Hand the caller its own copy, never the stored row's buffer.
+      return bytes instanceof Uint8Array ? new Uint8Array(bytes) : bytes;
     },
     commit(folder, slot, file, compare) {
       return write(async () => {

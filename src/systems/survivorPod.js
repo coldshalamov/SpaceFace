@@ -462,15 +462,22 @@ export function enforceCausalSurvivorPodCap(
   if (found.length <= max) return 0;
   found.sort((a, b) => (a.id | 0) - (b.id | 0));
   const drop = found.length - max;
+  // One adrift-id set for the whole cap pass instead of a receipts scan per victim.
+  const custodyRows = state.survivorPod?.causal?.receipts;
+  const adriftIds = new Set();
+  if (Array.isArray(custodyRows)) {
+    for (let i = 0; i < custodyRows.length; i++) {
+      const r = custodyRows[i];
+      if (r?.outcome === 'adrift' && r.id != null) adriftIds.add(r.id);
+    }
+  }
   let removed = 0;
   for (let i = 0; i < found.length && removed < drop; i++) {
     if (isPlayerWreckPod(found[i])) continue;
     // A survivor returned from an interrupted lifter is still the same outstanding custody.
     // Generic pod-pressure eviction must not silently erase that already-accepted passenger.
     const survivorId = found[i].data?.survivorPodCausal?.memoryId;
-    const custodyRows = state.survivorPod?.causal?.receipts;
-    if (survivorId && Array.isArray(custodyRows) && custodyRows.some(r =>
-      r?.id === survivorId && r.outcome === 'adrift')) continue;
+    if (survivorId && adriftIds.has(survivorId)) continue;
     // Residency pressure must not cut the pilot's live rescue line. Retire an unattended
     // pod instead; the cap still bounds the world while the held pod remains a real body.
     if (playerLatchedTo(state, found[i].id)) continue;
@@ -539,7 +546,25 @@ function distance2(a, b) {
   return dx * dx + dz * dz;
 }
 
-function findRescueHullNear(state, pos, radius) {
+/** Pass-local traffic lookups: first record per hull id (and first rescue-role record per
+ *  id), array order preserved — the same rows the per-candidate `.find` walks returned,
+ *  with live field mutations still read through the shared record objects. */
+function freightersMaps(state) {
+  const freighters = state && state.traffic && Array.isArray(state.traffic.freighters)
+    ? state.traffic.freighters : null;
+  if (!freighters) return null;
+  const byId = new Map();
+  const rescueById = new Map();
+  for (let i = 0; i < freighters.length; i++) {
+    const rec = freighters[i];
+    if (!rec) continue;
+    if (!byId.has(rec.id)) byId.set(rec.id, rec);
+    if (rec.role === 'rescue' && !rescueById.has(rec.id)) rescueById.set(rec.id, rec);
+  }
+  return { byId, rescueById };
+}
+
+function findRescueHullNear(state, pos, radius, freightersById = null) {
   if (!state || !pos) return null;
   const r2 = radius * radius;
   const list = queryLane(state, 'shipLike', _podRescueHullScratch, 'list');
@@ -554,8 +579,10 @@ function findRescueHullNear(state, pos, radius) {
     // A wrecked ambulance cannot take custody, and the ordinary traffic owner has one
     // passenger berth. Preserve the pod until that hull repairs or finishes its delivery.
     if (rescueHullDisabled(state, e) || typeof data.worldRecordId !== 'string' || !data.worldRecordId) continue;
-    const trafficRec = state.traffic && Array.isArray(state.traffic.freighters)
-      ? state.traffic.freighters.find((rec) => rec && rec.id === e.id) : null;
+    const trafficRec = freightersById
+      ? (freightersById.get(e.id) || null)
+      : (state.traffic && Array.isArray(state.traffic.freighters)
+        ? state.traffic.freighters.find((rec) => rec && rec.id === e.id) : null);
     // A tender-job owner still has sole steering authority; a fleeing lifter is not accepting
     // passengers. Proximity alone cannot put a survivor aboard either of those hulls.
     if (!trafficRec || trafficRec.role !== 'rescue' || data.jobId
@@ -1226,6 +1253,9 @@ export const survivorPod = {
     const player = state.entities && state.entities.get
       ? state.entities.get(state.playerId)
       : null;
+    // One traffic lookup table for the whole pod pass (findRescueHullNear runs per pod).
+    const tickFreighters = freightersMaps(state);
+    const freightersById = tickFreighters ? tickFreighters.byId : null;
 
     for (const id of Object.keys(own.causal.byEntityId)) {
       const rec = own.causal.byEntityId[id];
@@ -1261,7 +1291,7 @@ export const survivorPod = {
       }
 
       // Ambient rescue hull claim (unattended pod).
-      const rescuer = findRescueHullNear(state, entity.pos, CAUSAL_RESCUE_HULL_CLAIM_WU);
+      const rescuer = findRescueHullNear(state, entity.pos, CAUSAL_RESCUE_HULL_CLAIM_WU, freightersById);
       if (rescuer && !playerLatchedTo(state, entity.id)) {
         this._boardCustody(state, own, rec, entity, rescuer, {
           reason: 'rescue_hull',
@@ -1281,7 +1311,7 @@ export const survivorPod = {
       }
 
       // Hand to nearby rescue hull while latched.
-      const handoffHull = findRescueHullNear(state, entity.pos, CAUSAL_HANDOFF_RANGE_WU);
+      const handoffHull = findRescueHullNear(state, entity.pos, CAUSAL_HANDOFF_RANGE_WU, freightersById);
       if (handoffHull) {
         this._boardCustody(state, own, rec, entity, handoffHull, {
           reason: 'player_handoff_rescue_hull',
@@ -1436,6 +1466,14 @@ export const survivorPod = {
   _reconcileCustody(state, restore) {
     if (!state) return;
     const own = ensureState(state);
+    // Lazily built once for this pass: the disabled-hull and boarded checks below each
+    // walked the freighters roster per custody row.
+    let freightersCache = null;
+    let freightersBuilt = false;
+    const freighters = () => {
+      if (!freightersBuilt) { freightersBuilt = true; freightersCache = freightersMaps(state); }
+      return freightersCache;
+    };
     for (const row of own.causal.receipts) {
       if (!row || !CUSTODY_OUTCOMES.has(row.outcome)) continue;
       if (row.outcome === 'recovery_pending') {
@@ -1468,7 +1506,8 @@ export const survivorPod = {
       if (hull.vel) row.lastVel = { x: hull.vel.x || 0, z: hull.vel.z || 0 };
       if (rescueHullDisabled(state, hull) || hull.data?.trafficRole !== 'rescue') {
         row.outcome = 'recovery_pending';
-        const trafficRec = state.traffic?.freighters?.find(r => r.id === hull.id);
+        const fm = freighters();
+        const trafficRec = fm ? (fm.byId.get(hull.id) || null) : state.traffic?.freighters?.find(r => r.id === hull.id);
         if (trafficRec?.rescueCustodyId === row.id) {
           trafficRec.carryingSurvivor = false; trafficRec.rescueCustodyId = null;
           trafficRec.rescueTargetId = null; trafficRec.civilianReaction = null;
@@ -1477,7 +1516,8 @@ export const survivorPod = {
         this._recoverCustody(state, own, row);
         continue;
       }
-      const trafficRec = state.traffic?.freighters?.find(r => r.id === hull.id && r.role === 'rescue');
+      const fm2 = freighters();
+      const trafficRec = fm2 ? (fm2.rescueById.get(hull.id) || null) : state.traffic?.freighters?.find(r => r.id === hull.id && r.role === 'rescue');
       if (trafficRec && !trafficRec.carryingSurvivor) {
         this._bus?.emit('survivorPod:boarded', { id: row.id, custodyId: row.id, entityId: row.entityId,
           rescueHullId: hull.id, rescueHullGeneration: hull.occupantGeneration, reason: row.pickupReason });

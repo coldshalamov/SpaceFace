@@ -1090,21 +1090,26 @@ export const frontierHomesteads = {
     if (!FRONTIER_BARN_RAISING.sectors.includes(sectorId)) return;
     const f = ensureFrontierState(state);
     let frame = null;
+    const completedAttempt = f.barnAttempt?.status === 'completed' ? f.barnAttempt : null;
+    // One pass finds the ordinary frame and releases orphaned snap bonds.
+    // The release writes snapped/slot fields only — never the homestead or
+    // mission tags the frame search reads — so interleaving the two jobs
+    // cannot change either one's answer.
     for (const e of state.entityList) {
       if (!e || e.alive === false || !e.data) continue;
-      const completedAttemptFrame = f.barnAttempt?.status === 'completed'
-        && e.id === f.barnAttempt.frameId && e.data.frontierMissionId === f.barnAttempt.missionId;
-      if (e.data.frontierMissionId != null && !completedAttemptFrame) continue;
-      if (e.data.homestead === true || e.data.homesteadFrame === true) { frame = e; break; }
-    }
-    // Orphaned snap bonds: a module whose frame fell stays snapped forever — the
-    // snap scan skips it and the slot-release loop only runs on a live frame —
-    // so it could never be delivered again. Release it back to loose stock.
-    // The recorded generation keeps a recycled frame id from silently
-    // re-adopting the bond; untagged (pre-tag save) bonds release and re-snap
-    // with proper tags while their frame still lives.
-    for (const e of state.entityList) {
-      if (!e || e.alive === false || !e.data) continue;
+      if (frame === null) {
+        const completedAttemptFrame = completedAttempt !== null
+          && e.id === completedAttempt.frameId && e.data.frontierMissionId === completedAttempt.missionId;
+        if (e.data.frontierMissionId == null || completedAttemptFrame) {
+          if (e.data.homestead === true || e.data.homesteadFrame === true) frame = e;
+        }
+      }
+      // Orphaned snap bonds: a module whose frame fell stays snapped forever — the
+      // snap scan skips it and the slot-release loop only runs on a live frame —
+      // so it could never be delivered again. Release it back to loose stock.
+      // The recorded generation keeps a recycled frame id from silently
+      // re-adopting the bond; untagged (pre-tag save) bonds release and re-snap
+      // with proper tags while their frame still lives.
       if (e.data.snapped !== true || typeof e.data.homesteadModule !== 'string') continue;
       const host = e.data.snappedFrameId != null && state.entities
         ? state.entities.get(e.data.snappedFrameId) : null;
@@ -1742,8 +1747,15 @@ export const frontierHomesteads = {
       if (state.simTime < rec.nextLeadAt) continue;
       rec.nextLeadAt = state.simTime + FRONTIER_BOARD.leadPeriodS
         + frac('lead-gap', rec.entityId, f.seq) * FRONTIER_BOARD.leadJitterS;
-      const openForStead = f.leads.some((l) => l.state === 'open' && l.steadId === rec.entityId);
-      const openCount = f.leads.reduce((n, l) => n + (l.state === 'open' ? 1 : 0), 0);
+      // One pass answers both questions. The count must stay live for the
+      // next stead, so no snapshot taken before this loop can stand in.
+      let openForStead = false;
+      let openCount = 0;
+      for (const l of f.leads) {
+        if (l.state !== 'open') continue;
+        openCount += 1;
+        if (l.steadId === rec.entityId) openForStead = true;
+      }
       if (openForStead || openCount >= FRONTIER_BOARD.maxOpenLeads) continue;
       const kind = rec.stranded === true
         ? 'hungry'
@@ -2041,11 +2053,16 @@ export const frontierHomesteads = {
         }
       }
       // A claimant settles when the player hauls the wreck inside its ring.
+      // The same pass notes whether any claimant's wider claim ring holds
+      // the wreck — a second steadIds sweep would only re-resolve them. On a
+      // settle the loop breaks early and `inside` is never read.
       let settled = false;
+      let inside = false;
       for (const sid of d.steadIds) {
         const rec = this._steadRec(state, sid);
         const ent = this._steadEnt(state, rec);
         if (!rec || !ent) continue;
+        if (!inside && dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
         const reach = FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0);
         if (dist2(w.pos, ent.pos) > reach * reach) continue;
         if (!this._playerHandled(state, w)) continue; // it has to be the player's haul
@@ -2055,10 +2072,6 @@ export const frontierHomesteads = {
       }
       if (settled || d.state !== 'open') continue;
       // Drifted out of every claimant's ring: jumped if the player carried it.
-      const inside = d.steadIds.some((sid) => {
-        const ent = this._steadEnt(state, this._steadRec(state, sid));
-        return ent && dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2;
-      });
       if (!inside) {
         const playerMoved = this._playerHandled(state, w);
         this._closeDispute(state, d, playerMoved ? 'jumped' : 'lapsed', null);

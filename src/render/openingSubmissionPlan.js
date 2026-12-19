@@ -230,10 +230,22 @@ function isDrawable(object) {
 // Program-subject hashes are reused only while every field the producer
 // manifest reads (scalars, defines, shader signature, declared keys, and
 // per-texture source/retained identity) still compares equal; any change
-// re-derives the manifest and re-hashes. Leaf lists are never memoized:
-// every collect walks the live graph, so a reveal or swap is seen directly.
+// re-derives the manifest and re-hashes.
+//
+// Leaf enumerations reuse the same exact-validation pattern, per attached
+// root: one walk records every encountered node's parent, visibility,
+// drawable flag and children identities plus the drawable leaves in
+// traversal order. A later call revalidates those recorded fields directly
+// against the live graph — no manifest hash, no predicate or frustum work —
+// and only a mismatch (an attach, detach, reparent, reorder, visibility or
+// drawable change anywhere in the recorded subtree) pays a fresh walk. Each
+// view then applies its own camera/layer/instance predicate to the shared
+// leaf list, so submission and admission keep their separate pass
+// requirements over one enumeration per unchanged root.
 let openingSubjectEpoch = 1;
 const openingSubjectMemo = new WeakMap();
+const openingLeafCache = new WeakMap();
+let openingLeafEpoch = 1;
 const openingRepeatWork = {
   leafWalks: 0,
   subjectHashes: 0,
@@ -245,12 +257,13 @@ export function readOpeningSubmissionRepeatWork() {
   return { ...openingRepeatWork };
 }
 
-/** Drop the subject-key memo so the next call hashes again. Leaf lists are not memoized. */
+/** Drop the subject-key memo and every cached leaf enumeration so the next calls re-hash and re-walk. */
 export function resetOpeningSubmissionRepeatWork() {
   openingRepeatWork.leafWalks = 0;
   openingRepeatWork.subjectHashes = 0;
   openingRepeatWork.subjectCacheHits = 0;
   openingSubjectEpoch += 1;
+  openingLeafEpoch += 1;
 }
 
 function hasDrawableInstance(object) {
@@ -305,24 +318,98 @@ function leafContribution(object, frustum, options = {}) {
 
 // Depth-first, self then children — the same order as Object3D.traverse. A hidden node
 // contributes nothing and neither do its descendants, so the walk does not enter them.
-// Paced twin of the walk: identical visit order and output; yields every 512
-// visited nodes so a ~21k-node live walk can pace under a slice clock.
-function* walkOpeningLeavesSteps(object, frustum, options, out, pace) {
-  if (!object || object.visible === false) return;
+// The enumeration records that boundary instead of silently dropping it: its
+// parent/visibility are revalidated on every reuse, so an unhide or a move
+// pays a fresh walk. Yields every 512 visited nodes so a ~21k-node live walk
+// can pace under a slice clock. Children are iterated from the recorded copy,
+// so the leaf list and its snapshot always describe the same graph state.
+function* recordOpeningNodeSteps(node, snapshot, leaves, pace) {
+  if (!node) return;
+  if (node.visible === false) {
+    snapshot.push({
+      node, parent: node.parent || null, visible: node.visible,
+      drawable: isDrawable(node), children: null,
+    });
+    return;
+  }
   pace.count += 1;
   if (pace.count % 512 === 0) yield;
-  if (isDrawable(object) && hasDrawableInstance(object)
-      && leafContribution(object, frustum, options)) {
-    out.push(object);
-  }
-  const children = object.children;
-  if (!children || children.length === 0) return;
-  for (let i = 0, n = children.length; i < n; i += 1) {
-    yield* walkOpeningLeavesSteps(children[i], frustum, options, out, pace);
+  const drawable = isDrawable(node);
+  const children = Array.from(node.children || []);
+  snapshot.push({
+    node, parent: node.parent || null, visible: node.visible, drawable, children,
+  });
+  if (drawable) leaves.push(node);
+  for (const child of children) {
+    yield* recordOpeningNodeSteps(child, snapshot, leaves, pace);
   }
 }
 
-/** Return the flat production draw leaves in stable traversal order. Every call walks. */
+function* enumerateOpeningRootSteps(root) {
+  const snapshot = [];
+  const leaves = [];
+  yield* recordOpeningNodeSteps(root, snapshot, leaves, { count: 0 });
+  return { snapshot, leaves };
+}
+
+// Exact reuse check: every recorded field must still compare equal against
+// the live node. Reads identities only — no traversal into unrecorded nodes,
+// no predicates, no hash of any manifest.
+function* openingLeafSnapshotValidSteps(snapshot) {
+  let visited = 0;
+  for (const record of snapshot) {
+    if ((++visited % 512) === 0) yield;
+    const node = record.node;
+    if ((node.parent || null) !== record.parent) return false;
+    if (node.visible !== record.visible) return false;
+    if (isDrawable(node) !== record.drawable) return false;
+    if (record.children !== null) {
+      const live = node.children;
+      const liveLength = live && typeof live.length === 'number' ? live.length : 0;
+      if (liveLength !== record.children.length) return false;
+      for (let i = 0; i < record.children.length; i += 1) {
+        if (live[i] !== record.children[i]) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function* openingRawLeavesSteps(root, force = false) {
+  const cached = openingLeafCache.get(root);
+  if (!force && cached && cached.epoch === openingLeafEpoch
+      && (yield* openingLeafSnapshotValidSteps(cached.snapshot))) {
+    return cached.leaves;
+  }
+  openingRepeatWork.leafWalks += 1;
+  const fresh = yield* enumerateOpeningRootSteps(root);
+  const entry = {
+    epoch: openingLeafEpoch,
+    snapshot: fresh.snapshot,
+    leaves: Object.freeze(fresh.leaves),
+  };
+  openingLeafCache.set(root, entry);
+  return entry.leaves;
+}
+
+// Per-view pass predicate over the shared enumeration: instance presence and
+// camera contribution are read live, so a pool growing 0->N or a camera
+// change filters correctly without re-enumerating the graph.
+function* filterOpeningLeavesSteps(leaves, options) {
+  const frustum = options.includeOffscreen === true
+    ? null : makeFrustum(options.camera || null);
+  const out = [];
+  let visited = 0;
+  for (const leaf of leaves) {
+    if ((++visited % 512) === 0) yield;
+    if (hasDrawableInstance(leaf) && leafContribution(leaf, frustum, options)) {
+      out.push(leaf);
+    }
+  }
+  return out;
+}
+
+/** Return the flat production draw leaves in stable traversal order. */
 export function collectOpeningSubmissionLeaves(root, options = {}) {
   const iterator = collectOpeningSubmissionLeavesSteps(root, options);
   let step = iterator.next();
@@ -331,29 +418,18 @@ export function collectOpeningSubmissionLeaves(root, options = {}) {
 }
 
 // Stepped twin: same leaf set and order; sync callers keep the drained result above.
-// Every call walks the live graph; there is no leaf-list memo to validate against.
+// An unchanged root reuses its one enumeration after exact revalidation;
+// `live` forces a fresh walk for receipt callers that must re-read the graph.
 export function* collectOpeningSubmissionLeavesSteps(root, options = {}) {
   if (!root) return Object.freeze([]);
-  // `live` is accepted so receipt callers stay explicit. It no longer bypasses a cache:
-  // there is no leaf cache to bypass.
-  void options.live;
-  openingRepeatWork.leafWalks += 1;
   if (typeof root.traverse !== 'function') {
     return Object.freeze(isDrawable(root) ? [root] : []);
   }
-  const includeOffscreen = options.includeOffscreen === true;
-  const camera = options.camera || null;
-  const out = [];
-  const frustum = includeOffscreen ? null : makeFrustum(camera);
-  yield* walkOpeningLeavesSteps(root, frustum, options, out, { count: 0 });
-  return Object.freeze(out);
+  const leaves = yield* openingRawLeavesSteps(root, options.live === true);
+  return Object.freeze(yield* filterOpeningLeavesSteps(leaves, options));
 }
 
-/**
- * Existence form of the leaf walk for callers that only test emptiness (or a leaf
- * predicate such as castShadow): same inclusion logic, early exit at the first
- * contributing leaf instead of enumerating the whole subtree.
- */
+// Stop at the first contributing leaf, including on cold, uncached scenes.
 export function openingSubmissionLeafExists(root, options = {}, predicate = null) {
   if (!root || root.visible === false) return false;
   const frustum = options.includeOffscreen === true ? null : makeFrustum(options.camera || null);

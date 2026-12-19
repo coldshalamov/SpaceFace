@@ -3,9 +3,13 @@ import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 const installed = new WeakMap();
 
-export function matchesLaunchGeneration(payload, currentGeneration) {
-  const generation = payload?.continueAdmission ?? payload?.transitionGeneration
+export function launchGenerationOf(payload) {
+  return payload?.continueAdmission ?? payload?.transitionGeneration
     ?? payload?.admissionRunGeneration ?? payload?.generation ?? payload?.transitionToken?.generation;
+}
+
+export function matchesLaunchGeneration(payload, currentGeneration) {
+  const generation = launchGenerationOf(payload);
   return generation == null || currentGeneration == null || generation === currentGeneration;
 }
 
@@ -19,6 +23,16 @@ export function installGameStartRecovery(bus, {
   let failure = null;
   let enteredFlight = false;
   let laneFailure = null;
+  // A synchronous double-dispatch of the worker-wait Retry (same turn) must
+  // launch one replacement, not two; a later genuine press is a fresh attempt.
+  let workerWaitRetryPending = false;
+  // Arm the same-turn guard and clear it at the microtask checkpoint: a later
+  // press in a new turn is a fresh attempt, a second dispatch in this turn is not.
+  const armWorkerWaitRetryPending = () => {
+    if (workerWaitRetryPending) return;
+    workerWaitRetryPending = true;
+    queueMicrotask(() => { workerWaitRetryPending = false; });
+  };
   function retryWorker() {
     if (enteredFlight || !retryStartingWorker?.()) return false;
     laneFailure = null;
@@ -61,19 +75,38 @@ export function installGameStartRecovery(bus, {
       if (token) failRestore(payload, token);
     }),
     bus.on('game:startFailed', (payload) => {
-      if (!intent || failure || !matchesLaunchGeneration(payload, currentGeneration?.())) return;
+      const current = currentGeneration?.();
+      if (!intent || failure || !matchesLaunchGeneration(payload, current)) return;
+      // A late load rejection for a superseded try must not fail a flight that
+      // already entered; a real in-flight lane death arrives via laneFailure.
+      // Attribution decides which post-entry failures are superseded: a
+      // failure stamped with the current claim's generation is this claim's
+      // own (a restored frame that never presented after entry) and must arm
+      // Retry so the prepared run resumes — resume is not supersede. With no
+      // generation authority there is nothing to contradict the legacy
+      // unstamped verdict, so it stands. Only an unstamped failure under a
+      // live authority is unattributable after entry — guarded transitions
+      // stamp their own failures, so that shape belongs to an older try.
+      if (enteredFlight && !laneFailure && launchGenerationOf(payload) == null
+        && current != null) return;
       failure = payload ?? {};
       if (laneFailure) guard?.begin('failed-lane');
       else guard?.cancelPendingLaunch();
     }),
     bus.on('game:retryStart', (request) => {
       // The loading card also offers Retry before the starting deadline.
-      if (request?.source === 'worker-wait' && intent && !failure) {
+      if (request?.source === 'worker-wait' && intent && !failure && !workerWaitRetryPending) {
         failure = { code: SIM_WORKER_UNAVAILABLE_CODE, stage: 'sim-worker-ready' };
+        armWorkerWaitRetryPending();
       }
       if (!failure || !intent || (failure.code === SIM_WORKER_UNAVAILABLE_CODE && failure.retryable === false)) return;
       const failed = failure;
       failure = null;
+      // A latch-first worker-wait retry consumed a pre-existing failure without
+      // synthesising one above; arm the same-turn guard here as well, or the
+      // replay's fresh intent lets a second dispatch in this turn synthesise a
+      // second failure and launch a second replacement.
+      if (request?.source === 'worker-wait') armWorkerWaitRetryPending();
       // Before ready there is no world to restore. Replay the press on the
       // new channel only after its sink and launch wait are installed.
       if (laneFailure || failed.code === SIM_WORKER_UNAVAILABLE_CODE) {
@@ -89,8 +122,11 @@ export function installGameStartRecovery(bus, {
           return;
         }
         const retry = intent;
+        let reported = false;
         const unavailable = (error = replacementError) => {
-          if (intent !== retry) return;
+          // One terminal per retry attempt, however often the fallback reports.
+          if (reported || intent !== retry) return;
+          reported = true;
           bus.emit('game:startFailed', {
             ...failed, error,
             code: SIM_WORKER_UNAVAILABLE_CODE, retryable: false,
@@ -107,9 +143,15 @@ export function installGameStartRecovery(bus, {
       bus.emit(intent.event, cloneIntent(intent.payload));
     }),
     bus.on('game:exitToMenu', () => {
+      const hadLaneFailure = laneFailure;
       intent = failure = null;
+      // Reset owns the whole attempt: a stale lane death must not report
+      // against the next press.
+      laneFailure = null;
+      enteredFlight = false;
+      workerWaitRetryPending = false;
       workerRestart?.cancelReload?.();
-      if (laneFailure) workerRestart?.backToMenu?.();
+      if (hadLaneFailure) workerRestart?.backToMenu?.();
       else if (workerRestart?.pending) workerRestart.clear();
     }),
   ];
@@ -118,6 +160,9 @@ export function installGameStartRecovery(bus, {
     installed.delete(bus);
     for (const unsub of unsubs) unsub();
     intent = failure = null;
+    laneFailure = null;
+    enteredFlight = false;
+    workerWaitRetryPending = false;
   };
   dispose.hasIntent = () => intent !== null;
   dispose.retryWorker = retryWorker;
@@ -135,6 +180,9 @@ export function createWorkerRestartSession(view) {
   let pending = null;
   let reloading = false;
   let reloadId;
+  // Each scheduled reload owns a sequence token: a queued callback from a
+  // cancelled/superseded schedule is a stale continuation, never this attempt.
+  let scheduleSeq = 0;
   try {
     storage = view?.sessionStorage;
     const record = JSON.parse(storage?.getItem(WORKER_RESTART_KEY) ?? 'null');
@@ -172,10 +220,11 @@ export function createWorkerRestartSession(view) {
         } catch { /* best effort: identity unverifiable, preserve the other record */ }
       };
       reloading = true;
+      const seq = ++scheduleSeq;
       try {
         // Leave the reconnecting plate a paint before the old document goes away.
         reloadId = view.setTimeout(() => {
-          if (!reloading) return;
+          if (!reloading || seq !== scheduleSeq) return;
           try { view.location.reload(); }
           catch (error) {
             reloading = false;
@@ -200,11 +249,11 @@ export function createWorkerRestartSession(view) {
     },
     cancelReload() {
       if (!reloading) return;
-      view.clearTimeout?.(reloadId);
-      reloading = false;
       this.clear();
     },
     clear() {
+      scheduleSeq += 1;
+      reloading = false;
       pending = null;
       try { storage?.removeItem(WORKER_RESTART_KEY); } catch { /* best effort */ }
     },

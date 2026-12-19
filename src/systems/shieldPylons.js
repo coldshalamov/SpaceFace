@@ -33,6 +33,7 @@
 // cleared on save:loaded, sector change, new game, death and docking).
 
 import { resolveAimPoint } from '../combat/aimPoint.js';
+import { queryTypes } from '../core/entityQuery.js';
 import { Masks, occupantGenerationOf } from '../core/entity.js';
 import { maxFittedModuleMod } from '../core/fittedModules.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -144,11 +145,18 @@ function siteBlocker(state, x, z, ignoreId) {
 
 const PLAN_OWNER = { ownerId: null };
 
+// classifyBody's craft+debris types (pylonShieldPolicy): every other type classifies 'exempt',
+// so this set is the whole body population the span and hull passes can ever stop. queryTypes
+// serves it from the type lanes when the entity index is fresh and answers with the entityList
+// walk when it is not — the same live set in the same list order either way (entityQuery), so
+// projectile/fx/pickup churn no longer pays for a wall check it can never pass.
+const BODY_TYPES = Object.freeze(['ship', 'drone', 'asteroid', 'wreck', 'payload']);
+
 function spanBlocker(state, ownerId, panel) {
-  const list = state.entityList || [];
+  const candidates = queryTypes(state, BODY_TYPES, []);
   PLAN_OWNER.ownerId = ownerId;
-  for (let i = 0; i < list.length; i++) {
-    const e = list[i];
+  for (let i = 0; i < candidates.length; i++) {
+    const e = candidates[i];
     if (!e || e.alive === false || !e.pos) continue;
     const cls = classifyBody(e);
     if (cls === 'exempt') continue;
@@ -598,9 +606,11 @@ export const shieldPylons = {
   // ── hulls and loose debris ──────────────────────────────────────────────────────────────────
 
   _interceptBodies(state, m, dt, now) {
-    const list = state.entityList || [];
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
+    // Same candidate set and list order as the span pass above (see BODY_TYPES): exempt types
+    // classified out of the old full walk never reach a surface here either.
+    const candidates = queryTypes(state, BODY_TYPES, []);
+    for (let i = 0; i < candidates.length; i++) {
+      const e = candidates[i];
       if (!e || e.alive === false || !e.pos || !e.vel) continue;
       const cls = classifyBody(e);
       if (cls === 'exempt') continue;

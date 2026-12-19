@@ -6,7 +6,7 @@ import { getSystemEventModeScope } from '../sim/schedule.js';
  * and the existing explicit readiness gates own those resources. No system runs concurrently here.
  * attempted is the lifecycle owner's rollback list, recorded before each possibly throwing hook.
  */
-export async function runBootInitializers(systems, context, options = {}, attempted = []) {
+export async function runBootInitializers(systems, context, options = {}, attempted = [], initialize = system => system.init(context)) {
   const ordered = systems.filter((system) => system && typeof system.init === 'function');
   const scheduler = createBootScheduler(options);
   const bus = context && context.bus;
@@ -22,7 +22,7 @@ export async function runBootInitializers(systems, context, options = {}, attemp
     attempted.push(system);
     const modes = scopeInit ? getSystemEventModeScope(system.name) : null;
     scheduler.measure(system.name || `system-${index + 1}`, () => (
-      modes ? bus.withInitModeScope(modes, () => system.init(context)) : system.init(context)
+      modes ? bus.withInitModeScope(modes, () => initialize(system)) : initialize(system)
     ));
     report(index + 1, system.name || '');
     const pending = scheduler.checkpoint();

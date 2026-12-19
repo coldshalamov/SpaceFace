@@ -25,6 +25,13 @@ function cloneReadValue(value) {
 export function createLaneSystemFacade(ctx) {
   let nextSaveToken = 0;
   let lastWorkbench = null;
+  function laneIsClosed(lane) {
+    const runner = lane?.runner;
+    if (!runner) return false;
+    try {
+      return typeof runner.isClosed === 'function' ? runner.isClosed() === true : runner.isClosed === true;
+    } catch (_) { return true; }
+  }
   function durableSaveCommand(op, args = {}) {
     const bus = ctx?.bus;
     if (typeof bus?.on !== 'function') return Promise.resolve({ ok: false, reason: 'save-events-unavailable' });
@@ -51,6 +58,14 @@ export function createLaneSystemFacade(ctx) {
           const reason = typeof payload === 'string' ? payload : payload?.error || payload?.reason;
           fail(reason || 'sim-lane-failed');
         });
+        // A failure delivered synchronously during registration settled this
+        // call before the off fns were assigned: retire the subscriptions
+        // with their token now, and post nothing to the dead lane.
+        if (settled) {
+          offReceipt?.();
+          offFailure?.();
+          return;
+        }
         Promise.resolve(laneRpc(op, { ...args, token })).then(ack => {
           if (!ack?.ok || ack.result?.ok === false) fail(ack?.reason || ack?.result?.reason || 'save-command-failed');
         }, fail);
@@ -151,9 +166,33 @@ export function createLaneSystemFacade(ctx) {
           save: (slot) => durableSaveCommand('saveWrite', { slot: slot === undefined ? null : slot }),
           drainProfileWrites: () => drainSaveCommand('saveDrain'),
           prepareForQuit: () => drainSaveCommand('savePrepareQuit'),
-          load: async (slot) => {
-            const ack = await laneRpc('saveLoad', { slot: slot === undefined ? null : slot });
-            return ack?.ok === true && ack.result?.ok === true && ack.result.result === true;
+          load: (slot) => {
+            const bus = ctx?.bus;
+            return new Promise((resolve) => {
+              let settled = false, offFailure;
+              const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                offFailure?.();
+                resolve(value);
+              };
+              if (typeof bus?.on === 'function') {
+                try {
+                  offFailure = bus.on('sim:laneFailed', () => finish(false));
+                } catch (_) { offFailure = undefined; }
+                // Failure synchronously during registration: settle already
+                // ran before the off fn existed — retire the subscription
+                // with its token and post nothing.
+                if (settled) { offFailure?.(); return; }
+              }
+              try {
+                Promise.resolve(laneRpc('saveLoad', { slot: slot === undefined ? null : slot }))
+                  .then(
+                    (ack) => finish(ack?.ok === true && ack.result?.ok === true && ack.result.result === true),
+                    () => finish(false),
+                  );
+              } catch (_) { finish(false); }
+            });
           },
           delete: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
           deleteSlot: (slot) => laneRpc('saveDelete', { slot }).then(ack => ack?.result?.result === true),
@@ -163,38 +202,51 @@ export function createLaneSystemFacade(ctx) {
           importFile: (file, cb, slot) => {
             let finished = false;
             let reader = null;
-            const laneClosedNow = (lane) => {
-              const runner = lane?.runner;
-              if (!runner) return false;
-              try {
-                return typeof runner.isClosed === 'function' ? runner.isClosed() === true : runner.isClosed === true;
-              } catch (_) { return true; }
-            };
+            let offFailure;
+            const capturedLane = ctx?.simLaneRuntime;
+            const capturedIncarnation = capturedLane?.incarnation;
+            const capturedGeneration = ctx?.state?.render?.admissionRunGeneration;
             const finish = (ok) => {
               if (finished) return;
               finished = true;
               if (reader) { reader.onload = null; reader.onerror = null; reader.onabort = null; }
+              offFailure?.();
               try { if (cb) cb(!!ok); } catch (_) {}
             };
-            if (!file || typeof FileReader === 'undefined') { finish(false); return; }
-            const capturedLane = ctx?.simLaneRuntime;
-            const capturedIncarnation = capturedLane?.incarnation;
-            const capturedGeneration = ctx?.state?.render?.admissionRunGeneration;
-            reader = new FileReader();
-            reader.onload = () => {
+            const importStale = () => {
               const liveLane = ctx?.simLaneRuntime;
               const liveGeneration = ctx?.state?.render?.admissionRunGeneration;
-              const stale = (capturedIncarnation !== undefined && liveLane?.incarnation !== capturedIncarnation)
+              return (capturedIncarnation !== undefined && liveLane?.incarnation !== capturedIncarnation)
                 || (capturedGeneration !== liveGeneration
                   && (capturedGeneration !== undefined || capturedIncarnation !== undefined || !!capturedLane))
-                || (!!capturedLane && (laneClosedNow(capturedLane) || laneClosedNow(liveLane)));
-              if (stale) { finish(false); return; }
+                || (!!capturedLane && (laneIsClosed(capturedLane) || laneIsClosed(liveLane)));
+            };
+            const bus = ctx?.bus;
+            if (typeof bus?.on === 'function') {
+              try {
+                offFailure = bus.on('sim:laneFailed', () => finish(false));
+              } catch (_) { offFailure = undefined; }
+              // Failure synchronously during registration: settle already
+              // ran before the off fn existed — retire the subscription
+              // with its token and never start the read.
+              if (finished) { offFailure?.(); return; }
+            }
+            if (!file || typeof FileReader === 'undefined') { finish(false); return; }
+            try { reader = new FileReader(); } catch (_) { finish(false); return; }
+            reader.onload = () => {
+              // Retired while reading: a late completion touches nothing —
+              // no second callback, no RPC to the successor lane.
+              if (finished) return;
+              if (importStale()) { finish(false); return; }
               try {
                 Promise.resolve(laneRpc('saveImport', { json: String(reader.result || ''), slot: slot === undefined ? null : slot }))
                   // Transport success alone is not a completed restore. Accept the canonical
                   // settled verdict or an explicit legacy boolean owner result, never a bare ack.
-                  .then((ack) => finish(ack?.ok === true
-                    && (ack.result === true || ack.result?.ok === true)))
+                  .then((ack) => {
+                    if (finished) return;
+                    finish(!importStale() && ack?.ok === true
+                      && (ack.result === true || ack.result?.ok === true));
+                  })
                   .catch(() => finish(false));
               } catch (_) { finish(false); }
             };

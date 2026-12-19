@@ -177,6 +177,12 @@ export function createIronKrakenVisual(entity) {
   let rakeBlend=0,rakeProgress=0,inkCurlBlend=0,inkLiftBlend=0,apertureBlend=0,locomotionBlend=0,turnBlend=0,recoilBlend=0,trawlBlend=0;
   let previousHull=entity.hull??entity.hp??0;
   let lastFightId=null,lastPhase=null,lastCastId=null,lastShellMask=-1,lastSuspended=false,lastTerminal=null;
+  // Upload gates: flag a part only when a value its matrices are written from differs from
+  // the value at its last flag (sentinels force the first flag). Identical inputs recompose
+  // identical Float32 bytes; WebGLAttributes uploads the whole array on first use per
+  // renderer/restore and re-uploads only on a version bump, so skipping the bump is identical.
+  let lastEyeFlagCharge=null,lastEyeFlagAperture=null,lastEyeFlagQuiet=null,lastEyeFlagTime=null;
+  let lastHingeFlagMask=-1,lastShellFlagMask=-1,lastShellFlagMantle=null;
   let detailLevel='close';
   const viewPoint=new THREE.Vector3();
   const ownerId=entity.id;
@@ -282,7 +288,14 @@ export function createIronKrakenVisual(entity) {
       for(const part of eyeMeshes)write(part,i,Math.cos(a)*.88+tangent.x*focus,.04+tangent.y*focus,
         Math.sin(a)*.88+tangent.z*focus,IRON_KRAKEN_OPTIC_SCALE,1,IRON_KRAKEN_OPTIC_SCALE);
     }
-    for(const part of eyeMeshes)part.instanceMatrix.needsUpdate=true;
+    // Eye matrices are pure functions of pose.charge, apertureBlend, quiet and (when not
+    // quiet) pose.time; identical inputs need no second upload.
+    if(pose.charge!==lastEyeFlagCharge||apertureBlend!==lastEyeFlagAperture||quiet!==lastEyeFlagQuiet
+      ||(quiet===1&&t!==lastEyeFlagTime)) {
+      for(const part of eyeMeshes)part.instanceMatrix.needsUpdate=true;
+      lastEyeFlagCharge=pose.charge;lastEyeFlagAperture=apertureBlend;
+      lastEyeFlagQuiet=quiet;lastEyeFlagTime=t;
+    }
     for(let i=0;i<ARMS;i++) {
       const a=i*TAU/ARMS,absent=(pose.missingShellMask&(1<<i))!==0;
       yawQ.setFromAxisAngle(yAxis,-a);hingeQ.setFromAxisAngle(zAxis,-mantleBlend*1.40);
@@ -296,9 +309,15 @@ export function createIronKrakenVisual(entity) {
       tangent.set(-Math.sin(a),0,Math.cos(a));q.setFromUnitVectors(yAxis,tangent);
       write(hingePins,i,Math.cos(a)*hinge.radius,hinge.height,Math.sin(a)*hinge.radius,absent?0:1,absent?0:1,absent?0:1);
     }
-    hingePins.instanceMatrix.needsUpdate=true;
-    shellBlank.instanceMatrix.needsUpdate=true;
-    for(const part of shellMeshes)part.instanceMatrix.needsUpdate=true;
+    // Hinge pins are pure functions of the shell mask; shell parts of mask + mantleBlend.
+    if(pose.missingShellMask!==lastHingeFlagMask) {
+      hingePins.instanceMatrix.needsUpdate=true;lastHingeFlagMask=pose.missingShellMask;
+    }
+    if(pose.missingShellMask!==lastShellFlagMask||mantleBlend!==lastShellFlagMantle) {
+      shellBlank.instanceMatrix.needsUpdate=true;
+      for(const part of shellMeshes)part.instanceMatrix.needsUpdate=true;
+      lastShellFlagMask=pose.missingShellMask;lastShellFlagMantle=mantleBlend;
+    }
     if(mantleBlend>.02&&!interior) {
       const inside=getInteriorResources();interior=new THREE.Group();interior.name='reveal_only_pump';
       mesh(interior,inside.dark,m.dark,'pump_cylinders_gears_and_hoses');mesh(interior,inside.steel,m.metal,'pump_tie_rods');

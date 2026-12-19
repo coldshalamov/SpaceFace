@@ -45,10 +45,15 @@
 //
 // Strings go through private, non-shared scratch buffers in both directions: browsers have refused
 // SharedArrayBuffer-backed views in TextDecoder.decode (Node accepts them, so tests would not see
-// it). A record is encoded once: into the producer's scratch and then copied to the ring (or
-// appended to the spill buffer when the ring cannot take it), or — when it is already known to
-// spill (no ring header, or a sticky spill already open) — directly into the spill buffer at its
-// current end, with no copy. Either way the ring and spill paths decode byte-identically.
+// it) and likewise refuse TextEncoder.encodeInto into a shared destination. A hot record that fits
+// the contiguous free span at the producer cursor (writeIdx) is encoded there once, in place, and
+// published by advancing that cursor; its string and JSON-tail bytes are encoded into the
+// producer's private scratch and copied span-wise into the ring. Every other record (bus kinds, a
+// record that wraps, exceeds the large-record bound, or fails to encode) keeps the scratch-writer
+// path: encoded once into scratch, then placed by the ring copy or the spill fallback. A record
+// already known to spill (no ring header, or a sticky spill already open) encodes directly at the
+// spill cursor, with no copy. All paths run the same encodeRecord over the same bytes, so ring and
+// spill records decode byte-identically.
 //
 // Epochs: a producer that binds a ring someone already produced into bumps the epoch and records the
 // sequence its numbering starts from. When the consumer is waiting for a record the dead producer
@@ -284,6 +289,59 @@ class ByteWriter {
   }
 }
 
+/** Thrown inside a bounded ring-segment encode when the record outgrows the segment. Caught by the
+ * producer, which falls back to the exact-length scratch path. Never escapes #emit. */
+const RING_SEGMENT_FULL = Symbol('sf.ring-segment-full');
+
+/**
+ * A ByteWriter-shaped writer over one bounded, unpublished span of the ring data at the producer
+ * cursor. It never grows and never writes past `cap` (reset per attempt to the end of the
+ * contiguous free span, capped at the large-record bound), so an aborted attempt has only touched
+ * free bytes the consumer cannot see (H_WRITE_IDX is published only on success) and an unread
+ * record is never overwritten. Numeric fields are written in place through the view; string and
+ * JSON-tail bytes go through the producer's private (never shared) scratch — browsers refuse
+ * TextEncoder.encodeInto into a SharedArrayBuffer-backed destination — and are copied span-wise.
+ * One instance per producer, reused for every attempt; encoding is synchronous, as with the
+ * scratch writers. `stringScratch` is a { u8 } holder owned by the producer and never exposed.
+ */
+class RingSegmentWriter {
+  constructor(data, stringScratch) {
+    this.u8 = data;
+    this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    this.stringScratch = stringScratch;
+    this.pos = 0;
+    this.cap = 0; // absolute offset in `data` past the last writable byte
+  }
+
+  reset(pos, cap) { this.pos = pos; this.cap = cap; }
+
+  ensure(extra) {
+    if (this.pos + extra > this.cap) throw RING_SEGMENT_FULL;
+  }
+
+  u8w(v) { this.ensure(1); this.u8[this.pos++] = v; }
+  u32(v) { this.ensure(4); this.view.setUint32(this.pos, v >>> 0, true); this.pos += 4; }
+  f64(v) { this.ensure(8); this.view.setFloat64(this.pos, v, true); this.pos += 8; }
+
+  // u32 byte length + UTF-8, exactly as ByteWriter.str lays it out.
+  str(s) {
+    this.ensure(4 + s.length * 3);
+    const at = this.pos;
+    this.pos += 4;
+    let scratch = this.stringScratch.u8;
+    if (scratch.length < s.length * 3) {
+      let size = Math.max(256, scratch.length);
+      while (size < s.length * 3) size *= 2;
+      scratch = new Uint8Array(size);
+      this.stringScratch.u8 = scratch;
+    }
+    const { written } = textEncoder.encodeInto(s, scratch);
+    this.u8.set(scratch.subarray(0, written), this.pos);
+    this.view.setUint32(at, written, true);
+    this.pos += written;
+  }
+}
+
 function isPlainObject(value) {
   if (value === null || typeof value !== 'object') return false;
   return Object.getPrototypeOf(value) === Object.prototype;
@@ -511,6 +569,7 @@ export class SimEventRingProducer {
     this.transferReadSeq = initialSeq >>> 0;
     this.overflows = 0;
     this.ringBytesWritten = 0;
+    this.directRingWrites = 0;
     if (buffer) {
       const { header, capacity, data } = attachHeader(buffer);
       this.header = header;
@@ -528,6 +587,8 @@ export class SimEventRingProducer {
       }
       this.epoch = Atomics.load(header, H_EPOCH) >>> 0;
       this.writeIdx = Atomics.load(header, H_WRITE_IDX) >>> 0;
+      // The one in-place ring writer and its private string scratch, owned by this producer.
+      this.ringWriter = new RingSegmentWriter(data, { u8: new Uint8Array(256) });
     } else {
       this.header = null;
       this.capacity = 0;
@@ -562,11 +623,37 @@ export class SimEventRingProducer {
     const seq = this.seq;
     // Records already known to spill — no ring header to try, or a sticky spill already open —
     // encode straight into the spill writer at its current end, so their bytes are never copied
-    // through `writer`. Every other record keeps the scratch-writer path: #tryRing first, with
-    // #toSpill as the fallback when the ring cannot take the record.
+    // through `writer`. A hot record that is not already known to spill first tries to encode
+    // once, in place, at the producer cursor in the ring (#tryDirectRing). Everything else keeps
+    // the scratch-writer path: #tryRing first, with #toSpill as the fallback when the ring
+    // cannot take the record.
     const directSpill = !this.header || (this.stickySpill && this.spillCount > 0);
-    const w = directSpill ? this.spill : this.writer;
-    if (!directSpill) w.pos = 0;
+    if (!directSpill && this.header && HOT_SCHEMA[kind]) {
+      const direct = this.#tryDirectRing(kind, tick, type, payload, seq);
+      if (direct.state === 'ring') {
+        this.seq = (seq + 1) >>> 0;
+        this.recordsWritten++;
+        Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
+        return seq;
+      }
+      if (direct.state === 'failed') {
+        // The in-place attempt hit the same encode error the scratch path would: count it once
+        // and place the ENCODE_FAILED record (encoded into scratch, then ring or spill) so the
+        // record keeps its place in the order instead of throwing into the sim.
+        this.encodeFailures++;
+        Atomics.add(this.header, H_ENCODE_FAILURES, 1);
+        const label = kind === EVENT_KIND.BUS_EVENT ? String(type) : `kind:${kind}`;
+        const length = encodeRecord(this.#scratchFrom(0), EVENT_KIND.ENCODE_FAILED, seq,
+          this.epoch, tick, label,
+          { error: String(direct.err && direct.err.message || direct.err) });
+        this.#finishScratchRecord(length, seq);
+        return seq;
+      }
+      // 'overflow': the record outgrows the contiguous span or the large-record bound. Fall
+      // through to the scratch path, which encodes at exact length and then wraps, copies or
+      // spills by the same placement rules as before.
+    }
+    const w = directSpill ? this.spill : this.#scratchFrom(0);
     const start = w.pos;
     let length;
     try {
@@ -588,12 +675,63 @@ export class SimEventRingProducer {
       this.#recordSpill(seq);
       return seq;
     }
+    this.#finishScratchRecord(length, seq, /* alreadyCounted */ true);
+    return seq;
+  }
+
+  /** The producer's one scratch writer, rewound to `pos` for a fresh encode. */
+  #scratchFrom(pos) {
+    this.writer.pos = pos;
+    return this.writer;
+  }
+
+  // Publish a record already encoded into the scratch writer: seq/counters first, then the ring
+  // copy (H_WRITE_IDX inside #tryRing) or the spill copy, with H_WRITE_SEQ stored last either
+  // way. `alreadyCounted` is set by the scratch path of #emit, which bumps seq/recordsWritten
+  // before its direct-spill branch; the direct-ring failure path reaches here uncounted.
+  #finishScratchRecord(length, seq, alreadyCounted = false) {
+    if (!alreadyCounted) {
+      this.seq = (seq + 1) >>> 0;
+      this.recordsWritten++;
+    }
     if (this.#tryRing(length)) {
       Atomics.store(this.header, H_WRITE_SEQ, this.seq | 0);
-      return seq;
+      return;
     }
     this.#toSpill(length, seq);
-    return seq;
+  }
+
+  // Encode a hot record once, in place, in the contiguous free span at the producer cursor.
+  // The writable bound is min(free bytes, bytes to the ring end, the large-record bound), so a
+  // record that succeeds here would exactly have been ring-placed by #tryRing — same placement,
+  // same counters, no scratch encode or span copy for the record body. H_WRITE_IDX is stored
+  // last, after every byte is in place (the consumer only reads up to the published index).
+  // Returns { state: 'ring' }, { state: 'overflow' } (the bounded encode outgrew the span or
+  // was refused by a string bound; the caller re-encodes into scratch), or { state: 'failed',
+  // err } (a real encode failure, counted by the caller).
+  #tryDirectRing(kind, tick, type, payload, seq) {
+    const readIdx = Atomics.load(this.header, H_READ_IDX) >>> 0; // free-space check only, never waited on
+    const writeIdx = this.writeIdx;
+    const free = this.capacity - ((writeIdx - readIdx) >>> 0);
+    const pos = writeIdx & this.mask;
+    const tail = this.capacity - pos;
+    const limit = Math.min(free, tail, this.largeRecord);
+    if (limit < RECORD_HEADER_BYTES) return { state: 'overflow' };
+    const w = this.ringWriter;
+    w.reset(pos, pos + limit);
+    let length;
+    try {
+      length = encodeRecord(w, kind, seq, this.epoch, tick, type, payload);
+    } catch (err) {
+      if (err === RING_SEGMENT_FULL) return { state: 'overflow' };
+      return { state: 'failed', err };
+    }
+    this.writeIdx = (writeIdx + length) >>> 0;
+    this.ringBytesWritten += length;
+    this.directRingWrites++;
+    // Publish last: every byte above is visible to a consumer that loads this index.
+    Atomics.store(this.header, H_WRITE_IDX, this.writeIdx | 0);
+    return { state: 'ring' };
   }
 
   // Spill bookkeeping shared by the direct path (bytes already in `spill`) and the copied path
@@ -692,6 +830,7 @@ export class SimEventRingProducer {
       spillPending: this.spillCount,
       encodeFailures: this.encodeFailures,
       ringBytesWritten: this.ringBytesWritten,
+      directRingWrites: this.directRingWrites,
       ringUsedBytes: this.header ? (this.writeIdx - readIdx) >>> 0 : 0,
       capacity: this.capacity,
     };

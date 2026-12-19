@@ -131,7 +131,7 @@ export async function prepareSectorHulls(owner, sector, isActive, pace, { budget
 
 // Detached holders are short lived. The lease pins the source geometries and
 // materials they share with live instances, never hundreds of scene nodes.
-export async function prepareAdventureSector(owner, sectorId, {
+async function prepareAdventureSectorRun(owner, sectorId, {
   isActive = () => true, yieldToMain = yieldToBrowser,
   approach = false, lease = null,
   prepare = admit,
@@ -271,4 +271,19 @@ export async function prepareAdventureSector(owner, sectorId, {
     }
     prior?.lease.release('sector-departed');
   }
+}
+
+/**
+ * The run's own promise is published on the sector slot before returning, so an arrival
+ * adoption can always join the in-flight approach run (`await incoming.ready`) without
+ * depending on the caller to publish it. Callers that also assign it assign the same promise.
+ * A run that throws before installing its sector leaves the prior slot occupant untouched.
+ */
+export function prepareAdventureSector(owner, sectorId, options = {}) {
+  const slot = options.approach ? '_nextAdventureSector' : '_adventureSector';
+  const before = owner ? owner[slot] : null;
+  const ready = prepareAdventureSectorRun(owner, sectorId, options);
+  const sector = owner ? owner[slot] : null;
+  if (sector && sector !== before) sector.ready = ready;
+  return ready;
 }

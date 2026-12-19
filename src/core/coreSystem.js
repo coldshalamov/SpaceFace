@@ -217,7 +217,7 @@ function stagedOwnValue(object, key) {
   return d && 'value' in d ? d.value : undefined;
 }
 function captureStagedIndexInputs(entity, transition = false) {
-  const rows=[];
+  const rows=[],keySets=[];
   const retain=(object,keys)=>{
     if(!object || typeof object!=='object')return false;
     for(const key of keys){
@@ -227,13 +227,39 @@ function captureStagedIndexInputs(entity, transition = false) {
     }
     return true;
   };
-  if(!retain(entity,['id','occupantGeneration','alive','pos','prevPos','vel','type','collides','radius','physicsBody','data']))return null;
+  // Dynamic top-level retention: every own enumerable key at capture is retained
+  // (descriptor value + key set), so any add/remove/change in-window busts inputs()
+  // exactly like the fixed classifier fields. Feature tag predicates read data keys
+  // and entity fields (e.g. e.factionId) outside the fixed lists, and append runs
+  // every registered predicate. Excluded from the entity rows, with reasons:
+  // - the fixed list itself (already retained above, incl. pos/prevPos/vel identity);
+  // - the five classifier stamps appendEntityIndex writes onto the entity during
+  //   prepare itself (_indexType, _indexSectorKey, _wrIndexStamp,
+  //   _indexActivityObjectSlotId, _indexActivityActorSlotId) — retaining them would
+  //   bust every prepare at its own post-classify inputs() check. Their key-set
+  //   presence is still captured, so deleting/adding one busts.
+  // Non-enumerable entity slots (hp/maxHp accessors delegating to hull/hullMax,
+  // activity, occupantGeneration) are outside Object.keys; occupantGeneration is
+  // fixed-retained, and hp/maxHp writes bust through the hull/hullMax fields.
+  // Nested reads inside a retained object are not fenced here; the staged commit
+  // resyncs tag lanes from the live entity after publish (see stageEntitySpawn).
+  const retainDynamic=(object,exclude)=>{
+    if(!object || typeof object!=='object')return false;
+    const keys=Object.keys(object);
+    keySets.push([object,new Set(keys)]);
+    return retain(object,keys.filter(key=>!exclude.has(key)));
+  };
+  const ENTITY_FIXED=['id','occupantGeneration','alive','pos','prevPos','vel','type','collides','radius','physicsBody','data','homeSectorId'];
+  if(!retain(entity,ENTITY_FIXED))return null;
+  if(!retainDynamic(entity,new Set([...ENTITY_FIXED,'_indexType','_indexSectorKey','_wrIndexStamp','_indexActivityObjectSlotId','_indexActivityActorSlotId'])))return null;
   const data=stagedOwnValue(entity,'data'),body=stagedOwnValue(entity,'physicsBody');
   if(data && (Object.getPrototypeOf(data)!==Object.prototype && Object.getPrototypeOf(data)!==null))return null;
-  if(data && !retain(data,['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
+  const DATA_FIXED=['machine','flavorTargetRef','flavorSourceId','role','worldRecordId','worldSiteId',
     'capitalBossActorKey','capitalBossWingKey','activityObjectSlotId','activityActorSlotId','ai','weapons',
     'isGate','dockless','stationId','roomSolidId','respawnAt','isWormhole','placeId','isLandmark','isLandmarkRock',
-    'landmark','archetype','archetypeGlb']))return null;
+    'landmark','archetype','archetypeGlb','homeSectorId','sectorId','kind','roomOwner','roomDynamic','detonator'];
+  if(data && !retain(data,DATA_FIXED))return null;
+  if(data && !retainDynamic(data,new Set(DATA_FIXED)))return null;
   const weapons=data && stagedOwnValue(data,'weapons');
   if(weapons && !retain(weapons,['length']))return null;
   if(body && typeof body==='object'){
@@ -246,7 +272,8 @@ function captureStagedIndexInputs(entity, transition = false) {
   }
   const same=(a,b)=>a===undefined?b===undefined:!!b && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
-  return ()=>rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
+  return ()=>keySets.every(([object,keys])=>{const now=Object.keys(object);return now.length===keys.size && now.every(key=>keys.has(key));})
+    && rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
 }
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
@@ -309,7 +336,7 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     copiedEntities.set(entity.id,entity);copiedList.push(entity);
     markEntityIndexSourceSynced(copiedIndex,copiedList);
   }
-  markDirty({dirtyJournal:copiedJournal},entity.id,DIRTY.MEMBERSHIP|DIRTY.POSE);
+  markDirty({dirtyJournal:copiedJournal,entities:copiedEntities},entity.id,DIRTY.MEMBERSHIP|DIRTY.POSE);
   const storageCurrent=()=>nodes.every(n=>{
     if(Object.getPrototypeOf(n.source)!==n.proto)return false;
     const keys=ownKeys(n.source);
@@ -619,6 +646,10 @@ export const core = {
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';
+          // Nested predicate reads (e.g. weapons[0] fit) cannot be fenced by the
+          // top-level retention above; resync tag lanes from the live entity so
+          // membership reflects post-callback values, not the prepared snapshot.
+          syncEntityTagsInIndex(index,entity);
           bindBoltColumns(entity, state.tick, projectileStoreFor(state));
           recordStepSpatialSpawn(state,entity);
           // Query side tables (list position, Map sequence) follow the published push/set.
@@ -937,7 +968,10 @@ export const core = {
     const list = state.entityList;
     if (!Array.isArray(list) || !indices || indices.length === 0) return 0;
     const wasSynced = entityIndexSourceSynced(state.entityIndex, list);
-    // Copy before sorting unless caller guarantees strictly descending unique indices (lifetimeSweep).
+    // Copy before sorting unless caller guarantees strictly descending unique indices
+    // (lifetimeSweep after collectDeathIndices; world residency teardown via
+    // _destroyEntitiesAtIndices, which normalizes once in the producer). General
+    // callers keep this defensive Set+sort and are never mutated.
     if (!(opts && opts.sortedUniqueDesc === true)) {
       indices = [...new Set(indices)].sort((a, b) => b - a);
     }

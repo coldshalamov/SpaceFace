@@ -52,8 +52,10 @@ import {
 } from '../data/scanClues.js';
 import {
   anomalyRuleLesson,
+  createScanPulseMembership, emitScanPulse,
   discoveryPlaceCandidates,
   normalizeDiscoveryMemory,
+  wreckRowsFor,
 } from './scanReveal.js';
 import {
   PLANET_STATE_DEFS,
@@ -518,7 +520,7 @@ function isAnomalyLike(entity) {
   return entity && (entity.type === 'anomaly' || data.poiType === 'anomaly');
 }
 
-function appendNonCollidingScanTargets(state, origin, radius, out) {
+function appendNonCollidingScanTargets(state, origin, radius, out, membership = null) {
   if (!state || !origin || !out) return out;
   const seen = new Set();
   for (let i = 0; i < out.length; i++) {
@@ -535,7 +537,12 @@ function appendNonCollidingScanTargets(state, origin, radius, out) {
     seen.add(entity.id);
     out.push(entity);
   };
-  const wreckRows = queryLane(state, 'wrecks', _nonCollidingWreckScratch, 'list');
+  // Same 'wrecks'/'list' lane as the legacy fresh build; with the pulse
+  // struct this returns its one shared list (read-only here -- the loop
+  // below only pushes into `out`), with no struct the exact fresh build
+  // into our scratch. Clearing our scratch afterwards is a no-op on the
+  // struct path and the required release on the fallback path.
+  const wreckRows = wreckRowsFor(state, membership, _nonCollidingWreckScratch);
   for (let i = 0; i < wreckRows.length; i++) consider(wreckRows[i]);
   _nonCollidingWreckScratch.length = 0;
   const pois = state.world && state.world.activeSector && state.world.activeSector.pois;
@@ -738,7 +745,7 @@ function signalKindForLivingPoi(row) {
   return null;
 }
 
-function collectSignalCandidates(state, sectorId, origin, nearby = [], profile = scannerProfileForState(state)) {
+function collectSignalCandidates(state, sectorId, origin, nearby = [], profile = scannerProfileForState(state), membership = null) {
   const byId = new Map();
   const add = (candidate) => {
     if (!candidate || !candidate.id || !candidate.pos || !candidate.kind) return;
@@ -919,7 +926,7 @@ function collectSignalCandidates(state, sectorId, origin, nearby = [], profile =
     });
   }
 
-  for (const place of discoveryPlaceCandidates(state, origin, state.simTime || 0, nearby)) add(place);
+  for (const place of discoveryPlaceCandidates(state, origin, state.simTime || 0, nearby, membership)) add(place);
 
   return [...byId.values()].sort(compareSignalRows);
 }
@@ -1157,7 +1164,9 @@ export const scanner = {
     // target unreachable and the cooldown comparable only to the old roster's clock. The open
     // offer itself stays availability-polled at 5 Hz (a continuous enter may keep the target),
     // so only the latch clears here.
-    this._onContactHailSectorEnter = () => { this._contactHailHeaveTo = null; };
+    this._onContactHailSectorEnter = () => {
+      this._contactHailHeaveTo = null;
+    };
     this._onOrchardTowComplete = payload => this._guideOrchardPickup(payload);
     this._onOrchardTowLost = payload => {
       if(payload?.jobId === this._orchardTowGuidance?.jobId)this._orchardTowGuidance=null;
@@ -1314,19 +1323,19 @@ export const scanner = {
     const origin = pos2(player.pos);
     const profile = scannerProfileForState(state);
     const found = { asteroids: 0, wrecks: 0, anomalies: 0 };
+    // The scanner-owned pulse fields are the authored-motion acceptance gate: only a pulse that
+    // carries this source, the emitting scanner's entity id and a monotonically increasing
+    // sequence may retrigger the dish rig (ANI-01 — replayed or foreign pulses never reach it).
+    this._pulseSeq = (this._pulseSeq || 0) + 1;
+    const membership = createScanPulseMembership();
     const candidates = queryNearbyEntities(state, origin, profile.nearRadius, this._scratch, state.entityList);
     // Only a published step grid makes queryNearbyEntities fill the scanner-owned
     // scratch; the cold fallback returns the borrowed roster, which must never be
     // appended to. Supplemental wrecks/POIs retain off-grid targets in the scratch.
     if (hasStepSpatialQuery(state)) {
-      appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates);
+      appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates, membership);
     }
-
-    // The scanner-owned pulse fields are the authored-motion acceptance gate: only a pulse that
-    // carries this source, the emitting scanner's entity id and a monotonically increasing
-    // sequence may retrigger the dish rig (ANI-01 — replayed or foreign pulses never reach it).
-    this._pulseSeq = (this._pulseSeq || 0) + 1;
-    this.bus.emit('scan:pulse', {
+    emitScanPulse(this.bus, {
       pos: origin,
       radius: profile.nearRadius,
       source: 'player-scanner',
@@ -1334,7 +1343,7 @@ export const scanner = {
       scannerGeneration: player.occupantGeneration,
       seq: this._pulseSeq,
       simTime: now,
-    });
+    }, membership);
 
     for (const entity of candidates) {
       if (!entity || !entity.alive || entity.id === player.id || !entity.pos) continue;
@@ -1417,7 +1426,7 @@ export const scanner = {
     }
 
     if (sectorId) this._pingHiddenPois(state, sectorId, origin, profile.poiRadius);
-    const signals = this._scanSignals(state, sectorId, origin, now, candidates, profile);
+    const signals = this._scanSignals(state, sectorId, origin, now, candidates, profile, membership);
     this.bus.emit('scan:completed', { targetId: null, sectorId, found, signalCount: signals.length });
     if (signals.length) this.bus.emit('signal:scanResults', {
       sectorId,
@@ -1454,9 +1463,9 @@ export const scanner = {
     }
   },
 
-  _scanSignals(state, sectorId, origin, now, candidates, profile = scannerProfileForState(state)) {
+  _scanSignals(state, sectorId, origin, now, candidates, profile = scannerProfileForState(state), membership = null) {
     const own = ensureSignalState(state);
-    const raw = collectSignalCandidates(state, sectorId, origin, candidates, profile);
+    const raw = collectSignalCandidates(state, sectorId, origin, candidates, profile, membership);
     // A fitted Triangulation Suite tightens the bearing solver: the default three-pulse anomaly fix
     // closes in two. Authored counts that differ from the default win untouched; the default
     // (authored 3 or omitted) is what the suite tightens — see effectiveAnomalyRequiredPings.

@@ -80,13 +80,29 @@ function verifiedRestoreProvider(key, retainedBytes, loader, label) {
 // Records which userData keys a document's image extras applied, so a dedupe-shared clone can drop
 // the first document's extras before stamping its own.
 const APPLIED_EXTRAS_KEY = 'spacefaceAppliedImageExtras';
-// A loader's simultaneous documents can request identical bytes before either transcode claims
-// the shared source. Coalesce that window per loader (different GPU capabilities may differ).
+// In-flight transcodes, per loader and content key. Simultaneous documents on the one
+// process-shared loader can request identical bytes before either transcode claims the
+// shared source; coalesce that window per loader. Entries live only while a decode is
+// pending (identity-checked cleanup on settle), so the map is bounded by concurrent
+// decodes, never by cached results — settled sharing stays with the dedupe/bank.
 const inFlightDecodes = new WeakMap();
 
-async function sharedOrDecodedTexture(key, bytes, loader) {
+function borrowerAbortError(signal) {
+  const reason = signal && signal.reason;
+  if (reason && typeof reason === 'object' && reason.name === 'AbortError') return reason;
+  const error = new Error('Embedded KTX2 decode borrower aborted.');
+  error.name = 'AbortError';
+  return error;
+}
+
+function throwIfBorrowerAborted(signal) {
+  if (signal && signal.aborted) throw borrowerAbortError(signal);
+}
+
+async function sharedOrDecodedTexture(key, bytes, loader, signal = null) {
   let pending = inFlightDecodes.get(loader);
   if (!pending) { pending = new Map(); inFlightDecodes.set(loader, pending); }
+  const borrower = { signal: signal && typeof signal === 'object' ? signal : null };
   // Join this loader+key's in-flight decode. When a joined decode settles, re-check from the
   // top instead of decoding independently: the shared entry may now serve this caller, a
   // successor decode may already be in flight to join, or neither — and only then does the
@@ -95,11 +111,22 @@ async function sharedOrDecodedTexture(key, bytes, loader) {
   // takes the same path: an owner CPU-detached before its waiters resume reads as a shared
   // miss, so the waiters re-check, join a successor, or take over the same way.
   for (;;) {
+    throwIfBorrowerAborted(borrower.signal);
     const cached = sharedImageTextureFor(key);
     if (cached) return cached;
-    const existing = pending.get(key);
-    if (existing) {
-      try { await existing; } catch (_) { /* the re-check at the top decides what happens next */ }
+    const record = pending.get(key);
+    if (record) {
+      record.borrowers.add(borrower);
+      try {
+        await record.promise;
+      } catch {
+        // This borrower's own abort is thrown at the loop-top per-borrower, once the
+        // shared decode settles (package borrowers settle sooner at the package
+        // admission above this layer). A failed decode also falls to that re-check,
+        // where one waiter takes over as the next producer.
+      } finally {
+        record.borrowers.delete(borrower);
+      }
       continue;
     }
     // Become the one producer. The transcoder detaches its input, so only a caller that
@@ -109,14 +136,42 @@ async function sharedOrDecodedTexture(key, bytes, loader) {
     // may take over, each at most once, so every iteration either returns, joins a live
     // decode owned by another caller, or is that single owned attempt.
     const buffer = bytes instanceof ArrayBuffer ? bytes : new Uint8Array(bytes).buffer;
+    const fresh = { borrowers: new Set([borrower]), promise: null };
     // Identity-checked cleanup is chained into the decode itself, so the pending entry is
-    // deleted (or already replaced by the next producer) before any joined waiter resumes
-    // and re-reads it — a waiter can never re-join the settled entry it just awaited.
+    // deleted before any joined waiter resumes and re-reads it — a waiter can never
+    // re-join the settled entry it just awaited.
+    // Publication is the borrowers' to grant: a decode whose borrowers have all aborted
+    // disposes its late result here instead of claiming an ownerless shared source;
+    // one live borrower (producer, joiner, or registered bank borrower) publishes it.
     const decode = new Promise((resolve, reject) => loader.parse(buffer, resolve, reject))
-      .then((texture) => claimSharedImageTexture(key, texture))
-      .finally(() => { if (pending.get(key) === decode) pending.delete(key); });
-    pending.set(key, decode);
-    return await decode;
+      .then((texture) => {
+        if (!texture) return texture;
+        let anyLive = false;
+        for (const other of fresh.borrowers) {
+          if (!other.signal || !other.signal.aborted) { anyLive = true; break; }
+        }
+        if (!anyLive) {
+          try { texture.dispose(); } catch (_) { /* a never-rendered decode has no GPU entry to remove */ }
+          throw borrowerAbortError(borrower.signal);
+        }
+        return claimSharedImageTexture(key, texture);
+      })
+      .finally(() => { if (pending.get(key) === fresh) pending.delete(key); });
+    fresh.promise = decode;
+    pending.set(key, fresh);
+    try {
+      const decoded = await decode;
+      throwIfBorrowerAborted(borrower.signal);
+      return decoded;
+    } catch (error) {
+      // Classify before the post-decode check above can be reached: an aborted
+      // producer settles as its own abort, not the shared decode's genuine
+      // failure; a live producer rethrows the original error unchanged.
+      if (borrower.signal && borrower.signal.aborted) throw borrowerAbortError(borrower.signal);
+      throw error;
+    } finally {
+      fresh.borrowers.delete(borrower);
+    }
   }
 }
 
@@ -257,6 +312,10 @@ export class EmbeddedKtx2TexturePlugin {
       textureDef,
       sourceDef,
     };
+    // The borrowing document's abort signal, stamped on the parser by the decode
+    // producer (renderPackageLoader's decodeGlbBuffer). Null on direct GLTFLoader
+    // parses: those borrowers never abandon a decode.
+    const borrowerSignal = parser.spacefaceDecodeSignal || null;
 
     // A parser-cache hit is only the same view when source, resolved sampler (filters, wraps
     // and the mip policy they imply), colour usage and clone-transform requirement all match.
@@ -273,7 +332,7 @@ export class EmbeddedKtx2TexturePlugin {
       return parser.textureCache[cacheKey];
     }
 
-    const promise = loadEmbeddedSource(parser, extension.source, sourceDef, loader, bankMeta).then((texture) => {
+    const promise = loadEmbeddedSource(parser, extension.source, sourceDef, loader, bankMeta, borrowerSignal).then((texture) => {
       if (!texture.__sfFromCanonicalBank && bankTextureEntryFor(texture)?.canonical !== true) {
         applyTextureSamplerSettings(texture, samplerDesc, textureDef, sourceDef, usage.colorSpace);
       } else {
@@ -282,6 +341,9 @@ export class EmbeddedKtx2TexturePlugin {
       parser.associations.set(texture, { textures: textureIndex });
       return texture;
     }).catch((error) => {
+      // A borrower abort is an intentional abandonment, not a texture failure: the
+      // owning package discards the whole document either way.
+      if (error && error.name === 'AbortError') return null;
       this.textureFailures.push(Object.freeze({
         textureIndex,
         sourceIndex: extension.source,
@@ -296,25 +358,26 @@ export class EmbeddedKtx2TexturePlugin {
   }
 }
 
-function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader, bankMeta = null) {
+function loadEmbeddedSource(parser, sourceIndex, sourceDef, loader, bankMeta = null, signal = null) {
   if (parser.sourceCache[sourceIndex] !== undefined) {
     // The cached texture is a tracked registry user; its clone carries the shared-source key in
     // userData, so re-adopting keeps the per-document refcount honest.
     return parser.sourceCache[sourceIndex].then((texture) => {
+      throwIfBorrowerAborted(signal);
       // packageCpuDetach can release this texture's CPU payload after a proven GPU upload while
       // the parse is still in flight; cloning then mints empty mips that crash the next uploader.
       // The package bytes are immutable, so a real re-decode reproduces the same pixels.
-      if (!texturePayloadIntact(texture)) return decodeEmbeddedSource(parser, sourceDef, loader, bankMeta);
+      if (!texturePayloadIntact(texture)) return decodeEmbeddedSource(parser, sourceDef, loader, bankMeta, signal);
       return adoptSharedImageSourceClone(texture.clone());
     });
   }
 
-  const promise = decodeEmbeddedSource(parser, sourceDef, loader, bankMeta);
+  const promise = decodeEmbeddedSource(parser, sourceDef, loader, bankMeta, signal);
   parser.sourceCache[sourceIndex] = promise;
   return promise;
 }
 
-function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
+function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null, signal = null) {
   const verifiedExternalBytes = verifiedBytesFor(parser, sourceDef);
   const sourceBytes = verifiedExternalBytes
     ? Promise.resolve(verifiedExternalBytes)
@@ -333,6 +396,9 @@ function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
         : new Uint8Array(bytes.buffer, bytes.byteOffset || 0, bytes.byteLength);
       const key = verifiedSourceKeyFor(parser, sourceDef)
         || await imageSourceKeyAsync(view, bytes.byteLength, sourceDef.mimeType || 'image/ktx2');
+      // A departed borrower settles here instead of acquiring, joining, or producing:
+      // no bank refcount is taken for a document that will be discarded anyway.
+      throwIfBorrowerAborted(signal);
       // The transcoder detaches its input. Verified bytes stay retained for recovery, so hand
       // it a copy (sharedOrDecodedTexture copies typed views); embedded slices are owned
       // outright and transfer without the extra copy.
@@ -355,20 +421,38 @@ function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
         // second transcode. A failed leader leaves this caller its own bounded decode.
         const pending = pendingCanonicalBankAcquisition(key, bankMeta.samplerKey, bankMeta.colorSpace);
         if (pending) {
-          try { await pending; } catch (_) { /* fall through to an independent decode */ }
-          const joined = acquireCanonicalBankTexture(
-            key,
-            bankMeta.samplerKey,
-            bankMeta.colorSpace,
-            { allowDetachedGpuReuse: true, restore },
-          );
-          if (joined) {
-            joined.__sfFromCanonicalBank = true;
-            return joined;
+          // Register on the in-flight decode behind the bank leader BEFORE awaiting the
+          // leader acquisition, mirroring the clone-transform join (record.borrowers.add
+          // in sharedOrDecodedTexture) and the package loader's liveConsumers join: the
+          // survivor must be visible to the claim stage's anyLive check while it waits,
+          // so a leader abort still publishes the one decode for this borrower instead
+          // of disposing it and forcing a second transcode on the fall-through below.
+          const inFlight = inFlightDecodes.get(loader)?.get(key) || null;
+          const bankBorrower = { signal: signal && typeof signal === 'object' ? signal : null };
+          if (inFlight) inFlight.borrowers.add(bankBorrower);
+          try {
+            try { await pending; } catch (_) { /* fall through to an independent decode */ }
+            throwIfBorrowerAborted(signal);
+            const joined = acquireCanonicalBankTexture(
+              key,
+              bankMeta.samplerKey,
+              bankMeta.colorSpace,
+              { allowDetachedGpuReuse: true, restore },
+            );
+            if (joined) {
+              joined.__sfFromCanonicalBank = true;
+              return joined;
+            }
+            // No canonical registration landed (the leader aborted or the decode
+            // failed): fall through to this caller's own acquisition below, which
+            // re-checks the shared source, joins any successor decode, or produces —
+            // the same bounded path a failed leader took before borrower signals.
+          } finally {
+            if (inFlight) inFlight.borrowers.delete(bankBorrower);
           }
         }
         const acquisition = (async () => {
-          const decoded = await sharedOrDecodedTexture(key, decodeBytes, loader);
+          const decoded = await sharedOrDecodedTexture(key, decodeBytes, loader, signal);
           if (decoded && decoded.isCompressedTexture === true) {
             applyTextureSamplerSettings(
               decoded,
@@ -392,7 +476,7 @@ function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
         trackCanonicalBankAcquisition(key, bankMeta.samplerKey, bankMeta.colorSpace, acquisition);
         return acquisition;
       }
-      return sharedOrDecodedTexture(key, decodeBytes, loader);
+      return sharedOrDecodedTexture(key, decodeBytes, loader, signal);
     })
     .then((texture) => {
       if (texture && (texture.__sfFromCanonicalBank === true
@@ -423,6 +507,7 @@ function decodeEmbeddedSource(parser, sourceDef, loader, bankMeta = null) {
       return texture;
     })
     .catch((error) => {
+      if (error && error.name === 'AbortError') throw error;
       dedupError('gltf:ktx2-texture-load-failed', 'THREE.GLTFLoader: Couldn\'t load texture',
         sourceDef.uri || `bufferView ${sourceDef.bufferView}`, error);
       throw error;

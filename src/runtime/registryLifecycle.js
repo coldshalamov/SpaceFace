@@ -60,6 +60,64 @@ export function orderSystemsForTeardown(systems, dependencies = TEARDOWN_DEPENDE
   return ordered;
 }
 
+const TRACKED_BUS_METHODS = ['on', 'once', 'observe'];
+
+/**
+ * Record every subscription installed through `bus` while tracking is installed, so the
+ * owner can retire each one exactly once even if a system destroy hook throws before its
+ * own unsubscribe runs. The returned unsubscribe handed to the subscriber delegates to the
+ * recorded subscription and marks it retired, so owner and subscriber never retire twice.
+ * Returns null for a missing bus or a bus whose methods refuse replacement (frozen/sealed):
+ * callers then keep the legacy rely-on-destroy behavior instead of failing construction.
+ */
+export function beginBusSubscriptionTracking(bus, records = []) {
+  if (!bus || (typeof bus !== 'object' && typeof bus !== 'function')) return null;
+  const originals = new Map();
+  try {
+    for (const name of TRACKED_BUS_METHODS) {
+      const original = bus[name];
+      if (typeof original !== 'function') continue;
+      originals.set(name, original);
+      bus[name] = function trackedBusSubscribe(...args) {
+        const unsubscribe = original.apply(bus, args);
+        if (typeof unsubscribe !== 'function') return unsubscribe;
+        const record = { unsubscribe, retired: false };
+        records.push(record);
+        return () => {
+          if (record.retired) return;
+          record.retired = true;
+          unsubscribe();
+        };
+      };
+    }
+  } catch (_) {
+    for (const [name, original] of originals) {
+      try { bus[name] = original; } catch (_) { /* best-effort restore */ }
+    }
+    return null;
+  }
+  if (originals.size === 0) return null;
+  return {
+    restore() {
+      for (const [name, original] of originals) {
+        try { if (bus[name] !== original) bus[name] = original; } catch (_) { /* best-effort restore */ }
+      }
+      originals.clear();
+    },
+    retireAll() {
+      for (const record of records) {
+        if (record.retired) continue;
+        record.retired = true;
+        try {
+          record.unsubscribe();
+        } catch (error) {
+          console.error('[registry] subscription retire failed', error);
+        }
+      }
+    },
+  };
+}
+
 /** Run every unique system destroy hook in the declared dependency order. */
 export function destroySystems(systems, dependencies = TEARDOWN_DEPENDENCIES) {
   for (const system of orderSystemsForTeardown(systems, dependencies)) {
@@ -100,6 +158,7 @@ export function createSystemLifecycle({
   let initError = null;
   let teardownStarted = false;
   let pendingInit = null;
+  let subscriptionTracking = null;
 
   function lifecycleError(action) {
     const error = new Error(`[registry] cannot ${action}: lifecycle is ${phase}`);
@@ -116,10 +175,17 @@ export function createSystemLifecycle({
     try {
       destroySystems(candidates, dependencies);
     } finally {
+      // A destroy hook that throws before its own unsubscribe must not strand its
+      // handler on a bus this owner does not clear. Retire every recorded
+      // subscription the hooks left behind, exactly once each, before onTeardown.
       try {
-        if (typeof onTeardown === 'function') onTeardown();
+        subscriptionTracking?.retireAll();
       } finally {
-        phase = finalPhase;
+        try {
+          if (typeof onTeardown === 'function') onTeardown();
+        } finally {
+          phase = finalPhase;
+        }
       }
     }
   }
@@ -132,6 +198,9 @@ export function createSystemLifecycle({
 
     phase = 'initializing';
     const attempted = [];
+    // Track subscriptions installed by this init pass (including a hook that subscribes
+    // and then throws) so teardown can retire them even when a destroy hook faults.
+    subscriptionTracking = beginBusSubscriptionTracking(context && context.bus);
     try {
       const bus = context && context.bus;
       const scopeInit = typeof bus?.withInitModeScope === 'function';
@@ -149,8 +218,12 @@ export function createSystemLifecycle({
       initError = error;
       // Cleanup errors are isolated by destroySystems; preserve and rethrow the original init
       // failure. `teardownStarted` makes a later destroy() unable to invoke any hook twice.
+      // Teardown runs while tracking is still installed, so subscriptions a destroy hook
+      // installs mid-rollback are recorded and retired by the same pass.
       teardown(attempted, 'failed');
       throw error;
+    } finally {
+      subscriptionTracking?.restore();
     }
   }
 
@@ -161,9 +234,21 @@ export function createSystemLifecycle({
     if (phase !== 'new') return Promise.reject(lifecycleError('initialize'));
     phase = 'initializing';
     const attempted = [];
+    // Only subscriptions made inside a system hook belong to this lifecycle.
+    // Loading UI and other owners also use the bus between scheduler checkpoints.
+    const records = [];
+    const initialize = (system) => {
+      const tracker = beginBusSubscriptionTracking(context?.bus, records);
+      if (tracker) subscriptionTracking = tracker;
+      try { system.init(context); }
+      finally { tracker?.restore(); }
+    };
     // Assign ownership before any observer/hook can call back into initAsync().
-    pendingInit = Promise.resolve().then(() => runBootInitializers(initSystems, context, options, attempted))
-      .then((metrics) => { phase = 'active'; return metrics; })
+    pendingInit = Promise.resolve().then(() => runBootInitializers(initSystems, context, options, attempted, initialize))
+      .then((metrics) => {
+        phase = 'active';
+        return metrics;
+      })
       .catch((error) => {
         initError = error;
         teardown(attempted, 'failed');

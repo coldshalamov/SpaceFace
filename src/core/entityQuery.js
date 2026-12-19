@@ -179,6 +179,7 @@ export function removeEntityTypeMember(index, e, stampedType) {
 // laneVersions['tag:'+tag] — never version or classifiableVersion.
 
 const TAGS = new Map();
+const TAGS_BY_KEY = new Map();
 const TAG_LIST = [];
 const ENTITY_TAG_MASK = new WeakMap();
 const MAX_TAGS = 30;
@@ -198,6 +199,7 @@ export function registerEntityTag(tag, predicate) {
   if (TAG_LIST.length >= MAX_TAGS) throw new Error(`registerEntityTag: tag limit (${MAX_TAGS}) reached`);
   const def = { tag, bit: 1 << TAG_LIST.length, predicate, key: tagVersionKey(tag) };
   TAGS.set(tag, def);
+  TAGS_BY_KEY.set(def.key, def);
   TAG_LIST.push(def);
   return tag;
 }
@@ -567,6 +569,8 @@ function verifyAgainstWalk(state, mode, pred, got, label) {
 let posScratch = new Int32Array(256);
 let keyScratch = new Float64Array(256);
 const candScratch = [];
+// keyScratch/candScratch are module scratch: predicates must not re-enter a gather mid-collect.
+// Map sortedness is not shared scratch — collectSequences returns it packed with the count.
 
 function growInt32(a) { const b = new Int32Array(a.length * 2); b.set(a); return b; }
 function growFloat64(a) { const b = new Float64Array(a.length * 2); b.set(a); return b; }
@@ -575,6 +579,10 @@ function gatherListOrder(state, sources, pred, out) {
   const list = state.entityList;
   const c = listColumn(list);
   let n = 0;
+  // Sortedness is tracked over the accepted positions as they are collected, so the
+  // already-ordered single-lane pass pays no second scan of the scratch before output.
+  let sorted = true;
+  let prevPos = -1;
   for (let s = 0; s < sources.length; s++) {
     const src = sources[s];
     if (!src) continue;
@@ -582,13 +590,12 @@ function gatherListOrder(state, sources, pred, out) {
       if (!e || typeof e !== 'object' || e.alive === false || !pred(e)) continue;
       const v = columnGet(c, e.id);
       if (v <= 0 || list[v - 1] !== e) return false;
+      const p = v - 1;
+      if (p < prevPos) sorted = false;
+      prevPos = p;
       if (n === posScratch.length) posScratch = growInt32(posScratch);
-      posScratch[n++] = v - 1;
+      posScratch[n++] = p;
     }
-  }
-  let sorted = true;
-  for (let k = 1; k < n; k++) {
-    if (posScratch[k] < posScratch[k - 1]) { sorted = false; break; }
   }
   if (!sorted) posScratch.subarray(0, n).sort();
   let last = -1;
@@ -601,10 +608,13 @@ function gatherListOrder(state, sources, pred, out) {
   return true;
 }
 
-// Returns the sequence count; -1 asks for one sequence restamp, -2 means a lane member is no
-// longer the Map's occupant for its id (fall back to the Map walk).
+// Returns (count << 1) | unsortedBit (1 on a seq drop; count <= KEY_SPAN by the guard below, so
+// the shift cannot overflow). -1 asks for one restamp; -2 means a lane member left the Map
+// (fall back to the walk). Sortedness rides the return, so a nested gather in pred cannot flip it.
 function collectSequences(entities, meta, sources, pred, final) {
   let n = 0;
+  let prevSeq = 0;
+  let sorted = true;
   for (let s = 0; s < sources.length; s++) {
     const src = sources[s];
     if (!src) continue;
@@ -617,13 +627,19 @@ function collectSequences(entities, meta, sources, pred, final) {
         return -2;
       }
       if (n >= KEY_SPAN) return -2;
+      // Packed keys increase exactly when seq is non-decreasing: consecutive stored
+      // candidates differ in collect index by one (both < KEY_SPAN), so a seq rise of
+      // one or more outweighs the index step and a seq drop reverses it. Recording
+      // that here saves gatherMapOrder its second scan of keyScratch.
+      if (seq < prevSeq) sorted = false;
+      prevSeq = seq;
       if (n === keyScratch.length) keyScratch = growFloat64(keyScratch);
       keyScratch[n] = seq * KEY_SPAN + n;
       candScratch[n] = e;
       n++;
     }
   }
-  return n;
+  return (n << 1) | (sorted ? 0 : 1);
 }
 
 function gatherMapOrder(state, sources, pred, out) {
@@ -648,13 +664,12 @@ function gatherMapOrder(state, sources, pred, out) {
     candScratch.length = 0;
     return false;
   }
+  const sorted = (n & 1) === 0;
+  n >>= 1;
   // Packed keys are unique (the collect index breaks seq ties), so equal-seq
   // duplicates still increase; a non-decreasing prefix is already in seq order
   // and dedupe below keeps the same first occurrence the sort would have kept.
-  let sorted = true;
-  for (let k = 1; k < n; k++) {
-    if (keyScratch[k] < keyScratch[k - 1]) { sorted = false; break; }
-  }
+  // collectSequences returned exactly that monotonicity packed with the count.
   if (!sorted) keyScratch.subarray(0, n).sort();
   let lastSeq = -1;
   for (let k = 0; k < n; k++) {
@@ -807,7 +822,7 @@ export function queryVersion(state, keys) {
   for (let i = 0; i < list.length; i++) {
     const key = list[i];
     if (typeof key === 'string' && key.startsWith('tag:')) {
-      const def = TAGS.get(key.slice(4));
+      const def = TAGS_BY_KEY.get(key);
       if (def) ensureTagSet(state, index, def);
     }
   }

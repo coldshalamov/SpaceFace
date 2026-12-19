@@ -147,12 +147,19 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
         await fs.rm(tmp, { force: true });
         try {
           const file = await fs.open(tmp, 'wx', 0o600);
+          // The pending temp handle always closes on a failure path, and
+          // a close failure never replaces the write/sync failure that
+          // came first. With no earlier failure the close error surfaces.
+          let failure;
+          let failed = false;
           try {
             await file.writeFile(bytes);
             await afterStep?.('write');
             await file.sync();
             await afterStep?.('sync');
-          } finally { await file.close(); }
+          } catch (error) { failed = true; failure = error; }
+          try { await file.close(); } catch (error) { if (!failed) { failed = true; failure = error; } }
+          if (failed) throw failure;
           const current = await compare();
           await afterStep?.('verify');
           if (current && !current.recovery) await fs.rename(primary, backup);
@@ -162,7 +169,12 @@ function createSaveFileHost(root, { afterStep, temporary = false, legacyDir, rec
           await syncDirectory(dir);
           await afterStep?.('directory');
         } catch (error) {
-          await fs.rm(tmp, { force: true });
+          // Drop only the pending temp file, best-effort. A failure at or
+          // after the rename leaves no temp file, and the promoted
+          // generation at `primary`/`backup` is never this target. A
+          // cleanup failure must not mask the promotion error; the next
+          // commit retries this removal before recreating the temp file.
+          try { await fs.rm(tmp, { force: true }); } catch { /* keep the original error */ }
           throw error;
         }
       });

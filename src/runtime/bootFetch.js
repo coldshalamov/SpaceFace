@@ -86,6 +86,16 @@ async function fetchBoot(url, binary, { init = {}, idleMs = 30_000, attempts = 3
         }
       }
       if (binary) {
+        // A sole chunk spanning its whole backing buffer is already the exact
+        // payload: hand that buffer over instead of copying it again. The
+        // reader delivered the chunk once and this attempt keeps no other
+        // reference after returning, so the span is uniquely owned here.
+        // Partial views and multi-chunk bodies still take the copy below.
+        const only = chunks.length === 1 ? chunks[0] : null;
+        if (only && only.buffer instanceof ArrayBuffer
+          && only.byteOffset === 0 && only.byteLength === only.buffer.byteLength) {
+          return only.buffer;
+        }
         // One exact buffer, copied view by view: set() honours each view's own
         // byteOffset and length, never its whole backing buffer.
         const bytes = new ArrayBuffer(binaryBytes);

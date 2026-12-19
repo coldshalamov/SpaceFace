@@ -424,7 +424,12 @@ function applyEffects(runtime, blocked, effects, stacks) {
 
 function weightedMultiplier(weights, multipliers) {
   let total = 0, weighted = 0;
-  for (const [channel, amount] of Object.entries(weights || {})) {
+  // Own-key iteration in the same insertion order Object.entries gave (channelOrder for the
+  // router's scratch weights, literal order for direct callers) without allocating the
+  // entries array on every subsystem hit. Null/undefined weights iterate nothing, as before.
+  for (const channel in weights) {
+    if (!Object.hasOwn(weights, channel)) continue;
+    const amount = weights[channel];
     if (!(amount > 0)) continue;
     total += amount;
     weighted += amount * (Number.isFinite(multipliers[channel]) ? multipliers[channel] : 1);

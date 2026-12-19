@@ -134,6 +134,8 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
   let lastDurableArrived = 0;
   let lastPostApplied = 0;
   let held = null; // a record taken from the consumer that has to wait (durable not here, events first)
+  let heldCls = C_SKIP; // that record's class, fixed when it was taken: a waiting drain never
+  // reinterprets the wire words (kind/type/phase) of a record it already consumed.
   let taken = null;
   const takeOne = (rec) => { taken = rec; };
   // Turn-private scratch the lane hooks never see (retired rows, births, event ticks): created
@@ -568,6 +570,25 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       && clock() - turn.lastRecordAtMs < LEAN_TORN_TURN_HOLD_MS;
   }
 
+  /**
+   * True while the consumer cannot deliver the next sequence yet (its record is in a spill
+   * still in flight, or the producer's write sequence is ahead of the read sequence). The
+   * records already consumed from the open turn are a durable prefix of a turn the producer
+   * has not finished delivering: they stay buffered in that turn, unclosed, until the missing
+   * record arrives. Closing here would release the turn's completed tick ahead of the missing
+   * record's outcomes and mint the remaining suffix as a second turn.
+   */
+  function consumerWaiting() {
+    if (consumer.waitingForSeq != null) return true;
+    const header = consumer.header;
+    return !!header && ((Atomics.load(header, RING_WRITE_SEQ) >>> 0) !== (consumer.nextSeq >>> 0));
+  }
+
+  /** True while the open turn already took its durable 'open' and its 'post' has not applied. */
+  function awaitingDurablePost() {
+    return turn.open && turn.durable != null && !turn.post;
+  }
+
   function takeRecord() {
     taken = null;
     consumer.drain(takeOne, 1);
@@ -608,12 +629,17 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
         if (progressed && !turn.atomic && clock() >= deadline) { stats.budgetStops++; break; }
         let rec = held;
         held = null;
-        if (!rec) rec = takeRecord();
+        let cls = heldCls;
+        heldCls = C_SKIP;
+        if (!rec) {
+          rec = takeRecord();
+          if (rec) cls = classOf(rec);
+        }
         if (!rec) { caughtUp = true; break; }
-        const cls = classOf(rec);
         if (cls !== C_EVENT && turn.events.length) {
           // The turn's events come before anything after them.
           held = rec;
+          heldCls = cls;
           // At least one event replays even past the deadline (replayEvents' own rule).
           const finished = replayEvents(deadline);
           progressed = true;
@@ -624,6 +650,7 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
           const ready = markerReady(rec);
           if (ready === false) {
             held = rec;
+            heldCls = cls;
             waiting = true;
             stats.heldForDurable++;
             break;
@@ -644,7 +671,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
       }
       if (caughtUp && !waiting && !held && !turn.events.length) {
         if (tornRebuildHold()) stats.tornTurnHolds++;
-        else closeTurn();
+        // A split drain that ran dry mid-turn (a spill still in flight, or a durable turn
+        // whose post record has not arrived) keeps the consumed prefix in its turn: the
+        // turn closes only at its real terminator, or at a truly caught-up read.
+        else if (!awaitingDurablePost() && !consumerWaiting()) closeTurn();
       }
       const spent = clock() - started;
       stats.lastDrainMs = spent;
@@ -750,10 +780,10 @@ export function createLeanTransport({ consumer, tableReader = null, journal, ent
     /** True when records, a held record, buffered events or spills are waiting. */
     hasPendingWork() {
       if (held || turn.events.length) return true;
+      if (awaitingDurablePost()) return true; // the durable prefix waits on its post record
       if (turn.open && turn.rebuild !== null) return true; // a held rebuild turn closes on a later drain
       if (consumer.spills && consumer.spills.length) return true;
-      const header = consumer.header;
-      return !!header && ((Atomics.load(header, RING_WRITE_SEQ) >>> 0) !== (consumer.nextSeq >>> 0));
+      return consumerWaiting();
     },
 
     lifeOf(id) { return lives.get(id) || null; },

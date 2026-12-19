@@ -43,15 +43,17 @@ let posePort = null;
 
 function closePosePort(port) {
   if (!port) return;
-  port.onmessage = null;
-  port.close();
+  try { port.onmessage = null; } catch { /* the close below still runs */ }
+  try { port.close(); } catch { /* a dead port must not abort the retire */ }
   if (port === posePort) posePort = null;
 }
 
 const laneProgress = createLaneProgressPublisher(localNowMs, msg => (posePort || self).postMessage(msg));
 
 function answerLanePing(msg, port) {
-  port.postMessage(laneProgress.pong(msg.id));
+  if (localClock.stopped) return;
+  try { port.postMessage(laneProgress.pong(msg.id)); }
+  catch { /* a dead port answers nothing; the supervisor owns the stall */ }
 }
 
 let poseTransferSequence = 0;
@@ -351,6 +353,7 @@ function retryRequiredOutcomeCredit() {
 }
 
 function postRequiredCombatOutcomes(retryCredit = false) {
+  if (localClock.stopped) return;
   const { acknowledged } = requiredOutcomes.getStats();
   if (outcomeCreditRetry !== null && acknowledged >= postedOutcomeSequence) {
     clearTimeout(outcomeCreditRetry);
@@ -377,6 +380,7 @@ function releaseRequiredCombatOutcomes(credit) {
 }
 
 function postFlightActionReceipts() {
+  if (localClock.stopped) return;
   const records = simulation.peekFlightActionReceipts();
   if (!records) { retryInputReceiptPost = false; return; }
   try {
@@ -491,7 +495,9 @@ let chain = Promise.resolve();
 let directiveDecodeFailed = false;
 
 function postErrorToMain(msg) {
-  self.postMessage(msg);
+  // The main port may already be gone (retire, detached transfer). Reporting
+  // must never throw back into a cleanup or dispatch path.
+  try { self.postMessage(msg); } catch { /* nothing left to report to */ }
 }
 
 // Authoritative time keeps moving through a slow presentation frame. The
@@ -908,6 +914,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   if (ackJournalEnd > 0) lean.ackedJournalEnd = ackJournalEnd;
   localClock.scheduledSteps = hasExplicitSteps ? 0 : steps;
   await simulation.advanceSimulationTurn(turn);
+  if (localClock.stopped) return;
   localClock.scheduledSteps = 0;
   // A dock repair or fitting can complete on a turn with no physics step.
   // Refresh the gauges once on that command. Never overwrite a sealed restore.
@@ -1032,11 +1039,41 @@ function cancelLocalClockWake() {
 }
 
 function closeLocalClockWakeChannel() {
-  if (localClockWakeChannel) {
-    localClockWakeChannel.port1.close();
-    localClockWakeChannel.port2.close();
+  const channel = localClockWakeChannel;
+  try {
+    if (channel) {
+      try { channel.port1.close(); } catch { /* a dead port must not abort the retire */ }
+      try { channel.port2.close(); } catch { /* a dead port must not abort the retire */ }
+    }
+  } finally {
+    if (localClockWakeChannel === channel) localClockWakeChannel = null;
   }
-  localClockWakeChannel = null;
+}
+
+// The one worker-side retire owner. The shutdown directive and the
+// deserialization-error handler both funnel here so every timer, port,
+// pending command and the simulation close exactly once, and a throw from
+// any single close (port, simulation) cannot strand the rest or the bye.
+function retireWorkerRuntime() {
+  localClock.stopped = true;
+  localClock.active = false;
+  if (wireRetry != null) clearTimeout(wireRetry);
+  wireRetry = null;
+  if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
+  outcomeCreditRetry = null;
+  poseTransferRetry = null;
+  poseTransferInFlight = 0;
+  retryOutcomePost = false;
+  retryInputReceiptPost = false;
+  pendingContinuePicture = null;
+  closePosePort(posePort);
+  cancelLocalClockWake();
+  closeLocalClockWakeChannel();
+  localClock.deadlineMs = 0;
+  localClock.pendingCommands.drain();
+  localClock.pendingCommandSequence = 0;
+  try { simulation?.shutdown(); } catch { /* the bye/report path must still complete */ }
+  simulation = null;
 }
 
 function postLocalClockWake(wake) {
@@ -1260,8 +1297,8 @@ async function dispatchDirective(msg) {
   // Rejecting a duplicate must never shut down the incumbent in the catch.
   if (msg.kind === 'init' && initClaimed) {
     closePosePort(msg.posePort);
-    msg.savePort?.close();
-    msg.playerProfile?.port?.close();
+    try { msg.savePort?.close(); } catch { /* rejected below regardless */ }
+    try { msg.playerProfile?.port?.close(); } catch { /* rejected below regardless */ }
     postErrorToMain({
       kind: 'error', seq: msg.seq, message: 'sim worker already initialized or retired',
       nativeReceipt: { attemptId: msg.attemptId ?? msg.seq, incarnation: msg.incarnation },
@@ -1327,25 +1364,13 @@ async function dispatchDirective(msg) {
       reply.kind = 'tickDone';
       reply.seq = msg.seq;
       reply.sendNs = Number(nowNs());
-      postJournalReply(reply, reply.pack);
+      if (!localClock.stopped) postJournalReply(reply, reply.pack);
     } else if (msg.kind === 'finalize') {
       const result = await simulation.finalize();
       self.postMessage({ kind: 'done', seq: msg.seq, ...result });
     } else if (msg.kind === 'shutdown') {
       initClaimed = true;
-      localClock.stopped = true;
-      localClock.active = false;
-      if (wireRetry != null) clearTimeout(wireRetry);
-      wireRetry = null;
-      if (outcomeCreditRetry !== null) clearTimeout(outcomeCreditRetry);
-      outcomeCreditRetry = null;
-      poseTransferRetry = null;
-      closePosePort(posePort);
-      cancelLocalClockWake();
-      closeLocalClockWakeChannel();
-      localClock.deadlineMs = 0;
-      simulation?.shutdown();
-      simulation = null;
+      retireWorkerRuntime();
       self.postMessage({ kind: 'bye', seq: msg.seq });
       return true;
     }
@@ -1355,12 +1380,12 @@ async function dispatchDirective(msg) {
     if (msg?.kind === 'init') {
       closePosePort(msg.posePort);
       if (!simulation) {
-        msg.savePort?.close();
-        msg.playerProfile?.port?.close();
+        try { msg.savePort?.close(); } catch { /* the error below still reports */ }
+        try { msg.playerProfile?.port?.close(); } catch { /* the error below still reports */ }
       }
-      pendingSavePort?.close();
+      try { pendingSavePort?.close(); } catch { /* the error below still reports */ }
       pendingSavePort = undefined;
-      simulation?.shutdown();
+      try { simulation?.shutdown(); } catch { /* the error below still reports */ }
       simulation = null;
     }
     postErrorToMain({
@@ -1386,6 +1411,10 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'savePort') {
+    if (localClock.stopped) {
+      try { msg.savePort?.close(); } catch { /* already gone */ }
+      return;
+    }
     // Recovery must also bypass the directive awaiting the quit save.
     saveWriterFailed = false;
     if (simulation) simulation.attachSaveWriter(msg.savePort);
@@ -1413,6 +1442,7 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'laneFlightTiming') {
+    if (localClock.stopped) return;
     const fromMs = msg.fromEpochMs - performance.timeOrigin;
     const toMs = msg.toEpochMs - performance.timeOrigin;
     const budgetMs = localClock.extendedFlightTiming ? 120_000 : 60_000;
@@ -1422,6 +1452,7 @@ self.onmessage = (event) => {
     return;
   }
   if (msg.kind === 'laneHeartbeat') {
+    if (localClock.stopped) return;
     const now = localNowMs();
     const sentAtMs = Number(msg.sentAtMs);
     const stamped = Number.isFinite(sentAtMs) && sentAtMs > 0
@@ -1449,15 +1480,15 @@ self.onmessage = (event) => {
     }
     return;
   }
-  chain = chain.then(() => dispatchDirective(msg));
+  // A dispatch that throws (a dead main port mid-reply) must not poison the
+  // chain: every later directive would silently never run.
+  chain = chain.then(() => dispatchDirective(msg)).catch(() => {});
 };
 
 self.onmessageerror = () => {
   if (directiveDecodeFailed) return;
   directiveDecodeFailed = true;
-  localClock.active = false;
-  localClock.stopped = true;
-  cancelLocalClockWake();
+  retireWorkerRuntime();
   // A lost directive has no sequence to acknowledge. Tell main on the same channel
   // that carries boot and ready.
   try {

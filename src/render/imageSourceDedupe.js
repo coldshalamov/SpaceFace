@@ -19,7 +19,10 @@
 // Lifetime is user-tracked: every texture handed out — the decoded owner and each clone — is a
 // registered user of the entry. Wrapping texture.dispose() releases the user, and the entry is
 // dropped only when its last user disposes, so disposing one GLB's texture can never break another
-// GLB still drawing from the same source.
+// GLB still drawing from the same source. The wrapper holds no captured entry: a WeakMap binding
+// records the exact entry each texture was last adopted under, and dispose releases only that
+// binding — a retired generation's callback can neither release nor be counted by a replacement
+// entry reacquired under the same content key.
 
 const SHARED_SOURCE_KEY = 'spacefaceSharedImageSourceKey';
 const SHARED_SOURCE_TRACKED = 'spacefaceSharedImageSourceTracked';
@@ -90,6 +93,10 @@ export function textureUploadLeased(texture) {
 }
 
 const entries = new Map(); // key -> { owner: Texture, users: Set<Texture> }
+// Texture -> { entry, key } for its current adoption. WeakMap: the binding never pins
+// the texture, and deleting it (on dispose or re-adoption) retires the texture's claim without
+// touching any entry a later generation registered under the same key.
+const userBindings = new WeakMap();
 let hits = 0;
 let misses = 0;
 let sharedDecodesSaved = 0;
@@ -237,9 +244,18 @@ function releaseUser(entry, key, texture) {
 }
 
 function adoptUser(entry, key, texture) {
+  const prior = userBindings.get(texture);
+  if (prior && (prior.entry !== entry || prior.key !== key)) {
+    // Re-adoption under a replacement entry (same texture object reacquired after its entry
+    // retired): move the claim instead of stacking a second one the single dispose wrapper
+    // could never release. The retired entry can now reach zero; the wrapper below reads
+    // only the current binding, so it can release only the entry just adopted under.
+    releaseUser(prior.entry, prior.key, texture);
+  }
   entry.users.add(texture);
   texture.userData = texture.userData || {};
   texture.userData[SHARED_SOURCE_KEY] = key;
+  userBindings.set(texture, { entry, key });
   if (texture[SHARED_SOURCE_TRACKED] === true) return texture;
   Object.defineProperty(texture, SHARED_SOURCE_TRACKED, {
     configurable: true, enumerable: false, writable: true, value: true,
@@ -248,12 +264,29 @@ function adoptUser(entry, key, texture) {
     ? texture.dispose.bind(texture)
     : null;
   texture.dispose = function disposeSharedImageTexture() {
-    releaseUser(entry, key, texture);
+    const binding = userBindings.get(texture);
+    if (binding) {
+      userBindings.delete(texture);
+      // Identity-checked inside releaseUser: a binding minted under a retired entry removes
+      // only that orphaned claim and can never evict the current entry for the same key.
+      releaseUser(binding.entry, binding.key, texture);
+    }
     imageBankApi?.noteTextureDisposed?.(texture);
     if (originalDispose) return originalDispose();
     return undefined;
   };
   return texture;
+}
+
+/**
+ * The live binding for a texture, or null once its entry retired (entry replaced under the
+ * same key, or this texture disposed). Key-string lookups alone cannot tell a stale
+ * generation's texture from a current borrower, so every query resolves through this guard.
+ */
+function currentSharedBinding(texture) {
+  const binding = userBindings.get(texture);
+  if (!binding || entries.get(binding.key) !== binding.entry) return null;
+  return binding;
 }
 
 /**
@@ -424,6 +457,8 @@ export function adoptSharedImageSourceClone(texture) {
   const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
   const entry = key && entries.get(key);
   if (!entry) return texture;
+  const entrySource = entry.source || entry.owner?.source;
+  if (texture.source !== entrySource) return texture;
   return adoptUser(entry, key, texture);
 }
 
@@ -435,9 +470,8 @@ export function adoptSharedImageSourceClone(texture) {
  * texture one fresh-upload path away from reading mipmaps[0] on an empty array.
  */
 export function sharedImageSourceUserCount(texture) {
-  const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
-  const entry = key && entries.get(key);
-  return entry ? entry.users.size : 0;
+  const binding = currentSharedBinding(texture);
+  return binding ? binding.entry.users.size : 0;
 }
 
 /**
@@ -451,8 +485,8 @@ export function sharedImageSourceUserCount(texture) {
  * bookkeeping as a solo detach (no back-edge notification needed).
  */
 export function sharedImageSourceEntry(texture) {
-  const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
-  return (key && entries.get(key)) || null;
+  const binding = currentSharedBinding(texture);
+  return binding ? binding.entry : null;
 }
 
 /**
@@ -466,9 +500,9 @@ export function restoreSharedCompressedMips(texture) {
 }
 
 export function sharedImageSourceUsers(texture) {
-  const key = texture && texture.userData && texture.userData[SHARED_SOURCE_KEY];
-  const entry = key && entries.get(key);
-  if (!entry) return null;
+  const binding = currentSharedBinding(texture);
+  if (!binding) return null;
+  const entry = binding.entry;
   return [...entry.users].map((user) => ({
     uuid: user.uuid && user.uuid.slice(0, 8),
     name: user.name || '',
@@ -532,7 +566,7 @@ export function onImageSourceDedupeReset(listener) {
 
 /** Test/bench hook: forget every entry without disposing anything. */
 export function resetImageSourceDedupeForTests() {
-  entries.clear();
+  entries.clear(); // outstanding bindings go inert: their entries no longer match the map
   hits = 0;
   misses = 0;
   sharedDecodesSaved = 0;

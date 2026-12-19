@@ -387,10 +387,24 @@ export function createFlightCook(owner, {
 
   // Late publishers already hold their roots until admission. Only join
   // explicit opening work. The ambient queue can include the whole sector.
+  // One outstanding set per finish drive: a joining call appends only
+  // genuinely new entries to the in-flight gate, and the gate awaits each
+  // entry once — late shadow/post variants participate in the same release
+  // instead of being dropped or rerunning the whole pass.
+  let finishJoin = null;
+  function appendFinishWarm(join, openingWarm) {
+    for (const entry of openingWarm || []) {
+      if (join.seen.has(entry)) continue;
+      join.seen.add(entry);
+      join.outstanding.push(entry);
+    }
+  }
   function finish(openingWarm = []) {
     const session = getLoadSession(state);
-    if (owner._postOpeningPipelinesInFlight && session.promises.postOpeningPipelines === owner._postOpeningPipelinesInFlight) {
-      return owner._postOpeningPipelinesInFlight;
+    if (finishJoin && owner._postOpeningPipelinesInFlight === finishJoin.pending
+        && session.promises.postOpeningPipelines === finishJoin.pending) {
+      appendFinishWarm(finishJoin, openingWarm);
+      return finishJoin.pending;
     }
     const stale = captureLiveSectorCookStale();
     const context = state.contextRestoreSeq;
@@ -404,23 +418,40 @@ export function createFlightCook(owner, {
       if (cancelled()) throw Object.assign(new Error('Opening superseded'), { name: 'AbortError' });
       assertMobileOpeningGraphicsHealthy(state.render);
     };
+    const join = { pending: null, outstanding: [], seen: new Set(), settled: 0 };
+    appendFinishWarm(join, openingWarm);
+    finishJoin = join;
+    const drainWarm = async () => {
+      for (;;) {
+        const batch = join.outstanding.slice(join.settled);
+        if (!batch.length) return;
+        const results = await Promise.allSettled(batch);
+        join.settled += batch.length;
+        check();
+        const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
+        if (failed) throw failed.reason;
+      }
+    };
     const pending = registerPostOpeningPipelineGate(state.render, async () => {
       check();
       if (owner._postOpeningPipelineAdmissionReleased) return { skipped: true, reason: 'already-released' };
-      const results = await Promise.allSettled(openingWarm);
-      check();
-      const failed = results.find(row => row.status === 'rejected' && row.reason?.name !== 'AbortError');
-      if (failed) throw failed.reason;
+      await drainWarm();
       await owner._floorMarks?.warmFootprints();
       check();
+      for (;;) {
+        await drainWarm();
+        if (join.outstanding.length === join.settled) break;
+      }
       owner._drainFoundryEnvPending?.();
       check();
       session.opening.pendingPostOpeningSector = null;
       owner._postOpeningPipelineAdmissionReleased = true;
-      return { skipped: false, publishers: openingWarm.length };
+      return { skipped: false, publishers: join.seen.size };
     });
+    join.pending = pending;
     owner._postOpeningPipelinesInFlight = pending;
     const clear = () => {
+      if (finishJoin === join) finishJoin = null;
       if (owner._postOpeningPipelinesInFlight === pending) owner._postOpeningPipelinesInFlight = null;
     };
     pending.then(clear, error => {

@@ -220,7 +220,12 @@ export function observeReleaseGrade(targetId, grade, tick, state = activeState) 
     if (root?.release?.id === c.release.id) root.release.grade = grade;
   }
 }
-export function contactKey(tick, a, b) { return `${tick}|${[idKey(a), idKey(b)].sort().join('|')}`; }
+export function contactKey(tick, a, b) {
+  // Two-element sort is a compare-swap: idKey always returns a string, so string <= is the
+  // same UTF-16 order Array.prototype.sort() would use, and equal keys join identically.
+  const ka = idKey(a), kb = idKey(b);
+  return ka <= kb ? `${tick}|${ka}|${kb}` : `${tick}|${kb}|${ka}`;
+}
 export function observeContact(a, b, contact, state = activeState) {
   const j = journalFor(state);
   if (!j || state.entities?.get(a.id)!==a || state.entities?.get(b.id)!==b || !contact.beforeA || !contact.beforeB) return;
@@ -309,7 +314,16 @@ export function observeContact(a, b, contact, state = activeState) {
       missDistance,changedCorridor,submaterialSource,submaterialTarget,priorSpeed,normal: axis, sourceVelocity: point(sv), targetVelocity: point(tv),
       momentum: (target.physicsBody?.dynamic === false || ['asteroid','station','planet'].includes(target.type) ? sl.mass : sl.mass*tl.mass/(sl.mass+tl.mass)) * Math.max(0,(sv.x-tv.x)*axis.x+(sv.z-tv.z)*axis.z) };
     record.paths.push(path);
-    const ongoing=root.nodes.find(n=>n.kind==='contact'&&n.sourceLife===sl.id&&n.targetLife===tl.id&&tick-(n.endTick??n.tick)<=1);
+    // One per-direction pass for ongoing + prior-transfer (first match each, as the two
+    // finds did), pure and before the contact push below, so a cap-failure continue stays
+    // exact; the intercept find further down is unchanged and sees the same first match.
+    const carried=j.bodies.get(tl.id);
+    let ongoing=null,priorNode=null;
+    for(const n of root.nodes){
+      if(n.kind!=='contact'||n.sourceLife!==sl.id||n.targetLife!==tl.id)continue;
+      if(!ongoing&&tick-(n.endTick??n.tick)<=1)ongoing=n;
+      if(!priorNode&&carried&&n.tick===carried.contactTick)priorNode=n;
+    }
     let contactNode=ongoing;
     if(ongoing){ongoing.endTick=tick;ongoing.momentum=Math.max(ongoing.momentum,path.momentum);}
     else if (!node(j, root, { ...path, kind: 'contact', pos: point(contact.pos) })) continue;
@@ -319,7 +333,6 @@ export function observeContact(a, b, contact, state = activeState) {
       // The solver resolves one physical contact over consecutive ticks. The transfer to the
       // struck body is the whole episode's velocity change measured from its pre-contact motion,
       // never one tick's slice, so the origin of its new corridor stays at the first contact tick.
-      const carried=j.bodies.get(tl.id);
       // A native pair may separate for a few ticks between solver receipts. Its first
       // player-authored push is not natural pre-existing motion on re-contact. Retain
       // that counterfactual only for the same transfer edge and unchanged carried
@@ -329,8 +342,10 @@ export function observeContact(a, b, contact, state = activeState) {
       // 1e-8 is the journal's existing minimum observable impulse. Attached rope
       // interception keeps its episode-local baseline and is not extended here.
       const sameEpisode=!!(ongoing&&carried&&carried.rootId===root.id&&carried.contactTick===ongoing.tick);
-      const priorTransfer=!sameEpisode&&carried&&root.nodes.find(n=>n.kind==='contact'
-        &&n.sourceLife===sl.id&&n.targetLife===tl.id&&n.tick===carried.contactTick);
+      // priorNode is the pre-push first match from the pass above. When ongoing missed, the
+      // just-pushed contact node is the last node the original find could see: it matches
+      // exactly when carried.contactTick is this tick, so it stands in only then.
+      const priorTransfer=!sameEpisode&&carried&&(priorNode??(!ongoing&&carried.contactTick===tick?contactNode:null));
       const retaining=!!(carried&&carried.rootId===root.id&&carried.edges===path.edges
         &&priorTransfer&&carried.origin&&root.constraint?.attached!==true&&tick>=carried.lastTick
         &&tick-carried.lastTick<=EVIDENCE_LIMITS.gap

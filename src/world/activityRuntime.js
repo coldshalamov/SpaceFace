@@ -209,6 +209,13 @@ function ensureRuntime(state) {
       physicsDynamicsVersion: 0,
       _staticEntities: [],
       _dynamicEntities: [],
+      // Lane membership indexes maintained by the lane add/remove writers below (and rebuilt
+      // wholesale by the seed/materialize writers). Membership checks are Set probes, never
+      // full-lane scans; removals are deferred to one order-preserving compaction per pass.
+      _physicsStaticSet: new Set(),
+      _physicsDynamicSet: new Set(),
+      _pendingStaticRemovals: new Map(),
+      _pendingDynamicRemovals: new Map(),
       _staticAuthorityVersion: entityIndexPhysicsStaticVersion(state),
       _staticMembershipDirty: false,
       exactIds: [],
@@ -1148,7 +1155,9 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.facts = facts;
   pass.player = player;
   pass.playerId = player && player.id;
-  pass.collisionIds = collisionIds;
+  // Normalize once per pass: an array authority would otherwise pay an O(ids) includes
+  // probe per body in imminentCollisionFor. Set membership is the same observable answer.
+  pass.collisionIds = Array.isArray(collisionIds) ? new Set(collisionIds) : collisionIds;
   pass.recordBag = passWorldRecordBag;
   pass.currentSectorId = state.world ? state.world.currentSectorId : undefined;
   pass.hasAggro = facts.aggro.size > 0;
@@ -1288,6 +1297,14 @@ counts.r2 = 0;
 counts.r3 = 0;
 
 const ctx = prepareClassifyContext(runtime, player, simTime, origin, reach, facts);
+// The seed rebuilds both lanes from scratch, so their membership indexes and any deferred
+// removals from a prior owner are rebuilt/cleared here in the same writer step.
+const seedStaticSet = staticLaneSet(runtime);
+const seedDynamicSet = dynamicLaneSet(runtime);
+seedStaticSet.clear();
+seedDynamicSet.clear();
+runtime._pendingStaticRemovals?.clear();
+runtime._pendingDynamicRemovals?.clear();
 // Presentation reads keep their local tier/pin stamps for visibility, asset
 // residency and audio, while completed worker messages own pose and records.
 const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
@@ -1312,8 +1329,8 @@ for (let i = 0; i < visit.length; i++) {
   if (partition !== 0 && partition !== 1 && partition !== 2) {
     partition = refreshPhysicsPartition(entity);
   }
-  if (partition === 2) dynamics.push(entity);
-  else if (partition === 1) statics.push(entity);
+  if (partition === 2) { dynamics.push(entity); seedDynamicSet.add(entity); }
+  else if (partition === 1) { statics.push(entity); seedStaticSet.add(entity); }
   rec.published = true;
   rec.simTier = stamp.simTier;
   rec.presentationTier = stamp.presentationTier;
@@ -1460,45 +1477,100 @@ function removeTierId(list, id) {
   if (list[lo] === id) list.splice(lo, 1);
 }
 
+// Lane membership indexes. One writer family owns all three views of a lane (the published
+// array, its seed-compare mirror, and this Set): ownerLaneAdd/ownerLaneRemove during the
+// incremental sweep, classifyWorld at seed, leanMaterializeLists on the presentation lane.
+// Removals only mark the entity stale (per-lane occurrence counts); flushPendingLaneRemovals
+// compacts lane+mirror once at pass end. Adds push immediately, so a remove-then-re-add of
+// the same row in one publish lands at the lane end exactly as the old splice+push did, and
+// the compaction drops only the stale earlier occurrence.
+function staticLaneSet(runtime) {
+  return runtime._physicsStaticSet || (runtime._physicsStaticSet = new Set());
+}
+
+function dynamicLaneSet(runtime) {
+  return runtime._physicsDynamicSet || (runtime._physicsDynamicSet = new Set());
+}
+
+function staticPendingRemovals(runtime) {
+  return runtime._pendingStaticRemovals || (runtime._pendingStaticRemovals = new Map());
+}
+
+function dynamicPendingRemovals(runtime) {
+  return runtime._pendingDynamicRemovals || (runtime._pendingDynamicRemovals = new Map());
+}
+
 function ownerLaneRemove(runtime, entity, partition) {
   if (partition === 2) {
-    const lane = runtime.physicsDynamics;
-    const i = lane.indexOf(entity);
-    if (i >= 0) {
-      lane.splice(i, 1);
-      runtime.physicsDynamicsVersion++;
-      const mirror = runtime._dynamicEntities;
-      const j = mirror.indexOf(entity);
-      if (j >= 0) mirror.splice(j, 1);
-    }
+    const set = dynamicLaneSet(runtime);
+    if (!set.has(entity)) return;
+    set.delete(entity);
+    const pending = dynamicPendingRemovals(runtime);
+    pending.set(entity, (pending.get(entity) || 0) + 1);
+    runtime.physicsDynamicsVersion++;
   } else if (partition === 1) {
-    const lane = runtime.physicsStatics;
-    const i = lane.indexOf(entity);
-    if (i >= 0) {
-      lane.splice(i, 1);
-      runtime.physicsStaticVersion++;
-      runtime._staticMembershipDirty = true;
-      const mirror = runtime._staticEntities;
-      const j = mirror.indexOf(entity);
-      if (j >= 0) mirror.splice(j, 1);
-    }
+    const set = staticLaneSet(runtime);
+    if (!set.has(entity)) return;
+    set.delete(entity);
+    const pending = staticPendingRemovals(runtime);
+    pending.set(entity, (pending.get(entity) || 0) + 1);
+    runtime.physicsStaticVersion++;
+    runtime._staticMembershipDirty = true;
   }
 }
 
 function ownerLaneAdd(runtime, entity, partition) {
   if (partition === 2) {
-    if (!runtime.physicsDynamics.includes(entity)) {
+    const set = dynamicLaneSet(runtime);
+    if (!set.has(entity)) {
+      set.add(entity);
       runtime.physicsDynamics.push(entity);
       runtime._dynamicEntities.push(entity);
       runtime.physicsDynamicsVersion++;
     }
   } else if (partition === 1) {
-    if (!runtime.physicsStatics.includes(entity)) {
+    const set = staticLaneSet(runtime);
+    if (!set.has(entity)) {
+      set.add(entity);
       runtime.physicsStatics.push(entity);
       runtime._staticEntities.push(entity);
       runtime.physicsStaticVersion++;
       runtime._staticMembershipDirty = true;
     }
+  }
+}
+
+function compactPendingLane(list, pending) {
+  let write = 0;
+  for (let read = 0; read < list.length; read++) {
+    const entity = list[read];
+    const stale = pending.get(entity) || 0;
+    if (stale > 0) {
+      if (stale === 1) pending.delete(entity);
+      else pending.set(entity, stale - 1);
+      continue;
+    }
+    list[write++] = entity;
+  }
+  list.length = write;
+}
+
+/** Apply every removal requested during this pass, in one order-preserving sweep per lane. */
+function flushPendingLaneRemovals(runtime) {
+  const dynamicPending = runtime._pendingDynamicRemovals;
+  if (dynamicPending?.size) {
+    // Compaction consumes its count map, so snapshot the mirror's counts first.
+    const dynamicMirrorPending = new Map(dynamicPending);
+    compactPendingLane(runtime.physicsDynamics, dynamicPending);
+    compactPendingLane(runtime._dynamicEntities, dynamicMirrorPending);
+    dynamicPending.clear();
+  }
+  const staticPending = runtime._pendingStaticRemovals;
+  if (staticPending?.size) {
+    const staticMirrorPending = new Map(staticPending);
+    compactPendingLane(runtime.physicsStatics, staticPending);
+    compactPendingLane(runtime._staticEntities, staticMirrorPending);
+    staticPending.clear();
   }
 }
 
@@ -1954,6 +2026,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
   }
 
+  // Every lane removal requested during this sweep lands now, before any post-pass reader
+  // (counts, published scalars, physics layers) samples the lanes.
+  flushPendingLaneRemovals(runtime);
   runtime.physicsInterestWithdrawals?.clear();
   runtime.counts.physics = runtime.physicsStatics.length + runtime.physicsDynamics.length;
   owner.lastTick = tick;
@@ -2119,6 +2194,9 @@ export function ensureActivityClassified(state) {
   const scanProfile = unstampedScanProfile;
   const classifyStart = scanProfile ? nowNs() : 0;
   seedActivityOwner(state, runtime, owner);
+  // Seeding can retire plain bullets through ownerLaneRemove; land those deferred lane
+  // removals before the seed branch publishes scalars or returns the runtime.
+  flushPendingLaneRemovals(runtime);
   if (scanProfile) getSimStepProfiler().record('activity.classifyWorld', nowNs() - classifyStart);
   runtime.physicsInterestWithdrawals?.clear();
   runtime.requestedReclassifyIds.clear();
@@ -2411,6 +2489,12 @@ function leanMaterializeLists(runtime, lean) {
     prior.length = out.length;
     for (let i = 0; i < out.length; i++) prior[i] = out[i];
     runtime._staticMembershipDirty = false;
+    // This writer owns the lane wholesale: rebuild its membership index and drop any
+    // deferred main-lane removals, which this materialization supersedes.
+    const staticSet = staticLaneSet(runtime);
+    staticSet.clear();
+    for (let i = 0; i < out.length; i++) staticSet.add(out[i]);
+    runtime._pendingStaticRemovals?.clear();
   }
   if (lean.dynamicsDirty) {
     lean.dynamicsDirty = false;
@@ -2421,6 +2505,10 @@ function leanMaterializeLists(runtime, lean) {
     const prior = runtime._dynamicEntities;
     prior.length = out.length;
     for (let i = 0; i < out.length; i++) prior[i] = out[i];
+    const dynamicSet = dynamicLaneSet(runtime);
+    dynamicSet.clear();
+    for (let i = 0; i < out.length; i++) dynamicSet.add(out[i]);
+    runtime._pendingDynamicRemovals?.clear();
   }
   runtime.counts.physics = lean.statics.size + lean.dynamics.size;
   runtime.s3MobileCount = lean.s3Mobile;
@@ -2641,6 +2729,10 @@ export function resetActivityRuntimeForRestore(state) {
   runtime.classifiedTick = -1;
   runtime.classifiedStaticAuthority = null;
   runtime._staticMembershipDirty = true;
+  // Deferred removals belong to the pre-restore pass; the forced reseed rebuilds the lanes
+  // and their membership indexes from scratch.
+  runtime._pendingStaticRemovals?.clear();
+  runtime._pendingDynamicRemovals?.clear();
   if (runtime._dynamicEntities) runtime._dynamicEntities.length = 0;
   // A restore can keep the index version unchanged while the id set moved — force the next
   // classify pass to run the prune sweep rather than trusting the carried membership stamp.

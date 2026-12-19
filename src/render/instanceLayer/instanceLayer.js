@@ -1635,6 +1635,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
       const colorArray = colorAttribute ? colorAttribute.array : null;
       let write = 0;
       let runDest = 0, runSrc = 0, runCount = 0;
+      let colorMoved = false;
       const flushRun = () => {
         if (!runCount) return;
         matrixArray.copyWithin(runDest * MAT, runSrc * MAT, (runSrc + runCount) * MAT);
@@ -1642,7 +1643,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
         if (colorArray) {
           colorArray.copyWithin(runDest * 3, runSrc * 3, (runSrc + runCount) * 3);
           if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 1, runDest, runCount);
-          else colorAttribute.needsUpdate = true;
+          else colorMoved = true;
         }
         runCount = 0;
       };
@@ -1668,6 +1669,10 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
         write++;
       }
       flushRun();
+      // Ownerless scenes upload the whole colour array on the next bind whenever
+      // its version passes the cached one (updateRanges stays empty here), so
+      // one bump for the compaction uploads identical bytes to one per run.
+      if (colorMoved) colorAttribute.needsUpdate = true;
       bucket.submittedRecords.length = write;
       submitted = write;
       bucket.releaseDirty = false;
