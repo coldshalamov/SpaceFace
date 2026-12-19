@@ -310,6 +310,7 @@ export const environmentalMachinery = {
     this._winnowPhaseOut = {};
     this._winnowLastPhase = null;
     this._winnowBanksEnsured = new Set();
+    this._winnowBankSlots = new Map();
     this._aperturePhaseOut = {};
     this._apertureFieldStrength = new Map();
     this._aperturePlayerInside = false;
@@ -674,15 +675,30 @@ export const environmentalMachinery = {
     const sector = state.world.sectors && state.world.sectors[machine.sectorId];
     const world = this.registry && this.registry.get('world');
     if (!active || state.world.currentSectorId !== machine.sectorId || !sector || !world?._spawnPlaceProp) return;
+    // The active sector owns the rows. Remember their positions, never their
+    // presence. A removal or reorder invalidates a hint at the very next tick.
+    const dressing = active.dressing || [];
+    const slots = this._winnowBankSlots;
+    let indexed = false;
     for (const bank of machine.furniture) {
-      // The active sector owns furniture lifetime. Docking clears forces, not its rows.
-      if ((active.dressing || []).some((row) => row.environmentalMachineryId === bank.id)) continue;
+      if (!indexed && dressing[slots.get(bank.id)]?.environmentalMachineryId !== bank.id) {
+        slots.clear();
+        for (let i = 0; i < dressing.length; i++) {
+          const tag = dressing[i]?.environmentalMachineryId;
+          if (tag != null) slots.set(tag, i);
+        }
+        indexed = true;
+      }
+      if (slots.has(bank.id)) continue;
       const entity = world._spawnPlaceProp(active, sector, bank.placeId, bank.pos, {
         rot: bank.rot, radius: bank.radius, name: 'Ore Winnow', worldOneOff: true,
       });
       if (entity) {
-        const row = active.dressing.find((item) => item.id === entity.id);
-        if (row) row.environmentalMachineryId = bank.id;
+        const i = active.dressing.findIndex(item => item?.id === entity.id);
+        if (i >= 0) {
+          active.dressing[i].environmentalMachineryId = bank.id;
+          slots.set(bank.id, i);
+        }
       }
     }
   },
@@ -694,6 +710,7 @@ export const environmentalMachinery = {
     }
     this._winnowLastPhase = null;
     this._winnowBanksEnsured.clear();
+    this._winnowBankSlots.clear();
   },
 
   diagnostics(state = this.state) {
@@ -2355,17 +2372,25 @@ export const environmentalMachinery = {
       ? state.world.sectors[TETHYS_SWITCHYARD_SECTOR_ID] : null;
     if (!world || typeof world._spawnPlaceProp !== 'function' || !active || !sector) return;
     if (!Array.isArray(active.dressing)) return;
+    // One presence pass per call instead of rescanning dressing per truss
+    // row. Built only while rows are missing (the ensured check above
+    // returns first once the yard is complete) and discarded on return, so
+    // a row removed before the next build is respawned, never masked by a
+    // stale index.
+    const present = new Set();
+    for (const item of active.dressing) {
+      if (item) present.add(item.environmentalMachineryId);
+    }
     for (const row of SWITCHYARD_TRUSS_ROWS) {
       if (this._switchyardTrussEnsured.has(row.id)) continue;
-      const existing = active.dressing.find((item) => item.environmentalMachineryId === row.id);
-      if (existing) { this._switchyardTrussEnsured.add(row.id); continue; }
+      if (present.has(row.id)) { this._switchyardTrussEnsured.add(row.id); continue; }
       const ent = world._spawnPlaceProp(active, sector, 'place_conveyor_truss', { x: row.pos.x, z: row.pos.z }, {
         rot: row.rot, name: 'Switchyard Rail', radius: row.radius, worldOneOff: true,
       });
       if (ent) {
         this._switchyardTrussEnsured.add(row.id);
         const dress = active.dressing.find((item) => item.id === ent.id);
-        if (dress) dress.environmentalMachineryId = row.id;
+        if (dress) { dress.environmentalMachineryId = row.id; present.add(row.id); }
       }
     }
   },

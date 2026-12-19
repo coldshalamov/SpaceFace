@@ -1343,15 +1343,19 @@ export const claims = {
   _feedRelayFor(body) {
     const bodies = (this.state.claims && this.state.claims.bodies) || [];
     const relayDef = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
-    return bodies
-      .filter((b) => b !== body && b.sectorId === body.sectorId && b.spec
-        && b.spec.id === 'spec_relay' && b.spec.status === 'active')
-      .filter((b) => {
-        const store = b.spec.store && typeof b.spec.store === 'object' ? b.spec.store : null;
-        const input = (store && store.input) || {};
-        return Math.floor(relayDef.storeCapU - sumStore(input)) >= 1;
-      })
-      .sort((a, b) => (claimBodyOrdinal(a.id) - claimBodyOrdinal(b.id)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0] || null;
+    // Stable minimum by ordinal then id. Non-numeric ids share an infinite ordinal.
+    let best = null;
+    let bestOrdinal = Infinity;
+    for (const b of bodies) {
+      if (b === body || b.sectorId !== body.sectorId || !b.spec
+        || b.spec.id !== 'spec_relay' || b.spec.status !== 'active') continue;
+      const store = b.spec.store && typeof b.spec.store === 'object' ? b.spec.store : null;
+      const input = (store && store.input) || {};
+      if (!(Math.floor(relayDef.storeCapU - sumStore(input)) >= 1)) continue;
+      const ordinal = claimBodyOrdinal(b.id);
+      if (!best || ordinal < bestOrdinal || (ordinal === bestOrdinal && b.id < best.id)) { best = b; bestOrdinal = ordinal; }
+    }
+    return best;
   },
 
   _tickRefineryFeed(body, state) {
@@ -1360,12 +1364,18 @@ export const claims = {
     const t = state.simTime || 0;
     if (t < (Number(spec.nextForwardAt) || 0)) return 0;
     const output = (spec.store && spec.store.output) || {};
-    const ids = Object.keys(output).filter((id) => Math.floor(Number(output[id]) || 0) > 0).sort();
-    let held = 0; for (const id of ids) held += Math.floor(Number(output[id]) || 0);
+    // Preserve the transfer order but sort only when a relay can receive goods.
+    const ids = Object.keys(output);
+    let held = 0;
+    for (const id of ids) {
+      const units = Math.floor(Number(output[id]) || 0);
+      if (units > 0) held += units;
+    }
     const relayDef = BODY_SPECIALIZATION_BY_ID.get('spec_relay');
     if (!held || (held < relayDef.minLoadU && !spec.outputFull)) return 0;
     const relay = this._feedRelayFor(body);
     if (!relay) return 0;
+    ids.sort();
     const rStore = relay.spec.store && typeof relay.spec.store === 'object' ? relay.spec.store : (relay.spec.store = {});
     if (!rStore.input || typeof rStore.input !== 'object') rStore.input = {};
     if (!rStore.output || typeof rStore.output !== 'object') rStore.output = {};
