@@ -294,14 +294,6 @@ if (headless) {
     process.exit(3);
   }
   process.on('exit', () => headlessSlot.release());
-  // Director 2026-12-13: the laptop's crashes are page-file/NVMe bugchecks under bursts of heavy
-  // processes. Headless runs also take one of the machine-wide heavy slots (host-slots.mjs), which
-  // own-tree already uses, so sim checks, replays and test runs share one small budget with a
-  // stagger and a free-memory floor instead of sixteen starting at once.
-  if (!process.env.SPACEFACE_HEAVY_SLOT) {
-    const { acquireHeavySlot } = await import(new URL('./host-slots.mjs', import.meta.url).href);
-    await acquireHeavySlot('game-lock:' + label);
-  }
   await yieldToPlayer();
 } else if (!serverOnlyBench) {
   if (inheritedOwnerHoldsLock()) {
@@ -329,10 +321,17 @@ if (headless) {
   if (windows) await retryRetiredScratch();
   await yieldToPlayer();
 }
-const childEnv = { ...process.env };
+// The game mutex prevents two boots. Share the memory slot with tests as
+// well so a browser, shader cook or bench cannot overlap a heavy replay.
+try {
+  const { acquireHeavySlot } = await import('./host-slots.mjs');
+  await acquireHeavySlot('game-lock:' + label);
+} catch (error) {
+  if (!headless && !serverOnlyBench) release();
+  throw error;
+}
+const childEnv = { ...process.env, SPACEFACE_HEAVY_SLOT: '1' };
 if (headless) {
-  // The slot taken above covers the whole child tree; a nested own-tree must not wait on a second one.
-  childEnv.SPACEFACE_HEAVY_SLOT = childEnv.SPACEFACE_HEAVY_SLOT || '1';
   const { withHeapCap } = await import(new URL('./host-slots.mjs', import.meta.url).href);
   childEnv.NODE_OPTIONS = withHeapCap(childEnv.NODE_OPTIONS);
 }

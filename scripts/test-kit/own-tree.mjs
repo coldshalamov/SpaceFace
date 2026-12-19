@@ -41,6 +41,11 @@ function git(args, input) {
   return r.stdout;
 }
 
+// Machine safety (owner 12-13): take a shared heavy-work slot (bounded concurrency, staggered starts, a free-RAM floor)
+// and give every child a heap ceiling, so several agents testing at once cannot crash the laptop.
+const { acquireHeavySlot, withHeapCap } = await import(pathToFileURL(join(here, '..', 'fleet', 'host-slots.mjs')).href);
+await acquireHeavySlot('own-tree:' + cmd.slice(0, 3).join(' ').slice(0, 80));
+
 const root = String(git(['rev-parse', '--show-toplevel'])).trim();
 
 // Compare directly with a single immutable commit. --no-renames returns a
@@ -87,10 +92,6 @@ writeFileSync(join(tmp, 'files.json'), JSON.stringify(served));
 console.log(`own-tree: serving ${served.length} files at ${requested} (${base.slice(0, 11)}), own: ${own.join(', ') || '(none)'}`);
 
 const importFlag = '--import=' + pathToFileURL(join(here, 'ownTreeRegister.mjs')).href;
-// Machine safety (owner 12-13): take a shared heavy-work slot (bounded concurrency, staggered starts, a free-RAM floor)
-// and give every child a heap ceiling, so several agents testing at once cannot crash the laptop.
-const { acquireHeavySlot, withHeapCap } = await import(pathToFileURL(join(here, '..', 'fleet', 'host-slots.mjs')).href);
-await acquireHeavySlot('own-tree:' + cmd.slice(0, 3).join(' ').slice(0, 80));
 const env = {
   ...process.env,
   SPACEFACE_HEAVY_SLOT: '1',
