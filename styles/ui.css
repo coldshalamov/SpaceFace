@@ -2690,8 +2690,11 @@ html body #hud .sf-firstuse {
 .sf-contact-hail__ribbon { grid-column: 1 / -1; width: 100%; height: 22px; color: var(--sf-you); }
 .sf-contact-hail__ribbon path { fill: none; stroke: currentColor; stroke-width: 1.4; }
 .sf-contact-hail__lines { display: grid; gap: 2px; }
-.sf-contact-hail__line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 12px; line-height: 1.35; letter-spacing: .02em; }
+/* a contact's line is what they said: it wraps to a second line before it is cut, so a hail reads
+   as a sentence ("Talk free -- it is the last cheap thi..." lost the point of the line) */
+.sf-contact-hail__line { overflow: hidden; text-overflow: ellipsis; white-space: normal;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  text-wrap: pretty; font-size: 12px; line-height: 1.35; letter-spacing: .02em; }
 .sf-contact-hail__panel--detail { max-height: min(480px, calc(100dvh - 90px));
   overflow-y: auto; overscroll-behavior: contain; }
 .sf-contact-hail__panel--resident { max-height: min(480px, calc(100dvh - 90px));
@@ -2705,9 +2708,9 @@ html body #hud .sf-firstuse {
 .sf-contact-hail__panel--resident:focus-visible { outline: 2px solid var(--sf-goal); outline-offset: 2px; }
 .sf-contact-hail__panel--detail .sf-contact-hail__line,
 .sf-contact-hail__line.sf-contact-hail__tow-advice { white-space: normal;
-  overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+  overflow: visible; overflow-wrap: anywhere; text-overflow: clip; display: block; -webkit-line-clamp: none; line-clamp: none; }
 .sf-contact-hail__panel--resident .sf-contact-hail__line { white-space: normal;
-  overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+  overflow: visible; overflow-wrap: anywhere; text-overflow: clip; display: block; -webkit-line-clamp: none; line-clamp: none; }
 .sf-contact-hail__line + .sf-contact-hail__line { color: var(--sf-calm); }
 .sf-contact-hail__actions { display: flex; gap: 6px; margin-top: 8px; }
 .sf-contact-hail__actions:empty { display: none; }

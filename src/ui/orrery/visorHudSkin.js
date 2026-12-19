@@ -424,6 +424,10 @@ ${S} #hud > .sf-leftcontext:has(.sf-mt--delivery) { width:min(306px, 32vw); max-
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button[data-off="true"] {
     color:#b5ccd4 !important;
   }
+  /* the band key's state lamp (a 5px dot 9px in) needs its own room: the chip's even padding set it on the R of Radio */
+  :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row .sf-band-hud__button {
+    padding-left:calc(var(--sf-utility-chip-pad) + 11px) !important;
+  }
   :root:not([data-sf-mobile-flight="1"]) ${S} #hud .sf-visor-utility-row :is(.fb-pill-key, .race-tape-view-key) {
     display:inline-flex; align-items:center; justify-content:center; min-width:22px; box-sizing:border-box;
     padding:0 5px; border:1px solid rgb(230 239 240 / .62); border-radius:4px;
