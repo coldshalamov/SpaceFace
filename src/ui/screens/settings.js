@@ -227,7 +227,7 @@ let currentCtx = null;
 
 /** Controls-tab Deck/trackpad sentence. */
 export const STEAM_DECK_HEADER = 'Steam Deck';
-export const STEAM_DECK_NOTE = 'Verified at 1280×800. Trackpad controls cursor and aiming (middle-tap optional); pinch or scroll zooms camera; keyboard or gamepad controls flight.';
+export const STEAM_DECK_NOTE = '1280×800 • Trackpad aim. Click to fire. Scroll or pinch to zoom. Fly with a keyboard or gamepad.';
 
 // The locale the picker shows: the player's choice when set, otherwise the live runtime locale.
 function chosenLocale(settings) {
@@ -1713,8 +1713,6 @@ export const settingsScreen = {
       (mode) => commitTouchOverlay({ layout: normalizeTouchLayout(mode) }));
     // The phone deck is a floating stick plus gun, tether, and the powers wheel.
     build.note('Touch empty space and drag to fly. Gun and Line sit on the right by default. Left hand mirrors the controls, and Compact uses smaller pads farther from the edges. Swipe the powers handle for more actions. Auto-enabled on touch devices.');
-    // PQ-164.02: one Deck/trackpad row. Gestures write the existing Massline key seams
-    // (Space latch, W/S reel, Y throw, G-stroke) — they do not add a second grammar.
     const deckHeader = build.header(STEAM_DECK_HEADER);
     if (deckHeader && typeof deckHeader.setAttribute === 'function') {
       deckHeader.setAttribute('data-sf-deck', 'header');
