@@ -5,7 +5,7 @@ import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { isScrapSweeperJob } from './scrapSweeperOps.js';
 // Row 413 extraction — methods moved verbatim out of traffic.js;
 // spread back onto the traffic object, so `this` still binds to the system at call time.
-import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor } from '../world/livingWorldViews.js';
+import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor, indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
 import { hash32 } from '../core/rng.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
@@ -282,25 +282,21 @@ export const trafficRoleOps = {
 
   _findNearbyDisabledShip(state, tug, maxRadius = 1500) {
     if (!state || !tug || !tug.pos) return null;
-    const maxR2 = maxRadius * maxRadius;
+    // Keep the live ship lane's first-wins order on ties. The search covers most
+    // of a local traffic group and never needs stations, wrecks or a spatial sort.
+    const ships = state.entityIndex || state.entityList?.length
+      ? indexedShipLikeScan(state) : state.entities?.values() ?? [];
     let best = null;
-    let bestDist2 = maxR2;
-    const checkCandidate = (candidate) => {
-      if (!candidate || candidate.id === tug.id || candidate.alive === false || candidate.type !== 'ship') return;
-      if (!candidate.pos) return;
-      const dx = candidate.pos.x - tug.pos.x;
-      const dz = candidate.pos.z - tug.pos.z;
+    let bestDist2 = maxRadius * maxRadius;
+    for (const ship of ships) {
+      if (ship?.type !== 'ship' || ship.id === tug.id || ship.alive === false || !ship.pos) continue;
+      const dx = ship.pos.x - tug.pos.x;
+      const dz = ship.pos.z - tug.pos.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > maxR2 || d2 >= bestDist2) return;
-      if (isShipDisabled(candidate, state)) {
+      if (d2 < bestDist2 && isShipDisabled(ship, state)) {
         bestDist2 = d2;
-        best = candidate;
+        best = ship;
       }
-    };
-    if (state.entityIndex || (state.entityList && state.entityList.length > 0)) {
-      forEachLivingWorldActor(state, checkCandidate);
-    } else if (state.entities && typeof state.entities.forEach === 'function') {
-      state.entities.forEach(checkCandidate);
     }
     return best;
   },
