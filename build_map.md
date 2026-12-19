@@ -12,6 +12,14 @@ This map describes the intended game and links to the original briefs. Its prior
 
 Under load, spend effort in this order. Reduce the material and geometry work the opening actually requests. Keep one publication for each fixed tick. Share candidate lists and decision work across each pack. Preserve collision, aim and presentation ownership throughout. A lower entity count or a shorter loading message cannot settle a performance question.
 
+### The scene worth showing
+
+**Swarm.** The pilot sees a Wasp bearing down on them and its wingman crossing behind. Catch the first, aim through the second and let go. The first ship carries its scars, rolls into the other and pays out as a physical hit. Give the bend in the line, the instant of release and the second collision room to read. Let the next attacker interrupt the celebration. A player who just shoots can still win. A player who discovers the throw should immediately want another target.
+
+**Adventure.** Put that same skill to work. The first load has weight, the approaching raider has intent and the berth is a real place. Let the pilot turn a threat into cover or ammunition, then recover the load. The dock, the ledger and the next launch must agree about exactly what survived. Preserve the crooked cranes, working lights and the scale of the haul. Make it easy to pick the ship out among them.
+
+Both scenes depend on a clean silhouette, an uninterrupted arc and an honest result. When the picture gets busy, spend contrast on the bow, the thing under control and the next danger. Leave scuffed floor markings and distant work lights in the scene. Give the line and the impact priority over repeated instructions or another panel. The [foundation outcomes](plans/first-hour/foundation/FOUNDATION.md#where-the-demo-breaks) name the owners.
+
 ## The production cut
 
 | Priority | What earns the next session | Work families and entry points |
@@ -26,8 +34,8 @@ Under load, spend effort in this order. Reduce the material and geometry work th
 
 ### What to build next
 
-1. **Get the pilot to a real fight.** The reported 180–300 seconds is time spent loading. The worker import and graphics deadlock were separate bugs. In the latest local Swarm start, almost a minute went into render preparation. Start with the [shared cast](plans/first-hour/briefs/fh2-resident-course.md) and [changed GPU work](plans/first-hour/briefs/fh2-departure-ticket.md). Compare cold Launch to steering and the first hard turn. For Adventure take the same test through [Helios](plans/first-hour/briefs/fh2-launch-berth.md), then save and Continue. Keep the opening movie moving.
-2. **Make the first throw worth learning.** The six Foundry rocks now fill their intended diameter, with warm edges against a cooler floor. The round card still covers the upper row. [Give the lesson the room](plans/first-hour/briefs/fh2-firstread-sightline.md), then test an off-centre Wasp hit through a second body. One loud, legible carom beats a new screen explaining six powers.
+1. **Get the pilot to a real fight.** Both title doors reached flight on the [December 19 source run](plans/first-hour/PERFORMANCE-PLAN.md#december-19-two-doors-in-one-session). Preparing the picture still took most of the wait. Adventure then fell behind real time. Start with the [shared cast](plans/first-hour/briefs/fh2-resident-course.md) and [changed GPU work](plans/first-hour/briefs/fh2-departure-ticket.md). Compare cold Launch to steering and the first hard turn. For Adventure take the same test through [Helios](plans/first-hour/briefs/fh2-launch-berth.md), then save and Continue. Keep the opening movie moving.
+2. **Make the first throw worth learning.** The six Foundry rocks now fill their intended diameter, with warm edges against a cooler floor. Keep the rocks, player bow and incoming Wasps readable together through the reveal and first turn. [Give the lesson the room](plans/first-hour/briefs/fh2-firstread-sightline.md), then test an off-centre Wasp hit through a second body. One loud, legible carom beats a new screen explaining six powers.
 3. **Earn the next layer of spectacle.** During the first crowded wave, [classify once](plans/first-hour/briefs/fh2-rush-split.md) and [resolve the pile-up once](plans/first-hour/briefs/fh2-rush-deaths.md). Use the freed time for the pilot's rescues, enemy escape tells and the broken hull that keeps turning. Keep the first Adventure power's throw identical to the Swarm one. Its consequences make it different.
 
 ### Second pass · What the game showed us
