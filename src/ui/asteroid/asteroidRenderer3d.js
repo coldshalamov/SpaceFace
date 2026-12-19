@@ -1502,6 +1502,31 @@ export function surveyWorksBuildSeats({ asteroidId, createInstallChecker, ...sur
   });
 }
 
+// The Works backbuffer follows the stage's CSS size and the device pixel ratio. Session begin, the
+// ResizeObserver and a pixel-ratio change all ask for it; only a real change touches the canvas
+// (assigning canvas.width resets the drawing buffer even at the same value) or reallocates the
+// bloom chain. A hidden stage reports 0×0: it keeps its last buffer instead of shrinking to a
+// 64×48 one that the next open has to grow back.
+export const WORKS_MAX_PIXEL_RATIO = 1.75;
+export function createWorksBackbufferSizer({ renderer, graph }) {
+  let width = 0, height = 0, ratio = 0;
+  return {
+    apply(cssWidth, cssHeight, devicePixelRatio) {
+      const w = cssWidth | 0, h = cssHeight | 0;
+      if (w <= 0 || h <= 0) return false;
+      const nextW = Math.max(64, w), nextH = Math.max(48, h);
+      const nextRatio = Math.min(WORKS_MAX_PIXEL_RATIO, devicePixelRatio || 1);
+      if (nextW === width && nextH === height && nextRatio === ratio) return false;
+      // setPixelRatio calls setSize internally. Set both together so opening or changing
+      // displays cannot reset the drawing buffer twice. Match Three's integer pixel dimensions.
+      renderer.setDrawingBufferSize(nextW, nextH, nextRatio);
+      graph.setSize(Math.floor(nextW * nextRatio), Math.floor(nextH * nextRatio));
+      width = nextW; height = nextH; ratio = nextRatio;
+      return true;
+    },
+  };
+}
+
 export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, createInstallChecker }) {
   injectOverlayStyle();
 
@@ -4333,14 +4358,11 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
 
   // wrapEl is the sovereign stage: the canvas fills it and the projection follows the aspect.
+  const backbuffer = createWorksBackbufferSizer({ renderer, graph });
   function resize() {
+    if (disposed || worksTearingDown || glTeardownDone) return;
     maybeRetireOnHide();
-    const w = Math.max(64, wrapEl.clientWidth | 0);
-    const h = Math.max(48, wrapEl.clientHeight | 0);
-    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
-    renderer.setPixelRatio(dpr);
-    renderer.setSize(w, h, false);
-    graph.setSize(Math.round(w * dpr), Math.round(h * dpr));
+    backbuffer.apply(wrapEl.clientWidth, wrapEl.clientHeight, window.devicePixelRatio);
     applyView();
     // The topology signature deliberately excludes viewport size. Refresh only the resident
     // projected-width probe after layout changes; no template acquire or conduit rebuild belongs
@@ -4349,6 +4371,18 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
   if (ro) ro.observe(wrapEl);
+  // Moving the window to a screen with another pixel ratio keeps the CSS size, so the observer
+  // above never fires; a resolution query does. It re-arms on the new ratio after each change.
+  let ratioQuery = null;
+  const onRatioChange = () => { if (glTeardownDone) return; watchPixelRatio(); resize(); };
+  function watchPixelRatio() {
+    ratioQuery?.removeEventListener?.('change', onRatioChange);
+    ratioQuery = null;
+    if (disposed || worksTearingDown || typeof window.matchMedia !== 'function') return;
+    ratioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    ratioQuery?.addEventListener?.('change', onRatioChange);
+  }
+  watchPixelRatio();
 
   // ---------------------------------------------------------------- rock
   // One cell = one block, footprint-aligned, front pad flush with the cut plane. The grid reads
@@ -9260,6 +9294,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     clearAuthoredDerrick();
     if (backWall) { backWall.geometry.dispose(); backWall.material.dispose(); backWall = null; }
     if (ro) ro.disconnect();
+    ratioQuery?.removeEventListener?.('change', onRatioChange);
+    ratioQuery = null;
     graph.dispose();
     scene.remove(stars);
     starGeo.dispose();

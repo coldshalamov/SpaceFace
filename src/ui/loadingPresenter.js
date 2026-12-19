@@ -416,8 +416,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   const visible = () => overlay.style.display !== 'none' && !overlay.classList.contains('hidden');
   // BOOT-STAGE-LEDGER: while a stage is still running, the card names the wait itself rather than
   // the last coarse phase; when it ends the card falls back to the phase word it already shows.
+  // The label is a polite live region: rewriting it with the words it already shows makes some
+  // screen readers announce it again, so every repeat report only writes text that changed.
+  const setText = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
   const offLedger = bootLedger.onChange(() => {
-    if (visible() && label) label.textContent = bootLedger.label() || plainStageLabel(activeStage);
+    if (visible()) setText(label, bootLedger.label() || plainStageLabel(activeStage));
   });
   // HITCH-HUNT-3: the moment the shell lifts is a player-visible frame. Work the shell still does
   // after it lifted is a frame the player feels, so the true lift instant, the click-to-veil
@@ -961,11 +964,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (wasHidden) stampVeilShown(source);
-    overlay.setAttribute('aria-busy', 'true'); overlay.dataset.loadingStage = String(stage.id || 'loading');
-    if (label) label.textContent = bootLedger.label() || plainStageLabel(stage);
+    if (overlay.getAttribute?.('aria-busy') !== 'true') overlay.setAttribute('aria-busy', 'true');
+    const stageKey = String(stage.id || 'loading');
+    if (overlay.dataset.loadingStage !== stageKey) overlay.dataset.loadingStage = stageKey;
+    setText(label, bootLedger.label() || plainStageLabel(stage));
     // Stage detail is authored plain language ('3 still staging'); show it — the gate pulse's
     // heartbeat re-emits the same stage with new words while a long gate runs.
-    if (detail) detail.textContent = typeof stage.detail === 'string' ? stage.detail : '';
+    setText(detail, typeof stage.detail === 'string' ? stage.detail : '');
     // Row 473: the initial boot stages are the command deck coming up, not a place in the world.
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');

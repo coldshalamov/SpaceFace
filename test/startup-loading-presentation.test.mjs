@@ -806,6 +806,7 @@ for (const restoring of [false, true]) test(restoring
     prepareFrame: renderer.prepareFrame,
     _preparePresentedFrame() { calls.push('prepare'); return true; },
     drawPreparedFrame: renderer.drawPreparedFrame,
+    _publishFrameExtent: renderer._publishFrameExtent,
     _renderPostRoute() {
       calls.push('draw');
       if (refuse) return false;
@@ -858,6 +859,7 @@ for (const restoring of [false, true]) test(restoring
     if (restoring) assert.equal(restore.submittedFrame, 0);
     refuse = false;
     pump();
+    assert.equal(loop.getDiagnostics().lastFrameError, null);
     assert.equal(load.veil.openingSubmitted, true);
     if (restoring) assert.equal(restore.submittedFrame, 1, 'the first matching draw owns the receipt');
     const interrupted = afterPaint;
@@ -1750,5 +1752,47 @@ test('an armory closed by a pick launches round 1 the same as a skip', async (t)
     assert.equal(await review, true);
   } finally {
     presenter.destroy();
+  }
+});
+
+test('V04: a repeated loading report rewrites no words; the polite label is not re-announced', async () => {
+  const f = fixture();
+  const presenter = await makePresenter(f);
+  const label = f.parts['[data-loading-label]'];
+  const detail = f.parts['[data-loading-detail]'];
+  const writes = { label: 0, detail: 0 };
+  for (const [key, node] of [['label', label], ['detail', detail]]) {
+    let text = node._textContent;
+    Object.defineProperty(node, 'textContent', {
+      configurable: true,
+      get() { return text; },
+      set(value) { writes[key] += 1; text = String(value); },
+    });
+  }
+  try {
+    // The live gate pulse's payload shape (main.js startLoadingGatePulse).
+    const gate = { id: 'authored-visuals', progress: 0.5, label: 'Building the opening scene', detail: '3 still staging' };
+    f.bus.emit('game:loadingProgress', gate);
+    assert.equal(detail.textContent, '3 still staging');
+    const shown = label.textContent;
+    const first = { ...writes };
+    // The same stage again, then the loading mode edge re-showing the active stage.
+    f.bus.emit('game:loadingProgress', { ...gate });
+    f.bus.emit('mode:changed', { mode: 'loading', previousMode: 'menu' });
+    assert.deepEqual(writes, first, 'an unchanged report must not rewrite the live label or the detail line');
+    assert.equal(label.textContent, shown);
+    // The heartbeat with new words writes only the detail line.
+    f.bus.emit('game:loadingProgress', { ...gate, detail: '2 still staging' });
+    assert.equal(detail.textContent, '2 still staging');
+    assert.equal(writes.label, first.label, 'new detail words leave the label alone');
+    assert.equal(writes.detail, first.detail + 1);
+    // Negative control: a new stage still changes what the card says.
+    f.bus.emit('game:loadingProgress', { id: 'render-pipelines', progress: 0.78 });
+    assert.equal(f.overlay.dataset.loadingStage, 'render-pipelines');
+    assert.equal(detail.textContent, '', 'a stage without detail still opens on a clean line');
+    assert.equal(f.overlay.getAttribute('aria-busy'), 'true');
+  } finally {
+    presenter.destroy();
+    globalThis.document = f.priorDocument;
   }
 });
