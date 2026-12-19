@@ -13,6 +13,7 @@ import { captureTacticalRuntime, restoreTacticalRuntime } from '../ai/tacticalRu
 import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
+import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
@@ -56,7 +57,7 @@ import {
   shovePanicBreakActivity,
   shovePanicLive,
 } from '../ai/shovePanic.js';
-import { noteVentPress, stepVentPressRestores } from '../ai/ventPress.js';
+import { noteVentPress, stepVentPressRestores, VENT_PRESS_RADIUS_WU } from '../ai/ventPress.js';
 import { swarmSpecialistKind } from '../data/swarmSpecialists.js';
 import {
   ENEMY_DOCTRINE_OVERRIDES,
@@ -744,7 +745,7 @@ export function createTacticalAISystem({
 
   /**
    * Vent press (src/ai/ventPress.js): the pilot's forced heat vent is the one receipt; the nearest
-   * engaged crews tighten their band for the window and the nearest calls it. One walk per vent.
+   * engaged crews tighten their band for the window and the nearest calls it. One gather per vent.
    */
   function handleVentPress(payload) {
     const state = ctxRef && ctxRef.state;
@@ -753,7 +754,7 @@ export function createTacticalAISystem({
       ? state.entities.get(state.playerId) : null;
     if (!player) return;
     noteVentPress(state, payload, {
-      candidates: indexedShipLikeOrEntitiesScan(state),
+      candidates: queryStepCraft(state, player.pos, VENT_PRESS_RADIUS_WU, []),
       isHostile: (e) => isHostileForAI(state, e, player),
       skip: (e) => isCounterplayOwned(e, state),
       bus: ctxRef.bus,
