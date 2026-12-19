@@ -1540,7 +1540,8 @@ export function authoredCompositionFingerprintForEntity(entity, options = {}) {
       payloadStableId: data.payloadStableId || null,
       appearancePresent: !!data.appearance && typeof data.appearance === 'object',
       appearance: shipAppearanceSignature(data.appearance, data.defId || null),
-      personalMark: data.kestrelPersonalMarkAtSpawn === true,
+      // The spawn mark only selects a decal when no appearance record owns it (resolveShipDecal).
+      personalMark: !data.appearance && data.kestrelPersonalMarkAtSpawn === true,
       fittings,
       weapons,
     },
