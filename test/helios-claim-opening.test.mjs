@@ -1,40 +1,87 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import vm from 'node:vm';
-import { findHeliosClaimFace, stepHeliosClaimOpening, isHeliosClaimCutter, heliosClaimAwaitingWitness, heliosClaimVisualEpoch, HELIOS_CLAIM_OPENING as D } from '../src/systems/heliosClaimOpening.js';
-import { claimRichSeamOpportunity, expireRichSeamOpportunities, openRichSeamOpportunity, richSeamOpportunityReadout, recordFieldExtraction, fieldDepletion } from '../src/systems/fieldDepletion.js';
+import { findHeliosClaimFace, stepHeliosClaimOpening, heliosClaimAwaitingWitness, heliosClaimVisualEpoch, HELIOS_CLAIM_OPENING as D } from '../src/systems/heliosClaimOpening.js';
+import { expireRichSeamOpportunities, openRichSeamOpportunity, richSeamOpportunityReadout, fieldDepletion } from '../src/systems/fieldDepletion.js';
+import { mining } from '../src/systems/mining.js';
+import { world, heliosOpeningFaceBinding } from '../src/systems/world.js';
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { NPC_JOB_PHASE } from '../src/systems/npcJobs.js';
+import { traffic } from '../src/systems/traffic.js';
+import { SECTORS } from '../src/data/sectors.js';
+import { ensureResourceBodies } from '../src/world/resourceBodyRecords.js';
 
-function fixture() {
-  const face = { id: 2, type: 'asteroid', alive: true, pos: {x: 200,z: 0}, hull: 10, hullMax: 10,
-    data: {fieldId: D.fieldId, activityObjectSlotId: D.slotId, oreHP: 10, oreHPMax: 10, yieldU: 2} };
-  const player = {id: 1, alive: true, pos: {x: 0,z: 0}, data: {}};
-  const state = {world: {currentSectorId: D.sectorId}, playerId: 1, entities: new Map([[1,player],[2,face]]),
-    simTime: 20, tick: 1200, onboarding: {active: false}, meta: {seed:47}};
-  const events=[];
-  const owner = {state, bus: {emit:(type,payload)=>events.push({type,payload})}, _ceresCausal: {seeds:{claim_staked:true}}};
-  return {face,player,state,events,owner,step:()=>stepHeliosClaimOpening(owner,()=>face)};
+// Field rocks as the materializer leaves them: typed, slot-stamped, home-sector-stamped, seams laid.
+function fieldRock(id, pos, slot, hp, yieldU, extra = {}) {
+  return { id, type: 'asteroid', alive: true, pos: { ...pos }, rot: 0, radius: 8, hull: hp, hullMax: hp,
+    homeSectorId: D.sectorId,
+    data: { typeId: 'ast_common_rock', fieldId: D.fieldId, asteroidSlotId: slot, homeSectorId: D.sectorId,
+      sectorId: D.sectorId, oreHP: hp, oreHPMax: hp, yieldU, seams: [], ...extra } };
 }
 
-// Execute the production physical extraction method, not a synthetic award shortcut. Only
-// render/seam/fracture adapters are stubbed; ore HP, finite claim, release and receipts are real.
-const source=fs.readFileSync(new URL('../src/systems/mining.js',import.meta.url),'utf8');
-const start=source.indexOf('  applyMining(targetId,');
-const end=source.indexOf('\n  // Release `units`',start);
-assert.ok(start>=0 && end>start);
-const applyMining=vm.runInNewContext('({' + source.slice(start,end) + '}).applyMining', {
-  isOpticLatticeCellData:()=>false, AST_BY_ID:new Map([['ast_common_rock',{id:'ast_common_rock'}]]),
-  bulkChunkMass:()=>0, BULK_HAUL_MIN_U:10, claimRichSeamOpportunity, recordFieldExtraction,
-  isHeliosClaimCutter, persistTouchedResourceBody:()=>{},
-});
-function mine(f, minerId=1, dps=10,dt=1) {
-  const releases=[];
-  const system={state:f.state,bus:f.owner.bus, _ensureAsteroidSeams(){}, _beamContactPoint(){return {};},
-    _seamYield(){return {onSeam:false,speedMult:1,yieldMult:1};}, _dominantOre(){return 'cmdty_ore_iron';},
-    _releaseOre(ast,def,units,miner,lot){releases.push({units,minerId:miner.id,lot});},
-    _fractureAsteroid(){}, _maybeExposeRichCore(){}, _pulseOre:0};
-  const units=applyMining.call(system,2,dps,dt,minerId);
-  return {units,releases};
+function fixture() {
+  // One seam on the side the pilot and cutter approach from, inside the body as deriveAsteroidSeams lays it.
+  const face = fieldRock(2, { x: 200, z: 0 }, '1', 10, 2, { activityObjectSlotId: D.slotId,
+    seams: [{ angle: Math.PI, localOffset: { x: -4, z: 0 } }] });
+  const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, data: {} };
+  const state = { world: { currentSectorId: D.sectorId }, playerId: 1, entities: new Map([[1, player], [2, face]]),
+    entityList: [player, face], simTime: 20, tick: 1200, onboarding: { active: false }, meta: { seed: 47 } };
+  const events = [];
+  const owner = { state, bus: { emit: (type, payload) => events.push({ type, payload }) }, _ceresCausal: { seeds: { claim_staked: true } } };
+  const f = { face, player, state, events, owner };
+  f.step = () => stepHeliosClaimOpening(owner, () => f.face);
+  f.put = (e) => { state.entities.set(e.id, e); state.entityList.push(e); return e; };
+  return f;
+}
+
+// The production mining owner. Only the body-splitting, rich-core reveal and pickup ejection
+// adapters are replaced; ore HP, seam aim, finite claim, persistence and receipts are real.
+function miningOwner(f, releases) {
+  return Object.assign(Object.create(mining), {
+    state: f.state, bus: f.owner.bus, helpers: {}, _pulseOre: 0,
+    _fractureAsteroid() {}, _maybeExposeRichCore() {},
+    _releaseOre(ast, def, units, miner, lot) { releases.push({ units, minerId: miner?.id, lot: lot || null }); },
+  });
+}
+
+// The pilot points at the seam mark the scanner draws (pointer aim, not stick).
+function aimAtSeam(state, rock) {
+  const l = rock.data.seams[0].localOffset, r = rock.rot || 0;
+  state.input = { aimIntentActive: true, aimFromStick: false, aimWorld: {
+    x: rock.pos.x + l.x * Math.cos(r) - l.z * Math.sin(r),
+    z: rock.pos.z + l.x * Math.sin(r) + l.z * Math.cos(r) } };
+}
+
+function mine(f, minerId = 1, dps = 10, dt = 1, rock = f.face) {
+  const releases = [];
+  if (minerId === f.state.playerId) aimAtSeam(f.state, rock);
+  const units = miningOwner(f, releases).applyMining(rock.id, dps, dt, minerId);
+  return { units, releases };
+}
+
+function cutter(f, extra = {}) {
+  return { id: 3, type: 'ship', team: 2, alive: true, occupantGeneration: 1, pos: { x: 100, z: 0 },
+    homeSectorId: D.sectorId,
+    data: { worldRecordId: 'worker:47', jobId: 'job:worker:47', jobKind: 'miner', homeSectorId: D.sectorId,
+      sectorId: D.sectorId, activityActorSlotId: 'helios_seam_miner', minerShiftRockId: 2, ...extra } };
+}
+
+// The real NPC job owner driving the real mining owner through its registry.
+function minerCrew(f, { phase, routeIndex, pos }) {
+  const npc = f.put({ ...cutter(f, { minerShiftActive: true }), pos: { ...pos } });
+  const entry = { worldRecordId: 'worker:47', entityId: 3, entityRef: npc, sectorId: D.sectorId,
+    job: { id: 'job:worker:47', kind: 'miner', phase, routeIndex, progress: 0, workS: 30, materialized: true, loopCount: 0,
+      route: [{ id: 'home:station_helios', pos: { x: 0, z: 0 }, label: 'Refinery' },
+        { id: 'field:2', pos: { ...f.face.pos }, label: 'Belt' }] } };
+  f.state.npcJobs = { byId: { [entry.job.id]: entry }, revision: 0 };
+  const cuts = [], releases = [];
+  const miningSys = miningOwner(f, releases);
+  const applyMining = miningSys.applyMining;
+  miningSys.applyMining = function (id, ...rest) { cuts.push(id); return applyMining.call(this, id, ...rest); };
+  const jobs = Object.assign(Object.create(npcJobsRuntime), { state: f.state, helpers: {},
+    registry: { get: name => (name === 'mining' ? miningSys : null) },
+    _heliosStarterMinerRecordId: 'worker:47', _heliosStarterRockId: 2 });
+  return { npc, entry, jobs, cuts, releases };
 }
 
 test('ordinary approach opens one physical face with hints skipped, no waypoint mutation or actor spawn',()=>{
@@ -87,23 +134,30 @@ test('missing, exhausted, unstaked or wrong slot never mints an opportunity',()=
 });
 test('player must physically finish clast: partial cut pays ordinary ore; finish releases eight real bonus units exactly once',()=>{
   const f=fixture(); f.step(); const partial=mine(f,1,5); assert.equal(partial.units,1);
+  assert.equal(partial.releases[0].lot,null,'a partial cut carries no rich lot');
   assert.equal(f.step().state,'open'); const finish=mine(f,1,5); assert.equal(finish.units,9);
-  assert.equal(finish.releases[0].lot.richBonusU,8); assert.equal(f.face.alive,false);
+  assert.equal(finish.releases[0].lot.richBonusU,8); assert.equal(finish.releases[0].lot.sourceOwner,'player');
+  assert.equal(f.face.alive,false);
   assert.equal(f.step().claimedByKind,'player'); assert.equal(mine(f).units,0);
   assert.equal(f.events.filter(e=>e.type==='field:richSeamWorked').length,1);
+  // The durable resource record says the face is spent: Continue restores no ghost face.
+  const body=ensureResourceBodies(f.state.world).byId[f.face.data.resourceBodyId];
+  assert.ok(body,'the cut face is written to the resource-body ledger'); assert.equal(body.outcome,'depleted');
 });
 test('existing named physical cutter can win the same clast without duplicate work-timer ore',()=>{
-  const f=fixture(); f.step(); const npc={id:3,type:'ship',alive:true,data:{worldRecordId:'worker:47',
-    activityActorSlotId:'helios_seam_miner',minerShiftRockId:2}}; f.state.entities.set(3,npc);
+  const f=fixture(); f.step(); f.put(cutter(f));
   const cut=mine(f,3); assert.equal(cut.units,10); assert.equal(cut.releases[0].lot.sourceOwner,'npc');
+  assert.equal(cut.releases[0].minerId,3);
   assert.equal(f.step().claimedByKind,'npc'); assert.equal(mine(f,1).units,0);
 });
 test('unassigned or unrelated NPC cannot claim Helios bonus',()=>{
   for(const slot of ['helios_seam_fence','ceres_seam_miner']) {
-    const f=fixture(); f.step(); f.state.entities.set(3,{id:3,type:'ship',alive:true,
-      data:{worldRecordId:'worker:47',activityActorSlotId:slot,minerShiftRockId:2}});
+    const f=fixture(); f.step(); f.put(cutter(f,{activityActorSlotId:slot}));
     assert.equal(mine(f,3).units,2); assert.equal(f.step().state,'open');
   }
+  const f=fixture(); f.step(); f.put(cutter(f,{minerShiftRockId:9}));
+  assert.equal(mine(f,3).units,2,'a seam miner assigned elsewhere does not finish this face for bonus');
+  assert.equal(f.step().state,'open');
 });
 test('miss persists across JSON save and later chain cycles; ordinary ore stays mineable',()=>{
   const f=fixture(); f.step(); f.state.simTime=201; expireRichSeamOpportunities(f.state);
@@ -120,6 +174,7 @@ test('worked return retains claimant and cannot re-arm; no offscreen clock reset
 });
 test('Ceres negative control: opening stages nothing; existing player extraction still pays its own rich face',()=>{
   const f=fixture(); f.state.world.currentSectorId='sector_ceres_belt'; assert.equal(f.step(),null);
+  f.face.homeSectorId=f.face.data.homeSectorId=f.face.data.sectorId='sector_ceres_belt';
   f.face.data.fieldId='f_ceres_1'; f.face.data.activityObjectSlotId='ceres_seam_ore_clast';
   openRichSeamOpportunity(f.state,{fieldId:f.face.data.fieldId,activityObjectSlotId:f.face.data.activityObjectSlotId,bonusU:12});
   assert.equal(mine(f).units,14);
@@ -127,7 +182,7 @@ test('Ceres negative control: opening stages nothing; existing player extraction
 });
 test('ordinary player and unrelated NPC mining without an opportunity retain ordinary yield',()=>{
   for(const minerId of [1,3]) {
-    const f=fixture(); f.state.entities.set(3,{id:3,type:'ship',alive:true,data:{}});
+    const f=fixture(); f.put({id:3,type:'ship',alive:true,pos:{x:100,z:0},data:{}});
     assert.equal(mine(f,minerId).units,2);
     assert.equal(f.events.filter(e=>e.type==='field:richSeamWorked').length,0);
   }
@@ -162,115 +217,133 @@ test('ordinary traffic update owns staging, not New Game hints or board acceptan
 });
 
 test('ordinary world materializer binds exactly one of 42 budgeted rocks; real spawn carries slot into mining',()=>{
-  const world=fs.readFileSync(new URL('../src/systems/world.js',import.meta.url),'utf8');
-  // Existing authored geography: sectorZones Sanctioned Claim (720,-260), activity slot
-  // offset (-62,24); sectors.js starter field explicitly has count:42. Nonzero origin tests
-  // the production local→global callback rather than accidentally passing at Helios origin.
-  const globals={HELIOS_ACTIVITY_POCKETS:[{id:'helios_starter_seam',activityAnchor:{localPos:{x:720,z:-260}},
-    objectSlots:[{id:D.slotId,offset:{x:-62,z:24}}]}]};
-  const bStart=world.indexOf('export function heliosOpeningFaceBinding(');
-  const bEnd=world.indexOf('\nfunction ceresActivityObjectBinding',bStart);
-  const bind=vm.runInNewContext(world.slice(bStart,bEnd).replace('export ','')+';heliosOpeningFaceBinding',globals);
+  // Authored geography: Sanctioned Claim (720,-260) plus slot offset (-62,24). A nonzero origin
+  // proves the local→global callback is used rather than passing at the Helios origin.
   const toGlobal=p=>({x:p.x+10000,z:p.z-4000});
-  const selection=world.slice(world.indexOf('        const activityBinding = sector.id'),world.indexOf('        const collisionAnchorBinding',world.indexOf('        const activityBinding = sector.id')));
-  const bindings=[];
-  for(let i=0;i<42;i++) bindings.push(vm.runInNewContext('(function(){'+selection+'return activityBinding;}).call(owner)',{
-    sector:{id:D.sectorId},fdef:{id:D.fieldId},i,CERES_ACTIVITY_SECTOR_ID:'sector_ceres_belt',
-    heliosOpeningFaceBinding:bind,owner:{_toGlobal:toGlobal},
-  }));
-  assert.equal(bindings.filter(Boolean).length,1); assert.equal(bindings[0],null);
-  assert.equal(bindings[1].id,D.slotId); assert.equal(bindings[1].pos.x,10658); assert.equal(bindings[1].pos.z,-4236);
-  assert.equal(bind('sector_ceres_belt',D.fieldId,1,toGlobal),null);
-  const sStart=world.indexOf('  _spawnAsteroid(\n'); const sEnd=world.indexOf('\n  // An authored heavy boulder',sStart);
+  const pinned=heliosOpeningFaceBinding(D.sectorId,D.fieldId,1,toGlobal);
+  assert.equal(pinned.id,D.slotId); assert.equal(pinned.pos.x,10658); assert.equal(pinned.pos.z,-4236);
+  assert.equal(heliosOpeningFaceBinding(D.sectorId,D.fieldId,0,toGlobal),null,'index zero keeps its authored geology');
+  assert.equal(heliosOpeningFaceBinding('sector_ceres_belt',D.fieldId,1,toGlobal),null);
+
+  // The real field pass over the real Helios sector def. Only the per-rock spawn is recorded,
+  // and the composition arranger, authored boulders and ladder rungs are left out.
+  const sector=SECTORS.find(s=>s.id===D.sectorId);
+  const fdef=sector.fields.find(row=>row.id===D.fieldId);
+  assert.equal(fdef.count,42);
+  const f=fixture(); const calls=[];
+  const materializer=Object.assign(Object.create(world),{state:f.state,helpers:{},
+    _arrangerForSector:()=>null,_spawnAuthoredBoulder:()=>null,_ensureRockLadderBedrock(){},
+    _spawnAsteroid(...args){calls.push(args);return null;}});
+  materializer._spawnFields(sector,{fields:[]},{},()=>0.5);
+  assert.equal(calls.filter(a=>a[0].id===D.fieldId).length,42,'binding spends no extra rock');
+  const bound=calls.filter(a=>a[6]);
+  assert.equal(bound.length,1,'exactly one rock in the whole sector is the claim face');
+  const [args]=bound;
+  assert.equal(args[0].id,D.fieldId); assert.equal(args[8],1); assert.equal(args[6].id,D.slotId);
+  assert.equal(args[7],null);
+  const expected=materializer._toGlobal({x:658,z:-236},D.sectorId);
+  assert.equal(args[6].pos.x,expected.x); assert.equal(args[6].pos.z,expected.z);
+
+  // The same call through the real spawner: every original draw is consumed, the face stays live.
   let draws=0; const rng=()=>{draws++;return .5;};
-  const spawn=vm.runInNewContext('({'+world.slice(sStart,sEnd)+'})._spawnAsteroid',{
-    AST_BY_ID:new Map([['ast_common_rock',{id:'ast_common_rock',hp:[10,10],sizeRange:[8,8],yieldU:[2,2],tierCap:1}]]),
-    regionalResourceYieldMultiplier:()=>1, regionalEcologyReadout:()=>null,
-    environmentSurfaceData:(material,data)=>data,adventureMaterialFor:()=>null,
-    applyRockSubstance:()=>1,rockSubstanceForSlot:()=>null,asteroidMass:()=>220,
-    asteroidColliderRadius:()=>8,shouldKeepLiveAsteroid:({activityBinding})=>!!activityBinding,
-    deriveAsteroidSeams:()=>[],insertAsteroidFieldRock:()=>{throw Error('bound face must stay live');},
-  });
-  const f=fixture(); const owner={state:f.state,helpers:{spawnEntity:s=>({...s,id:2,alive:true})},
-    _stampHomeSector(){},_restoreResourceBody(){}};
-  const face=spawn.call(owner,{id:D.fieldId,type:'ast_common_rock'},{_homeSectorId:D.sectorId,tierCap:1},
-    {x:10720,z:-4260},240,rng,null,bindings[1],null,1,null);
-  assert.equal(draws,5); assert.equal(face.data.activityObjectSlotId,D.slotId); assert.equal(face.data.oreHP,10);
-  f.state.entities.set(2,face); f.player.pos={x:10600,z:-4236};
-  assert.equal(stepHeliosClaimOpening(f.owner,()=>face).state,'open'); assert.equal(mine(f).units,10);
+  const spawner=Object.assign(Object.create(world),{state:f.state,
+    helpers:{spawnEntity:s=>({...s,id:2,alive:true})}});
+  const spawnArgs=args.slice(); spawnArgs[4]=rng;
+  const face=spawner._spawnAsteroid(...spawnArgs);
+  assert.equal(draws,5); assert.equal(face.type,'asteroid');
+  assert.equal(face.data.activityObjectSlotId,D.slotId); assert.equal(face.data.fieldId,D.fieldId);
+  assert.equal(face.homeSectorId,D.sectorId); assert.ok(face.data.oreHP>0);
+  assert.equal(face.pos.x,expected.x); assert.equal(face.pos.z,expected.z);
+  assert.ok(face.data.seams.length>0);
+
+  f.state.entities.set(2,face); f.state.entityList[1]=face; f.face=face;
+  f.player.pos={x:face.pos.x-60,z:face.pos.z};
+  assert.equal(f.step().state,'open');
+  const cut=mine(f,1,1e6);
+  assert.equal(cut.units,face.data.yieldU+D.bonusU,'the full seam cut plus the eight-unit face');
+  assert.equal(cut.releases[0].lot.richBonusU,D.bonusU);
+  assert.equal(richSeamOpportunityReadout(f.state,D.fieldId,D.slotId).claimedByKind,'player');
 });
 
 test('production NPC picker/current target/beam reselect other real work before witness, admit face after arming',()=>{
-  const source=fs.readFileSync(new URL('../src/systems/npcJobsRuntime.js',import.meta.url),'utf8');
-  const start=source.indexOf('  _ensureHeliosStarterMiner() {');
-  const end=source.indexOf('  // ── per-tick drive',start);
-  const methods=vm.runInNewContext('({'+source.slice(start,end)+'})',{
-    heliosClaimAwaitingWitness, NPC_JOB_KIND:{MINER:'miner'}, NPC_JOB_PHASE:{WORK:'work'},
-    HELIOS_STARTER_SECTOR_ID:D.sectorId, HELIOS_SEAM_MINER_SLOT_ID:'helios_seam_miner',
-    HELIOS_STARTER_MINER_SHIFT_S:20,NPC_MINER_BASE_WORK_S:30,BEAM_MK1:{dps:1,range:1000},
-    HELIOS_STARTER_MINER_REASON:'Cutting claim',finite:(n,d)=>Number.isFinite(n)?n:d,
-    starterRockMineable:r=>!!r && r.alive!==false && r.type==='asteroid' && r.data.oreHP>0,
-    forEachFieldRock:(state,fn)=>{for(const e of state.entities.values())if(e.type==='asteroid')fn(e);},
-    forEachLivingWorldActor:(state,fn)=>{for(const e of state.entities.values())if(e.type==='ship')fn(e);},
-    promoteAsteroidFieldRock:(state,id)=>state.entities.get(id),
-    syncEntityActivitySlotMembership(){},requestActivityReclassify(){},
-    ensureHeliosMinerBeam:()=>({dps:1,range:1000}), isHeliosCuttingMiner:e=>e.type==='ship',
-  });
   const f=fixture(); f.player.pos.x=1000;
-  const npc={id:3,type:'ship',alive:true,pos:{x:200,z:0},data:{worldRecordId:'worker:47',activityActorSlotId:'helios_seam_miner',minerShiftRockId:2,minerShiftActive:true}};
-  f.state.entities.set(3,npc);
-  const other={id:4,type:'asteroid',alive:true,pos:{x:250,z:0},data:{fieldId:D.fieldId,oreHP:10}};f.state.entities.set(4,other);
-  const entry={worldRecordId:'worker:47',entityId:3,job:{kind:'miner',phase:'work',progress:0,workS:30,
-    route:[{id:'field:2',pos:{...f.face.pos}}]}};
-  const cuts=[]; const owner={...methods,state:f.state,_heliosStarterMinerRecordId:'worker:47',_heliosStarterRockId:2,
-    helpers:{},_byId:()=>({'job:worker:47':entry}), _minerFieldRetargetSafe:()=>true,
-    _fieldWaypointForMinerJob:job=>({index:0,waypoint:job.route[0]}),
-    _asteroidForFieldWaypoint:field=>f.state.entities.get(Number(field.id.slice(6))),
-    registry:{get:()=>({applyMining:(id)=>cuts.push(id)})}};
-  assert.equal(owner._pickHeliosStarterRock(npc.pos).id,4);
-  assert.equal(owner._starterRockForMinerJob(entry),null);
-  owner._holdHeliosStarterMinerBeam(entry,npc,1); assert.equal(npc.data.minerShiftActive,false); assert.equal(cuts.length,0);
-  owner._ensureHeliosStarterMiner(); assert.equal(owner._heliosStarterRockId,4);
-  assert.equal(entry.job.route[0].id,'field:4'); assert.equal(npc.pos.x,200);
-  owner._holdHeliosStarterMinerBeam(entry,npc,1); assert.deepEqual(cuts,[4]);
-  other.alive=false; owner._heliosStarterRockId=2; entry.heliosShiftStopped=false;
-  assert.equal(owner._pickHeliosStarterRock(npc.pos),null);
-  owner._holdHeliosStarterMinerBeam(entry,npc,1); assert.equal(npc.data.minerShiftActive,false); assert.deepEqual(cuts,[4]);
-  other.alive=true; f.player.pos.x=0;f.step();assert.equal(owner._pickHeliosStarterRock(npc.pos).id,2);
+  const other=f.put(fieldRock(4,{x:250,z:0},'3',400,12));
+  const {npc,entry,jobs,cuts,releases}=minerCrew(f,{phase:NPC_JOB_PHASE.APPROACH,routeIndex:0,pos:{x:150,z:0}});
+  assert.equal(jobs._pickHeliosStarterRock(npc.pos).id,4);
+  assert.equal(jobs._starterRockForMinerJob(entry),null);
+  jobs._holdHeliosStarterMinerBeam(entry,npc,1); assert.equal(npc.data.minerShiftActive,false); assert.equal(cuts.length,0);
+
+  // Home-side turn: the same job is pointed at another real rock, with a durable identity.
+  jobs._ensureHeliosStarterMiner(); assert.equal(jobs._heliosStarterRockId,4);
+  assert.equal(entry.job.route[1].id,'field:4'); assert.equal(npc.data.minerShiftRockId,4);
+  assert.match(entry.job.payload.heliosWorkFace.identityKey,/^sector_helios_prime:f_helios_starter:3:/);
+  assert.equal(npc.pos.x,150);
+
+  // Arrived: the beam goes through the real mining owner on the real rock.
+  entry.job.phase=NPC_JOB_PHASE.WORK; entry.job.routeIndex=1;
+  jobs._holdHeliosStarterMinerBeam(entry,npc,1); assert.deepEqual(cuts,[4]);
+  assert.ok(other.data.oreHP<400); assert.equal(npc.data.minerShiftActive,true);
+
+  // The unwitnessed face is never cut even when the shift names it.
+  jobs._heliosStarterRockId=2; entry.heliosShiftStopped=false;
+  jobs._holdHeliosStarterMinerBeam(entry,npc,1);
+  assert.equal(npc.data.minerShiftActive,false); assert.equal(entry.heliosShiftStopped,true); assert.deepEqual(cuts,[4]);
+  assert.equal(f.face.data.oreHP,10);
+  other.alive=false; assert.equal(jobs._pickHeliosStarterRock(npc.pos),null); other.alive=true;
+  jobs._heliosStarterRockId=4;
+
+  // The pilot arrives and the survey opens the face.
+  f.player.pos.x=0; assert.equal(f.step().state,'open');
+  assert.equal(jobs._pickHeliosStarterRock(npc.pos).id,2);
+  // Mid-shift, the bound rock is kept; at the next home turn after it is spent, the face is taken.
+  entry.job.phase=NPC_JOB_PHASE.APPROACH; entry.job.routeIndex=0;
+  jobs._ensureHeliosStarterMiner(); assert.equal(entry.job.route[1].id,'field:4');
+  other.data.oreHP=0;
+  jobs._ensureHeliosStarterMiner(); assert.equal(jobs._heliosStarterRockId,2);
+  assert.equal(entry.job.route[1].id,'field:2'); assert.equal(npc.data.minerShiftRockId,2);
+  assert.match(entry.job.payload.heliosWorkFace.identityKey,/^sector_helios_prime:f_helios_starter:helios_seam_ore_face:/);
+
+  entry.job.phase=NPC_JOB_PHASE.WORK; entry.job.routeIndex=1;
+  jobs._holdHeliosStarterMinerBeam(entry,npc,1); assert.deepEqual(cuts,[4,2]);
+  assert.equal(f.face.alive,false);
+  const faceReleases=releases.filter(r=>r.lot&&r.lot.richOpportunityId===D.opportunityId);
+  assert.equal(faceReleases.reduce((s,r)=>s+r.units,0),10); assert.equal(faceReleases[0].lot.sourceOwner,'npc');
+  assert.equal(f.step().claimedByKind,'npc');
   f.state.world.currentSectorId='sector_ceres_belt';assert.equal(heliosClaimAwaitingWitness(f.state,f.face),false);
 });
 
 test('unopened claim with no other mineable rock leaves existing NPC honestly idle, never a phantom cut',()=>{
   const f=fixture(); assert.equal(heliosClaimAwaitingWitness(f.state,f.face),true);
-  f.step(); assert.equal(heliosClaimAwaitingWitness(f.state,f.face),false);
+  // A seam miner already standing at the unwitnessed face mid-shift.
+  f.player.pos.x=1000;
+  const {npc,entry,jobs,cuts}=minerCrew(f,{phase:NPC_JOB_PHASE.WORK,routeIndex:1,pos:{x:150,z:0}});
+  jobs._holdHeliosStarterMinerBeam(entry,npc,1);
+  assert.deepEqual(cuts,[]); assert.equal(npc.data.minerShiftActive,false); assert.equal(f.face.data.oreHP,10);
+  // It flies its ordinary home leg; it neither stands at the mark nor chases another body.
+  jobs._ensureHeliosStarterMiner();
+  assert.equal(entry.job.phase,NPC_JOB_PHASE.RETURN); assert.equal(entry.job.payload.heliosUnworkedReturn.version,1);
+  assert.equal(entry.job.route[1].id,'field:2'); assert.equal(npc.pos.x,150); assert.deepEqual(cuts,[]);
+  assert.equal(f.events.filter(e=>e.type==='field:richSeamWorked').length,0);
+
+  f.player.pos.x=0; f.step(); assert.equal(heliosClaimAwaitingWitness(f.state,f.face),false);
   f.state.simTime=201;expireRichSeamOpportunities(f.state);
   assert.equal(heliosClaimAwaitingWitness(f.state,f.face),false);
 });
 
 test('actual default Helios chain advances hunt→stake at20s, not an injected seed',()=>{
-  const data=fs.readFileSync(new URL('../src/data/sectorCausalChains.js',import.meta.url),'utf8');
-  const a=data.indexOf("const HELIOS_SEAM_MINER =");const b=data.indexOf('function heliosCycleNewsText',a);
-  const chain=vm.runInNewContext(data.slice(a,b).replace('export const HELIOS_CAUSAL_CHAIN','const HELIOS_CAUSAL_CHAIN')+';HELIOS_CAUSAL_CHAIN');
-  const spec={schema:'spaceface.sectorCausalChain.v1',chain,byId:new Map(chain.map(r=>[r.id,r])),maxConcurrent:2,cycleGapS:45};
-  const text=fs.readFileSync(new URL('../src/systems/trafficCausalChainOps.js',import.meta.url),'utf8');
-  // Imports may legally follow the declaration. This fixture supplies the
-  // exercised Helios bindings below; do not evaluate trailing ESM as a script.
-  const declarations=text.replace(/^import[\s\S]*?;\r?\n/gm,'');
-  const methods=vm.runInNewContext(declarations.slice(declarations.indexOf('export const trafficCausalChainOps =')).replace('export const ','const ')+';trafficCausalChainOps',{
-    SECTOR_CAUSAL_CHAINS:new Map([[D.sectorId,spec]]),CERES_ACTIVITY_SECTOR_ID:'sector_ceres_belt',
-    TETHYS_ACTIVITY_SECTOR_ID:'sector_tethys_junction',deferredEnterNow:s=>s.simTime,
-    stepHeliosClaimOpening,findHeliosClaimFace,
-  });
   const f=fixture();delete f.owner._ceresCausal;
   f.state.entityList = [f.face];
-  Object.assign(f.owner,methods,{
+  // The real traffic chain owner and the real Helios chain table; only receipts, cues,
+  // job hints and actor-roster reads are owner-supplied.
+  Object.assign(Object.setPrototypeOf(f.owner, traffic), {
     _emitCeresCausalReceipt(){},_stampCeresCausalCue(){},_applyCeresCausalJobHints(){},
     _ceresCausalRequiredActorsLive:()=>true,_ceresCausalRequiredActorsTerminallyGone:()=>false,_ceresCausalActorBySlot:()=>null,
   });
   f.state.simTime=0;f.owner._stepCeresCausalChain(.2);
+  assert.equal(f.owner._ceresCausal.sectorId,D.sectorId);
   assert.equal(f.owner._ceresCausal.active[0].phase,'hunt');assert.equal(f.state.fieldDepletion.opportunitiesOpen,0);
   assert.equal(f.events.filter(e=>e.type==='field:richSeamVisible').length,0);
-  assert.match(f.events.find(e=>e.type==='news:publish').payload.text,/first survey pending/);
+  assert.ok(f.events.some(e=>e.type==='news:publish'&&/first survey pending/.test(e.payload.text)));
   f.state.simTime=19.9;f.owner._stepCeresCausalChain(.2);assert.equal(f.state.fieldDepletion.opportunitiesOpen,0);
   f.state.simTime=20;f.owner._stepCeresCausalChain(.1);
   assert.equal(f.owner._ceresCausal.seeds.claim_staked,true);

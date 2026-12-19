@@ -66,21 +66,40 @@ export const trafficCausalChainOps = {
     const sectorId = TETHYS_ACTIVITY_SECTOR_ID;
     const records = this.state.world?.records?.byId || {};
     this._tethysSavedCastRebindPending = false;
+    // Index only authored roles we are restoring. The world and freight rosters
+    // can be much larger. A second match leaves a permanent null for that key.
+    const cast = new Map();
     for (const pocket of activityPocketsForSector(sectorId)) for (const slot of pocket.actorSlots) {
       const id = stableRecordId(this.state.meta?.seed || 1, sectorId, RECORD_KIND.CONVOY, slot.worldRecordSlotId);
       const record = records[id];
       if (!record || record.kind !== RECORD_KIND.CONVOY || record.recordId !== id || terminalWorldRecord(record)
         || record.sectorId !== sectorId || record.trafficRole !== slot.presentationRole) continue;
-      const matches = this.state.entityList.filter(e => e.alive !== false && e.data?.worldRecordId === id);
-      if (matches.length !== 1) continue;
-      const entity = matches[0];
-      const rows = this.state.traffic?.freighters?.filter(row => row.id === entity.id) || [];
+      cast.set(id, { pocket, slot, id, entity: undefined });
+    }
+    if (!cast.size) return;
+    for (const entity of this.state.entityList) {
+      if (entity.alive === false) continue;
+      const entry = cast.get(entity.data?.worldRecordId);
+      if (entry) entry.entity = entry.entity === undefined ? entity : null;
+    }
+    const freight = new Map();
+    for (const { entity } of cast.values()) {
+      if (entity) freight.set(entity.id, undefined);
+    }
+    if (!freight.size) return;
+    for (const row of this.state.traffic?.freighters || []) {
+      const key = row.id;
+      if (freight.has(key)) freight.set(key, freight.get(key) === undefined ? row : null);
+    }
+    for (const { pocket, slot, id, entity } of cast.values()) {
+      if (!entity) continue;
+      const row = freight.get(entity.id);
       const job = this.helpers?.npcJobs?.get?.(entity.data.jobId || `job:${id}`);
-      if (rows.length !== 1 || entity.type !== 'ship' || this.state.entities.get(entity.id) !== entity
+      if (!row || entity.type !== 'ship' || this.state.entities.get(entity.id) !== entity
         || entity.homeSectorId !== sectorId || entity.data.trafficRole !== slot.presentationRole
         || (entity.data.activityActorSlotId && entity.data.activityActorSlotId !== slot.id)) continue;
-      if (entity.data.activityActorSlotId === slot.id && rows[0].worldRecordId === id
-        && rows[0].activityActorSlotId === slot.id) continue;
+      if (entity.data.activityActorSlotId === slot.id && row.worldRecordId === id
+        && row.activityActorSlotId === slot.id) continue;
       if (job?.control || job?.job?.phase === 'flee') {
         this._tethysSavedCastRebindPending = true;
         continue;
@@ -88,9 +107,9 @@ export const trafficCausalChainOps = {
       // Restore only authored identity on an already adopted original hull. Stock is untouched,
       // including explicit empty/malformed manifests. Never materialize or initialize here.
       this._stampAuthoredActivityEntity(entity, entity.data, { pocket, slot }, sectorId, id);
-      rows[0].worldRecordId = id;
-      rows[0].activityActorSlotId = slot.id;
-      rows[0].manifest = entity.data.cargoManifest || null;
+      row.worldRecordId = id;
+      row.activityActorSlotId = slot.id;
+      row.manifest = entity.data.cargoManifest || null;
     }
   },
 
