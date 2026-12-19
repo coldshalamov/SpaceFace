@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { swarmPlanBlock } from '../src/data/swarmMode.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
@@ -269,13 +270,17 @@ test('the round slam fires at plan time with the boss card and the debut card', 
   swarmJuice.destroy();
 });
 
-test('a debut round carries the new threat and its five-word counter', () => {
+test('the real Dart debut carries its own counter and wave five names the cloud instead', () => {
   const h = boot();
   h.state.run.phase = 'wave_intro';
-  h.bus.emit('run:wavePlanned', { wave: 5, plan: {} });
+  h.bus.emit('run:wavePlanned', { wave: 3, plan: { swarm: swarmPlanBlock(3) } });
   const slam = named(h, 'swarm:roundSlam')[0];
   assert.equal(slam.payload.newcomer.enemyId, 'detonator_dart');
   assert.equal(slam.payload.newcomer.counter, 'It explodes. Throw it.');
+  h.bus.emit('run:wavePlanned', { wave: 5, plan: { swarm: swarmPlanBlock(5) } });
+  const cloud = named(h, 'swarm:roundSlam')[1].payload.newcomer;
+  assert.equal(cloud.enemyId, 'spore_drift');
+  assert.match(cloud.counter, /cloud/i);
   swarmJuice.destroy();
 });
 
@@ -620,6 +625,9 @@ test('end to end: the real audio system voices every moment with its own recipe,
   h.bus.emit('run:waveStarted', { wave: 5 });
   kill(h, { cause: 'direct' });
   kill(h, { cause: 'direct' });
+  // A champion round clears after its down cue. Let that horn finish first.
+  h.bus.emit('swarm:bossDown', { wave: 5 });
+  advance(h, 1);
   h.bus.emit('run:waveCleared', { wave: 5 });
   const rows = named(h, 'swarm:roundClear')[0].payload.tally.length;
   for (let i = 0; i < Math.ceil((rows + 2) * SWARM_TALLY_STAGGER_S / DT); i++) advance(h, DT);
@@ -721,16 +729,16 @@ test('one stinger-class voice per Swarm moment: the hero recipe replaces the old
   h.state.run.phase = 'active';
   h.bus.emit('run:waveStarted', { wave: 5 });
   kill(h, { cause: 'direct' });
+  // A champion round clears after its down cue. Let that horn finish first.
+  h.bus.emit('swarm:bossDown', { wave: 5 });
+  assert.deepEqual(stingers(), ['sfx_boss_down'], 'one boss down horn from the real event');
+  advance(h, 1);
+  plays.length = 0;
   h.bus.emit('run:waveCleared', { wave: 5 });
   const rows = named(h, 'swarm:roundClear')[0].payload.tally.length;
   for (let i = 0; i < Math.ceil((rows + 2) * SWARM_TALLY_STAGGER_S / DT); i++) advance(h, DT);
   assert.deepEqual(stingers(), ['sfx_round_clear'], 'round clear');
 
-  // Boss down: the boss-down voice alone, not beside a moment stinger.
-  plays.length = 0;
-  advance(h, 1);
-  h.bus.emit('audio:cue', { id: SWARM_MOMENT_CUES.bossDown, gain: 0.9, duck: true });
-  assert.deepEqual(stingers(), ['sfx_boss_down'], 'boss down');
   ear.destroy();
   swarmJuice.destroy();
 });
