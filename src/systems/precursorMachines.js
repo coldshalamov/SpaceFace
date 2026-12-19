@@ -24,9 +24,9 @@ import {
 import { ensureAlienEcologyState } from '../data/alienEcologyState.js';
 import { grantAlienUnique } from '../data/alienEcology.js';
 import { insertDressingRow } from '../world/dressingTable.js';
-import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
+import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
-import { fittedModuleDefs } from '../core/fittedModules.js';
+import { hasFittedModuleFlag } from '../core/fittedModules.js';
 import { addCargo, removeCargo } from './cargo.js';
 import { COMMODITY_NAME_BY_ID, commodityIsBiohazard } from '../data/commodities.js';
 import { spawnJettisonedCargoPod } from './lootShards.js';
@@ -44,7 +44,7 @@ import { VELOCITY_PLANE, VELOCITY_PLANE_ID, ensureVelocityPlane } from '../data/
 // AE-129 (K-table): a salvaged handshake transponder halves the protocol hold window —
 // the machines read your compliance twice as fast.
 function holdWindowS(state) {
-  const fitted = fittedModuleDefs(state).some((d) => d && d.mods && d.mods.precursorHandshake === true);
+  const fitted = hasFittedModuleFlag(state, 'precursorHandshake');
   return fitted ? 6 : 12;
 }
 
@@ -54,7 +54,7 @@ function directiveText(state, id) {
   const proto = state && state.world && state.world.alienEcology
     && state.world.alienEcology.machineProtocol;
   const line = machineDirectiveLine(id, proto);
-  const decoded = fittedModuleDefs(state).some((d) => d && d.mods && d.mods.quietEquation === true);
+  const decoded = hasFittedModuleFlag(state, 'quietEquation');
   if (!decoded) return line;
   const d = MACHINE_DIRECTIVES[spokenDirectiveId(id, proto)];
   return d && d.resolves ? `${line} — ${d.resolves}.` : line;
@@ -370,6 +370,8 @@ export function tickMachineLayer(world, dt) {
   const machines = machineScanForSector(state, sectorId);
   tickDiscoverySound(world, machines, 'machine', player, now);
 
+  let anySiteSeen;
+
   for (const site of sites) {
     const rec = machineSiteRec(state, site.siteId);
     _machineSiteLocalPos.x = site.center.x;
@@ -430,20 +432,18 @@ export function tickMachineLayer(world, dt) {
 
     // K05 lattice coupler: a fitted coupler echoes the site's standing directive through
     // comms on first approach even before the site's own line fires — grammar by listening.
-    if (player && player.pos && !rec.couplerEcho
-      && fittedModuleDefs(state).some((d) => d && d.mods && d.mods.latticeCoupler === true)) {
-      const dC = Math.sqrt(dist2(player.pos.x, player.pos.z, g.x, g.z));
-      if (dC < site.radius + 260) {
-        rec.couplerEcho = true;
-        const spoken = spokenDirectiveId(site.directive, ae.machineProtocol);
-        const dir = spoken && MACHINE_DIRECTIVES[spoken];
-        world.bus.emit('comms:log', {
-          from: 'Lattice Coupler', kind: 'machine',
-          text: dir
-            ? `Site memory read: standing directive ${spoken} — ${dir.resolves}.`
-            : 'Site memory read: no standing directive. This site observes only.',
-        });
-      }
+    if (player?.pos && !rec.couplerEcho
+      && Math.sqrt(dist2(player.pos.x, player.pos.z, g.x, g.z)) < site.radius + 260
+      && hasFittedModuleFlag(state, 'latticeCoupler')) {
+      rec.couplerEcho = true;
+      const spoken = spokenDirectiveId(site.directive, ae.machineProtocol);
+      const dir = spoken && MACHINE_DIRECTIVES[spoken];
+      world.bus.emit('comms:log', {
+        from: 'Lattice Coupler', kind: 'machine',
+        text: dir
+          ? `Site memory read: standing directive ${spoken} — ${dir.resolves}.`
+          : 'Site memory read: no standing directive. This site observes only.',
+      });
     }
 
     // Directive resolution — obeyed lines advance protocol; ignored VACATE/CLOSE → fault.
@@ -685,10 +685,19 @@ export function tickMachineLayer(world, dt) {
         }
         if (!player?.pos || player.alive === false) break;
         const manifest = biologicalManifest(state);
+        // Enumerate the current manifest lazily and at most once per tick: the
+        // purged/clean re-check, the fresh-incident warning, and the scrub loop
+        // all read the same snapshot object, which nothing here mutates (the
+        // warning emits happen before the scrub keys are taken, and any keys
+        // taken earlier still name this snapshot, never the live cargo).
+        let manifestIds = null;
         let incident = rec.enforcement;
         const freshFault = !incident || incident.status === 'appealed' || incident.status === 'protocol_restored';
-        const newContamination = incident && ['purged', 'clean'].includes(incident.status)
-          && Object.keys(manifest).length > 0;
+        let newContamination = false;
+        if (incident && ['purged', 'clean'].includes(incident.status)) {
+          manifestIds = Object.keys(manifest);
+          newContamination = manifestIds.length > 0;
+        }
         if (freshFault || newContamination) {
           incident = rec.enforcement = { id: 'manifest:' + m.siteId + ':' + now,
             status: 'active', classification: 'biological_manifest', hull: currentManifestHull(state, player),
@@ -697,15 +706,20 @@ export function tickMachineLayer(world, dt) {
         m.awakened = true;
         if (!incident.warned) {
           incident.warned = true;
-          const flaggedLots = Object.keys(incident.manifest || {});
-          const flaggedUnits = flaggedLots.reduce((n, id) => n + (Number(incident.manifest[id]) || 0), 0);
+          const flaggedSource = incident.manifest || {};
+          const flaggedLots = flaggedSource === manifest && manifestIds !== null
+            ? manifestIds : Object.keys(flaggedSource);
+          let flaggedUnits = 0;
+          const flaggedNames = [];
+          for (const id of flaggedLots) {
+            flaggedUnits += Number(flaggedSource[id]) || 0;
+            flaggedNames.push(`${COMMODITY_NAME_BY_ID.get(id) || 'unidentified lot'} ×${flaggedSource[id]}`);
+          }
           // The quarantined lots are named from the incident manifest so the player
           // knows what to jettison; display names plus ids survive unknown ids.
           // No biological lots (mineral/metal hold) means no warning at all.
           if (flaggedLots.length) {
-            const flaggedWords = flaggedLots
-              .map((id) => `${COMMODITY_NAME_BY_ID.get(id) || 'unidentified lot'} ×${incident.manifest[id]}`)
-              .join(', ');
+            const flaggedWords = flaggedNames.join(', ');
             world.bus.emit('comms:log', { from: 'Verge lattice', kind: 'machine',
               text: 'INCIDENT ' + incident.id + '. BIOLOGICAL MANIFEST SUBJECT TO PURGE AFTER '
                 + kind.pulsePeriodS + ' SECONDS INSIDE ' + kind.quarantinePulseR
@@ -741,7 +755,8 @@ export function tickMachineLayer(world, dt) {
         m.sweepT = incident.elapsed;
         if (incident.elapsed < kind.pulsePeriodS) break;
         let scrubbed = 0;
-        for (const cid of Object.keys(manifest)) scrubbed += removeCargo(state, cid, manifest[cid], 'quarantine_pulse');
+        if (manifestIds === null) manifestIds = Object.keys(manifest);
+        for (const cid of manifestIds) scrubbed += removeCargo(state, cid, manifest[cid], 'quarantine_pulse');
         incident.status = scrubbed > 0 ? 'purged' : 'clean';
         incident.resolvedAt = now;
         incident.scrubbed = scrubbed;
@@ -852,7 +867,10 @@ export function tickMachineLayer(world, dt) {
         // a witness mark AND a revoked-route site was seen anywhere — then it waits for
         // the chamber's WITNESS hold to mint the exception.
         if (!m.awake && hasWitnessMark(state)) {
-          const revokedSeen = Object.values(ae.machineSites || {}).some((r) => r && r.seen)
+          if (anySiteSeen === undefined) {
+            anySiteSeen = Object.values(ae.machineSites || {}).some((r) => r && r.seen);
+          }
+          const revokedSeen = anySiteSeen
             && (ae.machineProtocol === 'revoked' || ae.machineProtocol === 'violation');
           if (revokedSeen) {
             m.awake = true;
@@ -946,7 +964,11 @@ function courierRouteTargets(world, e, m, sites, machines, sectorId) {
 }
 
 function findCourierTokenPod(state, token) {
-  for (const e of state.entityList || []) {
+  // The published payload lane when the index is ready (append-ordered and
+  // type-exact, so the winner among duplicate stamps matches the list walk);
+  // the entityList walk only while the index is unready. The stamp predicate
+  // re-checks per member either way, so a pod stamped after spawn still hits.
+  for (const e of indexedTypeScan(state, 'payloads')) {
     if (!e || e.alive === false || !e.data) continue;
     if (tokenBodyMatches(e, token)) return e;
   }

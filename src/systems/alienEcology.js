@@ -84,7 +84,7 @@ import { materializePlayerHullEcho, handlePlayerHullEchoEvent, tickPlayerHullEch
 import { entityIndexVersion, entityIndexLaneVersion, indexedTypeScan, bumpCollidesFlipEpoch } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
-import { fittedModuleDefs } from '../core/fittedModules.js';
+import { fittedModuleDefs, hasFittedModuleFlag } from '../core/fittedModules.js';
 import { addCargo, removeCargo, sellableCargoQuantity } from './cargo.js';
 import { dockIntentStatus } from '../core/dockIntent.js';
 import { commodityIsBiohazard, COMMODITY_BY_ID } from '../data/commodities.js';
@@ -191,10 +191,6 @@ function revealedSpeciesName(state, species) {
   if (!species) return 'Unknown organism';
   const tier = effectiveRevelation(state);
   return tier >= 2 && species.name ? species.name : scannerBiologyLabel(tier, species.signature || 'fauna');
-}
-
-function fittedFlag(state, key) {
-  return fittedModuleDefs(state).some((d) => d && d.mods && d.mods[key] === true);
 }
 
 export function setRevelation(state, tier) {
@@ -826,7 +822,7 @@ export function materializeAlienEcology(world, sector, active, onlySites = null,
     // AE-188 false-fauna sites mint their own pings even below the sector threshold —
     // the scanner reports organisms the Empty Skin never had.
     if (!Array.isArray(active.pois)) active.pois = [];
-    const contrast = fittedFlag(state, 'filamentContrast');
+    const contrast = hasFittedModuleFlag(state, 'filamentContrast');
     const phantomPlan = planPhantomContacts(state, sector.id, rng);
     if (site.falseFauna) {
       for (let i = 0; i < 3; i += 1) {
@@ -1299,7 +1295,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
       // AE-168 (G14): a Resonant Massline's strike carries a dead-matter signature —
       // dormant fauna do not read the beam as a threat. The fitted gate keeps the quiet-work
       // contract for both kinds.
-      if (fittedFlag(state, 'resonantMassline')) break;
+      if (hasFittedModuleFlag(state, 'resonantMassline')) break;
       const sectorId = payload.sectorId;
       if (!sectorId) break;
       // Sector-membership lane — O(sector bucket) instead of the fauna lane + filter;
@@ -1464,7 +1460,7 @@ export function handleAlienEcologyEvent(world, type, payload) {
       if (dockIntentStatus(state, payload) === 'stale') break;
       // AE-125 (G08): a fitted Hull Purge Ring fires once per berth — fouled hulls leave clean.
       const ae = ensureAlienEcologyState(state);
-      if (!fittedFlag(state, 'hullPurgeRing')) break;
+      if (!hasFittedModuleFlag(state, 'hullPurgeRing')) break;
       for (const entity of indexedTypeScan(state, 'fauna')) {
         const eco = entity?.data?.ecology;
         if (eco?.speciesId === 'hull_leech' && eco.attachTargetId === state.playerId) {
@@ -1717,7 +1713,7 @@ export function refreshAlienLabels(world) {
     else e.data.name = label;
     // AE-127 (G12): a fitted Relay Needle resolves coherent emitters — relay organisms
     // report their broadcast status instead of a bare contact tier.
-    if (species.relay && fittedFlag(state, 'relayNeedle')) {
+    if (species.relay && hasFittedModuleFlag(state, 'relayNeedle')) {
       const r = e.data.ecology.siteId && ae.sites[e.data.ecology.siteId];
       const coherent = r ? (r.relaySevered !== true && r.state !== 'severed') : true;
       e.data.scanLabel = `${e.data.scanLabel} — RELAY ${coherent ? 'COHERENT' : 'SEVERED'}`;
@@ -1903,7 +1899,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
     }
 
     // AE-122 (G06): a fitted coherence meter reports the local field once a second.
-    if (fittedFlag(state, 'coherenceMeter')) {
+    if (hasFittedModuleFlag(state, 'coherenceMeter')) {
       ae._cohT = (ae._cohT || 0) + dt;
       if (ae._cohT >= 1) {
         ae._cohT = 0;
@@ -1944,7 +1940,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
 
     // AE-077/122 — biohazard lots breathe on the manifest: unsealed custody feeds hull
     // exposure. A Quarantine Locker makes the hold airtight.
-    if (!fittedFlag(state, 'quarantineLocker')) {
+    if (!hasFittedModuleFlag(state, 'quarantineLocker')) {
       const cargo = state.player && state.player.cargo;
       if (cargo && cargo.items) {
         let bioUnits = 0;
@@ -2079,7 +2075,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
             }
           }
         }
-        if (fittedFlag(state, 'echoRecorder')) {
+        if (hasFittedModuleFlag(state, 'echoRecorder')) {
           if (!Array.isArray(ae.echoLog)) ae.echoLog = [];
           ae.echoLog.push({ sectorId, t: now, sites: pulsing.map((s) => s.siteId) });
           if (ae.echoLog.length > 32) ae.echoLog.shift();
@@ -2283,7 +2279,7 @@ function tickAlienEcologySites(world, state, ae, sectorId, sites, player, nurser
       }
       // AE-171 (G03): a fitted Host-Memory Cartography module resolves the site’s host
       // structure the first time the long band is crossed.
-      if (fittedFlag(state, 'hostMapReveal') && dSite < site.arrivalBands.long && !rec.beats.hostMap) {
+      if (hasFittedModuleFlag(state, 'hostMapReveal') && dSite < site.arrivalBands.long && !rec.beats.hostMap) {
         rec.beats.hostMap = true;
         recordContaminationKnowledge(state, sectorId,
           `${site.name}: host hull mapped — ${site.strainId || 'strainless'} architecture`);
