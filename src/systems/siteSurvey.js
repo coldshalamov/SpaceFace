@@ -169,8 +169,10 @@ export function validateSurveyTarget(record, field, cols, rows) {
     if (c < 0 || c >= cols || r < 0 || r >= rows) return false;
     if (surveyMaterialOf(field[c] && field[c][r]) !== record.material) return false;
   }
-  // Exact component identity: re-derive the component containing the stable key and compare sets.
-  const components = collectSurveyComponents(field, cols, rows, { ...SURVEY_LIMITS, minRow: 0 });
+  // Exact component identity in the canonical selector band: re-derive the component
+  // containing the stable key and compare sets. The surface skin (rows below minRow)
+  // is never part of a recorded formation, so it cannot merge and stale a valid claim.
+  const components = collectSurveyComponents(field, cols, rows, SURVEY_LIMITS);
   const home = components.find((comp) => comp.material === record.material && comp.cells.includes(cells[0]));
   if (!home || home.cells.length !== cells.length) return false;
   for (let i = 0; i < cells.length; i++) if (home.cells[i] !== cells[i]) return false;

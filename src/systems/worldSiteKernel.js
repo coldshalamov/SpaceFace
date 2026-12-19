@@ -709,9 +709,18 @@ export function planWorldSiteMaterialization(manifest, record) {
       : 18,
     presentation: projectWorldSitePresentation(stage, record),
   };
-  const components = manifest.components.filter((component) => !manifest.payloads.some((payload) =>
-    payload.structural && payload.componentId === component.id)).map((component) => {
-    const proxy = manifest.proxies.find((candidate) => candidate.componentId === component.id);
+  // Collect proxy/component identifiers once for this plan: the per-part finds and
+  // some() rescanned the same manifest owners for every component and payload.
+  const proxyByComponent = new Map();
+  for (const proxy of manifest.proxies) {
+    if (proxy && !proxyByComponent.has(proxy.componentId)) proxyByComponent.set(proxy.componentId, proxy);
+  }
+  const structuralComponentIds = new Set();
+  for (const payload of manifest.payloads) {
+    if (payload.structural) structuralComponentIds.add(payload.componentId);
+  }
+  const components = manifest.components.filter((component) => !structuralComponentIds.has(component.id)).map((component) => {
+    const proxy = proxyByComponent.get(component.id);
     const offset = rotatedOffset(socketLocalOffset(binding, proxy, stage.scale), manifest.placement.rot);
     const live = record.components[component.id];
     const bodyType = worldSiteProxyBodyType(proxy, live.status);
@@ -757,8 +766,7 @@ export function planWorldSiteMaterialization(manifest, record) {
     .map((payload) => {
       const durable = record.payloads[payload.id];
       if (payload.structural && durable.destroyed) return null;
-      const mountProxy = manifest.proxies.find((candidate) => candidate.componentId === payload.componentId);
-      const fallbackMotion = initialPayloadMotion(manifest, payload);
+      const fallbackMotion = initialPayloadMotion(manifest, payload, null, proxyByComponent.get(payload.componentId));
       const motion = normalizeMotion(durable.motion, fallbackMotion);
       // A recorded remainder outranks the authored pool: it carries what was actually left
       // aboard after partial harvest. An empty remainder means the pod is consumed — no respawn.
@@ -1150,8 +1158,8 @@ function rotatedOffset(offset, rotation) {
   return { x: x * cos - z * sin + 0, z: x * sin + z * cos + 0 };
 }
 
-function initialPayloadMotion(manifest, payload, stageId = null) {
-  const proxy = manifest.proxies.find((candidate) => candidate.componentId === payload.componentId);
+function initialPayloadMotion(manifest, payload, stageId = null, proxyHint = null) {
+  const proxy = proxyHint || manifest.proxies.find((candidate) => candidate.componentId === payload.componentId);
   const stage = manifest.stages.find((candidate) => candidate.id === stageId) || manifest.stages[0];
   const binding = worldSiteAssetBinding(stage.placeId || manifest.visualRoot.placeId);
   const local = socketLocalOffset(binding, proxy, stage.scale);
