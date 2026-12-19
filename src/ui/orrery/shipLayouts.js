@@ -489,6 +489,11 @@ html.sf-reduce-motion ${W} * { transition:none !important; animation:none !impor
   ${W} .sx-sw-circuit__core .k-hero__n { top:46px; font-size:28px !important; }
   ${W} .sx-sw-circuit__core .k-hero__w { top:84px; letter-spacing:.14em !important; }
   ${W} text.orr-power__syslabel { display:none; }
+  /* with its words folded away the dial was an empty arc: its hub says how many systems are fitted,
+     as the station's dial does at this height */
+  ${W} .orr-power__hub { display:inline; }
+  ${W} text.orr-power__hub-n { font-family:var(--dp-face-display, "Archivo"); font-weight:800; font-size:36px; fill:rgb(248 244 234); font-variant-numeric:tabular-nums; }
+  ${W} text.orr-power__hub-w { font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; font-weight:650; font-size:20px; letter-spacing:.08em; fill:rgb(${BONE} / .62); }
   ${W} .sx-sw-hero[data-band='handling'] .k-hero__n { font-size:clamp(36px, 5.2vh, 52px) !important; }
   ${W} .sx-sw__stats .k-row { padding:3px 0 !important; }
 }
