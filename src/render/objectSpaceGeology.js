@@ -3,11 +3,11 @@
 // space so they remain physically attached and do not become UV wallpaper.
 
 export const COMMON_ROCK_VARIANTS = Object.freeze([
-  Object.freeze({ name: 'slab-strata', strata: 1.15, strataAmp: 0.66, tilt: [0.18, 0.94, 0.12], jointA: [0.92, 0.08, 0.28], jointB: [0.12, 0.22, 0.96], spacing: 0.55, sharp: 6.8, regolith: 0.42, mineral: 0.08, mineralAxis: [0.35, 0.88, 0.15], displace: 0.28, axisScale: [1.06, 0.72, 0.88], breakAxis: [0.72, 0.42, -0.23], breakDepth: 0.15, lobe: 0.035 }),
-  Object.freeze({ name: 'shear-fault', strata: 0.72, strataAmp: 0.42, tilt: [0.62, 0.55, 0.42], jointA: [0.15, 0.95, -0.22], jointB: [0.88, -0.12, 0.35], spacing: 0.38, sharp: 8.8, regolith: 0.28, mineral: 0.11, mineralAxis: [0.72, 0.18, 0.55], displace: 0.30, axisScale: [1.05, 0.86, 0.78], breakAxis: [-0.35, 0.61, 0.71], breakDepth: 0.18, lobe: 0.045 }),
-  Object.freeze({ name: 'blocky-regolith', strata: 0.95, strataAmp: 0.52, tilt: [-0.25, 0.82, 0.48], jointA: [0.55, 0.42, 0.72], jointB: [-0.68, 0.55, 0.28], spacing: 0.72, sharp: 5.4, regolith: 0.68, mineral: 0.05, mineralAxis: [0.22, 0.45, 0.85], displace: 0.26, axisScale: [0.88, 1.02, 0.84], breakAxis: [0.48, -0.19, 0.86], breakDepth: 0.14, lobe: 0.055 }),
-  Object.freeze({ name: 'layered-ledge', strata: 1.55, strataAmp: 0.78, tilt: [0.05, 0.98, -0.08], jointA: [0.98, 0.05, 0.05], jointB: [0.08, 0.12, 0.98], spacing: 0.48, sharp: 7.4, regolith: 0.35, mineral: 0.14, mineralAxis: [0.48, 0.72, 0.22], displace: 0.31, axisScale: [1.08, 0.68, 0.92], breakAxis: [-0.66, 0.29, 0.69], breakDepth: 0.16, lobe: 0.03 }),
-  Object.freeze({ name: 'cross-jointed', strata: 0.88, strataAmp: 0.48, tilt: [0.42, 0.68, 0.58], jointA: [0.72, 0.55, -0.35], jointB: [-0.42, 0.78, 0.42], spacing: 0.32, sharp: 9.4, regolith: 0.38, mineral: 0.09, mineralAxis: [0.15, 0.62, 0.75], displace: 0.29, axisScale: [0.86, 1.04, 0.82], breakAxis: [0.81, -0.46, 0.35], breakDepth: 0.17, lobe: 0.05 }),
+  Object.freeze({ name: 'slab-strata', strata: 1.25, strataAmp: 0.62, tilt: [0.12, 0.98, 0.15], jointA: [0.86, 0.24, 0.45], jointB: [-0.36, 0.18, 0.92], spacing: 0.78, sharp: 6.2, regolith: 0.42, mineral: 0.08, mineralAxis: [-0.38, 0.56, 0.74], displace: 0.25, axisScale: [1.14, 0.64, 0.80], breakAxis: [0.86, 0.24, 0.45], breakDepth: 0.14, lobe: 0.03 }),
+  Object.freeze({ name: 'shear-fault', strata: 0.72, strataAmp: 0.36, tilt: [0.58, 0.64, 0.50], jointA: [0.18, 0.94, -0.29], jointB: [0.88, -0.18, 0.44], spacing: 0.76, sharp: 6.6, regolith: 0.28, mineral: 0.11, mineralAxis: [0.82, -0.05, 0.57], displace: 0.26, axisScale: [1.06, 0.84, 0.80], breakAxis: [0.18, 0.94, -0.29], breakDepth: 0.16, lobe: 0.035 }),
+  Object.freeze({ name: 'blocky-regolith', strata: 0.85, strataAmp: 0.32, tilt: [-0.18, 0.90, 0.40], jointA: [0.68, 0.62, -0.39], jointB: [-0.62, 0.56, 0.55], spacing: 0.88, sharp: 5.6, regolith: 0.68, mineral: 0.06, mineralAxis: [0.42, 0.14, 0.90], displace: 0.24, axisScale: [0.92, 0.94, 0.90], breakAxis: [0.68, 0.62, -0.39], breakDepth: 0.13, lobe: 0.035 }),
+  Object.freeze({ name: 'layered-ledge', strata: 1.48, strataAmp: 0.68, tilt: [0.16, 0.97, 0.18], jointA: [-0.55, 0.71, -0.44], jointB: [0.95, 0.12, -0.29], spacing: 0.80, sharp: 6.0, regolith: 0.35, mineral: 0.06, mineralAxis: [0.56, 0.55, 0.62], displace: 0.25, axisScale: [1.14, 0.68, 0.84], breakAxis: [-0.55, 0.71, -0.44], breakDepth: 0.14, lobe: 0.025 }),
+  Object.freeze({ name: 'cross-jointed', strata: 0.80, strataAmp: 0.34, tilt: [0.32, 0.78, 0.54], jointA: [0.76, 0.50, -0.41], jointB: [-0.50, 0.62, 0.60], spacing: 0.86, sharp: 5.8, regolith: 0.38, mineral: 0.09, mineralAxis: [0.62, -0.28, 0.73], displace: 0.26, axisScale: [0.90, 1.05, 0.86], breakAxis: [0.76, 0.50, -0.41], breakDepth: 0.15, lobe: 0.03 }),
 ]);
 
 // These are response identities rather than four tints. The runtime blends them in object space,
@@ -44,10 +44,24 @@ const smoothstep = (edge0, edge1, value) => {
   return t * t * (3 - 2 * t);
 };
 
-function variantAt(index) {
-  const normalized = ((Number(index) || 0) % COMMON_ROCK_VARIANTS.length + COMMON_ROCK_VARIANTS.length)
+const smin = (a, b, k) => {
+  if (!Number.isFinite(a)) return b;
+  if (!Number.isFinite(b)) return a;
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+};
+const smax = (a, b, k) => -smin(-a, -b, k);
+const terraceStep = (coord, edge = 0.55) => smoothstep(-edge, edge, Math.sin(coord)) * 2 - 1;
+const FAULT_OFFSETS = Object.freeze([0.0, -0.04, 0.04, -0.22, 0.04]);
+const CROSS_JOINT_OFFSET = -0.38;
+
+function variantIndexOf(index) {
+  return ((Number(index) || 0) % COMMON_ROCK_VARIANTS.length + COMMON_ROCK_VARIANTS.length)
     % COMMON_ROCK_VARIANTS.length;
-  return COMMON_ROCK_VARIANTS[normalized];
+}
+
+function variantAt(index) {
+  return COMMON_ROCK_VARIANTS[variantIndexOf(index)];
 }
 
 export function strataField(x, y, z, variantIndex = 0) {
@@ -64,14 +78,37 @@ export function strataField(x, y, z, variantIndex = 0) {
  *  Its gentle shear is shared by the mesh relief and substance fields; no UV seam or animation.
  */
 export function structuralFaultDistance(x, y, z, variantIndex = 0) {
-  const variant = variantAt(variantIndex);
-  const shear = Math.sin(x * 2.3 + z * 3.1 + variantIndex * 0.7) * 0.045
-    + Math.sin(y * 4.2 - z * 1.4) * 0.024;
-  return dot(x, y, z, variant.jointA) + shear - Math.sin(variantIndex * 2.7) * 0.10;
+  const normalized = variantIndexOf(variantIndex);
+  const variant = COMMON_ROCK_VARIANTS[normalized];
+  const shear = Math.sin(x * 2.1 + z * 2.7 + normalized * 0.7) * 0.018
+    + Math.sin(y * 3.4 - z * 1.3) * 0.010;
+  return dot(x, y, z, variant.jointA) + shear + FAULT_OFFSETS[normalized];
 }
 
 export function structuralFaultField(x, y, z, variantIndex = 0) {
-  return 1 - smoothstep(0.035, 0.17, Math.abs(structuralFaultDistance(x, y, z, variantIndex)));
+  const normalized = variantIndexOf(variantIndex);
+  const dist = Math.abs(structuralFaultDistance(x, y, z, normalized));
+  // Keep layered-ledge's cliff-step crevice tight inside the break so fracture AO stays crisp
+  // and does not blend into a muddy halo with the shoulder ferrite glint.
+  if (normalized === 3) return 1 - smoothstep(0.035, 0.18, dist);
+  // Transition spans ~0.44 in unit-sphere space (>2.2 edges on the 720-tri icosahedron) so
+  // diagonal breaks stay crisp and readable without single-triangle sawtooth aliasing.
+  return 1 - smoothstep(0.04, 0.22, dist);
+}
+
+function secondaryJointDistance(x, y, z, variantIndex = 0) {
+  const normalized = variantIndexOf(variantIndex);
+  if (normalized !== 4) return Infinity;
+  const variant = COMMON_ROCK_VARIANTS[normalized];
+  const shear = Math.sin(z * 2.3 - x * 2.5 + 1.1) * 0.016
+    + Math.sin(y * 3.1 + x * 1.4) * 0.008;
+  return dot(x, y, z, variant.jointB) + shear + CROSS_JOINT_OFFSET;
+}
+
+function secondaryJointField(x, y, z, variantIndex = 0) {
+  const dist = secondaryJointDistance(x, y, z, variantIndex);
+  if (!Number.isFinite(dist)) return 0;
+  return 1 - smoothstep(0.038, 0.21, Math.abs(dist));
 }
 
 export function fractureField(x, y, z, variantIndex = 0) {
@@ -83,100 +120,169 @@ export function fractureField(x, y, z, variantIndex = 0) {
   };
   const primary = nearestPlane(variant.jointA, variant.spacing, variant.sharp);
   const secondary = nearestPlane(variant.jointB, variant.spacing * 1.35, variant.sharp * 0.85);
-  // Plane fields are intentionally narrowed after the smooth distance evaluation. Without this
-  // threshold almost half the body reads as a crack and "fracture" becomes a blanket material.
-  const smallJoints = smoothstep(0.56, 0.96, Math.max(primary, secondary * 0.84));
-  return Math.max(smallJoints * 0.72, structuralFaultField(x, y, z, variantIndex));
+  // Keep companion joints quiet and subordinate so flat cleaved rock faces stay clean.
+  const smallJoints = smoothstep(0.68, 0.98, Math.max(primary * 0.65, secondary));
+  const crossJoint = secondaryJointField(x, y, z, variantIndex) * 0.88;
+  return Math.max(smallJoints * 0.35, structuralFaultField(x, y, z, variantIndex), crossJoint);
 }
 
 export function sampleGeology(x, y, z, variantIndex = 0) {
   const variant = variantAt(variantIndex);
   const strata = strataField(x, y, z, variantIndex);
+  const faultDist = structuralFaultDistance(x, y, z, variantIndex);
+  const fault = structuralFaultField(x, y, z, variantIndex);
+  const crossJoint = secondaryJointField(x, y, z, variantIndex);
   const fracture = fractureField(x, y, z, variantIndex);
   const length = Math.hypot(x, y, z) || 1;
   const lowerSurface = clamp01(0.55 - (y / length) * 0.55);
   const regolith = clamp01(variant.regolith * (0.3 + lowerSurface * 0.7)
     * (0.45 + (1 - fracture) * 0.55));
   const alongMineral = dot(x, y, z, variant.mineralAxis);
-  const mx = x - alongMineral * variant.mineralAxis[0];
-  const my = y - alongMineral * variant.mineralAxis[1];
-  const mz = z - alongMineral * variant.mineralAxis[2];
-  const polarInclusion = Math.exp(-(mx * mx + my * my + mz * mz) * 6.5)
-    * (0.82 + 0.18 * Math.sin(alongMineral * 5.5 + variantIndex));
-  // Exposed altered pockets follow one shoulder of the break. They are sparse,
-  // non-emissive and smoother than the matrix, so movement reveals a mineral glint.
-  const shoulderDistance = (Math.abs(structuralFaultDistance(x, y, z, variantIndex)) - 0.18) / 0.115;
+  // Exposed altered pockets hug the lit bevel shoulder of the defining break (never a detached
+  // circular dot on a flat face). Sparse, non-emissive warm iron glint catching light on the lip.
+  const shoulderDistance = (Math.abs(faultDist) - 0.19) / 0.125;
   const faultInclusion = Math.exp(-shoulderDistance * shoulderDistance)
-    * smoothstep(0.05, 0.58, alongMineral) * 0.94;
-  const inclusion = Math.max(polarInclusion, faultInclusion);
+    * smoothstep(0.10, 0.55, alongMineral) * 0.96;
   const inclusionThreshold = 0.73 - variant.mineral * 1.15;
-  const mineral = smoothstep(inclusionThreshold, inclusionThreshold + 0.18, inclusion);
+  const mineral = smoothstep(inclusionThreshold, inclusionThreshold + 0.18, faultInclusion);
+  // Wide Nyquist-safe bevel shoulder flanking the broad fault valley so grazing light rolls
+  // cleanly along the break instead of creating sharp vertex zippers.
+  const lipOffset = (Math.abs(faultDist) - 0.22) / 0.15;
+  const faultShoulderLip = Math.exp(-lipOffset * lipOffset);
   const height = Math.max(-0.38, Math.min(0.45,
-    (strata - 0.5) * variant.strataAmp * 0.42
-      - fracture * 0.11 - structuralFaultField(x, y, z, variantIndex) * 0.075
-      + regolith * 0.035
-      + mineral * 0.045));
+    (strata - 0.5) * variant.strataAmp * 0.26
+      - fault * 0.052 - crossJoint * 0.024 - fracture * 0.018
+      + faultShoulderLip * 0.030
+      + regolith * 0.022
+      + mineral * 0.020));
   return { strata, fracture, regolith, mineral, height, variantName: variant.name };
 }
 
+// Bottom of the raised ledge faces opposite the bedding plane. Negate the vector component by component.
+const ledgeUnderside = COMMON_ROCK_VARIANTS[3].tilt.map(n => -n);
+
 export function silhouetteRadius(x, y, z, variantIndex = 0) {
-  const variant = variantAt(variantIndex);
-  const normalizedIndex = ((Number(variantIndex) || 0) % COMMON_ROCK_VARIANTS.length
-    + COMMON_ROCK_VARIANTS.length) % COMMON_ROCK_VARIANTS.length;
-  const [sx, sy, sz] = variant.axisScale;
-  const ellipsoid = 1 / Math.sqrt(
-    (x * x) / (sx * sx) + (y * y) / (sy * sy) + (z * z) / (sz * sz),
-  );
+  const normalizedIndex = variantIndexOf(variantIndex);
+  const variant = COMMON_ROCK_VARIANTS[normalizedIndex];
   const planeRadius = (normal, distance) => {
     const alignment = Math.abs(dot(x, y, z, normal));
     return alignment > 1e-5 ? distance / alignment : Infinity;
   };
-  const boxRadius = (px, py, pz, extents) => {
-    let radius = Infinity;
-    if (Math.abs(px) > 1e-5) radius = Math.min(radius, extents[0] / Math.abs(px));
-    if (Math.abs(py) > 1e-5) radius = Math.min(radius, extents[1] / Math.abs(py));
-    if (Math.abs(pz) > 1e-5) radius = Math.min(radius, extents[2] / Math.abs(pz));
-    return radius;
-  };
-
-  let shaped = ellipsoid;
   const halfPlane = (normal, distance) => {
     const alignment = dot(x, y, z, normal);
     return alignment > 1e-5 ? distance / alignment : Infinity;
   };
+  const faultDist = structuralFaultDistance(x, y, z, normalizedIndex);
+  const fault = structuralFaultField(x, y, z, normalizedIndex);
+  const lipDist = (Math.abs(faultDist) - 0.22) / 0.15;
+  const faultLip = Math.exp(-lipDist * lipDist);
+
+  let shaped;
+  let notch = 0;
+  let slip = 0;
+  let lip = 0;
+
   if (normalizedIndex === 0) {
-    // Flattened stratified slab: broad side mass, clipped top/bottom bedding planes + cleaved flank.
-    shaped = Math.min(ellipsoid * 1.06, planeRadius([0, 1, 0], 0.50), halfPlane([0.82, 0.22, 0.53], 0.78), halfPlane([-0.68, 0.34, -0.65], 0.82));
-    shaped *= 1 + Math.sign(Math.sin((y + 0.08) * 12.0)) * 0.03;
+    // Cleaved slab strata: crisp elongated rectangular slate plank built purely from flat bedding
+    // and cleavage planes (no round ellipsoid), with planar bevels keeping grazing silhouettes
+    // fractured and below the outer radius clamp.
+    shaped = smin(planeRadius(variant.tilt, 0.42), planeRadius([0.96, 0.06, 0.27], 0.94), 0.010);
+    shaped = smin(shaped, planeRadius([-0.27, 0.05, 0.96], 0.66), 0.010);
+    shaped = smin(shaped, halfPlane([0.72, 0.14, 0.68], 0.80), 0.010);
+    shaped = smin(shaped, halfPlane([-0.72, -0.10, -0.68], 0.82), 0.010);
+    shaped = smin(shaped, halfPlane([0.74, 0.16, -0.65], 0.78), 0.010);
+    shaped = smin(shaped, halfPlane([-0.74, 0.14, 0.66], 0.80), 0.010);
+    shaped = smin(shaped, halfPlane([0.78, 0.58, -0.23], 0.76), 0.010);
+    shaped = smin(shaped, halfPlane([0.72, -0.64, 0.27], 0.74), 0.010);
+    shaped *= 1 + terraceStep(dot(x, y, z, variant.tilt) * 8.5 + 0.45, 0.48) * 0.028;
+    slip = (smoothstep(-0.20, 0.20, faultDist) - 0.5) * 0.10;
+    notch = fault * 0.032;
+    lip = faultLip * 0.022;
   } else if (normalizedIndex === 1) {
-    // Sheared wedge: box-derived planes in a skewed frame plus two angular cleavage cuts.
-    const wedge = boxRadius(x, y + x * 0.46, z - x * 0.16, [1.04, 0.62, 0.74]);
-    shaped = Math.min(wedge * 0.90 + ellipsoid * 0.10, halfPlane([-0.74, 0.42, 0.52], 0.76));
-    shaped *= 1 - smoothstep(0.14, 0.78, dot(x, y, z, variant.breakAxis)) * 0.24;
+    // Sheared fault wedge: skewed crisp quarry block cleaved by a bold smooth diagonal slip ledge
+    // so both halves offset past each other cleanly without a serrated waist groove.
+    const wx = Math.abs(x) > 1e-5 ? 0.96 / Math.abs(x) : Infinity;
+    const wy = Math.abs(y + x * 0.34) > 1e-5 ? 0.60 / Math.abs(y + x * 0.34) : Infinity;
+    const wz = Math.abs(z - x * 0.14) > 1e-5 ? 0.78 / Math.abs(z - x * 0.14) : Infinity;
+    shaped = smin(smin(wx, wy, 0.012), wz, 0.012);
+    shaped = smin(shaped, planeRadius([0.62, 0.56, -0.55], 0.82), 0.011);
+    shaped = smin(shaped, halfPlane([-0.72, -0.44, -0.53], 0.82), 0.011);
+    shaped = smin(shaped, halfPlane([0.36, -0.82, 0.44], 0.64), 0.011);
+    shaped = smin(shaped, halfPlane([-0.26, -0.88, -0.40], 0.66), 0.011);
+    shaped = smin(shaped, halfPlane([-0.68, 0.58, 0.45], 0.80), 0.011);
+    shaped = smin(shaped, halfPlane([0.66, 0.34, 0.67], 0.82), 0.011);
+    shaped = smin(shaped, halfPlane([-0.66, 0.34, -0.67], 0.84), 0.011);
+    slip = (smoothstep(-0.20, 0.20, faultDist) - 0.5) * 0.22;
+    notch = fault * 0.028;
+    lip = faultLip * 0.026;
   } else if (normalizedIndex === 2) {
-    // Chipped quarry block: six coherent planes with diagonal shear bevels so it never reads smooth.
-    const block = boxRadius(x, y, z, [0.84, 0.78, 0.92]);
-    shaped = Math.min(block * 0.92 + ellipsoid * 0.08, halfPlane([0.62, 0.52, -0.58], 0.75), halfPlane([-0.70, -0.22, 0.68], 0.80));
-    shaped *= 1 - smoothstep(0.48, 0.90, dot(x, y, z, variant.breakAxis)) * 0.16;
+    // Chamfered blocky regolith: crisp hard-edged fractured cuboid with flat orthogonal walls,
+    // planar corner bevels on front/back/underside (keeping corners off the 1.1 sphere clamp),
+    // and a crisp stepped fault carried cleanly across the back and underside.
+    const px = planeRadius([1, 0, 0], 0.78);
+    const py = planeRadius([0, 1, 0], 0.69);
+    const pz = planeRadius([0, 0, 1], 0.79);
+    shaped = smin(smin(px, py, 0.007), pz, 0.007);
+    shaped = smin(shaped, planeRadius([0.707, 0.707, 0], 0.80), 0.007);
+    shaped = smin(shaped, halfPlane([0.64, -0.32, 0.70], 0.80), 0.008);
+    shaped = smin(shaped, halfPlane([-0.68, 0.44, -0.59], 0.69), 0.007);
+    shaped = smin(shaped, halfPlane([0.60, -0.52, -0.61], 0.78), 0.007);
+    shaped = smin(shaped, halfPlane([-0.54, -0.58, -0.61], 0.80), 0.007);
+    shaped = smin(shaped, halfPlane([-0.66, 0.36, 0.66], 0.82), 0.008);
+    shaped = smin(shaped, halfPlane([0.53, 0.56, -0.64], 0.80), 0.007);
+    shaped = smin(shaped, halfPlane([-0.57, -0.52, 0.64], 0.82), 0.008);
+    slip = (smoothstep(-0.18, 0.18, faultDist) - 0.5) * 0.21;
+    notch = fault * 0.028;
+    lip = faultLip * 0.012;
   } else if (normalizedIndex === 3) {
-    // Asymmetric ledged body: a flat cap and crisp stepped quarry-like side terraces.
-    const ledgeSide = dot(x, y, z, [0.92, 0.08, 0.28]);
-    const terrace = ledgeSide > 0.46 ? 0.76 : ledgeSide > 0.02 ? 0.92 : ledgeSide > -0.42 ? 1.06 : 0.84;
-    shaped = Math.min(ellipsoid * terrace, planeRadius([0.05, 0.99, -0.08], 0.54), halfPlane([0.45, 0.35, -0.82], 0.78));
+    // Low wide terraced ledge: crisp planar union (smax) of a faceted stratified slab bench and
+    // an offset angular upper terrace flush on the -X/-Z cliff walls. The diagonal break runs
+    // cleanly across the rock and exits opposite silhouette rims (no closed top ring, no soft
+    // barrel wall, and no centered cake-knob tab).
+    let base = smin(halfPlane(variant.tilt, 0.25), halfPlane([0.36, -0.91, 0.21], 0.53), 0.010);
+    base = smin(base, halfPlane([-0.64, -0.74, 0.20], 0.54), 0.010);
+    base = smin(base, halfPlane([-0.10, -0.76, -0.64], 0.53), 0.010);
+    base = smin(base, halfPlane([0.16, -0.74, 0.65], 0.54), 0.010);
+    base = smin(base, halfPlane([0.96, 0.12, -0.25], 0.82), 0.009);
+    base = smin(base, halfPlane([-0.95, 0.18, 0.25], 0.76), 0.009);
+    base = smin(base, halfPlane([0.24, 0.14, 0.96], 0.66), 0.009);
+    base = smin(base, halfPlane([-0.20, 0.20, -0.96], 0.58), 0.009);
+    base = smin(base, halfPlane([0.74, 0.14, 0.66], 0.78), 0.009);
+    let cap = smin(halfPlane([0.14, 0.97, 0.19], 0.52), halfPlane(ledgeUnderside, 0.08), 0.009);
+    cap = smin(cap, halfPlane([-0.38, 0.88, -0.28], 0.54), 0.009);
+    cap = smin(cap, halfPlane([-0.95, 0.18, 0.25], 0.75), 0.009);
+    cap = smin(cap, halfPlane([-0.20, 0.20, -0.96], 0.57), 0.009);
+    cap = smin(cap, halfPlane([0.64, 0.21, 0.74], 0.54), 0.009);
+    cap = smin(cap, halfPlane([0.96, 0.16, -0.23], 0.62), 0.009);
+    cap = smin(cap, halfPlane([0.22, 0.18, 0.96], 0.54), 0.009);
+    shaped = smax(base, cap, 0.018);
+    slip = (smoothstep(-0.18, 0.18, faultDist) - 0.5) * 0.09;
+    notch = fault * 0.026;
+    lip = faultLip * 0.016;
   } else {
-    // Cross-jointed crag: an asymmetric angular mass split by both joint families and a shear plane.
-    const azimuth = Math.atan2(z, x);
-    const lobes = 1 + Math.sin(azimuth * 3 + y * 1.7) * 0.14 * (1 - y * y * 0.50);
-    shaped = Math.min(ellipsoid * lobes, halfPlane([0.78, -0.38, 0.49], 0.76), halfPlane([-0.55, 0.58, -0.60], 0.80));
-    shaped *= 1 - smoothstep(0.40, 0.88, Math.abs(dot(x, y, z, variant.jointA))) * 0.11;
+    // Cross-jointed monolith: crisp angular tablet-crag built purely from intersecting cleavage
+    // planes with shoulder bevels keeping all quadrants off the outer radius clamp, split by two
+    // readable crossing joints (primary fault and aligned secondary cross-joint).
+    shaped = smin(planeRadius(variant.jointA, 0.76), planeRadius(variant.jointB, 0.74), 0.010);
+    shaped = smin(shaped, planeRadius([0.08, 0.99, -0.06], 0.84), 0.010);
+    shaped = smin(shaped, planeRadius([0.16, 0.08, 0.98], 0.68), 0.010);
+    shaped = smin(shaped, planeRadius([0.98, -0.14, 0.14], 0.82), 0.010);
+    shaped = smin(shaped, halfPlane([-0.68, 0.66, 0.32], 0.70), 0.010);
+    shaped = smin(shaped, halfPlane([-0.66, 0.56, -0.50], 0.74), 0.010);
+    shaped = smin(shaped, halfPlane([0.54, 0.72, 0.44], 0.72), 0.010);
+    shaped = smin(shaped, halfPlane([0.62, -0.58, -0.53], 0.76), 0.010);
+    shaped = smin(shaped, halfPlane([-0.64, -0.62, 0.45], 0.78), 0.008);
+    shaped = smin(shaped, halfPlane([-0.70, -0.50, -0.51], 0.80), 0.007);
+    const jointBDist = secondaryJointDistance(x, y, z, normalizedIndex);
+    const jointB = secondaryJointField(x, y, z, normalizedIndex);
+    const slipA = (smoothstep(-0.20, 0.20, faultDist) - 0.5) * 0.19;
+    const slipB = (smoothstep(-0.20, 0.20, jointBDist) - 0.5) * 0.17;
+    slip = slipA + slipB;
+    notch = Math.max(fault * 0.042, jointB * 0.054) + Math.min(fault, jointB) * 0.020;
+    lip = faultLip * 0.024;
   }
 
-  const structuralCut = fractureField(x, y, z, normalizedIndex)
-    * [0.07, 0.10, 0.065, 0.085, 0.115][normalizedIndex];
-  const oppositeChip = smoothstep(0.66, 0.94, -dot(x, y, z, variant.jointB));
-  return Math.max(0.52, Math.min(1.1,
-    shaped - structuralCut - oppositeChip * variant.breakDepth * 0.26,
-  ));
+  return Math.max(0.52, Math.min(1.1, shaped + slip - notch + lip));
 }
 
 // Per-family fractured rock silhouettes (metal, ice, crystal, exotic, gas, optic_mirror).

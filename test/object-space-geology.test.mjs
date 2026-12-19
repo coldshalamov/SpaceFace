@@ -20,6 +20,15 @@ test('five common-rock buckets have deterministic structural identities', () => 
   assert.deepEqual(hashes, COMMON_ROCK_VARIANTS.map((_, index) => geologyLatticeHash(index)));
 });
 
+test('the raised ledge ends at its underside instead of extending through the lower bench', () => {
+  const d = Math.SQRT1_2;
+  const r = silhouetteRadius(d, -d, 0, 3);
+  // At this angle the lower cut, normal (0.36, -0.91, 0.21), bounds the bench. Allow the
+  // authored shear and lip. A missing cap underside leaves this ray at the outer clamp.
+  const bench = 0.53 / ((0.36 + 0.91) * d);
+  assert.ok(Math.abs(r - bench) < 0.09, 'the diagonal underside follows the lower bench');
+});
+
 test('each common-rock bucket carries a distinct attached microtexture orientation', () => {
   assert.equal(COMMON_ROCK_UV_TRANSFORMS.length, COMMON_ROCK_VARIANTS.length);
   const fingerprints = COMMON_ROCK_UV_TRANSFORMS.map((transform) => JSON.stringify(transform));
