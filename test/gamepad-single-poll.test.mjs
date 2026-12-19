@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { startLoop } from '../src/core/loop.js';
+import { registerLaneRpcHandler } from '../src/core/simLaneCommands.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import { createGamepad, sampleGamepadFrame, setCommsReplayPadHandler } from '../src/systems/gamepad.js';
 import { createUiInput } from '../src/ui/input.js';
@@ -336,8 +337,9 @@ function contracts(t, { ctx, doc, win, adopt }) {
     const screen = createContractsScreen(ctx);
     t.after(() => screen.dispose?.());
     screen.onShow(ctx);
+    return screen;
   };
-  return { key, accepted, frame, dock };
+  return { key, board, accepted, frame, dock };
 }
 
 test('a collateral contract takes one fresh held A: not a carried one, not half of one', async t => {
@@ -361,6 +363,50 @@ test('a collateral contract takes one fresh held A: not a carried one, not half 
   host.pad.buttons[0].pressed = true;
   await run(100);
   assert.deepEqual(accepted, ['m_alpha']);
+});
+
+test('an accept still on the lane when the board closes paints nothing stale and is never sent twice', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const host = page(t);
+  const { key, board, frame, dock } = contracts(t, host);
+  const sent = [];
+  let answer;
+  t.after(registerLaneRpcHandler('missionsCall', args => {
+    sent.push(args.missionId);
+    return new Promise(resolve => { answer = resolve; });
+  }));
+  const cues = [];
+  host.ctx.bus.on('audio:cue', payload => cues.push(payload.id));
+  const run = async count => { for (let i = 0; i < count; i++) { frame(); await Promise.resolve(); } };
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const holdA = async () => {
+    host.pad.buttons[0].pressed = false;
+    await run(2);
+    host.pad.buttons[0].pressed = true;
+    await run(100);
+    host.pad.buttons[0].pressed = false;
+    await run(2);
+  };
+  frame();
+  const screen = dock();
+  await holdA();
+  assert.deepEqual(sent, ['m_alpha'], 'the held A reaches the mission owner');
+  screen.onHide();
+  screen.onShow(host.ctx);
+  // a real repaint builds a fresh enabled key; the fake dossier hands back the same node
+  key.disabled = false;
+  await holdA();
+  assert.deepEqual(sent, ['m_alpha'], 'the board reopened mid-accept does not send the contract again');
+  board.innerHTML = 'REOPENED';
+  const cuesBefore = cues.length;
+  answer(true);
+  await settle();
+  t.mock.timers.tick(1000);
+  assert.equal(board.innerHTML, 'REOPENED', 'the old visit\'s verdict does not repaint the reopened board');
+  assert.deepEqual(cues.slice(cuesBefore), [], 'no accept cue from a board the player left');
+  screen.dispose();
+  t.mock.timers.tick(1000);
+  await settle();
 });
 
 test('a held stick keeps steering across a menu; a held trigger asks for a new press', t => {
