@@ -131,8 +131,12 @@ let lanePromise = null;
  */
 export function preloadLaneCore(compiledModule) {
   if (!lanePromise) {
-    lanePromise = loadCrowdCore(LANE_CORE_CONFIG, compiledModule)
-      .then((core) => { laneInstance = core; return core; }, () => null);
+    // All waiters see the original failure. The next boot can retry.
+    const attempt = loadCrowdCore(LANE_CORE_CONFIG, compiledModule).then(
+      (core) => { if (lanePromise === attempt) laneInstance = core; return core; },
+      (error) => { if (lanePromise === attempt) lanePromise = null; throw error; },
+    );
+    lanePromise = attempt;
   }
   return lanePromise;
 }
