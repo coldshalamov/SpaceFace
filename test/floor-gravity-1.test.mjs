@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { articulatedColliderRadius } from '../src/core/articulatedColliderBounds.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 
@@ -76,6 +77,27 @@ test('law off: no floor, no gravity, every body stays in the plane', async () =>
     run(owner, [r], 1);
     assert.equal(owner.records.get(1).floorBody, false);
     assert.equal(r.pos.y ?? 0, 0);
+  } finally { owner.dispose(); }
+});
+
+test('a floor transition updates the sweep bound when the existing ship gains or loses a keel', async () => {
+  const hull = ship(11, 0, 0);
+  const owner = await world([hull], null);
+  try {
+    const rec = owner.records.get(hull.id);
+    const bare = articulatedColliderRadius(rec);
+    owner.setFloorLaw(LAW);
+    assert.equal(owner.records.get(hull.id), rec, 'the craft keeps its physical identity');
+    assert.equal(rec.keel, true);
+    const keel = rec.colliders.at(-1);
+    const { x, y, z } = keel.shape.halfExtents;
+    const offset = keel.translationWrtParent();
+    const reach = Math.hypot(x, y, z) + Math.hypot(offset.x, offset.y, offset.z);
+    assert.ok(reach > bare, 'this keel extends past the former sweep bound');
+    assert.ok(articulatedColliderRadius(rec) >= reach, 'the sweep covers the complete keel');
+    owner.setFloorLaw(null);
+    assert.equal(rec.keel, false);
+    assert.equal(articulatedColliderRadius(rec), bare, 'the old keel stops widening free-flight sweeps');
   } finally { owner.dispose(); }
 });
 

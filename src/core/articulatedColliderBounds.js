@@ -2,8 +2,8 @@
 // retained for collector diagnostics; both articulated owners invalidate it on accepted motion.
 // Radius about the rigid body origin, not the entity's gameplay radius. Compound offsets,
 // long capsules and authored convex hulls must all fit. Unknown shapes deliberately fail open
-// to the exact intersection test. Shapes only change with record replacement in this owner;
-// cheek local-offset changes invalidate the cache below.
+// to the exact intersection test. In-place changes to compound offsets or the keel
+// must invalidate this bound even when the rigid body itself survives.
 export function articulatedColliderRadius(rec) {
   if (rec.collectorSweepRadius != null) return rec.collectorSweepRadius;
   let bound = 0;
