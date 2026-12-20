@@ -5,6 +5,13 @@ import {writeOwnedPhysicsControl,cancelOwnedPhysicsControl,physicsBodyNativeRead
 const live=new WeakMap();
 const mirroredFrames=new WeakMap();
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+// The authored sockets and the yaw weighting are fixed for all solver passes.
+const YAW_WEIGHT = 0.06;
+const columns = G.thrusters.map(({ exhaust, position, maxForce }) => {
+  const x = -exhaust[0], z = -exhaust[2];
+  const yaw = position[0] * z - position[2] * x;
+  return { x, z, yaw, maxForce, denominator: x*x + z*z + yaw*yaw*YAW_WEIGHT };
+});
 export function stepLatchPropulsion(state,entity,dt){
  const frame=readLatchNative(entity),service=entity?.data?.latchNineService,box=service?.box;
  if(!frame||state.entities?.get(entity.id)!==entity||!physicsBodyNativeReady(entity)||!Number.isFinite(entity.pos?.x)||!Number.isFinite(entity.pos?.z)||state.mode!=='flight'||state.world?.currentSectorId!==service?.sectorId||!Number.isFinite(dt)||dt<=0||!box||!['minX','maxX','minZ','maxZ'].every(k=>Number.isFinite(box[k]))||box.minX>box.maxX||box.minZ>box.maxZ){forgetLatchPropulsion(entity);return false;}
@@ -12,15 +19,16 @@ export function stepLatchPropulsion(state,entity,dt){
  const anchor={x:(box.minX+box.maxX)/2,z:(box.minZ+box.maxZ)/2};
  const fx=clamp((anchor.x-x)*34-(entity.vel?.x||0)*160,-1600,1600),fz=clamp((anchor.z-z)*34-(entity.vel?.z||0)*160,-1600,1600);
  const desire=[c*fx+s*fz,-s*fx+c*fz,clamp(-yaw*600-(entity.angVel||0)*650,-1400,1400)];
- const values=G.thrusters.map(()=>0),columns=G.thrusters.map(t=>{const dx=-t.exhaust[0],dz=-t.exhaust[2];return [dx,dz,t.position[0]*dz-t.position[2]*dx];});
+ const values=new Array(columns.length).fill(0);
  // Fixed bounded coordinate descent, deterministic and nonnegative; yaw is dimensionally
  // weighted so translation is not sacrificed merely to match a long moment arm.
- const residual=[...desire],weight=[1,1,.06];
+ const residual=[...desire];
  for(let pass=0;pass<12;pass++)for(let i=0;i<columns.length;i++){
-  const v=columns[i],den=v.reduce((sum,a,k)=>sum+a*a*weight[k],0),delta=v.reduce((sum,a,k)=>sum+a*residual[k]*weight[k],0)/den;
-  const capacity=v[0]!==0&&v[0]*desire[0]<=0?0:G.thrusters[i].maxForce;
+  const { x, z, yaw: moment, maxForce, denominator } = columns[i];
+  const delta = (x*residual[0] + z*residual[1] + moment*residual[2]*YAW_WEIGHT) / denominator;
+  const capacity = x !== 0 && x*desire[0] <= 0 ? 0 : maxForce;
   const next=clamp(values[i]+delta,0,capacity),change=next-values[i];values[i]=next;
-  for(let k=0;k<3;k++)residual[k]-=v[k]*change;
+  residual[0] -= x*change; residual[1] -= z*change; residual[2] -= moment*change;
  }
  const actual=desire.map((v,k)=>v-residual[k]);
  // The membrane takes game-yaw torque; the native owner converts it to physical -Y.
