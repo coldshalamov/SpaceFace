@@ -9,11 +9,16 @@ export function createCeresWinchingPrompt({ state, bus }) {
   return {
     frame() {
       const offer = state.mode === 'flight' && !state.ui?.docked ? state.ceresWinchingOffer : null;
-      if (!offer) { if (current) close(); return; }
+      // A worker handoff may expose an empty domain before the offer arrives.
+      // Never consume its id or keep the previous decision actionable.
+      if (!offer?.id || !Array.isArray(offer.choices) || !offer.choices.length) {
+        if (current || signature !== null) close();
+        return;
+      }
       if (signature === offer.id) return;
-      current = offer; signature = offer.id;
       const deck = getPromptDeck();
-      if (!deck) { signature = null; return; }
+      if (!deck) return;
+      current = offer; signature = offer.id;
       const spec = { id: ID, kind: 'contact', sender: 'OLD HOB · WINCHES', headline: offer.headline,
         detail: offer.detail, choices: offer.choices.map(c => ({ ...c, cancel: c.id === 'close' })),
         onChoose(id) {
