@@ -10,6 +10,9 @@
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Scene, Group } from 'three';
+import { PowerFx } from '../src/render/vfx/kit/powerFx.js';
+import { SHEET_KIND } from '../src/render/vfx/kit/forceSheets.js';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -333,3 +336,170 @@ for (const mode of ['adventure', 'swarm']) {
     });
   }
 }
+
+function picture(t, body) {
+  const root = new Group();
+  t.state.render = { meshes: new Map([[body.id, root]]) };
+  const fx = new PowerFx(new Scene(), {});
+  const events = new Map();
+  for (const [name, method] of [
+    ['massSeed:stakeCast', 'stakeCast'], ['massSeed:staked', 'staked'],
+    ['massSeed:stakeReleased', 'stakeReleased'], ['fields:plowLaunched', 'plowLaunched'],
+    ['presentation:powerOutcome', 'onOutcome'],
+  ]) t.sim.bus.on(name, p => { events.set(name, p); fx[method](p, t.state); });
+  t.sim.bus.on('fields:plowDropped', p => events.set('drop', p));
+  const draw = () => fx.update(SIM_DT, t.state);
+  const tap = (code, aim) => {
+    key(t, code, true, aim); key(t, code, false); t.sim.step(); draw();
+  };
+  draw();
+  return { root, fx, events, tap, draw };
+}
+
+test('Moving Pin seats on arrival, braces along accepted Pull and clears on sector exit', async () => {
+  const t = await boot();
+  t.player.pos.z = 0;
+  const body = movingBody(t, 'asteroid', 108, 12);
+  const { fx, events, tap, draw } = picture(t, body);
+  try {
+    tap('Digit3', { x: 108, z: 0 });
+    assert.equal(fx.activeStakes.size, 0);
+    for (let i = 0; i < 18 && !events.has('massSeed:staked'); i++) { t.sim.step(); draw(); }
+    const anchor = events.get('massSeed:staked').pos;
+    const cast = events.get('massSeed:stakeCast');
+    assert.notEqual(anchor.z, cast.to.z);
+    const [A, B, C, D] = fx.sheets.arrays;
+    assert.equal(D[7], SHEET_KIND.CLAMP_VANE);
+    assert.equal(B[5], body.radius);
+    assert.equal(B[4], Math.fround(Math.atan2(cast.from.z - anchor.z, cast.from.x - anchor.x)));
+    checkResult(t, 'staked', body);
+    tap('Digit1', { x: 108, z: 64 });
+    const hit = checkResult(t, 'hit', body).contacts[0];
+    assert.ok(hit.dz > 0);
+    assert.equal(B[0], Math.fround(Math.atan2(hit.dz, hit.dx)));
+    assert.ok(C[0] > 9);
+    assert.deepEqual([A[0], A[2]], [Math.fround(anchor.x), Math.fround(anchor.z)]);
+    assert.deepEqual([A[4], A[6]], [Math.fround(body.pos.x), Math.fround(body.pos.z)]);
+    t.sim.bus.emit('sector:exit', {});
+    draw();
+    assert.equal(events.get('massSeed:stakeReleased').targetId, body.id);
+    assert.equal(fx.activeStakes.size, 0);
+    // FX-31 review B1: sector exit clears PIN sheets; the energised-body
+    // FLANK_CURTAIN trail is sim-owned (body.energisedUntil still live) and
+    // legitimately survives — kind-scope to pin sheets, do not demand 0.
+    {
+      const [, , , D] = fx.sheets.arrays;
+      for (let i = 0; i < fx.sheets.sustainedCursor; i++) {
+        const kind = D[i * 4 + 3];
+        assert.notEqual(kind, SHEET_KIND.CLAMP_VANE, 'no pin clamp vane survives sector exit');
+        assert.notEqual(kind, SHEET_KIND.TENSION_CABLE, 'no pin tension cable survives sector exit');
+      }
+    }
+  } finally { fx.dispose(); t.cleanup(); }
+});
+
+for (const mode of ['low', 'reducedMotion', 'reducedFlash']) {
+  test('Rig turns its loaded mouth and ejects along the committed axis / ' + mode, async () => {
+    const t = await boot();
+    t.player.pos.z = 0;
+    t.player.angVel = 0.8;
+    t.state.settings.video = { qualityPreset: mode === 'low' ? 'low' : 'high' };
+    t.state.settings.accessibility = { reducedMotion: mode === 'reducedMotion', reducedFlash: mode === 'reducedFlash' };
+    const body = movingBody(t, 'wreck', 108);
+    const { root, fx, events, tap, draw } = picture(t, body);
+    try {
+      tap('Digit5');
+      checkResult(t, 'captured', body);
+      assert.ok(root.userData.powerPlowRim > 0);
+      const start = fx.plow.dz;
+      t.sim.runTicks(5); draw();
+      const cone = t.state.fields.active.find(f => f.kind === 'cone' && f.ownerId === t.player.id);
+      assert.notEqual(cone.dir.z, start);
+      assert.equal(fx.plow.dz, cone.dir.z);
+      const end = fx.sheets.straight.arrays[1];
+      const theta = Math.atan2(cone.dir.z, cone.dir.x) - cone.halfAngleRad;
+      assert.ok(Math.abs(end[12] - cone.center.x - cone.radius * Math.cos(theta)) < 0.001);
+      assert.ok(Math.abs(end[14] - cone.center.z - cone.radius * Math.sin(theta)) < 0.001);
+      t.sim.registry.get('input').ingestLaneDomEvent({ type: 'cursorProjection', x: -120, z: -110 });
+      const first = fx.sparks.cursor;
+      tap('Digit5');
+      const launch = events.get('fields:plowLaunched');
+      assert.deepEqual(launch.ids, [body.id]);
+      assert.equal(root.userData.powerPlowRim, 0);
+      assert.equal(fx.stats.plowHeldBodies, 0);
+      assert.equal(fx.stats.plowTrailBodies, 1);
+      assert.equal(fx.sparks.cursor, first + 2);
+      const v = fx.sparks.attrs[1], speed = mode === 'reducedMotion' ? 0 : Math.min(320, launch.speed);
+      assert.equal(v.getX(first), Math.fround(launch.dir.x * speed));
+      assert.equal(v.getZ(first), Math.fround(launch.dir.z * speed));
+      assert.equal(fx.sparks.attrs[2].getX(first), mode === 'reducedFlash' ? 1 : 2);
+    } finally { fx.dispose(); t.cleanup(); }
+  });
+}
+
+test('Rig disruption relaxes at rest and an empty sweep carries nothing', async () => {
+  const t = await boot();
+  t.player.pos.z = 0;
+  const body = movingBody(t, 'wreck', 108);
+  const { root, fx, events, tap, draw } = picture(t, body);
+  try {
+    tap('Digit5');
+    checkResult(t, 'captured', body);
+    const first = fx.sparks.cursor;
+    t.sim.registry.get('fields').disruptNear(t.state, t.player.pos, 100);
+    t.sim.step(); draw();
+    assert.equal(events.get('drop').count, 1);
+    assert.equal(events.has('fields:plowLaunched'), false);
+    assert.equal(root.userData.powerPlowRim, 0);
+    assert.equal(fx.stats.plowTrailBodies, 0);
+    assert.equal(fx.sparks.cursor, first + 1);
+    assert.equal(fx.sparks.attrs[1].getX(first), 0);
+    assert.equal(fx.sparks.attrs[1].getZ(first), 0);
+    t.player.rot = Math.PI;
+    tap('Digit5');
+    checkResult(t, 'opened');
+    assert.equal(fx.stats.plowHeldBodies, 0);
+    assert.equal(fx.sheets.straightCount, 0);
+    assert.equal(root.userData.powerPlowRim, 0);
+  } finally { fx.dispose(); t.cleanup(); }
+});
+
+test('A blocked Pin returns two open jaws at the source without a second grip', async () => {
+  const t = await boot();
+  t.player.pos.z = 0;
+  const body = movingBody(t, 'asteroid', 108);
+  const { fx, tap, draw } = picture(t, body);
+  try {
+    tap('Digit3', { x: 108, z: 0 });
+    t.sim.runTicks(18); draw();
+    checkResult(t, 'staked', body);
+    const first = fx.sheets.transientBase + fx.sheets.cursor;
+    tap('Digit3', { x: -100, z: 0 });
+    assert.equal(checkResult(t, 'cooldown').accepted, false);
+    const [A, B, , D] = fx.sheets.arrays;
+    for (const i of [first, first + 1]) {
+      assert.equal(D[i * 4 + 3], SHEET_KIND.CLAMP_VANE);
+      assert.equal(A[i * 4], Math.fround(t.player.pos.x));
+      assert.ok(B[i * 4 + 1] > B[i * 4 + 2]);
+    }
+    assert.deepEqual([...fx.activeStakes.keys()], [body.id]);
+  } finally { fx.dispose(); t.cleanup(); }
+});
+
+test('Pin loses immunity race during flight without seating a tooth on the receiver', async () => {
+  const t = await boot();
+  t.player.pos.z = 0;
+  const body = movingBody(t, 'asteroid', 108);
+  const { fx, events, tap, draw } = picture(t, body);
+  try {
+    tap('Digit3', { x: 108, z: 0 });
+    assert.equal(events.get('massSeed:stakeCast').targetId, body.id);
+    body.flags = { ...body.flags, docked: true };
+    t.sim.step(); draw();
+    checkResult(t, 'immune', body);
+    assert.equal(events.has('massSeed:staked'), false);
+    assert.equal(fx.activeStakes.size, 0);
+    assert.equal(fx.sheets.sustainedCursor, 0);
+    assert.equal(fx.pinAttempt, null);
+  } finally { fx.dispose(); t.cleanup(); }
+});

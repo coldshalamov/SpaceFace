@@ -36,7 +36,8 @@ export function pinEngineDrive(state, entity, baseDrive = 0, activeStakes = null
   const list = state?.massSeedStakes?.list;
   let pinned = false;
   if (Array.isArray(list)) for (const stake of list) {
-    if (stake.targetId === entity.id && stake.started !== false &&
+    if (stake.targetId === entity.id &&
+      (stake.targetGeneration == null || stake.targetGeneration === (entity.occupantGeneration ?? entity.generation)) && stake.started !== false &&
       (!Number.isFinite(stake.endAt) || stake.endAt > now)) { pinned = true; break; }
   }
   const retained = activeStakes?.get(entity.id);
@@ -60,7 +61,7 @@ function bolt(fx, from, to, duration, key, seed) {
   emitSheet(fx, ax, 5.5, az, fx.time, heading, 0, distance, duration,
     16, 12, 1.3, 1.2, pr, pg, pb, SHEET_KIND.CLAMP_VANE,
     pr, pg, pb, 0.35, 0.95, unit(seed, 1), 1, 1);
-  for (let i = 0; i <= 12; i++) {
+  for (let i = 0; !fx.reduced.motion && i <= 12; i++) {
     const f = i / 12;
     fx._spark(ax + (bx - ax) * f, 5.5, az + (bz - az) * f,
       (bx - ax) * 0.01 / duration, 0, (bz - az) * 0.01 / duration,
@@ -74,6 +75,7 @@ function bolt(fx, from, to, duration, key, seed) {
 export function emitPinStakeCast(fx, p, state) {
   if (!p?.from || !p.to) return;
   const now = Number(worldNowFor(state)) || 0;
+  fx.pinAttempt = { id: p.targetId, generation: p.targetGeneration, x: p.from.x, z: p.from.z };
   // startAt is the landing deadline. endAt - startAt is the hold, even if the worker
   // has already delivered the landing in the same presentation frame as the cast.
   const flight = p.startAt - now;
@@ -96,10 +98,14 @@ export function emitPinStaked(fx, p, state, seed) {
   const ent = powerBody(state, p.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   const endAt = Number.isFinite(p.endAt) ? p.endAt : now + 4;
+  const attempt = fx.pinAttempt;
+  const struck = attempt && attempt.id === p.targetId && attempt.generation === p.targetGeneration;
+  const heading = struck ? Math.atan2(attempt.z - p.pos.z, attempt.x - p.pos.x) : null;
+  if (struck) fx.pinAttempt = null;
   // Copy the event's anchor. Worker snapshots may omit the stake store; expiry is still exact.
   fx.activeStakes.set(p.targetId, { targetId: p.targetId, pos: { x: p.pos.x, z: p.pos.z },
-    born: fx.time, endAt, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
-  if (!fx.reduced.motion) landingSparks(fx, p.pos, seed);
+    born: fx.time, endAt, heading, generation: ent?.generation, pulseUntil: fx.time + PIN_LANDING_LIGHT_SECONDS });
+  if (!fx.reduced.motion && !fx.reduced.flash) landingSparks(fx, p.pos, seed);
   flare(fx, pinKey(p), p.pos, fx.reduced.flash ? 2.5 : 10, PIN_LANDING_LIGHT_SECONDS);
 }
 
@@ -114,7 +120,8 @@ function drawStake(fx, state, st, index) {
   const entity = powerBody(state, st.targetId, drawn);
   const now = Number(worldNowFor(state)) || 0;
   if (!entity || (Number.isFinite(st.endAt) && now >= st.endAt)) return false;
-  if (st.generation != null && entity.generation !== st.generation) return false;
+  const generation = st.targetGeneration ?? st.generation;
+  if (generation != null && entity.generation !== generation) return false;
   const local = fx._toLocal(entity.pos.x, entity.pos.z), ex = local.x, ez = local.z;
   const anchor = fx._toLocal(st.pos.x, st.pos.z), ax = anchor.x, az = anchor.z;
   const radius = Math.max(2, Number(entity.radius) || 8), rotation = Number(entity.rot) || 0;
@@ -125,18 +132,30 @@ function drawStake(fx, state, st, index) {
   const cache = fx.activeStakes?.get(st.targetId);
   const age = fx.reduced.motion || !cache ? Infinity : fx.time - cache.born;
   const extension = Math.hypot(ax - ex, az - ez);
-  const strain = Math.min(1, extension / radius);
-  stakeShape(fx, ax, az, anchorTop, index * 0.13);
-  // Three pawls seat around the bolt one after another. Displacement from
-  // the fixed anchor tightens the jaws and loads the cable without moving its ends.
+  const along = cache?.load ? (ex - ax) * Math.cos(cache.loadAngle) + (ez - az) * Math.sin(cache.loadAngle) : 0;
+  const load = cache?.load ? cache.load * Math.max(Math.min(1, along / 1.5),
+    1 - (fx.time - cache.loadAt) / pinLook.unloadS, 0) : 0;
+  const strain = Math.max(load, Math.min(1, extension / Math.min(2, radius)));
+  // On restore the cast is absent. A neutral clamp uses the hull's own axis.
+  const heading = cache?.heading ?? rotation;
+  // The stake stays at the accepted world point. Only its lit blade grows.
+  const brace = load > 0 ? cache.loadAngle : heading;
+  const reach = load * Math.min(16, radius);
+  emitSustainedSheet(fx, ax, anchorTop, az, brace, reach / 2, reach / 2,
+    9 + reach, 9 + reach, fx.reduced.flash ? 1.6 : 2.6, 5.5,
+    pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb, 0.72, 0.95, index * 0.13, 1, 1);
+  // First jaw touches the entry surface immediately. The counterjaw and
+  // ratchet follow. Their seats stay on the presented hull, even under Pull.
   for (let i = 0; i < 3; i++) {
-    const seat = Math.min(1, age / pinLook.lockStepS - i - 1);
+    const seat = i === 0 ? 1 : Math.min(1, age / pinLook.lockStepS - i + 0.5);
     if (seat <= 0) break;
-    const a = 0.35 + i * TAU / 3;
-    const offset = 11 - 5 * seat - strain;
-    emitSustainedSheet(fx, ax, anchorTop, az, a, offset, offset,
-      4, 4, 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
-      0.8, seat * (fx.reduced.flash ? 0.45 : 0.8), i * 0.21, 1, 1);
+    const a = heading + (i === 1 ? Math.PI : i === 2 ? Math.PI / 2 : 0);
+    const pressure = load * Math.cos(a - brace);
+    const length = 4 + 2 * Math.max(0, pressure);
+    const offset = radius + 5 * (1 - seat);
+    emitSustainedSheet(fx, ex, anchorTop, ez, a, offset, offset,
+      length, length, fx.reduced.flash ? 1.5 : 2.4, 1.6, pr, pg, pb, SHEET_KIND.CLAMP_VANE, pr, pg, pb,
+      0.8, seat * (fx.reduced.flash ? 0.45 : 0.75 + pressure * 0.2), i * 0.21, 1, 1);
   }
   emitSustainedSheet(fx, sx, top, sz, ax, anchorTop + 2.5, az,
     1.8, 1.5, 0, 0, pr, pg, pb, SHEET_KIND.TENSION_CABLE,
@@ -166,7 +185,8 @@ export function sustainPinStakes(fx, state) {
   if (fx.activeStakes) for (const [id, st] of fx.activeStakes) {
     if (seen.has(id)) continue;
     if (!drawStake(fx, state, st, n++)) {
-      emitPinStakeReleased(fx, { targetId: id, pos: st.pos }, state, id);
+      fx.activeStakes.delete(id);
+      fx.releasePowerLight?.(pinKey(st));
     }
   }
 }

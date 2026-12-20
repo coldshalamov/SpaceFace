@@ -369,7 +369,7 @@ test('PowerVisuals render Pin receipts, a Bomb lamp and authoritative Plow captu
   fx.sheets.beginSustained();
   sustainPinStakes(fx, workerState);
   const afterPinSust = fx.sheets.sustainedCursor;
-  assert.equal(afterPinSust, 2, 'worker-safe Pin draws one short stake and one taut cable');
+  assert.equal(afterPinSust, 3, 'worker-safe Pin seats the first tooth alongside its stake and cable');
 
   // Charge presentation retains one tiny lamp, including snapshots without data.armed.
   sustainLiveCharges(fx, workerState);
@@ -464,7 +464,7 @@ test('power recipes preserve open fronts, authoritative flight timing, and warme
     if (pD[o + 3] === SHEET_KIND.CLAMP_VANE && pC[o] <= 10) stakes++;
   }
   assert.equal(tautCables, 1, 'Pin renders one straight taut cable');
-  assert.equal(stakes, 1, 'Pin marks its anchor with one short spike');
+  assert.equal(stakes, 4, 'A restored Pin has its spike and three seated teeth');
   fxPin.sparks.dispose();
   fxPin.sheets.dispose();
 

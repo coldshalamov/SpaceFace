@@ -59,7 +59,7 @@ test('P6 Pin has one source light, a compact spike and a taut cable even at zero
     }
     if (D[o + 3] === SHEET_KIND.CLAMP_VANE) { spikes++; assert.ok(C[o] <= 10); }
   }
-  assert.equal(cables, 1); assert.equal(spikes, 1);
+  assert.equal(cables, 1); assert.equal(spikes, 2, 'the first tooth seats with the spike');
   advance(f, 15);
   const vanes = () => {
     let n = 0;
@@ -68,7 +68,7 @@ test('P6 Pin has one source light, a compact spike and a taut cable even at zero
     }
     return n;
   };
-  assert.equal(vanes(), 4, 'three jaws close after the initial spike');
+  assert.equal(vanes(), 4, 'the counterjaw and ratchet follow the first seat');
   f.body.pos.x += f.body.radius;
   advance(f, 1);
   const cable = Array.from({ length: f.fx.sheets.sustainedCursor }, (_, i) => i)

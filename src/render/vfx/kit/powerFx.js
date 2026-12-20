@@ -10,7 +10,7 @@
 // per cast, <= 1 distortion lens per cast; two draws total for the whole kit.
 import * as THREE from 'three';
 import { weaponImpactGrammarFor } from '../../../data/vfxProfiles.js';
-import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD, SPARK_MATTER } from './sparkField.js';
+import { SparkField, sparkSpec, SPARK_SHAPE, SPARK_ADD } from './sparkField.js';
 import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
 import {
@@ -36,7 +36,7 @@ import {
 import { isVfxBudgetActive } from '../vfxBudget.js';
 import { doctrineDangerTellEnds, doctrineTellPresentationTick, isRequiredDoctrineDangerTell, resolveDoctrineDangerTellSource } from '../../../runtime/requiredCombatOutcomes.js';
 import { drawnBody } from '../../frameView.js';
-import { powerBody } from './powerVisualShared.js';
+import { emitSheet, powerBody } from './powerVisualShared.js';
 
 // The tell source at its drawn pose; one scratch per reader, read within the same call.
 const _tellDrawn = { pos: { x: 0, z: 0 } };
@@ -53,7 +53,6 @@ const TELL_COLORS = Object.freeze({
 });
 
 const TAU = Math.PI * 2;
-const PLOW_KEYS = Object.freeze(['plow:a', 'plow:b', 'plow:c']);
 // Pilot tree branch tints (progression lead).
 const BRANCH_HEX = Object.freeze({ gunner: 0xf2b950, bruiser: 0xff6f4a, rigger: 0x4fd3e8, conjurer: 0xb68cff, juggernaut: 0x86d96f, ghost: 0x9fb6dc, trader: 0xe7c873, prospector: 0xdba466, builder: 0x8fc7a8 });
 // Arena machinery registers its fields with `planted: true`; a power's deploy receipt does not.
@@ -92,8 +91,6 @@ function reducedFlags(state) {
     flash: !!(v && v.flashReduce) || !!(a && (a.flashReduce || a.reducedFlash)),
   };
 }
-
-const BODY_TYPES = new Set(['ship', 'asteroid', 'debris', 'pickup', 'payload', 'cargo', 'drone', 'wreck', 'mine']);
 
 function emitHullTell(field, signal, e, x, z, k, duration, c) {
   const h = Number.isFinite(e.rot) ? e.rot : 0;
@@ -173,7 +170,6 @@ export class PowerFx {
     this.castFields = new Set();
     this.sched = [];        // future distortion lenses (a ripple riding a front)
     this.trails = new Map(); // entity id -> { from, until, r, g, b } launched-body trails
-    this.pendingHits = [];
     this.stats = { casts: 0, particles: 0, shells: 0, sheets: 0, lights: 0, boundaries: 0 };
     this.reduced = { motion: false, flash: false };
     this.budgetActive = false;
@@ -233,12 +229,42 @@ export class PowerFx {
     this.sheets.emit(this.sheet);
   }
 
-  // One pair of short edge strokes on the chosen life. The first delivered
-  // change in speed sets their length, independent of the hull's drift.
   onOutcome(p, state) {
-    // Pull and Shove already draw each accepted load from fields:contacts.
-    if (!p?.accepted || (p.power !== 'bomb' && p.power !== 'rig')
-      || p.ownerId !== state?.playerId || reducedFlags(state).motion) return;
+    if (!p || p.ownerId !== state?.playerId) return;
+    if (p.power === 'pin' || p.power === 'rig') {
+      if (p.power === 'pin' && this.pinAttempt && p.targetId === this.pinAttempt.id
+        && p.targetGeneration === this.pinAttempt.generation && !p.accepted) this.pinAttempt = null;
+      if (!p.accepted && p.result !== 'miss') {
+        const source = powerBody(state, p.ownerId, _powerDrawn);
+        if (!source || !Number.isFinite(source.rot)) return;
+        const { x, z } = this._toLocal(source.pos.x, source.pos.z);
+        const r = source.radius || 10;
+        const { motion, flash } = reducedFlags(state);
+        // An open return stroke at the emitter. No receiver grip on denial.
+        for (const side of [-1, 1]) {
+          emitSheet(this, x, (source.pos.y || 0) + 4, z, this.time,
+            source.rot + side * 0.48, r + (motion ? 3 : 8), r + 3, 0.16,
+            7, 3, flash ? 1.4 : 2.5, 1, 2, 1, 0.3, SHEET_KIND.CLAMP_VANE,
+            1, 0.5, 0.12, 0.75, flash ? 0.5 : 0.85, 0.2, 1, 1);
+        }
+      }
+      // The launch vector belongs to plowLaunched, never the change in velocity.
+      return;
+    }
+    if (!p.accepted) return;
+    if (p.power === 'pull' || p.power === 'shove') {
+      for (const hit of p.contacts || []) {
+        const st = this.activeStakes.get(hit.targetId);
+        if (!st || st.generation !== hit.targetGeneration) continue;
+        const load = Math.hypot(hit.dx, hit.dz);
+        if (!(load > 0)) continue;
+        st.loadAngle = Math.atan2(hit.dz, hit.dx);
+        st.load = Math.min(1, Math.log1p(load) * 0.55);
+        st.loadAt = this.time;
+      }
+      return;
+    }
+    if (p.power !== 'bomb' || reducedFlags(state).motion) return;
     const hit = p.contacts?.find(row => row.targetId === p.targetId);
     if (!hit || hit.effect === 'stake') return;
     const speed = Math.hypot(hit.dx, hit.dz);
@@ -312,33 +338,6 @@ export class PowerFx {
 
   _sustainWells(state) { sustainPullPower(this, state); }
 
-  _pullBodies(state, w, t) {
-    const list = state && state.entityList;
-    if (!list) return;
-    let n = 0;
-    for (let i = 0; i < list.length && n < 12; i++) {
-      const e = list[i];
-      if (!e || e.alive === false || !e.pos || e.id === state.playerId || !BODY_TYPES.has(e.type)) continue;
-      const l = this._toLocal(e.pos.x, e.pos.z);
-      const lx = l.x;
-      const lz = l.z;
-      const dx = w.x - lx;
-      const dz = w.z - lz;
-      const d = Math.hypot(dx, dz);
-      if (d > w.R || d < 4) continue;
-      n++;
-      const ux = dx / d;
-      const uz = dz / d;
-      const rad = Number.isFinite(e.radius) ? e.radius : 6;
-      for (let k = 0; k < 2; k++) {
-        const side = (k ? 1 : -1) * rad * 0.6;
-        const v = 70 + 40 * k;
-        this._spark(lx - uz * side, 1.6, lz + ux * side, ux * v, 0, uz * v, t, 0.24, 1.2, 0.5, 1.5, 0.08,
-          1.4, 1.5, 3.2, 3.0, 2.6, 5.0, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-    }
-  }
-
   /** Bomb: 0.075 s ignition sparks, a 3x-host fireball, a 0.25 s room pulse and 6 s deck scorch. */
   bomb(gx, gz, radius, id, opts = null) {
     const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
@@ -377,19 +376,15 @@ export class PowerFx {
     if (worldNowFor(state) >= pin.expireAt || this.time - pin.born > 60) this.pinEnded();
   }
 
-  /**
-   * PLOW — a blade of force pushed ahead of the bow that scrapes rocks out of the way.
-   * Drawn as straight wedge flank rails, forward streaming grit, and crackling bow-to-rock arcs
-   * (no concentric arcs or per-rock rings — owner 2026-11-23).
-   */
+  /** Fitted bow, captured hull contacts and the two open tips of the live cone. */
   _sustainPlow(state) {
     sustainPlowPower(this, state, hashString);
   }
 
-  /** Plow launch: twin massive forward curved shock walls and burning wakes (no arc ring). */
+  /** Plow launch: committed axial stroke followed by body wakes. */
   plowLaunched(p, state) {
-    const seed = hashString('plowlaunch:' + Math.round(this.time * 1000));
-    emitPlowLaunchedPower(this, p, state, seed);
+    this.reduced = reducedFlags(state);
+    emitPlowLaunchedPower(this, p, state);
   }
 
   /** Energised (launched) bodies burn a sculpted directional wake for as long as the sim says they are live. */
@@ -525,6 +520,7 @@ export class PowerFx {
    *   free   the cable snaps with a spray of sparks at both ends.
    */
   stakeCast(p, state) {
+    this.reduced = reducedFlags(state);
     emitPinStakeCast(this, p, state);
   }
 
@@ -949,51 +945,6 @@ export class PowerFx {
     }
   }
 
-  _bodyHits(state, gx, gz, cx, cz, R, t0, seed, scale) {
-    const list = state && state.entityList;
-    if (!list || !list.length) return;
-    const playerId = state.playerId;
-    const hits = this.pendingHits;
-    hits.length = 0;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      if (!e || e.alive === false || !e.pos || e.id === playerId || !BODY_TYPES.has(e.type)) continue;
-      const dx = e.pos.x - gx;
-      const dz = e.pos.z - gz;
-      const d = Math.hypot(dx, dz);
-      const rad = Number.isFinite(e.radius) ? e.radius : 6;
-      if (d - rad > R || d < 1) continue;
-      hits.push({ d, dx: dx / d, dz: dz / d, rad, ex: e.pos.x, ez: e.pos.z, id: e.id });
-    }
-    hits.sort((a, b) => a.d - b.d);
-    const n = Math.min(hits.length, Math.round(22 * scale));
-    for (let h = 0; h < n; h++) {
-      const hit = hits[h];
-      const contact = Math.max(0, hit.d - hit.rad);
-      const birth = t0 + shoveFrontDelay(contact, R);
-      const at = this._toLocal(hit.ex - hit.dx * hit.rad * 0.9, hit.ez - hit.dz * hit.rad * 0.9);
-      const ax = at.x;
-      const az = at.z;
-      const base = Math.atan2(hit.dz, hit.dx);
-      const hs = (seed + h * 7919) >>> 0;
-      if (hit.id != null) this.trails.set(hit.id, { from: birth, until: birth + 0.75, r: 4.5, g: 3.2, b: 1.6 });
-      this._spark(ax, 2, az, 0, 0, 0, birth, 0.12, 8 + hit.rad * 0.5, 16 + hit.rad, 0, 0, 6, 5, 3.6, 2, 0.9, 0.3, SPARK_SHAPE.GLOW, SPARK_ADD);
-      const nS = 9;
-      for (let i = 0; i < nS; i++) {
-        const a = base + (unit(hs, i) - 0.5) * 1.6;
-        const v = 140 + 220 * unit(hs, 50 + i);
-        this._spark(ax, 2, az, Math.cos(a) * v, 0, Math.sin(a) * v, birth, 0.28 + 0.2 * unit(hs, 100 + i), 1.3, 0.4, 4.5, 0.03,
-          6.5, 5.5, 4.0, 2.4, 0.8, 0.2, SPARK_SHAPE.STREAK, SPARK_ADD);
-      }
-      for (let i = 0; i < 2; i++) {
-        const a = base + (unit(hs, 200 + i) - 0.5) * 1.2;
-        const v = 28 + 36 * unit(hs, 210 + i);
-        this._spark(ax, -0.9, az, Math.cos(a) * v, 0, Math.sin(a) * v, birth, 0.55 + 0.28 * unit(hs, 220 + i), 3.5 + hit.rad * 0.2, 7.5 + hit.rad * 0.35, 1.8, 0,
-          0.42, 0.38, 0.35, 0.28, 0.26, 0.24, SPARK_SHAPE.PUFF, SPARK_MATTER * 0.65);
-      }
-    }
-  }
-
   _spark(x, y, z, vx, vy, vz, birth, life, size0, size1, drag, stretch, r0, g0, b0, r1, g1, b1, shape, blend) {
     const p = this.p;
     p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.birth = birth; p.life = life;
@@ -1081,6 +1032,7 @@ export class PowerFx {
     this._bombBursts?.clear();
     this._chargeHosts?.clear();
     this.activeStakes?.clear();
+    this.pinAttempt = null;
     this._plowLaunches?.clear();
     this.sched.length = 0;
     if (this._mortarPops) this._mortarPops.length = 0;
@@ -1191,6 +1143,7 @@ export class PowerFx {
     this._bombBursts?.clear();
     this._chargeHosts?.clear();
     this.activeStakes?.clear();
+    this.pinAttempt = null;
   }
 }
 

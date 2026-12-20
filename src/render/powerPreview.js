@@ -177,7 +177,8 @@ export function createPowerPreview({ THREE, scene }) {
         const color = m.shrug ? SHRUG_HEX : hex;
         const ringOpacity = (m.shrug ? 0.45 : m.marked ? 1 : 0.85) * dim;
         const r = Math.max(4, (m.radius || 8) * (m.marked ? 1.35 : 1.2) + 1.5);
-        placeRing(BODY, m.x + dx, m.z + dz, r, m.marked ? MARKED_RING_HALF_WU : BODY_RING_HALF_WU, color, ringOpacity);
+        // A Rig arrow predicts travel. Only the live held set earns a grip.
+        if (plan.power !== 'rig') placeRing(BODY, m.x + dx, m.z + dz, r, m.marked ? MARKED_RING_HALF_WU : BODY_RING_HALF_WU, color, ringOpacity);
         bodyPath(m, dx, dz, color, (m.shrug ? 0.4 : 0.75) * dim);
       }
       if (plan.host) {
@@ -189,6 +190,7 @@ export function createPowerPreview({ THREE, scene }) {
 
       let ri = 0, oi = 0;
       for (const a of plan.areas || EMPTY) {
+        if (plan.power === 'pin' && plan.blocked && a.role === 'lock') continue;
         const opacity = (ROLE_OPACITY[a.role] ?? 0.5) * dim;
         if (a.kind !== 'ring') {
           if (oi++ < OUTLINE_POOL) areaOutline(a, hex, opacity);
