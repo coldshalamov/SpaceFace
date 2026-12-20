@@ -146,26 +146,28 @@ export function createSaveHandler(backend) {
       const entry = await incumbent(backend, folder, slot);
       return entry && { bytes: entry.bytes, recovery: entry.recovery };
     }
-    if (op === 'delete') {
-      const removed = await backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
+    if (op !== 'delete' && op !== 'write') throw new Error('Invalid save operation');
+    // The primary can already have moved to backup when promotion fails.
+    // Invalidate only in-flight readers, including on an uncertain result.
+    try {
+      if (op === 'delete') {
+        return await backend.remove(folder, slot, expectedGeneration === undefined ? null : async () => {
+          const current = await incumbent(backend, folder, slot);
+          if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
+        });
+      }
+      const { header } = await decodeSfs(bytes);
+      assertScope(folder, header);
+      return await backend.commit(folder, slot, bytes, async () => {
         const current = await incumbent(backend, folder, slot);
-        if (current?.header.generation !== expectedGeneration) throw new Error('Save generation changed');
+        if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
+        if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
+          throw new Error('Save generation changed');
+        return current;
       });
+    } finally {
       listings.bump(folder);
-      return removed;
     }
-    if (op !== 'write') throw new Error('Invalid save operation');
-    const { header } = await decodeSfs(bytes);
-    assertScope(folder, header);
-    const committed = await backend.commit(folder, slot, bytes, async () => {
-      const current = await incumbent(backend, folder, slot);
-      if (current && current.header.schema > header.schema) throw new Error('Newer save schema');
-      if (expectedGeneration !== undefined && (current?.header.generation ?? null) !== expectedGeneration)
-        throw new Error('Save generation changed');
-      return current;
-    });
-    listings.bump(folder);
-    return committed;
   };
 }
 
@@ -379,6 +381,14 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
       assertScope(folder, decoded.header);
       return { ...decoded, recovery: entry.recovery };
     }
+    async function mutate(change) {
+      try {
+        return await request({ ...scope, ...change });
+      } finally {
+        discovery.bump('list:' + folder);
+        if (kind === 'campaign') discovery.bump('campaignIds');
+      }
+    }
     return Object.freeze({
       get temporary() { return request.temporary === true; },
       list: () => discovery.share('list:' + folder, () => request({ op: 'list', ...scope })),
@@ -394,17 +404,10 @@ export function createSaveFileStore(request = createSaveFileTransport()) {
         checkSlot(slot);
         assertScope(folder, header);
         const bytes = await encodeSfs(header, payload);
-        await request({ op: 'write', ...scope, slot, bytes, expectedGeneration });
-        discovery.bump('list:' + folder);
-        if (kind === 'campaign') discovery.bump('campaignIds');
+        await mutate({ op: 'write', slot, bytes, expectedGeneration });
       },
-      delete: async (slot, expectedGeneration) => {
-        const name = checkSlot(slot);
-        const removed = await request({ op: 'delete', ...scope, slot: name, expectedGeneration });
-        discovery.bump('list:' + folder);
-        if (kind === 'campaign') discovery.bump('campaignIds');
-        return removed;
-      },
+      delete: async (slot, expectedGeneration) =>
+        mutate({ op: 'delete', slot: checkSlot(slot), expectedGeneration }),
     });
   }
   return Object.freeze({

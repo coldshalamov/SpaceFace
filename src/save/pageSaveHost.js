@@ -25,7 +25,7 @@ export function createPageSaveHost({
     const receipt = { ...row.request, ok, reason };
     row.resolve(receipt);
     onReceipt?.(receipt);
-    if (ok && receipt.scope?.kind === 'campaigns' && ['write', 'delete', 'erase'].includes(receipt.op))
+    if (receipt.scope?.kind === 'campaigns' && ['write', 'delete', 'erase'].includes(receipt.op))
       notifyCampaignChange();
   }
 

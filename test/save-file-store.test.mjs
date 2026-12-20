@@ -896,7 +896,7 @@ test('write completing during an in-flight list re-reads once for originator and
   assert.equal(listRequests, 2, 'dispatch snapshot plus one shared re-read');
 });
 
-test('a rejected write during an in-flight list re-reads nothing and changes no rows', async () => {
+test('a rejected write preserves verified rows for every waiting reader', async () => {
   const rows = [{ slot: 'auto', header: flight('beta', 1), recovery: false }];
   let listRequests = 0;
   let release;
@@ -920,7 +920,34 @@ test('a rejected write during an in-flight list re-reads nothing and changes no 
   const [first, second] = await Promise.all([originator, joiner]);
   assert.deepEqual(first.map(row => row.slot), ['auto']);
   assert.deepEqual(second.map(row => row.slot), ['auto']);
-  assert.equal(listRequests, 1, 'failed write bumps nothing and re-reads nothing');
+  assert.equal(listRequests, 2, 'both readers share one refresh after an uncertain commit');
+});
+
+test('a failed promotion refreshes a concurrent list from the actual recovery file', async t => {
+  const root = await sandbox(t);
+  let interrupt = false;
+  const host = createSaveFileHost(root, { afterStep(step) {
+    if (interrupt && step === 'backup') throw new Error('promotion interrupted');
+  } });
+  let release, captured;
+  const gate = new Promise(resolve => { release = resolve; });
+  const snapshot = new Promise(resolve => { captured = resolve; });
+  const campaign = createSaveFileStore(async msg => {
+    const reply = await host.request(msg);
+    if (msg.op === 'list') { captured(); await gate; }
+    return reply;
+  }).campaign('beta');
+  await campaign.write('quick', flight('beta', 1), bytes(1), null);
+  const listing = campaign.list();
+  await snapshot;
+  interrupt = true;
+  try {
+    await assert.rejects(campaign.write('quick', flight('beta', 2), bytes(2), 1), /promotion interrupted/);
+  } finally { release(); }
+  const [row] = await listing;
+  assert.equal(row.recovery, true);
+  assert.equal(row.header.generation, 1);
+  assert.deepEqual((await campaign.read('quick')).payload, bytes(1));
 });
 
 test('a new listing cannot join the prior snapshot between its last read and promise delivery', async () => {
