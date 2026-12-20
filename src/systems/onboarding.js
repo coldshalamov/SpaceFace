@@ -78,7 +78,7 @@ const PLANET_BAND_FIRST_LINES = Object.freeze({
 import { fieldEscapeOf, FIELD_KINDS } from '../data/fields.js';
 import { fieldAffectsBody, fieldContainsPoint } from '../core/fields/fieldKernel.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
+import { indexedShipLikeOrEntitiesScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { chargeableLotOwnerId } from './lawSecurity.js';
 import {
   FIRST_TRADE_CONTRACT,
@@ -2594,7 +2594,9 @@ export const onboarding = {
     const player = state.entities?.get?.(state.playerId);
     if (!player?.pos) return;
     if (!hints.firstHostileLock) {
-      const rows = state.entities?.values?.() || state.entityList || [];
+      // Maintained shipLike lane (ships+drones, the only types the predicate admits);
+      // the Map fallback keeps the exact scan domain minimal states rely on.
+      const rows = indexedShipLikeOrEntitiesScan(state);
       for (const enemy of rows) {
         if (!isSelectableHostile(state, player, enemy)) continue;
         if (Math.hypot(enemy.pos.x - player.pos.x, enemy.pos.z - player.pos.z) > 600) continue;

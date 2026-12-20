@@ -133,12 +133,15 @@ export const telekinesis = {
     // A restore, new game, death, dock or leaving flight must never leave a slow-time request
     // behind (a mode-scoped system stops getting update() when the mode changes, so this is
     // event-driven, not polled). Load and run start also refill the charge.
-    const reset = (refill) => () => this._hardReset(refill);
+    const reset = (refill, loaded) => () => {
+      this._hardReset(refill);
+      if (loaded) this._retireStaleOrbitStamps(this.state);
+    };
     for (const event of ['save:restoring', 'save:loaded', 'game:started', 'game:newGame', 'run:started',
       'run:transitioned', 'run:ended', 'game:exitToMenu', 'dock:docked', 'player:death',
       'sector:exit', 'jump:chargeStart']) {
       this._unsubs.push(this.bus.on(event, reset(event === 'save:loaded' || event === 'game:started'
-        || event === 'game:newGame' || event === 'run:started')));
+        || event === 'game:newGame' || event === 'run:started', event === 'save:loaded')));
     }
     this._unsubs.push(this.bus.on('mode:changed', ({ mode } = {}) => {
       if (mode !== 'flight') this._hardReset(false);
@@ -502,6 +505,23 @@ export const telekinesis = {
     if (!body || !body.data || body.data.orbitHeldBy !== state.playerId) return;
     delete body.data.orbitHeld;
     delete body.data.orbitHeldBy;
+  },
+
+  // A save drops the telekinesis record wholesale (saveSystem serializePlayerRecord skips
+  // 'telekinesis') but keeps entity data verbatim, and restore respawns each body under a
+  // fresh occupant generation. A plate saved mid-orbit therefore returns stamped with no
+  // orbit entry to reach it through — the generation-checked entry loop misses it forever
+  // (a permanent projectile shield and sleep exemption on a loose body). A load
+  // releases the hold, so retire any stamp this owner left behind.
+  _retireStaleOrbitStamps(state) {
+    const rows = state.entities && typeof state.entities.values === 'function'
+      ? state.entities.values() : (state.entityList || []);
+    for (const body of rows) {
+      if (body && body.data && body.data.orbitHeld === true) {
+        delete body.data.orbitHeld;
+        delete body.data.orbitHeldBy;
+      }
+    }
   },
 
   _orbitHeldMass(state, tk) {

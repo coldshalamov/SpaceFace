@@ -387,6 +387,10 @@ export const stationServices = {
       this._abortJobs(s.player, 'undock');
       s.player = null;
       s._viewStamp = null;
+      // The view cadence belongs to the discharged berth session (same law as
+      // deserialize): a re-entry inside the old 1 Hz window must still refresh
+      // its pads on the first tick, or the returning player reads the pre-pad view.
+      delete s._viewNextT;
     }
   },
 
@@ -394,6 +398,7 @@ export const stationServices = {
     const s = ensureStationServicesState(this.state);
     s.stations = {};
     s._viewStamp = null;
+    delete s._viewNextT;
     if (s.player) { this._abortJobs(s.player, 'sector_exit'); s.player = null; }
   },
 
