@@ -1975,7 +1975,9 @@ export const tetherGameplay = {
   // The ONE reset of this system's private runtime. Every caller names its scope:
   //   init    - first build: every field exists, collections are fresh.
   //   load    - a save was restored: drop the run's private memory, re-adopt the canonical line.
-  //   newGame - a new run: same, but a live line stays for the attachment authority to settle.
+  //   newGame - a new run: same. The boot replaces the attachment authority before the first
+  //             flight tick, so the outgoing cache names a dead table and a recycled target
+  //             id; _adoptExisting re-adopts any genuinely live line on the next tick.
   //   sector  - a sector boundary: the gesture, drill, acquisition, bridle and snag state end; the
   //             line and its tension smoother ride across.
   //   gesture - flight left (docked, dead, not in flight): only the denial echoes clear.
@@ -2019,12 +2021,16 @@ export const tetherGameplay = {
       // run and the reload disagree on tether.tensionEstimate for ~1 s (the release tau).
       this._tensionEstimate = 0;
     }
-    if (initial || scope === 'load') {
-      // Combat persistence restores attachment ids but remaps their live endpoints. Drop the
-      // outgoing run's private endpoint cache so _adoptExisting reads the canonical restored line;
-      // otherwise an id-stable attachment can keep steering/mirroring the stale target id.
+    if (initial || scope === 'load' || scope === 'newGame') {
+      // A load restores attachment ids but remaps live endpoints, and a new-game boot replaces
+      // the authority table wholesale: either way the outgoing private endpoint cache is stale
+      // (for newGame it names a recycled target id, so keeping it reconciles into a phantom
+      // break in the new run). Drop it so _adoptExisting reads the canonical surviving line,
+      // if any. _heldLoadId and _roundBoundaryCut are per-run state on the same terms.
       this._active = null;
       this._lastStrainT = -Infinity;
+      this._heldLoadId = null;
+      this._roundBoundaryCut = false;
     }
     // A held break receipt belongs to the pre-reset run; the restored line speaks for itself.
     this._deferredLineEcho = null;

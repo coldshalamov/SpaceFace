@@ -8,6 +8,7 @@ import { createDynamicBufferCoordinator, disposeDynamicBufferCoordinator } from 
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
 import { createBus } from '../src/core/eventBus.js';
+import { resetRunState } from '../src/core/newGameBoot.js';
 import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { vfx } from '../src/render/vfx.js';
@@ -373,4 +374,141 @@ test('F follows the pointer to an anchor even while Tab keeps the guns on a host
   assert.equal(h.state.player.tether.active, true);
   assert.equal(h.state.player.tether.targetId, h.rock.id, 'the station under the pointer');
   assert.equal(h.state.player.targetId, ship.id, 'the gun lock stays independent');
+});
+
+// TETHER-80: a run that ends latched WITHOUT the death/helm cut (retire, victory,
+// abandon-to-title) hands _active to the replacement boot, which wipes the attachment
+// authority and recycles entity ids. The stale cache must not reconcile into a phantom
+// tether:broke/releaseRated in the new run, stamp a recycled-id body, or deny the first
+// latch on that body as a cooldown inherited from the previous run.
+test('TETHER-80: replacing a latched run emits no phantom break into the new run', () => {
+  const h = buildLatchHarness();
+  const rated = [];
+  h.bus.on('tether:releaseRated', (payload) => rated.push(payload));
+  fireLatch(h);
+  assert.equal(h.state.player.tether.active, true, 'latched in the outgoing run');
+  assert.ok(activeAttachmentId(h), 'authority holds the line');
+
+  // Outgoing-run hygiene sentinels: held load identity and a pending round-boundary cut.
+  h.system._heldLoadId = h.rock.id;
+  h.system._roundBoundaryCut = true;
+
+  // Retire/victory/abandon cuts nothing. The boot then replaces the authority table,
+  // the player mirror and the clocks wholesale (resetRunState), and entity ids restart,
+  // so the rock (id 2) below is a different body carrying the recycled numeric id.
+  h.events.broke.length = 0;
+  rated.length = 0;
+  h.state.combat.attachments = { byId: {}, nextId: 1, revision: 0 };
+  h.state.player.tether = {
+    active: false, targetId: null, strain: 0, load: 0,
+    attachmentId: null, restLength: 0, phase: 'slack',
+  };
+  h.state.simTime = 0;
+  h.state.tick = 0;
+
+  h.bus.emit('game:new', {});
+  stepTether(h);
+
+  assert.equal(h.events.broke.length, 0, 'no phantom tether:broke in the new run');
+  assert.equal(rated.length, 0, 'no phantom tether:releaseRated in the new run');
+  assert.equal(h.system._active, null, 'the outgoing latch cache does not survive the boot');
+  assert.equal(h.system._noRelatchTargetId, null, 'no inherited cooldown identity');
+  assert.equal(h.system._noRelatchUntil, -Infinity, 'no inherited cooldown window');
+  assert.equal(h.system._heldLoadId, null, 'held-load identity is per-run');
+  assert.equal(h.system._roundBoundaryCut, false, 'a pending round cut cannot cross the boot');
+  assert.equal(h.state.player.tether.active, false);
+
+  // The recycled-id body latches immediately: the abandoned run's id must not deny it.
+  h.events.latched.length = 0;
+  fireLatch(h);
+  assert.equal(h.events.latched.length, 1, 'first latch on the recycled-id body is not denied');
+  assert.equal(h.state.player.tether.active, true);
+
+  // Negative control: a genuine in-run break after the replacement still emits exactly once.
+  h.attachments.breakAttachment(activeAttachmentId(h), 'entity_destroyed', 'test_break');
+  stepTether(h);
+  assert.equal(h.events.broke.length, 1, 'genuine breaks still deliver their receipt');
+  assert.equal(rated.length, 1, 'genuine breaks still deliver their rating');
+});
+
+// TETHER-80 guard: dropping the private cache on newGame must not orphan a joint that
+// genuinely survives in the authority (signal lands before the authority is replaced).
+// _adoptExisting re-adopts the live line on the next tick, silently.
+test('TETHER-80: a newGame reset still re-adopts a genuinely live authority line', () => {
+  const h = buildLatchHarness();
+  const rated = [];
+  h.bus.on('tether:releaseRated', (payload) => rated.push(payload));
+  fireLatch(h);
+  assert.equal(h.state.player.tether.active, true, 'latched');
+  const attachmentId = activeAttachmentId(h);
+  assert.ok(attachmentId, 'authority holds the line');
+
+  h.events.broke.length = 0;
+  rated.length = 0;
+
+  // No boot wipe here: the authority row is still live when the reset lands.
+  h.bus.emit('game:new', {});
+  assert.equal(h.system._active, null, 'the private cache is dropped with the run');
+  stepTether(h);
+
+  assert.ok(h.system._active, 'the live line is re-adopted, not orphaned');
+  assert.equal(h.system._active.attachmentId, attachmentId);
+  assert.equal(h.state.player.tether.active, true, 'the surviving line stays mirrored');
+  assert.equal(h.events.broke.length, 0, 'adoption is silent');
+  assert.equal(rated.length, 0, 'adoption carries no release rating');
+});
+
+// TETHER-80 seam (Review C IMPORTANT): the worker lane never emits game:new into
+// the sim. laneSimulationService stages the boot receipt and its MODE apply emits
+// game:started once on the worker bus (emitPendingGameStarted), and tether
+// subscribes to game:started with the same newGame reset. Drive that exact seam:
+// the real resetRunState wipe (newGameBoot.js; runReset.js exports
+// resetFreshRunSystems, the per-system sweep) replaces combat/player/clocks
+// wholesale, then game:started, then a step. The harness entities survive the
+// wipe, so the rock (id 2) is the recycled-id body of the replacement run.
+test('TETHER-80: worker-lane game:started after a real resetRunState wipe emits no phantom break', () => {
+  const h = buildLatchHarness();
+  const rated = [];
+  h.bus.on('tether:releaseRated', (payload) => rated.push(payload));
+  fireLatch(h);
+  assert.equal(h.state.player.tether.active, true, 'latched in the outgoing run');
+  assert.ok(activeAttachmentId(h), 'authority holds the line');
+
+  // Outgoing-run hygiene sentinels: held load identity and a pending round-boundary cut.
+  h.system._heldLoadId = h.rock.id;
+  h.system._roundBoundaryCut = true;
+
+  h.events.broke.length = 0;
+  rated.length = 0;
+  // resetRunState parks presentation camera handles on state.camera; stub what it expects.
+  h.state.camera = { obj: null, focus: { set() {} }, shakeOffset: { set() {} } };
+  resetRunState(h.state, { seed: 0x5eed });
+  // The fresh input starts centred with no action verbs; re-aim at the recycled-id rock.
+  h.state.input.aimWorld = { ...h.rock.pos };
+  h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
+
+  // The actual worker-lane signal (laneSimulationService MODE apply), not game:new.
+  h.bus.emit('game:started', {});
+  stepTether(h);
+
+  assert.equal(h.events.broke.length, 0, 'no phantom tether:broke in the new run');
+  assert.equal(rated.length, 0, 'no phantom tether:releaseRated in the new run');
+  assert.equal(h.system._active, null, 'the outgoing latch cache does not survive the boot');
+  assert.equal(h.system._noRelatchTargetId, null, 'no inherited cooldown identity');
+  assert.equal(h.system._noRelatchUntil, -Infinity, 'no inherited cooldown window');
+  assert.equal(h.system._heldLoadId, null, 'held-load identity is per-run');
+  assert.equal(h.system._roundBoundaryCut, false, 'a pending round cut cannot cross the boot');
+  assert.ok(!h.state.player.tether?.active, 'the fresh player mirror starts unlatched');
+
+  // The recycled-id body latches immediately: the abandoned run's id must not deny it.
+  h.events.latched.length = 0;
+  fireLatch(h);
+  assert.equal(h.events.latched.length, 1, 'first latch on the recycled-id body is not denied');
+  assert.equal(h.state.player.tether.active, true);
+
+  // Negative control: a genuine in-run break after the replacement still emits exactly once.
+  h.attachments.breakAttachment(activeAttachmentId(h), 'entity_destroyed', 'test_break');
+  stepTether(h);
+  assert.equal(h.events.broke.length, 1, 'genuine breaks still deliver their receipt');
+  assert.equal(rated.length, 1, 'genuine breaks still deliver their rating');
 });
