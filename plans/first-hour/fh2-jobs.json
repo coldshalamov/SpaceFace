@@ -9,7 +9,7 @@
     {"id":"foundation-load","scope":"foundation","direction":"Prepare each place behind one loading promise and track its residency in one ledger.","parts":["LOAD-5","LOAD-6","LOAD-10","LOAD-7","LOAD-9","LOAD-12","LOAD-15","LOAD-11","LOAD-8","LOAD-16","LOAD-17","LOAD-14","LOAD-25","LOAD-20","LOAD-32","LOAD-13","LOAD-27","LOAD-18","LOAD-21","LOAD-33","LOAD-19","LOAD-26","LOAD-22","LOAD-23","LOAD-28","LOAD-34","LOAD-30","LOAD-35","LOAD-36","LOAD-24","LOAD-37","LOAD-31","LOAD-1","LOAD-2","LOAD-3","LOAD-4","LOAD-5B"]},
     {"id":"foundation-fx","scope":"foundation","direction":"Share the graphics context and schedule HUD, effects and audio from the displayed frame. Build physical VFX and animation through the existing owners. See the VFX and animation section in foundation/FOUNDATION.md for integration order and performance decisions.","parts":["FX-17","FX-2","FX-1","FX-14","FX-16","FX-3","FX-15","FX-8","FX-9","FX-10","FX-11","FX-21","FX-12","FX-18","FX-13","FX-22","FX-19","FX-4","FX-20","FX-5","FX-7","FX-6","FX-23","FX-25","FX-24","FX-26","FX-27","FX-28","FX-29","FX-30","FX-31","FX-32","FX-33","FX-34","FX-35","FX-36","FX-37","FX-38","FX-39","FX-40","FX-41","FX-42","FX-43","FX-44","FX-45","FX-46","FX-47","FX-48","FX-49","FX-50","FX-51","FX-52","FX-53","FX-54"]},
     {"id":"foundation-save","scope":"foundation","direction":"Keep verified saves and racing results durable across runs and upgrades.","parts":["SAVE-S1","SAVE-S2","SAVE-S3","SAVE-S4","SAVE-S5","SAVE-S6"]},
-    {"id":"foundation-play","scope":"foundation","direction":"Close the existing playable game through its real controls, physical outcome, picture, sound and repeat session.","parts":["PLAY-VIEW","PLAY-HOVER","PLAY-INSTRUMENTS","PLAY-FRAME","PLAY-SCENE","PLAY-POWERS","PLAY-AIM","PLAY-LINE","PLAY-SWARM","PLAY-WORK","PLAY-SHELL","PLAY-REEL","PLAY-GATE","PLAY-DEAL","PLAY-LEAD","PLAY-TARE"]},
+    {"id":"foundation-play","scope":"foundation","direction":"Close the existing playable game through its real controls, physical outcome, picture, sound and repeat session.","parts":["PLAY-VIEW","PLAY-HOVER","PLAY-INSTRUMENTS","PLAY-FRAME","PLAY-SCENE","PLAY-POWERS","PLAY-AIM","PLAY-LINE","PLAY-SWARM","PLAY-WORK","PLAY-SHELL","PLAY-REEL","PLAY-GATE","PLAY-SWING","PLAY-READ","PLAY-DEAL","PLAY-LEAD","PLAY-TARE"]},
     {"id":"foundation-content","scope":"foundation","direction":"Give the ships, powers and places already in the game one definition each. Keep new content out of this pass.","parts":["CONTENT-1","CONTENT-2","CONTENT-3"]},
     {"id":"foundation-cam","scope":"foundation","direction":"Keep the ship readable and steady through flight and loading.","parts":["CAM-1","CAM-2"]},
     {"id":"launch-retry","scope":"foundation","direction":"Retry the same ship or save after a worker dies. Back cancels every waiter. On a jump keep the tow and old frame until one committed arrival can accept control.","parts":["fh2-launch-worker","fh2-launch-continue","fh2-launch-abandon","fh2-launch-crossing","fh2-launch-berth"]},
@@ -31392,7 +31392,7 @@
     "room-cook"
   ],
   "outcome": "streaming",
-  "priority": 35,
+  "priority": 70,
   "board": "engine"
 },
 {
@@ -36292,7 +36292,7 @@
   "tagAliases": [
     "FND:GATE-15"
   ],
-  "priority": 72,
+  "priority": 4,
   "tests": [
     "test/check-retail-boot.test.mjs"
   ],
@@ -36613,7 +36613,7 @@
   "tagAliases": [
     "FND:GATE-16"
   ],
-  "priority": 72,
+  "priority": 4,
   "tests": [
     "test/check-ci-report.test.mjs"
   ],
@@ -37892,7 +37892,7 @@
   "player": "Resize and scroll with a corner cell selected. Its overlay and pick remain aligned, including after closing and reopening Works.",
   "retire": "Remove layout reads inside pickCell and duplicate pointer handlers. Keep the one invalidation-time measurement.",
   "outcome": "feedback",
-  "priority": 35,
+  "priority": 70,
   "board": "ui"
 },
 {
@@ -38018,7 +38018,7 @@
   "player": "Send live boss HP and chain events during flight, pause and victory. Exactly one current bar and chain appear, transient banners still play and the next non-Swarm run inherits neither.",
   "retire": "Remove the competing survival and juice layer mounts and bridge ownership writes. Preserve transient effects and the existing visual design.",
   "outcome": "feedback",
-  "priority": 35,
+  "priority": 8,
   "board": "ui"
 },
 {
@@ -38907,7 +38907,7 @@
   "player": "Open Works, pick and drill at the edge, resize, close and return to flight. The board stays lit in the right rectangle and leaves no clipped world draw or second renderer.",
   "retire": "Remove the private WebGL context, its guard, resize and teardown, local environment bake and shadow-mode mutation together.",
   "outcome": "feedback",
-  "priority": 35,
+  "priority": 70,
   "board": "ui"
 },
 {
@@ -39468,7 +39468,7 @@
   "player": "Approach and open twice. The board appears complete, a drilled cell updates without a full-board upload and context restoration prepares a fresh board once.",
   "retire": "Retire warmWorksOpeningPrograms after moving its caller to the stage preparation owner. Keep readiness until actual submission.",
   "outcome": "feedback",
-  "priority": 35,
+  "priority": 70,
   "board": "ui"
 },
 {
@@ -39733,7 +39733,7 @@
   "tagAliases": [
     "FND:GATE-23"
   ],
-  "priority": 32,
+  "priority": 4,
   "tests": [
     "test/release-candidate.test.mjs",
     "test/release-rollback.test.mjs"
@@ -40115,7 +40115,7 @@
     "FND:LIFE-56"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -40229,7 +40229,7 @@
     "FND:LIFE-57"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -40392,7 +40392,7 @@
     "FND:LIFE-53"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -40554,7 +40554,7 @@
     "FND:LIFE-54"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -40705,7 +40705,7 @@
     "FND:LIFE-55"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -40965,7 +40965,7 @@
     "FND:LIFE-58"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -41065,7 +41065,7 @@
     "FND:LIFE-59"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/new-game-seed-input.test.mjs",
     "test/load-drops-abandoned-timeline.test.mjs",
@@ -42184,7 +42184,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42238,7 +42238,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42292,7 +42292,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42346,7 +42346,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42400,7 +42400,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42454,7 +42454,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42508,7 +42508,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42562,7 +42562,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42616,7 +42616,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42670,7 +42670,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42724,7 +42724,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42778,7 +42778,7 @@
   "domain": "LIFE",
   "phase": "reset-sweep",
   "lane": "life",
-  "priority": 55,
+  "priority": 88,
   "outcome": "run continuity",
   "dependsOn": [
     "LIFE-44",
@@ -42864,7 +42864,7 @@
     "FND:LIFE-52"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/plants-activation.test.mjs",
     "test/plants-tug-and-pod-after-reset.test.mjs",
@@ -43428,7 +43428,7 @@
   "player": "Pull stays recognisable without a victim. A kinetic hit still reads by direction, local damage and recoil when hue and decorative particles are removed.",
   "retire": "Remove duplicated family defaults and parallel classification in the migrated callers. Preserve the existing table and its consumers. No additional effect registry.",
   "outcome": "feedback",
-  "priority": 24,
+  "priority": 6,
   "board": "art"
 },
 {
@@ -43750,7 +43750,7 @@
   "player": "The selected body feels heavy at the grip. Each orbiting object has its own track and exits on the tangent it really took.",
   "retire": "Remove cosmetic duplicate orbits, fixed dotted lassos, duplicate selection marks and synthetic launch fans disconnected from released bodies.",
   "outcome": "feedback",
-  "priority": 31,
+  "priority": 7,
   "board": "art"
 },
 {
@@ -43920,7 +43920,7 @@
   "player": "The pilot can match a travelling shot to its firing port and recognise a sustained cut, a heavy slug and an incoming missile before the hit.",
   "retire": "Remove duplicated muzzle sources, dotted trajectory substitutes, repeated full-length beam flashes and redundant ribbon updates for stationary endpoints.",
   "outcome": "feedback",
-  "priority": 34,
+  "priority": 12,
   "references": [
     "reference-video-flight"
   ],
@@ -43983,7 +43983,7 @@
   "player": "Grazes skip along the plate. A deep hit drives inward. A sustained beam leaves a hot travelling seam. A shield interception cannot scorch undamaged armour.",
   "retire": "Retire centre-of-body hit blooms, duplicate shield and hull marks for the same absorbed portion, and claims based on ray proximity or visual speed.",
   "outcome": "feedback",
-  "priority": 35,
+  "priority": 7,
   "board": "art"
 },
 {
@@ -44314,7 +44314,7 @@
   "player": "Heavy ships settle through turns, a braking nose takes load, a barrel returns from recoil and the hull reacts where it was struck. Equipment and lights stay on the ship.",
   "retire": "Remove duplicate pitch or recoil offsets, independently timed socket motions and oscillation after the hull has settled.",
   "outcome": "feedback",
-  "priority": 39,
+  "priority": 10,
   "board": "art"
 },
 {
@@ -44377,7 +44377,7 @@
   "player": "The nozzle lights first, exhaust accelerates out and the old wake keeps the curve the ship actually flew. A coasting ship, a boost and reverse thrust are unmistakable.",
   "retire": "Remove any simultaneous legacy and native plume, speed-triggered thrust during drift and multiple writers of the same manoeuvring jet.",
   "outcome": "feedback",
-  "priority": 39,
+  "priority": 10,
   "board": "art"
 },
 {
@@ -44657,7 +44657,7 @@
   "player": "The pilot sees the loaded part, firing direction and moment the threat commits. A cancelled wind-up visibly relaxes. A boss phase change cannot hide a live attack.",
   "retire": "Remove lagging all-purpose rings, cosmetic lanes that continue tracking after commitment and repeated phase bursts from polling the same state.",
   "outcome": "feedback",
-  "priority": 40,
+  "priority": 8,
   "board": "art"
 },
 {
@@ -44875,7 +44875,7 @@
   "player": "A panel settles into a stable frame. Selecting, confirming, refusing and leaving feel different. Input, price, quantity and resulting equipment are correct even if the pilot acts twice quickly.",
   "retire": "Remove duplicate confirmation flashes, timers that assume success, recurring layout reads and outgoing overlays that capture input after navigation.",
   "outcome": "feedback",
-  "priority": 42,
+  "priority": 14,
   "board": "ui"
 },
 {
@@ -45662,7 +45662,7 @@
     "FND:LIFE-62"
   ],
   "outcome": "run continuity",
-  "priority": 35,
+  "priority": 88,
   "tests": [
     "test/launch-continue.test.mjs",
     "test/main-to-sim-forward-covers-subscribers.test.mjs",
@@ -49134,6 +49134,86 @@
   "outcome": "See the direction of the ship, first attacker and open throw lane at the same time."
 },
 {
+  "id": "PLAY-SWING",
+  "board": "engine",
+  "title": "Make the Rope larger than life: easy orbit, a kick on contact, a real launch on release",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 5,
+  "seat": "codex",
+  "budgetMin": 90,
+  "parallelSafe": true,
+  "movesReplays": true,
+  "serialOn": [
+    "replays"
+  ],
+  "dependsOn": [],
+  "files": [
+    "src/systems/tetherGameplay.js",
+    "src/core/flight/orbitAssist.js",
+    "src/core/constraints/masslineController.js",
+    "test/rope-larger-than-life.test.mjs"
+  ],
+  "tests": [
+    "test/ovh-01c2-rope-power-effects.test.mjs",
+    "test/foundry-machines-catch-throws.test.mjs"
+  ],
+  "player": "Rope a rock or a ship and the swing feels generous at once: the ship snaps into a clean circle, picks up speed while it is on the line and leaves with a launch you can aim.",
+  "design": "Owner direction 12-20 (00_RULINGS.md): the Rope is a big part of play and should be larger than life. Lead call, three changes in the existing owners, judged by flying it once. 1. Contact: when the line takes load, add one short impulse along the swing tangent in the direction the ship is already travelling, sized so a slow ship visibly picks up speed and a fast ship barely notices. 2. On the line: thrust acceleration is about 15 percent higher while attached, and the default orbit assist holds a clean circle under plain forward thrust without the pilot feathering the turn. Keep the pilot able to tighten, widen and reverse the circle. 3. Release: keep F again as an instant detach in every state (12-13 ruling). Scale the launch with the spin the pilot built, raise its ceiling above the present LINE_DETACH_BOOST_DV so a full orbit throws the ship noticeably further than a half one, and keep it along the ship's own motion. Whatever was on the line keeps its own momentum. Mass still decides who moves (R12): against a heavier body the pilot orbits, against a lighter one the load swings. No scripted throw, no release window, no hold behaviour on F, no change to who can be roped. Apply the same numbers in Swarm and Adventure. These numbers are a first proposal: state the final ones in the report.",
+  "check": "Through the real F press on a heavy rock, a Wasp and a light crate: speed rises on contact, a held thrust keeps a round orbit, and release speed grows with turns held up to the ceiling. F detaches at once from every state, including mid-reel, slow time and after a pause. This is meant to change simulation behaviour: run check:sim:quick, record affected replays in a private folder and name them for the director.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-SWING"
+  ],
+  "leadNotes": [
+    "Director order 12-20 in build_map.md. Feel is judged by flying it once, never by a success-rate run."
+  ],
+  "outcome": "Rope a rock or a ship and the swing feels generous at once: the ship snaps into a clean circle, picks up speed while it is on the line and leaves with a launch you can aim."
+},
+{
+  "id": "PLAY-READ",
+  "board": "art",
+  "title": "Make the pilot and every hostile the first things the eye finds in a Foundry fight",
+  "domain": "PLAY",
+  "lane": "play",
+  "phase": "checkpoint",
+  "wave": 40,
+  "priority": 5,
+  "seat": "codex",
+  "budgetMin": 90,
+  "parallelSafe": true,
+  "movesReplays": false,
+  "serialOn": [],
+  "dependsOn": [],
+  "files": [
+    "src/render/tabletopPolicy.js",
+    "src/render/cameraFraming.js",
+    "src/render/arenaSets/foundrySet.js",
+    "src/render/arenaSets/foundryLevelArchitecture.js",
+    "test/one-chase-zoom.test.mjs",
+    "test/camera-focus-separation.test.mjs"
+  ],
+  "tests": [
+    "test/one-chase-zoom.test.mjs",
+    "test/camera-focus-separation.test.mjs"
+  ],
+  "player": "In the first second of a Foundry round a stranger can point to the pilot, count the hostiles and say which way each one is facing.",
+  "design": "Evidence: the 12-20 route frames .devshots/play-route/sf20-resume/02-swarm-flight-a.png and sf19-doors/03-swarm-flight-b-hud.png. The pilot and ten Wasps are small dark shapes on a mid-grey deck, while crates, clamps and rails carry bright edge strokes and the hot slab is the brightest thing in view. PLAY-SCENE and PLAY-GATE landed and the outcome is still open. Lead call, in this order. 1. Value plan: fixed Foundry scenery sits in a darker, narrower value band than anything that moves. The brightest and most saturated things in a fight are the pilot, the hostiles, the Rope and whatever is in hand. 2. Edge budget: take the bright edge strokes off furniture and spend that contrast on hulls through the existing hull light and material response, cool on the pilot and hot on hostiles. No rings, no outline pass, no new full-screen pass, no per-prop lights. 3. Ground the hovering hulls with a contact shadow on the deck through the existing shadow path, so height and position read. 4. Size: raise the readable-hull floor in cameraFraming from 28 px to 40 px at 720p and keep the pilot hull at least 56 px long at the widest automatic fight framing. The pilot's own zoom request still wins. Trace the presented hull material owner first and ask the director to extend the write set to it. Preserve collision, cover, navigation, density, the 74 degree overhead and the pilot-owned view switch.",
+  "check": "Shoot the same Foundry round-one frame before and after with the HUD on, at 1280x720 and 1920x1080, and open both. The pilot is found in under a second and each Wasp shows a facing. Compare draws, program variants and the slow device path against the before frame: none may rise.",
+  "deletes": [],
+  "firmness": "direct",
+  "tagAliases": [
+    "FND:PLAY-READ"
+  ],
+  "leadNotes": [
+    "Director order 12-20 in build_map.md. Successor to PLAY-SCENE and PLAY-GATE for the same outcome."
+  ],
+  "outcome": "In the first second of a Foundry round a stranger can point to the pilot, count the hostiles and say which way each one is facing."
+},
+{
   "id": "PLAY-DEAL",
   "board": "design",
   "title": "Make the early deals teach two distinct physical answers",
@@ -49184,7 +49264,7 @@
   "lane": "play",
   "phase": "checkpoint",
   "wave": 40,
-  "priority": 9,
+  "priority": 60,
   "seat": "codex",
   "budgetMin": 60,
   "parallelSafe": true,
@@ -49224,7 +49304,7 @@
   "lane": "play",
   "phase": "checkpoint",
   "wave": 40,
-  "priority": 10,
+  "priority": 60,
   "seat": "codex",
   "budgetMin": 60,
   "parallelSafe": true,
@@ -49355,7 +49435,8 @@
   "parallelSafe": true,
   "movesReplays": true,
   "serialOn": [
-    "save-schema"
+    "save-schema",
+    "replays"
   ],
   "dependsOn": [
     "LIFE-64"
@@ -49403,7 +49484,8 @@
   "parallelSafe": true,
   "movesReplays": true,
   "serialOn": [
-    "save-schema"
+    "save-schema",
+    "replays"
   ],
   "dependsOn": [
     "LIFE-63"
