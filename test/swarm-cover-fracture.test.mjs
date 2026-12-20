@@ -53,11 +53,11 @@ function boot() {
   return { state, bus, helpers, player, events };
 }
 
-function addDebrisRock(h, { x = 100, z = 0, hull = 400, hullMax = 400, extra = {} } = {}) {
+function addDebrisRock(h, { x = 100, z = 0, hull = 400, hullMax = 400, vel = { x: 0, z: 0 }, angVel = 0, rot = 0, extra = {} } = {}) {
   const rock = h.helpers.spawnEntity({
     type: 'asteroid',
     pos: { x, z },
-    vel: { x: 0, z: 0 },
+    vel, angVel, rot,
     radius: 30,
     mass: 5000,
     hull,
@@ -82,6 +82,18 @@ function impact(h, aId, bId, { dp = 300, speed = 60, tick = 100 } = {}) {
     aId, bId, dp, preSolveClosingSpeed: speed, tick,
     nx: 1, nz: 0, x: 0, z: 0,
   });
+}
+
+function fracturePresenter(state) {
+  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
+  const fx = new ArcadeStructuralFx(pool.scene).attachSupportingLayers({ debris: pool.fragments });
+  const presenter = Object.assign(Object.create(vfx), {
+    _scene: pool.scene, state, _arcadeStructural: fx, _spawnLocalXZ: {},
+    _ent: id => state.entities.get(id), _initArcadeStructural() {}, _isReduced: () => false,
+    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
+    _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
+  });
+  return { pool, fx, presenter };
 }
 
 test('a hard impact wears a cover rock, a brush does not', () => {
@@ -148,14 +160,7 @@ test('a worn-through monolith fractures into two rope-legal remnant rocks', () =
   const destroyed = h.events.filter((e) => e.name === 'asteroid:destroyed');
   assert.equal(destroyed.length, 1);
   assert.equal(destroyed[0].payload.fieldId, undefined);
-  const pool = createGpuParticlePool(new THREE.Scene(), { fragments: true });
-  const fx = new ArcadeStructuralFx(pool.scene).attachSupportingLayers({ debris: pool.fragments });
-  const presenter = Object.assign(Object.create(vfx), {
-    _scene: pool.scene, state: h.state, _arcadeStructural: fx, _spawnLocalXZ: {},
-    _ent: id => h.state.entities.get(id), _initArcadeStructural() {}, _isReduced: () => false,
-    _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
-    _spawnSprite() {}, _eventLight() {}, _emitJuiceCue() {},
-  });
+  const { pool, fx, presenter } = fracturePresenter(h.state);
   try {
     for (const receipt of breaks) presenter._onAsteroidShatter(receipt, receipt.chunkId != null);
     assert.ok(pool.liveCount('stone') > 0);
@@ -165,6 +170,32 @@ test('a worn-through monolith fractures into two rope-legal remnant rocks', () =
     pool.clear();
     assert.equal(pool.liveCount('stone'), 0);
   } finally { fx.dispose(); pool.dispose(); }
+});
+
+test('a spent cover remnant throws stone wedges with parent heading, translation and rim velocity', () => {
+  function run(speed, angVel) {
+    const h = boot();
+    const rock = addDebrisRock(h, { hull: 10, extra: { isChunk: true },
+      vel: { x: speed, z: -speed }, angVel, rot: 0.3 });
+    const { pool, fx, presenter } = fracturePresenter(h.state);
+    try {
+      h.bus.on('asteroid:destroyed', p => presenter._onAsteroidShatter(p, false));
+      impact(h, h.player.id, rock.id, { dp: 99999, speed: 80, tick: 400 });
+      assert.ok(pool.liveCount('stone') >= 3);
+      const data = pool.families.stone.data.slice(0, 32);
+      assert.ok(data[12] >= rock.radius, 'first wedge spans the rock radius');
+      assert.ok(Math.abs(data[14] + 0.3) < 0.001);
+      return data;
+    } finally { fx.dispose(); pool.dispose(); }
+  }
+  const rest = run(0, 0), moving = run(23, 0), turning = run(23, 0.7);
+  assert.ok(Math.abs(moving[4] - rest[4] - 23) < 0.001);
+  assert.ok(Math.abs(moving[6] - rest[6] + 23) < 0.001);
+  const ox = moving[0] - 100, oz = moving[2];
+  assert.ok(Math.hypot(ox, oz) > 1);
+  assert.ok(Math.abs(turning[4] - moving[4] + 0.7 * oz) < 0.001);
+  assert.ok(Math.abs(turning[6] - moving[6] - 0.7 * ox) < 0.001);
+  assert.ok(Math.abs(turning[15] - moving[15] + 0.7) < 0.001);
 });
 
 test('a remnant that breaks again just dies — leftovers do not recurse', () => {

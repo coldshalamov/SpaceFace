@@ -247,6 +247,7 @@ export class PhasedExplosionLifecycle {
       normalZ: 0,
       targetVelocityX: 0,
       targetVelocityZ: 0,
+      angVel: 0, rot: NaN,
       sourceType: null,
     }));
   }
@@ -360,6 +361,8 @@ export class PhasedExplosionLifecycle {
     const targetVelocity = input.targetVelocity || null;
     entry.targetVelocityX = finite(targetVelocity && targetVelocity.x, 0);
     entry.targetVelocityZ = finite(targetVelocity && targetVelocity.z, 0);
+    entry.angVel = finite(input.angVel, 0);
+    entry.rot = Number.isFinite(input.rot) ? input.rot : NaN;
     entry.sourceType = input.sourceType || null;
     return entry;
   }
@@ -435,6 +438,8 @@ export class PhasedExplosionLifecycle {
     entry.normalZ = 0;
     entry.targetVelocityX = 0;
     entry.targetVelocityZ = 0;
+    entry.angVel = 0;
+    entry.rot = NaN;
     entry.sourceType = null;
     this.activeCount = Math.max(0, this.activeCount - 1);
   }

@@ -69,7 +69,8 @@ function bindSolidShader(shader) {
       totalEmissiveRadiance += vGpPaint * max(0., vGpPaint.r - 1.35);`);
 }
 
-function solidKey() { return 'sf-fragment-flight-v1'; }
+const brittleSource = { radius: 0, vx: 0, vz: 0, angVel: 0, rot: NaN };
+function solidKey() { return 'sf-fragment-flight-v2'; }
 
 export class FragmentBursts {
   constructor(pool, addFamily, vertex) {
@@ -257,8 +258,13 @@ export class FragmentBursts {
     const grit = rec.materialId === 'ice' ? ICE_GRIT : MINING;
     const count = this._count(1 + clamp01(rec.severity) * 7);
     const normal = impactOutwardNormal(rec, this.normal);
+    brittleSource.radius = rec.splitRadius || 0;
+    brittleSource.vx = rec.vx;
+    brittleSource.vz = rec.vz;
+    brittleSource.angVel = rec.angVel;
+    brittleSource.rot = rec.rot;
     return this._burst(grit, view?.x ?? rec.x, view?.y ?? rec.y, view?.z ?? rec.z,
-      normal?.x ?? rec.nx, normal?.y ?? rec.ny, normal?.z ?? rec.nz, count, !normal, rec.serial);
+      normal?.x ?? rec.nx, normal?.y ?? rec.ny, normal?.z ?? rec.nz, count, !normal, rec.serial, brittleSource);
   }
 
   emitFromImpact(rec, view) {

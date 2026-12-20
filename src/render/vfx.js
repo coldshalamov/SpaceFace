@@ -1085,6 +1085,7 @@ const _emptyImpactOpts = Object.freeze({
   vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
 });
 const _impactOpts = {
+  angVel: 0, rot: NaN, splitRadius: 0,
   vx: 0, vy: 0, vz: 0, serial: 0, targetId: null, eventClass: undefined, priority: 0.5, hero: false,
 };
 // Mortal-blow contact plan scratch (mortalBlowRead.js) — refilled per killing-blow receipt.
@@ -5841,6 +5842,7 @@ export const vfx = {
       options.serial,
       options.targetId,
       options.eventClass,
+      options.angVel, options.rot, options.splitRadius,
     );
     const local = this._toLocalXZ(worldX, worldZ, this._spawnLocalXZ);
     const view = this._impactView || (this._impactView = { x: 0, y: 0.4, z: 0, priority: 0.5, reduced: false, forcedColors: false, hero: false });
@@ -6238,6 +6240,8 @@ export const vfx = {
       explosionSourceMaterial(p || {}, entity), entity);
     const { materialId } = input;
     const { breach: pos, direction, targetVelocity } = input;
+    const angVel = Number.isFinite(entity?.angVel) ? entity.angVel : 0;
+    const rot = Number.isFinite(entity?.rot) ? entity.rot : NaN;
     // Both thermal families own their ejecta. Use the fuel exclusion below for
     // generic hull debris while retaining the actual substance in the lifecycle.
     const sourceMaterial = input.combustible ? 'fuel' : materialId;
@@ -6246,7 +6250,7 @@ export const vfx = {
     const admission = deriveVfxAdmissionMetadata(p || {}, this.state);
     if (kill) admission.admissionPriority = 1;
     const entry = this._explosions.start({
-      ...input, classId, radius, x: center.x, z: center.z,
+      ...input, angVel, rot, classId, radius, x: center.x, z: center.z,
       mass: mass ?? p?.mass ?? entity?.mass,
       cause: causeOverride || p?.presentation?.cause || p?.cause || 'generic',
       sourceType: p?.type || p?.victimClass || null,
@@ -6297,6 +6301,7 @@ export const vfx = {
     // a white ball. Only ordinary and capital classes qualify; a small hull keeps its existing
     // phased beats untouched.
     if (classId !== 'small' && !krakenPieces && !mineralSource && sourceMaterial !== 'fuel') {
+      _impactOpts.angVel = angVel; _impactOpts.rot = rot;
       _impactOpts.vx = req.velX; _impactOpts.vy = req.velY; _impactOpts.vz = req.velZ;
       _impactOpts.serial = mixArcadeVictimId(p && p.id);
       _impactOpts.targetId = (p && p.id) ?? null;
@@ -6313,6 +6318,7 @@ export const vfx = {
           Math.min(radius * 0.36, 5 + Math.sqrt(radius) * 0.65), _impactOpts,
         );
       } finally {
+        _impactOpts.angVel = 0; _impactOpts.rot = NaN;
         this._suppressBreakupGas = false;
       }
     } else if (classId === 'small' && p && p.type === 'ship'
@@ -6336,23 +6342,25 @@ export const vfx = {
       const baseDir = req.hasDir ? Math.atan2(req.dirZ, req.dirX) : (baseSeed % 628) * 0.01;
       const pieceLen = Math.max(1.4, Math.min(3.2, radius * 0.28));
       for (let k = 0; k < shardCount; k++) {
-        const spread = ((k + 0.5) / shardCount) * Math.PI * 2 + ((baseSeed >>> (k * 3)) & 7) * 0.14;
-        const a = baseDir + spread;
+        const jitter = explosionPattern01(baseSeed, 'rupture', k, 72);
+        const a = baseDir + ((k + jitter) / shardCount - 0.5) * 2.45;
+        const tumble = explosionPattern01(baseSeed, 'rupture', k, 73) * Math.PI * 2;
+        const rate = 7 + 3 * explosionPattern01(baseSeed, 'rupture', k, 74);
         const sp = 24 + (((baseSeed >>> (k * 4 + 1)) & 15) / 15) * 42;
         spec.priority = Math.max(0.72, admission.admissionPriority);
         spec.life = 0.85 + (((baseSeed >>> (k * 2)) & 7) / 7) * 0.55;
         spec.x = local.x + Math.cos(a) * radius * 0.22;
         spec.y = 0.9 + (k % 2) * 0.5;
         spec.z = local.z + Math.sin(a) * radius * 0.22;
-        spec.vx = req.velX * 0.82 + Math.cos(a) * sp;
+        spec.vx = req.velX + Math.cos(a) * sp;
         spec.vy = 3.2 + (k % 3) * 1.6;
-        spec.vz = req.velZ * 0.82 + Math.sin(a) * sp;
+        spec.vz = req.velZ + Math.sin(a) * sp;
         spec.angle = a;
-        spec.angularVelocity = (k % 2 ? 1 : -1) * (7.5 + k * 1.4);
+        spec.angularVelocity = -angVel + (explosionPattern01(baseSeed, 'rupture', k, 75) - 0.5) * 6;
         spec.pitch = a * 0.6;
-        spec.pitchVelocity = (k % 2 ? -1 : 1) * 7.2;
+        spec.pitchVelocity = Math.cos(tumble) * rate;
         spec.roll = a * 0.4;
-        spec.rollVelocity = (k % 2 ? 1 : -1) * 6.8;
+        spec.rollVelocity = Math.sin(tumble) * rate;
         spec.length0 = pieceLen * (0.85 + (k % 2) * 0.3);
         spec.length1 = spec.length0;
         spec.width0 = spec.length0 * 0.55;
@@ -11004,7 +11012,20 @@ export const vfx = {
     const col = crystal ? '#d8f6ff' : oreColor(p.commodityId || p.typeId);
     // IMPACTS: brittle failure. A rock does not explode -- it opens conchoidal cleavage planes in
     // sequence, cold, with the dust lagging behind them. No ignition, no reward firework.
-    _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
+    // Swarm and mining send a terminal cue after the synchronous chunk cues.
+    // Only native material fractures also report the surviving count on that cue.
+    if (chunked) this._shatterParentId = p.parentId;
+    const hasChunks = chunked || (Number.isFinite(p.count) && p.count > 0)
+      || (p.id != null && p.id === this._shatterParentId);
+    if (!chunked) this._shatterParentId = null;
+    const radius = Math.max(3, (Number.isFinite(p.radius) && p.radius)
+      || (Number.isFinite(source?.radius) && source.radius) || (chunked ? 4 : 9));
+    _impactOpts.splitRadius = hasChunks ? 0 : radius;
+    _impactOpts.vx = Number.isFinite(source?.vel?.x) ? source.vel.x : Number.isFinite(p.vel?.x) ? p.vel.x : 0;
+    _impactOpts.vy = 0;
+    _impactOpts.vz = Number.isFinite(source?.vel?.z) ? source.vel.z : Number.isFinite(p.vel?.z) ? p.vel.z : 0;
+    _impactOpts.angVel = Number.isFinite(source?.angVel) ? source.angVel : Number.isFinite(p.angVel) ? p.angVel : 0;
+    _impactOpts.rot = Number.isFinite(source?.rot) ? source.rot : Number.isFinite(p.rot) ? p.rot : NaN;
     _impactOpts.serial = hashVfxId('shatter:' + String(p.chunkId ?? p.id ?? p.commodityId));
     _impactOpts.targetId = p.chunkId ?? p.id ?? null;
     _impactOpts.eventClass = chunked ? 'fracture' : undefined;
@@ -11012,8 +11033,9 @@ export const vfx = {
     _impactOpts.hero = false;
     const fractured = this._composeImpact(
       pos.x, 0.3, pos.z, 0, 0, 1, false,
-      chunked ? 0.34 : 0.62, materialId, Math.max(3, Number(p.radius) || source?.radius || (chunked ? 4 : 9)), _impactOpts,
+      chunked ? 0.34 : 0.62, materialId, radius, _impactOpts,
     );
+    _impactOpts.angVel = 0; _impactOpts.rot = NaN; _impactOpts.splitRadius = 0;
     if (!fractured && this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
       this._leanEffects.fragments.spawnCollisionSpall(
