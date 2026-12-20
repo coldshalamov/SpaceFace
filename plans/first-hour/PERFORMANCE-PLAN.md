@@ -4,6 +4,18 @@ This page holds the reference targets, the laptop pass line and dated readings.
 The [work list](fh2-jobs.json) sets dependencies. See the [engine map](../../design/program/engine/TARGET.md)
 for live ownership and [playable flight](../../design/overhaul/10_ENGINE.md) for the actions to observe.
 
+## Batch scoreboard
+
+One row for each integrated batch, newest first. See the [director's order](../../build_map.md#directors-order--20-december-2026). Fly the Foundry to round 6 and Helios on one build. Write "not measured" where a reading is missing. A packaged build on the target laptop is the only row that answers the pass line. A source row locates faults.
+
+| Date | Build | Swarm Launch to control | Adventure Launch to control | Frames per second, average and worst | World pace | Again |
+| --- | --- | ---: | ---: | --- | --- | ---: |
+| 20 Dec 02:12 | source, hardware Chromium, 1280×720 | 20.6 s | 16.9 s | not measured | not measured | not measured |
+| 19 Dec | source c7286c5933 | 28.7 s | 19.3 s | not measured | Swarm 0.877, Adventure 0.944 | not measured |
+| 15 Dec | packaged 69e076d9ba3c, Foundry through round 6 | not measured | not measured | 20.4 average, 350 ms worst gap | 0.879 requested | loaded, not timed |
+
+Pass line: 60 frames per second with no frame over 100 ms in two minutes, world pace 0.99 of the requested pace, a new run in 5 s and Again in 3 s.
+
 ## December 19 integration check
 
 Source 143991ae7b, hardware Chromium, Intel 7D45 D3D11, 1280×720, one session. Both doors accepted thrust, produced moving frames and paused. Swarm retired to title. No console warnings or errors. Canvas comparisons suppress the HUD. These are source observations, not retail FPS or physical-phone acceptance.

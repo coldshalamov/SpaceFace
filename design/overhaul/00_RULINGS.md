@@ -679,3 +679,53 @@ The owner delegated these to the lead after the plan unification. Each is easy t
    a run equal (the 12-08 ruling). (`fh2-d-pilot-looks-*`)
 6. **No power routing between weapons, shields and engines.** It is stat micromanagement in a physics brawler. Dropped; no
    job builds it and any old plan that asks for it is void.
+
+## Owner direction 12-20: an outlaw sandbox with alien powers, the Rope larger than life, a world you fly down into
+
+The owner, 2026-12-20, to the director. Kept as written.
+
+> I have a vision of a space sandbox adventure game with amazing powers and awe-inspiring visuals and worlds, where your
+> skills as a pilot and dogfighter launch you into a badass space outlaw career, where you quickly become embroiled with a
+> conspiracy related to old alien technology, which either in pure form or reverse engineered begins entering the game and
+> granting amazing powers to the player to manipulate their environment and do damage, so the progression of all the powers
+> and weapons and how they're fun in the sandbox of this world which has to have character and be beautiful. But there's a
+> flip side with the swarm mode where you're run through the skill tree fast in an arcade style addictive game that's almost
+> like crimsonland mixed with no man's sky, that exposes the player to all the coolest powers quick and it's more adrenaline
+> but shows the player how fun the gameplay mechanics can be.
+
+> Recently i showed a video to an agent wherein there's a space gameplay like ours but it can zoom in smoothly to fly third
+> person and that gives us a huge opportunity if you use that because plenty of this world can be only accessible if you fly
+> down or up into it and have to switch views, but it makes infinite possibilities with the world we make
+
+> And we haven't quite really connected the building mode where it was supposed to be a space building and mining and
+> construction mini game that added strategic elements to acquiring large funds for things in the game
+
+> The tether is a big part of the gameplay, spinning on things and launching off of them, I personally think there's
+> opportunities in the gameplay to make that awesome by making it larger than life, easy to spin around things, slight speed
+> up when the tether connects or maybe faster acceleration by a tad while connected and culminating in a bit of a launch when
+> disconnected
+
+What follows. The director's order in [the build map](../../build_map.md#directors-order--20-december-2026) carries each point.
+
+- **The Rope is larger than life.** Easy to spin around things, a small gain in speed on contact or a little more
+  acceleration on the line, and a launch on letting go. This extends the 12-13 ruling and changes none of it: F attaches,
+  F again always lets go, there is no scripted throw on F, and mass still decides who moves (R12). Job PLAY-SWING.
+- **The smooth zoom from overhead into third person is a pillar.** Parts of the world are reached only by flying down or
+  up into them and changing view. The view switch stays the pilot's own and never moves the ship by itself (R23). The
+  first such place is built once the fight holds its speed.
+- **The building, mining and construction game is the way to large funds in Adventure.** It is connected to the economy as
+  one thin loop first, then widened.
+- **Adventure is the sandbox career and the alien technology is where its powers come from. Swarm is the fast run through
+  the same powers.** This restates section 2 of [the game](01_THE_GAME.md).
+
+### Director's calls of 12-20 that the owner may want to overrule
+
+Each is easy to flip. They set the order of work. None removes anything from the game.
+
+1. **The shared fight comes first, in one room.** Speed, the Rope and a readable picture are made right in the Foundry
+   before any other place gets time, because both doors use the same flight, Rope, guns and powers. The alternative is
+   to work on Adventure's world and story at the same time.
+2. **Every batch ends with a build that is flown and timed.** The Play button moves only to a build that beats the last one.
+3. **Vertical flight and the yard loop start once the fight holds its speed** in the Foundry and at Helios. The
+   alternative is to start them now and accept more work on a game that is still slow.
+4. **Ranked last:** new story acts and endings, new places, phone polish and the reset-code tidy-up.
