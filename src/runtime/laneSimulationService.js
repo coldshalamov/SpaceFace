@@ -764,6 +764,7 @@ function krakenMotionFrame(state, e) {
   if (!fight || fight.bossId !== e.id) return null;
   return JSON.stringify({ actorId: e.id, ownerLife: e.occupantGeneration ?? null,
     fightId: marker.fightId, encounterId: fight.encounterId, clock: fight.clock,
+    actIndex: Number.isInteger(fight.actIndex) ? fight.actIndex : undefined,
     phase: fight.phase, nextAt: fight.nextAt, suspended: !!fight.suspended, terminal: !!fight.terminal,
     cast: fight.cast ? { id: fight.cast.id, beatId: fight.cast.beatId, startedAt: fight.cast.startedAt,
       heading: fight.cast.heading, fired: fight.cast.fired === true, shapes: fight.cast.shapes } : null,

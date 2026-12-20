@@ -647,6 +647,131 @@ test('FX-49: reduced motion steps the load and reduced flash keeps the same shap
   assert.ok(flash.particles.length >= still, 'reduced flash removes no shape');
 });
 
+// FX-49B — Kraken presentation through the worker and domain mirror.
+import { collectEntityVitals } from '../scripts/lib/simWorkerHost.mjs';
+import { IRON_KRAKEN_PROFILES } from '../src/data/ironKraken.js';
+import { ironKrakenPresentationFight, readIronKrakenMotionFrame } from '../src/data/ironKrakenPresentation.js';
+import { createIronKrakenAttackVfx } from '../src/render/ironKrakenAttackVfx.js';
+import { applyDomainPathUpdate, configureDomainMirroring, createDomainDiffer,
+  createDomainProbeChecker } from '../src/sim/runtime/simReadModel.js';
+
+function krakenRoute(t, profile, motion = false) {
+  const fightId = 'kraken:7';
+  const boss = { id: 7, occupantGeneration: 2, type: 'ship', alive: true, hull: 280,
+    pos: { x: 40, z: 20 }, vel: { x: 0, z: 0 }, rot: .2,
+    data: { enemyTypeId: profile.enemyId, ironKraken: { variant: profile.variant, fightId } } };
+  const fight = { fightId, encounterId: profile.scoreId, bossId: 7, started: true, mode: 'swarm',
+    actIndex: 1, phase: 'recovery', clock: 150, nextAt: 180, suspended: false, terminal: null,
+    plates: motion ? [{ id: 'mantle_port', attached: true }] : [], cast: null,
+    recovery: { beatId: 'siphon_jet', startedAt: 150, durationTicks: 150, heading: .2, cancelled: true } };
+  const state = { tick: 150, entities: new Map([[7, boss]]), entityList: [boss],
+    capitalBossEncounters: { fights: { [fightId]: fight } } };
+  const fx = createIronKrakenAttackVfx(new THREE.Group(), profile);
+  t.after(() => fx.dispose());
+  if (motion) {
+    const shadow = new Map();
+    const remoteBoss = { ...boss, data: { ...boss.data, ironKraken: { variant: profile.variant } } };
+    const remote = { entities: new Map([[7, remoteBoss]]), entityList: [remoteBoss] };
+    return { fight, fx, deliver() {
+      state.tick = fight.clock;
+      const row = collectEntityVitals(state, shadow).find(([id]) => id === boss.id);
+      assert.ok(row);
+      Object.assign(remoteBoss, structuredClone(row[1]));
+      fx.update(remoteBoss, ironKrakenPresentationFight(remote, remoteBoss));
+      return readIronKrakenMotionFrame(remoteBoss);
+    } };
+  }
+  configureDomainMirroring({ expandPaths: [{ segs: [], depth: 8 }] });
+  t.after(() => configureDomainMirroring({}));
+  const differ = createDomainDiffer({ probe: true });
+  const mirror = new Map(), checker = createDomainProbeChecker(mirror);
+  return { fight, fx, deliver() {
+    const result = differ.diff(state, state.tick++);
+    for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
+    assert.deepEqual(checker.consume(result.probe).events, []);
+    const capitalBossEncounters = mirror.get('capitalBossEncounters');
+    fx.update(boss, ironKrakenPresentationFight({ capitalBossEncounters }, boss));
+    return capitalBossEncounters.fights[fightId];
+  } };
+}
+
+function checkKrakenAttack({ fight, fx, deliver }) {
+  Object.assign(fight, { actIndex: 0, phase: 'transition', recovery: null });
+  assert.equal(deliver().actIndex, 0);
+  assert.equal(fx.inspect().aperture, 'off');
+  fight.actIndex = 1;
+  fight.clock += 10;
+  deliver();
+  fight.clock++; // The sine pulse starts at zero.
+  deliver();
+  assert.equal(fx.inspect().aperture, 'act');
+  assert.ok(fx.aperture.scale.y > 1);
+  fight.actIndex = 2;
+  fight.clock++;
+  fight.phase = 'tell';
+  fight.cast = { id: 'kraken:7:1', beatId: 'siphon_jet', startedAt: fight.clock, heading: .2,
+    fired: false, shapes: [{ kind: 'lane', a: { x: 40, z: 20 }, b: { x: 240, z: 20 }, radius: 56 }] };
+  assert.equal(deliver().cast.fired, false);
+  assert.notEqual(fx.inspect().aperture, 'act');
+  fight.clock += 150;
+  fight.phase = 'active';
+  fight.cast.fired = true;
+  assert.equal(deliver().cast.fired, true);
+  assert.ok(fx.inspect().activeCount >= 1);
+  fight.cast.fired = false;
+  assert.equal(deliver().cast.fired, false);
+  assert.equal(fx.inspect().activeCount, 0);
+}
+
+function checkKrakenRecovery({ fight, fx, deliver }) {
+  const shown = deliver();
+  assert.deepEqual(shown.recovery, fight.recovery);
+  assert.equal(shown.actIndex, fight.actIndex);
+  assert.equal(fx.inspect().aperture, 'recovery');
+  assert.equal(fx.aperture.scale.y, 1.2);
+  fight.recovery.cancelled = false;
+  deliver();
+  assert.equal(fx.inspect().aperture, 'recovery');
+  assert.equal(fx.aperture.scale.y, 1);
+}
+
+test('FX-49B A: worker motion carries act, discharge and cancelled iris', t => {
+  const route = krakenRoute(t, IRON_KRAKEN_PROFILES.heavy, true);
+  const { fight, fx, deliver } = route;
+  const recovery = fight.recovery;
+  checkKrakenAttack(route);
+  Object.assign(fight, { phase: 'recovery', cast: null, recovery });
+  recovery.startedAt = ++fight.clock;
+  checkKrakenRecovery(route);
+  delete fight.actIndex;
+  fight.phase = 'transition';
+  fight.recovery = null;
+  assert.equal(Number.isInteger(deliver().actIndex), false);
+  assert.equal(fx.inspect().aperture, 'off');
+});
+
+for (const profile of Object.values(IRON_KRAKEN_PROFILES)) {
+  test('FX-49B B: mirrored cancellation for ' + profile.variant, t => {
+    const route = krakenRoute(t, profile);
+    checkKrakenRecovery(route);
+    route.fight.mode = 'adventure';
+    route.fight.recovery.cancelled = true;
+    checkKrakenRecovery(route);
+  });
+  test('FX-49B B: mirrored act and fired gate for ' + profile.variant, t => {
+    checkKrakenAttack(krakenRoute(t, profile));
+  });
+}
+
+test('FX-49B C: absent mirrored recovery leaves the iris neutral', t => {
+  const { fight, fx, deliver } = krakenRoute(t, IRON_KRAKEN_PROFILES.heavy);
+  delete fight.recovery;
+  delete fight.actIndex;
+  assert.equal(deliver().recovery, undefined);
+  assert.equal(fx.aperture.scale.y, 1);
+  assert.equal(fx.inspect().aperture, 'off');
+});
+
 // ═══ Item 5 — the Enemy Mind becomes legible ══════════════════════════════════════════════
 
 test('CW-TELLS 5: the mind\'s facts map to distinct tells through the pure mapper', () => {

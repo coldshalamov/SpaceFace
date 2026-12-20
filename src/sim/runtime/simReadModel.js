@@ -4,6 +4,7 @@ import { NINTH_MOUTH_LIGHT_VITAL_KEYS, foldNinthMouthLightVitals } from './ceres
 import { projectIlexGreenhouse } from '../../data/ilexGreenhouse.js';
 import { foldSwarmSpecialistPresentation } from '../../data/swarmSpecialistPresentation.js';
 import { IRON_MAW } from '../../data/encounters/capital-boss/iron-maw.js';
+import { IRON_KRAKEN_PROFILES } from '../../data/ironKraken.js';
 import { bindCeresCradlePublicLayout } from '../../core/ceresWorkfleetLayoutAdmission.js';
 import { bindCeresWorkfleetPublicActuation } from '../../core/ceresWorkfleetActuation.js';
 import { LAST_SHIFT, lastShiftFactIds, lastShiftLocalReport } from '../../data/lastShift.js';
@@ -1779,7 +1780,11 @@ function projectDomainLeaf(rule, v, state) {
         phase: fight.phase, clock: fight.clock,
         plates: Array.isArray(fight.plates) ? fight.plates.map(p => ({ id: p.id, attached: p.attached, strainTicks: p.strainTicks })) : null,
         cast: cast ? { id: cast.id, beatId: cast.beatId, startedAt: cast.startedAt,
-          locked: cast.locked, shapes: cast.shapes } : null };
+          locked: cast.locked, fired: cast.fired === true, shapes: cast.shapes } : null };
+      if (fight.recovery && (fight.encounterId === IRON_KRAKEN_PROFILES.heavy.scoreId
+          || fight.encounterId === IRON_KRAKEN_PROFILES.colossus.scoreId)) {
+        fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'heading', 'cancelled']);
+      }
       if (fight.mode === 'swarm' && fight.encounterId === IRON_MAW.id && fight.recovery) {
         fights[id].recovery = selectPresentationFields(fight.recovery, ['beatId', 'startedAt', 'durationTicks', 'cancelled', 'mawFed', 'mawCounter']);
       }
