@@ -186,6 +186,10 @@ test('chip handoff preserves HLOD, picking and the original visibility fields ac
   assert.equal(data.poolLeafVisible, true);
   assert.equal(applyProjectedDetailLod(root, 'lod0'), 1);
   assert.equal(pool.sync([root]).instances, 4);
+  assert.equal(applyProjectedDetailLod(root, 'lod2'), 1);
+  assert.equal(data.poolLeafVisible, false);
+  assert.equal(applyProjectedDetailLod(root, 'lod0'), 1);
+  assert.equal(data.poolLeafVisible, true, 'HLOD re-shows the still adopted chip before the graft');
   const socket = new THREE.Group();
   body.add(socket);
   assert.ok(body.visible, 'adding a socket immediately releases the borrowed visibility');

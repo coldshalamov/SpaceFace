@@ -263,6 +263,35 @@ test('warm layouts and live carriers share one leased material, retired in eithe
   }
 });
 
+test('DRAW-8 failed rebind preserves both loans and an external zero survives detach', t => {
+  const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
+  t.after(() => crowd.dispose());
+  const root = hull(new THREE.MeshStandardMaterial());
+  const [plate, wing] = root.children;
+  const writes = [];
+  let mask = plate.layers.mask;
+  Object.defineProperty(plate.layers, 'mask', {
+    configurable: true, get() { return mask; }, set(value) { writes.push(value); mask = value; },
+  });
+  scene.add(root);
+  crowd.bind(root, null, 20, 2, 'ship');
+  assert.equal(crowd.sync([root]).instances, 2);
+  const geometry = wing.geometry;
+  Object.defineProperty(wing, 'geometry', {
+    configurable: true, get() { throw new Error('broken replacement'); },
+  });
+  assert.throws(() => crowd.bind(root, null, 20, 3, 'ship'), /broken replacement/);
+  Object.defineProperty(wing, 'geometry', { configurable: true, writable: true, value: geometry });
+  assert.deepEqual(writes, [0]);
+  assert.equal(crowd.sync([root]).instances, 2);
+  wing.layers.mask = 0;
+  root.remove(wing);
+  assert.equal(wing.layers.mask, 0, 'a later explicit zero belongs to the detached leaf');
+  assert.deepEqual(writes, [0, 1]);
+  crowd.dispose();
+  assert.deepEqual(writes, [0, 1], 'disposal cannot return the same loan twice');
+});
+
 test('rigid copies share resource checks but still follow individual paint, LOD and socket edits', t => {
   const scene = new THREE.Scene(), crowd = createCrowdDraw(scene);
   t.after(() => crowd.dispose());
