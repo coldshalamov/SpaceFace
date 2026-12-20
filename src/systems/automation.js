@@ -26,7 +26,7 @@ import { drawSeeded, hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { consumePeriodicClock, normalizePeriodicAccumulator } from '../core/periodicClock.js';
-import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK, hasActiveSpatialHash } from '../core/spatialQuery.js';
+import { hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, STEP_MASK } from '../core/spatialQuery.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { hasMachineProtocol } from '../data/alienEcology.js';
@@ -1146,32 +1146,27 @@ export const automation = {
     ensureAutomationRuntime(this);
     if (!this.state || !pos) return null;
     const fallbackScratch = this._asteroidFallback || (this._asteroidFallback = []);
+    const effectiveRange = range || 1e9;
     let list;
     if (hasStepSpatialQuery(this.state)) {
       list = queryStepCandidates(
         this.state,
         pos,
-        (range || 1e9) + ASTEROID_QUERY_RADIUS_PAD,
+        effectiveRange + ASTEROID_QUERY_RADIUS_PAD,
         this._asteroidScratch,
         STEP_MASK.MASS,
       );
+      this._diag.asteroidSpatialQueries++;
+      this._diag.asteroidCandidates += list.length;
     } else {
+      // Cold and partial-worker states share one asteroid-lane fallback.
       const order = Array.isArray(this.state.entityList) ? 'list'
         : (this.state.entities && typeof this.state.entities.values === 'function' ? 'map' : 'list');
-      const fallback = hasActiveSpatialHash(this.state.spatialHash)
-        ? null
-        : queryLane(this.state, 'asteroids', fallbackScratch, order);
-      list = queryNearbyEntities(
-        this.state,
-        pos,
-        (range || 1e9) + ASTEROID_QUERY_RADIUS_PAD,
-        this._asteroidScratch,
-        fallback,
-      );
+      list = queryLane(this.state, 'asteroids', fallbackScratch, order);
+      this._diag.asteroidCandidates += list.length;
     }
-    if (list === this._asteroidScratch) this._diag.asteroidSpatialQueries++;
-    this._diag.asteroidCandidates += list.length;
-    let best = null, bestD2 = (range || 1e9) * (range || 1e9);
+    let best = null;
+    let bestD2 = effectiveRange * effectiveRange;
     for (const e of list) {
       if (!e.alive || e.type !== 'asteroid' || isMawWorksiteBody(e)) continue;
       if (e.data && e.data.respawnAt != null) continue; // mined-out
