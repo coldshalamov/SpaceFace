@@ -98,7 +98,6 @@ test('absorbed materials retain distinct opaque silhouettes through the bowling 
       ballVx: 400, ballVz: 0, ballTtl01: 1, ballTtlLeftS: 8 });
     step(4);
     assert.deepEqual(view._lumps.filter(l => l.used).map(l => l.mesh.geometry), geometries);
-    assert.equal(view._trail.visible, true, 'the actual throw gets its directional flight read');
     assert.ok(view._bursts.some(b => b.t < 1), 'launch creates a bounded release beat');
     Object.assign(mirror, { phase: 'off', coreId: null, launchedId: null, corePos: null, ballPos: null });
     step();

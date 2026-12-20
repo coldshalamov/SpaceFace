@@ -3,7 +3,7 @@ import { powerIdentity } from '../../data/vfxProfiles.js';
 import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import { GYRE_SNARE } from '../../data/gyreSnare.js';
 import { worldNowFor } from '../worldFrame.js';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
+import { createTransportTracks } from '../vfx/actionPrimitives.js';
 
 /**
  * Gyre Snare presentation — the held-verb telekinetic katamari lash.
@@ -23,6 +23,38 @@ import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+// Same materials and UV convention as the original planes. One draw for
+// all occupied chords, one for both filaments and their mechanical pads.
+function dynamicStripGeometry(count) {
+  const geo = new THREE.BufferGeometry();
+  const pos = new THREE.BufferAttribute(new Float32Array(count * 12), 3).setUsage(THREE.DynamicDrawUsage);
+  const uv = new THREE.BufferAttribute(new Float32Array(count * 8), 2).setUsage(THREE.DynamicDrawUsage);
+  const index = [];
+  for (let i = 0; i < count * 4; i += 4) index.push(i, i+1, i+2, i, i+2, i+3);
+  geo.setIndex(index); geo.setAttribute('position', pos); geo.setAttribute('uv', uv);
+  let n = 0;
+  geo.begin = () => { n = 0; };
+  geo.line = (x, z, X, Z, width, a, b) => {
+    const len = Math.hypot(X-x, Z-z);
+    if (len < 0.001 || n >= count * 4) return;
+    const nx = (z-Z)*width/len, nz = (X-x)*width/len;
+    pos.setXYZ(n, x+nx, 0, z+nz); pos.setXYZ(n+1, X+nx, 0, Z+nz);
+    pos.setXYZ(n+2, X-nx, 0, Z-nz); pos.setXYZ(n+3, x-nx, 0, z-nz);
+    uv.setXY(n,a,0); uv.setXY(n+1,b,0); uv.setXY(n+2,b,1); uv.setXY(n+3,a,1);
+    n += 4;
+  };
+  geo.finish = () => {
+    geo.setDrawRange(0, n / 4 * 6);
+    if (n) {
+      pos.clearUpdateRanges(); uv.clearUpdateRanges();
+      pos.addUpdateRange(0,n*3); uv.addUpdateRange(0,n*2);
+      pos.needsUpdate = uv.needsUpdate = true;
+    }
+    return n > 0;
+  };
+  return geo;
+}
 
 const MAX_LUMPS = GYRE_SNARE.maxAbsorbRecords; // the member ledger's bound, one source
 const MAX_BURSTS = 8; // ballIds watches up to 8 — a grave pile of retired balls keeps every ring
@@ -721,10 +753,16 @@ export class GyreSnarePresentation {
       this._glints.push({ mesh: g, t: 0 });
     }
 
-    // ── bowling-ball streak: a fading additive ribbon trailing the thrown clump so its
-    // flight reads at range (the whoosh dies ~2 s in; the grave burst only fires at 9 s).
-    const trailGeo = new THREE.PlaneGeometry(1, 1);
-    trailGeo.rotateX(-Math.PI / 2);   // bake flat-on-plane so rotation.y aims cleanly
+    const capacity = GYRE_SNARE.ballWatchMax + 2;
+    this._tracks = createTransportTracks(capacity * 2);
+    const trailGeo = dynamicStripGeometry(capacity * 14);
+    this._jaw = { id: null, opened: -Infinity };
+    const origin = {};
+    this._pathLine = (x,z,X,Z,w,k) => {
+      const start = this.toLocal(x,z,origin);
+      const end = this.toLocal(X,Z,this._ballPt);
+      trailGeo.line(start.x,start.z,end.x,end.z,w,k,k * 0.88);
+    };
     this._trailMat = new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: 'varying vec2 vUv; uniform vec3 uCol; uniform float uAlpha; void main(){ float a = pow(vUv.x, 1.6) * uAlpha; gl_FragColor = vec4(uCol, a); }',
@@ -735,13 +773,7 @@ export class GyreSnarePresentation {
     this._trail.visible = false;
     this._trail.frustumCulled = false;
     scene.add(this._trail);
-    // A second ribbon slot: the soonest-dying secondary ball streaks too — a
-    // second bowl mid-flight was invisible for its whole 9 s but the grave pop.
-    this._trail2Mat = cloneMaterialPreservingShaderHooks(this._trailMat);
-    this._trail2 = new THREE.Mesh(trailGeo, this._trail2Mat);
-    this._trail2.visible = false;
-    this._trail2.frustumCulled = false;
-    scene.add(this._trail2);
+    this._trail.position.y = 0.55;
 
     // ── secondary katamari overlay ─────────────────────────────────────────
     // One bounded group (veil + ≤6 lumps) riding the soonest-dying secondary ball —
@@ -767,8 +799,7 @@ export class GyreSnarePresentation {
     // brightness wave along the spoke (uv.x runs maw->clump after the rotation),
     // chirality-matched to the suck lanes' _swirlDir: 'the mass is held by
     // flowing energy' — the one directional element gets a directional read.
-    const gripGeo = new THREE.PlaneGeometry(1, 1);
-    gripGeo.rotateX(-Math.PI / 2);
+    const gripGeo = dynamicStripGeometry(16);
     this._gripMat = new THREE.ShaderMaterial({
       uniforms: {
         uCol: { value: new THREE.Color(glass) },
@@ -1103,51 +1134,53 @@ export class GyreSnarePresentation {
     return slot;
   }
 
-  // A pub.balls entry → trail spec for _drawTrail (dir from live velocity; a ball
-  // resting at spawn is a degenerate — arrow it +X rather than NaN the rotation).
-  _ballTrailSpec(b, alpha) {
-    if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return null;
-    const vl = Math.hypot(finite(b.vx), finite(b.vz));
-    return {
-      x: b.x, z: b.z,
-      dx: vl > 1e-3 ? finite(b.vx) / vl : 1,
-      dz: vl > 1e-3 ? finite(b.vz) / vl : 0,
-      r: finite(b.r, 8), ttl01: b.ttl01, mass: b.mass, alpha, vl,
-    };
+  _transport(state, m, reduced, flash, reset) {
+    const tracks = this._tracks, geo = this._trail.geometry;
+    tracks.begin(reset); geo.begin();
+    const held = m?.phase === 'holding' || (m?.phase === 'launching' && !m.launchBurst01);
+    if (held && m.coreId != null && m.corePos) {
+      const body = state.entities?.get(m.coreId);
+      tracks.sample(m.coreId, body?.occupantGeneration, m.corePos.x, m.corePos.z, m.clumpRadius,
+        finite(body?.vel?.x), finite(body?.vel?.z), m.maw, reduced, this._pathLine);
+    }
+    if (m?.launchedId != null && m.ballPos && !(held && m.coreId === m.launchedId)) {
+      tracks.sample(m.launchedId, state.entities?.get(m.launchedId)?.occupantGeneration,
+        m.ballPos.x, m.ballPos.z, m.ballClumpRadius, finite(m.ballVx), finite(m.ballVz),
+        null, reduced, this._pathLine);
+    }
+    if (m?.balls) for (const b of m.balls) {
+      tracks.sample(b.id, state.entities?.get(b.id)?.occupantGeneration,
+        b.x,b.z,b.r,finite(b.vx),finite(b.vz),null,reduced,this._pathLine);
+    }
+    tracks.end();
+    // The jaws detach at their last world seat, including on interruption.
+    // Only the accepted ball can turn the opening onto a launch heading.
+    const jaw = this._jaw;
+    if (reset || held) jaw.opened = -Infinity;
+    if (reset) jaw.id = null;
+    if (!held && jaw.id != null) {
+      jaw.opened = this.time;
+      if (jaw.exitId !== jaw.id) jaw.exitId = null;
+      jaw.id = null;
+    }
+    const k = (this.time - jaw.opened) / 0.12;
+    if (k >= 0 && k < 1) {
+      const speed = Math.hypot(finite(m?.ballVx), finite(m?.ballVz));
+      if (jaw.exitId != null && jaw.exitId === m?.launchedId && speed > 0.001) {
+        jaw.ux = m.ballVx / speed; jaw.uz = m.ballVz / speed;
+      }
+      const arm = Math.min(10, jaw.r * 0.65);
+      for (let side = -1; side <= 1; side += 2) {
+        const d = side * (jaw.r + 2 + k * 6);
+        const x = jaw.x - jaw.uz*d, z = jaw.z + jaw.ux*d;
+        this._pathLine(x-jaw.ux*arm,z-jaw.uz*arm,x+jaw.ux*arm,z+jaw.uz*arm,1.5,1-k);
+      }
+    }
+    this._trailMat.uniforms.uAlpha.value = 0.65 * flash;
+    this._trail.visible = geo.finish();
+    if (!held || m.coreId == null) this._grip.visible = false;
   }
 
-  // Shared streak painter — one flat quad trailing a flying ball along its travel.
-  // spec {x,z,dx,dz,r,ttl01,mass,alpha,wind} or null → the slot hides.
-  // ttl01 drives the last-~2.3 s expiry fade so the ribbon telegraphs the grave;
-  // wind gathers the streak during the coil; massFade reads the throw at range.
-  _drawTrail(mesh, mat, spec, flashCalm) {
-    // Below ~5 wu/s the ball has no heading left — a stalled ricochet dragging a
-    // 6 wu streak on a frozen launchDir reads as a directional lie, so hide it.
-    if (!spec || spec.vl < 5) {
-      if (mesh.visible) mesh.visible = false;
-      return;
-    }
-    const lp = this.toLocal(spec.x, spec.z, this._ballPt);
-    // Streak length reads SPEED, not size: a ricochet-stalled ball dragging a
-    // 30 wu ribbon lies about its flight — 40 wu at bowl speed down to a 6 wu
-    // whisper when the ball has no heading left.
-    // The cap relaxes with payload: a capped moon's width (bounded at 48 below)
-    // must stay SHORTER than its streak or the ribbon reads as a slab, not a
-    // streak — 40 wu + 0.4·r keeps length ≥ width at every ball size.
-    const trailLen = Math.max(6, Math.min(40 + 0.4 * finite(spec.r), finite(spec.vl) * 0.12));
-    mesh.position.set(lp.x - spec.dx * trailLen * 0.5, 0.55, lp.z - spec.dz * trailLen * 0.5);
-    mesh.rotation.y = Math.atan2(-spec.dz, spec.dx);
-    mesh.scale.set(trailLen, 1, Math.max(3, Math.min(48, spec.r * 1.15, trailLen)));
-    const ttl01 = Math.max(0, Math.min(1, finite(spec.ttl01, 1)));
-    // Mass-graded streak: a pebble's 9 s flight keeps ~70% of its slot alpha —
-    // readable at range — while a capped moon carries ~110%. The throw's mass
-    // actually grades the shimmer; the old max(floor) flattened everything
-    // under ~400 t and could only ever brighten.
-    const massFade = 0.7 + 0.4 * Math.min(1, finite(spec.mass) / GYRE_SNARE.maxClumpMass);
-    mat.uniforms.uAlpha.value = spec.alpha * massFade * flashCalm
-      * (1 - (spec.wind || 0)) * (0.3 + 0.7 * Math.min(1, ttl01 / 0.25));
-    mesh.visible = true;
-  }
 
   update(dt, state = {}) {
     this.payloadLight.active = false;
@@ -1161,7 +1194,7 @@ export class GyreSnarePresentation {
     // early-returning here froze the ring at t≈0.03 as a faint glow stuck at the grave.
     // The close-ramp owns the quiet window too: latching _quiet on the first dead frame
     // strangled the ramp after ~1 tick, leaving a ghost cone + frozen clump on screen.
-    if (!live && this._quiet && !this._closing && this._deathT <= 0 && this._adoptT <= 0 && !this._bursts.some((b) => b.t < 1) && this._tearFade == null && this._secGraveT == null && (!mirror || mirror.tornId == null)) return;
+    if (!live && this.time - this._jaw.opened >= 0.12 && this._quiet && !this._closing && this._deathT <= 0 && this._adoptT <= 0 && !this._bursts.some((b) => b.t < 1) && this._tearFade == null && this._secGraveT == null && (!mirror || mirror.tornId == null)) return;
     if (!live) { this._quiet = true; }
     else this._quiet = false;
 
@@ -1169,7 +1202,8 @@ export class GyreSnarePresentation {
     // Restored sim rewound the clock — the ledger AND every phase accumulator go back
     // to zero, or the first post-restore gulp dedupes against a pre-rewind _absorbSeen
     // and clump/motes snap against their frozen phase.
-    if (clock < this.time) {
+    const rewind = clock < this.time;
+    if (rewind) {
       this._clearLumps(); this._absorbSeen = 0; this._clumpSpin = 0; this._moteT = 0;
       // A restored sim also orphans the presentation-owned residues the ledger
       // reset predates: a maw lean aimed at a clump that no longer exists, a
@@ -1198,6 +1232,12 @@ export class GyreSnarePresentation {
     const reducedFlash = profile.id === 'reduced-flash' || profile.id === 'reduced-motion-and-flash';
     const calm = reducedMotion ? 0 : 1;
     const flashCalm = reducedFlash ? 0.55 : 1;
+    // Latch before transport so the jaw can detach on this beat or a later frame.
+    if (phase === 'launching' && phase !== this._phase) this._throwBeat = false;
+    const throwBeat = phase === 'launching' && !this._throwBeat && finite(mirror.thrownTick) > this._launchSeq;
+    if (rewind || phase === 'holding') this._jaw.exitId = null;
+    if (throwBeat) this._jaw.exitId = mirror.launchedId ?? null;
+    this._transport(state, mirror, reducedMotion, flashCalm, rewind);
     // Both the intake and payload use the same load state, including the release coil.
     const tense = phase === 'holding' || phase === 'launching';
     const massFrac = tense ? Math.min(1, finite(mirror.clumpMass) / Math.max(1, finite(mirror.maxClumpMass, 1))) : 0;
@@ -2004,17 +2044,6 @@ export class GyreSnarePresentation {
         this._clump.visible = false;
       }
       this._lastBall = null;
-      // No held clump and no primary: the two streak slots still serve the
-      // soonest-dying secondaries instead of every surviving ball flying bare
-      // (pub.balls is ttlS-sorted — [0] dies first).
-      {
-        const _bs = Array.isArray(mirror.balls) ? mirror.balls : [];
-        this._drawTrail(this._trail, this._trailMat, this._ballTrailSpec(_bs[0], 0.3), flashCalm);
-        // Slot alpha inherits a small mass grade — a capped second moon reads as
-        // dangerous as a small primary at range, not dimmer by seat.
-        this._drawTrail(this._trail2, this._trail2Mat, this._ballTrailSpec(_bs[1],
-          0.22 + 0.08 * Math.min(1, finite(_bs[1] && _bs[1].mass) / GYRE_SNARE.maxClumpMass)), flashCalm);
-      }
       // While the close ramp runs it owns the rings' alphas — an instant hide
       // here would pop them out mid-collapse while every sibling fades on kk.
       if (!this._closing) {
@@ -2122,55 +2151,6 @@ export class GyreSnarePresentation {
           this._clump.position.z += Math.cos(this.time * 37 + 1.2) * warnK * 0.35 * calm;
         }
       }
-      // Flight ribbons: two stretched flat quads behind flying balls. The PRIMARY
-      // rides the frozen launchDir + the coil gate (its streak gathers while the
-      // wind-up holds it); once it retires the slot hands its ribbon to the
-      // soonest-dying secondary instead of going dark while balls still streak
-      // (pub.balls is ttlS-sorted — [0] dies first). Anchored at each ball's own
-      // position, not p — a re-snag mid-flight must not steal a stale heading.
-      {
-        const _balls = Array.isArray(mirror.balls) ? mirror.balls : [];
-        let _t1 = null; let _t1id = null;
-        if (mirror.launchedId != null && mirror.ballPos) {
-          // Steer by the ball's LIVE velocity like the secondary ribbons do — a
-          // ricocheted primary must streak along its new heading, not the frozen
-          // launchDir it left on. At rest (or a pre-publish tick) fall back to
-          // launchDir rather than the +X degenerate arrow.
-          const vx = finite(mirror.ballVx), vz = finite(mirror.ballVz);
-          const vl = Math.hypot(vx, vz);
-          let dx, dz;
-          if (vl > 1e-3) { dx = vx / vl; dz = vz / vl; }
-          else {
-            const dir = mirror.launchDir;
-            const dl = Math.hypot(finite(dir && dir.x, 1), finite(dir && dir.z, 0)) || 1;
-            dx = finite(dir && dir.x, 1) / dl; dz = finite(dir && dir.z, 0) / dl;
-          }
-          _t1 = {
-            x: mirror.ballPos.x, z: mirror.ballPos.z, dx, dz,
-            // vl rides the literal too — _drawTrail stall-hides and length-scales
-            // off it, and dropping it pinned the primary's ribbon at the 6 wu stub
-            // while a same-speed secondary drew the full streak.
-            vl,
-            r: finite(mirror.ballClumpRadius, this._clumpRadius),
-            ttl01: mirror.ballTtl01, mass: mirror.ballMass,
-            // The coil retracts the ribbon (wind), but the burst RE-GROWS it:
-            // windup01 pins at 1.0 through the burst, so burst01 unwinds the
-            // wind factor — the ball's first ~83 ms of flight isn't bare.
-            alpha: 0.3,
-            wind: finite(mirror.launchWindup01) * (1 - finite(mirror.launchBurst01)),
-          };
-          _t1id = mirror.launchedId;
-        } else {
-          _t1 = this._ballTrailSpec(_balls[0], 0.3);
-          _t1id = _t1 ? _balls[0].id : null;
-        }
-        this._drawTrail(this._trail, this._trailMat, _t1, flashCalm);
-        // Slot two serves the soonest-dying ball not already drawn — a second
-        // bowl was invisible for its whole flight until the grave burst.
-        const _b2 = _balls.find((b) => b && b.id !== _t1id) || null;
-        this._drawTrail(this._trail2, this._trail2Mat, this._ballTrailSpec(_b2,
-          0.22 + 0.08 * Math.min(1, finite(_b2 && _b2.mass) / GYRE_SNARE.maxClumpMass)), flashCalm);
-      }
 
       // Grip-spoke: while the clump is held, draw the faint tether maw→clump so the
       // orbiting mass visibly rides a held point; strain visibly tightens the line.
@@ -2178,7 +2158,7 @@ export class GyreSnarePresentation {
       // stretching a bare ball. The line thins + brightens as the wind-up peaks and
       // cuts at thrownBeat (the burst's first tick), not when the phase flag drops.
       const winding = phase === 'launching' && finite(mirror.launchBurst01) === 0;
-      if (phase === 'holding' || winding) {
+      if ((phase === 'holding' || winding) && mirror.coreId != null) {
         const windGrip = winding ? clamp01(finite(mirror.launchWindup01)) : 0;
         const gL = this.toLocal(cx, cz, this._ballPt);
         const mL2 = this.toLocal(finite(mirror.maw && mirror.maw.x), finite(mirror.maw && mirror.maw.z), this._mawPt);
@@ -2196,20 +2176,31 @@ export class GyreSnarePresentation {
           mL2.z = nL2.z + duz * drawLen;
         }
         const gx = gL.x - mL2.x, gz = gL.z - mL2.z;
-        const gd = Math.max(1, Math.hypot(gx, gz));
-        // Ride the same vertical bob as the clump's heart — a flat spoke at y=0.55
-        // visibly separated from the ball's drift by up to 0.3 wu. HOLD-gated
-        // like the bob itself: through the coil the payload sits flat at y=0.6
-        // and a floating midpoint would detach on the tautest beat.
-        this._grip.position.set(
-          mL2.x + gx * 0.5,
-          0.6 + (phase === 'holding' ? Math.sin(this.time * 0.7 + finite(mirror.orbitSeed)) * 0.3 * calm : 0),
-          mL2.z + gz * 0.5,
-        );
-        this._grip.rotation.y = Math.atan2(-gz, gx);
+        const gd = Math.hypot(gx, gz) || 1;
         const strain = clamp01(finite(mirror.strain01));
-        // Grip width flickers under strain — the spoke trembles with the held rubble.
-        this._grip.scale.set(gd, 1, 2.2 * (1 + strain * 0.35 * Math.sin(this.time * 37) * calm) * (1 - windGrip * 0.45));
+        const r = Math.max(2, finite(mirror.clumpRadius, 6));
+        const tension = clamp01(0.4 * strain + 0.3 * massFrac + 0.3 * gd / (r + 12));
+        const ux = gx || gz ? gx / gd : 1, uz = gz / gd;
+        const jaw = this._jaw;
+        jaw.id = mirror.coreId; jaw.x = cx; jaw.z = cz; jaw.r = r;
+        jaw.ux = ux; jaw.uz = uz;
+        const geo = this._grip.geometry;
+        geo.begin();
+        for (let side = -1; side <= 1; side += 2) {
+          const px = gL.x - uz * side * (r + 1), pz = gL.z + ux * side * (r + 1);
+          const arm = Math.min(9, r * 0.52);
+          geo.line(px-ux*arm,pz-uz*arm,px+ux*arm,pz+uz*arm,1+tension,0.8,1);
+          let x = mL2.x, z = mL2.z;
+          const steps = reducedMotion ? 3 : 6;
+          const bow = side * Math.min(18, gd * (side > 0 ? 0.34 : 0.2)) * (1 - tension * 0.65);
+          for (let i = 1; i <= steps; i++) {
+            const f = i / steps, bend = 4 * f * (1-f) * bow;
+            const X = mL2.x + (px-mL2.x)*f - uz*bend, Z = mL2.z + (pz-mL2.z)*f + ux*bend;
+            geo.line(x,z,X,Z,0.52 + tension * 0.42,(i-1)/steps,f);
+            x = X; z = Z;
+          }
+        }
+        this._grip.position.y = 0.6;
         // Blooms in on the hold edge (~0.2 s) — a snag before ~150 ms was landing
         // the ~0.34-alpha spoke in a single frame while every sibling ramps in.
         this._gripMat.uniforms.uOp.value = (0.14 + strain * 0.3 + this._discKick * 0.2 + windGrip * 0.4) * flashCalm * (this._fuseDim || 1) * Math.min(1, (this._holdT || 0) / 0.2);
@@ -2217,7 +2208,7 @@ export class GyreSnarePresentation {
         // same way) and seizes under reduced-motion like every sibling lane.
         this._gripMat.uniforms.uTime.value = this.time;
         this._gripMat.uniforms.uFlow.value = 0.6 * (this._swirlDir || 1) * calm;
-        this._grip.visible = true;
+        this._grip.visible = geo.finish();
       } else if (!this._closing && this._grip.visible) {
         this._grip.visible = false;
       }
@@ -2525,7 +2516,6 @@ export class GyreSnarePresentation {
         const fz = cx != null ? cz : finite(mirror.ballPos.z, finite(mirror.corePos.z));
         this._fireBurst(fx, fz, Math.max(6, finite(mirror.clumpRadius, 8) * 1.1), flashCalm, null, 1.1);
         this._coneMat.uniforms.uPulse.value = Math.max(this._coneMat.uniforms.uPulse.value, 0.5);
-        this._throwBeat = false;
         // The surge belongs to this throw's own thrownBeat — any residual from
         // a previous throw dies at the coil, so a quick re-throw can't inherit
         // a spent warm before its beat.
@@ -2543,13 +2533,24 @@ export class GyreSnarePresentation {
     // burst tick, where gyre:thrown, the pad thump, camera shake and the Newton kick
     // all land. Gating on windup01 alone fired a frame early (windup01 hits its end
     // on the decrement tick, a tick before the first impulse).
-    if (phase === 'launching' && !this._throwBeat && finite(mirror.thrownTick) > this._launchSeq) {
+    if (throwBeat) {
       this._throwBeat = true;
       this._launchKick = 1; // the freed ball's veil surges armed for ~0.7 s
       const bx = mirror.ballPos ? finite(mirror.ballPos.x) : finite(mirror.corePos && mirror.corePos.x);
       const bz = mirror.ballPos ? finite(mirror.ballPos.z) : finite(mirror.corePos && mirror.corePos.z);
       const br = Math.max(6, finite(mirror.ballClumpRadius, finite(mirror.clumpRadius, 8)) * 2.2);
-      this._fireBurst(bx, bz, br, flashCalm, mirror.launchDir, 1.1);
+      const speed = Math.hypot(finite(mirror.ballVx), finite(mirror.ballVz));
+      if (speed > 0.001) {
+        this._fireBurst(bx, bz, br, flashCalm, { x: mirror.ballVx / speed, z: mirror.ballVz / speed }, 1.1);
+      } else if (mirror.launchedId != null) {
+        const dir = mirror.launchDir;
+        if (Number.isFinite(dir?.x) && Number.isFinite(dir?.z)) {
+          const length = Math.hypot(dir.x, dir.z);
+          if (length > 0 && Number.isFinite(length)) {
+            this._fireBurst(bx, bz, br, flashCalm, { x: dir.x / length, z: dir.z / length }, 1.1);
+          }
+        }
+      }
       this._coneMat.uniforms.uPulse.value = 1;
     }
     this._launchSeq = finite(mirror.thrownTick);
@@ -2592,15 +2593,13 @@ export class GyreSnarePresentation {
     if (this.disposed) return;
     this.disposed = true;
     this.payloadLight.active = false;
-    this.scene.remove(this._beam, this._clump, this._trail, this._trail2, this._grip, this._halo, this._basinHalo, this._secGroup);
+    this.scene.remove(this._beam, this._clump, this._trail, this._grip, this._halo, this._basinHalo, this._secGroup);
     this._secVeil.geometry.dispose(); this._secVeilMat.dispose();
     for (const m of this._secLumps) m.geometry.dispose(); // lump MATERIALS stay shared via _lumpMats
     this._halo.geometry.dispose(); this._haloMat.dispose();
     this._basinHaloMat.dispose(); // shares haloGeo (disposed on the line above)
     this._veil.geometry.dispose(); this._veilMat.dispose();
     this._trail.geometry.dispose(); this._trailMat.dispose();
-    // _trail2 shares _trail's geometry (already disposed) — only its cloned material is its own.
-    this._trail2Mat.dispose();
     this._grip.geometry.dispose(); this._gripMat.dispose();
     this._bodyMat.dispose();
     for (const b of this._bursts) this.scene.remove(b.mesh);

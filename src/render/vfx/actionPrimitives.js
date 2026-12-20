@@ -503,3 +503,71 @@ export function createActionPrimitivePrecompileMesh(){
   batch.mesh.userData.precompileRetainedPipeline='action-primitives';
   return batch.mesh;
 }
+
+
+// A short world-space polyline per admitted life. Retain distance-spaced knots
+// plus the live head, so repeated pictures never crowd out a slow orbit.
+export function createTransportTracks(capacity) {
+  const slots = Array.from({ length: capacity }, () => ({
+    id: null, n: 0, x: new Float64Array(14), z: new Float64Array(14),
+  }));
+  let stamp = 0;
+  return {
+    slots,
+    begin(reset = false) {
+      stamp++;
+      if (reset) for (const t of slots) t.id = null;
+    },
+    sample(id, life, x, z, radius, vx, vz, center, reduced, emit) {
+      if (id == null || !Number.isFinite(x) || !Number.isFinite(z)) return;
+      let t, free;
+      for (const slot of slots) {
+        if (slot.id === id) { t = slot; break; }
+        if (slot.id == null) free = slot;
+      }
+      t ||= free;
+      if (!t || t.stamp === stamp) return;
+      const r = Math.max(1, radius || 1);
+      const gap = r + 1.5;
+      const xs = t.x, zs = t.z;
+      if (t.id !== id || t.life !== life || Math.hypot(x - xs[0], z - zs[0]) > 120 + r) {
+        t.id = id; t.life = life; t.n = 0;
+      }
+      t.stamp = stamp;
+      const speed = Math.hypot(vx, vz);
+      const rx = center ? x - center.x : 0, rz = center ? z - center.z : 0;
+      const radial = Math.hypot(rx, rz);
+      const tangent = radial ? Math.abs(rx * vz - rz * vx) / radial : speed;
+      const reach = gap + (reduced ? 10 : Math.min(58, 13 + tangent * 0.11 + radial * 0.13));
+      if (!t.n || (t.n === 1 ? x !== xs[0] || z !== zs[0]
+        : Math.hypot(xs[0] - xs[1], zs[0] - zs[1]) >= reach / 13)) {
+        t.n = Math.min(xs.length, t.n + 1);
+        xs.copyWithin(1, 0, t.n - 1); zs.copyWithin(1, 0, t.n - 1);
+      }
+      xs[0] = x; zs[0] = z;
+      let arc = 0;
+      for (let i = 1; i < t.n && arc < reach; i++) {
+        const ax = xs[i - 1], az = zs[i - 1];
+        const dx = xs[i] - ax, dz = zs[i] - az;
+        const len = Math.hypot(dx, dz);
+        if (!len) continue;
+        const end = Math.min(1, (reach - arc) / len);
+        let start = 0;
+        // Clip the leading chord at the body, including curved approaches.
+        if (Math.hypot(ax - x, az - z) < gap) {
+          const dot = ((ax - x) * dx + (az - z) * dz) / len;
+          start = (Math.sqrt(dot * dot + gap * gap - (ax - x) ** 2 - (az - z) ** 2) - dot) / len;
+        }
+        if (start < end && Math.hypot(ax + dx * end - x, az + dz * end - z) >= gap) {
+          const fade = Math.max(0, Math.min(1, (reach - arc - start * len) / (reach - gap)));
+          emit(ax + dx * start, az + dz * start, ax + dx * end, az + dz * end,
+            (0.55 + Math.min(1.8, r * 0.08 + tangent * 0.003)) * fade, fade);
+        }
+        arc += len;
+      }
+    },
+    end() {
+      for (const t of slots) if (t.stamp !== stamp) { t.id = null; t.n = 0; }
+    },
+  };
+}
