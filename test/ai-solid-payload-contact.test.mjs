@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, flushStepSpatialCounters } from '../src/core/spatialQuery.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { compileVignette } from '../src/systems/vignetteInterpreter.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
@@ -144,14 +144,11 @@ test('collision admission follows true→false→true in same-tick and later sen
 test('dense spatial path retains local payload contact without admitting distant payloads', () => {
   const h = fixture();
   for (let i = 0; i < 120; i++) h.sim.spawn({ ...payload(), pos: { x: 10000 + i * 30, z: 0 } });
-  const hash = new SpatialHash();
-  hash.rebuild(h.sim.state.entityList);
-  h.sim.state.spatialHash = hash;
-  let queries = 0;
-  const query = hash.queryRadius.bind(hash);
-  hash.queryRadius = (...args) => { queries++; return query(...args); };
+  buildStepSpatialQuery(h.sim.state);
   const frame = h.sim.helpers.aiSensors.frameFor(h.actor.id, 3);
-  assert(queries > 0);
+  let queries = 0;
+  flushStepSpatialCounters(h.sim.state, { recordSpatialQuery(counts) { queries = counts.queries; } });
+  assert(queries > 0, 'dense sensor read goes through the published step grid');
   assert(frame.contacts.some(contact => contact.id === h.obstacle.id));
   assert.equal(frame.contacts.filter(contact => contact.kind === 'hazard').length, 1);
 });

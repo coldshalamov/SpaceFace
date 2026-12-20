@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -13,6 +14,11 @@ import { vfx } from '../src/render/vfx.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
 
 const DT = 1 / 60;
+
+function stepTether(h) {
+  buildStepSpatialQuery(h.state);
+  return h.system.update(DT, h.state);
+}
 
 function asteroid(id = 2) {
   return {
@@ -68,25 +74,12 @@ function stubCombatPhysics() {
   };
 }
 
-function makeSpatialHash(entityList) {
-  return {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) {
-      for (const e of entityList) {
-        if (!e || !e.pos || e.alive === false) continue;
-        const d = Math.hypot(e.pos.x - x, e.pos.z - z);
-        if (d <= radius + (e.radius || 0)) out.push(e);
-      }
-    },
-  };
-}
-
 function fireLatch(h) {
   h.state.input.actions.tetherFire = true;
-  h.system.update(DT, h.state);
+  stepTether(h);
   h.state.input.actions.tetherFire = false;
   // The latch receipt is consumed this tick; the HUD/VFX mirror paints on the following tick.
-  h.system.update(DT, h.state);
+  stepTether(h);
 }
 
 function activeAttachmentId(h) {
@@ -114,7 +107,6 @@ function buildLatchHarness() {
     },
     entities: new Map(entityList.map((e) => [e.id, e])),
     entityList,
-    spatialHash: makeSpatialHash(entityList),
     input: {
       aimWorld: { x: rock.pos.x, z: rock.pos.z },
       aimAngle: 0,
@@ -209,7 +201,7 @@ test('destroying a latched asteroid clears the HUD Massline mirror without NaN m
   assert.equal(h.events.broke.length, 0,
     'an out-of-update authority break defers its tether:broke echo past the tether:broken dispatch');
   assert.equal(h.state.player.tether.active, false, 'HUD mirror must drop LOCKED on the break, not the next tick');
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.broke.length, 1, 'the next in-update reconcile still delivers the receipt');
   assert.notEqual(h.events.broke[0].reason, 'tether_cut');
   assert.equal(Number.isFinite(h.p.pos.x) && Number.isFinite(h.p.pos.z), true);
@@ -223,7 +215,7 @@ test('a player cut does not emit MASSLINE BROKEN and clears LOCKED immediately',
   h.events.broke.length = 0;
 
   h.state.input.actions.massline = { cut: true };
-  h.system.update(DT, h.state);
+  stepTether(h);
   h.state.input.actions.massline = null;
 
   assert.equal(h.events.broke.length, 0, 'ordinary player cut must not toast MASSLINE BROKEN');
@@ -330,7 +322,7 @@ test('a deferred break echo held across sector:exit never emits into the next se
   assert.ok(h.system._deferredLineEcho, 'the receipt is deferred, not dropped or doubled');
 
   h.bus.emit('sector:exit', { sectorId: 'fixture_out' });
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.broke.length, 0, 'a held echo cannot bleed into the next sector');
 });
 
@@ -341,7 +333,7 @@ test('a deferred break echo held across player:death never emits into the recove
   assert.ok(h.system._deferredLineEcho);
 
   h.bus.emit('player:death', { killerId: null, recoverable: true });
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.broke.length, 0, 'a held echo cannot bleed into the recovery run');
 });
 
@@ -349,7 +341,7 @@ test('control: without a boundary the same deferred echo flushes on the next upd
   const h = buildLatchHarness();
   fireLatch(h);
   h.attachments.breakAttachment(activeAttachmentId(h), 'entity_destroyed', 'test_break');
-  h.system.update(DT, h.state);
+  stepTether(h);
   assert.equal(h.events.broke.length, 1, 'in-run echoes still deliver one tick late');
 });
 
@@ -358,13 +350,13 @@ test('THROW-01: a tap on a latched station cuts the line (a click is never a no-
   h.rock.type = 'station'; h.rock.team = 0; h.rock.mass = 100000; h.rock.data = { roomOwner: 'survival-arena', roomKind: 'plate' };
   fireLatch(h);
   assert.equal(h.state.player.tether.active, true, 'the station latches');
-  for (let i = 0; i < 60; i++) { h.state.tick += 1; h.state.simTime += DT; h.system.update(DT, h.state); }   // past the 0.55 s latch grace
+  for (let i = 0; i < 60; i++) { h.state.tick += 1; h.state.simTime += DT; stepTether(h); }   // past the 0.55 s latch grace
   h.state.input.actions.tetherCut = true;
   h.state.input.actions.massline = { cut: true };
-  h.system.update(DT, h.state);
+  stepTether(h);
   h.state.input.actions.tetherCut = false;
   h.state.input.actions.massline = null;
-  for (let i = 0; i < 6; i++) { h.state.tick += 1; h.state.simTime += DT; h.system.update(DT, h.state); }
+  for (let i = 0; i < 6; i++) { h.state.tick += 1; h.state.simTime += DT; stepTether(h); }
   assert.equal(h.state.player.tether.active, false, 'the tap released the station line');
 });
 

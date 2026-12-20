@@ -33,7 +33,7 @@ test('the ring claims at most four existing rocks, never conjures, frees spent s
   const entities = new Map(list.map((e) => [e.id, e]));
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
-    entityList: list, entityIndex: null, spatialHash: null,
+    entityList: list, entityIndex: null,
     combat: { attachments: { byId: {} } },
   };
   // Stand-in attachment service: same contract as the kernel's (create returns ok+attachment,
@@ -102,7 +102,7 @@ test('held, towed, and already-latched rocks are never claimed', () => {
   const entities = new Map(list.map((e) => [e.id, e]));
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
-    entityList: list, entityIndex: null, spatialHash: null,
+    entityList: list, entityIndex: null,
     player: { tether: { active: true, targetId: 'r_client' }, miningTargetId: 'r_beam' },
     combat: { attachments: { byId: { att_x: { id: 'att_x', state: 'active', targetId: 'r_pre' } } } },
   };
@@ -151,7 +151,7 @@ test('unprofiled loose bodies are lent the tether-anchor profile before latching
   const entities = new Map(list.map((e) => [e.id, e]));
   const state = {
     tick: 5, simTime: 0, playerId: 'player', entities,
-    entityList: list, entityIndex: null, spatialHash: null,
+    entityList: list, entityIndex: null,
     combat: { attachments: { byId: {} } },
   };
   const live = new Map();

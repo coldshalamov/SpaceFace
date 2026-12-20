@@ -1,6 +1,7 @@
 // PIC-26, PIC-27, WORLD-25, NXI-017, NXI-050.
 // Seed 4242. One cut, two tracked cores, hazard alert in and out, a partial unload
 // that keeps the same load, and a blocked retreat that picks another heading.
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -343,16 +344,6 @@ function tetherHarness(payload) {
     },
     entities: new Map(entityList.map((entity) => [entity.id, entity])),
     entityList,
-    spatialHash: {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(x, z, radius, out) {
-        for (const entity of entityList) {
-          if (!entity || !entity.pos || entity.alive === false) continue;
-          const dist = Math.hypot(entity.pos.x - x, entity.pos.z - z);
-          if (dist <= radius + (entity.radius || 0)) out.push(entity);
-        }
-      },
-    },
     input: {
       aimWorld: { x: payload.pos.x, z: payload.pos.z },
       aimAngle: 0,
@@ -389,10 +380,12 @@ function tetherHarness(payload) {
 function latchPayload(h) {
   h.state.tick += 6;
   h.state.simTime += DT * 6;
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.state.tick += 1;
   h.state.simTime += DT;
   h.state.input.actions.tetherFire = true;
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.state.input.actions.tetherFire = false;
 }
@@ -418,6 +411,7 @@ test('NXI-017 a partial unload keeps the latched load; a full accept releases it
     commodityId: 'cmdty_scrap_metal', amount: 1, acceptedAmount: 1,
   });
   payload.data.salvagePool = { cmdty_scrap_metal: 3 };
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   assert.equal(h.system._active && h.system._active.targetId, payload.id, 'partial acceptance keeps the same target');
   assert.equal(h.state.player.targetId, payload.id);

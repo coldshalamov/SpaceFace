@@ -4,8 +4,7 @@ import { readFile } from 'node:fs/promises';
 
 import { PIN_REASON, PRESENTATION_TIER, SIM_TIER } from '../src/world/activityClassification.js';
 import { shouldOwnerThink } from '../src/core/activityScheduler.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
-import { spatialHashLayersFromState } from '../src/core/physics.js';
+import { buildStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../src/core/spatialQuery.js';
 import {
   ensureActivityClassified,
   entityNeedsAiThink,
@@ -137,7 +136,7 @@ test('physical-interest admits a dormant NPC work target through the normal dyna
   assert.equal(entityNeedsPhysics(target), true);
   assert.equal(target._physicsPartition, 2);
   assert.equal(runtime.physicsDynamics.includes(target), true);
-  assert.equal(spatialHashLayersFromState(state).dynamics.includes(target), true);
+  assert.equal(ensureActivityClassified(state).physicsDynamics.includes(target), true);
   assert.deepEqual(target.data, originalData);assert.deepEqual(target.flags, originalFlags);
   assert.equal(target.data.jobId, undefined);assert.equal(target.flags.tethered, undefined);
   assert.equal(requestActivityPhysicsInterest(state, owner, target, { expiresAt: 100, sectorId: 'ceres' }), lease);
@@ -658,24 +657,22 @@ test('demoting a durable hauler writes the world ledger without deleting it', ()
   assert.ok(rec.lastExactT > 0);
 });
 
-test('spatial hash membership is the Rapier active set, not the whole sector', () => {
+test('activity physics membership is the Rapier active set, not the whole sector', () => {
   const player = ship(1, 0, { isPlayer: true, team: 0 });
   const nearRock = rock(2, 20);
   const farRock = rock(3, 4000);
   const farHauler = ship(4, 3500, { data: { itinerary: { routeId: 'lane_a' } }, team: 2 });
   const state = makeState([player, nearRock, farRock, farHauler]);
-  const layers = spatialHashLayersFromState(state);
+  const layers = ensureActivityClassified(state);
   assert.ok(layers);
-  assert.equal(layers.statics.includes(farRock), false);
-  assert.equal(layers.dynamics.includes(farHauler), false);
-  assert.ok(layers.dynamics.includes(player));
+  assert.equal(layers.physicsStatics.includes(farRock), false);
+  assert.equal(layers.physicsDynamics.includes(farHauler), false);
+  assert.ok(layers.physicsDynamics.includes(player));
   assert.equal(state.entityList.includes(farRock), true);
-  const hash = new SpatialHash(64);
-  hash.rebuildLayers(layers.statics, layers.dynamics, layers.staticVersion);
-  const found = [];
-  hash.queryRadius(0, 0, 80, found);
+  buildStepSpatialQuery(state);
+  const found = queryStepCandidates(state, { x: 0, z: 0 }, 80, [], STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
   assert.equal(found.includes(farRock), false);
-  assert.ok(found.includes(player) || found.includes(nearRock));
+  assert.ok(found.includes(player) && found.includes(nearRock));
 });
 
 test('production physics, AI, and traffic call the activity runtime', async () => {
@@ -687,7 +684,7 @@ test('production physics, AI, and traffic call the activity runtime', async () =
   const stack = await readFile(new URL('../src/ai/core/brain.js', import.meta.url), 'utf8');
   const save = await readFile(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
   assert.match(physics, /ensureActivityClassified/);
-  assert.match(physics, /spatialHashLayersFromState/);
+  assert.match(physics, /syncStepSpatialQuery/);
   assert.match(physics, /activity\.physicsStatics/);
   assert.match(physics, /activity\.physicsDynamics/);
   assert.match(tactical, /ensureActivityClassified/);
@@ -813,11 +810,9 @@ test('incremental classify revisits fast non-physics movers the hash cannot see'
     flags: {},
   };
   const state = makeState([player, laneHauler], { runtime: { profileId: 'production' } });
-  // Physics-only hash membership, mirroring the production broad-phase: the opted-out hauler
-  // is absent even though the hash itself is active.
-  const hash = new SpatialHash(64);
-  hash.rebuild([player]);
-  state.spatialHash = hash;
+  // Physics-only broad-phase membership: the opted-out hauler stays absent from the
+  // physics lanes even though the step grid itself is published.
+  buildStepSpatialQuery(state);
   const first = ensureActivityClassified(state);
   assert.equal(first.classifyMode, 'full');
   assert.equal(laneHauler.activity.simTier, SIM_TIER.S3_DORMANT);
@@ -855,15 +850,13 @@ test('incremental classify rediscovers a station and a rock the player flies bac
     simTime: 1 / 60,
     runtime: { profileId: 'production' },
     entityIndex: { __spacefaceEntityIndexV1: true, version: 1, ready: true, physicsStaticVersion: 0 },
-    spatialHash: new SpatialHash(64),
   });
   const step = (x) => {
     player.pos.x = x;
     state.tick += 180;
     state.simTime += 3;
     const runtime = ensureActivityClassified(state);
-    const layers = spatialHashLayersFromState(state);
-    state.spatialHash.rebuildLayers(layers.statics, layers.dynamics, layers.staticVersion);
+    buildStepSpatialQuery(state);
     return runtime;
   };
   let runtime = null;

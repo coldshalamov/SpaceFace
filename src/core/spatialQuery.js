@@ -4,11 +4,6 @@ import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
-export function hasActiveSpatialHash(hash) {
-  return !!(hash && typeof hash.queryRadius === 'function' &&
-    hash.diagnostics && hash.diagnostics.activeBuckets > 0);
-}
-
 const STEP_QUERIES = new WeakMap();
 const NO_BODIES = Object.freeze([]);
 // Each changed slot joins the existing per-query exception list until the
@@ -264,6 +259,46 @@ function stepSpatialQuery(state) {
   if (!query) return buildGrid(state, null);
   refreshCover(query, state, true);
   return query;
+}
+
+// Restored sleepers are physics table rows, not entities, and their owner holds no game
+// state for the step query to key on. One private CSR grid over table rows serves the
+// first pre-step sweep after a restore, before Rapier has a broad phase. The square
+// query padded by the largest row radius (plus one cell) is a superset of the old
+// disc-bucket neighbourhood; callers still gate every candidate exactly.
+export function createRestoredSleepGrid() {
+  return {
+    grid: createCsrGrid({ cellSize: 64 }), rows: [], xs: [], zs: [],
+    maxRadius: 0, hits: new Int32Array(256), built: false,
+  };
+}
+
+export function addRestoredSleepRow(index, row, x, z, radius) {
+  index.rows.push(row);
+  index.xs.push(x);
+  index.zs.push(z);
+  if (radius > index.maxRadius) index.maxRadius = radius;
+}
+
+export function buildRestoredSleepGrid(index) {
+  index.grid.build(Float64Array.from(index.xs), Float64Array.from(index.zs), index.rows.length);
+  index.built = true;
+}
+
+export function queryRestoredSleepGrid(index, x, z, radius, out) {
+  out.length = 0;
+  if (!index.built || !index.rows.length) return out;
+  const pad = radius + index.maxRadius + index.grid.cellSize;
+  let hits = index.hits;
+  for (;;) {
+    const count = index.grid.queryBounds(x - pad, z - pad, x + pad, z + pad, hits);
+    if (count < hits.length) {
+      for (let i = 0; i < count; i++) out.push(index.rows[hits[i]]);
+      return out;
+    }
+    hits = new Int32Array(hits.length * 2);
+    index.hits = hits;
+  }
 }
 
 export function recordStepSpatialSpawn(state, body) {

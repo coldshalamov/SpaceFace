@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -30,7 +31,7 @@ function latch() {
   state.mode = 'flight';
   state.entityList.push(ship, rock);
   for (const body of state.entityList) state.entities.set(body.id, body);
-  state.spatialHash = { queryRadius(x, z, r, out) { out.push(ship, rock); } };
+  buildStepSpatialQuery(state);
   state.input.aimWorld = { ...rock.pos };
   state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
   const bus = createBus();

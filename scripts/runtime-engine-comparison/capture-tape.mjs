@@ -1,6 +1,6 @@
 // Capture a Foundry fight or its tick-indexed inputs through the production sim host.
 // Use --replay=<reference-tape.json> to replay those inputs and print authority proof and timing.
-// --radius-query-stats adds dynamic query-cache reuse and membership churn to a replay report.
+// --radius-query-stats adds step-grid query, candidate, and rebuild counts to a replay report.
 // --system-tail-tick=252 adds instrumented system attribution for an authority tick and the eight slowest steps.
 // --checkpoint-range=152:182 adds actor rows for a bounded interval. Its timings are diagnostic only.
 // --authority-zoom=235 supplies the recorded commanded glass zoom during replay setup.
@@ -175,11 +175,12 @@ function replayTimingSummary(samples) {
 }
 
 function radiusQueryStats(state) {
-  const d = state.spatialHash?.diagnostics;
-  return d ? {
-    dynamicHits: d.dynamicQueryCacheHits, dynamicMisses: d.dynamicQueryCacheMisses,
-    dynamicReinserts: d.dynamicReinserts, staticHits: d.staticQueryCacheHits,
-    staticMisses: d.staticQueryCacheMisses, queries: d.queries, candidates: d.candidates,
+  // Cumulative step-grid counters flushed by core into the perf runtime each step.
+  // The old hash's query-cache hit/miss fields have no grid equivalent and are dropped.
+  const c = state.perfRuntime?.getReport?.()?.counters?.spatialQuery;
+  return c ? {
+    builds: c.builds, rebuilds: c.rebuilds, coverRebuilds: c.coverRebuilds,
+    refits: c.refits, queries: c.queries, candidates: c.candidates,
   } : null;
 }
 

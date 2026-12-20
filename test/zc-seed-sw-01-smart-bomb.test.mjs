@@ -94,7 +94,6 @@ function makeHarness() {
   survivalArena.init(ctx);
   // No spatial index in this rig: the physical query's entityList fallback must be the coverage
   // (the arena's own init may have built one, so this lands after every init).
-  state.spatialHash = null;
   const player = helpers.spawnEntity({
     type: 'ship', pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 },
     radius: 8, mass: 20, hull: 200, hullMax: 200, rot: 0,

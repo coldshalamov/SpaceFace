@@ -24,14 +24,12 @@ test('nearest surfaces select only three alive solids with stable identity ties'
   assert.equal(JSON.stringify(bodies), before, 'presentation never mutates bodies');
 });
 
-test('indexed view uses world coordinates and catches a large body whose surface overlaps the field without reading spatialHash', () => {
+test('indexed view uses world coordinates and catches a large body whose surface overlaps the field', () => {
   const bodies = [body(2, 1150, -2000, { radius: 140 }), body(3, 1040, -2000)];
   const state = stateFor(bodies);
   state.world.frameOrigin = { x: 1000, z: -2000 };
   state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
     ships: [], asteroids: bodies, stations: [], wrecks: [] };
-  state.spatialHash = { diagnostics: { activeBuckets: 1 },
-    queryRadius() { throw new Error('FlowEnvironment must not read state.spatialHash'); } };
   const env = new FlowEnvironment();
   env.update(state, 0, 0, 20, null);
   assert.deepEqual(ids(env), [2]);

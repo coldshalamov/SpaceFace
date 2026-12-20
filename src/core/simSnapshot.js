@@ -24,7 +24,6 @@ const OMIT_KEYS = new Set([
   'entities',
   'entityList',
   'entityIndex',
-  'spatialHash',
   'render',
   'vfx',
   'audioRuntime',

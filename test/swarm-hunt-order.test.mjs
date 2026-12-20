@@ -6,6 +6,7 @@
 // 900 WU for six seconds of sim time. The order closes at boost speed and then fights. The boss
 // is exempt (BOSS-UNSTICK-1 owns its choreography).
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -238,7 +239,7 @@ test('two hostiles at 2.4 km hunted by the idle pilot close inside 900 WU in 10 
     for (let t = 0; t < 30 * 60; t++) {
       state.simTime += DT;
       state.tick += 1;
-      state.spatialHash.rebuild(state.entityList);
+      buildStepSpatialQuery(state);
       owner._cursor = state.tick;
       // The wave owner runs before the AI thinks, exactly as the fixed-step update runs.
       owner._commitHunt();
@@ -323,7 +324,7 @@ test('a hunted Bruiser closes from the round-six standoff band and fights', asyn
     for (let t = 0; t < 12 * 60; t++) {
       state.simTime += DT;
       state.tick += 1;
-      state.spatialHash.rebuild(state.entityList);
+      buildStepSpatialQuery(state);
       tai.update(DT, state);
       act.update(DT, state);
       fly.update(DT, state);

@@ -29,8 +29,6 @@ function host(entities) {
       __spacefaceEntityIndexV1: true, ready: true,
       asteroids: entities.filter((e) => e.type === 'asteroid'),
     },
-    // A page-side hash must never be read: querying it throws.
-    spatialHash: { queryRadius() { throw new Error('seam markers must not query a page hash'); } },
     camera: { zoom: 144, fov: 50, aspect: 16 / 9, tilt: 60 },
     world: { frameOrigin: { x: 0, z: 0 } },
   };

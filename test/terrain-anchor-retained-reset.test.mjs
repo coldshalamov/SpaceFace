@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { bootRealPath, writeRealPathInput } from '../scripts/lib/bench/realPath.mjs';
 import { createGameState } from '../src/core/gameState.js';
 import { clearEntityRuntime } from '../src/core/entity.js';
-import { FRESH_RUN_SYSTEMS, resetFreshRunSystems } from '../src/core/runReset.js';
 import { terrainAnchors } from '../src/systems/terrainAnchors.js';
 
 const SEED = 4242;
 const DT = 1 / 60;
-const resetKeys = ['meta', 'rng', 'input', 'bounds', 'spatialHash', 'player', 'run', 'combat', 'world'];
+const resetKeys = ['meta', 'rng', 'input', 'bounds', 'player', 'run', 'combat', 'world'];
 
 async function boot() {
   return bootRealPath({ seed: SEED, systems: [terrainAnchors, 'flightV3', 'physics'] });
@@ -87,7 +86,7 @@ function freshRun(h, seed) {
   const fresh = createGameState(seed);
   for (const key of resetKeys) state[key] = fresh[key];
   state.tick = 0; state.simTime = 0; state.days = 0; state.accumulator = 0;
-  resetFreshRunSystems({ get: name => runtime.getSystem(name) });
+  runtime.getSystem('terrainAnchors')?.newGame();
   h.bus.emit('game:newGame', { seed });
   h.bus.flush();
 }
@@ -104,7 +103,6 @@ test('canonical retained New Game reseeds anchor geometry/spin and reproduces na
     assert.deepEqual(owner._unsubs, subscriptions, 'reset does not init again or duplicate subscriptions');
     assert.deepEqual(await startArena(h), first);
     assert.deepEqual(fly(h), expected, 'all 180 native/player samples match on retained same-seed reset');
-    assert.ok(FRESH_RUN_SYSTEMS.indexOf('terrainAnchors') < FRESH_RUN_SYSTEMS.indexOf('world'));
   } finally {
     h.dispose();
   }

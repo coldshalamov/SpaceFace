@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -107,7 +108,7 @@ async function captureScenario({ factionId, sectorId }) {
       input._m0 = true;
     }
 
-    state.spatialHash.rebuild(state.entityList);
+    buildStepSpatialQuery(state);
     const actorIds = new Set(actors.map((actor) => actor.id));
     const profiles = actors.map((actor) => {
       const profile = normalizeFactionBehaviorProfile(actor.data && actor.data.ai
@@ -602,7 +603,7 @@ async function captureVergeNeutralControl() {
     assert(actors.length > 0, 'Vale-revocation control must materialize observer prisms');
     const origin = point(player.pos);
     actors.forEach((actor, index) => placeEntity(actor, origin.x - 480, origin.z + index * 80, 0));
-    state.spatialHash.rebuild(state.entityList);
+    buildStepSpatialQuery(state);
     let targetedPlayer = false;
     for (let tick = 0; tick < 180; tick++) {
       registry.step(DT);

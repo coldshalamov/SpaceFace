@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { physics } from '../src/core/physics.js';
 import { flightV3, computeAutopilotGuidance, resolveAutopilotTarget } from '../src/systems/flightV3.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import { input } from '../src/systems/input.js';
 import { insertDressingRow } from '../src/world/dressingTable.js';
 import { currentSolidDressingRows, physicalObstacleRadius, queryNearbyPhysicalObstacles } from '../src/core/physicalObstacleQuery.js';
@@ -19,31 +19,29 @@ const continued=JSON.parse(fs.readFileSync(new URL('./fixtures/forge-continue-79
 function guidanceFor(dressing) {
  const player={...structuredClone(fixture.player),pos:{x:fixture.stall.x,z:fixture.stall.z-60},vel:{x:0,z:0}};
  const station=structuredClone(fixture.station),list=[player,station];
- const state={mode:'flight',playerId:player.id,world:{currentSectorId:'sector_vesta_forge'},entityList:list,entities:new Map(list.map(e=>[e.id,e]))};
+ const state={mode:'flight',tick:0,playerId:player.id,world:{currentSectorId:'sector_vesta_forge'},entityList:list,entities:new Map(list.map(e=>[e.id,e]))};
  const props=dressing.map(spec=>{
   const row=insertDressingRow(state,{...spec,homeSectorId:'sector_vesta_forge'});
   if(spec.occupantGeneration!=null)row.occupantGeneration=spec.occupantGeneration;
   return row;
  });
- state.spatialHash=new SpatialHash(128);
- state.spatialHash.rebuild(list);
+ buildStepSpatialQuery(state);
  const autopilot={active:true,targetEntityId:station.id};
  const target=resolveAutopilotTarget(state,autopilot);
  const distance=Math.hypot(target.x-player.pos.x,target.z-player.pos.z);
  return {state,player,target,autopilot,distance,props,read:()=>computeAutopilotGuidance(state,player,target,distance,20,autopilot)};
 }
 
-test('the real Forge course sees cold solid dressing omitted from the core spatial hash',()=>{
+test('the real Forge course sees cold solid dressing omitted from the core entity grid',()=>{
  const h=guidanceFor(structuredClone(fixture.dressing));
- h.state.spatialHash=new SpatialHash(128);
- h.state.spatialHash.rebuild(h.state.entityList);
+ buildStepSpatialQuery(h.state);
  assert.equal(h.target.entity.data.stationId,'station_forge');
  assert.equal(h.target.dockingStage,'corridor-mouth');
  assert.ok(Math.abs(h.target.x+492.687145883789)<1e-6);
  const hopper=h.props.find(e=>e.id===2309);
  assert.equal(h.state.entities.has(hopper.id),false);
  assert.equal(h.state.entityList.includes(hopper),false);
- assert.equal(h.state.spatialHash.queryRadius(hopper.pos.x,hopper.pos.z,100,[]).includes(hopper),false);
+ assert.equal(queryStepRadius(h.state,hopper.pos,100,[]).includes(hopper),false);
  assert.equal(h.read().avoiding,true,'the Ore Hopper must be in the physical obstacle set');
  assert.ok(Math.abs(h.autopilot._avoidanceSide)===1);
 });
@@ -155,7 +153,7 @@ test('physical discovery filters the current nearby cohort, dedupes core overlap
  // Compatibility overlap must not count a native body twice.
  h.state.entityList.push(hopper);
  h.state.entities.set(hopper.id,hopper);
- h.state.spatialHash.rebuild(h.state.entityList);
+ buildStepSpatialQuery(h.state);
  const read=()=>queryNearbyPhysicalObstacles(h.state,hopper.pos,40,[]);
  assert.equal(read().filter(e=>e.id===hopper.id).length,1);
  assert.equal(read().includes(remote),false);

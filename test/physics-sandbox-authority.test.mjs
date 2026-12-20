@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
@@ -98,7 +99,7 @@ test('fallback physical query rejects off-volume bodies and accepts skin interse
   assert.deepEqual(queryPhysicalBodies(state, { x: 0, z: 0 }, 100, {}, []).map(e => e.id), [near.id]);
 });
 
-test('indexed physical query never scans entityList: hash bodies, a loose pickup, a compact rock', () => {
+test('indexed physical query never scans entityList: step-grid bodies, a loose pickup, a compact rock', () => {
   const state = createGameState(7); state.playerId = -1;
   const mint = (spec) => {
     const entity = makeEntity({ alive: true, collides: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {}, ...spec });
@@ -110,25 +111,19 @@ test('indexed physical query never scans entityList: hash bodies, a loose pickup
   const pickup = mint({ id: allocateEntityId(state), type: 'pickup', radius: 1, collides: false, pos: { x: 50, z: 0 } });
   const rockId = allocateEntityId(state);
   insertAsteroidFieldRock(state, { id: rockId, pos: { x: 30, z: 0 }, radius: 6 });
-  state.spatialHash = {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(x, z, radius, out) { out.push(ship, outlier); return out; },
-  };
-  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
-    pickups: [pickup], wrecks: [], payloads: [], mines: [], ships: [ship, outlier] };
-  const scanned = [];
-  Object.defineProperty(state, 'entityList', {
-    configurable: true,
-    get() {
-      return new Proxy([], {
-        get(target, prop) {
-          if (prop === Symbol.iterator) throw new Error('entityList must not be scanned');
-          scanned.push(prop);
-          return Reflect.get(target, prop);
-        },
-      });
+  let published = false;
+  state.entityList = new Proxy([ship, outlier, pickup], {
+    get(target, prop) {
+      if (published && (prop === Symbol.iterator || typeof prop === 'string' && /^\d+$/.test(prop))) {
+        throw new Error('physical query walked the roster after grid publication');
+      }
+      return Reflect.get(target, prop);
     },
   });
+  buildStepSpatialQuery(state);
+  published = true;
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true,
+    pickups: [pickup], wrecks: [], payloads: [], mines: [], ships: [ship, outlier] };
   const helpers = { spawnEntity(spec) { const entity = makeEntity(spec); state.entities.set(entity.id, entity); return entity; } };
   const bodies = queryPhysicalBodies(state, { x: 0, z: 0 }, 100, helpers, []);
   assert.deepEqual(bodies.map(e => e.id), [ship.id, rockId, pickup.id]);

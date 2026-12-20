@@ -19,7 +19,7 @@ import {
 import { getActivityFrame, activityPresentationLean } from '../src/core/worldActivityManager.js';
 
 const SKIP_STATE_KEYS = new Set([
-  'entities', 'entityList', 'entityIndex', 'spatialHash', 'activityRuntime', 'camera',
+  'entities', 'entityList', 'entityIndex', 'activityRuntime', 'camera',
   // The render lane has no physics authority; a mirror never sees these.
   'physics', 'physicsRuntime', 'physicsAuthority',
 ]);

@@ -60,7 +60,6 @@ export const DETERMINISTIC_OMITTED = Object.freeze([
   'vfx',
   'audio',
   'perfCounters',
-  'spatialHash',
   'entityIndex',
   'bus.listeners',
   'rapier.internalContactCache',

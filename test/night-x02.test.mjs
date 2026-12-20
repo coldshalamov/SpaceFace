@@ -1,6 +1,6 @@
 // X02 — spawn placement batch and spatial candidates. Live route traced end to end:
 //   formation/regrowth placement (world.js loops) → findClearSpawnPoint probes →
-//   spawnPointIsClear clearance queries → spatial-hash cell insertion (rebuildLayers).
+//   spawnPointIsClear clearance queries → step spatial grid.
 // Before X02 every probe re-enumerated the full obstacle roster (typed lanes plus a
 // scan of every physics body, bolts included) and rebuilt the ignore predicate.
 // After: one roster snapshot per state, reused only while the entity index's own
@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, queryCollidableCenters } from '../src/core/spatialQuery.js';
 import { createSimulation } from '../src/core/sim.js';
 import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
 import {
@@ -235,43 +235,42 @@ test('fresh index: a typed-lane body dead at enumeration blocks after a bump-fre
   } finally { sim.dispose(); }
 });
 
-// ---------- spatial hash: hand-ordered candidate sets ----------
+// ---------- step grid: hand-derived centre candidates ----------
+// Live equivalent of the retired SpatialHash block: buildStepSpatialQuery
+// republishes the roster (the rebuildLayers analogue) and
+// queryCollidableCenters is an exact centre-distance filter emitted in
+// ascending id order. Distances from (10,10): a=0, b=c=60 exactly,
+// d=sqrt(54^2+54^2)~76.4 — so 59 excludes b/c, 60 admits them at exact
+// touch, and 77 first admits d. The deleted class's cell-bucket footprint
+// inclusion and dynamic-first rectangle-walk order have no live analogue
+// and are not carried over.
 
-function hbody(id, x, z, radius = 4) { return { id, pos: { x, z }, radius, alive: true, collides: true }; }
-
-test('spatial hash: multi-cell body, cell-boundary inclusion, movement, removal, same-id respawn', () => {
-  // Cell 64. A(10,10) cell (0,0); B(70,10) cell (1,0) — dynamic, inserted in list order.
-  // C(10,70) cell (0,1); D(64,64) r40 spans x/z cells floor(24/64)=0..floor(104/64)=1,
-  // i.e. four cells — static, inserted [C, D]. Emission order is the rectangle walk
-  // (dynamic layer first, then statics the dynamic layer did not name), deduped by id.
-  const A = hbody(1, 10, 10), B = hbody(2, 70, 10), C = hbody(3, 10, 70), D = hbody(4, 64, 64, 40);
-  const hash = new SpatialHash(64);
-  hash.rebuildLayers([C, D], [A, B], 1);
-  // Query (10,10) r10 covers only cell (0,0): dynamic [A]; static (0,0) bucket [D].
-  assert.deepEqual(hash.queryRadiusView(10, 10, 10), [A, D]);
-  // Query (64,64) r10 covers cells x 0..1, z 0..1: dynamic (0,0)[A], (1,0)[B];
-  // static walk (0,0)[D], (0,1)[C,D] dedupes D -> statics [D, C] appended after dynamics.
-  assert.deepEqual(hash.queryRadiusView(64, 64, 10), [A, B, D, C]);
-  // Boundary: E at (132,10) r4 occupies only cell x=2 (128..136). Query centred (64,10):
-  // r64 reaches x=128 -> cell 2 included; r63 reaches 127 -> cell 1, E excluded.
-  const E = hbody(5, 132, 10);
-  hash.rebuildLayers([C, D], [A, B, E], 1);
-  assert.deepEqual(hash.queryRadiusView(64, 10, 64), [A, B, E, D, C]);
-  assert.deepEqual(hash.queryRadiusView(64, 10, 63), [A, B, D, C]);
-  // Movement between probes: A teleports to cell x=7; the next sync rehashes it and
-  // the (0,0) cell no longer names it.
-  A.pos.x = 500;
-  hash.rebuildLayers([C, D], [A, B, E], 1);
-  assert.deepEqual(hash.queryRadiusView(10, 10, 10), [D], 'moved body leaves the probed cell');
-  // Immediate removal from the dynamic roster.
-  hash.rebuildLayers([C, D], [B, E], 1);
-  assert.deepEqual(hash.queryRadiusView(64, 64, 10), [B, D, C], 'removed body never reappears');
-  // Same-id respawn in the static layer: a new object under id 4 replaces D everywhere.
-  const D2 = hbody(4, 64, 64, 40);
-  hash.rebuildLayers([C, D2], [B, E], 2);
-  const after = hash.queryRadiusView(64, 64, 10);
-  assert.deepEqual(after, [B, D2, C]);
-  assert.equal(after.includes(D), false, 'the retired object must not leak through id 4');
+test('step candidates use live centers in id order across movement, removal and same-id replacement', () => {
+  const body = (id, x, z, radius = 4) => ({ id, type: 'asteroid', pos: { x, z }, radius, alive: true, collides: true });
+  const a = body(1, 10, 10), b = body(2, 70, 10), c = body(3, 10, 70), d = body(4, 64, 64, 40);
+  const state = { tick: 0 };
+  function publish(...roster) {
+    state.tick++;
+    state.entityList = roster;
+    state.entities = new Map(roster.map((e) => [e.id, e]));
+    buildStepSpatialQuery(state);
+  }
+  const near = (radius) => queryCollidableCenters(state, { x: 10, z: 10 }, radius, []);
+  publish(a, b, c, d);
+  assert.deepEqual(near(59), [a]);
+  assert.deepEqual(near(60), [a, b, c]);
+  assert.deepEqual(near(77), [a, b, c, d]);
+  // Movement: a teleports out of range; the next publish re-bins live poses.
+  a.pos.x = 500;
+  publish(a, b, c, d);
+  assert.deepEqual(near(77), [b, c, d]);
+  // Removal + same-id replacement: only b and the new id-4 object publish;
+  // the retired objects (a, c and the old d) must not leak through.
+  const replacement = body(4, 64, 64, 40);
+  publish(b, replacement);
+  const after = near(77);
+  assert.deepEqual(after, [b, replacement]);
+  assert.equal(after[1], replacement);
 });
 
 // ---------- formation clustering: hand cases + independent oracle ----------

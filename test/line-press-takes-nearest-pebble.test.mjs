@@ -1,6 +1,7 @@
 // The Line is the game's first lesson: a new pilot flies at the nearest pebble and presses the Line
 // key with the mouse wherever it happens to be. The press must take something. (Issue #1352: in
 // round one a real-GPU tester pressed it for a minute and got zero latches.)
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createBus } from '../src/core/eventBus.js';
@@ -33,15 +34,6 @@ function harness(contacts, { aimWorld, aimIntentActive = true, rot = 0 } = {}) {
     player: { heat: 0, targetId: null,
       tether: { active: false, targetId: null, strain: 0, load: 0, attachmentId: null, restLength: 0, phase: 'slack' } },
     entities, entityList,
-    spatialHash: {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(x, z, radius, out) {
-        for (const e of entityList) {
-          if (!e || e.alive === false) continue;
-          if (Math.hypot(e.pos.x - x, e.pos.z - z) <= radius + (e.radius || 0)) out.push(e);
-        }
-      },
-    },
     input: { aimWorld, aimIntentActive, aimAngle: 0, actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
     run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
     combat: null,
@@ -69,12 +61,14 @@ function harness(contacts, { aimWorld, aimIntentActive = true, rot = 0 } = {}) {
 function settle(h, ticks = 6) {
   for (let i = 0; i < ticks; i++) {
     h.state.tick += 1; h.state.simTime += DT;
+    buildStepSpatialQuery(h.state);
     h.system.update(DT, h.state);
   }
 }
 function press(h) {
   h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
   h.state.tick += 1; h.state.simTime += DT;
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
 }

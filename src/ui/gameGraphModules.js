@@ -3,7 +3,6 @@
 // (source) route: the retail build lists its own chunks in the page instead (scripts/build-bundle.mjs).
 export const GAME_GRAPH_MODULES = Object.freeze([
   "../core/rng.js",
-  "../core/spatialHash.js",
   "../core/entity.js",
   "../core/transformTable.js",
   "../ai/factionBehavior.js",
@@ -506,6 +505,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../sim/runtime/simRealm.js",
   "../sim/runtime/npcJobsMirror.js",
   "../combat/presentationImpact.js",
+  "../combat/recoveryOperation.js",
   "../sim/runtime/simReadModel.js",
   "../core/inputRing.js",
   "../core/simSnapshot.js",
@@ -936,6 +936,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/renderCapabilityProfile.js",
   "../render/programTable.js",
   "../render/admissionSliceBudget.js",
+  "../render/asyncAdmission.js",
   "../render/compilePipelinesSafely.js",
   "../render/liveSceneCook.js",
   "../render/staticBatchGeometryCache.js",
@@ -974,7 +975,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../render/modularMultiroleCockpitPlacement.js",
   "../render/swarmSpecialistVisuals.js",
   "../contracts/renderPackage.js",
-  "../render/asyncAdmission.js",
   "../render/glbPrepass.js",
   "../render/lod.js",
   "../render/wholeShipLodPolicy.js",

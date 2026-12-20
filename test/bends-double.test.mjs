@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -44,15 +45,6 @@ function buildHarness(bodies) {
       tether: { active: false, targetId: null, strain: 0, load: 0, attachmentId: null, restLength: 0, phase: 'slack' },
     },
     entities: new Map(entityList.map((e) => [e.id, e])), entityList,
-    spatialHash: {
-      diagnostics: { activeBuckets: 1 },
-      queryRadius(x, z, r, out) {
-        for (const e of entityList) {
-          if (!e || !e.pos || e.alive === false) continue;
-          if (Math.hypot(e.pos.x - x, e.pos.z - z) <= r + (e.radius || 0)) out.push(e);
-        }
-      },
-    },
     input: {
       aimWorld: { x: 140, z: 0 }, aimAngle: 0, tetherMode: null,
       actions: { tetherFire: false, tetherCut: false, reelDelta: 0 },
@@ -82,6 +74,7 @@ function tick(h, { fire = false, aim = null, tap = false } = {}) {
   // A second Rope tap on a live line reaches tetherGameplay as the grammar's cut (owner ruling
   // 2026-12-13: the tap lets go. A Coupler or Clamp can hand off to an explicit lock).
   h.state.input.actions = { tetherFire: fire, tetherCut: tap, reelDelta: 0, ...(tap ? { massline: { cut: true } } : {}) };
+  buildStepSpatialQuery(h.state);
   h.system.update(DT, h.state);
   h.attachments.breakOrphans();
   h.snares.update(DT, h.state);

@@ -94,7 +94,6 @@ function makeHarness({ swarm = true, hostile = true, turnIntent = 0 } = {}) {
     },
     entities,
     entityList: [...entities.values()],
-    spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     run: swarm ? { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 3 } : null,
     input: {

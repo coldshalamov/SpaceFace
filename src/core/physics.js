@@ -11,8 +11,8 @@ import { reconcileLatchBeforePhysics } from './latchNineMaterialization.js';
 import { resolveDockRange } from './dockRange.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { entityIndexMarked } from './entityIndexRead.js';
-// Physics system: integrate positions, rebuild the spatial hash, broad-phase + circle/circle
-// collision with response, swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
+// Physics system: integrate positions, broad-phase + circle/circle collision with response,
+// swept projectile tests. Runs as steps 5-7 of the sim spine (§2.3).
 // Velocity is updated by flight (thrust/drag); physics integrates position from velocity.
 import { DEFAULT_MASK, Masks } from './entity.js';
 import {
@@ -325,8 +325,6 @@ export const physics = {
       pickupCollections: 0,
       pickupPairChecks: 0,
       pickupSpatialQueries: 0,
-      spatialHashSyncs: 0,
-      spatialHashSkips: 0,
       tickMs: 0,
       activityS0: 0,
       activityS1: 0,
@@ -375,8 +373,6 @@ export const physics = {
       const epoch = this._sg02Token;
       const tail = this._updateSg02DynamicAuthority(dt, state, SG02_LIVE_SYNC_OPTIONS);
       if (phOn) { ph.record('physics.authority', nowNs() - phT); phT = nowNs(); }
-      this._syncDynamicSpatialHash(state);
-      if (phOn) { ph.record('physics.hash', nowNs() - phT); phT = nowNs(); }
       let postPhaseStart = phT;
       this.collectPickups(state);
       if (phOn) {
@@ -424,25 +420,6 @@ export const physics = {
     if (this._diag.pickupPairChecks > 0) {
       tier1.countCollisionPairs(this._diag.pickupPairChecks, 'pickup-pair-checks');
     }
-  },
-
-  _syncDynamicSpatialHash(state) {
-    const hash = state.spatialHash;
-    if (!hash) return;
-    const layers = spatialHashLayersFromState(state);
-    const tier = state.perfRuntime?.tier1;
-    if (layers && typeof hash.rebuildLayers === 'function') {
-      const { statics, dynamics, staticVersion, dynamicsVersion } = layers;
-      const changed = hash.rebuildLayers(statics, dynamics, staticVersion, dynamicsVersion, tier);
-      if (changed === false) {
-        this._diag.spatialHashSkips++;
-        return;
-      }
-    } else {
-      if (tier?.isEnabled()) tier.countEntityVisits(state.entityList.length, 'spatial-rebuild');
-      hash.rebuild(state.entityList);
-    }
-    this._diag.spatialHashSyncs++;
   },
 
   _publishRuntime(state) {
@@ -2161,33 +2138,6 @@ function applyAnchoredRecoil(rows, entities, state) {
 function worldFrameOriginSeq(state) {
   const seq = state && state.world && state.world.frameOriginSeq;
   return Number.isSafeInteger(seq) && seq >= 0 ? seq : 0;
-}
-
-/**
- * Broad-phase membership is the same causal active set as Rapier. Far dormant
- * colliders stay in entityList; they are not hashed, queried, or solved.
- */
-export function spatialHashLayersFromState(state) {
-  const activity = ensureActivityClassified(state);
-  if (activity && Array.isArray(activity.physicsStatics) && Array.isArray(activity.physicsDynamics)) {
-    return {
-      statics: activity.physicsStatics,
-      dynamics: activity.physicsDynamics,
-      staticVersion: activity.physicsStaticVersion || 0,
-      dynamicsVersion: activity.physicsDynamicsVersion || 0,
-    };
-  }
-  const index = state && state.entityIndex;
-  if (entityIndexMarked(index) && index.ready &&
-    Array.isArray(index.spatialStatics) && Array.isArray(index.spatialDynamics)) {
-    return {
-      statics: index.spatialStatics,
-      dynamics: index.spatialDynamics,
-      staticVersion: index.spatialStaticVersion || 0,
-      dynamicsVersion: index.spatialDynamicsVersion || 0,
-    };
-  }
-  return null;
 }
 
 function isLivePickup(e) {

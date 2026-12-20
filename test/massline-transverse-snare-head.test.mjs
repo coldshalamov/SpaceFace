@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -191,7 +192,7 @@ test('slow, along-line, friendly, neutral, and station contacts pass through', (
 });
 
 test('non-colliding payloads use the bounded payload index and can be physically caught', () => {
-  const h = createHarness({ noSpatialVictim: true });
+  const h = createHarness({ victim: { pos: { x: 2000, z: 2000 } } });
   const payload = makeBody({
     id: 9,
     type: 'payload',
@@ -206,9 +207,11 @@ test('non-colliding payloads use the bounded payload index and can be physically
   h.state.entityIndex.payloads.push(payload);
   publishThenDeploy(h);
   stepToArmed(h);
+  const grid = buildStepSpatialQuery(h.state);
+  const before = grid.counts.queries;
   h.system.update(DT, h.state);
 
-  assert.equal(h.spatialQueries, 1, 'craft admission remains one local spatial query');
+  assert.equal(grid.counts.queries - before, 1, 'craft admission remains one local spatial query');
   assert.equal(h.attachments.rebindCalls.length, 1);
   assert.equal(h.attachments.rebindCalls[0].spec.targetId, payload.id);
 });
@@ -352,22 +355,12 @@ function createHarness(options = {}) {
       return entity;
     },
   };
-  let spatialQueries = 0;
-  state.spatialHash = {
-    diagnostics: { activeBuckets: 1 },
-    queryRadius(_x, _z, _radius, out) {
-      spatialQueries += 1;
-      if (!options.noSpatialVictim) out.push(victim);
-      return out;
-    },
-  };
   const attachments = fakeAttachments(state);
   const registry = { get(id) { return id === 'combat' ? { kernel: { attachments } } : null; } };
   const system = Object.create(masslineSnares);
   system.init({ state, bus, helpers, registry });
   return {
     state, bus, helpers, attachments, system, spawned, player, victim,
-    get spatialQueries() { return spatialQueries; },
   };
 }
 

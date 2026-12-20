@@ -2,7 +2,6 @@
 // owning system. Systems populate their own subtrees in init()/newGame(); here we provide
 // safe empty defaults so any system can read any field at boot without hitting `undefined`.
 import { mulberry32 } from './rng.js';
-import { SpatialHash } from './spatialHash.js';
 import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
@@ -104,7 +103,6 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     nextEntityId: 1,
     freeIds: [],
     playerId: 0,
-    spatialHash: new SpatialHash(64),
     accumulator: 0,
     simTime: 0,
     tick: 0,

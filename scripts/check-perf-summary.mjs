@@ -108,7 +108,7 @@ const FAKE_REPORT = {
         renderWork: {
           entityViewSync: { p95: 0.4, avg: 0.2, max: 0.8 },
         },
-        counters: { spatialHash: { rebuilds: 0, dynamicRebuilds: 0, queries: 0, candidates: 0 } },
+        counters: { spatialQuery: { coverRebuilds: 0, rebuilds: 0, queries: 0, candidates: 0 } },
       },
       autosave: {
         requested: true,

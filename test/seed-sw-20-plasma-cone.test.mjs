@@ -20,7 +20,7 @@ test('plasma cone is a catalogued gun on the swarm shelf', () => {
 
 test('one trigger emits at least five thermal bolts inside a short cone', () => {
   const owner = { id: 'player', type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 8, team: 'player', data: {} };
-  const state = { tick: 5, simTime: 0, playerId: 'player', entities: new Map(), entityList: [], entityIndex: null, spatialHash: null };
+  const state = { tick: 5, simTime: 0, playerId: 'player', entities: new Map(), entityList: [], entityIndex: null };
   const w = { defId: DEF.id, slotIndex: 0 };
   const host = { state, helpers: {}, bus: { emit: () => {} }, _attackQueryScratch: [] };
   const spec = weapons._attackSpecFor.call(host, w, DEF, state, owner);

@@ -627,9 +627,9 @@ async function readPq020H3RouteFacts(page, {
       ambientTrafficCount: ambientTrafficIds.length,
       entityCount: alive.length,
       colliderCount: alive.filter((entity) => entity.collides === true).length,
-      spatialHash: {
-        queries: Number(perf?.counters?.spatialHash?.queries) || 0,
-        candidates: Number(perf?.counters?.spatialHash?.candidates) || 0,
+      spatialQuery: {
+        queries: Number(perf?.counters?.spatialQuery?.queries) || 0,
+        candidates: Number(perf?.counters?.spatialQuery?.candidates) || 0,
       },
       mapOpenMs: input.mapOpenMs,
       sectorEntryMs: input.sectorEntryMs,

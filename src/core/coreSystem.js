@@ -1151,9 +1151,6 @@ export const core = {
     // foreign list write left unsynced stays unsynced so the next preStep rebuilds it. Stamping it
     // synced here used to hide a mid-step foreign push from every lane until the next rebuild.
     if (entityQueryVerifyEnabled()) auditEntityQueries(state);
-    if (state.spatialHash && typeof state.spatialHash.flushPerfCounters === 'function') {
-      state.spatialHash.flushPerfCounters(state.perfRuntime);
-    }
     flushStepSpatialCounters(state, state.perfRuntime);
     this.bus.flush();
   },

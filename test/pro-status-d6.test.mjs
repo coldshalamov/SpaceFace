@@ -4,7 +4,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, queryStepCandidates, syncStepSpatialQuery, STEP_MASK } from '../src/core/spatialQuery.js';
 import { queryPhysicalBodies } from '../src/combat/physicalEffects.js';
 import { asteroidFieldCollisionRadiusBound, ensureAsteroidField, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { weapons, weaponConeContainsBody } from '../src/systems/weapons.js';
@@ -165,14 +165,16 @@ test('D6: the real cone reaches a rock collision hull beyond its visual-radius b
 test('D6: collision query bounds track collider-only updates and rebuild from an older saved field', () => {
   const rock = { id: 8, alive: true, collides: true, pos: { x: 300, z: 0 }, radius: 70,
     physicsBody: { radius: 70 } };
-  const hash = new SpatialHash(16), dynamics = [rock];
-  hash.rebuildLayers([], dynamics, 0, 1);
-  assert.equal(hash.collisionRadiusBound(), 70);
+  const gridState = { tick: 1, simTime: 0, entities: new Map([[rock.id, rock]]), entityList: [rock] };
+  buildStepSpatialQuery(gridState);
+  const strikeNear = () => queryStepCandidates(gridState, { x: 400, z: 0 }, 10, [],
+    STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT);
+  assert.equal(strikeNear().includes(rock), false, 'a 70wu collider cannot strike 100wu away');
   rock.physicsBody.radius = 108.5;
-  hash.rebuildLayers([], dynamics, 0, 1);
-  assert.equal(hash.collisionRadiusBound(), 108.5, 'unchanged visual membership still refreshes the collider bound');
-  hash.clear();
-  assert.equal(hash.collisionRadiusBound(), 0);
+  syncStepSpatialQuery(gridState);
+  assert.equal(strikeNear().includes(rock), true, 'unchanged visual membership still refreshes the collider reach');
+  rock.alive = false;
+  assert.equal(strikeNear().includes(rock), false, 'teardown drops the rock from strike candidates');
   const state = createGameState(91);
   insertAsteroidFieldRock(state, { pos: { x: 300, z: 0 }, radius: 70, data: { typeId: 'ast_crystalline' } });
   const saved = JSON.parse(JSON.stringify(state.world.asteroidField));

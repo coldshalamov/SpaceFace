@@ -168,7 +168,6 @@ function acqHarness({ ordinary = [], field = [], obstructedIds = null, playerSta
     },
     entities: new Map([[player.id, player]]),
     entityList: [player],
-    spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     input: {
       turnIntent: 0, moveX: 0, moveZ: 1,

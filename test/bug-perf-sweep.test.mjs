@@ -3,8 +3,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createSimulation } from '../src/core/sim.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
-import { hasActiveSpatialHash } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, hasStepSpatialQuery, queryStepRadius } from '../src/core/spatialQuery.js';
 import { nearestSubmittedInstanceDistanceSq, nearestSubmittedInstanceMetrics } from '../src/render/instanceChunkSubmitPolicy.js';
 import { glassHalfExtents } from '../src/render/tabletopPolicy.js';
 import { PRODUCTION_UPDATE_ORDER } from '../src/runtime/authoritativeSystemManifest.js';
@@ -24,36 +23,35 @@ test('interval autosave is on the live sim tick', () => {
   assert.equal(PRODUCTION_UPDATE_ORDER.at(-1), 'save');
 });
 
-test('spatial hash clear drops empty cell maps instead of leaking neighborhoods', () => {
-  const hash = new SpatialHash(64);
-  const body = { id: 1, alive: true, collides: true, pos: { x: 12000, z: -8000 }, radius: 8 };
-  hash.rebuildLayers([], [body], 1);
-  assert.ok(hash.buckets.size > 0);
-  hash.clear();
-  assert.equal(hash.buckets.size, 0);
-  assert.equal(hash._staticBuckets.size, 0);
-  assert.equal(hash._seenIds.size, 0);
-  hash.rebuildLayers([], [body], 2);
-  const out = [];
-  hash.queryRadius(12000, -8000, 20, out);
-  assert.equal(out.includes(body), true);
+test('step grid teardown drops retired bodies instead of leaking neighborhoods', () => {
+  const body = { id: 1, type: 'asteroid', alive: true, collides: true, pos: { x: 12000, z: -8000 }, radius: 8 };
+  const state = { tick: 1, simTime: 0, entities: new Map([[body.id, body]]), entityList: [body] };
+  buildStepSpatialQuery(state);
+  assert.equal(queryStepRadius(state, { x: 12000, z: -8000 }, 20, []).includes(body), true);
+  body.alive = false;
+  assert.equal(queryStepRadius(state, { x: 12000, z: -8000 }, 20, []).includes(body), false,
+    'a retired body leaves the neighborhood on the same step');
+  body.alive = true;
+  state.entityList.length = 0;
+  state.tick++;
+  buildStepSpatialQuery(state);
+  assert.equal(queryStepRadius(state, { x: 12000, z: -8000 }, 20, []).length, 0,
+    'an emptied roster answers empty on the next build');
 });
 
-test('queryRadius helper drops dead bodies still sitting in the last hash sync', () => {
+test('queryRadius helper drops dead bodies still sitting in the last grid sync', () => {
   const sim = createSimulation({ seed: 11 });
   const live = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 10, collides: true });
   const dead = sim.spawn({ type: 'ship', pos: { x: 8, z: 0 }, radius: 10, collides: true });
-  const hash = new SpatialHash(64);
-  hash.rebuildLayers([], [live, dead], 1);
-  sim.state.spatialHash = hash;
-  assert.equal(hasActiveSpatialHash(hash), true);
+  buildStepSpatialQuery(sim.state);
+  assert.equal(hasStepSpatialQuery(sim.state), true);
   dead.alive = false;
   const nearby = sim.helpers.queryRadius({ x: 0, z: 0 }, 40);
   assert.equal(nearby.includes(live), true);
   assert.equal(nearby.includes(dead), false);
 });
 
-test('scan pulse still resolves a non-colliding wreck when the spatial hash is live', () => {
+test('scan pulse still resolves a non-colliding wreck when the step grid is live', () => {
   const sim = createSimulation({ seed: 4701, systems: [scanner] });
   const { state } = sim;
   state.mode = 'flight';
@@ -68,11 +66,6 @@ test('scan pulse still resolves a non-colliding wreck when the spatial hash is l
     type: 'wreck', team: 2, pos: { x: 80, z: 0 }, radius: 10, mass: 0, collides: false,
     data: { salvagePool: { cmdty_scrap_metal: 2 } },
   });
-  const hash = new SpatialHash(64);
-  hash.rebuildLayers([], [player], 1);
-  state.spatialHash = hash;
-  assert.equal(hasActiveSpatialHash(hash), true);
-
   state.input.actions.scanPulse = true;
   sim.runTicks(2);
 

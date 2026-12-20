@@ -14,8 +14,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
-import { syncStepSpatialQuery } from '../src/core/spatialQuery.js';
+import { buildStepSpatialQuery, syncStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { core } from '../src/core/coreSystem.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -646,7 +645,7 @@ function sweepCase({ platePos, ownerId, team }) {
     spatialDynamicsVersion: 3,
     projectiles: [proj], collidables: [player, enemy, plate, proj],
   };
-  if (state.spatialHash) state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   const hits = [];
   bus.on('projectile:hit', (p) => hits.push(p));
   for (let i = 0; i < 120 && proj.alive; i++) {

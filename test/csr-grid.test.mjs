@@ -123,8 +123,6 @@ test('nearby keeps authored bounds and explicit fallback while core tests collid
   const loose = sim.spawn({ type: 'payload', pos: { x: 1, z: 0 }, radius: 3, collides: false });
   const fallback = [loose];
   const out = [shot];
-  state.spatialHash.rebuild(state.entityList);
-  state.spatialHash.queryRadius = () => assert.fail('nearby and core cannot read the legacy hash');
   queryStepRadius(state, center, 12, []); // A preview is not a published simulation step.
   assert.equal(queryNearbyEntities(state, center, 12, out, fallback), fallback);
   assert.equal(out.length, 0);

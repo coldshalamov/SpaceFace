@@ -37,7 +37,7 @@ import { createHash } from 'node:crypto';
 
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
-import { hasActiveSpatialHash } from '../src/core/spatialQuery.js';
+import { hasStepSpatialQuery } from '../src/core/spatialQuery.js';
 import { massSeed, isMassSeedTetherEligible } from '../src/systems/massSeed.js';
 import { MASS_SEED_DEF, MASS_SEED_CUT_REASONS } from '../src/data/massSeed.js';
 import { combat } from '../src/systems/combat.js';
@@ -1104,7 +1104,7 @@ test('bounded: repeat lifecycles + replacement spam leave entities/listeners/VFX
 // its spawn point forever, and latch queries near the lock point would never see it. The seed is
 // classed movable (dynamic spatial layer, prevPos snapshots) precisely so its membership follows
 // entity.pos. This test forces the hash active (≥96 collidables) and queries both points.
-test('regression: locked seed is bucketed at its lock point under an active spatial hash', async () => {
+test('regression: locked seed is bucketed at its lock point under an active step grid', async () => {
   const t = await bootPhysics(9219);
   try {
     for (let i = 0; i < 100; i++) {
@@ -1117,8 +1117,8 @@ test('regression: locked seed is bucketed at its lock point under an active spat
     }
     deployNow(t);
     assert(runUntil(t, () => t.state.massSeed.phase === 'active', TICKS.travel + TICKS.locking + 4), 'seed anchors');
-    t.sim.step(); // physics maintains the layered hash past the collidable threshold
-    assert(hasActiveSpatialHash(t.state.spatialHash), 'hash active past the collidable threshold');
+    t.sim.step(); // core publishes the step grid past the collidable threshold
+    assert(hasStepSpatialQuery(t.state), 'step grid published past the collidable threshold');
 
     const lockPos = t.state.massSeed.lockPos;
     const nearLock = t.helpers.queryRadius({ x: lockPos.x, z: lockPos.z }, 30, []);

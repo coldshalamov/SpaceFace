@@ -7,7 +7,6 @@ import {
 } from '../src/systems/impulseCharges.js';
 import {
   buildStepSpatialQuery,
-  hasActiveSpatialHash,
   hasStepSpatialQuery,
   syncStepSpatialQuery,
 } from '../src/core/spatialQuery.js';
@@ -233,8 +232,6 @@ test('repulsion traps collect all candidates before resolving any trap', () => {
     if (published) {
       buildStepSpatialQuery(state);
       assert.equal(hasStepSpatialQuery(state), true, 'step grid published after the real roster is in place');
-      assert.equal(hasActiveSpatialHash(state.spatialHash), false,
-        'legacy spatial hash is inactive, so only the published grid may gate the batch');
     }
     // Same-step motion onto the exact boundary (and the sticky host's new pose),
     // refit into the published grid before the consumer runs.

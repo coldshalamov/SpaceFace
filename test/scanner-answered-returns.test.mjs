@@ -6,7 +6,6 @@ import { CERES_WRECK_CATHEDRAL_COURSE_POS } from '../src/data/worldSiteManifests
 import { scanReveal } from '../src/systems/scanReveal.js';
 import {
   buildStepSpatialQuery,
-  hasActiveSpatialHash,
   hasStepSpatialQuery,
   syncStepSpatialQuery,
 } from '../src/core/spatialQuery.js';
@@ -143,8 +142,6 @@ test('published-grid pulse retains off-grid service POI once, dedups indexed wre
 
   buildStepSpatialQuery(state);
   assert.equal(hasStepSpatialQuery(state), true, 'step grid published after the real roster is in place');
-  assert.equal(hasActiveSpatialHash(state.spatialHash), false,
-    'legacy spatial hash is inactive here, so only the published grid may gate supplemental retention');
 
   farContact.pos.x = 5200;
   syncStepSpatialQuery(state, SIM_DT);

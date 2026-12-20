@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 
 import { createBus } from '../src/core/eventBus.js';
@@ -50,7 +51,7 @@ try {
     maxSpeed: 1400,
   };
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
 
   for (let i = 0; i < 2; i++) registry.step(DT);
 
@@ -78,7 +79,7 @@ try {
     preferredRole: 'tug',
     capabilities: ['counter_tether_overload', 'drive', 'tether', 'weapon', 'sensor'],
   };
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
 
   let dash = null;
   for (let i = 0; i < DASH_WAIT_TICKS; i++) {

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../src/core/spatialQuery.js';
 import { ensureActivityClassified } from '../src/world/activityRuntime.js';
 
 test('a static body-spec revision invalidates activity and physics in the same tick', () => {
@@ -37,11 +37,9 @@ test('static membership invalidation cannot collide when no entity index is avai
   const player = ship(99, 0);
   const firstRocks = [rock(1, -160), rock(2, -180)];
   const state = makeState([player, ...firstRocks]);
-  const spatialHash = new SpatialHash(64);
 
   const first = ensureActivityClassified(state);
   const firstVersion = first.physicsStaticVersion;
-  spatialHash.rebuildLayers(first.physicsStatics, [], firstVersion);
 
   const replacementRocks = [rock(4, 160), rock(7, 180)];
   state.entityList = [player, ...replacementRocks];
@@ -54,8 +52,10 @@ test('static membership invalidation cannot collide when no entity index is avai
     second.physicsStaticVersion > firstVersion,
     '1 XOR 2 and 4 XOR 7 are both 3, but they are different static memberships',
   );
-  spatialHash.rebuildLayers(second.physicsStatics, [], second.physicsStaticVersion);
-  const found = spatialHash.queryRadius(170, 0, 40, []);
+  state.entityIndex = { __spacefaceEntityIndexV1: true, ready: true, version: 1,
+    spatialStatics: [...second.physicsStatics], spatialStaticVersion: second.physicsStaticVersion };
+  buildStepSpatialQuery(state);
+  const found = queryStepCandidates(state, { x: 170, z: 0 }, 40, [], STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
   assert.deepEqual(found.map((entity) => entity.id).sort((a, b) => a - b), [4, 7]);
 });
 

@@ -13,6 +13,7 @@
 //
 // Harness mirrors scripts/check-sg06-encounter-owner.mjs.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -61,7 +62,7 @@ function makeHarness(seed = 0x4706e010) {
   h.aiEncounter.init(ctx);
   const player = helpers.spawnEntity(makeShipSpec({ team: 0, x: 25, z: -15, role: 'player_anchor' }));
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return h;
 }
 
@@ -109,7 +110,7 @@ test('the scheduled event names its caller, so the dead reinforce bark speaks ag
   const caller = h.helpers.spawnEntity(makeShipSpec({ team: 1, x: 400, z: 0, role: 'sg06_caller' }));
   caller.data.reinforcements = { packageId: 'fixture_wing_pair', hullThreshold: 0.3 };
   caller.hull = Math.floor(caller.hullMax * 0.2);
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   const said = [];
   h.helpers.voice = { say: (msg) => { said.push(msg); return true; } };
   h.barkDirector.init(h.ctx);
@@ -176,7 +177,7 @@ test('an authored reaver caller reaches the live route: hull drop calls the swar
   const h = makeHarness();
   const spec = makeEnemySpawnSpec('reaver_pirate', 4, { x: 300, z: 0 });
   const reaver = h.helpers.spawnEntity(spec);
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   h.aiEncounter.update(DT, h.state);
   assert.equal(eventsOf(h, 'ai:reinforcementScheduled').length, 0, 'healthy caller does not call');
 

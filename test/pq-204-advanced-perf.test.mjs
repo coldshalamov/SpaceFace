@@ -12,7 +12,7 @@ import {
   NEAR_WORK_TOKEN_BUDGET,
 } from '../src/core/activityScheduler.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import { buildStepSpatialQuery, flushStepSpatialCounters, queryStepRadius } from '../src/core/spatialQuery.js';
 import { resolveFarEncounters } from '../src/world/farEncounterOutcomes.js';
 import { mayRapierIslandSleep, shouldSkipSleepingKinematics } from '../src/core/sg02DynamicBodyOwner.js';
 import { npcFlightNeedsCommand } from '../src/systems/flightV3.js';
@@ -80,29 +80,25 @@ test('NEAR token budget always wakes the player and combatants', () => {
   assert.notDeepEqual([...later.nearWorkIds].sort(), firstIds);
 });
 
-test('spatial hash stays on at sparse density and reuses a still dynamic query', () => {
-  const hash = new SpatialHash(64);
-  const a = { id: 1, alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3 };
-  const b = { id: 2, alive: true, collides: true, pos: { x: 12, z: 4 }, radius: 3 };
-  hash.rebuildLayers([], [a, b], 1);
-  const first = hash.queryRadius(4, 4, 40, []);
-  assert.equal(first.length, 2);
-  assert.equal(hash.diagnostics.dynamicQueryCacheMisses, 1);
-  const second = hash.queryRadius(4, 4, 40, []);
-  assert.equal(second.length, 2);
-  assert.equal(hash.diagnostics.dynamicQueryCacheHits, 1);
-  const still = hash.queryRadiusCoherent('proj-1', 4, 4, 40, []);
-  assert.equal(still.length, 2);
-  assert.equal(hash.diagnostics.coherentQueryMisses, 1);
-  const again = hash.queryRadiusCoherent('proj-1', 6, 4, 40, []);
-  assert.equal(again.length, 2);
-  assert.equal(hash.diagnostics.coherentQueryHits, 1);
-  const wide = hash.queryRadiusCoherent('proj-1', 4, 4, 80, []);
-  assert.equal(wide.length, 2);
-  assert.equal(hash.diagnostics.coherentQueryMisses, 2);
-  const nested = hash.queryRadiusCoherent('proj-1', 4, 4, 40, []);
-  assert.equal(nested.length, 2);
-  assert.equal(hash.diagnostics.coherentQueryHits, 2);
+test('step grid stays published at sparse density and reuses one build per tick', () => {
+  const a = { id: 1, type: 'ship', alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3 };
+  const b = { id: 2, type: 'ship', alive: true, collides: true, pos: { x: 12, z: 4 }, radius: 3 };
+  const state = { tick: 1, simTime: 0, entities: new Map([[1, a], [2, b]]), entityList: [a, b] };
+  const read = (x, r) => queryStepRadius(state, { x, z: 4 }, r, []);
+  buildStepSpatialQuery(state);
+  assert.equal(read(4, 40).length, 2);
+  assert.equal(read(4, 40).length, 2, 'a still dynamic query reuses the same published build');
+  assert.equal(read(6, 40).length, 2);
+  assert.equal(read(4, 80).length, 2);
+  let flushed = null;
+  flushStepSpatialCounters(state, { recordSpatialQuery(counts) { flushed = { ...counts }; } });
+  assert.equal(flushed.builds, 1, 'one build serves every same-tick query');
+  assert.equal(flushed.queries, 4);
+  state.tick++;
+  buildStepSpatialQuery(state);
+  assert.equal(read(4, 40).length, 2, 'the next tick rebuilds and still answers');
+  flushStepSpatialCounters(state, { recordSpatialQuery(counts) { flushed = { ...counts }; } });
+  assert.equal(flushed.builds, 1, 'exactly one build lands on the new tick');
 });
 
 test('far hostile pairs in one cell resolve on a seeded delay', () => {
@@ -376,34 +372,28 @@ test('presentation does no compile work and sleeping islands skip extra WASM', a
   assert.match(lanes, /const list = indexedShipLikeScan\(state\);/);
 });
 
-test('sleeping still dynamics skip spatial-hash cell-span; a restored center rehashes', () => {
-  const hash = new SpatialHash(64);
-  const parked = { id: 3, alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3, vel: { x: 0, z: 0 }, physicsSleeping: true };
-  hash.rebuildLayers([], [parked], 1);
-  // Still means still: the pose check already skips cell computation for an unchanged sleeper.
-  const reinserts = hash.diagnostics.dynamicReinserts;
-  hash.rebuildLayers([], [parked], 1);
-  assert.equal(hash.diagnostics.dynamicReinserts, reinserts,
-    'an unchanged sleeping hull skips its cell-span work');
-  assert.ok(hash.queryRadius(4, 4, 20, []).includes(parked));
+test('sleeping still dynamics stay on the step grid; a restored center re-bins', () => {
+  const parked = { id: 3, type: 'asteroid', alive: true, collides: true, pos: { x: 4, z: 4 }, radius: 3, vel: { x: 0, z: 0 }, physicsSleeping: true };
+  const state = { tick: 1, simTime: 0, entities: new Map([[3, parked]]), entityList: [parked] };
+  const near = (x) => queryStepRadius(state, { x, z: 4 }, 20, []);
+  const rebuild = () => { state.tick++; buildStepSpatialQuery(state); };
+  buildStepSpatialQuery(state);
+  rebuild();
+  assert.ok(near(4).includes(parked), 'an unchanged sleeping hull stays queryable across builds');
   // A retained sleeper CAN receive a restored center without waking (save load). That is a
   // real teleport: the projectile broadphase must find it at the new center.
   parked.pos.x = 400;
-  hash.rebuildLayers([], [parked], 1);
-  assert.ok(hash.queryRadius(400, 4, 20, []).includes(parked),
-    'a restored sleeping center rehashes to its new cell');
-  assert.ok(!hash.queryRadius(4, 4, 20, []).includes(parked),
-    'the old cell no longer answers for the restored sleeper');
-  // A deliberate noInterp teleport rehashes immediately too.
+  rebuild();
+  assert.ok(near(400).includes(parked), 'a restored sleeping center re-bins to its new cell');
+  assert.ok(!near(4).includes(parked), 'the old cell no longer answers for the restored sleeper');
+  // A deliberate noInterp teleport re-bins immediately too.
   parked.flags = { noInterp: true };
   parked.pos.x = 700;
-  hash.rebuildLayers([], [parked], 1);
-  assert.ok(hash.queryRadius(700, 4, 20, []).includes(parked),
-    'a sleeping teleport with noInterp rehashes');
+  rebuild();
+  assert.ok(near(700).includes(parked), 'a sleeping teleport with noInterp re-bins');
 });
 
 test('a claim beacon lures only hostiles inside the lure radius', () => {
-  const hash = new SpatialHash(64);
   const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
   const near = {
     id: 2, type: 'ship', alive: true, team: 1, pos: { x: 40, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
@@ -413,14 +403,14 @@ test('a claim beacon lures only hostiles inside the lure radius', () => {
     id: 3, type: 'ship', alive: true, team: 1, pos: { x: 8000, z: 0 }, vel: { x: 0, z: 0 }, rot: 0,
     data: { intent: {} },
   };
-  hash.rebuildLayers([], [player, near, far], 1);
   const state = {
+    tick: 1,
     playerId: 1,
-    spatialHash: hash,
     entityIndex: { ships: [player, near, far] },
     entityList: [player, near, far],
     entities: new Map([[1, player]]),
   };
+  buildStepSpatialQuery(state);
   const system = Object.create(beacons);
   system._lureScratch = [];
   system._lure(state, { x: 0, z: 0 }, player);

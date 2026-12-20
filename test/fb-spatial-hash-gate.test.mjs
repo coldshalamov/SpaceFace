@@ -4,13 +4,17 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { core } from '../src/core/coreSystem.js';
-import { queryStepColliders } from '../src/core/spatialQuery.js';
+import {
+  buildStepSpatialQuery, flushStepSpatialCounters, hasStepSpatialQuery,
+  queryStepCandidates, queryStepColliders, STEP_MASK, syncStepSpatialQuery,
+} from '../src/core/spatialQuery.js';
 import { makeEntity } from '../src/core/entity.js';
-import { physics, spatialHashLayersFromState } from '../src/core/physics.js';
+import { physics } from '../src/core/physics.js';
 
-// FB-088 — the dynamic spatial hash must only resync when a dynamic body's cell coverage
-// actually changed. Harness mirrors the quiet-clock suite: a bare game state, core prelude
-// for index/journal maintenance, then the physics authority tick.
+// FB-088 — the step grid publishes once per core pre-step and later readers in the
+// same tick refit bounds instead of rebuilding the counting sort. Harness mirrors
+// the quiet-clock suite: a bare game state, core prelude for index/journal
+// maintenance, then the physics authority tick.
 
 function boot(seed = 4242) {
   const state = createGameState(seed);
@@ -43,74 +47,74 @@ function step(ctx, dt = 1 / 60) {
   physics.update(dt, ctx.state);
 }
 
-function dynamicSyncs(state) {
-  return state.spatialHash.diagnostics.dynamicRebuilds;
+function flushCounts(state) {
+  let counts = null;
+  flushStepSpatialCounters(state, { recordSpatialQuery(c) { counts = { ...c }; } });
+  return counts;
 }
 
-function neighbourIds(hash, x, z, r) {
-  return hash.queryRadius(x, z, r, [])
+function neighbourIds(state, x, z, r) {
+  return queryStepColliders(state, { x, z }, r, [])
     .map((e) => e.id)
     .sort((a, b) => a - b);
 }
 
-test('idle sector: rebuild count stays under 5% of ticks over 600 ticks', () => {
+test('idle sector: grid rebuilds stay under 5% of ticks over 600 ticks', () => {
   const ctx = boot(4242);
   // Two drifting rocks (the packet's idle Helios example) — they move every tick but
   // only cross a cell boundary rarely.
-  spawn(ctx, { type: 'asteroid', pos: { x: 200, z: 0 }, vel: { x: 0.4, z: 0 }, radius: 4, mass: 5, collides: true });
+  const driftA = spawn(ctx, { type: 'asteroid', pos: { x: 200, z: 0 }, vel: { x: 0.4, z: 0 }, radius: 4, mass: 5, collides: true });
   spawn(ctx, { type: 'asteroid', pos: { x: -300, z: 150 }, vel: { x: 0, z: -0.25 }, radius: 5, mass: 5, collides: true });
   spawn(ctx, { type: 'station', pos: { x: 800, z: 800 }, vel: { x: 0, z: 0 }, radius: 40, mass: 0, collides: true });
-  for (let i = 0; i < 20; i++) step(ctx); // settle: first syncs record gate state
-  const base = dynamicSyncs(ctx.state);
+  for (let i = 0; i < 20; i++) step(ctx); // settle: first builds record grid state
+  flushCounts(ctx.state);
   for (let i = 0; i < 600; i++) step(ctx);
-  const rebuilds = dynamicSyncs(ctx.state) - base;
+  const counts = flushCounts(ctx.state);
+  assert.ok(counts.builds >= 600, `expected one published build per tick, got ${counts.builds}`);
   assert.ok(
-    rebuilds <= 600 * 0.05,
-    `expected ≤30 dynamic syncs on an idle field, got ${rebuilds}`,
+    counts.rebuilds <= 600 * 0.05,
+    `expected ≤30 counting-sort rebuilds on an idle field, got ${counts.rebuilds}`,
   );
-  assert.ok(ctx.state.spatialHash.diagnostics.gateSkips > 500,
-    'gate should have skipped the overwhelming majority of idle ticks');
+  assert.equal(hasStepSpatialQuery(ctx.state), true, 'the final tick stays published');
+  assert.ok(neighbourIds(ctx.state, driftA.pos.x, driftA.pos.z, 20).includes(driftA.id),
+    'a drifting body still answers at its live pose');
 });
 
-test('a body crossing a cell forces a resync on the next physics tick', () => {
+test('a body crossing a cell answers at its new pose on the next physics tick', () => {
   const ctx = boot(4242);
   const rock = spawn(ctx, {
     type: 'asteroid', pos: { x: 200, z: 0 }, vel: { x: 0, z: 0 }, radius: 4, mass: 5, collides: true,
   });
   for (let i = 0; i < 10; i++) step(ctx);
-  const base = dynamicSyncs(ctx.state);
-  // Parked: gate should hold for several ticks in a row.
+  flushCounts(ctx.state);
+  // Parked: the grid refits bounds each tick without a counting-sort rebuild.
   for (let i = 0; i < 10; i++) step(ctx);
-  const parkedSyncs = dynamicSyncs(ctx.state) - base;
-  assert.ok(parkedSyncs <= 2, `parked field should not resync, got ${parkedSyncs} in 10 ticks`);
+  const parked = flushCounts(ctx.state);
+  assert.ok(parked.rebuilds <= 2, `parked field should not rebuild, got ${parked.rebuilds} in 10 ticks`);
 
-  // Silent pose write that dodges the dirty journal entirely — the membership table must
-  // still catch the crossing on the very next physics tick.
+  // Silent pose write that dodges the dirty journal entirely — the next published
+  // build must still place the crossing on the very next physics tick.
+  const oldX = rock.pos.x;
   rock.pos.x += 200;
-  const before = dynamicSyncs(ctx.state);
   step(ctx);
-  assert.ok(dynamicSyncs(ctx.state) > before, 'crossing a cell must force a resync');
-
-  // And neighbours must reflect the new position (never stale after the rebuild tick).
-  const nearNew = neighbourIds(ctx.state.spatialHash, rock.pos.x, rock.pos.z, 20);
-  assert.ok(nearNew.includes(rock.id), 'moved body must query at its new cell');
+  assert.ok(neighbourIds(ctx.state, rock.pos.x, rock.pos.z, 20).includes(rock.id),
+    'moved body must query at its new cell');
+  assert.ok(!neighbourIds(ctx.state, oldX, rock.pos.z, 20).includes(rock.id),
+    'the old cell no longer answers for the crossed body');
 });
 
-test('spawn and despawn both force a resync', () => {
+test('spawn and despawn are visible on the next published build', () => {
   const ctx = boot(4242);
   for (let i = 0; i < 5; i++) step(ctx);
-  const base = dynamicSyncs(ctx.state);
   const drifter = spawn(ctx, {
     type: 'pickup', pos: { x: 500, z: 500 }, vel: { x: 0, z: 0 }, radius: 2, mass: 1, collides: true,
   });
   step(ctx);
-  assert.ok(dynamicSyncs(ctx.state) > base, 'spawn must force a resync');
-  const afterSpawn = dynamicSyncs(ctx.state);
+  assert.ok(neighbourIds(ctx.state, 500, 500, 10).includes(drifter.id), 'spawn joins the next build');
   ctx.helpers.removeEntity(drifter.id, { immediate: true });
   step(ctx);
-  assert.ok(dynamicSyncs(ctx.state) > afterSpawn, 'despawn must force a resync');
-  const near = neighbourIds(ctx.state.spatialHash, 500, 500, 10);
-  assert.ok(!near.includes(drifter.id), 'despawned body must not remain a neighbour');
+  assert.ok(!neighbourIds(ctx.state, 500, 500, 10).includes(drifter.id),
+    'despawned body must not remain a neighbour');
 });
 
 test('projectile coverage follows sleeping collider changes and recycled lives', () => {
@@ -157,19 +161,22 @@ test('projectile coverage follows sleeping collider changes and recycled lives',
 
 test('an unchanged footprint cannot hide a same-id hull replacement or a small radius change', () => {
   const { state, player } = boot();
-  const hash = state.spatialHash;
-  const roster = [player];
-  hash.rebuildLayers([], roster, 1, 1);
-  const replacement = makeEntity({ type: 'ship', id: player.id, pos: player.pos, radius: player.radius, collides: true });
-  roster[0] = replacement;
-  hash.rebuildLayers([], roster, 1, 2);
-  assert.equal(hash.queryRadius(0, 0, 4, [])[0], replacement);
+  buildStepSpatialQuery(state);
+  const replacement = makeEntity({ type: 'ship', id: player.id, pos: { x: player.pos.x, z: player.pos.z }, radius: player.radius, collides: true });
+  const slot = state.entityList.indexOf(player);
+  assert.ok(slot >= 0, 'boot player sits in the entity list');
+  state.entityList[slot] = replacement;
+  if (state.entities && typeof state.entities.set === 'function') state.entities.set(replacement.id, replacement);
+  state.tick++;
+  buildStepSpatialQuery(state);
+  assert.equal(queryStepColliders(state, { x: 0, z: 0 }, 4, [])[0], replacement);
   replacement.radius += 0.0001;
-  hash.rebuildLayers([], roster, 1, 2);
-  assert.equal(hash.collisionRadiusBound(), replacement.radius);
+  syncStepSpatialQuery(state);
+  assert.ok(queryStepCandidates(state, { x: 0, z: 0 }, 4, [], STEP_MASK.ENTITIES).includes(replacement),
+    'a same-step radius change stays queryable after refit');
 });
 
-test('300-tick combat scene: incremental and freshly rebuilt layers yield identical neighbours', () => {
+test('300-tick combat scene: incremental ticks and freshly rebuilt grids yield identical neighbours', () => {
   const run = (gated) => {
     const ctx = boot(4242);
     const movers = [];
@@ -194,11 +201,11 @@ test('300-tick combat scene: incremental and freshly rebuilt layers yield identi
       }
       step(ctx);
       if (!gated) {
-        const { statics, dynamics, staticVersion, dynamicsVersion } = spatialHashLayersFromState(ctx.state);
-        ctx.state.spatialHash.clear();
-        ctx.state.spatialHash.rebuildLayers(statics, dynamics, staticVersion, dynamicsVersion);
+        // Force a from-scratch binning of the same roster instead of the
+        // incremental refit the gated run keeps.
+        buildStepSpatialQuery(ctx.state);
       }
-      snapshots.push(neighbourIds(ctx.state.spatialHash, 0, 0, 400).join(','));
+      snapshots.push(neighbourIds(ctx.state, 0, 0, 400).join(','));
     }
     return snapshots;
   };

@@ -7,6 +7,7 @@
 //
 // Harness mirrors test/sg06-reinforcement-arrival-tell.test.mjs.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -42,7 +43,7 @@ function makeHarness() {
   h.aiEncounter.init(ctx);
   const player = h.helpers.spawnEntity(makeShipSpec({ team: 0, x: 25, z: -15, role: 'player_anchor' }));
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return h;
 }
 
@@ -76,7 +77,7 @@ function makeCaller(h, { x = 400, z = 0 } = {}) {
   const caller = h.helpers.spawnEntity(makeShipSpec({ team: 1, x, z, role: 'sg06_caller' }));
   caller.data.reinforcements = { packageId: 'fixture_wing_pair', hullThreshold: 0.3 };
   caller.hull = Math.floor(caller.hullMax * 0.2);
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   return caller;
 }
 
@@ -137,7 +138,7 @@ test('reconcile clears the latch only when the call produced no surviving squad'
   farMember.data.ai = { spawnContext: 'sg06_reinforcement' };
   farMember.data.encounter = { owner: 'sg06', commandSeq: 9, packageId: 'fixture_wing_pair' }; // untagged, outside leash
 
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   reconcile(h.state, remap);
 
   assert.equal(lost.data.ai._calledReinforcements, false, 'lost squad re-arms the call');

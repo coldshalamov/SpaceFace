@@ -143,9 +143,7 @@ test('mine fuse: nearest-wins matches the old lane walk on a 50-hull fixture (ex
   assert.equal(expected.id, tieA.id, 'oracle sanity: the tied earlier hull wins the old walk');
   assert.ok(farther.id > tieB.id);
 
-  t.state.spatialHash.rebuild(t.state.entityList);
-  assert.ok(t.state.spatialHash.diagnostics.activeBuckets > 0);
-  tickSystem(t, 2); // age out the spawn supplement so the non-colliding hull uses the census
+  tickSystem(t, 2, true); // age out the spawn supplement so the non-colliding hull uses the census
   const triggered = [];
   t.bus.on('mines:triggered', (p) => triggered.push(p));
   t.minesSys.update(SIM_DT, t.state);

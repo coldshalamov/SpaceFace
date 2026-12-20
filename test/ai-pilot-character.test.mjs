@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -407,7 +408,7 @@ function liveEncounterHarness({ squadRecipe = null } = {}) {
   const entities = [player, ...attackers];
   state.entities = new Map(entities.map((e) => [e.id, e]));
   state.entityList = entities.slice();
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
 
   const requests = [];
   const recorder = {
@@ -439,7 +440,7 @@ function liveEncounterHarness({ squadRecipe = null } = {}) {
     for (let i = 0; i < ticks; i++) {
       state.tick += 1;
       state.simTime = state.tick / 60;
-      state.spatialHash.rebuild(state.entityList);
+      buildStepSpatialQuery(state);
       tactical.update(1 / 60, state);
       if (onTick) onTick(state.tick);
     }

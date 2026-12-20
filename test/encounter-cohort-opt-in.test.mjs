@@ -11,6 +11,7 @@
 //   4. Caller-triggered swarm-screen reinforcements stamp the same recipe; the untouched
 //      fixture package stays unstamped.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -165,7 +166,7 @@ function makeHarness(seed = 0x4706c0) {
     data: { role: 'player_anchor', combatProfileId: 'combat_profile_standard_ship' },
   });
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return h;
 }
 

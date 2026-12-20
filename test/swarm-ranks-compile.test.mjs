@@ -34,7 +34,7 @@ test('two Bounce ranks bounce twice, and each bounce announces itself with the s
   const owner = ship('player', 0, 'player');
   const targets = [ship('h1', 40, 'brood'), ship('h2', -60, 'brood'), ship('h3', 60, 'brood')];
   const entities = new Map([owner, ...targets].map((e) => [e.id, e]));
-  const state = { tick: 5, simTime: 0, playerId: 'player', entities, entityList: [...entities.values()], entityIndex: null, spatialHash: null, combat: { entities: {} } };
+  const state = { tick: 5, simTime: 0, playerId: 'player', entities, entityList: [...entities.values()], entityIndex: null, combat: { entities: {} } };
   const events = [];
   const host = {
     state,

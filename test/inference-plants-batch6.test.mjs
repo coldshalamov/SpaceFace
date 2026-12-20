@@ -1,5 +1,6 @@
 // Batch 6 plants: PL-02/08/10/11/12/15/51/53/57/62/63/66/67/69/94 — every module exercised
 // deterministically through its real bus seams.
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRunState } from '../src/core/runState.js';
@@ -536,15 +537,6 @@ test('Batch 7: the live Line release stamps canonical throw attribution on the b
       player: { heat: 0, targetId: null,
         tether: { active: false, targetId: null, strain: 0, load: 0, attachmentId: null, restLength: 0, phase: 'slack' } },
       entities, entityList,
-      spatialHash: {
-        diagnostics: { activeBuckets: 1 },
-        queryRadius(x, z, radius, out) {
-          for (const e of entityList) {
-            if (!e || e.alive === false) continue;
-            if (Math.hypot(e.pos.x - x, e.pos.z - z) <= radius + (e.radius || 0)) out.push(e);
-          }
-        },
-      },
       input: { aimWorld: { x: 80, z: 5 }, aimIntentActive: true, aimAngle: 0,
         actions: { tetherFire: false, tetherCut: false, reelDelta: 0 } },
       run: { kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 },
@@ -572,12 +564,14 @@ test('Batch 7: the live Line release stamps canonical throw attribution on the b
   const settle = (h, ticks = 6) => {
     for (let i = 0; i < ticks; i++) {
       h.state.tick += 1; h.state.simTime += DT;
+      buildStepSpatialQuery(h.state);
       h.system.update(DT, h.state);
     }
   };
   const press = (h) => {
     h.state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
     h.state.tick += 1; h.state.simTime += DT;
+    buildStepSpatialQuery(h.state);
     h.system.update(DT, h.state);
     h.state.input.actions = { tetherFire: false, tetherCut: false, reelDelta: 0 };
   };

@@ -65,7 +65,6 @@ function buildLiveHarness(contacts, options = {}) {
     },
     entities,
     entityList,
-    spatialHash: null,
     nav: { route: null, waypoint: null, autopilot: { targetEntityId: null } },
     input: {
       aimWorld: options.aimWorld || { x: 180, z: 0 },

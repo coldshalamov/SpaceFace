@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -145,7 +146,7 @@ function harness() {
   const entities = [...attackers, player];
   state.entities = new Map(entities.map((entity) => [entity.id, entity]));
   state.entityList = entities.slice();
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return { state, bus, helpers, ports, attackers, player, tick: 60 };
 }
 

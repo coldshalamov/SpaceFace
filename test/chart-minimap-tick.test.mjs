@@ -3,6 +3,7 @@
 //
 // Driven through the live createFlightMinimap draw on a real game state and bus, with recording
 // canvases that count text work and expose the label sprite blits.
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -210,8 +211,10 @@ function groundCacheBlit(screen) {
   for (const call of screen._log) {
     if (call[0] !== 'drawImage' || call.length !== 6) continue;
     const source = call[1];
-    if (source && source.width === GROUND_CACHE_W && source.height === GROUND_CACHE_H) {
-      return { x: call[2], y: call[3] };
+    // The radar supersamples even a 1x display. The blit destination is in
+    // CSS pixels, while the source bitmap is in backing-store pixels.
+    if (source && call[4] === GROUND_CACHE_W && call[5] === GROUND_CACHE_H) {
+      return { source, x: call[2], y: call[3] };
     }
   }
   return null;
@@ -341,6 +344,7 @@ test('a steady minimap tick reuses cached name sprites and composed chart bands;
     minimap.draw(true);
     const afterScroll = groundCacheBlit(screen);
     assert.ok(afterScroll, 'the scrolled tick still blits the composed chart ground');
+    assert.equal(afterScroll.source, beforeScroll.source, 'scrolling reuses the same ground bitmap');
     assert.equal(minimap.getStats().chartBandRefreshes, bandBeforeScroll, 'sub-cell scrolling refreshes no band');
     assert.ok(Math.abs(afterScroll.x - beforeScroll.x) > 0.2 && Math.abs(afterScroll.x - beforeScroll.x) < 2,
       'the cached chart image scrolls by the exact focus shift');
@@ -388,12 +392,6 @@ test('moving and retiring a rock updates its mark from the retained indexed view
   const dom = installDom();
   try {
     const run = bootFlight();
-    // Prove the flight minimap never touches a legacy spatial hash on the page.
-    run.state.spatialHash = {
-      cell: 64,
-      diagnostics: { activeBuckets: 1 },
-      queryRadius() { throw new Error('chartMinimap must not read state.spatialHash'); },
-    };
     const rock = run.helpers.spawnEntity({
       type: 'asteroid', pos: { x: run.player.pos.x + 180, z: run.player.pos.z + 60 }, radius: 14, mass: 24,
     });
@@ -403,6 +401,8 @@ test('moving and retiring a rock updates its mark from the retained indexed view
     });
     assert.ok(rock.alive && hostile.alive);
 
+    const grid = buildStepSpatialQuery(run.state);
+    const beforeQueries = grid.counts.queries;
     const minimap = createFlightMinimap({ state: run.state, bus: run.bus });
     const screen = minimap.el.querySelector('.sf-flight-chart');
     assert.ok(screen);
@@ -432,6 +432,8 @@ test('moving and retiring a rock updates its mark from the retained indexed view
       'moving a rock does not rebuild the cached room wall layer');
     assert.equal(minimap.getStats().chartBandRefreshes, statsAfterInitial.chartBandRefreshes,
       'moving marks stay separate from the cached chart ground');
+
+    assert.equal(grid.counts.queries, beforeQueries, 'minimap draws never query the simulation grid');
 
     // Retiring the rock during a chart update removes its mark immediately without touching the
     // static room wall or ground caches.

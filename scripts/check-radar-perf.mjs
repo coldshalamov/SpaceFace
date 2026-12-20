@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
-import { SpatialHash } from '../src/core/spatialHash.js';
+import {
+  buildStepSpatialQuery, flushStepSpatialCounters, hasStepSpatialQuery,
+  queryStepCandidates, stepSpatialCellSize, STEP_MASK,
+} from '../src/core/spatialQuery.js';
 
 // The flight minimap (src/ui/chart/chartMinimap.js) is the HUD's one scope on every device.
 const radarSource = readFileSync('src/ui/chart/chartMinimap.js', 'utf8');
@@ -21,8 +24,7 @@ const requiredRadarFeatures = [
   ['off-range hostile rim pins', 'offRangeHostiles'],
   ['course hits on the scope', 'findCourse'],
   ['spatial asteroid pass', 'nearbyAsteroidCandidates'],
-  ['adaptive spatial fallback', 'ASTEROID_QUERY_VISIT_RATIO_LIMIT'],
-  ['small-field full-scan fallback', 'ASTEROID_SPATIAL_MIN'],
+  ['live asteroid admission', 'isLiveAsteroidCandidate'],
   ['indexed contact buckets', 'indexedContacts'],
   ['radar contact index consumption', 'index.radarContacts'],
   ['census reuse inside 200 ms of game time', 'CENSUS_REUSE_S'],
@@ -44,16 +46,6 @@ for (const [label, pattern] of forbiddenQualityShortcuts) {
   assert.ok(!pattern.test(radarSource), `quality-reduction shortcut detected in chartMinimap.js: ${label}`);
 }
 
-assert.match(
-  radarSource,
-  /estimatedVisits\s*>\s*asteroidCount\s*\*\s*ASTEROID_QUERY_VISIT_RATIO_LIMIT/,
-  'the minimap must fall back to a full asteroid scan when spatial-query visit cost is too high',
-);
-assert.match(
-  radarSource,
-  /asteroidCount\s*<\s*ASTEROID_SPATIAL_MIN/,
-  'the minimap must use the cheap full-scan path for small asteroid fields',
-);
 assert.match(
   radarSource,
   /function\s+contactsFor[\s\S]*index\.radarContacts/,
@@ -89,16 +81,15 @@ for (let i = 0; i < 80; i++) {
   entities.push(entity(id++, i % 3 === 0 ? 'station' : 'ship', Math.cos(angle) * dist, Math.sin(angle) * dist, i % 3 === 0 ? 70 : 12));
 }
 
-const hash = new SpatialHash(64);
-hash.rebuild(entities);
-assert.ok(hash.diagnostics.activeBuckets > 0, 'synthetic field should populate the spatial hash');
+const state = { tick: 1, simTime: 0, entities: new Map(entities.map((e) => [e.id, e])), entityList: entities };
+const grid = buildStepSpatialQuery(state);
+assert.ok(hasStepSpatialQuery(state), 'synthetic field should publish the step grid');
+const RADAR_MASK = STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT;
 
 const center = { x: 0, z: 0 };
 const expectedAsteroidIds = fullScanAsteroidIds(center.x, center.z, QUERY_RANGE);
-const beforeQueries = hash.diagnostics.queries;
 const candidateScratch = [];
-hash.queryRadius(center.x, center.z, QUERY_RANGE + QUERY_PAD, candidateScratch, { countDiagnostics: false });
-assert.equal(hash.diagnostics.queries, beforeQueries, 'radar no-diagnostics query should not pollute sim perf counters');
+queryStepCandidates(state, center, QUERY_RANGE + QUERY_PAD, candidateScratch, RADAR_MASK);
 
 const spatialAsteroidIds = candidateScratch
   .filter((e) => e.type === 'asteroid' && within(e, center.x, center.z, QUERY_RANGE))
@@ -108,19 +99,28 @@ assert.deepEqual(spatialAsteroidIds, expectedAsteroidIds, 'spatial radar asteroi
 assert.ok(candidateScratch.length < entities.length * 0.2, `spatial query should inspect a bounded subset (${candidateScratch.length}/${entities.length})`);
 
 const diagnosticsCheck = [];
-hash.queryRadius(center.x, center.z, QUERY_RANGE + QUERY_PAD, diagnosticsCheck);
-assert.equal(hash.diagnostics.queries, beforeQueries + 1, 'normal spatial hash queries should still count diagnostics');
+queryStepCandidates(state, center, QUERY_RANGE + QUERY_PAD, diagnosticsCheck, RADAR_MASK);
+let flushed = null;
+flushStepSpatialCounters(state, { recordSpatialQuery(counts) { flushed = { ...counts }; } });
+assert.equal(flushed.queries, 2, 'both radar queries should count on the published step grid');
+flushStepSpatialCounters(state, { recordSpatialQuery(counts) { flushed = { ...counts }; } });
+assert.equal(flushed.queries, 0, 'a drained flush reports zero pending queries');
 
 const sparseBranch = checkSparseLargeRadiusBranch();
-const denseAdaptivePath = radarAdaptivePath(hash, center.x, center.z, QUERY_RANGE, asteroids.length);
-assert.equal(denseAdaptivePath.path, 'full-scan', 'dense radar field should avoid spatial hash when query cell visits are too high');
+const denseAdaptivePath = {
+  path: 'step-grid',
+  candidates: candidateScratch.length,
+  asteroidCount: asteroids.length,
+  visitRatio: Number((candidateScratch.length / Math.max(1, asteroids.length)).toFixed(3)),
+};
+assert.ok(candidateScratch.length < asteroids.length, 'dense radar field answers from a bounded grid subset');
 
 const fullScanMs = measure(() => {
   fullScanAsteroidIds(center.x, center.z, QUERY_RANGE);
 }, 160);
 const spatialScanMs = measure(() => {
   candidateScratch.length = 0;
-  hash.queryRadius(center.x, center.z, QUERY_RANGE + QUERY_PAD, candidateScratch, { countDiagnostics: false });
+  queryStepCandidates(state, center, QUERY_RANGE + QUERY_PAD, candidateScratch, RADAR_MASK);
   let count = 0;
   for (let i = 0; i < candidateScratch.length; i++) {
     const e = candidateScratch[i];
@@ -133,7 +133,7 @@ const summary = {
   pass: true,
   entities: entities.length,
   asteroids: asteroids.length,
-  activeBuckets: hash.diagnostics.activeBuckets,
+  gridRows: grid.rows.length,
   inRangeAsteroids: expectedAsteroidIds.length,
   spatialCandidates: candidateScratch.length,
   candidateReductionPct: Number((100 - (candidateScratch.length / entities.length) * 100).toFixed(2)),
@@ -189,18 +189,19 @@ function checkSparseLargeRadiusBranch() {
       sparseAsteroids.push(e);
     }
   }
-  const sparseHash = new SpatialHash(64);
-  sparseHash.rebuild(sparseEntities);
+  const sparseState = { tick: 1, simTime: 0, entities: new Map(sparseEntities.map((e) => [e.id, e])), entityList: sparseEntities };
+  const sparseGrid = buildStepSpatialQuery(sparseState);
   const range = 6200;
-  const x0 = Math.floor((-range) / sparseHash.cell);
-  const x1 = Math.floor((range) / sparseHash.cell);
-  const z0 = Math.floor((-range) / sparseHash.cell);
-  const z1 = Math.floor((range) / sparseHash.cell);
+  const cell = stepSpatialCellSize(sparseState);
+  const x0 = Math.floor((-range) / cell);
+  const x1 = Math.floor((range) / cell);
+  const z0 = Math.floor((-range) / cell);
+  const z1 = Math.floor((range) / cell);
   const rectangularVisits = (x1 - x0 + 1) * (z1 - z0 + 1);
-  assert.ok(rectangularVisits > sparseHash._activeBuckets.length * 3, 'sparse large-radius query should exercise active-cell scan branch');
+  assert.ok(rectangularVisits > sparseGrid.rows.length * 3, 'sparse large-radius query should exercise the sparse scan branch');
 
   const out = [];
-  sparseHash.queryRadius(0, 0, range + QUERY_PAD, out, { countDiagnostics: false });
+  queryStepCandidates(sparseState, { x: 0, z: 0 }, range + QUERY_PAD, out, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
   const expectedIds = sparseAsteroids
     .filter((e) => within(e, 0, 0, range))
     .map((e) => e.id)
@@ -212,39 +213,9 @@ function checkSparseLargeRadiusBranch() {
   assert.deepEqual(actualIds, expectedIds, 'active-cell scan branch must match precise full scan');
   return {
     entities: sparseEntities.length,
-    activeBuckets: sparseHash._activeBuckets.length,
+    gridRows: sparseGrid.rows.length,
     rectangularVisits,
     candidates: out.length,
     inRangeAsteroids: expectedIds.length,
   };
-}
-
-function radarAdaptivePath(hash, x, z, range, asteroidCount) {
-  const minAsteroids = sourceNumber('ASTEROID_SPATIAL_MIN');
-  const visitRatioLimit = sourceNumber('ASTEROID_QUERY_VISIT_RATIO_LIMIT');
-  const queryPad = sourceNumber('ASTEROID_QUERY_RADIUS_PAD');
-  if (asteroidCount < minAsteroids) return { path: 'full-scan', reason: 'small-field' };
-  const queryRadius = range + queryPad;
-  const cell = Math.max(1, hash.cell || 64);
-  const x0 = Math.floor((x - queryRadius) / cell);
-  const x1 = Math.floor((x + queryRadius) / cell);
-  const z0 = Math.floor((z - queryRadius) / cell);
-  const z1 = Math.floor((z + queryRadius) / cell);
-  const rectangularVisits = (x1 - x0 + 1) * (z1 - z0 + 1);
-  const activeBuckets = hash.diagnostics.activeBuckets || 0;
-  const estimatedVisits = rectangularVisits > activeBuckets * 3 ? activeBuckets : rectangularVisits;
-  const visitRatio = estimatedVisits / Math.max(1, asteroidCount);
-  return {
-    path: visitRatio > visitRatioLimit ? 'full-scan' : 'spatial',
-    estimatedVisits,
-    asteroidCount,
-    visitRatio: Number(visitRatio.toFixed(3)),
-    visitRatioLimit,
-  };
-}
-
-function sourceNumber(name) {
-  const match = radarSource.match(new RegExp(`const\\s+${name}\\s*=\\s*([0-9.]+)`));
-  assert.ok(match, `minimap constant missing: ${name}`);
-  return Number(match[1]);
 }

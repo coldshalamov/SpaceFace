@@ -8,6 +8,7 @@
 // actionableThreat (proximity + prosecution), not a countdown — with arming dwell,
 // hysteresis, a refractory cooldown, a max hold, and committed inbound squads blocking it.
 
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -57,7 +58,7 @@ function makeHarness(seed = 0x74acd001, { withBudget = true } = {}) {
   if (withBudget) h.helpers.spawnBudget = makeBudgetApi(state);
   const player = helpers.spawnEntity(makeShipSpec({ team: 0, x: 0, z: 0, role: 'player_anchor' }));
   state.playerId = player.id;
-  state.spatialHash.rebuild(state.entityList);
+  buildStepSpatialQuery(state);
   return h;
 }
 
@@ -186,7 +187,7 @@ test('SF-053: an anchor on the bound edge keeps the squad inside the playable bo
   const player = h.state.entities.get(h.state.playerId);
   player.pos.x = 2520;
   player.pos.z = 0; // 80 WU past the soft fence — the squad must still land legal
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   issueWing(h);
   h.aiEncounter.update(DT, h.state);
   step(h, 1);
@@ -208,7 +209,7 @@ test('SF-053: a blocked lane re-resolves at arrival — the world moved between 
   const spot = { x: pendings[0].pos.x, z: pendings[0].pos.z };
   // An asteroid sweeps into the recorded lane spot before the squad lands.
   const rock = h.helpers.spawnEntity(makeRockSpec({ x: spot.x, z: spot.z, radius: 320 }));
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   step(h, 1);
   const members = spawnedReinforcements(h);
   assert.equal(members.length, 2, 'both members still arrive');
@@ -290,7 +291,7 @@ test('SF-053: a saturated cap queues the squad unreserved — and a blocked call
   const caller = h.helpers.spawnEntity(makeShipSpec({ team: 1, x: 400, z: 0, role: 'sf053_caller' }));
   caller.data.reinforcements = { packageId: 'fixture_wing_pair', hullThreshold: 0.3 };
   caller.hull = Math.floor(caller.hullMax * 0.2);
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   h.aiEncounter.update(DT, h.state);
   assert.equal(eventsOf(h, 'alert').filter((e) => /CALLING REINFORCEMENTS/.test(e.payload && e.payload.text || '')).length, 0);
   assert.notEqual(caller.data.ai._calledReinforcements, true, 'the latch never claimed a squad');
@@ -388,7 +389,7 @@ test('SF-053: a station-sized body keeps the lane off its real footprint, not ju
     rot: 0,
     data: { role: 'station', dockRadius: 120 },
   });
-  h.state.spatialHash.rebuild(h.state.entityList);
+  buildStepSpatialQuery(h.state);
   issueWing(h);
   h.aiEncounter.update(DT, h.state);
   step(h, 1);

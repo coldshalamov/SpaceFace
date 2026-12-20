@@ -23,7 +23,6 @@ import { normalizeField, sampleFieldAcceleration } from '../src/core/fields/fiel
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 import {
   buildStepSpatialQuery,
-  hasActiveSpatialHash,
   hasStepSpatialQuery,
   syncStepSpatialQuery,
 } from '../src/core/spatialQuery.js';
@@ -476,8 +475,6 @@ test('surge collateral records live occupants on the published grid with no lega
         bus: { on() { return () => {}; }, emit() {} },
         registry: { get(name) { return name === 'fields' ? fields : null; } },
       });
-      assert.equal(hasActiveSpatialHash(state.spatialHash), false,
-        'no legacy spatial hash is present, so only the published grid may census occupants');
       if (published) {
         buildStepSpatialQuery(state);
         assert.equal(hasStepSpatialQuery(state), true,

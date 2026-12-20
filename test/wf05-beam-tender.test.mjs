@@ -46,7 +46,6 @@ function makeShip(state, id, opts) {
 function boot() {
   const state = createGameState(SEED);
   state.mode = 'flight';
-  state.spatialHash = null; // fixture has no hash registration; force the entityList fallbacks
   state.simTime = 0;
 
   const player = {
@@ -222,7 +221,6 @@ function makeInputHost() {
 function makeRouteState() {
   const state = createGameState(SEED);
   state.mode = 'flight';
-  state.spatialHash = null;
   state.simTime = 0;
   state.ui = { screenStack: [] };
   state.nav = {};

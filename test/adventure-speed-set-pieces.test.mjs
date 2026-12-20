@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -261,7 +262,7 @@ test('a listening Corsair detects real weapon reports, then production tactical 
     h.state.input.actions = {}; h.state.input.aimAngle = 0; h.state.input.fire = false;
     function tick({ shooting = false, boosting = false, ai = true } = {}) {
       h.sim.registry.get('core').preStep(1 / 60, h.state);
-      h.state.spatialHash.rebuild(h.state.entityList);
+      buildStepSpatialQuery(h.state);
       h.state.input.fire = shooting; h.state.input.boost = boosting;
       if (ai) {
         h.sim.registry.get('tacticalAI').update(1 / 60, h.state);

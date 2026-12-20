@@ -60,7 +60,6 @@ function makeHarness() {
   swarmArena.init(ctx);
   swarmElites.init(ctx);
   survivalArena.init(ctx);
-  state.spatialHash = null;
   const player = helpers.spawnEntity({
     type: 'ship', pos: { x: 400, z: 0 }, vel: { x: 0, z: 0 },
     radius: 8, mass: 20, hull: 200, hullMax: 200, rot: 0, data: { runCohort: 'survival' },

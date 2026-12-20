@@ -1,3 +1,4 @@
+import { buildStepSpatialQuery } from '../src/core/spatialQuery.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
@@ -74,7 +75,7 @@ async function makeShellbackWorld({ clearLane = false } = {}) {
       shot.pos.set(target.pos.x + 1, 0, target.pos.z);
       let hit;
       const off = sim.bus.on('projectile:hit', p => { if (p.targetId === target.id) hit = p; });
-      state.spatialHash.rebuild(state.entityList);
+      buildStepSpatialQuery(state);
       sim.registry.get('physics').sweepProjectiles(dt, state);
       off();
       assert.ok(hit, 'the real weapon bolt hits the shellback');
@@ -155,7 +156,7 @@ test('a gun hit curls the grazer at a survivable hull, the ball flies long and c
     Object.assign(state.input, { aimWorld: { x: animal.pos.x, z: animal.pos.z }, aimIntentActive: true,
       autoAim: null, pointerScreen: { x: 0, y: 0, active: true }, moveX: 0, moveZ: 0 });
     for (let i = 0; i < 8; i++) { state.tick++; state.simTime += dt; native.syncFromEntities(state.entityList);
-      state.spatialHash.rebuild(state.entityList); tether.update(dt, state); native.step(dt, state.tick); }
+      buildStepSpatialQuery(state); tether.update(dt, state); native.step(dt, state.tick); }
     state.input.actions = { tetherFire: true, tetherCut: false, reelDelta: 0 };
     state.tick++; state.simTime += dt; tether.update(dt, state); native.step(dt, state.tick);
     state.input.actions.tetherFire = false;
@@ -168,7 +169,7 @@ test('a gun hit curls the grazer at a survivable hull, the ball flies long and c
       state.tick++; state.simTime += dt;
       native.syncFromEntities(state.entityList);
       native.applyImpulse({ entityId: player.id, impulse: { x: -80, y: 0, z: 0 } });
-      state.spatialHash.rebuild(state.entityList); tether.update(dt, state);
+      buildStepSpatialQuery(state); tether.update(dt, state);
       native.step(dt, state.tick); ctx.kernel.attachments.updateTelemetryAndBreak();
     }
     assert.ok(Math.hypot(animal.pos.x - roped.x, animal.pos.z - roped.z) > 1, 'the Line pulls the body');

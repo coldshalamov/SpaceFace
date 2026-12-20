@@ -5,6 +5,7 @@ import {
   presentationOwnerAdmissionForWorldRecord,
 } from '../../src/core/presentationAdmission.js';
 import { createSimulation, SIM_DT } from '../../src/core/sim.js';
+import { buildStepSpatialQuery } from '../../src/core/spatialQuery.js';
 import {
   expandProxyPrimitives,
   resolveCollisionProxyManifest,
@@ -784,7 +785,8 @@ async function buildHeadlessCeresHarness({ sector, cathedralManifest, cathedralB
       cathedralManifest,
       createWorldSiteRecord(cathedralManifest, { tick: 0 }),
     );
-    const spatial = state.spatialHash?.diagnostics || {};
+    const spatial = state.perfRuntime?.getReport?.()?.counters?.spatialQuery
+      || buildStepSpatialQuery(state).counts;
     const beacon = entities.find((entity) => entity.data?.poiId === 'poi_ceres_throughline');
     const systemModel = buildSystemModel(state, sector.id);
     const structuralCost = {

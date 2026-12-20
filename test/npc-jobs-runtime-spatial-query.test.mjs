@@ -88,7 +88,6 @@ test('a courier finds the nearest eligible dock through core publication, remova
   dock(1, 3, 1);
   const open = dock(2, 90, 2);
   sim.step();
-  state.spatialHash.queryRadiusBatch = () => assert.fail('nearest selection cannot read the legacy hash');
   const service = createNearestEntityQueryService(state, {
     entityType: 'station', fallbackIndex: 'stations', shadow: true,
     eligibleForRequest: (candidate, request, live) => candidate.team === live.entities.get(request.sourceEntityId).team,

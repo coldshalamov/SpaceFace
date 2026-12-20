@@ -21,7 +21,6 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import {
   buildStepSpatialQuery,
-  hasActiveSpatialHash,
   hasStepSpatialQuery,
   syncStepSpatialQuery,
 } from '../src/core/spatialQuery.js';
@@ -195,8 +194,6 @@ test('(v) published-grid pulse retains off-grid service POI once and dedups the 
 
   buildStepSpatialQuery(state);
   assert.equal(hasStepSpatialQuery(state), true, 'step grid published');
-  assert.equal(hasActiveSpatialHash(state.spatialHash), false,
-    'legacy spatial hash inactive, so only the published grid gates retention');
 
   farContact.pos.x = 5200;
   syncStepSpatialQuery(state, SIM_DT);
