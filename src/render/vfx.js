@@ -123,6 +123,7 @@ import {
   planStatusAttachedEmit,
   statusAttachedAccessibility,
 } from './statusAttachedVfx.js';
+import { planPlayerShieldSplash } from './weapons/playerSurfaceSplash.js';
 import { addShieldContact } from './weapons/shieldContacts.js';
 import { isMortalBlowContact, resolveMortalBlowPlan } from './vfx/mortalBlowRead.js';
 import {
@@ -519,7 +520,7 @@ import { WOUND_METAL_HEAT_S } from './vfx/woundSmoke.js';
 import { DAMAGE_EMIT_CAP, bodyDamageTier, tierEmitRates, seed01, seedSigned, reflectAxis, BODY_TIER_SPARKS, BODY_TIER_FIRE } from './vfx/bodyHitRead.js';
 import { bindHullRupture, hullHitFlashBook, HULL_COOLING_S, noteRankUpFlash } from './hullHitFlash.js';
 const _bodyReflectOut = { x: 0, z: 0 };
-import { resolveLineShieldSustain, shieldBiteDir } from './vfx/lineShieldBite.js';
+import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
   emitTumbleTrail,
@@ -4600,8 +4601,13 @@ export const vfx = {
       const cx = tgt ? tgt.pos.x : pos.x, cz = tgt ? tgt.pos.z : pos.z;
       const reducedFlash = this._isReduced();
 
+      // Bulk depletion without a measured direction has no local strike.
+      if (tgt && normalSigned) {
+        const splash = planPlayerShieldSplash(p, tgt, { x: nx, z: nz }, p.approach);
+        addShieldContact(tgt.id, nx, 0.12, nz, 1, splash);
+      }
       if (p.brokeShield) {
-        // Shield break: the tear, not the scar as well. Five fixed tangent tears crawl the shell.
+        // Five fixed tangent tears accompany the local break.
         if (primaryPicture) {
           if (!reducedFlash) {
             this._emitContactLight(
@@ -4643,7 +4649,6 @@ export const vfx = {
         }
       } else if (tgt) {
         // Ordinary shield receipt is the contact scar only. A second streak reads as a second hit.
-        addShieldContact(tgt.id, nx, 0.12, nz, 1.0);
         if (!reducedFlash) {
           this._emitContactLight(
             contact, { x: pos.x, z: pos.z }, 'shield', { severity: 'contact', color: col },
@@ -8208,10 +8213,11 @@ export const vfx = {
           this._lineShieldSustainScratch || (this._lineShieldSustainScratch = {}),
         );
         if (sustain.bite) {
-          const dir = shieldBiteDir(source.pos.x, source.pos.z, target.pos.x, target.pos.z,
-            this._lineShieldBiteScratch || (this._lineShieldBiteScratch = { x: 0, z: 0 }));
-          if (dir) {
-            addShieldContact(target.id, dir.x, 0.12, dir.z, sustain.strength);
+          const bite = resolveLatchShieldBite(target, source.pos.x, source.pos.z,
+            this._lineShieldBiteScratch ||= {}, sustain.strength);
+          if (bite.live) {
+            bite.refresh = sustain.refresh;
+            addShieldContact(target.id, bite.dirX, 0.12, bite.dirZ, bite.strength, bite);
             this._lineShieldBiteAt = this._causeNow();
           }
         }

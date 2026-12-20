@@ -321,7 +321,12 @@ test('FX-38 combatWorld bolts carry charge loss on opposite seats, reuse clears 
     const seat = readShieldContactMeta(ship.id).at(-1);
     assert.ok(side*seat.origin.x > .9);
     assert.equal(seat.absorbed, before-ship.shield);
-    assert.ok(Math.abs(seat.tangent.z) > .9);
+    // FX-38B tangent migration (old rule: live producers discarded the
+    // incident, so shieldTangent fell back to frame (-n.z, 0, n.x) with
+    // |tz| = 1.0; new rule: tangent-plane projection of the true incident,
+    // |tz| ~ 0.72 for these strikes). Pin the projection, not the fallback.
+    assert.ok(Math.abs(seat.tangent.z) > .6 && Math.abs(seat.tangent.z) < .85,
+      `tangent is the incident projection (|tz|=${Math.abs(seat.tangent.z)})`);
     assert.equal(uniforms.uFlash.value, 0);
   }
   assert.equal(readShieldContactMeta(ship.id).length, 2);

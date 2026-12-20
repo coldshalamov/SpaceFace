@@ -91,8 +91,15 @@ function rewrite(r) {
 export function clearShieldContactsForGeneration(id, generation) {
   const r = hits.get(id);
   if (!r || generation == null) return;
-  if (r.occupantGeneration == null) r.occupantGeneration = generation;
-  else if (r.occupantGeneration !== generation) clearShieldContacts(id);
+  if (r.occupantGeneration == null) {
+    r.dirs.fill(0);
+    for (const seat of r.meta) seat.live = false;
+    r.latest = null;
+    r.cursor = 0;
+    r.seated = false;
+    r.revision++;
+    r.occupantGeneration = generation;
+  } else if (r.occupantGeneration !== generation) clearShieldContacts(id);
 }
 
 export function shieldStrikeRecord(id, generation) {
@@ -130,7 +137,12 @@ export function submitShieldHit(p) {
   const merge = index >= 0;
   if (!merge) index = r.cursor++ % SHIELD_HIT_SLOTS;
   const s = r.meta[index], n = s.origin;
-  const absorbed = Math.max(0, p.absorbed ?? 0);
+  // The same damage snapshot can reach both the presenter and combat:damage.
+  // Distinct strikes each have their own before snapshot, even on the same tick.
+  const repeated = merge && !p.refresh && !s.recovering && !s.legacy
+    && p.receiptKey != null && s.receiptKey === p.receiptKey;
+  s.receiptKey = p.receiptKey;
+  const absorbed = repeated ? 0 : Math.max(0, p.absorbed ?? 0);
   const strength = Math.max(0.35, clamp(p.strength ?? 1));
   const weight = absorbed || strength;
   const old = merge && !p.refresh && !s.recovering ? s.weight : 0;
@@ -145,7 +157,7 @@ export function submitShieldHit(p) {
   shieldTangent(n, s.incident, s.tangent);
   s.weight = old + weight;
   s.absorbed = (old ? s.absorbed : 0) + absorbed;
-  s.passed = (old ? s.passed : 0) + Math.max(0, p.passed ?? 0);
+  s.passed = (old ? s.passed : 0) + (repeated ? 0 : Math.max(0, p.passed ?? 0));
   s.legacy = p.legacy === true && (!old || s.legacy);
   s.fraction = clamp(p.fraction ?? p.shieldFraction ?? (p.shieldMax > 0 && p.shieldCharge != null
     ? p.shieldCharge / p.shieldMax : old ? s.fraction : 1));
@@ -167,9 +179,12 @@ export function submitShieldHit(p) {
   rewrite(r);
 }
 
-// Only Line sustain sends sub-full strength on the five-argument live route.
+// Explicit refresh replaces the strength heuristic. Tether latch/break still use five arguments.
 const legacy = { legacy: true };
-export function addShieldContact(entityId, dirX, dirY, dirZ, strength = 1) {
+export function addShieldContact(entityId, dirX, dirY, dirZ, strength = 1, richOpts) {
+  if (richOpts) {
+    return submitShieldHit({ ...richOpts, entityId, dirX, dirY, dirZ, strength, refresh: richOpts.refresh });
+  }
   legacy.entityId = entityId;
   legacy.dirX = dirX;
   legacy.dirY = dirY;

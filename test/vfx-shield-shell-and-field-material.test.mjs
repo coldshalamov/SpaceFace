@@ -300,7 +300,7 @@ test('every powered tool is built from stiff hardware AND a working membrane, at
 });
 
 import {
-  submitShieldHit, readShieldContactMeta, shieldStrikeRecord, sampleShieldLoad, SHIELD_LOW_CHARGE,
+  clearShieldContactsForGeneration, submitShieldHit, readShieldContactMeta, shieldStrikeRecord, sampleShieldLoad, SHIELD_LOW_CHARGE,
   SHIELD_LOW_GAIN, SHIELD_RADIANCE_CAP,
 } from '../src/render/weapons/shieldContacts.js';
 import { SHIELD_FLEX_GLSL } from '../src/render/weapons/shieldShell.js';
@@ -397,4 +397,30 @@ test('FX-38 Line latch and repeated live cadence hold one slot', () => {
     assert.equal(readShieldContactMeta(target.id).length, 1);
   }
   clearShieldContacts();
+});
+
+test('FX-38 an unstamped legacy seat cannot cross into a known generation', () => {
+  const id = 'recycled';
+  addShieldContact(id, 1, .12, 0, 1);
+  assert.equal(readShieldContactMeta(id).length, 1);
+  clearShieldContactsForGeneration(id, 4);
+  assert.equal(readShieldContactMeta(id, 4).length, 0);
+  assert.equal(shieldStrikeRecord(id).occupantGeneration, 4);
+  clearShieldContacts(id);
+});
+
+test('FX-38 reduced-flash latch restarts the front while sustain carries it', () => {
+  for (const refresh of [false, true]) {
+    const target = { id: 'reduced', pos: { x: 0, z: 0 }, shield: 80, occupantGeneration: 3 };
+    const bite = resolveLatchShieldBite(target, 5, 0);
+    addShieldContact(target.id, bite.dirX, .12, bite.dirZ, bite.strength, bite);
+    ageShieldContacts(.04); // within the merge window for both kinds of bite
+    addShieldContact(target.id, bite.dirX, .12, bite.dirZ, .5, { ...bite, refresh });
+    const seats = readShieldContactMeta(target.id, 3);
+    assert.equal(seats.length, 1);
+    assert.equal(seats[0].age, 0);
+    if (refresh) assert.ok(seats[0].carriedSpread > 0);
+    else assert.equal(seats[0].carriedSpread, 0);
+    clearShieldContacts(target.id);
+  }
 });

@@ -72,21 +72,24 @@ test('a saturated puff keeps its original hit time too', async t => {
   assert.ok(Math.abs(pool.families.puff.death[0] - 0.32) < 1e-6);
 });
 
-import { planPlayerShieldSplash } from '../src/render/weapons/playerSurfaceSplash.js';
-import { submitShieldHit, readShieldContacts, readShieldContactMeta, ageShieldContacts, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
+import { shieldStrikeRecord, readShieldContacts, readShieldContactMeta, ageShieldContacts, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
-test('FX-38 receipt planner preserves the split and drains the outward tear', t => {
-  const { bus, target } = setup(t);
+test('FX-38 non-projectile combat damage preserves the split and drains the outward tear', t => {
+  const { system, bus, target } = setup(t);
   clearShieldContacts();
   t.after(() => clearShieldContacts());
   target.shieldMax = 100;
-  // Exercise the additive receipt adapter explicitly. The current VFX break
-  // branch emits debris only and never forwards the receipt to the shell.
-  bus.on('combat:damage', p => submitShieldHit(planPlayerShieldSplash(p, target)));
+  target.occupantGeneration = 7;
+  target.shield = 0;
   const receipt = { targetId: target.id, attackerId: 1, pos: target.pos, normal: { x: -1, z: 0 },
-    shieldAbsorbed: true, before: { shield: 12 }, shieldDamage: 12, hullDamage: 8, amount: 20 };
+    approach: { x: 3, z: 2 }, shieldAbsorbed: true, before: { shield: 12 }, shieldDamage: 12, hullDamage: 8, amount: 20 };
   bus.emit('combat:damage', { ...receipt, brokeShield: true });
-  const [seat] = readShieldContactMeta(target.id);
+  const seats = readShieldContactMeta(target.id, 7);
+  assert.equal(seats.length, 1);
+  const [seat] = seats;
+  assert.ok(seat.origin.x < -.99 && seat.origin.z === 0);
+  assert.deepEqual(seat.incident, { x: 3, y: 0, z: 2 });
+  assert.equal(seat.fraction, 0);
   assert.ok(seat.broken && seat.gap === 1);
   assert.equal(seat.absorbed, 12);
   assert.equal(seat.passed, 8);
@@ -96,7 +99,87 @@ test('FX-38 receipt planner preserves the split and drains the outward tear', t 
   ageShieldContacts(.10);
   assert.ok(wire[3] < peak*.25);
   clearShieldContacts();
+  target.shield = 7;
+  system.state.tick += 1; // distinct contact receipt from the break emit above
   bus.emit('combat:damage', { ...receipt, shieldDamage: 5, hullDamage: 0, amount: 5 });
-  assert.ok(readShieldContactMeta(target.id)[0].low);
+  const [ordinary] = readShieldContactMeta(target.id, 7);
+  assert.ok(ordinary.low && !ordinary.broken);
+  assert.equal(ordinary.absorbed, 5);
+  assert.deepEqual(ordinary.incident, { x: 3, y: 0, z: 2 });
+  const { x, y, z } = ordinary.tangent;
+  assert.ok(Math.abs(Math.hypot(x, y, z) - 1) < 1e-6 && z > .9);
   assert.ok(readShieldContacts(target.id)[3] < 1);
+});
+
+test('FX-38 live Line sustain reheats the same stamped face under reduced flash', t => {
+  const { system, target } = setup(t, true);
+  clearShieldContacts();
+  t.after(() => clearShieldContacts());
+  Object.assign(target, { shield: 80, shieldMax: 100, occupantGeneration: 9 });
+  system.state.player.tether = { active: true, targetId: target.id, load: .8 };
+  system._updateMasslineLatchRim(.01);
+  assert.equal(shieldStrikeRecord(target.id).occupantGeneration, 9);
+  ageShieldContacts(.1);
+  system.state.simTime += .3;
+  system.state.tick += 18;
+  system._updateMasslineLatchRim(.01);
+  const seats = readShieldContactMeta(target.id, 9);
+  assert.equal(seats.length, 1);
+  assert.ok(seats[0].carriedSpread > 0 && seats[0].age === 0);
+  assert.ok(seats[0].incident.x > .9 && seats[0].tangent.y > .9);
+});
+
+import { createGameState } from '../src/core/gameState.js';
+import { core } from '../src/core/coreSystem.js';
+import { weapons } from '../src/systems/weapons.js';
+import { combat } from '../src/systems/combat.js';
+import { projectileHitPayload } from '../src/core/physics.js';
+import { surfaceContactFromBodies } from '../src/core/surfaceContact.js';
+
+test('FX-38 combatWorld bolt and presenter share one shell ring and one damage split', t => {
+  clearShieldContacts();
+  t.after(() => clearShieldContacts());
+  const state = createGameState(9032), bus = createBus(), helpers = {};
+  state.mode = 'flight';
+  const ctx = { state, bus, helpers, registry: { get() { return null; } } };
+  core.init(ctx);
+  const gun = Object.create(weapons);
+  gun.init(ctx);
+  Object.create(combat).init(ctx);
+  const player = helpers.spawnEntity({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 12,
+    hull: 400, hullMax: 400, collides: true, team: 0, rot: 0, data: {} });
+  state.playerId = player.id;
+  player.isPlayer = true;
+  state.render = { ...state.render, scene: new THREE.Scene(), meshes: new Map(),
+    renderer: { domElement: { addEventListener() {}, removeEventListener() {}, dispatchEvent() { return true; } } } };
+  const system = Object.create(vfx);
+  system.init(ctx);
+  t.after(() => system.destroy());
+  const target = helpers.spawnEntity({ type: 'ship', pos: { x: 40, z: 0 }, vel: { x: -2, z: 0 },
+    radius: 8, mass: 12, team: 1, hull: 5000, hullMax: 5000, shield: 100, shieldMax: 100,
+    shieldRegen: 0, armorFlat: 0, collides: true, rot: 0, data: {} });
+  const presenter = system._weaponPresenter;
+  let surfaces = 0, damage;
+  presenter._spawnImpactSurface = () => { surfaces++; };
+  bus.on('combat:damage', p => { damage = { ...p }; });
+  const point = { x: 32, z: 0 };
+  const bolt = helpers.spawnEntity({ type: 'projectile', ownerId: player.id, team: 0,
+    pos: point, vel: { x: 80, z: 20 }, radius: .1, mass: .1, rot: 0,
+    data: { weaponId: 'wpn_autocannon_s', damage: 20, damageType: 'kinetic' } });
+  const receipt = surfaceContactFromBodies(bolt, target, { point, normal: { x: -1, z: 0 } }, state.tick);
+  const hit = projectileHitPayload(bolt, target, point, receipt);
+  gun.resolveProjectileHit(hit);
+  bus.emit('projectile:hit', hit);
+  const [first] = readShieldContactMeta(target.id, target.occupantGeneration);
+  assert.ok(first.absorbed > 0 && first.incident.z > 0);
+  assert.equal(first.incident.z, damage.approach.z);
+  // The projectile handler delegates shield material to damage. Exercise the
+  // presenter entry point on that same receipt to catch duplicate rings.
+  presenter.handleHit(damage, true);
+  const seats = readShieldContactMeta(target.id, target.occupantGeneration);
+  assert.equal(surfaces, 0);
+  assert.equal(seats.length, 1);
+  assert.equal(seats[0].serial, first.serial + 1);
+  assert.equal(seats[0].absorbed, damage.shieldDamage);
+  assert.equal(seats[0].overload, damage.shieldDamage >= target.shieldMax * .33);
 });

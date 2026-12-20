@@ -17,7 +17,7 @@ import { createScarHistory, noteHullScorchStrike, resetScarHistory } from './sca
 import { resolveScarSkid, scarSkidSize } from './scarDirection.js';
 import { findScarSeat, reinforceScarSeat } from './scarSeats.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
-import { planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
+import { planPlayerShieldSplash, planPlayerSurfaceSplash } from './playerSurfaceSplash.js';
 import { gpuParticlePoolForScene } from '../vfx/gpuParticlePool.js';
 import { isVfxBudgetActive } from '../vfx/vfxBudget.js';
 import { addShieldContact, ageShieldContacts, clearShieldContacts, shieldContactsActiveCount } from './shieldContacts.js';
@@ -432,13 +432,10 @@ export class WeaponVfxPresenter {
       fan.x = pos.x + (plate.sceneX - world.x);
       fan.z = pos.z + (plate.sceneZ - world.z);
     }
+    const targetEntity = this.state?.entities?.get?.(payload.targetId);
     if (hitShield && recipe.shield.contact) {
-      addShieldContact(payload.targetId, nx, 0.12, nz, 1);
-      if (recipe.shield.surface) {
-        const captured = this._captureAnchorLocal(payload.targetId, world.x, y, world.z, nx, 0.1, nz);
-        const impact = this._flashSpec(recipe.shield.life, 2.2, 2.2, 1.2);
-        this._spawnImpactSurface(captured, IMPACT_KIND.SHIELD, recipe, impact, nx, nz, ax, az, payload.targetId);
-      }
+      const splash = planPlayerShieldSplash(payload, targetEntity, { x: nx, z: nz }, { x: ax, z: az });
+      if (splash) addShieldContact(payload.targetId, nx, 0.12, nz, 1, splash);
       if (recipe.shield.haze > 0 && !reducedMotionProfile(a11y)) {
         this.distortion.spawn({
           x: world.x, y, z: world.z,
@@ -466,7 +463,6 @@ export class WeaponVfxPresenter {
     }
     // Player-priority world answer, not another full-screen particle overlay. Actual hit
     // receipts name the receiver; the existing 32-mark instanced mesh owns all new splashes.
-    const targetEntity = this.state?.entities?.get?.(payload.targetId);
     const heroRock = payload.ownerId != null && payload.ownerId === this.state?.playerId
       && targetEntity?.type === 'asteroid';
     let activeSurfaceSplashes = 0;

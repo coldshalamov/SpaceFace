@@ -35,21 +35,26 @@ export function planPlayerSurfaceSplash({
     life: q.life, quality: quality || 'med' };
 }
 
-// Receipt-aware counterpart to the presenter/vfx normal-only addShieldContact
-// path. Pass the result to submitShieldHit instead of stamping a second ring.
-export function planPlayerShieldSplash(p, target) {
-  if (!p || !(p.hitShield || p.shieldAbsorbed || p.shieldDamage > 0 || p.brokeShield)) return null;
-  const n = p.normal ?? p.receipt?.normal ?? p.originDirection;
+// Both damage and weapon presentation feed the same shell seat.
+export function planPlayerShieldSplash(p, target, normal, approach) {
+  if (!p || !(normal || p.hitShield || p.shieldAbsorbed || p.shieldDamage > 0 || p.brokeShield)) return null;
+  const n = normal ?? p.normal ?? p.receipt?.normal ?? p.originDirection;
   const len = Math.hypot(n?.x, n?.z);
   if (!(len > 1e-6)) return null;
   const scale = 1 / Math.hypot(1, 0.12);
   const origin = { x: n.x / len * scale, y: 0.12 * scale, z: n.z / len * scale };
-  const incident = p.receipt?.relativeVelocity ?? p.approach ?? p.incident ?? p.projectileVelocity;
-  const absorbed = p.shieldDamage ?? p.absorbed ?? 0;
+  const incident = approach ?? p.receipt?.relativeVelocity ?? p.approach ?? p.incident ?? p.projectileVelocity;
+  const measured = p.shieldDamage ?? p.absorbed ?? (p.shieldAbsorbed || p.brokeShield ? p.amount : undefined);
+  const absorbed = measured ?? 0;
+  const remaining = p.after?.shield ?? target?.shield;
   return {
     entityId: p.targetId ?? target?.id, origin, incident, tangent: shieldTangent(origin, incident),
     absorbed, passed: p.passed ?? ((p.hullDamage ?? 0) + (p.armorDamage ?? 0)),
-    shieldCharge: p.before?.shield ?? p.shieldCharge ?? (target ? target.shield + absorbed : undefined),
+    refresh: false, receiptKey: p.before ?? p.receipt, legacy: measured == null,
+    shieldCharge: p.brokeShield ? 0 : p.before?.shield ?? p.shieldCharge
+      ?? (remaining != null && measured != null ? remaining + absorbed : undefined),
+    shieldFraction: p.brokeShield ? 0 : p.shieldFraction ?? (remaining != null && target?.shieldMax > 0
+      ? remaining / target.shieldMax : undefined),
     shieldMax: target?.shieldMax ?? p.shieldMax, brokeShield: p.brokeShield,
     occupantGeneration: p.targetGeneration ?? target?.occupantGeneration, quality: p.quality,
   };
