@@ -16,6 +16,7 @@ import { championNameplateFor, liveChampionNameplate } from '../src/ui/hudBracke
 import { haloTagWord } from '../src/ui/threatHalo.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { survivalHud, swarmChainBridge } from '../src/ui/survivalHud.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
 
 const DT = 1 / 60;
 
@@ -219,10 +220,13 @@ test('the live Swarm boss bar names the trick and keeps the wing census on the b
   // swarmJuiceHud's swarm:bossHp census names the wing by its bare boss name.
   swarmChainBridge.bossHp = { name: 'Iron Maw', frac: 1, alive: 2, total: 2 };
   h.state.simTime = 10;
+  const plate = createSwarmRunHud({ bus: h.bus, readView: (st) => survivalHud.swarmRunView(st) });
   survivalHud.update(DT, h.state);
-  const v = survivalHud._swarmView;
-  assert.equal(v.bossVisible, true);
-  assert.equal(v.bossName, `Iron Maw · ${trick}`, 'the boss bar wears the same words as the hull plate');
-  assert.match(v.bossPctText, /^2\/2 · /, 'the affixed wing still matches the census and keeps its alive/total tally');
-  assert.ok(v.bossAria.startsWith(`Iron Maw · ${trick} `), 'the spoken boss bar names the trick too');
+  plate.update(h.state);
+  const d = plate.dom;
+  assert.equal(d.boss.hidden, false);
+  assert.equal(d.bossName.textContent, `Iron Maw · ${trick}`, 'the boss bar wears the same words as the hull plate');
+  assert.match(d.bossPct.textContent, /^2\/2 · /, 'the affixed wing still matches the census and keeps its alive/total tally');
+  assert.ok(survivalHud._swarmView.bossAria.startsWith(`Iron Maw · ${trick} `), 'the spoken boss bar names the trick too');
+  plate.destroy();
 });

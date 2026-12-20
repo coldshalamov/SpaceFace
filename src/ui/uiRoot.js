@@ -272,6 +272,8 @@ import { createPromptDeck } from './promptDeck.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
+import { createSwarmRunHud } from './swarmHudLayer.js';
+import { survivalHud } from './survivalHud.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
@@ -1010,6 +1012,8 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
+    this.swarmRunHud?.destroy();
+    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
@@ -1107,6 +1111,8 @@ export const ui = {
         live: this.swarmTeaching.liveIds(),
       } : null;
     }
+    // The one Swarm run plate (boss, score, round, chapter, chain). It mounts on its first live view.
+    this.swarmRunHud = createSwarmRunHud({ bus: ctx.bus, readView: (st) => survivalHud.swarmRunView(st) });
     // toasts + alerts (transient UI feedback)
     this.toasts = createToasts(ctx);
     // PQ-183.01 the watch list: pinned readings render inside the receipts lane (#toasts), above
@@ -2345,6 +2351,8 @@ export const ui = {
         }
         this._hudVisibleLast = hudVisible;
       }
+      // Not gated on hudVisible: a paused, docked or finished Swarm run still has one current plate.
+      this.swarmRunHud?.update(st);
       if (hudVisible && this.bandHud && typeof this.bandHud.update === 'function') this.bandHud.update();
       if (this.fieldBuild && typeof this.fieldBuild.frame === 'function') this.fieldBuild.frame(dt, { hudVisible });
       if (this.racingHud && typeof this.racingHud.frame === 'function') this.racingHud.frame(st);
@@ -2476,6 +2484,8 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
+    this.swarmRunHud?.destroy();
+    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();

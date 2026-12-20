@@ -28,6 +28,10 @@ import { attackerLabel } from '../src/combat/playerDefeat.js';
 import { createAftermathChoicePrompt } from '../src/ui/aftermathChoicePrompt.js';
 import { pauseStatusLines } from '../src/ui/screens/pause.js';
 import { SURVIVAL_COHORT_TAG } from '../src/systems/waveMaterialization.js';
+import { survivalHud } from '../src/ui/survivalHud.js';
+import { createSwarmRunHud } from '../src/ui/swarmHudLayer.js';
+import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
+import { installDom } from './helpers/mini-dom.mjs';
 
 const DT = 1 / 60;
 
@@ -270,6 +274,62 @@ test('a champion killed inside the first scan window still counts and still says
   assert.equal(hps.at(-1).alive, 0, 'the census reads 0, not the intro seed');
   assert.equal(hps.at(-1).total, 1);
   swarmJuice.destroy();
+});
+
+test('the real wing bar stays on the one run plate through a pause and a win, and never reaches the next run', () => {
+  const { document, restore } = installDom();
+  const hudRoot = document.createElement('div');
+  hudRoot.id = 'hud';
+  document.body.appendChild(hudRoot);
+  const h = bootJuice(10);
+  survivalHud.init({ state: h.state, bus: h.bus });
+  swarmJuiceHud.init({ state: h.state, bus: h.bus, helpers: {} });
+  const plate = createSwarmRunHud({ bus: h.bus, readView: (st) => survivalHud.swarmRunView(st) });
+  const draw = () => {
+    survivalHud.update(DT, h.state);
+    swarmJuiceHud.update(DT, h.state);
+    plate.update(h.state);
+  };
+  try {
+    h.state.mode = 'flight';
+    h.bus.emit('run:wavePlanned', { wave: 10, plan: {} });
+    const wing = [spawnAce(h, 10), spawnAce(h, 10)];
+    for (const ace of wing) ace.data.boss.name = 'Corsair Wing';
+    advance(h, 20);
+    wing[0].hull = 100;
+    advance(h);
+    draw();
+    assert.equal(hudRoot.querySelectorAll('.sf-swhud__boss-bar').length, 1, 'one boss bar on the glass');
+    assert.equal(plate.dom.boss.hidden, false);
+    assert.equal(plate.dom.bossPct.textContent, '2/2 · 75%');
+
+    h.state.mode = 'paused';
+    draw();
+    assert.equal(plate.dom.root.hidden, false, 'a pause keeps the plate');
+    assert.equal(plate.dom.bossPct.textContent, '2/2 · 75%');
+
+    h.state.mode = 'flight';
+    h.state.run.phase = 'victory';
+    draw();
+    assert.equal(plate.dom.bossPct.textContent, '2/2 · 75%', 'a win keeps the last true reading');
+
+    // The next run is Adventure, then Swarm again. Neither sees the old wing.
+    for (const ace of wing) { ace.alive = false; h.state.entities.delete(ace.id); }
+    h.state.entityList.splice(1);
+    h.state.run = null;
+    draw();
+    assert.equal(plate.dom.root.hidden, true, 'Adventure never shows the Swarm plate');
+    h.state.run = swarmRun(1);
+    draw();
+    assert.equal(plate.dom.root.hidden, false);
+    assert.equal(plate.dom.boss.hidden, true, 'the old wing never reaches the new run');
+  } finally {
+    plate.destroy();
+    swarmJuiceHud.destroy();
+    survivalHud.destroy();
+    swarmJuice.destroy();
+    restore();
+  }
 });
 
 test('a labelled kill cannot invalidate the run envelope mid-fight', () => {

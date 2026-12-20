@@ -207,7 +207,9 @@ test('Adventure regression: the untouched inactive envelope paints the stamp thr
   assert.equal(dom.stamp.hidden, false,
     'REGRESSION: stamp visible on Adventure flight despite phase inactive (was _hide() every frame)');
   assert.equal(dom.stamp.textContent, 'FIRST THROW', 'the painted stamp carries its text');
-  assert.equal(dom.hero.hidden, true, 'the stamp paints alone: no Swarm furniture beside it');
+  assert.equal('hero' in dom, false,
+    'the run plate owns the standing hero readout; the stamp layer builds no hero node');
+  assert.equal(dom.calls.hidden, true, 'the stamp paints alone: no announcer callout beside it');
   assert.equal(dom.slam.hidden, true, 'the stamp paints alone: no slam beside it');
 
   h.state.simTime = 5 + SWARM_MASTERY_STAMP_TTL_S + 0.01;
