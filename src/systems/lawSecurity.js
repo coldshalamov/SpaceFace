@@ -2432,7 +2432,10 @@ export const lawSecurity = {
     incident.outcome = outcome;
     incident.resolvedAt = now;
     for (const id of incident.responderIds) {
-      this._clearResponder(entityById(state, id), incident.attackerId, incident.id, id);
+      // Generation-verified like the live-response check above: a recycled id is not cleared.
+      this._clearResponder(incidentOccupant(state, id,
+        incident.responderGenerations ? incident.responderGenerations[id] : null),
+        incident.attackerId, incident.id, id);
     }
     delete ensureState(state).incidents[key];
     this._say('info', 'CONTROL: threat clear. Station approach secure.', `law:clear:${incident.id}`, incident.factionId);
@@ -4629,12 +4632,17 @@ export const lawSecurity = {
       ? own.wantedWarrant
       : null;
     const hunter = warrant ? entityById(state, warrant.hunterId) : null;
-    const liveHunter = !!(hunter && hunter.alive !== false);
+    // Tag-verified (the high-sec warrant's rule): a recycled id is a stranger's hull, never the hunter.
+    const liveHunter = !!(hunter && hunter.alive !== false
+      && hunter.data && hunter.data.missionTag === 'wanted_warrant');
 
     if (tier !== WANTED_TIER.BOUNTY) {
       if (warrant) this._releaseWantedWarrant(state, warrant, liveHunter ? hunter : null);
       return;
     }
+    // A posted contract survives its hunter. Keep the sponsor and existing
+    // one-post-per-band rule without pointing at a recycled civilian hull.
+    if (warrant && !liveHunter) warrant.hunterId = null;
     if (warrant && (liveHunter || warrant.postedAt != null)) return;
     if (Number.isInteger(own.wantedWarrantRetryTick) && (state.tick | 0) < own.wantedWarrantRetryTick) return;
     this._postWantedWarrant(state);
@@ -5148,7 +5156,8 @@ export const lawSecurity = {
     for (let i = 0; i < sweepShips.length; i++) {
       const id = sweepShips[i];
       const ship = entityById(state, id);
-      if (ship && ship.alive !== false) sweepShips[sweepWrite++] = id;
+      // Tag-verified like the impound yard: a recycled id must not count as the sweeper.
+      if (ship && ship.alive !== false && ship.data && ship.data.missionTag === 'wanted_sweep') sweepShips[sweepWrite++] = id;
     }
     sweepShips.length = sweepWrite;
     const live = sweep.ships.length;
@@ -5291,7 +5300,8 @@ export const lawSecurity = {
     for (const id of sweep.ships) {
       index++;
       const ship = entityById(state, id);
-      const live = !!(ship && ship.alive !== false && ship.pos);
+      const live = !!(ship && ship.alive !== false && ship.pos
+        && ship.data && ship.data.missionTag === 'wanted_sweep');
       if (!live) {
         // A dead sweeper keeps its latch if it ever saw the suspect — killing the witness
         // does not un-see the crime — but it can never newly observe, and it holds no eyes.
@@ -5344,7 +5354,7 @@ export const lawSecurity = {
     if (sweep && Array.isArray(sweep.ships)) {
       for (const id of sweep.ships) {
         const ship = entityById(state, id);
-        if (!ship || ship.alive === false || !ship.data) continue;
+        if (!ship || ship.alive === false || !ship.data || ship.data.missionTag !== 'wanted_sweep') continue;
         ship.data.missionPinned = false;
         if (ship.data.missionTag === 'wanted_sweep') ship.data.missionTag = null;
         const ai = ship.data.ai;
@@ -5458,7 +5468,9 @@ export const lawSecurity = {
       t: state.simTime || 0,
     });
     const hunter = entityById(state, warrant.hunterId);
-    this._releaseWantedWarrant(state, warrant, hunter && hunter.alive !== false ? hunter : null);
+    const verifiedHunter = hunter && hunter.alive !== false
+      && hunter.data && hunter.data.missionTag === 'wanted_warrant' ? hunter : null;
+    this._releaseWantedWarrant(state, warrant, verifiedHunter);
     // The bounty tier falls via heat's sponsorSettled listener; the sweep releases on the next
     // sync — but release it now so the repost race can never catch the same tick.
     if (own.wantedSweep) this._releaseWantedSweep(state, 'sponsor_settled');
@@ -5509,7 +5521,8 @@ export const lawSecurity = {
       ? own.wantedWarrant
       : null;
     const bountyHunter = bountyWarrant ? entityById(state, bountyWarrant.hunterId) : null;
-    if (bountyHunter && bountyHunter.alive !== false) {
+    if (bountyHunter && bountyHunter.alive !== false
+      && bountyHunter.data && bountyHunter.data.missionTag === 'wanted_warrant') {
       own.highSecWantedS = 0;
       return;
     }
