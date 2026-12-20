@@ -262,6 +262,9 @@ function activateRenderTableExpansion(msg) {
     return;
   }
   renderTableWriter = renderTableCandidate.writer;
+  // overflowHeld is local to each writer. Carrying the previous counter
+  // would ignore the new table's first overflows, freezing the last picture.
+  expansionLastHeldSeen = 0;
   renderTableLifecycle = localClock.lifecycleGeneration;
   renderTableCandidate = null;
   expansionPending = null;

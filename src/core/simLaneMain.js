@@ -3687,6 +3687,14 @@ function buildLane({
     resumeFromCandidate() {
       if (laneClosed || !candidateFrozen) return false;
       candidateFrozen = false;
+      // The candidate's ready and finalize replies may have replaced the
+      // presentation feeds before the load failed. Rebind the surviving lane.
+      if (combatActors) state.render.combatActors = combatActors;
+      if (combatLine) state.render.combatLine = combatLine;
+      if (combatBeams) state.render.combatBeams = combatBeams;
+      state.weaponVfxProjectiles = combatDrawView?.entities ?? laneWeaponVfxProjectiles;
+      registerActivityPresentationMirror(state.entities);
+      setActivePoseFeed(poseFeed);
       const requested = candidateFrozenClockRequested;
       candidateFrozenClockRequested = false;
       workerClockRequested = requested;
@@ -3944,7 +3952,7 @@ function buildLane({
     }));
     state = incomingState;
     laneEntityList = state.entityList;
-    state.weaponVfxProjectiles = laneWeaponVfxProjectiles;
+    state.weaponVfxProjectiles = shadow.weaponVfxProjectiles;
     registerActivityPresentationMirror(state.entities);
     for (const key of ['settings', 'tick', 'simTime']) {
       if (Object.hasOwn(shadow, key)) state[key] = shadow[key];
@@ -4006,6 +4014,9 @@ function buildLane({
     activateLiveState,
     installStagedMirror,
     stagedInstallCapture: () => stagedInstallUndo,
+    releaseStagedCaptures() {
+      stagedInstallUndo = stagedScalarUndo = null;
+    },
     stagedScalarCapture: () => stagedScalarUndo,
   };
 }

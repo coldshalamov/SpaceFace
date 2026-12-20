@@ -633,6 +633,30 @@ test('LIFE-35B: Back during private staging aborts B and leaves A intact through
   assert.equal(f.finalizeCalls.length, 0);
 });
 
+test('Continue failure returns the live presentation feeds and Retry reserves a fresh candidate', t => {
+  const f = stagedContinueFixture(t);
+  const { host, state, lane, guard, bus } = f;
+  const feeds = [state.render.combatActors, state.render.combatLine, state.render.combatBeams, state.weaponVfxProjectiles];
+  installGameStartRecovery(bus, { guard, currentGeneration: () => state.render.admissionRunGeneration });
+  bus.on('game:load', f.press);
+  bus.emit('game:load', { slot: 'quick' });
+  pumpLane(lane);
+  const generation = state.render.admissionRunGeneration;
+  f.bootB();
+  driveBWorld(f);
+  prepareLiveSession(f, generation);
+  driveBCommitted(f, generation);
+  bus.emit('game:startFailed', { transitionGeneration: generation, code: 'LOAD_STALLED' });
+  assert.equal(host.current.attemptId, f.aAttemptId);
+  assert.equal(state.entities, f.aEntities);
+  [state.render.combatActors, state.render.combatLine, state.render.combatBeams, state.weaponVfxProjectiles]
+    .forEach((feed, i) => assert.equal(feed, feeds[i]));
+  bus.emit('game:retryStart');
+  assert.equal(f.transports.length, 3);
+  assert.ok(state.render.continueAdmission.admission > generation);
+  assert.equal(host.pendingAttempt.attemptId, state.render.continueAdmission.attemptId);
+});
+
 test('LIFE-35B: abort after the finalize-boundary install restores A’s captured mirror', t => {
   const f = stagedContinueFixture(t);
   const { host, state, lane, guard } = f;

@@ -829,6 +829,7 @@ export class SimWorkerHost {
       && channel.incarnation === incarnation && channel.attemptId === attemptId
       && (this.current === channel || (!!candidate && this.#pendingAttempt === pending));
     let admitted;
+    let frozenLane = null;
     const generation = token.generation;
     const bound = guard.bindAttempt(token, {
       current,
@@ -976,6 +977,10 @@ export class SimWorkerHost {
           else { try { channel.terminate(); } catch { /* already gone */ } }
           throw error;
         }
+        // The cleanup lives as long as the new channel. Drop its reference
+        // to the old lane and the rollback snapshot at the commit point.
+        frozenLane = null;
+        candidate.lane?.releaseStagedCaptures?.();
         try { previous?.close(); } catch { /* retired lane has no authority */ }
         if (oldSession && oldSession !== admitted.session) {
           try { oldSession.abort('worker-replaced'); } catch { /* retired session hooks cannot fail a committed publish */ }
@@ -987,10 +992,10 @@ export class SimWorkerHost {
       },
     });
     if (bound && candidate) {
-      const previous = this.#candidateReturn?.lane ?? this.#lane;
-      previous?.runner.freezeForCandidate();
+      frozenLane = this.#candidateReturn?.lane ?? this.#lane;
+      frozenLane?.runner.freezeForCandidate();
       channel.cleanup.push(() => {
-        if (this.#lane === previous) previous?.runner.resumeFromCandidate();
+        if (frozenLane && this.#lane === frozenLane) frozenLane.runner.resumeFromCandidate();
       });
     }
     return bound;

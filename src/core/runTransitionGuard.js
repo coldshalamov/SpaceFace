@@ -71,7 +71,9 @@ export function createRunTransitionGuard() {
     // A loading failure can also come from the presenter while readiness is
     // pending. A released (prepared) room remains reusable after a normal failure.
     cancelPendingLaunch() {
-      if (launch) this.begin('failed-launch');
+      // Continue binds an attempt without claiming a New Game launch.
+      // Retire a failed candidate before Retry routes another press to it.
+      if (launch || (binding && !committed.has(binding.token))) this.begin('failed-launch');
     },
 
     bindAttempt(token, { current, abort, ready, publish }) {
