@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bootShift } from './fixtures/orchard-shift-recovery.mjs';
 import { createOrchardShiftEncounter } from '../src/world/anvilOrchardShiftEncounter.js';
-import { stepLatchRepair } from '../src/combat/latchRepair.js';
+import { LATCH_REPAIR_HULL_PER_SECOND, stepLatchRepair } from '../src/combat/latchRepair.js';
 import { anvilBuyerApproach, anvilWorkerRecordId, ANVIL_WORK } from '../src/systems/anvilWork.js';
 import { PLANET_SITE } from '../src/data/planets.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
@@ -182,7 +182,9 @@ test('bounded native original-tender repair and thrust-driven buyer delivery pre
     assert.equal(created.ok, true, created.reason);
     t.state.player.tether = { active: true, targetId: receiver.id, attachmentId: created.attachment.id, phase: 'slack' };
     assert.ok(created.attachment.physicsHandle != null);
-    for (let i = 0; i < 180 && !t.state.player.hints[KEY]; i++) {
+    // The tender's live hull capacity determines how long the drive stays down.
+    const repairTicks = Math.ceil((receiver.hullMax - receiver.hull) * 60 / LATCH_REPAIR_HULL_PER_SECOND);
+    for (let i = 0; i <= repairTicks && !t.state.player.hints[KEY]; i++) {
       t.owner._stepAnvilReceiver(receiver); t.sim.step();
       stepLatchRepair(t.state, 1 / 60, t.sim.bus); encounter.update(t.state);
     }
