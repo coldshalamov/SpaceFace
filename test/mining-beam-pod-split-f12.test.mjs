@@ -281,6 +281,28 @@ function publishedHoldTick({ state, mining }) {
   state.tick += 1;
 }
 
+test('published beam search stays local and acquires a pod spawned after publication', t => {
+  const sim = createSimulation({ seed: SEED, systems: [miningBase], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  const pilot = sim.spawn({ type: 'ship', pos: { x: 0, z: 0 }, radius: 6, mass: 40 });
+  state.playerId = pilot.id;
+  state.input.aimAngle = 0;
+  const cutter = sim.registry.get('mining');
+  const spawnPod = x => {
+    const { type, radius, mass, hull, hullMax, data } = makePod();
+    return sim.spawn({ type, pos: { x, z: 0 }, radius, mass, hull, hullMax, data, collides: true });
+  };
+  spawnPod(10000);
+  buildStepSpatialQuery(state);
+  assert.equal(cutter._acquireTarget(pilot, MK1.range, state), null);
+  assert.equal(cutter._diag.targetCandidates, 1, 'only the pilot is in range');
+  const fresh = spawnPod(40);
+  assert.equal(cutter._acquireTarget(pilot, MK1.range, state), fresh);
+  assert.equal(cutter._diag.targetCandidates, 2, 'the new pod enters the same tick exactly once');
+});
+
 test('published grid: a live pod moved onto the exact beam edge in the same step splits once', () => {
   const pod = makePod();
   // Exact beam law (unchanged): dist <= range + pod radius. The pod is binned 17 WU beyond the

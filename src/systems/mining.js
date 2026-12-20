@@ -3483,13 +3483,9 @@ function mineablesNearShip(state, ship, radius, out) {
   const fieldHits = queryAsteroidField(state, ship.pos, radius, miningFieldScratch);
   // F12: jettisoned cargo pods live on the payloads index, not `mineables` — the beam acquires
   // them to split them, so they ride the same spatial gather without joining that index.
-  // Unpublished gathers always merge the payload lane. A published gather already returned
-  // nearby pods in the first query, so the lane merges only when that lane lacks an eligible
-  // pod (e.g. one binned after publication without a spawn supplement). The merge below only
-  // reads the lane — index.payloads stays a borrowed roster, never a push target.
-  const podHits = !published || !nearby.some((e) => isBeamSplittableCargoPod(e))
-    ? index?.payloads ?? queryLane(state, 'payloads', _miningPayloadLaneScratch)
-    : null;
+  // The published grid includes payloads and core's same-step spawn supplement.
+  // An empty local result must not turn an ordinary beam search into a sector scan.
+  const podHits = published ? null : index?.payloads ?? queryLane(state, 'payloads', _miningPayloadLaneScratch);
   if (!wreckHits.length && !fieldHits.length && !podHits?.length) return nearby;
   const merged = nearby === out ? nearby : nearby.slice();
   const seen = miningMineableSeen;
