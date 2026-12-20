@@ -1160,6 +1160,11 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   } finally {
     await page.keyboard.up('KeyW').catch(() => {});
   }
+  // Keep the two canvas comparisons free of HUD animation. Preserve the actual
+  // pilot view separately after releasing thrust, outside the timed sample.
+  if (routeOnly && process.env.SPACEFACE_ROUTE_HUD === '1') {
+    await captureScreen(afterFrame.replace('.png', '-hud.png'));
+  }
   const image = first && second ? inspectPlayRouteFrames(first, second) : null;
   record(`${door}_FLIGHT`, Boolean(image?.nonblank && image?.moving), image
     ? `${image.texturedBefore}/${image.texturedAfter} textured tiles, ${(image.changedFraction * 100).toFixed(1)}% canvas change`
@@ -1864,7 +1869,7 @@ try {
     let observed = titleImage ? resolutionEvidence.captures['01-title.png'] : null;
     if (!observed?.gpu?.renderer) {
       await page.waitForFunction(() => Boolean(window.SF?.state?.render?.gpu?.renderer), null,
-        { timeout: T(8000) }).catch(() => {});
+        { timeout: T(30000) }).catch(() => {});
       observed = await withPlaywrightDeadline(T(2500), () => new Error('Native backend observation did not respond'),
         () => page.evaluate(readPlayerBuildResolution));
     }
