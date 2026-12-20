@@ -1527,6 +1527,100 @@ export function createWorksBackbufferSizer({ renderer, graph }) {
   };
 }
 
+// CSS pixels only. A hidden stage retains the last usable projection until layout returns.
+export function createWorksBoardViewport({ canvas, wrapEl, camera, host, onResize }) {
+  const unit = { width: 1, height: 1 };
+  let bounds = null;
+  let closed = false;
+  let ratioQuery = null;
+  const ro = host.ResizeObserver ? new host.ResizeObserver(resize) : null;
+
+  function resize(event) {
+    if (closed) return;
+    const { left, top, width, height } = canvas.getBoundingClientRect();
+    const movedOnly = event?.type === 'scroll' && bounds?.width === width && bounds.height === height;
+    if (width > 0 && height > 0) bounds = Object.freeze({ left, top, width, height });
+    if (!movedOnly) onResize(width, height, host.devicePixelRatio);
+  }
+
+  function watchPixelRatio() {
+    ratioQuery?.removeEventListener?.('change', onRatioChange);
+    ratioQuery = host.matchMedia?.(`(resolution: ${host.devicePixelRatio || 1}dppx)`);
+    ratioQuery?.addEventListener?.('change', onRatioChange);
+  }
+  function onRatioChange() {
+    if (closed) return;
+    watchPixelRatio();
+    resize();
+  }
+  function mount() {
+    ro?.observe(wrapEl);
+    host.addEventListener('resize', resize);
+    host.addEventListener('scroll', resize, true);
+    watchPixelRatio();
+    resize();
+  }
+  function dispose() {
+    closed = true;
+    ro?.disconnect();
+    host.removeEventListener('resize', resize);
+    host.removeEventListener('scroll', resize, true);
+    ratioQuery?.removeEventListener?.('change', onRatioChange);
+    ratioQuery = null;
+    bounds = null;
+  }
+
+  function canvasAspect() {
+    const { width, height } = bounds || unit;
+    return Math.max(0.2, width / height);
+  }
+
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+
+  function pickCell(clientX, clientY) {
+    const rect = bounds;
+    if (!rect) return null;
+    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
+    const { origin, direction } = raycaster.ray;
+    if (Math.abs(direction.z) < 1e-6) return null;
+    // Intersect the PAD PLANE, not the fx plane. Under ortho the two were interchangeable; under
+    // perspective every plane offset costs a radial parallax shift that grows off-axis, and
+    // Z.face sits 0.42 proud of the pads — enough to misfire a cell near the frame edge.
+    const t = (ROCK_FACE - origin.z) / direction.z;
+    if (t < 0) return null;
+    const px = origin.x + direction.x * t;
+    const py = origin.y + direction.y * t;
+    const col = Math.floor(px / S + COLS / 2);
+    const row = Math.floor(ROWS / 2 - py / S);
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
+    return { col, row };
+  }
+
+  const projV = new THREE.Vector3();
+  function worldToScreen(x, y, z) {
+    projV.set(x, y, z).project(camera);
+    const { width: w, height: h } = bounds || unit;
+    return { x: (projV.x * 0.5 + 0.5) * w, y: (-projV.y * 0.5 + 0.5) * h };
+  }
+
+  function projectCell(col, row) {
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
+    const x0 = worldX(col) - S / 2, x1 = worldX(col) + S / 2;
+    const y0 = worldY(row) - S / 2, y1 = worldY(row) + S / 2;
+    return [
+      worldToScreen(x0, y1, ROCK_FACE), worldToScreen(x1, y1, ROCK_FACE),
+      worldToScreen(x1, y0, ROCK_FACE), worldToScreen(x0, y0, ROCK_FACE),
+    ];
+  }
+
+  return {
+    mount, resize, dispose, canvasAspect, pickCell, worldToScreen, projectCell,
+    get boardBounds() { return bounds; },
+  };
+}
+
 export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, getProjection, createInstallChecker }) {
   injectOverlayStyle();
 
@@ -2268,8 +2362,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function projectWorksBox(group) {
     const box = measureWorksBox(group, false);
     if (box.isEmpty()) return null;
-    const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
+    const w = viewport.boardBounds?.width || 1;
+    const h = viewport.boardBounds?.height || 1;
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
@@ -2614,8 +2708,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     return { ok: true, mode };
   }
   function readProjectedPixels(box) {
-    const cssW = canvas.clientWidth || 1;
-    const cssH = canvas.clientHeight || 1;
+    const cssW = viewport.boardBounds?.width || 1;
+    const cssH = viewport.boardBounds?.height || 1;
     const bw = canvas.width || 1;
     const bh = canvas.height || 1;
     const left = Math.max(0, box.minX);
@@ -4285,11 +4379,8 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   let zoomKCur = 1;            // 1 = work; <1 zoomed out toward site
   let zoomAnim = null;         // { from, to, t }
 
-  function canvasAspect() {
-    const w = canvas.clientWidth || wrapEl.clientWidth || 1;
-    const h = canvas.clientHeight || wrapEl.clientHeight || 1;
-    return Math.max(0.2, w / h);
-  }
+  const viewport = createWorksBoardViewport({ canvas, wrapEl, camera, host: window, onResize: resizeView });
+  const { canvasAspect, resize, pickCell, worldToScreen } = viewport;
   function workHalfW() { return (WORK_COLS / 2) * S; }
   function siteZoomK() {
     const b = bodyExtents();
@@ -4359,30 +4450,16 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
 
   // wrapEl is the sovereign stage: the canvas fills it and the projection follows the aspect.
   const backbuffer = createWorksBackbufferSizer({ renderer, graph });
-  function resize() {
+  function resizeView(width, height, ratio) {
     if (disposed || worksTearingDown || glTeardownDone) return;
     maybeRetireOnHide();
-    backbuffer.apply(wrapEl.clientWidth, wrapEl.clientHeight, window.devicePixelRatio);
+    backbuffer.apply(width, height, ratio);
     applyView();
     // The topology signature deliberately excludes viewport size. Refresh only the resident
     // projected-width probe after layout changes; no template acquire or conduit rebuild belongs
     // on this path.
     refreshAuthoredOverlayRegisterMetrics();
   }
-  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => resize()) : null;
-  if (ro) ro.observe(wrapEl);
-  // Moving the window to a screen with another pixel ratio keeps the CSS size, so the observer
-  // above never fires; a resolution query does. It re-arms on the new ratio after each change.
-  let ratioQuery = null;
-  const onRatioChange = () => { if (glTeardownDone) return; watchPixelRatio(); resize(); };
-  function watchPixelRatio() {
-    ratioQuery?.removeEventListener?.('change', onRatioChange);
-    ratioQuery = null;
-    if (disposed || worksTearingDown || typeof window.matchMedia !== 'function') return;
-    ratioQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
-    ratioQuery?.addEventListener?.('change', onRatioChange);
-  }
-  watchPixelRatio();
 
   // ---------------------------------------------------------------- rock
   // One cell = one block, footprint-aligned, front pad flush with the cut plane. The grid reads
@@ -5967,7 +6044,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   function registerPxPerWu(reg) {
     const k = reg === 'site' ? siteZoomK() : 1;
     const halfW = workHalfW() / Math.max(0.001, k);
-    return (canvas.clientHeight || 1) / (2 * (halfW / canvasAspect()));
+    return (viewport.boardBounds?.height || 1) / (2 * (halfW / canvasAspect()));
   }
 
   function conduitDynamicMeshes(group, family) {
@@ -6957,9 +7034,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   }
 
   // ---------------------------------------------------------------- camera + picking
-  const raycaster = new THREE.Raycaster();
-  const ndc = new THREE.Vector2();
-
   // Soft-leash follow (law §4): the camera only moves when the rover leaves the middle 50% of
   // the glass, eases with a 120ms time constant, and never pans faster than 6 cells/s. Work
   // register follows the rover in X and Y; the site register centers the whole body.
@@ -7061,35 +7135,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     fill.position.set(cx + reach * 1.12, cy + reach * 0.46, reach * 0.50);
     fill.target.position.set(cx, cy, 0);
   }
-
-  function pickCell(clientX, clientY) {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return null;
-    ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    raycaster.setFromCamera(ndc, camera);
-    const { origin, direction } = raycaster.ray;
-    if (Math.abs(direction.z) < 1e-6) return null;
-    // Intersect the PAD PLANE, not the fx plane. Under ortho the two were interchangeable; under
-    // perspective every plane offset costs a radial parallax shift that grows off-axis, and
-    // Z.face sits 0.42 proud of the pads — enough to misfire a cell near the frame edge.
-    const t = (ROCK_FACE - origin.z) / direction.z;
-    if (t < 0) return null;
-    const px = origin.x + direction.x * t;
-    const py = origin.y + direction.y * t;
-    const col = Math.floor(px / S + COLS / 2);
-    const row = Math.floor(ROWS / 2 - py / S);
-    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
-    return { col, row };
-  }
-
-  const projV = new THREE.Vector3();
-  function worldToScreen(x, y, z) {
-    projV.set(x, y, z).project(camera);
-    const w = canvas.clientWidth || 1;
-    const h = canvas.clientHeight || 1;
-    return { x: (projV.x * 0.5 + 0.5) * w, y: (-projV.y * 0.5 + 0.5) * h };
-  }
-
 
   // ---------------------------------------------------------------- seams as bodies (law §3.5)
   // "Contiguous same-material cells share a brightened perimeter outline and one small count chip
@@ -7370,7 +7415,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // the 4px kick, the 1.5px hover outline, a 13px chip — solves its world size through this, so it
   // stays the size the law says at every zoom register and every window size.
   function pxPerWorldUnit() {
-    return (canvas.clientHeight || 1) / (2 * viewHalfExtents().halfH);
+    return (viewport.boardBounds?.height || 1) / (2 * viewHalfExtents().halfH);
   }
 
   function layoutChips() {
@@ -7778,15 +7823,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     // The cell's nominal footprint on the cut plane, projected through the LIVE camera: four screen
     // corners, clockwise from top-left. Nominal (not the per-variant pad) because the relief lift
     // varies 0.030–0.104 by design and that is exactly the noise a 0.5px flatness law must not eat.
-    projectCell(col, row) {
-      if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return null;
-      const x0 = worldX(col) - S / 2, x1 = worldX(col) + S / 2;
-      const y0 = worldY(row) - S / 2, y1 = worldY(row) + S / 2;
-      return [
-        worldToScreen(x0, y1, ROCK_FACE), worldToScreen(x1, y1, ROCK_FACE),
-        worldToScreen(x1, y0, ROCK_FACE), worldToScreen(x0, y0, ROCK_FACE),
-      ];
-    },
+    projectCell: viewport.projectCell,
     seams() {
       return seamBodies.map((b) => ({ ore: b.ore, count: b.count, ac: b.ac, ar: b.ar }));
     },
@@ -9228,6 +9265,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
   // ---------------------------------------------------------------- teardown
   function dispose() {
     worksTearingDown = true;
+    viewport.dispose();
     authoredRoverGen += 1;
     clearAuthoredRoverState();
     worksProofGen += 1;
@@ -9293,9 +9331,6 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (skirtInst) { rockGroup.remove(skirtInst); skirtInst.dispose(); skirtInst = null; }
     clearAuthoredDerrick();
     if (backWall) { backWall.geometry.dispose(); backWall.material.dispose(); backWall = null; }
-    if (ro) ro.disconnect();
-    ratioQuery?.removeEventListener?.('change', onRatioChange);
-    ratioQuery = null;
     graph.dispose();
     scene.remove(stars);
     starGeo.dispose();
@@ -9381,7 +9416,9 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
       rover: authoredRoverState.ready && rover.visible,
     };
   }
+  viewport.mount();
   return {
+    get boardBounds() { return viewport.boardBounds; },
     begin, render, notify, refreshCells, pickCell, inputZoom, setZoomRegister, toggleZoomRegister,
     readiness,
     // PQ-130.10b — the lens cycle is owned here (the canvas listener below `V` is the shipped path)

@@ -115,6 +115,16 @@ export function createSessionMutationGate(isOpen = () => true) {
   };
 }
 
+export function worksCellRect(r, corners) {
+  if (!r) return null;
+  const xs = corners.map((q) => q.x);
+  const ys = corners.map((q) => q.y);
+  return {
+    left: r.left + Math.min(...xs), right: r.left + Math.max(...xs),
+    top: r.top + Math.min(...ys), bottom: r.top + Math.max(...ys),
+  };
+}
+
 export function createPublishedDrillBoardGate({ readDrill, readEntity, isOpen, begin }) {
   let expected = null, started = false, rejected = false, accepted = false;
   const matches = () => {
@@ -1352,9 +1362,9 @@ export const asteroidScreen = {
 
     function aimAtCell({ col, row }) {
       const seat = cellRect(col, row);
-      const bounds = canvas.getBoundingClientRect();
-      if (seat && (seat.left < bounds.left || seat.top < bounds.top
-          || seat.right > bounds.right || seat.bottom > bounds.bottom)) {
+      const bounds = renderer3d?.boardBounds;
+      if (seat && bounds && (seat.left < bounds.left || seat.top < bounds.top
+          || seat.right > bounds.left + bounds.width || seat.bottom > bounds.top + bounds.height)) {
         releaseSiteZoom(false);
         renderer3d?.setZoomRegister('site');
       }
@@ -1553,13 +1563,7 @@ export const asteroidScreen = {
       if (!hook || typeof hook.projectCell !== 'function') return null;
       const corners = hook.projectCell(col, row);
       if (!corners || !corners.length) return null;
-      const r = canvas.getBoundingClientRect();
-      const xs = corners.map((q) => q.x);
-      const ys = corners.map((q) => q.y);
-      return {
-        left: r.left + Math.min(...xs), right: r.left + Math.max(...xs),
-        top: r.top + Math.min(...ys), bottom: r.top + Math.max(...ys),
-      };
+      return worksCellRect(renderer3d?.boardBounds, corners);
     }
 
     // Where the card hangs: the pointer when there is one, otherwise the keyboard-driven build

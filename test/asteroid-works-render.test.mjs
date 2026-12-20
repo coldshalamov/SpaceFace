@@ -556,6 +556,16 @@ test('grammar floor: numeral face, ultrawide clamp, announcement is not a measur
   assert.match(sr[1], /opacity:\s*0/, 'the 1px announcement box is a grammar clip unless the probe treats it as hidden');
 });
 
+test('Works picking and projection read the cached board, never live layout', () => {
+  const pick = LAW_RENDERER_JS.match(/function pickCell\(clientX, clientY\) \{[\s\S]*?\n  \}/);
+  assert.ok(pick);
+  assert.match(pick[0], /ndc\.set\(/);
+  assert.doesNotMatch(pick[0], /getBoundingClientRect|clientWidth|clientHeight/);
+  assert.doesNotMatch(LAW_RENDERER_JS, /canvas\.client(?:Width|Height)/);
+  assert.equal(LAW_RENDERER_JS.match(/canvas\.getBoundingClientRect\(/g)?.length, 1);
+  assert.doesNotMatch(LAW_SCREEN_JS, /canvas\.getBoundingClientRect|canvas\.client(?:Width|Height)/);
+});
+
 test('V05: Works resizes its backbuffer only on a real size or pixel-ratio change', async () => {
   const { createWorksBackbufferSizer, WORKS_MAX_PIXEL_RATIO } = await import('../src/ui/asteroid/asteroidRenderer3d.js');
   // three's WebGLRenderer: setPixelRatio re-runs setSize, and every setSize assigns canvas.width,
