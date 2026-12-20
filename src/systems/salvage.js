@@ -930,6 +930,22 @@ export const salvage = {
       prevCorePos: null,
       contacts: null,         // debris ids currently touching the towed core (lazily a Set)
     };
+
+    // Single custody at mint: the core TAKES the host's leading entry, it does not copy it.
+    // Debit the live pool (delete at zero) and mirror into authoredSalvagePool when present,
+    // so far-actor promotion can never refill the entry the core now carries. A lost pocket
+    // loses the entry with the core body; delivery pays only what the core still holds.
+    // The debit sits AFTER the cradle gate, immediately above the pocket push: a mint that
+    // fails at the cradle spawn leaves the host pool (and its mirror) untouched, so a later
+    // re-mint can still take the entry — never debited into an orphan core with no pocket.
+    wreckPool[commodityId] -= poolQty;
+    if (wreckPool[commodityId] <= 0) delete wreckPool[commodityId];
+    const authoredPool = wreck.data && wreck.data.authoredSalvagePool;
+    if (authoredPool && typeof authoredPool === 'object' && !Array.isArray(authoredPool)
+      && Object.prototype.hasOwnProperty.call(authoredPool, commodityId)) {
+      authoredPool[commodityId] -= poolQty;
+      if (authoredPool[commodityId] <= 0) delete authoredPool[commodityId];
+    }
     salvageState.sortPockets.push(pocket);
     return pocket;
   },
