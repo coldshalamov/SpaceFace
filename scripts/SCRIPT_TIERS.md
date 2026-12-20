@@ -25,7 +25,7 @@ Contract checks. Grouped by second segment — pick by domain, never run the fla
 
 - **Simulation/determinism**: `check:sim`, `check:sim:compare`, `check:sim:long`,
   `check:47a:*`, `check:sg02:*`, `check:sg06:*`, `check:physics-authority`, `check:save-*`.
-- **Baseline**: `check:baseline`, `check:alpha:baseline:*`, `check:ci:report`, `check:all`.
+- **Baseline**: `check:baseline`, `check:alpha:baseline:*`, `check:ci:report`.
 - **Economy/missions**: `check:economy:*`, `check:professional-*`, `check:contracts`, career/
   `m1`/`m2`/`m3`/`m4`/`m5`/`m6` milestone families.
 - **World/content**: `check:station-*`, `check:sector-*`, `check:traffic`, `check:living-*`,
@@ -34,7 +34,7 @@ Contract checks. Grouped by second segment — pick by domain, never run the fla
   `check:combat-*`, `check:crucible:*`.
 - **UI/render**: `check:ui:*`, `check:map-*`, `check:thruster:*`, `check:vfx`,
   `check:audio-*`, `check:presentation`, `check:camera:*`, `check:type-floor`.
-- **Assets/release**: `check:assets`, `check:asset-*`, `check:runtime-assets`,
+- **Assets/release**: `check:asset-*`, `check:runtime-assets`,
   `check:electron:*`, `check:release-soak`, `check:steam`, `check:store-assets`.
 - **Ceremony/one-offs**: named feature checks (`check:sg02:dash-collision`, etc.) — run the one
   the task names.

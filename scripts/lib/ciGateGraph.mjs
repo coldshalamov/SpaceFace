@@ -27,6 +27,9 @@
 //     nested scripts AND the ci-report delegation. This is the honest "exactly once" primitive.
 //   * `collectReachable` / `directNpmDependencies` — the set/edge primitives the reachability audit
 //     needs. Re-exported by `scripts/check-gate-reachability.mjs` for its existing importers.
+//   * `buildScriptCensus` — the GATE-21 file census: which files under `scripts/` are named by
+//     package.json, workflows, docs, skills, Python consumers, tests, src or other scripts, and
+//     which have no such evidence anywhere. Pure paths-in/verdicts-out, so fixtures can pin it.
 
 // The matrix source `scripts/check-ci-report.mjs` expands for a non-smoke run. This is the single
 // declaration of that list: check-ci-report.mjs, check-gate-reachability.mjs and
@@ -197,4 +200,159 @@ export function collectReachable(scripts = {}, roots = CI_MATRIX_ROOT_SCRIPTS) {
   };
   for (const root of roots) walk(root);
   return new Set([...seen].filter((name) => name.startsWith('check:')));
+}
+
+// --- Script-file census (GATE-21) ---
+//
+// `collectReachable` answers "does any aggregate run this gate". The census answers the neighbouring
+// question for files: under `scripts/`, which files are named by anything that could run, import,
+// spawn or document them — package.json script bodies, CI workflows, docs, skills, Python consumers
+// (subprocess strings), tests, src, or another script — and which have no evidence anywhere? A file
+// with none is a deletion CANDIDATE only: manual tools are launched by hand from memory, so a human
+// still grep-proves a candidate before removing it. `scripts/check-gate-reachability.mjs` reports
+// this census as inventory, exactly like its orphan list, and never fails a gate on it.
+//
+// Matching is deliberately conservative — every reasonable doubt counts as referenced, because a
+// false "unreferenced" deletes a live tool while a false "referenced" merely keeps a dead one:
+//   * a repo-relative `scripts/...` path, resolved relative to the consumer, or a bare basename
+//     (basename matches are weak evidence, but they keep the file — collisions err safe);
+//   * a glob covering a folder (recursive, per-folder, or repo-wide) covers everything under its
+//     prefix, because a directory scan reaches files no text ever names;
+//   * a file never counts as its own consumer, so a header comment cannot keep itself alive.
+
+const SCRIPT_REF_TOKEN = /[\w@.+-]+(?:\/[\w@.+-]+)*\.(?:locked|godot|tscn|json|html|prev|mjs|cjs|mts|cts|jsx|tsx|sql|ps1|cmd|bat|cfg|cpp|bak|js|ts|py|sh|md|gd|cs)(?!\w)|[\w@.+-]+(?:\/[\w@.+-]+)*/g;
+// Ext captures are `[\w]+(?:\.[\w]+)*`: multi-dot suffixes (`*.test.mjs`) keep every segment,
+// while a trailing sentence period (`*.mjs.`) is left outside the capture. A bare `prefix/*` and
+// a brace suffix (`prefix/*.{mjs,js}`) capture no ext at all (ext null): the err-safe over-keep
+// fallback, matching the recursive-brace case whose optional ext group simply does not fire. The
+// bare alternative's lookahead refuses `*`/`/`/word next, so `scripts/*` never shadows the head
+// of a recursive `scripts/**/*.mjs` glob (which would discard its ext filter). The prefix group
+// is mandatory: an empty-prefix form (`/*`, `*.mjs`) is indistinguishable from block-comment
+// text (`{ /* note */ }`), so it counts as no evidence at all.
+const SCRIPT_GLOB_DIR = /(?:^|[\s"'`(])([\w@.+-]+(?:\/[\w@.+-]+)*)\/\*\*(?:\/\*\.([\w]+(?:\.[\w]+)*))?(?![\w])/g;
+const SCRIPT_GLOB_FILE = /(?:^|[\s"'`(])([\w@.+-]+(?:\/[\w@.+-]+)*)\/\*(?:\.([\w]+(?:\.[\w]+)*)|\.\{[^}]*\}|(?![\w*\/]))/g;
+
+/** Normalise a repo path to forward-slash form with `.`/`..` segments folded away. */
+function censusNormalize(path) {
+  const parts = [];
+  for (const segment of String(path).replaceAll('\\', '/').split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') { parts.pop(); continue; }
+    parts.push(segment);
+  }
+  return parts.join('/');
+}
+
+/** Resolve `token` (possibly relative) against the directory containing `consumerPath`. */
+function censusResolve(consumerPath, token) {
+  const dir = consumerPath.includes('/')
+    ? consumerPath.slice(0, consumerPath.lastIndexOf('/')).split('/')
+    : [];
+  const parts = [...dir];
+  for (const segment of String(token).replaceAll('\\', '/').split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..') { parts.pop(); continue; }
+    parts.push(segment);
+  }
+  return parts.join('/');
+}
+
+/** Every repo-relative reading of a mention: literal `scripts/...`, `/scripts/...` suffix, relative. */
+function censusCandidates(consumerPath, token) {
+  const raw = String(token).replaceAll('\\', '/').replace(/^(?:\.\/)+/, '');
+  const out = new Set();
+  out.add(censusNormalize(raw));
+  const at = raw.indexOf('/scripts/');
+  if (at >= 0) out.add(censusNormalize(raw.slice(at + 1)));
+  out.add(censusResolve(consumerPath, raw));
+  return out;
+}
+
+/**
+ * Census the files under `scripts/` against every text that might reference them.
+ *
+ * @param {string[]} universe repo-relative paths of the files being censused (forward slashes)
+ * @param {{ path: string, text: string }[]} consumers candidate mentioning files (any class:
+ *   package/workflows/docs/skills/Python/test/src/scripts — the caller decides the classes)
+ * @returns {{ total: number, referenced: number, unreferencedCount: number, unreferenced: string[],
+ *   dynamicallyDiscoveredCount: number, dynamicallyDiscovered: string[],
+ *   referencedBy: Record<string, string[]>, dynamicallyDiscoveredBy: Record<string, string[]> }}
+ */
+export function buildScriptCensus(universe = [], consumers = []) {
+  const files = [...new Set(universe.map((path) => censusNormalize(path)))].filter(Boolean).sort();
+  const fileSet = new Set(files);
+  const byBasename = new Map();
+  for (const file of files) {
+    const base = file.split('/').pop();
+    if (!byBasename.has(base)) byBasename.set(base, []);
+    byBasename.get(base).push(file);
+  }
+  const referencedBy = new Map(files.map((file) => [file, new Set()]));
+  const dynamicBy = new Map(files.map((file) => [file, new Set()]));
+
+  for (const consumer of consumers) {
+    const consumerPath = censusNormalize(consumer?.path ?? '');
+    const text = String(consumer?.text ?? '');
+    if (!consumerPath || !text) continue;
+
+    for (const match of text.matchAll(SCRIPT_REF_TOKEN)) {
+      const hits = new Set();
+      for (const candidate of censusCandidates(consumerPath, match[0])) {
+        if (fileSet.has(candidate)) hits.add(candidate);
+      }
+      const base = match[0].replaceAll('\\', '/').split('/').pop();
+      for (const file of byBasename.get(base) ?? []) hits.add(file);
+      for (const file of hits) {
+        if (file !== consumerPath) referencedBy.get(file).add(consumerPath);
+      }
+    }
+
+    const globs = [];
+    for (const match of text.matchAll(SCRIPT_GLOB_DIR)) globs.push({ prefix: match[1], ext: match[2] ?? null });
+    for (const match of text.matchAll(SCRIPT_GLOB_FILE)) globs.push({ prefix: match[1] ?? '', ext: match[2] ?? null });
+    for (const { prefix, ext } of globs) {
+      // Skip all-dot prefixes (`./*`, `../*.mjs`): shell text such as own-commit.sh's
+      // `./*` resolves to the consumer's own directory and would mint sibling evidence
+      // for files the text never named. A genuine parent scan (`../*.mjs`) has the same
+      // indistinguishable form and loses its evidence too — accepted over minting.
+      if (prefix && prefix.split('/').every((segment) => segment === '.' || segment === '..')) continue;
+      // Drop '': the repo-root candidate a `.`-only prefix normalises to would otherwise read
+      // as repo-wide coverage; `.` resolves to the consumer's own directory instead.
+      // A bare single-segment prefix (`lib/*`, `scripts/*`) keeps only its repo-relative
+      // (normalize) reading, never the consumer-relative resolve: `lib/*` in a scripts/
+      // comment about a foreign tree (`{run-agent.mjs, lib/*}`) would otherwise resolve to
+      // scripts/lib/ and mint evidence for every file there. `./`-anchored forms contain a
+      // slash, so genuine consumer-relative scans (`./lib/*.mjs`) still resolve — accepted
+      // trade-off: bare-relative scans must write ./seg/*.mjs to count.
+      const bareSingleSegment = !prefix.includes('/');
+      const prefixes = bareSingleSegment
+        ? [censusNormalize(prefix)].filter((p) => p !== '')
+        : [...censusCandidates(consumerPath, prefix)].filter((p) => p !== '');
+      for (const file of files) {
+        if (file === consumerPath) continue;
+        if (ext && !file.endsWith(`.${ext}`)) continue;
+        if (prefixes.some((p) => p === '' || file.startsWith(`${p}/`))) dynamicBy.get(file).add(consumerPath);
+      }
+    }
+  }
+
+  const toRecord = (map) => Object.fromEntries(
+    [...map.entries()]
+      .filter(([, namedBy]) => namedBy.size > 0)
+      .map(([file, namedBy]) => [file, [...namedBy].sort()]),
+  );
+  const dynamicallyDiscovered = files.filter((file) => dynamicBy.get(file).size > 0);
+  const unreferenced = files.filter(
+    (file) => referencedBy.get(file).size === 0 && dynamicBy.get(file).size === 0,
+  );
+  return {
+    total: files.length,
+    referenced: files.length - unreferenced.length,
+    unreferencedCount: unreferenced.length,
+    unreferenced,
+    dynamicallyDiscoveredCount: dynamicallyDiscovered.length,
+    dynamicallyDiscovered,
+    referencedBy: toRecord(referencedBy),
+    dynamicallyDiscoveredBy: toRecord(dynamicBy),
+  };
 }
