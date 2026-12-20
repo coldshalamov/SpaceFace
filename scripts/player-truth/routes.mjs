@@ -4,6 +4,7 @@
 import { quoteLoadError } from './environment.mjs';
 import { consumePageConditionValue } from '../lib/playwrightCspPolling.mjs';
 import { pressNewGame } from '../lib/titleRoute.mjs';
+import { DEFAULT_STARTER_ID, starterById } from '../../src/data/newGameDefaults.js';
 
 // Readiness budgets are wall-clock: a saturated machine makes a healthy route read as broken.
 // SF_CHECK_BUDGET_SCALE multiplies every fresh budget below (check-game-playable.mjs and
@@ -540,6 +541,42 @@ export async function readArmoryShelf(page) {
     return { allCount, sub, emptyText, strayNames };
   });
   return { cards, ...census, fittedClaimed: fittedClaimFromText(`${census.sub} ${census.emptyText}`) };
+}
+
+/**
+ * The Swarm door's own selection steps, as a player makes them on the play door:
+ * pick the default starter in the yard (click, ArrowRight walk, Enter re-pick),
+ * then change the starting gun. Returns the resulting setup. The caller owns the
+ * door press before and the Launch round 1 click after. Assertions stay here so
+ * the player journey runner and any adapter exercise the same public controls.
+ */
+export async function selectSwarmStarterAndGun(page, { timeoutMs = 60_000 } = {}) {
+  const starter = starterById(DEFAULT_STARTER_ID);
+  const timeout = T(timeoutMs);
+  // This must be the public setup, not the old hidden lab or a quick-start bypass.
+  const front = page.locator('[data-screen="crucible"][data-door-view="play"] .sf-play');
+  await front.waitFor({ state: 'visible', timeout });
+  const ships = front.getByRole('region', { name: 'Choose your ship' });
+  const selectedShip = ships.locator('button[data-starter-id][aria-pressed="true"]');
+  const starterSelector = `button[data-starter-id="${starter.id}"]`;
+  const starterButton = ships.locator(starterSelector);
+  const selectedStarter = ships.locator(`${starterSelector}[aria-pressed="true"]`);
+  await starterButton.click({ timeout });
+  await selectedStarter.waitFor({ state: 'visible', timeout });
+  // ArrowRight walks the yard. Enter on a different starter button picks it without launching.
+  await selectedShip.press('ArrowRight', { timeout });
+  const nextStarter = await selectedShip.getAttribute('data-starter-id', { timeout });
+  if (!nextStarter || nextStarter === starter.id) throw new Error('Ship ArrowRight did not select the next starter');
+  await starterButton.press('Enter', { timeout });
+  await selectedStarter.waitFor({ state: 'visible', timeout });
+
+  const gun = front.locator('[data-pick="gun"]');
+  const selectedGun = gun.locator('[role="radio"][aria-checked="true"]');
+  const before = await selectedGun.getAttribute('data-value', { timeout });
+  await gun.getByRole('button', { name: 'Next starting gun' }).click({ timeout });
+  const chosen = await selectedGun.getAttribute('data-value', { timeout });
+  if (!chosen || !before || chosen === before) throw new Error('Starting gun selector did not change the fit');
+  return { starterId: starter.id, hullId: starter.shipId, gunDefId: chosen };
 }
 
 /** The free opening has no Rearrange control until a pilot actually fits something. */

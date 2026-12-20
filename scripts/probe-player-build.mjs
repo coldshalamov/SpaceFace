@@ -29,7 +29,7 @@ import {
   evaluateContextRecovery, evaluateFlightResume, evaluateFocusChange, evaluateSecondEntryFreshness,
   attemptStartupRecovery, findVisibleUiConflicts, readPlayerJourneyUiState, summarizeReleaseEvidence,
 } from './lib/playerJourney.mjs';
-import { fitFreeStartingGun } from './player-truth/routes.mjs';
+import { fitFreeStartingGun, selectSwarmStarterAndGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
 import { measureInputLatency } from './measure-input-latency.mjs';
@@ -1908,6 +1908,13 @@ try {
     const launchButton = page.getByRole('button', { name: 'Launch round 1', exact: true });
     await launchButton.waitFor({ state: 'visible', timeout: T(30000) });
     if (swarmArena) await selectSwarmArena();
+    // The release journey makes the door's own selection steps before Launch, so a
+    // yard or starting-gun break fails the shipped route, not only a side check.
+    if (verifyFlightAdapter) {
+      const setup = await selectSwarmStarterAndGun(page, { timeoutMs: T(60000) });
+      record('SWARM_STARTER_SELECTED', true,
+        `${setup.starterId} (${setup.hullId}) with ${setup.gunDefId} starting gun`);
+    }
     if (coldLaunch) await dwellBefore(launchButton, setupDwellMs, 'actualSetupDwellMs');
     const launchSwarm = () => launchButton.click({ timeout: T(30000) });
     const beforeSwarmLaunch = await observeBeforeLaunch();

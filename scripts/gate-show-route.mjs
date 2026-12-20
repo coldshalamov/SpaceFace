@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inheritedOwnerHoldsLock } from './lib/gameLockOwnership.mjs';
+import { validatePlayerJourneyReport } from './lib/playerJourney.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const EXPECTED_SIM_PATH = 'test/47a.telemetry.save-v27.expected.json';
@@ -211,18 +212,17 @@ export function evaluateRealBootOutput(output) {
   return { ok: true, detail: '23 playable-route cells pass' };
 }
 
+// Adapter over the one shared journey judgment: the row contract, the retail-root
+// and hardware flags, and the release-evidence summary live in playerJourney.mjs
+// (the same judge the fleet gate uses). This gate translates its refusal into its
+// own {ok, detail} step shape; it keeps no private row list.
 export function evaluateLeanBootReport(report, webRoot) {
-  if (report?.ok !== true || report?.sourceRoot !== false || typeof report.webRoot !== 'string'
-    || resolve(report.webRoot) !== resolve(webRoot)) {
-    return { ok: false, detail: 'lean player smoke did not pass for the selected bundle' };
+  try {
+    const judged = validatePlayerJourneyReport(report, { webRoot });
+    return { ok: true, detail: `shared player journey passed ${judged.rows.length} rows: title, Swarm, Again, Adventure and recovery with visible control` };
+  } catch (error) {
+    return { ok: false, detail: error.message };
   }
-  const passed = new Set(Array.isArray(report.results)
-    ? report.results.filter(row => row?.pass === true).map(row => row.name) : []);
-  const required = ['TITLE', 'NO_DEV_HOOKS', 'SWARM_FLIGHT', 'SWARM_THRUST', 'SWARM_AGAIN_FLIGHT',
-    'SWARM_AGAIN_THRUST', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'NO_CONSOLE_ERRORS'];
-  const missing = required.find(name => !passed.has(name));
-  if (missing) return { ok: false, detail: `lean player smoke is missing ${missing}` };
-  return { ok: true, detail: 'lean bundle passed title, Swarm, Again and Adventure with visible control' };
 }
 
 function hostileShip(entity) {
@@ -572,8 +572,10 @@ export function createDefaultAdapters() {
       const webRoot = ctx.args.webRoot ? resolve(ctx.repoRoot, ctx.args.webRoot) : null;
       if (webRoot && !existsSync(join(webRoot, 'src', 'main.js'))) {
         const label = `show-gate-${process.pid}-${Date.now()}`;
+        // Hardware mode is what makes the report satisfy the shared journey
+        // contract (recovery rows included); the same flags the fleet gate uses.
         const result = await runLockedNodeScript('scripts/probe-player-build.mjs',
-          [`--root=${webRoot}`, `--label=${label}`], options);
+          [`--root=${webRoot}`, `--label=${label}`, '--chromium-hardware'], options);
         const failure = commandFailure(result, 'lean player smoke');
         if (failure) return { ok: false, detail: failure, log: result.out };
         const reportPath = join(ctx.repoRoot, '.devshots', 'play-route', label, 'report.json');

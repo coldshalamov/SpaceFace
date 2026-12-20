@@ -26,6 +26,14 @@ test('playable acquires the game lock before loading Playwright and reuses an in
   ]) {
     copyFileSync(new URL(`../scripts/${path}`, import.meta.url), join(scripts, path));
   }
+  // check-game-playable imports probeSaves (a src/save-backed module) for its save
+  // routes; the lock fixture never reaches them, so stub the module like load-playwright
+  // below instead of copying the save store tree into the temp root.
+  writeFileSync(join(lib, 'probeSaves.mjs'), `
+    export function probeStore() { throw new Error('probeSaves stub: no save store in the lock fixture'); }
+    export function playerStore() { throw new Error('probeSaves stub: no save store in the lock fixture'); }
+    export async function copyCampaigns() { throw new Error('probeSaves stub: no save store in the lock fixture'); }
+  `);
   writeFileSync(join(lib, 'load-playwright.mjs'), `
     import { inheritedOwnerHoldsLock } from './gameLockOwnership.mjs';
     export function loadPlaywright() {

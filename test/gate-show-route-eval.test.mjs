@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   GATE_SHOTS,
   createSwarmObservation,
@@ -71,17 +72,30 @@ test('arguments default to the full gate and honor the no-boot measurement mode'
   assert.throws(() => parseGateArgs(['--bogus']), /unknown gate option/);
 });
 
-test('a lean build must prove its own title, Swarm, Again and Adventure routes', () => {
-  const webRoot = 'build/show-x';
-  const results = ['TITLE', 'NO_DEV_HOOKS', 'SWARM_FLIGHT', 'SWARM_THRUST', 'SWARM_AGAIN_FLIGHT',
-    'SWARM_AGAIN_THRUST', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'NO_CONSOLE_ERRORS']
-    .map(name => ({ name, pass: true }));
-  const report = { ok: true, webRoot, sourceRoot: false, results };
+// GATE-15: the lean step judges through the shared playerJourney contract, not a
+// private subset list. A report missing a control or recovery row now refuses here
+// exactly as it refuses the fleet gate.
+test('a lean build must pass the shared player journey contract', async () => {
+  const { PLAYER_JOURNEY_ROWS } = await import('../scripts/lib/playerJourney.mjs');
+  const webRoot = join(process.cwd(), 'build', 'show-x');
+  const results = PLAYER_JOURNEY_ROWS.map(name => ({ name, pass: true }));
+  const report = {
+    ok: true, scope: 'player-route', webRoot, sourceRoot: false,
+    chromiumHardware: true, chromiumSoftware: false, results,
+  };
   assert.equal(evaluateLeanBootReport(report, webRoot).ok, true);
+  assert.match(evaluateLeanBootReport(report, webRoot).detail, /shared player journey passed/);
   assert.equal(evaluateLeanBootReport(report, 'build/show-y').ok, false);
   assert.equal(evaluateLeanBootReport({ ...report, sourceRoot: true }, webRoot).ok, false);
+  assert.equal(evaluateLeanBootReport({ ...report, chromiumHardware: false }, webRoot).ok, false);
   assert.match(evaluateLeanBootReport({ ...report, results: results.filter(row => row.name !== 'SWARM_AGAIN_THRUST') }, webRoot).detail,
-    /missing SWARM_AGAIN_THRUST/);
+    /Missing or duplicate player check SWARM_AGAIN_THRUST/);
+  assert.match(evaluateLeanBootReport({ ...report, results: results.filter(row => row.name !== 'SWARM_AGAIN_CONTROL') }, webRoot).detail,
+    /Missing or duplicate player check SWARM_AGAIN_CONTROL/);
+  assert.match(evaluateLeanBootReport({
+    ...report,
+    results: results.map(row => row.name === 'SWARM_FOCUS' ? { ...row, pass: false } : row),
+  }, webRoot).detail, /Invalid player-bundle report or wrong retail root/);
 });
 
 test('sim replay evaluation requires the exact 47-A hash', () => {

@@ -1,19 +1,20 @@
-// Retail smoke CLI, static-server helpers, and gameplay picture assessment.
-// No browser, no build, no network: --dry-run must never launch anything.
+// Retail boot adapter: CLI plan, bundle-shape isolation checks, and the verdict
+// translation over the shared player journey (GATE-15: this script keeps no browser
+// route of its own; scripts/probe-player-build.mjs flies and
+// scripts/lib/playerJourney.mjs judges). No browser, no build, no network in tests:
+// --dry-run must never launch anything, and the journey verdict is exercised with
+// report fixtures through the real shared judge.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { runInNewContext } from 'node:vm';
 
 import {
-  CHECK_NAMES, NEW_GAME_SELECTOR, SWARM_SELECTOR, UsageError, buildPlan, isCancelledAssetRequest, launchSwarm, mimeTypeFor, parseArgs, parseRange,
-  inspectFlight, isRetailFlightReady, resolveStaticFile, summarizeWorldPicture,
+  CHECK_NAMES, UsageError, buildPlan, bundleShapeProblems, judgePlayerJourneyReport, parseArgs,
 } from '../scripts/check-retail-boot.mjs';
-import { formatSwarmRoundKicker } from '../src/ui/swarmHudLayer.js';
 import { PLAYER_JOURNEY_ROWS, validatePlayerJourneyReport } from '../scripts/lib/playerJourney.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/check-retail-boot.mjs', import.meta.url));
@@ -26,142 +27,49 @@ function run(...args) {
 test('--dry-run prints the whole plan and exits 0 without a bundle on disk', () => {
   const result = run('--dry-run');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /plan mode: build then boot/);
+  assert.match(result.stdout, /plan mode: build then fly/);
   assert.match(result.stdout, /plan build: node scripts\/build-bundle\.mjs -> build\/web/);
-  assert.match(result.stdout, /plan serve: build\/web on an ephemeral 127\.0\.0\.1 port/);
-  assert.match(result.stdout, /plan browser: headless chromium on software GL/);
-  assert.ok(result.stdout.includes(NEW_GAME_SELECTOR), 'names the menu marker it waits for');
-  assert.match(result.stdout, /New Game -> Launch -> first playable picture/);
-  assert.match(result.stdout, /window\.SF defined/);
+  assert.match(result.stdout, /plan bundle-shape:/);
+  // The plan names the Chromium flag this platform's spawn actually uses.
+  const expectedChromiumFlag = process.platform === 'win32' ? '--chromium-hardware' : '--chromium-software';
+  assert.ok(result.stdout.includes(`--root=<bundle> ${expectedChromiumFlag}) on build/web`),
+    'plan journey line names the spawn Chromium flag');
+  assert.doesNotMatch(result.stdout,
+    new RegExp(process.platform === 'win32' ? '--chromium-software' : '--chromium-hardware'),
+    'plan must not name the Chromium flag the spawn does not use');
+  assert.match(result.stdout, /title -> Swarm \(starter yard, pause\/resume, focus, graphics recovery, Again\) -> title return -> Adventure/);
+  assert.match(result.stdout, /covers the requested adventure door and the other/);
+  assert.match(result.stdout, /scripts\/lib\/playerJourney\.mjs/);
   for (const name of CHECK_NAMES) assert.ok(result.stdout.includes(name), `plan lists check ${name}`);
+  assert.deepEqual([...CHECK_NAMES], ['build', 'bundle-shape', 'player-journey']);
   assert.match(result.stdout, /dry-run OK/);
   assert.doesNotMatch(result.stdout, /PASS|FAIL/, 'a dry run must not report check verdicts');
 });
 
-test('--dry-run --use-existing skips the build and honours --dir and route timeouts', () => {
+test('--dry-run --use-existing skips the build and honours --dir', () => {
   const dir = mkdtempSync(join(tmpdir(), 'retail-boot-test-'));
   try {
     writeFileSync(join(dir, 'index.html'), '<!doctype html>');
-    const result = run('--dry-run', '--use-existing', `--dir=${dir}`, '--menu-timeout-ms=90000', '--flight-timeout-ms=180000');
+    const result = run('--dry-run', '--use-existing', `--dir=${dir}`);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /plan mode: boot an existing bundle \(no build\)/);
+    assert.match(result.stdout, /plan mode: fly an existing bundle \(no build\)/);
     assert.match(result.stdout, /plan build: skipped/);
-    assert.match(result.stdout, /within 90000 ms/);
-    assert.match(result.stdout, /first playable picture within 180000 ms/);
+    assert.ok(result.stdout.includes(dir.split(sep).join('/')), 'plan names the served bundle root');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
-test('--mode=swarm plans the ordinary Hitch and starting-gun route', () => {
+test('--mode=swarm plans the shared journey covering both doors', () => {
   const result = run('--dry-run', '--mode=swarm');
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Swarm -> Choose ship \(Hitch\) -> Select starting gun -> Launch round 1 -> first playable picture/);
-  assert.match(result.stdout, /check speed and world pixels under W/);
+  assert.match(result.stdout, /covers the requested swarm door and the other/);
   assert.match(result.stdout, /dry-run OK/);
 });
 
-test('Swarm selects Hitch through the starter yard before choosing a gun and launching', async () => {
-  let starterId = 'starter_wasp';
-  let gunDefId = 'wpn_autocannon_s';
-  const actions = [];
-  const hitch = 'button[data-starter-id="starter_hitch"]';
-  const shipControls = new Map([
-    [hitch, {
-      click: async () => { starterId = 'starter_hitch'; actions.push('click Hitch'); },
-      press: async (key) => {
-        assert.deepEqual([key, starterId], ['Enter', 'starter_mule']);
-        starterId = 'starter_hitch'; actions.push('press Hitch');
-      },
-    }],
-    [`${hitch}[aria-pressed="true"]`, { waitFor: async () => assert.equal(starterId, 'starter_hitch') }],
-    ['button[data-starter-id][aria-pressed="true"]', {
-      press: async (key) => {
-        assert.deepEqual([key, starterId], ['ArrowRight', 'starter_hitch']);
-        starterId = 'starter_mule'; actions.push('step yard');
-      },
-      getAttribute: async (name) => { assert.equal(name, 'data-starter-id'); return starterId; },
-    }],
-  ]);
-  const gunRow = {
-    locator(selector) {
-      assert.equal(selector, '[role="radio"][aria-checked="true"]');
-      return { getAttribute: async (name) => { assert.equal(name, 'data-value'); return gunDefId; } };
-    },
-    getByRole(role, { name }) {
-      assert.deepEqual([role, name], ['button', 'Next starting gun']);
-      return { click: async () => { gunDefId = 'wpn_pulse_laser_s'; actions.push('pick gun'); } };
-    },
-  };
-  const front = {
-    waitFor: async ({ state }) => assert.equal(state, 'visible'),
-    locator(selector) { assert.equal(selector, '[data-pick="gun"]'); return gunRow; },
-    getByRole(role, { name }) {
-      if (role === 'region' && name === 'Choose your ship') return { locator: selector => shipControls.get(selector) };
-      assert.deepEqual([role, name], ['button', 'Launch round 1']);
-      return { click: async () => actions.push('launch') };
-    },
-  };
-  const page = { locator(selector) {
-    if (selector === SWARM_SELECTOR) return { click: async () => actions.push('open Swarm') };
-    assert.equal(selector, '[data-screen="crucible"][data-door-view="play"] .sf-play');
-    return front;
-  } };
-
-  const flight = {};
-  await launchSwarm(page, { menuTimeoutMs: 1_000 }, flight);
-  assert.deepEqual(actions, ['open Swarm', 'click Hitch', 'step yard', 'press Hitch', 'pick gun', 'launch']);
-  assert.deepEqual(flight.setup, { starterId: 'starter_hitch', hullId: 'ship_kestrel', gunDefId: 'wpn_pulse_laser_s' });
-});
-
-test('Swarm retail readiness uses the current round-one fight plate and the unveiled picture', () => {
-  function observe({ wave = 1, phase = 'fight', covered = false, firstPicture = '100', speed = '0', legacyDial = false } = {}) {
-    const box = (options = {}) => ({
-      getClientRects: () => [{}], getAttribute: () => null, ...options,
-    });
-    // The live HUD publishes speed as #hud[data-speed]; a pre-Field-Hardware bundle still has the
-    // dial's Speed meter. Both shapes must satisfy the same readiness contract.
-    const dial = box({ getAttribute: (name) => (name === 'aria-valuenow' ? speed : null) });
-    const elements = new Map([
-      ['#hud', box({
-        querySelector: () => dial,
-        getAttribute: (name) => (name === 'data-speed' ? (legacyDial ? null : speed) : null),
-      })],
-      ['#screens', box({ hidden: true, getAttribute: () => 'true', querySelector: () => null })],
-      ['#gl-canvas', box({ clientWidth: 1280, clientHeight: 720 })],
-      ['#boot-overlay', box({ hidden: !covered, dataset: { firstPlayableFrameAt: firstPicture } })],
-    ]);
-    if (phase === 'fight') {
-      elements.set('.sf-swhud__round[data-mode="fight"] .sf-swhud__round-kicker',
-        box({ textContent: formatSwarmRoundKicker({ wave }) }));
-    }
-    return runInNewContext(`(${inspectFlight.toString()})()`, {
-      document: {
-        querySelector: (selector) => elements.get(selector), querySelectorAll: () => [],
-        body: { classList: { contains: (name) => name === 'sf-swarm-flight' } },
-      },
-      getComputedStyle: () => ({ visibility: 'visible', opacity: '1' }),
-    });
-  }
-
-  const firstRound = observe();
-  assert.equal(firstRound.speed, 0, 'a level ship reads 0 m/s from #hud[data-speed]');
-  assert.equal(firstRound.swarmRound, 'ROUND 1');
-  assert.equal(isRetailFlightReady(firstRound, 'swarm'), true);
-  assert.equal(firstRound.firstPictureAt, 100);
-  assert.equal(observe({ speed: '212' }).speed, 212,
-    'the ship speed comes from the live #hud[data-speed] attribute, not the retired dial');
-  assert.equal(observe({ speed: '212', legacyDial: true }).speed, 212,
-    'a bundle built before Field Hardware falls back to the dial meter only while data-speed is absent');
-  assert.equal(observe({ speed: '' }).speed, null, 'a blank published speed is not a reading');
-  for (const state of [{ wave: 2 }, { phase: 'between' }, { covered: true }, { firstPicture: '' }, { firstPicture: 'NaN' }, { speed: '' }]) {
-    assert.equal(isRetailFlightReady(observe(state), 'swarm'), false, JSON.stringify(state));
-  }
-});
-
 test('an unknown flag or a bad number is a usage error (exit 2), not a run', () => {
-  for (const args of [['--bogus'], ['--dry-run', '--menu-timeout-ms=abc'], ['--menu-timeout-ms=5'],
-    ['--flight-timeout-ms=5'], ['--dry-run=1'], ['--mode=gauntlet']]) {
+  for (const args of [['--bogus'], ['--dry-run', '--build-timeout-ms=abc'], ['--build-timeout-ms=5'],
+    ['--dry-run=1'], ['--mode=gauntlet']]) {
     const result = run(...args);
     assert.equal(result.status, 2, `${args.join(' ')} -> ${result.status}`);
     assert.match(result.stderr, /\[retail-boot\]/);
@@ -169,31 +77,27 @@ test('an unknown flag or a bad number is a usage error (exit 2), not a run', () 
   }
 });
 
-test('world picture assessment rejects blank, static, and dimension-mismatched canvas captures', () => {
-  const width = 16;
-  const height = 16;
-  const picture = (colorAt) => {
-    const data = Buffer.alloc(width * height * 4);
-    for (let pixel = 0; pixel < width * height; pixel++) {
-      data.fill(colorAt(pixel), pixel * 4, pixel * 4 + 3);
-      data[pixel * 4 + 3] = 255;
-    }
-    return { width, height, data };
-  };
-  const before = picture((pixel) => (pixel % 4) * 64);
-  const after = picture((pixel) => ((pixel + 1) % 4) * 64);
-  assert.equal(summarizeWorldPicture(before, after).ok, true);
-  assert.equal(summarizeWorldPicture(before, before).ok, false);
-  assert.equal(summarizeWorldPicture(before, picture(() => 0)).ok, false);
-  assert.throws(() => summarizeWorldPicture(before, { ...after, width: 32 }), /different sizes/);
+// GATE-15 retired this script's own menu/flight timeouts with its private browser
+// route; the journey probe owns its budgets now. The old flags refuse as unknown
+// arguments instead of being silently ignored.
+test('the retired per-route timeout flags refuse instead of being ignored', () => {
+  for (const args of [['--dry-run', '--menu-timeout-ms=90000'], ['--dry-run', '--flight-timeout-ms=180000']]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, `${args.join(' ')} -> ${result.status}`);
+    assert.match(result.stderr, /unknown argument/);
+  }
 });
 
-test('the retail speed read shares its one attribute name with the live HUD producer', () => {
-  // This gate once read a Speed meter that Field Hardware deleted, so it would have failed every
-  // retail boot with "no speed". The producer and this reader must name the same attribute.
-  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  assert.match(hud, /setAttr\(root, 'data-speed',/,
-    'src/ui/hud.js publishes the ship speed as #hud[data-speed]; scripts/check-retail-boot.mjs reads it');
+test('parseArgs and buildPlan are pure and agree with each other', () => {
+  const options = parseArgs([]);
+  assert.equal(options.build, true);
+  assert.equal(options.dryRun, false);
+  assert.equal(options.mode, 'adventure');
+  assert.equal(parseArgs(['--use-existing']).build, false);
+  assert.equal(parseArgs([`--dir=${resolve('x')}`]).build, false, '--dir flies a prebuilt folder, so it never builds');
+  assert.throws(() => parseArgs(['--nope']), UsageError);
+  assert.ok(buildPlan(options).some((line) => line.startsWith('checks: ')));
+  assert.ok(buildPlan(options).some((line) => line.startsWith('journey: shared player journey')));
 });
 
 test('--use-existing with no bundle on disk is a usage error that says how to get one', () => {
@@ -204,82 +108,92 @@ test('--use-existing with no bundle on disk is a usage error that says how to ge
   assert.match(result.stderr, /build:bundle/);
 });
 
-test('parseArgs and buildPlan are pure and agree with each other', () => {
-  const options = parseArgs([]);
-  assert.equal(options.build, true);
-  assert.equal(options.dryRun, false);
-  assert.equal(options.mode, 'adventure');
-  assert.equal(parseArgs(['--use-existing']).build, false);
-  assert.equal(parseArgs([`--dir=${resolve('x')}`]).build, false, '--dir serves a prebuilt folder, so it never builds');
-  assert.throws(() => parseArgs(['--nope']), UsageError);
-  assert.ok(buildPlan(options).some((line) => line.startsWith('checks: ')));
+function fakeBundle(t, { indexExtra = '', receipt = true, hashedChunk = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'retail-boot-bundle-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'index.html'),
+    `<!doctype html><script type="module" src="./main.js"></script>${indexExtra}`);
+  writeFileSync(join(dir, 'main.js'), '// bundle entry fixture\n');
+  if (receipt) writeFileSync(join(dir, 'spaceface-release-build.json'), '{"schema":"fixture"}\n');
+  if (hashedChunk) writeFileSync(join(dir, 'chunk-abcdef012345.js'), '// hashed chunk fixture\n');
+  return dir;
+}
+
+test('bundle-shape passes a well-formed retail folder', async (t) => {
+  assert.deepEqual(await bundleShapeProblems(fakeBundle(t)), []);
 });
 
-test('static server helpers: MIME types the retail bundle needs, Range parsing, no traversal', () => {
-  assert.match(mimeTypeFor('chunk-ABCD1234.js'), /^text\/javascript/);
-  assert.equal(mimeTypeFor('rapier.wasm'), 'application/wasm');
-  assert.equal(mimeTypeFor('ship.GLB'), 'model/gltf-binary');
-  assert.equal(mimeTypeFor('intro.mp4'), 'video/mp4');
-  assert.equal(mimeTypeFor('mystery.xyz'), 'application/octet-stream');
-
-  assert.deepEqual(parseRange('bytes=0-9', 100), { start: 0, end: 9 });
-  assert.deepEqual(parseRange('bytes=90-', 100), { start: 90, end: 99 });
-  assert.deepEqual(parseRange('bytes=-10', 100), { start: 90, end: 99 });
-  assert.deepEqual(parseRange('bytes=50-5000', 100), { start: 50, end: 99 });
-  assert.equal(parseRange('bytes=100-', 100), 'bad');
-  assert.equal(parseRange('bytes=abc', 100), 'bad');
-  assert.equal(parseRange(undefined, 100), null);
-
-  const dir = mkdtempSync(join(tmpdir(), 'retail-boot-static-'));
-  try {
-    mkdirSync(join(dir, 'sub'));
-    writeFileSync(join(dir, 'index.html'), 'root');
-    writeFileSync(join(dir, 'sub', 'index.html'), 'sub');
-    writeFileSync(join(dir, 'a b.js'), 'x');
-    assert.equal(resolveStaticFile(dir, '/'), join(dir, 'index.html'));
-    assert.equal(resolveStaticFile(dir, '/sub/?x=1'), join(dir, 'sub', 'index.html'));
-    assert.equal(resolveStaticFile(dir, '/a%20b.js#frag'), join(dir, 'a b.js'));
-    assert.equal(resolveStaticFile(dir, '/missing.js'), null);
-    assert.equal(resolveStaticFile(dir, '/../secret'), null);
-    assert.equal(resolveStaticFile(dir, '/%2e%2e/secret'), null);
-    assert.equal(resolveStaticFile(dir, '/%E0%A4%A'), null, 'malformed escape is a miss, not a throw');
-    assert.equal(resolveStaticFile(dir, '/a%00.js'), null);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+test('bundle-shape names each isolation break: importmap, raw src refs, missing receipt, unhashed-only chunks', async (t) => {
+  assert.match((await bundleShapeProblems(fakeBundle(t, { indexExtra: '<script type="importmap">{}</script>' }))).join('; '), /importmap/);
+  assert.match((await bundleShapeProblems(fakeBundle(t, { indexExtra: '<script src="./src/main.js"></script>' }))).join('; '), /raw \.\/src\/ tree/);
+  assert.match((await bundleShapeProblems(fakeBundle(t, { receipt: false }))).join('; '), /release receipt.*missing/);
+  assert.match((await bundleShapeProblems(fakeBundle(t, { hashedChunk: false }))).join('; '), /content-hashed chunk/);
+  const empty = mkdtempSync(join(tmpdir(), 'retail-boot-bundle-empty-'));
+  t.after(() => rmSync(empty, { recursive: true, force: true }));
+  assert.match((await bundleShapeProblems(empty)).join('; '), /is missing/);
 });
 
-test('a game-cancelled asset load is a note; a cancelled chunk, a 404, or any other failure still fails', () => {
-  const base = 'http://127.0.0.1:63286';
-  // The two exact lines the first real run produced on a clean boot.
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `Request failed ${base}/assets/ships/release/render-packages/pod-repair-patch/render.glb: net::ERR_ABORTED` }), true);
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `Request failed ${base}/assets/ships/release/render-packages/works-massline-core/render.glb: net::ERR_ABORTED` }), true);
-  // Aborted code is never excused: a half-loaded chunk or worker is a broken boot.
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `Request failed ${base}/chunk-ABCD1234.js: net::ERR_ABORTED` }), false);
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `Request failed ${base}/workers/sim.js: net::ERR_ABORTED` }), false);
-  // Other failure classes and missing files are never excused.
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `Request failed ${base}/assets/x.glb: net::ERR_CONNECTION_RESET` }), false);
-  assert.equal(isCancelledAssetRequest({ type: 'error', text: `HTTP 404 ${base}/assets/x.glb` }), false);
-  assert.equal(isCancelledAssetRequest({ type: 'pageerror', text: `Request failed ${base}/assets/x.glb: net::ERR_ABORTED` }), false);
-  assert.equal(isCancelledAssetRequest(null), false);
-});
-
-test('the release smoke judges the shared player journey rows, not a private list', () => {
-  const webRoot = '/fixture/build/web';
-  const report = {
-    ok: true, scope: 'player-route', webRoot, sourceRoot: false,
+function journeyReport(overrides = {}) {
+  return {
+    ok: true, scope: 'player-route', webRoot: '/fixture/build/web', sourceRoot: false,
     chromiumHardware: true, chromiumSoftware: false,
     results: PLAYER_JOURNEY_ROWS.map(name => ({ name, pass: true })),
+    ...overrides,
   };
-  const judged = validatePlayerJourneyReport(report, { webRoot });
-  assert.deepEqual(judged.rows, [...PLAYER_JOURNEY_ROWS]);
-  for (const name of ['SWARM_FOCUS', 'SWARM_GRAPHICS_RECOVERY', 'SWARM_AGAIN_FRESH', 'TITLE_RETURN', 'SWARM_RESUME']) {
-    assert.ok(PLAYER_JOURNEY_ROWS.includes(name), name);
+}
+
+test('the adapter judges a complete journey report through the shared contract', () => {
+  const judged = judgePlayerJourneyReport(journeyReport(), '/fixture/build/web', 0);
+  assert.equal(judged.ok, true);
+  assert.match(judged.detail, /shared player journey passed/);
+  assert.deepEqual(judged.journey.rows, [...PLAYER_JOURNEY_ROWS]);
+  // The same judge the fleet gate runs, unchanged:
+  assert.deepEqual(
+    validatePlayerJourneyReport(journeyReport(), { webRoot: '/fixture/build/web' }).rows,
+    [...PLAYER_JOURNEY_ROWS]);
+});
+
+test('a passing-looking report with a nonzero probe exit still refuses (stale report guard)', () => {
+  for (const exitCode of [1, -1]) {
+    const judged = judgePlayerJourneyReport(journeyReport(), '/fixture/build/web', exitCode);
+    assert.equal(judged.ok, false, `exit ${exitCode}`);
+    assert.match(judged.detail, new RegExp(`journey probe exited ${exitCode} without a clean run`));
   }
-  assert.throws(() => validatePlayerJourneyReport({ ...report, results: report.results.slice(0, -1) }, { webRoot }),
-    /Missing or duplicate player check ADVENTURE_CONTROL/);
-  assert.throws(() => validatePlayerJourneyReport({ ...report, webRoot: 'build/show-other' }, { webRoot }),
-    /Invalid player-bundle report or wrong retail root/);
+});
+
+test('the adapter names failed journey rows instead of a generic refusal', () => {
+  const report = journeyReport({
+    ok: false,
+    results: PLAYER_JOURNEY_ROWS.map(row => ({ name: row, pass: row !== 'SWARM_THRUST' })),
+  });
+  const judged = judgePlayerJourneyReport(report, '/fixture/build/web', 1);
+  assert.equal(judged.ok, false);
+  assert.match(judged.detail, /journey failed rows: SWARM_THRUST/);
+});
+
+test('the adapter refuses a missing row, a wrong root, and a missing report', () => {
+  const missing = judgePlayerJourneyReport(
+    journeyReport({ results: journeyReport().results.slice(0, -1) }), '/fixture/build/web', 0);
+  assert.equal(missing.ok, false);
+  assert.match(missing.detail, /Missing or duplicate player check ADVENTURE_CONTROL/);
+  const wrongRoot = judgePlayerJourneyReport(journeyReport(), 'build/show-other', 0);
+  assert.equal(wrongRoot.ok, false);
+  assert.match(wrongRoot.detail, /Invalid player-bundle report or wrong retail root/);
+  const noReport = judgePlayerJourneyReport(null, '/fixture/build/web', 1);
+  assert.equal(noReport.ok, false);
+  assert.match(noReport.detail, /produced no report \(exit 1\)/);
+});
+
+test('the journey runner and the live HUD producer share the one speed attribute name', () => {
+  // The retired retail reader once read a Speed meter Field Hardware deleted. The
+  // journey probe is now the only reader; producer and reader must name the same
+  // attribute (#hud[data-speed], published by src/ui/hud.js).
+  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
+  assert.match(hud, /setAttr\(root, 'data-speed',/,
+    'src/ui/hud.js publishes the ship speed as #hud[data-speed]');
+  const probe = readFileSync(new URL('../scripts/probe-player-build.mjs', import.meta.url), 'utf8');
+  assert.match(probe, /getAttribute\('data-speed'\)/,
+    'scripts/probe-player-build.mjs reads the published #hud[data-speed] speed');
 });
 
 test('the player runner prints usage and refuses bad arguments without launching or writing output', () => {

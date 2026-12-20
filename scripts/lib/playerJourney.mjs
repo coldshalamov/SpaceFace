@@ -5,7 +5,8 @@
 // runs the integrated session, scripts/fleet/gate.mjs judges its report, and
 // test/player-journey.test.mjs covers this contract with local fixtures.
 //
-// Pure data and pure functions only: no browser, no filesystem, no game imports.
+// Pure data and pure functions only: no browser, no filesystem reads, no game imports.
+import { isAbsolute, resolve as resolvePath } from 'node:path';
 
 export const PLAYER_JOURNEY_SCHEMA = 'spaceface.playerJourney.v1';
 export const PLAYER_JOURNEY_DOORS = Object.freeze(['SWARM', 'SWARM_AGAIN', 'ADVENTURE']);
@@ -24,6 +25,7 @@ export const PLAYER_JOURNEY_ROWS = Object.freeze([
   'SWARM_AGAIN_FRESH',
   'SWARM_RUN_OVER',
   'NO_CONSOLE_ERRORS',
+  'SWARM_STARTER_SELECTED',
   ...PLAYER_JOURNEY_DOORS.flatMap(door => PLAYER_JOURNEY_CONTROL_KEYS.map(key => `${door}_${key}`)),
 ]);
 
@@ -31,7 +33,8 @@ export const PLAYER_JOURNEY_ROWS = Object.freeze([
 // built root with the hardware path, and every required journey row appears once.
 export function validatePlayerJourneyReport(report, { webRoot } = {}) {
   if (!report || typeof report !== 'object' || Array.isArray(report)
-      || report.ok !== true || report.webRoot !== webRoot
+      || report.ok !== true || typeof report.webRoot !== 'string' || !report.webRoot || !isAbsolute(report.webRoot)
+      || typeof webRoot !== 'string' || !webRoot || resolvePath(report.webRoot) !== resolvePath(webRoot)
       || report.sourceRoot !== false || report.chromiumHardware !== true || report.chromiumSoftware !== false
       || report.scope !== 'player-route' || !Array.isArray(report.results)
       || report.results.some(row => !row || row.pass !== true)) {

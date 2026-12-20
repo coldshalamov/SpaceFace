@@ -21,6 +21,7 @@ import {
   summarizeReleaseEvidence,
   validatePlayerJourneyReport,
 } from '../scripts/lib/playerJourney.mjs';
+import { selectSwarmStarterAndGun } from '../scripts/player-truth/routes.mjs';
 
 const PROBE = fileURLToPath(new URL('../scripts/probe-player-build.mjs', import.meta.url));
 const WEB_ROOT = '/fixture/build/web';
@@ -45,7 +46,7 @@ function journeyReport(overrides = {}) {
 
 test('the journey contract keeps the door rows last and requires both modes plus recovery rows', () => {
   assert.equal(PLAYER_JOURNEY_ROWS.at(-1), 'ADVENTURE_CONTROL');
-  for (const name of ['TITLE', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS', 'TITLE_RETURN', 'SWARM_RESUME',
+  for (const name of ['TITLE', 'SWARM_STARTER_SELECTED', 'SWARM_RUN_OVER', 'NO_CONSOLE_ERRORS', 'TITLE_RETURN', 'SWARM_RESUME',
     'SWARM_FOCUS', 'SWARM_GRAPHICS_RECOVERY', 'SWARM_AGAIN_FRESH',
     'SWARM_FLIGHT', 'SWARM_AGAIN_FLIGHT', 'ADVENTURE_FLIGHT', 'ADVENTURE_THRUST', 'ADVENTURE_CONTROL']) {
     assert.equal(PLAYER_JOURNEY_ROWS.filter(row => row === name).length, 1, name);
@@ -90,6 +91,9 @@ test('a missing or duplicate journey row is named, including the landing fixture
   const partial = journeyReport({ results: journeyReport().results.slice(0, -1) });
   assert.throws(() => validatePlayerJourneyReport(partial, { webRoot: WEB_ROOT }),
     /Missing or duplicate player check ADVENTURE_CONTROL/);
+  const noStarter = journeyReport({ results: journeyReport().results.filter(row => row.name !== 'SWARM_STARTER_SELECTED') });
+  assert.throws(() => validatePlayerJourneyReport(noStarter, { webRoot: WEB_ROOT }),
+    /Missing or duplicate player check SWARM_STARTER_SELECTED/);
 });
 
 test('a missing admission recovery retries once with public controls, then refuses', () => {
@@ -413,6 +417,87 @@ test('the player-visible UI reader reports a live flight and stale overlay fixtu
   const loading = readPlayerJourneyUiState();
   assert.equal(loading.hudVisible, false);
   assert.equal(loading.bootOverlayVisible, true);
+});
+
+test('the same root in relative and absolute form passes; a different root still refuses', () => {
+  const absolute = join(process.cwd(), 'build', 'web');
+  const report = journeyReport({ webRoot: absolute });
+  assert.equal(validatePlayerJourneyReport(report, { webRoot: 'build/web' }).schema, 'spaceface.playerJourney.v1');
+  assert.throws(() => validatePlayerJourneyReport(report, { webRoot: 'build/web-other' }),
+    /Invalid player-bundle report or wrong retail root/);
+});
+
+test('a relative report root refuses even when it resolves to the judged root', () => {
+  const absolute = join(process.cwd(), 'build', 'web');
+  for (const relativeRoot of ['build/web', '.', './build/web']) {
+    assert.throws(() => validatePlayerJourneyReport(journeyReport({ webRoot: relativeRoot }), { webRoot: absolute }),
+      /Invalid player-bundle report or wrong retail root/, relativeRoot);
+  }
+});
+
+// The starter-yard steps were the retail boot gate's private Swarm route (moved here
+// under GATE-15: one journey, one door implementation in player-truth/routes.mjs).
+// This fixture drives that real helper through a fake page, exactly as the probe calls it.
+function swarmYardRig({ walkChanges = true } = {}) {
+  let starterId = 'starter_wasp';
+  let gunDefId = 'wpn_autocannon_s';
+  const actions = [];
+  const hitch = 'button[data-starter-id="starter_hitch"]';
+  const shipControls = new Map([
+    [hitch, {
+      click: async () => { starterId = 'starter_hitch'; actions.push('click Hitch'); },
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['Enter', 'starter_mule']);
+        starterId = 'starter_hitch'; actions.push('press Hitch');
+      },
+    }],
+    [`${hitch}[aria-pressed="true"]`, { waitFor: async () => assert.equal(starterId, 'starter_hitch') }],
+    ['button[data-starter-id][aria-pressed="true"]', {
+      press: async (key) => {
+        assert.deepEqual([key, starterId], ['ArrowRight', 'starter_hitch']);
+        if (walkChanges) starterId = 'starter_mule';
+        actions.push('step yard');
+      },
+      getAttribute: async (name) => { assert.equal(name, 'data-starter-id'); return starterId; },
+    }],
+  ]);
+  const gunRow = {
+    locator(selector) {
+      assert.equal(selector, '[role="radio"][aria-checked="true"]');
+      return { getAttribute: async (name) => { assert.equal(name, 'data-value'); return gunDefId; } };
+    },
+    getByRole(role, { name }) {
+      assert.deepEqual([role, name], ['button', 'Next starting gun']);
+      return { click: async () => { gunDefId = 'wpn_pulse_laser_s'; actions.push('pick gun'); } };
+    },
+  };
+  const front = {
+    waitFor: async ({ state }) => assert.equal(state, 'visible'),
+    locator(selector) { assert.equal(selector, '[data-pick="gun"]'); return gunRow; },
+    getByRole(role, { name }) {
+      assert.deepEqual([role, name], ['region', 'Choose your ship']);
+      return { locator: selector => shipControls.get(selector) };
+    },
+  };
+  const page = { locator(selector) {
+    assert.equal(selector, '[data-screen="crucible"][data-door-view="play"] .sf-play');
+    return front;
+  } };
+  return { page, actions };
+}
+
+test('the Swarm door yard picks the default starter and changes the starting gun', async () => {
+  const { page, actions } = swarmYardRig();
+  const setup = await selectSwarmStarterAndGun(page, { timeoutMs: 1_000 });
+  assert.deepEqual(actions, ['click Hitch', 'step yard', 'press Hitch', 'pick gun']);
+  assert.deepEqual(setup, { starterId: 'starter_hitch', hullId: 'ship_kestrel', gunDefId: 'wpn_pulse_laser_s' });
+});
+
+test('a yard that does not walk on ArrowRight refuses instead of launching the wrong starter', async () => {
+  const { page, actions } = swarmYardRig({ walkChanges: false });
+  await assert.rejects(selectSwarmStarterAndGun(page, { timeoutMs: 1_000 }),
+    /Ship ArrowRight did not select the next starter/);
+  assert.deepEqual(actions, ['click Hitch', 'step yard']);
 });
 
 test('the probe runner prints its usage and refuses bad arguments before touching the lock or output', () => {
