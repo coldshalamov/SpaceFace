@@ -1368,6 +1368,13 @@ export const factions = {
     if (!data) return;
     state.factions = data.factions || {};
     state.conflicts = data.conflicts || {};
+    // The durable rep and law ledgers just restored are the truth; dedupe keys minted against
+    // the outgoing run must not gate deltas in the loaded world (recycled entity ids, durable
+    // reportIds a different slot still has pending). A same-slot reload stays exactly-once
+    // through those durable ledgers, not through these transient stores.
+    if (this._appliedKillStanding) this._appliedKillStanding.clear();
+    if (this._appliedDiscoveryReports) this._appliedDiscoveryReports.clear();
+    if (this._lawKillTruth) this._lawKillTruth.clear();
     // Migration (inf-war-ledger-page): lastFlip.playerLeanMag is a flip-time stamp a save written
     // before it simply lacks — that stays absent, and a corrupted value heals to absent, so a
     // war page is never filed from a lean nobody witnessed.
