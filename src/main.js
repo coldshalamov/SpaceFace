@@ -756,12 +756,16 @@ async function bootBody(handoff = null) {
     };
     const finishPresentedRecovery = () => {
       if (!resumingCheckpoint) return;
-      const veil = getLoadSession(state.render)?.veil;
+      const load = getLoadSession(state.render);
+      const { veil, requirement } = load;
       if (state.mode === 'loading' && veil?.liftReason === 'opening-armory') {
         // The reconnect modal traps input. Hand it over as soon as the armory is visible,
         // but keep the retry budget until the replacement worker presents flight.
         failurePresenter.setReconnecting('worker', false);
-      } else if (state.mode === 'flight' && !veil?.holdsSim) finishWorkerRestart();
+      } else if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
+          && requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+            arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })
+          && requirement.verdict().kind === 'ready') finishWorkerRestart();
     };
     bus.on('ui:loadingHidden', finishPresentedRecovery);
     bus.on('game:exitToMenu', () => { resumingCheckpoint = false; });
@@ -798,6 +802,10 @@ async function bootBody(handoff = null) {
       while (state.mode === 'menu' && !uiSys.screenManager.isOpen?.() && nowMs() < waitDeadline) {
         await new Promise((resolve) => setTimeout(resolve, 40));
       }
+      if (state.mode === 'menu' && !uiSys.screenManager.isOpen?.()) {
+        noteLoadTimerExpired('boot-menu', { wait: 'mount' }, 5000);
+        throw new Error('The command deck did not open.');
+      }
     }
     await afterPresent({ required: true });
     bootMark('title-paint');
@@ -805,7 +813,7 @@ async function bootBody(handoff = null) {
       // The title chunk already lifted the veil, marked the title visible and interactive and started
       // the dwell runner; a veil the player raised since belongs to the press that raised it.
       titleInteractive = true;
-    } else {
+    } else if (state.mode === 'menu') {
       loadingPresenter.hide();
       bootMark('title-visible');
       // The first screen root actually on the page is the player's real "title usable"
@@ -1366,12 +1374,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           ? `Placing ships and stations — ${pending} still staging`
           : 'Placing ships and stations before you arrive';
       },
-      () => waitForInitialAuthoredVisualsWithRetry(
-        state,
-        () => runTransitionGuard.isCurrent(transitionToken),
-        bus,
-        'new-game',
-      ),
+      () => waitForInitialAuthoredVisualsWithRetry(state, isCurrent),
     ),
     // This includes GPU residency. Continue joins the same renderer-owned preparation.
     waitForWarmup: () => withLoadingGatePulse(
@@ -1656,11 +1659,7 @@ async function finalizeLoadedGame(state, bus, registry, runTransitionGuard, payl
     });
     let visualsReady;
     try {
-      visualsReady = await waitForInitialAuthoredVisualsWithRetry(
-        state,
-        () => runTransitionGuard.isCurrent(transitionToken),
-        bus,
-      );
+      visualsReady = await waitForInitialAuthoredVisualsWithRetry(state, isCurrent);
     } finally {
       stopVisualsPulse();
     }
@@ -1769,6 +1768,14 @@ function enterFlightMode(state, bus, options = {}) {
   const runTransitionGuard = options && options.runTransitionGuard;
   const transitionToken = options && options.transitionToken;
   const continueSlot = options && options.continueSlot;
+  // The worker checks this at commit. The local lane also has to reject a
+  // failure or replacement between preparation and the final frame yield.
+  const load = getLoadSession(state.render);
+  if (!load.preparedForRun(transitionToken.generation, state.world?.currentSectorId, state.contextRestoreSeq)) {
+    const failure = load.requirement?.verdict().failure;
+    throw new GameStartReadinessError(failure?.code || 'FIRST_PICTURE_UNAVAILABLE',
+      failure?.stage || 'first-picture', failure?.message || 'The opening picture is no longer prepared.');
+  }
   let lateFailureHandled = false;
   const handleLateFailure = (error) => {
     if (lateFailureHandled) return false;
@@ -1836,6 +1843,20 @@ function failGameStart(state, bus, error, text, runTransitionGuard = null, trans
   return true;
 }
 
+// Early gates can expire before the renderer has declared its units. In
+// that case throw through the same launch failure path without creating a
+// second requirement or claiming the roster was prepared.
+function failOpeningWait(state, stage, pending, ms) {
+  noteLoadTimerExpired(stage, pending, ms);
+  const error = new GameStartReadinessError('LOAD_STALLED', stage, `Loading stalled at ${stage}.`);
+  const requirement = getLoadSession(state.render).requirement;
+  if (requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
+    arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })) {
+    requirement.noteStall(stage, error);
+  }
+  throw error;
+}
+
 async function waitForAuthoredPartLibrary(state) {
   const render = state?.render;
   const generation = render?.admissionRunGeneration;
@@ -1853,19 +1874,19 @@ async function waitForAuthoredPartLibrary(state) {
   // Keep the retry inside one window, then admit the actual roster.
   const usable = await raceDeadline(prepare().catch(() => false), WAIT_MS, TIMED_OUT);
   waiting = false;
-  if (usable === TIMED_OUT) noteLoadTimerExpired('authored-library', { wait: 'prepare' }, WAIT_MS);
-  if (usable && usable !== TIMED_OUT) return true;
-  if (!current() || typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
+  if (!current()) return false;
+  if (usable === TIMED_OUT) failOpeningWait(state, 'authored-library', { wait: 'prepare' }, WAIT_MS);
+  if (usable) return true;
+  if (typeof render?.prepareRequiredOpeningShipMeshes !== 'function') return false;
   console.info('[SpaceFace] ship library incomplete, preparing the opening roster from resident assets');
   return true;
 }
 
 // A re-armed hull has no live job to poll. The following picture gate owns
-// its request, retry and resident fallback. Other visual staging has the
-// same handoff if it is still unresolved at the slow-load warning.
-async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, bus = null, transition = 'continue') {
+// its request, retry and resident fallback. A timed-out live job failed.
+async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null) {
   const started = nowMs();
-  const HANDOFF_MS = 25000;
+  const VISUAL_WAIT_MS = 25000;
   let readiness = authoredVisualReadiness(state);
   // The readiness scan is O(entityList) with per-entity status derives — cheap next to the
   // link/compile legs it waits on, and every frame it skips is veil time donated for nothing.
@@ -1876,21 +1897,9 @@ async function waitForInitialAuthoredVisualsWithRetry(state, isCurrent = null, b
     if (await afterPresent({ required: true, isCurrent, signal: state.render?.loadSession?.signal }) === null) return false;
     if (isCurrent && !isCurrent()) return false;
     readiness = authoredVisualReadiness(state);
-    if (!readiness.pipelineReady && nowMs() - started > HANDOFF_MS) {
-      noteLoadTimerExpired('authored-visuals',
-        { pipelineReady: false, playerStatus: readiness.playerStatus }, HANDOFF_MS);
-      console.info('[SpaceFace] handing remaining visual staging to the opening picture after 25s',
-        state.render?.describeOpeningCast?.() ?? null);
-      if (bus && typeof bus.emit === 'function') {
-        bus.emit('game:loadingProgress', {
-          id: 'authored-visuals',
-          progress: 0.5,
-          label: 'Building the opening scene',
-          detail: 'Still placing ships and stations. Almost there.',
-          transition,
-        });
-      }
-      return true;
+    if (!readiness.pipelineReady && nowMs() - started > VISUAL_WAIT_MS) {
+      failOpeningWait(state, 'authored-visuals',
+        { pipelineReady: false, playerStatus: readiness.playerStatus }, VISUAL_WAIT_MS);
     }
   }
   return true;

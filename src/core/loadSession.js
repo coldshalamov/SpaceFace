@@ -1011,6 +1011,8 @@ export function createLoadRequirement(session, spec = {}) {
       owner.onAbort(() => { if (owner === hooked) cancel('superseded'); });
     }
     if (prior && prior !== requirement && typeof prior.cancel === 'function') prior.cancel('superseded');
+    // Join before the producer can synchronously complete or fail its first unit.
+    try { owner.veil?.onRequirement?.(); } catch (_) { /* presentation cannot fail publication */ }
   }
   return requirement;
 }
@@ -1225,7 +1227,7 @@ function createVeil() {
   return {
     // The opaque world-load interval ends at the fade, before the sim hold
     // releases. Only the opening submit and the final reveal need the canvas.
-    opaque: false, openingSubmitted: false, reveal: null,
+    opaque: false, openingSubmitted: false, reveal: null, onRequirement: null,
     holdsSim: false, readinessTerm: null, readiness: null, residentLift: false, drain: null,
     shownAt: null, shownSource: null, shows: null,
     liftAt: null, liftCost: null, hideCost: null, pollCost: null, liftReason: null, stage: null, preroll: null,
@@ -1247,6 +1249,8 @@ function carryVeil(prev, next) {
   to.shownAt = from.shownAt;
   to.shownSource = from.shownSource;
   to.shows = from.shows;
+  to.onRequirement = from.onRequirement;
+  from.onRequirement = null;
   to.stallWatch = from.stallWatch;
   from.stallWatch = null;
   for (const [gate, entry] of from.hardGates) {
@@ -1428,6 +1432,7 @@ export class LoadSession {
     if (Array.isArray(this.veil.hardGateBestEffortFailures)) this.veil.hardGateBestEffortFailures.length = 0;
     this.veil.opaque = false;
     this.veil.reveal = null;
+    this.veil.onRequirement = null;
     this.paint.task = null;
     this.paint.scheduled = false;
     this.paint.scheduledAtMs = null;

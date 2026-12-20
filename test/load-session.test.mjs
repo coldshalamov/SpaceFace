@@ -392,7 +392,12 @@ test('stalled required work routes to Retry with its stage label, never a timed 
     generation: 3, arrival: 's', contextEpoch: 0,
     units: [{ id: 'sector:s' }], stage: 'root-enumeration',
   });
+  const changes = [];
+  requirement.subscribe(view => changes.push([view.kind, view.label]));
   assert.equal(requirement.noteStall('root-enumeration'), true);
+  assert.equal(requirement.completeUnit('sector:s', { contextEpoch: 0 }), false);
+  assert.equal(session.preparedForRun(3, 's', 0), false);
+  assert.deepEqual(changes, [['retry', 'Finding the scene']]);
   const verdict = requirement.verdict();
   assert.equal(verdict.kind, 'retry');
   assert.equal(verdict.stage, 'root-enumeration');

@@ -230,6 +230,7 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'gpu-resources': 'Almost there',
   'physics-authority': 'Almost there',
   'entering-flight': 'Taking the controls',
+  'rendering-sector': 'Rendering the sector',
 });
 export function plainStageLabel(stage) {
   const id = String((stage && stage.id) || '');
@@ -350,7 +351,7 @@ export function installLoadingReadiness(mod) {
   for (const wake of Array.from(readinessWaiters)) { try { wake(); } catch (_) { /* a presenter's own problem */ } }
 }
 
-export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600, stall = {} } = {}) {
+export function createLoadingPresenter({ document, bus, state, stall = {} } = {}) {
   if (!document || !bus || typeof bus.on !== 'function') return NOOP;
   const overlay = document.getElementById?.('boot-overlay');
   if (!overlay) return NOOP;
@@ -373,7 +374,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   label?.setAttribute?.('role', 'status'); label?.setAttribute?.('aria-live', 'polite');
   let terminalArt = null, retainWorkerArt = false, retainedCanvas = null;
   let retainedPointerMove = null, needsPointerBridge = false;
-  let hideTimer = null, activeStage = null, revealRaf = null, revealPollTimer = null, revealDeadlineTimer = null, revealStageTimer = null;
+  let activeStage = null, revealRaf = null, revealPollTimer = null, revealStageTimer = null;
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
@@ -425,7 +426,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   // screen readers announce it again, so every repeat report only writes text that changed.
   const setText = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
   const offLedger = bootLedger.onChange(() => {
-    if (visible()) setText(label, bootLedger.label() || plainStageLabel(activeStage));
+    if (visible() && !startupFailure && !requirementWatch) setText(label, bootLedger.label() || plainStageLabel(activeStage));
   });
   // HITCH-HUNT-3: the moment the shell lifts is a player-visible frame. Work the shell still does
   // after it lifted is a frame the player feels, so the true lift instant, the click-to-veil
@@ -455,6 +456,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     shows.push({ at, source });
     if (shows.length > 4) shows.splice(0, shows.length - 4);
     veil.liftAt = null;
+    veil.liftReason = null;
+    veil.stage = null;
     veil.liftCost = null;
     veil.hideCost = null;
     veil.pollCost = null;
@@ -784,8 +787,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     revealRaf = null;
     if (revealPollTimer !== null) clearTimeout(revealPollTimer);
     revealPollTimer = null;
-    if (revealDeadlineTimer !== null) clearTimeout(revealDeadlineTimer);
-    revealDeadlineTimer = null;
     if (revealStageTimer !== null) clearTimeout(revealStageTimer);
     revealStageTimer = null;
   }
@@ -796,8 +797,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   let pctShown = null, pctSince = 0;
   function markStalled(on) {
     if (!progressRow || !progressRow.dataset) return;
-    if (on) { if (progressRow.dataset.stalled == null) progressRow.dataset.stalled = ''; }
-    else if (progressRow.dataset.stalled != null) delete progressRow.dataset.stalled;
+    const classes = document.documentElement?.classList;
+    if (on && visible() && !document.hidden && !startupFailure
+        && !classes?.contains('sf-reduce-motion') && !classes?.contains('sf-reduce-flash')) {
+      if (progressRow.dataset.stalled == null) progressRow.dataset.stalled = '';
+    } else if (progressRow.dataset.stalled != null) delete progressRow.dataset.stalled;
   }
   function resetStall() { pctShown = null; pctSince = 0; markStalled(false); }
   function trackStall(formatted) {
@@ -805,25 +809,38 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (formatted !== pctShown) { pctShown = formatted; pctSince = t; markStalled(false); return; }
     if (t - pctSince >= PCT_STALL_MS) markStalled(true);
   }
+  function onVisibility() { if (document.hidden) resetStall(); }
+  document.addEventListener?.('visibilitychange', onVisibility);
+  const track = progress?.parentNode;
+  if (track && progressRow) {
+    progressRow.removeAttribute?.('aria-hidden');
+    pctEl.setAttribute?.('aria-hidden', 'true');
+    track.setAttribute?.('role', 'progressbar');
+    track.setAttribute?.('aria-label', 'Loading');
+  }
+  function paintBar(fraction, formatted) {
+    const percent = String(parseInt(formatted, 10));
+    if (track && track.getAttribute?.('aria-valuenow') !== percent) {
+      track.setAttribute?.('aria-valuenow', percent);
+    }
+    if (progress) {
+      const pose = `scaleX(${fraction})`;
+      if (progress.style.transform !== pose) progress.style.transform = pose;
+    }
+    setText(pctEl, formatted);
+    trackStall(formatted);
+  }
   function paint(fraction, formatted) {
     // The host pumps the shell throughout a launch. Start a span for
     // every admission handle as soon as its owner publishes it, not after the wait has ended.
     if (state) watchOpeningHandles(getLoadSession(state));
     if (!visible() || disposed || startupFailure) return;
     // The launch's session can be replaced at any point, so its requirement is read live here.
-    if (!syncRequirement()) return;
-    if (progress) {
-      // Keep the track's layout fixed while the same clock drives the illuminated edge.
-      const fill = animated ? Math.round(fraction * 10000) / 10000 : Math.round(fraction * 100) / 100;
-      const pose = `scaleX(${fill})`;
-      if (progress.style.transform !== pose) progress.style.transform = pose;
-    }
-    if (pctEl && pctEl.textContent !== formatted) pctEl.textContent = formatted;
-    trackStall(formatted);
-    (terminalArt || NO_ART).updateProgress({ id: activeStage?.id || 'loading', progress: fraction });
+    if (!syncRequirement() || requirementWatch?.total > 0) return;
+    const precision = animated ? 10000 : 100;
+    paintBar(Math.round(fraction * precision) / precision, formatted);
   }
-  const unsubscribePaint = ring?.subscribe(paint) || (() => {});
-  const unsubscribeWork = observeBootWork((receipt) => {
+  function onWork(receipt) {
     if (!visible() || !accumulator || disposed || !activeStage || startupFailure) return;
     const render = state?.render;
     if (!receipt.owner || (receipt.owner !== render && receipt.owner !== render?.renderer)) return;
@@ -841,7 +858,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // Coalesce receipts, not progress animation: 100 texture completions do not post 100 UI writes.
     workTimer = setTimeout(() => {
       workTimer = null;
-      if (ownerSession !== session || !visible() || !pendingWork || disposed) return;
+      if (ownerSession !== session || launch.aborted || launch !== getLoadSession(renderOwner())
+          || !visible() || !pendingWork || disposed) return;
       const current = pendingWork; pendingWork = null;
       const latest = pendingWorkReceipt; pendingWorkReceipt = null;
       // The required-unit count owns the bar and its detail line while the session has one.
@@ -869,7 +887,21 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         }
       }
     }, 80);
-  });
+  }
+  let unsubscribePaint, unsubscribeWork;
+  function startUpdates() {
+    const veil = getLoadSession(renderOwner())?.veil;
+    if (veil) veil.onRequirement = syncRequirement;
+    unsubscribePaint ??= ring?.subscribe(paint);
+    unsubscribeWork ??= observeBootWork(onWork);
+  }
+  function stopUpdates() {
+    const veil = getLoadSession(renderOwner())?.veil;
+    if (veil?.onRequirement === syncRequirement) veil.onRequirement = null;
+    unsubscribePaint?.(); unsubscribeWork?.();
+    unsubscribePaint = unsubscribeWork = null;
+    ring?.stop();
+  }
 
   // FIRST-PICTURE REQUIREMENT (LOAD-16). The active LoadSession owns one requirement for the picture
   // this launch must show; its verdict is the only thing that says the work is done. The presenter
@@ -913,11 +945,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   /** The ONE requirement surface (LOAD-16): `snapshot()` from src/core/loadSession.js.
    *  Plain-field stand-ins are not a second shape — a requirement without a readable
    *  snapshot reads as pending with no units, never as ready. */
-  function requirementView(requirement) {
-    let from = {};
-    if (requirement && typeof requirement.snapshot === 'function') {
+  function requirementView(requirement, from = null) {
+    if (!from && requirement && typeof requirement.snapshot === 'function') {
       try { from = requirement.snapshot() || {}; } catch (_) { from = {}; }
     }
+    from ??= {};
     return {
       verdict: from.kind ?? from.verdict, failure: from.failure, stage: trimmed(from.stage), label: trimmed(from.label),
       superseded: from.superseded === true,
@@ -938,8 +970,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     } catch (_) { return 0; }
   };
   /** What the player reads for the running stage; a bare stage id never reaches the screen. */
-  const requirementWords = ({ label: words, stage }) => (words && words !== stage ? words
-    : stage ? plainStageLabel({ id: stage }) : bootLedger.label() || '');
+  const requirementWords = ({ label: words, stage }) => {
+    if (words && words !== stage) return words;
+    if (stage === 'submission') return 'Presenting the first frame';
+    return PLAIN_STAGE_LABELS[stage] || stage.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_]/g, ' ')
+      || bootLedger.label() || 'Preparing the first picture';
+  };
   const requirementStage = ({ label: words, stage }) => words || stage || bootLedger.label() || 'first-picture';
   /** B5: let go of the retained failed requirement (Back, a new launch, disposal). */
   function releaseRetainedRequirement(reason) {
@@ -964,6 +1000,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const watch = requirementWatch;
     if (!watch) return;
     requirementWatch = null;
+    if (progressRow?.dataset) delete progressRow.dataset.step;
+    resetStall();
     try { watch.unsubscribe?.(); } catch (_) { /* the owner already dropped it */ }
     try { watch.offAbort?.(); } catch (_) { /* the session already aborted */ }
     if (!cancel) return;
@@ -982,37 +1020,63 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   function joinRequirement(requirement) {
     const joiningSession = getLoadSession(renderOwner());
-    const watch = { requirement, unsubscribe: null, offAbort: null, done: 0, floor: { max: 0 }, joiningSession };
+    const watch = { requirement, unsubscribe: null, offAbort: null, done: -1, total: 0, joiningSession };
     requirementWatch = watch;
     // Every callback checks it still belongs to the joined requirement: one can arrive late.
     const live = () => requirementWatch === watch;
     try {
-      watch.offAbort = joiningSession.onAbort?.(() => { if (live()) releaseRequirement('session-replaced'); }) || null;
-      const off = requirement.subscribe?.(() => { if (live()) syncRequirement(); });
+      watch.offAbort = joiningSession.onAbort?.(() => {
+        if (!live()) return;
+        cancelRevealWait();
+        clearWork();
+        releaseRequirement('session-replaced');
+      }) || null;
+      const off = requirement.subscribe?.(snapshot => { if (live()) syncRequirement(watch, snapshot); });
       if (typeof off === 'function') { if (live()) watch.unsubscribe = off; else off(); }
     } catch (error) { console.warn('[boot] requirement subscription failed; polling it instead', error); }
     return live();
   }
   function paintRequirement(watch, view) {
     const { total } = view;
-    if (!(total > 0)) return;
+    const words = watch.joiningSession.veil.stage === 'rendering-sector' && view.verdict === 'ready'
+      && !Number.isFinite(watch.joiningSession.paint.firstPlayableFrameAt)
+      ? 'Rendering the sector' : requirementWords(view);
+    setText(label, words);
+    if (!(total > 0)) {
+      if (watch.total) {
+        watch.total = 0;
+        if (progressRow?.dataset) delete progressRow.dataset.step;
+        setText(detail, '');
+      }
+      return;
+    }
     const done = Math.max(0, Math.min(total, view.completed));
-    const words = requirementWords(view);
-    // A finished count is a verdict, never "60 of 60" under a bar still short of 100%.
-    setText(detail, done >= total ? words : countedWords(words, done, total, watch.floor));
-    if (!activeStage || done <= watch.done) return;
+    setText(detail, countedWords(words, done, total));
+    const changed = done !== watch.done || total !== watch.total;
     watch.done = done;
-    // The flight handoff owns the last arc; the counted units fill everything before it.
-    ring?.report({ id: activeStage.id, progress: .05 + .89 * (done / total) });
+    watch.total = total;
+    const fraction = done / total;
+    if (changed) resetStall();
+    paintBar(fraction, `${Math.floor(100 * done / total)}%`);
+    if (!changed) return;
+    // The bar is the instrument. Step to the actual unit index, without
+    // queuing intermediate animation frames or chasing the shell clock.
+    if (progressRow?.dataset) progressRow.dataset.step = String(done);
+    artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
   }
   /** Follow the active session's requirement. False when its verdict just ended this launch. */
-  function syncRequirement() {
+  function syncRequirement(source, snapshot) {
     if (disposed || startupFailure || !visible()) return true;
     const requirement = readRequirement();
-    if (requirementWatch && requirementWatch.requirement !== requirement) releaseRequirement('superseded');
+    if (requirementWatch && requirementWatch.requirement !== requirement) {
+      // During replay the guard advances before mode-loading transfers and
+      // rekeys the reopened owner. A key mismatch withdraws this listener
+      // only. The session itself retires superseded requirements.
+      releaseRequirement('superseded', { cancel: false });
+    }
     if (!requirement) return true;
     if (!requirementWatch && !joinRequirement(requirement)) return false;
-    const view = requirementView(requirement);
+    const view = requirementView(requirement, source === requirementWatch ? snapshot : null);
     if (view.verdict === 'retry' || view.verdict === 'back') {
       endLaunchFromRequirement(view);
       return false;
@@ -1023,7 +1087,8 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function endLaunchFromRequirement(view) {
     const failure = view.failure && typeof view.failure === 'object' ? view.failure : {};
     const stage = requirementStage(view);
-    const stageLabel = requirementWords(view);
+    const actor = state?.render && getLoadSession(state.render).opening?.currentActor;
+    const stageLabel = [requirementWords(view), actor?.id, actor?.leg].filter(Boolean).join(' / ');
     const back = view.verdict === 'back';
     // B1: supersession is not a player departure. A silently retired
     // requirement (flagged in its snapshot) detaches without exiting to menu;
@@ -1098,16 +1163,19 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         const problem = actor ? 'A ship could not finish loading.'
           : waiting ? 'The ship stopped preparing resources (' + waiting.completed + ' of ' + waiting.total + ').'
           : 'Loading made no progress.';
+        if (!syncRequirement()) return;
         const required = requirementWatch && requirementView(requirementWatch.requirement);
+        const drawing = launch?.veil.stage === 'rendering-sector' && !Number.isFinite(launch.paint.firstPlayableFrameAt)
+          && (!required || required.verdict === 'ready');
+        const stage = drawing ? 'rendering-sector' : required?.stage || activeStage?.id || 'startup';
         // B3/B5: the stall verdicts the requirement itself (`noteStall`), whose
         // subscription raises this same pane with the real LOAD_STALLED code —
         // and leaves the failed requirement retained for the player's Retry.
-        if (required && requirementWatch.requirement?.noteStall?.(
-          required.stage || activeStage?.id || 'startup',
-        ) === true) return;
-        raiseLoadFailure('LOADING_STALLED', required ? requirementStage(required) : activeStage?.id || 'startup',
-          problem + ' Retry the launch or go back to the menu.',
-          required ? requirementWords(required) : bootLedger.label() || (activeStage ? plainStageLabel(activeStage) : ''));
+        if (required && requirementWatch.requirement?.noteStall?.(stage) === true) return;
+        const words = drawing ? plainStageLabel({ id: stage }) : required ? requirementWords(required)
+          : bootLedger.label() || (activeStage ? plainStageLabel(activeStage) : '');
+        raiseLoadFailure('LOADING_STALLED', stage, problem + ' Retry the launch or go back to the menu.',
+          [words, actor?.id, actor?.leg].filter(Boolean).join(' / '));
       },
     });
   };
@@ -1150,12 +1218,17 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (pendingRelease) releaseHoldNow();
     if (disposed || startupFailure) return;
     cancelRevealWait();
-    if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = null;
     const wasHidden = !visible();
     // New run/restore restarts a completed/retiring session. Late progress inside one session
     // cannot rewind it. The first presenter inherits the entry worker's existing boot progress.
-    const fresh = wasHidden || stage.reset === true;
+    const replacing = source === 'launch-press' || stage.reset === true;
+    if (replacing) {
+      if (openingArmoryReview) finishOpeningArmoryReview(false);
+      stopUpdates(); terminalArt?.stop(); detachPointer();
+      if (requirementWatch) releaseRequirement('superseded');
+    }
+    startUpdates();
+    const fresh = wasHidden || replacing;
     const changed = !activeStage || activeStage.id !== stage.id || fresh;
     if (changed) { session++; clearWork(); accumulator = createBootWorkAccumulator(stage); }
     if (fresh) { resetStall(); countFloor.max = 0; }
@@ -1166,20 +1239,20 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       delete overlay.dataset.veilScene;
       delete overlay.dataset.firstPlayableFrameAt;
     }
-    if (wasHidden && !openingArmoryReview?.mounted) {
+    if (fresh && !openingArmoryReview?.mounted) {
       // The re-cover after the opening armory is the same launch: it keeps the press's census.
       veilProgramBaseline = programCensus(state?.render?.renderer);
       clearResidentLift(state?.render);
     }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
-    if (wasHidden) stampVeilShown(source);
+    if (fresh) stampVeilShown(source);
     if (overlay.getAttribute?.('aria-busy') !== 'true') overlay.setAttribute('aria-busy', 'true');
     const stageKey = String(stage.id || 'loading');
     if (overlay.dataset.loadingStage !== stageKey) overlay.dataset.loadingStage = stageKey;
-    setText(label, bootLedger.label() || plainStageLabel(stage));
+    if (!requirementWatch) setText(label, bootLedger.label() || plainStageLabel(stage));
     // Stage detail is authored plain language ('3 still staging'); show it — the gate pulse's
     // heartbeat re-emits the same stage with new words while a long gate runs.
-    setText(detail, typeof stage.detail === 'string' ? stage.detail : '');
+    if (!requirementWatch?.total) setText(detail, typeof stage.detail === 'string' ? stage.detail : '');
     // Row 473: the initial boot stages are the command deck coming up, not a place in the world.
     // The discriminator is the same one the mode:changed handler uses for boot stages.
     const bootStage = String(stage.id || '').startsWith('boot-');
@@ -1206,15 +1279,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     }
     // The film plays under the card on every screen. A launch resumes the retained player where the
     // last one left it (no seek, no reload) instead of jumping to a new part of the loop.
-    const needsStart = wasHidden || !terminalArt;
+    const needsStart = fresh || !terminalArt || source === 'mode-changed';
     const art = artwork(); if (needsStart) art.start({ resume: placeShown }); attachPointer();
-    const shown = Number(ring?.snapshot().shown);
-    const staged = Number(stage.progress);
-    art.updateProgress({ ...stage, progress: Number.isFinite(shown) ? shown : (Number.isFinite(staged) ? staged : 0) });
+    if (!requirementWatch?.total && changed) art.updateProgress(stage);
   }
   /** completed=false on error/timeout/menu cancellation: never celebrate a failed load as 100%. */
-  // The hidden class reveals the canvas immediately. Keep the spawn state for
-  // the first uncovered world submit, independently of the DOM cleanup timer.
+  // Hosts without the world-loop reveal callback still owe an uncovered submit.
   let pendingRelease = null;
   function currentContinueAdmission() {
     const render = state?.render;
@@ -1224,7 +1294,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function releaseHoldNow() {
     if (pendingRelease) {
       if (pendingRelease.raf !== null) cancelUiFrame(pendingRelease.raf);
-      clearTimeout(pendingRelease.fallback);
       pendingRelease = null;
     }
     setFlightVeilHold(state?.render, false);
@@ -1232,53 +1301,33 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   function releaseHoldAfterWorldSubmit() {
     if (pendingRelease) return;
     const continueAdmission = currentContinueAdmission();
-    const readWindowFrame = Number.isFinite(state?.render?.worldSubmittedFrames)
-      ? () => state.render?.worldSubmittedFrames : windowFrameNow;
-    const windowBase = readWindowFrame();
-    if (windowBase === null || !animated) {
-      if (continueAdmission) continueAdmission.fail?.();
-      else releaseHoldNow();
-      return;
-    }
-    const release = { raf: null, fallback: null };
+    const render = renderOwner();
+    const owner = getLoadSession(render);
+    const base = render.worldSubmittedFrames ?? 0;
+    const release = { raf: null };
     pendingRelease = release;
-    const finishIfSubmitted = () => {
-      if (pendingRelease !== release) return true;
-      if (continueAdmission && currentContinueAdmission() !== continueAdmission) {
-        releaseHoldNow();
-        return true;
-      }
-      const frame = continueAdmission ? continueAdmission.submittedFrame : readWindowFrame();
-      if (frame > windowBase) {
-        if (continueAdmission) continueAdmission.uncoveredFrame = frame;
-        releaseHoldNow();
-        return true;
-      }
-      return false;
-    };
-    const timeout = hideDelayMs + 1000;
-    function scheduleFallback(delay) {
-      clearTimeout(release.fallback);
-      release.fallback = setTimeout(() => {
-        release.fallback = null;
-        if (finishIfSubmitted()) return;
-        if (continueAdmission) continueAdmission.fail?.();
-        else releaseHoldNow();
-      }, delay);
-    }
-    scheduleFallback(timeout);
     const check = () => {
       if (pendingRelease !== release) return;
-      release.raf = null;
-      if (!finishIfSubmitted()) release.raf = requestUiFrame(check);
+      if (render !== renderOwner() || owner !== getLoadSession(render) || owner.aborted
+          || (continueAdmission && currentContinueAdmission() !== continueAdmission)) {
+        pendingRelease = null;
+        return;
+      }
+      const frame = continueAdmission ? continueAdmission.submittedFrame : render.worldSubmittedFrames;
+      if (frame > base) {
+        if (continueAdmission) continueAdmission.uncoveredFrame = frame;
+        releaseHoldNow();
+      } else release.raf = requestUiFrame(check);
     };
     release.raf = requestUiFrame(check);
   }
-  function hide({ completed = true, releaseAfterReveal = false, revealedRestore = null, launchContinues = false } = {}) {
+  function hide({ completed = true, releaseAfterReveal = false, submitted = false, launchContinues = false } = {}) {
     const tStart = now();
     // The opening armory uncovers the room in the middle of a launch: that launch still needs its
     // required picture, so only the listener goes and the re-cover joins again.
-    releaseRequirement('hidden', { cancel: !launchContinues });
+    const flipped = visible();
+    if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
+    releaseRequirement('hidden', { cancel: !launchContinues && !releaseAfterReveal });
     // B5: a hide that is not the armory mid-launch view ends the retained
     // failure's lifetime too — but a requirement Retry already reopened
     // belongs to the new launch and is never cancelled here.
@@ -1295,41 +1344,25 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     cancelRevealWait(); clearWork(); accumulator = null; session++;
     if (completed) ring?.finish();
     overlay.classList.add('hidden'); overlay.setAttribute('aria-busy', 'false');
+    overlay.style.display = 'none';
     const tClass = now();
-    ring?.stop();
+    stopUpdates();
     const retiring = terminalArt || NO_ART; retiring.stop(); detachPointer();
     resetStall();
     const tArt = now();
     if (retiring === terminalArt && !retainWorkerArt) {
       retiring.destroy(); terminalArt = null; retainedCanvas = null;
     } else if (retiring === terminalArt) needsPointerBridge = true;
-    if (hideTimer !== null) clearTimeout(hideTimer);
-    // The world loop only calls veil.reveal on the exact restored pilot's draw.
-    // That is the picture we just uncovered. Publish it before waking the worker,
-    // without racing a second draw against the fallback timer.
-    if (revealedRestore && revealedRestore === currentContinueAdmission()) {
-      revealedRestore.uncoveredFrame = revealedRestore.submittedFrame;
+    // presentationRunner invokes reveal only on a submitted world frame,
+    // including the matching restored pilot when Continue owns the launch.
+    if (submitted) {
+      const restore = currentContinueAdmission();
+      if (restore) restore.uncoveredFrame = restore.submittedFrame;
       releaseHoldNow();
-    } else if (releaseAfterReveal) releaseHoldAfterWorldSubmit();
+    } else if (releaseAfterReveal && renderOwner() && getLoadSession(renderOwner()).veil.holdsSim) {
+      releaseHoldAfterWorldSubmit();
+    }
     const tRelease = now();
-    hideTimer = setTimeout(() => {
-      hideTimer = null;
-      const tFlip = now();
-      // The `hidden` class is added at reveal and persists across repeat hide() calls, so the
-      // completion receipt must be gated on the flip actually happening this time.
-      let flipped = false;
-      if (overlay.classList.contains('hidden')) {
-        flipped = overlay.style.display !== 'none';
-        overlay.style.display = 'none';
-      }
-      const tNone = now();
-      // Row 473: the authoritative "the shell is gone now" signal the title's first-light offer
-      // waits for. Fires inside this timer, so `show`, `showStartupFailure` and `destroy` — which
-      // all clear hideTimer — suppress a stale notification for free.
-      if (flipped) bus.emit('ui:loadingHidden', { mode: state?.mode });
-      const render = renderOwner();
-      if (render) getLoadSession(render).veil.hideCost = { at: Math.round(tFlip), noneMs: ms(tNone - tFlip), emitMs: ms(now() - tNone) };
-    }, hideDelayMs);
     const render = renderOwner();
     if (render) {
       getLoadSession(render).veil.liftCost = {
@@ -1338,6 +1371,11 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
         artMs: ms(tArt - tClass), releaseMs: ms(tRelease - tArt),
         hideMs: ms(tRelease - tStart),
       };
+    }
+    // A cancellation can precede the worker's menu edge. It never reports
+    // flight to the recovery, teaching or HUD listeners.
+    if (flipped && (state?.mode !== 'flight' || releaseAfterReveal)) {
+      bus.emit('ui:loadingHidden', { mode: state?.mode });
     }
   }
   const windowFrameNow = () => {
@@ -1419,23 +1457,19 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const continueAdmission = currentContinueAdmission();
     const windowBaseline = windowFrameNow();
     if (!syncRequirement()) return;
-    // A host with no frame clock or no renderer can never submit a picture, so a launch that asks for
-    // none has nothing to wait behind. A launch with a requirement still waits for its verdict.
-    const noPicture = (continueAdmission ? continueAdmission.submittedFrame : windowBaseline) === null || !animated;
-    if (!visible() || (noPicture && (continueAdmission || !requirementWatch))) {
-      if (continueAdmission) {
-        setFlightVeilHold(state?.render, true);
-        releaseHoldAfterWorldSubmit();
-      } else hide({ completed: false });
-      return;
-    }
+    if (!visible() || !state?.render) return;
     // Reserve the final arc until the active presentation path submits its opening picture.
     ring?.report({ id: 'entering-flight', progress: .96, ceiling: .997, label: 'Presenting the first frame' });
     // Pair rAF with a timer for a throttled tab. A renderer tick can be an empty canvas;
     // firstPlayableFrameAt is the renderer's evidence that the world actually drew.
     // The pre-roll keeps its own smoothness cap; the first draw has no clock (the stall watch owns a dead one).
     const render = state?.render;
-    const revealGeneration = render?.admissionRunGeneration;
+    const revealGeneration = render.admissionRunGeneration;
+    const owner = getLoadSession(render);
+    const launchId = session;
+    const current = () => !disposed && !startupFailure && launchId === session && visible()
+      && renderOwner() === render && getLoadSession(render) === owner && !owner.aborted
+      && render.admissionRunGeneration === revealGeneration;
     const tracksFirstDraw = !!render && getLoadSession(render).paint.tracked === true;
     const firstDrawSubmitted = () => (!continueAdmission || continueAdmission.submittedFrame > 0)
       && (!tracksFirstDraw || Number.isFinite(getLoadSession(render).paint.firstPlayableFrameAt));
@@ -1445,19 +1479,16 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const clockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now() : Date.now());
     clearResidentLift(render);
-    // An exact Adventure opening still waits and pre-rolls like every launch (smooth play over a
-    // fast lift); it only skips the decorative finish beat below.
     const exactAdventureOpening = ordinaryAdventureLaunch || state?.run?.kind === 'adventure';
-    // LAUNCH-4: no shader program made since the veil rose, so the needle has nothing left to finish.
-    // This only trims the finish beat; it never answers whether the work is done.
     const programBaseline = veilProgramBaseline;
     const residentPrograms = () => sameProgramCensus(programBaseline, programCensus(state?.render?.renderer));
     // A long first-draw wait (≈15–17 s on software GPUs) with the needle parked near 96% reads as
     // a hang: past a short grace, name the stage the shell is actually waiting on.
     revealStageTimer = setTimeout(() => {
       revealStageTimer = null;
-      if (disposed || firstDrawSubmitted()) return;
-      if (render) getLoadSession(render).veil.stage = 'rendering-sector';
+      if (!current() || firstDrawSubmitted()) return;
+      owner.veil.stage = 'rendering-sector';
+      if (!requirementWatch) setText(label, plainStageLabel({ id: owner.veil.stage }));
       ring?.report({ id: 'rendering-sector', progress: .96, ceiling: .997, label: 'Rendering the sector…' });
     }, FIRST_DRAW_STAGE_LABEL_MS);
     // Hold the sim at spawn while the veil waits (presentationRunner reads this); every hide clears it.
@@ -1478,7 +1509,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     const poll = (source, frameTime) => {
       const tPoll = clockNow();
       if (source === 'timer') revealPollTimer = null; else if (source === 'raf') revealRaf = null;
-      if (disposed) return;
+      if (!current()) return;
       // A fatal hard gate (the Foundry hall) that failed ends the launch loud: the veil never lifts
       // on work that did not finish. Checked before the lift test, every poll.
       const gateFailure = takeInstalledReadiness() ? readiness.takeHardAdmissionGateFailure(render, render?.admissionRunGeneration) : null;
@@ -1506,16 +1537,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       const now = frameTime ?? clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
       if (armoryPresented || (sceneReady && preroll.settled(now))) {
-        if (render) getLoadSession(render).veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
         if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident };
-        cancelRevealWait(); ring?.finish();
-        // A small, bounded finish interval lets the needle settle before removing the shell.
-        const reveal = (revealedRestore = null) => {
-          // The lift runs a beat after the decision. A requirement superseded or reopened since then
-          // must not uncover the picture. A fatal gate that opened in the beat holds it too (B4).
-          // B4 poll→lift race: a gate rejecting BETWEEN beats leaves the pending
-          // registry, so the pending count alone reads clear — take (consume)
-          // any recorded failure here too and fail instead of lifting.
+        cancelRevealWait();
+        const expected = requirementWatch;
+        const reveal = (submitted = false) => {
+          if (!current()) return;
+          // The world draw may arrive later. Recheck the exact owner and
+          // fatal gates before spending that submission.
           if (!armoryPresented && takeInstalledReadiness()) {
             const lateGateFailure = readiness.takeHardAdmissionGateFailure?.(render, render?.admissionRunGeneration);
             if (lateGateFailure) {
@@ -1526,12 +1554,13 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
               return;
             }
           }
-          if (!armoryPresented && (!requirementReady() || pendingFatalGates() > 0)) {
+          if (!armoryPresented && (expected !== requirementWatch || !requirementReady() || pendingFatalGates() > 0)) {
             if (render) getLoadSession(render).veil.reveal = null;
             waitAgain();
             return;
           }
-          if (render) getLoadSession(render).veil.liftAt = Math.round(clockNow());
+          owner.veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
+          owner.veil.liftAt = Math.round(clockNow());
           const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
           if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
               && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
@@ -1544,23 +1573,12 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
               stopLaunchWave = playLaunchWave(document, scene);
             }
           }
-          // The ring reached completion above, before its finish animation.
-          // The armory lifts before the world has drawn, and that world still owes its required picture.
-          hide({ completed: false, releaseAfterReveal: !armoryPresented, revealedRestore, launchContinues: armoryPresented });
+          hide({ completed: !armoryPresented, releaseAfterReveal: !armoryPresented, submitted, launchContinues: armoryPresented });
         };
-        const requestReveal = () => {
-          const veil = render && getLoadSession(render).veil;
-          // The world loop owns the last frame. A screen-only host or the
-          // opening armory has no world submission to request.
-          if (!armoryPresented && veil?.openingSubmitted) veil.reveal = () => reveal(continueAdmission);
-          else reveal();
-        };
-        // A resident lift has no needle left to finish, and neither does an exact Adventure opening:
-        // the picture is uncovered at once.
-        const finishMs = armoryPresented ? REVEAL_FINISH_MS
-          : (exactAdventureOpening || resident ? 0 : REVEAL_FINISH_MS);
-        if (ring?.mounted && finishMs > 0) revealDeadlineTimer = setTimeout(requestReveal, finishMs);
-        else requestReveal();
+        if (!armoryPresented && owner.veil.openingSubmitted) {
+          const onSubmit = () => { if (owner.veil.reveal === onSubmit) reveal(true); };
+          owner.veil.reveal = onSubmit;
+        } else reveal();
         if (render) getLoadSession(render).veil.pollCost = { source, calls: 1, worstMs: ms(clockNow() - tPoll),
           lastMs: ms(clockNow() - tPoll), sceneMs: ms(tScene - tPoll) };
         return;
@@ -1611,7 +1629,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
     // The one line a code owns on the pane. Other codes keep the general Retry sentence.
     const text = code === 'SIM_WORKER_UNAVAILABLE' && typeof payload.text === 'string' ? payload.text : '';
-    const stageLabel = typeof payload.stageLabel === 'string' ? payload.stageLabel.trim() : '';
+    const stageLabel = trimmed(payload.stageLabel) || (code === 'LOAD_STALLED' ? requirementWords({ stage }) : '');
     return { code, stage, message, text, stageLabel };
   }
   function showStartupFailure(payload = {}) {
@@ -1636,8 +1654,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     coverWorld(false);
     releaseHoldNow();
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
-    if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = null;
+
     startupFailure = startupFailureCopy(payload);
     removeWorkerEscape();
     stallWatch.stop();
@@ -1647,7 +1664,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     // Row 473: a failed launch has no destination to promise.
     resetDestination();
     if (overlay.dataset) delete overlay.dataset.veilScene;
-    ring?.stop();
+    stopUpdates();
     (terminalArt || NO_ART).stop();
     detachPointer();
     if (lockup?.style) lockup.style.display = 'none';
@@ -1746,8 +1763,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   }
   function resetForNewSession() {
     finishOpeningArmoryReview(false);
-    if (!clearStartupFailure()) return;
-    hide({ completed: false });
+    if (clearStartupFailure()) dropRetainedRequirement('superseded');
   }
   const unsubs = [
     // A rebind or a quality change while a later load is on screen must reach the teaching card
@@ -1794,7 +1810,6 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
       else if (mode === 'flight') {
         if (newGamePending && !launchLoadingEdge) return;
         newGamePending = false;
-        if (startupFailure && state?.mode === 'flight') clearStartupFailure();
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }
       }
       else if (mode === 'menu') {
@@ -1893,7 +1908,7 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
   paintFlightCard();
   if (visible()) {
     // Do not replace boot-modules with restoring-save at the entry -> main handoff.
-    ring?.start(); const art = artwork(); art.start();
+    startUpdates(); ring?.start(); const art = artwork(); art.start();
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
   return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
@@ -1906,9 +1921,9 @@ export function createLoadingPresenter({ document, bus, state, hideDelayMs = 600
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
     offLedger();
-    unsubscribePaint(); unsubscribeWork(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
-    if (hideTimer !== null) clearTimeout(hideTimer);
-    hideTimer = null; detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
+    document.removeEventListener?.('visibilitychange', onVisibility);
+    resetStall(); stopUpdates(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
+    detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
     flightCard = null; flightCardList = null; flightCardPainted = null;
     terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;
