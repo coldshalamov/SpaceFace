@@ -3588,6 +3588,15 @@ export const save = {
       // 12. restore semantic SG-03 combat state after all save-restored actor ids are remapped.
       yield* restore('combat');
       yield 'combat-ledger-restored';
+      // FND-LIFE-64: pirate toll/yield outcomes rebind onto the just-restored hulls
+      // through the session remap and re-stamp their outcome before the first tick —
+      // a paid deal stays paid, a refused attack stays hostile, a yield offer stays
+      // answerable. Absent key (pre-v34 slot) reaches deserialize as undefined →
+      // fresh bag, exactly like claims. Yield labels mirror the restore paint points.
+      restore('pirateParley');
+      yield 'pirate-parley-restored';
+      restore('pirateDisengage');
+      yield 'pirate-disengage-restored';
       // Rig Workshop: after persistent entity ids and the combat ledger are remapped,
       // before deferred native reconciliation / save:loaded. Corrupt or conflicting
       // machine identity throws into the session rollback path (feature integration).
@@ -3698,6 +3707,11 @@ export const save = {
       yield* restore('lawSecurity');
       yield 'law-security-restored';
       yield* restore('fieldDepletion');
+      // FND-LIFE-64: rumour heat + counter-intel receipts land in the ledger tail,
+      // before save:loaded, so a repeated intel emit after Continue dedupes on the
+      // restored receipt instead of replaying its route danger/convoy deltas.
+      restore('pirateRumor');
+      yield 'pirate-rumor-restored';
       // Interleave frame releases between independent deserializes: each group above owns a
       // disjoint ledger, so a yield here can't reorder anything the sim observes — it only keeps
       // the restore progress ring painting instead of freezing inside a long await window.

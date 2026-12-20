@@ -46,4 +46,8 @@
 //      Snap and Hurricane and the Slingshot evolution leave player.pilot and their points come
 //      back to the bank (fix:rope-ruling).
 // v33: next claim, attack, module and field lives plus scheduled radio continuation.
-export const CURRENT_VERSION = 33;
+// v34: pirate outcomes persist — toll parley records/crew memory (data.pirateParley),
+//      disengage/yield records and wing baselines (data.pirateDisengage), and the
+//      rumour bag with counter-intel receipts (data.pirateRumor) survive Continue
+//      without replaying payment or intel (FND-LIFE-64).
+export const CURRENT_VERSION = 34;

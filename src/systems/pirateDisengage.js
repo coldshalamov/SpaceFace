@@ -55,6 +55,69 @@ export const pirateDisengage = {
     if (this.state) this.state.pirateDisengage = freshState();
   },
 
+  // FND-LIFE-64: disengage/yield records and wing baselines ride the envelope.
+  // Without this a Continue orphaned an open yield offer (no accept, no expiry)
+  // and reset every wing-loss baseline to the survivors it woke up with (D4).
+  serialize() {
+    const own = (this.state && this.state.pirateDisengage) || freshState();
+    return clonePlain({ squads: own.squads || {}, baselines: own.baselines || {} });
+  },
+
+  deserialize(data, entityIdRemap) {
+    const state = this.state;
+    if (!state) return;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      state.pirateDisengage = freshState();
+      return;
+    }
+    const out = freshState();
+    const squadsIn = isPlainBag(data.squads) ? data.squads : {};
+    for (const [key, raw] of Object.entries(squadsIn)) {
+      if (!isPlainBag(raw)) continue;
+      const rec = clonePlain(raw);
+      const memberIds = [];
+      const members = [];
+      for (const oldId of Array.isArray(rec.memberIds) ? rec.memberIds : []) {
+        const newId = remappedEntityId(entityIdRemap, oldId);
+        if (newId == null || memberIds.includes(newId)) continue;
+        const entity = state.entities && state.entities.get && state.entities.get(newId);
+        if (!entity || entity.alive === false) continue;
+        memberIds.push(newId);
+        members.push(entity);
+      }
+      // Ephemeral drop: a crew whose hulls did not survive leaves no record
+      // behind — its open yield (if any) simply never existed in this run.
+      if (!memberIds.length) continue;
+      let squadId = typeof rec.squadId === 'string' && rec.squadId ? rec.squadId : key;
+      if (squadId.startsWith('entity:')) {
+        const oldId = squadId.slice('entity:'.length);
+        const newId = remappedEntityId(entityIdRemap, oldId) ?? remappedEntityId(entityIdRemap, Number(oldId));
+        squadId = `entity:${newId != null ? newId : memberIds[0]}`;
+      }
+      rec.squadId = squadId;
+      rec.memberIds = memberIds;
+      rec.patrolId = rec.patrolId == null ? null : remappedEntityId(entityIdRemap, rec.patrolId);
+      for (const field of ['firstSeenAt', 'triggerAt', 'disengagedAt', 'until', 'offerUntil']) {
+        rec[field] = finiteOrZero(rec[field]);
+      }
+      out.squads[squadId] = rec;
+      restampDisengageOutcome(state, rec, members);
+    }
+    const baselinesIn = isPlainBag(data.baselines) ? data.baselines : {};
+    for (const [key, value] of Object.entries(baselinesIn)) {
+      if (!Number.isFinite(value)) continue;
+      let squadId = key;
+      if (squadId.startsWith('entity:')) {
+        const oldId = squadId.slice('entity:'.length);
+        const newId = remappedEntityId(entityIdRemap, oldId) ?? remappedEntityId(entityIdRemap, Number(oldId));
+        if (newId == null) continue;
+        squadId = `entity:${newId}`;
+      }
+      out.baselines[squadId] = value;
+    }
+    state.pirateDisengage = out;
+  },
+
   update(_dt, state) {
     if (state.mode && state.mode !== 'flight') return;
     this.state = state;
@@ -68,8 +131,18 @@ export const pirateDisengage = {
     // died waiting closes on the corpses — even once it no longer scans as a
     // combatant squad.
     for (const squadId of Object.keys(own.squads)) {
-      const yieldRec = own.squads[squadId];
-      if (yieldRec && yieldRec.yieldState === 'offered') this._tickOpenYield(yieldRec, now, state);
+      const rec = own.squads[squadId];
+      if (!rec) continue;
+      if (rec.yieldState === 'offered') this._tickOpenYield(rec, now, state);
+      // A wing destroyed during the nerve delay never reaches disengaged.
+      // Forget its deadline and baseline before a new wing can reuse its ID.
+      if (rec.yieldState === 'offered' || now < (rec.until || 0)) continue;
+      if (rec.memberIds?.some(id => {
+        const e = entityFor(state, id);
+        return e && e.alive !== false;
+      })) continue;
+      delete own.squads[squadId];
+      delete own.baselines[squadId];
     }
     for (const [squadId, members] of squads) {
       let rec = own.squads[squadId];
@@ -108,6 +181,9 @@ export const pirateDisengage = {
       if (now < rec.triggerAt) continue;
       if (outcome === 'surrendered') this._surrender(rec, members, now, state);
       else this._disengage(rec, members, threat, now, state);
+    }
+    for (const squadId of Object.keys(own.baselines)) {
+      if (!own.squads[squadId] && !squads.has(squadId)) delete own.baselines[squadId];
     }
   },
 
@@ -387,6 +463,56 @@ export const pirateDisengage = {
 
 function freshState() {
   return { squads: {}, baselines: {} };
+}
+
+function clonePlain(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+function isPlainBag(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finiteOrZero(value) {
+  return Number.isFinite(value) ? value : 0;
+}
+
+// Session remap keys are strings; saved ids may be numbers. String key first, then
+// the raw id. A provided map that lacks the id means the hull did not survive
+// restore — the caller drops it, never reuses the old number.
+function remappedEntityId(entityIdRemap, id) {
+  if (id == null) return null;
+  if (entityIdRemap && typeof entityIdRemap.get === 'function') {
+    const byString = entityIdRemap.get(String(id));
+    if (byString != null) return byString;
+    const byRaw = entityIdRemap.get(id);
+    return byRaw != null ? byRaw : null;
+  }
+  return id;
+}
+
+// Re-assert the outcome stamp on restored hulls before the first tick: an open
+// yield stays surrendered (answerable), a refused yield stays surrendered, a
+// fled or accepted-yield crew stays fleeing. Pending nerve records carry no
+// stamp yet in live play, so they restore unstamped.
+function restampDisengageOutcome(state, rec, members) {
+  if (rec.yieldState === 'offered') {
+    for (const entity of members) markSurrendered(entity, rec, state);
+    return;
+  }
+  if (!rec.disengaged) return;
+  if (rec.outcome === 'surrendered' && rec.yieldState !== 'accepted') {
+    for (const entity of members) markSurrendered(entity, rec, state);
+    return;
+  }
+  const getEntity = (id) => (id != null && state.entities && state.entities.get ? state.entities.get(id) : null);
+  const patrol = getEntity(rec.patrolId) || getEntity(state.playerId);
+  for (const entity of members) markFleeing(entity, patrol, rec, state);
+  if (rec.yieldState === 'accepted') {
+    for (const entity of members) {
+      if (entity.data && entity.data.pirateDisengage) entity.data.pirateDisengage.yieldDumped = true;
+    }
+  }
 }
 
 function ensureState(state) {

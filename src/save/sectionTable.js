@@ -14,6 +14,97 @@ import { sharedSaveSectionRegistry } from './registry.js';
 
 let registered = false;
 
+// FND-LIFE-64 shape validators: a corrupt pirate section refuses the whole load
+// as invalid_<key> (registry.js prepareSaveSections) instead of half-restoring a
+// deal at a guessed price. Absent (null/undefined) is an older slot — fresh bag.
+// Numeric fields that always ride a live record must be finite numbers here —
+// null, strings and missing values are resealed corruption, not a deal to guess
+// at. Null admission survives only where a legit producer writes it: crew
+// lastPaidAt/grudgeAt (JSON encodes -Infinity as null) and brakeSince (null
+// whenever the brake is up). Conditionally-written disengage windows
+// (disengagedAt/until/offerUntil) may be absent on a pending nerve record but
+// never null or non-finite when present.
+function isPlainBag(value) {
+  return value != null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function finite(value) {
+  return Number.isFinite(value);
+}
+
+function finiteOrAbsent(value) {
+  return value === undefined || Number.isFinite(value);
+}
+
+function finiteOrNull(value) {
+  return value == null || Number.isFinite(value);
+}
+
+function validIdList(value) {
+  return value == null
+    || (Array.isArray(value) && value.every((id) => typeof id === 'number' || typeof id === 'string'));
+}
+
+function validPirateParley(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.squads != null && !isPlainBag(value.squads)) return false;
+  if (value.crews != null && !isPlainBag(value.crews)) return false;
+  for (const rec of Object.values(value.squads || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!validIdList(rec.memberIds)) return false;
+    if (!['startedAt', 'demandAt', 'deadlineAt', 'breakOffUntil', 'scoopUntil', 'bribeValue', 'bribeUnits', 'bribeExtension']
+      .every((field) => finite(rec[field]))) return false;
+    if (!(rec.brakeSince == null || finite(rec.brakeSince))) return false;
+    if (typeof rec.phase !== 'string') return false;
+    if (typeof rec.resolved !== 'boolean') return false;
+    if (rec.demand != null && (!isPlainBag(rec.demand) || !finite(rec.demand.amount))) return false;
+    if (rec.demand != null && rec.demand.qty != null && !finite(rec.demand.qty)) return false;
+    if (rec.tithe != null && (!isPlainBag(rec.tithe) || !finite(rec.tithe.qty))) return false;
+  }
+  for (const mem of Object.values(value.crews || {})) {
+    if (!isPlainBag(mem)) return false;
+    if (!['paid', 'consecutivePays'].every((field) => finite(mem[field]))) return false;
+    if (!['lastPaidAt', 'grudgeAt'].every((field) => finiteOrNull(mem[field]))) return false;
+  }
+  return true;
+}
+
+function validPirateDisengage(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.squads != null && !isPlainBag(value.squads)) return false;
+  if (value.baselines != null && !isPlainBag(value.baselines)) return false;
+  for (const rec of Object.values(value.squads || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!validIdList(rec.memberIds)) return false;
+    if (!['firstSeenAt', 'triggerAt'].every((field) => finite(rec[field]))) return false;
+    if (!['disengagedAt', 'until', 'offerUntil']
+      .every((field) => finiteOrAbsent(rec[field]))) return false;
+  }
+  for (const baseline of Object.values(value.baselines || {})) {
+    if (!Number.isFinite(baseline)) return false;
+  }
+  return true;
+}
+
+function validPirateRumor(value) {
+  if (value == null) return true;
+  if (!isPlainBag(value)) return false;
+  if (value.zones != null && !isPlainBag(value.zones)) return false;
+  if (value.counterIntelProfileZones != null && !isPlainBag(value.counterIntelProfileZones)) return false;
+  if (value.counterIntelReceipts != null
+    && (!Array.isArray(value.counterIntelReceipts)
+      || !value.counterIntelReceipts.every((receipt) => typeof receipt === 'string'))) return false;
+  if (!(value.lastRouteFeedbackPlanKey == null || typeof value.lastRouteFeedbackPlanKey === 'string')) return false;
+  for (const rec of Object.values(value.zones || {})) {
+    if (!isPlainBag(rec)) return false;
+    if (!['heat', 'routeDanger', 'routeConvoy', 'routeFeedbackUntil', 'eventCount', 'lossCount']
+      .every((field) => finite(rec[field]))) return false;
+  }
+  return true;
+}
+
 /** Registers the base slot sections once. `clonePlain` is the save owner's plain-JSON cloner. */
 export function registerBaseSaveSections({ clonePlain }) {
   if (registered) return;
@@ -122,6 +213,13 @@ export function registerBaseSaveSections({ clonePlain }) {
     (save, value, s) => save._restoreEntitySteps(value, s));
   def('combat', null, (save, state, links) => serializeCombatState(state, links?.carriers),
     (save, value, s) => save._restoreCombatSteps(value, s.entityIdRemap, s.data.npcJobs));
+  // FND-LIFE-64: pirate toll/yield outcomes. Captured beside combat; restored after
+  // entities+combat through the session remap (saveSystem calls) so a paid deal,
+  // a refused attack and an open yield offer survive Continue exactly once.
+  def('pirateParley', 'serialize:pirateParley', (save, state) => save._callSerialize('pirateParley') || { squads: {}, crews: {} },
+    (save, value, s) => save._callDeserialize('pirateParley', value, s.entityIdRemap), { validate: validPirateParley });
+  def('pirateDisengage', 'serialize:pirateDisengage', (save, state) => save._callSerialize('pirateDisengage') || { squads: {}, baselines: {} },
+    (save, value, s) => save._callDeserialize('pirateDisengage', value, s.entityIdRemap), { validate: validPirateDisengage });
   // Rig Workshop: this same slot immediately after the combat slot in both capture
   // lanes (feature integration.js) — persistent machine identity rides the envelope.
   def('rigWorkshop', null, (save) => rigWorkshopSavePlanEntry(save.registry)[1](),
@@ -280,6 +378,10 @@ export function registerBaseSaveSections({ clonePlain }) {
   def('onboarding', 'serialize:onboarding', (save, state) => save._callSerialize('onboarding'));
   def('encounterDirector', 'serialize:encounterDirector', (save, state) => save._serializeEncounterDirector(),
     (save, value) => { save.state.encounterDirector = value ?? null; });
+  // FND-LIFE-64: pirate rumour heat + counter-intel receipts beside the encounter
+  // director they feed. Restored in the ledger tail (saveSystem) before save:loaded.
+  def('pirateRumor', 'serialize:pirateRumor', (save, state) => save._callSerialize('pirateRumor') || { schemaVersion: 1, zones: {}, lastRouteFeedbackPlanKey: null, counterIntelReceipts: [], counterIntelProfileZones: {} },
+    system('pirateRumor'), { validate: validPirateRumor });
   // The chart's own memory: wreck fields you witnessed, couriers still missing, and the
   // world-beat dedupe keys (starved shelves, claim legs, day snapshot, chronicler-legend
   // day). Without this section every save/load wipes the marks the galaxy map draws and

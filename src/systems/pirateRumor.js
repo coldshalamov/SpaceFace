@@ -73,6 +73,56 @@ export const pirateRumor = {
     if (this.state) this.state.pirateRumor = freshState();
   },
 
+  // FND-LIFE-64: the whole rumour bag rides the envelope — zone heat/route
+  // feedback and the counter-intel receipts that dedupe them. Without this a
+  // Continue reset every zone and replayed already-applied intel (D5).
+  serialize() {
+    const own = (this.state && this.state.pirateRumor) || freshState();
+    return clonePlain({
+      schemaVersion: SCHEMA_VERSION,
+      zones: own.zones || {},
+      lastRouteFeedbackPlanKey: own.lastRouteFeedbackPlanKey ?? null,
+      counterIntelReceipts: Array.isArray(own.counterIntelReceipts)
+        ? own.counterIntelReceipts.slice(-COUNTER_INTEL_RECEIPT_CAP)
+        : [],
+      counterIntelProfileZones: own.counterIntelProfileZones || {},
+    });
+  },
+
+  deserialize(data) {
+    if (!this.state) return;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      this.state.pirateRumor = freshState();
+      return;
+    }
+    const zones = {};
+    if (data.zones && typeof data.zones === 'object' && !Array.isArray(data.zones)) {
+      for (const [key, rec] of Object.entries(data.zones)) {
+        if (rec && typeof rec === 'object' && !Array.isArray(rec)) zones[key] = clonePlain(rec);
+      }
+    }
+    const receipts = Array.isArray(data.counterIntelReceipts)
+      ? data.counterIntelReceipts.filter((receipt) => typeof receipt === 'string').slice(-COUNTER_INTEL_RECEIPT_CAP)
+      : [];
+    const profileZones = {};
+    if (data.counterIntelProfileZones && typeof data.counterIntelProfileZones === 'object'
+      && !Array.isArray(data.counterIntelProfileZones)) {
+      for (const [profileId, zone] of Object.entries(data.counterIntelProfileZones)) {
+        if (zone && typeof zone === 'object' && !Array.isArray(zone)
+          && typeof zone.sectorId === 'string' && typeof zone.zoneId === 'string') {
+          profileZones[profileId] = { sectorId: zone.sectorId, zoneId: zone.zoneId };
+        }
+      }
+    }
+    this.state.pirateRumor = {
+      schemaVersion: SCHEMA_VERSION,
+      zones,
+      lastRouteFeedbackPlanKey: typeof data.lastRouteFeedbackPlanKey === 'string' ? data.lastRouteFeedbackPlanKey : null,
+      counterIntelReceipts: receipts,
+      counterIntelProfileZones: profileZones,
+    };
+  },
+
   update(dt, state) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     this.state = state;
