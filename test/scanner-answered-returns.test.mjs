@@ -384,3 +384,184 @@ test('Continue preserves both scanned manifests when the two haulers swap numeri
     assert.equal(own.records['signal:entity:' + to].entityStable.key, 'record:' + (from === a.id ? 'a' : 'b'));
   }
 });
+
+test('dormant remote custody survives local numeric reuse, sector entry and a subsequent save', () => {
+  const SECTOR_B = 'sector_ceres_belt';
+  const SECTOR_A = 'sector_life66_a';
+  const durableShip = (record, x, id, name) => ({
+    type: 'ship', team: 2, ...(id == null ? {} : { id }), pos: { x, z: 0 }, radius: 10,
+    mass: 0, collides: false,
+    data: { worldRecordId: record, role: 'hauler', name, destPos: { x: 900, z: 0 },
+      falseManifest: { cargoHint: 'declared bulk ore freight' } },
+  });
+  const localShip = (x, id, name) => ({
+    type: 'ship', team: 2, id, pos: { x, z: 0 }, radius: 10, mass: 0, collides: false,
+    data: { role: 'hauler', name, destPos: { x: 1200, z: 0 },
+      falseManifest: { cargoHint: 'declared water freight' } },
+  });
+  const byStableKey = (own, key) =>
+    Object.values(own.records).find((row) => row.entityStable?.key === key);
+
+  const first = boot(SECTOR_B);
+  const remote = first.sim.spawn(durableShip('rec_remote', 400, null, 'MV Remote'));
+  const trackedRemote = first.sim.spawn(durableShip('rec_tracked', 500, null, 'MV Tracked'));
+  pulse(first);
+  const remoteSig = `signal:entity:${remote.id}`;
+  const trackedSig = `signal:entity:${trackedRemote.id}`;
+  const own1 = first.state.signalInvestigation;
+  assert.equal(own1.records[remoteSig]?.scanCount, 1, 'fixture: remote scanned');
+  assert.ok(own1.clues.subjects[`manifest:${remote.id}`], 'fixture: remote manifest filed');
+  assert.ok(Object.values(own1.discoveryMemory.subjects).some((row) => row.entityId === remote.id),
+    'fixture: remote discovery filed');
+  first.bus.emit('signal:surveyFiled', { signalId: remoteSig });
+  assert.ok(own1.completed[remoteSig], 'fixture: remote completed pre-save');
+  first.bus.emit('signal:track', { signalId: trackedSig, source: 'test' });
+  assert.equal(own1.trackedId, trackedSig, 'fixture: tracked remote tracked pre-save');
+  const originalManifest = JSON.parse(JSON.stringify(own1.clues.subjects[`manifest:${remote.id}`]));
+  const originalDiscovery = JSON.parse(JSON.stringify(
+    Object.values(own1.discoveryMemory.subjects).find((row) => row.entityId === remote.id)));
+  assert.ok(originalManifest && originalDiscovery, 'fixture: originals captured');
+  const slice = JSON.parse(JSON.stringify(first.sim.registry.get('scanner').serialize()));
+  first.events.investigated.length = 0;
+
+  // Continue into sector A: both remote hulls absent, locals hold both numbers.
+  const second = boot(SECTOR_A);
+  const localRemote = second.sim.spawn(localShip(400, remote.id, 'MV Local A'));
+  const localTracked = second.sim.spawn(localShip(500, trackedRemote.id, 'MV Local B'));
+  assert.equal(localRemote.id, remote.id, 'fixture: local A reuses the remote number');
+  assert.equal(localTracked.id, trackedRemote.id, 'fixture: local B reuses the tracked number');
+  second.sim.registry.get('scanner').deserialize(slice);
+  second.bus.emit('save:loaded', { slot: 'quick' });
+  const own2 = second.state.signalInvestigation;
+  const dormantRemote = byStableKey(own2, 'record:rec_remote');
+  assert.equal(dormantRemote?.scanCount, 1, 'dormant remote record survives load in the other sector');
+  assert.ok(dormantRemote && own2.completed[dormantRemote.id], 'dormant completed custody survives load');
+  assert.equal(own2.trackedId, null, 'dormant tracking is parked, not aliased to a local number');
+
+  pulse(second);
+  const localSig = `signal:entity:${localRemote.id}`;
+  assert.equal(own2.records[localSig]?.scanCount, 1, 'local reuser earns its own first scan');
+  assert.equal(own2.records[localSig]?.entityStable?.key, `entity:${localRemote.id}`,
+    'the reused number record belongs to the local transient');
+  const dormantAfterPulse = byStableKey(own2, 'record:rec_remote');
+  assert.equal(dormantAfterPulse?.scanCount, 1, 'local pulse does not consume the dormant record');
+  assert.ok(dormantAfterPulse && own2.completed[dormantAfterPulse.id],
+    'local pulse does not purge dormant completed custody');
+  assert.deepEqual(dormantAfterPulse.parkedManifest, originalManifest,
+    'dormant manifest preserved verbatim while a local holds its number');
+  assert.equal(own2.clues.subjects[`manifest:${remote.id}`]?.claim, 'declared water freight',
+    'local manifest owns the reused numeric subject');
+  assert.equal(own2.discoveryMemory.subjects[`worker:${remote.id}`]?.pos?.x, 1200,
+    'local discovery owns the reused worker subject');
+  assert.equal(second.events.investigated.length, 0, 'locals earn no investigation in sector A');
+
+  // A subsequent save while the remote hulls are still absent.
+  const slice2 = JSON.parse(JSON.stringify(second.sim.registry.get('scanner').serialize()));
+
+  // Later entry back into sector B under fresh runtime numbers.
+  const third = boot(SECTOR_B);
+  const remote2 = third.sim.spawn(durableShip('rec_remote', 400, remote.id + 1000, 'MV Remote'));
+  const tracked2 = third.sim.spawn(durableShip('rec_tracked', 500, trackedRemote.id + 1000, 'MV Tracked'));
+  third.sim.registry.get('scanner').deserialize(slice2);
+  third.bus.emit('save:loaded', { slot: 'quick' });
+  third.bus.emit('sector:enter', { sectorId: SECTOR_B });
+  const own3 = third.state.signalInvestigation;
+  const freshRemoteSig = `signal:entity:${remote2.id}`;
+  const freshTrackedSig = `signal:entity:${tracked2.id}`;
+  assert.equal(own3.records[freshRemoteSig]?.entityStable?.key, 'record:rec_remote',
+    'remote custody lands on the recovered hull');
+  assert.equal(own3.records[freshRemoteSig]?.scanCount, 1,
+    'remote scan count carried through dormancy and renumbering');
+  assert.ok(own3.completed[freshRemoteSig], 'remote completed custody recovered');
+  assert.equal(own3.completed[freshRemoteSig].entityId, remote2.id,
+    'remote receipt repoints at the recovered hull');
+  assert.ok(own3.receipts.some((row) => row.signalId === freshRemoteSig && row.entityId === remote2.id),
+    'remote receipt ledger row repoints too');
+  assert.deepEqual(own3.clues.subjects[`manifest:${remote2.id}`],
+    { ...originalManifest, subjectId: `manifest:${remote2.id}` },
+    'manifest returns to the recovered hull');
+  const workerRow = own3.discoveryMemory.subjects[`worker:${remote2.id}`];
+  assert.ok(workerRow, 'discovery subject returns to the recovered hull');
+  assert.equal(workerRow.entityId, remote2.id);
+  assert.deepEqual(workerRow.pos, originalDiscovery.pos,
+    'discovery fix is the original, not the local reuser');
+  assert.equal(own3.trackedId, freshTrackedSig, 'dormant tracking reattaches to the recovered hull');
+  third.bus.emit('signal:track', { signalId: freshTrackedSig, source: 'test' });
+  assert.deepEqual(third.events.courses.at(-1).pos, { x: 900, z: 0 },
+    're-tracked course aims at the recovered hull lesson fix');
+  tracked2.pos = { x: 700, z: 0 };
+  third.sim.runTicks(2);
+  assert.equal(own3.records[freshTrackedSig]?.pos?.x, 700,
+    'tracked record position follows the recovered hull, proving the live binding');
+
+  third.events.investigated.length = 0;
+  pulse(third);
+  assert.deepEqual(third.events.investigated, [], 'completed remote earns no second investigation');
+  assert.equal(own3.records[freshRemoteSig]?.scanCount, 1, 'completed remote is not rescanned');
+  third.player.pos = { x: tracked2.pos.x, z: tracked2.pos.z };
+  third.sim.runTicks(2);
+  assert.deepEqual(third.events.investigated.map((row) => row.signalId), [freshTrackedSig],
+    'tracked recovered hull finishes once on arrival');
+  assert.equal(third.events.investigated[0].entityId, tracked2.id);
+  third.sim.runTicks(120);
+  assert.equal(third.events.investigated.length, 1, 'no second finish after arrival');
+});
+
+test('a durable hull unloaded to another sector stays dormant when its number is reused, then recovers on return', () => {
+  const SECTOR_B = 'sector_ceres_belt';
+  const SECTOR_A = 'sector_life66_live_a';
+  const ship = (record, x, id, name, hint, destX) => ({
+    type: 'ship', team: 2, ...(id == null ? {} : { id }), pos: { x, z: 0 }, radius: 10,
+    mass: 0, collides: false,
+    data: { ...(record ? { worldRecordId: record } : {}), role: 'hauler', name,
+      destPos: { x: destX, z: 0 }, falseManifest: { cargoHint: hint } },
+  });
+  const t = boot(SECTOR_B);
+  const hull = t.sim.spawn(ship('rec_live', 400, null, 'MV Live', 'declared bulk ore freight', 900));
+  pulse(t);
+  const sig = `signal:entity:${hull.id}`;
+  t.bus.emit('signal:track', { signalId: sig, source: 'test' });
+  assert.equal(t.state.signalInvestigation.trackedId, sig, 'fixture: hull tracked live');
+  const originalManifest = JSON.parse(JSON.stringify(
+    t.state.signalInvestigation.clues.subjects[`manifest:${hull.id}`]));
+  assert.ok(originalManifest, 'fixture: manifest filed live');
+
+  hull.alive = false;
+  t.state.world.currentSectorId = SECTOR_A;
+  t.state.world.activeSector = { id: SECTOR_A, pois: [] };
+  t.sim.runTicks(2);
+  const local = t.sim.spawn(ship(null, 400, null, 'MV Local', 'declared water freight', 1200));
+  assert.equal(local.id, hull.id, 'fixture: allocator reuses the unloaded number');
+  t.sim.runTicks(Math.ceil(8.1 / SIM_DT));
+  pulse(t);
+  const own = t.state.signalInvestigation;
+  assert.equal(own.records[sig]?.scanCount, 1, 'local earns its own first scan on the reused number');
+  assert.equal(own.records[sig]?.entityStable?.key, `entity:${hull.id}`,
+    'the reused number record belongs to the local transient');
+  const dormant = Object.values(own.records).find((row) => row.entityStable?.key === 'record:rec_live');
+  assert.equal(dormant?.scanCount, 1, 'unloaded hull custody dormant, not purged by the local pulse');
+  assert.deepEqual(dormant.parkedManifest, originalManifest,
+    'unloaded hull manifest preserved while a local holds its number');
+  assert.equal(own.trackedId, null, 'tracking parked with the absent hull');
+
+  local.alive = false;
+  t.state.world.currentSectorId = SECTOR_B;
+  t.state.world.activeSector = { id: SECTOR_B, pois: [] };
+  const back = t.sim.spawn(ship('rec_live', 400, null, 'MV Live', 'declared bulk ore freight', 900));
+  t.bus.emit('sector:enter', { sectorId: SECTOR_B });
+  const freshSig = `signal:entity:${back.id}`;
+  assert.equal(own.records[freshSig]?.entityStable?.key, 'record:rec_live',
+    'custody recovers onto the returned hull');
+  assert.equal(own.records[freshSig]?.scanCount, 1, 'scan count carried through the unload');
+  assert.equal(own.trackedId, freshSig, 'tracking follows the returned hull');
+  assert.deepEqual(own.clues.subjects[`manifest:${back.id}`],
+    { ...originalManifest, subjectId: `manifest:${back.id}` },
+    'manifest returns to the returned hull');
+  assert.equal(own.discoveryMemory.subjects[`worker:${back.id}`]?.pos?.x, 900,
+    'discovery fix is the original hull, not the local reuser');
+  t.events.investigated.length = 0;
+  t.player.pos = { x: back.pos.x, z: back.pos.z };
+  t.sim.runTicks(2);
+  assert.deepEqual(t.events.investigated.map((row) => row.signalId), [freshSig],
+    'returned hull finishes once on arrival');
+});

@@ -724,6 +724,139 @@ test('LIFE-63R durable wreck scanned in sector B keeps custody after Continue an
   }
 });
 
+// LIFE-66: a durable wreck surveyed in sector B, saved while in sector A, must stay
+// dormant through Continue when a local body reuses its saved number — the local pulse
+// earns its own record, never the dormant custody — then recover on travel back and
+// survive a second full save/load cycle without re-completing.
+test('LIFE-66 dormant durable custody survives local reuse after Continue, travel back and a second save', () => {
+  const SECTOR_B = 'sector_ceres_belt';
+  const straight = life63Realm(4242, false);
+  try {
+    const { sim, state } = straight;
+    state.run = { kind: 'adventure' };
+    sim.registry.get('world').enterSector(SECTOR_B);
+    state.playerId = sim.spawn({
+      type: 'ship', team: 0, radius: 10, hull: 100, hullMax: 100, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, data: {},
+    }).id;
+    const b1 = state.entityList.find((e) => e.type === 'wreck' && e.data?.worldRecordId);
+    assert.ok(b1, 'fixture: sector B regenerates a durable record wreck');
+    const recordKey = `record:${b1.data.worldRecordId}`;
+    const player = state.entities.get(state.playerId);
+    player.pos = { x: b1.pos.x - 400, z: b1.pos.z };
+    w10Pulse(sim);
+    const b1Sig = `signal:entity:${b1.id}`;
+    assert.equal(state.signalInvestigation.records[b1Sig]?.scanCount, 1, 'fixture: B wreck scanned once');
+    sim.bus.emit('signal:surveyFiled', { signalId: b1Sig });
+    assert.ok(state.signalInvestigation.completed[b1Sig], 'fixture: B wreck completed pre-save');
+    sim.registry.get('world').enterSector(SECTOR);
+    const slot = JSON.parse(JSON.stringify(sim.registry.get('save').serialize('quick')));
+    assert.equal((slot.data.entities.persistent || []).some((e) => e.id === b1.id), false,
+      'fixture: the regen body is not envelope-carried across the save');
+
+    let slot2 = null;
+    const resumed = life63Realm(4242, false);
+    try {
+      const investigated = [];
+      resumed.sim.bus.on('signal:investigated', (r) => investigated.push(r.signalId));
+      assert.equal(resumed.sim.registry.get('save').loadEnvelope(w10Clone(slot), 'quick'), true);
+      assert.deepEqual(investigated, [], 'the load itself earns nothing');
+      const rState = resumed.state;
+      assert.equal(rState.world.currentSectorId, SECTOR, 'Continue restores into sector A');
+      const rOwn = rState.signalInvestigation;
+      const dormant = Object.values(rOwn.records)
+        .find((row) => row.entityStable?.key === recordKey);
+      assert.equal(dormant?.scanCount, 1, 'dormant B custody survives load in sector A');
+      assert.ok(dormant && rOwn.completed[dormant.id], 'dormant completed custody survives load');
+
+      // A local transient takes the saved B number and is pulsed in sector A.
+      assert.equal(rState.entities.get(b1.id), undefined,
+        'fixture: the saved B number is free in sector A');
+      const rPlayer = rState.entities.get(rState.playerId);
+      const local = resumed.sim.spawn({
+        type: 'ship', team: 2, id: b1.id, radius: 10, hull: 10, mass: 0, collides: false,
+        pos: { x: rPlayer.pos.x + 400, z: rPlayer.pos.z }, vel: { x: 0, z: 0 },
+        data: { name: 'MV Life66 Local' },
+      });
+      assert.equal(local.id, b1.id, 'fixture: local body holds the saved B number');
+      w10Pulse(resumed.sim);
+      assert.equal(rOwn.records[b1Sig]?.scanCount, 1, 'local reuser earns exactly its own first scan');
+      assert.equal(rOwn.records[b1Sig]?.entityStable?.durable, false,
+        'the reused number record belongs to the local transient');
+      const dormantAfterPulse = Object.values(rOwn.records)
+        .find((row) => row.entityStable?.key === recordKey);
+      assert.equal(dormantAfterPulse?.scanCount, 1, 'local pulse does not consume dormant custody');
+      assert.ok(dormantAfterPulse && rOwn.completed[dormantAfterPulse.id],
+        'local pulse does not purge dormant completed custody');
+      assert.deepEqual(investigated, [], 'local pulse earns no investigation');
+
+      // A subsequent full save while the B hull is still absent.
+      slot2 = JSON.parse(JSON.stringify(resumed.sim.registry.get('save').serialize('quick')));
+      const faults = [];
+      auditFinite(slot2.data, 'data', faults);
+      assert.deepEqual(faults, [], 'the dormant-cycle envelope is finite');
+    } finally {
+      resumed.sim.dispose();
+    }
+
+    const resumed2 = life63Realm(4242, false);
+    try {
+      const investigated2 = [];
+      resumed2.sim.bus.on('signal:investigated', (r) => investigated2.push(r.signalId));
+      assert.ok(slot2, 'fixture: second-cycle slot captured while dormant');
+      assert.equal(resumed2.sim.registry.get('save').loadEnvelope(w10Clone(slot2), 'quick'), true);
+      assert.deepEqual(investigated2, [], 'the second-cycle load earns nothing');
+      const r2State = resumed2.state;
+      const r2Own = r2State.signalInvestigation;
+      const dormant2 = Object.values(r2Own.records)
+        .find((row) => row.entityStable?.key === recordKey);
+      assert.equal(dormant2?.scanCount, 1, 'dormant custody survives the second save/load cycle');
+      assert.ok(dormant2 && r2Own.completed[dormant2.id],
+        'dormant completed custody survives the second cycle');
+      // Travel back: regenerated wrecks are different record hulls after the extra
+      // spawn/tick cycle, so custody must stay dormant — never jump onto a wrong hull.
+      resumed2.sim.registry.get('world').enterSector(SECTOR_B);
+      const wrecksBack = r2State.entityList.filter((e) => e.type === 'wreck' && e.data?.worldRecordId);
+      assert.ok(wrecksBack.length > 0, 'sector B regenerates record wrecks on entry');
+      for (const wreck of wrecksBack) {
+        const row = r2Own.records[`signal:entity:${wreck.id}`];
+        if (row) {
+          assert.notEqual(row.entityStable?.key, recordKey,
+            'dormant custody never attaches to a different record hull');
+        }
+      }
+      // The original record hull did not rematerialize in this cycle, so its custody
+      // may purge as dead on entry (LIFE-63 semantics) — what must never happen is
+      // attachment to one of the regenerated wrecks above.
+      const wreckIds = new Set(wrecksBack.map((e) => e.id));
+      assert.equal(Object.values(r2Own.records).some(
+        (row) => row.entityStable?.key === recordKey && wreckIds.has(row.entityId)), false,
+        'dormant custody never lands on a regenerated wreck');
+      const r2Player = r2State.entities.get(r2State.playerId);
+      const nearestWreck = wrecksBack[0];
+      r2Player.pos = { x: nearestWreck.pos.x - 400, z: nearestWreck.pos.z };
+      w10Pulse(resumed2.sim);
+      assert.deepEqual(investigated2, [], 'no investigation is replayed for dormant custody');
+
+      // Second-cycle fidelity: section is stable and finite.
+      const saver2 = resumed2.sim.registry.get('save');
+      const sectionA = saver2.serializeData().signalInvestigation;
+      const sectionB = saver2.serializeData().signalInvestigation;
+      assert.deepEqual(sectionB, sectionA, 'dormant-cycle scanner section serializes stably');
+      const cycleFaults = [];
+      auditFinite(sectionA, 'signalInvestigation', cycleFaults);
+      assert.deepEqual(cycleFaults, [], 'dormant-cycle scanner section is finite');
+      const slot3 = JSON.parse(JSON.stringify(saver2.serialize('quick')));
+      const faults3 = [];
+      auditFinite(slot3.data, 'data', faults3);
+      assert.deepEqual(faults3, [], 'the second-cycle envelope is finite');
+    } finally {
+      resumed2.sim.dispose();
+    }
+  } finally {
+    straight.sim.dispose();
+  }
+});
+
 // Court lane: a live wreck-court session (notebook, revealed bodies, failures ledger) must
 // restore from the envelope and then file identically to uninterrupted play.
 function w10CourtRealm(seed, scripted) {

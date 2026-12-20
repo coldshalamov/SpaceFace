@@ -133,11 +133,116 @@ function purgeSignalCustody(own, signalId, entityNum) {
   }
 }
 
+/**
+ * The parked key for a dormant durable record: its stable selection identity, so custody
+ * survives while a local body holds the saved numeric id. `signal:record:<recordId>` for
+ * world-record hulls, `signal:station:<stationId>` for stations. Null for transients.
+ */
+function parkedSignalKey(record) {
+  const stable = record && record.entityStable;
+  if (!stable || stable.durable !== true || typeof stable.key !== 'string' || !stable.key) return null;
+  return `signal:${stable.key}`;
+}
+
+function isParkedSignalKey(id) {
+  return typeof id === 'string' && (id.startsWith('signal:record:') || id.startsWith('signal:station:'));
+}
+
+function hasParkedSignalRecords(own) {
+  return Object.keys(own.records || {}).some(isParkedSignalKey);
+}
+
+/**
+ * Park one absent durable record under its stable key: record, completed receipt, receipt
+ * rows, tracked pointer and its numeric-keyed clue/discovery subjects all leave the live
+ * numeric books together, so a local body reusing the saved number starts clean and can
+ * never revise or purge the absent hull's custody. Returns false when the body is present
+ * (not dormant) or the parked slot is taken.
+ */
+function parkSignalCustody(state, own, signalId) {
+  const record = own.records[signalId];
+  if (!record || !String(signalId).startsWith('signal:entity:')) return false;
+  const parkedKey = parkedSignalKey(record);
+  if (!parkedKey || own.records[parkedKey]) return false;
+  if (recordEntity(state, record)) return false;
+  const clueSubjects = own.clues && own.clues.subjects;
+  const manifestKey = 'manifest:' + record.entityId;
+  // A first-scan record carries no clue link yet (only revised readings stamp one);
+  // the numeric book row is still this hull's until a reuser's pulse revises it.
+  if (clueSubjects?.[manifestKey]
+    && (!record.clue?.subjectId || record.clue.subjectId === manifestKey)) {
+    record.parkedManifest = clueSubjects[manifestKey];
+    delete clueSubjects[manifestKey];
+  }
+  const discoverySubjects = own.discoveryMemory && own.discoveryMemory.subjects;
+  if (discoverySubjects) {
+    const parked = [];
+    for (const [key, row] of Object.entries(discoverySubjects)) {
+      if (row && String(row.entityId) === String(record.entityId) && key.endsWith(':' + row.entityId)) {
+        // Store the same prefix form detachSignalSubjects produces for live book rows.
+        parked.push([key.slice(0, key.lastIndexOf(':') + 1), row]);
+        delete discoverySubjects[key];
+      }
+    }
+    if (parked.length) record.parkedDiscoveries = parked;
+  }
+  if (own.trackedId === signalId) {
+    own.trackedId = null;
+    record.parkedTracked = true;
+  }
+  const receipt = own.completed[signalId] || null;
+  if (receipt) {
+    delete own.completed[signalId];
+    receipt.signalId = parkedKey;
+    receipt.id = `signal-receipt:${parkedKey}`;
+    own.completed[parkedKey] = receipt;
+  }
+  for (const row of own.receipts || []) {
+    if (row && row.signalId === signalId) {
+      row.signalId = parkedKey;
+      row.id = `signal-receipt:${parkedKey}`;
+    }
+  }
+  delete own.records[signalId];
+  record.id = parkedKey;
+  own.records[parkedKey] = record;
+  return true;
+}
+
+/**
+ * Pre-pulse dormancy sweep: durable records whose hull is absent from a different sector
+ * park before the scan pulse reaches any listener, so the pulse can only file live numeric
+ * subjects. Same-sector absence is death, not dormancy — those keep the purge path.
+ */
+function parkDormantSignalRecords(state, own) {
+  if (!state || !own || !own.records) return;
+  const currentSectorId = (state.world
+    && (state.world.currentSectorId || (state.world.activeSector && state.world.activeSector.id))) || null;
+  for (const id of Object.keys(own.records)) {
+    if (!id.startsWith('signal:entity:')) continue;
+    const record = own.records[id];
+    if (!record || !record.entityStable || record.entityStable.durable !== true) continue;
+    if (record.sectorId && currentSectorId && record.sectorId === currentSectorId) continue;
+    parkSignalCustody(state, own, id);
+  }
+}
+
 // Detach subject keys before attaching any destination. IDs can form a cycle.
+// Parked steps skip the numeric books entirely: their subjects ride on the record, and a
+// local reuser's book rows under the same numbers must never be scavenged onto them.
 function detachSignalSubjects(own, plan) {
   const movers = new Map();
   const clues = own.clues?.subjects;
   for (const step of plan) {
+    if (step.record.parkedManifest) {
+      step.manifest = step.record.parkedManifest;
+      delete step.record.parkedManifest;
+    }
+    if (Array.isArray(step.record.parkedDiscoveries)) {
+      (step.discoveries ??= []).push(...step.record.parkedDiscoveries);
+      delete step.record.parkedDiscoveries;
+    }
+    if (step.parked) continue;
     const id = String(step.record.entityId);
     movers.set(id, step);
     const key = 'manifest:' + id;
@@ -216,17 +321,25 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     for (const staleId of [...unresolved]) {
       if (!own.records[staleId]) unresolved.delete(staleId);
     }
-    if (!unresolved.size) return;
+    // Parked dormant records (live unload, or parked by an earlier sweep) rebind on
+    // entry even when the restore set has drained.
+    if (!unresolved.size && !hasParkedSignalRecords(own)) return;
   }
   // Phase 1: resolve the whole staleId → entity plan before touching custody.
+  // Parked keys resolve through their stable identity exactly like stale numeric keys;
+  // a parked record already at the body's current number still moves to the live key.
   const plan = [];
   for (const [id, record] of Object.entries(own.records)) {
-    if (!record || record.entityId == null || !id.startsWith('signal:entity:')) continue;
-    if (Number(id.slice('signal:entity:'.length)) !== Number(record.entityId)) continue;
+    if (!record || record.entityId == null) continue;
+    const entityForm = id.startsWith('signal:entity:');
+    const parked = isParkedSignalKey(id);
+    if (!entityForm && !parked) continue;
+    if (entityForm && Number(id.slice('signal:entity:'.length)) !== Number(record.entityId)) continue;
     let entity = record.entityStable ? recordEntity(state, record) : null;
     if (!entity && record.entityStable) entity = remappedEntityForRecord(state, record);
-    if (!entity || entity.id === record.entityId) continue;
-    plan.push({ staleId: id, record, entity, freshId: `signal:entity:${entity.id}` });
+    if (!entity) continue;
+    if (entityForm && entity.id === record.entityId) continue;
+    plan.push({ staleId: id, record, entity, parked, freshId: `signal:entity:${entity.id}` });
   }
   // Phase 2: detach every stale record/completed/tracked ref before attaching any.
   if (plan.length) detachSignalSubjects(own, plan);
@@ -235,8 +348,9 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     delete own.records[step.staleId];
     const receipt = own.completed[step.staleId] || null;
     if (receipt) delete own.completed[step.staleId];
-    const wasTracked = own.trackedId === step.staleId;
-    if (wasTracked) own.trackedId = null;
+    const wasTracked = own.trackedId === step.staleId || step.record.parkedTracked === true;
+    if (step.record.parkedTracked === true) delete step.record.parkedTracked;
+    if (wasTracked && own.trackedId === step.staleId) own.trackedId = null;
     // Snapshot the ledger rows by identity now: repointing by signalId during attach
     // would cross-point rows a sibling mover already repointed onto this stale id.
     const receiptRows = (own.receipts || []).filter((row) => row && row.signalId === step.staleId);
@@ -283,13 +397,13 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
       if (!own.completed[freshId]) own.completed[freshId] = receipt;
     }
     for (const filed of receiptRows) repoint(filed);
-    if (wasTracked && !own.completed[freshId]) {
+    if (wasTracked && !own.completed[freshId] && !own.trackedId) {
       own.trackedId = freshId;
       survivor.status = 'tracked';
     }
     attachSignalSubjects(own, step, oldId, newId);
   }
-  if (!unresolved || !unresolved.size) return;
+  if (!unresolved || (!unresolved.size && !hasParkedSignalRecords(own))) return;
   // Maintenance: resolved keys leave the set; proven-dead keys purge fail-closed.
   const currentSectorId = (state.world
     && (state.world.currentSectorId || (state.world.activeSector && state.world.activeSector.id))) || null;
@@ -313,6 +427,18 @@ function rebindRestoredSignalRecords(state, own, unresolved = null, allowTermina
     // generation — purge fail-closed rather than orphan the custody on a dead number.
     purgeSignalCustody(own, staleId, record.entityId);
     unresolved.delete(staleId);
+  }
+  // Survivors are absent durable hulls (other sector, or no sector stamped): park them
+  // under their stable key so a local body holding the saved number can never inherit,
+  // revise or purge them. The parked key stays unresolved-tracked for the entry sweep.
+  for (const staleId of [...unresolved]) {
+    const record = own.records[staleId];
+    if (!record || !String(staleId).startsWith('signal:entity:')) continue;
+    if (!record.entityStable || record.entityStable.durable !== true) continue;
+    if (parkSignalCustody(state, own, staleId)) {
+      unresolved.delete(staleId);
+      unresolved.add(record.id);
+    }
   }
 }
 
@@ -1180,15 +1306,18 @@ function pruneSignalRecords(own) {
   const ids = Object.keys(own.records || {});
   if (ids.length <= SIGNAL_RECORD_CAP) return;
   ids.sort((a, b) => {
-    const aProtected = a === own.trackedId || !!own.completed[a] || retainedSongReading(a, own.records[a]);
-    const bProtected = b === own.trackedId || !!own.completed[b] || retainedSongReading(b, own.records[b]);
+    const aProtected = a === own.trackedId || !!own.completed[a] || retainedSongReading(a, own.records[a])
+      || own.records[a]?.parkedTracked === true;
+    const bProtected = b === own.trackedId || !!own.completed[b] || retainedSongReading(b, own.records[b])
+      || own.records[b]?.parkedTracked === true;
     if (aProtected !== bProtected) return aProtected ? 1 : -1;
     const time = (Number(own.records[a] && own.records[a].lastScanAt) || 0)
       - (Number(own.records[b] && own.records[b].lastScanAt) || 0);
     return time || a.localeCompare(b);
   });
   for (const id of ids.slice(0, Math.max(0, ids.length - SIGNAL_RECORD_CAP))) {
-    if (id !== own.trackedId && !own.completed[id] && !retainedSongReading(id, own.records[id])) delete own.records[id];
+    if (id !== own.trackedId && !own.completed[id] && !retainedSongReading(id, own.records[id])
+      && own.records[id]?.parkedTracked !== true) delete own.records[id];
   }
 }
 
@@ -1562,6 +1691,9 @@ export const scanner = {
     if (hasStepSpatialQuery(state)) {
       appendNonCollidingScanTargets(state, origin, profile.nearRadius, candidates, membership);
     }
+    // Absent remote durable custody parks before the pulse, so this pulse's reveals can
+    // only file live numeric subjects — never revise a dormant hull's manifest/discovery.
+    parkDormantSignalRecords(state, ensureSignalState(state));
     emitScanPulse(this.bus, {
       pos: origin,
       radius: profile.nearRadius,
@@ -1718,9 +1850,19 @@ export const scanner = {
           : !!(prevSelection && prevSelection.stamp
             && stampMatchesEntity(liveEntityById(state, candidate.entityId), prevSelection.stamp));
         if (!sameBody) {
-          purgeSignalCustody(own, candidate.id, candidate.entityId);
-          previous = null;
-          completedHere = null;
+          // An absent remote durable hull is dormant, not dead: park its custody under
+          // its stable key instead of purging it into the local reuser's fresh record.
+          const dormantRemote = previous.entityStable && previous.entityStable.durable === true
+            && previous.sectorId && sectorId && previous.sectorId !== sectorId
+            && !recordEntity(state, previous);
+          if (dormantRemote && parkSignalCustody(state, own, candidate.id)) {
+            previous = null;
+            completedHere = null;
+          } else {
+            purgeSignalCustody(own, candidate.id, candidate.entityId);
+            previous = null;
+            completedHere = null;
+          }
         }
       }
       if (completedHere && !repeatableSignal) continue;
@@ -2725,7 +2867,8 @@ export const scanner = {
     this._signalRebindUnresolved = new Set(
       Object.keys(own.records).filter((id) => {
         const row = own.records[id];
-        return row && row.entityId != null && row.entityStable && id.startsWith('signal:entity:');
+        return row && row.entityId != null && row.entityStable
+          && (id.startsWith('signal:entity:') || isParkedSignalKey(id));
       }),
     );
   },
