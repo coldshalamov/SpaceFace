@@ -147,7 +147,7 @@ import {
 } from './tabletopPolicy.js';
 import { authoredRunwayHorizonSeconds, closingVelocity, declaredPlaceTargetRadius, willEntityEnterAuthoredUpgradeRunway } from './authoredAdmissionPolicy.js';
 import { isReleaseAssetMode } from './releaseMode.js';
-import { entityVisualCullRadius, primeDrawnCullStamps } from './visualCullRadius.js';
+import { entityVisualCullRadius, primeDrawnCullStamps, installVisualBounds, beginVisualHandoff, invalidateVisualBounds } from './visualCullRadius.js';
 import * as kit from './ships/shipKit.js';
 import { attachRetroMounts, isPairedRetroNozzle, sharedRetroHardwareMaterial, sharedRetroIdleHotMaterial } from './thruster/retroMounts.js';
 import { attachPlaceHlod, attachStationHlod } from './hlod.js';
@@ -3209,6 +3209,7 @@ async function commitAuthoredCargoCapsuleBoundary(
   // The whole commit is one atomic span â€” debit the paced ledger for its real cost.
   let commitLegStarted = monotonicNow();
   detachBoundaryResolvingMarker(boundary);
+  beginVisualHandoff(boundary, authored.root, authored.root.userData.authoredLod || 'lod0');
   boundary.remove(fallbackRoot);
   boundary.add(authored.root);
   // The swap mutated the tree under no park key â€” a withheld/parked verdict
@@ -3254,6 +3255,7 @@ async function commitAuthoredCargoCapsuleBoundary(
     // The first in-frame cull consult would otherwise pay Box3.setFromObject
     // O(subtree) inside syncEntityViews â€” stamp the envelope + motion pad
     // here, inside the paced commit tail, under the caller-visible key.
+    installVisualBounds(boundary);
     primeDrawnCullStamps(boundary);
     if (typeof options.onSwap === 'function') {
       try { options.onSwap({ boundary, root: authored.root, authoredRoot: authored.root, entity, authoredParts: authored.authoredParts, fallback: fallbackRoot }); }
@@ -4423,6 +4425,7 @@ export async function commitAuthoredPlaceBoundary(
   }
   detachBoundaryResolvingMarker(boundary);
   detachBoundaryResolvingMarker(boundary);
+  beginVisualHandoff(boundary, authored.root, authored.root.userData.authoredLod || 'lod0');
   boundary.remove(fallbackRoot);
   boundary.add(authored.root);
   // The swap mutated the tree under no park key â€” a withheld/parked verdict
@@ -4468,6 +4471,7 @@ export async function commitAuthoredPlaceBoundary(
     // Same commit-tail stamp as the ship/cargo publishes: keep the first
     // envelope measure out of the presented cull pass (bounds-carrying rows
     // skip it â€” only the pad stamps).
+    installVisualBounds(boundary);
     primeDrawnCullStamps(boundary);
     if (typeof options.onSwap === 'function') {
       try { options.onSwap({ boundary, root: authored.root, authoredRoot: authored.root, entity: admissionEntity, authoredParts: authored.authoredParts, fallback: fallbackRoot }); }
@@ -11536,6 +11540,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
   boundary.userData._appliedLodLevel = undefined;
   // The publish-time envelope stamp keyed on lodLevel='' â€” re-key it under the
   // real level now or the first cull consult re-measures in-frame anyway.
+  installVisualBounds(boundary);
   primeDrawnCullStamps(boundary);
   // Boundary-scoped so soak probes can inspect the live swap-back cache; teardown re-detaches it.
   boundary.userData.wholeShipLodRoots = roots;
@@ -11590,6 +11595,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     delete boundary.userData.shipLodSelection;
     transitionPromise = null;
     boundary.userData.wholeShipLodTransitionPromise = null;
+    if (committedAuthored?.root) beginVisualHandoff(boundary, committedAuthored.root, committedLevel);
     const shadowNotes = boundary.userData && boundary.userData.shadowMeshNotes;
     let detachedAny = false;
     for (const level of Object.keys(roots)) {
@@ -11617,6 +11623,7 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
       boundary.userData.wholeShipLodFamilyInstalled = false;
       boundary.userData.updateLod = baseUpdate;
       boundary.userData.wholeShipLodActiveLevel = null;
+      installVisualBounds(boundary);
       if (detachedAny) invalidateShadowCasterPolicy(boundary);
       return false;
     }
@@ -11633,12 +11640,14 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
       invalidateShadowCasterPolicy(boundary);
     }
     boundary.userData.wholeShipLodActiveLevel = activeLevel;
+    installVisualBounds(boundary);
     return !!fresh;
   };
 
   const swapTo = (level) => {
     const next = roots[level];
     if (!next) return false;
+    beginVisualHandoff(boundary, next, level);
     const nextComposed = retainedComposed.get(level);
     for (const admission of nextComposed?.packagePoolAdmissions || EMPTY_ARRAY) {
       activateRenderPackagePoolAdmission(admission);
@@ -11669,7 +11678,6 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     }
     if (typeof setActive === 'function') setActive(next);
     boundary.userData.__socketCache = new Map();
-    primeDrawnCullStamps(boundary);
     // setActive â†’ syncActiveSurface points boundary.userData.lod at the incoming root's own
     // resolver, which holds whatever level it last resolved â€” fresh roots wake at lod0. Seed it
     // with the level now presented and the outgoing resolver's px, or a hull parked inside the
@@ -11682,6 +11690,8 @@ export function installWholeShipLodFamilyController(boundary, entity, setActive,
     }
     activeLevel = level;
     boundary.userData.wholeShipLodActiveLevel = level;
+    installVisualBounds(boundary);
+    primeDrawnCullStamps(boundary);
     boundary.userData._appliedLodLevel = undefined;
     if (typeof boundary.userData.updateDamageState === 'function') {
       const state = options.state || authoredRuntimeState(boundary);
@@ -12052,6 +12062,7 @@ async function commitAuthoredBoundary(
   // is never a live readability layer and cannot turn a box or blue-clay body into a different ship.
   publishedShipSceneByBoundary.delete(boundary);
   delete boundary.userData.authoredPendingFallbackDrawn;
+  beginVisualHandoff(boundary, authored.root, authored.root.userData.authoredLod || 'lod0');
   boundary.remove(fallbackRoot);
   // The substrate's stand-in rode onto the boundary's userData at wrap time; it leaves with the
   // substrate, or the boundary keeps reporting a resolving marker over the committed hero hull.
@@ -12145,6 +12156,7 @@ async function commitAuthoredBoundary(
     // The publish key is final for non-family rows; a whole-ship LOD family
     // mints its level after this commit and re-stamps there. Stamping now
     // still covers the pre-install consult window.
+    installVisualBounds(boundary);
     primeDrawnCullStamps(boundary);
     setPresentationAdmission(entity, PRESENTATION_ADMISSION.ready);
     if (typeof options.onSwap === 'function') {
@@ -13186,6 +13198,7 @@ function takeReadyFlightStockGeology(reserve, key, entity, renderer) {
     carryAdmittedOnceStamp(root, boundary);
     attachLodState(boundary);
     fitPreparedFlightStockGeology(boundary, root, template.geology, entity);
+    installVisualBounds(boundary);
     primeDrawnCullStamps(boundary);
     for (const object of shadowCasters) object.castShadow = true;
     entity.presentationFallbackVisible = false;
@@ -17704,6 +17717,7 @@ function* instantiateRenderPackagePartSteps(record, parent, placement, palette, 
     spacefacePartUrl: record.url,
     ...(directFlight ? { spacefaceFlightStaticV3: true } : {}),
   };
+  if (placement.mirrorFinZ) packageRoot.userData.mirroredPackage = true;
   partRoot.userData.renderPackageInstance = instance;
   partRoot.add(packageRoot);
   if (mergePackageMeshes) packageRoot.updateMatrixWorld(true);
@@ -18725,6 +18739,7 @@ function installAuthoredLod(root, bindings, safetyCore, authoredHullLevels, whol
     root.userData.authoredLod = requested;
     if (requested === appliedLevel) return;
     appliedLevel = requested;
+    invalidateVisualBounds(root);
     if (typeof baseUpdate === 'function') baseUpdate(level);
     for (const [bucket, objects] of Object.entries(bindings.lod)) {
       for (const object of objects) {

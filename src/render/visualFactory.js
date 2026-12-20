@@ -128,7 +128,7 @@ import { WRECK_FRAGMENT_FILES, WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './
 import { applyFractureStripe } from './illustratedLivery.js';
 export { fractureFragmentFilesForDef } from './bodyAdmissionFamilies.js';
 import { getAssetResidency } from './residencyManager.js';
-import { primeDrawnCullStamps } from './visualCullRadius.js';
+import { primeDrawnCullStamps, installVisualBounds, invalidateVisualBounds } from './visualCullRadius.js';
 import {
   admissionOwnerInactive,
   authoredAdmissionRetriableStatus,
@@ -386,7 +386,8 @@ function ruptureClipAlreadyFired(entity, root) {
   return generation != null && ruptureClipFiredById.get(entity.id) === generation;
 }
 
-function stampRuptureClipFired(entity, root) {
+export function stampRuptureClipFired(entity, root) {
+  invalidateVisualBounds(root);
   const generation = entity && entity.occupantGeneration;
   if (entity && generation != null) ruptureClipFiredById.set(entity.id, generation);
   if (root && root.userData) root.userData.fractureRuptureFired = true;
@@ -403,7 +404,8 @@ function stampRuptureClipFired(entity, root) {
 // The orphaned-commit path restores the latch so a later admission of the same
 // piece re-fires its kick: unwind the local stamps and report the reversal —
 // the sim clears its durable flag so marker write-back never saw a false fire.
-function unstampRuptureClipFired(entity, root) {
+export function unstampRuptureClipFired(entity, root) {
+  invalidateVisualBounds(root);
   const generation = entity && entity.occupantGeneration;
   if (entity && generation != null && ruptureClipFiredById.get(entity.id) === generation) {
     ruptureClipFiredById.delete(entity.id);
@@ -5004,6 +5006,10 @@ export function instantiatePackagedPrimitives(record, parent, options = {}) {
 // intervening census.
 export function* instantiatePackagedPrimitivesSteps(record, parent, options = {}, tmp = new THREE.Matrix4()) {
   const includeAllLods = options && options.includeAllLods === true;
+  if (parent && record?.renderPackage?.packageBounds) {
+    parent.userData.packageBounds = record.renderPackage.packageBounds;
+    parent.userData.tierBounds = includeAllLods ? null : record.renderPackage.tierBounds;
+  }
   if (parent && parent.userData && !parent.userData.spacefaceRenderPackage) {
     const pkg = record && record.renderPackage || null;
     const assetId = (pkg && pkg.assetId) || (record && record.assetId) || null;
@@ -5991,6 +5997,7 @@ function attachPackagedBody(root, relativeFile, entity, readyBodies = null) {
       root.userData.authoredReadableFallbackRetained = false;
       root.userData.authoredAssetState = 'authored';
       root.userData.authoredVisualRoot = record.assetId || url;
+      installVisualBounds(root);
       // The roster's normal admission paid every geometry/program/motion preparation cost.
       // Future wrecks can draw that complete identity immediately rather than substitute rubble.
       captureReadyWreck(readyBodies, relativeFile, entity, packaged, record, readyGeneration);
@@ -8712,6 +8719,8 @@ function stampBuiltVisual(root) {
     if (root.userData && !root.userData.generatedVisualProducer) {
       root.userData.generatedVisualProducer = 'visual-factory-procedural';
     }
+    const assetState = root.userData.authoredAssetState;
+    if (!assetState || assetState.startsWith('authored')) installVisualBounds(root, !assetState);
     // Character-family builders stamp 'authored' with no visualBounds — the
     // first drawn-cull consult would pay the box walk inside a presented pass.
     // Pre-pay it here: builds already run inside paced residency lanes.

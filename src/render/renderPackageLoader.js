@@ -659,7 +659,7 @@ export function createRenderPackageLoader(options = {}) {
   });
 }
 
-function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared = null, counters = null, plan = null) {
+export function createLoadedPackage(metadata, decoded, renderUrl, lifecycle, prepared = null, counters = null, plan = null) {
   const template = decoded?.scene || decoded;
   assertSceneRoot(template, metadata);
   const instancePlan = plan || buildInstancePlan(template, metadata, counters);
@@ -750,7 +750,34 @@ function buildInstancePlan(template, metadata, counters = null) {
   const seenTextures = new Set();
   const berthLenses = metadata.assetId === 'sf.render.helios-trade-hub' ? [] : null;
 
-  const visit = (object, parentIndex) => {
+  // Instance roots retain the template transform. Store boxes in root-local
+  // coordinates so placement, normalization and recentering apply exactly once.
+  const full = new THREE.Box3();
+  const shared = new THREE.Box3();
+  const tiers = new Map();
+  const tags = new Map((metadata.runtime?.primitives || []).map(p => [p.name, p.tags?.lod]));
+  const visit = (object, parentIndex, parentMatrix = null, inherited = null) => {
+    const matrix = new THREE.Matrix4();
+    if (parentMatrix) {
+      if (object.matrixAutoUpdate) matrix.compose(object.position, object.quaternion, object.scale);
+      else matrix.copy(object.matrix);
+      matrix.premultiply(parentMatrix);
+    }
+    const tier = object.userData?.spacefaceTags?.lod || tags.get(object.name)
+      || /^lod[012](?=[_-])/i.exec(object.name)?.[0].toLowerCase() || inherited;
+    const geometry = object.geometry;
+    if (geometry?.computeBoundingBox) {
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      if (geometry.boundingBox && !geometry.boundingBox.isEmpty()) {
+        const box = geometry.boundingBox.clone().applyMatrix4(matrix);
+        full.union(box);
+        if (!tier) shared.union(box);
+        else {
+          if (!tiers.has(tier)) tiers.set(tier, new THREE.Box3());
+          tiers.get(tier).union(box);
+        }
+      }
+    }
     assertRigidPlanNode(object, metadata);
     const planIndex = entries.length;
     entries.push({
@@ -781,9 +808,20 @@ function buildInstancePlan(template, metadata, counters = null) {
     const recordIds = readSemanticRecordIds(object, records, indexByRecordId, planIndex);
     if (recordIds) entries[planIndex].recordIds = recordIds;
 
-    for (const child of object.children) visit(child, planIndex);
+    for (const child of object.children) visit(child, planIndex, matrix, tier);
   };
   visit(template, -1);
+  const stamp = box => box.isEmpty() ? null : deepFreeze({
+    center: box.getCenter(new THREE.Vector3()).toArray(),
+    size: box.getSize(new THREE.Vector3()).toArray(),
+  });
+  const packageBounds = stamp(full);
+  const tierBounds = {};
+  if (tiers.size) {
+    for (const level of SHIP_TIER_LEVELS) tierBounds[level] = null;
+    for (const [level, box] of tiers) tierBounds[level] = stamp(box.union(shared));
+  }
+  Object.freeze(tierBounds);
 
   for (const recordId of records.keys()) {
     if (!indexByRecordId.has(recordId)) {
@@ -812,6 +850,7 @@ function buildInstancePlan(template, metadata, counters = null) {
 
   return Object.freeze({
     entries,
+    packageBounds, tierBounds,
     templateNodes: new Set(entries.map((entry) => entry.source)),
     resources,
     nodePlanIndices,
@@ -1064,6 +1103,8 @@ class LoadedRenderPackage {
       resources: { value: Object.freeze([...resources]), enumerable: true },
       prepared: { value: prepared, enumerable: true },
       /** Verified package-carried ship tiers (null for non-ship packages). */
+      packageBounds: { value: plan?.packageBounds ?? null, enumerable: true },
+      tierBounds: { value: plan?.tierBounds ?? null, enumerable: true },
       shipTiers: { value: shipTiers, enumerable: true },
       /** Node count of the load-time instance plan; the per-instance work is exactly this many. */
       planNodeCount: { value: plan ? plan.nodeCount : 0, enumerable: true },
@@ -1254,6 +1295,8 @@ class LoadedRenderPackage {
       root.userData = {
         ...(root.userData || {}),
         ...(instanceOptions.userData || {}),
+        packageBounds: this.packageBounds,
+        tierBounds: this.tierBounds,
         spacefaceRenderPackage: {
           assetId: metadata.assetId,
           contentHash: metadata.contentHash,
@@ -1365,6 +1408,8 @@ class LoadedRenderPackage {
           assetId: this.assetId,
           contentHash: this.contentHash,
         },
+        packageBounds: this.packageBounds,
+        tierBounds: this.tierBounds,
         spacefaceFlightRenderPackage: {
           schema: 'spaceface.flightRenderPackage.v1',
           route: 'flight-static-v3',

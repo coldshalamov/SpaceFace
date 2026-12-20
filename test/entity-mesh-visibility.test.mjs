@@ -208,3 +208,99 @@ test('a recycled entity ID cannot inherit the previous occupant drawn verdict', 
   assert.equal(noteBodyDrawn(9201, false, 8), false);
   assert.equal(bodyDrawn(9201, 8), false);
 });
+
+import * as THREE from 'three';
+import { createLoadedPackage } from '../src/render/renderPackageLoader.js';
+import { entityVisualCullRadius } from '../src/render/visualCullRadius.js';
+
+function hullPackage(template) {
+  return createLoadedPackage({
+    assetId: 'test.hull', kind: 'ship', nodes: [], anchors: [], dynamicGroups: [],
+  }, template, 'fixture.glb', {
+    entry: { key: 'fixture', packageOwner: {} }, createOwner: () => ({}),
+    residency: { retain: () => true },
+  });
+}
+
+import { attachAuthoredMotionDriver } from '../src/render/authoredMotion.js';
+import { installVisualBounds, primeDrawnCullStamps, resetDrawnCullPassBudget } from '../src/render/visualCullRadius.js';
+
+test('fitted package and bound motion stay off the stale service', t => {
+  const template = new THREE.Group();
+  const leaf = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 6));
+  leaf.position.x = 3;
+  template.add(leaf);
+  const pkg = hullPackage(template);
+  assert.ok(Object.isFrozen(pkg.packageBounds.size));
+  const hull = pkg.createInstance().root;
+  hull.scale.setScalar(2);
+  hull.position.x = -2;
+  const boundary = new THREE.Group();
+  boundary.add(hull);
+  const entity = { type: 'ship', radius: 1, data: {} };
+  attachAuthoredMotionDriver(boundary, entity, [{
+    motionPadSpec: [{ nodes: [hull.children[0]], chordFactor: 1, tMax: 0 }],
+  }]);
+  const measure = t.mock.method(THREE.Box3.prototype, 'setFromObject');
+  installVisualBounds(boundary);
+  const expected = 4 + 10 + Math.hypot(8, 2, 6);
+  for (let i = 0; i < 700; i++) {
+    primeDrawnCullStamps(boundary);
+    assert.equal(entityVisualCullRadius(entity, boundary), expected);
+  }
+  resetDrawnCullPassBudget();
+  assert.equal(measure.mock.callCount(), 0);
+  const fallback = new THREE.Group();
+  fallback.userData.authoredAssetState = 'authored';
+  fallback.add(new THREE.Mesh(new THREE.BoxGeometry(8, 2, 6)));
+  assert.equal(entityVisualCullRadius(entity, fallback), 5);
+  assert.equal(measure.mock.callCount(), 1);
+});
+
+import { entityPresenceRadius } from '../src/world/activityClassification.js';
+import { visualBoundsCollectCount } from '../src/render/visualCullRadius.js';
+
+test('converted hull crossing the glass submits until its drawn sphere clears the edge', () => {
+  const template = new THREE.Group();
+  template.add(new THREE.Mesh(new THREE.BoxGeometry(24, 2, 6)));
+  const hull = hullPackage(template).createInstance().root;
+  const mesh = new THREE.Group();
+  mesh.add(hull);
+  assert.ok(installVisualBounds(mesh));
+  const entity = { type: 'ship', radius: 1, data: {} };
+  const presence = entityPresenceRadius(entity);
+  const radius = entityVisualCullRadius(entity, mesh);
+  const camera = new THREE.OrthographicCamera(-50, 50, 50, -50, 1, 100);
+  const frustum = new THREE.Frustum().setFromProjectionMatrix(camera.projectionMatrix);
+  mesh.visible = false;
+  for (const [distance, expected] of [[(presence + radius) / 2, true], [radius + 1, false]]) {
+    mesh.position.set(camera.right + distance, 0, -20);
+    assert.equal(frustum.intersectsSphere(new THREE.Sphere(mesh.position, presence)), false);
+    const onLiveGlass = frustum.intersectsSphere(new THREE.Sphere(mesh.position, radius));
+    assert.equal(onLiveGlass, expected);
+    const verdict = shouldSubmitEntityMesh({ onLiveGlass });
+    assert.equal(verdict, expected);
+    applyEntityMeshVisibility(mesh, verdict);
+    assert.equal(mesh.visible, expected);
+  }
+});
+
+test('package mount moves refit cheaply while interior moves unseal the package once', () => {
+  const template = new THREE.Group();
+  template.add(new THREE.Mesh(new THREE.BoxGeometry(8, 2, 6)));
+  const hull = hullPackage(template).createInstance().root;
+  const mesh = new THREE.Group();
+  mesh.add(hull);
+  assert.ok(installVisualBounds(mesh));
+  const count = visualBoundsCollectCount();
+  const radius = () => entityVisualCullRadius({ type: 'ship', radius: 1, data: {} }, mesh);
+  hull.position.x = 20;
+  assert.ok(radius() >= 24);
+  assert.equal(visualBoundsCollectCount(), count);
+  hull.children[0].position.x = 50;
+  assert.ok(radius() >= 74);
+  assert.equal(visualBoundsCollectCount(), count + 1);
+  hull.children[0].position.x = 70;
+  assert.ok(radius() >= 94);
+  assert.equal(visualBoundsCollectCount(), count + 1);
+});
