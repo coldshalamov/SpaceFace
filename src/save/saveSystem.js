@@ -127,7 +127,7 @@ import {
 import { playerProfile } from './store/playerProfile.js';
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
 import { saveProjection, prepareSaveSections, bindSectionRestore } from './registry.js';
-import { registerBaseSaveSections } from './sectionTable.js';
+import { registerBaseSaveSections, validSalvage, salvageCloneRoutePresent } from './sectionTable.js';
 import { afterContinueShipbreakingYard } from '../features/shipbreakingYard/save.js';
 import { wallNowMs as nowMs } from '../core/wallNow.js';
 
@@ -1579,6 +1579,11 @@ export const save = {
   async _prepareValidatedEnvelope(prepared) {
     const { env, version } = prepared;
     const data = env.data;
+    // FND-LIFE-65 repair-4: the worker/campaign lane structured-clones instead of
+    // clonePlain, so the clone-route discard cannot happen here — but refusal must
+    // still be lane-consistent: a raw salvage section the other lanes refuse
+    // (nested clone markers, malformed shapes) refuses here too, pre-migration.
+    if (env && rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
     await this._restoreFrameYield();
     if (!runMigrations(data, version)) return { ok: false, reason: 'migration_failed' };
     const contentIssue = savedContentIssue(data);
@@ -2316,6 +2321,7 @@ export const save = {
       }
       const reason = adventureSaveIssue(env) || preMigrationSaveIssue(env.data);
       if (reason) return { ok: false, reason };
+      if (rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
       await this._restoreFrameYield();
       let data = clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
@@ -2353,6 +2359,7 @@ export const save = {
       // Caller-owned imports still need isolation. Rollback already owns this snapshot.
       const reason = !detached && (adventureSaveIssue(env) || preMigrationSaveIssue(env.data));
       if (reason) return { ok: false, reason };
+      if (rawSalvageRefusal(env)) return { ok: false, reason: 'invalid_salvage' };
       const data = detached ? env.data : clonePlain(env.data);
       if (!runMigrations(data, ver)) return { ok: false, reason: 'migration_failed' };
       const contentIssue = savedContentIssue(data);
@@ -5257,9 +5264,10 @@ function normalizeRestorableData(save, data, { rollback = false } = {}) {
   // can be restoring an actual temporary flight after a failed load.
   if (!rollback && data.player.combatProfile === 'crucible') delete data.player.combatProfile;
   data.cargo = normalizeCargoSaveRecord(data.cargo);
-  data.salvage = data.salvage && typeof data.salvage === 'object' && !Array.isArray(data.salvage)
-    ? data.salvage
-    : {};
+  // Only an ABSENT salvage section defaults to {}; a present malformed one rides
+  // through to prepareSaveSections so validSalvage refuses the load as
+  // invalid_salvage instead of this lane silently refilling worked wrecks.
+  if (data.salvage == null) data.salvage = {};
   data.world = normalizeWorldSaveRecord(data.world);
   data.entities.player = normalizePlayerEntitySave(savedPlayer, data.player);
   return prepareSaveSections(save, data);
@@ -5876,6 +5884,16 @@ function foldNestedSection(save, state, host, section) {
 }
 
 registerBaseSaveSections({ clonePlain });
+
+// FND-LIFE-65 repair-3: refuse a raw salvage section that validation would
+// reject (or that clonePlain would discard wholesale via its isMesh /
+// proto-family lane) BEFORE the clone, in both prepare paths — after cloning
+// there is nothing left for the section validator to refuse.
+function rawSalvageRefusal(env) {
+  const raw = env && env.data && typeof env.data === 'object' ? env.data.salvage : null;
+  if (raw == null) return false;
+  return !validSalvage(raw) || salvageCloneRoutePresent(raw);
+}
 
 function clonePlain(v) {
   if (v == null) return v;

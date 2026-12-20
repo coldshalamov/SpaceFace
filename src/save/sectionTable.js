@@ -94,16 +94,38 @@ function validPirateDisengage(value) {
 // older slot — the owner seeds a fresh ledger. Quantities are finite and
 // non-negative; a pocket claim names its commodity, one lifecycle state and
 // only finite tallies.
-function validSalvage(value) {
+export function validSalvage(value) {
   if (value == null) return true;
   if (!isPlainBag(value)) return false;
   if (value.sources != null && !isPlainBag(value.sources)) return false;
+  if (value.sources != null) {
+    // FND-LIFE-65 repair-2: only the owner's two authored descriptors may occupy
+    // the source ledger (salvage.sourceDescriptor — keep these literals in step
+    // with it); unknown keys and non-object records are exactly what
+    // normalizeSourceLedger silently drops, letting the source re-mint fresh.
+    for (const [sourceKey, record] of Object.entries(value.sources)) {
+      if (sourceKey !== 'salvage-point:ceres:tally-three:crate'
+        && sourceKey !== 'salvage-point:sector_vesta_forge:zone_vesta_derelict:sal0') return false;
+      if (!isPlainBag(record)) return false;
+    }
+  }
+  // FND-LIFE-65 repair: deserialization only honors a populated ledger under the
+  // recognized schema — a schema-less populated bag must refuse here, loudly,
+  // never validate and then silently discard the worked remainders.
+  const pointsPopulated = isPlainBag(value.points) && Object.keys(value.points).length > 0;
+  const sourcesPopulated = isPlainBag(value.sources) && Object.keys(value.sources).length > 0;
+  if ((pointsPopulated || sourcesPopulated) && value.schema !== 'spaceface.salvageSourceLedger.v1') return false;
   if (value.points == null) return true;
   if (!isPlainBag(value.points)) return false;
   const keys = Object.keys(value.points);
   if (keys.length > 8192) return false;
   for (const key of keys) {
-    if (typeof key !== 'string' || !key) return false;
+    // FND-LIFE-65 repair-2: mirror normalizePointLedger's composite-key
+    // eligibility exactly (sector|zone|zone:salN) — a key it would skip must
+    // refuse here instead of vanishing silently on Continue.
+    const parts = key.split('|');
+    if (parts.length !== 3 || parts.some((part) => !part)) return false;
+    if (!parts[2].startsWith(`${parts[1]}:sal`)) return false;
     const entry = value.points[key];
     if (!isPlainBag(entry)) return false;
     if (entry.remaining != null) {
@@ -115,7 +137,9 @@ function validSalvage(value) {
     if (entry.pocket != null) {
       const pocket = entry.pocket;
       if (!isPlainBag(pocket)) return false;
-      if (typeof pocket.commodityId !== 'string' || !pocket.commodityId) return false;
+      // Whitespace-only trims to null in the owner's cleanIdentity and the claim
+      // would drop silently — require a nonempty trimmed commodity id.
+      if (typeof pocket.commodityId !== 'string' || !pocket.commodityId.trim()) return false;
       if (pocket.state !== 'held' && pocket.state !== 'delivered' && pocket.state !== 'lost') return false;
       if (pocket.phase != null && pocket.phase !== 'held' && pocket.phase !== 'free') return false;
       if (pocket.qty != null && (!finite(pocket.qty) || pocket.qty < 0)) return false;
@@ -123,8 +147,28 @@ function validSalvage(value) {
       if (pocket.lostQty != null && (!finite(pocket.lostQty) || pocket.lostQty < 0)) return false;
       if (pocket.integrity != null && (!finite(pocket.integrity) || pocket.integrity < 0 || pocket.integrity > 1)) return false;
     }
+    // A content-free row carries no durable fact; admitting it would let the
+    // owner's normalize drop it in silence — refuse the hand-corrupted shape.
+    if (entry.remaining == null && entry.pocket == null) return false;
   }
   return true;
+}
+
+// FND-LIFE-65 repair-3: clonePlain (saveSystem) discards any bag carrying a
+// truthy isVector3/isObject3D/isMesh marker and strips __proto__/constructor/
+// prototype keys at every level — all BEFORE section validation runs on the
+// cloned graph. A raw salvage section containing any of those triggers would
+// lose bags silently; the prepare lanes refuse it on the raw section instead.
+export function salvageCloneRoutePresent(value, depth = 0) {
+  if (!value || typeof value !== 'object') return false;
+  if (depth > 64) return true;
+  if (value.isVector3 || value.isObject3D || value.isMesh) return true;
+  if (Array.isArray(value)) return value.some((item) => salvageCloneRoutePresent(item, depth + 1));
+  for (const key of Object.keys(value)) {
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') return true;
+    if (salvageCloneRoutePresent(value[key], depth + 1)) return true;
+  }
+  return false;
 }
 
 function validPirateRumor(value) {

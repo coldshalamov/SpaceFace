@@ -19,7 +19,12 @@ import { addSalvage, cashInSalvage } from '../src/systems/cargo.js';
 import { mining } from '../src/systems/mining.js';
 import { salvage } from '../src/systems/salvage.js';
 import { getFarActor, insertFarActor, promoteFarActor } from '../src/world/farActorTable.js';
-import { zonesForSector } from '../src/data/sectorZones.js';
+import { zonesForSector, VESTA_DERELICT_SALVAGE_SOURCE } from '../src/data/sectorZones.js';
+import { createSimulation } from '../src/core/sim.js';
+import { npcJobsRuntime } from '../src/systems/npcJobsRuntime.js';
+import { traffic } from '../src/systems/traffic.js';
+import { NPC_JOB_PHASE as JOB_PHASE } from '../src/systems/npcJobs.js';
+import { SECTORS } from '../src/data/sectors.js';
 
 const SEED = 4242; // same seed/sector/zone/point as pb-mass-b — the pocket roll lands
 const DT = 1 / 60;
@@ -640,6 +645,84 @@ test('LIFE-65 A->B->A unload: far-shelved remainder reconciles on replan and pro
   assert.ok(promoted, 'the shelved host promotes on return');
   assert.deepEqual(promoted.data.salvagePool, remainder,
     'the promoted wreck carries exactly the genuinely uncollected remainder');
+});
+
+test('LIFE-65 repair: NPC salvor extraction of an authored wreck stays taken across unload + Continue', (t) => {
+  // Real producers: an authored wreck (the production spawner's stamps) holds a
+  // player-worked remainder recorded through the salvage owner's own API, traffic
+  // assigns a general salvor, and the npcJobs work tick performs the extraction
+  // that empties the host. The Continue is the salvage section round-trip into a
+  // fresh field world + the real Ceres planner replan.
+  const sim = createSimulation({ seed: 4242, systems: [npcJobsRuntime, traffic, salvage], updateOrder: [npcJobsRuntime, traffic] });
+  t.after(() => sim.dispose());
+  const s = sim.state;
+  s.mode = 'flight';
+  s.settings.gameplay.physicsBackend = 'custom';
+  // General salvors never dispatch in the Ceres activity sector (trafficTugOps
+  // gate), so the extraction encounter stages in Vesta like the salvor fixtures;
+  // the wreck itself carries the Ceres authored point's durable identity.
+  const VESTA = VESTA_DERELICT_SALVAGE_SOURCE.sectorId;
+  s.world.currentSectorId = VESTA;
+  s.world.sectors = Object.fromEntries(SECTORS.map((x) => [x.id, x]));
+  s.playerId = sim.spawn({ type: 'ship', team: 0, pos: { x: -10000, z: -10000 }, hull: 100, radius: 6, flags: { persistent: true } }).id;
+  const yard = sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, radius: 40, data: { stationId: 'station_forge' }, flags: { persistent: true } });
+  const wreck = sim.spawn({
+    type: 'wreck', pos: { x: yard.pos.x + 320, z: yard.pos.z + 40 }, radius: 9, mass: 1800, hull: 1, hullMax: 1,
+    flags: { persistent: true },
+    data: {
+      persistenceOwner: 'salvage', homeSectorId: CERES, sectorId: CERES,
+      parentType: 'communicator', salvagePointId: SAL0,
+      salvagePool: { cmdty_food: 1 }, authoredSalvagePool: { cmdty_food: 1 },
+      salvageTimeLeft: 8, salvorNoticeAt: 0,
+    },
+  });
+  assert.ok(wreck, 'the authored sal0 wreck is staged');
+  assert.equal(wreck.data.persistenceOwner, 'salvage');
+  // Player worked it first: one food unit remains, recorded as durable stock.
+  const noted = sim.helpers.salvage.noteAuthoredRemaining({
+    sectorId: CERES, salvagePointId: SAL0, remainingPool: { cmdty_food: 1 },
+  });
+  assert.equal(noted.ok, true);
+  assert.deepEqual(wreck.data.salvagePool, { cmdty_food: 1 });
+  // Stage the cutter encounter beside the yard, as the salvor fixtures do.
+  wreck.pos = { x: yard.pos.x + 320, z: yard.pos.z + 40 };
+  wreck.data.salvorNoticeAt = 0;
+  const sys = sim.registry.get('traffic');
+  const jobs = sim.registry.get('npcJobsRuntime');
+  sys.update(0.25, s);
+  const cutter = s.entityList.find((e) => e.alive !== false && e.data?.generalSalvor
+    && sim.helpers.npcJobs.get(e.data.jobId)?.job?.payload?.targetId === wreck.id);
+  assert.ok(cutter, 'traffic assigned a general salvor to the authored wreck');
+  const entry = sim.helpers.npcJobs.get(cutter.data.jobId);
+  const events = [];
+  sim.bus.on('salvage:npcExtraction', (p) => events.push(p));
+  entry.job.phase = JOB_PHASE.WORK;
+  entry.job.routeIndex = 1;
+  entry.job.progress = 0.99;
+  entry.job.workS = 1;
+  cutter.pos = { x: wreck.pos.x - 20, z: wreck.pos.z };
+  cutter.vel = { ...wreck.vel };
+  for (let i = 0; i < 12 && poolTotalOf(wreck.data.salvagePool) > 0; i++) {
+    jobs.update(0.25, s);
+    sim.bus.flush();
+  }
+  assert.ok(events.length >= 1, 'the NPC extraction ran through the real work tick');
+  assert.equal(events[0].totalQty, 1, 'the cutter took the one remaining food unit');
+  assert.deepEqual(wreck.data.salvagePool, {}, 'the extraction emptied the host body');
+
+  // The durable ledger must say empty — before the repair it kept {food: 1} and
+  // replan wrote that remainder back over the emptied host.
+  const data = JSON.parse(JSON.stringify(sim.registry.get('salvage').serialize()));
+  const ledgerEntry = data.points[`${CERES}|zone_ceres_derelict|${SAL0}`];
+  assert.ok(ledgerEntry, 'the authored point has a ledger row after NPC extraction');
+  assert.deepEqual(ledgerEntry.remaining, {}, 'NPC-taken goods are durably taken');
+  assert.deepEqual(wreck.data.authoredSalvagePool, {}, 'the authored mirror is emptied with the host');
+
+  const w2 = makeFieldWorld(4242);
+  w2.system.deserialize(data);
+  w2.system._planForSector(CERES);
+  assert.equal(hostFor(w2, SAL0), null,
+    'after unload + Continue the NPC-taken wreck does not resurrect its goods');
 });
 
 test('LIFE-65 v34-shaped salvage section (no points bag) loads as an empty ledger', () => {

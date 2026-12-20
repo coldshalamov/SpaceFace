@@ -2481,6 +2481,20 @@ export const trafficRoleOps = {
           target.data.salvageTimeLeft = 0;
           target.data._salvaged = true;
         }
+        // FND-LIFE-65 repair: NPC extraction is a real collection of campaign stock.
+        // An authored wreck's emptying must reach the durable ledger (same guard as
+        // mining's drain write-through) or field re-entry resurrects the taken goods.
+        if (target.data.persistenceOwner === 'salvage'
+          && typeof target.data.salvagePointId === 'string' && target.data.salvagePointId) {
+          const salvageApi = this.helpers && this.helpers.salvage;
+          if (salvageApi && typeof salvageApi.noteAuthoredRemaining === 'function') {
+            salvageApi.noteAuthoredRemaining({
+              sectorId: target.data.homeSectorId || target.data.sectorId,
+              salvagePointId: target.data.salvagePointId,
+              remainingPool: {},
+            });
+          }
+        }
       }
       if (target.type === 'payload') this._despawnSalvagePayload(target, 'salvor_absorbed');
     } else {
