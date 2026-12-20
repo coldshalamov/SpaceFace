@@ -563,7 +563,9 @@ export function applyAuthoredMaterialProfile(material, explicitRole = null, opti
       material.metalness = clampFinite(material.metalness, 0.0, 0.24, 0.05);
     }
   }
-  if (!authoredSurface) {
+  // Classify UV-less stone before generic UV fallback can mask it with synthetic maps.
+  if (role === 'geology') installRockStoneSurface(material, options.assetId);
+  if (!authoredSurface && !material.userData.spacefaceTriplanarRock) {
     applyProceduralPbrFallback(material, role, {
       assetId: options.assetId || null,
       allowTextures: options.allowTextures !== false,
@@ -583,7 +585,6 @@ export function applyAuthoredMaterialProfile(material, explicitRole = null, opti
     options.assetId, role, material.userData.spacefaceAuthoredMaterialName,
   );
   stampGeologySharedRole(material, role);
-  if (role === 'geology') installRockStoneSurface(material, options.assetId);
   if (role !== 'glass' && role !== 'drive' && role !== 'signal') installIllustratedSurface(material);
   applyMaterialRoleBand(material, role);
   material.needsUpdate = true;

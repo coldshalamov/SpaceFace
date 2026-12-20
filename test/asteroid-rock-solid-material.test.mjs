@@ -1,3 +1,4 @@
+import { resolveSurfaceDescriptor } from '../src/render/materials/registry.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -90,4 +91,31 @@ test('a ship canopy keeps its glass classification untouched', () => {
     url: 'fixture-ship.glb', slot: 'cockpit', assetId: 'SF_WASP_PRODUCTION_V1',
   });
   assert.equal(table.primitives[0].canopy, true);
+});
+
+test('a converted canopy and matching physical stone resolve as one silicate surface', () => {
+  const facet = canopyChunkMaterial();
+  const stone = new THREE.MeshPhysicalMaterial({ color: 0x2a3d42, roughness: 0.06, metalness: 0 });
+  stone.name = 'Material_Stone';
+  const options = { assetId: 'SF_PLACE_HELIOS_ROCK_B' };
+  applyAuthoredMaterialProfile(facet, 'glass', options);
+  applyAuthoredMaterialProfile(stone, 'geology', options);
+  const surface = resolveSurfaceDescriptor(facet);
+  assert.equal(surface.family, 'silicate');
+  assert.equal(surface.glass, false);
+  assert.equal(surface, resolveSurfaceDescriptor(stone));
+  for (const body of [facet, stone]) {
+    assert.equal(body.transparent, false);
+    assert.equal(body.depthWrite, true);
+    const tokens = body.customProgramCacheKey().split('|');
+    assert.ok(tokens.includes('spaceface-rock-triplanar-v1'));
+    assert.ok(tokens.includes(body.userData.spacefaceIllustratedSurface));
+    const shader = { ...THREE.ShaderLib.physical, uniforms: {} };
+    body.onBeforeCompile(shader, {});
+    assert.ok(shader.uniforms.sfTpFlatColor && shader.uniforms.sfFrost);
+  }
+  const ship = canopyChunkMaterial();
+  applyAuthoredMaterialProfile(ship, 'glass', { assetId: 'SF_WASP_PRODUCTION_V1' });
+  assert.equal(resolveSurfaceDescriptor(ship).glass, true);
+  assert.notEqual(resolveSurfaceDescriptor(ship), surface);
 });

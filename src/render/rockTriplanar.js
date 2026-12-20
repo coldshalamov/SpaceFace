@@ -1,3 +1,5 @@
+import { registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { resolveSurfaceDescriptor, ROCK_TRIPLANAR_TOKEN } from './materials/registry.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 
@@ -270,7 +272,7 @@ export function scheduleRockTriplanarRetry(renderer, delayMs = 4000, options = {
   return timer;
 }
 
-export const ROCK_TRIPLANAR_TOKEN = 'spaceface-rock-triplanar-v1';
+export { ROCK_TRIPLANAR_TOKEN };
 
 const VERTEX_PARS = `
 varying vec3 vTpPos;
@@ -420,22 +422,17 @@ export function installSwarmPebbleHotSlag(material) {
   const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
   if (!family) return false;
   if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
-  const previousHook = material.onBeforeCompile;
-  function swarmPebbleHotSlagShader(shader, renderer) {
-    previousHook?.call(this, shader, renderer);
-    shader.uniforms.sfTpEmber = { value: 0.6 };
-    shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
-    shader.uniforms.sfTpTint = { value: new THREE.Vector3(2.0, 1.05, 0.45) };
-    shader.uniforms.sfTpFloor = { value: 0.14 };
-    shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.45, 0.16, 0.035) };
-  }
-  Object.assign(swarmPebbleHotSlagShader, previousHook);
-  material.onBeforeCompile = swarmPebbleHotSlagShader;
-  // Same shader, different uniform values: keep the base triplanar program key so the variant
-  // reuses the already-warmed instanced program instead of linking a duplicate inside the fight.
-  material.userData = { ...(material.userData || {}), spacefaceSwarmPebbleHotSlag: true };
+  material.userData.spacefaceSwarmPebbleHotSlag = true;
   material.needsUpdate = true;
   return true;
+}
+
+function applyHotSlag(shader) {
+  shader.uniforms.sfTpEmber = { value: 0.6 };
+  shader.uniforms.sfTpEmberColor = { value: new THREE.Vector3(1.0, 0.69, 0.38) }; // Foundry sodium #ffb061
+  shader.uniforms.sfTpTint = { value: new THREE.Vector3(2.0, 1.05, 0.45) };
+  shader.uniforms.sfTpFloor = { value: 0.14 };
+  shader.uniforms.sfTpRim = { value: new THREE.Vector3(0.45, 0.16, 0.035) };
 }
 
 /**
@@ -449,39 +446,31 @@ export function installRescueRockSurface(material) {
   const family = material?.userData?.spacefaceTriplanarRock || rockTriplanarFamilyForAsset(assetId);
   if (!family) return false;
   if (!material.userData?.spacefaceTriplanarRock && !installTriplanarRock(material, family)) return false;
-  const spec = ROCK_TRIPLANAR_FAMILIES.rescue;
-  const slot = slotFor('rescue');
-  // The rock exists, so its set is owed now (the Adventure opening only; Swarm never builds one).
   requestRockTriplanarFamily('rescue');
-  const previousHook = material.onBeforeCompile;
-  function rescueRockShader(shader, renderer) {
-    previousHook?.call(this, shader, renderer);
-    // Keep the authored faces' value ratio (Stone over Stone_strata), as installTriplanarRock does.
-    const authored = shader.uniforms.sfTpFlatColor?.value;
-    const lum = authored ? Math.max(0.0001, authored.r * 0.2126 + authored.g * 0.7152 + authored.b * 0.0722) : 0.1;
-    const rel = Math.max(0.72, Math.min(1.15, Math.sqrt(lum / 0.1)));
-    shader.uniforms.sfTpAlbedo = slot.albedo;
-    shader.uniforms.sfTpNormal = slot.normal;
-    shader.uniforms.sfTpOn = slot.on;
-    shader.uniforms.sfTpFlatColor = { value: new THREE.Color(spec.flat).multiplyScalar(rel) };
-    shader.uniforms.sfTpTile = { value: 1 / spec.tile };
-    shader.uniforms.sfTpNormalScale = { value: spec.normal };
-    shader.uniforms.sfTpTint = { value: new THREE.Vector3(...spec.tint).multiplyScalar(rel) };
-    shader.uniforms.sfTpSat = { value: spec.sat };
-    shader.uniforms.sfTpContrast = { value: spec.contrast };
-    shader.uniforms.sfTpRough = { value: spec.rough };
-    shader.uniforms.sfTpAo = { value: spec.ao };
-    shader.uniforms.sfTpMetal = { value: spec.metal };
-    shader.uniforms.sfTpEmber = { value: spec.ember };
-    shader.uniforms.sfTpFrost = { value: spec.frost };
-    shader.uniforms.sfTpFloor = { value: spec.floor };
-    shader.uniforms.sfTpRim = { value: new THREE.Vector3(...spec.rim) };
-  }
-  Object.assign(rescueRockShader, previousHook);
-  material.onBeforeCompile = rescueRockShader;
-  material.userData = { ...(material.userData || {}), spacefaceRescueRock: true };
+  material.userData.spacefaceRescueRock = true;
   material.needsUpdate = true;
   return true;
+}
+
+function applyRescue(shader, rel) {
+  const spec = ROCK_TRIPLANAR_FAMILIES.rescue;
+  const slot = slotFor('rescue');
+  shader.uniforms.sfTpAlbedo = slot.albedo;
+  shader.uniforms.sfTpNormal = slot.normal;
+  shader.uniforms.sfTpOn = slot.on;
+  shader.uniforms.sfTpFlatColor = { value: new THREE.Color(spec.flat).multiplyScalar(rel) };
+  shader.uniforms.sfTpTile = { value: 1 / spec.tile };
+  shader.uniforms.sfTpNormalScale = { value: spec.normal };
+  shader.uniforms.sfTpTint = { value: new THREE.Vector3(...spec.tint).multiplyScalar(rel) };
+  shader.uniforms.sfTpSat = { value: spec.sat };
+  shader.uniforms.sfTpContrast = { value: spec.contrast };
+  shader.uniforms.sfTpRough = { value: spec.rough };
+  shader.uniforms.sfTpAo = { value: spec.ao };
+  shader.uniforms.sfTpMetal = { value: spec.metal };
+  shader.uniforms.sfTpEmber = { value: spec.ember };
+  shader.uniforms.sfTpFrost = { value: spec.frost };
+  shader.uniforms.sfTpFloor = { value: spec.floor };
+  shader.uniforms.sfTpRim = { value: new THREE.Vector3(...spec.rim) };
 }
 
 /**
@@ -496,23 +485,16 @@ export function installTriplanarRock(material, family, options = {}) {
   const slot = slotFor(base);
   const previousHook = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey?.() || '';
-  // The authored flat colour carries the substance value (Stone / Stone_deep / Stone_strata); keep its ratio to the
-  // family's reference so deep and strata faces stay darker than the plain face, but never below a readable floor.
-  const lum = Math.max(0.0001, material.color.r * 0.2126 + material.color.g * 0.7152 + material.color.b * 0.0722);
-  const rel = Math.max(0.72, Math.min(1.15, Math.sqrt(lum / 0.1)));
-  const tint = new THREE.Vector3(spec.tint[0] * rel, spec.tint[1] * rel, spec.tint[2] * rel);
-  // The maps-off branch must read as the substance even when the caller's authored colour is a
-  // neutral white (procedural fallbacks carry no tint). Authored stone faces keep their own colour.
-  const flatColor = options.flatColor == null
-    ? material.color.clone()
-    : new THREE.Color(options.flatColor);
+  const { stone } = resolveSurfaceDescriptor(material, { family, frost: spec.frost, flatColor: options.flatColor });
+  const tint = new THREE.Vector3(...spec.tint).multiplyScalar(stone.rel);
+  const flatColor = new THREE.Color().fromArray(stone.flat);
   const uniforms = {
     sfTpAlbedo: slot.albedo, sfTpNormal: slot.normal, sfTpOn: slot.on,
     sfTpFlatColor: { value: flatColor },
     sfTpTile: { value: 1 / spec.tile }, sfTpNormalScale: { value: spec.normal },
     sfTpMetal: { value: spec.metal }, sfTpTint: { value: tint },
     sfTpSat: { value: spec.sat }, sfTpContrast: { value: spec.contrast }, sfTpRough: { value: spec.rough },
-    sfTpAo: { value: spec.ao }, sfTpEmber: { value: spec.ember }, sfTpFrost: { value: spec.frost },
+    sfTpAo: { value: spec.ao }, sfTpEmber: { value: spec.ember }, sfTpFrost: { value: stone.frost },
     sfTpFloor: { value: spec.floor || 0 }, sfTpRim: { value: new THREE.Vector3(...(spec.rim || [0, 0, 0])) },
     sfTpEmberColor: { value: new THREE.Vector3(1.0, 0.32, 0.06) },
   };
@@ -524,6 +506,9 @@ export function installTriplanarRock(material, family, options = {}) {
   function triplanarRockShader(shader, renderer) {
     previousHook?.call(this, shader, renderer);
     Object.assign(shader.uniforms, uniforms);
+    // Read the clone's variant inside the geology hook so illustrated shading wraps last.
+    if (this?.userData?.spacefaceSwarmPebbleHotSlag) applyHotSlag(shader);
+    else if (this?.userData?.spacefaceRescueRock) applyRescue(shader, stone.flatRel);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>${VERTEX_PARS}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>${VERTEX_BODY}`);
@@ -536,9 +521,10 @@ export function installTriplanarRock(material, family, options = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>${FRAGMENT_NORMAL}`);
   }
   Object.assign(triplanarRockShader, previousHook);
+  registerGeometryPreservingShaderHook(triplanarRockShader, previousHook);
   material.onBeforeCompile = triplanarRockShader;
   material.customProgramCacheKey = () => `${previousKey}|${ROCK_TRIPLANAR_TOKEN}`;
-  material.userData = { ...(material.userData || {}), spacefaceTriplanarRock: family };
+  material.userData = { ...(material.userData || {}), spacefaceTriplanarRock: family, sfRockFactors: stone };
   material.needsUpdate = true;
   return true;
 }

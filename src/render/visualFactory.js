@@ -51,6 +51,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mergeCompatibleGeometries } from './geometryMerge.js';
 import { getReadyRockSurfaceTextures, rockSurfaceVariantSpec, ROCK_SURFACE_FRESH_BROKEN_SPEC, ROCK_SURFACE_VARIANTS } from './rockSurfaceLibrary.js';
 import { getReadyRockFamilies, rockFamilyFor, ROCK_FAMILY_TINT_MIX, ROCK_FAMILY_EMISSIVE_LIFT } from './rockFamilyLibrary.js';
+import { proceduralSurfaceKey } from './materials/registry.js';
 import { installTriplanarRock, ROCK_TRIPLANAR_FLAT } from './rockTriplanar.js';
 import { getReadyVolatileSurface, preloadVolatileSurface } from './volatileSurfaceLibrary.js';
 import { preloadSurveyorSurface, surveyorSurfaceRendererLifecycle } from './surveyorSurfaceLibrary.js';
@@ -2917,7 +2918,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   const variantKey = variantSpec ? (freshBroken ? ':fresh-broken' : `:v${ROCK_SURFACE_VARIANTS.indexOf(variantSpec)}`) : '';
   const family = (typeId === 'ast_common_rock' || tpFamily) ? null : rockFamilyFor(def.variant);
   const tpKey = tpFamily ? `:tp:${tpFamily}` : '';
-  const key = `astmat:${typeId}:${tint || 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
+  const key = `astmat:${typeId}:${tint ?? 'def'}${variantKey}${bare ? ':bare' : ''}${family ? ':fam' : ''}${tpKey}`;
   const buildMaterial = () => {
     const commonSurface = commonSurfaceReady;
     let color = tint != null ? new THREE.Color(tint) : new THREE.Color(def.color);
@@ -2976,15 +2977,23 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
       ? configureCommonRockPbr(material)
       : stampSharedMaterialRole(material, SHARED_MATERIAL_ROLE.ROCK);
   };
-  if (!commonSurfaceReady || !ownedSurface) return getMaterial(key, buildMaterial);
-  let material = ownedSurface.materials.get(key);
+  // Keep the fast recipe lookup, but intern compatible recipes by their actual
+  // sampling and shader inputs within the lifetime of the texture owner.
+  const local = commonSurfaceReady && ownedSurface;
+  if (!local && !tpFamily) return getMaterial(key, buildMaterial);
+  const pool = local ? ownedSurface.materials : _mat;
+  const known = pool.get(key);
+  if (known) return known;
+  const source = buildMaterial();
+  const binding = 'astmat:surface:' + proceduralSurfaceKey(source);
+  let material = pool.get(binding);
   if (!material) {
-    material = buildMaterial();
+    material = local ? source : noDispose(source);
     installIllustratedSurface(material);
-    // Individual asteroid roots borrow this material until the picture owner retires.
     material.userData.spacefaceSharedAsset = true;
-    ownedSurface.materials.set(key, material);
+    pool.set(binding, material);
   }
+  pool.set(key, material);
   return material;
 }
 
@@ -8842,7 +8851,7 @@ export function createVisualFactory({
     },
     disposeOwnedRockMaterials() {
       if (!ownedRockSurface) return;
-      for (const material of ownedRockSurface.materials.values()) material.dispose();
+      for (const material of new Set(ownedRockSurface.materials.values())) material.dispose();
       ownedRockSurface.materials.clear();
     },
     clearReadyPackagedBodies(reason) {

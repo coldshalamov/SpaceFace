@@ -193,7 +193,7 @@ import {
   createFlightRenderPackageCache,
 } from './flightRenderPackage.js';
 import { MATERIAL_ABI_VERSION } from './materialAbi.js';
-import { authoredBindingKey, cloneSurfaceSource, isGlassMaterial, prepareGlassCopy, vertexLayoutKey } from './materials/registry.js';
+import { authoredBindingKey, authoredSurfaceTintRole, cloneSurfaceSource, resolveSurfaceDescriptor, prepareGlassCopy, vertexLayoutKey } from './materials/registry.js';
 import { playerFlightFitKey } from '../runtime/adventurePlayerPictureRecipe.js';
 import { cookFlightProduct, cookFlightProductSteps } from './flightProductCooker.js';
 import {
@@ -210,7 +210,8 @@ import { ledgerAwarePos } from '../world/presentationSources.js';
 import { canonicalizeObjectSurfaceProgramKeys, hasAttestedIllustratedPlowRimHook, installIllustratedSurface } from './illustratedSurface.js';
 import { bindPlowRimDrawHandback, unbindPlowRimDrawHandback } from './forceLanguage/plowRim.js';
 import { stampOpeningSubmissionPackage } from './openingSubmissionPlan.js';
-import { sharedMaterialRoleFromAuthored, stampSharedMaterialRole } from './sharedMaterialRoles.js';
+export { authoredSurfaceTintRole };
+import { stampSharedMaterialRole } from './sharedMaterialRoles.js';
 
 const flightRenderPackages = createFlightRenderPackageCache();
 // A composed root is reusable only when it has no renderer-owned package/instance slots. Those
@@ -16868,11 +16869,10 @@ function dedicatedBatchKey(primitive) {
   const tags = primitive.tags || {};
   return [
     'dedicated',
-    materialBatchSignature(primitive.material),
+    materialBatchSignature(primitive.material, tags),
     vertexLayoutKey(primitive.geometry),
     tags.lod || 'always',
     tags.canopy ? 'canopy' : '',
-    authoredSurfaceTintRole(tags, primitive.material),
     tags.drive || '',
     matrixBatchSignature(tags.driveAnchorMatrix),
   ].join('|');
@@ -16887,10 +16887,9 @@ function clonePrimitiveTags(tags) {
 function pooledBatchKey(primitive) {
   const tags = primitive.tags || {};
   return [
-    materialBatchSignature(primitive.material),
+    materialBatchSignature(primitive.material, tags),
     vertexLayoutKey(primitive.geometry),
     tags.lod || 'always',
-    authoredSurfaceTintRole(tags, primitive.material),
     tags.damageRole || '',
     tags.instance === false ? 'unique' : 'pooled',
   ].join('|');
@@ -16901,27 +16900,8 @@ function matrixBatchSignature(matrix) {
   return Array.prototype.map.call(matrix.elements, (value) => Number.isFinite(value) ? Number(value).toFixed(5) : 'x').join(',');
 }
 
-function materialBatchSignature(material) {
-  if (!material) return 'material:none';
-  return [
-    authoredBindingKey(material),
-    colorSig(material.color),
-    fixedSig(material.roughness, 3),
-    fixedSig(material.metalness, 3),
-    colorSig(material.emissive),
-    fixedSig(material.emissiveIntensity, 3),
-    fixedSig(material.transmission, 3),
-    fixedSig(material.clearcoat, 3),
-    fixedSig(material.clearcoatRoughness, 3),
-  ].join('|');
-}
-
-function colorSig(color) {
-  return color && typeof color.getHexString === 'function' ? color.getHexString() : 'none';
-}
-
-function fixedSig(value, places) {
-  return Number.isFinite(value) ? Number(value).toFixed(places) : 'none';
+function materialBatchSignature(material, tags) {
+  return material ? authoredBindingKey(material, material, resolveSurfaceDescriptor(material, { tags })) : 'material:none';
 }
 
 function createStaticBatchCollector(parent, bindings, options = {}) {
@@ -20459,22 +20439,22 @@ function installShipWear(material, base, palette) {
 }
 
 export function sharedMaterialFor(base, tags, palette) {
-  const swarmPebbleHotSlag = palette?.swarmPebbleHotSlag === true;
-  const rescueRockSurface = !swarmPebbleHotSlag && palette?.rescueRockSurface === true;
-  const role = authoredSurfaceTintRole(tags, base);
+  const descriptor = resolveSurfaceDescriptor(base, {
+    tags, hotSlag: palette?.swarmPebbleHotSlag === true, rescue: palette?.rescueRockSurface === true,
+  });
+  const role = descriptor.tintRole;
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
-  const glass = isGlassMaterial(base);
+  const glass = descriptor.glass;
   // An opaque lamp-bus trim only depends on its channel, shader state, wear
   // class and warm-trim family. Palette finish, wear amount and decal never
   // reach it, so they must not mint redundant trim clones.
   const lampTrim = !glass && base?.userData?.spacefaceLampChannel
     && base.transparent !== true && !(Number(base.transmission) > 0) && role === 'none';
-  // Glass resolves after the flight glint and the realtime canopy policy, so
-  // its share key is the effective state the direct draw compiles: opacity,
-  // depth, side, every tint and every texture sampling input.
-  const glassBase = glass ? prepareGlassCopy(base, tags) : null;
-  const signature = glass ? authoredBindingKey(glassBase, base) : materialShareSignature(base, tags);
+  // Glass policy (canopy single-pass) is chosen from tags at clone time, so the
+  // canopy/decal distinction has to be in the pool key or the first caller wins.
+  const signature = authoredBindingKey(base, base, descriptor, true)
+    + (glass ? '|' + !!tags?.canopy + '|' + !!tags?.decal : '');
   const neutralPalette = (glass && role === 'none') || lampTrim;
   const finish = neutralPalette ? '-' : palette.finish || 'authored';
   const wear = neutralPalette
@@ -20486,19 +20466,18 @@ export function sharedMaterialFor(base, tags, palette) {
   // Hulls retain the tint key because their metadata also participates in hull aliasing.
   const keyTint = base?.userData?.spacefaceFinish === 'forge-v1' && !explicitTint
     && (role === 'accent' || role === 'dark') ? 'forge-native' : tint;
-  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${swarmPebbleHotSlag ? 'swarm-pebble-hot-slag' : rescueRockSurface ? 'rescue-rock' : ''}|${warmTrimShareToken(base, palette)}`;
+  const key = `${signature}|${role}|${keyTint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}${lampShareToken(base)}|${decalToken}|${warmTrimShareToken(base, palette)}`;
   let material = sharedMaterialVariants.get(key);
   if (!material) {
-    const clonedBase = glassBase || cloneSurfaceSource(base);
-    const geology = base?.userData?.spacefaceMaterialRole === 'geology' || /^material_stone/i.test(String(base?.name || ''));
-    if (swarmPebbleHotSlag && geology) installSwarmPebbleHotSlag(clonedBase);
-    else if (rescueRockSurface && geology) installRescueRockSurface(clonedBase);
+    const clonedBase = glass ? prepareGlassCopy(base, tags) : cloneSurfaceSource(base);
+    if (descriptor.hotSlag && descriptor.rock) installSwarmPebbleHotSlag(clonedBase);
+    else if (descriptor.rescue && descriptor.rock) installRescueRockSurface(clonedBase);
     material = applyAppearanceFinish(
       boundAuthoredEmission(
         applyAuthoredSurfaceTint(clonedBase, tint, role, explicitTint), base, role,
       ), palette, role,
     );
-    if (swarmPebbleHotSlag && material.userData?.spacefaceMaterialRole === 'signal' && material.emissive) {
+    if (descriptor.hotSlag && material.userData?.spacefaceMaterialRole === 'signal' && material.emissive) {
       material.emissive.setRGB(1.0, 0.34, 0.07);
       material.emissiveIntensity = Math.max(Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 0, 1.15);
       material.color?.lerp?.(new THREE.Color(1.0, 0.52, 0.16), 0.35);
@@ -20514,7 +20493,7 @@ export function sharedMaterialFor(base, tags, palette) {
       spacefacePaletteTint: tintToken,
       spacefaceHullTint: role === 'hull' ? tintToken : undefined,
     };
-    stampSharedMaterialRole(material, sharedMaterialRoleFromAuthored(tags, base));
+    stampSharedMaterialRole(material, descriptor.sharedRole);
     // The first bind of a live spawn must use the same cache-key spelling a warm compile
     // canonicalized; waiting for a later presentation sweep renames the key after warm-up.
     canonicalizeObjectSurfaceProgramKeys(material);
@@ -20588,13 +20567,14 @@ function materialNeedsShipLocalMutation(tags = {}) {
 }
 
 function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
-  const role = authoredSurfaceTintRole(tags, base);
+  const descriptor = resolveSurfaceDescriptor(base, { tags });
+  const role = descriptor.tintRole;
   const tint = tintHex(palette, role);
   const explicitTint = appearanceOverrideForRole(palette, role);
   const finish = palette.finish || 'authored';
   const wear = Number.isFinite(Number(palette.wear)) ? `${Number(palette.wear).toFixed(2)}${palette.wearClass || ''}` : '-';
   const decalToken = hullStencilToken(palette);
-  const key = `${materialBatchSignature(base)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
+  const key = `${authoredBindingKey(base, base, descriptor)}|${role}|${tint}|${explicitTint ? 'paint' : 'identity'}|${finish}|${wear}|${decalToken}|${materialMutationScope(tags, instanceKey)}|${warmTrimShareToken(base, palette)}`;
   let material = cache.get(key);
   if (!material) {
     material = applyAppearanceFinish(
@@ -20609,7 +20589,7 @@ function mutableMaterialFor(base, tags, palette, cache, instanceKey) {
       ...(material.userData || {}),
       spacefacePaletteTint: hullMaterialSuffix(tint),
     };
-    stampSharedMaterialRole(material, sharedMaterialRoleFromAuthored(tags, base));
+    stampSharedMaterialRole(material, descriptor.sharedRole);
     canonicalizeObjectSurfaceProgramKeys(material);
     cache.set(key, material);
   }
@@ -20713,59 +20693,6 @@ function appearanceOverrideForRole(palette, role) {
   return false;
 }
 
-const AUTHORED_SEMANTIC_TINT_ROLES = Object.freeze({
-  hull: 'hull',
-  painted_hull: 'hull',
-  painted_armor: 'hull',
-  coated_hull: 'hull',
-  accent: 'accent',
-  livery: 'accent',
-  painted_accent: 'accent',
-  mechanical: 'dark',
-  recessed_mechanical: 'dark',
-  dark_composite: 'dark',
-  drive: 'thruster',
-  thruster: 'thruster',
-});
-
-export function authoredSurfaceTintRole(tags = {}, material = null) {
-  if (tags.canopy) return 'none';
-  const driveFinish = material?.userData?.spacefaceDriveFinish;
-  if (driveFinish === 'solid-emitter' || driveFinish === 'hardware') return 'none';
-  // Engine exports historically inherited `tint: hull` from their structural parent. A plume is
-  // never hull paint: honoring that inherited tag turns its emissive disk neutral-white after tone
-  // mapping. Give the live exhaust the faction thruster role before considering inherited tags.
-  if (tags.drive === 'plume') return 'thruster';
-  // Blender/glTF material extras are the authored physical-surface authority. Preserve native
-  // geology, markings, signals and functional station surfaces instead of multiplying every map by
-  // an inherited hull tint. Coated hull/accent and structural machinery remain palette-addressable.
-  const paletteIntent = String(material?.userData?.spacefacePaletteTint || '')
-    .trim().toLowerCase().replace(/[\s-]+/g, '_');
-  if (['none', 'hull', 'accent', 'dark', 'thruster'].includes(paletteIntent)) return paletteIntent;
-  const semanticRole = String(material?.userData?.spacefaceMaterialRole || '')
-    .trim().toLowerCase().replace(/[\s-]+/g, '_');
-  if (AUTHORED_SEMANTIC_TINT_ROLES[semanticRole]) return AUTHORED_SEMANTIC_TINT_ROLES[semanticRole];
-  if (semanticRole && [
-    'geology', 'warning', 'signal', 'glass', 'canopy_glass', 'sensor_lens', 'radiator', 'docking',
-    'service', 'ceramic', 'engine_ceramic', 'rubber', 'repair', 'exposed_alloy', 'heat_affected_alloy',
-    'copper_coil', 'maintenance_mark',
-  ].includes(semanticRole)) return 'none';
-  if (tags.damageRole === 'navLight' || tags.damageRole === 'sensor') return 'accent';
-  const source = String(material && material.name || '').toLowerCase();
-  if (/(?:glass|canopy|windscreen)/.test(source)) return 'none';
-  if (/(?:thruster|drive[_ -]?(?:aperture|core)|engine[_ -]?(?:glow|core))/.test(source)) return 'thruster';
-  // Older modular exports also stamped their whole LOD subtree as `tint: hull`, even where authored
-  // material names carry a stronger semantic role. Preserve those authored material families so a
-  // fighter keeps dark machinery and accent panels instead of collapsing to one flat grey value.
-  if (/(?:warning|hazard)/.test(source)) return 'none';
-  if (/(?:accent|trim|livery|stripe)/.test(source)) return 'accent';
-  if (/(?:armor|armour|mechanical|machinery|mech|interior|rib|clamp|frame)/.test(source)) return 'dark';
-  if (/(?:energy|emiss|emit|glow|nav|display|sensor|mining.?lens)/.test(source)) return 'none';
-  if (tags.tint) return String(tags.tint).toLowerCase();
-  if (tags.drive) return 'thruster';
-  return 'hull';
-}
-
 function applyAppearanceFinish(material, palette, role) {
   if (!material || !palette || !Number.isFinite(Number(material.roughness))) return material;
   if (material.userData && material.userData.spacefaceFinish === 'forge-v1') return material;
@@ -20817,14 +20744,6 @@ function tintHex(palette, role) {
   return normalizeTintHex(palette.hull);
 }
 
-function usesFineMaterialShareSignature(tags = {}, material) {
-  if (!material) return true;
-  if (material.transparent || material.transmission > 0 || material.depthWrite === false) return true;
-  if (tags.canopy || tags.drive === 'plume') return true;
-  if (tags.damageRole === 'navLight' || tags.damageRole === 'sensor') return true;
-  return false;
-}
-
 function hasAuthoredMaps(material) {
   return !!(material && (
     material.map || material.normalMap || material.roughnessMap || material.metalnessMap || material.aoMap || material.emissiveMap
@@ -20842,38 +20761,6 @@ function hullMaterialSuffix(materialOrTint) {
     if (match) return match[1].toLowerCase();
   }
   return String(materialOrTint || '').replace('#', '').toLowerCase() || 'native';
-}
-
-function materialShareSignature(material, tags = {}) {
-  if (!material || usesFineMaterialShareSignature(tags, material)) return materialBatchSignature(material);
-  const role = authoredSurfaceTintRole(tags, material);
-  // Palette tint is applied after sharing and lives in the instance key (`role|tint|...`).
-  // Including authored base color here splits fleets that share maps but differ by tiny albedo.
-  // Forge hulls share one panel texture set fleet-wide and carry identity in the colour factor, so
-  // their colour must stay in the share key or every forged ship would inherit the first one's paint.
-  const forge = !!(material.userData && material.userData.spacefaceFinish === 'forge-v1');
-  const tintable = !forge && (role === 'hull' || role === 'accent' || role === 'dark' || role === 'thruster');
-  const emissiveHex = colorSig(material.emissive);
-  // ROCK-04: a triplanar rock body takes its identity from its FAMILY, not from the authored
-  // colour â€” installTriplanarRock whitewashes `material.color` to 1,1,1 so the generated set
-  // supplies the albedo. That left every geological material in the shared pool with an
-  // identical signature, so the first rock admitted (a crystal monolith) owned the slot and
-  // every other substance â€” junk scrap included â€” drew it too. The family is the substance, so
-  // it has to be in the key.
-  const triplanar = String(material.userData && material.userData.spacefaceTriplanarRock || '');
-  return [
-    authoredBindingKey(material),
-    material.userData?.spacefaceFinish, material.userData?.forgeFinish,
-    tintable ? `color:tintable:${role}` : colorSig(material.color),
-    triplanar ? `triplanar:${triplanar}` : '',
-    fixedSig(material.roughness, 2),
-    fixedSig(material.metalness, 2),
-    emissiveHex,
-    emissiveHex === '000000' ? 'emiInt:na' : fixedSig(material.emissiveIntensity, 2),
-    fixedSig(material.transmission, 2),
-    fixedSig(material.clearcoat, 2),
-    fixedSig(material.clearcoatRoughness, 2),
-  ].join('|');
 }
 
 // -------------------------------------------------------------------------------------------------
