@@ -1,3 +1,6 @@
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // FB-074 — the authored light identities drive event lights instead of per-call-site hand tuning.
 //
 // Contract under test:
@@ -129,7 +132,11 @@ test('an unknown severity falls back to the base kind rather than dropping the l
 function captureHost() {
   const calls = { lights: [] };
   const host = Object.create(vfx);
-  host._flashLight = (...args) => { calls.lights.push(args); return true; };
+  host._scene = new THREE.Scene();
+  bindNocturneScene(host._scene, new DynamicLightPool(host._scene));
+  host._playerPos = () => ({ x: 0, z: 0 });
+  host._toLocalXZ = (x, z) => ({ x, z });
+  host._flashLight = (...args) => { calls.lights.push(args); return vfx._flashLight.call(host, ...args); };
   return { host, calls };
 }
 
@@ -159,7 +166,11 @@ test('a capital kill emits the explosionCapital plan through the destruction pip
   host._burst = 1;
   host.state = { settings: { video: {}, accessibility: {} } };
   host.bus = { emit() {} };
-  host._flashLight = (...args) => { lights.push(args); return true; };
+  host._scene = new THREE.Scene();
+  bindNocturneScene(host._scene, new DynamicLightPool(host._scene));
+  host._playerPos = () => ({ x: 0, z: 0 });
+  host._toLocalXZ = (x, z) => ({ x, z });
+  host._flashLight = (...args) => { lights.push(args); return vfx._flashLight.call(host, ...args); };
   host._spawnSprite = () => {};
   host._spawnProjectileTrailStreak = () => {};
   host._spawnParticle = () => {};
@@ -197,27 +208,18 @@ test('reduced motion keeps a non-zero floor through the real pool admission path
   const reduced = resolveVfxAccessibilityProfile({ video: { motionReduce: true } });
   assert.equal(reduced.eventLightPeakScale, 0.1, 'FB-077: reduced motion holds a 0.1 light floor');
 
-  // Minimal real-pool host: one pooled light slot so _flashLight runs end to end.
   const host = Object.create(vfx);
   host.state = { settings: { video: { motionReduce: true } }, entities: new Map(), playerId: 1 };
   host._playerPos = () => ({ x: 0, z: 0 });
   host._toLocalXZ = (x, z) => ({ x, z });
-  const slotObj = new THREE.PointLight(0xffffff, 0, 1);
-  host._lights = [{
-    slot: 0, obj: slotObj, active: false, intensity: 0, peak: 0, decay: 0, t: 0,
-    sustainedKey: null, sustained: false, admissionPriority: 0.5, admissionSerial: -1,
-  }];
-  host._freeLights = [0];
-  host._freeLightCount = 1;
-  host._activeLightCount = 0;
-  host._admissionSerial = 0;
-  host._lightCur = 0;
+  host._scene = new THREE.Scene();
+  bindNocturneScene(host._scene, new DynamicLightPool(host._scene));
   host._spawnLocalXZ = {};
 
   assert.equal(host._eventLight({ x: 0, z: 0 }, 'explosion', { severity: 'capital' }), true,
     'the reduced-motion floor must never zero an event light');
   const expectedPeak = scalePreset(VFX_LIGHT_PRESETS.explosionCapital, {}).peak * 0.1;
-  assert.ok(Math.abs(host._lights[0].peak - expectedPeak) < 1e-9,
-    `pool slot holds floor-scaled peak ${expectedPeak}, got ${host._lights[0].peak}`);
-  assert.ok(host._lights[0].peak > 0, 'the light survives reduced motion');
+  assert.ok(Math.abs(host.effectSources()[0].intensity / EVENT_LIGHT_GAIN - expectedPeak) < 1e-9,
+    `pool slot holds floor-scaled peak ${expectedPeak}, got ${host.effectSources()[0].intensity / EVENT_LIGHT_GAIN}`);
+  assert.ok(host.effectSources()[0].intensity / EVENT_LIGHT_GAIN > 0, 'the light survives reduced motion');
 });

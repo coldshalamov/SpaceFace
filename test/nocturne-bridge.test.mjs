@@ -27,7 +27,6 @@ function harness() {
   const system = Object.create(vfx);
   Object.assign(system, { _scene: scene, state, _admissionSerial: 0,
     _spawnLocalXZ: { x: 0, z: 0 }, _spawnAdmissionPriority: 0.8 });
-  system._initEventLights();
   return { scene, state, renderer, bus, headlights, runtime, camera, system };
 }
 function census(scene) {
@@ -45,7 +44,7 @@ test('real VFX, weapon and engine adapters share the dynamic pool two GPU points
   assert.deepEqual(census(h.scene), expected);
   const weapons = new WeaponLightPool(h.scene);
   const overhead = createFlightOverheadPresentation(h.scene);
-  assert.ok(h.system._lights.length > 6, 'logical event capacity is independent of the old GPU pool');
+  assert.equal(h.system.activeEffectLights(), 0);
   assert.ok(weapons.size > 2, 'logical weapon capacity is independent of old two-light residency');
   assert.deepEqual(census(h.scene), expected);
   assert.equal(h.system._flashLight({ x: 8, z: 0 }, 0xff6010, 4, 8, 140, 0.9), true);
@@ -56,7 +55,7 @@ test('real VFX, weapon and engine adapters share the dynamic pool two GPU points
   h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.some(light => light.intensity > 0), 'same-frame effects light real surfaces');
   assert.deepEqual(census(h.scene), expected);
-  h.system._releaseTransientEventLights(); weapons.clear(); h.runtime.flush(h.camera);
+  h.system.releaseAllEffectLights(); weapons.clear(); h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
   overhead.dispose(); weapons.dispose(); h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
   assert.equal(nocturneForScene(h.scene), null);
@@ -68,9 +67,10 @@ test('normalized existing event priorities retain their gameplay meaning', () =>
   assert.equal(eventPriorityClass(0.5), 2);
   assert.equal(eventPriorityClass(0.1), 1);
   const h = harness();
-  const slot = h.system._claimEventLightSlot(0.9);
-  assert.equal(slot.obj._nocturneSource.priority, 3);
-  assert.ok(slot.obj._nocturneSource.importance >= 1.9);
+  h.system._flashLight({ x: 0, z: 0 }, 0xffffff, 4, 8, 140, 0.9);
+  const slot = h.system.effectSources()[0];
+  assert.equal(slot.priority, 3);
+  assert.ok(slot.importance >= 1.9);
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
 });
 
@@ -104,16 +104,16 @@ test('material contact stays secondary while a gyre payload uses the normalized 
   const materialOwner = { renderer: materialRoot, live: 1, contactLight: contact };
   registerMaterialOwner(materialOwner);
   h.system._syncMaterialContactLight();
-  const secondary = h.system._findSustainedEventLight('living-material-contact');
+  const secondary = h.system.effectSources().find(s => s.effectRole === 'living-material-contact');
   assert.equal(secondary.admissionPriority, 0.24);
-  assert.equal(secondary.obj._nocturneSource.priority, 1);
-  assert.equal(secondary.obj._nocturneSource.importance, 1.24);
+  assert.equal(secondary.priority, 1);
+  assert.equal(secondary.importance, 1.24);
   h.system._gyreSnareFx = { payloadLight: { ...contact, color: '#ffa366' } };
   h.system._updateGyrePayloadLight();
-  const major = h.system._findSustainedEventLight('gyre-payload');
+  const major = h.system.effectSources().find(s => s.effectRole === 'gyre-payload');
   assert.equal(major.admissionPriority, 0.9);
-  assert.equal(major.obj._nocturneSource.priority, 3);
-  assert.equal(major.obj._nocturneSource.importance, 1.9);
+  assert.equal(major.priority, 3);
+  assert.equal(major.importance, 1.9);
   assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   unregisterMaterialOwner(materialOwner); materialRoot.removeFromParent();
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
@@ -121,18 +121,15 @@ test('material contact stays secondary while a gyre payload uses the normalized 
 
 test('VFX teardown retires logical sources before reinitialization in the same renderer', () => {
   const h = harness();
-  const beforeEvents = h.runtime.registry.size - h.system._lights.length;
-  const slot = h.system._claimEventLightSlot(0.9);
-  slot.obj.intensity = 6000;
-  const oldSource = slot.obj._nocturneSource;
+  const beforeEvents = h.runtime.registry.size;
+  h.system._flashLight({ x: 0, z: 0 }, 0xffffff, 4, 8, 140, 0.9);
+  const oldSource = h.system.effectSources()[0];
   h.system.destroy();
   assert.equal(oldSource.registered, false);
   assert.equal(h.runtime.registry.size, beforeEvents);
   const next = Object.create(vfx);
   Object.assign(next, { _scene: h.scene, state: h.state, _admissionSerial: 0 });
-  next._initEventLights();
-  assert.notEqual(next._lights[0].obj._nocturneSource, oldSource);
-  assert.ok(next._lights.every(entry => entry.obj.intensity === 0));
+  assert.equal(next.activeEffectLights(), 0);
   h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
   next.destroy(); h.runtime.dispose(); h.headlights.dispose();
@@ -197,21 +194,19 @@ test('exiting to menu retires VFX CPU envelopes before the next light update', (
   h.system._subscribe();
   assert.equal(h.system._flashLight({ x: 8, z: 0 }, 0xff6010, 4, 2, 140, 0.9), true);
   h.system._decayEventLights(1 / 60);
-  const slot = h.system._lights.find(entry => entry.active);
-  assert.ok(slot?.peak > 0 && slot.intensity > 0, 'a transient still has a live CPU envelope');
+  const slot = h.system.effectSources()[0];
+  assert.ok(slot?.intensity > 0);
   h.runtime.flush(h.camera);
   assert.ok(h.runtime.pointLights.some(light => light.intensity > 0));
 
   h.state.mode = 'menu';
   h.bus.emit('game:exitToMenu', {});
-  assert.equal(slot.obj.intensity, 0, 'runtime boundary clears the published logical light');
-  assert.equal(slot.active, false, 'the producer must also retire its envelope');
-  assert.equal(slot.peak, 0);
-  assert.equal(h.system._activeLightCount, 0);
-  assert.equal(h.system._freeLightCount, h.system._lights.length);
+  assert.equal(slot.registered, false);
+  assert.equal(slot.gain, 0);
+  assert.equal(h.system.activeEffectLights(), 0);
   assert.equal(h.system._decayEventLights(1 / 60), false);
   h.runtime.flush(h.camera);
-  assert.equal(slot.obj.intensity, 0, 'the next menu update cannot resurrect the old flash');
+  assert.equal(h.runtime.registry.get(slot.id), null);
   assert.ok(h.runtime.pointLights.every(light => light.intensity === 0));
   assert.deepEqual(census(h.scene), { points: 2, spots: 1, shadowSpots: 1 });
   h.system.destroy(); h.runtime.dispose(); h.headlights.dispose();
@@ -257,4 +252,26 @@ test('retained runtime handles release old world references and dispose only onc
     assert.equal(retiredBoundaryCalls, 0, 'old runtime no longer subscribes');
     h.system.destroy(); h.headlights.dispose({ disposeGpu }); root.removeFromParent();
   }
+});
+
+test('live prepare advances once and VFX publishes through the zero-time flush', () => {
+  const h = harness();
+  h.state.tick = 1;
+  h.system.init({ state: h.state, bus: h.bus, helpers: {} });
+  const steps = [];
+  const update = h.runtime.director.update.bind(h.runtime.director);
+  h.runtime.director.update = (dt, ...args) => { steps.push(dt); return update(dt, ...args); };
+  h.system._flashLight({ x: 1, z: 0 }, 0xffffff, 4, 8, 140, 0.95);
+  const [source] = h.system.effectSources();
+  h.runtime.prepare(1 / 60, h.camera, null, new Map());
+  h.system.update(1 / 60);
+  h.runtime.flush(h.camera);
+  assert.deepEqual(steps, [1 / 60, 0]);
+  assert.equal(source.age, 1 / 60);
+  assert.ok(h.runtime.pointLights.some(l => l.intensity > 0));
+  h.bus.emit('save:restoring', {});
+  h.runtime.flush(h.camera);
+  assert.equal(source.registered, false);
+  assert.equal(h.system.activeEffectLights(), 0);
+  h.system.destroy(); h.runtime.dispose();
 });

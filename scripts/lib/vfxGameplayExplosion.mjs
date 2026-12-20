@@ -1,3 +1,4 @@
+import { mountLabLights } from '../../src/render/dynamicLightPool.js';
 // Standalone visual-lab mount of the shipping destruction owner. Recipes, pool admission,
 // accessibility, phased timing and integration remain in vfx.js and its production renderers.
 import * as THREE from 'three';
@@ -32,6 +33,7 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
   const root = new THREE.Group();
   root.name = 'ProductionDestructionVfx';
   scene.add(root);
+  const unmountLights = mountLabLights(scene, root);
   const privateState = {
     ...state,
     mode: state.mode || 'flight',
@@ -147,7 +149,7 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
       phases: phases.slice(), explosions: owner._explosions.stats(),
       pending: owner._pendingDetonations.filter(record => record.active).length,
       sprites: owner._liveSpriteCount, particles: owner._leanEffects?.liveCount('shard') || 0,
-      streaks: owner._leanEffects?.liveCount('streak') || 0, eventLights: owner._activeLightCount,
+      streaks: owner._leanEffects?.liveCount('streak') || 0, eventLights: owner.activeEffectLights(),
       buckets: Object.fromEntries(['glow', 'ring', 'combustion', 'smoke']
         .map(kind => [kind, owner._spriteBatches[kind].mesh.count])),
       gasBodies: owner._gas?.mesh?.count ?? 0,
@@ -189,12 +191,12 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
 
     while (owner._liveSpriteCount) owner._retireSprite(owner._activeSprites[owner._liveSpriteCount - 1]);
     owner._clearTrailStreaks();
-    // The event-light pool is created lazily by the live vfx owner; a fresh lab adapter has none.
-    for (const light of owner._lights || []) owner._retireEventLightSlot(light);
+    // Clear only this presenter on the shared scene mount.
+    owner.releaseAllEffectLights();
     owner._initArcadeStructural();
     // Arcade-structural is another lazily-built owner member on a fresh lab adapter.
     owner._arcadeStructural?.clear();
-    // Same lazy-init contract as the light pool: the gas system exists only after the live
+    // The gas system exists only after the live
     // owner's first decode window, which a fresh lab adapter has not reached.
     owner._gas?.clear();
     owner._actionVfx?.clear();
@@ -279,7 +281,7 @@ export function createGameplayExplosion({ scene, camera, state, renderer = null,
     if (disposed) return;
     reset();
     owner.destroy();
-    root.removeFromParent();
+    unmountLights(); root.removeFromParent();
     disposed = true;
   }
   const ready = resetGameplayVfxWhenReady(owner, () => reset({ seed, time: lastTime }));

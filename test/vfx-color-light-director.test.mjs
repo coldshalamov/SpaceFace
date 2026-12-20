@@ -19,8 +19,8 @@ function poolSize(path, name) {
   return Number(m[1]);
 }
 
-test('logical light pools stay fixed: 6 event + 12 weapon flash records, the GPU set is the shared pool of 4', () => {
-  assert.equal(poolSize('../src/render/vfx.js', 'EVENT_LIGHT_POOL_SIZE'), 6);
+test('logical light pools stay fixed: 6 event + 12 weapon flash records, the GPU set is the shared pool of 2', () => {
+  assert.equal(poolSize('../src/render/dynamicLightPool.js', 'EVENT_LIGHT_BUDGET'), 6);
   assert.equal(poolSize('../src/render/weapons/weaponLights.js', 'WEAPON_LIGHT_POOL_SIZE'), 12);
 });
 

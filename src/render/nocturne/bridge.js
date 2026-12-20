@@ -61,7 +61,9 @@ const detachedRegistry = new NocturneRegistry({ capacity: 256 });
 /** The one way a presenter obtains a logical light. Never constructs a THREE.Light. */
 export function createSceneLight(scene, id, type = 'point', options = {}) {
   const owner = nocturneForScene(scene);
-  if (owner) return owner.createLight(id, type, options);
+  if (owner) return owner.createLight
+    ? owner.createLight(id, type, options)
+    : createLogicalLight(owner.registry, id, type, options);
   const existing = detachedRegistry.get(id);
   if (existing) detachedRegistry.unregister(id);
   return createLogicalLight(detachedRegistry, id, type, options);
@@ -71,4 +73,14 @@ export function createSceneLight(scene, id, type = 'point', options = {}) {
 export function requestSceneLight(scene, request) {
   const owner = nocturneForScene(scene);
   return owner ? owner.requestLight(request) : null;
+}
+
+// Full runtime and standalone lab mounts expose the same pool.
+export function sceneLightPool(scene) {
+  const owner = nocturneForScene(scene);
+  return owner?.lightPool ?? owner;
+}
+
+export function advanceSceneLights(scene, dt, camera) {
+  return sceneLightPool(scene)?.update(dt, camera);
 }

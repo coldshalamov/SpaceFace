@@ -123,7 +123,7 @@ async function sampleTelemetry(label) {
     const stream = vfx?._energy?.plasmaStream;
     const retro = vfx?._energy?.retroVolume;
     const rcs = vfx?._energy?.rcsSystem;
-    const plumeLight = vfx?._lights?.find((s) => s.sustainedKey === 'player-plume') || null;
+    const plumeLight = vfx?.effectSources().find((s) => s.effectRole === 'player-plume') || null;
     const sInfo = stream ? stream.inspect() : null;
     return {
       label: lbl,
@@ -144,8 +144,8 @@ async function sampleTelemetry(label) {
       retroSpool: retro ? Number((retro.spool || 0).toFixed(3)) : 0,
       retroLive: retro?._liveCount || 0,
       rcsActiveImpulses: rcs?.pool?.activeImpulseCount || 0,
-      plumeLightActive: !!(plumeLight && plumeLight.active),
-      plumeLightRange: plumeLight ? Number((plumeLight.obj?.distance || 0).toFixed(2)) : 0,
+      plumeLightActive: !!(plumeLight && plumeLight.registered),
+      plumeLightRange: plumeLight ? Number((plumeLight.range || 0).toFixed(2)) : 0,
     };
   }, label);
 }

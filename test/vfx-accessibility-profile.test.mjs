@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -12,7 +14,6 @@ import {
   resolveVfxAccessibilityProfile,
 } from '../src/render/vfxAccessibility.js';
 import {
-  EVENT_LIGHT_POOL_SIZE,
   RIBBON_DISCONTINUITY_MAX_WU,
   RIBBON_NPC_OWNER_CAP,
   eventLightPoolSizeFor,
@@ -21,9 +22,9 @@ import {
 } from '../src/render/vfx.js';
 
 test('event-light shader structure stays invariant across live accessibility and quality settings', () => {
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: false }), EVENT_LIGHT_POOL_SIZE);
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'low', motionReduce: false }), EVENT_LIGHT_POOL_SIZE);
-  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: true }), EVENT_LIGHT_POOL_SIZE);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: false }), EVENT_LIGHT_BUDGET);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'low', motionReduce: false }), EVENT_LIGHT_BUDGET);
+  assert.equal(eventLightPoolSizeFor({ particleQuality: 'high', motionReduce: true }), EVENT_LIGHT_BUDGET);
 });
 
 test('reduced-flash presentation stays readable without full-screen intensity spikes', () => {
@@ -59,12 +60,13 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
 
   const normal = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 40, 1, 0, '#ffffff', 0, 0);
   const normalCapped = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 90, 1, 0, '#ffffff', 0, 0);
   system._flashLight({ x: 0, z: 0 }, '#ffffff', 10, 8, 100);
-  const normalPeak = system._lights[0].peak;
+  const normalPeak = system.effectSources()[0].intensity;
 
   state.settings.accessibility.flashReduce = true;
   const reduced = system._spawnSprite(0, 0, 0, 0, 0.06, 30, 40, 1, 0, '#ffffff', 0, 0);
@@ -72,7 +74,7 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   const reducedCombustion = system._spawnSprite(4, 0, 0, 0, 0.08, 24, 70, 0.8, 0,
     '#ff6a24', 0, 0, 2.2, 0);
   system._flashLight({ x: 0, z: 0 }, '#ffffff', 10, 8, 100);
-  const reducedPeak = system._lights[1].peak;
+  const reducedPeak = system.effectSources()[1].intensity;
 
   assert.ok(reduced.op0 < normal.op0);
   assert.ok(reduced.size1 < normal.size1);
@@ -84,7 +86,7 @@ test('the pooled VFX choke points apply reduced-flash policy to every effect fam
   assert.ok(reducedCombustion.op0 <= 0.32,
     'irregular combustion must use the same reduced-flash choke point as generic flash cards');
   assert.ok(reducedCombustion.size1 < 70);
-  assert.ok(reducedPeak < normalPeak * 0.3);
+  assert.equal(reducedPeak, normalPeak * 0.24);
 });
 
 test('luminous velocity ribbons honor flash, motion, quality, and engine-trail settings live', () => {

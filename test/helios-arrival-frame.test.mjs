@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
@@ -91,7 +93,7 @@ test('the live berth floods start each numbered lamp half a second after the pre
   }
   station.view = { root };
   const lights = Object.assign(Object.create(vfx), { state, _scene: new THREE.Scene() });
-  lights._initEventLights();
+  bindNocturneScene(lights._scene, new DynamicLightPool(lights._scene));
   state.mode = 'flight';
 
   for (let frame = 0; frame <= 120; frame++) {

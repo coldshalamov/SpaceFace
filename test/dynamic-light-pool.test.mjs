@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
-import { DynamicLightPool, DYNAMIC_LIGHT_POOL_SIZE } from '../src/render/dynamicLightPool.js';
+import { DynamicLightPool, DYNAMIC_LIGHT_POOL_SIZE, mountLabLights } from '../src/render/dynamicLightPool.js';
 
 function makePool() {
   const scene = new THREE.Scene();
@@ -159,4 +159,95 @@ test('the flight scene mounts at most seven constant lights', () => {
   const mounts = setup.match(/new THREE\.(Ambient|Directional|Hemisphere|Point|Spot)Light\(/g) || [];
   assert.deepEqual(mounts, ['new THREE.DirectionalLight(', 'new THREE.DirectionalLight(', 'new THREE.HemisphereLight(']);
   assert.equal(mounts.length + DYNAMIC_LIGHT_POOL_SIZE + 2, 7);
+});
+
+import { bindNocturneScene, sceneLightPool } from '../src/render/nocturne/bridge.js';
+import { vfx, PLAYER_FACING_CONTACT_PRIORITY_FLOOR } from '../src/render/vfx.js';
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
+
+function effectHost(scene) {
+  const state = { run: { id: 'run1' }, world: { currentSectorId: 'port', enterSerial: 3 },
+    tick: 12, settings: { video: {} }, playerId: 7, entities: new Map([[7, { pos: { x: 0, z: 0 } }]]) };
+  return Object.assign(Object.create(vfx), { state, _scene: scene, _spawnLocalXZ: {} });
+}
+
+test('a saturated fight keeps thrust and the protected hit readable, then fades and releases on restart', () => {
+  const { scene, pool } = makePool();
+  const fx = effectHost(scene);
+  assert.equal(fx._eventLight({ x: 0, z: 0 }, 'impact'), false);
+  bindNocturneScene(scene, pool);
+  for (let x = 600; x < 606; x++) assert.ok(fx._flashLight({ x, z: 0 }, 0xffffff, 1, 8, 60, 0.3));
+  assert.equal(fx._flashLight({ x: 0, z: 0 }, 0xffffff, 1, 8, 60, 0.1), false);
+  const nozzle = { alive: true, x: 2, y: 2, z: 0, r: 0, g: 1, b: 1, range: 12, intensity: 2 };
+  assert.ok(fx._upsertPlayerPlumeEventLight(nozzle));
+  const plume = fx.effectSources().find(s => s.effectRole === 'player-plume');
+  nozzle.intensity = 1;
+  fx._upsertPlayerPlumeEventLight(nozzle);
+  assert.equal(plume.intensity, EVENT_LIGHT_GAIN);
+  const contact = fx._contactReceipt({ attackerId: 2, targetId: 7 });
+  assert.equal(PLAYER_FACING_CONTACT_PRIORITY_FLOOR, 0.78);
+  fx._emitContactLight(contact, { x: 1, z: 0 }, 'impact', {}, PLAYER_FACING_CONTACT_PRIORITY_FLOOR);
+  const hit = contact.lightSource;
+  assert.ok(hit.priority >= 3);
+  assert.equal(fx.activeEffectLights(), 6);
+  fx._decayEventLights(0);
+  assert.deepEqual(lit(pool).map(l => l.p).sort(), [1, 2]);
+  fx._decayEventLights(0.06);
+  assert.ok(plume.gain > 0 && plume.gain < 1);
+  fx._decayEventLights(hit.ttl / 2);
+  assert.ok(!plume.registered && hit.gain > 0 && hit.gain < 1);
+  fx.state.run = { id: 'run2' };
+  fx._upsertPlayerPlumeEventLight(nozzle);
+  assert.equal(hit.registered, false);
+  assert.equal(pool.registry.size, 1);
+  assert.notEqual(fx.effectSources()[0].id, plume.id);
+  fx.destroy();
+  assert.equal(pool.registry.size, 0);
+  pool.dispose();
+});
+
+test('each lab call publishes once, zero holds time and a full lifetime expires once', () => {
+  const { scene, pool } = makePool();
+  bindNocturneScene(scene, pool);
+  const fx = effectHost(scene);
+  const steps = [];
+  const update = pool.director.update.bind(pool.director);
+  pool.director.update = (dt, ...args) => { steps.push(dt); return update(dt, ...args); };
+  fx._flashLight({ x: 3, z: 0 }, 0xffffff, 2, 8, 60, 0.9);
+  const [source] = fx.effectSources();
+  assert.equal(fx._decayEventLights(0), true);
+  assert.equal(source.age, 0);
+  assert.equal(lit(pool).length, 1);
+  assert.equal(fx._decayEventLights(source.ttl), false);
+  assert.equal(source.age, source.ttl);
+  assert.deepEqual(steps, [0, source.ttl]);
+  assert.equal(lit(pool).length, 0);
+  assert.equal(pool.registry.size, 0);
+  pool.dispose();
+});
+
+test('lab groups share one mount and a reset leaves other presenters intact', () => {
+  const scene = new THREE.Scene();
+  const a = new THREE.Group(), b = new THREE.Group();
+  scene.add(a, b);
+  const closeA = mountLabLights(scene, a), closeB = mountLabLights(scene, b);
+  const fx = effectHost(a), other = effectHost(b);
+  const pool = sceneLightPool(scene);
+  assert.equal(countLights(scene), 2);
+  assert.equal(sceneLightPool(b), pool);
+  fx._eventLight({ x: 1, z: 0 }, 'explosion');
+  fx._setPowerLight('pull:7', { x: 0, z: 0, intensity: 1, radius: 90, color: 0xffffff });
+  other._eventLight({ x: 2, z: 0 }, 'explosion');
+  fx._decayEventLights(0);
+  assert.equal(fx.activeEffectLights(), 2);
+  fx.releaseAllEffectLights();
+  assert.equal(fx.activeEffectLights(), 0);
+  assert.equal(other.activeEffectLights(), 1);
+  assert.equal(pool.registry.size, 1);
+  closeA();
+  assert.equal(countLights(scene), 2);
+  other.destroy();
+  closeB();
+  assert.equal(countLights(scene), 0);
+  assert.equal(sceneLightPool(scene), null);
 });

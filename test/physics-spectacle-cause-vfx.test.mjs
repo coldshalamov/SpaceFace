@@ -1,3 +1,6 @@
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -494,6 +497,7 @@ test('real pooled medium collision applies reduced-flash size, opacity, and ligh
     content: {},
   };
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus: createBus(), helpers: {} });
   assert.equal(system._onCollisionConsequence({
     tick: 20,
@@ -515,8 +519,8 @@ test('real pooled medium collision applies reduced-flash size, opacity, and ligh
   // The contact seat width is the contact extent's seat piece (r * .22 in _draw), scaled once by
   // the reduced-flash size profile (.68), not the body radius directly.
   assert.ok(Math.abs(system._combatContactVfx.batch.attributes[2].getX(0) - slot.radius * .22 * .68) < 1e-5);
-  const activeLights = system._lights.filter((slot) => slot.active);
+  const activeLights = system.effectSources();
   assert.equal(activeLights.length, 1);
-  assert.ok(Math.abs(activeLights[0].peak - 2.6 * Math.sqrt(14/150) * 0.24) < 1e-12);
+  assert.ok(Math.abs(activeLights[0].intensity / EVENT_LIGHT_GAIN - 2.6 * Math.sqrt(14/150) * 0.24) < 1e-12);
   system.destroy();
 });

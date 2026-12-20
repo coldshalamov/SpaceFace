@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -35,6 +37,7 @@ function makeState(particleQuality = 'low') {
 function makeVfxHarness(particleQuality = 'low') {
   const state = makeState(particleQuality);
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus: createBus(), helpers: {} });
   return { state, system };
 }
@@ -433,22 +436,21 @@ test('saturated lean streak pool admits hero work, rejects weaker work, and drai
 
 test('event-light saturation preserves hero lights and rejects weaker ambient replacement', () => {
   const { system } = makeVfxHarness();
-  for (let i = 0; i < system._lights.length; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET; i++) {
     assert.equal(system._flashLight({ x: i, z: 0 }, '#ffffff', 3, 8, 100, 0.1), true);
   }
-  const oldest = system._lights[0];
+  const oldest = system.effectSources()[0];
   assert.equal(system._flashLight({ x: 0, z: 0 }, '#ffcc88', 8, 8, 120, 0.96), true);
-  assert.equal(oldest.admissionPriority, 0.96);
-  const heroSerial = oldest.admissionSerial;
+  assert.equal(oldest.registered, false);
+  const hero = system.effectSources().at(-1);
+  assert.equal(hero.admissionPriority, 0.96);
   assert.equal(system._flashLight({ x: 0, z: 0 }, '#ffffff', 2, 8, 100, 0.01), false);
-  assert.equal(oldest.admissionSerial, heroSerial);
-  assert.equal(system._activeLightCount, system._lights.length);
+  assert.ok(hero.registered);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
 
   system._decayEventLights(10);
-  assert.equal(system._activeLightCount, 0);
-  assert.equal(system._freeLightCount, system._lights.length);
-  assert.ok(system._lights.every((slot) => slot.admissionPriority === DEFAULT_VFX_ADMISSION_PRIORITY));
-  assert.ok(system._lights.every((slot) => slot.admissionSerial === -1));
+  assert.equal(system.activeEffectLights(), 0);
+  assert.equal(hero.registered, false);
 });
 
 test('fallback explosion preserves resident shard and streak pool priority and authored light priorities', () => {
@@ -474,7 +476,7 @@ test('fallback explosion preserves resident shard and streak pool priority and a
   assert.ok(shardPriorities.length > 0, 'the fallback fills the lean shard family');
   assert.ok(shardPriorities.every((priority) => priority === 0.93),
     'the fallback shard family preserves the resident pool priority');
-  assert.ok(system._activeLightCount > 0);
+  assert.ok(system.activeEffectLights() > 0);
   assert.ok(Array.from(system._activeSprites.slice(0, system._liveSpriteCount),
     (slot) => system._spr[slot].admissionPriority).every((priority) => priority === 0.93));
   // FB-074 gives the lighting director its own authored admission policy. It no longer
@@ -482,7 +484,7 @@ test('fallback explosion preserves resident shard and streak pool priority and a
   // still protect the resident pool admission path.
   const authoredLightPriorities = new Set(['ignition', 'internal', 'internal-secondary', 'burst', 'rupture', 'beat']
     .map(severity => presetFor('explosion', severity)?.priority));
-  assert.ok(system._lights.filter((slot) => slot.active)
+  assert.ok(system.effectSources()
     .every((slot) => authoredLightPriorities.has(slot.admissionPriority)));
   const streakPriorities = liveLeanPriorities(system, 'streak');
   assert.ok(streakPriorities.length > 0, 'the fallback fills the lean streak family');

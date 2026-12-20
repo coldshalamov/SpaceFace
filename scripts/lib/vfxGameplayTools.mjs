@@ -1,3 +1,4 @@
+import { mountLabLights } from '../../src/render/dynamicLightPool.js';
 // Production presentation owners with small deterministic demonstration inputs; no copied recipes.
 import * as THREE from 'three';
 import { vfx } from '../../src/render/vfx.js';
@@ -36,6 +37,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   getShipBlueprint = null, viewportHeight = 720 }) {
   if (!scene || !camera || !state || !shipMesh || !targetMesh) throw new Error('Tools lab needs scene, state, camera and authored meshes');
   const root = new THREE.Group(); root.name = 'ProductionToolVfx'; scene.add(root);
+  const unmountLights = mountLabLights(scene, root);
   const entities = new Map();
   const privateState = { ...state, mode: 'flight', simTime: 0, entities,
     settings: state.settings || { video: {}, accessibility: {} },
@@ -129,7 +131,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
     while (owner._liveSpriteCount) owner._retireSprite(owner._activeSprites[owner._liveSpriteCount - 1]);
     // The event-light pool and gas system are lazily built by the live owner (wave-143 payload
     // gate); a fresh lab adapter at construction time has neither yet.
-    owner._clearTrailStreaks(); for (const light of owner._lights || []) owner._retireEventLightSlot(light);
+    owner._clearTrailStreaks(); owner.releaseAllEffectLights();
     owner._gas?.clear(); owner._leanEffects?.clear(); propulsion.reset();
     if (owner._leanEffects) owner._leanEffects.fragments.serial = seed;
     propulsion._time = 0; propulsion._boostBlend = 0; propulsion._lastDrive = 0; propulsion._lastBoost = 0;
@@ -438,7 +440,7 @@ export function createGameplayTools({ scene, camera, state, shipMesh, targetMesh
   }
   function dispose() {
     if (disposed) return;
-    reset(); propulsion.dispose(); owner.destroy(); root.removeFromParent(); disposed = true;
+    reset(); propulsion.dispose(); owner.destroy(); unmountLights(); root.removeFromParent(); disposed = true;
   }
   const ready = resetGameplayVfxWhenReady(owner, reset);
   return { root, ready, reset, update, inspect, dispose, scenarios: GAMEPLAY_TOOL_SCENARIOS };

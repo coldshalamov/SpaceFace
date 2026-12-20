@@ -1,3 +1,5 @@
+import { advanceSceneLights } from '../../src/render/nocturne/bridge.js';
+import { mountLabLights } from '../../src/render/dynamicLightPool.js';
 // Deterministic inputs for the shipping weapon and shield owners. No lab-only shaders/recipes.
 import * as THREE from 'three';
 import { WEAPONS } from '../../src/data/weapons.js';
@@ -58,6 +60,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
   }
   const defaultTargetMesh = targetMesh, defaultTargetEntity = targetEntity;
   const root = new THREE.Group(); root.name = 'ProductionWeaponVfx'; scene.add(root);
+  const unmountLights = mountLabLights(scene, root);
   const pool = createGpuParticlePool(root, { fragments: true });
   const actions = new ActionVfx(root);
   const entities = new Map(), meshes = new Map(), auxMeshes = new Map();
@@ -136,7 +139,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
       mineOwner._commitLeanEffects(false); mineOwner._decayEventLights(dt);
       mineOwner._gas?.setAccessibility(profile); mineOwner._gas?.update(clock, camera);
       mineOwner._statusMatterVfx?.update(privateState);
-    }
+    } else advanceSceneLights(root, dt, camera);
   }
   function clearExtraOwners() {
     if (mineOwner && mineOwner._combatBeams === combatBeams) mineOwner._combatBeams = null;
@@ -442,7 +445,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
       lights: countSlots(presenter?.lights), particles, shield: shieldPool.shield.mesh.count,
       transport: pool.liveCount('ember') + pool.liveCount('spark'),
       mineParticles: mineOwner?._leanEffects?.liveCount('shard') || 0, mineSprites: mineOwner?._liveSpriteCount || 0,
-      mineLights: mineOwner?._activeLightCount || 0,
+      mineLights: mineOwner?.activeEffectLights() || 0,
       burningHullSurfaces: mineOwner?._statusMatterVfx?.stats.surfaces || 0,
       burningHullParticles: mineOwner?._statusMatterVfx?.stats.particles || 0,
       actionSurfaces: actions.batch.count, actionParticles: actions.particles.live,
@@ -494,7 +497,7 @@ export function createGameplayWeapons({ scene, state, camera = state?.render?.ca
       if (branch === shieldPool.shield) branch.mesh?.geometry.dispose();
       branch.material?.dispose();
     }
-    shieldBubble.material.dispose(); shieldCarrier.clear(); root.removeFromParent();
+    shieldBubble.material.dispose(); shieldCarrier.clear(); unmountLights(); root.removeFromParent();
     entities.clear(); meshes.clear(); auxMeshes.clear(); disposed = true;
   }
   reset({ seed, time: Number(state.simTime) || 0 });

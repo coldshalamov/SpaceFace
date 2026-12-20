@@ -16,9 +16,9 @@ function check(name, ok, detail = '') {
 // 1. Pools stay fixed (light COUNT is shader-program state).
 {
   const vfx = read('src/render/vfx.js');
-  check('event pool = 6', /EVENT_LIGHT_POOL_SIZE\s*=\s*6/.test(vfx));
+  check('event pool = 6', /EVENT_LIGHT_BUDGET\s*=\s*6/.test(read('src/render/dynamicLightPool.js')));
   const wl = read('src/render/weapons/weaponLights.js');
-  check('weapon pool = 2', /WEAPON_LIGHT_POOL_SIZE\s*=\s*2/.test(wl));
+  check('weapon pool = 12', /WEAPON_LIGHT_POOL_SIZE\s*=\s*12/.test(wl));
   check('no new PointLight owners',
     (vfx.match(/new THREE\.PointLight/g) || []).length <= 1
     && (wl.match(/new THREE\.PointLight/g) || []).length <= 1,

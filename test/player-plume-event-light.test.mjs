@@ -1,9 +1,12 @@
+import { EVENT_LIGHT_GAIN } from '../src/render/vfxColorLightDirector.js';
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
-import { EVENT_LIGHT_POOL_SIZE, vfx } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
 import { KESTREL_MAIN_PLUME_RECIPE } from '../src/render/thruster/recipes/kestrelRecipes.js';
 import { EventLightPool } from '../src/render/thruster/systems/eventLight.js';
 import { resolveVfxAccessibilityProfile } from '../src/render/vfxAccessibility.js';
@@ -96,13 +99,14 @@ function makeHarness({
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
   system._initEnergy();
   return { system, state, bus, player, npc, scene };
 }
 
 function playerPlumeSlot(system) {
-  return system._lights.find((slot) => slot.sustainedKey === PLAYER_PLUME_KEY) || null;
+  return system.effectSources().find((slot) => slot.effectRole === PLAYER_PLUME_KEY) || null;
 }
 
 // The player hero light is driven by the plasma stream's own eventLightSource(),
@@ -115,12 +119,10 @@ function plasmaLightExpectation(src, system) {
   const drive = Math.max(0, Math.min(1.4, src.drive || 0));
   const norm = Math.max(0, Math.min(1, (drive - 0.06) / 0.94));
   const boost = Math.max(0, Math.min(1, src.boost || 0));
-  const flashGate = (system._productionThrusterA11y && system._productionThrusterA11y.reducedFlash)
-    ? 0.25 : 1;
   const lightRamp = Number.isFinite(src.ramp) ? Math.max(0, Math.min(1, src.ramp)) : 1;
   return {
     intensity: Math.min(2.6,
-      2.6 * (0.24 + 0.76 * norm) * (1 + boost * 0.28) * flashGate * peakScale * lightRamp),
+      2.6 * (0.24 + 0.76 * norm) * (1 + boost * 0.28) * lightRamp) * peakScale * EVENT_LIGHT_GAIN,
     range: 10.5 * (0.5 + 0.5 * norm),
   };
 }
@@ -162,9 +164,8 @@ test('live bridge samples only the retained exact player after the fleet frame',
   const slot = warmPlayerPlume(harness);
 
   assert.ok(slot, 'active exact-player plume claims one sustained PointLight');
-  assert.equal(scene.children.filter((child) => child.isPointLight).length, 0, 'event lights are logical; the shared pool owns the GPU set');
-  assert.equal(system._activeLightCount, 1);
-  assert.equal(system._freeLightCount, EVENT_LIGHT_POOL_SIZE - 1);
+  assert.equal(scene.children.filter((child) => child.isPointLight).length, 2, 'event lights are logical; the shared pool owns the GPU set');
+  assert.equal(system.activeEffectLights(), 1);
 
   const fleet = system._energy.fleet;
   const playerRecord = fleet.findShip(player.id);
@@ -181,23 +182,18 @@ test('live bridge samples only the retained exact player after the fleet frame',
   assert.ok(src && src.on === true, 'exact-player plasma source publishes a live light frame');
   assert.ok(npcRecord.socketCount >= 1, 'admitted NPC wrote real sockets into the family aggregate');
   const expected = plasmaLightExpectation(src, system);
-  near(slot.obj.position.x, src.x, 1e-6, 'exact player nozzle x');
-  near(slot.obj.position.y, src.y + 1.0, 1e-6, 'exact player nozzle y lifted to the hull deck');
-  near(slot.obj.position.z, src.z, 1e-6, 'exact player nozzle z');
+  near(slot.position.x, src.x, 1e-6, 'exact player nozzle x');
+  near(slot.position.y, src.y + 1.0, 1e-6, 'exact player nozzle y lifted to the hull deck');
+  near(slot.position.z, src.z, 1e-6, 'exact player nozzle z');
   near(slot.intensity, expected.intensity, 1e-9, 'pre-scaled source intensity copied once');
-  near(slot.obj.distance, expected.range, 1e-9, 'bounded source range copied once');
-  assert.ok(Math.abs(slot.obj.position.x - npcRecord.sockets[0].x) > 100,
+  near(slot.range, expected.range, 1e-9, 'bounded source range copied once');
+  assert.ok(Math.abs(slot.position.x - npcRecord.sockets[0].x) > 100,
     'NPC/family fallback nozzle cannot contaminate the player resident');
 
-  const stableObject = slot.obj;
-  const stableSerial = slot.admissionSerial;
-  const stableFreeCount = system._freeLightCount;
   for (let i = 0; i < 240; i++) system._updateEnergyPlume(DT);
   const updated = playerPlumeSlot(system);
-  assert.equal(updated.obj, stableObject);
-  assert.equal(updated.admissionSerial, stableSerial, 'same-key writes cannot churn admission age');
-  assert.equal(system._freeLightCount, stableFreeCount);
-  assert.equal(system._activeLightCount, 1);
+  assert.equal(updated, slot);
+  assert.equal(system.activeEffectLights(), 1);
   assert.equal(system._energy.fleetDiag.frameAllocations, 0);
 
   system._disposeEnergy();
@@ -208,37 +204,23 @@ test('keyed plume resident shares the fixed six-light pool without transient evi
   const { system, player } = harness;
   const plume = warmPlayerPlume(harness);
   assert.ok(plume);
-  const plumeSlotIndex = plume.slot;
-  const plumeSerial = plume.admissionSerial;
 
-  for (let i = 0; i < EVENT_LIGHT_POOL_SIZE - 1; i++) {
+  for (let i = 0; i < EVENT_LIGHT_BUDGET - 1; i++) {
     assert.equal(system._flashLight(
       { x: player.pos.x + i, z: player.pos.z }, '#ffffff', 2, 8, 80, 0.1,
     ), true);
   }
-  assert.equal(system._freeLightCount, 0);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
   assert.equal(system._flashLight(player.pos, '#ff8844', 8, 8, 120, 0.95), true,
     'hero transient may evict a weaker transient');
-  assert.equal(playerPlumeSlot(system)?.slot, plumeSlotIndex,
-    'transient admission must never evict the keyed plume resident');
-  assert.equal(playerPlumeSlot(system)?.admissionSerial, plumeSerial);
-
-  system._releasePlayerPlumeEventLight();
+  assert.equal(playerPlumeSlot(system), plume);
+  system._decayEventLights(plume.ttl / 2);
+  assert.ok(plume.gain > 0 && plume.gain < 1);
+  system._decayEventLights(plume.ttl / 2);
   assert.equal(playerPlumeSlot(system), null);
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE - 1);
-  assert.equal(system._freeLightCount, 1);
-  assert.equal(system._lights[plumeSlotIndex].obj.intensity, 0);
-  assert.equal(system._lights[plumeSlotIndex].active, false);
-  system._releasePlayerPlumeEventLight();
-  assert.equal(system._activeLightCount, EVENT_LIGHT_POOL_SIZE - 1,
-    'idempotent release cannot decrement twice');
-  assert.equal(system._freeLightCount, 1, 'idempotent release cannot duplicate the free slot');
-
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET - 1);
   assert.equal(system._flashLight(player.pos, '#ffffff', 3, 8, 90, 0.2), true);
-  assert.equal(system._freeLightCount, 0);
-  assert.equal(new Set(Array.from(system._freeLights.slice(0, system._freeLightCount))).size,
-    system._freeLightCount);
+  assert.equal(system.activeEffectLights(), EVENT_LIGHT_BUDGET);
 
   system._disposeEnergy();
 });
@@ -274,7 +256,7 @@ test('accessibility and all presentation boundaries release or retain the steady
     assert.ok(warmPlayerPlume(harness));
     harness.bus.emit(event, payload);
     assert.equal(playerPlumeSlot(harness.system), null, `${event} clears the resident`);
-    assert.equal(harness.system._freeLightCount, EVENT_LIGHT_POOL_SIZE);
+    assert.equal(harness.system.activeEffectLights(), 0);
     harness.system._disposeEnergy();
   }
 
@@ -282,12 +264,14 @@ test('accessibility and all presentation boundaries release or retain the steady
   assert.ok(warmPlayerPlume(inactive));
   inactive.player.alive = false;
   inactive.system._updateEnergyPlume(DT);
-  assert.equal(playerPlumeSlot(inactive.system), null, 'player loss clears the resident immediately');
+  inactive.system._decayEventLights(0.12);
+  assert.equal(playerPlumeSlot(inactive.system), null, 'player loss stops refresh');
   inactive.system._disposeEnergy();
 
   normal.system._disposeEnergy();
   reducedFlash.system._disposeEnergy();
   reducedMotion.system._disposeEnergy();
+  for (const h of [normal, reducedFlash, reducedMotion]) h.system._decayEventLights(0.12);
   assert.equal(playerPlumeSlot(normal.system), null);
   assert.equal(playerPlumeSlot(reducedFlash.system), null);
   assert.equal(playerPlumeSlot(reducedMotion.system), null);

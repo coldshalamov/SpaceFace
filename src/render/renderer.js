@@ -10797,11 +10797,7 @@ export const render = {
         },
         lights: () => {
           const sys = ctx.registry && ctx.registry.get('vfx');
-          const pool = sys && sys._lights;
-          if (!pool) return 0;
-          let n = 0;
-          for (const slot of pool) if (slot && slot.obj && slot.obj.visible) n++;
-          return n;
+          return sys?.activeEffectLights() ?? 0;
         },
         perf: () => state.perfRuntime && state.perfRuntime.getReport ? state.perfRuntime.getReport() : {},
         settings: () => ({ video: { ...((state.settings && state.settings.video) || {}) } }),

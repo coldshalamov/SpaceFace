@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 
 const { vfx } = await import('../src/render/vfx.js');
 
@@ -49,6 +51,10 @@ function makeVfxSystem(coordinated = false) {
     for (const fn of handlers.get(name) || []) fn(payload);
   };
   assert.ok(system._scene, 'vfx must attach to the provided render scene');
+  // FX-11: effect lights resolve through the mounted scene owner; an
+  // unmounted standalone harness drops every request (activeLights reads 0
+  // vacuously). Bind a real pool, as the migrated row tests do.
+  bindNocturneScene(scene, new DynamicLightPool(scene));
   return system;
 }
 

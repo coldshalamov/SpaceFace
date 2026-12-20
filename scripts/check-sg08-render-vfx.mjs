@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 import { vfx } from '../src/render/vfx.js';
 import { FLEET_MAX_SHIPS } from '../src/render/thruster/systems/familyFleet.js';
 import { runProjectileTrailGateEvidenceSync } from '../test/support/projectileTrailHarness.mjs';
@@ -49,6 +51,7 @@ function isParentedTo(object, ancestor) {
 
 function makeHarness(overrides = {}) {
   const scene = new THREE.Scene();
+  bindNocturneScene(scene, new DynamicLightPool(scene));
   const player = { id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 12 };
   const target = { id: 2, type: 'ship', alive: true, pos: { x: 40, z: -12 }, vel: { x: 0, z: 0 }, rot: 0, radius: 14, factionId: 'concord' };
   const state = {
@@ -246,6 +249,8 @@ function makeHarness(overrides = {}) {
   assert.equal(inspect.presentation.last.flashReduced, true, 'renderer VFX should preserve reduced-flash evidence');
   assert.equal(inspect.presentation.last.particlesRequested, 48, 'renderer VFX should consume the adapter-halved particle budget');
   assert.equal(inspect.presentation.last.particlesSpawned, 48, 'renderer VFX should not exceed the reduced particle budget');
+  assert.equal(inspect.presentation.last.lightsRequested, 0, 'reduced-flash adapter authors no light for this cue');
+  assert.equal(inspect.presentation.last.lightsActivated, 0, 'reduced-flash cue should activate no event light');
   assert.equal(inspect.activeLights, 0, 'reduced-flash semantic cue should not activate event lights');
   assert(inspect.liveSprites >= 1, 'reduced-flash cue should keep a non-color visual marker');
 }

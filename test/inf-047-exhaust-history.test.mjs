@@ -154,7 +154,7 @@ test('INF-047: a stopped NPC keeps its wake through the live update, fading by a
 test('INF-047: a frame rebase shifts the wake instead of wiping it', () => {
   const npc = stoppedNpc();
   const system = ribbonSystem(npc, 10);
-  system._lights = [{ obj: { position: { x: 0, y: 0, z: 0 } } }];
+  system.effectSources = () => [];
   const trail = seedNpcWake(system, npc);
   const laid = trail.inspect().historyCount;
   const liveBefore = { x: trail.inspect().liveX, z: trail.inspect().liveZ };

@@ -1,10 +1,10 @@
+import { EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
 import {
   activeWeaponRenderGraph,
-  EVENT_LIGHT_POOL_SIZE,
   visiblePointLightBudget,
   weaponPresenterDepthTexture,
 } from '../src/render/vfx.js';
@@ -48,7 +48,7 @@ function pulseProjectile(id, x, z) {
 
 test('weapon flashes are requests to the shared pool and mount no light of their own', () => {
   // Rule: the scene's local GPU lights are the dynamic pool's constant set (src/render/dynamicLightPool.js).
-  assert.equal(EVENT_LIGHT_POOL_SIZE, 6);
+  assert.equal(EVENT_LIGHT_BUDGET, 6);
   assert.equal(visiblePointLightBudget(), 2);
   const scene = new THREE.Scene();
   const presenter = new WeaponVfxPresenter({ scene });

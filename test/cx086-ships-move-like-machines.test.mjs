@@ -1,3 +1,5 @@
+import { DynamicLightPool } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 /**
  * CX-086 — Ships move like machines.
  *
@@ -495,6 +497,7 @@ test('CX-086: enemy Lancer braking & turning fires bow retros + corner RCS throu
 
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
   system._initEnergy();
 
@@ -515,12 +518,12 @@ test('CX-086: enemy Lancer braking & turning fires bow retros + corner RCS throu
   assert.ok(lancerRcs && lancerRcs.pool.activeImpulseCount > 0, 'turning Lancer should fire corner RCS impulses');
 
   // 2. Player plume light reaches down to the Swarm Foundry deck (y = -24)
-  const playerLight = system._lights.find((slot) => slot.sustainedKey === 'player-plume');
-  assert.ok(playerLight && playerLight.active, 'boosting player should own a live plume light');
-  const clearance = playerLight.obj.position.y - FOUNDRY_FLOOR_TOP_Y;
+  const playerLight = system.effectSources().find((slot) => slot.effectRole === 'player-plume');
+  assert.ok(playerLight && playerLight.registered, 'boosting player should own a live plume light');
+  const clearance = playerLight.position.y - FOUNDRY_FLOOR_TOP_Y;
   assert.ok(
-    playerLight.obj.distance > clearance,
-    `plume light range ${playerLight.obj.distance.toFixed(1)} WU must reach Foundry deck (clearance ${clearance.toFixed(1)} WU)`,
+    playerLight.range > clearance,
+    `plume light range ${playerLight.range.toFixed(1)} WU must reach Foundry deck (clearance ${clearance.toFixed(1)} WU)`,
   );
 
   // 3. Cutting player drive to zero extinguishes the thruster light (no light without force)
@@ -529,8 +532,8 @@ test('CX-086: enemy Lancer braking & turning fires bow retros + corner RCS throu
   player._flightFrame.throttle = 0;
   player._flightFrame.actuators = { main: 0, reverse: 0, lateral: 0, yaw: 0 };
   state.input.moveZ = 0;
-  for (let i = 0; i < 60; i++) system._updateEnergyPlume(1 / 60);
-  const deadLight = system._lights.find((slot) => slot.sustainedKey === 'player-plume');
+  for (let i = 0; i < 60; i++) { system._updateEnergyPlume(1 / 60); system._decayEventLights(1 / 60); }
+  const deadLight = system.effectSources().find((slot) => slot.effectRole === 'player-plume');
   assert.equal(deadLight, undefined, 'cold engine must release thruster light');
 
   system._disposeEnergy();

@@ -1,3 +1,5 @@
+import { DynamicLightPool, EVENT_LIGHT_BUDGET } from '../src/render/dynamicLightPool.js';
+import { bindNocturneScene } from '../src/render/nocturne/bridge.js';
 // WF-12 law/heat telegraph (scan sweep · suspicion · WANTED flip).
 //
 // Cues must appear/disappear with authoritative events only (GDX-A25). Presentation reads
@@ -16,7 +18,7 @@ import {
   LAW_HEAT_LIGHT_KEY,
   LAW_HEAT_SCAN_SWEEP_LIFE_S,
   LAW_HEAT_WANTED_FLIP_LIFE_S,
-  LAW_HEAT_WORST_CASE_LIGHT_SLOTS,
+  LAW_HEAT_LIGHT_ROLES,
   createLawHeatTelegraphController,
   resolveHeatTelegraphStamps,
   resolveScanSweepStamp,
@@ -24,7 +26,7 @@ import {
   suspicionDisplayIntensity,
   suspicionFromHeat,
 } from '../src/render/lawHeatTelegraphVfx.js';
-import { EVENT_LIGHT_POOL_SIZE, vfx } from '../src/render/vfx.js';
+import { vfx } from '../src/render/vfx.js';
 import { heat, THRESHOLD as WANTED_THRESHOLD } from '../src/systems/heat.js';
 
 const DT = 1 / 60;
@@ -56,16 +58,17 @@ function makeVfxHarness({ motionReduce = false, flashReduce = false } = {}) {
   };
   const bus = createBus();
   const system = Object.create(vfx);
+  bindNocturneScene(state.render.scene, new DynamicLightPool(state.render.scene));
   system.init({ state, bus, helpers: {} });
   return { system, state, bus, player, scene };
 }
 
 function sustained(system, key) {
-  return system._lights && system._lights.find((slot) => slot.active && slot.sustainedKey === key) || null;
+  return system.effectSources().find((slot) => slot.effectRole === key) || null;
 }
 
 function activeLightCount(system) {
-  return system._lights ? system._lights.filter((s) => s.active).length : 0;
+  return system.activeEffectLights();
 }
 
 // ── Pure grammar ─────────────────────────────────────────────────────────────
@@ -199,9 +202,9 @@ test('controller stamps appear and expire exactly with authoritative events', ()
   assert.equal(ctrl.stamp().suspicion, null);
 });
 
-test('worst-case pool occupancy is bounded and fits EVENT_LIGHT_POOL_SIZE', () => {
-  assert.equal(LAW_HEAT_WORST_CASE_LIGHT_SLOTS, 3);
-  assert.ok(LAW_HEAT_WORST_CASE_LIGHT_SLOTS < EVENT_LIGHT_POOL_SIZE);
+test('worst-case pool occupancy is bounded and fits EVENT_LIGHT_BUDGET', () => {
+  assert.equal(LAW_HEAT_LIGHT_ROLES, 3);
+  assert.ok(LAW_HEAT_LIGHT_ROLES < EVENT_LIGHT_BUDGET);
   assert.ok(LAW_HEAT_ADMISSION.WANTED_FLIP > LAW_HEAT_ADMISSION.SCAN_SWEEP);
   assert.ok(LAW_HEAT_ADMISSION.SCAN_SWEEP > LAW_HEAT_ADMISSION.SUSPICION);
 });
@@ -210,7 +213,7 @@ test('worst-case pool occupancy is bounded and fits EVENT_LIGHT_POOL_SIZE', () =
 
 test('vfx layer: scan event lights a sweep slot; expiry retires it', () => {
   const { system, bus, state } = makeVfxHarness();
-  assert.ok(system._lights && system._lights.length === EVENT_LIGHT_POOL_SIZE);
+  assert.equal(system.activeEffectLights(), 0);
 
   bus.emit('player:scannedByPatrol', {
     hasContraband: false,
@@ -224,12 +227,13 @@ test('vfx layer: scan event lights a sweep slot; expiry retires it', () => {
   system._updateLawHeatTelegraph(DT);
   const sweep = sustained(system, LAW_HEAT_LIGHT_KEY.SCAN_SWEEP);
   assert.ok(sweep, 'scan sweep claims a sustained event-light slot');
-  assert.ok(sweep.obj.intensity > 0);
+  assert.ok(sweep.intensity > 0);
   assert.equal(sweep.admissionPriority, LAW_HEAT_ADMISSION.SCAN_SWEEP);
 
   // Drain lifetime.
   system._updateLawHeatTelegraph(LAW_HEAT_SCAN_SWEEP_LIFE_S + 0.05);
   assert.equal(system.inspect().lawHeatTelegraph.scanSweep, null);
+  system._decayEventLights(sweep.ttl);
   assert.equal(sustained(system, LAW_HEAT_LIGHT_KEY.SCAN_SWEEP), null);
   assert.equal(state.player.heat, 0, 'presentation never writes heat');
 });
@@ -272,17 +276,19 @@ test('vfx layer: heat:changed drives suspicion then one WANTED flip pulse', () =
   assert.ok(system.inspect().lawHeatTelegraph.wantedFlip);
   assert.equal(system.inspect().lawHeatTelegraph.suspicion, null,
     'suspicion yields once WANTED is authoritative');
+  system._decayEventLights(sus.ttl);
   assert.equal(sustained(system, LAW_HEAT_LIGHT_KEY.SUSPICION), null);
   // WANTED flip used a transient slot (or reused free); active count stays within pool.
-  assert.ok(activeLightCount(system) <= EVENT_LIGHT_POOL_SIZE);
+  assert.ok(activeLightCount(system) <= EVENT_LIGHT_BUDGET);
   assert.ok(activeLightCount(system) >= lightsBeforeFlip
-    || system._lights.some((s) => s.active && s.sustainedKey == null),
+    || system.effectSources().some((s) => s.effectRole == null),
   'WANTED flip activates a transient pool light');
 
   // Second update must not re-fire the one-shot pulse token.
   const serialBefore = system.inspect().lawHeatTelegraph.wantedFlips;
   system._updateLawHeatTelegraph(DT);
   assert.equal(system.inspect().lawHeatTelegraph.wantedFlips, serialBefore);
+  assert.equal(system.effectSources().filter(s => !s.effectRole).length, 1);
 });
 
 test('vfx layer: reduced-flash / reduced-motion keep facts, never invent intensity', () => {
@@ -309,9 +315,8 @@ test('vfx layer: reduced-flash / reduced-motion keep facts, never invent intensi
   const redSus = sustained(reduced.system, LAW_HEAT_LIGHT_KEY.SUSPICION);
   assert.ok(fullSweep && redSweep, 'scan fact remains present under accessibility profiles');
   assert.ok(fullSus && redSus, 'suspicion fact remains present under accessibility profiles');
-  // Reduced-flash zeros eventLightPeakScale under reduced-motion-and-flash profile.
-  assert.ok(redSweep.obj.intensity <= fullSweep.obj.intensity + 1e-6);
-  assert.ok(redSus.obj.intensity <= fullSus.obj.intensity + 1e-6);
+  assert.ok(redSweep.intensity <= fullSweep.intensity + 1e-6);
+  assert.ok(redSus.intensity <= fullSus.intensity + 1e-6);
 });
 
 test('headless heat system emit carries telegraph fields the VFX layer consumes', () => {
@@ -379,15 +384,15 @@ test('worst-case simultaneous law-heat lights stay within the shared pool math',
   state.player.heat = 0.3;
   system._updateLawHeatTelegraph(DT);
 
-  const sustainedCount = system._lights.filter((s) => s.active && s.sustainedKey != null).length;
-  const transientCount = system._lights.filter((s) => s.active && s.sustainedKey == null).length;
+  const sustainedCount = system.effectSources().filter((s) => s.effectRole != null).length;
+  const transientCount = system.effectSources().filter((s) => s.effectRole == null).length;
   // Scan may still be sustained; suspicion clears on WANTED; flip is transient.
-  assert.ok(sustainedCount <= 1, `sustained after WANTED: ${sustainedCount}`);
+  assert.ok(sustainedCount <= 2, "suspicion may still be fading");
   assert.ok(transientCount <= 1, `transient WANTED accent: ${transientCount}`);
-  assert.ok(activeLightCount(system) <= LAW_HEAT_WORST_CASE_LIGHT_SLOTS);
-  assert.ok(activeLightCount(system) <= EVENT_LIGHT_POOL_SIZE);
+  assert.ok(activeLightCount(system) <= LAW_HEAT_LIGHT_ROLES);
+  assert.ok(activeLightCount(system) <= EVENT_LIGHT_BUDGET);
 
   const inspect = system.inspect().lawHeatTelegraph;
-  assert.equal(inspect.worstCaseLightSlots, LAW_HEAT_WORST_CASE_LIGHT_SLOTS);
+  assert.equal(inspect.lightRoleCount, LAW_HEAT_LIGHT_ROLES);
   assert.equal(inspect.lightKeys.SCAN_SWEEP, LAW_HEAT_LIGHT_KEY.SCAN_SWEEP);
 });
