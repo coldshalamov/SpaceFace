@@ -76,45 +76,40 @@ export function createVerbMarks(THREE, group, loc, maxQuads, { y, depthTest = fa
   };
 }
 
-// The cursor, sparks and lead glyph all blend premultiplied ink above the
-// world. One instance per visible mark, no inactive particle slots submitted.
-// Keep ink behind all the lights by packing the two runs just before upload.
-export function createSightMarks(THREE, inkCapacity, lightCapacity) {
+// The cursor, strokes and lead glyph all blend premultiplied ink above the
+// world, and each carries its own keyline. One instance per visible mark in
+// painter order, no inactive slots submitted.
+export function createSightMarks(THREE, capacity) {
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([-1,-1,0, 1,-1,0, 1,1,0, -1,1,0], 3));
   geometry.setIndex([0, 1, 2, 0, 2, 3]);
   geometry.instanceCount = 0;
-  const data = new Float32Array((inkCapacity + lightCapacity) * 8);
+  const data = new Float32Array(capacity * 8);
   const buffer = new THREE.InstancedInterleavedBuffer(data, 8).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aMark', new THREE.InterleavedBufferAttribute(buffer, 4, 0));
   geometry.setAttribute('aColor', new THREE.InterleavedBufferAttribute(buffer, 4, 4));
   const range = { start: 0, count: 0 };
-  const split = inkCapacity * 8;
-  let ink = 0, light = split;
+  let used = 0;
   return {
     geometry,
-    reset() { ink = 0; light = split; },
+    reset() { used = 0; },
     // Same eight-float record as a glyph. Negative opacity tags two world
     // endpoints rather than centre, diameter and shape. No extra upload or draw.
     filament(x, z, endX, endZ, tint, opacity) {
-      if (opacity <= .002) return;
-      data[light++] = x; data[light++] = z;
-      data[light++] = endX; data[light++] = endZ;
-      data[light++] = tint.r; data[light++] = tint.g;
-      data[light++] = tint.b; data[light++] = -opacity;
+      if (opacity <= .002 || used >= data.length) return;
+      data[used++] = x; data[used++] = z;
+      data[used++] = endX; data[used++] = endZ;
+      data[used++] = tint.r; data[used++] = tint.g;
+      data[used++] = tint.b; data[used++] = -opacity;
     },
     add(x, z, size, shape, r, g, b, a) {
-      if (a <= 0.002) return;
-      const offset = shape < 0 ? ink : light;
-      if (shape < 0) ink += 8;
-      else light += 8;
-      data[offset] = x; data[offset + 1] = z;
-      data[offset + 2] = size; data[offset + 3] = shape;
-      data[offset + 4] = r; data[offset + 5] = g; data[offset + 6] = b; data[offset + 7] = a;
+      if (a <= 0.002 || used >= data.length) return;
+      data[used++] = x; data[used++] = z;
+      data[used++] = size; data[used++] = shape;
+      data[used++] = r; data[used++] = g; data[used++] = b; data[used++] = a;
     },
     flush() {
-      if (light > split && ink < split) data.copyWithin(ink, split, light);
-      range.count = ink + light - split;
+      range.count = used;
       geometry.instanceCount = range.count / 8;
       if (!range.count) return false;
       buffer.updateRanges[0] = range;

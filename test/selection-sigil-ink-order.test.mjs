@@ -31,6 +31,9 @@ test('reduced motion holds the clock still; reduced flash sets the calm flag', (
   const settings = { video: { motionReduce: true, flashReduce: false }, accessibility: {} };
   for (let i = 0; i < 20; i++) still.setSubject({ id: 1, radius: 8, klass: 'hostile' }, 0, 0, 1 / 60, settings);
   assert.equal(still._u.uPhase.value, 0, 'no drift or hue cycling');
+  still.setBeat(5);
+  still.setSubject({ id: 1, radius: 8, klass: 'hostile' }, 0, 0, 1 / 60, settings);
+  assert.equal(still._u.uStepped.value, 0, 'the shared escapement is held too');
   assert.equal(still._u.uInstant.value, 1, 'instant assembly');
   assert.equal(still._u.uCalm.value, 0);
   still.dispose();
