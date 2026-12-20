@@ -4,6 +4,7 @@
 // Live flight publishes latest-wins poses and ordered event records. The
 // message port carries controls, durable state and any event ring spill.
 
+import { prepareWorkerModules } from '../runtime/workerSystemFactoryTable.js';
 import { epochNowMs as localWallNowMs, heartbeatClockKind as localHeartbeatClockKind } from './wallNow.js';
 import {
   createSimHost,
@@ -1566,6 +1567,7 @@ async function dispatchDirective(msg) {
   }
   try {
     if (msg.kind === 'prepare') {
+      await prepareWorkerModules(msg.door);
       self.postMessage({ kind: 'prepared', seq: msg.seq });
     } else if (msg.kind === 'init') {
       initClaimed = true;

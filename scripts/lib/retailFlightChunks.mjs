@@ -2,6 +2,7 @@
 // a title, many lazy screens and several workers that leaves hundreds of tiny
 // files. Link the already-minified modules by the first wave that needs them.
 // Keep each worker's static dependencies and both title boundaries separate.
+import { SYSTEM_DECLARATIONS } from '../../src/sim/schedule.js';
 import { rollup } from 'rollup';
 import { parseAst } from 'rollup/parseAst';
 import { createHash } from 'node:crypto';
@@ -37,6 +38,13 @@ export const wavePlugin = {
 };
 
 // The manual chunk each linked module joins (rollup links esbuild's output files as its modules).
+// Tag the static dependency closure of every generated lazy door entry.
+// Reuse the plant partitions so tiny-chunk folding cannot join opposite doors.
+export const workerDoorEntries = new Map(SYSTEM_DECLARATIONS
+  .filter(row => row.lane === 'worker' && row.door)
+  .map(row => [posix.normalize('src/runtime/' + row.binding.module), row.door]));
+for (const door of ['flight', 'swarm']) workerDoorEntries.set('src/runtime/' + door + 'Plants.js', door);
+
 // `inputs` are the true entry files, whose names the page and the worker URLs use: never grouped.
 function flightGroups(files, { inputs, codeOf }) {
   const roles = new Map();
@@ -73,11 +81,12 @@ function flightGroups(files, { inputs, codeOf }) {
   // Keep door-specific dependencies apart even when other importers split
   // them out of their entry chunk. Common worker modules stay common.
   for (const [file, row] of Object.entries(files)) {
-    if (!/^src\/runtime\/(flight|swarm)Plants\.js$/.test(row.entryPoint)) continue;
-    const tag = posix.basename(row.entryPoint, '.js');
+    const door = workerDoorEntries.get(row.entryPoint);
+    if (!door) continue;
+    const tag = door + 'Plants';
     workerTags.add(tag);
     mark(file, role => {
-      if (role.early.some(name => name.endsWith('~lazy'))) role.early.push(tag);
+      if (!role.early.includes(tag) && role.early.some(name => name.endsWith('~lazy'))) role.early.push(tag);
     });
   }
   for (const [file, row] of Object.entries(files)) {

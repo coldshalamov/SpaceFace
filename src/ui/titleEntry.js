@@ -269,7 +269,7 @@ export async function mountTitle({ document: doc = document, window: win = windo
   });
 
   const handoff = {
-    state, ctx, bus, runner, waves, timeEffects, pageProfile,
+    state, ctx, bus, runner, waves, timeEffects, pageProfile, files,
     stage: adoption.stage, screenManager: adoption.screenManager,
     loadingPresenter, failurePresenter, startupReportControl, workerRestart,
     adoption,

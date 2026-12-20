@@ -40,7 +40,7 @@ function plantBindings(door) {
 function bindings(lane) {
   const imports = [], entries = [];
   if (lane === 'node') {
-    const deferred = SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && d.binding.kind === 'deferred');
+    const deferred = SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && (d.binding.kind === 'deferred' || d.door));
     return [
       begin, header,
       ...deferred.map(({ binding }) => `import { ${binding.exportName} } from '${binding.module}';`), '',
@@ -54,23 +54,35 @@ function bindings(lane) {
   const ids = declarations.map(d => d.id);
   const aliases = SYSTEM_ALIASES.filter(([, id]) => ids.includes(id));
   validateSystemBindings(ids, aliases, declarations);
-  for (const { id, cap, binding, platformRank } of declarations) {
+  const loaders = [];
+  if (lane === 'worker') {
+    for (const door of ['flight', 'swarm']) {
+      loaders.push(`  ${door}: () => Promise.all([`);
+      for (const row of declarations.filter(d => d.door === door)) {
+        loaders.push(`    import('${row.binding.module}').then(m => ['${row.id}', m.${row.binding.exportName}]),`);
+      }
+      loaders.push('  ]),');
+    }
+  }
+  for (const { id, cap, binding, platformRank, door } of declarations) {
     const { module, exportName, kind, args } = binding;
     if (kind === 'deferred') {
       entries.push(`    ['${id}', options.${id}],`);
       continue;
     }
-    imports.push({ rank: platformRank ?? Infinity, line: `import { ${exportName} } from '${module}';` });
-    let value = exportName;
-    if (kind === 'factory') value = `${exportName}(${args || ''})`;
-    if (kind === 'clone') value = `Object.create(${exportName})`;
+    if (!door) imports.push({ rank: platformRank ?? Infinity, line: `import { ${exportName} } from '${module}';` });
+    let value = door ? 'options.' + id : exportName;
+    if (kind === 'factory') value = `${value}(${args || ''})`;
+    if (kind === 'clone') value = `Object.create(${value})`;
     if (cap.slot) value = `options.${id} || ${value}`;
-    entries.push(`    ['${id}', ${value}],`);
+    const entry = `['${id}', ${value}]`;
+    entries.push(door ? `    ...(!options.door || options.door === '${door}' ? [${entry}] : []),` : `    ${entry},`);
   }
   return [
     begin, header,
     // Keep the render graph ahead of its HUD consumers, as in the player load waves.
     ...imports.sort((a, b) => a.rank - b.rank).map(entry => entry.line), '',
+    ...(loaders.length ? ['const doorImports = {', ...loaders, '};', ''] : []),
     `function createLookup(${lane === 'worker' ? 'options' : ''}) {`,
     ...(lane === 'worker' ? [
       '  const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };',

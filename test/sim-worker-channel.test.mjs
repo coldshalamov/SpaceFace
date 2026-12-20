@@ -15,9 +15,10 @@ import { laneCommandSink } from '../src/core/simLaneCommands.js';
 import { createBus } from '../src/core/eventBus.js';
 import { flightKeyDownDescriptor } from '../src/core/inputCapture.js';
 import { defaultSettings } from '../src/core/defaultSettings.js';
+import { createLaneSystemFacade } from '../src/runtime/laneSystemFacades.js';
 import { createSimLaneRuntime } from '../src/core/simLaneMain.js';
 import {
-  buildSimInitParts,
+  acceptWorkerIntent, buildSimInitParts, resolveWorkerIntent,
   createBrowserChannel,
   SimWorkerHost,
 } from '../src/runtime/simWorkerChannel.js';
@@ -54,7 +55,9 @@ function fakeWorkerRig(t, saveHost) {
     workers, host,
     WorkerImpl: FakeWorker,
     start(extra = {}) {
-      return host.start({ WorkerImpl: FakeWorker, ...extra });
+      const channel = host.start({ WorkerImpl: FakeWorker, ...extra });
+      if (extra.initFields) acceptWorkerIntent(channel, extra);
+      return channel;
     },
   };
 }
@@ -585,12 +588,12 @@ test('Continue Retry reserves a fresh restore before replacement ready and route
   second.emit({ kind: 'ready', seq: init.seq, leanTransport: publisher.ready });
   await lane.readyPromise;
   const command = second.delivered.find(m => m.kind === 'clockCommand');
-  const { slot, continueAdmission } = command.commands.find(c => c.p.emit === 'game:load').p.payload;
+  const { slot, continueAdmission, incarnation, attemptId } = command.commands.find(c => c.p.emit === 'game:load').p.payload;
   assert.equal(slot, 'quick');
   assert.ok(continueAdmission > previous);
   assert.equal(continueAdmission, state.render.continueAdmission.admission);
   publisher.publish({ stateTick: 0, commandSequence: command.commandSequence,
-    events: [{ t: 'save:error', p: { slot, continueAdmission, reason: 'load_failed' } }] },
+    events: [{ t: 'save:error', p: { slot, continueAdmission, incarnation, attemptId, reason: 'load_failed' } }] },
   { deliver: msg => second.emit(msg) });
   assert.deepEqual(failures, [continueAdmission]);
 });
@@ -724,4 +727,39 @@ test('shutdown before boot terminates at once and a late handshake posts no init
     'a released booted channel refuses ordinary traffic during the bye grace');
   replacement.emit({ kind: 'bye', seq: shutdown.seq });
   assert.equal(replacement.terminations, 1, 'the matching bye terminates the booted worker');
+});
+
+test('Title holds module-ready through startup silence and accepts late edits exactly once', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const rig = fakeWorkerRig(t);
+  const channel = rig.start({ door: 'flight' });
+  const worker = rig.workers[0];
+  worker.emit({ kind: 'boot' });
+  const settings = defaultSettings();
+  const lane = createSimLaneRuntime({ host: rig.host, deferInit: true,
+    state: { entities: new Map(), entityList: [], settings, meta: { seed: 1 },
+      tick: 0, simTime: 0, accumulator: 0, timeScale: 0, ui: { screenStack: [] } },
+    registry: {}, bus: createBus(), flags: { lane: 'worker', warnings: [], sab: false } });
+  worker.emit({ kind: 'prepared' });
+  const save = createLaneSystemFacade({ simLaneRuntime: lane,
+    helpers: { titleFiles: {}, listTitleSlots: () => ({ 'campaign:quick': { savedAt: '2026-12-20' } }) },
+  })('save');
+  assert.equal((await save.listSlots())['campaign:quick'].savedAt, '2026-12-20');
+  t.mock.timers.tick(200_000);
+  assert.equal(channel.moduleReady, true);
+  assert.equal(lane.getDiagnostics().supervisor.phase, 'module-ready');
+  assert.deepEqual(worker.delivered, [{ kind: 'prepare', door: 'flight' }]);
+  rig.host.send({ kind: 'settings', key: 'settings.locale', value: 'fr' });
+  const intent = resolveWorkerIntent({ settings }, { crucibleSetup: { seed: 8273 } }, 'swarm',
+    () => assert.fail('chosen seed must not sample entropy'));
+  lane.runner.acceptIntent(intent);
+  settings.locale = 'es';
+  lane.runner.acceptIntent({ seed: 1, door: 'flight', settings });
+  assert.equal(lane.getDiagnostics().supervisor.phase, 'starting');
+  assert.equal(worker.delivered.length, 2);
+  const init = worker.delivered[1];
+  assert.equal(init.settings.locale, 'fr');
+  assert.equal(init.seed, 8273);
+  assert.equal(init.door, 'swarm');
+  lane.close();
 });

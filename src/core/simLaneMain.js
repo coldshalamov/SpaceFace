@@ -79,7 +79,7 @@ import {
   laneUiFold,
   laneViewport,
   laneBusEmit,
-  laneWriteSetting,
+  applyLaneSetting, laneWriteSetting,
   laneCameraFramePayload,
   clearLanePendingTarget,
 } from './simLaneCommands.js';
@@ -344,7 +344,7 @@ export function createSimLaneRuntime(options) {
 
 function buildLane({
   state: incomingState, registry, bus, flags, onInputCommandSnapshot, channelFactory, helpers, census,
-  allocateRenderExpansion,
+  allocateRenderExpansion, deferInit = false,
 }, channel, host) {
   // LIFE-35B staged candidate lane: when the host built this lane privately
   // for a pending candidate channel, every fold lands in the staged
@@ -769,6 +769,9 @@ function buildLane({
   let laneError = null;
   let laneErrorSite = null;
   let ready = false;
+  let moduleReady = channel.moduleReady === true;
+  let initStarted = channel.simInitSeq != null;
+  let initDoor = null;
   let replyCount = 0;
   let workerLastReplyWork = null;
   let workerSystemProfile = null;
@@ -1651,7 +1654,7 @@ function buildLane({
       const next = !ready ? null : pendingRestore
         ?? (postedRpcs.size ? postedRpcs.values().next().value : queuedOperation);
       const run = laneWorldRun();
-      const mode = !ready ? 'starting' : next ? 'operation'
+      const mode = !ready ? (moduleReady && !initStarted ? 'module-ready' : 'starting') : next ? 'operation'
         : run.expectsProgress ? 'running' : 'held';
       if (mode === phase && next === operation) return;
       cancel();
@@ -1660,7 +1663,7 @@ function buildLane({
       waitingRpc = null;
       if (state.render) state.render.laneLoading = mode === 'starting' || mode === 'operation';
       if (progressWord) progress = Atomics.load(progressWord, 0) >>> 0;
-      if (mode === 'held') return;
+      if (mode === 'held' || mode === 'module-ready') return;
       budget = mode === 'starting' ? START_SILENCE_MS : WORK_SILENCE_MS;
       deadline = nowMs() + budget;
       arm(progressWord && mode !== 'starting' ? 250 : budget);
@@ -1675,7 +1678,7 @@ function buildLane({
     function check() {
       timer = null;
       sync();
-      if (laneClosed || timer !== null || phase === 'held') return;
+      if (laneClosed || timer !== null || phase === 'held' || phase === 'module-ready') return;
       if (progressWord) advance(Atomics.load(progressWord, 0));
       if (ping !== null) return stalled();
       const remaining = deadline - nowMs();
@@ -1739,7 +1742,12 @@ function buildLane({
 
   function onChannelMessage(msg, releasingHeldReply = false) {
     if (!msg || typeof msg !== 'object') return;
-    if (msg.kind === 'boot' || msg.kind === 'prepared') return;
+    if (msg.kind === 'boot') return;
+    if (msg.kind === 'prepared') {
+      moduleReady = true;
+      supervisor.sync();
+      return;
+    }
     if (laneClosed) return;
     if (msg.kind === 'laneProgress' || msg.kind === 'laneStage' || msg.kind === 'lanePong') {
       supervisor.receive(msg);
@@ -2038,6 +2046,7 @@ function buildLane({
   });
   function enqueueDescriptor(d) {
     if (laneClosed || !d) return null;
+    if (!initStarted && d.kind === 'settings') return applyLaneSetting(state, d.key, d.value);
     if (d.kind === 'domEvent') return queueControl(d.d);
     // A title press or Retry can queue Continue before ready advertises
     // combat pictures. Reserve its generation at the press in either case.
@@ -2056,7 +2065,7 @@ function buildLane({
         try {
           const cand = host.stageCandidateLane({ channelFactory }, {
             state: incomingState, registry, bus, flags: resolved, onInputCommandSnapshot,
-            helpers, census, allocateRenderExpansion,
+            helpers, census, allocateRenderExpansion, deferInit,
           }, buildLane, 'continue');
           if (host.promoteStagedCandidate()) {
             stagedRoute = cand;
@@ -2085,6 +2094,12 @@ function buildLane({
       } else if (stagedRoute) {
         try { host.abortStagedCandidate(); } catch { /* ordinary route below */ }
       }
+    }
+    // Only the recipient of the accepted press initializes. Staging B must
+    // leave a neutral A untouched if the reservation is rolled back.
+    if (!initStarted && (loadRpc || (d.kind === 'busEmit' && d.emit === 'game:load')
+        || (d.kind === 'rpc' && d.op === 'saveImport'))) {
+      acceptIntent(helpers.resolveLoadIntent(d.args ?? d.payload));
     }
     if (d.kind === 'rpc' || (d.kind === 'busEmit' && d.emit === 'game:load')) {
       queuedOperation ??= { id: d.id ?? d.payload?.continueAdmission, name: 'queued ' + (d.op ?? 'restore') };
@@ -3375,6 +3390,7 @@ function buildLane({
     suppressedTypes: suppressedForwardTypes, onEcho: () => { suppressedEchoes++; },
   }, ({ type, payload }) => {
     if (laneClosed) return;
+    if (!initStarted && type === 'settings:changed') return;
     if (MAIN_TO_SIM_BUS_EVENTS.has(type)) {
       try {
         // Same projection the worker→main bridge applies: live sim objects
@@ -3402,6 +3418,10 @@ function buildLane({
 
   // ---- runner -------------------------------------------------------------------------------
   const runner = {
+    acceptIntent,
+    get initDoor() { return initDoor; },
+    get initStarted() { return initStarted; },
+    get worldReady() { return ready; },
     runPrefixReady,
     fixedDt: LOOP_FIXED_DT,
     maxSteps: MAX_CATCHUP_STEPS,
@@ -3870,7 +3890,15 @@ function buildLane({
   channel.onError?.((error) => {
     failLane(`sim worker error: ${error?.message || error || 'unknown'}`, 'worker-error');
   });
-  if (!adoptedInitSeq && !laneClosed) {
+  // Standalone tools supply an already accepted state. Page lanes wait for
+  // the press, even when the module acknowledgement is still in flight.
+  if (!deferInit && !adoptedInitSeq) acceptIntent({ seed: state.meta?.seed, settings: state.settings });
+
+  function acceptIntent({ seed, settings, door }) {
+    if (initStarted || laneClosed) return;
+    initStarted = true;
+    initDoor = door;
+    supervisor.sync();
     const initialRacingStorage = racingSnapshot();
     const initPayload = buildSimInitPayload({
       parts: initParts,
@@ -3882,8 +3910,7 @@ function buildLane({
       clockMode: 'worker-local',
       timeScale: Number.isFinite(state.timeScale) ? state.timeScale : 0,
       timeEffectsSnapshot: readLocalTimeEffectsSnapshot(state),
-      seed: (state.meta && Number.isSafeInteger(state.meta.seed) ? state.meta.seed : 1) >>> 0,
-      settings: state.settings || {},
+      door, seed, settings,
       initialRacingStorage,
       domainMirroring,
       shipInputSnapshots: snapshotObserver !== null,

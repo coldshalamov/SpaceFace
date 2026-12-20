@@ -483,7 +483,10 @@ class WorkerChannel {
       this.fail(new Error('Simulation worker did not acknowledge the model truth census digest'));
       return;
     }
-    if (msg?.kind === 'prepared') writeBootMark('sf:boot:worker-evaluated');
+    if (msg?.kind === 'prepared') {
+      this.moduleReady = true;
+      writeBootMark('sf:boot:worker-evaluated');
+    }
     if (!this.messages.size) {
       // A fatal startup reply takes precedence over a previously buffered ready.
       if (msg?.kind === 'error' && this.earlyMessage?.kind !== 'error') this.earlyMessage = msg;
@@ -734,8 +737,7 @@ export class SimWorkerHost {
     try {
       channel = this.#openChannel(options, kind);
       if (this.current) channel.projection = stageRunProjection();
-      channel.post({ kind: 'prepare' });
-      if (options.initFields) startTitleInit(channel, options);
+      channel.post({ kind: 'prepare', ...(options.door ? { door: options.door } : {}) });
       return channel;
     } catch (error) {
       if (this.#pendingAttempt?.channel === channel) this.#pendingAttempt = null;
@@ -1007,11 +1009,14 @@ export class SimWorkerHost {
   adopt(options, build) {
     if (this.current?.closed) this.dispose();
     if (this.current && this.#lane && !this.#lane.runner.isClosed()) return this.#facade;
-    if (this.#lane?.runner.isClosed()) this.dispose();
+    // start() already retired the closed lane before staging its replacement.
+    // A second dispose here would discard the prepared Retry channel.
+    if (this.#lane?.runner.isClosed() && !this.pendingAttempt) this.dispose();
     if (!this.current) {
       const pending = this.pendingAttempt ? this.#pendingAttempt : null;
       try {
         this.#channel = pending ? pending.channel : this.#openChannel(options, 'load');
+        if (!pending && options.deferInit) this.#channel.post({ kind: 'prepare' });
       } catch (error) {
         console.warn(`[simLane] worker construction failed: ${error?.message || error}`);
         return null;
@@ -1073,7 +1078,19 @@ export class SimWorkerHost {
   }
 }
 
-function startTitleInit(channel, { initFields, censusPromise, contractPromise }) {
+// The page supplies entropy lazily. A restore will replace this bootstrap
+// stream with the saved one before the first step.
+export function resolveWorkerIntent(state, options, door, entropy, load = false) {
+  const recorded = load ? options?.seed ?? Date.parse(options?.savedAt)
+    : options?.crucibleSetup?.seed ?? options?.seed;
+  const seed = (Number(recorded) >>> 0) || (entropy() >>> 0) || 1;
+  return { door, seed, settings: state.settings };
+}
+
+// Explicit pre-adoption intent for hosts that already know the run.
+export function acceptWorkerIntent(channel, { initFields, censusPromise, contractPromise }) {
+  if (channel.simInitSeq != null || channel.initRequestSeq != null) return;
+  initFields = { ...initFields, settings: structuredClone(initFields.settings ?? {}) };
   const parts = channel.simInitParts = buildSimInitParts({
     sab: initFields.sab === true,
     extendedFlightTiming: initFields.extendedFlightTiming === true,

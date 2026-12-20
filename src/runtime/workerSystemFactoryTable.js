@@ -12,20 +12,13 @@ import { runSession } from '../systems/runSession.js';
 import { survivalWave } from '../systems/survivalWave.js';
 import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalDraft } from '../systems/survivalDraft.js';
-import { survivalResults } from '../systems/survivalResults.js';
 import { killReplay } from '../systems/killReplay.js';
 import { chainKills } from '../combat/chainKills.js';
 import { killcamRecorder } from '../sim/killcamTape.js';
 import { survivalAnnounce } from '../systems/survivalAnnounce.js';
-import { survivalArena } from '../systems/survivalArena.js';
-import { swarmArena } from '../systems/swarmArena.js';
-import { swarmFortify } from '../systems/swarmFortify.js';
 import { swarmSupply } from '../systems/swarmSupply.js';
-import { swarmDrops } from '../systems/swarmDrops.js';
 import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
-import { swarmElites } from '../systems/swarmElites.js';
-import { swarmCourseTwists } from '../systems/swarmCourseTwists.js';
 import { survivalRun } from '../systems/survivalRun.js';
 import { voiceArbiter } from '../ui/voiceArbiter.js';
 import { input } from '../systems/input.js';
@@ -38,19 +31,13 @@ import { spectrum } from '../systems/spectrum/index.js';
 import { scanReveal } from '../systems/scanReveal.js';
 import { buildIdentity } from '../systems/buildIdentity.js';
 import { lawSecurity } from '../systems/lawSecurity.js';
-import { pirateDisguise } from '../systems/pirateDisguise.js';
-import { pirateParley } from '../systems/pirateParley.js';
 import { pirateDisengage } from '../systems/pirateDisengage.js';
 import { aceMemory } from '../systems/aceMemory.js';
 import { barkDirector } from '../systems/barkDirector.js';
 import { createTacticalAISystem } from '../systems/tacticalAI.js';
-import { dockingCorridor } from '../systems/dockingCorridor.js';
 import { physics } from '../core/physics.js';
-import { latchNine } from '../systems/latchNine.js';
 import { aiPorts } from '../systems/aiPorts.js';
 import { reactiveMatter } from '../systems/reactiveMatter.js';
-import { orbitalGallery } from '../gallery/orbital/system.js';
-import { createKineticLeague } from '../sports/kineticLeague/system.js';
 import { tumbleStates } from '../systems/tumbleStates.js';
 import { collisionConsequences } from '../systems/collisionConsequences.js';
 import { stuntGrammar } from '../systems/stuntGrammar.js';
@@ -58,7 +45,6 @@ import { aiEncounter } from '../systems/aiEncounter.js';
 import { actions } from '../systems/actions.js';
 import { heroManeuvers } from '../systems/heroManeuvers.js';
 import { flightV3 } from '../systems/flightV3.js';
-import { cruise } from '../systems/cruise.js';
 import { weapons } from '../systems/weapons.js';
 import { countermeasures } from '../systems/countermeasures.js';
 import { impulseCharges } from '../systems/impulseCharges.js';
@@ -70,27 +56,20 @@ import { environmentMaterials } from '../systems/environmentMaterials.js';
 import { massSeed } from '../systems/massSeed.js';
 import { uniqueLootAbilities } from '../systems/uniqueLootAbilities.js';
 import { fields } from '../systems/fields.js';
-import { createStormChaseSystem } from '../features/stormChase/index.js';
 import { gyreSnare } from '../systems/gyreSnare.js';
 import { shieldPylons } from '../systems/shieldPylons.js';
-import { environmentalMachinery } from '../systems/environmentalMachinery.js';
 import { planetRuntime } from '../systems/planetRuntime.js';
 import { combat } from '../systems/combat.js';
 import { combatOutcome } from '../systems/combatOutcome.js';
 import { aftermathWrecks } from '../systems/aftermathWrecks.js';
 import { dyingHull } from '../systems/dyingHull.js';
 import { capitalBossEncounters } from '../systems/capitalBossRuntime.js';
-import { swarmBossTricks } from '../systems/swarmBossTricks.js';
 import { uniqueWrecks } from '../systems/uniqueWrecks.js';
 import { titlesSystem } from '../systems/titles.js';
 import { wingMorale } from '../systems/wingMorale.js';
 import { tetherGameplay } from '../systems/tetherGameplay.js';
 import { heroBeat } from '../systems/heroBeat.js';
-import { surrenderRecovery } from '../systems/surrenderRecovery.js';
-import { shipjack } from '../systems/shipjack.js';
 import { custodyConsequences } from '../systems/custodyConsequences.js';
-import { createLiveMercyServiceSystem } from '../response/mercyService/live.js';
-import { createWreckCourtSystem } from '../systems/wreckCourt.js';
 import { masslineTelemetry } from '../systems/masslineTelemetry.js';
 import { masslineThreats } from '../systems/masslineThreats.js';
 import { masslineImpacts } from '../systems/masslineImpacts.js';
@@ -99,28 +78,19 @@ import { masslineThrow } from '../systems/masslineThrow.js';
 import { masslineImpactDamage } from '../systems/masslineImpactDamage.js';
 import { lootShards } from '../systems/lootShards.js';
 import { understoryGardens } from '../systems/faction_understory.js';
-import { fulfillmentRoutes } from '../systems/faction_fulfillment.js';
-import { pitbornCull } from '../systems/faction_pitborn.js';
 import { vaelLiens } from '../systems/faction_vael.js';
 import { archiveRedaction } from '../systems/faction_archive.js';
-import { choirResonance } from '../systems/faction_choir.js';
 import { vergeCourt } from '../systems/faction_verge.js';
 import { frontierHomesteads } from '../systems/faction_frontier.js';
 import { terrainAnchors } from '../systems/terrainAnchors.js';
 import { jettisonImpulse } from '../systems/jettisonImpulse.js';
-import { volatileExposure } from '../systems/volatileExposure.js';
 import { mining } from '../systems/mining.js';
 import { fieldDepletion } from '../systems/fieldDepletion.js';
 import { cargo } from '../systems/cargo.js';
 import { fragileCargo } from '../systems/fragileCargo.js';
-import { moistureLoss } from '../systems/moistureLoss.js';
 import { economy } from '../systems/economy.js';
 import { automation } from '../systems/automation.js';
-import { asteroidSites } from '../systems/asteroidSites.js';
 import { createIndustrialDisastersSystem } from '../features/industrialDisasters/runtime.js';
-import { asteroidFormations } from '../systems/asteroidFormations.js';
-import { wingmen } from '../systems/wingmen.js';
-import { intervention } from '../systems/intervention.js';
 import { lossLedger } from '../systems/lossLedger.js';
 import { provenanceLedger } from '../systems/provenanceLedger.js';
 import { createChronicler } from '../systems/chronicler.js';
@@ -130,22 +100,9 @@ import { world } from '../systems/world.js';
 import { heistFacilities } from '../systems/heistFacilities.js';
 import { regionalEcology } from '../systems/regionalEcology.js';
 import { tensionDirector } from '../systems/tensionDirector.js';
-import { createDerelictExpeditionSystem } from '../features/derelictExpedition/runtime.js';
 import { encounterDirector } from '../systems/encounterDirector.js';
-import { createConvoyRaidProductionSystem } from '../features/convoyRaid/production.js';
-import { createTowjawSystem } from '../features/towjaw/index.js';
-import { createKineticCatalystsRuntime } from '../features/kineticCatalysts/runtime.js';
-import { rockCore } from '../systems/rockCore.js';
 import { scissorwake } from '../systems/scissorwake.js';
-import { nemesis } from '../systems/nemesis.js';
-import { nemesisEncounter } from '../systems/nemesisEncounter.js';
 import { nemesisSignals } from '../systems/nemesisSignals.js';
-import { routeFollower } from '../systems/routeFollower.js';
-import { travelLanes } from '../systems/travelLanes.js';
-import { livingPoiBehaviors } from '../systems/livingPoiBehaviors.js';
-import { pirateRumor } from '../systems/pirateRumor.js';
-import { ambushSignatures } from '../systems/ambushSignatures.js';
-import { bountyHunt } from '../systems/bountyHunt.js';
 import { stationSideEventDirector } from '../systems/stationSideEventDirector.js';
 import { stationContacts } from '../systems/stationContacts.js';
 import { stationContactLoadBoundary } from '../systems/stationContactLoadBoundary.js';
@@ -153,69 +110,21 @@ import { stationServices } from '../systems/stationServices.js';
 import { stationParts } from '../systems/stationParts.js';
 import { difficultyDirector } from '../systems/difficultyDirector.js';
 import { gateControlDirector } from '../systems/gateControlDirector.js';
-import { morrow } from '../systems/morrow.js';
-import { vesper } from '../systems/vesper.js';
-import { bracket } from '../systems/bracket.js';
-import { ravel } from '../systems/ravel.js';
-import { solstice } from '../systems/solstice.js';
-import { rubric } from '../systems/rubric.js';
-import { ruckus } from '../systems/ruckus.js';
 import { ruud } from '../systems/ruud.js';
-import { docket } from '../systems/docket.js';
 import { wexTicket } from '../systems/wexTicket.js';
-import { salvage } from '../systems/salvage.js';
-import { tallyThree } from '../systems/tallyThree.js';
-import { lastShift } from '../systems/lastShift.js';
-import { redKite } from '../systems/redKite.js';
-import { sableVenn } from '../systems/sableVenn.js';
-import { ilexArk } from '../systems/ilexArk.js';
 import { kilnback } from '../systems/kilnback.js';
 import { mothlight } from '../systems/mothlight.js';
 import { palletJack } from '../systems/palletJack.js';
 import { secondRinse } from '../systems/secondRinse.js';
-import { lossInvestigation } from '../systems/lossInvestigation.js';
-import { salvageActions } from '../systems/salvageActions.js';
 import { survivorPod } from '../systems/survivorPod.js';
-import { rookBooth } from '../systems/rookBooth.js';
-import { kesslerScale } from '../systems/kesslerScale.js';
-import { furnaceIntake } from '../systems/furnaceIntake.js';
-import { gateThreeWeir } from '../systems/gateThreeWeir.js';
-import { slateColumn } from '../systems/slateColumn.js';
-import { bouncer } from '../systems/bouncer.js';
-import { receipt } from '../systems/receipt.js';
-import { mop } from '../systems/mop.js';
-import { tallyho } from '../systems/tallyho.js';
-import { tare } from '../systems/tare.js';
-import { lamplighter } from '../systems/lamplighter.js';
-import { shepherd12 } from '../systems/shepherd12.js';
 import { quill } from '../systems/quill.js';
-import { holdfast } from '../systems/holdfast.js';
-import { bellhop } from '../systems/bellhop.js';
-import { practiceYard } from '../systems/practiceYard.js';
-import { gravedigger } from '../systems/gravedigger.js';
-import { recoveryEncounter } from '../systems/recoveryEncounter.js';
 import { factions } from '../systems/factions.js';
 import { massSignature } from '../systems/massSignature.js';
-import { factionConcord } from '../systems/faction_concord.js';
-import { factionMeridian } from '../systems/faction_meridian.js';
-import { factionHelix } from '../systems/faction_helix.js';
-import { factionDrift } from '../systems/faction_drift.js';
 import { lineHeads } from '../systems/lineHeads.js';
 import { sectorSim } from '../systems/sectorSim.js';
-import { towlineTable } from '../systems/towlineTable.js';
-import { createShipbreakingYard } from '../features/shipbreakingYard/integration.js';
 import { createRigWorkshopSystem } from '../features/rigWorkshop/integration.js';
 import { createSalvageTenderSystem } from '../features/salvageTender/runtime.js';
-import { createCinderglassJobSystem } from '../features/cinderglassJob/runtime.js';
-import { createCounterweightCircuitSystem } from '../features/counterweightCircuit/runtime.js';
-import { createBreakwaterSpurSystem } from '../features/breakwaterSpur/runtime.js';
-import { borrowedSun } from '../systems/borrowedSun.js';
 import { borrowedVoice } from '../systems/borrowedVoice.js';
-import { salvageOutfits } from '../features/salvageOutfits/index.js';
-import { npcJobsRuntime } from '../systems/npcJobsRuntime.js';
-import { careerOrigins } from '../careers/origins/careerOrigins.js';
-import { careerLadders } from '../careers/ladders/careerLadders.js';
-import { liveCareerLadderBranches } from '../careers/ladders/liveCareerLadderBranches.js';
 import { missions } from '../systems/missions.js';
 import { careerContracts } from '../systems/careerContracts.js';
 import { economyContracts } from '../systems/economyContracts.js';
@@ -225,17 +134,13 @@ import { scenarioRuntime } from '../systems/scenarioRuntime.js';
 import { presentationOrchestrator } from '../systems/presentationOrchestrator.js';
 import { presentationAdapters } from '../systems/presentationAdapters.js';
 import { ships } from '../systems/ships.js';
-import { crafting } from '../systems/crafting.js';
 import { heat } from '../systems/heat.js';
-import { traffic } from '../systems/traffic.js';
 import { varianceAdjustmentBerth } from '../systems/varianceAdjustmentBerth.js';
 import { drill } from '../systems/drill.js';
 import { claims } from '../systems/claims.js';
 import { beacons } from '../systems/beacons.js';
-import { bandRadio } from '../systems/bandRadio.js';
 import { v2FlavorRuntime } from '../systems/v2FlavorRuntime.js';
 import { longBerth } from '../systems/longBerth.js';
-import { crew } from '../systems/crew.js';
 import { onboarding } from '../systems/onboarding.js';
 import { stationBroadcast } from '../systems/stationBroadcast.js';
 import { hazardHints } from '../data/hazardLanguage.js';
@@ -262,9 +167,111 @@ import { createSpecial500DeathBell } from '../systems/special500DeathBell.js';
 import { createSpecial500ForgeKaraoke } from '../systems/special500ForgeKaraoke.js';
 import { mail } from '../systems/mail.js';
 import { worldClock } from '../systems/worldClock.js';
-import { worldPressure } from '../systems/worldPressure.js';
 import { lineProgression } from '../systems/lineProgression.js';
 import { save } from '../save/saveSystem.js';
+
+const doorImports = {
+  flight: () => Promise.all([
+    import('../systems/pirateDisguise.js').then(m => ['pirateDisguise', m.pirateDisguise]),
+    import('../systems/pirateParley.js').then(m => ['pirateParley', m.pirateParley]),
+    import('../systems/dockingCorridor.js').then(m => ['dockingCorridor', m.dockingCorridor]),
+    import('../systems/latchNine.js').then(m => ['latchNine', m.latchNine]),
+    import('../gallery/orbital/system.js').then(m => ['orbitalGallery', m.orbitalGallery]),
+    import('../sports/kineticLeague/system.js').then(m => ['kineticLeague', m.createKineticLeague]),
+    import('../systems/cruise.js').then(m => ['cruise', m.cruise]),
+    import('../features/stormChase/index.js').then(m => ['stormChase', m.createStormChaseSystem]),
+    import('../systems/environmentalMachinery.js').then(m => ['environmentalMachinery', m.environmentalMachinery]),
+    import('../systems/surrenderRecovery.js').then(m => ['surrenderRecovery', m.surrenderRecovery]),
+    import('../systems/shipjack.js').then(m => ['shipjack', m.shipjack]),
+    import('../response/mercyService/live.js').then(m => ['mercyService', m.createLiveMercyServiceSystem]),
+    import('../systems/wreckCourt.js').then(m => ['wreckCourt', m.createWreckCourtSystem]),
+    import('../systems/faction_fulfillment.js').then(m => ['fulfillmentRoutes', m.fulfillmentRoutes]),
+    import('../systems/faction_pitborn.js').then(m => ['pitbornCull', m.pitbornCull]),
+    import('../systems/faction_choir.js').then(m => ['choirResonance', m.choirResonance]),
+    import('../systems/volatileExposure.js').then(m => ['volatileExposure', m.volatileExposure]),
+    import('../systems/moistureLoss.js').then(m => ['moistureLoss', m.moistureLoss]),
+    import('../systems/asteroidSites.js').then(m => ['asteroidSites', m.asteroidSites]),
+    import('../systems/asteroidFormations.js').then(m => ['asteroidFormations', m.asteroidFormations]),
+    import('../systems/wingmen.js').then(m => ['wingmen', m.wingmen]),
+    import('../systems/intervention.js').then(m => ['intervention', m.intervention]),
+    import('../features/derelictExpedition/runtime.js').then(m => ['derelictExpedition', m.createDerelictExpeditionSystem]),
+    import('../features/convoyRaid/production.js').then(m => ['convoyRaid', m.createConvoyRaidProductionSystem]),
+    import('../features/towjaw/index.js').then(m => ['towjaw', m.createTowjawSystem]),
+    import('../features/kineticCatalysts/runtime.js').then(m => ['kineticCatalysts', m.createKineticCatalystsRuntime]),
+    import('../systems/rockCore.js').then(m => ['rockCore', m.rockCore]),
+    import('../systems/nemesis.js').then(m => ['nemesis', m.nemesis]),
+    import('../systems/nemesisEncounter.js').then(m => ['nemesisEncounter', m.nemesisEncounter]),
+    import('../systems/routeFollower.js').then(m => ['routeFollower', m.routeFollower]),
+    import('../systems/travelLanes.js').then(m => ['travelLanes', m.travelLanes]),
+    import('../systems/livingPoiBehaviors.js').then(m => ['livingPoiBehaviors', m.livingPoiBehaviors]),
+    import('../systems/pirateRumor.js').then(m => ['pirateRumor', m.pirateRumor]),
+    import('../systems/ambushSignatures.js').then(m => ['ambushSignatures', m.ambushSignatures]),
+    import('../systems/bountyHunt.js').then(m => ['bountyHunt', m.bountyHunt]),
+    import('../systems/morrow.js').then(m => ['morrow', m.morrow]),
+    import('../systems/vesper.js').then(m => ['vesper', m.vesper]),
+    import('../systems/bracket.js').then(m => ['bracket', m.bracket]),
+    import('../systems/ravel.js').then(m => ['ravel', m.ravel]),
+    import('../systems/solstice.js').then(m => ['solstice', m.solstice]),
+    import('../systems/rubric.js').then(m => ['rubric', m.rubric]),
+    import('../systems/ruckus.js').then(m => ['ruckus', m.ruckus]),
+    import('../systems/docket.js').then(m => ['docket', m.docket]),
+    import('../systems/salvage.js').then(m => ['salvage', m.salvage]),
+    import('../systems/tallyThree.js').then(m => ['tallyThree', m.tallyThree]),
+    import('../systems/lastShift.js').then(m => ['lastShift', m.lastShift]),
+    import('../systems/redKite.js').then(m => ['redKite', m.redKite]),
+    import('../systems/sableVenn.js').then(m => ['sableVenn', m.sableVenn]),
+    import('../systems/ilexArk.js').then(m => ['ilexArk', m.ilexArk]),
+    import('../systems/lossInvestigation.js').then(m => ['lossInvestigation', m.lossInvestigation]),
+    import('../systems/salvageActions.js').then(m => ['salvageActions', m.salvageActions]),
+    import('../systems/rookBooth.js').then(m => ['rookBooth', m.rookBooth]),
+    import('../systems/kesslerScale.js').then(m => ['kesslerScale', m.kesslerScale]),
+    import('../systems/furnaceIntake.js').then(m => ['furnaceIntake', m.furnaceIntake]),
+    import('../systems/gateThreeWeir.js').then(m => ['gateThreeWeir', m.gateThreeWeir]),
+    import('../systems/slateColumn.js').then(m => ['slateColumn', m.slateColumn]),
+    import('../systems/bouncer.js').then(m => ['bouncer', m.bouncer]),
+    import('../systems/receipt.js').then(m => ['receipt', m.receipt]),
+    import('../systems/mop.js').then(m => ['mop', m.mop]),
+    import('../systems/tallyho.js').then(m => ['tallyho', m.tallyho]),
+    import('../systems/tare.js').then(m => ['tare', m.tare]),
+    import('../systems/lamplighter.js').then(m => ['lamplighter', m.lamplighter]),
+    import('../systems/shepherd12.js').then(m => ['shepherd12', m.shepherd12]),
+    import('../systems/holdfast.js').then(m => ['holdfast', m.holdfast]),
+    import('../systems/bellhop.js').then(m => ['bellhop', m.bellhop]),
+    import('../systems/practiceYard.js').then(m => ['practiceYard', m.practiceYard]),
+    import('../systems/gravedigger.js').then(m => ['gravedigger', m.gravedigger]),
+    import('../systems/recoveryEncounter.js').then(m => ['recoveryEncounter', m.recoveryEncounter]),
+    import('../systems/faction_concord.js').then(m => ['faction_concord', m.factionConcord]),
+    import('../systems/faction_meridian.js').then(m => ['faction_meridian', m.factionMeridian]),
+    import('../systems/faction_helix.js').then(m => ['faction_helix', m.factionHelix]),
+    import('../systems/faction_drift.js').then(m => ['faction_drift', m.factionDrift]),
+    import('../systems/towlineTable.js').then(m => ['towlineTable', m.towlineTable]),
+    import('../features/shipbreakingYard/integration.js').then(m => ['shipbreakingYard', m.createShipbreakingYard]),
+    import('../features/cinderglassJob/runtime.js').then(m => ['cinderglassJob', m.createCinderglassJobSystem]),
+    import('../features/counterweightCircuit/runtime.js').then(m => ['counterweightCircuit', m.createCounterweightCircuitSystem]),
+    import('../features/breakwaterSpur/runtime.js').then(m => ['breakwaterSpur', m.createBreakwaterSpurSystem]),
+    import('../systems/borrowedSun.js').then(m => ['borrowedSun', m.borrowedSun]),
+    import('../features/salvageOutfits/index.js').then(m => ['salvageOutfits', m.salvageOutfits]),
+    import('../systems/npcJobsRuntime.js').then(m => ['npcJobsRuntime', m.npcJobsRuntime]),
+    import('../careers/origins/careerOrigins.js').then(m => ['careerOrigins', m.careerOrigins]),
+    import('../careers/ladders/careerLadders.js').then(m => ['careerLadders', m.careerLadders]),
+    import('../careers/ladders/liveCareerLadderBranches.js').then(m => ['liveCareerLadderBranches', m.liveCareerLadderBranches]),
+    import('../systems/crafting.js').then(m => ['crafting', m.crafting]),
+    import('../systems/traffic.js').then(m => ['traffic', m.traffic]),
+    import('../systems/bandRadio.js').then(m => ['bandRadio', m.bandRadio]),
+    import('../systems/crew.js').then(m => ['crew', m.crew]),
+    import('../systems/worldPressure.js').then(m => ['worldPressure', m.worldPressure]),
+  ]),
+  swarm: () => Promise.all([
+    import('../systems/survivalResults.js').then(m => ['survivalResults', m.survivalResults]),
+    import('../systems/survivalArena.js').then(m => ['survivalArena', m.survivalArena]),
+    import('../systems/swarmArena.js').then(m => ['swarmArena', m.swarmArena]),
+    import('../systems/swarmFortify.js').then(m => ['swarmFortify', m.swarmFortify]),
+    import('../systems/swarmDrops.js').then(m => ['swarmDrops', m.swarmDrops]),
+    import('../systems/swarmElites.js').then(m => ['swarmElites', m.swarmElites]),
+    import('../systems/swarmCourseTwists.js').then(m => ['swarmCourseTwists', m.swarmCourseTwists]),
+    import('../systems/swarmBossTricks.js').then(m => ['swarmBossTricks', m.swarmBossTricks]),
+  ]),
+};
 
 function createLookup(options) {
   const tacticalOptions = { config: { enemyMind: PRODUCTION_ENEMY_MIND_CONFIG } };
@@ -275,20 +282,20 @@ function createLookup(options) {
     ['survivalWave', survivalWave],
     ['survivalRewards', survivalRewards],
     ['survivalDraft', survivalDraft],
-    ['survivalResults', survivalResults],
+    ...(!options.door || options.door === 'swarm' ? [['survivalResults', options.survivalResults]] : []),
     ['killReplay', killReplay],
     ['chainKills', chainKills],
     ['killcamRecorder', killcamRecorder],
     ['survivalAnnounce', survivalAnnounce],
-    ['survivalArena', survivalArena],
-    ['swarmArena', swarmArena],
-    ['swarmFortify', swarmFortify],
+    ...(!options.door || options.door === 'swarm' ? [['survivalArena', options.survivalArena]] : []),
+    ...(!options.door || options.door === 'swarm' ? [['swarmArena', options.swarmArena]] : []),
+    ...(!options.door || options.door === 'swarm' ? [['swarmFortify', options.swarmFortify]] : []),
     ['swarmSupply', swarmSupply],
-    ['swarmDrops', swarmDrops],
+    ...(!options.door || options.door === 'swarm' ? [['swarmDrops', options.swarmDrops]] : []),
     ['swarmChain', swarmChain],
     ['swarmJuice', swarmJuice],
-    ['swarmElites', swarmElites],
-    ['swarmCourseTwists', swarmCourseTwists],
+    ...(!options.door || options.door === 'swarm' ? [['swarmElites', options.swarmElites]] : []),
+    ...(!options.door || options.door === 'swarm' ? [['swarmCourseTwists', options.swarmCourseTwists]] : []),
     ['survivalRun', survivalRun],
     ['voiceArbiter', voiceArbiter],
     ['input', input],
@@ -301,19 +308,19 @@ function createLookup(options) {
     ['scanReveal', scanReveal],
     ['buildIdentity', buildIdentity],
     ['lawSecurity', lawSecurity],
-    ['pirateDisguise', pirateDisguise],
-    ['pirateParley', pirateParley],
+    ...(!options.door || options.door === 'flight' ? [['pirateDisguise', options.pirateDisguise]] : []),
+    ...(!options.door || options.door === 'flight' ? [['pirateParley', options.pirateParley]] : []),
     ['pirateDisengage', pirateDisengage],
     ['aceMemory', aceMemory],
     ['barkDirector', barkDirector],
     ['aiSlot', options.aiSlot || createTacticalAISystem(tacticalOptions)],
-    ['dockingCorridor', dockingCorridor],
+    ...(!options.door || options.door === 'flight' ? [['dockingCorridor', options.dockingCorridor]] : []),
     ['physics', physics],
-    ['latchNine', latchNine],
+    ...(!options.door || options.door === 'flight' ? [['latchNine', options.latchNine]] : []),
     ['aiPorts', aiPorts],
     ['reactiveMatter', reactiveMatter],
-    ['orbitalGallery', orbitalGallery],
-    ['kineticLeague', createKineticLeague()],
+    ...(!options.door || options.door === 'flight' ? [['orbitalGallery', options.orbitalGallery]] : []),
+    ...(!options.door || options.door === 'flight' ? [['kineticLeague', options.kineticLeague()]] : []),
     ['tumbleStates', tumbleStates],
     ['collisionConsequences', collisionConsequences],
     ['stuntGrammar', stuntGrammar],
@@ -321,7 +328,7 @@ function createLookup(options) {
     ['actions', actions],
     ['heroManeuvers', heroManeuvers],
     ['flightSlot', options.flightSlot || flightV3],
-    ['cruise', cruise],
+    ...(!options.door || options.door === 'flight' ? [['cruise', options.cruise]] : []),
     ['weapons', weapons],
     ['countermeasures', countermeasures],
     ['impulseCharges', impulseCharges],
@@ -333,27 +340,27 @@ function createLookup(options) {
     ['massSeed', massSeed],
     ['uniqueLootAbilities', uniqueLootAbilities],
     ['fields', fields],
-    ['stormChase', createStormChaseSystem()],
+    ...(!options.door || options.door === 'flight' ? [['stormChase', options.stormChase()]] : []),
     ['gyreSnare', gyreSnare],
     ['shieldPylons', shieldPylons],
-    ['environmentalMachinery', environmentalMachinery],
+    ...(!options.door || options.door === 'flight' ? [['environmentalMachinery', options.environmentalMachinery]] : []),
     ['planetRuntime', planetRuntime],
     ['combat', combat],
     ['combatOutcome', combatOutcome],
     ['aftermathWrecks', aftermathWrecks],
     ['dyingHull', dyingHull],
     ['capitalBossEncounters', capitalBossEncounters],
-    ['swarmBossTricks', swarmBossTricks],
+    ...(!options.door || options.door === 'swarm' ? [['swarmBossTricks', options.swarmBossTricks]] : []),
     ['uniqueWrecks', uniqueWrecks],
     ['titles', titlesSystem],
     ['wingMorale', wingMorale],
     ['tetherGameplay', tetherGameplay],
     ['heroBeat', heroBeat],
-    ['surrenderRecovery', surrenderRecovery],
-    ['shipjack', shipjack],
+    ...(!options.door || options.door === 'flight' ? [['surrenderRecovery', options.surrenderRecovery]] : []),
+    ...(!options.door || options.door === 'flight' ? [['shipjack', options.shipjack]] : []),
     ['custodyConsequences', custodyConsequences],
-    ['mercyService', createLiveMercyServiceSystem()],
-    ['wreckCourt', createWreckCourtSystem()],
+    ...(!options.door || options.door === 'flight' ? [['mercyService', options.mercyService()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['wreckCourt', options.wreckCourt()]] : []),
     ['masslineTelemetry', masslineTelemetry],
     ['masslineThreats', masslineThreats],
     ['masslineImpacts', masslineImpacts],
@@ -362,28 +369,28 @@ function createLookup(options) {
     ['masslineImpactDamage', masslineImpactDamage],
     ['lootShards', lootShards],
     ['understoryGardens', understoryGardens],
-    ['fulfillmentRoutes', fulfillmentRoutes],
-    ['pitbornCull', pitbornCull],
+    ...(!options.door || options.door === 'flight' ? [['fulfillmentRoutes', options.fulfillmentRoutes]] : []),
+    ...(!options.door || options.door === 'flight' ? [['pitbornCull', options.pitbornCull]] : []),
     ['vaelLiens', vaelLiens],
     ['archiveRedaction', archiveRedaction],
-    ['choirResonance', choirResonance],
+    ...(!options.door || options.door === 'flight' ? [['choirResonance', options.choirResonance]] : []),
     ['vergeCourt', vergeCourt],
     ['frontierHomesteads', frontierHomesteads],
     ['terrainAnchors', terrainAnchors],
     ['jettisonImpulse', jettisonImpulse],
-    ['volatileExposure', volatileExposure],
+    ...(!options.door || options.door === 'flight' ? [['volatileExposure', options.volatileExposure]] : []),
     ['mining', mining],
     ['fieldDepletion', fieldDepletion],
     ['cargo', cargo],
     ['fragileCargo', fragileCargo],
-    ['moistureLoss', moistureLoss],
+    ...(!options.door || options.door === 'flight' ? [['moistureLoss', options.moistureLoss]] : []),
     ['economy', economy],
     ['automation', automation],
-    ['asteroidSites', asteroidSites],
+    ...(!options.door || options.door === 'flight' ? [['asteroidSites', options.asteroidSites]] : []),
     ['industrialDisasters', createIndustrialDisastersSystem()],
-    ['asteroidFormations', asteroidFormations],
-    ['wingmen', wingmen],
-    ['intervention', intervention],
+    ...(!options.door || options.door === 'flight' ? [['asteroidFormations', options.asteroidFormations]] : []),
+    ...(!options.door || options.door === 'flight' ? [['wingmen', options.wingmen]] : []),
+    ...(!options.door || options.door === 'flight' ? [['intervention', options.intervention]] : []),
     ['lossLedger', lossLedger],
     ['provenanceLedger', provenanceLedger],
     ['chronicler', createChronicler(campaignOptions)],
@@ -393,22 +400,22 @@ function createLookup(options) {
     ['heistFacilities', heistFacilities],
     ['regionalEcology', regionalEcology],
     ['tensionDirector', tensionDirector],
-    ['derelictExpedition', createDerelictExpeditionSystem()],
+    ...(!options.door || options.door === 'flight' ? [['derelictExpedition', options.derelictExpedition()]] : []),
     ['encounterDirector', encounterDirector],
-    ['convoyRaid', createConvoyRaidProductionSystem()],
-    ['towjaw', createTowjawSystem()],
-    ['kineticCatalysts', createKineticCatalystsRuntime()],
-    ['rockCore', rockCore],
+    ...(!options.door || options.door === 'flight' ? [['convoyRaid', options.convoyRaid()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['towjaw', options.towjaw()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['kineticCatalysts', options.kineticCatalysts()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['rockCore', options.rockCore]] : []),
     ['scissorwake', scissorwake],
-    ['nemesis', nemesis],
-    ['nemesisEncounter', nemesisEncounter],
+    ...(!options.door || options.door === 'flight' ? [['nemesis', options.nemesis]] : []),
+    ...(!options.door || options.door === 'flight' ? [['nemesisEncounter', options.nemesisEncounter]] : []),
     ['nemesisSignals', nemesisSignals],
-    ['routeFollower', routeFollower],
-    ['travelLanes', travelLanes],
-    ['livingPoiBehaviors', livingPoiBehaviors],
-    ['pirateRumor', pirateRumor],
-    ['ambushSignatures', ambushSignatures],
-    ['bountyHunt', bountyHunt],
+    ...(!options.door || options.door === 'flight' ? [['routeFollower', options.routeFollower]] : []),
+    ...(!options.door || options.door === 'flight' ? [['travelLanes', options.travelLanes]] : []),
+    ...(!options.door || options.door === 'flight' ? [['livingPoiBehaviors', options.livingPoiBehaviors]] : []),
+    ...(!options.door || options.door === 'flight' ? [['pirateRumor', options.pirateRumor]] : []),
+    ...(!options.door || options.door === 'flight' ? [['ambushSignatures', options.ambushSignatures]] : []),
+    ...(!options.door || options.door === 'flight' ? [['bountyHunt', options.bountyHunt]] : []),
     ['stationSideEventDirector', stationSideEventDirector],
     ['stationContacts', stationContacts],
     ['stationContactLoadBoundary', stationContactLoadBoundary],
@@ -416,69 +423,69 @@ function createLookup(options) {
     ['stationParts', stationParts],
     ['difficultyDirector', difficultyDirector],
     ['gateControlDirector', gateControlDirector],
-    ['morrow', morrow],
-    ['vesper', vesper],
-    ['bracket', bracket],
-    ['ravel', ravel],
-    ['solstice', solstice],
-    ['rubric', rubric],
-    ['ruckus', ruckus],
+    ...(!options.door || options.door === 'flight' ? [['morrow', options.morrow]] : []),
+    ...(!options.door || options.door === 'flight' ? [['vesper', options.vesper]] : []),
+    ...(!options.door || options.door === 'flight' ? [['bracket', options.bracket]] : []),
+    ...(!options.door || options.door === 'flight' ? [['ravel', options.ravel]] : []),
+    ...(!options.door || options.door === 'flight' ? [['solstice', options.solstice]] : []),
+    ...(!options.door || options.door === 'flight' ? [['rubric', options.rubric]] : []),
+    ...(!options.door || options.door === 'flight' ? [['ruckus', options.ruckus]] : []),
     ['ruud', ruud],
-    ['docket', docket],
+    ...(!options.door || options.door === 'flight' ? [['docket', options.docket]] : []),
     ['wexTicket', wexTicket],
-    ['salvage', salvage],
-    ['tallyThree', tallyThree],
-    ['lastShift', lastShift],
-    ['redKite', redKite],
-    ['sableVenn', sableVenn],
-    ['ilexArk', ilexArk],
+    ...(!options.door || options.door === 'flight' ? [['salvage', options.salvage]] : []),
+    ...(!options.door || options.door === 'flight' ? [['tallyThree', options.tallyThree]] : []),
+    ...(!options.door || options.door === 'flight' ? [['lastShift', options.lastShift]] : []),
+    ...(!options.door || options.door === 'flight' ? [['redKite', options.redKite]] : []),
+    ...(!options.door || options.door === 'flight' ? [['sableVenn', options.sableVenn]] : []),
+    ...(!options.door || options.door === 'flight' ? [['ilexArk', options.ilexArk]] : []),
     ['kilnback', kilnback],
     ['mothlight', mothlight],
     ['palletJack', palletJack],
     ['secondRinse', secondRinse],
-    ['lossInvestigation', lossInvestigation],
-    ['salvageActions', salvageActions],
+    ...(!options.door || options.door === 'flight' ? [['lossInvestigation', options.lossInvestigation]] : []),
+    ...(!options.door || options.door === 'flight' ? [['salvageActions', options.salvageActions]] : []),
     ['survivorPod', survivorPod],
-    ['rookBooth', rookBooth],
-    ['kesslerScale', kesslerScale],
-    ['furnaceIntake', furnaceIntake],
-    ['gateThreeWeir', gateThreeWeir],
-    ['slateColumn', slateColumn],
-    ['bouncer', bouncer],
-    ['receipt', receipt],
-    ['mop', mop],
-    ['tallyho', tallyho],
-    ['tare', tare],
-    ['lamplighter', lamplighter],
-    ['shepherd12', shepherd12],
+    ...(!options.door || options.door === 'flight' ? [['rookBooth', options.rookBooth]] : []),
+    ...(!options.door || options.door === 'flight' ? [['kesslerScale', options.kesslerScale]] : []),
+    ...(!options.door || options.door === 'flight' ? [['furnaceIntake', options.furnaceIntake]] : []),
+    ...(!options.door || options.door === 'flight' ? [['gateThreeWeir', options.gateThreeWeir]] : []),
+    ...(!options.door || options.door === 'flight' ? [['slateColumn', options.slateColumn]] : []),
+    ...(!options.door || options.door === 'flight' ? [['bouncer', options.bouncer]] : []),
+    ...(!options.door || options.door === 'flight' ? [['receipt', options.receipt]] : []),
+    ...(!options.door || options.door === 'flight' ? [['mop', options.mop]] : []),
+    ...(!options.door || options.door === 'flight' ? [['tallyho', options.tallyho]] : []),
+    ...(!options.door || options.door === 'flight' ? [['tare', options.tare]] : []),
+    ...(!options.door || options.door === 'flight' ? [['lamplighter', options.lamplighter]] : []),
+    ...(!options.door || options.door === 'flight' ? [['shepherd12', options.shepherd12]] : []),
     ['quill', quill],
-    ['holdfast', holdfast],
-    ['bellhop', bellhop],
-    ['practiceYard', practiceYard],
-    ['gravedigger', gravedigger],
-    ['recoveryEncounter', recoveryEncounter],
+    ...(!options.door || options.door === 'flight' ? [['holdfast', options.holdfast]] : []),
+    ...(!options.door || options.door === 'flight' ? [['bellhop', options.bellhop]] : []),
+    ...(!options.door || options.door === 'flight' ? [['practiceYard', options.practiceYard]] : []),
+    ...(!options.door || options.door === 'flight' ? [['gravedigger', options.gravedigger]] : []),
+    ...(!options.door || options.door === 'flight' ? [['recoveryEncounter', options.recoveryEncounter]] : []),
     ['factions', factions],
     ['massSignature', massSignature],
-    ['faction_concord', factionConcord],
-    ['faction_meridian', factionMeridian],
-    ['faction_helix', factionHelix],
-    ['faction_drift', factionDrift],
+    ...(!options.door || options.door === 'flight' ? [['faction_concord', options.faction_concord]] : []),
+    ...(!options.door || options.door === 'flight' ? [['faction_meridian', options.faction_meridian]] : []),
+    ...(!options.door || options.door === 'flight' ? [['faction_helix', options.faction_helix]] : []),
+    ...(!options.door || options.door === 'flight' ? [['faction_drift', options.faction_drift]] : []),
     ['lineHeads', lineHeads],
     ['sectorSim', sectorSim],
-    ['towlineTable', towlineTable],
-    ['shipbreakingYard', createShipbreakingYard()],
+    ...(!options.door || options.door === 'flight' ? [['towlineTable', options.towlineTable]] : []),
+    ...(!options.door || options.door === 'flight' ? [['shipbreakingYard', options.shipbreakingYard()]] : []),
     ['rigWorkshop', createRigWorkshopSystem()],
     ['salvageTender', createSalvageTenderSystem()],
-    ['cinderglassJob', createCinderglassJobSystem()],
-    ['counterweightCircuit', createCounterweightCircuitSystem()],
-    ['breakwaterSpur', createBreakwaterSpurSystem()],
-    ['borrowedSun', borrowedSun],
+    ...(!options.door || options.door === 'flight' ? [['cinderglassJob', options.cinderglassJob()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['counterweightCircuit', options.counterweightCircuit()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['breakwaterSpur', options.breakwaterSpur()]] : []),
+    ...(!options.door || options.door === 'flight' ? [['borrowedSun', options.borrowedSun]] : []),
     ['borrowedVoice', borrowedVoice],
-    ['salvageOutfits', Object.create(salvageOutfits)],
-    ['npcJobsRuntime', npcJobsRuntime],
-    ['careerOrigins', careerOrigins],
-    ['careerLadders', careerLadders],
-    ['liveCareerLadderBranches', liveCareerLadderBranches],
+    ...(!options.door || options.door === 'flight' ? [['salvageOutfits', Object.create(options.salvageOutfits)]] : []),
+    ...(!options.door || options.door === 'flight' ? [['npcJobsRuntime', options.npcJobsRuntime]] : []),
+    ...(!options.door || options.door === 'flight' ? [['careerOrigins', options.careerOrigins]] : []),
+    ...(!options.door || options.door === 'flight' ? [['careerLadders', options.careerLadders]] : []),
+    ...(!options.door || options.door === 'flight' ? [['liveCareerLadderBranches', options.liveCareerLadderBranches]] : []),
     ['missions', missions],
     ['careerContracts', careerContracts],
     ['economyContracts', economyContracts],
@@ -488,18 +495,18 @@ function createLookup(options) {
     ['presentationOrchestrator', presentationOrchestrator],
     ['presentationAdapters', presentationAdapters],
     ['ships', ships],
-    ['crafting', crafting],
+    ...(!options.door || options.door === 'flight' ? [['crafting', options.crafting]] : []),
     ['heat', heat],
-    ['traffic', traffic],
+    ...(!options.door || options.door === 'flight' ? [['traffic', options.traffic]] : []),
     ['varianceAdjustmentBerth', varianceAdjustmentBerth],
     ['drill', drill],
     ['claims', claims],
     ['beacons', beacons],
-    ['bandRadio', bandRadio],
+    ...(!options.door || options.door === 'flight' ? [['bandRadio', options.bandRadio]] : []),
     ['plants', options.plants],
     ['v2FlavorRuntime', v2FlavorRuntime],
     ['longBerth', longBerth],
-    ['crew', crew],
+    ...(!options.door || options.door === 'flight' ? [['crew', options.crew]] : []),
     ['onboarding', onboarding],
     ['stationBroadcast', stationBroadcast],
     ['hazardHints', hazardHints],
@@ -526,7 +533,7 @@ function createLookup(options) {
     ['special500ForgeKaraoke', createSpecial500ForgeKaraoke()],
     ['mail', mail],
     ['worldClock', worldClock],
-    ['worldPressure', worldPressure],
+    ...(!options.door || options.door === 'flight' ? [['worldPressure', options.worldPressure]] : []),
     ['lineProgression', lineProgression],
     ['save', save],
   ], [
@@ -547,8 +554,25 @@ import { setDeadDropWitnessSource } from '../systems/boreDeadDrop.js';
 import { lawWitnessesNear } from '../systems/lawSecurity.js';
 
 // Keep import failure on the init promise, before any system takes ownership.
-export async function loadWorkerSystemFactoryTable(door) {
-  return createSystemFactoryTable({ plants: await loadPlants(door) });
+const prepared = new Map();
+function prepareBindings(door) {
+  if (!prepared.has(door)) prepared.set(door, doorImports[door]().then(Object.fromEntries));
+  return prepared.get(door);
+}
+
+// Only cache module exports. Factories, listeners and plant owners belong to init.
+export async function prepareWorkerModules(door) {
+  if (door == null) return;
+  const swarm = door === 'swarm';
+  await Promise.all([prepareBindings(swarm ? 'swarm' : 'flight'),
+    swarm ? import('./swarmPlants.js') : import('./flightPlants.js')]);
+}
+
+export async function loadWorkerSystemFactoryTable(hint) {
+  const door = hint == null || hint === 'swarm' ? hint : 'flight';
+  const [plants, flight, swarm] = await Promise.all([loadPlants(hint),
+    door !== 'swarm' && prepareBindings('flight'), door !== 'flight' && prepareBindings('swarm')]);
+  return createSystemFactoryTable({ ...flight, ...swarm, plants, door });
 }
 
 /** @param {{ plants: object, aiSlot?: object, flightSlot?: object }} options */

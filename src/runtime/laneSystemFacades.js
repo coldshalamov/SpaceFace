@@ -81,7 +81,7 @@ export function createLaneSystemFacade(ctx) {
   }
   async function drainSaveCommand(op) {
     const owns = captureStorageOwner();
-    const result = await durableSaveCommand(op);
+    const result = onTitle() ? await ctx.pageProfile.flush() : await durableSaveCommand(op);
     if (result?.ok) {
       // The durability success only proves this command landed. A write the
       // barrier still had outstanding may fail during the drain, after that
@@ -106,7 +106,48 @@ export function createLaneSystemFacade(ctx) {
     }
   }
 
+  function onTitle() {
+    return ctx.helpers?.titleFiles && !ctx.simLaneRuntime?.runner?.initStarted;
+  }
+
+  // Use the save owner's existing readers without initializing a simulation
+  // or attaching listeners. The common title list needs only file headers.
+  let titleReader;
+  function titleCampaign() {
+    return titleReader ??= Promise.all([import('../save/saveSystem.js'), import('../save/store/saveIoWorker.js')])
+      .then(([{ save }, { createCampaignQueue }]) => {
+        const request = createCampaignQueue();
+        return Object.assign(Object.create(save), {
+          _campaignRequest: payload => request(ctx.helpers.titleFiles, payload),
+          _profile: ctx.pageProfile,
+          bus: ctx.bus, state: ctx.state,
+        });
+      });
+  }
+
+  async function deleteCampaign(args) {
+    if (!onTitle()) return laneRpc('saveDelete', args);
+    const reader = await titleCampaign();
+    let result = false;
+    if (!args.allAdventure) result = await reader.deleteSlot(args.slot);
+    else {
+      try {
+        await reader._campaignRequest({ op: 'erase' });
+        ctx.bus.emit('save:deleted', { allAdventure: true });
+        result = true;
+      } catch { /* preserve the save facade's false result on failure */ }
+    }
+    return { ok: true, result: { ok: true, result } };
+  }
+
   async function readCampaign(op, args = {}) {
+    if (onTitle()) {
+      if (op === 'saveList') return ctx.helpers.listTitleSlots();
+      const reader = await titleCampaign();
+      if (op === 'savePeekCardData') return reader.slotCardData(args.slot, args.backup);
+      if (op === 'saveNewGamePlus') return reader.getNewGamePlusCandidateAsync();
+      if (op === 'saveExport') return args.broken ? reader.exportBrokenSlot(args.slot) : reader.exportSlotAsync(args.slot);
+    }
     const owns = captureStorageOwner();
     const ack = await laneRpc(op, args);
     if (!owns() || !ack?.ok || !ack.result?.ok) throw new Error('Could not read Adventure saves');
@@ -205,9 +246,9 @@ export function createLaneSystemFacade(ctx) {
               } catch (_) { finish(false); }
             });
           },
-          delete: (slot) => laneRpc('saveDelete', { slot: slot === undefined ? null : slot }),
-          deleteSlot: (slot) => laneRpc('saveDelete', { slot }).then(ack => ack?.result?.result === true),
-          eraseAdventureSaves: () => laneRpc('saveDelete', { allAdventure: true }).then(ack => ack?.result?.result === true),
+          delete: (slot) => deleteCampaign({ slot: slot === undefined ? null : slot }),
+          deleteSlot: (slot) => deleteCampaign({ slot }).then(ack => ack?.result?.result === true),
+          eraseAdventureSaves: () => deleteCampaign({ allAdventure: true }).then(ack => ack?.result?.result === true),
           // File import: the File lives main-side (DOM), the envelope load is
           // sim-owned. Reads the file here, then routes through saveImport.
           importFile: (file, cb, slot) => {

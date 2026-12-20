@@ -5,6 +5,8 @@ import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { createPresentationRegistry } from '../src/runtime/presentationRegistry.js';
+import { SYSTEM_DECLARATIONS } from '../src/sim/schedule.js';
+import { loadWorkerSystemFactoryTable } from '../src/runtime/workerSystemFactoryTable.js';
 import { getNodeSystemFactoryTable } from '../src/runtime/nodeSystemFactoryTable.js';
 import { generateSystemBindings } from '../scripts/generate-system-bindings.mjs';
 import { createSimulation } from '../src/core/sim.js';
@@ -482,5 +484,44 @@ test('missing required Node and main-realm factories still fail manifest materia
       () => resolveRuntimeManifest({ profileId: 'production', nodeSafeOnly: false, systemLookup: browserTable }),
       new RegExp(`missing system "${id}" for init order`),
     );
+  }
+});
+
+test('both door registries retain full manifest order and every shared setup owner', async () => {
+  const full = resolveRuntimeManifest({ nodeSafeOnly: true, systemLookup: getNodeSystemFactoryTable() });
+  for (const door of ['flight', 'swarm']) {
+    const table = await loadWorkerSystemFactoryTable(door);
+    const selected = resolveRuntimeManifest({ nodeSafeOnly: true, systemLookup: table });
+    const keep = new Set(SYSTEM_DECLARATIONS.filter(d => !d.door || d.door === door).map(d => d.id));
+    for (const key of ['authoritativeSystemIds', 'authoritativeUpdateOrderIds']) {
+      assert.deepEqual(selected[key], full[key].filter(id => keep.has(id)));
+    }
+    assert.equal(table.has('swarmBossTricks'), door === 'swarm');
+    assert.equal(table.has('shipbreakingYard'), door === 'flight');
+    for (const row of SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && !d.update)) {
+      assert.ok(table.has(row.id), row.id);
+    }
+  }
+});
+
+test('neutral and hinted prepare leave the first seeded worker state identical to cold init', async () => {
+  for (const door of ['flight', 'swarm']) {
+    const hashes = [];
+    for (const warm of [false, true]) {
+      const worker = createSimTestChannel();
+      try {
+        if (warm) {
+          await worker.request({ kind: 'prepare' }, 'prepared');
+          await worker.request({ kind: 'prepare', door }, 'prepared');
+          await assert.rejects(worker.request({ kind: 'fixtureDigest' }, 'digest'), /null|undefined/);
+        }
+        await worker.request(buildSimInitPayload({ door, seed: 87311, clockMode: 'explicit' }), 'ready');
+        const { value } = await worker.request({ kind: 'fixtureDigest' }, 'digest');
+        assert.equal(value.seed, 87311);
+        assert.equal(value.tick, 0);
+        hashes.push(value.hash);
+      } finally { await worker.dispose(); }
+    }
+    assert.equal(hashes[0], hashes[1], door);
   }
 });

@@ -8,9 +8,10 @@ export * from '../sim/schedule.js';
 // Each generated lane binds definitions in init order. Injected slots may supply
 // their own registry names, but may never claim another owner's id or alias.
 export function bindSystemEntries(lane, entries, aliases, overrides = {}) {
-  const expected = SYSTEM_DECLARATIONS.filter(d => d.lane === lane);
+  const expected = SYSTEM_DECLARATIONS.filter(d => d.lane === lane && (!overrides.door || !d.door || d.door === overrides.door));
   validateSystemBindings(entries.map(([id]) => id), aliases, expected);
   const lookup = new Map(entries);
+  if (overrides.door) lookup.door = overrides.door;
   for (const [name, id] of aliases) lookup.set(name, lookup.get(id));
   const names = new Set();
   for (const [i, [id, system]] of entries.entries()) {

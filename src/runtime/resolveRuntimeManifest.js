@@ -5,7 +5,7 @@
 import {
   canonicalSystemId,
   claimSystemName,
-  SYSTEM_ALIASES,
+  SYSTEM_ALIASES, SYSTEM_DECLARATIONS,
   getAuthoritativeInitOrder,
   getAuthoritativeUpdateOrder,
   getManifestIdentityPayload,
@@ -68,6 +68,14 @@ export function resolveRuntimeManifest(options = {}) {
       tacticalAI,
       includeCore: false,
     });
+    const door = options.systemLookup?.door;
+    if (door && nodeSafeOnly) {
+      const excluded = new Set(SYSTEM_DECLARATIONS.filter(d => d.door && d.door !== door).map(d => d.id));
+      const selected = id => !excluded.has(id);
+      authoritativeSystemIds = Object.freeze(authoritativeSystemIds.filter(selected));
+      authoritativeUpdateOrderIds = Object.freeze(authoritativeUpdateOrderIds.filter(selected));
+      exclusions.push(...[...excluded].map(id => 'door-excluded:' + id));
+    }
     evidenceClass = profile.systemSet === 'production' ? 'production-manifest' : 'profile-manifest';
     if (nodeSafeOnly) {
       exclusions.push(...PRESENTATION_PLATFORM_IDS.map((id) => `node-excluded:${id}`));

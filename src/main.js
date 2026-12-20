@@ -3,18 +3,20 @@
 // save system is implemented it owns newGame() and this delegates to it.
 import * as THREE from 'three';
 import { getLoadSession, noteLoadTimerExpired, writeBootMark } from './core/loadSession.js';
-import { defaultSettings } from './core/defaultSettings.js';
+import { resolveWorkerIntent } from './runtime/simWorkerChannel.js';
+import { newGameDoor } from './core/newGameBoot.js';
+import { listCampaignSlots } from './save/saveSlots.js';
 import { adoptTitleState, createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
 import { resetEntityTransforms } from './core/transformTable.js';
 import { applyFirstRunGraphicsPreset, bootstrapProfileSettingsBeforeRegistry, publishChosenGraphicsProfile } from './core/graphicsProfileBootstrap.js';
 import { createBus } from './core/eventBus.js';
 import { resolveSimLaneFlags, createSimLaneRuntime, prepareSimLaneHost } from './core/simLaneMain.js';
-import { createDomainMirroringProfile } from './sim/runtime/simReadModel.js';
+
 import { getPageSaveHost } from './save/pageSaveHost.js';
 import { openPlayerProfile } from './save/store/playerProfile.js';
 import { openRacingProfile } from './save/store/racingProfile.js';
-import { openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
+import { createSaveFileStore, openPageProfile, pageProfile as activePageProfile } from './save/store/saveFileStore.js';
 import { writeProfileSettingsToStorage } from './save/profileSettings.js';
 import { CREDITS } from './data/credits.js';
 import { startLoop } from './core/loop.js';
@@ -252,10 +254,10 @@ async function bootBody(handoff = null) {
     // Synchronous model measurements and localized copy are available before any system starts.
     const [census] = await Promise.all([runtimeDataReady, racingProfile?.ready, player?.ready, pageProfileStore?.ready]);
     bootMark('runtime-data');
-    const seed = (Date.now() & 0x7fffffff) >>> 0;
+    // The presentation mirror has no run entropy. Only the worker creates a world.
     // Under the title chunk the state object already exists and the title is showing from it: the
     // game's fields fill in around the title's ui/render/settings so there is still ONE state.
-    const state = handoff ? adoptTitleState(handoff.state, createGameState(seed)) : createGameState(seed);
+    const state = handoff ? adoptTitleState(handoff.state, createGameState(1)) : createGameState(1);
     diagnosticsState = state;
     // Renderer/VFX are initialized before the save system in registry order. Consume the persisted
     // profile first so their boot resources match the player's settings on the very first frame.
@@ -344,7 +346,11 @@ async function bootBody(handoff = null) {
       label: 'Preparing flight systems', detail: 'Reading the opening scenario' });
     const contract = await contractPromise;
     let videoBeforeFirstRunChoice = null;
+    const files = handoff?.files ?? createSaveFileStore();
     const helpers = {
+      titleFiles: files,
+      listTitleSlots: () => listCampaignSlots(files),
+      resolveLoadIntent: request => resolveRunIntent(state, request, true),
       drainSaveWriter: () => pageSaveHost.drain(),
       prepareLocale: ensureLocaleReady,
       chooseFirstRunGraphicsPreset(gpu) {
@@ -702,7 +708,10 @@ async function bootBody(handoff = null) {
         if (pressedAt !== runTransitionGuard.generation) return;
         const token = runTransitionGuard.claimNewGame(opts || {});
         if (!token) return;
+        const intent = resolveRunIntent(state, opts);
+        opts = { ...opts, seed: intent.seed };
         if (state.render) state.render.admissionRunGeneration = token.generation;
+        simulation.accept(intent);
         retryPreparedOpeningRoom = null;
         bootMark('new-game-pressed');
         const crucible = opts?.crucibleSetup;
@@ -982,7 +991,7 @@ async function bootBody(handoff = null) {
           console.error('[SpaceFace] perfToolsBootstrap install failed', err);
         }
       }).catch((err) => console.error('[SpaceFace] perfToolsBootstrap import failed', err));
-      console.log('[SpaceFace] booted -> main menu. seed=%d', seed);
+      console.log('[SpaceFace] booted -> main menu.');
       if (hasUserContent()) {
         const mods = listUserMods();
         const loaded = mods.filter((m) => m.status !== 'rejected' && m.status !== 'invalid').length;
@@ -1187,8 +1196,7 @@ async function bootBody(handoff = null) {
     });
     if (recoveryBoot) {
       handoff?.takeIntents();
-      const { ok } = await simulation.readyPromise;
-      if (!ok || workerFailureHandled) return;
+      if (workerFailureHandled) return;
       const checkpoint = recoveryBoot.checkpoint;
       if (checkpoint?.load || checkpoint?.slot) {
         resumingCheckpoint = true;
@@ -1308,8 +1316,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
           newGamePlus: newGamePlus || null,
         });
         const bootResult = (await physicsPrep)?.result;
-        // The per-run boot is its own named stage: init finished under the
-        // title, so this rpc is all Launch still waits on besides the render legs.
+        // Registry init has completed for the accepted intent.
         writeBootMark('sf:boot:new-game-boot');
         if (!isCurrent()) return;
         requireLaunchPublication(state, transitionToken, bootResult);
@@ -2094,60 +2101,36 @@ function loadPageCensus() {
 }
 
 let simWorkerContractPromise = null;
-const pageSimHost = prepareSimLaneHost(globalThis, () => {
-  const laneFlags = resolveSimLaneFlags();
+function resolveRunIntent(state, options, load = false) {
+  return resolveWorkerIntent(state, options, load ? 'flight' : newGameDoor(options),
+    () => Date.now() & 0x7fffffff, load);
+}
 
-  // Fetch once for both worker init and the page helpers. The channel starts
-  // the page's physics compiles alongside the worker, including on Retry.
+const pageSimHost = prepareSimLaneHost(globalThis, () => {
   simWorkerContractPromise = loadScenarioContract(
     new URL('./data/scenarios/47a.scenario.json', import.meta.url), SCENARIO_47A_CONTRACT_PATH);
   simWorkerContractPromise.catch(() => {});
-  // Init at title (fh2 …07): the channel builds the whole init payload from
-  // these spawn-time fields and posts init right after prepare, so the
-  // worker's runtime is ready under the title and Launch waits only on the
-  // run itself. The settings snapshot is the title's own: defaults plus the
-  // persisted profile, exactly what the title chunk applied. A title edit
-  // after this snapshot reaches the worker through the existing title-edit
-  // replay at handoff. The init seed is this spawn's wall clock; the run's
-  // seed and loadout still ride newGameBoot. Start the page's memoized census
-  // load now, even if speculative worker construction fails.
-  const censusPromise = loadPageCensus();
-  censusPromise.catch(() => {});
-  const initSettingsProbe = { settings: defaultSettings() };
-  player?.ready.then(() => bootstrapProfileSettingsBeforeRegistry(initSettingsProbe));
-  return {
-    contractPromise: simWorkerContractPromise,
-    censusPromise,
-    initFields: {
-      seed: (Date.now() & 0x7fffffff) >>> 0,
-      get settings() { return initSettingsProbe.settings; },
-      timeScale: 0,
-      timeEffectsSnapshot: null,
-      sab: laneFlags.sab === true,
-      extendedFlightTiming: laneFlags.extendedFlightTiming === true,
-      domainMirroring: createDomainMirroringProfile(laneFlags.domainProfile || 'station'),
-      initialRacingStorage: racingProfile?.ready,
-    },
-  };
+  loadPageCensus().catch(() => {});
+  return {};
 }, pageSaveHost);
 
 // The page and its presenters retain this facade. Each launch observes the
 // current attempt and a cancelled attempt cannot dismiss its successor's wait.
 export function adoptPageSimulation(options, { waiting, failed, replaced } = {}) {
-  const adopt = () => createSimLaneRuntime({ ...options, host: pageSimHost });
+  const adopt = () => createSimLaneRuntime({ ...options, deferInit: true, host: pageSimHost });
   const lane = adopt();
   if (!lane) throw new Error('sim worker could not be created in this browser');
-  let simLaneReadyOk = false;
+  let observed;
   function observe() {
     const incarnation = lane.incarnation;
     // LIFE-34: the attempt that owns this wait. A Retry mints a new attempt
     // on the same facade; its late ready/failure must not settle this one.
     const attemptId = lane.attemptId;
-    waiting?.(true);
+    observed = lane.incarnation;
     return lane.readyPromise.then(
       () => {
         if (lane.incarnation !== incarnation || lane.attemptId !== attemptId || lane.runner.isClosed()) return { ok: false };
-        simLaneReadyOk = true;
+
         waiting?.(false);
         bootMark('sim-worker-ready', lane.lane);
         return { ok: true };
@@ -2166,11 +2149,21 @@ export function adoptPageSimulation(options, { waiting, failed, replaced } = {})
     lane,
     get attemptId() { return pageSimHost.attemptId; },
     get pendingAttempt() { return pageSimHost.pendingAttempt; },
-    get readyOk() { return simLaneReadyOk; },
+    get readyOk() { return lane.runner.worldReady; },
+    accept(intent) {
+      if (lane.runner.initDoor && lane.runner.initDoor !== intent.door) {
+        pageSimHost.dispose();
+        if (!adopt()) throw new Error('Could not switch simulation door');
+        replaced?.();
+      }
+      if (observed !== lane.incarnation) readyPromise = observe();
+      if (!lane.runner.worldReady) waiting?.(true);
+      lane.runner.acceptIntent(intent);
+    },
     get readyPromise() { return readyPromise; },
     retry() {
       // Once a world exists, recovery needs its durable checkpoint.
-      if (simLaneReadyOk) return false;
+      if (lane.runner.worldReady) return false;
       pageSimHost.dispose();
       if (!adopt()) return false;
       readyPromise = observe();
