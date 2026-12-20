@@ -497,6 +497,10 @@ test('both door registries retain full manifest order and every shared setup own
       assert.deepEqual(selected[key], full[key].filter(id => keep.has(id)));
     }
     assert.equal(table.has('swarmBossTricks'), door === 'swarm');
+    for (const id of ['survivalWave', 'survivalArena', 'survivalResults']) {
+      assert.ok(selected.authoritativeSystemIds.includes(id), `${door} needs ${id} for Crucible runs`);
+      assert.ok(selected.authoritativeUpdateOrderIds.includes(id), `${door} must update ${id} in survival mode`);
+    }
     assert.equal(table.has('shipbreakingYard'), door === 'flight');
     for (const row of SYSTEM_DECLARATIONS.filter(d => d.lane === 'worker' && !d.update)) {
       assert.ok(table.has(row.id), row.id);

@@ -12,10 +12,12 @@ import { runSession } from '../systems/runSession.js';
 import { survivalWave } from '../systems/survivalWave.js';
 import { survivalRewards } from '../systems/survivalRewards.js';
 import { survivalDraft } from '../systems/survivalDraft.js';
+import { survivalResults } from '../systems/survivalResults.js';
 import { killReplay } from '../systems/killReplay.js';
 import { chainKills } from '../combat/chainKills.js';
 import { killcamRecorder } from '../sim/killcamTape.js';
 import { survivalAnnounce } from '../systems/survivalAnnounce.js';
+import { survivalArena } from '../systems/survivalArena.js';
 import { swarmSupply } from '../systems/swarmSupply.js';
 import { swarmChain } from '../systems/swarmChain.js';
 import { swarmJuice } from '../systems/swarmJuice.js';
@@ -262,8 +264,6 @@ const doorImports = {
     import('../systems/worldPressure.js').then(m => ['worldPressure', m.worldPressure]),
   ]),
   swarm: () => Promise.all([
-    import('../systems/survivalResults.js').then(m => ['survivalResults', m.survivalResults]),
-    import('../systems/survivalArena.js').then(m => ['survivalArena', m.survivalArena]),
     import('../systems/swarmArena.js').then(m => ['swarmArena', m.swarmArena]),
     import('../systems/swarmFortify.js').then(m => ['swarmFortify', m.swarmFortify]),
     import('../systems/swarmDrops.js').then(m => ['swarmDrops', m.swarmDrops]),
@@ -282,12 +282,12 @@ function createLookup(options) {
     ['survivalWave', survivalWave],
     ['survivalRewards', survivalRewards],
     ['survivalDraft', survivalDraft],
-    ...(!options.door || options.door === 'swarm' ? [['survivalResults', options.survivalResults]] : []),
+    ['survivalResults', survivalResults],
     ['killReplay', killReplay],
     ['chainKills', chainKills],
     ['killcamRecorder', killcamRecorder],
     ['survivalAnnounce', survivalAnnounce],
-    ...(!options.door || options.door === 'swarm' ? [['survivalArena', options.survivalArena]] : []),
+    ['survivalArena', survivalArena],
     ...(!options.door || options.door === 'swarm' ? [['swarmArena', options.swarmArena]] : []),
     ...(!options.door || options.door === 'swarm' ? [['swarmFortify', options.swarmFortify]] : []),
     ['swarmSupply', swarmSupply],

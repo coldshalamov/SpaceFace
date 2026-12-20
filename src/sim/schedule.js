@@ -177,7 +177,9 @@ const declarations = [
   system(610, 'uniqueLootAbilities', table(ALL)),
   system(370, 'dockingCorridor', table(ADVENTURE), { events: ADVENTURE }),
   system(660, 'environmentalMachinery', table(ADVENTURE), { events: ADVENTURE }),
-  system(100, 'survivalArena', table(SWARM), { events: SWARM }),
+  // Block, Boss Circuit and Powered Conveyor boot the flight scene, then
+  // enter the survival tick scope. Both workers need the arena and results.
+  system(100, 'survivalArena', table(SWARM), { shared: true, events: SWARM }),
   system(120, 'swarmFortify', table(SWARM), { events: SWARM }),
   system(620, 'fields', table(ALL)),
   system(630, 'stormChase', table(ADVENTURE), { events: ADVENTURE, module: '../features/stormChase/index.js', factory: 'createStormChaseSystem' }),
@@ -318,7 +320,7 @@ const declarations = [
   system(150, 'swarmChain', table(SWARM), { shared: true, events: SWARM, cap: RUN }),
   system(60, 'killReplay', table(ALL)),
   system(80, 'killcamRecorder', table(ALL), { cap: RUN, module: '../sim/killcamTape.js' }),
-  system(50, 'survivalResults', table(SWARM), { events: SWARM }),
+  system(50, 'survivalResults', table(SWARM), { shared: true, events: SWARM }),
   system(160, 'swarmJuice', table(ALL), { events: ALL, cap: RUN }),
   system(780, 'heroBeat', table(ALL)),
   system(170, 'swarmElites', table(SWARM), { events: SWARM, cap: RUN }),

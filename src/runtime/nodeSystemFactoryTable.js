@@ -3,8 +3,6 @@ import { createSystemFactoryTable } from './workerSystemFactoryTable.js';
 
 // <generated:system-bindings>
 // Generated from src/sim/schedule.js by scripts/generate-system-bindings.mjs.
-import { survivalResults } from '../systems/survivalResults.js';
-import { survivalArena } from '../systems/survivalArena.js';
 import { swarmArena } from '../systems/swarmArena.js';
 import { swarmFortify } from '../systems/swarmFortify.js';
 import { swarmDrops } from '../systems/swarmDrops.js';
@@ -103,8 +101,6 @@ import { worldPressure } from '../systems/worldPressure.js';
 
 export function getNodeSystemFactoryTable(options = {}) {
   return createSystemFactoryTable({ ...options,
-    survivalResults: survivalResults,
-    survivalArena: survivalArena,
     swarmArena: swarmArena,
     swarmFortify: swarmFortify,
     swarmDrops: swarmDrops,
