@@ -115,7 +115,8 @@ export class CombatContactVfx {
   emit(kind,p,state){
     if(this.disposed||!RECIPES[kind])return false;
     const subsystem=kind.startsWith('subsystem.'),id=p.targetId??p.aId??p.surfaceId;
-    const body=state.entities?.get?.(id),pos=p.receipt?.point||p.position||p.pos||body?.pos;
+    const body=state.entities?.get?.(id),pos=p.pos||p.position||p.receipt?.point||(subsystem?body?.pos:null);
+    if(body && p.targetGeneration != null && body.occupantGeneration !== p.targetGeneration)return false;
     if(!point(pos)||subsystem&&(!body||body.alive===false))return false;
     const now=finite(worldNowFor(state),this.time);if(now<this.time)this.clear();
     const key=`${kind}:${id}:${p.otherId??p.bId??p.projectileId??p.subsystemId??''}:${p.tick??state.tick??now}`;
@@ -132,9 +133,10 @@ export class CombatContactVfx {
       if(s==='merged')return true;
       if(!s)return false;
     }
-    const radius=Math.max(1,finite(body?.radius,6)),normal=p.receipt?.normal||p.normal;
+    const radius=Math.max(1,finite(body?.radius,6)),normal=p.normal||p.receipt?.normal;
     let nx=finite(normal?.x,1),nz=finite(normal?.z);const nl=Math.hypot(nx,nz)||1;nx/=nl;nz/=nl;
     if((kind==='contact'||kind==='consequence')&&(nx<0||nx===0&&nz<0)){nx=-nx;nz=-nz;}
+    const tickOnly=!subsystem&&(!point(normal)||Math.hypot(normal.x,normal.z)<1e-6);
     const angle=Math.atan2(nz,nx),rotation=finite(body?.rot);
     const reflected=kind==='bank'||kind==='mirror';
     const speed=reflected?Math.max(Math.hypot(finite(p.incoming?.x),finite(p.incoming?.z)),
@@ -153,14 +155,14 @@ export class CombatContactVfx {
       // warning, centered on the receiver, never an invented component location.
       ox=volume?.center?volume.center[0]*radius:0;oz=volume?.center?volume.center[1]*radius:0;
     }
-    Object.assign(s,{alive:true,key,kind,priority,recipe:RECIPES[kind],born:now,seed:seedOf(key),
+    Object.assign(s,{alive:true,key,kind,tickOnly,priority,recipe:RECIPES[kind],born:now,seed:seedOf(key),
       x:pos.x,z:pos.z,y:kind==='consequence'?finite(pos.y,.15):Math.max(finite(pos.y,.15),top-.65),
       angle,body:subsystem?body:null,
       id,ox,oz,rotation,normalAngle:angle-rotation,
       radius:subsystem?clamp(radius*.34,3.6,11):reflected?reflectedContactExtent(radius,speed):
         combatContactExtent(radius,speed,kind==='consequence'),
       incoming:point(p.incoming)?Math.atan2(-p.incoming.z,-p.incoming.x):angle,
-      outgoing:point(p.outgoing)?Math.atan2(p.outgoing.z,p.outgoing.x):null,
+      outgoing:reflected&&point(p.outgoing)&&Math.hypot(p.outgoing.x,p.outgoing.z)>1e-6?Math.atan2(p.outgoing.z,p.outgoing.x):null,
       strength:clamp(Math.sqrt(speed/150),.12,1),
     });
     this.live++;this.dirty=true;return true;
@@ -218,6 +220,10 @@ export class CombatContactVfx {
     const alpha=smooth(age/.025)*(1-smooth((t-.62)/.38))*flash;
     const heat=1-smooth((t-.10)/.75),cut=smooth((t-.34)/.65)*1.15-.1;
     const motion=age*(reduced?.25:1),phase=s.seed*6.28318;
+    if(s.tickOnly){
+      p.piece(3,x,z,0,-.4,.4,.4,.4,0,0,0,phase,alpha*.55,1,cut,heat*.45);
+      return;
+    }
     if(s.kind==='contact'||s.kind==='consequence'){
       const hard=s.kind==='consequence';
       // Two bodies met: the seat answers both shoulders regardless of the receipt normal's

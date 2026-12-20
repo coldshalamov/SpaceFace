@@ -30,9 +30,18 @@ export class HeavyImpactVfx {
     this.time = 0; this.serial = 0; this.live = 0; this.dirty = false; this.disposed = false;
   }
 
+  supports(variant) {
+    return Object.hasOwn(RECIPES, variant);
+  }
+
   spawn(variant, captured, payload, targetRadius, now = this.time) {
+    const hit = payload.contactRead;
+    if (hit?.graze && variant === 'autocannon') return true;
     const recipe = RECIPES[variant];
     if (!recipe || this.disposed) return false;
+    if (hit?.graze && (variant === 'railgun' || variant === 'siege-lance' || variant === 'concussion-slug')) {
+      return true; // The surface skip owns this contact.
+    }
     if (now < this.time) this.clear();
     this.time = now;
     let slot = null;
@@ -47,7 +56,9 @@ export class HeavyImpactVfx {
       boundKey: captured.boundKey ?? null, guardBinding: true,
       x: captured.x, y: captured.y, z: captured.z, angle: Math.atan2(nz, nx),
       pitch: Math.atan2(captured.ny, Math.hypot(nx, nz)), slant,
-      radius: clamp(Math.sqrt(Math.max(1, targetRadius)) * 1.8, 3.8, 10.5),
+      // The recipe carries the mass class. Motion changes the press and release timing only.
+      drive: hit ? clamp(Math.abs(hit.normalVelocity) / 180, .65, 1.4) : 1,
+      radius: Math.min(targetRadius, clamp(Math.sqrt(Math.max(1, targetRadius)) * 1.8, 3.8, 10.5)),
       seed: weaponEffectSeed((payload.projectileId ?? payload.id ?? payload.targetId ?? 0) + ':' + this.serial++),
     });
     this.live++; this.dirty = true;
@@ -78,10 +89,10 @@ export class HeavyImpactVfx {
   _render(s, p, age, reduced, flash) {
     const c = this.composer, r = s.radius, a = Math.atan2(p.az, p.ax);
     const x = p.x, z = p.z, phase = s.seed * Math.PI * 2;
-    const t = age / s.life, motion = age * (reduced ? .24 : 1);
+    const t = age / s.life, motion = age * s.drive * (reduced ? .24 : 1);
     const alpha = smooth(age / .035) * (1 - smooth((t - .66) / .34)) * flash;
     const cutoff = smooth((t - .35) / .63) * 1.15 - .1;
-    const heat = 1 - smooth((t - .16) / .7);
+    const heat = (1 - smooth((t - .16) / .7)) * flash;
     if (s.variant === 'siege-lance') {
       // The captured slug bores locally, then the two cut lips vent at unequal times.
       // This never connects back to a muzzle or claims a beam is still applying damage.
@@ -99,9 +110,9 @@ export class HeavyImpactVfx {
         -r * .55, r * .16, r * .18, r * .09, 0, side * r * .29, 0,
         phase + side, alpha * .75, clamp(age / .18), cutoff * .7, heat * .35);
     } else if (s.variant === 'railgun') {
-      // One narrow hot gouge follows penetration; material travels back out along the
+      // A narrow wedge presses into the contact; material travels back out along the
       // received normal. The ejecta separates before the gouge has finished cooling.
-      c.piece(3, x, z, a + s.slant * .42, -r * .80, r * .25, r * .14, r * .06, 0, 0, 0,
+      c.piece(3, x, z, a + s.slant * .42, -r * (.16 + .36 * smooth(motion / .07)), r * .12, r * .14, r * .06, 0, 0, 0,
         phase, alpha, clamp(age / .06), cutoff * .8, heat * .65);
       for (let i = 0; i < 4; i++) {
         const local = Math.max(0, motion - i * .026), travel = (1 - Math.exp(-local * (5 + i))) * r;

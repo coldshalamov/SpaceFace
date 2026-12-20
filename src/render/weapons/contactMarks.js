@@ -93,6 +93,7 @@ const VERTEX_SHADER = /* glsl */`
   varying vec3 vColor;
   varying float vOpacity;
   varying float vHeat;
+  varying float vCut;
   varying float vSeed;
   varying float vKind;
   varying float vFracture;
@@ -101,6 +102,7 @@ const VERTEX_SHADER = /* glsl */`
     vColor = aColor;
     vOpacity = aSize.z;
     vHeat = aSize.w;
+    vCut = step(aSkid.w, 0.0);
     vKind = aMark.x;
     vFracture = aMark.y;
     vSeed = aMark.z;
@@ -112,7 +114,8 @@ const VERTEX_SHADER = /* glsl */`
     vec3 skid = aSkid.xyz;
     vec3 tangent = abs(n.y) > 0.9 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
     if (dot(skid, skid) > 0.01) {
-      tangent = skid - n * dot(n, skid);
+      vec3 along = skid - n * dot(n, skid);
+      if (dot(along, along) > 0.0001) tangent = along;
     }
     vec3 bitangent = normalize(cross(n, tangent));
     tangent = normalize(cross(bitangent, n));
@@ -137,6 +140,7 @@ const FRAGMENT_SHADER = /* glsl */`
   varying vec3 vColor;
   varying float vOpacity;
   varying float vHeat;
+  varying float vCut;
   varying float vSeed;
   varying float vKind;
   varying float vFracture;
@@ -171,16 +175,18 @@ const FRAGMENT_SHADER = /* glsl */`
     vec2 d = vUv * 2.0 - 1.0;
     // Irregular gouge edge: a carved wound, not a printed disc.
     float wob = sin(vUv.x * 17.0 + vSeed * 12.9) * sin(vUv.y * 13.0 - vSeed * 7.7);
-    float r = length(d) + wob * 0.07;
+    // A travelling cutter keeps the leading end molten and its wake charcoal.
+    float r = length(vec2(d.x * (1.0 - 0.55 * vCut), d.y)) + wob * 0.07;
     float scorch = 1.0 - smoothstep(0.15, 1.0, r);
     // The core stays molten longest; the rim cools first.
     float core = 1.0 - smoothstep(0.05, 0.62, r);
-    float heat = clamp(vHeat * (0.45 + 0.55 * core), 0.0, 1.0);
+    float heat = clamp(vHeat * (0.45 + 0.55 * core) * mix(1.0, 0.42 + 0.58 * vUv.x, vCut), 0.0, 1.0);
     vec3 molten = scorchBlackbody(heat);
     // Weapon tint survives only as a faint rim stain over the charcoal.
     float rim = (1.0 - smoothstep(0.45, 0.9, r)) * smoothstep(0.05, 0.5, r);
     vec3 col = mix(molten, vColor * 0.35, rim * 0.4 * (1.0 - heat));
-    float alpha = (scorch * 0.85 + rim * 0.3) * vOpacity;
+    col = mix(col, vec3(0.022, 0.012, 0.009), rim * 0.86);
+    float alpha = (scorch * 0.85 + rim * 0.45) * vOpacity;
 
     if (vKind > 0.5) {
       float cracks = radialCracks(d, r, vFracture, vSeed);
@@ -296,6 +302,8 @@ export class HullScorchPool {
       skidY: 0,
       skidZ: 0,
       stretch: 1,
+      cutKey: null, cutOwner: null, cutSource: null, cutLife: null, cutBurst: null, cutTick: -1,
+      startX: 0, startY: 0, startZ: 0, endX: 0, endY: 0, endZ: 0,
     }));
     // 5x5 receiver curvature: 36 vertices per slot, 1152 at existing 32-slot saturation.
     this.geometry = new THREE.PlaneGeometry(1, 1, 5, 5);
@@ -336,6 +344,7 @@ export class HullScorchPool {
     this._cursor = 0;
     this._spawnSerial = 0;
     this.live = 0;
+    this.cutHeads = new Map();
     this.retainedScars = [];
     this._disposed = false;
     this.dynamicBufferOwner = scene ? registerDynamicBufferOwner(scene, {
@@ -344,6 +353,49 @@ export class HullScorchPool {
       attributes: [{ name: 'scorch', attribute: this.stream }],
     }) : null;
     if (scene) scene.add(this.mesh);
+  }
+
+  endCut(key) {
+    this.cutHeads.delete(key);
+  }
+
+  // Only a live slot may be a head. Extend a short chord in receiver space, then
+  // leave it cooling and continue from the last real point. Never bridge a gap.
+  cut(p, seat, flash) {
+    const key = p.beamKey, tick = p.simTick ?? p.tick;
+    if (key == null || !Number.isSafeInteger(tick) || !seat.attached) return;
+    let head = this.cutHeads.get(key);
+    const same = head?.alive && head.targetId === p.contactId && head.cutLife === p.contactLife
+      && head.boundKey === seat.boundKey && head.cutBurst === p.beamBurst
+      && head.cutOwner === p.ownerId && head.cutSource === p.sourceLife;
+    if (same && head.cutTick === tick) return;
+    const join = same && tick === head.cutTick + 1
+      && Math.hypot(seat.x - head.endX, seat.y - head.endY, seat.z - head.endZ) <= 1.5;
+    if (!join || Math.hypot(seat.x - head.startX, seat.y - head.startY, seat.z - head.startZ) > 2.5) {
+      const x = join ? head.endX : seat.x, y = join ? head.endY : seat.y, z = join ? head.endZ : seat.z;
+      const index = this.spawn({
+        attached: true, boundKey: seat.boundKey, targetId: p.contactId, ephemeral: true,
+        localX: x, localY: y, localZ: z, nx: seat.nx, ny: seat.ny, nz: seat.nz,
+        width: .7, height: .55, life: 1.6, heat: flash, r: 1, g: .24, b: .04,
+      });
+      if (index < 0) return;
+      head = this.slots[index];
+      Object.assign(head, { cutKey: key, cutOwner: p.ownerId, cutSource: p.sourceLife,
+        cutLife: p.contactLife, cutBurst: p.beamBurst, startX: x, startY: y, startZ: z });
+      this.cutHeads.set(key, head);
+    }
+    head.cutTick = tick;
+    head.endX = seat.x; head.endY = seat.y; head.endZ = seat.z;
+    head.localX = (head.startX + seat.x) * .5;
+    head.localY = (head.startY + seat.y) * .5;
+    head.localZ = (head.startZ + seat.z) * .5;
+    const dx = seat.x - head.startX, dy = seat.y - head.startY, dz = seat.z - head.startZ;
+    const length = Math.hypot(dx, dy, dz);
+    const inv = length > .001 ? 1 / length : 0;
+    head.skidX = dx * inv; head.skidY = dy * inv; head.skidZ = dz * inv;
+    head.width = .7 + length;
+    head.age = .08;
+    head.heat0 = flash;
   }
 
   spawn(spec) {
@@ -361,7 +413,7 @@ export class HullScorchPool {
       }
     }
     // Optional player splashes must never evict persistent damage history.
-    if (slot < 0 && spec.surfaceSplash === true) return -1;
+    if (slot < 0 && (spec.surfaceSplash === true || spec.ephemeral === true)) return -1;
     if (slot < 0) {
       slot = this._cursor;
       this._cursor = (this._cursor + 1) % this.capacity;
@@ -369,6 +421,8 @@ export class HullScorchPool {
     const s = this.slots[slot];
     // Quiet settled flight: update walked CAP + commit(0) every frame. Trust live
     // (spawn ++ when taking a dead slot / retire -- / dispose clear); picture unchanged at 0.
+    if (s.cutKey != null && this.cutHeads.get(s.cutKey) === s) this.endCut(s.cutKey);
+    s.cutKey = s.cutLife = null;
     const wasAlive = !!s.alive;
     s.alive = 1;
     if (!wasAlive) this.live += 1;
@@ -407,6 +461,13 @@ export class HullScorchPool {
     s.skidY = finiteOr(spec.skidY, 0);
     s.skidZ = finiteOr(spec.skidZ, 0);
     s.stretch = Math.min(1 + 2.35, Math.max(1, finiteOr(spec.stretch, 1)));
+    if (s.attached && s.stretch > 1) {
+      // Keep the tangent chord inside the local plate footprint. The mark's
+      // existing depth test handles occlusion by the receiving mesh.
+      const radius = Math.hypot(s.localX, s.localY, s.localZ);
+      s.width = Math.min(s.width, Math.max(.4, radius * .72));
+      s.height /= Math.sqrt(s.stretch);
+    }
     return slot;
   }
 
@@ -416,6 +477,7 @@ export class HullScorchPool {
     for (const s of this.slots) {
       if (!s.alive) continue;
       if (!s.persistent && (entityId == null || s.targetId === entityId)) {
+        if (s.cutKey != null && this.cutHeads.get(s.cutKey) === s) this.endCut(s.cutKey);
         s.alive = 0;
         continue;
       }
@@ -441,6 +503,7 @@ export class HullScorchPool {
       } else {
         s.age += step;
         if (s.age >= s.life) {
+          if (s.cutKey != null && this.cutHeads.get(s.cutKey) === s) this.endCut(s.cutKey);
           s.alive = 0;
           continue;
         }
@@ -483,7 +546,7 @@ export class HullScorchPool {
         poseSkid ? pose.skidX : s.skidX,
         poseSkid ? pose.skidY : s.skidY,
         poseSkid ? pose.skidZ : s.skidZ,
-        s.stretch);
+        s.cutKey != null ? 0 : s.stretch);
       this.color.setXYZ(drawn, s.r, s.g, s.b);
       this.mark.setXYZ(drawn,
         s.surfaceSplash ? s.markKind + Math.min(0.98, s.age / s.life * 0.98) : s.markKind,
@@ -514,6 +577,7 @@ export class HullScorchPool {
   dispose() {
     if (this._disposed) return;
     this._disposed = true;
+    this.cutHeads.clear();
     const retained = [];
     for (const s of this.slots) {
       if (!s.alive || !s.persistent) continue;

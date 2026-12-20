@@ -110,6 +110,8 @@ export function createImpactRecord() {
     /** @type {number} */ vz: 0,
     /** @type {boolean} true when vx/vy/vz came from the receipt rather than defaulting. */
     hasVelocity: false,
+    normalVelocity: 0, tangentVelocity: 0,
+    tangentX: 0, tangentZ: 0,
 
     // --- identity --------------------------------------------------------------------------
     /** @type {number} integer salt for deterministic authored irregularity. Same event, same
@@ -188,6 +190,12 @@ export function makeImpactRecord(out, {
   rec.vx = rvx;
   rec.vy = rvy;
   rec.vz = rvz;
+  // Signed components in the play plane. The ratio selects a brush, never a result.
+  rec.normalVelocity = rec.axisSigned ? rvx * ax + rvz * az : 0;
+  rec.tangentVelocity = rec.axisSigned ? rvz * ax - rvx * az : 0;
+  const side = Math.sign(rec.tangentVelocity);
+  rec.tangentX = -az * side;
+  rec.tangentZ = ax * side;
 
   rec.serial = Number.isFinite(serial) ? (serial | 0) : 0;
   rec.targetId = targetId === undefined ? null : targetId;

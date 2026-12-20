@@ -1,4 +1,4 @@
-import { motionReducedFromSettings, resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
+import { resolveVfxAccessibilityProfile } from '../vfxAccessibility.js';
 import {
   admitStructuralFxCue,
 } from '../../presentation/cueArbitration.js';
@@ -8,18 +8,17 @@ import {
 } from '../../presentation/vfxAdmissionPriority.js';
 import {
   createProjectileBodies,
-  ricochetSecondPath,
   stopProjectileBody,
 } from './effectsCause.js';
 import { resolveImpactPresentationProfile } from '../vfxProfiles.js';
-import { impactMaterialForTarget } from '../../presentation/causalVfxGrammar.js';
-import { impactForceScale, impactRadiusWU, impactSeverityForAmount } from './impactFeel.js';
+import { readWeaponContact } from '../combat/impactRead.js';
+import { presentedAnchorXZ, presentedAnchorRot } from '../presentedAnchor.js';
+import { presentedAlpha } from '../presentedFrameRecord.js';
 import { recipeUsesSweptMuzzle, resolveWeaponRecipe } from '../weapons/index.js';
 import { gunFamilyOf } from '../../data/gunFamilies.js';
 import { weaponEffect } from '../../data/vfxProfiles.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
-import { worldNowFor } from '../worldFrame.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnImpactSparks } from './combatContactVfx.js';
 
@@ -39,9 +38,6 @@ export function createWeaponImpactVfxMethods({
   SPR_COMBUSTION,
   SPR_FLASH,
   SPR_PUFF,
-  _impactOpts,
-  hashVfxId,
-  resolveRicochet,
 }) {
   return {
   _onFire(p) {
@@ -74,40 +70,7 @@ export function createWeaponImpactVfxMethods({
       if (!ownsBeam || p.presentationCommitted === true) {
         const startsBefore = this._combatBeams.startCount;
         const accepted = this._combatBeams.upsert(p, this._t, profile);
-        if (accepted && p.weaponId === 'wpn_incinerator_m' && p.thermalContact === 'material') {
-          // Each ray has its own hot work face, but emits at a capped presentation cadence.
-          const key = String(p.ownerId) + ':thermal-seat:' + p.beamKey;
-          const now = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : this._t;
-          if (now >= (this._beamDamageCueNext.get(key) ?? -Infinity)) {
-            this._beamDamageCueNext.set(key, now + 0.09);
-            const x = p.to.x, z = p.to.z, back = base + Math.PI;
-            const dx = Math.cos(back), dz = Math.sin(back);
-            const reduced = resolveVfxAccessibilityProfile(this.state?.settings).id !== 'full';
-            const n = Math.floor(now * 60) + hashVfxId(p.beamKey);
-            const variation = 0.5 + 0.5 * Math.sin(n * 2.399963);
-            // Overlapping flame volumes, rolling dark exhaust, a coherent incandescent pool.
-            // The beam shader carries the stable white-hot tip; never strobe a white flash at 11 Hz.
-            this._spawnSprite(SPR_COMBUSTION, x, 0.30, z, 0.30, 1.35, 3.2 + variation * 1.3,
-              reduced ? 0.26 : 0.8, 0, '#ff4510', dx * 5, dz * 5, 1.65, back);
-            this._spawnSprite(SPR_PUFF, x + dx * 1.2, 0.15, z + dz * 1.2, 0.54, 1.1, 4.6,
-              reduced ? 0.18 : 0.38, 0, '#49302b', dx * 7, dz * 7, 1.9, back);
-            if (!reduced) {
-              this._spawnSprite(SPR_COMBUSTION, x, 0.38, z, 0.18, 0.8, 2.0,
-                0.76, 0, '#ffd68a', dx * 3, dz * 3, 1.2, back + variation * 0.6);
-              const pool = this._leanEffects;
-              if (pool && !this._tableVfxCulled(x, z)) {
-                const local = this._toLocalXZ(x, z, this._spawnLocalXZ);
-                for (let i = 0; i < 5; i++) {
-                  const a = back + (i - 2) * 0.48 + (variation - 0.5) * 0.4;
-                  const speed = 18 + 24 * (0.5 + 0.5 * Math.sin(n + i * 2.1));
-                  pool.spawnEmber(local.x, 0.3, local.z, Math.cos(a) * speed, 12 + i * 4, Math.sin(a) * speed,
-                    hash32(p.ownerId, p.beamKey, n, i));
-                }
-              }
-              this._eventLight({ x, z }, 'impact', { color: '#ff381c', peak: 2.8, decay: 7, distance: 24, sizeMul: 1.25 });
-            }
-          }
-        }
+        if (accepted && p.weaponId === 'wpn_incinerator_m') this._seatCut(p);
         if (!(ownsBeam && p.phase === 'begin')
             && (!accepted || this._combatBeams.startCount === startsBefore)) return;
         if (p.weaponId === 'wpn_incinerator_m') {
@@ -141,10 +104,36 @@ export function createWeaponImpactVfxMethods({
     }
   },
 
+  _seatCut(p) {
+    const presenter = this._weaponPresenter;
+    if (!presenter) return;
+    if (p.thermalContact !== 'material' || !p.blocked || p.contactLife == null
+      || !Number.isFinite(p.contactLocalX) || !Number.isFinite(p.contactLocalZ)) {
+      presenter.scorches.endCut(p.beamKey);
+      return;
+    }
+    const target = this._ent(p.contactId);
+    if (!target || target.alive === false || target.occupantGeneration !== p.contactLife) return;
+    const meshLife = this.state.render?.meshes?.get(p.contactId)?.userData?.presentationOccupantGeneration;
+    if (meshLife != null && meshLife !== p.contactLife) return;
+    const alpha = presentedAlpha(this.state);
+    const centre = presentedAnchorXZ(target, alpha, this._cutCentre ||= {}, -1, this.state);
+    const yaw = presentedAnchorRot(target, alpha, -1, this.state);
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const dx = c * p.contactLocalX - s * p.contactLocalZ;
+    const dz = s * p.contactLocalX + c * p.contactLocalZ;
+    const r = Math.hypot(dx, dz);
+    if (!(r > 1e-5) || this._tableVfxCulled(centre.x + dx, centre.z + dz)) return;
+    const local = this._toLocalXZ(centre.x + dx, centre.z + dz, this._spawnLocalXZ);
+    const seat = presenter._captureTargetLocal(p.contactId, local.x, .35, local.z, dx/r, .08, dz/r);
+    if (!seat.attached) return;
+    presenter.scorches.cut(p, seat, resolveVfxAccessibilityProfile(this.state.settings).flashOpacityScale);
+  },
+
   _onBeamStop(p) {
     if (this._combatBeams) this._combatBeams.stop(p, this._t);
     if (p?.weaponId === 'wpn_incinerator_m' && p.beamKey != null) {
-      this._beamDamageCueNext.delete(String(p.ownerId) + ':thermal-seat:' + p.beamKey);
+      this._weaponPresenter?.scorches.endCut(p.beamKey);
       this._beamDamageCueNext.delete(String(p.ownerId) + ':thermal-hit:' + p.beamKey);
       return;
     }
@@ -366,20 +355,18 @@ export function createWeaponImpactVfxMethods({
       if (!this._projectileBodies) this._projectileBodies = createProjectileBodies();
       stopProjectileBody(this._projectileBodies, p.projectileId);
     }
-    if (!this._scene) return;
-    const pos = this._posFrom(p, p.targetId);
-    if (!pos) return;
+    if (!this._scene || !p) return;
+    const live = this._ent(p.targetId);
+    const hit = this._weaponContact = readWeaponContact(p, live, this._weaponContact);
+    if (!hit.hasPoint || (live && hit.targetGeneration != null
+      && hit.targetGeneration !== live.occupantGeneration)) return;
+    const pos = p.pos ?? p.receipt.point;
     if (this.state && admitStructuralFxCue('projectile:hit', p, this.state)) {
       this._onArcadeBankShot(p, 'projectile:hit');
     }
-    const live = this._ent(p.targetId);
-    const tgt = p.targetGeneration == null || p.targetGeneration === live?.occupantGeneration ? live : null;
-    const surface = p.impactTarget || tgt;
-    const fid = surface?.factionId || null;
-    const hitShield = surface?.shield > 0;
-    const profile = resolveImpactPresentationProfile(p && p.weaponId, p);
+    const profile = resolveImpactPresentationProfile(p.weaponId, p);
     const scale = profile.scale || 1;
-    const recipe = resolveWeaponRecipe(p && p.weaponId, p);
+    const recipe = resolveWeaponRecipe(p.weaponId, p);
     // One contact identity and admission decision for the whole hit: the weapon-family picture,
     // the material failure, the light, and the later combat:damage residue all read this receipt.
     const admission = deriveVfxAdmissionMetadata(p, this.state);
@@ -397,117 +384,63 @@ export function createWeaponImpactVfxMethods({
       contact.boltX = pos.x;
       contact.boltZ = pos.z;
     }
-    const effect = weaponEffect(recipe.variant);
-    const response = effect.contact;
-    const sparkEnergy = Math.max(0, p.damage ?? p.amount ?? response.damage.fallbackHP);
-    const damageReach = response.damage.reach + sparkEnergy / response.damage.hpPerReach;
-    const struck = response.receiver === (hitShield ? 'shield' : 'hull')
-      && this._emitContactStrokes(pos, p, effect, scale, Math.min(response.damage.reachMax, damageReach));
-    // Shield hits ripple and pass; only bare hull keeps the wound — and the wound names the weapon.
-    if (!hitShield && tgt && tgt.pos) {
-      const approach0 = p && (p.approach || p.dir) || null;
-      let wax = approach0 && Number(approach0.x) || 0;
-      let waz = approach0 && Number(approach0.z) || 0;
-      const wl = Math.hypot(wax, waz) || 1;
-      this._noteWeaponHitScar(pos, tgt, wax / wl, waz / wl, profile);
-    }
-    let presenterHit = null;
-    // The bounce is resolved after the worker snapshots this contact, so it cannot ride the
-    // snapshot: its receipt waited on this presenter (see _noteProjectileBounce) and is carried
-    // onto the committed contact here. The bounce fan is the contact's one flash — drawn at this
-    // presented surface instead of the hit fan beside it.
     const bounce = this._takeProjectileBounce(p);
-    if (bounce) {
-      p.bounced = bounce;
-      bounce.x = pos.x;
-      bounce.z = pos.z;
-      if (p.weaponId != null) bounce.weaponId = p.weaponId;
+    if (bounce) hit.result = 'bounce';
+    const { nx, nz } = hit;
+    const flash = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
+    if (!hit.axisSigned || (!hit.hasVelocity && hit.result !== 'bounce') || (hit.result !== 'bounce' && (hit.hasSplit
+      ? !hit.solidDamage && !hit.shieldDamage : !(p.damage > 0)))) {
+      this._spawnSprite(SPR_FLASH, pos.x, .22, pos.z, .08, .4, .85, .52 * flash, 0,
+        profile.coreColor, 0, 0, 1, 0);
+      return;
     }
-    if (this._weaponPresenter) {
-      presenterHit = bounce
-        ? this._weaponPresenter.handleBounce(bounce)
-        : this._weaponPresenter.handleHit(p, hitShield);
+    if (hit.result === 'bounce') {
+      this._weaponPresenter?.handleBounce({ ...(bounce || p), x: pos.x, z: pos.z, nx, ny: nz });
+      return;
     }
-    {
-      // Each family hits the way it plays: hose pin-pricks, thump wallop (vfx/kit/powerFx.js).
-      const n0 = p && (p.normal || p.approach || p.dir);
-      let knx = n0 && Number(n0.x) || 0; let knz = n0 && Number(n0.z) || 0;
-      if (n0 && !p.normal) { knx = -knx; knz = -knz; }
-      if (!knx && !knz) knx = 1;
-      this._ensurePowerFx()?.gunImpact(gunFamilyOf(p && p.weaponId), pos.x, pos.z, knx, knz, hitShield, response.heavy, p && p.targetId, p && p.weaponId);
+    // combat:damage owns the measured field response (including a break and
+    // any solid remainder). Never spend this packet's raw HP on that surface.
+    if (hit.materialId === 'shield') return;
+    const speed = Math.hypot(hit.vx, hit.vz);
+    const ax = hit.vx / speed, az = hit.vz / speed;
+    const response = weaponEffect(recipe.variant).contact;
+    const amount = hit.hasSplit ? hit.solidDamage : Math.max(0, p.damage ?? p.amount ?? 0);
+    const graze = hit.graze && (response.graze != null || recipe.variant === 'concussion-slug');
+    const mesh = this.state?.render?.meshes?.get(p.targetId);
+    const attached = live && live.alive !== false && mesh && (mesh.userData?.presentationOccupantGeneration == null
+      || mesh.userData.presentationOccupantGeneration === hit.targetGeneration);
+    // Never let the presenter turn a missing anchor into a stationary world decal.
+    const presented = attached && this._weaponPresenter?.handleHit({
+      ...p, pos, normal: { x: nx, z: nz }, approach: { x: ax, z: az },
+      contactRead: hit, damage: amount,
+    }, false);
+    if (contact && presented) {
+      contact.sparksPictured = true;
+      contact.damagePictured = true;
     }
-    const approach = p && (p.approach || p.dir) || null;
-    let ax = approach && Number(approach.x) || 0;
-    let az = approach && Number(approach.z) || 0;
-    const approachLen = Math.hypot(ax, az) || 1;
-    ax /= approachLen;
-    az /= approachLen;
-    let nx = p && p.normal && Number(p.normal.x);
-    let nz = p && p.normal && Number(p.normal.z);
-    if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-      nx = -ax || 1;
-      nz = -az;
-    }
-    const normalLength = Math.hypot(nx, nz) || 1;
-    nx /= normalLength;
-    nz /= normalLength;
     const normalAngle = Math.atan2(nz, nx);
-    // Contact geometry lies exactly on the gameplay collider. Depth-tested streaks centered there
-    // lost half (or all) of their area inside the target hull at the chase camera. Bias release
-    // residue a fraction of a world unit along the outward normal while keeping the gouge attached.
-    const surfaceX = pos.x + nx * 0.42 * scale;
-    const surfaceZ = pos.z + nz * 0.42 * scale;
-    const reducedSparks = this._isReduced();
-    const sparkCount = (response.damage.sparks + sparkEnergy / response.damage.hpPerSpark) * (recipe.hull.sparks ? 1 : 0.65) * (reducedSparks ? 0.5 : 1);
-    const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
-    // Bare hull/armor throws the pooled hot-spark fan; an intact shield is a field — the shield
-    // presenter owns its contact and no hull sparks spray off it.
-    if (!hitShield) {
-      if (contact) contact.sparksPictured = true;
-      if (!this._emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed)) {
-        const reach = Math.min(response.damage.reachMax, damageReach * (recipe.hull.sparkScale || 1))
-          * (reducedSparks ? 0.65 : 1);
-        this._impactParticleCone(surfaceX, surfaceZ, normalAngle, 1.05, 18 * reach, 60 * reach,
-          sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
-      }
-    }
-    if (presenterHit && !response.body) return;
-    const materialColor = hitShield ? this._shieldColor(fid) : profile.accentColor;
+    const surfaceX = pos.x, surfaceZ = pos.z;
+    const materialColor = profile.accentColor;
     const burst = this._burst || 1;
-
-    // HIT-FEEL-1 — the surface answers as the material it is. The family branches below make a
-    // pulse bolt, rail spike or missile read as that weapon; this composed contact makes the SAME
-    // point fail as armor plate, pressed hull, rock, ice or ceramic. It is routed through the one
-    // contact receipt, so the later combat:damage handler contributes heat/residue rather than a
-    // second structural burst. Shield is a field and never throws solid ejecta.
-    if (!hitShield && (contact == null || contact.damagePictured !== true)) {
-      const armorNow = surface && (Number(surface.armor) || Number(surface.armorHp) || 0);
-      const layer = armorNow > 0 ? 'armor' : 'hull';
-      const materialId = impactMaterialForTarget(surface, layer);
-      const amount = Number.isFinite(p && p.damage)
-        ? p.damage
-        : (Number.isFinite(p && p.amount) ? p.amount : 18);
-      const force = impactForceScale(amount, profile);
-      _impactOpts.vx = ax;
-      _impactOpts.vy = 0;
-      _impactOpts.vz = az;
-      _impactOpts.serial = hashVfxId(String(p && p.ownerId) + ':m:' + String(p && p.targetId));
-      _impactOpts.targetId = p && p.targetId != null ? p.targetId : null;
-      _impactOpts.eventClass = undefined;
-      _impactOpts.priority = Math.max(effect.importance + force * 0.18, contactPriority);
-      _impactOpts.hero = false;
-      this._impactPartialAdmission = playerContact;
-      const materialPictured = this._composeImpact(
-        surfaceX, 0.2, surfaceZ, nx, 0, nz, true,
-        impactSeverityForAmount(amount, profile),
-        materialId,
-        impactRadiusWU(surface?.radius || 6, amount, profile),
-        _impactOpts,
-      );
-      this._impactPartialAdmission = false;
-      if (materialPictured && contact) contact.damagePictured = true;
+    const reduced = this._isReduced();
+    const sparkCount = (response.damage.sparks + amount / response.damage.hpPerSpark)
+      * (recipe.hull.sparks ? 1 : .65) * (reduced ? .5 : 1);
+    const sparkSeed = hash32(p.projectileId ?? p.ownerId, p.targetId, p.tick ?? this.state?.tick);
+    const reach = Math.min(response.damage.reachMax, response.damage.reach + amount / response.damage.hpPerReach)
+      * (reduced ? .65 : 1);
+    if (graze) {
+      this._impactParticleCone(pos.x, pos.z, Math.atan2(hit.tangentZ, hit.tangentX), .42,
+        10 * reach, 32 * reach, sparkCount, sparkSeed);
+      return;
     }
-
+    // The heavy carrier owns the pressure stroke and shed matter together.
+    if (presented && recipe.hull.surface && this._weaponPresenter.heavyImpacts.supports(recipe.variant)) return;
+    this._impactParticleCone(pos.x, pos.z, normalAngle, .85, 18 * reach, 55 * reach,
+      sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + .3 : .3);
+    // Presenter unattached: this fallback fan is the hit's pictured sparks, so the damage
+    // owner must not compose a second fan for the same contact.
+    if (!presented && contact) contact.sparksPictured = true;
+    if (presented && !response.body) return;
     switch (profile.mode) {
       case 'proximity-burst': {
         // Flak is a proximity-fuzed volume event, not a surface incidence gouge. The profile had
@@ -519,12 +452,12 @@ export function createWeaponImpactVfxMethods({
         const flakTangentX = -nz;
         const flakTangentZ = nx;
         this._spawnProjectileTrailStreak(surfaceX, 0.28, surfaceZ,
-          profile.life * 0.68, 0.28 * scale, 3.4 * scale, 0.82,
+          profile.life * 0.68, 0.28 * scale, 3.4 * scale, 0.82 * flash,
           profile.coreColor, nx * 1.2, nz * 1.2, nx, nz);
         this._spawnProjectileTrailStreak(
           surfaceX + flakTangentX * 0.16 * scale, 0.25,
           surfaceZ + flakTangentZ * 0.16 * scale,
-          profile.life * 0.58, 0.14 * scale, 2.2 * scale, 0.58,
+          profile.life * 0.58, 0.14 * scale, 2.2 * scale, 0.58 * flash,
           profile.accentColor, flakTangentX * 2.4, flakTangentZ * 2.4,
           flakTangentX, flakTangentZ);
         const fragmentStreaks = Math.max(6, Math.round(6 * burst));
@@ -538,203 +471,10 @@ export function createWeaponImpactVfxMethods({
             profile.life * (1.05 + (k % 3) * 0.12),
             (0.12 + (k % 2) * 0.035) * scale,
             (3.0 + (k % 3) * 0.72) * scale,
-            k % 2 ? 0.66 : 0.78,
+            (k % 2 ? 0.66 : 0.78) * flash,
             k % 2 ? profile.accentColor : profile.coreColor,
             Math.cos(a) * speed, Math.sin(a) * speed,
             Math.cos(a), Math.sin(a));
-        }
-        break;
-      }
-      case 'penetration-streak': {
-        // Rail contact leaves a narrow axial cut fixed at the contact while a much smaller exit fan
-        // departs along the surface normal. The cooler ionized scar survives the launch-white core,
-        // so release frames retain a family-specific line rather than collapsing to a few points.
-        // This branch must run on the presenter-live path (the rail recipe has a contact body) so the
-        // axial family is not replaced by a generic spark cone.
-        const railReduced = resolveVfxAccessibilityProfile(
-          this.state && this.state.settings,
-        ).flashOpacityScale < 1;
-        this._spawnProjectileTrailStreak(surfaceX, 0.3, surfaceZ,
-          profile.life * (railReduced ? 1.2 : 1.75), (railReduced ? 0.22 : 0.32) * scale,
-          (railReduced ? 8.5 : 13.5) * scale, railReduced ? 0.72 : 1.0, profile.coreColor,
-          0, 0, ax, az);
-        this._spawnProjectileTrailStreak(surfaceX - ax * 0.55 * scale, 0.2, surfaceZ - az * 0.55 * scale,
-          profile.life * (railReduced ? 1.5 : 2.35), (railReduced ? 0.12 : 0.18) * scale,
-          (railReduced ? 5.4 : 8.8) * scale, railReduced ? 0.48 : 0.64, materialColor,
-          nx * (railReduced ? 1.1 : 1.8), nz * (railReduced ? 1.1 : 1.8), ax, az);
-        if (!railReduced) {
-          this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
-            profile.life * 2.05, 0.28 * scale, 5.2 * scale, 0.58, '#6cbfe8',
-            nx * 6, nz * 6, nx, nz);
-        }
-        break;
-      }
-      case 'thermal-splash': {
-        // Plasma becomes a lopsided attached thermal body, then peels into a few broad tongues.
-        // Two overlapping sheared volumes keep the contact visible at the gameplay camera without
-        // turning it into the missile family's three-lobed combustion burst or a generic flash.
-        this._spawnSprite(SPR_COMBUSTION, surfaceX, 0.22, surfaceZ, profile.life * 1.08,
-          1.35 * scale, 4.6 * scale, 0.92, 0, profile.accentColor,
-          nx * 2.4, nz * 2.4, 1.5, normalAngle);
-        const tx = -nz;
-        const tz = nx;
-        this._spawnSprite(SPR_COMBUSTION,
-          surfaceX + tx * 0.55 * scale, 0.20, surfaceZ + tz * 0.55 * scale,
-          profile.life * 0.9, 0.9 * scale, 3.2 * scale, 0.62, 0, '#ffb04c',
-          nx * 1.8 + tx * 1.2, nz * 1.8 + tz * 1.2, 1.15, normalAngle - 0.45);
-        this._spawnProjectileTrailStreak(surfaceX, 0.24, surfaceZ, 0.18 * scale,
-          0.38 * scale, 4.2 * scale, 0.90, profile.coreColor, 0, 0, nx, nz);
-        const tendrils = Math.max(3, Math.round(3 * burst));
-        for (let k = 0; k < tendrils; k++) {
-          const a = normalAngle + (k - (tendrils - 1) * 0.5) * 0.30 + (Math.random() - 0.5) * 0.12;
-          this._spawnProjectileTrailStreak(surfaceX, 0.16, surfaceZ, 0.32 + Math.random() * 0.14,
-            0.30 * scale, (2.7 + Math.random() * 2.0) * scale, 0.64, profile.accentColor,
-            Math.cos(a) * (9 + Math.random() * 10), Math.sin(a) * (9 + Math.random() * 10));
-        }
-        // Normal-blended cooling plasma remains attached after the additive tongues peel away.
-        this._spawnSprite(SPR_PUFF,
-          surfaceX - ax * 0.45 * scale, 0.08, surfaceZ - az * 0.45 * scale,
-          profile.life * 1.45, 1.0 * scale, 5.4 * scale, 0.34, 0,
-          '#8a341e', nx * 1.8, nz * 1.8, 2.35, normalAngle + 0.22);
-        break;
-      }
-      case 'combustion-burst': {
-        // Missile contact is a clustered, asymmetric ignition volume followed by casing debris.
-        // It never reuses the orange line starburst or an expanding ring.
-        for (let k = -1; k <= 1; k++) {
-          const ignitionAngle = normalAngle + k * 0.48;
-          const offset = Math.abs(k) * 0.8 * scale;
-          this._spawnSprite(SPR_COMBUSTION,
-            surfaceX + Math.cos(ignitionAngle) * offset, 0.2,
-            surfaceZ + Math.sin(ignitionAngle) * offset,
-            (0.24 + Math.abs(k) * 0.08) * scale,
-            (k === 0 ? 1.5 : 1.0) * scale, (k === 0 ? 4.4 : 3.0) * scale,
-            k === 0 ? 0.94 : 0.68, 0,
-            k === 0 ? profile.coreColor : profile.accentColor,
-            Math.cos(ignitionAngle) * 4, Math.sin(ignitionAngle) * 4,
-            k === 0 ? 1.6 : 2.2, ignitionAngle);
-        }
-        this._spawnSprite(SPR_PUFF, surfaceX - ax * 1.3, 0, surfaceZ - az * 1.3,
-          profile.life * 1.1, 2.0 * scale, 6.2 * scale, 0.42, 0, '#554038',
-          -ax * 7, -az * 7, 2.4, Math.atan2(-az, -ax));
-        const missileTangentX = -nz;
-        const missileTangentZ = nx;
-        this._spawnSprite(SPR_PUFF,
-          surfaceX + missileTangentX * 0.75 * scale, 0.04,
-          surfaceZ + missileTangentZ * 0.75 * scale,
-          profile.life * 1.45, 1.45 * scale, 5.3 * scale, 0.34, 0, '#5f463c',
-          -ax * 4 + missileTangentX * 2.2, -az * 4 + missileTangentZ * 2.2,
-          2.75, Math.atan2(-az, -ax) - 0.32);
-        break;
-      }
-      case 'disruption-arcs': {
-        // EMP contact forks along the surface in several short, high-frequency branches.
-        for (const offset of [-0.78, -0.28, 0.34, 0.82]) {
-          const a = normalAngle + offset;
-          this._spawnProjectileTrailStreak(pos.x, 0.28, pos.z, profile.life * (0.72 + Math.abs(offset) * 0.25),
-            0.10 * scale, (2.6 + Math.abs(offset) * 2.2) * scale, 0.78,
-            offset < 0 ? profile.coreColor : materialColor, Math.cos(a) * 20, Math.sin(a) * 20);
-        }
-        break;
-      }
-      case 'sustained-contact': {
-        this._spawnProjectileTrailStreak(surfaceX, 0.26, surfaceZ,
-          profile.life * 2.0, 0.34 * scale, 5.4 * scale, 0.96, materialColor, 0, 0, nx, nz);
-        const beamTangentX = -nz;
-        const beamTangentZ = nx;
-        for (let k = 0; k < 3; k++) {
-          const side = k - 1;
-          const scintillationAngle = normalAngle + side * 0.48;
-          this._spawnProjectileTrailStreak(
-            surfaceX + beamTangentX * side * 0.18 * scale, 0.24,
-            surfaceZ + beamTangentZ * side * 0.18 * scale,
-            0.15 + k * 0.02, 0.10 * scale, (2.1 + Math.abs(side) * 0.65) * scale,
-            0.70, k === 1 ? profile.coreColor : materialColor,
-            Math.cos(scintillationAngle) * (8 + Math.abs(side) * 5),
-            Math.sin(scintillationAngle) * (8 + Math.abs(side) * 5));
-        }
-        break;
-      }
-      case 'ion-sting': {
-        // Pulse contact: a cyan slit along the inbound path plus a short surface sting.
-        // Identity is the ion scar, not plasma's orange thermal splash and not a circular flash.
-        this._spawnSprite(SPR_FLASH, surfaceX, 0.24, surfaceZ, 0.07,
-          0.9 * scale, 2.2 * scale, 0.88, 0, profile.coreColor,
-          0, 0, 3.0, Math.atan2(az, ax));
-        this._spawnProjectileTrailStreak(surfaceX, 0.26, surfaceZ,
-          profile.life * 2.2, 0.36 * scale, 5.8 * scale, 0.94, profile.coreColor, 0, 0, ax, az);
-        this._spawnProjectileTrailStreak(surfaceX, 0.22, surfaceZ,
-          profile.life * 1.6, 0.18 * scale, 3.4 * scale, 0.72, materialColor,
-          nx * 4, nz * 4, nx, nz);
-        const stingTangentX = -nz;
-        const stingTangentZ = nx;
-        this._spawnProjectileTrailStreak(
-          surfaceX + stingTangentX * 0.12 * scale, 0.20,
-          surfaceZ + stingTangentZ * 0.12 * scale,
-          profile.life * 1.2, 0.12 * scale, 2.4 * scale, 0.58, profile.accentColor,
-          stingTangentX * 8, stingTangentZ * 8, stingTangentX, stingTangentZ);
-        break;
-      }
-      case 'concussive-slam': {
-        // impact_concussion port (VFX NEXT recipe, signed-direction branch — a slug knows its
-        // approach; the axis-only branch lives in _onCollisionConsequence). The family's identity
-        // is a compressed flash that COLLAPSES while the shock front expands beneath it — two
-        // things growing at once reads as one soft blob. Ported onto the live pools: no vfxnext
-        // code ships. Sizes carry the lab calibration (event radius 3 wu at the 110 wu band).
-        const slamScale = 3 * scale;
-        const reflectAngle = Math.atan2(-az, -ax); // spall opens back toward the shooter
-        const slamReduced = resolveVfxAccessibilityProfile(
-          this.state && this.state.settings,
-        ).flashOpacityScale < 1;
-        // 1 — compressed impact flash: size0 > size1 so it collapses as the front expands.
-        this._spawnSprite(SPR_FLASH, surfaceX, 0.20, surfaceZ, 0.08,
-          2.2 * slamScale, 0.9 * slamScale, 0.65, 0, '#ffe8c8', 0, 0, 1, normalAngle);
-        // 2 — leading shock front oriented across the force path and bowed forward along it (the
-        // recipe's DOME): opposed bars elongated on the contact normal, centres pushed a touch
-        // along the approach. SPR_FLASH carries aspect+roll, so the front is structure, not a card.
-        for (const side of [-1, 1]) {
-          this._spawnSprite(SPR_FLASH,
-            surfaceX + nx * side * 0.3 * slamScale + ax * 0.22 * slamScale, 0.18,
-            surfaceZ + nz * side * 0.3 * slamScale + az * 0.22 * slamScale,
-            slamReduced ? 0.18 : 0.22, 0.5 * slamScale, (slamReduced ? 1.4 : 1.8) * slamScale,
-            slamReduced ? 0.36 : 0.46, 0,
-            '#ffe8c8', 0, 0, 3.2, normalAngle);
-        }
-        // 3 — trailing pressure wash: genuinely slower and dimmer than the lead front. Two fronts
-        // at different speeds is what turns "a ring" into "a shock".
-        if (!slamReduced) {
-          for (const side of [-1, 1]) {
-            this._spawnSprite(SPR_FLASH,
-              surfaceX + nx * side * 0.24 * slamScale + ax * 0.13 * slamScale, 0.16,
-              surfaceZ + nz * side * 0.24 * slamScale + az * 0.13 * slamScale,
-              0.30, 0.75 * slamScale, 1.4 * slamScale, 0.24, 0,
-              profile.accentColor, 0, 0, 3.0, normalAngle);
-          }
-        }
-        // 4 — the largest fragments leave short trails back along the approach.
-        const debrisCount = slamReduced ? 2 : 4;
-        for (let k = 0; k < debrisCount; k++) {
-          const a = slamReduced
-            ? reflectAngle + (k - (debrisCount - 1) * 0.5) * 0.38
-            : reflectAngle + (k - 1.5) * 0.38 + (Math.random() - 0.5) * 0.2;
-          this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
-            slamReduced ? 0.32 : 0.5 + Math.random() * 0.3, 0.16 * scale,
-            (slamReduced ? 1.6 : 2.2 + k * 0.5) * scale, slamReduced ? 0.5 : 0.7,
-            k % 2 ? '#ffd9a8' : profile.accentColor,
-            Math.cos(a) * (slamReduced ? 12 : 20 + k * 6) * scale,
-            Math.sin(a) * (slamReduced ? 12 : 20 + k * 6) * scale,
-            Math.cos(a), Math.sin(a));
-        }
-        // 5 — surface dust: slow, warm, and still saying "something hit here" after the light dies.
-        if (!slamReduced) {
-          for (let k = 0; k < 3; k++) {
-            const a = reflectAngle + (Math.random() - 0.5) * 1.4;
-            this._spawnSprite(SPR_PUFF,
-              surfaceX + Math.cos(a) * 0.3 * slamScale, 0.06,
-              surfaceZ + Math.sin(a) * 0.3 * slamScale,
-              1.3 + Math.random() * 1.1, 0.5 * slamScale, 2.0 * slamScale, 0.4, 0,
-              '#8a6a52', Math.cos(a) * 4, Math.sin(a) * 4, 2.0, a);
-          }
         }
         break;
       }
@@ -753,37 +493,13 @@ export function createWeaponImpactVfxMethods({
         );
         break;
       }
-      default: {
-        // An attached incidence gouge, unless the recipe's own strokes already cut one.
-        if (struck) break;
-        this._spawnProjectileTrailStreak(surfaceX, 0.2, surfaceZ,
-          0.35, 0.30 * scale, 4.2 * scale, 0.96, profile.coreColor, 0, 0, ax, az);
-        break;
-      }
+      default:
+        this._spawnProjectileTrailStreak(pos.x, .2, pos.z, .09, .22 * scale, 1.4 * scale,
+          .78 * flash, profile.coreColor, -nx * 3, -nz * 3, nx, nz);
     }
-
-    // Shield material bends a pair of streaks along the surface; it never adds a full impact ring.
-    if (hitShield) {
-      const tx = -nz;
-      const tz = nx;
-      this._spawnProjectileTrailStreak(pos.x, 0.18, pos.z, 0.18, 0.21 * scale, 3.4 * scale,
-        0.48, materialColor, 0, 0, tx, tz);
-      this._spawnProjectileTrailStreak(pos.x, 0.18, pos.z, 0.18, 0.19 * scale, 2.7 * scale,
-        0.38, materialColor, 0, 0, -tx, -tz);
-    }
-    // The contact receipt resolved above owns the light too: `combat:damage` for the same
-    // attacker/target/tick shares this record and will not light a second contact.
-    this._emitContactLight(
-      contact,
-      { x: pos.x, z: pos.z },
-      hitShield ? 'shield' : 'impact',
-      {
-        color: materialColor,
-        peak: profile.lightPeak * scale,
-        distance: 110 * scale,
-      },
-      playerContact ? contactPriority : undefined,
-    );
+    if (!presented) this._emitContactLight(contact, pos, 'impact', {
+      color: materialColor, peak: profile.lightPeak * scale * flash, distance: 110 * scale,
+    }, playerContact ? contactPriority : undefined);
   },
 
   // A directional shock sheet and ribbon follow each signed shove.
@@ -825,105 +541,6 @@ export function createWeaponImpactVfxMethods({
     }
   },
 
-  // The recipe's ordered contact strokes: a cut along the flight line, plate kicked back off the
-  // surface, shards shed down the line of travel. Presentation only; nothing here collides,
-  // simulates, or lives past ~0.5 s. Returns whether a cut was drawn.
-  _emitContactStrokes(pos, p, effect, scale, reach) {
-    const strokes = effect.contact.strokes;
-    if (!strokes.length) return false;
-    const approach = p.approach || p.dir || null;
-    let ax = approach && Number(approach.x) || 0;
-    let az = approach && Number(approach.z) || 0;
-    let nx = p.normal && Number(p.normal.x) || 0;
-    let nz = p.normal && Number(p.normal.z) || 0;
-    const nLen = Math.hypot(nx, nz);
-    if (nLen > 1e-6) { nx /= nLen; nz /= nLen; }
-    const aLen = Math.hypot(ax, az);
-    if (aLen > 1e-6) { ax /= aLen; az /= aLen; }
-    else if (nLen > 1e-6) { ax = -nx; az = -nz; }
-    else { ax = 1; az = 0; }
-    if (!(nLen > 1e-6)) { nx = -ax; nz = -az; }
-    const reduced = this._isReduced();
-    const settings = this.state?.settings;
-    const motion = motionReducedFromSettings(settings) ? effect.reduced.motion : 1;
-    const flash = resolveVfxAccessibilityProfile(settings).id.includes('flash') ? effect.reduced.flash : 1;
-    let cut = false;
-    for (const stroke of strokes) {
-      const count = reduced ? stroke.reducedCount : stroke.count;
-      if (stroke.path === 'spall') {
-        for (let k = 0; k < count; k++) {
-          // Bias along the impact vector with a bounded scatter — shards deflect, not disperse.
-          const spread = (k - (count - 1) / 2) * stroke.fanRad + (Math.random() - 0.5) * 0.22;
-          const ca = Math.cos(spread), sa = Math.sin(spread);
-          const dx = ax * ca - az * sa;
-          const dz = ax * sa + az * ca;
-          const speed = (stroke.speedWUS + Math.random() * stroke.speedJitterWUS) * scale;
-          this._spawnProjectileTrailStreak(
-            pos.x, stroke.yWU, pos.z,
-            reduced ? stroke.reducedLifeS : stroke.lifeS + Math.random() * stroke.lifeJitterS,
-            stroke.widthWU * scale, stroke.lengthWU * scale, stroke.opacity,
-            stroke.colors[k % stroke.colors.length],
-            dx * speed, dz * speed, dx, dz,
-          );
-        }
-        continue;
-      }
-      if (!count) continue;
-      // Seated just off the collider so the plate does not hide half the stroke; length follows damage.
-      const along = stroke.path === 'approach';
-      const speed = stroke.speedWUS * scale * motion;
-      this._spawnProjectileTrailStreak(
-        pos.x + nx * stroke.seatWU * scale, stroke.yWU, pos.z + nz * stroke.seatWU * scale,
-        stroke.lifeS, stroke.widthWU * scale, stroke.lengthWU * scale * reach, stroke.opacity * flash,
-        stroke.color, nx * speed, nz * speed, along ? ax : -nz, along ? az : nx,
-      );
-      if (along) cut = true;
-    }
-    return cut;
-  },
-
-  // Grazing kinetic skip: an acute-angle round glances off angled plate and carries on
-  // as a directional spark burst plus a skipping tracer leader. Presentation-only — no sim
-  // event, no new projectile, no ArcadeStructural bank burst (those stay combat-owned).
-  // Explicit contact geometry only: a fallen-back normal always reads head-on anyway.
-  _emitRicochetIfGrazing(pos, p, recipe, scale, hitShield, sparkCount, sparkSeed) {
-    if (hitShield) return false;
-    const graze = weaponEffect(recipe?.variant)?.contact.graze;
-    if (!graze) return false;
-    const approach = (p && (p.approach || p.dir)) || null;
-    const normal = (p && p.normal) || null;
-    if (!approach || !normal) return false;
-    const ax = Number(approach.x);
-    const az = Number(approach.z);
-    const nx = Number(normal.x);
-    const nz = Number(normal.z);
-    if (!Number.isFinite(ax) || !Number.isFinite(az)
-      || !Number.isFinite(nx) || !Number.isFinite(nz)) return false;
-    if (!this._ricochetScratch) this._ricochetScratch = { rx: 0, rz: 0, graze: 0 };
-    const skip = resolveRicochet(ax, az, nx, nz, this._ricochetScratch);
-    if (!skip) return false;
-    const reduced = this._isReduced();
-    const nlen = Math.hypot(nx, nz) || 1;
-    const sx = pos.x + (nx / nlen) * 0.42 * scale;
-    const sz = pos.z + (nz / nlen) * 0.42 * scale;
-    const reflectAngle = Math.atan2(skip.rz, skip.rx);
-    const speedScale = (reduced ? 0.7 : 1) * graze.speedScale;
-    const terminated = !(p?.bounced || p?.pierceThrough || p?.attackContinued);
-    const second = ricochetSecondPath(skip.graze, terminated);
-    this._impactParticleCone(sx, sz, reflectAngle, 0.42,
-      55 * speedScale, 120 * speedScale,
-      sparkCount, sparkSeed, Number.isFinite(pos.y) ? pos.y + 0.3 : 0.3);
-    if (second && second.showOutgoing) {
-      this._spawnProjectileTrailStreak(sx, 0.22, sz, 0.3, 0.14 * scale, 7.5 * scale, 0.85,
-        '#fff6e8', skip.rx * 90 * speedScale, skip.rz * 90 * speedScale, skip.rx, skip.rz);
-      if (!reduced) {
-        this._spawnProjectileTrailStreak(sx, 0.18, sz, 0.24, 0.08 * scale, 4.5 * scale, 0.5,
-          '#ffb36a', skip.rx * 70, skip.rz * 70, skip.rx, skip.rz);
-      }
-    }
-    return true;
-  },
-
   _impactParticleCone(x, z, base, spread, speedMin, speedMax, count, seed, y = 0.3) {
     const pool = this._leanEffects;
     if (!pool || this._tableVfxCulled(x, z)) return;
@@ -932,141 +549,13 @@ export function createWeaponImpactVfxMethods({
       this._isReduced() ? 0.5 : 1);
   },
 
-  // A weak-point hit is a material event, not another generic damage bloom. The exposed hull opens
-  // along the actual contact normal: oriented shard geometry sprays out of the breach while three
-  // short pooled streaks describe the torn seam. The event is presentation-only; combat already
-  // applied the multiplier and owns every gameplay value.
+  // The arc bonus is announced before routeDamage. It cannot establish a breach.
   _onWeakPointHit(p) {
-    if (!this._scene || !p) return;
-    const pos = this._posFrom(p, p.targetId);
-    if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-
-    const target = this._ent(p.targetId);
-    let nx = p.normal && Number(p.normal.x);
-    let nz = p.normal && Number(p.normal.z);
-    if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-      const center = target && target.pos;
-      nx = center && Number.isFinite(center.x) ? pos.x - center.x : NaN;
-      nz = center && Number.isFinite(center.z) ? pos.z - center.z : NaN;
-    }
-    if (!Number.isFinite(nx) || !Number.isFinite(nz) || Math.hypot(nx, nz) < 1e-6) {
-      const rot = target && Number(target.rot);
-      nx = Number.isFinite(rot) ? Math.cos(rot) : 1;
-      nz = Number.isFinite(rot) ? Math.sin(rot) : 0;
-    }
-    const normalLength = Math.hypot(nx, nz) || 1;
-    nx /= normalLength;
-    nz /= normalLength;
-    const tangentX = -nz;
-    const tangentZ = nx;
-    const normalAngle = Math.atan2(nz, nx);
-    const mult = Number.isFinite(p.mult) ? Math.max(1, Math.min(2.4, p.mult)) : 1;
-    const scale = 0.9 + (mult - 1) * 0.2;
-    const settings = this.state && this.state.settings;
-    const video = settings && settings.video;
-    const a11y = resolveVfxAccessibilityProfile(settings);
-    const reducedMotion = !!(video && video.motionReduce);
-    const reducedFlash = a11y.flashOpacityScale < 1;
-    const burst = this._burst || 1;
-
+    if (!this._scene || !Number.isFinite(p?.pos?.x) || !Number.isFinite(p.pos.z)) return;
     this._emitJuiceCue('combat.weakPoint', p, 2);
-
-    // IMPACTS: an exposed weak point is the clearest legitimate SIGNED normal in the game — the
-    // breach faces outward by construction. Composed first so the recipe owns the timing; the
-    // authored shard fan below remains as the weak-point's own signature on top of it.
-    _impactOpts.vx = 0; _impactOpts.vy = 0; _impactOpts.vz = 0;
-    _impactOpts.serial = hashVfxId('wp:' + String(p.targetId));
-    _impactOpts.targetId = p.targetId ?? null;
-    _impactOpts.eventClass = 'breach';
-    _impactOpts.priority = 0.72;
-    _impactOpts.hero = false;
-    this._composeImpact(
-      pos.x, 0.22, pos.z, nx, 0, nz, true,
-      Math.max(0.3, Math.min(0.56, 0.3 + (mult - 1) * 0.18)),
-      'hull', Math.max(1.4, ((target && target.radius) || 6) * 0.34), _impactOpts,
-    );
-
-    // Shards are instanced swept geometry, so the fan remains readable as metal even when the
-    // camera catches the surface edge. Fixed offsets keep the receipt visually stable without
-    // touching the deterministic simulation RNG.
-    this._c0.set('#fff5dc');
-    this._c1.set('#56636c');
-    const shardCount = Math.max(8, Math.round(10 * burst));
-    const half = (shardCount - 1) * 0.5 || 1;
-    const fanHalfAngle = reducedMotion ? 0.28 : 0.48;
-    for (let k = 0; k < shardCount; k++) {
-      const fan = (k - half) / half;
-      const angle = normalAngle + fan * fanHalfAngle;
-      const speed = (24 + (k % 3) * 6) * scale * (reducedMotion ? 0.52 : 1);
-      const life = (0.18 + (k % 3) * 0.035) * (reducedMotion ? 1.18 : 1);
-      this._spawnParticle(
-        pos.x + nx * 0.18 * scale,
-        pos.z + nz * 0.18 * scale,
-        Math.cos(angle) * speed,
-        Math.sin(angle) * speed,
-        life,
-        (reducedFlash ? 0.72 : 0.95) * scale,
-        0.06,
-        this._c0,
-        this._c1,
-        2.8,
-        0.16,
-        0,
-        angle,
-        reducedMotion ? 2.0 : 3.1,
-      );
-    }
-
-    // A central outward tear, then two cooler cross-grain fragments. These are real pooled swept
-    // streaks, not an expanding ring or a camera-facing glow card.
-    const seamSpeed = reducedMotion ? 4.5 : 9;
-    this._spawnProjectileTrailStreak(
-      pos.x + nx * 0.24 * scale,
-      0.24,
-      pos.z + nz * 0.24 * scale,
-      reducedMotion ? 0.24 : 0.18,
-      0.15 * scale,
-      (3.2 + (mult - 1) * 1.8) * scale,
-      reducedFlash ? 0.54 : 0.9,
-      '#d6e4eb',
-      nx * seamSpeed,
-      nz * seamSpeed,
-      nx,
-      nz,
-    );
-    this._spawnProjectileTrailStreak(
-      pos.x + tangentX * 0.34 * scale,
-      0.20,
-      pos.z + tangentZ * 0.34 * scale,
-      reducedMotion ? 0.21 : 0.16,
-      0.085 * scale,
-      2.35 * scale,
-      reducedFlash ? 0.38 : 0.66,
-      '#8298a5',
-      tangentX * (reducedMotion ? 2.8 : 6.5),
-      tangentZ * (reducedMotion ? 2.8 : 6.5),
-      tangentX,
-      tangentZ,
-    );
-    this._spawnProjectileTrailStreak(
-      pos.x - tangentX * 0.28 * scale,
-      0.18,
-      pos.z - tangentZ * 0.28 * scale,
-      reducedMotion ? 0.18 : 0.14,
-      0.06 * scale,
-      1.65 * scale,
-      reducedFlash ? 0.28 : 0.48,
-      '#52616b',
-      -tangentX * (reducedMotion ? 1.8 : 4.2),
-      -tangentZ * (reducedMotion ? 1.8 : 4.2),
-      -tangentX,
-      -tangentZ,
-    );
-
-    // The shared event-light pool supplies a brief hot reflection; accessibility scales or removes
-    // it, while the directional geometry above remains the readable receipt.
-    this._eventLight(pos, 'pickup', { sizeMul: scale });
+    const flash = resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale;
+    this._spawnSprite(SPR_FLASH, p.pos.x, .24, p.pos.z, .09, .55, 1.1, .62 * flash, 0,
+      '#fff5dc', 0, 0, 1, 0);
   },
-
   };
 }

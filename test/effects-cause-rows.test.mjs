@@ -288,13 +288,25 @@ test('a field edge is the real radius, a shot keeps its body, and a ricochet nee
   assert.equal(room.has(7), false);
   assert.equal(room.has(0), true);
   assert.equal(room.has(1001), true);
+  // FX-37 inferred-ricochet pin, replacing the retired _emitRicochetIfGrazing pin: the old
+  // rule inferred a ricochet (tangent fan plus an outgoing leader streak) from approach
+  // geometry alone. FX-37 retired it — a graze now draws only the tangent fan in
+  // _onProjectileHit, and a real bounce arrives on the projectile:bounced receipt lane.
+  // This file carries no vfx harness (its neighbouring FX-34/bomb pins are text pins), so
+  // pin the new graze path's text precisely; the behavioural graze proof lives in
+  // vfx-mach-tracers and weapon-impact-shield-bounce-vfx.
   const impactVfx = readFileSync(new URL('../src/render/vfx/weaponImpactVfx.js', import.meta.url), 'utf8');
-  const grazeAt = impactVfx.indexOf('_emitRicochetIfGrazing(pos, p, recipe, scale, hitShield) {');
-  const coneAt = impactVfx.indexOf('_impactParticleCone(x, z, base, spread', grazeAt);
-  const grazeBody = impactVfx.slice(grazeAt, coneAt);
-  const asked = grazeBody.indexOf('ricochetSecondPath(');
-  const streak = grazeBody.indexOf('_spawnProjectileTrailStreak');
-  assert.ok(asked >= 0 && streak > asked);
+  assert.doesNotMatch(impactVfx, /_emitRicochetIfGrazing/,
+    'FX-37: the inferred ricochet from approach geometry is retired');
+  assert.doesNotMatch(impactVfx, /ricochetSecondPath\(/,
+    'FX-37: the weapon impact path never infers a second ricochet path');
+  const grazeAt = impactVfx.indexOf('if (graze) {');
+  assert.ok(grazeAt >= 0, 'FX-37: the graze branch is present in _onProjectileHit');
+  const grazeBody = impactVfx.slice(grazeAt, impactVfx.indexOf('return;', grazeAt));
+  assert.match(grazeBody, /_impactParticleCone\(pos\.x, pos\.z, Math\.atan2\(hit\.tangentZ, hit\.tangentX\), \.42/,
+    'FX-37: a graze produces the tangent fan');
+  assert.doesNotMatch(grazeBody, /_spawnProjectileTrailStreak/,
+    'FX-37: the graze fan carries no approach-only ricochet leader streak');
 });
 
 test('three verbs in one moment keep a shape and a duplicate flash is dropped', () => {
