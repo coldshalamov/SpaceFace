@@ -234,11 +234,9 @@ export function newGameDoor(opts) {
     ? 'swarm' : 'flight';
 }
 
-// Epoch of the latest boot started on this realm. Captured synchronously at
-// boot start; a newer boot supersedes every older one even where the caller's
-// isCurrent cannot see generations (the worker lane passes !closed). Every
-// settlement point in runNewGameSimBoot checks the epoch before writing.
-let latestNewGameBootEpoch = 0;
+// The worker's caller guard only knows whether the lane is closed. A newer
+// boot supersedes pending work on that state, even across registry changes.
+const latestBootByState = new WeakMap();
 
 // The whole sim-side mutation sequence of a new game, in the order prepareRun ran it.
 // Returns { ok: true } on success, { aborted: true } if the transition guard cancelled it,
@@ -249,8 +247,10 @@ export async function runNewGameSimBoot({
   isCurrent: callerIsCurrent = () => true, yieldForPresentation = async () => {},
   onPhysicsPrep = null, awaitPhysicsPrep = false, beforeScenePrepared = null, onStage = null,
 }) {
-  const bootEpoch = ++latestNewGameBootEpoch;
-  const isCurrent = () => bootEpoch === latestNewGameBootEpoch && callerIsCurrent();
+  if (!callerIsCurrent()) return { aborted: true };
+  const claim = {};
+  latestBootByState.set(state, claim);
+  const isCurrent = () => latestBootByState.get(state) === claim && callerIsCurrent();
   // The veil goes up before the roster clear: a populated sector's entity:destroyed fan-out
   // is a multi-hundred-ms stretch, and it must not brick on the previous screen.
   let cleared = 0;

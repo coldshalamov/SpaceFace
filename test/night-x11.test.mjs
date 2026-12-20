@@ -113,6 +113,35 @@ function bootFixture({ physics, isCurrent, opts = {}, onStage, yieldForPresentat
   return { boot, state, entered };
 }
 
+test('independent simulation states may finish booting in either order', async () => {
+  const physicsA = deferred(), physicsB = deferred();
+  const a = bootFixture({ physics: physicsA, opts: { name: 'ONE' } });
+  await a.entered.promise;
+  const b = bootFixture({ physics: physicsB, opts: { name: 'TWO' } });
+  await b.entered.promise;
+  physicsB.resolve(true);
+  assert.deepEqual(await b.boot, { ok: true });
+  physicsA.resolve(true);
+  assert.deepEqual(await a.boot, { ok: true });
+  assert.equal(a.state.player.name, 'ONE');
+  assert.equal(b.state.player.name, 'TWO');
+});
+
+test('a stale request cannot touch the roster or supersede the boot awaiting physics', async () => {
+  const physics = deferred();
+  const { state, entered, boot } = bootFixture({ physics, opts: { name: 'LIVE' } });
+  await entered.promise;
+  const bus = createBus();
+  const destroyed = [];
+  bus.on('entity:destroyed', p => destroyed.push(p.id));
+  const stale = await runNewGameSimBoot({ state, bus, isCurrent: () => false });
+  assert.deepEqual(stale, { aborted: true });
+  assert.deepEqual(destroyed, []);
+  physics.resolve(true);
+  assert.deepEqual(await boot, { ok: true });
+  assert.equal(state.player.name, 'LIVE');
+});
+
 test('cancelling the sector paint aborts the boot before scene readiness', async () => {
   const stages = [];
   const { boot } = bootFixture({
